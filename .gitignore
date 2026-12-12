@@ -142,3 +142,22 @@ wow-character/**/*completed-quests.json.prev
 wow-character/**/wow-armory-*.json
 wow-character/**/wow-armory-*.log
 wow-sync/state/hermesaddon-last-hash
+
+# The vault's drifting state documents, the same class as the dumps above
+# (owner decision, 2026-12-12): a fresh capture moves every number in them,
+# so the repo pins nothing that play rewrites. Completed quests, reputations,
+# exploration, observed combat and auctions are local-only sample data and
+# the oracle of the locally run capture gates; a checkout and CI carry none.
+# The static reference files (<given>-trainers.json, <given>-vendors.json,
+# .quests-source) do not drift with play and stay tracked — see
+# wow-character/STATE-CONTRACT.md's local-only rule.
+wow-character/**/*-completed-quests.json
+wow-character/**/*-reputations.json
+wow-character/**/*-exploration.json
+wow-character/**/*-observed.json
+wow-character/**/*-auctions.json
+wow-character/router/char-state/
+# The sync's per-character database folder (armory dumps, state report, quest
+# capture) and the roster it rebuilds: the same vault class under wow-sync/.
+wow-sync/databases/characters/
+wow-sync/router/characters.json
