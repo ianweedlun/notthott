@@ -162,6 +162,19 @@ jobs:
       - name: quest-only drop overlay test
         run: python3 wow-sync/router/scripts/test_item_source_overlay.py
 
+      # Provenance: recorded sha256 vs the real client export (card t_8619cdc1).
+      # The registry lane provenance-recorded-sha256-verified-against-the-real-export
+      # ran only under the pinned --full highway witness; this step runs the same
+      # two commands directly, so data-accuracy itself fails on a swapped
+      # ItemSparse.csv/Item.csv. The export is provisioned on this runner by the
+      # addon capture pipeline at $HOME/.cache/notthott/avatars/tables; a missing
+      # export is the gate's own fail-closed refusal (UNVERIFIED, exit 3, names
+      # the path) — never a silent pass.
+      - name: provenance export self-test
+        run: python3 testing/provenance_gate.py --self-test
+      - name: provenance recorded hashes vs real export
+        run: python3 testing/provenance_gate.py --root "$HOME/notthott" --exports "$HOME/.cache/notthott/avatars/tables"
+
   # ─────────────────────────────────────────────────────────────────────────────
   # reproducible-inference gate: deterministic inference pipeline outputs
   # ─────────────────────────────────────────────────────────────────────────────
