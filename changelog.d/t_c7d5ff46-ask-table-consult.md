@@ -1,4 +1,4 @@
-# Added
+### Added
 
 - The ask door (`wow-site/ask.py`) consults the pinned read model for lines
   no template matched: bare names resolve on exact table identity (unique
@@ -16,10 +16,7 @@
   synthetic mini read model, and the shape-world pins (slot cases,
   candidate cases, acceptance) run under `NO_TABLE` so every machine
   asserts the same verdicts.
-
-# Measured
-
-- `python3 testing/question_gate.py --json`: adversarial family 2/7 ->
-  7/7 right; truth family 5 -> 12 right, 14 refusals remaining, each with
-  a named why in the card handoff; realism 22 -> 32 right, 50 -> 40 wrong;
-  zero regressions on any family.
+- Measured by `python3 testing/question_gate.py --json`: adversarial
+  family 2/7 -> 7/7 right; truth family 5 -> 12 right, 14 refusals
+  remaining, each with a named why in the PR body; realism 22 -> 32
+  right, 50 -> 40 wrong; zero regressions on any family.
