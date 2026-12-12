@@ -37,6 +37,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -46,27 +47,37 @@ STATE_DIR = Path.home() / ".hermes/state/notthott/cron-triage"
 DRIFT_LOG = Path.home() / ".hermes/state/notthott/cron-drift.jsonl"
 
 # Where a bare command name is resolved, in order. The platform cron resolves
-# a job's own script field against ~/.hermes/scripts, but subprocess.run()
-# resolves a bare name via PATH only — and the cron environment's PATH does
-# not include ~/.hermes/scripts, so every wrapped job crashed with
-# FileNotFoundError on its first real tick (2026-12-12: census, torture tick,
-# queue watchdog, AH snapshot all crash-looped before their failure counters
-# could ever record anything, so the retry escalation never fired either).
-SCRIPT_DIRS = (Path.cwd(), Path.home() / ".hermes" / "scripts")
+# a job's own script field against HERMES_HOME/scripts, but subprocess.run()
+# resolves a bare name via PATH only — so a runner's nested target has to be
+# resolved here before it can run. The platform bridges HOME to the profile
+# home in some children (Path.home() has landed on /home/ian/.hermes there,
+# 2026-12-12), so HERMES_HOME/scripts leads and the real-home spelling and the
+# process cwd follow it.
+SCRIPT_DIRS = tuple(dict.fromkeys(
+    d for d in (Path(os.environ["HERMES_HOME"]) / "scripts"
+                if os.environ.get("HERMES_HOME") else None,
+                Path.home() / ".hermes" / "scripts",
+                Path.cwd()) if d is not None))
 
 
 def resolve_command(cmd, search=SCRIPT_DIRS):
     """Resolve a bare command name against the dirs that hold the scripts.
 
-    A path-containing or existing command is returned untouched; a bare name
-    matching a file in `search` is rewritten to that file's full path — and
-    when the file carries no execute bit (the platform cron's runner does not
-    require one: notthott_census.py and wow_ah_sync.py are plain -rw-rw-r--),
-    it is launched through the interpreter its extension names.
+    A bare name is ALWAYS resolved through `search` — never returned untouched
+    merely because a file of that name exists in the process cwd — because
+    subprocess resolves a bare name via PATH only, and the cron child's cwd
+    IS the scripts directory: the exists-in-cwd short-circuit this shipped
+    with on 2026-12-12 handed subprocess a name it execvp() cannot find, and
+    every wrapped job kept crash-looping (exit 127) even with the fix landed.
+    A path-containing command is returned untouched; a bare name matching a
+    file in `search` is rewritten to that file's full path — and when the file
+    carries no execute bit (the platform cron's runner does not require one:
+    notthott_census.py and wow_ah_sync.py are plain -rw-rw-r--), it is
+    launched through the interpreter its extension names.
     A name that resolves nowhere is returned as-is — the FileNotFoundError
     then surfaces as a real, counted failure instead of a silent crash-loop.
     """
-    if not cmd or os.sep in cmd[0] or os.path.exists(cmd[0]):
+    if not cmd or os.sep in cmd[0]:
         return cmd
     for d in search:
         cand = d / cmd[0]
@@ -235,6 +246,28 @@ def self_test():
     if unresolved[0] != "cron-triage-selftest-no-such-cmd":
         print(f"FAIL: unresolvable name was rewritten: {unresolved[0]!r}")
         failures += 1
+    # a bare name that exists in the process cwd must STILL resolve through
+    # the search dirs: subprocess looks up bare names via PATH only, never
+    # cwd — and the cron child's cwd IS the scripts dir, so the
+    # exists-in-cwd short-circuit the first fix shipped handed exec a name
+    # it cannot find and every wrapped job crash-looped at 127 (2026-12-12)
+    cwd_dir = Path(os.environ["TMPDIR"]) / "cron-triage-selftest-cwd"
+    cwd_dir.mkdir(exist_ok=True)
+    (cwd_dir / "cron-triage-selftest-dummy.sh").write_text(
+        "#!/bin/sh\necho 'drift: resolved'\n")
+    os.chmod(cwd_dir / "cron-triage-selftest-dummy.sh", 0o755)
+    was_cwd = os.getcwd()
+    os.chdir(cwd_dir)
+    try:
+        resolved = resolve_command(["cron-triage-selftest-dummy.sh"],
+                                   search=(Path(os.environ["TMPDIR"]),))
+        if resolved[0] == "cron-triage-selftest-dummy.sh":
+            print("FAIL: a bare name existing in cwd was returned untouched; "
+                  "subprocess execs bare names via PATH only")
+            failures += 1
+    finally:
+        os.chdir(was_cwd)
+        shutil.rmtree(cwd_dir, ignore_errors=True)
     # a resolvable bare name must actually run (the dummy must still exist)
     before = DRIFT_LOG.stat().st_size if DRIFT_LOG.exists() else 0
     rc = run("selftest-resolve",
@@ -275,7 +308,7 @@ def self_test():
         failures += 1
     tmp.unlink(missing_ok=True)
 
-    total = len(cases) + 7  # cases + drift append + double-failure + resolve pair + missing-cmd run + missing-cmd page + no-bit run
+    total = len(cases) + 8  # cases + drift append + double-failure + resolve pair + cwd short-circuit + missing-cmd run + missing-cmd page + no-bit run
     print(f"self-test: {'PASS' if failures == 0 else 'FAIL'} — "
           f"{total - failures}/{total} checks passed, 3 planted defects caught")
     print("self-test:", "PASS" if failures == 0 else f"{failures} FAILURES")

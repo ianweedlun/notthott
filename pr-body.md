@@ -1,47 +1,43 @@
-Card: t_52952a2e — the owner repin and the lander race (owner-flagged 2026-12-12, ordered built in session).
+Card: t_79a6a7cd — second repair of the triaged-runner capability (#479's fix had a
+short-circuit that defeated itself in the real cron environment).
 
-The repin wrapper holds LOCK_EX on the root-owned repin lock file for its
-whole run — verify the advance, then write the manifest. The lander checked
-the trust root once at tick start and merged up to a minute later with no lock
-and no re-check (evidence: check 18:15:53, merge 18:16:05, manifest written
-18:16:35). A merge landing in that window pins bytes nobody verified.
+The cron child's working directory is the scripts directory itself. The first
+fix's resolve_command returned an "existing" command untouched — and since
+the bare name exists relative to that cwd, every wrapped job skipped
+resolution entirely and handed subprocess a bare name, which execvp() looks
+up via PATH only, never cwd. All five triaged jobs (census, torture tick,
+queue watchdog, AH snapshot, hygiene tick) kept failing at exit 127 with the
+fix live in the tree; my shell repros passed because my cwd was the scripts
+PARENT, where the exists() check was false.
 
-testing/land.py now takes LOCK_SH on the same file around every merge
-(read-only: the lock file is root-owned -rw-r--r--, and the lander never
-needs write access to the trust root) and re-runs the trust gate under the
-lock:
+testing/cron_triage.py now resolves every bare name through the search dirs
+and drops the exists-in-cwd short-circuit; the search dirs gain
+HERMES_HOME/scripts ahead of the real-home spelling, because the platform
+bridges HOME to the profile home in cron children (Path.home() observed at
+/home/ian/.hermes there — drift/state files were splitting across two homes
+until this ordering landed). Self-test grows from 15 to 16 checks with the
+cwd short-circuit canary planted. Verified live through the real platform
+launcher, all five triaged jobs: "Ran now: succeeded." (queue watchdog job
+b4e8b077e495 plus census, torture tick, AH snapshot and hygiene tick), and
+the drift log carries the pre-fix verbatim line "command not found:
+notthott-queue-watchdog.sh" from the 18:45 tick on the origin/main bytes.
+Determinism ratchet untouched: the frozen missing list for cron_triage.py is
+unchanged.
 
-- a tick whose merge collides with a running repin skips by name — "an owner
-  repin holds the trust-root lock; nothing merged this tick"
-- a gate that reads red on the second, under-lock run is a named skip —
-  "trust root moved mid-tick: <why>" — never a merge
-- a lock file a root act removed or never created is named in the tick's
-  record and the merge proceeds, rather than a guessed halt
-- a mid-merge exception releases the lock (try/finally)
+Script: testing/cron_triage.py
+Self-test: python3 testing/cron_triage.py --self-test
+Self-test output: self-test: PASS — 16/16 checks passed, 3 planted defects caught
+Replay: python3 testing/cron_triage.py --replay testing/fixtures/cron-triage-cases.json
+Replay output: replay: 10/10 cases pass
+Fixture source: testing/fixtures/cron-triage-cases.json, unchanged from #477; the new canary plants an in-cwd dummy in the scratch dir and requires resolution through the search dirs anyway
+Bindings: python3 testing/cron_triage.py --check-bindings
+Bindings output: bindings: 6 owner classes, every pattern load-bearing
+Header: python3 testing/cron_triage.py --header
+Header output: {"source": "testing/cron_triage.py OWNER_CLASSES; routing contract ruled by the owner 2026-12-12", "build": "committed with the tool; no generated inputs", "content_checked_at": 1797109200, "classes": ["blocked", "sudo", "spend", "kill-switch", "sign-off", "retry"]}
 
-land.py is a PINNED file: this PR cannot be auto-landed by design, and its
-merge must be followed by the owner's repin — one sitting: drop
-docs/qa/autonomy/KILL-SWITCH, merge by hand, repin, release the kill switch.
-That sitting is the bootstrap the fix then makes unnecessary: after it, every
-repin and every lander tick are mutually exclusive by construction. The
-determinism ratchet is untouched — land.py's frozen missing list (replay,
-bindings, header) is unchanged; ratchet run: 89 capability script(s), 88
-frozen identities, 0 refusal(s).
+Attack: the exact class — a bare target name that exists in the process cwd, run on both byte versions, cwd being where the cron child actually runs
+Attack command: cd testing/fixtures/land && python3 "$(git rev-parse --show-toplevel)/testing/cron_triage.py" --job qrw-cwd-new2 -- cwd-dummy.sh
+Attack output: origin/main bytes: exit 127, drift line "command not found: cwd-dummy.sh (cwd-dummy.sh)" — the exists-in-cwd short-circuit returned the bare name and execvp() found nothing. This branch: exit 0, drift line "drift: cwd-resolved" — the same name resolved through SCRIPT_DIRS and ran. (A neutral target name matters: an owner-class word in a script name, like "repin", makes the run's own lines classify into a Telegram page instead of the drift log — discovered live tonight.)
+Forced change: the exists-in-cwd short-circuit is removed — a bare name always resolves through SCRIPT_DIRS (HERMES_HOME/scripts, the real-home scripts dir, cwd) — and the 16th canary plants the class: a bare name that exists in the process cwd must still resolve through the search dirs, because subprocess execs bare names via PATH only.
 
-Script: testing/land.py
-Self-test: python3 testing/land.py --self-test
-Self-test output: PASS - one lane, oldest first, every skip named, the lock releases (21 canaries: the fence, lock and guard flips — contended repin lock, free lock, absent lock file, mid-tick gate red — each must move a named outcome)
-Replay: python3 testing/land.py --dry-run
-Replay output: land: queue ... — the live queue's decisions with nothing touched; the shape is frozen debt recorded in .determinism.toml (no --replay surface for this driver yet, frozen 2026-12-06)
-Fixture source: the self-test's fake gh views (FakeApi/FakeMerger, testing/land.py itself) — the same fixtures canaries 1-18 run on; the new canaries plant the contention with a real in-process flock
-Bindings: python3 testing/land.py --self-test
-Bindings output: the flipped reads: with ACCEPTED_PREFIXES emptied nothing merges, with the fence dropped every head merges, with the repin lock held no merge is created (canary 19), with the gate flipped red mid-tick no merge is created (canary 20)
-Header: python3 testing/land.py --help
-Header output: usage flags now include --repin-lock; no provenance header exists for this driver (frozen debt: replay, bindings, header — unchanged by this PR)
-
-Attack: the race itself — the real root-owned repin lock held exclusive (the wrapper's own LOCK_EX) while the merge path runs on two trees; the committed fixture re-runs it after any land.py change
-Attack command: bash testing/fixtures/land/repin-race-attack.sh
-Attack output: --- this tree (expects the named skip): NOT-MERGED | land: skip #7 - an owner repin holds the trust-root lock; nothing merged this tick — the merge and the repin are mutually exclusive. --- origin/main worktree (expects the unguarded merge): MERGED | land: landed #7 — the merge is created while the repin lock is held, the race verbatim. Fixture exit 0.
-Forced change: repin_guard() takes LOCK_SH on land.REPIN_LOCK around the merge; the gate is re-run under the lock; both refusals are named skips, both planted in the self-test, and the fixture keeps the differential reproducible.
-
-## Not-applicable: no data table touched
+## Not-applicable: no data table touched, no gate besides the wrapper's own is changed
