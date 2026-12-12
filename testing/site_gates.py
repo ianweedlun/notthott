@@ -11313,7 +11313,15 @@ ASK_CASES = tuple(_ask_intent_case(row) for row in ASK_ROWS)
 # quest page. Both candidates, their phrasings, the search that turns a name
 # into an id and the menu footer land in these bytes; nothing in them comes from
 # a clock, a set or a hash seed.
-ASK_GOLDEN_LINE = "thunderfury"
+#
+# The line was `thunderfury` until #256 taught the door to join a bare name to
+# the rows that contain it: in the fixture read model that name is a term inside
+# two longer names, so the door now answers it with search, exactly as
+# docs/qa/torture/PLAN.md trap class 3 demands. A number is the line that keeps
+# the shape verdict without consulting any table: `19019` still fits the item
+# page and a quest page, and the menu is frozen for that. The file keeps its
+# name; docs/design-system.md cites it as the ask-menu surface.
+ASK_GOLDEN_LINE = "19019"
 ASK_GOLDEN = "ask-thunderfury.html"
 
 
@@ -11369,7 +11377,7 @@ def case_ask_reason(ctx):
          "Leveling plan"),
         ("what next", "slot-missing", "level", "but it needs Level"),
         ("zxcvbnm", "unreadable", "", "Nothing here reads"),
-        ("thunderfury", "unreadable", "", "fits more than one answer"),
+        ("19019", "unreadable", "", "fits more than one answer"),
         ("search for thunderfury", "no-route", "", "Search: thunderfury"),
     )
     for line, reason, slot, prose in cases:
@@ -11629,9 +11637,14 @@ def case_chat_boundary(ctx):
     if "level 44" in later:
         _fail("chat-boundary", "the follow-up's level does not leak forward",
               later[:300])
-    if _turn_heading(turns[2]) != "Ask" or "which one?" not in later:
+    # #256 moved this turn's verdict: the door now joins the bare name to the
+    # rows that contain it, so `thunderfury` after a finished plan is its own
+    # question as a plan-free search answer — the term preserved, every row
+    # shown, the DEPRECATED twin neither picked nor dropped (PLAN.md trap
+    # class 3). The boundary is proven by the turn carrying its own answer.
+    if "search: thunderfury" not in later or "deprecated" not in later:
         _fail("chat-boundary", "'thunderfury' after a plan is its own question",
-              _turn_heading(turns[2]))
+              later[:300])
 
     # The cap is the server's too: a link can carry more lines than a column
     # keeps, and the oldest is what goes.
@@ -13312,13 +13325,27 @@ GOLDEN_CASES = {spec.case: spec for spec in (
                re.escape('<input type="search" name="q" value="thunderfury" placeholder="Find an item, quest or NPC, or ask a question" id="go-q" minlength="0" maxlength="240" autocomplete="off">'),
                re.escape('<input type="search" name="q" value="thunderfury" placeholder="Where do I turn in 5538?" id="go-q" minlength="0" maxlength="240" autocomplete="off">'),
                re.escape('<input type="search" name="q" value="thunderfury" placeholder="Where do I turn in Bitter Rivals?" id="go-q" minlength="0" maxlength="240" autocomplete="off">'),
+               re.escape('<input type="search" name="q" value="19019" placeholder="Where do I turn in Bitter Rivals?" id="go-q" minlength="0" maxlength="240" autocomplete="off">'),
+               re.escape('<p class="notice">“thunderfury” fits more than one answer (item, quest), and this page will not pick one for you.</p>'),
+               re.escape('<p class="notice">“19019” fits more than one answer (item, quest), and this page will not pick one for you.</p>'),
+               re.escape('<tr><td>item detail — stats, drops, vendors, quests, crafted</td><td>item &lt;id&gt;</td></tr>'),
+               re.escape('<tr><td>quest detail — objectives, rewards, gains (XP and reputation), quest items, description, completion text, sharable and difficulty, chain</td><td>quest &lt;id&gt;</td></tr>'),
+               re.escape('<tr><td><a href="/search?q=thunderfury" class="item-link">search for “thunderfury”</a></td><td>search everything the database knows — items, quests, NPCs, spells, sets — and filter by kind</td></tr>'),
+               re.escape('<tr><td><a href="/item/19019" class="item-link">item detail — stats, drops, vendors, quests, crafted</a></td><td>item 19019</td></tr>'),
+               re.escape('<tr><td><a href="/quest/19019" class="item-link">quest detail — objectives, rewards, gains (XP and reputation), quest items, description, completion text, sharable and difficulty, chain</a></td><td>quest 19019</td></tr>'),
+               re.escape('<tr><td><a href="/search?q=19019" class="item-link">search for “19019”</a></td><td>search everything the database knows — items, quests, NPCs, spells, sets — and filter by kind</td></tr>'),
                re.escape('<a class="brand" href="/"><span class="wordmark">NOTTHOTT</span><span class="tagline">World of Warcraft: Forever Database</span></a>'),
                re.escape('<a class="brand" href="/"><span class="wordmark">NOTTHOTT</span><span class="tagline">Fast answers. No menus. No guesswork.</span></a>'),
            ),
            why='name-shaped omnibar: placeholder comes from the SQL-resolvable quest example; t_7b0e1071: permanent promise and example-question omnibar placeholder; t_d613c743: the build receipt lives on the proof pages, so this frozen result-page shell keeps its own receipt and no line moves; '
                "#187 adds the suggest script to the shell's search form; "
                "t_131008be (D8 upgrade) prints Thunderfury's damage line "
-               "with its unverified both-values note on the card"),
+               "with its unverified both-values note on the card; "
+               "#256 (t_c7d5ff46): the door now consults the tables, so the "
+               "bare name thunderfury answers as a search instead of freezing "
+               "a menu; the tie the menu page freezes is the number 19019, "
+               "whose shape verdict never consults, so the notice, candidate "
+               "links and the omnibar value carry the new line"),
     Golden("thanks-golden", THANKS_GOLDEN, _golden_thanks,
            allows=(RELEASE_FOOTER_LINE, RECEIPT_MAP_GATE_LINE, SEAM_LINK_LINE,
                    RECEIPT_PLAIN_LINE, ADDON_RENAME_CREDIT_LINE,

@@ -107,6 +107,7 @@ MAPPING: dict[str, tuple[str, ...]] = {
         "testing/numbers_gate.py",
         "testing/portability.py",
         "testing/precedence_gate.py",
+        "testing/provenance_gate.py",
         "testing/refusal_census.py",
         "testing/roadmap_gate.py",
         "testing/roadmap_snapshot.py",

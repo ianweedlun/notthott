@@ -58,8 +58,8 @@
  "schema": "ci-rebuild-signed-set/1",
  "verifier": {
   "path": "testing/signed_set_check.py",
-  "sha256": "efcaa0ce8858e7bcb7c4a4c3a139a468374db5f09902c9d1373405eb94b938ef"
+  "sha256": "58897bd45d443c6dd1c0e267021d2c46b6ec8b9228fde9bc124a1d171c434ab9"
  },
  "workflow_path_stage3": ".github/workflows/ci.yml",
- "workflow_sha256": "a2fd0c9cfc359d823503a798906f80c0611be4103d0c62debeb02c2bc8a91895"
+ "workflow_sha256": "6d71e05ca2c85bdc8a24781183ac92078f56b2b38a7ed846e22d9ac0fe49dc95"
 }
