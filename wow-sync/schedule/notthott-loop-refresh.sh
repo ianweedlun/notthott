@@ -13,13 +13,22 @@
 # The header this file replaces (issue #345, card t_1bda0fc0) claimed the job
 # "deliberately does NOT open a PR" because `testing/merge_pr.py UI_FENCE`
 # fenced `wow-site/`. That fence was removed by owner ruling 2026-12-08
-# (`merge_pr.py:740`, "no fences"), and the stale claim was itself load-
-# bearing: believing it, the old script committed to whatever branch the
-# shared checkout held and never reached main, and it was registered in no
-# cron job at all. The runner now cuts a worktree from origin/main, rebuilds
-# with `testing/loop_export.py`, gates with `site_gates.py --only pulse-page`,
-# and lands every drift as a `lane/repair-pulse-*` PR for `testing/land.py`
-# to merge when the required checks are green.
+# (`merge_pr.py:740`, "no fences"), and the stale claim was itself
+# load-bearing: believing it, the old script committed to whatever branch the
+# shared checkout held, the rebuild never reached main, and the job was
+# registered in no cron at all. The runner now cuts a worktree from
+# origin/main, rebuilds with `testing/loop_export.py`, gates with
+# `site_gates.py --only pulse-page`, and lands every drift as a
+# `lane/repair-pulse-*` PR for `testing/land.py` to merge when the required
+# checks are green.
+#
+# Which code runs: exactly `origin/main`'s, in a worktree of its own — the
+# shape `notthott-land.sh` established ("the lander must use the exact, clean
+# origin/main tree … not the shared checkout, which workers leave on arbitrary
+# branches"). A cron tick must not inherit the shared checkout's branch (that
+# is #345) and must not depend on the deploy checkout's pin (it serves what is
+# deployed, not what is trunk). A fetch failure, an uncuttable worktree, or a
+# runner missing from origin/main names itself and exits 2 — cannot operate.
 #
 # Exit codes are the runner's, and they keep their meanings (the #418 lesson:
 # a job doing its job must not page): 0 quiet tick or PR opened, 1 a named
@@ -38,9 +47,30 @@
 #         --catch-up on
 set -uo pipefail
 REPO="${NOTTHOTT_REPO:-$HOME/notthott}"
-RUNNER="$REPO/wow-sync/schedule/loop_refresh.py"
-if [ ! -f "$RUNNER" ]; then
-    echo "loop-refresh: cannot operate — no runner at $RUNNER" >&2
+if [ ! -e "$REPO/.git" ]; then
+    echo "loop-refresh: cannot operate — no git repo at $REPO" >&2
     exit 2
 fi
-exec python3 "$RUNNER" "$@"
+if ! git -C "$REPO" fetch --quiet origin; then
+    echo "loop-refresh: cannot operate — could not fetch origin; no PR opened" >&2
+    exit 2
+fi
+SCRATCH_ROOT="${LOOP_REFRESH_SCRATCH:-$HOME/.hermes/cache/scratch}"
+mkdir -p "$SCRATCH_ROOT" 2>/dev/null || SCRATCH_ROOT="${TMPDIR:-/tmp}"
+ROOT_TMP="$(mktemp -d "$SCRATCH_ROOT/notthott-loop-refresh-adapter.XXXXXX")" || exit 2
+CHECKOUT="$ROOT_TMP/tree"
+cleanup() {
+    git -C "$REPO" worktree remove --force "$CHECKOUT" >/dev/null 2>&1 || true
+    rmdir "$ROOT_TMP" 2>/dev/null || true
+}
+trap cleanup EXIT
+if ! git -C "$REPO" worktree add --quiet --detach "$CHECKOUT" origin/main; then
+    echo "loop-refresh: cannot operate — could not cut an origin/main worktree" >&2
+    exit 2
+fi
+RUNNER="$CHECKOUT/wow-sync/schedule/loop_refresh.py"
+if [ ! -f "$RUNNER" ]; then
+    echo "loop-refresh: cannot operate — no runner on origin/main" >&2
+    exit 2
+fi
+python3 "$RUNNER" --repo "$REPO" "$@"

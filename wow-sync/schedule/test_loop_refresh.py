@@ -488,6 +488,7 @@ class AdapterTests(Fixture):
     def test_adapter_forwards_exit_codes(self):
         tree, _ = self.make_repo(age_hours=6)
         env = dict(os.environ, NOTTHOTT_REPO=str(tree),
+                   LOOP_REFRESH_SCRATCH=str(self.tmp / "adapter-scratch"),
                    PATH=f"{self.tmp / 'bin'}{os.pathsep}{os.environ['PATH']}",
                    STUB_PRS="[]")
         done = run(["bash", str(self.ADAPTER),
@@ -501,11 +502,31 @@ class AdapterTests(Fixture):
         # and it wrote only into the fixture, never the real ~/.hermes
         self.assertEqual(self.origin_refs(self.tmp / "origin.git"), ["main"])
 
-    def test_adapter_without_runner_is_a_named_two(self):
+    def test_adapter_without_repo_is_a_named_two(self):
         env = dict(os.environ, NOTTHOTT_REPO=str(self.tmp / "gone"))
         done = run(["bash", str(self.ADAPTER)], env=env, timeout=30)
         self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
-        self.assertIn("no runner", done.stderr + done.stdout)
+        self.assertIn("no git repo", done.stderr + done.stdout)
+
+    def test_adapter_runs_origin_main_not_the_held_branch(self):
+        """#345, applied to the adapter: the tick must not inherit the shared
+        checkout's branch. Seed origin/main with the artefact, then delete the
+        runner from the checked-out branch — an adapter that execs the
+        checkout's copy would exit 2; this one takes origin/main."""
+        tree, origin = self.make_repo(age_hours=6)
+        (tree / "wow-sync" / "schedule" / "loop_refresh.py").unlink()
+        done = run(["bash", str(self.ADAPTER),
+                    "--scratch", str(self.tmp / "scratch"),
+                    "--receipts", str(self.tmp / "receipts"),
+                    "--latch", str(self.tmp / "no-latch-a"),
+                    "--latch-fallback", str(self.tmp / "no-latch-b")],
+                   env=dict(os.environ, NOTTHOTT_REPO=str(tree),
+                            LOOP_REFRESH_SCRATCH=str(self.tmp / "adapter-scratch"),
+                            PATH=f"{self.tmp / 'bin'}{os.pathsep}{os.environ['PATH']}",
+                            STUB_PRS="[]"),
+                   timeout=120)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("unchanged", done.stdout)
 
 
 class SuiteIntegrity(unittest.TestCase):
