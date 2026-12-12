@@ -10,6 +10,14 @@ is drift — it belongs on the pulse page, pulled when wanted, not pushed.
 
     python3 testing/cron_triage.py --job <name> -- <original command>
 
+- Resolves a bare command name against the working directory and
+  `~/.hermes/scripts/` (the platform cron resolves a job's own script field
+  that way; `subprocess` does not). A target with no execute bit runs through
+  the interpreter its extension names — the cron runner never required the
+  bit. A command that cannot even start is a counted failure (exit 127, the
+  line lands in the drift log), so a crash-looping job still reaches the
+  two-failure page instead of dying before its counter is written — the
+  first-tick crashes of 2026-12-12 did exactly that.
 - Classifies each stdout/stderr line against owner-class patterns
   (`OWNER_CLASSES` in the source — changing them is a routing change and rides
   a PR).
@@ -43,5 +51,8 @@ applied, the jobs keep their current delivery.
 
 `python3 testing/cron_triage.py --self-test` plants a fixture per branch:
 line classification for all six owner classes, drift append, escalation via a
-stubbed sender (`NOTTHOTT_TRIAGE_SEND`), and the two-failure retry rule. A
-green `--self-test` is the gate for any change to this file.
+stubbed sender (`NOTTHOTT_TRIAGE_SEND`), the two-failure retry rule, bare-name
+resolution (with and without the execute bit), and the command-not-found path
+(a missing command must return 127 and page on its second failure, never
+crash-loop silently). A green `--self-test` is the gate for any change to this
+file.

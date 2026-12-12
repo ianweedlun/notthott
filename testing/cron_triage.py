@@ -45,6 +45,40 @@ from pathlib import Path
 STATE_DIR = Path.home() / ".hermes/state/notthott/cron-triage"
 DRIFT_LOG = Path.home() / ".hermes/state/notthott/cron-drift.jsonl"
 
+# Where a bare command name is resolved, in order. The platform cron resolves
+# a job's own script field against ~/.hermes/scripts, but subprocess.run()
+# resolves a bare name via PATH only — and the cron environment's PATH does
+# not include ~/.hermes/scripts, so every wrapped job crashed with
+# FileNotFoundError on its first real tick (2026-12-12: census, torture tick,
+# queue watchdog, AH snapshot all crash-looped before their failure counters
+# could ever record anything, so the retry escalation never fired either).
+SCRIPT_DIRS = (Path.cwd(), Path.home() / ".hermes" / "scripts")
+
+
+def resolve_command(cmd, search=SCRIPT_DIRS):
+    """Resolve a bare command name against the dirs that hold the scripts.
+
+    A path-containing or existing command is returned untouched; a bare name
+    matching a file in `search` is rewritten to that file's full path — and
+    when the file carries no execute bit (the platform cron's runner does not
+    require one: notthott_census.py and wow_ah_sync.py are plain -rw-rw-r--),
+    it is launched through the interpreter its extension names.
+    A name that resolves nowhere is returned as-is — the FileNotFoundError
+    then surfaces as a real, counted failure instead of a silent crash-loop.
+    """
+    if not cmd or os.sep in cmd[0] or os.path.exists(cmd[0]):
+        return cmd
+    for d in search:
+        cand = d / cmd[0]
+        if not cand.is_file():
+            continue
+        if os.access(cand, os.X_OK):
+            return [str(cand), *cmd[1:]]
+        if cand.suffix == ".py":
+            return [sys.executable, str(cand), *cmd[1:]]
+        return ["bash", str(cand), *cmd[1:]]
+    return cmd
+
 # The owner-class patterns. One list, named by what the line is asking for.
 # A pattern change is a routing change: it moves lines between "the owner's
 # phone" and "the log", so it rides a PR like any other contract change.
@@ -78,12 +112,22 @@ def classify_line(line):
     return None
 
 
-def run(job, cmd):
+def run(job, cmd, search=SCRIPT_DIRS):
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     state_file = STATE_DIR / f"{job}.json"
 
-    proc = subprocess.run(cmd, capture_output=True, text=True)
-    out = (proc.stdout or "") + (proc.stderr or "")
+    cmd = resolve_command(cmd, search)
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        out = (proc.stdout or "") + (proc.stderr or "")
+        rc = proc.returncode
+    except FileNotFoundError as exc:
+        # A command that cannot even start is a failure the counter must see:
+        # before this branch it raised out of run(), so the state file was
+        # never written, consecutive_failures never grew past zero, and a
+        # crash-looping job page nobody (the 2026-12-12 first-tick crashes).
+        out = f"command not found: {cmd[0]} ({exc.filename or cmd[0]})"
+        rc = 127
     lines = [ln for ln in out.splitlines() if ln.strip()]
 
     escalate_lines = []  # (class, line)
@@ -100,10 +144,10 @@ def run(job, cmd):
 
     # Consecutive-failure tracking: escalate only on the second failure.
     prev = json.loads(state_file.read_text()) if state_file.exists() else {}
-    fails = prev.get("consecutive_failures", 0) + 1 if proc.returncode != 0 else 0
+    fails = prev.get("consecutive_failures", 0) + 1 if rc != 0 else 0
     state_file.write_text(json.dumps({"consecutive_failures": fails, "time": int(time.time())}))
-    if proc.returncode != 0 and fails >= 2:
-        escalate_lines.append(("retry", f"exit-code: {proc.returncode} (failure #{fails})"))
+    if rc != 0 and fails >= 2:
+        escalate_lines.append(("retry", f"exit-code: {rc} (failure #{fails})"))
 
     if escalate_lines:
         body = [f"[{job}] owner action needed ({escalate_lines[0][0]}):"]
@@ -117,7 +161,7 @@ def run(job, cmd):
         else:
             subprocess.run(["hermes", "send", "--to", "telegram", "\n".join(body)],
                            check=False)
-    return proc.returncode
+    return rc
 
 
 def self_test():
@@ -171,9 +215,69 @@ def self_test():
     if not (stub.exists() and "failure #2" in stub.read_text()):
         print("FAIL: double-failure escalation did not fire")
         failures += 1
-    total = len(cases) + 2  # fixture cases + drift append + double-failure
+    # bare-name resolution: a name that exists in a search dir is rewritten to
+    # its full path; a name that resolves nowhere passes through untouched so
+    # the FileNotFoundError branch below owns it.
+    import stat
+    # route escalations from the in-process run() calls below into the stub,
+    # never a live Telegram send
+    os.environ["NOTTHOTT_TRIAGE_SEND"] = f"tee {stub}"
+    tmp = Path(os.environ["TMPDIR"]) / "cron-triage-selftest-dummy.sh"
+    tmp.write_text("#!/bin/sh\necho 'drift: resolved'\n")
+    tmp.chmod(tmp.stat().st_mode | stat.S_IXUSR)
+    resolved = resolve_command(["cron-triage-selftest-dummy.sh"],
+                               search=(Path(os.environ["TMPDIR"]),))
+    if str(tmp) not in resolved[0]:
+        print(f"FAIL: bare name did not resolve to {tmp}: {resolved[0]!r}")
+        failures += 1
+    unresolved = resolve_command(["cron-triage-selftest-no-such-cmd"],
+                                 search=(Path(os.environ["TMPDIR"]),))
+    if unresolved[0] != "cron-triage-selftest-no-such-cmd":
+        print(f"FAIL: unresolvable name was rewritten: {unresolved[0]!r}")
+        failures += 1
+    # a resolvable bare name must actually run (the dummy must still exist)
+    before = DRIFT_LOG.stat().st_size if DRIFT_LOG.exists() else 0
+    rc = run("selftest-resolve",
+             ["cron-triage-selftest-dummy.sh"],
+             search=(Path(os.environ["TMPDIR"]),))
+    if rc != 0 or not (DRIFT_LOG.exists() and DRIFT_LOG.stat().st_size > before):
+        print("FAIL: resolved bare-name command did not run green and drift")
+        failures += 1
+    tmp.unlink(missing_ok=True)
+    # command-not-found: the crash class of the 2026-12-12 first ticks. It must
+    # count as a failure (so the retry rule can fire) and return 127, not
+    # raise out of run() leaving the state file unwritten.
+    state = STATE_DIR / "selftest-missing.json"
+    state.unlink(missing_ok=True)
+    stub.unlink(missing_ok=True)
+    for _ in (1, 2):
+        rc = run("selftest-missing",
+                 ["cron-triage-selftest-no-such-cmd"],
+                 search=(Path(os.environ["TMPDIR"]),))
+        if rc != 127:
+            print(f"FAIL: missing command returned {rc}, expected 127")
+            failures += 1
+            break
+    if not (stub.exists() and "failure #2" in stub.read_text()):
+        print("FAIL: missing-command double failure did not page")
+        failures += 1
+    # a target with no execute bit must still run: .py via the interpreter,
+    # .sh via bash — the platform cron does not require exec bits
+    tmp.unlink(missing_ok=True)
+    tmp.write_text("#!/usr/bin/env bash\necho 'drift: no-bit sh ran'\n")
+    before = DRIFT_LOG.stat().st_size if DRIFT_LOG.exists() else 0
+    rc = run("selftest-nobit",
+             ["cron-triage-selftest-dummy.sh"],
+             search=(Path(os.environ["TMPDIR"]),))
+    grew = DRIFT_LOG.exists() and DRIFT_LOG.stat().st_size > before
+    if rc != 0 or not grew:
+        print("FAIL: non-executable target did not run through its interpreter")
+        failures += 1
+    tmp.unlink(missing_ok=True)
+
+    total = len(cases) + 7  # cases + drift append + double-failure + resolve pair + missing-cmd run + missing-cmd page + no-bit run
     print(f"self-test: {'PASS' if failures == 0 else 'FAIL'} — "
-          f"{total - failures}/{total} checks passed, 2 planted defects caught")
+          f"{total - failures}/{total} checks passed, 3 planted defects caught")
     print("self-test:", "PASS" if failures == 0 else f"{failures} FAILURES")
     return 1 if failures else 0
 
