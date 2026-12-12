@@ -26,8 +26,13 @@ name. That is the design's "slot missing" clarification, not a guess.
 A name is not an id. Entity cues bind a name to a read-model kind; SQL in
 `slots.resolve_entity` proves a unique best row before filling the id. Unknown
 or tied names land on search with the term preserved. With no cue at all a
-name stays ambiguous between the item and quest pages. It never picks one. A
-line that asks a question is never that candidate: a scaffolding word (`professions`, `respec`, `layer`, `install`, `addon`, `quest`, `level`) or
+name stays ambiguous between the item and quest pages. It never picks one —
+unless the door can read a table: a line no template matched is then
+consulted against the pinned names (the #256 refusals: the tables held the
+fact, the door refused the line). Exact identity in one kind answers; a token
+two kinds contain goes to search; a name the tables never heard keeps the
+ambiguity, and with no tree readable the door answers exactly as without it.
+A line that asks a question is never that candidate: a scaffolding word (`professions`, `respec`, `layer`, `install`, `addon`, `quest`, `level`) or
 a question opener (`do`, `how`, `can i`, `the`) is the menu, because a false
 ambiguity offers two pages, one of them invented, and dispatches on the answer.
 
@@ -42,6 +47,7 @@ Run: python3 wow-site/ask.py --self-test
 
 from __future__ import annotations
 
+import bisect
 import re
 from dataclasses import dataclass, replace
 
@@ -352,6 +358,16 @@ RULES = (
     _rule("leveling", r"\bwhere\s+(?:should|do)\s+i\s+(?:quest|go)\b.*"
                       r"\b(?P<level>\d{1,2})\b", 75),
     _rule("leveling", r"\bquest\b.*\bat\s+(?P<level>\d{1,2})\b", 78),
+    # The route asked with the level beside the quests instead of beside
+    # `at` — "how can I find quests ... level 15" — and both halves must be
+    # in the same sentence: a `level N` two sentences away is not this
+    # question's level. The cue word is the design's own grammar for a level.
+    _rule("leveling", r"\bquests?\b[^.?!]{0,80}?\blevel\s+(?P<level>\d{1,2})\b", 78),
+    _rule("leveling", r"\blevel\s+(?P<level>\d{1,2})\b[^.?!]{0,60}?\bquests?\b", 78),
+    # The most common typo of the question word. Only the whole frame counts:
+    # a line that merely contains `were` is not a route question.
+    _rule("leveling", r"\bwere\s+(?:should|do|can|could)\s+i\s+"
+                      r"(?:quest|go|level|grind)\b.*\bat\s+(?P<level>\d{1,2})\b", 79),
     # The same questions without a level. They still are the leveling intent;
     # the result simply carries no `level`, which `Result.missing` names so the
     # surface can ask for it instead of guessing one.
@@ -399,6 +415,11 @@ RULES = (
     _rule("flip_scan", r"\bscan\s+(?:the\s+)?(?:auction|book|market|house|listings?)\b", 80),
     _rule("flip_scan", r"\b(?:mispriced|underpriced|dislocated)\b", 80),
     _rule("flip_scan", r"\bdislocations?\b", 80),
+    # A place "printing gold" is the market question the flip scan answers.
+    # The verb belongs to the line; a zone the door can look up is not a
+    # licence to invent one.
+    _rule("flip_scan", r"\b(?:printing|generating|making)\b[^.?!]{0,40}?"
+                       r"\b(?:gold|money)\b", 78),
     _rule("vendor_watch", r"\bvendor\s*watch\b", 80),
     _rule("vendor_watch", r"\b(?:buy|flip)\b.*\bfrom\s+(?:a\s+)?vendors?\b", 80),
     _rule("vendor_watch", r"\bvendor\s+(?:flips?|prices?|stock)\b", 80),
@@ -526,6 +547,15 @@ RULES = (
     _rule("recipe_flips", r"\bmargins?\s+(?:on|for)\s+(?:my\s+)?(?:crafts?|recipes?)\b", 75),
     _rule("recipe_flips", r"\bwhich\s+recipes?\s+(?:make|earn|turn)\b", 75),
     _rule("recipe_flips", r"\bwhat\s+can\s+i\s+flip\b", 75),
+    # A craft priced in words is a margins question with the item's name in
+    # front of it: "LHH craft price" asks what the craft is worth, not what
+    # the item is worth on the book.
+    _rule("recipe_flips", r"\bcraft(?:ing|s|ed)?\s+(?:price|cost|profit|margins?)\b", 75),
+    # The value half of a two-intent line. It shares the acquisition
+    # template's priority on purpose: "where does X drop and what is it
+    # worth" then resolves the way it must — both intents named, neither
+    # picked.
+    _rule("recipe_flips", r"\bwhat\b[^.?!]{0,30}?\bis\s+it\s+worth\b", 50),
     # a numeric id with an item cue is exact; a name falls to search below,
     # because only search maps a name to an id.
     _rule("item", r"\b(?:who|what)\s+(?:drops|sells)\s+#?(?P<id>\d{1,7})\b", 70),
@@ -861,7 +891,275 @@ def _bare_candidates(text, quoted=False):
     return ("item", "quest")
 
 
+# --------------------------------------------------- the read-model consult
+#
+# The shape test above is deliberately data-blind: `#256` is not a licence to
+# make a guess look like knowledge. The door as a whole, though, may read the
+# pinned tables for the one thing shape cannot say — whether a name the player
+# typed *is* a row — because that is a fact the repo already holds, and every
+# refusal in the truth family had the same shape: the table holds the answer,
+# the line sits in front of it, and the door could not join them.
+#
+# The consult answers only for lines no template matched, under three rules:
+#
+#   A bare name resolves on identity. One exact row in one kind, and no row of
+#   the other page-kind naming it, is that page. Two kinds, or a longer name
+#   in the other kind that contains it, is the ambiguity the shape test already
+#   offers — never a pick by id. A term no name *is*, but longer names contain
+#   (Thunderfury and its DEPRECATED twin), is not an identity: it goes to
+#   search with the term preserved, which shows every row and chooses none. A
+#   term the tables have never heard keeps the shape verdict: silence is not
+#   proof, and the unknown-name ambiguity stays signed off.
+#
+#   A name inside a sentence is answered only when the sentence asks something
+#   of it: an acquisition, possession or copula frame for item/quest/NPC names,
+#   a travel frame for zone names — which open the route question, the level
+#   named in the line if the grammar reads one. Single-word names count only
+#   when exact: "twilight" is the first word of ninety rows and the name of
+#   none. A line about the visitor's own state ("my quest log", "get credit")
+#   is the character door, not a name lookup, and is never consulted.
+#
+#   The read model is the caller's when it has one (`server._resume_ask`). A
+#   bare `parse(line)` falls back on `search.default_paths()` and degrades —
+#   never errors — to the shape-only world when the gitignored tree is absent,
+#   so a fresh checkout answers exactly as it did before this section existed.
+#   `NO_TABLE` pins the shape world for every check the table itself asserts,
+#   so the self-verdicts cannot disagree between machines.
+
+NO_TABLE = object()
+
+_KIND_TABLES = (("items", "item"), ("quests", "quest"), ("npcs", "npc"))
+_PAGE_KINDS = ("item", "quest")
+
+# The words a sentence must carry for a name inside it to be an ask rather
+# than an anecdote. Deliberately narrow: the interrogatives this list used to
+# want (`what`, `how`, `where`) already have their own search templates, and a
+# line those matched never reaches the consult.
+_QUERY_FRAME = re.compile(
+    r"\b(get|gets|getting|got|find|finds|drop|drops|dropping|"
+    r"sell|sells|sold|craft|crafts|crafting|crafted|"
+    r"want|wants|wanted|need|needs|pick up|picks up|buy|buys|bought|"
+    r"farm|farms|farming|obtain|unlock|unlocks|unlocking|learn|learns|"
+    r"kill|kills|killing|equip|equips|equipped|use|used|"
+    r"turn in|turns in|turning in|is|are|was|were)\b")
+_ROUTE_FRAME = re.compile(
+    r"\b(been to|get to|gets to|go to|going to|head to|way to|"
+    r"travel|flying|questing|route)\b")
+
+# A line about the visitor's own state asks for the character door, not for a
+# page; the corpus's considered refusals (I08, C12) live here.
+_STATE_WORDS = re.compile(r"\b(quest log|inventory|credit)\b")
+
+_UNSET = object()
+_default_conn_state = _UNSET
+_index_cache = None  # (conn, index) — one cache; the door is one read model
+
+
+def _fold(value):
+    """A name as a player types it: casefolded, punctuation folded to spaces."""
+    return re.sub(r"[^a-z0-9]+", " ", str(value or "").casefold()).strip()
+
+
+def _default_read_conn():
+    """The site's own read model, opened once for a bare parse(), or None.
+
+    `search.connect` opens read-only and refuses to create; any failure here
+    (no tree, unreadable file) caches the absence, so the door keeps answering
+    exactly as it does on a fresh checkout instead of raising per line.
+    """
+    global _default_conn_state
+    if _default_conn_state is _UNSET:
+        try:
+            import search
+            read_db, _kb = search.default_paths()
+            _default_conn_state = search.connect(read_db)
+        except Exception:  # noqa: BLE001 - absence is the answer, not a crash
+            _default_conn_state = None
+    return _default_conn_state
+
+
+def _name_index(conn):
+    """Folded name tables for one read model: exact maps and sorted entries.
+
+    Built once per connection (identity-held, so a closed synthetic conn can
+    never be mistaken for the live one by a recycled id). A conn without the
+    expected tables yields None: the shape world again.
+    """
+    global _index_cache
+    if _index_cache is not None and _index_cache[0] is conn:
+        return _index_cache[1]
+    try:
+        index = {}
+        for table, _intent in _KIND_TABLES:
+            exact = {}
+            rows = []
+            for row in conn.execute(f"SELECT id, name FROM r_{table}"):
+                name = _fold(row["name"])
+                if not name or len(name.split()) > 6:
+                    continue
+                rows.append((name, int(row["id"])))
+                exact.setdefault(name, []).append(int(row["id"]))
+            index[table] = {"exact": exact, "entries": sorted(rows)}
+        zones = sorted({_fold(r["name"]) for r in conn.execute("SELECT name FROM r_zones")
+                        if r["name"] and len(str(r["name"]).split()) <= 6})
+        index["zones"] = {"exact": set(zones), "entries": zones}
+    except Exception:  # noqa: BLE001 - a tree the door cannot read is silence
+        return None
+    _index_cache = (conn, index)
+    return index
+
+
+def _lookup(entries, gram):
+    """(exact_ids, prefix_rows) for one n-gram in a sorted (fold, id) list."""
+    lo = bisect.bisect_left(entries, (gram,))
+    exact, pre = [], []
+    for name, rid in entries[lo:lo + 12]:
+        if name == gram:
+            exact.append(rid)
+        elif name.startswith(gram + " "):
+            pre.append((name, rid))
+        else:
+            break
+    if len(pre) == 12:               # a window full of prefixes is a tie
+        pre.append(None)             # — make it unresolvable, never a pick
+    return exact, pre
+
+
+def _prefixed(names, gram):
+    """Any zone name that begins with the gram (Un'Goro -> Un'Goro Crater)."""
+    lo = bisect.bisect_left(names, gram)
+    return any(name.startswith(gram + " ") for name in names[lo:lo + 12])
+
+
+def _contains(index, table, term):
+    """Any row whose full name contains the term as its own words."""
+    needle = f" {term} "
+    return any(needle in f" {name} " for name, _id in index[table]["entries"])
+
+
+_AMB = ("ambiguous",)
+
+
+def _table_bare(index, term):
+    """What the tables prove about a whole line that is a name, or None.
+
+    None keeps the shape verdict: a name the tables never heard stays the
+    signed-off item/quest ambiguity.
+    """
+    ex_i = index["items"]["exact"].get(term, [])
+    ex_q = index["quests"]["exact"].get(term, [])
+    if ex_i and ex_q:
+        return _AMB
+    if ex_i or ex_q:
+        ids = ex_i or ex_q
+        other = "quests" if ex_i else "items"
+        if _contains(index, other, term):
+            return _AMB        # Quel'Serrar: one item, and quests named after it
+        if len(ids) == 1:
+            return ("id", "item" if ex_i else "quest", ids[0])
+        return ("search", term)  # same-name twins: no single row owns the name
+    if _contains(index, "items", term) or _contains(index, "quests", term):
+        return ("search", term)  # Thunderfury: a token inside longer names
+    return None
+
+
+def _table_scan(index, text):
+    """A known name inside a longer sentence, when the sentence asks of it.
+
+    The ask frame carries every hit: a flat statement that happens to contain
+    a whole name ("Unable to complete the Work Well Done quest chain") is an
+    anecdote, and the corpus's considered refusals are exactly such lines.
+    A frameless whole-name clause was tried for the patch-note shape (B08) and
+    rejected for that reason — the quote's verdict belongs to a version-choice
+    probe, not to a door that guesses.
+    """
+    words = _fold(text).split()
+    route = bool(_ROUTE_FRAME.search(text))
+    if not (route or _QUERY_FRAME.search(text)):
+        return None
+    if _STATE_WORDS.search(text):
+        return None
+    for n in range(min(6, len(words)), 0, -1):
+        for i in range(len(words) - n + 1):
+            gram = " ".join(words[i:i + n])
+            if any(w in _ENTITYLESS_WORDS for w in words[i:i + n]):
+                continue
+            if n == 1 and len(gram) < 5:
+                continue
+            zone = (gram in index["zones"]["exact"]
+                    or _prefixed(index["zones"]["entries"], gram))
+            if zone and route:
+                return ("intent", "leveling")
+            hits = {}
+            for table, kind in _KIND_TABLES:
+                exact, pre = _lookup(index[table]["entries"], gram)
+                if exact:
+                    hits[kind] = (exact, pre)
+            if not hits:
+                continue         # prefix-only is how "the way" reads like a
+            pages = [k for k in hits if k in _PAGE_KINDS]   # name: never one
+            exact_pages = sum(len(hits[k][0]) for k in pages)
+            if len(pages) > 1 or exact_pages > 1:
+                return _AMB    # the pages genuinely still fight: shape's answer
+            if pages:          # exactly one page-kind is the whole name
+                return ("id", pages[0], hits[pages[0]][0][0])
+            exact, _pre = hits["npc"]
+            if len(exact) == 1:
+                return ("id", "npc", exact[0])
+            return _AMB
+    return None
+
+
+def _consult_result(verdict, term, text):
+    """A consult verdict becomes the Result the design already allows."""
+    if verdict is _AMB:
+        return Result("ambiguous", None, {}, ("item", "quest"), text)
+    kind = verdict[0]
+    if kind == "search":
+        return Result("matched", "search", {"q": verdict[1]}, (), text)
+    if kind == "intent":
+        intent = BY_NAME[verdict[1]]
+        return Result("matched", verdict[1],
+                      fill_slot_values(intent.slots + intent.optional, text, {}),
+                      (), text)
+    return Result("matched", verdict[1], {"id": verdict[2]}, (), text)
+
+
+def _consult(index, text, candidates):
+    """The table step for one line no template matched, or None for the shape.
+
+    A whole line the shape test already reads as a name is judged by identity;
+    the n-gram scan is the sentence case, and it also carries the short
+    "for me it was ornate spyglass" line — the scan's window bounds it, not
+    the shape test's six. Pure numbers never consult the tables at all: `43`
+    is a level as much as an id, and that ambiguity is signed off. A line the
+    shape test rejected as interface vocabulary ("help", "layer") is not a
+    name, however many rows contain the word.
+    """
+    if re.fullmatch(r"[\d\s,.]*", text or ""):
+        return None
+    folded = _fold(text)
+    if not folded:
+        return None
+    words = folded.split()
+    if candidates is not None and len(words) <= 6:
+        verdict = _table_bare(index, folded)
+        if verdict is not None:
+            return _consult_result(verdict, folded, text)
+    if any(w in _ENTITYLESS_WORDS for w in words) and len(words) <= 6:
+        return None            # the shape test refused this line for good reason
+    verdict = _table_scan(index, text)
+    if verdict is not None:
+        return _consult_result(verdict, folded, text)
+    return None
+
+
 def _resolve(text, rules, quoted=False, read_conn=None):
+    if read_conn is NO_TABLE:      # shape-only: the world of a tree-less checkout
+        read_conn = None
+        shape_only = True
+    else:
+        shape_only = False
     found = _ranked(text, rules)
     entity = entity_request(text)
     if entity is not None:
@@ -891,6 +1189,13 @@ def _resolve(text, rules, quoted=False, read_conn=None):
         return Result("matched", rule.intent,
                       fill_slot_values(declared, text, slots), (), text)
     candidates = _bare_candidates(text, quoted=quoted)
+    if not shape_only:
+        conn = read_conn if read_conn is not None else _default_read_conn()
+        index = _name_index(conn) if conn is not None else None
+        if index is not None:
+            consulted = _consult(index, text, candidates)
+            if consulted is not None:
+                return consulted
     if candidates:
         return Result("ambiguous", None, {}, candidates, text)
     return Result("menu", MENU, {}, (), text)
@@ -903,6 +1208,12 @@ def parse(line, read_conn=None):
     before the shape test can see them: a visitor says "this is a name, not a
     sentence" by wrapping it, and the wrap has to survive normalisation as a
     fact about the line.
+
+    A line nothing matched is consulted against the read model: the caller's
+    when it handed one over, else the tree `search.default_paths()` names. A
+    bare parse() on a checkout without that tree degrades to the shape verdicts
+    of record, never to an error; `NO_TABLE` pins the shape world inside the
+    table's own checks, so every pinned verdict is machine-independent.
     """
     return _resolve(_normalise(line), RULES, quoted=_is_quoted(line),
                     read_conn=read_conn)
@@ -1053,7 +1364,7 @@ def example_problems(intents=None, rules=None):
             if (any(slot in intent.slots for slot in ("id", "ids"))
                     and re.search(r"(?<![\w])#?\d+\b", line)):
                 problems.append(f"{intent.name}: bare entity integer in example {line!r}")
-            result = _resolve(_normalise(line), rules)
+            result = _resolve(_normalise(line), rules, read_conn=NO_TABLE)
             if result.status != "matched" or result.intent != intent.name:
                 problems.append(f"{intent.name}: {line!r} resolved to "
                                 f"{result.status}/{result.intent}")
@@ -1153,6 +1464,16 @@ SLOT_CASES = (
     # the acquisition verb in front of a destination is still a level question
     # with no level said, and never a name: "to 60" is not a thing to search for
     ("where do i get to 60", "menu", "menu", {}),
+    # the corpus register: the level beside the quests, the question-word
+    # typo, the gold verb, the craft priced in words, and the two-intent tie
+    ("how can i find quests when i am for example in loch modan, level 15",
+     "matched", "leveling", {"level": 15}),
+    ("were do i go at 49", "matched", "leveling", {"level": 49}),
+    ("sunken temple is printing thousands of gold why", "matched",
+     "flip_scan", {}),
+    ("lhh craft price", "matched", "recipe_flips", {}),
+    ("where does cruel barb drop and what is it worth", "ambiguous",
+     ("recipe_flips", "search"), {}),
 )
 
 
@@ -1161,7 +1482,7 @@ def slot_case_problems(rules=None):
     rules = RULES if rules is None else rules
     problems = []
     for line, status, target, slots in SLOT_CASES:
-        result = _resolve(_normalise(line), rules)
+        result = _resolve(_normalise(line), rules, read_conn=NO_TABLE)
         got = result.candidates if status == "ambiguous" else result.intent
         if (result.status, got, result.slots) != (status, target, slots):
             problems.append(f"{line!r}: expected {status} {target} {slots}, got "
@@ -1218,8 +1539,9 @@ def candidate_problems(rules=None):
     rules = RULES if rules is None else rules
     problems = []
     for line, status, target in CANDIDATE_CASES:
-        result = parse(line) if rules is RULES else _resolve(
-            _normalise(line), rules, quoted=_is_quoted(line))
+        result = _resolve(_normalise(line), RULES, read_conn=NO_TABLE,
+                          quoted=_is_quoted(line)) if rules is RULES else _resolve(
+            _normalise(line), rules, read_conn=NO_TABLE, quoted=_is_quoted(line))
         got = result.candidates if status == "ambiguous" else result.intent
         want = target if status == "ambiguous" else MENU
         if (result.status, got) != (status, want):
@@ -1236,21 +1558,21 @@ FORBIDDEN_IMPORTS = ("time", "datetime", "random", "socket", "urllib", "http")
 def _acceptance_problems(rules):
     """The three cases the card is signed off on."""
     problems = []
-    result = _resolve("what should i quest next at 43", rules)
+    result = _resolve("what should i quest next at 43", rules, read_conn=NO_TABLE)
     if (result.status, result.intent, result.slots) != ("matched", "leveling",
                                                         {"level": 43}):
         problems.append("'what should i quest next at 43' must be leveling/43, "
                         f"got {result.status}/{result.intent}/{result.slots}")
-    result = _resolve("thunderfury", rules)
+    result = _resolve("thunderfury", rules, read_conn=NO_TABLE)
     if result.status != "ambiguous" or result.candidates != ("item", "quest"):
         problems.append("'thunderfury' must be ambiguous between item and quest, "
                         f"got {result.status}/{result.candidates}")
     if result.intent is not None:
         problems.append("'thunderfury' picked an intent; ambiguity must not")
-    result = _resolve("zxcvbnm", rules)
+    result = _resolve("zxcvbnm", rules, read_conn=NO_TABLE)
     if (result.status, result.intent) != ("menu", MENU):
         problems.append(f"'zxcvbnm' must be the menu, got {result.status}/{result.intent}")
-    result = _resolve("what next", rules)
+    result = _resolve("what next", rules, read_conn=NO_TABLE)
     if (result.status, result.intent, result.slots, result.missing) != (
             "matched", "leveling", {}, ("level",)):
         problems.append("'what next' must be leveling with the level missing, "
@@ -1262,7 +1584,7 @@ def _acceptance_problems(rules):
     # must not become the ask that explains the file.
     for line in ("how do i install the addon", "where do i download it",
                  "the addon isn't showing up", "addon not working"):
-        result = _resolve(line, rules)
+        result = _resolve(line, rules, read_conn=NO_TABLE)
         if (result.status, result.intent) != ("matched", "addon_install"):
             problems.append(f"{line!r} must be addon_install, got "
                             f"{result.status}/{result.intent}")
@@ -1289,7 +1611,7 @@ def _reply_problems(carry=True):
     self-test plants to prove this check can go red.
     """
     problems = []
-    missing = _resolve("what next", RULES)
+    missing = _resolve("what next", RULES, read_conn=NO_TABLE)
     document = to_document(missing)
     if (document["status"], document["intent"]["name"]) != ("matched", "leveling"):
         problems.append(f"'what next' must carry leveling, got {document}")
@@ -1324,19 +1646,119 @@ def _reply_problems(carry=True):
     if parse("what about 44").status != MENU:
         problems.append("a follow-up wrapper with nothing pending must be the menu")
 
-    ambiguous = to_document(_resolve("thunderfury", RULES))
+    ambiguous = to_document(_resolve("thunderfury", RULES, read_conn=NO_TABLE))
     if [row["name"] for row in ambiguous["candidates"]] != ["item", "quest"]:
         problems.append(f"'thunderfury' must offer item and quest, got "
                         f"{ambiguous['candidates']}")
     if ambiguous["intent"] is not None:
         problems.append("an ambiguity must carry no intent")
 
-    menu_document = to_document(_resolve("zxcvbnm", RULES))
+    menu_document = to_document(_resolve("zxcvbnm", RULES, read_conn=NO_TABLE))
     if [row["capability"] for row in menu_document["intents"]] != [
             intent.capability for intent in menu()]:
         problems.append("the menu document must list every visitor intent, in "
                         "manifest order")
     return problems
+
+
+# ---------------------------------------------------------------- consult cases
+#
+# The read-model verdicts, pinned against a synthetic mini read model built
+# by the self-test itself. The shapes that matter are all here: a unique item,
+# a same-name twin pair, a DEPRECATED row, a quest named after an item, a
+# quest name three quests share, and a zone. The synthetic file keeps these
+# assertions identical on CI (no databases tree) and on a full checkout — the
+# live tree is the question gate's job, never the self-test's.
+_CONSULT_ITEMS = (
+    (5191, "Cruel Barb"),
+    (12640, "Lionheart Helm"), (12717, "Plans: Lionheart Helm"),
+    (5507, "Ornate Spyglass"), (22250, "Herb Pouch"),
+    (18348, "Quel'Serrar"), (22222, "Chemistry Set"),
+    (19019, "Thunderfury, Blessed Blade of the Windseeker"),
+    (289294, "Thunderfury, Blessed Blade of the Windseeker"),
+    (17802, "Thunderfury, Blessed Blade of the Windseeker DEPRECATED"),
+)
+_CONSULT_QUESTS = (
+    (7787, "Rise, Thunderfury!"),
+    (7508, "The Forging of Quel'Serrar"), (7509, "The Forging of Quel'Serrar"),
+    (3101, "Moonglade"), (3102, "Moonglade"), (3103, "Moonglade"),
+)
+_CONSULT_NPCS = ((99, "Alchemist Arbington"), (100, "Tooga"))
+_CONSULT_ZONES = ("Moonglade", "Sunken Temple", "Azshara", "Un'Goro Crater",
+                  "Loch Modan", "The Deadmines")
+
+CONSULT_CASES = (
+    # bare identity: one exact row answers; a shared or contained name does not
+    ("cruel barb", "matched", "item", {"id": 5191}),
+    ("lionheart helm", "matched", "item", {"id": 12640}),
+    ("thunderfury", "matched", "search", {"q": "thunderfury"}),
+    ("quel'serrar", "ambiguous", ("item", "quest"), {}),
+    ("moonglade", "matched", "search", {"q": "moonglade"}),
+    # a number and an unknown mash never consult: their shape verdicts stand
+    ("19019", "ambiguous", ("item", "quest"), {}),
+    ("zxcvbnm", "menu", "menu", {}),
+    # quoting still means "this is a name"; the tables then say which one
+    ('"the deadmines"', "ambiguous", ("item", "quest"), {}),
+    # the corpus's refused shapes: a name inside a sentence, with the ask
+    ("for me it was ornate spyglass ...", "matched", "item", {"id": 5507}),
+    ("if you have a herb pouch equipped in your reagent bag slot the quest "
+     "item might have been put inside it", "matched", "item", {"id": 22250}),
+    ("i haven't been to moonglade yet but i have a turn in the for 11k xp. "
+     "how do i get there? i'm in teldressil, do i want to flying to auberdine",
+     "matched", "leveling", {}),
+    ("can i get you a hermesaddon.lua so you can plan my questing while i "
+     "wait out rez sickness. i've died a few time in un'goro and need to go "
+     "do something else", "matched", "leveling", {}),
+    # the patch-note line stays the menu: no frame asks anything of the name,
+    # and the version-choice the quote deserves belongs to a probe, not a guess
+    ("unchanged: the forging of quel'serrar, 60 raid, onyxia's lair",
+     "menu", "menu", {}),
+    # the lines that must stay refusals: a state question is not a name
+    # lookup, and a sentence with no ask frame never reaches the tables
+    ("i can't find a craftman's writ for demonslaying in my quest log after "
+     "porting to if. why?", "menu", "menu", {}),
+    ("does the chemistry set behind alchemist arbington count as an alchemy "
+     "trainer", "menu", "menu", {}),
+    # a template that matched outranks the consult: the acquisition frame is
+    # search's own, with the term preserved
+    ("who drops thunderfury", "matched", "search", {"q": "thunderfury"}),
+)
+
+
+def _synthetic_read():
+    """A temp read model carrying exactly the shapes CONSULT_CASES judge."""
+    import os
+    import sqlite3
+    import tempfile
+    path = os.path.join(tempfile.mkdtemp(prefix="ask-consult-"), "wow_read.db")
+    conn = sqlite3.connect(path)
+    conn.row_factory = sqlite3.Row
+    for table, rows in (("r_items", _CONSULT_ITEMS), ("r_quests", _CONSULT_QUESTS),
+                        ("r_npcs", _CONSULT_NPCS)):
+        conn.execute(f"CREATE TABLE {table} (id INTEGER PRIMARY KEY, name TEXT)")
+        conn.executemany(f"INSERT INTO {table} (id, name) VALUES (?, ?)", rows)
+    conn.execute("CREATE TABLE r_zones (name TEXT)")
+    conn.executemany("INSERT INTO r_zones (name) VALUES (?)",
+                     [(name,) for name in _CONSULT_ZONES])
+    conn.commit()
+    return conn
+
+
+def consult_case_problems():
+    """Every consult case must produce its whole verdict against the tables."""
+    conn = _synthetic_read()
+    try:
+        problems = []
+        for line, status, target, want in CONSULT_CASES:
+            result = _resolve(_normalise(line), RULES, quoted=_is_quoted(line),
+                              read_conn=conn)
+            got = result.candidates if status == "ambiguous" else result.intent
+            if (result.status, got, result.slots) != (status, target, want):
+                problems.append(f"{line!r}: expected {status} {target} {want}, "
+                                f"got {result.status} {got} {result.slots}")
+        return problems
+    finally:
+        conn.close()
 
 
 def self_test(manifest_text=None):
@@ -1370,6 +1792,7 @@ def self_test(manifest_text=None):
           else ["the item example's bare integer was not refused by name"])
     check("acceptance", _acceptance_problems(RULES))
     check("candidates", candidate_problems())
+    check("read-model consult", consult_case_problems())
     check("reply", _reply_problems())
     check("slots vocabulary", slot_problems())
 
@@ -1384,7 +1807,7 @@ def self_test(manifest_text=None):
     print(f"slot cases ({len(SLOT_CASES)}):")
     slot_problems_found = slot_case_problems()
     for line, status, target, want in SLOT_CASES:
-        result = _resolve(_normalise(line), RULES)
+        result = _resolve(_normalise(line), RULES, read_conn=NO_TABLE)
         got = result.candidates if status == "ambiguous" else result.intent
         ok = (result.status, got, result.slots) == (status, target, want)
         print(f"  {'PASS' if ok else 'FAIL'} {line!r} -> {result.status} "
