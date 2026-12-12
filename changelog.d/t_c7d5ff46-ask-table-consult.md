@@ -20,3 +20,12 @@
   family 2/7 -> 7/7 right; truth family 5 -> 12 right, 14 refusals
   remaining, each with a named why in the PR body; realism 22 -> 32
   right, 50 -> 40 wrong; zero regressions on any family.
+
+### Changed
+
+- The site gate's frozen ask-menu page no longer turns on the bare name
+  `thunderfury` — after the consult that name answers as a search, per the
+  torture plan — it freezes the numeric item|quest tie `19019`, whose shape
+  verdict never consults. The reason table and the chat-boundary case move
+  with the same verdict; the golden was re-blessed through the declared
+  diff, not dumped.
