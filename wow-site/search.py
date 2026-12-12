@@ -956,6 +956,102 @@ def _source_order(entry):
     )
 
 
+# The drop-zone resolver. `item_sources.zone` is a raw string, and the same
+# word "Zone" was drawing outdoor areas ("Silithus"), instances ("Scarlet
+# Monastery"), raids ("Molten Core") and battlegrounds ("Warsong Gulch") with
+# nothing to tell them apart. The client's own tables tell them apart:
+# `db2_maps.instance_type` is the Map.db2 rank of every map this build ships,
+# and `r_zones` is the area list the quest rows already trust. The resolver
+# reads both once per item and classifies each drop/vendor row's zone into a
+# `zone_kind`, so the answer is the data's, not the renderer's guess — the
+# same producer-side shape as `place_and_category`, where the quest's sort
+# word rides in `category` and the view only labels.
+#
+# `db2_maps.instance_type` arrives as text on this build ('0'..'4'): outdoor
+# map, instance, raid, battleground, and the later dungeon rank, which maps
+# with '1' because both are instances by any name. An unrecognised rank
+# classifies as nothing rather than as a guess, and so does a KB built
+# without the table — the row keeps its zone string unlabeled, exactly as a
+# build without `r_zones` keeps the pre-vocabulary quest reading.
+_ZONE_KIND_BY_INSTANCE_TYPE = {
+    "0": "continent",
+    "1": "instance",
+    "2": "raid",
+    "3": "battleground",
+    "4": "instance",
+}
+
+# The kinds the renderer labels: an instanced zone is a different fact from
+# an outdoor one, so it earns the word. A continent zone keeps its bare cell
+# under the Zone header, the way a quest row's place keeps its bare cell
+# under Zone and never borrows the Category column.
+INSTANCE_LIKE_ZONE_KINDS = ("instance", "raid", "battleground")
+
+
+def _zone_kind_table(kb_conn):
+    """Zone-name to `db2_maps.instance_type` for the KB's map rows.
+
+    Rows are read in map-id order and the first name wins, so a duplicated
+    map name cannot make one run classify a zone and the next refuse it. A KB
+    without the table answers the empty map: absence, not a failed page.
+    """
+    kinds = {}
+    if kb_conn is None:
+        return kinds
+    try:
+        rows = kb_conn.execute(
+            "SELECT name, instance_type FROM db2_maps ORDER BY map_id"
+        ).fetchall()
+    except sqlite3.Error:
+        return kinds
+    for row in rows:
+        name = row["name"] or ""
+        if name and name not in kinds:
+            kinds[name] = str(row["instance_type"] or "").strip()
+    return kinds
+
+
+def drop_zone_kind(zone, zone_kinds, zone_names):
+    """One raw zone string as a `zone_kind`, or None when nothing says.
+
+    The map's own rank answers first — a name that is a map of this build
+    carries its client-truth kind whatever the area list also says — and an
+    area of `r_zones` that is no map is a continent zone. A string neither
+    table names is unclassified: the resolver never infers a kind from the
+    shape of a word, the same rule `place_and_category` holds to.
+    """
+    if not zone:
+        return None
+    kind = _ZONE_KIND_BY_INSTANCE_TYPE.get(zone_kinds.get(zone, ""))
+    if kind is not None:
+        return kind
+    if zone_names and zone in zone_names:
+        return "continent"
+    return None
+
+
+def _attach_zone_kinds(entries, kb_conn, read_conn):
+    """Attach `zone_kind` to every classifiable drop and vendor row.
+
+    The classification happens once, on the producer's side, so every
+    renderer of the same document labels the same rows: quest rows carry
+    their split in `place`/`category` the same way for the same reason.
+    A row with no zone, or one no table names, keeps no `zone_kind` key —
+    the renderer treats the missing key as unclassified, never as blank.
+    """
+    zone_kinds = _zone_kind_table(kb_conn)
+    zone_names = zones(read_conn) if read_conn is not None else None
+    if not zone_kinds and not zone_names:
+        return entries
+    for entry in entries:
+        if entry.get("kind") not in ("drop", "vendor") or not entry.get("zone"):
+            continue
+        kind = drop_zone_kind(entry["zone"], zone_kinds, zone_names)
+        if kind is not None:
+            entry["zone_kind"] = kind
+    return entries
+
+
 def item_sources(kb_conn, item_id, read_conn=None):
     """Every drop, vendor, quest, object, container and craft for an item.
 
@@ -977,6 +1073,11 @@ def item_sources(kb_conn, item_id, read_conn=None):
     base's rows stand where the dump holds no pair — those pairs are the
     builder's defects, named as such, and still drawn rather than dropped.
     With no index configured, nothing here changes.
+
+    Every classifiable drop and vendor row also carries `zone_kind`: the
+    resolver above reads the client's map rank and area list once per item
+    and attaches the answer to the document, so the view labels the zone
+    cell instead of inventing a kind.
     """
     columns = ", ".join(SOURCE_COLUMNS)
     rows = kb_conn.execute(
@@ -1001,7 +1102,9 @@ def item_sources(kb_conn, item_id, read_conn=None):
                    not in covered]
         entries.extend(flip)
     if read_conn is None:
-        return sorted(entries, key=_source_order) if flip else entries
+        return _attach_zone_kinds(
+            sorted(entries, key=_source_order) if flip else entries,
+            kb_conn, read_conn)
     # A quest row's `zone` is the quest's QuestSort, not a place: on 619 live
     # reward rows it is a category ("Seasonal", "Warrior", "Ahn'Qiraj War").
     # The place is the quest's own turn-in column, so the row carries both and
@@ -1020,8 +1123,9 @@ def item_sources(kb_conn, item_id, read_conn=None):
                    if (entry.get("kind"), entry.get("source_id"))
                    not in covered]
     if not overlay and not flip:
-        return entries
-    return sorted(entries + overlay, key=_source_order)
+        return _attach_zone_kinds(entries, kb_conn, read_conn)
+    return _attach_zone_kinds(
+        sorted(entries + overlay, key=_source_order), kb_conn, read_conn)
 
 
 _RECIPE_NAME_PREFIXES = (

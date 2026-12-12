@@ -144,6 +144,7 @@ FIELD_OF = {
     "min_level": ("source.level_band", "npc.level"),
     "max_level": ("source.level_band", "npc.level", "spell.level_band"),
     "zone": ("quest.zone", "npc.zone", "source.zone"),
+    "zone_kind": ("source.zone_kind",),
     "place": ("quest.place",),
     "category": ("quest.category",),
     "quest_level": ("quest.level",),
