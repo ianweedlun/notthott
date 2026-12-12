@@ -281,6 +281,12 @@ def refusal_text(page, path=""):
     book and carries a section per refusal, so the sentence read is the one a
     section tagged with this route drew; a page with one refusal, or none
     tagged, reads as it always did.
+
+    A page that tags its refusals and carries none for `path` is a page where
+    this route drew no refusal, so it answered: reading the other section's
+    sentence instead would hand `/flip-scan` the vendor file's 70 min bound
+    (and `/vendor-watch` the book's 180) whenever one engine was stale and the
+    other was not (#478).
     """
     scope = page
     sections = list(REFUSAL_DIV.finditer(page))
@@ -288,10 +294,11 @@ def refusal_text(page, path=""):
     mine = [s for tag, s in tagged if tag and path and tag.group("route") == path]
     if mine:
         scope = mine[0].group(0)
-    elif any(tag for tag, _ in tagged):
-        # Sections are tagged but none answers this route: the page is not
-        # talking to this route, so read its first refusal rather than nothing.
-        scope = sections[0].group(0)
+    elif any(tag for tag, _ in tagged) and path:
+        # Every refusal on this page belongs to a named route, and none of them
+        # is this one: this route's section answered while its neighbour
+        # refused. Silence here, not the neighbour's sentence.
+        return None, "", ""
     text = REFUSED_TEXT.search(scope)
     attr = REFUSED_ATTR.search(scope)
     attribute = attr.group("code") if attr else ""
@@ -918,6 +925,43 @@ def self_test():
     check("composed-page: an untagged refusal page reads as it always did",
           read_page(ROUTE_BY_PATH["/vendor-watch"], 409, untagged, at_181, 1)
           .bound_reported == 70)
+    # One section stale, the other answering is the live shape the composed
+    # page is built for: it is a 200, it names one sentence, and the route that
+    # answered may not be handed that sentence (#478).
+    vendor_only = _refusal("stale_snapshot", _stale_detail(age=181, bound=70),
+                           status=200, section="/vendor-watch")[1]
+    silent_flip = read_page(ROUTE_BY_PATH["/flip-scan"], 200, vendor_only,
+                            at_181, 1)
+    check("composed-page: a route whose section answered draws no refusal",
+          silent_flip.klass == "answer",
+          f"{silent_flip.klass} {silent_flip.code} {silent_flip.bound_reported}")
+    check("composed-page: that route inherits neither bound nor code",
+          not check_record(ROUTE_BY_PATH["/flip-scan"], silent_flip, 1),
+          str(check_record(ROUTE_BY_PATH["/flip-scan"], silent_flip, 1)[:1]))
+    flip_only = _refusal("stale_snapshot", _stale_detail(age=181, bound=180),
+                         status=200, section="/flip-scan")[1]
+    silent_vendor = read_page(ROUTE_BY_PATH["/vendor-watch"], 200, flip_only,
+                              at_181, 1)
+    check("composed-page: the alias answers on the same rule, either way round",
+          silent_vendor.klass == "answer"
+          and read_page(ROUTE_BY_PATH["/flip-scan"], 200, flip_only, at_181, 1)
+          .bound_reported == 180,
+          f"{silent_vendor.klass} {silent_vendor.bound_reported}")
+    # End to end, over the real renderer and the real engines: a book inside
+    # 180 min and a vendor file past 70 is one answering section and one
+    # refusing one, and the census must pass it.
+    mixed_now = "2026-12-03T02:00:00Z"
+    mixed = probe_in_process(server, fixture, mixed_now)
+    mixed_report = census(mixed, parse_instant(mixed_now), tolerance=0)
+    mixed_vendor = [r for r in mixed_report.records if r.route == "/vendor-watch"]
+    check("composed-page: a fresh book beside a stale vendor file passes the "
+          "census",
+          not mixed_report.findings,
+          "; ".join(f"{c}: {d}" for c, d in mixed_report.findings[:2]))
+    check("composed-page: the stale half is still censused where it refused",
+          bool(mixed_vendor) and mixed_vendor[0].klass == "operational"
+          and mixed_vendor[0].bound_reported == VENDOR_BOUND_MIN,
+          str([(r.route, r.klass, r.bound_reported) for r in mixed_vendor]))
 
     # --- 2. the age arithmetic, either side of the bound --------------------
     state_181, age_181 = rot_state("20261204T182452Z",
