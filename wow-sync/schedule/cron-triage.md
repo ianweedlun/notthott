@@ -30,10 +30,14 @@ each wrapped job needs a thin runner installed there:
     exec python3 /home/ian/notthott/testing/cron_triage.py \
         --job <name> -- <original script> "$@"
 
-Each of the six paging jobs (`census`, `torture tick`, `queue watchdog`,
-`hygiene tick`, `AH snapshot sync`, `board worker`) is then edited to
-`--deliver local` with the runner as its script. Until the runners are
-installed and the edits applied, the jobs keep their current delivery.
+Each of the five no-agent paging jobs (`census`, `torture tick`, `queue
+watchdog`, `hygiene tick`, `AH snapshot sync`) is then edited to
+`--deliver local` with the runner as its script. The sixth paging job, the
+`board worker`, is an agent job, not a script job: its script field stays
+empty and only its `--deliver` is set to `local` — its routine report is
+drift, and the needs-owner facts it finds (blocked cards) are paged by the
+wrapped queue watchdog. Until the runners are installed and the edits
+applied, the jobs keep their current delivery.
 
 ## Self-test
 
