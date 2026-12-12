@@ -1,6 +1,6 @@
 {
  "schema": "notthott-pulse/1",
- "generated_at": "2026-12-12T18:00:29Z",
+ "generated_at": "2026-12-12T18:39:16Z",
  "sources": {
   "ledger": {
    "path": "docs/qa/torture/ledger.json",
@@ -10,7 +10,7 @@
   },
   "runs": {
    "count": 60,
-   "files_seen": 137,
+   "files_seen": 138,
    "refused": [
     {
      "file": "run-20261208T040038Z.json",
@@ -319,19 +319,23 @@
     {
      "file": "run-20261212T170042Z.json",
      "why": "a different corpus (72 probe(s) vs 63)"
+    },
+    {
+     "file": "run-20261212T180043Z.json",
+     "why": "a different corpus (72 probe(s) vs 63)"
     }
    ],
    "digest_recorded": 1
   },
   "board": {
-   "done_cards": 34,
-   "attempts": 357,
-   "attempts_per_card": "10.50",
-   "as_of": "2026-12-12T17:48:08Z"
+   "done_cards": 36,
+   "attempts": 359,
+   "attempts_per_card": "9.97",
+   "as_of": "2026-12-12T18:08:36Z"
   },
   "last_receipt": {
-   "run_at": "2026-12-12T17:00:42+00:00",
-   "finished_at": "2026-12-12T17:00:43+00:00",
+   "run_at": "2026-12-12T18:00:44+00:00",
+   "finished_at": "2026-12-12T18:00:45+00:00",
    "probes_attempted": 72,
    "probes_expected": 72,
    "outcomes": {
@@ -5727,5 +5731,5 @@
   "fixed": 0,
   "verified": 0
  },
- "sha256": "a7a916dfc73820463c9df5e765e40691ca7d963aab241c8375b4c1cb3c777e06"
+ "sha256": "ed70677fe6a77a73a1f7c5439c58fb0d1a32804cefdb5771f586196c7cbea291"
 }
