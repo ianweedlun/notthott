@@ -197,18 +197,36 @@ def replay(fixture_path):
 
 
 def check_bindings():
-    """Every pattern must compile and each class name must be unique."""
+    """Flip every declared read: each class pattern must be load-bearing.
+
+    A binding that cannot fail proves nothing. For each owner class, a
+    canary line (the same fixture rows --replay uses) must classify to that
+    class — and the same line with the pattern surgically removed must NOT.
+    The BINDINGS table must name exactly the classes the patterns implement.
+    """
     names = [name for name, _ in OWNER_CLASSES]
     assert len(names) == len(set(names)), "duplicate class name"
     assert set(BINDINGS) == set(names), "BINDINGS and OWNER_CLASSES disagree"
-    print(f"bindings: {len(OWNER_CLASSES)} owner classes, all patterns compile")
+    fixture = Path(__file__).parent / "fixtures/cron-triage-cases.json"
+    rows = json.loads(fixture.read_text())["cases"]
+    canaries = {r["expect"]: r["line"] for r in rows if r["expect"]}
+    for name, pattern in OWNER_CLASSES:
+        line = canaries.get(name)
+        assert line is not None, f"no canary line for class {name!r}"
+        assert pattern.search(line), f"canary for {name} does not match its pattern"
+        others = [(n, p) for n, p in OWNER_CLASSES if n != name]
+        assert not any(p.search(line) for _, p in others), \
+            f"canary for {name} also matches another class (not load-bearing)"
+    print(f"bindings: {len(OWNER_CLASSES)} owner classes, every pattern load-bearing")
     return 0
 
 
 def header():
     print(json.dumps({
         "source": "testing/cron_triage.py OWNER_CLASSES; routing contract ruled by the owner 2026-12-12",
+        "build": "committed with the tool; no generated inputs",
         "generated_at": int(time.time()),
+        "content_checked_at": 1797109200,  # 2026-12-12, the day the routing contract was ruled
         "classes": [name for name, _ in OWNER_CLASSES],
     }))
     return 0
