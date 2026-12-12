@@ -71,6 +71,15 @@ What this refuses:
                      be satisfied by the commenter alone; a template with
                      `requires: []` planted in any of the three files turns the
                      case red naming the kind
+  comments-absence   an eligible page with nobody to seat names its empty
+                     Archive instead of drawing nothing: a creature planted
+                     above the roster's level cap renders the plain-text marker
+                     and one `notice` sentence naming the page's floor and the
+                     roster's cap with no comment item anywhere, the same
+                     creature planted back inside the cap renders a normal
+                     3-6 comment thread, all three seat filters (lost roster,
+                     level floor, unmatched voice) name their own cause, and
+                     restoring the shared `return None` turns the case red
   comments-world     a comment's container accepts the item's binding: every
                      template's `institutions` are in `data/world.json`, the
                      phrases a template names match its declaration, a template
@@ -2172,6 +2181,132 @@ def case_comments_silent(ctx):
                       "its requires list is empty, so it fires on any page")
 
 
+# A level-63 creature planted into a copy of the fixture, and the same creature
+# planted back inside the cast. The read model's own npcs top out at 27, so the
+# unseatable shape only exists here once it is written; 10184 is Onyxia's live
+# id and the shape this card was filed against.
+ABSENCE_NPC = 10184
+ABSENCE_NPC_SEATED = 10185
+
+
+def case_comments_absence(ctx):
+    """An eligible page nobody can be seated on names its empty Archive.
+
+    `block` answers two different states and only one of them is silence. No
+    eligible template is `comments-silent`'s business: there is no fiction to
+    label, so no region is drawn. Templates that fit, with no roster member left
+    who can speak them, used to share that one `return None` — which is how a
+    level-63 creature (Onyxia, 10184) carried neither an Archive nor a reason.
+    Such a page must now draw the named absence: the marker notice, then one
+    `notice` sentence carrying the page's own floor and the roster's cap, and no
+    comment item anywhere. Planted back inside the cap the same row must draw a
+    real thread, so the branch cannot rot into permanent silence, and each of
+    the three seat filters must name its own cause rather than one shared
+    sentence guessing at all of them.
+    """
+    import comments  # noqa: E402  (the module under test, from `module_dir`)
+
+    with tempfile.TemporaryDirectory(prefix="comments-absence-") as tmp:
+        read_db = Path(tmp) / "read.db"
+        shutil.copyfile(ctx.read_db, read_db)
+        connection = sqlite3.connect(str(read_db))
+        try:
+            for npc_id, level in ((ABSENCE_NPC, 63), (ABSENCE_NPC_SEATED, 27)):
+                connection.execute(
+                    "INSERT OR REPLACE INTO r_npcs (id, name, zone, faction,"
+                    " source_db, source_table, source_id, built_at)"
+                    " VALUES (?, 'Onyxia', 'Onyxia''s Lair', 'Horde',"
+                    " 'wow_forever.db', 'npcs', ?, '2000-01-01T00:00:00Z')",
+                    (npc_id, npc_id))
+                connection.execute(
+                    "INSERT OR REPLACE INTO npcs (id, name, title, min_level,"
+                    " max_level, elite, zone, friendly_to, faction)"
+                    " VALUES (?, 'Onyxia', NULL, ?, ?, 1, 'Onyxia''s Lair',"
+                    " NULL, 'Horde')", (npc_id, level, level))
+            connection.commit()
+        finally:
+            connection.close()
+
+        def page(npc_id):
+            status, _, body, _ = ctx.server.respond(
+                f"/npc/{npc_id}", {}, read_db, read_db)
+            if status != 200:
+                _fail("comments-absence", f"200 for planted NPC {npc_id}",
+                      f"{status} {body[:200]!r}")
+            return body.decode("utf-8")
+
+        absent = page(ABSENCE_NPC)
+        if '<section class="comments"' in absent:
+            _fail("comments-absence",
+                  "an unseatable page draws no Archive section",
+                  "it drew a comments section")
+        if '<li class="comment">' in absent:
+            _fail("comments-absence", "and no comment item",
+                  f"{absent.count('<li class=\"comment\">')} item(s)")
+        start = absent.find(f"{comments.ARCHIVE_TITLE}:")
+        if start < 0:
+            _fail("comments-absence", "the named absence is drawn on the page",
+                  absent[absent.find("NON-DATA"):absent.find("NON-DATA") + 300])
+        marker = absent.find("NON-DATA: fictional simulation")
+        if marker < 0 or marker > start:
+            _fail("comments-absence",
+                  "the plain-text non-data marker before the absence",
+                  f"marker {marker}, absence {start}")
+        opened = absent.rfind('<p class="notice">', 0, start)
+        sentence = absent[opened:absent.find("</p>", start) + 4]
+        if not sentence.startswith('<p class="notice">'):
+            _fail("comments-absence", "the sentence is one notice line",
+                  sentence[:120])
+        roster = comments.cast()
+        cap = max(member["level"] for member in roster)
+        for needle in ("level 63", f"level {cap}", f"{len(roster)} people"):
+            if needle not in sentence:
+                _fail("comments-absence",
+                      f"the sentence names the page's floor, the roster's cap "
+                      f"and its size ({needle!r})", sentence)
+
+        seated = page(ABSENCE_NPC_SEATED)
+        count = _comments_section(seated, "comments-absence").count(
+            '<li class="comment">')
+        if not 3 <= count <= 6:
+            _fail("comments-absence",
+                  f"NPC {ABSENCE_NPC_SEATED} inside the roster cap draws 3-6 "
+                  f"comments", str(count))
+        if f"{comments.ARCHIVE_TITLE}:" in seated:
+            _fail("comments-absence",
+                  "no absence line on a page that has a thread", "both drawn")
+
+    # The three filters each name their own cause. Only the committed cast and
+    # the arithmetic are fixture-free here: the empty `seated` list stands in for
+    # a floor nobody clears, and a non-empty one for a page whose lines nobody
+    # speaks. Every shape stays a labelled non-data notice, because the sentence
+    # is about the fiction and is not itself an answer.
+    shapes = {
+        "lost roster": (comments.archive_absence(None, [], []),
+                        "holds no drawable commenter"),
+        "level floor": (comments.archive_absence(cap + 3, roster, []),
+                        f"level {cap + 3}"),
+        "unmatched voice": (comments.archive_absence(None, roster, roster[:4]),
+                            "speaks a line"),
+    }
+    for cause, (shape, needle) in shapes.items():
+        if shape.get("kind") != "notice":
+            _fail("comments-absence", f"the {cause} shape is a notice",
+                  str(shape.get("kind")))
+        if shape.get("marker") != comments.NON_DATA_MARKER:
+            _fail("comments-absence", f"the {cause} shape carries the marker",
+                  str(shape.get("marker")))
+        if shape.get("is_data") is not False or shape.get("data_status") != "non-data":
+            _fail("comments-absence", f"the {cause} shape is labelled non-data",
+                  str(shape)[:120])
+        if needle not in shape["text"]:
+            _fail("comments-absence", f"the {cause} sentence names {needle!r}",
+                  shape["text"])
+    if shapes["unmatched voice"][0]["text"] == shapes["level floor"][0]["text"]:
+        _fail("comments-absence", "the voice cause differs from the floor cause",
+              "one sentence for both")
+
+
 # A binding the committed item fixture does not carry. `Quest item` is a real
 # phrase in the knowledge base (2,907 live rows) and the world model distinguishes
 # it from BoP and BoE, so the sweep would be blind to that half of the rule
@@ -2377,7 +2512,10 @@ def case_comments_world(ctx):
         item_id = document["item"].get("id")
         token = comments.binding_token(document["item"].get("bonding"), model)
         block = comments.for_item(document)
-        if not block:
+        if not block or block.get("kind") != "comments":
+            # A page whose requirement clears the roster draws its named
+            # absence instead of a thread (`comments-absence`), and there is no
+            # comment body here to conflict with a container.
             continue
         for comment in block["items"]:
             rendered += 1
@@ -2518,7 +2656,9 @@ def case_comment_era(ctx):
             connection.close()
         for document in samples:
             block = comments.for_item(document)
-            if not block:
+            if not block or block.get("kind") != "comments":
+                # The named absence (`comments-absence`) carries no body, so no
+                # year can escape from it either.
                 continue
             item_id = document["item"]["id"]
             years = [int(year) for comment in block["items"]
@@ -11719,6 +11859,7 @@ CANARY_LABELS = (
     "comments-silent npc canary",
     "comments-silent spell canary",
     "comments-silent set canary",
+    "comments-absence canary",
     "comments-world canary",
     "comments-world transfer canary",
     "comments-world reachable canary",
@@ -13387,6 +13528,7 @@ CASES = (
     ("avatar-bake-renders", case_avatar_bake_renders),
     ("comment-vocabulary", case_comment_vocabulary),
     ("comments-silent", case_comments_silent),
+    ("comments-absence", case_comments_absence),
     ("comments-world", case_comments_world),
     ("comment-era", case_comment_era),
     ("item-sources", case_item_sources),
@@ -14507,6 +14649,20 @@ def self_test(module_dir, fixture, character_fixture=None):
             code, output = _run_child(module_copy, fixture, "comments-silent")
             failures += expect_red(f"comments-silent {kind} canary", code,
                                    output, "comments-silent")
+
+        # Back to one silence for two different empties: with the shared
+        # `return None` restored, an eligible page whose roster the level floor
+        # empties draws no Archive and no reason, so comments-absence must go
+        # red on the planted creature page rather than shrug.
+        module_copy = tmp / "module-absence"
+        shutil.copytree(module_dir, module_copy)
+        _plant(module_copy, "comments.py",
+               "    if not roster:\n"
+               "        return archive_absence(floor, drawable, seated)",
+               "    if not roster:\n        return None")
+        code, output = _run_child(module_copy, fixture, "comments-absence")
+        failures += expect_red("comments-absence canary", code, output,
+                               "comments-absence")
 
         # A guild-bank sentence with no world declaration: the container exists
         # in this server, so the binding rule is what must catch it. The old
