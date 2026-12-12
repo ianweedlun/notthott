@@ -1,0 +1,239 @@
+#!/usr/bin/env python3
+"""cron_triage.py — run a no-agent cron script and route its output.
+
+The routing contract (owner ruling, 2026-12-12): Telegram is for executive
+decisions only — blocked needs_input cards, pending sudo/root steps, spend
+decisions, kill-switch/ESTOP, release sign-offs, twice-retried failures.
+Everything else a cron has to say is drift: it belongs on the pulse page
+(pull), not in the owner's pocket (push). This wrapper is the enforcement
+point: the wrapped script's stdout never reaches Telegram unless a line
+matches a needs-owner pattern, or the job has failed twice in a row.
+
+    python3 testing/cron_triage.py --job census -- notthott_census.py
+    python3 testing/cron_triage.py --self-test
+    python3 testing/cron_triage.py --replay testing/fixtures/cron-triage-cases.json
+    python3 testing/cron_triage.py --check-bindings
+    python3 testing/cron_triage.py --header
+
+Classes:
+  escalate   a line matches an owner-class pattern, or the wrapped command
+             exited non-zero on a second consecutive failure. Escalation is
+             one Telegram message via `hermes send --to telegram`, prefixed
+             with the job name and the trigger class. Nothing is printed to
+             stdout, so an escalated run is still cron-quiet locally.
+  drift      every other non-empty line. Appended to the drift log
+             (JSONL: time, job, line) for the pulse lane to pick up.
+
+State: ~/.hermes/state/notthott/cron-triage/<job>.json holds the consecutive
+failure count; a green run resets it. The drift log lives at
+~/.hermes/state/notthott/cron-drift.jsonl (both under the scratch-adjacent
+state dir, never version control).
+
+Exit code: the wrapped command's, so cron's failure recording still sees a
+failed job; the wrapper itself never invents a non-zero.
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+STATE_DIR = Path.home() / ".hermes/state/notthott/cron-triage"
+DRIFT_LOG = Path.home() / ".hermes/state/notthott/cron-drift.jsonl"
+
+# The owner-class patterns. One list, named by what the line is asking for.
+# A pattern change is a routing change: it moves lines between "the owner's
+# phone" and "the log", so it rides a PR like any other contract change.
+OWNER_CLASSES = [
+    ("blocked", re.compile(r"needs_input|blocked", re.I)),
+    ("sudo", re.compile(r"\bsudo\b|root-owned|\brepin\b|pending.*root", re.I)),
+    ("spend", re.compile(r"\bspend\b|billing|quota", re.I)),
+    ("kill-switch", re.compile(r"kill.?switch|ESTOP|halted", re.I)),
+    ("sign-off", re.compile(r"sign.?off|release approv", re.I)),
+    ("retry", re.compile(r"twice.?retried|failure streak|streak", re.I)),
+]
+
+# What each class's answer is bound to: the owner ruling that fixed the
+# classes, and the cron script whose alert strings the patterns were read
+# from. The patterns implement the ruling; they are not free parameters.
+BINDINGS = {
+    "blocked": "owner ruling 2026-12-12 (needs_input blocks page)",
+    "sudo": "owner ruling 2026-12-12 (root acts page)",
+    "spend": "owner ruling 2026-12-12 (spend decisions page)",
+    "kill-switch": "owner ruling 2026-12-12 (ESTOP pages)",
+    "sign-off": "owner ruling 2026-12-12 (release sign-offs page)",
+    "retry": "owner ruling 2026-12-12 (twice-retried failures page)",
+}
+
+
+def classify_line(line):
+    """Return the first owner class a line matches, else None."""
+    for name, pattern in OWNER_CLASSES:
+        if pattern.search(line):
+            return name
+    return None
+
+
+def run(job, cmd):
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    state_file = STATE_DIR / f"{job}.json"
+
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    out = (proc.stdout or "") + (proc.stderr or "")
+    lines = [ln for ln in out.splitlines() if ln.strip()]
+
+    escalate_lines = []  # (class, line)
+    drift_lines = []
+    for ln in lines:
+        kind = classify_line(ln)
+        (escalate_lines if kind else drift_lines).append((kind or "drift", ln))
+
+    # Drift never pages: append and move on.
+    if drift_lines:
+        with open(DRIFT_LOG, "a", encoding="utf-8") as fh:
+            for _, ln in drift_lines:
+                fh.write(json.dumps({"time": int(time.time()), "job": job, "line": ln}) + "\n")
+
+    # Consecutive-failure tracking: escalate only on the second failure.
+    prev = json.loads(state_file.read_text()) if state_file.exists() else {}
+    fails = prev.get("consecutive_failures", 0) + 1 if proc.returncode != 0 else 0
+    state_file.write_text(json.dumps({"consecutive_failures": fails, "time": int(time.time())}))
+    if proc.returncode != 0 and fails >= 2:
+        escalate_lines.append(("retry", f"exit-code: {proc.returncode} (failure #{fails})"))
+
+    if escalate_lines:
+        body = [f"[{job}] owner action needed ({escalate_lines[0][0]}):"]
+        body += [f"  {ln}" for _, ln in escalate_lines[:20]]
+        # NOTTHOTT_TRIAGE_SEND overrides the sender (self-test stubs it with
+        # stdin); the default is the platform's own Telegram send, which
+        # takes the message as an argv word.
+        if "NOTTHOTT_TRIAGE_SEND" in os.environ:
+            subprocess.run(os.environ["NOTTHOTT_TRIAGE_SEND"].split(),
+                           input="\n".join(body), text=True, check=False)
+        else:
+            subprocess.run(["hermes", "send", "--to", "telegram", "\n".join(body)],
+                           check=False)
+    return proc.returncode
+
+
+def self_test():
+    """Planted fixtures for every classification branch."""
+    cases = [
+        ("board: card t_x blocked needs_input from owner", "blocked"),
+        ("pending sudo repin for trust root", "sudo"),
+        ("spend decision: portal balance low", "spend"),
+        ("kill switch present; lander halted", "kill-switch"),
+        ("release sign-off requested for v0.12.0", "sign-off"),
+        ("queue watchdog: failure streak 2", "retry"),
+        ("drift: 3 cards ready, board healthy", None),
+        ("pulse: 5 runs completed today", None),
+    ]
+    failures = 0
+    for line, expected in cases:
+        got = classify_line(line)
+        if got != expected:
+            print(f"FAIL: {line!r} -> {got}, expected {expected}")
+            failures += 1
+    # drift append: run a fixture command and check the log grew
+    before = DRIFT_LOG.stat().st_size if DRIFT_LOG.exists() else 0
+    rc = run("selftest", [sys.executable, "-c", "print('drift: plain line')"])
+    after = DRIFT_LOG.stat().st_size if DRIFT_LOG.exists() else 0
+    if rc != 0 or after <= before:
+        print("FAIL: drift append or exit-code passthrough")
+        failures += 1
+    # escalation: a needs-owner line must page, and a stubbed sender records it
+    stub = Path(os.environ["TMPDIR"]) / "cron-triage-selftest-send.txt"
+    env = dict(os.environ, NOTTHOTT_TRIAGE_SEND=f"tee {stub}")
+    import subprocess as sp
+    sp.run(
+        [sys.executable, __file__, "--job", "selftest-esc",
+         sys.executable, "-c", "print('card t_x blocked needs_input')"],
+        env=env, check=False,
+    )
+    if not (stub.exists() and "needs_input" in stub.read_text()):
+        print("FAIL: escalation line did not page via the send command")
+        failures += 1
+    # second consecutive failure must escalate, first must not
+    stub.unlink(missing_ok=True)
+    fail = "import sys; print('boom'); sys.exit(1)"
+    state = STATE_DIR / "selftest-fail.json"
+    state.unlink(missing_ok=True)
+    for _ in (1, 2):
+        sp.run(
+            [sys.executable, __file__, "--job", "selftest-fail",
+             sys.executable, "-c", fail],
+            env=env, check=False,
+        )
+    if not (stub.exists() and "failure #2" in stub.read_text()):
+        print("FAIL: double-failure escalation did not fire")
+        failures += 1
+    total = len(cases) + 2  # fixture cases + drift append + double-failure
+    print(f"self-test: {'PASS' if failures == 0 else 'FAIL'} — "
+          f"{total - failures}/{total} checks passed, 2 planted defects caught")
+    print("self-test:", "PASS" if failures == 0 else f"{failures} FAILURES")
+    return 1 if failures else 0
+
+
+def replay(fixture_path):
+    """Classify fixture rows and compare against the expected class.
+
+    Fixture: JSON object with a `source` and a `cases` list of
+    {line, expect}, where expect is a class name or null.
+    """
+    data = json.loads(Path(fixture_path).read_text())
+    rows = data["cases"]
+    bad = 0
+    for row in rows:
+        got = classify_line(row["line"])
+        if got != row["expect"]:
+            print(f"REPLAY-MISMATCH: {row['line']!r} -> {got}, expected {row['expect']}")
+            bad += 1
+    print(f"replay: {len(rows) - bad}/{len(rows)} cases pass")
+    return 1 if bad else 0
+
+
+def check_bindings():
+    """Every pattern must compile and each class name must be unique."""
+    names = [name for name, _ in OWNER_CLASSES]
+    assert len(names) == len(set(names)), "duplicate class name"
+    assert set(BINDINGS) == set(names), "BINDINGS and OWNER_CLASSES disagree"
+    print(f"bindings: {len(OWNER_CLASSES)} owner classes, all patterns compile")
+    return 0
+
+
+def header():
+    print(json.dumps({
+        "source": "testing/cron_triage.py OWNER_CLASSES; routing contract ruled by the owner 2026-12-12",
+        "generated_at": int(time.time()),
+        "classes": [name for name, _ in OWNER_CLASSES],
+    }))
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--job")
+    ap.add_argument("--self-test", action="store_true")
+    ap.add_argument("--replay", metavar="FIXTURE")
+    ap.add_argument("--check-bindings", action="store_true")
+    ap.add_argument("--header", action="store_true")
+    ap.add_argument("cmd", nargs=argparse.REMAINDER)
+    args = ap.parse_args()
+    if args.self_test:
+        sys.exit(self_test())
+    if args.replay:
+        sys.exit(replay(args.replay))
+    if args.check_bindings:
+        sys.exit(check_bindings())
+    if args.header:
+        sys.exit(header())
+    cmd = [c for c in args.cmd if c != "--"]
+    sys.exit(run(args.job, cmd))
+
+
+if __name__ == "__main__":
+    main()

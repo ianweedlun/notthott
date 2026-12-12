@@ -1,0 +1,15 @@
+{
+  "source": "hand-checked against the owner routing ruling of 2026-12-12 and the alert strings in ~/.hermes/scripts/notthott-queue-watchdog.sh",
+  "cases": [
+    {"line": "board: card t_x blocked needs_input from owner", "expect": "blocked"},
+    {"line": "pending sudo repin for trust root", "expect": "sudo"},
+    {"line": "spend decision: portal balance low", "expect": "spend"},
+    {"line": "kill switch present; lander halted", "expect": "kill-switch"},
+    {"line": "release sign-off requested for v0.12.0", "expect": "sign-off"},
+    {"line": "queue watchdog: failure streak 2", "expect": "retry"},
+    {"line": "drift: 3 cards ready, board healthy", "expect": null},
+    {"line": "pulse: 5 runs completed today", "expect": null},
+    {"line": "the trust root pin is current", "expect": null},
+    {"line": "queue watchdog: newly blocked card (kind: needs_input)", "expect": "blocked"}
+  ]
+}
