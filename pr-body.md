@@ -1,34 +1,44 @@
-## What changed
+## What
 
-CI hardening on `fix/gates-green`. The four-gate `ci.yml` gains `pipeline`, `portability` and `vendor` jobs (seven total), and the pipeline runs the importer mutation self-test before the live suite. The item-sweep gate lane is wired and not blind: `testing/item_sweep_gate.py` plus its lane in `testing/gates.py`, and the addon wiring it checks (`Sections/ItemSweep.lua`, `Snapshot.lua`, `Commands.lua`, `Notthott.toc`). The item-sweep lane is now a frozen capability entry in `.determinism.toml` with its reason, rather than an unfrozen new file. The character vault's generated runtime state and armory dumps stop being tracked: thirty-five files untracked and gitignored, kept on disk as the vault for testing and assistance; the addon source under `router/notthott/` stays tracked. `wow-sync/router/characters.json` is refreshed.
+Repair of the capability #477 landed (card t_79a6a7cd). The four triaged cron
+jobs (census, torture tick, queue watchdog, AH snapshot) crash-looped on
+every tick since the merge: the runners pass their target as a bare filename
+and `subprocess` resolves bare names via PATH only, which does not include
+`~/.hermes/scripts`. Worse, the crash raised out of `run()` before the
+consecutive-failure state was written, so the two-failure page never fired —
+the crash-loop was silent, and no state, no page, no drift line existed to
+say so.
 
-The two capability scripts gain real proof surfaces, replacing the canned PASS stubs:
+`testing/cron_triage.py` now resolves a bare command name against the
+working directory and `~/.hermes/scripts/` (the same resolution the platform
+cron applies to a job's script field); a target without an execute bit —
+`notthott_census.py` and `wow_ah_sync.py` are plain -rw-rw-r-- — launches
+through the interpreter its extension names. A command that cannot start is
+caught in `run()`: counted failure, exit 127, line drift-logged, so the
+retry escalation owns it instead of a traceback. `--self-test` grows from
+10 to 15 checks covering both new branches. `wow-sync/schedule/cron-triage.md`
+records the resolution and not-found contract; `changelog.d` carries the
+fragment. `.determinism.toml` is untouched: the frozen identity's `missing`
+list is unchanged (no debt paid, no retirement), and its trust-root pin is
+already stale from #477 — the re-pin after this merge covers both.
 
-- `testing/design_capture.py`: named refusals for malformed `--surfaces`/`--viewports` and missing inputs; `--self-test` 15/15; `--replay` re-captures and requires 6/6 byte-identical probes; `--check-bindings` flips a row in each database and requires the probes to move with restored controls matching; `--header` with source/build/generated_at/content_checked_at/bindings.
-- `testing/signed_set_check.py`: real `--replay` over six recorded scenarios (clean green; workflow/ruleset byte flips, unlisted/missing patch, manifest digest removed each red for the named reason); `--check-bindings` flips `workflow_sha256` and requires red naming the workflow; corrected 33/33 planted-defect self-test; `--header`.
+## Proof
+Script: testing/cron_triage.py
+Self-test: python3 testing/cron_triage.py --self-test
+Self-test output: self-test: PASS — 15/15 checks passed, 3 planted defects caught
+Replay: python3 testing/cron_triage.py --replay testing/fixtures/cron-triage-cases.json
+Replay output: replay: 10/10 cases pass
+Fixture source: testing/fixtures/cron-triage-cases.json, unchanged from #477 — no routing class moved
+Bindings: python3 testing/cron_triage.py --check-bindings
+Bindings output: bindings: 6 owner classes, every pattern load-bearing
+Header: python3 testing/cron_triage.py --header
+Header output: {"source": "testing/cron_triage.py OWNER_CLASSES; routing contract ruled by the owner 2026-12-12", "build": "committed with the tool; no generated inputs", "generated_at": 1797117337, "content_checked_at": 1797109200, "classes": ["blocked", "sudo", "spend", "kill-switch", "sign-off", "retry"]}
 
-The signed set is re-pinned to this branch's `ci.yml` (`76e97aeb...`), the new verifier (`25849a96...`), and a regenerated `gates-enforcer-lanes.patch` that includes the item-sweep lane (patch `89b290e2...`, `testing/gates.py` `b2c08f25...`). The verifier now requires the four ruleset jobs to be present and named while allowing the three gatekeeper-only hardening jobs — the manifest pins the whole `ci.yml` digest, so those jobs are signed by it. `.determinism.toml` retires the two stale frozen entries and freezes `item_sweep_gate.py` with its reason.
+Attack: the wrapper without the fix cannot start a bare runner target and dies before the failure counter — the silent crash-loop
+Attack command: git show origin/main:testing/cron_triage.py | python3 - --job census-repro -- notthott_census.py
+Attack output: Traceback (most recent call last): / File "<stdin>", line 257, in <module> / ... / FileNotFoundError: [Errno 2] No such file or directory: 'notthott_census.py' — exit 1, no drift line appended, and the census-repro state file is never written, so the two-failure page can never fire. The same invocation against this branch's testing/cron_triage.py exits 0 with the census self-test's lines in the drift log.
+Forced change: resolve_command() resolves bare names against cwd and ~/.hermes/scripts/ with an interpreter fallback for no-exec-bit targets; run() catches FileNotFoundError as a counted 127 failure so the two-failure page fires.
 
-Skill-use: deterministic-answers
-Script: testing/design_capture.py
-Self-test: python3 testing/design_capture.py --self-test
-Replay: python3 testing/design_capture.py --replay testing/fixtures/design_capture/replay.json
-Fixture source: testing/fixtures/design_capture/replay.json plus the six probe documents in testing/fixtures/design_capture/probes, recorded from a live capture against the committed read model and knowledge base; replay re-captures and requires byte-identical probes
-Bindings: python3 testing/design_capture.py --check-bindings
-Header: python3 testing/design_capture.py --header
+## Not-applicable: no data table touched
 
-Skill-use: deterministic-answers
-Script: testing/signed_set_check.py
-Self-test: python3 testing/signed_set_check.py --self-test
-Replay: python3 testing/signed_set_check.py --replay testing/fixtures/signed_set_check/replay.json
-Fixture source: testing/fixtures/signed_set_check/replay.json, six hand-written scenarios against the landed signed set (clean, workflow byte flip, ruleset byte flip, unlisted patch, missing patch, manifest digest removed)
-Bindings: python3 testing/signed_set_check.py --check-bindings
-Header: python3 testing/signed_set_check.py --header
-
-Skill-use: adversarial
-Attack: a generated vault dump reintroduced into the tree while its .gitignore rule looks correct
-Attack command: git check-ignore wow-character/douglas-falcon/.lastsynced wow-character/say-vandelay/wow-armory-say-vandelay.json wow-character/elan-sleazebagano/wow-armory-elan-sleazebagano.log
-Attack output: exit 0, prints all three paths as ignored, and `git ls-files --error-unmatch` on each reports not tracked
-Forced change: the .gitignore rules and the 35 tracked dumps removed from the index
-
-Verification run on this tree: design-capture self-test 15/15, replay 6/6, bindings PASS, header JSON; signed-set self-test 33/33, check GREEN (7 jobs, 8 patches, 11 targets, 81 mapped scripts), replay 6/6, bindings PASS; item-sweep self-test green; gates-parity self-test green. The determinism ratchet retires the two stale entries and freezes item_sweep_gate.py; both retire lines are in this commit message.
+Card: t_79a6a7cd.
