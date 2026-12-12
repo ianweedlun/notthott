@@ -1,0 +1,11 @@
+{
+ "character": "Douglas-6796",
+ "captured_from": "Notthott-2.lua",
+ "exploration": {
+  "clientBuild": 71346,
+  "overlayBuild": null,
+  "zones": [],
+  "status": "absent",
+  "reason": "the capture carried no exploration section (an addon older than 0.29.0, or the section was disabled)"
+ }
+}

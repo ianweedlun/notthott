@@ -16,7 +16,7 @@ Steps:
  5. Drive SPF (forge binary) for each leg; emit route with overlay zone +
     SPF waypoint per leg.
 
-Open items for this character: 96452, 98289, 99582 quest ids flagged for resolution
+Open items for this character: 83947, 83948, 83949, 83950, 83952, 83953, 83954, 83958, 83973, 83976, 83977, 83979, 83980, 83981, 83982, 83983, 96198, 96199, 96200, 96201, 96202, 96452, 98289, 99582 quest ids flagged for resolution
 before shipping (see `./router/agent.md` for sourcing).
 
 Tools needed (all in this folder): polestar CLI (tools/polestar.js + lib/),

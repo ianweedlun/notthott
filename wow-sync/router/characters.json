@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-10T14:48:10Z",
+  "generated": "2026-12-12T10:41:25Z",
   "source": "wow-sync/router/scripts/wow_character_sync.py",
   "note": "Generated from wow-character/<slug>/ (armory identity + completed-quests). Do not hand-edit: re-run the importer, or `--roster` to rebuild from disk.",
   "count": 6,
@@ -13,21 +13,42 @@
       "name_complete": true,
       "class": "Mage",
       "race": "Human",
-      "level": 56,
+      "level": 60,
       "faction": "Alliance",
       "guild": "Chosen",
       "region": "us",
       "ruleset": "Normal",
       "quests_source": "hermesaddon",
-      "completed": 784,
-      "resolved": 781,
+      "completed": 873,
+      "resolved": 849,
       "unresolved": [
+        83947,
+        83948,
+        83949,
+        83950,
+        83952,
+        83953,
+        83954,
+        83958,
+        83973,
+        83976,
+        83977,
+        83979,
+        83980,
+        83981,
+        83982,
+        83983,
+        96198,
+        96199,
+        96200,
+        96201,
+        96202,
         96452,
         98289,
         99582
       ],
       "folder": "wow-character/douglas-falcon",
-      "lastsynced": "2026-12-10T14:48:10Z"
+      "lastsynced": "2026-12-12T10:41:25Z"
     },
     {
       "slug": "elan-sleazebagano",
@@ -48,7 +69,7 @@
       "resolved": 0,
       "unresolved": [],
       "folder": "wow-character/elan-sleazebagano",
-      "lastsynced": "2026-12-10T14:48:10Z"
+      "lastsynced": "2026-12-11T04:11:39Z"
     },
     {
       "slug": "internal-cooldown",
@@ -69,7 +90,7 @@
       "resolved": 3,
       "unresolved": [],
       "folder": "wow-character/internal-cooldown",
-      "lastsynced": "2026-12-10T14:48:10Z"
+      "lastsynced": "2026-12-11T04:11:39Z"
     },
     {
       "slug": "money-bananastand",
@@ -94,7 +115,7 @@
         99582
       ],
       "folder": "wow-character/money-bananastand",
-      "lastsynced": "2026-12-10T14:48:10Z"
+      "lastsynced": "2026-12-11T04:11:39Z"
     },
     {
       "slug": "saint-durgen",
@@ -136,7 +157,7 @@
       "resolved": 0,
       "unresolved": [],
       "folder": "wow-character/say-vandelay",
-      "lastsynced": "2026-12-10T14:48:10Z"
+      "lastsynced": "2026-12-11T04:11:39Z"
     }
   ]
 }

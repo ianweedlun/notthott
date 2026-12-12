@@ -1,10 +1,31 @@
 {
  "character": "Douglas-6796",
- "captured_from": "HermesAddon-56.lua dump",
- "completed_count": 784,
+ "captured_from": "Notthott-2.lua dump",
+ "completed_count": 873,
  "ignored_values": 0,
- "resolved": 781,
+ "resolved": 849,
  "unresolved_ids": [
+  83947,
+  83948,
+  83949,
+  83950,
+  83952,
+  83953,
+  83954,
+  83958,
+  83973,
+  83976,
+  83977,
+  83979,
+  83980,
+  83981,
+  83982,
+  83983,
+  96198,
+  96199,
+  96200,
+  96201,
+  96202,
   96452,
   98289,
   99582
@@ -2104,6 +2125,13 @@
    "route_note": ""
   },
   {
+   "id": 3783,
+   "name": "Are We There, Yeti?",
+   "level": 56,
+   "zone": 1452,
+   "route_note": ""
+  },
+  {
    "id": 3789,
    "name": "Assisting Arch Druid Staghelm",
    "level": 50,
@@ -2157,6 +2185,13 @@
    "name": "Williden's Journal",
    "level": 50,
    "zone": 1449,
+   "route_note": ""
+  },
+  {
+   "id": 4126,
+   "name": "Hurley Blackbreath",
+   "level": 55,
+   "zone": 1426,
    "route_note": ""
   },
   {
@@ -2261,6 +2296,13 @@
    "id": 4262,
    "name": "Overmaster Pyron",
    "level": 52,
+   "zone": 1428,
+   "route_note": ""
+  },
+  {
+   "id": 4263,
+   "name": "Incendius!",
+   "level": 56,
    "zone": 1428,
    "route_note": ""
   },
@@ -2461,6 +2503,13 @@
    "route_note": ""
   },
   {
+   "id": 4701,
+   "name": "Put Her Down",
+   "level": 59,
+   "zone": 1428,
+   "route_note": ""
+  },
+  {
    "id": 4726,
    "name": "Broodling Essence",
    "level": 52,
@@ -2472,6 +2521,20 @@
    "name": "Felnok Steelspring",
    "level": 54,
    "zone": 1428,
+   "route_note": ""
+  },
+  {
+   "id": 4809,
+   "name": "Chillwind Horns",
+   "level": 54,
+   "zone": 1452,
+   "route_note": ""
+  },
+  {
+   "id": 4810,
+   "name": "Return to Tinkee",
+   "level": 54,
+   "zone": 1452,
    "route_note": ""
   },
   {
@@ -2538,6 +2601,41 @@
    "route_note": ""
   },
   {
+   "id": 5082,
+   "name": "Threat of the Winterfall",
+   "level": 56,
+   "zone": 1452,
+   "route_note": ""
+  },
+  {
+   "id": 5083,
+   "name": "Winterfall Firewater",
+   "level": 56,
+   "zone": 1452,
+   "route_note": ""
+  },
+  {
+   "id": 5084,
+   "name": "Falling to Corruption",
+   "level": 56,
+   "zone": 1452,
+   "route_note": ""
+  },
+  {
+   "id": 5085,
+   "name": "Mystery Goo",
+   "level": 56,
+   "zone": 1448,
+   "route_note": ""
+  },
+  {
+   "id": 5089,
+   "name": "General Drakkisath's Command",
+   "level": 60,
+   "zone": 1428,
+   "route_note": ""
+  },
+  {
    "id": 5090,
    "name": "A Call to Arms: The Plaguelands!",
    "level": 50,
@@ -2594,6 +2692,13 @@
    "route_note": ""
   },
   {
+   "id": 5154,
+   "name": "The Annals of Darrowshire",
+   "level": 56,
+   "zone": 1422,
+   "route_note": ""
+  },
+  {
    "id": 5155,
    "name": "Forces of Jaedenar",
    "level": 51,
@@ -2612,6 +2717,20 @@
    "name": "Seeking Spiritual Aid",
    "level": 52,
    "zone": 1448,
+   "route_note": ""
+  },
+  {
+   "id": 5181,
+   "name": "Villains of Darrowshire",
+   "level": 57,
+   "zone": 1423,
+   "route_note": ""
+  },
+  {
+   "id": 5210,
+   "name": "Brother Carlin",
+   "level": 56,
+   "zone": 1422,
    "route_note": ""
   },
   {
@@ -2720,6 +2839,13 @@
    "route_note": ""
   },
   {
+   "id": 5281,
+   "name": "The Restless Souls",
+   "level": 60,
+   "zone": 1423,
+   "route_note": ""
+  },
+  {
    "id": 5401,
    "name": "Argent Dawn Commission",
    "level": 55,
@@ -2783,6 +2909,41 @@
    "route_note": ""
   },
   {
+   "id": 6021,
+   "name": "Zaeldarr the Outcast",
+   "level": 55,
+   "zone": 1423,
+   "route_note": ""
+  },
+  {
+   "id": 6024,
+   "name": "Hameya's Plea",
+   "level": 60,
+   "zone": 1423,
+   "route_note": ""
+  },
+  {
+   "id": 6028,
+   "name": "The Everlook Report",
+   "level": 52,
+   "zone": 1452,
+   "route_note": ""
+  },
+  {
+   "id": 6030,
+   "name": "Duke Nicholas Zverenhoff",
+   "level": 52,
+   "zone": 1452,
+   "route_note": ""
+  },
+  {
+   "id": 6164,
+   "name": "Augustus' Receipt Book",
+   "level": 55,
+   "zone": 1423,
+   "route_note": ""
+  },
+  {
    "id": 6181,
    "name": "A Swift Message",
    "level": 10,
@@ -2829,6 +2990,20 @@
    "name": "The Dragon's Eye",
    "level": 60,
    "zone": 1453,
+   "route_note": ""
+  },
+  {
+   "id": 6502,
+   "name": "Drakefire Amulet",
+   "level": 60,
+   "zone": 1452,
+   "route_note": ""
+  },
+  {
+   "id": 6603,
+   "name": "Trouble in Winterspring!",
+   "level": 56,
+   "zone": 1452,
    "route_note": ""
   },
   {
@@ -3042,6 +3217,13 @@
    "route_note": ""
   },
   {
+   "id": 8464,
+   "name": "Winterfall Activity",
+   "level": 58,
+   "zone": 1448,
+   "route_note": ""
+  },
+  {
    "id": 8465,
    "name": "Speak to Salfa",
    "level": 55,
@@ -3224,6 +3406,41 @@
    "route_note": ""
   },
   {
+   "id": 90647,
+   "name": "The Staff of the Mountain",
+   "level": 57,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
+   "id": 90702,
+   "name": "Disturbed Grave",
+   "level": 58,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
+   "id": 90750,
+   "name": "More Work?",
+   "level": 55,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
+   "id": 90865,
+   "name": "Eyes of the Watchers",
+   "level": 58,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
+   "id": 91688,
+   "name": "To the Summit of Eternity",
+   "level": 59,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
    "id": 91697,
    "name": "Meet the Elders",
    "level": 57,
@@ -3308,6 +3525,20 @@
    "route_note": ""
   },
   {
+   "id": 92016,
+   "name": "Rootwork",
+   "level": 60,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
+   "id": 92017,
+   "name": "Cleansing Winds",
+   "level": 59,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
    "id": 92020,
    "name": "Hol'anyee's Big Book of Big Lizards",
    "level": 55,
@@ -3350,8 +3581,22 @@
    "route_note": ""
   },
   {
+   "id": 92169,
+   "name": "Paying Back the Pact",
+   "level": 59,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
    "id": 92171,
    "name": "Taking to New Heights",
+   "level": 58,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
+   "id": 92317,
+   "name": "Stolen Life",
    "level": 58,
    "zone": 2482,
    "route_note": ""
@@ -3389,6 +3634,13 @@
    "name": "An Alarming Request",
    "level": 33,
    "zone": 1424,
+   "route_note": ""
+  },
+  {
+   "id": 92449,
+   "name": "Blight No More",
+   "level": 58,
+   "zone": 2482,
    "route_note": ""
   },
   {
@@ -3430,6 +3682,20 @@
    "id": 92500,
    "name": "A Bit of the Sky",
    "level": 58,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
+   "id": 92533,
+   "name": "Twisted Tools",
+   "level": 60,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
+   "id": 92591,
+   "name": "Final Death",
+   "level": 59,
    "zone": 2482,
    "route_note": ""
   },
@@ -3476,10 +3742,24 @@
    "route_note": ""
   },
   {
+   "id": 92833,
+   "name": "Ve'han's Fall",
+   "level": 60,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
    "id": 92842,
    "name": "A Cousin Abroad",
    "level": 55,
    "zone": 1422,
+   "route_note": ""
+  },
+  {
+   "id": 92859,
+   "name": "Shroud of the Winter Wilds",
+   "level": 60,
+   "zone": 1452,
    "route_note": ""
   },
   {
@@ -3497,6 +3777,13 @@
    "route_note": ""
   },
   {
+   "id": 93127,
+   "name": "Summit Sentries",
+   "level": 60,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
    "id": 93197,
    "name": "Mending Communications",
    "level": 58,
@@ -3504,8 +3791,78 @@
    "route_note": ""
   },
   {
+   "id": 93269,
+   "name": "Top of the Post",
+   "level": 58,
+   "zone": 1452,
+   "route_note": ""
+  },
+  {
    "id": 93383,
    "name": "Contents Under Pressure",
+   "level": 57,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
+   "id": 93406,
+   "name": "Unfrozen Deliveries",
+   "level": 56,
+   "zone": 1452,
+   "route_note": ""
+  },
+  {
+   "id": 93407,
+   "name": "A Thorn in the Paw",
+   "level": 60,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
+   "id": 93510,
+   "name": "Wake Memories",
+   "level": 58,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
+   "id": 93521,
+   "name": "Challenger of the Gods",
+   "level": 60,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
+   "id": 93547,
+   "name": "A Thorny Solution",
+   "level": 60,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
+   "id": 93551,
+   "name": "Praise",
+   "level": 58,
+   "zone": 1433,
+   "route_note": ""
+  },
+  {
+   "id": 93567,
+   "name": "Ends Meet",
+   "level": 58,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
+   "id": 93584,
+   "name": "Cult Closure",
+   "level": 60,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
+   "id": 93615,
+   "name": "Kits and Cats",
    "level": 57,
    "zone": 2482,
    "route_note": ""
@@ -3574,6 +3931,13 @@
    "route_note": ""
   },
   {
+   "id": 93848,
+   "name": "Work Well Done",
+   "level": 60,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
    "id": 93952,
    "name": "Balance Through Strength",
    "level": 57,
@@ -3585,6 +3949,13 @@
    "name": "Craftsman's Writ: Dreamless Sleep Potion",
    "level": 60,
    "zone": 1419,
+   "route_note": ""
+  },
+  {
+   "id": 94325,
+   "name": "Craftsman's Writ: Radiant Circlet",
+   "level": 60,
+   "zone": null,
    "route_note": ""
   },
   {
@@ -3634,6 +4005,13 @@
    "name": "What We Lost",
    "level": 40,
    "zone": 2548,
+   "route_note": ""
+  },
+  {
+   "id": 94832,
+   "name": "Belle's Ring",
+   "level": 58,
+   "zone": 2482,
    "route_note": ""
   },
   {
@@ -3882,6 +4260,13 @@
    "route_note": ""
   },
   {
+   "id": 95026,
+   "name": "Blight No More",
+   "level": 58,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
    "id": 95027,
    "name": "Feathers in Flight",
    "level": 57,
@@ -4057,10 +4442,24 @@
    "route_note": ""
   },
   {
+   "id": 95218,
+   "name": "More of the Same",
+   "level": 56,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
    "id": 95219,
    "name": "From Port to Port",
    "level": 41,
    "zone": 2548,
+   "route_note": ""
+  },
+  {
+   "id": 95248,
+   "name": "To the Summit of Eternity",
+   "level": 59,
+   "zone": 2482,
    "route_note": ""
   },
   {
@@ -4243,6 +4642,13 @@
    "name": "Love Thy Neighbor",
    "level": 37,
    "zone": 2548,
+   "route_note": ""
+  },
+  {
+   "id": 95378,
+   "name": "The Hydra's Head",
+   "level": 58,
+   "zone": 2482,
    "route_note": ""
   },
   {
@@ -4568,6 +4974,13 @@
    "route_note": ""
   },
   {
+   "id": 96077,
+   "name": "Belle's Ring",
+   "level": 58,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
    "id": 96081,
    "name": "Wound Dressings",
    "level": 40,
@@ -4666,6 +5079,13 @@
    "route_note": ""
   },
   {
+   "id": 96255,
+   "name": "Amalgamated Marrow",
+   "level": 58,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
    "id": 96262,
    "name": "Prickly Pinecones",
    "level": 57,
@@ -4680,8 +5100,29 @@
    "route_note": ""
   },
   {
+   "id": 96302,
+   "name": "Arch Absolution",
+   "level": 60,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
+   "id": 96303,
+   "name": "Memory Mist",
+   "level": 60,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
    "id": 96321,
    "name": "The Dying God",
+   "level": 58,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
+   "id": 96322,
+   "name": "A Revenge Now Bitter",
    "level": 58,
    "zone": 2482,
    "route_note": ""
@@ -4733,6 +5174,34 @@
    "name": "Important Heirlooms",
    "level": 15,
    "zone": 1455,
+   "route_note": ""
+  },
+  {
+   "id": 96435,
+   "name": "A Fitting End",
+   "level": 58,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
+   "id": 96494,
+   "name": "Gathering Storm",
+   "level": 59,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
+   "id": 96529,
+   "name": "A Shaw Deal",
+   "level": 59,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
+   "id": 96550,
+   "name": "Battle Recall",
+   "level": 58,
+   "zone": 2482,
    "route_note": ""
   },
   {
@@ -4883,6 +5352,20 @@
    "route_note": ""
   },
   {
+   "id": 96674,
+   "name": "Ewe Wandered Off",
+   "level": 56,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
+   "id": 96676,
+   "name": "Unsealing Blackthorne Pact",
+   "level": 59,
+   "zone": 1453,
+   "route_note": ""
+  },
+  {
    "id": 96770,
    "name": "The Witch Doctor's Head",
    "level": 46,
@@ -4948,6 +5431,13 @@
   {
    "id": 96939,
    "name": "The Balance of Life and Death",
+   "level": 58,
+   "zone": 2482,
+   "route_note": ""
+  },
+  {
+   "id": 96957,
+   "name": "Bone Sweet Bone",
    "level": 58,
    "zone": 2482,
    "route_note": ""
@@ -5476,33 +5966,25 @@
    "level": 60,
    "zone": 1453,
    "route_note": ""
+  },
+  {
+   "id": 99670,
+   "name": "Return to Jereman",
+   "level": 60,
+   "zone": 2482,
+   "route_note": ""
   }
  ],
  "log": [
   {
-   "id": 3785,
-   "name": "Morrowgrain Research",
-   "level": 50,
-   "zone": "Darnassus",
+   "id": 4734,
+   "name": "Egg Freezing",
+   "level": 60,
+   "zone": "Blackrock Spire",
    "complete": false,
    "objectives": [
     {
-     "text": "0/10 Morrowgrain",
-     "done": false,
-     "have": 0,
-     "need": 10
-    }
-   ]
-  },
-  {
-   "id": 4123,
-   "name": "The Heart of the Mountain",
-   "level": 55,
-   "zone": "Blackrock Depths",
-   "complete": false,
-   "objectives": [
-    {
-     "text": "0/1 The Heart of the Mountain",
+     "text": "Test the Eggscilliscope Prototype",
      "done": false,
      "have": 0,
      "need": 1
@@ -5510,14 +5992,14 @@
    ]
   },
   {
-   "id": 4126,
-   "name": "Hurley Blackbreath",
-   "level": 55,
-   "zone": "Blackrock Depths",
+   "id": 4764,
+   "name": "Doomrigger's Clasp",
+   "level": 60,
+   "zone": "Blackrock Spire",
    "complete": false,
    "objectives": [
     {
-     "text": "0/1 Lost Thunderbrew Recipe",
+     "text": "0/1 Doomrigger's Clasp",
      "done": false,
      "have": 0,
      "need": 1
@@ -5525,14 +6007,14 @@
    ]
   },
   {
-   "id": 4136,
-   "name": "Ribbly Screwspigot",
-   "level": 53,
-   "zone": "Blackrock Depths",
+   "id": 4866,
+   "name": "Mother's Milk",
+   "level": 60,
+   "zone": "Blackrock Spire",
    "complete": false,
    "objectives": [
     {
-     "text": "0/1 Ribbly's Head",
+     "text": "Milked",
      "done": false,
      "have": 0,
      "need": 1
@@ -5540,26 +6022,14 @@
    ]
   },
   {
-   "id": 4201,
-   "name": "The Love Potion",
-   "level": 54,
-   "zone": "Blackrock Depths",
+   "id": 4867,
+   "name": "Urok Doomhowl",
+   "level": 60,
+   "zone": "Blackrock Spire",
    "complete": false,
    "objectives": [
     {
-     "text": "1/4 Gromsblood",
-     "done": false,
-     "have": 1,
-     "need": 4
-    },
-    {
-     "text": "0/10 Giant Silver Vein",
-     "done": false,
-     "have": 0,
-     "need": 10
-    },
-    {
-     "text": "0/1 Nagmara's Filled Vial",
+     "text": "0/1 Warosh's Mojo",
      "done": false,
      "have": 0,
      "need": 1
@@ -5567,14 +6037,29 @@
    ]
   },
   {
-   "id": 4263,
-   "name": "Incendius!",
+   "id": 4973,
+   "name": "Counting Out Time",
    "level": 56,
-   "zone": "Blackrock Depths",
+   "zone": "Western Plaguelands",
    "complete": false,
    "objectives": [
     {
-     "text": "0/1 Lord Incendius slain",
+     "text": "0/5 Andorhal Watch",
+     "done": false,
+     "have": 0,
+     "need": 5
+    }
+   ]
+  },
+  {
+   "id": 5001,
+   "name": "Bijou's Belongings",
+   "level": 59,
+   "zone": "Blackrock Spire",
+   "complete": false,
+   "objectives": [
+    {
+     "text": "0/1 Bijou's Belongings",
      "done": false,
      "have": 0,
      "need": 1
@@ -5597,17 +6082,134 @@
    ]
   },
   {
-   "id": 5154,
-   "name": "The Annals of Darrowshire",
-   "level": 56,
-   "zone": "Western Plaguelands",
+   "id": 5102,
+   "name": "General Drakkisath's Demise",
+   "level": 60,
+   "zone": "Blackrock Spire",
    "complete": false,
    "objectives": [
     {
-     "text": "0/1 Annals of Darrowshire",
+     "text": "0/1 General Drakkisath slain",
      "done": false,
      "have": 0,
      "need": 1
+    }
+   ]
+  },
+  {
+   "id": 5168,
+   "name": "Heroes of Darrowshire",
+   "level": 56,
+   "zone": "Eastern Plaguelands",
+   "complete": false,
+   "objectives": [
+    {
+     "text": "0/1 Davil's Libram",
+     "done": false,
+     "have": 0,
+     "need": 1
+    },
+    {
+     "text": "0/1 Redpath's Shield",
+     "done": false,
+     "have": 0,
+     "need": 1
+    }
+   ]
+  },
+  {
+   "id": 5211,
+   "name": "Defenders of Darrowshire",
+   "level": 55,
+   "zone": "Eastern Plaguelands",
+   "complete": false,
+   "objectives": [
+    {
+     "text": "9/15 Darrowshire Spirits Freed",
+     "done": false,
+     "have": 9,
+     "need": 15
+    }
+   ]
+  },
+  {
+   "id": 5212,
+   "name": "The Flesh Does Not Lie",
+   "level": 60,
+   "zone": "Stratholme",
+   "complete": false,
+   "objectives": [
+    {
+     "text": "0/20 Plagued Flesh Sample",
+     "done": false,
+     "have": 0,
+     "need": 20
+    }
+   ]
+  },
+  {
+   "id": 5214,
+   "name": "The Great Ezra Grimm",
+   "level": 60,
+   "zone": "Stratholme",
+   "complete": false,
+   "objectives": [
+    {
+     "text": "0/1 Grimm's Premium Tobacco",
+     "done": false,
+     "have": 0,
+     "need": 1
+    }
+   ]
+  },
+  {
+   "id": 5243,
+   "name": "Houses of the Holy",
+   "level": 60,
+   "zone": "Stratholme",
+   "complete": false,
+   "objectives": [
+    {
+     "text": "0/5 Stratholme Holy Water",
+     "done": false,
+     "have": 0,
+     "need": 5
+    }
+   ]
+  },
+  {
+   "id": 5251,
+   "name": "The Archivist",
+   "level": 60,
+   "zone": "Stratholme",
+   "complete": false,
+   "objectives": [
+    {
+     "text": "0/1 Archivist Galford slain",
+     "done": false,
+     "have": 0,
+     "need": 1
+    },
+    {
+     "text": "0/1 Archive Burned",
+     "done": false,
+     "have": 0,
+     "need": 1
+    }
+   ]
+  },
+  {
+   "id": 5282,
+   "name": "The Restless Souls",
+   "level": 60,
+   "zone": "Stratholme",
+   "complete": false,
+   "objectives": [
+    {
+     "text": "0/15 Souls Freed",
+     "done": false,
+     "have": 0,
+     "need": 15
     }
    ]
   },
@@ -5645,6 +6247,21 @@
    ]
   },
   {
+   "id": 5529,
+   "name": "Plagued Hatchlings",
+   "level": 58,
+   "zone": "Scholomance",
+   "complete": false,
+   "objectives": [
+    {
+     "text": "11/20 Plagued Hatchling slain",
+     "done": false,
+     "have": 11,
+     "need": 20
+    }
+   ]
+  },
+  {
    "id": 5803,
    "name": "Araj's Scarab",
    "level": 60,
@@ -5660,56 +6277,32 @@
    ]
   },
   {
-   "id": 5903,
-   "name": "A Plague Upon Thee",
-   "level": 55,
-   "zone": "Western Plaguelands",
+   "id": 6026,
+   "name": "That's Asking A Lot",
+   "level": 58,
+   "zone": "Eastern Plaguelands",
    "complete": false,
    "objectives": [
     {
-     "text": "0/100 Plagueland Termites",
+     "text": "0/2 Thorium Bar",
      "done": false,
      "have": 0,
-     "need": 100
-    }
-   ]
-  },
-  {
-   "id": 6502,
-   "name": "Drakefire Amulet",
-   "level": 60,
-   "zone": "Blackrock Spire",
-   "complete": false,
-   "objectives": [
+     "need": 2
+    },
     {
-     "text": "0/1 Blood of the Black Dragon Champion",
+     "text": "0/1 Golden Rod",
      "done": false,
      "have": 0,
      "need": 1
-    }
-   ]
-  },
-  {
-   "id": 8464,
-   "name": "Winterfall Activity",
-   "level": 58,
-   "zone": "Timbermaw Hold",
-   "complete": false,
-   "objectives": [
+    },
     {
-     "text": "0/8 Winterfall Shaman slain",
+     "text": "0/8 Hi-Explosive Bomb",
      "done": false,
      "have": 0,
      "need": 8
     },
     {
-     "text": "0/8 Winterfall Den Watcher slain",
-     "done": false,
-     "have": 0,
-     "need": 8
-    },
-    {
-     "text": "0/8 Winterfall Ursa slain",
+     "text": "0/8 Unstable Trigger",
      "done": false,
      "have": 0,
      "need": 8
@@ -5717,32 +6310,17 @@
    ]
   },
   {
-   "id": 90702,
-   "name": "Disturbed Grave",
-   "level": 58,
-   "zone": "Mount Hyjal",
+   "id": 8471,
+   "name": "Winterfall Ritual Totem",
+   "level": 56,
+   "zone": "Winterspring",
    "complete": false,
    "objectives": [
     {
-     "text": "0/1 Object recovered",
+     "text": "Unfriendly / Neutral Timbermaw Hold",
      "done": false,
      "have": 0,
      "need": 1
-    }
-   ]
-  },
-  {
-   "id": 90865,
-   "name": "Eyes of the Watchers",
-   "level": 58,
-   "zone": "Mount Hyjal",
-   "complete": false,
-   "objectives": [
-    {
-     "text": "4/8 Watcher's Eye",
-     "done": false,
-     "have": 4,
-     "need": 8
     }
    ]
   },
@@ -5757,42 +6335,6 @@
      "text": "0/1 Broken Frond of Celastrus",
      "done": false,
      "have": 0,
-     "need": 1
-    }
-   ]
-  },
-  {
-   "id": 92017,
-   "name": "Cleansing Winds",
-   "level": 59,
-   "zone": "Mount Hyjal",
-   "complete": false,
-   "objectives": [
-    {
-     "text": "0/5 Grand Hippogryph Feather",
-     "done": false,
-     "have": 0,
-     "need": 5
-    },
-    {
-     "text": "3/3 Oily Chimaera Hair",
-     "done": true,
-     "have": 3,
-     "need": 3
-    }
-   ]
-  },
-  {
-   "id": 92317,
-   "name": "Stolen Life",
-   "level": 58,
-   "zone": "Mount Hyjal",
-   "complete": true,
-   "objectives": [
-    {
-     "text": "1/1 Drop of Stolen Life",
-     "done": true,
-     "have": 1,
      "need": 1
     }
    ]
@@ -5828,48 +6370,6 @@
    ]
   },
   {
-   "id": 92449,
-   "name": "Blight No More",
-   "level": 58,
-   "zone": "Mount Hyjal",
-   "complete": true,
-   "objectives": [
-    {
-     "text": "3/3 Forgotten Soldier slain",
-     "done": true,
-     "have": 3,
-     "need": 3
-    },
-    {
-     "text": "12/12 Fleshflay Ravener slain",
-     "done": true,
-     "have": 12,
-     "need": 12
-    }
-   ]
-  },
-  {
-   "id": 92533,
-   "name": "Twisted Tools",
-   "level": 60,
-   "zone": "Mount Hyjal",
-   "complete": false,
-   "objectives": [
-    {
-     "text": "0/1 Wicked Ritualist's Kris",
-     "done": false,
-     "have": 0,
-     "need": 1
-    },
-    {
-     "text": "0/1 Recoiling Gnarlybark Staff",
-     "done": false,
-     "have": 0,
-     "need": 1
-    }
-   ]
-  },
-  {
    "id": 92959,
    "name": "The Dying Ancients",
    "level": 56,
@@ -5885,64 +6385,22 @@
    ]
   },
   {
-   "id": 93406,
-   "name": "Unfrozen Deliveries",
-   "level": 56,
-   "zone": "Mount Hyjal",
-   "complete": false,
-   "objectives": [
-    {
-     "text": "0/4 Pieces of Missing Mail",
-     "done": false,
-     "have": 0,
-     "need": 4
-    }
-   ]
-  },
-  {
-   "id": 93584,
-   "name": "Cult Closure",
+   "id": 93422,
+   "name": "Blackthorne Blackout",
    "level": 60,
    "zone": "Mount Hyjal",
    "complete": false,
    "objectives": [
     {
-     "text": "0/10 Blackthorne Cultist slain",
-     "done": false,
-     "have": 0,
-     "need": 10
-    },
-    {
-     "text": "0/10 Blackthorne Adept slain",
-     "done": false,
-     "have": 0,
-     "need": 10
-    }
-   ]
-  },
-  {
-   "id": 93615,
-   "name": "Kits and Cats",
-   "level": 57,
-   "zone": "Mount Hyjal",
-   "complete": false,
-   "objectives": [
-    {
-     "text": "1/1 Solstice found",
-     "done": true,
-     "have": 1,
-     "need": 1
-    },
-    {
-     "text": "0/1 Whisperfur found",
+     "text": "0/1 Blackthorne Courier slain",
      "done": false,
      "have": 0,
      "need": 1
     },
     {
-     "text": "1/1 Brie found",
-     "done": true,
-     "have": 1,
+     "text": "0/1 Blackthorne Intelligence",
+     "done": false,
+     "have": 0,
      "need": 1
     }
    ]
@@ -5963,26 +6421,65 @@
    ]
   },
   {
-   "id": 95378,
-   "name": "The Hydra's Head",
-   "level": 58,
-   "zone": "Mount Hyjal",
+   "id": 95924,
+   "name": "Panic at the Digsite",
+   "level": 60,
+   "zone": "The Shaper's Terrace",
    "complete": false,
    "objectives": [
     {
-     "text": "1/1 Bones of Tyaeha Darkoath",
+     "text": "1/1 Venomridge slain",
      "done": true,
      "have": 1,
      "need": 1
     },
     {
-     "text": "0/1 Bones of Dazka Shadowsleep",
+     "text": "3/6 Ravasaur Matriarch slain",
+     "done": false,
+     "have": 3,
+     "need": 6
+    },
+    {
+     "text": "6/9 Ironhide Ravasaur slain",
+     "done": false,
+     "have": 6,
+     "need": 9
+    }
+   ]
+  },
+  {
+   "id": 95925,
+   "name": "Mapping the Way Forward",
+   "level": 60,
+   "zone": "The Shaper's Terrace",
+   "complete": false,
+   "objectives": [
+    {
+     "text": "0/1 Pillar of Assimilation",
      "done": false,
      "have": 0,
      "need": 1
     },
     {
-     "text": "0/1 Bones of Frezzlie Popwhiz",
+     "text": "0/1 The Achromatic Crystal",
+     "done": false,
+     "have": 0,
+     "need": 1
+    },
+    {
+     "text": "0/1 The Western Gates",
+     "done": false,
+     "have": 0,
+     "need": 1
+    },
+    {
+     "text": "0/1 The Regrowth Vestibule",
+     "done": false,
+     "have": 0,
+     "need": 1
+    },
+    {
+     "text": "0/1 The Unearthed Stone Watcher",
      "done": false,
      "have": 0,
      "need": 1
@@ -5990,14 +6487,14 @@
    ]
   },
   {
-   "id": 96494,
-   "name": "Gathering Storm",
-   "level": 59,
+   "id": 96558,
+   "name": "Soldier's Solace",
+   "level": 60,
    "zone": "Mount Hyjal",
    "complete": false,
    "objectives": [
     {
-     "text": "Find the entrance to Hyjal Summit",
+     "text": "0/1 Spirits put to rest",
      "done": false,
      "have": 0,
      "need": 1
@@ -6005,32 +6502,23 @@
    ]
   },
   {
-   "id": 96550,
-   "name": "Battle Recall",
-   "level": 58,
+   "id": 96983,
+   "name": "Yashiro's Windwalk",
+   "level": 60,
    "zone": "Mount Hyjal",
    "complete": false,
    "objectives": [
     {
-     "text": "0/1 War Veteran's story told",
+     "text": "0/1 Doomguard Xarkul slain",
      "done": false,
      "have": 0,
      "need": 1
-    }
-   ]
-  },
-  {
-   "id": 96957,
-   "name": "Bone Sweet Bone",
-   "level": 58,
-   "zone": "Mount Hyjal",
-   "complete": false,
-   "objectives": [
+    },
     {
-     "text": "14/20 Sun-Bleached Bone",
+     "text": "",
      "done": false,
-     "have": 14,
-     "need": 20
+     "have": 0,
+     "need": 0
     }
    ]
   },
@@ -6043,6 +6531,21 @@
    "objectives": [
     {
      "text": "0/1 Blackmaw Ritual Totem",
+     "done": false,
+     "have": 0,
+     "need": 1
+    }
+   ]
+  },
+  {
+   "id": 97490,
+   "name": "Halt the Hail",
+   "level": 60,
+   "zone": "Mount Hyjal",
+   "complete": false,
+   "objectives": [
+    {
+     "text": "0/1 Hailspite Frostmoss",
      "done": false,
      "have": 0,
      "need": 1
