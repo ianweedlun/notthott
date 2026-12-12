@@ -42,7 +42,12 @@ templates against the same model.
 A commenter never falls below the page's own requirement, and never has their
 level raised to fit it either: the roster level is the person's level, so a
 member under the page's floor is simply not drawn. The same person is the same
-level on every page.
+level on every page. A page whose floor clears the entire roster — a level-63
+creature, in a hundred-person cast that tops out at 60 — therefore seats nobody,
+and that is a rule the reader cannot see for themselves. Such a page draws the
+Archive's named absence (`archive_absence`) instead of a thread: the region is
+still labelled non-data and the sentence says which filter emptied it. A page no
+template fits at all stays silent, because there is no fiction there to name.
 
 Nothing here is read by ``ask.py``, ``view.py`` or an answer renderer. The page
 appends the block below the answer (``server._render_page``), and the tooltip
@@ -68,6 +73,12 @@ ANCHOR_LABEL = "14 June 2007"
 MIN_COMMENTS = 3
 MAX_COMMENTS = 6
 BANDS = ("low", "mid", "high")
+# The region's own name, and the label that rides above it. Both shapes `block`
+# returns — a thread and a named absence — are non-data, so both carry this
+# marker and `_render_blocks` prints it as its own plain-text notice first.
+ARCHIVE_TITLE = "The Moonbrook Archive"
+NON_DATA_MARKER = ("NON-DATA: fictional simulation — nothing in the comments "
+                   "below is game data.")
 _PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 # Facts the generator supplies for every comment, so a template may cite them
 # without the page having to carry them.
@@ -486,21 +497,72 @@ def _count(kind, page_id):
         MAX_COMMENTS - MIN_COMMENTS + 1)
 
 
+def archive_absence(floor, drawable, seated):
+    """The line an eligible page draws when no commenter can be seated.
+
+    Three filters stand between the roster and a page (see `block`), and the
+    sentence names the one that emptied the room with the numbers that make it
+    checkable: the page's floor and the roster's cap, both read from the data,
+    neither invented here.
+
+    A bare `0 comments` was rejected as the contract, and the choice belongs to
+    this card. The Archive's absence is a derived fact — the level rule, not an
+    empty table — and the site already legislates that a derived surface states
+    why it drew nothing (`absence.py` rule 1; the model render's named tile). A
+    zero would answer "is the region empty" and leave "why is it empty" drawn
+    nowhere, which is the defect the card names in its title.
+
+    `drawable` is the roster that survived `_drawable`, `seated` the members of
+    it at or above the page's floor. An empty `seated` can only mean the floor
+    emptied it: with no floor `seated` is `drawable`, which the caller already
+    proved non-empty.
+    """
+    if not drawable:
+        cause = "the committed roster holds no drawable commenter"
+    elif not seated:
+        cause = (f"no commenter on the roster stands at level {int(floor)} or "
+                 f"higher — the roster's {len(drawable)} people run to level "
+                 f"{max(member['level'] for member in drawable)} — and a page "
+                 f"never promotes one to reach it")
+    else:
+        cause = ("none of the commenters this page could seat speaks a line the "
+                 "page carries")
+    return {
+        "kind": "notice",
+        "text": f"{ARCHIVE_TITLE}: {cause}, so this page has no comment to show.",
+        "is_data": False,
+        "data_status": "non-data",
+        "marker": NON_DATA_MARKER,
+    }
+
+
 def block(page_kind, page_id, facts, floor=None):
-    """The comments block for one page, or None when no template can apply.
+    """The comments block for one page.
 
     ``facts`` holds the page's own vocabulary. ``floor`` is the page's level: a
     roster member below it is not drawn, because the person's level is fixed and
     the page is not allowed to promote them.
+
+    Two empties, and they are not the same answer. A page no template fits (a
+    document that states no citable fact) has no fiction to label, so it returns
+    `None` and draws no Archive at all — the silence `comments-silent` pins. A
+    page templates do fit, with no commenter left who can speak them, is not
+    that silence: the level rule emptied the room, and a visitor who cannot see
+    the rule reads an unexplained hole. Those pages draw `archive_absence`. The
+    two states used to share one `return None`, which is why a level-63 creature
+    (Onyxia, 10184, and the 575 live pages shaped like her) carried neither an
+    Archive nor a reason.
     """
     eligible_templates = eligible(page_kind, facts)
-    roster = [member for member in cast() if _drawable(member)]
-    roster = [member for member in roster
-              if floor is None or member["level"] >= int(floor)]
-    roster = [member for member in roster
-              if any(_voice_matches(entry, member) for entry in eligible_templates)]
-    if not eligible_templates or not roster:
+    if not eligible_templates:
         return None
+    drawable = [member for member in cast() if _drawable(member)]
+    seated = [member for member in drawable
+              if floor is None or member["level"] >= int(floor)]
+    roster = [member for member in seated
+              if any(_voice_matches(entry, member) for entry in eligible_templates)]
+    if not roster:
+        return archive_absence(floor, drawable, seated)
     order = _shuffled(roster, page_kind, page_id)
     count = min(_count(page_kind, page_id), len(order))
     used = set()
@@ -560,9 +622,8 @@ def block(page_kind, page_id, facts, floor=None):
         # the words before a single comment body.
         "is_data": False,
         "data_status": "non-data",
-        "marker": ("NON-DATA: fictional simulation — nothing in the comments "
-                   "below is game data."),
-        "title": "The Moonbrook Archive",
+        "marker": NON_DATA_MARKER,
+        "title": ARCHIVE_TITLE,
         "fiction": ("Simulated players from a realm that does not exist. "
                     "Nothing below is data."),
         "anchor": ANCHOR_LABEL,
