@@ -376,6 +376,21 @@ Static reference files do not drift with play and stay tracked:
 `wow-sync/router/characters.json` and `wow-sync/databases/characters/` are the
 same local-only class as the captures.
 
+The vault proves itself with an import stamp: after every clean dump import
+the importer (`wow-sync/router/scripts/wow_character_sync.py`) writes the
+vault manifest `.vault-manifest.json` beside this contract — for each capture
+file its sha256, the sha256 of the raw dump the capture derived from,
+`imported_at`, and the importer's identity/version. A gate that reads the
+vault as its oracle verifies that ledger first
+(`--verify-vault-stamp`) and refuses, by name, anything the stamp does not
+vouch for: an unstamped capture, bytes that moved after the stamp, a stamped
+file that vanished. The stamp detects every non-importer write — a partial
+dump, a tool bug, an agent editing data it should not, staleness. It does not
+defend against a tamperer who rewrites the ledger on the same machine;
+external anchoring is deliberately out of scope. A host whose vault predates
+the stamp gets one refusal with the fix named: re-run the importer on its
+last dump with `--force`.
+
 ## Changing this contract
 
 A new required key, a removed key, or a changed meaning of an existing field

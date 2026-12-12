@@ -156,6 +156,10 @@ wow-character/**/*-reputations.json
 wow-character/**/*-exploration.json
 wow-character/**/*-observed.json
 wow-character/**/*-auctions.json
+# The vault's own stamp ledger, written by the importer after every clean
+# import and verified by the capture-reading gates (t_231ee396): local
+# provenance for local sample data, never a repo artifact.
+wow-character/.vault-manifest.json
 wow-character/router/char-state/
 # The sync's per-character database folder (armory dumps, state report, quest
 # capture) and the roster it rebuilds: the same vault class under wow-sync/.

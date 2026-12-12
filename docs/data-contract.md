@@ -115,7 +115,12 @@ for pins: a hand-checked number may only live beside committed fixture bytes
 that never drift — the `PINNED_COUNTS` mechanism that pinned numbers read out
 of live captures is retired with them. CI on a capture-free checkout must keep
 each shipped entry point running against fixture captures, and a locally run
-gate uses the on-disk vault as its richer oracle or names the skip.
+gate uses the on-disk vault as its richer oracle or names the skip. When the
+vault is the oracle, the importer's stamp ledger is what makes it trustworthy:
+every capture file carries its sha256, its raw dump's sha256, `imported_at`
+and the importer's identity/version, and a gate refuses by name anything the
+stamp does not vouch for — an unstamped or drifted capture is never a silent
+pass.
 
 ## Re-baselining and evidence
 

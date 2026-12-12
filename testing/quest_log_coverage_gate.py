@@ -18,7 +18,9 @@ checkout and CI carry no captures, so the hand-pinned numbers can only live
 beside hand-written fixture captures that never drift. When the local vault
 (`wow-character/`) does hold real captures, this gate also runs the structural
 assertions over them as the richer oracle; when it does not, it prints a named
-skip saying exactly what went unverified — a silent skip is indistinguishable
+skip saying exactly what went unverified (the vault serves as
+oracle only under the importer's stamp — an unstamped or drifted capture is a
+named refusal) — a silent skip is indistinguishable
 from work. `--self-test` plants defects in a hand-constructed document (never
 borrowing a row that happens to exist in the live data) and requires the fixture
 assertions to go red, so a blinded gate cannot pass. The check is hermetic: it
@@ -82,6 +84,32 @@ def vault_captures(state_root: Path) -> list[Path]:
         return []
     return sorted((p for p in state_root.glob(CAPTURE_GLOB) if p.is_file()),
                   key=lambda p: str(p))
+
+
+IMPORTER = ROOT / "wow-sync" / "router" / "scripts" / "wow_character_sync.py"
+
+
+def vault_stamp_problems(vault_root: Path) -> list[str]:
+    """Refusals from the importer's vault stamp for the captures in this root.
+
+    Character state is local-only, so the vault may only serve as an oracle
+    if its bytes are the bytes a clean import stamped (t_231ee396): verify
+    first. A non-importer write — a partial dump, a tool bug, an agent
+    editing data it should not — is a named refusal, never a silent skip.
+    [] means the stamp vouches for every capture this root holds.
+    """
+    try:
+        done = subprocess.run(
+            [sys.executable, str(IMPORTER), "--verify-vault-stamp",
+             "--vault", str(vault_root)],
+            capture_output=True, text=True, timeout=120)
+        verdict = json.loads(done.stdout)
+    except (OSError, ValueError) as exc:
+        return [f"the vault-stamp verifier could not run: {exc}"]
+    if done.returncode not in (0, 1):
+        return [f"the vault-stamp verifier exited {done.returncode}: "
+                f"{(done.stderr or done.stdout).strip()[-160:]}"]
+    return list(verdict.get("problems") or [])
 
 
 def read_document(state_root: Path | None) -> dict:
@@ -189,9 +217,13 @@ def self_test() -> int:
     # named skip, never a silent pass.
     vault = vault_captures(VAULT_STATE)
     if vault:
+        stamp_problems = vault_stamp_problems(VAULT_STATE)
+        assert not stamp_problems, ("the vault stamp refuses the oracle: "
+                                    + "; ".join(stamp_problems))
         live = evaluate(read_document(None), pinned=False)
         assert not live, f"live vault capture should be structurally clean: {live}"
-        print(f"self-test: local vault oracle ran over {len(vault)} capture(s)")
+        print(f"self-test: local vault oracle ran over {len(vault)} capture(s) "
+              f"under a verified import stamp")
     else:
         print("self-test: local vault oracle SKIPPED — no "
               f"{CAPTURE_GLOB} under {VAULT_STATE.name}/; structural assertions "
@@ -296,8 +328,13 @@ def main() -> int:
     vault = vault_captures(oracle_root)
     try:
         if vault:
-            vault_findings = evaluate(read_document(oracle_root), pinned=False)
-            findings += [f.replace("quest-log:", "quest-log:vault:") for f in vault_findings]
+            stamp_problems = vault_stamp_problems(oracle_root)
+            if stamp_problems:
+                findings += [f"quest-log:vault-stamp: {p}" for p in stamp_problems]
+            else:
+                vault_findings = evaluate(read_document(oracle_root), pinned=False)
+                findings += [f.replace("quest-log:", "quest-log:vault:")
+                             for f in vault_findings]
     except (RuntimeError, ValueError, OSError) as exc:
         findings.append(f"quest-log:vault: the reader refused the local vault: {exc}")
     for f in findings:
@@ -310,7 +347,7 @@ def main() -> int:
         print(f"quest_log_coverage_gate: PASS — fixture oracle consumed "
               f"{c['on_hand']} on-hand quest(s) over 2 committed fixture captures "
               f"({c['unresolved']} unresolved id(s) named as rows); local vault "
-              f"oracle ran over {len(vault)} live capture(s), structural checks "
+              f"oracle ran over {len(vault)} live capture(s) under a verified import stamp, structural checks "
               f"clean, its counts unpinned; capture age unrecorded, never a clock")
     else:
         print(f"quest_log_coverage_gate: PASS — fixture oracle consumed "

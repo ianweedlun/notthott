@@ -10,6 +10,10 @@ One deterministic run replaces the manual chain:
   4. Reflectance check: payloads verified against the dump before and after write
   5. Gate: completed quest ids vs the polestar canonical quest DB
   6. Render the router recipe; manifest the run under wow-sync/state/
+  7. Vault stamp: after a clean import, every capture file in the vault is
+     recorded (sha256, its dump's sha256, time, importer) in
+     wow-character/.vault-manifest.json; the capture-reading gates verify it
+     (--verify-vault-stamp) before trusting the vault as an oracle.
 
 An armory import creates or refreshes identity, gear, professions, specs and
 stats only. The armory has no quest log, so such a folder is marked
@@ -49,6 +53,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -66,6 +71,23 @@ CHARACTERS = ROOT / "wow-character"
 QUEST_DB = ROOT / "wow-sync/databases/polestar/data/forever/quests.json"
 STATE = ROOT / "wow-sync/state"
 ROSTER = ROOT / "wow-sync/router/characters.json"
+# The vault's stamp ledger (card t_231ee396, owner decision 2026-12-12):
+# character state is local-only sample data the repo does not pin, so this
+# importer — the only writer of capture files — records a sha256 for every
+# capture it leaves on disk, beside the dump it ran on. A gate that reads a
+# capture from the vault verifies this ledger first: a non-importer write
+# (partial write, tool bug, an agent editing data it should not) is a named
+# refusal. The ledger does not defend against a tamperer who rewrites it too;
+# external anchoring is explicitly out of scope.
+VAULT_STAMP_SCHEMA = "notthott-vault-stamp/1"
+VAULT_STAMP_NAME = ".vault-manifest.json"
+IMPORTER_IDENTITY = "wow-sync/router/scripts/wow_character_sync.py"
+IMPORTER_VERSION = "1"
+# Capture classes this importer writes or finds in a character folder; each is
+# a `<given>-<suffix>` file one directory below the vault root.
+VAULT_CAPTURE_SUFFIXES = ("completed-quests.json", "reputations.json",
+                          "exploration.json", "observed.json",
+                          "auctions.json")
 RENDER = CHARACTERS / "router/render-recipe.py"
 CLIENT_TABLES = ROOT / "wow-sync/databases/polestar/data/sources/client-tables"
 WORLDMAP_OVERLAY = "WorldMapOverlay.csv"
@@ -2048,6 +2070,135 @@ def roster_is_consistent(roster_doc):
     return ok
 
 
+# --- vault stamp (t_231ee396) --------------------------------------------------
+# Character state is local-only (see wow-character/STATE-CONTRACT.md), so the
+# capture files under `wow-character/` are the vault of this one host. The
+# stamp ledger records, for every capture file, its sha256, the sha256 of the
+# dump the stamp ran on, the time and the importer's identity/version. It is
+# rewritten after every clean (non-dry-run, all-ok) dump import — the event
+# that is allowed to change the bytes. `--verify-vault-stamp` answers one
+# question for the capture-reading gates: are the vault's files still the
+# bytes the last successful import stamped, or did something else write them?
+
+def vault_capture_files(vault=None):
+    """Capture files under the vault root, discovered the way the readers do."""
+    root = Path(vault) if vault else CHARACTERS
+    if not root.is_dir():
+        return []
+    found = set()
+    for suffix in VAULT_CAPTURE_SUFFIXES:
+        found.update(p for p in root.glob("*/" + f"*-{suffix}") if p.is_file())
+    return sorted(found)
+
+
+def _sha256_file(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def write_vault_stamp(dump_path, dump_digest, written_rel=(), vault=None):
+    """Stamp every capture file the vault holds after a successful import.
+
+    An entry whose bytes have not changed since the previous stamp keeps that
+    stamp's provenance (its `imported_at`, and whether the importer wrote it).
+    A file this import (re)wrote is stamped against this dump and tagged
+    `written_by_importer: true`; a file that appeared or moved without the
+    importer writing it is still stamped (the threat model is a write AFTER
+    the stamp) but tagged false, so the ledger never claims a derivation it
+    did not perform. Returns (stamp path, number of capture files listed).
+    """
+    root = Path(vault) if vault else CHARACTERS
+    stamp_path = root / VAULT_STAMP_NAME
+    previous = {}
+    if stamp_path.is_file():
+        try:
+            previous = (json.loads(stamp_path.read_text(encoding="utf-8"))
+                        .get("files")) or {}
+        except (json.JSONDecodeError, OSError):
+            previous = {}     # unreadable ledger: re-stamp from the bytes on disk
+    written = set(written_rel)
+    now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    source = {"kind": "dump", "name": Path(dump_path).name, "sha256": dump_digest}
+    files = {}
+    for path in vault_capture_files(root):
+        rel = str(path.relative_to(root))
+        digest = _sha256_file(path)
+        entry = previous.get(rel)
+        if entry and entry.get("sha256") == digest:
+            files[rel] = entry            # bytes unchanged: keep the provenance
+            continue
+        files[rel] = {
+            "sha256": digest,
+            "bytes": path.stat().st_size,
+            "imported_at": now,
+            "written_by_importer": rel in written,
+            "source": source,
+        }
+    doc = {
+        "schema": VAULT_STAMP_SCHEMA,
+        "stamped_at": now,
+        "importer": {"identity": IMPORTER_IDENTITY, "version": IMPORTER_VERSION},
+        "source": source,
+        "files": files,
+    }
+    root.mkdir(parents=True, exist_ok=True)
+    write_atomic(stamp_path, json.dumps(doc, indent=2, sort_keys=True) + "\n")
+    return stamp_path, len(files)
+
+
+def verify_vault_stamp(vault=None):
+    """Judge the vault's capture files against its last import stamp.
+
+    A verdict dict: ok, vault, captures, problems (every named problem, not
+    the first). No captures to judge is ok — a capture-free checkout has
+    nothing to vouch for and the caller names its own skip.
+    """
+    root = Path(vault) if vault else CHARACTERS
+    stamp_path = root / VAULT_STAMP_NAME
+    files = vault_capture_files(root)
+    if not stamp_path.is_file():
+        if not files:
+            # No ledger and nothing it should have stamped: a capture-free
+            # checkout (the CI reality). Nothing to vouch for, nothing to judge.
+            return {"ok": True, "vault": str(root), "captures": 0, "problems": [],
+                    "note": "the vault holds no capture file to judge"}
+        return {"ok": False, "vault": str(root), "captures": len(files),
+                "problems": [f"no vault stamp at {stamp_path}: the vault's "
+                             f"{len(files)} capture file(s) are unstamped; run "
+                             "the importer once (wow_character_sync.py --dump "
+                             "<file> --force) to stamp them before they are "
+                             "trusted as an oracle"]}
+    try:
+        doc = json.loads(stamp_path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError) as exc:
+        return {"ok": False, "vault": str(root), "captures": len(files),
+                "problems": [f"vault stamp unreadable: {exc}"]}
+    problems = []
+    if doc.get("schema") != VAULT_STAMP_SCHEMA:
+        problems.append(f"vault stamp schema is {doc.get('schema')!r}, not "
+                        f"{VAULT_STAMP_SCHEMA!r}: re-stamp before trusting it")
+    ledger = doc.get("files") or {}
+    on_disk = set()
+    for path in files:
+        rel = str(path.relative_to(root))
+        on_disk.add(rel)
+        entry = ledger.get(rel)
+        if entry is None:
+            problems.append(f"{rel}: in the vault but not in the stamp — "
+                            "written after the last successful import")
+            continue
+        digest = _sha256_file(path)
+        if digest != entry.get("sha256"):
+            problems.append(
+                f"{rel}: sha256 {digest[:16]}... is not the stamped "
+                f"{str(entry.get('sha256'))[:16]}... — a non-importer wrote "
+                "this capture since the stamp (or the stamp is stale); "
+                "re-run the importer to restamp, or treat the file as untrusted")
+    for rel in sorted(set(ledger) - on_disk):
+        problems.append(f"{rel}: stamped but no longer in the vault")
+    return {"ok": not problems, "vault": str(root), "captures": len(files),
+            "importer": doc.get("importer"), "problems": problems}
+
+
 def run_armory(args):
     """Import one character from the Forever armory page."""
     try:
@@ -2206,6 +2357,51 @@ def proof_self_test():
     assert moved["quests"][0]["name"] == "WRONG TITLE", \
         "planted defect did not reach the answer (blinded resolution)"
     checks += 1
+    # Vault stamp (t_231ee396): the ledger rides the importer's own clean
+    # write, and no non-importer write may become a silent oracle.
+    with tempfile.TemporaryDirectory() as td:
+        vault_dir = Path(td) / "wow-character"
+        (vault_dir / "tester-one").mkdir(parents=True)
+        cap = vault_dir / "tester-one" / "tester-completed-quests.json"
+        cap.write_text('{"character": "Tester-One"}\n', encoding="utf-8")
+        fake_dump = Path(td) / "Notthott-test.lua"
+        fake_dump.write_text("-- test\n", encoding="utf-8")
+        stamp_path, n_stamped = write_vault_stamp(
+            fake_dump, "0" * 64, {"tester-one/tester-completed-quests.json"},
+            vault=vault_dir)
+        assert n_stamped == 1 and stamp_path.is_file(), "stamp wrote nothing"
+        assert verify_vault_stamp(vault_dir)["ok"], "a stamped vault must be clean"
+        checks += 1
+        cap.write_text('{"character": "TAMPERED"}\n', encoding="utf-8")
+        verdict = verify_vault_stamp(vault_dir)
+        assert not verdict["ok"] and any("sha256" in p for p in verdict["problems"]), \
+            "a mutated capture passed the stamp"
+        checks += 1
+        cap.write_text('{"character": "Tester-One"}\n', encoding="utf-8")
+        extra = vault_dir / "tester-one" / "tester-reputations.json"
+        extra.write_text("[]\n", encoding="utf-8")
+        verdict = verify_vault_stamp(vault_dir)
+        assert not verdict["ok"] and any(
+            "not in the stamp" in p for p in verdict["problems"]), \
+            "an unstamped capture passed the stamp"
+        checks += 1
+        extra.unlink()
+        cap.unlink()
+        verdict = verify_vault_stamp(vault_dir)
+        assert not verdict["ok"] and any(
+            "no longer in the vault" in p for p in verdict["problems"]), \
+            "a deleted capture passed the stamp"
+        checks += 1
+        cap.write_text('{"character": "x"}\n', encoding="utf-8")
+        stamp_path.unlink()
+        verdict = verify_vault_stamp(vault_dir)
+        assert not verdict["ok"] and any("unstamped" in p for p in verdict["problems"]), \
+            "a missing ledger must be a named refusal, never a silent skip"
+        checks += 1
+        verdict = verify_vault_stamp(Path(td) / "fresh" / "wow-character")
+        assert verdict["ok"] and verdict["captures"] == 0, \
+            "a capture-free vault must be clean, not a refusal"
+        checks += 1
     print(f"self-test: {checks} checks passed; 1 planted defect died "
           f"(quest-db title corruption reached the quest doc)")
     return 0
@@ -2268,6 +2464,13 @@ def main():
                     help="skip the per-character router render (sandboxes)")
     ap.add_argument("--roster", action="store_true",
                     help="rebuild wow-sync/router/characters.json from disk and exit (no dump needed)")
+    ap.add_argument("--verify-vault-stamp", action="store_true",
+                    help="judge the vault's capture files against the last "
+                         "import stamp and exit (JSON verdict; rc 1 names a "
+                         "refusal; used by the capture-reading gates)")
+    ap.add_argument("--vault", metavar="DIR",
+                    help="vault directory for --verify-vault-stamp "
+                         "(default: <root>/wow-character)")
     ap.add_argument("--self-test", action="store_true",
                     help="deterministic proof over build_quest_doc; writes nothing")
     ap.add_argument("--replay", metavar="EXPECTED",
@@ -2299,6 +2502,10 @@ def main():
         RENDER = CHARACTERS / "router/render-recipe.py"
     NO_RENDER = args.no_render
 
+    if args.verify_vault_stamp:
+        verdict = verify_vault_stamp(args.vault)
+        print(json.dumps(verdict, indent=2))
+        return 0 if verdict["ok"] else 1
     if args.roster:
         print(json.dumps(write_roster(), indent=2))
         return 0
@@ -2379,6 +2586,7 @@ def main():
         print(f"note: {QUEST_DB} is absent; quest ids stay unresolved "
               "(build it from a local install, see README)", file=sys.stderr)
     entries, all_ok = [], True
+    vault_written = set()      # vault-relative capture paths this import wrote
     for key, block, slug in resolved:
         if args.char:
             needle = args.char.lower()
@@ -2410,6 +2618,9 @@ def main():
             all_ok = False
             continue
         entries.append(entry)
+        for name in entry.get("wrote") or []:
+            if name.endswith(tuple(f"-{s}" for s in VAULT_CAPTURE_SUFFIXES)):
+                vault_written.add(f"{slug}/{name}")
         all_ok = all_ok and all(ok for _, ok in checks)
 
     if args.char and not entries:
@@ -2491,6 +2702,17 @@ def main():
         }
         all_ok = all_ok and roster_consistent
         manifest["ok"] = all_ok
+        if all_ok:
+            # The vault stamp (t_231ee396): a clean full import is the only
+            # event allowed to move capture bytes, so it restamps the ledger
+            # for every capture the vault holds. A failed import must not
+            # stamp — those half-written bytes are exactly what refusal names.
+            vault_stamp_path, n_vault = write_vault_stamp(
+                dump_path, digest, vault_written)
+            manifest["vault_stamp"] = {
+                "path": str(vault_stamp_path.relative_to(ROOT)),
+                "captures": n_vault,
+            }
         write_atomic(STATE / f"wow-character-sync-{stamp}.json",
                      json.dumps(manifest, indent=2) + "\n")
         if not args.char and all_ok:

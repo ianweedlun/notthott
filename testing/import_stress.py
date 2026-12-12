@@ -138,7 +138,8 @@ class Harness:
         except json.JSONDecodeError:
             manifest = None
         folder_root = root / "wow-character"
-        folders = sorted(p.name for p in folder_root.iterdir()) if folder_root.is_dir() else []
+        folders = sorted(p.name for p in folder_root.iterdir()
+                         if p.is_dir()) if folder_root.is_dir() else []
         roster_path = root / "wow-sync/router/characters.json"
         roster = json.loads(roster_path.read_text()) if roster_path.exists() else None
         result = {
@@ -295,6 +296,7 @@ def main():
         [("Tailoring", 197)])}))
     h.check("happy", r["rc"] == 0 and r["manifest"]["ok"]
             and r["folders"] == ["douglas-falcon"]
+            and (r["manifest"].get("vault_stamp") or {}).get("captures") == 1
             and (r["roster"] or {}).get("count") == 1, f"rc={r['rc']} folders={r['folders']}")
     h.assert_no_traceback("happy", r)
 
