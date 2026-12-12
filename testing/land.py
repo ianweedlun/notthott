@@ -91,6 +91,15 @@ PENDING = frozenset({
 # mechanism exists to end.
 TRUSTGATE = Path("/usr/local/lib/notthott/trustgate.py")
 
+# The owner repin's lock (t_52952a2e). The root wrapper holds LOCK_EX on this
+# file for its whole run — verify the advance, then write the manifest — and a
+# land tick that merges between those two points pins bytes nobody verified
+# (2026-12-12: check 18:15:53, merge 18:16:05, manifest written 18:16:35). The
+# lander takes LOCK_SH on the same file around every merge so the two writers
+# are mutually exclusive. Read-only is deliberate: the file is root-owned
+# -rw-r--r--, and the lander must never need write access to the trust root.
+REPIN_LOCK = Path("/usr/local/lib/notthott-repin.lock")
+
 # The repository root, so the body gate can address testing/pr_preflight.py by
 # path exactly the way merge_pr does. The gate itself is reused by reference
 # (merge_pr.preflight_refusals), never re-implemented here.
@@ -119,6 +128,7 @@ class Options:
     max_prs: int = DEFAULT_MAX_PRS
     dry_run: bool = False
     lock: Path = DEFAULT_LOCK
+    repin_lock: Path = REPIN_LOCK
 
 
 @dataclass(frozen=True)
@@ -289,8 +299,16 @@ def wait_for(api, pr: int, opts: Options, lane: Lane) -> tuple[dict, Decision]:
 
 
 def land_one(api, pr: int, gh, git, opts: Options, lane: Lane,
-             merge=merge_pr.merge, preflight=merge_pr.preflight_refusals) -> str:
-    """Land, update-then-land, or skip one PR. Never returns without a reason."""
+             merge=merge_pr.merge, preflight=merge_pr.preflight_refusals,
+             gate=None, repin_lock=None) -> str:
+    """Land, update-then-land, or skip one PR. Never returns without a reason.
+
+    `gate` and `repin_lock` are tick's wiring: a merge is created only under a
+    shared flock on the owner repin's exclusive lock, with the gate re-run
+    under that lock, so the tick-start check cannot go stale between check and
+    merge (t_52952a2e). Direct callers that pass neither run the body gate and
+    merge_pr's own refusals, exactly as before.
+    """
     updates = 0
     while True:
         view = api.view(pr)
@@ -313,7 +331,25 @@ def land_one(api, pr: int, gh, git, opts: Options, lane: Lane,
             if refusals:
                 lane.skip(pr, "; ".join(refusal.detail for refusal in refusals))
                 return "skipped"
-            code = merge(pr, gh, git)
+            # The repin race (t_52952a2e): a shared lock against the owner
+            # repin's exclusive one, and the gate re-run under it, so no merge
+            # is created while a repin is mid-flight and no merge lands on a
+            # manifest the tick-start check never saw.
+            guard, guard_refusal, guard_note = repin_guard(repin_lock)
+            if guard_refusal:
+                lane.skip(pr, guard_refusal)
+                return "skipped"
+            if guard_note:
+                lane.say(guard_note)
+            try:
+                if gate is not None:
+                    ok, why = gate(ROOT)
+                    if not ok:
+                        lane.skip(pr, f"trust root moved mid-tick: {why}")
+                        return "skipped"
+                code = merge(pr, gh, git)
+            finally:
+                release_guard(guard)
             if code == 0:
                 lane.say(f"landed #{pr}")
                 return "merged"
@@ -397,6 +433,48 @@ def holder_line(holder: str) -> str:
     return "another invocation"
 
 
+def repin_guard(path):
+    """Take LOCK_SH on the owner repin's exclusive lock file.
+
+    Returns (fd, refusal, note): fd is held while a merge runs; refusal is a
+    skip reason when an owner repin holds the lock; note is a visibility line
+    when the lock file cannot be taken (absent or unreadable) and the merge
+    proceeds without repin serialization — the file is root-owned, so removing
+    or re-permissioning it is a root act the tick's record should name rather
+    than guess about.
+    """
+    if path is None:
+        return None, "", ""
+    path = Path(path)
+    try:
+        fd = os.open(path, os.O_RDONLY)
+    except FileNotFoundError:
+        return None, "", (
+            f"repin lock {path} is absent; merging without repin serialization "
+            f"(no repin has ever run, or a root act removed it)")
+    except OSError as exc:
+        return None, "", (
+            f"repin lock {path} is unreadable ({exc}); merging without repin "
+            f"serialization")
+    try:
+        fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        return None, (
+            "an owner repin holds the trust-root lock; nothing merged this "
+            "tick — the merge and the repin are mutually exclusive"), ""
+    return fd, "", ""
+
+
+def release_guard(fd) -> None:
+    if fd is None:
+        return
+    try:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
+
+
 def trust_gate(root: Path) -> tuple[bool, str]:
     """The precondition: the installed root gatekeeper must say the tree is served.
 
@@ -455,7 +533,8 @@ def tick(root: Path, opts: Options, lane: Lane, api=None, gh=None, git=None,
                 break
             try:
                 outcome = land_one(api, number, gh, git, opts, lane, merge=merge,
-                                   preflight=preflight)
+                                   preflight=preflight, gate=gate,
+                                   repin_lock=opts.repin_lock)
             except merge_pr.GhError as exc:
                 lane.say(f"gh failed on #{number}: {exc}")
                 return 2
@@ -590,7 +669,8 @@ def self_test() -> int:
 
     def run(pulls, views, opts: Options | None = None, codes=None,
             lock: Path | None = None, update_fails: str = "",
-            cas_fails: str = "", preflight=None):
+            cas_fails: str = "", preflight=None, gate=None,
+            repin_lock: Path | None = None):
         out, err = io.StringIO(), io.StringIO()
         api = FakeApi(pulls, views, update_fails=update_fails,
                       cas_fails=cas_fails)
@@ -604,11 +684,13 @@ def self_test() -> int:
                 max_updates=options.max_updates, max_prs=options.max_prs,
                 dry_run=options.dry_run,
                 lock=lock or Path(tmp) / "lane.lock",
+                repin_lock=repin_lock if repin_lock is not None
+                else Path(tmp) / "absent-repin.lock",
             )
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 code = tick(Path("."), options, Lane(), api=api, merge=merger,
                             preflight=preflight or _passing_body,
-                            gate=lambda root: (True, "self-test: gate open"))
+                            gate=gate or (lambda root: (True, "self-test: gate open")))
         return code, out.getvalue(), err.getvalue(), api, merger
 
     def expect(name: str, condition: bool, detail: str = "") -> None:
@@ -823,6 +905,51 @@ def self_test() -> int:
            and "missing-adversarial-proof" in out18.getvalue(),
            f"outcome={outcome18} out={out18.getvalue()!r}")
 
+    # 19. The repin race (t_52952a2e): an owner repin holds LOCK_EX on the
+    #     trust-root lock while it verifies and writes the manifest; the
+    #     lander takes LOCK_SH on the same file around a merge, so a merge is
+    #     never created while a repin is mid-flight — and the skip names it.
+    with tempfile.TemporaryDirectory(prefix="land-repin-") as tmp:
+        repin_file = Path(tmp) / "notthott-repin.lock"
+        repin_file.write_text("")
+        blocker = open(repin_file, "r")
+        fcntl.flock(blocker, fcntl.LOCK_EX)
+        try:
+            code, out, _err, _api, merger = run(
+                _pulls(7), {7: [_view()]}, repin_lock=repin_file)
+            expect("no merge is created under an owner repin's lock",
+                   code == 0 and merger.calls == [] and "skip #7" in out
+                   and "owner repin holds the trust-root lock" in out, out)
+        finally:
+            fcntl.flock(blocker, fcntl.LOCK_UN)
+            blocker.close()
+        code, out, _err, _api, merger = run(
+            _pulls(7), {7: [_view()]}, repin_lock=repin_file)
+        expect("the same lock, no repin running, merges",
+               code == 0 and merger.calls == [7] and "landed #7" in out, out)
+        # 19b. The lock file is root-owned; if a root act removes it, the lane
+        #      still lands and says so, rather than guessing a halt.
+        repin_file.unlink()
+        code, out, _err, _api, merger = run(
+            _pulls(7), {7: [_view()]}, repin_lock=repin_file)
+        expect("an absent repin lock is named and the merge proceeds",
+               code == 0 and merger.calls == [7] and "landed #7" in out
+               and "merging without repin serialization" in out, out)
+
+    # 20. The manifest can move between the tick-start check and the merge:
+    #     the gate is re-run under the shared lock, and a red on the second
+    #     read is a named skip, never a merge. The flip is the race itself —
+    #     first read green at tick start, second red under the lock.
+    flips = iter([(True, "self-test: gate open"),
+                  (False, "the manifest moved under the tick")])
+    code, out, _err, _api, merger = run(
+        _pulls(7), {7: [_view()]},
+        gate=lambda root: next(flips))
+    expect("a mid-tick red under the lock is a named skip, never a merge",
+           code == 0 and merger.calls == [] and "skip #7" in out
+           and "trust root moved mid-tick" in out
+           and "manifest moved under the tick" in out, out)
+
     if failures:
         print(f"FAIL - {failures} self-test failure(s)")
         return 1
@@ -842,6 +969,7 @@ def main(argv: list[str]) -> int:
         ("--max-updates", "max_updates", int),
         ("--max-prs", "max_prs", int),
         ("--lock", "lock", Path),
+        ("--repin-lock", "repin_lock", Path),
     ):
         if flag in argv:
             index = argv.index(flag)

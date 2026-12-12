@@ -1,44 +1,47 @@
-## What
+Card: t_52952a2e — the owner repin and the lander race (owner-flagged 2026-12-12, ordered built in session).
 
-Repair of the capability #477 landed (card t_79a6a7cd). The four triaged cron
-jobs (census, torture tick, queue watchdog, AH snapshot) crash-looped on
-every tick since the merge: the runners pass their target as a bare filename
-and `subprocess` resolves bare names via PATH only, which does not include
-`~/.hermes/scripts`. Worse, the crash raised out of `run()` before the
-consecutive-failure state was written, so the two-failure page never fired —
-the crash-loop was silent, and no state, no page, no drift line existed to
-say so.
+The repin wrapper holds LOCK_EX on the root-owned repin lock file for its
+whole run — verify the advance, then write the manifest. The lander checked
+the trust root once at tick start and merged up to a minute later with no lock
+and no re-check (evidence: check 18:15:53, merge 18:16:05, manifest written
+18:16:35). A merge landing in that window pins bytes nobody verified.
 
-`testing/cron_triage.py` now resolves a bare command name against the
-working directory and `~/.hermes/scripts/` (the same resolution the platform
-cron applies to a job's script field); a target without an execute bit —
-`notthott_census.py` and `wow_ah_sync.py` are plain -rw-rw-r-- — launches
-through the interpreter its extension names. A command that cannot start is
-caught in `run()`: counted failure, exit 127, line drift-logged, so the
-retry escalation owns it instead of a traceback. `--self-test` grows from
-10 to 15 checks covering both new branches. `wow-sync/schedule/cron-triage.md`
-records the resolution and not-found contract; `changelog.d` carries the
-fragment. `.determinism.toml` is untouched: the frozen identity's `missing`
-list is unchanged (no debt paid, no retirement), and its trust-root pin is
-already stale from #477 — the re-pin after this merge covers both.
+testing/land.py now takes LOCK_SH on the same file around every merge
+(read-only: the lock file is root-owned -rw-r--r--, and the lander never
+needs write access to the trust root) and re-runs the trust gate under the
+lock:
 
-## Proof
-Script: testing/cron_triage.py
-Self-test: python3 testing/cron_triage.py --self-test
-Self-test output: self-test: PASS — 15/15 checks passed, 3 planted defects caught
-Replay: python3 testing/cron_triage.py --replay testing/fixtures/cron-triage-cases.json
-Replay output: replay: 10/10 cases pass
-Fixture source: testing/fixtures/cron-triage-cases.json, unchanged from #477 — no routing class moved
-Bindings: python3 testing/cron_triage.py --check-bindings
-Bindings output: bindings: 6 owner classes, every pattern load-bearing
-Header: python3 testing/cron_triage.py --header
-Header output: {"source": "testing/cron_triage.py OWNER_CLASSES; routing contract ruled by the owner 2026-12-12", "build": "committed with the tool; no generated inputs", "generated_at": 1797117337, "content_checked_at": 1797109200, "classes": ["blocked", "sudo", "spend", "kill-switch", "sign-off", "retry"]}
+- a tick whose merge collides with a running repin skips by name — "an owner
+  repin holds the trust-root lock; nothing merged this tick"
+- a gate that reads red on the second, under-lock run is a named skip —
+  "trust root moved mid-tick: <why>" — never a merge
+- a lock file a root act removed or never created is named in the tick's
+  record and the merge proceeds, rather than a guessed halt
+- a mid-merge exception releases the lock (try/finally)
 
-Attack: the wrapper without the fix cannot start a bare runner target and dies before the failure counter — the silent crash-loop
-Attack command: git show origin/main:testing/cron_triage.py | python3 - --job census-repro -- notthott_census.py
-Attack output: Traceback (most recent call last): / File "<stdin>", line 257, in <module> / ... / FileNotFoundError: [Errno 2] No such file or directory: 'notthott_census.py' — exit 1, no drift line appended, and the census-repro state file is never written, so the two-failure page can never fire. The same invocation against this branch's testing/cron_triage.py exits 0 with the census self-test's lines in the drift log.
-Forced change: resolve_command() resolves bare names against cwd and ~/.hermes/scripts/ with an interpreter fallback for no-exec-bit targets; run() catches FileNotFoundError as a counted 127 failure so the two-failure page fires.
+land.py is a PINNED file: this PR cannot be auto-landed by design, and its
+merge must be followed by the owner's repin — one sitting: drop
+docs/qa/autonomy/KILL-SWITCH, merge by hand, repin, release the kill switch.
+That sitting is the bootstrap the fix then makes unnecessary: after it, every
+repin and every lander tick are mutually exclusive by construction. The
+determinism ratchet is untouched — land.py's frozen missing list (replay,
+bindings, header) is unchanged; ratchet run: 89 capability script(s), 88
+frozen identities, 0 refusal(s).
+
+Script: testing/land.py
+Self-test: python3 testing/land.py --self-test
+Self-test output: PASS - one lane, oldest first, every skip named, the lock releases (21 canaries: the fence, lock and guard flips — contended repin lock, free lock, absent lock file, mid-tick gate red — each must move a named outcome)
+Replay: python3 testing/land.py --dry-run
+Replay output: land: queue ... — the live queue's decisions with nothing touched; the shape is frozen debt recorded in .determinism.toml (no --replay surface for this driver yet, frozen 2026-12-06)
+Fixture source: the self-test's fake gh views (FakeApi/FakeMerger, testing/land.py itself) — the same fixtures canaries 1-18 run on; the new canaries plant the contention with a real in-process flock
+Bindings: python3 testing/land.py --self-test
+Bindings output: the flipped reads: with ACCEPTED_PREFIXES emptied nothing merges, with the fence dropped every head merges, with the repin lock held no merge is created (canary 19), with the gate flipped red mid-tick no merge is created (canary 20)
+Header: python3 testing/land.py --help
+Header output: usage flags now include --repin-lock; no provenance header exists for this driver (frozen debt: replay, bindings, header — unchanged by this PR)
+
+Attack: the race itself — the real root-owned repin lock held exclusive (the wrapper's own LOCK_EX) while the merge path runs on two trees; the committed fixture re-runs it after any land.py change
+Attack command: bash testing/fixtures/land/repin-race-attack.sh
+Attack output: --- this tree (expects the named skip): NOT-MERGED | land: skip #7 - an owner repin holds the trust-root lock; nothing merged this tick — the merge and the repin are mutually exclusive. --- origin/main worktree (expects the unguarded merge): MERGED | land: landed #7 — the merge is created while the repin lock is held, the race verbatim. Fixture exit 0.
+Forced change: repin_guard() takes LOCK_SH on land.REPIN_LOCK around the merge; the gate is re-run under the lock; both refusals are named skips, both planted in the self-test, and the fixture keeps the differential reproducible.
 
 ## Not-applicable: no data table touched
-
-Card: t_79a6a7cd.
