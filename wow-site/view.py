@@ -971,11 +971,51 @@ def _has_quest_category(entries):
     return any(entry.get("category") for entry in entries)
 
 
+# The zone kinds as the page's words. `search._attach_zone_kinds` decided
+# which kind a zone is from the client's map rank and area list; the view
+# only spells the answer, the way the quest rows spell the split that
+# `search.place_and_category` decided.
+_ZONE_KIND_LABELS = {
+    "continent": "Continent",
+    "instance": "Instance",
+    "raid": "Raid",
+    "battleground": "Battleground",
+}
+
+
+def _has_zone_kind(entries):
+    """True when a drop or vendor group has a row whose zone is instanced.
+
+    The Zone kind column appears only where it carries something: a section
+    whose rows all stand on the continent zones keeps the columns it always
+    had, exactly as a "Rewarded by" section whose sorts are all places keeps
+    its four. An unclassified zone is not a kind the resolver answered, so it
+    cannot trigger the column on its own.
+    """
+    return any(entry.get("zone_kind") in search.INSTANCE_LIKE_ZONE_KINDS
+               for entry in entries)
+
+
+def _zone_kind_mark(entry):
+    """The kind's word beside a one-row sentence's place, or nothing.
+
+    A single source row is drawn as a sentence, and a sentence has no column
+    header to label it with: the instanced zone carries its kind inline, the
+    way the quest sentence carries its category word. A continent zone keeps
+    the plain "in {zone}" it always was.
+    """
+    zone_kind = entry.get("zone_kind")
+    if zone_kind in search.INSTANCE_LIKE_ZONE_KINDS:
+        return f" ({_ZONE_KIND_LABELS[zone_kind]})"
+    return ""
+
+
 def _source_rows(kind, entries):
     rows = []
+    show_zone_kind = kind in ("drop", "vendor") and _has_zone_kind(entries)
     for entry in entries:
         if kind == "drop":
-            rows.append([
+            row = [
                 _cell(entry.get("name") or "(name unresolved)"),
                 _cell(level_range(entry.get("min_level"),
                                   entry.get("max_level"))),
@@ -985,10 +1025,31 @@ def _source_rows(kind, entries):
                 # extra detail and keep their blank cells instead.
                 _cell(absence.named(entry.get("extra"), absence.TYPE_UNRECORDED)),
                 _cell(percent(entry.get("chance"))),
-            ])
+            ]
+            if show_zone_kind:
+                zone_kind = entry.get("zone_kind")
+                if zone_kind in _ZONE_KIND_LABELS:
+                    row.append(_cell(_ZONE_KIND_LABELS[zone_kind]))
+                elif entry.get("zone"):
+                    # A zone the client's tables do not name is a fact this
+                    # build does not carry: the cell names it the way the
+                    # drop's Type column names an unrecorded type.
+                    row.append(_cell(absence.phrase("not_recorded")))
+                else:
+                    row.append(_cell(""))
+            rows.append(row)
         elif kind == "vendor":
-            rows.append([_cell(entry.get("name")), _cell(entry.get("zone")),
-                         _cell(entry.get("extra"))])
+            row = [_cell(entry.get("name")), _cell(entry.get("zone")),
+                   _cell(entry.get("extra"))]
+            if show_zone_kind:
+                zone_kind = entry.get("zone_kind")
+                if zone_kind in _ZONE_KIND_LABELS:
+                    row.append(_cell(_ZONE_KIND_LABELS[zone_kind]))
+                elif entry.get("zone"):
+                    row.append(_cell(absence.phrase("not_recorded")))
+                else:
+                    row.append(_cell(""))
+            rows.append(row)
         elif kind == "quest":
             # `zone` on a reward row is the quest's QuestSort, and on 619 live
             # rows that is a category ("Seasonal", "Warrior"), not a where. The
@@ -1026,7 +1087,7 @@ def _source_sentence(kind, entry):
         if level:
             bits.append(f"at level {level}")
         if entry.get("zone"):
-            bits.append(f"in {entry['zone']}")
+            bits.append(f"in {entry['zone']}{_zone_kind_mark(entry)}")
         bits.append(absence.labelled("type", entry.get("extra")))
         chance = percent(entry.get("chance"))
         bits.append(f"at up to {chance} of kills" if chance
@@ -1034,7 +1095,7 @@ def _source_sentence(kind, entry):
     elif kind == "vendor":
         bits.append(f"{name} sells it")
         if entry.get("zone"):
-            bits.append(f"in {entry['zone']}")
+            bits.append(f"in {entry['zone']}{_zone_kind_mark(entry)}")
         if entry.get("extra"):
             bits.append(str(entry["extra"]))
     elif kind == "quest":
@@ -2313,6 +2374,12 @@ def item_page(document):
             # its own column instead of under the word Zone.
             if kind == "quest" and _has_quest_category(group):
                 columns.append("Category")
+            # A drop/vendor row whose zone the client's own tables rank as
+            # instanced carries its kind in its own column: "Molten Core"
+            # under the word Zone reads like a stretch of outdoors, and the
+            # section is where the page can say otherwise.
+            if kind in ("drop", "vendor") and _has_zone_kind(group):
+                columns.append("Zone kind")
             if len(group) == 1:
                 # One row is one fact, not a set: the columns compare rows, and
                 # a header over a single row dresses that row as a table of

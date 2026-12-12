@@ -2794,6 +2794,156 @@ def case_flip_absent(ctx):
                   wrong[:1600])
 
 
+# Drop-zone resolver canary: item 24023 and the zones this case plants into
+# a throwaway copy of the fixture below. The committed fixture stays as it
+# is — its own zones are all continents, which is what every golden proves —
+# and the case plants the two shapes the page must tell apart: a raid map
+# `db2_maps.instance_type` names, and an outdoor area whose only credential
+# is `r_zones`. The raid vendor row is planted alone on its item because a
+# one-row section is drawn as a sentence, not a table, and the sentence owes
+# the same label.
+ZONE_KIND_ITEM = 24023
+
+
+def case_drop_zone_kind(ctx):
+    """A drop or vendor zone prints with its kind, not bare under Zone.
+
+    `item_sources.zone` used to draw as it was stored: "Molten Core" sat
+    under the word Zone exactly as "Silithus" did, saying nothing about
+    which is a walk and which is a run. The producer-side resolver (the
+    comment above `item_sources` in `search.py`) classifies each drop and
+    vendor zone against the client's own tables, and the renderer labels the
+    instanced ones — the way a quest row's sort word gets its own Category
+    column instead of printing under Zone. With the resolver removed the
+    page reverts to bare strings and this case goes red; `--self-test`
+    plants exactly that defect ("drop-zone-kind canary").
+    """
+    with tempfile.TemporaryDirectory(prefix="chat-gates-zonekind-") as tmp:
+        fixture_copy = Path(tmp) / "fixture"
+        shutil.copytree(ctx.fixture, fixture_copy)
+        db = fixture_copy / "read.db"
+        conn = sqlite3.connect(str(db))
+        try:
+            # The KB table the live dump ships, planted here (fixture-shaped,
+            # not fixture-committed): the resolver reads `instance_type` as
+            # the text this build carries it.
+            conn.execute(
+                "CREATE TABLE db2_maps (map_id INTEGER PRIMARY KEY, name TEXT,"
+                " directory TEXT, instance_type TEXT, expansion_id TEXT,"
+                " area_table_id INTEGER, parent_map_id INTEGER, source TEXT,"
+                " build TEXT, generated_at TEXT)")
+            conn.executemany(
+                "INSERT INTO db2_maps (map_id, name, directory,"
+                " instance_type, expansion_id, area_table_id,"
+                " parent_map_id, source, build, generated_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                [
+                    (0, "Eastern Kingdoms", "world/EasternKingdoms", "0",
+                     "0", 12, -1, "fixture", "1.60.1.71139", "fixture"),
+                    (40, "Molten Core", "instance/MoltenCore", "2",
+                     "0", 230, -1, "fixture", "1.60.1.71139", "fixture"),
+                    (53, "Scarlet Monastery", "instance/ScarletMonastery", "1",
+                     "0", 189, -1, "fixture", "1.60.1.71139", "fixture"),
+                ])
+            conn.execute("INSERT INTO items (id, name, quality) VALUES "
+                         f"({ZONE_KIND_ITEM}, 'Emberforged Band', 2)")
+            conn.executemany(
+                "INSERT INTO item_sources (item_id, kind, source_id, name,"
+                " min_level, max_level, zone, extra, chance) VALUES (?,?,?,?,?,?,?,?,?)",
+                [
+                    (ZONE_KIND_ITEM, "drop", 55501, "Deepcore Ambusher",
+                     None, None, "Molten Core", "elite", 5.0),
+                    (ZONE_KIND_ITEM, "drop", 55502, "Wastewalker",
+                     None, None, "Silithus", None, 2.0),
+                    (ZONE_KIND_ITEM, "vendor", 55503, "Herald of the Foundry",
+                     None, None, "Molten Core", None, None),
+                ])
+            conn.commit()
+        finally:
+            conn.close()
+        status, _, body, _ = ctx.server.respond(
+            f"/item/{ZONE_KIND_ITEM}", {}, db, db)
+        if status != 200:
+            _fail("drop-zone-kind", "200 for the planted item",
+                  f"{status} {body[:200]!r}")
+        page = body.decode("utf-8")
+        # The raid drop zone earns the column and its word; the continent
+        # drop zone answers it with its own kind, not a blank.
+        if "<th>Zone kind</th>" not in page:
+            _fail("drop-zone-kind", "the drop table carries a Zone kind column",
+                  page[:1600])
+        raid_row = next((line for line in page.splitlines()
+                         if line.startswith("<tr>")
+                         and "<td>Molten Core</td>" in line), "")
+        if "<td>Raid</td>" not in raid_row:
+            _fail("drop-zone-kind", "the Molten Core row is labelled Raid",
+                  raid_row or page[:1600])
+        continent_row = next((line for line in page.splitlines()
+                              if line.startswith("<tr>")
+                              and "<td>Silithus</td>" in line), "")
+        if "<td>Continent</td>" not in continent_row:
+            _fail("drop-zone-kind", "the Silithus row is labelled Continent",
+                  continent_row or page[:1600])
+        # The one-row vendor section is a sentence, and the sentence carries
+        # the same label the column would have.
+        if ("Herald of the Foundry sells it, in Molten Core (Raid)."
+                not in page):
+            _fail("drop-zone-kind",
+                  "the vendor sentence marks the raid zone inline",
+                  page[:1600])
+        # The column is conditional the way the quest Category column is:
+        # the fixture's all-continent drop item keeps the columns it always
+        # had, from the same copy with the same tables.
+        status, _, body, _ = ctx.server.respond("/item/4242", {}, db, db)
+        if status != 200:
+            _fail("drop-zone-kind", "200 for the continent item 4242",
+                  f"{status} {body[:200]!r}")
+        if "<th>Zone kind</th>" in body.decode("utf-8"):
+            _fail("drop-zone-kind",
+                  "no Zone kind column on an all-continent section",
+                  body.decode("utf-8")[:1600])
+        # Determinism: the classification is data, not a render-time coin.
+        again = ctx.server.respond(f"/item/{ZONE_KIND_ITEM}", {}, db, db)
+        if again[2] != page.encode("utf-8"):
+            _fail("drop-zone-kind", "the planted page renders byte-identical",
+                  "the second render differs")
+
+    # The resolver itself, from its tables up: the map rank answers first,
+    # `r_zones` names the continent areas, and a string neither table owns
+    # is left unclassified rather than guessed from its shape.
+    table = {"Eastern Kingdoms": "0", "Scarlet Monastery": "1",
+             "Molten Core": "2", "Warsong Gulch": "3", "Test Keep": "9"}
+    areas = {"Silithus", "Azshara"}
+    for zone, got, wanted in (
+            ("Molten Core", ctx.search.drop_zone_kind("Molten Core", table, areas), "raid"),
+            ("Scarlet Monastery", ctx.search.drop_zone_kind("Scarlet Monastery", table, areas), "instance"),
+            ("Eastern Kingdoms", ctx.search.drop_zone_kind("Eastern Kingdoms", table, areas), "continent"),
+            ("Warsong Gulch", ctx.search.drop_zone_kind("Warsong Gulch", table, areas), "battleground"),
+            ("Silithus", ctx.search.drop_zone_kind("Silithus", table, areas), "continent"),
+            ("Test Keep", ctx.search.drop_zone_kind("Test Keep", table, areas), None),
+            ("Legendary", ctx.search.drop_zone_kind("Legendary", table, areas), None),
+            ("", ctx.search.drop_zone_kind("", table, areas), None),
+    ):
+        if got != wanted:
+            _fail("drop-zone-kind", f"{zone!r} classifies as {wanted!r}",
+                  repr(got))
+    # A KB with no `db2_maps` at all — the committed fixture's shape — still
+    # classifies through `r_zones` and raises nothing: absence of a table is
+    # a narrower vocabulary, not a failed page.
+    kb = ctx.search.connect(ctx.read_db)
+    read = ctx.search.connect(ctx.read_db)
+    try:
+        rows = ctx.search.item_sources(kb, 4242, read)
+        kinds = {(row["kind"], row["name"]): row.get("zone_kind")
+                 for row in rows if row.get("kind") in ("drop", "vendor")}
+        if kinds.get(("drop", "Beta Beast")) != "continent":
+            _fail("drop-zone-kind",
+                  "Desolace (r_zones, no db2_maps table) is a continent",
+                  repr(kinds))
+    finally:
+        kb.close()
+        read.close()
+
+
 def case_item_unverified(ctx):
     """Zero rows in `item_sources` is a coverage gap, not "this item has none".
 
@@ -11023,7 +11173,15 @@ ASK_CASES = tuple(_ask_intent_case(row) for row in ASK_ROWS)
 # quest page. Both candidates, their phrasings, the search that turns a name
 # into an id and the menu footer land in these bytes; nothing in them comes from
 # a clock, a set or a hash seed.
-ASK_GOLDEN_LINE = "thunderfury"
+#
+# The line was `thunderfury` until #256 taught the door to join a bare name to
+# the rows that contain it: in the fixture read model that name is a term inside
+# two longer names, so the door now answers it with search, exactly as
+# docs/qa/torture/PLAN.md trap class 3 demands. A number is the line that keeps
+# the shape verdict without consulting any table: `19019` still fits the item
+# page and a quest page, and the menu is frozen for that. The file keeps its
+# name; docs/design-system.md cites it as the ask-menu surface.
+ASK_GOLDEN_LINE = "19019"
 ASK_GOLDEN = "ask-thunderfury.html"
 
 
@@ -11079,7 +11237,7 @@ def case_ask_reason(ctx):
          "Leveling plan"),
         ("what next", "slot-missing", "level", "but it needs Level"),
         ("zxcvbnm", "unreadable", "", "Nothing here reads"),
-        ("thunderfury", "unreadable", "", "fits more than one answer"),
+        ("19019", "unreadable", "", "fits more than one answer"),
         ("search for thunderfury", "no-route", "", "Search: thunderfury"),
     )
     for line, reason, slot, prose in cases:
@@ -11339,9 +11497,14 @@ def case_chat_boundary(ctx):
     if "level 44" in later:
         _fail("chat-boundary", "the follow-up's level does not leak forward",
               later[:300])
-    if _turn_heading(turns[2]) != "Ask" or "which one?" not in later:
+    # #256 moved this turn's verdict: the door now joins the bare name to the
+    # rows that contain it, so `thunderfury` after a finished plan is its own
+    # question as a plan-free search answer — the term preserved, every row
+    # shown, the DEPRECATED twin neither picked nor dropped (PLAN.md trap
+    # class 3). The boundary is proven by the turn carrying its own answer.
+    if "search: thunderfury" not in later or "deprecated" not in later:
         _fail("chat-boundary", "'thunderfury' after a plan is its own question",
-              _turn_heading(turns[2]))
+              later[:300])
 
     # The cap is the server's too: a link can carry more lines than a column
     # keeps, and the oldest is what goes.
@@ -11615,6 +11778,7 @@ CANARY_LABELS = (
     "npc-model canary",
     "market-compose canary",
     "flip-reader canary",
+    "drop-zone-kind canary",
 )
 
 # The docs that document these two gates. CHANGELOG.md is deliberately out of
@@ -13020,13 +13184,27 @@ GOLDEN_CASES = {spec.case: spec for spec in (
                re.escape('<input type="search" name="q" value="thunderfury" placeholder="Find an item, quest or NPC, or ask a question" id="go-q" minlength="0" maxlength="240" autocomplete="off">'),
                re.escape('<input type="search" name="q" value="thunderfury" placeholder="Where do I turn in 5538?" id="go-q" minlength="0" maxlength="240" autocomplete="off">'),
                re.escape('<input type="search" name="q" value="thunderfury" placeholder="Where do I turn in Bitter Rivals?" id="go-q" minlength="0" maxlength="240" autocomplete="off">'),
+               re.escape('<input type="search" name="q" value="19019" placeholder="Where do I turn in Bitter Rivals?" id="go-q" minlength="0" maxlength="240" autocomplete="off">'),
+               re.escape('<p class="notice">“thunderfury” fits more than one answer (item, quest), and this page will not pick one for you.</p>'),
+               re.escape('<p class="notice">“19019” fits more than one answer (item, quest), and this page will not pick one for you.</p>'),
+               re.escape('<tr><td>item detail — stats, drops, vendors, quests, crafted</td><td>item &lt;id&gt;</td></tr>'),
+               re.escape('<tr><td>quest detail — objectives, rewards, gains (XP and reputation), quest items, description, completion text, sharable and difficulty, chain</td><td>quest &lt;id&gt;</td></tr>'),
+               re.escape('<tr><td><a href="/search?q=thunderfury" class="item-link">search for “thunderfury”</a></td><td>search everything the database knows — items, quests, NPCs, spells, sets — and filter by kind</td></tr>'),
+               re.escape('<tr><td><a href="/item/19019" class="item-link">item detail — stats, drops, vendors, quests, crafted</a></td><td>item 19019</td></tr>'),
+               re.escape('<tr><td><a href="/quest/19019" class="item-link">quest detail — objectives, rewards, gains (XP and reputation), quest items, description, completion text, sharable and difficulty, chain</a></td><td>quest 19019</td></tr>'),
+               re.escape('<tr><td><a href="/search?q=19019" class="item-link">search for “19019”</a></td><td>search everything the database knows — items, quests, NPCs, spells, sets — and filter by kind</td></tr>'),
                re.escape('<a class="brand" href="/"><span class="wordmark">NOTTHOTT</span><span class="tagline">World of Warcraft: Forever Database</span></a>'),
                re.escape('<a class="brand" href="/"><span class="wordmark">NOTTHOTT</span><span class="tagline">Fast answers. No menus. No guesswork.</span></a>'),
            ),
            why='name-shaped omnibar: placeholder comes from the SQL-resolvable quest example; t_7b0e1071: permanent promise and example-question omnibar placeholder; t_d613c743: the build receipt lives on the proof pages, so this frozen result-page shell keeps its own receipt and no line moves; '
                "#187 adds the suggest script to the shell's search form; "
                "t_131008be (D8 upgrade) prints Thunderfury's damage line "
-               "with its unverified both-values note on the card"),
+               "with its unverified both-values note on the card; "
+               "#256 (t_c7d5ff46): the door now consults the tables, so the "
+               "bare name thunderfury answers as a search instead of freezing "
+               "a menu; the tie the menu page freezes is the number 19019, "
+               "whose shape verdict never consults, so the notice, candidate "
+               "links and the omnibar value carry the new line"),
     Golden("thanks-golden", THANKS_GOLDEN, _golden_thanks,
            allows=(RELEASE_FOOTER_LINE, RECEIPT_MAP_GATE_LINE, SEAM_LINK_LINE,
                    RECEIPT_PLAIN_LINE, ADDON_RENAME_CREDIT_LINE,
@@ -13234,6 +13412,7 @@ CASES = (
     ("flip-item", case_flip_item),
     ("flip-npc", case_flip_npc),
     ("flip-absent", case_flip_absent),
+    ("drop-zone-kind", case_drop_zone_kind),
     ("npc-model", case_npc_model),
     ("set-page", case_set_page),
     ("set-golden", case_set_golden),
@@ -15129,6 +15308,21 @@ def self_test(module_dir, fixture, character_fixture=None):
                "    flip = []\n")
         code, output = _run_child(module_copy, fixture, "flip-item")
         failures += expect_red("flip-reader canary", code, output, "flip-item")
+
+        # 27. Blind the drop-zone resolver: the planted page loses its kind
+        #     labels and `drop-zone-kind` must go red naming the column it no
+        #     longer sees. The renderer reading `zone_kind` is not enough —
+        #     a producer that stopped producing it must not leave the gate
+        #     green, which is the defect the zone half of #99 shipped with.
+        module_copy = tmp / "module-drop-zone-kind"
+        shutil.copytree(module_dir, module_copy)
+        _plant(module_copy, "search.py",
+               "    zone_kinds = _zone_kind_table(kb_conn)\n",
+               "    return entries  # canary: drop-zone resolver removed\n"
+               "    zone_kinds = _zone_kind_table(kb_conn)\n")
+        code, output = _run_child(module_copy, fixture, "drop-zone-kind")
+        failures += expect_red("drop-zone-kind canary", code, output,
+                               "drop-zone-kind")
 
     # The declared list is the doc contract's count, so compare after every
     # plant has run. It sat before the plants above once, which silently made
