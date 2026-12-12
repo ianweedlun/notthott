@@ -891,6 +891,53 @@ def _bare_candidates(text, quoted=False):
     return ("item", "quest")
 
 
+def _resolve(text, rules, quoted=False, read_conn=None):
+    if read_conn is NO_TABLE:      # shape-only: the world of a tree-less checkout
+        read_conn = None
+        shape_only = True
+    else:
+        shape_only = False
+    found = _ranked(text, rules)
+    entity = entity_request(text)
+    if entity is not None:
+        name = entity[0]
+        # Entity-specific cues beat generic search, but not a more specific
+        # unrelated question (e.g. a model question is not bare item detail).
+        rule = Rule(name, re.compile(""), 90)
+        found.append((90, 0, rule, {}))
+        # Same ordering as _ranked; the distinct binding keeps the canary in
+        # testing/ask_eval.py able to name the one sort it mutates.
+        found.sort(key=lambda entry: (entry[0], entry[1]), reverse=True)
+    if found:
+        best = found[0][0]
+        top = [item for item in found if item[0] == best]
+        chosen = sorted({item[2].intent for item in top})
+        if len(chosen) > 1:
+            return Result("ambiguous", None, {}, tuple(chosen), text)
+        _, _, rule, slots = top[0]
+        intent = BY_NAME.get(rule.intent)
+        if entity is not None and rule.intent == entity[0] and read_conn is not None:
+            _, kind, slot, term = entity
+            ident = resolve_entity(read_conn, kind, term)
+            if ident is None:
+                return Result("matched", "search", {"q": term}, (), text)
+            slots[slot] = str(ident) if slot == "ids" else ident
+        declared = (intent.slots + intent.optional) if intent is not None else ()
+        return Result("matched", rule.intent,
+                      fill_slot_values(declared, text, slots), (), text)
+    candidates = _bare_candidates(text, quoted=quoted)
+    if not shape_only:
+        conn = read_conn if read_conn is not None else _default_read_conn()
+        index = _name_index(conn) if conn is not None else None
+        if index is not None:
+            consulted = _consult(index, text, candidates)
+            if consulted is not None:
+                return consulted
+    if candidates:
+        return Result("ambiguous", None, {}, candidates, text)
+    return Result("menu", MENU, {}, (), text)
+
+
 # --------------------------------------------------- the read-model consult
 #
 # The shape test above is deliberately data-blind: `#256` is not a licence to
@@ -1152,53 +1199,6 @@ def _consult(index, text, candidates):
     if verdict is not None:
         return _consult_result(verdict, folded, text)
     return None
-
-
-def _resolve(text, rules, quoted=False, read_conn=None):
-    if read_conn is NO_TABLE:      # shape-only: the world of a tree-less checkout
-        read_conn = None
-        shape_only = True
-    else:
-        shape_only = False
-    found = _ranked(text, rules)
-    entity = entity_request(text)
-    if entity is not None:
-        name = entity[0]
-        # Entity-specific cues beat generic search, but not a more specific
-        # unrelated question (e.g. a model question is not bare item detail).
-        rule = Rule(name, re.compile(""), 90)
-        found.append((90, 0, rule, {}))
-        # Same ordering as _ranked; the distinct binding keeps the canary in
-        # testing/ask_eval.py able to name the one sort it mutates.
-        found.sort(key=lambda entry: (entry[0], entry[1]), reverse=True)
-    if found:
-        best = found[0][0]
-        top = [item for item in found if item[0] == best]
-        chosen = sorted({item[2].intent for item in top})
-        if len(chosen) > 1:
-            return Result("ambiguous", None, {}, tuple(chosen), text)
-        _, _, rule, slots = top[0]
-        intent = BY_NAME.get(rule.intent)
-        if entity is not None and rule.intent == entity[0] and read_conn is not None:
-            _, kind, slot, term = entity
-            ident = resolve_entity(read_conn, kind, term)
-            if ident is None:
-                return Result("matched", "search", {"q": term}, (), text)
-            slots[slot] = str(ident) if slot == "ids" else ident
-        declared = (intent.slots + intent.optional) if intent is not None else ()
-        return Result("matched", rule.intent,
-                      fill_slot_values(declared, text, slots), (), text)
-    candidates = _bare_candidates(text, quoted=quoted)
-    if not shape_only:
-        conn = read_conn if read_conn is not None else _default_read_conn()
-        index = _name_index(conn) if conn is not None else None
-        if index is not None:
-            consulted = _consult(index, text, candidates)
-            if consulted is not None:
-                return consulted
-    if candidates:
-        return Result("ambiguous", None, {}, candidates, text)
-    return Result("menu", MENU, {}, (), text)
 
 
 def parse(line, read_conn=None):
