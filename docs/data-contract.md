@@ -103,6 +103,20 @@ counts, matches and verdicts. The page check covers every searched source,
 including a source added to the recipe later; it does not rely on a second
 hand-written list of twelve sources.
 
+## Character state is sample data, not a repo artifact
+
+This contract's promises bind what the tree ships. Per-character
+state (`wow-character/<slug>/*-completed-quests.json`, `*-reputations.json`,
+`*-exploration.json`, `*-observed.json`, `*-auctions.json`,
+`wow-sync/databases/characters/`, `wow-sync/router/characters.json`) is local
+operator sample data and is gitignored and untracked (owner decision
+2026-12-12; `wow-character/STATE-CONTRACT.md` carries the rule). Consequence
+for pins: a hand-checked number may only live beside committed fixture bytes
+that never drift — the `PINNED_COUNTS` mechanism that pinned numbers read out
+of live captures is retired with them. CI on a capture-free checkout must keep
+each shipped entry point running against fixture captures, and a locally run
+gate uses the on-disk vault as its richer oracle or names the skip.
+
 ## Re-baselining and evidence
 
 The first live mapping verification refused an old recording: it predated the

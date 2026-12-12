@@ -1,0 +1,7 @@
+{
+ "Argent Dawn": {"name": "Argent Dawn", "standing": "Friendly", "value": 3140, "ceiling": 9000, "floor": 3000},
+ "Bloodsail Buccaneers": {"name": "Bloodsail Buccaneers", "standing": "Hated", "value": -7250, "ceiling": -6000, "floor": -42000},
+ "Darkspear Trolls": {"name": "Darkspear Trolls", "standing": "Neutral", "value": 250, "ceiling": 3000, "floor": 0},
+ "Stormwind": {"name": "Stormwind", "standing": "Honored", "value": 20048, "ceiling": 21000, "floor": 9000},
+ "Timbermaw Hold": {"name": "Timbermaw Hold", "standing": "Unfriendly", "value": -2670, "ceiling": 0, "floor": -3000}
+}

@@ -1,37 +1,19 @@
 {
- "source": "Hand-read 2026-12-07 from the five committed wow-character/<slug>/<given>-reputations.json captures (douglas-falcon, elan-sleazebagano, internal-cooldown, money-bananastand, say-vandelay). Derived fields are computed from ceiling/value/floor in the raw rows; the union is every faction name any capture records. Independent of the reader.",
+ "source": "testing/fixtures/reputation-standing/state/ — two hand-written fixture captures (atlas-hunter, boreas-mage), committed 2026-12-12 when character state went local-only (owner decision; see wow-character/STATE-CONTRACT.md). Hand-read from the raw fixture JSON; derived fields are computed from ceiling/value/floor in the raw rows; the union is every faction name any fixture capture records. Independent of the reader, mirroring FIXTURE_COUNTS / FIXTURE_UNION / SPOT_CHECKS in testing/reputation_standing_gate.py. These fixture bytes never drift: unlike the old live-capture pins, this record cannot go stale after a play session.",
  "expected_counts": {
-  "captures": 5,
-  "faction_union": 24,
-  "rows": 120,
-  "observed": 37,
-  "unobserved": 83,
-  "negative_value": 2,
+  "captures": 2,
+  "faction_union": 6,
+  "rows": 12,
+  "observed": 8,
+  "unobserved": 4,
+  "negative_value": 3,
   "at_tier_ceiling": 0
  },
  "expected_faction_union": [
   "Argent Dawn",
-  "Azeroth Commerce Authority",
   "Bloodsail Buccaneers",
-  "Booty Bay",
-  "Brotherhood of the Horse",
-  "Cenarion Circle",
-  "Darkmoon Faire",
   "Darkspear Trolls",
-  "Darnassus",
-  "Everlook",
-  "Gadgetzan",
-  "Gnomeregan Exiles",
-  "High Order",
-  "Ironforge",
-  "Kirin Tor",
-  "Nightclaw Druids",
-  "Orgrimmar",
-  "Powderfuse",
-  "Ratchet",
   "Stormwind",
-  "Thorium Brotherhood",
-  "Thunder Bluff",
   "Timbermaw Hold",
   "Undercity"
  ],
@@ -43,10 +25,10 @@
   "Unfriendly"
  ],
  "expected_by_standing": {
-  "Friendly": 19,
-  "Hated": 1,
-  "Honored": 2,
-  "Neutral": 14,
+  "Friendly": 2,
+  "Hated": 2,
+  "Honored": 1,
+  "Neutral": 2,
   "Unfriendly": 1
  },
  "expected_derivations": {
@@ -56,19 +38,19 @@
  },
  "expected_spot_rows": [
   {
-   "dataset": "douglas-falcon",
+   "dataset": "atlas-hunter",
    "faction": "Argent Dawn",
-   "standing": "Neutral",
-   "value": 1385,
-   "ceiling": 3000,
-   "floor": 0,
-   "to_next": 1615,
-   "into_tier": 1385,
-   "tier_span": 3000,
+   "standing": "Friendly",
+   "value": 3140,
+   "ceiling": 9000,
+   "floor": 3000,
+   "to_next": 5860,
+   "into_tier": 140,
+   "tier_span": 6000,
    "observed": true
   },
   {
-   "dataset": "douglas-falcon",
+   "dataset": "atlas-hunter",
    "faction": "Bloodsail Buccaneers",
    "standing": "Hated",
    "value": -7250,
@@ -80,19 +62,19 @@
    "observed": true
   },
   {
-   "dataset": "douglas-falcon",
+   "dataset": "atlas-hunter",
    "faction": "Stormwind",
    "standing": "Honored",
-   "value": 18441,
+   "value": 20048,
    "ceiling": 21000,
    "floor": 9000,
-   "to_next": 2559,
-   "into_tier": 9441,
+   "to_next": 952,
+   "into_tier": 11048,
    "tier_span": 12000,
    "observed": true
   },
   {
-   "dataset": "douglas-falcon",
+   "dataset": "atlas-hunter",
    "faction": "Timbermaw Hold",
    "standing": "Unfriendly",
    "value": -2670,
@@ -104,8 +86,8 @@
    "observed": true
   },
   {
-   "dataset": "douglas-falcon",
-   "faction": "Darkspear Trolls",
+   "dataset": "atlas-hunter",
+   "faction": "Undercity",
    "standing": "not observed on this dump",
    "value": null,
    "ceiling": null,
@@ -116,19 +98,19 @@
    "observed": false
   },
   {
-   "dataset": "money-bananastand",
-   "faction": "Nightclaw Druids",
-   "standing": "Neutral",
-   "value": 0,
-   "ceiling": 3000,
-   "floor": 0,
-   "to_next": 3000,
-   "into_tier": 0,
-   "tier_span": 3000,
+   "dataset": "boreas-mage",
+   "faction": "Darkspear Trolls",
+   "standing": "Hated",
+   "value": -7250,
+   "ceiling": -6000,
+   "floor": -42000,
+   "to_next": 1250,
+   "into_tier": 34750,
+   "tier_span": 36000,
    "observed": true
   },
   {
-   "dataset": "internal-cooldown",
+   "dataset": "boreas-mage",
    "faction": "Stormwind",
    "standing": "Friendly",
    "value": 3225,
@@ -140,16 +122,16 @@
    "observed": true
   },
   {
-   "dataset": "say-vandelay",
-   "faction": "Undercity",
-   "standing": "Neutral",
-   "value": 500,
-   "ceiling": 3000,
-   "floor": 0,
-   "to_next": 2500,
-   "into_tier": 500,
-   "tier_span": 3000,
-   "observed": true
+   "dataset": "boreas-mage",
+   "faction": "Argent Dawn",
+   "standing": "not observed on this dump",
+   "value": null,
+   "ceiling": null,
+   "floor": null,
+   "to_next": null,
+   "into_tier": null,
+   "tier_span": null,
+   "observed": false
   }
  ]
 }

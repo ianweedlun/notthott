@@ -11,15 +11,23 @@ pull request cannot re-pin the root manifest a gate is measured against.
 
 The finding it produces: `quest-log:<assertion>` — an invented age, an
 unresolved id counted instead of named as a row, a row dropping any of its ten
-fields, an unsorted log, or a pinned count drifting from the five committed
-captures. `--self-test` plants defects in a hand-constructed document (never
-borrowing a row that happens to exist in the live data) and requires the live
+fields, an unsorted log, or counts drifting from the committed FIXTURE captures
+under `testing/fixtures/quest-log-coverage/state/`. Character state is
+local-only sample data (owner decision, 2026-12-12, STATE-CONTRACT.md): a
+checkout and CI carry no captures, so the hand-pinned numbers can only live
+beside hand-written fixture captures that never drift. When the local vault
+(`wow-character/`) does hold real captures, this gate also runs the structural
+assertions over them as the richer oracle; when it does not, it prints a named
+skip saying exactly what went unverified — a silent skip is indistinguishable
+from work. `--self-test` plants defects in a hand-constructed document (never
+borrowing a row that happens to exist in the live data) and requires the fixture
 assertions to go red, so a blinded gate cannot pass. The check is hermetic: it
 re-runs the reader by subprocess, never imports a neighbour's `router/`.
 
     python3 testing/quest_log_coverage_gate.py
     python3 testing/quest_log_coverage_gate.py --self-test
     python3 testing/quest_log_coverage_gate.py --attack dropped-field
+    python3 testing/quest_log_coverage_gate.py --state-root DIR   # oracle root
 
 Exit 0 clean (or a self-test/attack that passed), 1 a finding, 2 usage/harness error.
 """
@@ -33,6 +41,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 READER = ROOT / "wow-leveling" / "router" / "scripts" / "quest_log_coverage.py"
+# The oracle this gate always runs: hand-written fixture captures, committed,
+# immune to play. The local vault (`wow-character/`) is the richer oracle when
+# a host carries it; character state is local-only and never repo-tracked.
+FIXTURE_STATE = ROOT / "testing" / "fixtures" / "quest-log-coverage" / "state"
+VAULT_STATE = ROOT / "wow-character"
+CAPTURE_GLOB = "*/*-completed-quests.json"
 
 # Every field the reader prints travels beside the field it came from. This is
 # the consuming contract, held here independently of the reader's BINDINGS.
@@ -41,22 +55,33 @@ ON_HAND_FIELDS = ("dataset", "id", "name", "level", "zone", "complete",
                   "captured_from")
 UNRESOLVED_FIELDS = ("dataset", "id", "reason")
 
-# Pinned against the five committed <given>-completed-quests.json captures,
-# hand-read on 2026-12-07 (see the fixture's own `source` line).
-PINNED_COUNTS = {
-    "on_hand": 42, "completed": 832, "resolved": 826, "unresolved": 6,
-    "ignored_values": 0, "log_dropped": 0, "complete": 2, "incomplete": 40,
-    "with_objectives": 42, "total_objectives": 60,
+# Hand-checked against the two fixture captures on 2026-12-12, independent of
+# quest_log_coverage.py: atlas-hunter (3 log rows, 3 resolved + 1 unresolved
+# over completed_count 4) and boreas-mage (2 log rows, 1 resolved + 2
+# unresolved over completed_count 2). These numbers cannot drift: the captures
+# they describe are committed fixture bytes.
+FIXTURE_COUNTS = {
+    "on_hand": 5, "completed": 6, "resolved": 4, "unresolved": 3,
+    "ignored_values": 0, "log_dropped": 0, "complete": 3, "incomplete": 2,
+    "with_objectives": 3, "total_objectives": 5,
 }
-PINNED_UNRESOLVED_IDS = [93463, 96452, 98289, 99582]
-# (id, dataset, name, level, zone, objective_progress) hand-read from the log.
+FIXTURE_UNRESOLVED_IDS = [900101, 900102]
+# (id, dataset, name, level, zone, objective_progress) hand-read from the
+# fixture log: the incomplete single-objective row, the three-objective row
+# with partial counts, and the complete row that carries no objectives.
 SPOT_CHECKS = (
-    (7, "internal-cooldown", "Kobold Camp Cleanup", 2, "Northshire Valley", "0/10"),
-    (4201, "douglas-falcon", "The Love Potion", 54, "Blackrock Depths", "0/1,0/10,1/4"),
-    (92317, "douglas-falcon", "Stolen Life", 58, "Mount Hyjal", "1/1"),
-    (92449, "douglas-falcon", "Blight No More", 58, "Mount Hyjal", "12/12,3/3"),
-    (97970, "money-bananastand", "Camping 101: Mining", 6, "Camping", "1/1"),
+    (7, "atlas-hunter", "Kobold Camp Cleanup", 2, "Westfall", "0/10"),
+    (4201, "boreas-mage", "The Love Potion", 54, "Blackrock Depths", "0/1,0/10,1/4"),
+    (4241, "atlas-hunter", "Marshal Windsor", 54, "Blackrock Depths", ""),
 )
+
+
+def vault_captures(state_root: Path) -> list[Path]:
+    """The live captures this host carries, discovered the way the reader does."""
+    if not state_root.is_dir():
+        return []
+    return sorted((p for p in state_root.glob(CAPTURE_GLOB) if p.is_file()),
+                  key=lambda p: str(p))
 
 
 def read_document(state_root: Path | None) -> dict:
@@ -111,10 +136,10 @@ def evaluate(doc: dict, pinned: bool) -> list[str]:
         findings.append("quest-log:unordered: on-hand rows are not in exact quest-id order")
     if pinned:
         counts = header.get("counts") or {}
-        if counts != PINNED_COUNTS:
-            findings.append(f"quest-log:counts: {counts} != hand-checked {PINNED_COUNTS}")
-        if header_ids != PINNED_UNRESOLVED_IDS:
-            findings.append(f"quest-log:unresolved-ids: {header_ids} != {PINNED_UNRESOLVED_IDS}")
+        if counts != FIXTURE_COUNTS:
+            findings.append(f"quest-log:counts: {counts} != hand-checked {FIXTURE_COUNTS}")
+        if header_ids != FIXTURE_UNRESOLVED_IDS:
+            findings.append(f"quest-log:unresolved-ids: {header_ids} != {FIXTURE_UNRESOLVED_IDS}")
         by_key = {(r.get("id"), r.get("dataset")): r for r in on_hand}
         for qid, ds, name, level, zone, prog in SPOT_CHECKS:
             row = by_key.get((qid, ds))
@@ -138,7 +163,7 @@ def _base_doc() -> dict:
             "build": "quest-log-coverage/1",
             "age_basis": "captured_from; the capture age is unrecorded, never a clock",
             "capture_age": "unrecorded",
-            "counts": dict(PINNED_COUNTS),
+            "counts": dict(FIXTURE_COUNTS),
             "unresolved_ids": [98289],
         },
         "on_hand_rows": [{
@@ -156,11 +181,24 @@ def _base_doc() -> dict:
 
 def self_test() -> int:
     checks = 0
-    live = evaluate(read_document(None), pinned=True)
-    assert not live, f"live capture should be clean: {live}"
+    fixture = evaluate(read_document(FIXTURE_STATE), pinned=True)
+    assert not fixture, f"fixture captures should be clean: {fixture}"
     checks += 1
+    # The local vault, when this host carries one, is the richer oracle here too:
+    # structural assertions only (its numbers are nobody's pin). Absent is a
+    # named skip, never a silent pass.
+    vault = vault_captures(VAULT_STATE)
+    if vault:
+        live = evaluate(read_document(None), pinned=False)
+        assert not live, f"live vault capture should be structurally clean: {live}"
+        print(f"self-test: local vault oracle ran over {len(vault)} capture(s)")
+    else:
+        print("self-test: local vault oracle SKIPPED — no "
+              f"{CAPTURE_GLOB} under {VAULT_STATE.name}/; structural assertions "
+              "over live captures unverified on this checkout (character state "
+              "is local-only, by design)")
     # Every planted defect is synthetic, so the self-test keeps working when
-    # the live data changes. The clean synthetic doc must itself be clean.
+    # the fixture data changes. The clean synthetic doc must itself be clean.
     assert not evaluate(_base_doc(), pinned=False), "clean synthetic doc raised a finding"
     checks += 1
     # Defect 1: an unresolved id is counted but its row is dropped.
@@ -191,8 +229,8 @@ def self_test() -> int:
     assert any("invented-age" in f for f in planted), \
         f"an invented capture age passed the gate: {planted}"
     checks += 1
-    # Defect 5: the pinned count drifts on a copy of the live document.
-    drift = read_document(None)
+    # Defect 5: the fixture count drifts on a copy of the fixture document.
+    drift = read_document(FIXTURE_STATE)
     drift["header"]["counts"]["on_hand"] = 999
     planted = evaluate(drift, pinned=True)
     assert any("counts" in f for f in planted), \
@@ -235,29 +273,53 @@ def attack(kind: str) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else "gate")
     ap.add_argument("--self-test", action="store_true")
-    ap.add_argument("--state-root", help="override the capture root (used by --self-test)")
+    ap.add_argument("--state-root", help="override the local-vault oracle root (default: wow-character/)")
     ap.add_argument("--attack", help="plant a defect and show the finding")
     args = ap.parse_args()
     if args.self_test:
         return self_test()
     if args.attack:
         return attack(args.attack)
+    # Pass 1 — the fixture oracle, run everywhere: the shipped entry point's
+    # hand-checked numbers, immune to play. A checkout that carries no
+    # captures still has to prove it consumes the reader's fields.
     try:
-        doc = read_document(Path(args.state_root) if args.state_root else None)
+        fixture_doc = read_document(FIXTURE_STATE)
     except (RuntimeError, ValueError, OSError) as exc:
-        print(f"quest_log_coverage_gate: harness error: {exc}", file=sys.stderr)
+        print(f"quest_log_coverage_gate: fixture harness error: {exc}", file=sys.stderr)
         return 2
-    findings = evaluate(doc, pinned=True)
+    findings = evaluate(fixture_doc, pinned=True)
+    # Pass 2 — the local vault oracle where this host carries one: structural
+    # assertions over the real captures, no numbers pinned (state is
+    # local-only and drifts by design). Absent is named, never silent.
+    oracle_root = Path(args.state_root) if args.state_root else VAULT_STATE
+    vault = vault_captures(oracle_root)
+    try:
+        if vault:
+            vault_findings = evaluate(read_document(oracle_root), pinned=False)
+            findings += [f.replace("quest-log:", "quest-log:vault:") for f in vault_findings]
+    except (RuntimeError, ValueError, OSError) as exc:
+        findings.append(f"quest-log:vault: the reader refused the local vault: {exc}")
     for f in findings:
         print(f, file=sys.stderr)
     if findings:
         print(f"quest_log_coverage_gate: {len(findings)} finding(s)", file=sys.stderr)
         return 1
-    c = doc["header"]["counts"]
-    print(f"quest_log_coverage_gate: PASS — consumed {c['on_hand']} on-hand "
-          f"quest(s) over the committed captures; {c['unresolved']} unresolved "
-          f"id(s) named as rows ({len(doc['header']['unresolved_ids'])} distinct); "
-          f"capture age unrecorded, never a clock")
+    c = fixture_doc["header"]["counts"]
+    if vault:
+        print(f"quest_log_coverage_gate: PASS — fixture oracle consumed "
+              f"{c['on_hand']} on-hand quest(s) over 2 committed fixture captures "
+              f"({c['unresolved']} unresolved id(s) named as rows); local vault "
+              f"oracle ran over {len(vault)} live capture(s), structural checks "
+              f"clean, its counts unpinned; capture age unrecorded, never a clock")
+    else:
+        print(f"quest_log_coverage_gate: PASS — fixture oracle consumed "
+              f"{c['on_hand']} on-hand quest(s) over 2 committed fixture captures "
+              f"({c['unresolved']} unresolved id(s) named as rows); "
+              f"local-vault-oracle: SKIPPED — no {CAPTURE_GLOB} under "
+              f"{oracle_root}/ on this checkout (character state is local-only, "
+              f"never repo-tracked); unverified this run: the structural field-"
+              f"travelling and ordering checks over live captures")
     return 0
 
 

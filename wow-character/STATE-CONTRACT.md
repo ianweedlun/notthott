@@ -354,6 +354,28 @@ character has no quest log at all, which is why it is refused rather than planne
 from. The armory page's identity does carry class, race and faction, so a future
 armory-only guide is a data question, not a shape one.
 
+## The state is local-only: never repo-tracked
+
+Everything in `wow-character/<slug>/` that records what a character *has done*
+or *currently holds* — `<given>-completed-quests.json`, `<given>-reputations.json`,
+`<given>-exploration.json`, `<given>-observed.json`, `<given>-auctions.json`,
+the `.prev`, `.lastsynced`, `.unresolved-quests`, state reports and armory dumps —
+is product sample data for this one host, not a repo artifact (owner decision,
+2026-12-12; precedent 71c672d2 for the armory dumps). `.gitignore` keeps it out
+and `git rm --cached` left the tree; a fresh clone and CI carry **no character
+state**, and nothing in the repo may pin a number read out of these files: they
+move with every play session, so a live-capture pin (the retired `PINNED_COUNTS`
+in the quest-log and reputation gates) goes red after the next dump, not after a
+mistake. The capture-reading gates keep their hand-checked numbers only beside
+committed fixture captures under `testing/fixtures/<gate>/state/`, which never
+drift, and use the on-disk vault as a richer local oracle when the host carries
+one — absent vault is a named skip, never a silent pass.
+
+Static reference files do not drift with play and stay tracked:
+`<given>-trainers.json`, `<given>-vendors.json`, `.quests-source`. The roster
+`wow-sync/router/characters.json` and `wow-sync/databases/characters/` are the
+same local-only class as the captures.
+
 ## Changing this contract
 
 A new required key, a removed key, or a changed meaning of an existing field

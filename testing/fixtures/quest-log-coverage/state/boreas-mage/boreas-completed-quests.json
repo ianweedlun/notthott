@@ -1,0 +1,22 @@
+{
+ "character": "Boreas",
+ "captured_from": "Notthott-fixture-boreas.lua dump",
+ "completed_count": 2,
+ "resolved": 1,
+ "unresolved_ids": [900101, 900102],
+ "quests": [
+  {"id": 110, "name": "The Northridge Lumber Mill", "level": 52, "zone": 46, "route_note": null}
+ ],
+ "ignored_values": 0,
+ "log_dropped": 0,
+ "log": [
+  {"id": 4201, "name": "The Love Potion", "level": 54, "zone": "Blackrock Depths",
+   "complete": false,
+   "objectives": [
+    {"text": "0/1 Love Potion", "done": false, "have": 0, "need": 1},
+    {"text": "0/10 Scorpid Stinger", "done": false, "have": 0, "need": 10},
+    {"text": "1/4 Spice", "done": false, "have": 1, "need": 4}]},
+  {"id": 5050, "name": "Good Luck Charm", "level": 52, "zone": "Western Plaguelands",
+   "complete": true, "objectives": []}
+ ]
+}

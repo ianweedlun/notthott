@@ -1,0 +1,34 @@
+{
+ "capturedAt": 1796005022,
+ "lastVisitAt": 1796004952,
+ "npc": {"id": 6731, "name": "Auction Bot Fixture"},
+ "prices": {
+  "Soft Banana Bread": {
+   "id": 4601, "name": "Soft Banana Bread", "minBuyout": 114, "quantity": 10,
+   "listings": 5, "source": "item", "seenAt": 1796004952,
+   "seen": [
+    {"at": 1795997880, "minBuyout": 115},
+    {"at": 1796004952, "minBuyout": 114}
+   ]
+  },
+  "Greater Healing Potion": {
+   "id": 1710, "name": "Greater Healing Potion", "minBuyout": 314, "quantity": 120,
+   "listings": 30, "source": "item", "seenAt": 1796004952,
+   "seen": [{"at": 1796004952, "minBuyout": 314}]
+  },
+  "Scroll of Strength III": {
+   "id": 4426, "name": "Scroll of Strength III", "minBuyout": 896, "quantity": 2,
+   "listings": 2, "source": "brokers", "seenAt": 1796004952,
+   "seen": [
+    {"at": 1795997880, "minBuyout": 900},
+    {"at": 1796004952, "minBuyout": 896}
+   ]
+  }
+ },
+ "owned": [
+  {"id": 7067, "name": "Elemental Earth", "buyout": 3299, "sold": true, "count": 1,
+   "timeLeftSeconds": 3568},
+  {"id": 1710, "name": "Greater Healing Potion", "buyout": 314, "sold": false, "count": 1,
+   "timeLeftSeconds": 7200}
+ ]
+}

@@ -1,0 +1,24 @@
+{
+ "character": "Atlas-6796",
+ "captured_from": "Notthott-fixture-atlas.lua dump",
+ "completed_count": 4,
+ "resolved": 3,
+ "unresolved_ids": [900101],
+ "quests": [
+  {"id": 100, "name": "A Threat Within", "level": 1, "zone": 12, "route_note": null},
+  {"id": 101, "name": "Kobold Camp Cleanup", "level": 2, "zone": 12, "route_note": null},
+  {"id": 102, "name": "Bounty on Gerrah'jiah", "level": 3, "zone": 1411, "route_note": null}
+ ],
+ "ignored_values": 0,
+ "log_dropped": 0,
+ "log": [
+  {"id": 7, "name": "Kobold Camp Cleanup", "level": 2, "zone": "Westfall",
+   "complete": false,
+   "objectives": [{"text": "0/10 Kobold Brains", "done": false, "have": 0, "need": 10}]},
+  {"id": 4241, "name": "Marshal Windsor", "level": 54, "zone": "Blackrock Depths",
+   "complete": true, "objectives": []},
+  {"id": 5142, "name": "Little Pamela", "level": 52, "zone": "Western Plaguelands",
+   "complete": true,
+   "objectives": [{"text": "1/1 Little Pamela's Doll", "done": true, "have": 1, "need": 1}]}
+ ]
+}

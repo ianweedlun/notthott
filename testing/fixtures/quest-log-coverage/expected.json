@@ -1,23 +1,23 @@
 {
-  "source": "wow-character/<slug>/<given>-completed-quests.json — five committed HermesAddon.lua dump captures (douglas-falcon, elan-sleazebagano, internal-cooldown, money-bananastand, say-vandelay). Counts and rows hand-read from the raw JSON on 2026-12-07, independent of quest_log_coverage.py. 43 on-hand log rows, 707 completed, 702 resolved, 3 distinct unresolved ids (5 per-character occurrences), 2 complete, 64 objectives across 42 rows.",
+  "source": "testing/fixtures/quest-log-coverage/state/ — two hand-written fixture captures (atlas-hunter, boreas-mage), committed 2026-12-12 when character state went local-only (owner decision; see wow-character/STATE-CONTRACT.md). Counts and rows hand-read from the raw fixture JSON, independent of quest_log_coverage.py, mirroring FIXTURE_COUNTS / FIXTURE_UNRESOLVED_IDS / SPOT_CHECKS in testing/quest_log_coverage_gate.py. These fixture bytes never drift: unlike the old live-capture pins, this record cannot go stale after a play session. (History: this file recorded the same shape against the five live captures until they left the tree — its 2026-12-07 numbers already disagreed with the gate's own pins, which is why live pins retired.)",
   "expected_counts": {
-    "on_hand": 43,
-    "completed": 707,
-    "resolved": 702,
-    "unresolved": 5,
+    "on_hand": 5,
+    "completed": 6,
+    "resolved": 4,
+    "unresolved": 3,
     "ignored_values": 0,
     "log_dropped": 0,
-    "complete": 2,
-    "incomplete": 41,
-    "with_objectives": 42,
-    "total_objectives": 64
+    "complete": 3,
+    "incomplete": 2,
+    "with_objectives": 3,
+    "total_objectives": 5
   },
-  "expected_unresolved_ids": [93463, 98289, 99582],
+  "expected_unresolved_ids": [900101, 900102],
   "expected_on_hand_rows": [
-    {"dataset": "internal-cooldown", "id": 7, "name": "Kobold Camp Cleanup", "level": 2, "zone": "Northshire Valley", "complete": false, "objective_count": 1, "objectives_done": 0, "objective_progress": "0/10", "captured_from": "HermesAddon.lua dump"},
-    {"dataset": "douglas-falcon", "id": 3372, "name": "Release Them", "level": 52, "zone": "Searing Gorge", "complete": false, "objective_count": 1, "objectives_done": 0, "objective_progress": "0/1", "captured_from": "HermesAddon.lua dump"},
-    {"dataset": "douglas-falcon", "id": 3449, "name": "Arcane Runes", "level": 52, "zone": "Ironforge", "complete": false, "objective_count": 4, "objectives_done": 0, "objective_progress": "0/1,0/1,0/1,0/1", "captured_from": "HermesAddon.lua dump"},
-    {"dataset": "douglas-falcon", "id": 4241, "name": "Marshal Windsor", "level": 54, "zone": "Blackrock Depths", "complete": true, "objective_count": 0, "objectives_done": 0, "objective_progress": "", "captured_from": "HermesAddon.lua dump"},
-    {"dataset": "money-bananastand", "id": 97970, "name": "Camping 101: Mining", "level": 6, "zone": "Camping", "complete": false, "objective_count": 1, "objectives_done": 0, "objective_progress": "1/1", "captured_from": "HermesAddon.lua dump"}
+    {"dataset": "atlas-hunter", "id": 7, "name": "Kobold Camp Cleanup", "level": 2, "zone": "Westfall", "complete": false, "objective_count": 1, "objectives_done": 0, "objective_progress": "0/10", "captured_from": "Notthott-fixture-atlas.lua dump"},
+    {"dataset": "boreas-mage", "id": 4201, "name": "The Love Potion", "level": 54, "zone": "Blackrock Depths", "complete": false, "objective_count": 3, "objectives_done": 0, "objective_progress": "0/1,0/10,1/4", "captured_from": "Notthott-fixture-boreas.lua dump"},
+    {"dataset": "atlas-hunter", "id": 4241, "name": "Marshal Windsor", "level": 54, "zone": "Blackrock Depths", "complete": true, "objective_count": 0, "objectives_done": 0, "objective_progress": "", "captured_from": "Notthott-fixture-atlas.lua dump"},
+    {"dataset": "boreas-mage", "id": 5050, "name": "Good Luck Charm", "level": 52, "zone": "Western Plaguelands", "complete": true, "objective_count": 0, "objectives_done": 0, "objective_progress": "", "captured_from": "Notthott-fixture-boreas.lua dump"},
+    {"dataset": "atlas-hunter", "id": 5142, "name": "Little Pamela", "level": 52, "zone": "Western Plaguelands", "complete": true, "objective_count": 1, "objectives_done": 1, "objective_progress": "1/1", "captured_from": "Notthott-fixture-atlas.lua dump"}
   ]
 }

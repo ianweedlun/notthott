@@ -10,17 +10,24 @@ step: `ci.yml` is pinned by `testing/trust_root.py`, and a pull request cannot
 re-pin the root manifest a gate is measured against.
 
 The finding it produces: `price-history:<assertion>` — e.g. the observed series
-for item 4601 drifting from the hand-checked capture, an own-sale outcome
-losing its `sold` flag, or a row dropping `listings`, `quantity`, `source` or a
-timestamp. `--self-test` plants two defects (a corrupted price and a dropped
-field) and requires the live assertions to go red, so a blinded gate cannot
-pass. `--attack dropped-field` re-measures the second one against the live
-capture. The check is hermetic: it re-runs the reader by subprocess, never
-imports a neighbour's `router/`.
+for item 4601 drifting from the hand-checked FIXTURE capture under
+`testing/fixtures/price-history/state/`, an own-sale outcome losing its `sold`
+flag, or a row dropping `listings`, `quantity`, `source` or a timestamp.
+Character state is local-only sample data (owner decision, 2026-12-12,
+STATE-CONTRACT.md): a checkout and CI carry no captures, so hand-pinned numbers
+can only live beside a hand-written fixture capture that never drifts. When the
+local vault (`wow-character/`) does hold real auction captures, this gate also
+runs the structural assertions over them as the richer oracle; when it does not,
+it prints a named skip saying exactly what went unverified — a silent skip is
+indistinguishable from work. `--self-test` plants defects (a corrupted price in
+a copy of the fixture capture and a dropped field) and requires the assertions
+to go red, so a blinded gate cannot pass. The check is hermetic: it re-runs the
+reader by subprocess, never imports a neighbour's `router/`.
 
     python3 testing/price_history_gate.py
     python3 testing/price_history_gate.py --self-test
     python3 testing/price_history_gate.py --attack dropped-field
+    python3 testing/price_history_gate.py --state-root DIR   # oracle root
 
 Exit 0 clean (or a self-test/attack that passed), 1 a finding, 2 usage/harness error.
 """
@@ -35,7 +42,21 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 READER = ROOT / "wow-auction" / "router" / "scripts" / "ah_history.py"
-CAPTURE = ROOT / "wow-character" / "douglas-falcon" / "douglas-auctions.json"
+# The oracle this gate always runs: a hand-written fixture capture, committed,
+# immune to play. The local vault (`wow-character/`) is the richer oracle when
+# a host carries it; character state is local-only and never repo-tracked.
+FIXTURE_STATE = ROOT / "testing" / "fixtures" / "price-history" / "state"
+FIXTURE_CAPTURE = FIXTURE_STATE / "atlas-hunter" / "atlas-auctions.json"
+VAULT_STATE = ROOT / "wow-character"
+CAPTURE_GLOB = "*/*-auctions.json"
+
+
+def vault_captures(state_root: Path) -> list[Path]:
+    """The live captures this host carries, discovered the way the reader does."""
+    if not state_root.is_dir():
+        return []
+    return sorted((p for p in state_root.glob(CAPTURE_GLOB) if p.is_file()),
+                  key=lambda p: str(p))
 
 
 def read_document(state_root: Path | None) -> dict:
@@ -94,14 +115,14 @@ def evaluate(doc: dict, pinned: bool) -> list[str]:
             break
     if pinned:
         counts = header.get("counts") or {}
-        want = {"price_items": 400, "owned_rows": 11, "sold": 6, "multi_seen": 16}
+        want = {"price_items": 3, "owned_rows": 2, "sold": 1, "multi_seen": 2}
         if counts != want:
             findings.append(f"price-history:counts: {counts} != hand-checked {want}")
         by_id = {r.get("item_id"): r for r in prices}
         row = by_id.get(4601)
-        if not row or row.get("minBuyout_copper") != 114 or row.get("window_seconds") != 7074 \
+        if not row or row.get("minBuyout_copper") != 114 or row.get("window_seconds") != 7072 \
                 or [s.get("minBuyout") for s in row.get("seen")] != [115, 114]:
-            findings.append("price-history:item-4601: observed series 115 -> 114 over 7074s drifted")
+            findings.append("price-history:item-4601: observed series 115 -> 114 over 7072s drifted")
         oby = {r.get("item_id"): r for r in outcomes}
         sale = oby.get(7067)
         if not sale or sale.get("sold") is not True or sale.get("buyout_copper") != 3299:
@@ -111,16 +132,30 @@ def evaluate(doc: dict, pinned: bool) -> list[str]:
 
 def self_test() -> int:
     checks = 0
-    live = evaluate(read_document(None), pinned=True)
-    assert not live, f"live capture should be clean: {live}"
+    fixture = evaluate(read_document(FIXTURE_STATE), pinned=True)
+    assert not fixture, f"fixture capture should be clean: {fixture}"
     checks += 1
-    # Plant the defect the gate exists to catch: corrupt one observed price in a
-    # scratch state root. The pinned assertion on item 4601 must go red.
+    # The local vault, when this host carries one, is the richer oracle here
+    # too: structural assertions only (its numbers are nobody's pin). Absent
+    # is a named skip, never a silent pass.
+    vault = vault_captures(VAULT_STATE)
+    if vault:
+        live = evaluate(read_document(None), pinned=False)
+        assert not live, f"live vault capture should be structurally clean: {live}"
+        print(f"self-test: local vault oracle ran over {len(vault)} capture(s)")
+    else:
+        print("self-test: local vault oracle SKIPPED — no "
+              f"{CAPTURE_GLOB} under {VAULT_STATE.name}/; structural assertions "
+              "over live captures unverified on this checkout (character state "
+              "is local-only, by design)")
+    # Plant the defect the gate exists to catch: corrupt one observed price in
+    # a scratch copy of the FIXTURE capture. The pinned assertion on item 4601
+    # must go red.
     with tempfile.TemporaryDirectory() as tmp:
         state = Path(tmp) / "wow-character"
-        dest = state / "douglas-falcon" / "douglas-auctions.json"
+        dest = state / "atlas-hunter" / "atlas-auctions.json"
         dest.parent.mkdir(parents=True, exist_ok=True)
-        doc = json.loads(CAPTURE.read_text(encoding="utf-8"))
+        doc = json.loads(FIXTURE_CAPTURE.read_text(encoding="utf-8"))
         doc["prices"]["Soft Banana Bread"]["minBuyout"] = 999999
         dest.write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
         plated = evaluate(read_document(state), pinned=True)
@@ -130,7 +165,7 @@ def self_test() -> int:
         checks += 1
     # Second planted defect: a row loses a consumed field. The field-presence
     # assertion must go red by name, not silently pass a blinded row.
-    dropped = read_document(None)
+    dropped = read_document(FIXTURE_STATE)
     for r in dropped.get("price_rows") or []:
         r.pop("listings", None)
     blind = evaluate(dropped, pinned=False)
@@ -143,11 +178,11 @@ def self_test() -> int:
 
 
 def attack(kind: str) -> int:
-    """Plant a defect in the live document and report what the gate consumes."""
+    """Plant a defect in the fixture document and report what the gate consumes."""
     if kind != "dropped-field":
         print(f"unknown attack: {kind}", file=sys.stderr)
         return 2
-    doc = read_document(None)
+    doc = read_document(FIXTURE_STATE)
     for r in doc.get("price_rows") or []:
         r.pop("listings", None)
     findings = evaluate(doc, pinned=False)
@@ -163,28 +198,54 @@ def attack(kind: str) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else "gate")
     ap.add_argument("--self-test", action="store_true")
-    ap.add_argument("--state-root", help="override the capture root (used by --self-test)")
+    ap.add_argument("--state-root", help="override the local-vault oracle root (default: wow-character/)")
     ap.add_argument("--attack", help="plant a defect and show the finding (dropped-field)")
     args = ap.parse_args()
     if args.self_test:
         return self_test()
     if args.attack:
         return attack(args.attack)
+    # Pass 1 — the fixture oracle, run everywhere: the shipped entry point's
+    # hand-checked numbers, immune to play. A checkout that carries no
+    # captures still has to prove it consumes the reader's fields.
     try:
-        doc = read_document(Path(args.state_root) if args.state_root else None)
+        fixture_doc = read_document(FIXTURE_STATE)
     except (RuntimeError, ValueError, OSError) as exc:
-        print(f"price_history_gate: harness error: {exc}", file=sys.stderr)
+        print(f"price_history_gate: fixture harness error: {exc}", file=sys.stderr)
         return 2
-    findings = evaluate(doc, pinned=True)
+    findings = evaluate(fixture_doc, pinned=True)
+    # Pass 2 — the local vault oracle where this host carries one: structural
+    # assertions over the real captures, no numbers pinned (state is
+    # local-only and drifts by design). Absent is named, never silent.
+    oracle_root = Path(args.state_root) if args.state_root else VAULT_STATE
+    vault = vault_captures(oracle_root)
+    try:
+        if vault:
+            vault_findings = evaluate(read_document(oracle_root), pinned=False)
+            findings += [f.replace("price-history:", "price-history:vault:") for f in vault_findings]
+    except (RuntimeError, ValueError, OSError) as exc:
+        findings.append(f"price-history:vault: the reader refused the local vault: {exc}")
     for f in findings:
         print(f, file=sys.stderr)
     if findings:
         print(f"price_history_gate: {len(findings)} finding(s)", file=sys.stderr)
         return 1
-    c = doc["header"]["counts"]
-    print(f"price_history_gate: PASS — consumed {c['price_items']} price row(s) "
-          f"({c['multi_seen']} with a series) and {c['owned_rows']} own-sale outcome(s) "
-          f"({c['sold']} sold); ages from capturedAt")
+    c = fixture_doc["header"]["counts"]
+    if vault:
+        print(f"price_history_gate: PASS — fixture oracle consumed "
+              f"{c['price_items']} price row(s) ({c['multi_seen']} with a series) "
+              f"and {c['owned_rows']} own-sale outcome(s) ({c['sold']} sold) from "
+              f"the committed fixture capture; local vault oracle ran over "
+              f"{len(vault)} live capture(s), structural checks clean, its counts "
+              f"unpinned; ages from capturedAt")
+    else:
+        print(f"price_history_gate: PASS — fixture oracle consumed "
+              f"{c['price_items']} price row(s) ({c['multi_seen']} with a series) "
+              f"and {c['owned_rows']} own-sale outcome(s) ({c['sold']} sold) from "
+              f"the committed fixture capture; local-vault-oracle: SKIPPED — no "
+              f"{CAPTURE_GLOB} under {oracle_root}/ on this checkout (character "
+              f"state is local-only, never repo-tracked); unverified this run: "
+              f"the field-travelling and series-shape checks over live captures")
     return 0
 
 

@@ -1,0 +1,5 @@
+{
+ "Darkspear Trolls": {"name": "Darkspear Trolls", "standing": "Hated", "value": -7250, "ceiling": -6000, "floor": -42000},
+ "Stormwind": {"name": "Stormwind", "standing": "Friendly", "value": 3225, "ceiling": 9000, "floor": 3000},
+ "Undercity": {"name": "Undercity", "standing": "Neutral", "value": 500, "ceiling": 3000, "floor": 0}
+}
