@@ -94,7 +94,6 @@ can read the client and get most of its answer elsewhere.
 | gaps | gap ledger | no data | no data | The page reads the committed gap mirror and the board, not a client table. |
 | stats | read-model | no data | no data | Counts live from the read model at its `read_model_meta.built_at` stamp: totals over `r_items`, `r_quests`, `r_npcs`, `r_spells`, `r_sets`, plus `r_items.quality`, `r_items.item_class`, `r_items.sell_price_copper`, `r_items.starts_quest` coverage and `r_sets.profession`; no client table is read. |
 | roadmap | prose + board | no data | no data | The roadmap is the capability matrix and the board's card states. |
-| pulse | loop record | no data | no data | The loop's own record of what it answered and refused. |
 | dump_upload | addon-dump | no data | no data | The upload is the visitor's addon dump; the client is not read to parse it. |
 | character | character-state | no data | no data | Professions, reputations and the quest log come from the addon dump and the armory snapshot. The client holds no character state. |
 

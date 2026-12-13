@@ -11,7 +11,6 @@ keep the host-local half of it alive.
 | `router/scripts/wow_kb_refresh.py`, with `client_build_promote.py` riding the same run | a Hermes cron job named `wow-kb-refresh`, created by the operator with `hermes cron create` | `hermes cron list` — **not installed on this host** (2026-12-04: *No scheduled jobs*) |
 | `router/scripts/hotfix_sweep.py --if-due 3600` | `hotfix-sweep.timer` → `hotfix-sweep.service`, in this directory | `systemctl --user list-timers hotfix-sweep.timer` |
 | `testing/census.py --live --file-issues --close-fixed` | the Hermes cron job `notthott census (hourly, live)`, created by the operator with `hermes cron create`; the script is `notthott_census.py` in this directory, installed into `~/.hermes/scripts/` | `hermes cron list` |
-| `loop_refresh.py` — rebuild of `wow-site/data/loop.json` | the Hermes cron job `notthott loop refresh` (`7 * * * *`, no-agent), the script `notthott-loop-refresh.sh` in this directory installed into `~/.hermes/scripts/` | `hermes cron list`; `~/.hermes/cron/output/loop-refresh/receipts.jsonl` |
 
 This file used to describe the first two rows as one job with two riders. Both
 halves were wrong: the cron job was never installed here, and
@@ -48,8 +47,9 @@ installed copy; this directory holds the source, and a rebuilt host installs
 from here instead of rediscovering why the wrapper exists. The adapter's whole
 job is the exit vocabulary: the census exits 1 when a run files findings, and
 filing is the census doing its job, but the scheduler records any non-zero
-exit as a failed job and `testing/loop_watchdog.py` reads a non-ok status as
-`job-failed` — a host that registers the job without the adapter pages the
+exit as a failed job (the `testing/loop_watchdog.py` that once read a
+non-ok status as `job-failed` retired with the 2026-12-13 harness cut) — a
+host that registers the job without the adapter pages the
 owner on every hour the census files (#418). The translation is one line
 (`0 if done.returncode == 1 else done.returncode`); everything else passes
 through, so a usage error (2) or a census that could not run (3) still fails
@@ -58,68 +58,6 @@ the job. `test_notthott_census.py` stubs the census's exits to prove it:
 ```sh
 python3 wow-sync/schedule/test_notthott_census.py
 ```
-
-## Installing the loop-refresh adapter
-
-`wow-site/data/loop.json` is a committed projection, and
-`testing/site_gates.py`'s `pulse-page` case refuses it once its
-`generated_at` is 24 hours old. A rebuild only helps if it reaches `main`.
-The first mechanism for that — `~/.hermes/scripts/notthott-loop-refresh.sh`,
-registered in no cron job and running `git commit` in the shared checkout —
-landed its rebuilds on whatever branch the checkout happened to hold (the last
-such commit, `19a5591`, sits on `t_b7dc3d8a/legacy-points-spec` and never
-reached main), and its header excused the absence of a PR by citing
-`testing/merge_pr.py UI_FENCE` — a fence removed by owner ruling 2026-12-08
-(`merge_pr.py:740`, "no fences"). Issue #345; PR #344 was the human rebuild
-that cleared the red the rot caused.
-
-```sh
-# Scheduler note 2026-12-13: no clock is registered today — the cron fleet was
-# deleted as an unlocked-writer hazard. This is the wiring for the day a clock
-# is re-established under the one-clock doctrine (one no-agent job, one
-# artefact, never an agent-waking cron):
-install -m 0755 wow-sync/schedule/notthott-loop-refresh.sh ~/.hermes/scripts/
-hermes cron create "7 * * * *" --name "notthott loop refresh" \
-    --script notthott-loop-refresh.sh --no-agent --deliver local \
-    --catch-up on
-```
-
-`loop_refresh.py` owns the decision, as with the timer above: it wakes hourly
-but rebuilds only once `origin/main`'s artefact ages past
-`--if-due-hours 18` (the old script's threshold, inside the gate's 24-hour
-bound). A rebuild cuts a worktree from `origin/main` — the shared checkout is
-used for its `.git` and holds no commit from this job — runs the worktree's
-own `testing/loop_export.py` plus `--verify`, and refuses to push unless
-`site_gates.py --only pulse-page` is green at the new bytes. The drift goes
-up as `lane/repair-pulse-<utc-stamp>`, the body passes
-`testing/pr_preflight.py` before `gh pr create`, and the merge is the land
-tick's (`testing/land.py`, one green `lane/repair-*` PR per 15-minute run) —
-this job opens PRs and never merges them. If main is past the 24-hour bound
-and an open pulse PR is older than the 6-hour grace window, its head can no
-longer go green (CI runs `pulse-page` against it), so the re-issue closes
-that stale PR instead of stacking behind it.
-
-Exit vocabulary is the adapter contract, same lesson as the census row:
-0 quiet tick, pending PR, no drift, or PR opened; 1 a named refusal (export,
-verify, gate, preflight, push, or a kill switch on the lane); 2 cannot
-operate. Every non-zero means look, nothing on the healthy path raises one.
-`testing/loop_watchdog.py` reads the job's status for `job-failed`, and one
-receipt line per healthy tick lands in
-`~/.hermes/cron/output/loop-refresh/receipts.jsonl`, so a job that quietly
-stopped is visible in that file's last stamp. `test_loop_refresh.py` drives
-the whole tick against a stub tree and asserts the #345 regression directly:
-the checkout's current branch and its uncommitted work survive a full run,
-and the pushed commit's parent is `origin/main`:
-
-```sh
-python3 wow-sync/schedule/test_loop_refresh.py
-```
-
-Scope against #418 (flagged on card t_1bda0fc0): this and the census adapter
-are two units — distinct files, distinct cadences, distinct exit meanings.
-Neither may install under the other's bare name or translate the other's
-codes, and this unit files no issues, reads no census, and edits none of the
-census's three files.
 
 ## The cadence is the script's, not the timer's
 
