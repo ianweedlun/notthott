@@ -10,6 +10,10 @@ throwaway --root sandbox with --no-render, and asserts the contract:
   * a duplicate slug never overwrites a folder and never reports ok
   * no case ends in a traceback; parse errors exit 2 with a one-line message
   * one folder per character, roster count equals character count
+  * a clean import stamps the vault: the manifest's stamp count equals the
+    ledger's entries on disk and the ledger is non-empty (the count is an
+    invariant against the ledger, never a pinned constant — capture bytes
+    drift with play and the ledger counts whatever the vault holds)
 
 Run:  python3 testing/import_stress.py [--with-real] [--keep] [--verbose] [--self-test]
 
@@ -142,10 +146,12 @@ class Harness:
                          if p.is_dir()) if folder_root.is_dir() else []
         roster_path = root / "wow-sync/router/characters.json"
         roster = json.loads(roster_path.read_text()) if roster_path.exists() else None
+        ledger_path = folder_root / ".vault-manifest.json"
+        ledger = json.loads(ledger_path.read_text()) if ledger_path.exists() else None
         result = {
             "case": case, "rc": proc.returncode, "manifest": manifest,
             "folders": folders, "roster": roster, "stdout": out, "stderr": proc.stderr,
-            "dump": path,
+            "dump": path, "ledger": ledger,
             "traceback": "Traceback (most recent call last)" in proc.stderr,
             "hash": (root / "wow-sync/state/hermesaddon-last-hash").exists(),
             "seconds": round(elapsed, 2), "root": root,
@@ -296,8 +302,12 @@ def main():
         [("Tailoring", 197)])}))
     h.check("happy", r["rc"] == 0 and r["manifest"]["ok"]
             and r["folders"] == ["douglas-falcon"]
-            and (r["manifest"].get("vault_stamp") or {}).get("captures") == 1
-            and (r["roster"] or {}).get("count") == 1, f"rc={r['rc']} folders={r['folders']}")
+            and (r["manifest"].get("vault_stamp") or {}).get("captures")
+            == len((r["ledger"] or {}).get("files") or {}) > 0
+            and (r["roster"] or {}).get("count") == 1,
+            f"rc={r['rc']} folders={r['folders']} "
+            f"stamp={(r['manifest'] or {}).get('vault_stamp')} "
+            f"ledger={len((r['ledger'] or {}).get('files') or {})}")
     h.assert_no_traceback("happy", r)
 
     # 1b. A dump written before the rename adopts the reader, not the other way
