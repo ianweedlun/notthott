@@ -545,7 +545,9 @@ from a nonconforming one with this list. Every line is a MUST from above.
 7. Proves FTS5 is enabled once at start-up and fails loudly if it is not (§3 R7).
 8. Attributes each `r_items`/`r_quests`/`r_npcs` number to its row's
    `source_db`/`source_table`/`source_id`/`built_at`, and each `built_at`-only
-   table's number to `read_model_meta.build` (§4.1, §4.2 R10).
+   table's number to `read_model_meta.build` (§4.1, §4.2 R10). For 1,898
+   quests the stamp says `quests.json`, not the KB — a consumer that renders
+   "source: wow_forever.db" for every quest fails this line.
 9. Never renders an empty `r_quest_detail.client_build` as a build claim (§4.4
    R12).
 10. Treats a NULL value as an absence to name, never as `0` (§2.1).
