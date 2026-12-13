@@ -537,14 +537,19 @@ promises. Each of these is a real answer owned somewhere else:
 ## 8. Conformance checklist
 
 A reviewer who has never read this repository can separate a conforming consumer
-from a nonconforming one with this list. Every line is a MUST from above.
+from a nonconforming one with this list. Every behavior MUST above is a line
+here, cited by rule id, so the list is not a silent subset: all twenty rules are
+accounted for — eighteen as lines below (R6 is item 4's join rule reached from
+the trap side) and two as review reads, stated below the list (R3, R18).
 
 1. Opens `wow_read.db` read-only, by a path resolved from configuration, never a
    literal (§1 R1).
 2. Reads `read_model_meta.built_at` for the build age and does not use the
    file's mtime (§1 R2).
 3. Reads no `*_fts_config`, `*_fts_data`, `*_fts_docsize`, `*_fts_idx` (§2 R4).
-4. Every FTS hit is joined to its `r_*` table on `rowid` (§3 R5).
+4. Every FTS hit is joined to its `r_*` table on `rowid` — the same rule as R6,
+   which the old tree gates twice so a bare FTS row can never reach a page
+   (§3 R5, R6).
 5. Does not offer a search term shorter than 3 characters, or answers it without
    claiming the corpus has no such name (§3 R8).
 6. Escapes a search term into a quoted phrase and survives a parse error (§3 R9).
@@ -554,20 +559,41 @@ from a nonconforming one with this list. Every line is a MUST from above.
    table's number to `read_model_meta.build` (§4.1, §4.2 R10). For 1,898
    quests the stamp says `quests.json`, not the KB — a consumer that renders
    "source: wow_forever.db" for every quest fails this line.
-9. Never renders an empty `r_quest_detail.client_build` as a build claim (§4.4
-   R12).
-10. Treats a NULL value as an absence to name, never as `0` (§2.1).
-11. Reads `rebuilt_tables` before trusting `counts`, and reads
+9. Maps `item_source_overlay.source_kind` to a page route, never the reverse,
+   and renders an unrecognised `source_kind` as an absence with a name — not a
+   crash, not a broken route (§4.3 R11). The DDL already names a `container`
+   kind no row uses, so the first new dataset release meets this line.
+10. Never renders an empty `r_quest_detail.client_build` as a build claim (§4.4
+    R12).
+11. Treats a NULL value as an absence to name, never as `0` (§2.1).
+12. Treats `counts` as a build-time summary, not a census: never answers "the
+    model holds N things" from `counts` alone, and counts the tables it needs
+    (§5.2 R14 — `counts` has no key for `r_quest_detail` or
+    `item_source_overlay`).
+13. Reads `rebuilt_tables` before trusting `counts`, and reads
     `item_source_overlay_absent`/`_rows` before claiming overlay coverage —
     an empty overlay is the named absence, never zero sources (§5.3 R15).
-12. Refuses to render when `built_at` is missing or empty, and names the file it
+14. Refuses to render when `built_at` is missing or empty, and names the file it
     opened (§4.5 R13).
-13. Probes `sqlite_master` for the tables, columns and contentless-FTS shape it
+15. Probes `sqlite_master` for the tables, columns and contentless-FTS shape it
     needs before using them (§5.4).
-14. Parses importer stdout as JSON, treats non-JSON `0` as unchanged, treats `1`
+16. Parses importer stdout as JSON, treats non-JSON `0` as unchanged, treats `1`
     as per-character and `2` as a named refusal on stderr (§6.1 R16, R17).
-15. Verifies the vault ledger before treating a capture as evidence (§6.3 R19).
-16. Claims none of the things in §7.
+17. Verifies the vault ledger before treating a capture as evidence (§6.3 R19).
+18. Names a half-run: a stale vault ledger beside a `built_at` newer than the
+    ledger's `imported_at` is presented as a half-run, never as evidence (§6.3
+    R20).
+19. Claims none of the things in §7.
+
+Two rules are accounted for without being checklist lines, because a reviewer
+grades them by reading the consumer's design rather than by watching it run:
+**R3** — no WAL assumption, and no assumption that a second connection sees a
+concurrent build; a reader holds the whole old model or the whole new one, never
+a half (§1) — and **R18** — folder file semantics belong to
+`STATE-CONTRACT.md`, and a consumer that asserts what a folder file means from
+this document alone is nonconforming (§6.2). A checklist that passes all
+nineteen lines while failing to name either in review is incomplete, not
+passing.
 
 ### The three failures that look like success
 
