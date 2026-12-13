@@ -11,7 +11,7 @@ python3 wow-sync/router/scripts/wow_character_sync.py --dump <file> --force --dr
 python3 wow-sync/router/scripts/wow_character_sync.py --dump <file> --force
 ```
 
-One dump holds several characters. Verify `wow-character/<slug>/`, `.lastsynced`, `.unresolved-quests`, `char-state-into-polestar-spf.md`, and the router's local `characters.json` — character state is local-only sample data, never repo-tracked (rule: `wow-character/STATE-CONTRACT.md`). Details: `wow-sync/NOTES-hermesaddon-dumps.md`, skill `wow-forever-import`.
+One dump holds several characters. Verify `wow-character/<slug>/`, `.lastsynced`, `.unresolved-quests`, `char-state-into-polestar-spf.md`, and the router's local `characters.json` — character state is local-only sample data, never repo-tracked (convention: enforced by `.gitignore`; contract at `wow-character/STATE-CONTRACT.md`). Details: `wow-sync/NOTES-hermesaddon-dumps.md`, skill `wow-forever-import`.
 
 Workspace at `/home/ian/notthott` for WoW Forever assistant work. One git repository holds every module as a directory; CI runs on Linux only (`.github/workflows/ci.yml`). The product is served from one Linux host and nothing here builds an OS artifact, so Windows and macOS are unsupported, not merely untested. Tools are external Python 3 / Node CLIs, so the commands below come from the recipe files rather than from a manifest. `NOTTHOTT_HOME` overrides the root when a script runs outside this tree.
 
