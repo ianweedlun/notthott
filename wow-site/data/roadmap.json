@@ -243,13 +243,6 @@
       "route": "/stats",
       "state": "shipped",
       "theme": "know-what-is-true"
-    },
-    {
-      "capability": "the loop's own record — what it answered, what it refused, and the work behind each defect",
-      "card": null,
-      "route": "/pulse",
-      "state": "shipped",
-      "theme": "know-what-is-true"
     }
   ],
   "schema": "notthott-roadmap/1",

@@ -245,10 +245,7 @@ table.results th,
 .num,
 .timeline__num,
 .timeline__table,
-.timeline__card-table,
-.pulse__value,
-.pulse__grid,
-.pulse__labour {
+.timeline__card-table {
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1;
 }
