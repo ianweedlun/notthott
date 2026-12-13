@@ -689,6 +689,17 @@ def _write_pin(root: Path, manifest_path: Path, state: Path, *, api: Api,
 # writers mutually exclusive instead.
 MANIFEST_LOCK = Path("/usr/local/lib/notthott-repin.lock")
 LOCK_DEADLINE_S = 120.0
+# The default lock resolves by privilege: the gatekeeper runs as root in
+# production (timer, wrapper child) and takes the shared lock; unprivileged
+# callers — CI runners, self-tests, the probe kit — cannot open the root-owned
+# lock for writing and default to no lock instead of refusing (P13 probes the
+# pin's content guarantees, not the lock). An explicit lock_path (including
+# None) is honoured exactly as given.
+_LOCK_AUTO = object()
+
+
+def _default_lock():
+    return MANIFEST_LOCK if getattr(os, "geteuid", lambda: -1)() == 0 else None
 
 
 def acquire_manifest_lock(path=MANIFEST_LOCK, deadline_s=LOCK_DEADLINE_S):
@@ -744,7 +755,7 @@ def release_manifest_lock(handle) -> None:
 
 def pin_manifest(root: Path, manifest_path: Path, state: Path, *, api: Api,
                  repo: str, actor: str, reason: str,
-                 lock_path=MANIFEST_LOCK,
+                 lock_path=_LOCK_AUTO,
                  lock_deadline_s=LOCK_DEADLINE_S) -> dict:
     """Verify the advance, then write the manifest.
 
@@ -762,6 +773,8 @@ def pin_manifest(root: Path, manifest_path: Path, state: Path, *, api: Api,
     whose provenance was never verified while the audit row recorded the
     verified advance — so it is refused by name and nothing is written (GAP-1).
     """
+    if lock_path is _LOCK_AUTO:
+        lock_path = _default_lock()
     lock = None
     if lock_path is not None:
         lock = acquire_manifest_lock(lock_path, deadline_s=lock_deadline_s)
@@ -884,9 +897,11 @@ def clear(state: Path, reason: str, actor: str) -> dict:
 
 
 def guard(root: Path, manifest_path: Path, state: Path, *, api: Api,
-          lock_path=MANIFEST_LOCK,
+          lock_path=_LOCK_AUTO,
           lock_deadline_s=LOCK_DEADLINE_S) -> dict:
     state.mkdir(parents=True, exist_ok=True)
+    if lock_path is _LOCK_AUTO:
+        lock_path = _default_lock()
     lock = None
     if lock_path is not None:
         lock = acquire_manifest_lock(lock_path, deadline_s=lock_deadline_s)

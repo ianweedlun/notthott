@@ -32,7 +32,10 @@ Self-test grows from 32 to 39 checks with the lock class planted three ways:
 a free lock is taken and released; a shared holder (the lander's lock) makes
 the pin refuse by name and write nothing; the inherited fd re-locks as a
 no-op. Also observed live: an unprivileged caller cannot even open the
-root-owned lock for writing — `trust-root-lock-unavailable`, fail closed.
+root-owned lock for writing — the default lock resolves by privilege: root
+(timer, wrapper child) takes the shared lock; unprivileged callers (CI,
+probes, self-tests) default to no lock so P13 still probes the pin's content
+guarantees — `trust-root-lock-unavailable`, fail closed.
 
 The lander needs no change: testing/land.py already takes LOCK_SH on the
 same file (#481). This PR touches no PINNED file — ops/trustgate/ is outside
