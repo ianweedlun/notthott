@@ -36,6 +36,7 @@ failed job; the wrapper itself never invents a non-zero.
 import argparse
 import json
 import os
+import pwd
 import re
 import shutil
 import subprocess
@@ -51,11 +52,28 @@ DRIFT_LOG = Path.home() / ".hermes/state/notthott/cron-drift.jsonl"
 # resolves a bare name via PATH only — so a runner's nested target has to be
 # resolved here before it can run. The platform bridges HOME to the profile
 # home in some children (Path.home() has landed on /home/ian/.hermes there,
-# 2026-12-12), so HERMES_HOME/scripts leads and the real-home spelling and the
-# process cwd follow it.
+# 2026-12-12), which sends the Path.home() spelling to a nonexistent
+# ~/.hermes/.hermes/scripts; job 9f9149c80e41 then flapped FileNotFoundError
+# (EST 17:00/18:00 fail vs 19:00/20:00 green, same tree, same script) purely
+# on whether HERMES_HOME happened to be set in the child. The passwd-entry
+# spelling is computed from the uid, not the environment, so it survives the
+# bridge. Order: HERMES_HOME/scripts leads, then the real home's
+# .hermes/scripts, then the possibly bridged Path.home() variant (kept: when
+# the platform moves the whole Hermes home, that is where the scripts are),
+# then the process cwd.
+def _real_home():
+    """The executing uid's home per the passwd entry, or None if unavailable."""
+    try:
+        return Path(pwd.getpwuid(os.getuid()).pw_dir)
+    except (AttributeError, KeyError, OSError):
+        return None  # non-POSIX platform, or a uid with no passwd entry
+
+
+_REAL_HOME = _real_home()
 SCRIPT_DIRS = tuple(dict.fromkeys(
     d for d in (Path(os.environ["HERMES_HOME"]) / "scripts"
                 if os.environ.get("HERMES_HOME") else None,
+                _REAL_HOME / ".hermes" / "scripts" if _REAL_HOME else None,
                 Path.home() / ".hermes" / "scripts",
                 Path.cwd()) if d is not None))
 
@@ -307,10 +325,50 @@ def self_test():
         print("FAIL: non-executable target did not run through its interpreter")
         failures += 1
     tmp.unlink(missing_ok=True)
+    # bridged-home case: the platform cron can bridge HOME to the profile home,
+    # and bare-name resolution must not depend on the child's environment (job
+    # 9f9149c80e41 flapped FileNotFoundError on 2026-12-12 only when the child
+    # lacked HERMES_HOME). SCRIPT_DIRS must still name the passwd-entry scripts
+    # dir with HOME bridged and HERMES_HOME unset, rank it ahead of the bridged
+    # Path.home() spelling it replaces, and still keep HERMES_HOME/scripts
+    # first when it is set. The probe runs in a fresh interpreter because
+    # SCRIPT_DIRS freezes at import; a host whose uid has no passwd entry
+    # cannot host this defect class, so the probe is skipped, not faked.
+    if _REAL_HOME is not None:
+        probe = (
+            "import importlib.util, json, sys;"
+            "spec = importlib.util.spec_from_file_location('ct', sys.argv[1]);"
+            "mod = importlib.util.module_from_spec(spec);"
+            "spec.loader.exec_module(mod);"
+            "print(json.dumps([str(d) for d in mod.SCRIPT_DIRS]))"
+        )
+        bridged_env = {"HOME": str(_REAL_HOME / ".hermes")}  # no HERMES_HOME
+        proc = sp.run([sys.executable, "-c", probe, str(Path(__file__))],
+                      capture_output=True, text=True, env=bridged_env)
+        dirs = json.loads(proc.stdout) if proc.returncode == 0 else None
+        real_scripts = str(_REAL_HOME / ".hermes" / "scripts")
+        bridged_scripts = str(_REAL_HOME / ".hermes" / ".hermes" / "scripts")
+        if dirs is None or real_scripts not in dirs:
+            print("FAIL: bridged HOME + unset HERMES_HOME lost the passwd-entry "
+                  f"scripts dir {real_scripts}: {dirs}")
+            failures += 1
+        elif bridged_scripts in dirs and dirs.index(real_scripts) > dirs.index(bridged_scripts):
+            print("FAIL: bridged Path.home() spelling ranked ahead of the "
+                  f"passwd-entry spelling: {dirs}")
+            failures += 1
+        hh = str(_REAL_HOME / "probe-hermes-home")
+        proc = sp.run([sys.executable, "-c", probe, str(Path(__file__))],
+                      capture_output=True, text=True,
+                      env=dict(bridged_env, HERMES_HOME=hh))
+        dirs = json.loads(proc.stdout) if proc.returncode == 0 else None
+        if dirs is None or dirs[0] != str(Path(hh) / "scripts"):
+            print("FAIL: HERMES_HOME/scripts no longer leads SCRIPT_DIRS: "
+                  f"{dirs}")
+            failures += 1
 
-    total = len(cases) + 8  # cases + drift append + double-failure + resolve pair + cwd short-circuit + missing-cmd run + missing-cmd page + no-bit run
+    total = len(cases) + 10  # cases + drift append + double-failure + resolve pair + cwd short-circuit + missing-cmd run + missing-cmd page + no-bit run + bridged-home dirs + HERMES_HOME precedence
     print(f"self-test: {'PASS' if failures == 0 else 'FAIL'} — "
-          f"{total - failures}/{total} checks passed, 3 planted defects caught")
+          f"{total - failures}/{total} checks passed, 4 planted defects caught")
     print("self-test:", "PASS" if failures == 0 else f"{failures} FAILURES")
     return 1 if failures else 0
 
