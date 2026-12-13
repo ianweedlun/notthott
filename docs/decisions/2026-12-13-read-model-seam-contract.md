@@ -581,8 +581,8 @@ the trap side) and two as review reads, stated below the list (R3, R18).
     as per-character and `2` as a named refusal on stderr (§6.1 R16, R17).
 17. Verifies the vault ledger before treating a capture as evidence (§6.3 R19).
 18. Names a half-run: a stale vault ledger beside a `built_at` newer than the
-    ledger's `imported_at` is presented as a half-run, never as evidence (§6.3
-    R20).
+    ledger's `imported_at` is reported as a half-run by name, never served as
+    evidence (§6.3 R20).
 19. Claims none of the things in §7.
 
 Two rules are accounted for without being checklist lines, because a reviewer
