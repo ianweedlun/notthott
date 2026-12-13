@@ -468,12 +468,18 @@ makes binding: **`manifest.vault_stamp.captures` equals the number of entries in
 the ledger, and the ledger is non-empty.** It is an equality against the ledger,
 never a pinned constant — captures accumulate with play.
 
-Measured: a clean import produced `vault_stamp.captures: 2` and a ledger with two
-entries. `--verify-vault-stamp --vault <dir>` returned `ok: true` / rc `0`; after
-a non-importer rewrite of one capture (valid JSON, one byte-count changed) it
-returned `ok: false` / rc `1` with the problem named — *"sha256 … is not the
-stamped … — a non-importer wrote this capture since the stamp (or the stamp is
-stale)"*; re-running the importer restamped and the verdict returned to `0`.
+Measured with the checked-in fixture
+(`testing/fixtures/dumps/Notthott-fixture.lua`, two characters): a clean import
+produced `vault_stamp.captures: 6` and a ledger with six entries — the
+per-character capture documents (`*-completed-quests.json`, `*-exploration.json`,
+`*-reputations.json`) and not the armory mirror or the state report, which the
+stamp does not cover. `--verify-vault-stamp --vault <dir>` returned `ok: true`,
+`captures: 6` / rc `0`; after a non-importer rewrite of one capture (valid JSON,
+one extra key) it returned `ok: false` / rc `1` with the problem named — *"sha256
+… is not the stamped … — a non-importer wrote this capture since the stamp (or
+the stamp is stale); re-run the importer to restamp, or treat the file as
+untrusted"*; re-running the importer restamped and the verdict returned to `0`.
+§9 is that recipe, command for command.
 
 **R19.** A consumer that reads character state as evidence verifies the ledger
 first and refuses an unstamped or moved capture by name. **R20.** A failed import
@@ -596,17 +602,36 @@ print('trigram floor:', c.execute(
 PY
 ```
 
-The importer's process contract, into a throwaway root (writes nothing outside it):
+The importer's process contract, into a throwaway root (writes nothing outside it).
+The dump is the checked-in fixture, so these numbers are reproducible as written:
 
 ```sh
 IMP=wow-sync/router/scripts/wow_character_sync.py
-printf 'NotthottDB = {["characters"] = {' > /tmp/trunc.lua
-python3 $IMP --dump /tmp/trunc.lua --root /tmp/seam-probe --no-render; echo "rc=$?"
+SB=$(mktemp -d)
+
+printf 'NotthottDB = {["characters"] = {' > "$SB/trunc.lua"
+python3 $IMP --dump "$SB/trunc.lua" --root "$SB/probe" --no-render; echo "rc=$?"
 # rc=2, empty stdout, 'ERROR dump_unparseable: …' on stderr
 
-mkdir -p /tmp/seam-ok/wow-sync/state
-python3 $IMP --dump <a real Notthott*.lua> --root /tmp/seam-ok --no-render --dry-run
-python3 $IMP --verify-vault-stamp --vault /tmp/seam-ok/wow-character
+# The ledger proof starts with a real import: --dry-run writes nothing, so a
+# verify after it is green over an empty vault (ok:true, captures:0,
+# "the vault holds no capture file to judge") and proves nothing.
+python3 $IMP --dump testing/fixtures/dumps/Notthott-fixture.lua --root "$SB/ok" --no-render
+# rc=0; the stdout manifest ends
+#   "vault_stamp": {"path": "wow-character/.vault-manifest.json", "captures": 6}
+python3 $IMP --verify-vault-stamp --vault "$SB/ok/wow-character"
+# rc=0: ok true, "captures": 6, "problems": []
+
+# The ledger detects a non-importer write on a capture — valid JSON, one extra key:
+python3 - "$SB/ok/wow-character/douglas-falcon/douglas-reputations.json" <<'PY'
+import json, sys
+p = sys.argv[1]
+d = json.load(open(p)); d["__tamper__"] = 1
+json.dump(d, open(p, "w"))
+PY
+python3 $IMP --verify-vault-stamp --vault "$SB/ok/wow-character"
+# rc=1: ok false, one problem naming that file —
+#   "sha256 … is not the stamped … — a non-importer wrote this capture since the stamp …"
 ```
 
 The partial-rebuild behaviour in §5.3, on a copy so the shipped model is untouched:
