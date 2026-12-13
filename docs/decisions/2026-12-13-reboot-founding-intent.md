@@ -54,6 +54,20 @@ inherited weight, it is luggage.
   **until the new tree absorbs the importer** — a waypoint, not a terminal
   state. Owner ruling (2026-12-13, recorded in the bake-off addendum): the
   old tree dies too; its terminal state is archive, not a standing twin.
+- **The new tree's home is `damnithermes/notthott`** — the existing public
+  mirror, repurposed (owner ruling, 2026-12-13: "Bingo, surprised you had
+  to ask"). The mirror's job was showcasing a PoC ruled terminal this
+  morning; the name the product keeps moves to the reboot. Reset it to a
+  fresh initial commit when scaffolding begins.
+- **The importer is absorbed early, not last** (owner ruling, 2026-12-13).
+  As soon as the new tree has its data module, the Python importer moves in
+  **as a move, not a rewrite** — the new tree is born self-sufficient
+  instead of a consumer shell around a borrowed read model, and the
+  waypoint above shrinks to the move itself. The move declares the
+  importer's host-local staged dependencies (polestar's canonical quest DB,
+  the recipe trees), it does not hide them; `docs/data-precedence.md`
+  travels with it. The Rust question applies to the pipeline and site,
+  decoupled from the importer's language.
 
 ## Success bar (testable)
 
