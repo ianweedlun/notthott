@@ -1,5 +1,10 @@
 # The autonomy loop: iterations, and the four conditions that end it
 
+> **Scheduler note 2026-12-13.** The cron-run ids that define a cycle here
+> described the cron fleet, deleted 2026-12-13 (unlocked-writer hazard). No
+> cycle can close until a clock is re-established under the one-clock
+> doctrine.
+
 Status: **OPEN**. No cron-initiated cycle has closed yet. The chain below is the
 record of that, one iteration per card, each naming what it proved, the single
 thing that stopped the cycle, and the one thing the next iteration does

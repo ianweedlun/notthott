@@ -1,5 +1,10 @@
 # The loop watchdog: a contract for four silences and the jobs beside them
 
+> **Scheduler note 2026-12-13.** The cron fleet this contract reads
+> (`~/.hermes/cron/jobs.json`, `ticker_heartbeat`) was deleted; no clock runs
+> today. The contract stays as written for the day a clock is re-established
+> under the one-clock doctrine.
+
 This is the contract the implementation follows. It was adjudicated by `agy` before
 the module existed, refused on five points, and revised; the ruling log is at the
 end of this document, including what was rejected and why.

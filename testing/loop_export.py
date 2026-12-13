@@ -537,10 +537,22 @@ def _content_checked_at(paths, fallback):
 
 
 def write(document, path=None):
+    """The direct-write half of the pulse artefact's writer pair.
+
+    The other half is `wow-sync/schedule/loop_refresh.py`, which rebuilds in a
+    worktree and lands through a PR; this one writes the checkout in place.
+    They never interleave because the lander merges only a clean tree — an
+    uncommitted `loop.json` from this path blocks the merge until the run
+    exports or reverts it — and because this write is atomic (tmp + replace),
+    so a concurrent reader never sees a torn file. This is the documented
+    contract between the two modules; neither imports the other.
+    """
     path = Path(path or OUT)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(document, indent=1, ensure_ascii=False) + "\n",
-                    encoding="utf-8")
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(document, indent=1, ensure_ascii=False) + "\n",
+                   encoding="utf-8")
+    tmp.replace(path)
     return path
 
 

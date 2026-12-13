@@ -63,7 +63,8 @@ and the scheduled run uses released code. It must not grow logic; if it ever
 disagrees with the in-repo file, the in-repo file wins and the dispatcher is the
 bug.
 
-**The schedule is an hourly cron job**: `0 * * * *`, `--no-agent`,
+**The schedule was an hourly cron job** (**gone 2026-12-13** — cron fleet
+deleted; see the note above): `0 * * * *`, `--no-agent`,
 `--deliver telegram`, running that dispatcher. Its live id is whatever
 `hermes cron list` reports for script `wow_ah_sync.py`; the id is bookkeeping and
 rotates when the job is re-created, so it is not written down here. It was

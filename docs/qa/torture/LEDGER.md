@@ -394,10 +394,12 @@ Rules the tool enforces:
 - Changing `cadence` is an operator act with a `cadence_since`. A tool does not
   promote itself from nightly to burst because it found more defects.
 
-No scheduler lives inside the tool. Recurring work in this repo is cron (a
-systemd user timer where it needs the host's own data), the board is for work,
-and a script that polls the board to decide when to run would be a second
-dispatcher.
+No scheduler lives inside the tool. **Scheduler note 2026-12-13:** the cron
+fleet was deleted (unlocked-writer hazard) and no clock is registered today;
+when one is re-established it follows the one-clock doctrine — recurring work
+gets a single deterministic no-agent probe (a systemd user timer where it
+needs the host's own data), the board is for work, and a script that polls the
+board to decide when to run would be a second dispatcher.
 
 ## The gate
 

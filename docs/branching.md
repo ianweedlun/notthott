@@ -25,7 +25,8 @@ The reasoning, the measurements behind it, and what would reverse it are below.
   merge (`CONTRIBUTING.md`, *Branches and review*); `testing/merge_pr.py` is the
   merge path and refuses a head whose latest run of any check is not green.
 - The site the owner tests is a deploy checkout, `~/notthott-live`, rebuilt by
-  `~/.hermes/scripts/notthott-deploy.sh` on a 15-minute `hermes cron` job from
+  `~/.hermes/scripts/notthott-deploy.sh` on a 15-minute `hermes cron` job (**no
+  longer running, see the note above**) from
   `git archive <the pin>` (or `origin/bleeding-edge` when nothing is pinned),
   then restarted as `notthott-site.service`.
 - Two files, two jobs: `~/notthott-live/.pinned-commit` is what the tick is told

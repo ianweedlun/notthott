@@ -270,10 +270,13 @@ report and written into the issue body, because the issue is the durable record
 once the card is gone (#79).
 
 Exit `0` clean or nothing new, `1` findings filed, `2` usage, `3` could not run.
-Cron delivers stdout on success and on failure, so `1` still delivers its
-report; a silent hour is a clean one.
+A cron `--script` wrapper delivers stdout on success and on failure, so `1`
+still delivers its report. **Scheduler note 2026-12-13:** the hourly job
+described below no longer exists — the cron fleet was deleted. When a clock is
+re-established (one-clock doctrine: one deterministic no-agent probe), this is
+the wiring it uses.
 
-The hourly job runs `~/.hermes/scripts/notthott_census.py` (a cron `--script`
+The hourly job ran `~/.hermes/scripts/notthott_census.py` (a cron `--script`
 must be a bare filename), which calls this census with `--file-issues
 --close-fixed` from the deploy checkout. The URL, repo, board and cap live in
 `testing/census.toml`, not in the wrapper.

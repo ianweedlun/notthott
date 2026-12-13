@@ -84,8 +84,9 @@ and it is the one ordering rule the tool applies beyond oldest-first.
 
 ## What it may not do
 
-1. **No daemon and no timer.** It is run when asked, or by the weekly hygiene job
-   once, capped. A second scheduler that promotes cards is the control plane this
+1. **No daemon and no timer.** It is run when asked. (**Scheduler note
+   2026-12-13:** the weekly hygiene job named here was part of the deleted
+   cron fleet.) A second scheduler that promotes cards is the control plane this
    repository has already refused.
 2. **No status written.** `hermes kanban specify` is the only promote path, so a
    card the native path cannot specify cannot be promoted here either. The source

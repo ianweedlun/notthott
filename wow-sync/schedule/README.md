@@ -74,6 +74,10 @@ reached main), and its header excused the absence of a PR by citing
 that cleared the red the rot caused.
 
 ```sh
+# Scheduler note 2026-12-13: no clock is registered today — the cron fleet was
+# deleted as an unlocked-writer hazard. This is the wiring for the day a clock
+# is re-established under the one-clock doctrine (one no-agent job, one
+# artefact, never an agent-waking cron):
 install -m 0755 wow-sync/schedule/notthott-loop-refresh.sh ~/.hermes/scripts/
 hermes cron create "7 * * * *" --name "notthott loop refresh" \
     --script notthott-loop-refresh.sh --no-agent --deliver local \

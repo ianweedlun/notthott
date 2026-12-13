@@ -154,7 +154,9 @@ script: a checker that cannot be shown to fail is worse than none.
 `smoke_models.sh` drives each model through `hermes -z "<one command>"` and then
 verifies the artifact itself. The model is the **driver, not the judge**: a wrong
 self-report or a crash mid-report cannot fake a pass. Env: `MODELS`, `CHARS`,
-`TIMEOUT`, `OUTROOT`.
+`TIMEOUT`, `OUTROOT`. (Owner's note 2026-12-13: this is the one deliberate,
+owner-approved agent-waking call left in the tree — a manual model-matrix
+harness, run by hand, never scheduled.)
 
 Pass bar measured 2026-12-02: 23/23 fuzz cases behave as declared; Douglas drafts 219
 quests in 449 steps across 8 per-zone guides, two runs byte-identical

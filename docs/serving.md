@@ -23,7 +23,8 @@ flatters every number here; the ratios are what matter, not the absolute rps.
 
 ## What a tick serves: the pin, or main
 
-The tick (`~/.hermes/scripts/notthott-deploy.sh`, every 15 minutes) serves one
+The tick (`~/.hermes/scripts/notthott-deploy.sh`, every 15 minutes — **no
+longer running, see the note above**) served one
 sha, and it takes that sha from a file rather than choosing it:
 
 | file | written by | meaning |

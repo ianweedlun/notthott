@@ -380,12 +380,27 @@ def resolve(root):
 
 
 def _emit(root, rows, generated_at):
-    """Build the document from `rows` and write it. The one writer both modes share."""
+    """Build the document from `rows` and write it. The one writer both modes share.
+
+    Every writer — the census's post-create refresh and a manual `--write` —
+    goes through here, so the cross-writer flock and the atomic replace belong
+    on this one write: two writers without a lock were exactly the unlocked-
+    writer class the 2026-12-13 blind audit named. The lock file lives under
+    `<root>/.git/` — local-only by definition, so it never becomes a tracked
+    artefact and every clone gets its own.
+    """
     doc_path, matrix_path, snapshot_path = resolve(root)
     document = build(_read(doc_path), _read(matrix_path), rows,
                      generated_at=generated_at, source_sha=git_source_sha(root))
     snapshot_path.parent.mkdir(parents=True, exist_ok=True)
-    snapshot_path.write_text(snapshot_text(document), encoding="utf-8", newline="")
+    import fcntl
+    lock_path = root / ".git" / "notthott-roadmap.lock"
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(lock_path, "w", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        tmp = snapshot_path.with_name(snapshot_path.name + ".tmp")
+        tmp.write_text(snapshot_text(document), encoding="utf-8", newline="")
+        tmp.replace(snapshot_path)
     return snapshot_path, document
 
 
