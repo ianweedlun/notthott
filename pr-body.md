@@ -1,43 +1,48 @@
-Card: t_79a6a7cd — second repair of the triaged-runner capability (#479's fix had a
-short-circuit that defeated itself in the real cron environment).
+Card: t_63717d8b — the trustgate timer writes the manifest without a lock; the
+owner ruled it worked in session (2026-12-12): one lock file, three writers,
+no unlocked pen.
 
-The cron child's working directory is the scripts directory itself. The first
-fix's resolve_command returned an "existing" command untouched — and since
-the bare name exists relative to that cwd, every wrapped job skipped
-resolution entirely and handed subprocess a bare name, which execvp() looks
-up via PATH only, never cwd. All five triaged jobs (census, torture tick,
-queue watchdog, AH snapshot, hygiene tick) kept failing at exit 127 with the
-fix live in the tree; my shell repros passed because my cwd was the scripts
-PARENT, where the exists() check was false.
+What changed, and why it is the last writer:
 
-testing/cron_triage.py now resolves every bare name through the search dirs
-and drops the exists-in-cwd short-circuit; the search dirs gain
-HERMES_HOME/scripts ahead of the real-home spelling, because the platform
-bridges HOME to the profile home in cron children (Path.home() observed at
-/home/ian/.hermes there — drift/state files were splitting across two homes
-until this ordering landed). Self-test grows from 15 to 16 checks with the
-cwd short-circuit canary planted. Verified live through the real platform
-launcher, all five triaged jobs: "Ran now: succeeded." (queue watchdog job
-b4e8b077e495 plus census, torture tick, AH snapshot and hygiene tick), and
-the drift log carries the pre-fix verbatim line "command not found:
-notthott-queue-watchdog.sh" from the 18:45 tick on the origin/main bytes.
-Determinism ratchet untouched: the frozen missing list for cron_triage.py is
-unchanged.
+- `ops/trustgate/trustgate.py` — the root timer's `guard` auto-advance and
+  the CLI `pin` wrote `/etc/notthott/trust-root.sha256` with no lock, so the
+  timer (every 15 min; last fired 19:16:32, manifest written 19:16:35) could
+  rewrite the manifest between the lander's under-lock gate re-check and its
+  merge commit — the same TOCTOU class #481 closed for the wrapper. The
+  gatekeeper now takes LOCK_EX on /usr/local/lib/notthott-repin.lock — the
+  file the wrapper already holds LOCK_EX on (fd 9) and the lander LOCK_SH —
+  around pin_manifest's and guard's verify-to-write critical sections,
+  bounded by a 120s deadline: a longer holder is a refusal by name
+  (`trust-root-lock-contended`), never a silent stale write. The wrapper's
+  child re-locks the inherited fd as a no-op, so the root pair cannot
+  deadlock on itself. The gatekeeper's own content defences (refuse an
+  unverified advance by name; halt the guard on a moved main — GAP-1) remain
+  the inner wall; the lock is the outer one.
+- `testing/notthott-repin.wrapper.sh` — passes NOTTHOTT_TRUST_LOCK_FD=9 into
+  the scrubbed child environment and refreshes EXPECTED_GATEKEEPER_SHA256
+  to the new gatekeeper bytes (5be29f98eab7...), keeping the pair-tripwire
+  in lockstep; the owner's single `ops/trustgate/install.sh` applies both.
+- `docs/determinism/trust-root-proofs.md` — new section 8: one lock file,
+  three writers, the residual (a root act deleting the lock file is loud:
+  the lander names the absent state, the gatekeeper refuses
+  trust-root-lock-unavailable), and the layering (content defences inner,
+  lock outer).
 
-Script: testing/cron_triage.py
-Self-test: python3 testing/cron_triage.py --self-test
-Self-test output: self-test: PASS — 16/16 checks passed, 3 planted defects caught
-Replay: python3 testing/cron_triage.py --replay testing/fixtures/cron-triage-cases.json
-Replay output: replay: 10/10 cases pass
-Fixture source: testing/fixtures/cron-triage-cases.json, unchanged from #477; the new canary plants an in-cwd dummy in the scratch dir and requires resolution through the search dirs anyway
-Bindings: python3 testing/cron_triage.py --check-bindings
-Bindings output: bindings: 6 owner classes, every pattern load-bearing
-Header: python3 testing/cron_triage.py --header
-Header output: {"source": "testing/cron_triage.py OWNER_CLASSES; routing contract ruled by the owner 2026-12-12", "build": "committed with the tool; no generated inputs", "content_checked_at": 1797109200, "classes": ["blocked", "sudo", "spend", "kill-switch", "sign-off", "retry"]}
+Self-test grows from 32 to 39 checks with the lock class planted three ways:
+a free lock is taken and released; a shared holder (the lander's lock) makes
+the pin refuse by name and write nothing; the inherited fd re-locks as a
+no-op. Also observed live: an unprivileged caller cannot even open the
+root-owned lock for writing — `trust-root-lock-unavailable`, fail closed.
 
-Attack: the exact class — a bare target name that exists in the process cwd, run on both byte versions, cwd being where the cron child actually runs
-Attack command: cd testing/fixtures/land && python3 "$(git rev-parse --show-toplevel)/testing/cron_triage.py" --job qrw-cwd-new2 -- cwd-dummy.sh
-Attack output: origin/main bytes: exit 127, drift line "command not found: cwd-dummy.sh (cwd-dummy.sh)" — the exists-in-cwd short-circuit returned the bare name and execvp() found nothing. This branch: exit 0, drift line "drift: cwd-resolved" — the same name resolved through SCRIPT_DIRS and ran. (A neutral target name matters: an owner-class word in a script name, like "repin", makes the run's own lines classify into a Telegram page instead of the drift log — discovered live tonight.)
-Forced change: the exists-in-cwd short-circuit is removed — a bare name always resolves through SCRIPT_DIRS (HERMES_HOME/scripts, the real-home scripts dir, cwd) — and the 16th canary plants the class: a bare name that exists in the process cwd must still resolve through the search dirs, because subprocess execs bare names via PATH only.
+The lander needs no change: testing/land.py already takes LOCK_SH on the
+same file (#481). This PR touches no PINNED file — ops/trustgate/ is outside
+the trust root's pinned set — so it lands unattended and needs no repin; the
+root pair install (`sudo bash ops/trustgate/install.sh`) is the owner's
+apply step, after which the running timer writes under the lock.
 
-## Not-applicable: no data table touched, no gate besides the wrapper's own is changed
+The attack that forced the change: the timer's unlocked window — the same probe the lander fix uses, pointed at the gatekeeper's own write path
+Run: python3 ops/trustgate/trustgate.py self-test
+Output: self-test: 39/39 checks passed — including "a contended shared lock refuses by name and writes nothing" (trust-root-lock-contended, manifest bytes unchanged) and "the wrapper's inherited fd re-locks as a no-op"; before this change the same suite passed at 32/32 with no lock canary at all, which is how an unlocked production writer survived three days of green gates.
+Forced by: acquire_manifest_lock/release_manifest_lock wrap pin_manifest and guard in LOCK_EX on the shared file, bounded and refused by name; NOTTHOTT_TRUST_LOCK_FD makes the wrapper's child reentrant.
+
+Not-applicable: process change to the root gatekeeper and its launcher draft; no capability script and no data table is touched — ops/trustgate/trustgate.py and the .sh draft are outside the watchdog's capability paths by its own exclusion list.

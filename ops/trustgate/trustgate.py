@@ -52,6 +52,7 @@ Modes (root-only unless marked):
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import importlib.util
 import json
@@ -677,8 +678,74 @@ def _write_pin(root: Path, manifest_path: Path, state: Path, *, api: Api,
     return {"version": fresh["version"], "main_sha": fresh["main_sha"]}
 
 
+# ------------------------------------------------------- the shared write lock
+
+# One lock file, three writers, one discipline (t_63717d8b): the wrapper holds
+# LOCK_EX for its whole run (testing/notthott-repin.wrapper.sh, fd 9), the
+# lander takes LOCK_SH around a merge (testing/land.py, t_52952a2e), and this
+# gatekeeper takes LOCK_EX around its own verify->write critical sections. The
+# root timer's auto-advance used to write the manifest unlocked, so it could
+# interleave with a lander merge mid-tick; the shared file makes every pair of
+# writers mutually exclusive instead.
+MANIFEST_LOCK = Path("/usr/local/lib/notthott-repin.lock")
+LOCK_DEADLINE_S = 120.0
+
+
+def acquire_manifest_lock(path=MANIFEST_LOCK, deadline_s=LOCK_DEADLINE_S):
+    """LOCK_EX on the shared lock file. Returns (fd, inherited).
+
+    The wrapper execs this gatekeeper with fd 9 already holding the lock and
+    names it in NOTTHOTT_TRUST_LOCK_FD: re-locking the inherited fd is a no-op
+    (flock is per open file description), so the child never deadlocks on its
+    parent, and `inherited` tells the caller the wrapper owns the release.
+    Without the variable the lock is taken fresh, bounded by `deadline_s` — a
+    lander tick releases in seconds; anything longer is a refusal that names
+    the lock path, never a silent stale write.
+    """
+    fd_env = os.environ.get("NOTTHOTT_TRUST_LOCK_FD", "")
+    if fd_env.isdigit():
+        fd = int(fd_env)
+        try:
+            os.fstat(fd)
+        except OSError:
+            raise Refusal("trust-root-lock-fd-stale",
+                          f"NOTTHOTT_TRUST_LOCK_FD={fd_env} is not an open fd")
+        fcntl.flock(fd, fcntl.LOCK_EX)  # no-op on the inherited, held fd
+        return fd, True
+    try:
+        fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
+    except OSError as exc:
+        raise Refusal("trust-root-lock-unavailable",
+                      f"cannot open the shared lock {path}: {exc}")
+    deadline = time.monotonic() + deadline_s
+    while True:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return fd, False
+        except OSError:
+            if time.monotonic() >= deadline:
+                os.close(fd)
+                raise Refusal(
+                    "trust-root-lock-contended",
+                    f"{path} is held longer than {deadline_s}s; refusing to "
+                    f"write the manifest rather than race the holder")
+            time.sleep(0.2)
+
+
+def release_manifest_lock(handle) -> None:
+    fd, inherited = handle
+    if inherited:
+        return  # the wrapper owns the fd and releases it when the child exits
+    try:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
+
+
 def pin_manifest(root: Path, manifest_path: Path, state: Path, *, api: Api,
-                 repo: str, actor: str, reason: str) -> dict:
+                 repo: str, actor: str, reason: str,
+                 lock_path=MANIFEST_LOCK,
+                 lock_deadline_s=LOCK_DEADLINE_S) -> dict:
     """Verify the advance, then write the manifest.
 
     The repin wrapper's whole job is to move the pin forward after a merge.
@@ -695,25 +762,32 @@ def pin_manifest(root: Path, manifest_path: Path, state: Path, *, api: Api,
     whose provenance was never verified while the audit row recorded the
     verified advance — so it is refused by name and nothing is written (GAP-1).
     """
-    result = verify(root, manifest_path, state, api=api,
-                    check_timer=False, check_worktree=False)
-    if result.get("action") not in ("intact", "repin-needed"):
-        raise Refusal("trust-root-pin-not-verified",
-                      f"refusing to pin after a {result.get('action')} verdict")
-    old = load_manifest(manifest_path)
-    verified = result.get("main_sha")
-    if not isinstance(verified, str) or not re.fullmatch(r"[0-9a-f]{40}", verified):
-        raise Refusal("trust-root-pin-unverified-main",
-                      "the verify result carried no usable main sha; refusing to pin")
-    policy = [f for f in result.get("findings", [])
-              if f.get("name") == "trust-root-policy-change"]
-    pinned = _write_pin(root, manifest_path, state, api=api, repo=repo, old=old,
-                        actor=actor, reason=reason,
-                        verified_main=verified,
-                        advance=list(result.get("advance", [])),
-                        policy_change=policy)
-    return {"action": "pinned", "version": pinned["version"],
-            "main_sha": pinned["main_sha"]}
+    lock = None
+    if lock_path is not None:
+        lock = acquire_manifest_lock(lock_path, deadline_s=lock_deadline_s)
+    try:
+        result = verify(root, manifest_path, state, api=api,
+                        check_timer=False, check_worktree=False)
+        if result.get("action") not in ("intact", "repin-needed"):
+            raise Refusal("trust-root-pin-not-verified",
+                          f"refusing to pin after a {result.get('action')} verdict")
+        old = load_manifest(manifest_path)
+        verified = result.get("main_sha")
+        if not isinstance(verified, str) or not re.fullmatch(r"[0-9a-f]{40}", verified):
+            raise Refusal("trust-root-pin-unverified-main",
+                          "the verify result carried no usable main sha; refusing to pin")
+        policy = [f for f in result.get("findings", [])
+                  if f.get("name") == "trust-root-policy-change"]
+        pinned = _write_pin(root, manifest_path, state, api=api, repo=repo, old=old,
+                            actor=actor, reason=reason,
+                            verified_main=verified,
+                            advance=list(result.get("advance", [])),
+                            policy_change=policy)
+        return {"action": "pinned", "version": pinned["version"],
+                "main_sha": pinned["main_sha"]}
+    finally:
+        if lock is not None:
+            release_manifest_lock(lock)
 
 
 # ---------------------------------------------------------------------- audit
@@ -809,8 +883,21 @@ def clear(state: Path, reason: str, actor: str) -> dict:
 # --------------------------------------------------------------------- guard
 
 
-def guard(root: Path, manifest_path: Path, state: Path, *, api: Api) -> dict:
+def guard(root: Path, manifest_path: Path, state: Path, *, api: Api,
+          lock_path=MANIFEST_LOCK,
+          lock_deadline_s=LOCK_DEADLINE_S) -> dict:
     state.mkdir(parents=True, exist_ok=True)
+    lock = None
+    if lock_path is not None:
+        lock = acquire_manifest_lock(lock_path, deadline_s=lock_deadline_s)
+    try:
+        return _guard_locked(root, manifest_path, state, api=api)
+    finally:
+        if lock is not None:
+            release_manifest_lock(lock)
+
+
+def _guard_locked(root: Path, manifest_path: Path, state: Path, *, api: Api) -> dict:
     beat = state / "last-verify.json"
     result: dict
     try:
@@ -1130,7 +1217,7 @@ def self_test() -> int:
         pin_hit, pin_code = caught(lambda: pin_manifest(
             root, doc, state,
             api=FakeApi(main=new_sha, ruleset=fp, pulls={}, runs=runs),
-            repo="x/y", actor="probe", reason="probe"))
+            repo="x/y", actor="probe", reason="probe", lock_path=None))
         pin_wrote = doc.read_text(encoding="utf-8") != before
         checks.append(("a direct push refuses by verify and by pin",
                        hit and code == "trust-root-direct-push"
@@ -1308,7 +1395,7 @@ def self_test() -> int:
         _git(root, "reset", "-q", "--hard", sha)
         halt(state, "cannot enumerate deadbeef..cafebabe",
              "trust-root-advance-unreadable", actor="trustgate/0")
-        green = guard(root, write(manifest()), state, api=api_ok)
+        green = guard(root, write(manifest()), state, api=api_ok, lock_path=None)
         rows = audit_verify(state)
         superseded = [r for r in rows if r.get("action") == "clear"
                       and "trust-root-advance-unreadable" in json.dumps(r.get("detail"))]
@@ -1326,7 +1413,7 @@ def self_test() -> int:
         _git(root, "reset", "-q", "--hard", sha)
         lone = _commit(root, "docs/lone.md", "lone\n", "a commit that skipped the gate")
         lone_runs = {lone: [{"name": n, "conclusion": "success"} for n in REQUIRED_CHECKS]}
-        red = guard(root, write(manifest()), state,
+        red = guard(root, write(manifest()), state, lock_path=None,
                     api=FakeApi(main=lone, ruleset=fp, pulls={}, runs=lone_runs))
         kept = latch_state(state)
         kept_code = json.loads(kept["body"]).get("code") if kept.get("present") else None
@@ -1405,7 +1492,7 @@ def self_test() -> int:
         before = race_doc.read_text(encoding="utf-8")
         race_hit, race_code = caught(lambda: pin_manifest(
             root, race_doc, state, api=moving, repo="x/y", actor="probe",
-            reason="probe the verify/write race"))
+            reason="probe the verify/write race", lock_path=None))
         race_wrote = race_doc.read_text(encoding="utf-8") != before
         race_pins = [r for r in audit_verify(state) if r["action"] == "pin"]
         checks.append(("a main that moved between verify and the pin refuses by "
@@ -1421,7 +1508,7 @@ def self_test() -> int:
         guard_before = guard_doc.read_text(encoding="utf-8")
         guard_moving = _MovedMainApi(first=m1, later=m2, ruleset=fp,
                                     pulls=green_pulls, runs=green_runs)
-        guard_res = guard(root, guard_doc, state, api=guard_moving)
+        guard_res = guard(root, guard_doc, state, api=guard_moving, lock_path=None)
         guard_wrote = guard_doc.read_text(encoding="utf-8") != guard_before
         guard_latch = json.loads(latch_state(state).get("body") or "{}")
         checks.append(("the guard refuses the same race and halts by name",
@@ -1438,7 +1525,8 @@ def self_test() -> int:
         stable = pin_manifest(root, stable_doc, state,
                               api=FakeApi(main=m1, ruleset=fp, pulls=green_pulls,
                                           runs=green_runs),
-                              repo="x/y", actor="probe", reason="probe normal pin")
+                              repo="x/y", actor="probe", reason="probe normal pin",
+                              lock_path=None)
         written = json.loads(stable_doc.read_text(encoding="utf-8"))
         last_pin = [r for r in audit_verify(state) if r["action"] == "pin"][-1]
         checks.append(("a normal pin writes the verified main and the audit row agrees",
@@ -1456,6 +1544,57 @@ def self_test() -> int:
                        built["main_sha"] == m1
                        and built["files"] == tree_digests(root, m1),
                        f"api_main={m2[:12]} built={built['main_sha'][:12]}"))
+
+        # The shared write lock (t_63717d8b): the pin takes LOCK_EX on the same
+        # file the wrapper and the lander use; a contended lock refuses by
+        # name and writes nothing; the wrapper's inherited fd re-locks as a
+        # no-op so the child never deadlocks on its parent.
+        lock_dir = tempfile.mkdtemp(prefix="trustgate-lock-")
+        shared_lock = Path(lock_dir) / "manifest.lock"
+        free_doc = write(manifest(), name="lock-free.json")
+        free_pin = pin_manifest(root, free_doc, state,
+                                api=FakeApi(main=m1, ruleset=fp,
+                                            pulls=green_pulls, runs=green_runs),
+                                repo="x/y", actor="probe",
+                                reason="probe the shared lock",
+                                lock_path=shared_lock)
+        checks.append(("a pin takes the shared lock and releases it",
+                       free_pin["action"] == "pinned" and shared_lock.is_file(),
+                       f"action={free_pin.get('action')} "
+                       f"lock_created={shared_lock.is_file()}"))
+        held = os.open(shared_lock, os.O_RDWR)
+        fcntl.flock(held, fcntl.LOCK_SH)  # a lander tick, held across the pin
+        contended_doc = write(manifest(), name="lock-contended.json")
+        contended_before = contended_doc.read_text(encoding="utf-8")
+        contended_hit, contended_code = caught(lambda: pin_manifest(
+            root, contended_doc, state,
+            api=FakeApi(main=m1, ruleset=fp, pulls=green_pulls,
+                        runs=green_runs),
+            repo="x/y", actor="probe", reason="probe contention",
+            lock_path=shared_lock, lock_deadline_s=0.4))
+        contended_wrote = (contended_doc.read_text(encoding="utf-8")
+                           != contended_before)
+        fcntl.flock(held, fcntl.LOCK_UN)
+        os.close(held)
+        checks.append(("a contended shared lock refuses by name and writes nothing",
+                       contended_hit
+                       and contended_code == "trust-root-lock-contended"
+                       and not contended_wrote,
+                       f"refused={contended_code} wrote={contended_wrote}"))
+        wrapper_fd = os.open(shared_lock, os.O_RDWR)
+        fcntl.flock(wrapper_fd, fcntl.LOCK_EX)
+        os.environ["NOTTHOTT_TRUST_LOCK_FD"] = str(wrapper_fd)
+        try:
+            got_fd, inherited = acquire_manifest_lock()
+            no_deadlock = got_fd == wrapper_fd and inherited
+        finally:
+            del os.environ["NOTTHOTT_TRUST_LOCK_FD"]
+            fcntl.flock(wrapper_fd, fcntl.LOCK_UN)
+            os.close(wrapper_fd)
+        checks.append(("the wrapper's inherited fd re-locks as a no-op",
+                       no_deadlock,
+                       f"fd_match={no_deadlock}"))
+        shutil.rmtree(lock_dir, ignore_errors=True)
 
         # G25 (GAP-3): the installer's root git read ignores refs/replace/*.
         # The repo is agent-writable and root installs the gatekeeper from a

@@ -229,3 +229,36 @@ A squash merge changes no pinned bytes and still passes.
 The lesson is the one this page already states: a fix is not in place until it is
 in the file that runs. #305 hardened `repin_trust_root.py`, which nothing
 schedules; the gatekeeper is what runs.
+
+
+## 8. One lock file, three writers (2026-12-12, t_63717d8b)
+
+The manifest has three writers and one lock. Before this section, two of the
+three were serialized and the third wrote unlocked:
+
+- the repin wrapper holds LOCK_EX on `/usr/local/lib/notthott-repin.lock` for
+  its whole verify-then-write run (fd 9, `testing/notthott-repin.wrapper.sh`);
+- the lander takes LOCK_SH on the same file around every merge and re-runs the
+  gate under it (`testing/land.py`, PR #481 / t_52952a2e — the 18:16 ET race:
+  check 18:15:53, merge 18:16:05, manifest written 18:16:35);
+- the gatekeeper itself — the root timer's `guard` auto-advance and the CLI
+  `pin` — wrote the manifest with **no lock at all**, so the timer could
+  rewrite the manifest between the lander's under-lock gate re-check and its
+  merge commit.
+
+The gatekeeper now takes LOCK_EX around its own verify-to-write critical
+sections (`pin_manifest`, `guard`), on the same file, bounded by a 120s
+deadline: a holder longer than that is a refusal by name
+(`trust-root-lock-contended`), never a silent stale write. The wrapper's
+child re-locks the inherited fd as a no-op (`NOTHOTT_TRUST_LOCK_FD`), so the
+root pair never deadlocks on itself. The gatekeeper's self-test plants the
+class three ways: a free lock is taken and released, a shared holder makes
+the pin refuse by name and write nothing, and the inherited fd re-locks as a
+no-op.
+
+Residual, accepted: a lock file a root act removes re-opens the window; the
+lander names that state in its tick record and the gatekeeper refuses
+(`trust-root-lock-unavailable`), so the hole is loud, not silent. The
+gatekeeper's own content defences (refuse an unverified advance by name,
+halt the guard on a moved main — GAP-1, G-canaries) remain the inner wall;
+the lock is the outer one.
