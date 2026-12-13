@@ -85,7 +85,7 @@ values a consumer may pin.
 | `r_quest_detail` | `quest_id` INTEGER PK, `xp`, `repeatable`, `objective_text`, `required_items`, `reputation`, `pre`, `next`, `source` TEXT, `built_at`, `description`, `completion_text`, `flags`, `provided_items`, `client_build` TEXT, `stale` TEXT, `facts_source` TEXT | 6,268 | `source`, `built_at` (+ `client_build`, `facts_source`, `stale` — see §4.4) |
 | `r_quest_objectives` | `quest_id`, `ordinal`, `kind`, `target_id`, `target_name`, `count`, `text`, `built_at`, PK(`quest_id`,`ordinal`) | 6,192 | `built_at` only |
 | `r_quest_rewards` | `quest_id`, `item_id`, `name`, `effect`, `built_at`, PK(`quest_id`,`item_id`) | 2,947 | `built_at` only |
-| `item_source_overlay` | `item_id`, `kind`, `source_kind`, `source_id`, `name`, `zone`, `min_level`, `max_level`, `extra`, `chance`, `dataset`, `dataset_version`, `dataset_release`, `dataset_commit`, `source_file`, `source_sha256`, `built_at`, PK(`item_id`,`source_kind`,`source_id`) | 3,183 | a **dataset** stamp, not the `r_*` shape — see §4.5 |
+| `item_source_overlay` | `item_id`, `kind`, `source_kind`, `source_id`, `name`, `zone`, `min_level`, `max_level`, `extra`, `chance`, `dataset`, `dataset_version`, `dataset_release`, `dataset_commit`, `source_file`, `source_sha256`, `built_at`, PK(`item_id`,`source_kind`,`source_id`) | 3,183 | a **dataset** stamp, not the `r_*` shape — see §4.3 |
 
 Three things in that table are traps, and each is measured, not inferred:
 
@@ -192,16 +192,23 @@ true of three tables and false of six. The contract is the measured shape.
 `source_db`, `source_table`, `source_id`, `built_at` on `r_items`, `r_quests`
 and `r_npcs` assert, in order:
 
-- **`source_db` is a filename, not a path.** Measured: every `r_items` row says
-  `wow_forever.db`; every `r_quests` row says `wow_forever.db` with
-  `source_table = 'quests'`; every `r_npcs` row `wow_forever.db` /
-  `'npcs'`. The builder writes the literal (`wow_read_build.py:1569`,
-  `:1579`, `:1586`). It is the name of the KB file the row was copied from, and
-  the KB's own lineage is in `read_model_meta.source_db` (§5).
-- **`source_table` is the KB table**, one of `items`, `quests`, `npcs` — the row
-  came from that table, not from a join, a CSV or a hotfix.
-- **`source_id` is that row's primary key in the KB.** For these three tables it
-  equals `id` today; a consumer must not generalize that to other tables
+- **`source_db` is a filename, not a path, and it names the *producing* source
+  file — not always the KB.** Measured on the shipped model: all 32,011
+  `r_items` rows and all 10,118 `r_npcs` rows say `wow_forever.db`
+  (`wow_read_build.py:1569`, `:1586`); `r_quests` splits — `wow_forever.db`
+  4,244 rows (`:1579`) and `quests.json` 1,898 rows (`:945`), the
+  pfquest/questie-forever merge the KB never held, whose builder comment says
+  exactly that at `:54-58`. `read_model_meta.quests_by_source` reports the same
+  split (§5.1); a consumer that needs the count asks it rather than inferring
+  from this column. The KB file's own lineage is `read_model_meta.source_db`
+  (§5); `quests.json`'s is `read_model_meta.quests_json_sha256`.
+- **`source_table` is the producer's table or key name**, one of `items`,
+  `quests`, `npcs`. For the 1,898 merged quests it is `quests`, the merge's own
+  key — the row never passed through a KB table of that name. It is not a join,
+  a CSV or a hotfix label.
+- **`source_id` is that row's primary key in the producer.** For these three
+  tables it equals `id` today (for the merged quests, the merge's own quest id);
+  a consumer must not generalize that to other tables
   (`item_source_overlay.source_id` is a *creature or object* id, not an item id).
 - **`built_at` is when the pipeline last wrote this row**, ISO-8601 UTC with a
   `Z`. It is a build clock, not the age of the fact. A fact whose source data
@@ -246,10 +253,14 @@ the shipped model **every one of the 6,268 rows is NULL** for all three. Their
 meaning (a ranked source named as `client/<build>`, `snapshot/<build>` or
 `server/<dump file>`, with `client_build` set only for the first two) is a merge
 that has not happened in this build. `r_quest_detail.source` is populated for
-every row and is a JSON array of source names — measured, the distinct values
-are `["pfquest","questie-forever"]` (4,126 rows), `["questie-forever"]` (1,760),
-`["pfquest"]` (181), `["pfquest","polestar-correction","questie-forever"]` (126),
-`["polestar-correction","questie-forever"]` (74).
+every row and is a JSON array of source names — measured, the six distinct
+values are `["pfquest","questie-forever"]` (4,126 rows),
+`["questie-forever"]` (1,760), `["pfquest"]` (181),
+`["pfquest","polestar-correction","questie-forever"]` (126),
+`["polestar-correction","questie-forever"]` (74), and
+`["polestar-correction","questie-forever","webdb:xp-chain"]` (1) — 6,268
+rows in all. The vocabulary is open: `webdb:xp-chain` is a source name a
+consumer will meet and nothing in the schema enumerates it.
 
 **R12.** A consumer MUST NOT render an empty `client_build` as a build claim.
 An empty string means "this merge did not run", and the honest page says the
@@ -326,28 +337,51 @@ the shipped file:
 
 | observation | value after the items-only rebuild |
 |---|---|
-| `r_items.built_at` | `2026-12-13T20:47:38Z` (restamped) |
+| `r_items.built_at` | `2026-12-13T21:08:59Z` (restamped) |
 | `r_quests`, `r_npcs`, `r_spells`, `r_sets` `.built_at` | `2026-12-09T07:26:36Z` (unchanged, correctly) |
-| `read_model_meta.built_at` | `2026-12-13T20:47:38Z` (the new build) |
+| `read_model_meta.built_at` | `2026-12-13T21:08:59Z` (the new build) |
 | `read_model_meta.rebuilt_tables` | `["items"]` |
 | `read_model_meta.counts.zones` | **`0`** — the zones count is only recomputed when the quests group runs |
-| `item_source_overlay` | **0 rows**, with `item_source_overlay_absent` = `"no quest merge, so no objective set to scope the overlay to"` and `item_source_overlay_rows` = `"0"` |
+| `item_source_overlay` | 3,183 rows, restamped with the new `built_at` — the overlay belongs to the items group (`wow_read_build.py:1645-1648`), so an items-only rebuild **rebuilds** it |
 
 So `read_model_meta.built_at` is **not** the age of every row in the file. It is
 the age of the newest assembly.
 
+The overlay is the one table a reader can meet empty and misread, so its rule is
+stated by measurement rather than by group membership. It is scoped from the
+polestar `quests.json` dataset, not from `r_quests`, and it empties only when
+that file is not resolvable (`wow_read_build.py:1127-1129`), under any
+`--tables`:
+
+- Measured, this tree with `quests.json` resolvable, `--tables items`:
+  `item_source_overlay` 3,183 rows, `item_source_overlay_items` 1,038,
+  `item_source_overlay_scope` 2,287, `item_source_overlay_absent` `''`.
+- Measured, same command and same head, `NOTTHOTT_HOME` pointed at a tree where
+  `quests.json` is absent: 0 rows, `item_source_overlay_absent` =
+  `"no quest merge, so no objective set to scope the overlay to"`,
+  `item_source_overlay_rows` = `"0"`.
+
+`quests.json` is gitignored local data (`.gitignore:62`), so no checkout arrives
+with it: a fresh clone or a CI tree always takes the second shape. That is why
+the absence key exists — it is the only honest answer in a tree without the
+dataset, and it is the answer the new tree must be able to render.
+
 **R15a.** A consumer that renders an age per row reads the row's own `built_at`.
-**R15b.** A consumer that claims coverage of `item_source_overlay` must check
-`item_source_overlay_absent` and `item_source_overlay_rows` first; an items-only
-rebuild leaves the overlay empty and the file still opens, still passes
-`integrity_check`, and still answers every items query. **R15c.** A consumer that
+**R15b.** A consumer that claims coverage of `item_source_overlay` reads
+`item_source_overlay_absent` and `item_source_overlay_rows` from the build it
+opened; an empty overlay is an absence with a name, never zero sources. The
+keys are only rewritten when the items group runs, so after a quests-only
+rebuild they — and the overlay rows — still describe the last items build
+(measured: `--tables quests` leaves 3,183 overlay rows and
+`item_source_overlay_rows = "3183"`). **R15c.** A consumer that
 reports "zones: 0" from `counts.zones` after a quests-less rebuild reports a
 falsehood. `rebuilt_tables` is the key that says which counts to trust.
 
-The overlay emptying is not silent — the builder prints
+A missing overlay dataset is not silent — the builder prints
 `WOW_READ_OVERLAY absent: …` and writes the reason into the meta key — but it is
-not *refused* either. That is the honest shape of the old tree and the new tree
-must consume it as such: absence with a name, never as zero.
+not *refused* either: every other table still builds. That is the honest shape
+of the old tree and the new tree must consume it as such: absence with a name,
+never as zero.
 
 ### 5.4 The key that does not exist
 
@@ -516,8 +550,8 @@ from a nonconforming one with this list. Every line is a MUST from above.
    R12).
 10. Treats a NULL value as an absence to name, never as `0` (§2.1).
 11. Reads `rebuilt_tables` before trusting `counts`, and reads
-    `item_source_overlay_absent`/`_rows` before claiming overlay coverage
-    (§5.3 R15).
+    `item_source_overlay_absent`/`_rows` before claiming overlay coverage —
+    an empty overlay is the named absence, never zero sources (§5.3 R15).
 12. Refuses to render when `built_at` is missing or empty, and names the file it
     opened (§4.5 R13).
 13. Probes `sqlite_master` for the tables, columns and contentless-FTS shape it
@@ -582,8 +616,13 @@ python3 -c "
 import sqlite3
 c = sqlite3.connect('/tmp/wow_read_copy.db')
 print(c.execute('select count(*) from item_source_overlay').fetchone())
-print(c.execute(\"select value from read_model_meta where key in ('counts','rebuilt_tables')\").fetchall())"
+print(c.execute(\"select key, value from read_model_meta where key in ('counts','rebuilt_tables','item_source_overlay_absent','item_source_overlay_rows')\").fetchall())"
 ```
+
+On a tree whose polestar `quests.json` is present this prints `(3183,)` and an
+empty absence key. On a fresh clone — the dataset is gitignored — it prints
+`(0,)` with the absence reason filled in; that difference is the dataset, not
+the builder.
 
 ## 10. Open questions
 
@@ -592,13 +631,14 @@ print(c.execute(\"select value from read_model_meta where key in ('counts','rebu
    addition to the builder and a rule "bump it when a table or the FTS shape
    changes" would close the seam's largest gap. It is a code change and therefore
    outside this card.
-2. **Is an items-only rebuild emptying `item_source_overlay` intended?** The
-   builder names it (`WOW_READ_OVERLAY absent: no quest merge…`) and records it in
-   two meta keys, so it is an absence with a name, not silence — but a hotfix
-   sweep that rebuilds items alone silently drops 3,183 source rows from item
-   pages until a full rebuild. If that is not intended, it is a bug worth an
-   issue; if it is, the overlay's dependency on the quests group belongs in
-   `--tables`' own help text.
+2. **Should a build in a tree without the polestar `quests.json` dataset
+   succeed?** It does: every other table builds, `item_source_overlay` goes to 0
+   rows, and the reason lands in `item_source_overlay_absent` — honest, but
+   `counts` has no overlay key (§5.2), so a consumer watching `counts` alone
+   cannot see the missing 3,183 source rows. Because the input is gitignored,
+   that is a property of a fresh clone, not of an accident. Whether the build
+   should refuse, warn louder, or publish an overlay count in `counts` is a
+   producer decision, and a code change — outside this card.
 3. **When the importer moves, does this document move with it verbatim?** The
    owner's ruling settles *that* it moves — early, as a move, not a rewrite,
    taking `docs/data-precedence.md` with it. What is unsettled is the form: the
