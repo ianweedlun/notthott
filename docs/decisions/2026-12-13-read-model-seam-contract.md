@@ -570,20 +570,32 @@ the trap side) and two as review reads, stated below the list (R3, R18).
     model holds N things" from `counts` alone, and counts the tables it needs
     (§5.2 R14 — `counts` has no key for `r_quest_detail` or
     `item_source_overlay`).
-13. Reads `rebuilt_tables` before trusting `counts`, and reads
+13. Renders a row's age from that row's own `built_at`, never from
+    `read_model_meta.built_at` (§5.3 R15a) — one meta age for every row is the
+    third failure shape below: measured, an items-only rebuild moves
+    `read_model_meta.built_at` and `r_items.built_at` to the new build while
+    `r_quests`, `r_npcs`, `r_spells`, `r_sets` and `r_quest_detail` still read
+    the earlier build.
+14. Reads `rebuilt_tables` before trusting `counts`, and reads
     `item_source_overlay_absent`/`_rows` before claiming overlay coverage —
-    an empty overlay is the named absence, never zero sources (§5.3 R15).
-14. Refuses to render when `built_at` is missing or empty, and names the file it
-    opened (§4.5 R13).
-15. Probes `sqlite_master` for the tables, columns and contentless-FTS shape it
+    an empty overlay is the named absence, never zero sources, and
+    `counts.zones: 0` after a quests-less rebuild is a falsehood (§5.3 R15b,
+    R15c).
+15. Does all three of R13's things: refuses to render when `built_at` is
+    missing or empty and names the file it opened; renders an implausible stamp
+    (a future `built_at`, a `build` that is not the pinned build) verbatim and
+    names the mismatch rather than substituting a known-good value; and treats a
+    file whose row stamp columns are empty where §4.1 says they are populated as
+    untrusted as a whole, not row by row (§4.5 R13).
+16. Probes `sqlite_master` for the tables, columns and contentless-FTS shape it
     needs before using them (§5.4).
-16. Parses importer stdout as JSON, treats non-JSON `0` as unchanged, treats `1`
+17. Parses importer stdout as JSON, treats non-JSON `0` as unchanged, treats `1`
     as per-character and `2` as a named refusal on stderr (§6.1 R16, R17).
-17. Verifies the vault ledger before treating a capture as evidence (§6.3 R19).
-18. Names a half-run: a stale vault ledger beside a `built_at` newer than the
+18. Verifies the vault ledger before treating a capture as evidence (§6.3 R19).
+19. Names a half-run: a stale vault ledger beside a `built_at` newer than the
     ledger's `imported_at` is reported as a half-run by name, never served as
     evidence (§6.3 R20).
-19. Claims none of the things in §7.
+20. Claims none of the things in §7.
 
 Two rules are accounted for without being checklist lines, because a reviewer
 grades them by reading the consumer's design rather than by watching it run:
@@ -592,7 +604,7 @@ concurrent build; a reader holds the whole old model or the whole new one, never
 a half (§1) — and **R18** — folder file semantics belong to
 `STATE-CONTRACT.md`, and a consumer that asserts what a folder file means from
 this document alone is nonconforming (§6.2). A checklist that passes all
-nineteen lines while failing to name either in review is incomplete, not
+twenty lines while failing to name either in review is incomplete, not
 passing.
 
 ### The three failures that look like success
@@ -604,7 +616,7 @@ failure mode, not a hypothetical:
 |---|---|---|
 | contentless FTS read without the join | "no items match `thunder`" | 65 items match; every selected name was `NULL` (§3) |
 | runtime without FTS5 | "the database has nothing" | Go's default driver: 0 rows, no error, same file that answers 65 (§3 R7) |
-| `built_at` read from the meta table for a row's age | "all data is 4 days old" | a partial rebuild restamped one group and left the others at their own build (§5.3) |
+| `built_at` read from the meta table for a row's age | "all data is 4 days old" | a partial rebuild restamped one group and left the others at their own build (§5.3 R15a) |
 
 ---
 
@@ -669,13 +681,17 @@ python3 -c "
 import sqlite3
 c = sqlite3.connect('/tmp/wow_read_copy.db')
 print(c.execute('select count(*) from item_source_overlay').fetchone())
-print(c.execute(\"select key, value from read_model_meta where key in ('counts','rebuilt_tables','item_source_overlay_absent','item_source_overlay_rows')\").fetchall())"
+print(c.execute(\"select key, value from read_model_meta where key in ('build','built_at','counts','rebuilt_tables','item_source_overlay_absent','item_source_overlay_rows')\").fetchall())
+for t in ('r_items','r_quests','r_npcs','r_spells','r_sets','r_quest_detail'):
+    print(t, c.execute(f'select min(built_at), max(built_at) from {t}').fetchone())"
 ```
 
 On a tree whose polestar `quests.json` is present this prints `(3183,)` and an
 empty absence key. On a fresh clone — the dataset is gitignored — it prints
 `(0,)` with the absence reason filled in; that difference is the dataset, not
-the builder.
+the builder. Either way the per-table lines show the R15a failure shape: the
+meta `built_at` and `r_items.built_at` are the new build, and the five other
+tables printed here still read the build before it.
 
 ## 10. Open questions
 
