@@ -15,7 +15,7 @@ throwaway --root sandbox with --no-render, and asserts the contract:
     invariant against the ledger, never a pinned constant — capture bytes
     drift with play and the ledger counts whatever the vault holds)
 
-Run:  python3 testing/import_stress.py [--with-real] [--keep] [--verbose] [--self-test]
+Run:  python3 testing/import_stress.py [--with-real] [--keep] [--verbose] [--self-test] [--stamp-canary]
 
 --with-real also imports every Notthott*.lua and legacy HermesAddon*.lua in
 ~/.hermes/attachments in
@@ -271,6 +271,83 @@ def self_test():
     return 1 if problems else 0
 
 
+def stamp_canary(verbose=False) -> int:
+    """Gate-side attack on the vault stamp (t_231ee396, criterion 7).
+
+    Self-contained and repeatable anywhere: a synthetic one-character dump is
+    imported cleanly into a fresh sandbox root (a clean import stamps the
+    sandbox vault); the committed quest-log gate takes the sandbox as its
+    local vault oracle and must PASS *on the oracle path*, not on the
+    absent-vault skip (a silent skip counts as failure — a silent skip is
+    indistinguishable from work); a non-importer write that keeps the JSON
+    valid must turn the same gate red with a named vault-stamp refusal; and
+    restoring the exact stamped bytes must pass it green again. The suite's
+    happy case proves the stamp is written; this proves a gate refuses to
+    trust a stamp it cannot confirm.
+    """
+    repo = Path(__file__).resolve().parent.parent
+    gate = repo / "testing" / "quest_log_coverage_gate.py"
+    h = Harness(verbose=verbose)
+    good = list(range(1, 51))
+    # The gate's reader refuses an empty on-hand log as a named gap, and the
+    # canary needs the oracle to actually run, so the synthetic character
+    # carries a well-formed held quest (same shape as the open_log case).
+    held = [{"id": 5050, "title": "Good Luck Charm", "level": 52,
+             "zone": "Western Plaguelands", "complete": True,
+             "objectives": [{"text": "Return the half-charm", "have": 1,
+                             "need": 1, "done": True}]}]
+    r = h.run("stamp-canary", dump({"Douglas-6796": char(
+        "Douglas", ["Douglas Falcon"], good,
+        [("head", "Cap"), ("chest", "Robe")], [("Tailoring", 197)],
+        open_quests=held)}))
+    vault = r["root"] / "wow-character"
+
+    def gate_run():
+        p = subprocess.run([sys.executable, str(gate),
+                            "--state-root", str(vault)],
+                           capture_output=True, text=True, timeout=600,
+                           cwd=str(repo))
+        return p.returncode, p.stdout + p.stderr
+
+    results = []
+
+    def step(name, ok, detail):
+        results.append(ok)
+        print(f"{'PASS' if ok else 'FAIL'}  {name}: {detail}")
+
+    stamp = (r["manifest"] or {}).get("vault_stamp") or {}
+    entries = (r["ledger"] or {}).get("files") or {}
+    step("stamp written", stamp.get("captures") == len(entries) > 0,
+         f"manifest captures={stamp.get('captures')}, ledger entries={len(entries)}")
+    rc, out = gate_run()
+    step("clean stamped vault judged on the oracle path",
+         rc == 0 and "local vault oracle ran" in out,
+         f"rc={rc}, oracle line {'present' if 'local vault oracle ran' in out else 'MISSING (skip is a failure)'}")
+    cq = sorted(vault.glob("*/*-completed-quests.json"))
+    if not cq:
+        step("drift planted", False, "no completed-quests capture in the sandbox vault")
+        return 1
+    f = cq[0]
+    raw = f.read_bytes()
+    doc = json.loads(raw)
+    if doc.get("unresolved_ids"):
+        doc["unresolved_ids"][0] += 1
+    elif doc.get("quests"):
+        doc["quests"][0]["id"] += 1
+    else:
+        doc["completed_count"] = int(doc.get("completed_count", 0)) + 1
+    f.write_bytes(json.dumps(doc).encode())   # valid JSON, bytes off the stamp
+    rc, out = gate_run()
+    named = [ln for ln in out.splitlines() if "vault-stamp" in ln]
+    step("non-importer write refused by name", rc == 1 and bool(named),
+         f"rc={rc}, {named[0][:160] if named else 'NO NAMED REFUSAL LINE'}")
+    f.write_bytes(raw)
+    rc, out = gate_run()
+    step("byte-restore passes again", rc == 0 and "local vault oracle ran" in out,
+         f"rc={rc}")
+    return 0 if all(results) else 1
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--with-real", action="store_true",
@@ -280,10 +357,14 @@ def main():
     ap.add_argument("--verbose", action="store_true")
     ap.add_argument("--self-test", action="store_true",
                     help="plant the defects this harness must report and require each to fail")
+    ap.add_argument("--stamp-canary", action="store_true",
+                    help="run the gate-side vault-stamp attack (t_231ee396) and exit")
     ap.add_argument("--print-root", action="store_true", help=argparse.SUPPRESS)
     args = ap.parse_args()
     if args.self_test:
         return self_test()
+    if args.stamp_canary:
+        return stamp_canary(verbose=args.verbose)
     h = Harness(keep=args.keep, verbose=args.verbose)
     if args.print_root:
         print(h.root)
