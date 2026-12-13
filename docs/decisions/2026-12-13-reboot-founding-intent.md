@@ -4,6 +4,17 @@ Date: 2026-12-13
 Status: proposed (owner-approved intent, not yet executed)
 Origin: owner interview, two rounds, all answers confirmed 2026-12-13.
 
+> **Correction, 2026-12-13 post-liftoff.** This document's base section says
+> the new home is `damnithermes/notthott`, "the public mirror repurposed",
+> with the PoC remaining source of truth at `ianweedlun/notthott`. That
+> premise was false: `damnithermes/notthott` does not exist and never did as
+> a separate repository — GitHub redirects it to `ianweedlun/notthott`
+> (same repo id; the `damnithermes` account owns no repositories). There was
+> one repo, not two. The owner ruled 2026-12-13 to reset that one repo's
+> `main` to the reboot tree; the PoC's full history is preserved under the
+> `archive/poc-mirror` and `archive/poc-final` tags on the same repository.
+> The reset is done (root commit `2c2a65d`); this note fixes the record.
+
 ## The decision
 
 The notthott tree (8 days, 412 commits, ~206k own LOC) is a proof of concept,
