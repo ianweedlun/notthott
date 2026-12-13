@@ -24,13 +24,16 @@ distinct ways, and on 2026-12-11 all four were live at once:
                         A commit can exist locally and never be pushed; a later
                         branch can delete a file another card added. `done` in
                         the board is a claim about the repository, and this is
-                        the check that makes the claim mean it. Three states are
-                        not claims: a card that a landed commit names by id
-                        (the squash merge is the landing), a card whose
-                        summary says `no code change` (it landed nothing), and a
-                        card whose `merge=<sha>` is on main — a squash rewrites
-                        the branch head, so citing the pre-squash head beside
-                        the merge is provenance, not an unlanded claim.
+                        the check that makes the claim mean it. Four states are
+                        not claims: a card that a landed commit names by id, or
+                        that names a PR whose number rides a commit subject on
+                        main (`(#470)` — this repo squash-merges and GitHub
+                        titles the squash with the PR, so the merge is the
+                        landing), a card whose summary or result declares
+                        `no code change` or `no diff` (it landed nothing), and
+                        a card whose `merge=<sha>` is on main — a squash
+                        rewrites the branch head, so citing the pre-squash head
+                        beside the merge is provenance, not an unlanded claim.
     board-done-silent   a card closed with no result at all. The board then
                         cannot tell finished work from a give-up: both arrive as
                         a bare "completed" or "gave up" notice, and the next
@@ -92,8 +95,9 @@ BINDINGS = {
         "open_parents": ("the task_links rows joined to their parents' status — "
                          "varies with the graph; a card waiting on an unfinished "
                          "parent is a dependency queue doing its job"),
-        "landed_ids": ("the card ids named in commit subjects on origin/main — "
-                       "varies with the repository; a squash merge names its card"),
+        "landed_ids": ("the card ids and PR numbers named in commit subjects on "
+                       "origin/main — varies with the repository; a squash merge "
+                       "names its card or its pull request"),
         "commits": ("each cited sha's existence, ancestry and subject against "
                     "origin/main — varies with the repository"),
     },
@@ -388,15 +392,20 @@ def open_parents(connection: sqlite3.Connection) -> dict[str, list[str]]:
 
 
 def landed_card_ids() -> set[str]:
-    """Card ids named in a commit subject on origin/main.
+    """Card ids and PR numbers named in a commit subject on origin/main.
 
     This repo squash-merges, so the merge commit carries the card id and the
     branch commit is not an ancestor. A card named on main has landed even when
-    the summary also cites the branch head that the squash replaced.
+    the summary also cites the branch head that the squash replaced. GitHub
+    titles a squash after the pull request, so the subject may carry `(#470)`
+    instead of a card id: a done card that names that PR has landed by the same
+    route. PR tokens keep their `#` so the two namespaces cannot collide.
     """
     text = subprocess.run(["git", "-C", str(REPO), "log", "origin/main", "--format=%s"],
                           capture_output=True, text=True).stdout
-    return set(re.findall(r"\bt_[0-9a-f]{8}\b", text))
+    landed = set(re.findall(r"\bt_[0-9a-f]{8}\b", text))
+    landed |= {f"#{n}" for n in re.findall(r"\(#(\d+)\)", text)}
+    return landed
 
 
 def main_trees() -> set[str]:
@@ -526,7 +535,10 @@ def find(evidence: dict) -> list[dict]:
                               f"notification stream"})
             if card["id"] in landed_ids:
                 continue  # a commit on main names this card: the squash merge is the landing
-            if re.search(r"\bno code change\b", summary, re.IGNORECASE):
+            card_prs = {f"#{n}" for n in re.findall(r"#(\d+)", f"{summary} {result}")}
+            if card_prs & landed_ids:
+                continue  # the card's own PR rides a squash subject on main: landed
+            if re.search(r"\bno (?:code change|diff)\b", summary, re.IGNORECASE):
                 continue  # a card that landed nothing makes no landing claim
             age = now - float(card["completed_at"])
             if age > UNLANDED_WINDOW_SECONDS:
@@ -720,6 +732,19 @@ def self_test() -> int:
           run([{"id": "t_c", "status": "done", "assignee": "default", "completed_at": 99_000.0,
                 "summary": "Closed as superseded, no code change; def67890 removed the row"}],
               commits={"def67890": "local-only"}) == [])
+    check("a done card whose PR rides a squash subject on main is landed",
+          run([{"id": "t_c", "status": "done", "assignee": "default", "completed_at": 99_000.0,
+                "summary": "PR #470 at head abc12345: the provenance check runs in data-accuracy"}],
+              commits={"abc12345": "local-only"}, landed_ids={"#470"}) == [])
+    check("a done card citing a PR that never reached main is still named",
+          run([{"id": "t_c", "status": "done", "assignee": "default", "completed_at": 99_000.0,
+                "summary": "PR #470 at head abc12345: the provenance check runs in data-accuracy"}],
+              commits={"abc12345": "local-only"}, landed_ids=set()) == ["board-done-unlanded"])
+    check("a void card that declares no diff makes no landing claim",
+          run([{"id": "t_c", "status": "done", "assignee": "default", "completed_at": 99_000.0,
+                "summary": "void card - the cited comment is gone from main; no diff, no PR "
+                           "(the stale head abc12345 was the parked checkout)"}],
+              commits={"abc12345": "local-only"}) == [])
     check("a done card outside the window is not re-litigated",
           run([{"id": "t_c", "status": "done", "assignee": "default",
                 "completed_at": -300_000.0, "summary": "abc12345"}],
@@ -772,8 +797,8 @@ def self_test() -> int:
     print(f"PASS - {checks}/{checks} checks: clean board silent, all four lies named, "
           f"and the near-misses stay quiet: real profile, live run, young card, "
           f"dependency-gated card, full queue, landed commit, card named on main, "
-          f"pre-squash head beside a landed merge, declared no code change, "
-          f"out-of-window card, absent database, paused loop")
+          f"card's PR on main, pre-squash head beside a landed merge, declared "
+          f"no code change or no diff, out-of-window card, absent database, paused loop")
     return 0
 
 
