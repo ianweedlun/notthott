@@ -22,7 +22,10 @@ When the local vault (`wow-character/`) does hold real captures, this gate
 also runs the structural assertions over them as the richer oracle; when it
 does not, it prints a named skip saying exactly what went unverified (the vault serves as
 oracle only under the importer's stamp — an unstamped or drifted capture is a named refusal) — a
-silent skip is indistinguishable from work. `--self-test` plants defects in a
+silent skip is indistinguishable from work. Over the vault the unknown-path
+coverage probe (`no-coverage-row`) is a property of live play, not a data
+defect: a fully-observed vault is named host-unverified on that check, never
+red — the fixture pass owns the entry point's always-runs guarantee. `--self-test` plants defects in a
 hand-constructed document (never borrowing a row that happens to exist in the
 live data) and requires the fixture assertions to go red, so a blinded gate
 cannot pass. The check is hermetic: it re-runs the reader by subprocess, never
@@ -276,9 +279,19 @@ def self_test() -> int:
         assert not stamp_problems, ("the vault stamp refuses the oracle: "
                                     + "; ".join(stamp_problems))
         live = evaluate(read_document(None), pinned=False)
-        assert not live, f"live vault capture should be structurally clean: {live}"
+        # `no-coverage-row` over the vault is a fact about live data, not a
+        # defect: a character whose every tracked faction was observed
+        # cannot exercise the unknown row. It is named-unverified on the vault
+        # pass (the fixture pass below keeps proving the entry point always
+        # runs); every other vault finding is a data defect and stays red.
+        live_defects = [f for f in live if "no-coverage-row" not in f]
+        assert not live_defects, \
+            f"live vault capture should be structurally clean: {live_defects}"
+        note = ("" if len(live_defects) == len(live) else
+                " — vault carries no unobserved row: the unknown-labelling "
+                "check is fixture-proved, host-unverified on live data")
         print(f"self-test: local vault oracle ran over {len(vault)} capture(s) "
-              f"under a verified import stamp")
+              f"under a verified import stamp{note}")
     else:
         print("self-test: local vault oracle SKIPPED — no "
               f"{CAPTURE_GLOB} under {VAULT_STATE.name}/; structural assertions "
@@ -402,6 +415,7 @@ def main() -> int:
     # local-only and drifts by design). Absent is named, never silent.
     oracle_root = Path(args.state_root) if args.state_root else VAULT_STATE
     vault = vault_captures(oracle_root)
+    vault_unverified: list[str] = []
     try:
         if vault:
             stamp_problems = vault_stamp_problems(oracle_root)
@@ -409,8 +423,16 @@ def main() -> int:
                 findings += [f"reputation:vault-stamp: {p}" for p in stamp_problems]
             else:
                 vault_findings = evaluate(read_document(oracle_root), pinned=False)
+                # The unknown-path coverage probe is a property of live play,
+                # not of the data's integrity: a fully-observed vault cannot
+                # exercise the unobserved row. Name it as unverified instead
+                # of turning the gate red — the fixture pass owns the always-
+                # runs guarantee. Every other vault finding is a real defect.
+                vault_unverified = [f for f in vault_findings
+                                    if "no-coverage-row" in f]
                 findings += [f.replace("reputation:", "reputation:vault:")
-                             for f in vault_findings]
+                             for f in vault_findings
+                             if "no-coverage-row" not in f]
     except (RuntimeError, ValueError, OSError) as exc:
         findings.append(f"reputation:vault: the reader refused the local vault: {exc}")
     for f in findings:
@@ -420,11 +442,15 @@ def main() -> int:
         return 1
     c = fixture_doc["header"]["counts"]
     if vault:
+        unverified_note = (
+            "; host-unverified: the vault holds no unobserved row, so the "
+            "unknown-labelling check ran fixture-only this run"
+            if vault_unverified else "")
         print(f"reputation_standing_gate: PASS — fixture oracle consumed "
               f"{c['rows']} standing row(s) over {c['captures']} fixture capture(s) "
               f"({c['observed']} observed, {c['unobserved']} not observed on this "
               f"dump); local vault oracle ran over {len(vault)} live capture(s) under a verified import stamp, "
-              f"structural checks clean, its counts unpinned; every derived value "
+              f"structural checks clean, its counts unpinned{unverified_note}; every derived value "
               f"checked against ceiling/value/floor; capture age unrecorded, "
               f"never a clock")
     else:
