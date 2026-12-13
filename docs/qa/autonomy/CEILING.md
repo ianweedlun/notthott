@@ -1,5 +1,10 @@
 # Where the loop stopped, and why
 
+> **Scheduler note 2026-12-13.** The hourly no-agent cron, the cron ids and
+> `hermes cron resume` named in this page described the cron fleet, deleted
+> 2026-12-13 (unlocked-writer hazard). No clock runs today; recovery is manual
+> until one is re-established under the one-clock doctrine.
+
 Written after planting three faults and driving each one until it would not go
 further. Every claim below names a receipt, a command, an issue, a card, a cron
 run or a file. Where a cycle did not finish, the row says so; nothing here is

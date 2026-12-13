@@ -393,12 +393,30 @@ def _emit(root, rows, generated_at):
     document = build(_read(doc_path), _read(matrix_path), rows,
                      generated_at=generated_at, source_sha=git_source_sha(root))
     snapshot_path.parent.mkdir(parents=True, exist_ok=True)
+    import hashlib
     import fcntl
-    lock_path = root / ".git" / "notthott-roadmap.lock"
+    dot_git = root / ".git"
+    if dot_git.is_dir():
+        lock_dir = dot_git                      # primary checkout
+    else:
+        # A linked worktree's .git is a FILE pointing at the common dir; the
+        # lock must live in a directory, so resolve the common git dir (the
+        # third blind audit reproduced the FileExistsError the naive path
+        # raised from every worktree).
+        proc = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--path-format=absolute",
+             "--git-common-dir"],
+            capture_output=True, text=True)
+        lock_dir = (Path(proc.stdout.strip()) if proc.returncode == 0
+                    and proc.stdout.strip() else Path(tempfile.gettempdir()))
+    # Hash the resolved root into the name so parallel self-tests on shared
+    # fallback dirs never contend on one lock.
+    tag = hashlib.sha1(str(root.resolve()).encode()).hexdigest()[:8]
+    lock_path = lock_dir / f"notthott-roadmap-{tag}.lock"
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     with open(lock_path, "w", encoding="utf-8") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        tmp = snapshot_path.with_name(snapshot_path.name + ".tmp")
+        tmp = snapshot_path.with_name(f"{snapshot_path.name}.{os.getpid()}.tmp")
         tmp.write_text(snapshot_text(document), encoding="utf-8", newline="")
         tmp.replace(snapshot_path)
     return snapshot_path, document
