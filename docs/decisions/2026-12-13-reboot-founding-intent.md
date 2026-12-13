@@ -50,7 +50,10 @@ inherited weight, it is luggage.
   tooling maturity, gate-parseability of the output. TS, Rust, Go score
   against the same sheet.
 - **v0.10.0 Norgannon happens in the new tree.** The reboot replaces the
-  release path; the old tree remains the reference and the data source.
+  release path; the old tree remains the reference and the data source
+  **until the new tree absorbs the importer** — a waypoint, not a terminal
+  state. Owner ruling (2026-12-13, recorded in the bake-off addendum): the
+  old tree dies too; its terminal state is archive, not a standing twin.
 
 ## Success bar (testable)
 
