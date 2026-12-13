@@ -142,14 +142,14 @@ CAPABILITY_EXCLUDE = re.compile(
     r"(?i)(^|/)(tests?|fixtures|__pycache__|vendor)/"
     r"|(^|/)test_[^/]*\.py$|_test\.py$|_gate\.py$|_eval\.py$|_stress\.py$|"
     r"_contract\.py$|_census\.py$|"
-    r"^testing/(?:merge_pr|land|promote|worktree_sweep|changelog|serve|"
+    r"^testing/(?:merge_pr|land|promote|changelog|serve|"
     r"page_gallery|roadmap_snapshot|loop_watchdog|torture_loop|torture_probe|"
     r"ask_eval|site_gates|docs_gate|precedence_gate|money_contract|numbers_gate|"
     r"provenance_gate|link_gate|mapping_gate|absence_gate|design_gate|vendor_gate|"
     r"capability_gate|question_gate|learning_gate|portability|refusal_census|"
     r"search_eval|import_stress|auction_stress|auction_plan_fixture|data_census|"
     r"census|issue_links|addon_release|autonomy_check|autonomy_permit|"
-    r"autonomy_runner|live_read|ci_steps|gates|gates_parity|highway)\.py$")
+    r"live_read|ci_steps|gates|gates_parity|highway)\.py$")
 CAPABILITY_PATH = re.compile(r"(?i)^(?:testing/[^/]+\.py|wow-[a-z]+/router/scripts/.+\.py)$")
 # Frozen-identity registry for wow-site capability scripts (Cubert verdict C,
 # t_60f733ed): a `wow-site/*.py` earns capability classification only by being

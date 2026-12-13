@@ -1,5 +1,11 @@
 # Data: what the site reads, and how it stays fresh
 
+> **Scheduler note, 2026-12-13.** The hourly cron this page names is gone
+> (cron fleet deleted). The freshness bound is real; the clock that enforces it
+> is TBD by the one-clock doctrine: a single deterministic probe whose failure
+> domain matches the work, opening a card — never an agent-waking cron, never
+> two schedulers on one artefact.
+
 The site is read-only over seven data trees and one code namespace. This page
 lists those request-time dependencies, plus a separate source discovery index
 for tools used to answer WoW questions but not read directly by the site. The

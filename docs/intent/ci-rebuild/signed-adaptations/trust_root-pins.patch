@@ -1,50 +1,8 @@
-diff --git a/testing/fixtures/trust-root/cases.json b/testing/fixtures/trust-root/cases.json
-index cdf4fd5..7bda1ab 100644
---- a/testing/fixtures/trust-root/cases.json
-+++ b/testing/fixtures/trust-root/cases.json
-@@ -17,7 +17,13 @@
-     "testing/gates_parity.py": "# testing/gates_parity.py\n",
-     "testing/ci_steps.py": "# testing/ci_steps.py\n",
-     "CODEOWNERS": "# CODEOWNERS for the fixture tree\n",
--    "testing/trustprobes.py": "# testing/trustprobes.py\n"
-+    "testing/trustprobes.py": "# testing/trustprobes.py\n",
-+    "testing/signed_set_check.py": "# testing/signed_set_check.py\n",
-+    "docs/intent/ci-rebuild/signed-manifest.json": "# docs/intent/ci-rebuild/signed-manifest.json\n",
-+    "docs/intent/ci-rebuild/ruleset.json": "# docs/intent/ci-rebuild/ruleset.json\n",
-+    "testing/queue_watchdog.py": "# testing/queue_watchdog.py\n",
-+    "testing/stale_card_reaper.py": "# testing/stale_card_reaper.py\n",
-+    "testing/hand_step_ledger.py": "# testing/hand_step_ledger.py\n"
-   },
-   "manifest": {
-     "files": {
-@@ -38,7 +44,13 @@
-       "testing/gates_parity.py": "d748b84efaefc92c1f2d4f4f090535088cb05288caf427b58df128eb64a24403",
-       "testing/ci_steps.py": "40ab6f63376a42d661af4fb2e055461618003896e473294c784441c75fea4aa2",
-       "CODEOWNERS": "b2a1c99874999d0a3c80e6bf2a35ecddf2bf5c5dcd9a63c5a1c0876130fbafce",
--      "testing/trustprobes.py": "bdda3231254c5b61d78d875530a66fa7401d5660d2d2114d8e87ba09e3359e7e"
-+      "testing/trustprobes.py": "bdda3231254c5b61d78d875530a66fa7401d5660d2d2114d8e87ba09e3359e7e",
-+      "testing/signed_set_check.py": "06d95716aa7b2d1bfba5e80c35564498bd38ca3527a3e7d9b868ccea99646f08",
-+      "docs/intent/ci-rebuild/signed-manifest.json": "5065f8064c5958ce25a960ede7adbb9d6927889358a891bfca386175b038d7f6",
-+      "docs/intent/ci-rebuild/ruleset.json": "34c3f77d07ce710512a5a88d758e5829a05a4aeadcc12ca015cc4c0bee456bfb",
-+      "testing/queue_watchdog.py": "5c731bc2c20fcf4e9b2a71c3aa1eb9b12ef2048f95ede5f813339132ce848588",
-+      "testing/stale_card_reaper.py": "881f69d6d8b575cfc8dfc1ae7bcdc6180fead8479128d779f1cabd6036ba4c45",
-+      "testing/hand_step_ledger.py": "90d5caf81d0befac79422e6726658d31fc4c2c1cebe3c324e8f24ddbcb7aa4e8"
-     },
-     "ruleset": null
-   },
-@@ -48,6 +60,6 @@
-       "testing/land.py"
-     ]
-   ],
--  "source": "hand-written on 2026-12-06 from the drift rule: gate files, all digests current except land.py's stale, so the only expected finding is one drift on testing/land.py; the pin list gained testing/repin_trust_root.py on 2026-12-08 and the CI executors (highway, gates, portability, vendor_gate, determinism, .determinism.toml, gates_parity, ci_steps) on 2026-12-08 (t_e4abd4b6 amend), and the fixture gained their rows in the tree and the manifest at the same time, digests computed from the fixture bodies above; CODEOWNERS joined the pin set on 2026-12-09 and testing/trustprobes.py joined with the H8 fix on 2026-12-09, and the fixture gained both rows (bodies above, digests computed from them) so the replay matches the shipped list",
-+  "source": "hand-written on 2026-12-06 from the drift rule: gate files, all digests current except land.py's stale, so the only expected finding is one drift on testing/land.py; the pin list gained testing/repin_trust_root.py on 2026-12-08 and the CI executors (highway, gates, portability, vendor_gate, determinism, .determinism.toml, gates_parity, ci_steps) on 2026-12-08 (t_e4abd4b6 amend), and the fixture gained their rows in the tree and the manifest at the same time, digests computed from the fixture bodies above; CODEOWNERS joined the pin set on 2026-12-09 and testing/trustprobes.py joined with the H8 fix on 2026-12-09, and the fixture gained both rows (bodies above, digests computed from them) so the replay matches the shipped list; the Stage-1 CI rebuild trust surface (signed_set_check.py, signed-manifest.json, ruleset.json, and the three limbo-enforcer scripts) joined on 2026-12-10 and the fixture gained those six rows with digests computed from the fixture bodies above",
-   "_why": "Hand-written from the rule, not dumped from the tool: a tree of the sixteen pinned gate files, a manifest that pins the current bytes of fifteen and the previous bytes of land.py, and the one finding that rule implies."
- }
 diff --git a/testing/trust_root.py b/testing/trust_root.py
-index 977e82d..f3d8588 100644
+index 977e82db..e13fcbc4 100644
 --- a/testing/trust_root.py
 +++ b/testing/trust_root.py
-@@ -83,6 +83,14 @@ PINNED = (
+@@ -83,6 +83,13 @@ PINNED = (
      "testing/ci_steps.py",
      ".github/workflows/ci.yml",
      "CODEOWNERS",
@@ -54,12 +12,11 @@ index 977e82d..f3d8588 100644
 +    "docs/intent/ci-rebuild/signed-manifest.json",
 +    "docs/intent/ci-rebuild/ruleset.json",
 +    "testing/queue_watchdog.py",
-+    "testing/stale_card_reaper.py",
 +    "testing/hand_step_ledger.py",
  )
  
  RULESET_NOTE = (
-@@ -95,12 +103,51 @@ def digest(path: Path) -> str:
+@@ -95,12 +102,51 @@ def digest(path: Path) -> str:
      return hashlib.sha256(path.read_bytes()).hexdigest()
  
  
@@ -111,7 +68,7 @@ index 977e82d..f3d8588 100644
      """
      try:
          proc = runner(
-@@ -121,7 +168,8 @@ def ruleset_fingerprint(repo: str, runner=subprocess.run) -> str | None:
+@@ -121,7 +167,8 @@ def ruleset_fingerprint(repo: str, runner=subprocess.run) -> str | None:
              )
              if one.returncode != 0:
                  return None
@@ -121,7 +78,7 @@ index 977e82d..f3d8588 100644
          blob = json.dumps(detail, sort_keys=True, separators=(",", ":"))
          return hashlib.sha256(blob.encode("utf-8")).hexdigest()
      except (OSError, ValueError, subprocess.SubprocessError):
-@@ -412,6 +460,15 @@ def self_test(quiet: bool = False) -> int:
+@@ -412,6 +459,14 @@ def self_test(quiet: bool = False) -> int:
                    "testing/determinism.py", ".determinism.toml",
                    "testing/gates_parity.py", "testing/ci_steps.py")),
                str(PINNED))
@@ -131,9 +88,86 @@ index 977e82d..f3d8588 100644
 +                  "docs/intent/ci-rebuild/signed-manifest.json",
 +                  "docs/intent/ci-rebuild/ruleset.json",
 +                  "testing/queue_watchdog.py",
-+                  "testing/stale_card_reaper.py",
 +                  "testing/hand_step_ledger.py")),
 +              str(PINNED))
  
      failed = [(n, d) for n, ok, d in checks if not ok]
      if not quiet:
+
+diff --git a/testing/fixtures/trust-root/cases.json b/testing/fixtures/trust-root/cases.json
+index cdf4fd5c..04e878ed 100644
+--- a/testing/fixtures/trust-root/cases.json
++++ b/testing/fixtures/trust-root/cases.json
+@@ -1,24 +1,29 @@
+ {
+-  "tree": {
+-    "testing/merge_pr.py": "# testing/merge_pr.py\n",
+-    "testing/pr_preflight.py": "# testing/pr_preflight.py\n",
+-    "testing/process_watchdog.py": "# testing/process_watchdog.py\n",
+-    "testing/land.py": "# testing/land.py\n",
+-    "testing/trust_root.py": "# testing/trust_root.py\n",
+-    "testing/repin_trust_root.py": "# testing/repin_trust_root.py\n",
+-    ".github/workflows/ci.yml": "# .github/workflows/ci.yml\n",
+-    "testing/triage.py": "# testing/triage.py\n",
+-    "testing/highway.py": "# testing/highway.py\n",
+-    "testing/gates.py": "# testing/gates.py\n",
+-    "testing/portability.py": "# testing/portability.py\n",
+-    "testing/vendor_gate.py": "# testing/vendor_gate.py\n",
+-    "testing/determinism.py": "# testing/determinism.py\n",
+-    ".determinism.toml": "# .determinism.toml\n",
+-    "testing/gates_parity.py": "# testing/gates_parity.py\n",
+-    "testing/ci_steps.py": "# testing/ci_steps.py\n",
+-    "CODEOWNERS": "# CODEOWNERS for the fixture tree\n",
+-    "testing/trustprobes.py": "# testing/trustprobes.py\n"
+-  },
++  "tree": [
++    "testing/merge_pr.py",
++    "testing/pr_preflight.py",
++    "testing/process_watchdog.py",
++    "testing/land.py",
++    "testing/trust_root.py",
++    "testing/repin_trust_root.py",
++    ".github/workflows/ci.yml",
++    "testing/triage.py",
++    "testing/highway.py",
++    "testing/gates.py",
++    "testing/portability.py",
++    "testing/vendor_gate.py",
++    "testing/determinism.py",
++    ".determinism.toml",
++    "testing/gates_parity.py",
++    "testing/ci_steps.py",
++    "CODEOWNERS",
++    "testing/trustprobes.py",
++    "testing/signed_set_check.py",
++    "docs/intent/ci-rebuild/signed-manifest.json",
++    "docs/intent/ci-rebuild/ruleset.json",
++    "testing/queue_watchdog.py",
++    "testing/hand_step_ledger.py"
++  ],
+   "manifest": {
+     "files": {
+       "testing/merge_pr.py": "5173e99a3780a4e7c7ae1b2f9946e46ccc5ca49cba9968924408845fd3b4f28d",
+@@ -38,7 +43,13 @@
+       "testing/gates_parity.py": "d748b84efaefc92c1f2d4f4f090535088cb05288caf427b58df128eb64a24403",
+       "testing/ci_steps.py": "40ab6f63376a42d661af4fb2e055461618003896e473294c784441c75fea4aa2",
+       "CODEOWNERS": "b2a1c99874999d0a3c80e6bf2a35ecddf2bf5c5dcd9a63c5a1c0876130fbafce",
+-      "testing/trustprobes.py": "bdda3231254c5b61d78d875530a66fa7401d5660d2d2114d8e87ba09e3359e7e"
++      "testing/trustprobes.py": "bdda3231254c5b61d78d875530a66fa7401d5660d2d2114d8e87ba09e3359e7e",
++      "testing/signed_set_check.py": "06d95716aa7b2d1bfba5e80c35564498bd38ca3527a3e7d9b868ccea99646f08",
++      "docs/intent/ci-rebuild/signed-manifest.json": "5065f8064c5958ce25a960ede7adbb9d6927889358a891bfca386175b038d7f6",
++      "docs/intent/ci-rebuild/ruleset.json": "34c3f77d07ce710512a5a88d758e5829a05a4aeadcc12ca015cc4c0bee456bfb",
++      "testing/queue_watchdog.py": "5c731bc2c20fcf4e9b2a71c3aa1eb9b12ef2048f95ede5f813339132ce848588",
++      "testing/stale_card_reaper.py": "881f69d6d8b575cfc8dfc1ae7bcdc6180fead8479128d779f1cabd6036ba4c45",
++      "testing/hand_step_ledger.py": "90d5caf81d0befac79422e6726658d31fc4c2c1cebe3c324e8f24ddbcb7aa4e8"
+     },
+     "ruleset": null
+   },
+@@ -48,6 +59,6 @@
+       "testing/land.py"
+     ]
+   ],
+-  "source": "hand-written on 2026-12-06 from the drift rule: gate files, all digests current except land.py's stale, so the only expected finding is one drift on testing/land.py; the pin list gained testing/repin_trust_root.py on 2026-12-08 and the CI executors (highway, gates, portability, vendor_gate, determinism, .determinism.toml, gates_parity, ci_steps) on 2026-12-08 (t_e4abd4b6 amend), and the fixture gained their rows in the tree and the manifest at the same time, digests computed from the fixture bodies above; CODEOWNERS joined the pin set on 2026-12-09 and testing/trustprobes.py joined with the H8 fix on 2026-12-09, and the fixture gained both rows (bodies above, digests computed from them) so the replay matches the shipped list",
++  "source": "hand-written on 2026-12-06 from the drift rule: gate files, all digests current except land.py's stale, so the only expected finding is one drift on testing/land.py; the pin list gained testing/repin_trust_root.py on 2026-12-08 and the CI executors (highway, gates, portability, vendor_gate, determinism, .determinism.toml, gates_parity, ci_steps) on 2026-12-08 (t_e4abd4b6 amend), and the fixture gained their rows in the tree and the manifest at the same time, digests computed from the fixture bodies above; CODEOWNERS joined the pin set on 2026-12-09 and testing/trustprobes.py joined with the H8 fix on 2026-12-09, and the fixture gained both rows (bodies above, digests computed from them) so the replay matches the shipped list; the Stage-1 CI rebuild trust surface (signed_set_check.py, signed-manifest.json, ruleset.json, and the three limbo-enforcer scripts) joined on 2026-12-10 and the fixture gained those six rows with digests computed from the fixture bodies above; the stale-card reaper retired 2026-12-13 (unlocked board-DB writer; native kanban reclaim/archive replaces it) and the fixture lost its row",
+   "_why": "Hand-written from the rule, not dumped from the tool: a tree of the sixteen pinned gate files, a manifest that pins the current bytes of fifteen and the previous bytes of land.py, and the one finding that rule implies."
+ }

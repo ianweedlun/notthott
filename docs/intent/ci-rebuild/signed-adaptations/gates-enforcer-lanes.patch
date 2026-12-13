@@ -1,5 +1,5 @@
 diff --git a/testing/gates.py b/testing/gates.py
-index 35f3c658..e11135da 100644
+index 35f3c658..926b82d0 100644
 --- a/testing/gates.py
 +++ b/testing/gates.py
 @@ -260,6 +260,19 @@ LANES = [
@@ -41,7 +41,7 @@ index 35f3c658..e11135da 100644
      {
          'id': 'serving-keep-alive-backlog-item-cache-visitor-address',
          'name': 'Serving: keep-alive, backlog, item cache, visitor address',
-@@ -595,6 +620,125 @@ LANES = [
+@@ -595,6 +620,115 @@ LANES = [
          'seal': False,
          'slow': False,
      },
@@ -52,16 +52,6 @@ index 35f3c658..e11135da 100644
 +        'env': {},
 +        'cwd': '.',
 +        'inputs': ['testing/queue_watchdog.py'],
-+        'seal': False,
-+        'slow': False,
-+    },
-+    {
-+        'id': 'limbo-enforcers-stale-card-reaper-stale-card-detection',
-+        'name': 'Limbo enforcers: stale-card reaper (stale card detection)',
-+        'cmd': 'python3 testing/stale_card_reaper.py --self-test',
-+        'env': {},
-+        'cwd': '.',
-+        'inputs': ['testing/stale_card_reaper.py'],
 +        'seal': False,
 +        'slow': False,
 +    },

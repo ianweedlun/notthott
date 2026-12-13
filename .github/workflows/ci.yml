@@ -268,10 +268,6 @@ jobs:
       - name: intent corpus self-test
         run: python3 testing/corpus_intake.py --self-test
 
-      # Autonomy runner (self-test; live requires subcommand)
-      - name: autonomy runner self-test
-        run: python3 testing/autonomy_runner.py --self-test
-
       # Torture ledger (with self-test)
       - name: torture probe self-test
         run: python3 testing/torture_probe.py --self-test
@@ -307,10 +303,6 @@ jobs:
       # Queue watchdog enforcer (self-test canaries)
       - name: queue watchdog self-test
         run: python3 testing/queue_watchdog.py --self-test
-
-      # Stale-card reaper enforcer (self-test canaries)
-      - name: stale card reaper self-test
-        run: python3 testing/stale_card_reaper.py --self-test
 
       # Pulse / loop export (with self-test)
       - name: loop export self-test

@@ -69,9 +69,10 @@ ADDITIONS = {
     "limbo-enforcers-queue-watchdog-silent-queue-detection": (
         "2026-12-09: charter item 25 (build/limbo-enforcers 7dd3969) — "
         "silent merge-queue watchdog lane added by Stage-3 rebuild PR"),
-    "limbo-enforcers-stale-card-reaper-stale-card-detection": (
-        "2026-12-09: charter item 22 (build/limbo-enforcers 7dd3969) — "
-        "stale-card reaper lane added by Stage-3 rebuild PR"),
+    # limbo-enforcers-stale-card-reaper-stale-card-detection was retired
+    # 2026-12-13 (owner-directed): the reaper was an unlocked direct-SQL
+    # writer on the board DB; kanban reclaim/archive replace it. The removal
+    # carries a dated gates_ratchet citation in the same change.
     "limbo-enforcers-hand-step-ledger-duplicate-step-detection": (
         "2026-12-09: charter item 27 (build/limbo-enforcers 7dd3969) — "
         "hand-step ledger enforcer lane added by Stage-3 rebuild PR"),

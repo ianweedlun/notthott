@@ -1,5 +1,12 @@
 # The closed loop: which defect classes may fix and merge themselves
 
+**RETIRED IN PART 2026-12-13.** `testing/autonomy_runner.py` — the hands half
+of this loop — is deleted. It self-healed by redeploying the live site,
+resuming crons and closing cards with no lock shared with the deploy tick,
+which is exactly the second-control-plane failure this repository bans.
+Detection (`census.py`) stays; a finding becomes a card on the board and the
+board's own lanes do the work.
+
 A defect class may go finding → fix → merge with no human only when the fix is
 provably a function of the finding. Everything else stays on a card, and the
 card says why. This document is the partition, the four conditions, and the

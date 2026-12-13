@@ -1,5 +1,11 @@
 # The worktree curb
 
+**UPDATE 2026-12-13.** The two missing verbs below now exist on the platform:
+the dispatcher tears down a terminal card's workspace itself, and
+`hermes kanban gc` / `repair` reclaim the rest. The sweep that grew from this
+page is retired. Hygiene is now: the dispatcher's own lifecycle plus `kanban
+gc` — nothing in this repository deletes worktrees.
+
 The sweep reclaims checkouts after the fact. This page exists so it is never
 mistaken for the fix: the pile grows at the source, and the two verbs that would
 stop it do not exist yet.

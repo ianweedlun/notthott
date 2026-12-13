@@ -1,5 +1,12 @@
 # Serving the site
 
+> **Scheduler note, 2026-12-13.** The 15-minute deploy tick described below no
+> exists: the cron fleet was deleted as an unlocked-writer hazard. When a
+> deploy clock is re-established it must be a single **no-agent** `hermes cron`
+> job (script-only, no LLM) whose failure domain matches the work — gateway-
+> scoped work gets gateway-scoped scheduling. Never re-add a cron that wakes an
+> agent, and never a second scheduler for the same work.
+
 The site is one Python process: `wow-site/server.py`, stdlib only, `ThreadingHTTPServer`,
 HTTP/1.1, a SQLite read per request and no template compile step. In front of it
 sits a reverse proxy — nginx, and specifically Nginx Proxy Manager (NPM), which

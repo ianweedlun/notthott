@@ -1,5 +1,12 @@
 # The planted-fault protocol
 
+> **Retired in part, 2026-12-13.** The hourly no-agent cron named below is gone
+> (cron fleet deleted — unlocked-writer hazard), and the runner it fed
+> (`testing/autonomy_runner.py`) is deleted with it. The protocol's detection
+> contract survives; a finding becomes a card, and the board's lanes do the
+> work. A replacement clock follows the one-clock doctrine: one deterministic
+> probe, opening cards idempotently, never acting.
+
 This is the method behind `receipts/`: how a fault is planted, which part of the
 loop is supposed to see it, what a fix has to prove, and what the receipts must
 carry before a cycle counts. The scores and the places the loop stopped are in

@@ -104,7 +104,7 @@ Every current ci.yml job and step mapped to one of the four gates or marked DELE
 | `trust probes` lane | **trust-root** | `testing/trustprobes.py` | Validates trust probes — trust root. |
 | `signed set check` lane (new) | **trust-root** | `testing/signed_set_check.py` | Verifies landed `.github/workflows/ci.yml`, `ruleset.json`, adaptation patches, and its own bytes against `docs/intent/ci-rebuild/signed-manifest.json` — trust root. |
 | `queue watchdog` lane (new) | **reproducible-inference** | `testing/queue_watchdog.py` | Detects a silent merge queue — process component; added by the Stage-3 PR from build/limbo-enforcers (7dd3969). |
-| `stale-card reaper` lane (new) | **reproducible-inference** | `testing/stale_card_reaper.py` | Flags stale board cards — process component; added by the Stage-3 PR from build/limbo-enforcers (7dd3969). |
+| `stale-card reaper` lane (retired 2026-12-13) | — | was `testing/stale_card_reaper.py` | Unlocked board-DB writer; replaced by native `kanban reclaim`/`archive`. |
 | `hand-step ledger` lane (new) | **reproducible-inference** | `testing/hand_step_ledger.py` | Records owner hand steps and flags repeats — process component; added by the Stage-3 PR from build/limbo-enforcers (7dd3969). |
 | `absence` lane | **data-accuracy** | `testing/absence_gate.py` | Validates the six judged absence surfaces and their wording rules — data accuracy. |
 | `layout` lane | **data-accuracy** | `testing/layout_gate.py` | Validates layout invariants and property constraints — data accuracy. |
@@ -251,10 +251,15 @@ PINNED = (
     "docs/intent/ci-rebuild/signed-manifest.json",
     "docs/intent/ci-rebuild/ruleset.json",
     "testing/queue_watchdog.py",
-    "testing/stale_card_reaper.py",
     "testing/hand_step_ledger.py",
 )
 ```
+
+Amendment 2026-12-13: the stale-card reaper, the autonomy runner and the
+worktree sweep are retired (lane, CI step, PINNED row and manifest adaptation
+removed in the same change) — they were unlocked writers against the board DB,
+the live checkout and the dispatcher's workspace lifecycle. `kanban reclaim` /
+`archive` and the dispatcher's own workspace cleanup replace them.
 
 Note on the root gatekeeper: `/usr/local/lib/notthott/trustgate.py` (sourced from `ops/trustgate/trustgate.py`) keeps its own hard-coded `PINNED` and `REQUIRED_CHECKS` tuples outside repository PR control; syncing those root-installed tuples to match the four required checks and the 24-file pin set is performed under Douglas's hand during the Stage-3 batched root install/reseed step.
 
@@ -310,10 +315,8 @@ Note on the root gatekeeper: `/usr/local/lib/notthott/trustgate.py` (sourced fro
 - `testing/highway.py` (planted-failure self-test, plus ONE --full registry-parity witness run whose receipt gates_parity consumes — a witness, not the pipeline executor: the four jobs are the pipeline, and a red lane in the witness fails the check)
 - `testing/gates_parity.py` (pipeline parity)
 - `testing/search_eval.py` (search evaluation)
-- `testing/autonomy_runner.py` (autonomy runner)
 - `testing/hand_step_ledger.py` (hand-step ledger enforcer)
 - `testing/queue_watchdog.py` (queue watchdog enforcer)
-- `testing/stale_card_reaper.py` (stale-card reaper enforcer)
 - `testing/process_watchdog.py` (process watchdog)
 - `testing/agy_verdict.py` (AGY verdict)
 - `testing/agy_packet.py` (AGY packet)

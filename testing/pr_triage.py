@@ -805,24 +805,74 @@ def changed(path: Path) -> bool:
     return bool((out.stdout or "").strip())
 
 
-def sweep_interface(sweep, name: str):
-    """One callable from `worktree_sweep`, or None when this copy lacks it.
+def worktrees(repo: Path) -> list[dict]:
+    """Every linked worktree, from `git worktree list --porcelain`."""
+    out = git(repo, "worktree", "list", "--porcelain").stdout
+    items, current = [], {}
+    for line in out.splitlines():
+        if line.startswith("worktree "):
+            current = {"path": line.split(" ", 1)[1]}
+        elif line.startswith("branch "):
+            current["branch"] = line.split(" ", 1)[1].replace("refs/heads/", "")
+        elif line == "detached":
+            current["detached"] = True
+        elif line == "":
+            if current:
+                items.append(current)
+                current = {}
+    if current:
+        items.append(current)
+    return items
 
-    The sweep is a sibling tool with its own interface. pr_triage called
-    `net_change()`, which it has never exposed, and a live run died with
-    `AttributeError`. Names are read from the module that owns them; a missing
-    one is a reported fact, never a raised traceback.
+
+def owning_card(path: Path) -> str | None:
+    """The card a worktree belongs to, by any path segment — scratch roots name
+    the card, and a worker's `before/`, `parent/`, `verify/` tree sits inside it."""
+    for part in path.parts:
+        match = re.fullmatch(r"(t_[0-9a-f]{8})", part)
+        if match:
+            return match.group(1)
+    return None
+
+
+def merge_base(path: Path, main: str) -> str | None:
+    """The common ancestor, or None. Post-snapshot the public main is one root
+    commit, so a branch cut from the old history has no base here at all —
+    patch-id cannot certify it either way and the tree is kept."""
+    out = git(path, "merge-base", main, "HEAD")
+    if out.returncode != 0:
+        return None
+    return (out.stdout or "").strip() or None
+
+
+def content_landed(path: Path, main: str, base: str) -> bool:
+    """True when every path this branch changed already holds the branch's bytes
+    on main. This is the squash/rebase test: patch-ids change under squash, but
+    the content of the files the branch touched is what landed.
+
+    Compared two-dot (`main` vs `HEAD`, restricted to those paths) on purpose:
+    `git diff main...HEAD` is merge-base..HEAD, which is the branch's own change
+    and is never empty, so it cannot answer this question at all.
     """
-    fn = getattr(sweep, name, None)
-    return fn if callable(fn) else None
+    files = (git(path, "diff", "--name-only", f"{base}...HEAD").stdout or "").split()
+    if not files:
+        return True
+    return git(path, "diff", "--quiet", main, "HEAD", "--", *files).returncode == 0
 
 
-def sweep_missing(sweep, *names: str) -> str:
-    absent = [name for name in names if sweep_interface(sweep, name) is None]
-    if not absent:
-        return ""
-    return (f"worktree_sweep exposes no {', '.join(name + '()' for name in absent)};"
-            f" the sweep could not be read")
+def patches_not_upstream(path: Path, main: str) -> int:
+    out = git(path, "cherry", main, "HEAD").stdout or ""
+    return sum(1 for line in out.splitlines() if line.startswith("+"))
+
+
+def reverted_upstream(path: Path, main: str, base: str) -> bool:
+    """A revert touching this branch's files means the work may be wanted again."""
+    files = (git(path, "diff", "--name-only", f"{base}...HEAD").stdout or "").split()
+    if not files:
+        return False
+    log = git(path, "log", "--oneline", "--grep", "^Revert", f"{base}..{main}",
+              "--", *files[:20]).stdout or ""
+    return bool(log.strip())
 
 
 def classify_worktree(repo: Path, item: dict, main: str,
@@ -835,15 +885,12 @@ def classify_worktree(repo: Path, item: dict, main: str,
     three pushed PR branches "nothing was pushed", because a PR's commits are on
     its branch and not on trunk by definition.
 
-    `worktree_sweep.classify` is written for removal: it tests dirt first (a
-    removal would take ignored files with it) and it short-circuits a tree whose
-    card is live. Both are wrong here — the second one hid a blocked card's tree
-    — but its primitives for the content question (merge base, content landed,
-    patches still upstream, a revert on the same files) are the ones that answer
-    "is this already on main", so they are called, not re-derived.
+    The content primitives (merge base, content landed, patches still upstream,
+    a revert on the same files) answer "is this already on main" and live here;
+    they were inlined from the retired `testing/worktree_sweep.py`, whose
+    `--apply` removal path raced the dispatcher's own workspace lifecycle.
+    The `sweep` parameter is accepted and ignored for call compatibility.
     """
-    if sweep is None:
-        import worktree_sweep as sweep
     path = Path(item["path"])
     branch = item.get("branch") or ""
     if item.get("detached"):
@@ -859,28 +906,22 @@ def classify_worktree(repo: Path, item: dict, main: str,
         count = git(path, "rev-list", "--count", f"{remote}..HEAD")
         ahead = int(count.stdout.strip() or 0) if count.returncode == 0 else 0
         return (("unpushed-commits" if ahead else "pushed"), ahead, remote, True, "")
-    if git(path, "merge-base", main, "HEAD").returncode != 0:
+    base = merge_base(path, main)
+    if base is None:
         # Cut before the public root commit: there is no merge base, so no diff
         # against main means anything. The archive holds that history; the
-        # sweep keeps the tree. Naming it as unpushed work would be a guess.
+        # tree is kept. Naming it as unpushed work would be a guess.
         return "unrelated-history", 0, "", False, ""
-    why = sweep_missing(sweep, "merge_base", "content_landed",
-                        "patches_not_upstream", "reverted_upstream")
-    if why:
-        return "sweep-unavailable", 0, "", False, why
     try:
-        base = sweep.merge_base(path, main)
-        if not base:
-            return "unrelated-history", 0, "", False, ""
-        if sweep.content_landed(path, main, base):
+        if content_landed(path, main, base):
             return "merged", 0, "", False, ""
-        ahead = sweep.patches_not_upstream(path, main)
-        if sweep.reverted_upstream(path, main, base):
+        ahead = patches_not_upstream(path, main)
+        if reverted_upstream(path, main, base):
             return "suspect-reverted", ahead, main, False, ""
         return "unmerged", ahead, main, False, ""
     except (AttributeError, TypeError) as exc:
         return ("sweep-unavailable", 0, "", False,
-                f"worktree_sweep changed shape: {type(exc).__name__}: {exc}")
+                f"content classification failed: {type(exc).__name__}: {exc}")
 
 
 
@@ -890,21 +931,20 @@ REPORTED = ("unpushed-commits", "unmerged", "suspect-reverted", "detached-lost")
 def scan_worktrees(repo: Path, main: str, cards: list[dict]) -> tuple[list[dict], list[str]]:
     """Every linked worktree whose path names a card this board knows.
 
-    A tree the board has never heard of is `testing/worktree_sweep.py`'s, so it
+    A tree the board has never heard of is nobody this tool reports on, so it
     is not a line here. A `running` card has a worker in that tree right now;
     its dirt is work in progress, not stranded work, and it is the one state
     this tool deliberately passes over.
 
     Returns the rows and the sweep problems: a tree whose verdict could not be
-    read (the sweep's interface moved) is named in the second list, so the run
-    reports it and exits 2 instead of raising.
+    read is named in the second list, so the run reports it and exits 2 instead
+    of raising.
     """
-    import worktree_sweep as sweep
     status = {card["id"]: card["status"] for card in cards}
     out, problems = [], []
-    for item in sweep.worktrees(repo):
+    for item in worktrees(repo):
         path = Path(item["path"])
-        card = sweep.owning_card(path)
+        card = owning_card(path)
         if not card or card not in status:
             continue
         if status[card] == "running":
@@ -1334,30 +1374,18 @@ def self_test() -> int:
                 os.environ[key] = value
         shutil.rmtree(board_home, ignore_errors=True)
 
-    # The sweep's interface. pr_triage called `net_change()`, which
-    # worktree_sweep has never exposed, and a live run died with AttributeError.
-    # A sweep that lacks a primitive is now a named class with the missing name
-    # in the detail, and nothing is raised.
-    import types
-    stub = types.SimpleNamespace(merge_base=lambda path, main: "0" * 40)
-    kind, _, _, _, detail = classify_worktree(
-        ROOT, {"path": str(ROOT), "branch": "no-such-branch-for-canary"},
-        "origin/main", sweep=stub)
-    check("canary: a sweep without content_landed() is reported by name",
-          kind == "sweep-unavailable" and "content_landed()" in detail,
+    # classify_worktree stays deterministic without git semantics: an item with
+    # no branch is "no-branch", and the legacy `sweep=` argument is accepted
+    # and ignored (the retired sweep's call shape still parses).
+    kind, ahead, remote, pushed, detail = classify_worktree(
+        ROOT, {"path": str(ROOT), "branch": ""}, "origin/main")
+    check("canary: a branchless worktree is named no-branch",
+          kind == "no-branch" and ahead == 0 and not pushed,
           f"{kind}: {detail}")
-    complete = types.SimpleNamespace(**{
-        "merge_base": lambda path, main: "0" * 40,
-        "content_landed": lambda path, main, base: False,
-        "patches_not_upstream": lambda path, main: 2,
-        "reverted_upstream": lambda path, main, base: False})
-    check("sweep: the real interface answers unmerged, not a traceback",
-          classify_worktree(ROOT, {"path": str(ROOT),
-                                   "branch": "no-such-branch-for-canary"},
-                            "origin/main", sweep=complete)[:2] == ("unmerged", 2),
-          str(classify_worktree(ROOT, {"path": str(ROOT),
-                                       "branch": "no-such-branch-for-canary"},
-                                "origin/main", sweep=complete)))
+    kind2, _, _, _, _ = classify_worktree(
+        ROOT, {"path": str(ROOT), "branch": ""}, "origin/main", sweep=object())
+    check("canary: the legacy sweep argument is accepted and ignored",
+          kind2 == "no-branch", kind2)
 
     failed = [name for name, ok, _ in checks if not ok]
     for name, ok, detail in checks:

@@ -1,5 +1,12 @@
 # The worktree sweep rule
 
+**RETIRED 2026-12-13.** `testing/worktree_sweep.py` is deleted. Its `--apply`
+path removed worktrees with no lock shared with the dispatcher, which does its
+own workspace lifecycle cleanup (`workspace_cleanup_*` events) and offers
+`hermes kanban gc` / `repair`. The two missing verbs CURB describes below now
+exist natively; this page remains as the record of why the sweep existed and
+what replaced it.
+
 `testing/worktree_sweep.py` classifies every linked worktree and removes only the
 ones whose work is provably upstream. It is the only code that deletes a
 worktree. This file records the rule, the adjudication that gated its first

@@ -89,7 +89,6 @@ PINNED = (
     "docs/intent/ci-rebuild/signed-manifest.json",
     "docs/intent/ci-rebuild/ruleset.json",
     "testing/queue_watchdog.py",
-    "testing/stale_card_reaper.py",
     "testing/hand_step_ledger.py",
 )
 
@@ -466,7 +465,6 @@ def self_test(quiet: bool = False) -> int:
                   "docs/intent/ci-rebuild/signed-manifest.json",
                   "docs/intent/ci-rebuild/ruleset.json",
                   "testing/queue_watchdog.py",
-                  "testing/stale_card_reaper.py",
                   "testing/hand_step_ledger.py")),
               str(PINNED))
 

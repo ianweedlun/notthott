@@ -1,6 +1,7 @@
 {
   "citations": {
-    "semantics::witness_lanes": "2026-12-11: Cubert approved folding the four contract lanes into the pinned --full highway witness (#434, card t_b7baee68); the witness runs each chained cmd, so the lanes move to the stronger witness — no process lane demotion"
+    "limbo-enforcers-stale-card-reaper-stale-card-detection::lane": "2026-12-13: owner-directed retirement of the self-heal actuation layer \u2014 testing/stale_card_reaper.py (unlocked direct-SQL writer on the board DB, stale default DB path), testing/autonomy_runner.py (redeployed the live site, resumed crons and closed cards with no lock shared with the deploy tick) and testing/worktree_sweep.py (--apply deleted worktrees with no lock shared with the dispatcher's workspace lifecycle). Replaced by native kanban reclaim/archive/gc and the dispatcher's workspace_cleanup events; detection stays in queue_watchdog.py and census.py. Named top risks by the blind coupling audit of 2026-12-13.",
+    "semantics::witness_lanes": "2026-12-13: owner-directed retirement of the self-heal actuation layer \u2014 testing/stale_card_reaper.py (unlocked direct-SQL writer on the board DB, stale default DB path), testing/autonomy_runner.py (redeployed the live site, resumed crons and closed cards with no lock shared with the deploy tick) and testing/worktree_sweep.py (--apply deleted worktrees with no lock shared with the dispatcher's workspace lifecycle). Replaced by native kanban reclaim/archive/gc and the dispatcher's workspace_cleanup events; detection stays in queue_watchdog.py and census.py. Named top risks by the blind coupling audit of 2026-12-13."
   },
   "lanes": {
     "absences-six-judged-surfaces-each-naming-what-is-missing": {
@@ -231,6 +232,59 @@
       "seal": false,
       "slow": false
     },
+    "contract-absence-evidence": {
+      "cmd": "python3 testing/precedence_gate.py --absence-evidence --self-test && python3 testing/precedence_gate.py --absence-evidence",
+      "cwd": ".",
+      "env": {},
+      "inputs": [
+        "testing/precedence_gate.py",
+        "wow-site/absence.py",
+        "wow-site/view.py",
+        "wow-site/data/absence-search.json",
+        "wow-sync/router/scripts/loot_vendor_diff.py"
+      ],
+      "name": "Contract: recorded searches match recipe and page",
+      "seal": true,
+      "slow": false
+    },
+    "contract-independent-sqlite-anchor": {
+      "cmd": "python3 testing/numbers_gate.py --provenance-anchor",
+      "cwd": ".",
+      "env": {},
+      "inputs": [
+        "testing/numbers_gate.py",
+        "testing/fixtures/data-contract/anchors.json"
+      ],
+      "name": "Contract: independent sqlite anchors (bytes + content)",
+      "seal": true,
+      "slow": false
+    },
+    "contract-live-reproducibility": {
+      "cmd": "python3 testing/numbers_gate.py --contract-self-test && python3 testing/numbers_gate.py --live-stats && python3 testing/mapping_gate.py --verify --self-test && python3 testing/mapping_gate.py --verify",
+      "cwd": ".",
+      "env": {},
+      "inputs": [
+        "testing/numbers_gate.py",
+        "testing/mapping_gate.py",
+        "testing/fixtures/map-coverage/build.json"
+      ],
+      "name": "Contract: live numbers and re-derived mappings",
+      "seal": true,
+      "slow": false
+    },
+    "contract-tier-selection": {
+      "cmd": "python3 testing/precedence_gate.py --tier-selection --self-test && python3 testing/precedence_gate.py --tier-selection",
+      "cwd": ".",
+      "env": {},
+      "inputs": [
+        "testing/precedence_gate.py",
+        "wow-site",
+        "wow-sync/router/scripts/quest_client_facts.py"
+      ],
+      "name": "Contract: producer tier selection",
+      "seal": true,
+      "slow": false
+    },
     "data-coverage-every-intent-and-family-is-mapped-or-recorded-abse": {
       "cmd": "python testing/coverage_gate.py --self-test\npython testing/coverage_gate.py",
       "cwd": ".",
@@ -420,17 +474,6 @@
       "seal": false,
       "slow": false
     },
-    "limbo-enforcers-stale-card-reaper-stale-card-detection": {
-      "cmd": "python3 testing/stale_card_reaper.py --self-test",
-      "cwd": ".",
-      "env": {},
-      "inputs": [
-        "testing/stale_card_reaper.py"
-      ],
-      "name": "Limbo enforcers: stale-card reaper (stale card detection)",
-      "seal": false,
-      "slow": false
-    },
     "links-every-internal-link-and-advertised-route-resolves": {
       "cmd": "python testing/link_gate.py --self-test\npython testing/link_gate.py",
       "cwd": ".",
@@ -574,6 +617,17 @@
       ],
       "name": "Provenance: one build id, or a named refusal",
       "seal": false,
+      "slow": false
+    },
+    "provenance-recorded-sha256-verified-against-the-real-export": {
+      "cmd": "python3 testing/provenance_gate.py --self-test\npython3 testing/provenance_gate.py --root \"$HOME/notthott\" --exports \"$HOME/.cache/notthott/avatars/tables\"",
+      "cwd": ".",
+      "env": {},
+      "inputs": [
+        "testing/provenance_gate.py"
+      ],
+      "name": "Provenance: recorded sha256 verified against the real export",
+      "seal": true,
       "slow": false
     },
     "pulse-the-loop-artefact-replays-and-its-refusals-are-proven": {
@@ -724,6 +778,18 @@
       "seal": false,
       "slow": false
     },
+    "verify-anchor-read-model-independence": {
+      "cmd": "python3 testing/numbers_gate.py --anchor-self-test\npython3 testing/numbers_gate.py --verify-anchor --home \"$HOME/notthott\"",
+      "cwd": ".",
+      "env": {},
+      "inputs": [
+        "testing/numbers_gate.py",
+        "testing/fixtures/data-contract/anchors.json"
+      ],
+      "name": "Verify anchor: read-model independence (pins derived, not typed)",
+      "seal": true,
+      "slow": false
+    },
     "worker-env-a-declared-need-resolves-or-is-refused-by-name": {
       "cmd": "python testing/worker_env_gate.py --self-test",
       "cwd": ".",
@@ -760,11 +826,17 @@
   },
   "semantics": {
     "additions": {
+      "contract-absence-evidence": "2026-12-10: Cubert approved contract preconditions, card t_b7baee68; no process lane demotion",
+      "contract-independent-sqlite-anchor": "2026-12-10: Cubert approved contract preconditions, card t_b7baee68; no process lane demotion",
+      "contract-live-reproducibility": "2026-12-10: Cubert approved contract preconditions, card t_b7baee68; no process lane demotion",
+      "contract-tier-selection": "2026-12-10: Cubert approved contract preconditions, card t_b7baee68; no process lane demotion",
       "exploration-capture-names-rects-or-refuses-completeness": "2026-12-11: card t_6a863080 \u2014 the exploration capture lane was added to the registry with no ci.yml step (the pinned highway --full witness runs the registry), so it is a permitted addition to the frozen fixture",
       "item-sweep-wired-and-not-blind": "2026-12-10: CI hardening PR #365 \u2014 the item-sweep lane was wired to the addon and given its own pipeline step; it is a permitted addition to the frozen 57-step fixture, not a dropped legacy lane",
       "limbo-enforcers-hand-step-ledger-duplicate-step-detection": "2026-12-09: charter item 27 (build/limbo-enforcers 7dd3969) \u2014 hand-step ledger enforcer lane added by Stage-3 rebuild PR",
       "limbo-enforcers-queue-watchdog-silent-queue-detection": "2026-12-09: charter item 25 (build/limbo-enforcers 7dd3969) \u2014 silent merge-queue watchdog lane added by Stage-3 rebuild PR",
-      "limbo-enforcers-stale-card-reaper-stale-card-detection": "2026-12-09: charter item 22 (build/limbo-enforcers 7dd3969) \u2014 stale-card reaper lane added by Stage-3 rebuild PR"
+      "limbo-enforcers-stale-card-reaper-stale-card-detection": "2026-12-09: charter item 22 (build/limbo-enforcers 7dd3969) \u2014 stale-card reaper lane added by Stage-3 rebuild PR",
+      "provenance-recorded-sha256-verified-against-the-real-export": "2026-12-11: card t_70ec33f9 (#428) \u2014 the recorded-sha256-vs-export provenance lane was added to the registry with no ci.yml step: the data-accuracy invocation is deferred to its own card against ci.yml (owned by the parent card), and the pinned highway --full witness runs the registry, so this is a permitted addition to the frozen fixture",
+      "verify-anchor-read-model-independence": "2026-12-12: card t_6a196085 (VA03) \u2014 the verify-anchor read-model independence lane was added to the registry with no ci.yml step: ci.yml is live-owned by t_9fa225e5 until that card's PR merges (one live owner per file), and the pinned highway --full witness runs the registry, so this is a permitted addition to the frozen fixture"
     },
     "four_jobs": [
       "build-serve-health",
@@ -793,7 +865,13 @@
     ],
     "witness_lanes": [
       "commit-identity-no-trailer-credits-an-address-we-do-not-own",
-      "exploration-capture-names-rects-or-refuses-completeness"
+      "contract-absence-evidence",
+      "contract-independent-sqlite-anchor",
+      "contract-live-reproducibility",
+      "contract-tier-selection",
+      "exploration-capture-names-rects-or-refuses-completeness",
+      "provenance-recorded-sha256-verified-against-the-real-export",
+      "verify-anchor-read-model-independence"
     ]
   }
 }

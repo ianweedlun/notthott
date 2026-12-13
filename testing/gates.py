@@ -631,16 +631,6 @@ LANES = [
         'slow': False,
     },
     {
-        'id': 'limbo-enforcers-stale-card-reaper-stale-card-detection',
-        'name': 'Limbo enforcers: stale-card reaper (stale card detection)',
-        'cmd': 'python3 testing/stale_card_reaper.py --self-test',
-        'env': {},
-        'cwd': '.',
-        'inputs': ['testing/stale_card_reaper.py'],
-        'seal': False,
-        'slow': False,
-    },
-    {
         'id': 'limbo-enforcers-hand-step-ledger-duplicate-step-detection',
         'name': 'Limbo enforcers: hand-step ledger (duplicate step detection)',
         'cmd': 'python3 testing/hand_step_ledger.py --self-test',

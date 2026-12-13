@@ -1,5 +1,10 @@
 # The torture plan: which questions, which oracle, and how often
 
+> **Scheduler note, 2026-12-13.** The hourly cron trigger named below is gone
+> (cron fleet deleted). The loop runs when a clock is re-established under the
+> one-clock doctrine — one deterministic, no-agent probe; never an
+> agent-waking cron; never two schedulers on one artefact.
+
 This file decides what the loop asks, what counts as right, how the probe set
 changes, and when the loop runs. The record it writes belongs to
 [`LEDGER.md`](LEDGER.md); the keys belong to [`IDENTITY.md`](IDENTITY.md). What

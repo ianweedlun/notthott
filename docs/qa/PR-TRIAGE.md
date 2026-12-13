@@ -82,7 +82,7 @@ column is what stops the rule from quietly disappearing.
 | the first live run parked every PR this card's own evidence paragraph listed | `parked` needs the blocked word and the reference in one sentence; a list of numbers is not a claim | `parked` (the sentence shape), and the live run itself |
 | the first live run treated a card that merely mentioned a PR as its owner | `in-flight` needs the branch or the card id, not a bare number | `in-flight` |
 | the first live run compared a PR branch with `origin/main` and called three pushed branches "nothing was pushed" | `unpushed-work` compares with `origin/<branch>`; only a branch with no remote is compared with main | `unpushed-work` |
-| the first live run reported every worktree on the host | ignored files are not unpushed work, and a tree whose path names no board card belongs to `testing/worktree_sweep.py` | the fixture's terminal-card row that stays quiet |
+| the first live run reported every worktree on the host | ignored files are not unpushed work, and a tree whose path names no board card is nobody this tool reports on (the worktree sweep that once owned them was retired 2026-12-13) | the fixture's terminal-card row that stays quiet |
 | an adversarial pass wrote "this is not blocked on #165" and the tool parked #165 | a denial is not a blocked claim: `not`, `never`, `no longer`, `nothing is`, `n't` and `un-` before the blocked word cancel the sentence | the five `denial:` checks in `--self-test` |
 
 ## What it deliberately does not decide

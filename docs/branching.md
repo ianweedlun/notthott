@@ -1,5 +1,10 @@
 # Branching: what `beta` means on this repository
 
+> **Scheduler note, 2026-12-13.** The 15-minute `hermes cron` deploy tick named
+> below no longer exists (cron fleet deleted — unlocked-writer hazard). A
+> future deploy clock is one no-agent, script-only `hermes cron` job, never an
+> agent-waking cron and never two schedulers on one work.
+
 > **Superseded in part 2026-12-07 by owner ruling.** The demo no longer defaults
 > to `origin/main`: the owner needs a named always-latest ref he can watch and
 > Dwight can test, so the demo serves `origin/bleeding-edge` (moved from the
