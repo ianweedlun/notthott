@@ -50,8 +50,10 @@ jobs:
       - name: spell & recipe pages pass the page gate (provenance, absence, lineage, routes, goldens)
         # The plain gate is what executes the goldens rules; --self-test
         # alone never ran them (same defect class the item gate caught).
+        # --also-supplied exercises the supplied-tree mode's wiring over
+        # the same fixture tree; real-scale supplied runs stay manual.
         run: |
-          python3 testing/page_gate.py
+          python3 testing/page_gate.py --also-supplied
           python3 testing/page_gate.py --self-test
 
   importer:

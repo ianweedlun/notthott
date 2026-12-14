@@ -499,7 +499,7 @@ console.log(JSON.stringify(out));
 ZERO_HARNESS = """
 const fs = require('fs');
 const payload = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
-function run(mode) {
+function run(mode, probe) {
   return new Promise(function (resolve) {
     const els = {};
     globalThis.document = {getElementById: function (id) {
@@ -507,7 +507,7 @@ function run(mode) {
                                     hidden: true, value: '', innerHTML: '',
                                     textContent: '', style: {}});
     }};
-    globalThis.window = {location: {search: '?q=' + encodeURIComponent(payload.probe)}};
+    globalThis.window = {location: {search: '?q=' + encodeURIComponent(probe)}};
     globalThis.URLSearchParams = function (s) {
       const m = /[?&]q=([^&]*)/.exec(s);
       return {get: function (k) { return k === 'q' && m ? decodeURIComponent(m[1]) : null; }};
@@ -523,11 +523,15 @@ function run(mode) {
   });
 }
 (async function () {
-  const degraded = await run('blocked');
-  const loaded = await run('ok');
+  const degraded = await run('blocked', payload.probe);
+  const loaded = await run('ok', payload.probe);
+  const hitDegraded = await run('blocked', payload.hit);
+  const hitLoaded = await run('ok', payload.hit);
   console.log(JSON.stringify({
     degraded: degraded.results ? degraded.results.innerHTML : null,
     loaded: loaded.results ? loaded.results.innerHTML : null,
+    hitDegraded: hitDegraded.results ? hitDegraded.results.innerHTML : null,
+    hitLoaded: hitLoaded.results ? hitLoaded.results.innerHTML : null,
     noteHiddenLoaded: loaded['index-note'] ? loaded['index-note'].hidden : null,
   }));
 })();
@@ -660,7 +664,15 @@ def check_search_zero_state(raw: str, full: list):
     (t_46eb29ab ZERO-1) — a false mechanism, invisible to a sentence
     check because both states carried the honest-looking words. A miss
     over the whole index IS a full answer; a miss over the bounded slice
-    is not."""
+    is not.
+
+    The miss probe alone cannot prove the loaded index is USED: a shell
+    that sets `loaded` but discards the fetched rows still answers the
+    miss with 'not in the KB' (t_892ffcb1). So a second probe — a name
+    taken from the index itself, from the end, outside the bounded
+    slice — must produce its match after load (the loaded flag tracks a
+    usable index) and must stay qualified before load (the bootstrap
+    window cannot vouch for rows it does not carry)."""
     scripts = re.findall(r"<script>(.*?)</script>", raw, re.DOTALL)
     shell = next((s for s in scripts if "not a full answer" in s), None)
     if shell is None:
@@ -669,8 +681,20 @@ def check_search_zero_state(raw: str, full: list):
     probe = "zzzzqqqq"
     while any(probe in e["name"].lower() for e in full):
         probe += "z"
+    hit = next(
+        (e for e in reversed(full)
+         if len(e["name"]) >= 3 and not e["name"].isdigit() and e["url"]),
+        None)
+    if hit is None:
+        fail("search-zero-state",
+             "the index holds no name a query can be built from — the "
+             "hit probe needs a linkable name to ask the shell for")
+    assert hit is not None  # fail() exits; narrowing for the type checker
     out = json.loads(run_node_harness(
-        ZERO_HARNESS, {"shell": shell, "full": full, "probe": probe},
+        ZERO_HARNESS,
+        # nttFind lowercases the entry name and compares the raw term, so
+        # the probe goes in lowercased — the shell's own convention.
+        {"shell": shell, "full": full, "probe": probe, "hit": hit["name"].lower()},
         "search-zero-state"))
     want_qualified = len(full) > min(SUGGEST_INLINE_TOP, len(full))
     degraded, loaded = out["degraded"] or "", out["loaded"] or ""
@@ -701,6 +725,19 @@ def check_search_zero_state(raw: str, full: list):
         fail("search-zero-state",
              "the visible degradation note shows even though the full "
              "index loaded — the pane lies about its own state")
+    if f'href="{hit["url"]}"' not in (out["hitLoaded"] or ""):
+        fail("search-zero-state",
+             f"the full index loaded, yet the shell answers the name "
+             f"{hit['name']!r} with no match — a loaded flag that does "
+             f"not track a usable index passes every miss probe and "
+             f"then answers a real name with 'not in the KB'")
+    if len(full) > SUGGEST_INLINE_TOP and \
+            "not a full answer" not in (out["hitDegraded"] or ""):
+        fail("search-zero-state",
+             f"the name {hit['name']!r} sits outside the bounded slice, "
+             f"yet the un-loaded pane answers it without qualification — "
+             f"the bootstrap window cannot vouch for rows it does not "
+             f"carry")
 
 
 def check_pages(dist: Path, expected: dict):
@@ -983,6 +1020,23 @@ def self_test(dist: Path):
     print("planted search-zero-state (window-keyed): refused by name")
     shell.write_text(pristine_shell)
 
+    # search-zero-state #2: the loaded flag is set but the fetched rows
+    # are discarded — every miss probe still gets an honest-looking
+    # 'not in the KB', while a real name the index holds gets a false
+    # absence (t_892ffcb1: the exact residual fry's real-scale run
+    # named). Only a hit probe after load can catch it.
+    shell.write_text(pristine_shell.replace(
+        "current = j; loaded = true;", "current = []; loaded = true;", 1))
+    code = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
+        capture_output=True, text=True,
+    )
+    if "FAIL search-zero-state:" not in code.stdout + code.stderr:
+        print("PAGE_GATE SELF-TEST FAIL: planted search-zero-state (discarded index) did not turn the gate red")
+        sys.exit(1)
+    print("planted search-zero-state (discarded index): refused by name")
+    shell.write_text(pristine_shell)
+
     # search-inline: the bounded top inflates toward inline-everything —
     # the exact theater the search capability replaced.
     landing = dist / "index.html"
@@ -1055,7 +1109,7 @@ def self_test(dist: Path):
 
     for page_path, text in pristine.items():
         page_path.write_text(text)
-    print(f"self-test: all {len(targets) + 15} planted defects died by name")
+    print(f"self-test: all {len(targets) + 16} planted defects died by name")
 
 def main():
     if "--from-self-test" in sys.argv:
@@ -1128,6 +1182,18 @@ def main():
 
     check_pages(dist, expected)
     check_goldens(dist)
+    # --also-supplied: run the supplied-tree rules over the fixture tree
+    # this run just rendered, so the supplied mode's wiring is exercised
+    # where CI can see it. Real scale stays manual by construction — the
+    # real corpus is not in CI — but a broken supplied mode (the mode the
+    # zero-state lie needed) must not be discovered only by hand.
+    if "--also-supplied" in sys.argv:
+        check_item_pages(dist, expected, fixture_traps=False)
+        check_spell_pages(dist, expected, fixture_traps=False)
+        check_search_index(dist, expected)
+        check_search_pages(dist)
+        print("PAGE_GATE OK supplied-tree pass over the same fixture tree: "
+              "the supplied mode's rules run green there too")
     print("PAGE_GATE OK provenance, absence, escaping, lineage, routes, search, goldens all green")
 
 
