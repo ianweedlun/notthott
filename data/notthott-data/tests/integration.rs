@@ -136,7 +136,7 @@ fn reads_items_with_provenance_from_a_real_build() {
     // Deterministic order: ascending ids, every item present.
     let all = model.items().expect("query all");
     let ids: Vec<i64> = all.iter().map(|i| i.id).collect();
-    assert_eq!(ids, vec![868, 869, 870, 871, 872, 873]);
+    assert_eq!(ids, vec![868, 869, 870, 871, 872, 873, 874]);
 }
 
 #[test]

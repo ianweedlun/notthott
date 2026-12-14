@@ -198,6 +198,7 @@ pub struct ReadModel {
     path: PathBuf,
     schema_version: String,
     built_at: String,
+    build: String,
     durability_pins: ExtractPins,
 }
 
@@ -207,6 +208,7 @@ impl fmt::Debug for ReadModel {
             .field("path", &self.path)
             .field("schema_version", &self.schema_version)
             .field("built_at", &self.built_at)
+            .field("build", &self.build)
             .finish()
     }
 }
@@ -290,6 +292,7 @@ impl ReadModel {
             licence: meta_or(&conn, "durability_licence")?,
             upstream: meta_or(&conn, "durability_upstream")?,
         };
+        let build = meta_or(&conn, "build")?;
 
         // End the shape probe's borrow before the connection moves into the model.
         drop(stmt);
@@ -299,6 +302,7 @@ impl ReadModel {
             path,
             schema_version,
             built_at,
+            build,
             durability_pins,
         })
     }
@@ -311,6 +315,11 @@ impl ReadModel {
     /// The model's `built_at` stamp, verbatim from meta.
     pub fn built_at(&self) -> &str {
         &self.built_at
+    }
+
+    /// The KB build the model was built from, verbatim from meta.
+    pub fn build(&self) -> &str {
+        &self.build
     }
 
     /// The path this model was opened from (for diagnostics only — never
