@@ -7,7 +7,9 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use notthott_data::{Age, Field, ReadError, ReadModel, Stamp, Tier};
+use notthott_data::{
+    Age, Field, ItemRoute, ReadError, ReadModel, RecipeLineage, Stamp, Tier,
+};
 
 /// Repo root: `data/notthott-data` -> up two.
 fn repo_root() -> PathBuf {
@@ -18,9 +20,10 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
-/// A fixed, deterministic fixture root — cleaned before every run.
-fn fixture_root() -> PathBuf {
-    std::env::temp_dir().join("notthott-item-slice-integration")
+/// A fixed, deterministic fixture root per test — cleaned before every
+/// run. Tests run in parallel; a shared root would race two fixture builds.
+fn fixture_root(name: &str) -> PathBuf {
+    std::env::temp_dir().join(format!("notthott-item-slice-integration-{name}"))
 }
 
 fn build_fixture(root: &Path) {
@@ -67,7 +70,7 @@ fn model_path(root: &Path) -> PathBuf {
 
 #[test]
 fn reads_items_with_provenance_from_a_real_build() {
-    let root = fixture_root();
+    let root = fixture_root("items");
     build_fixture(&root);
     let model = ReadModel::open(model_path(&root)).expect("open the built model");
 
@@ -160,4 +163,231 @@ fn refusals_are_named_not_panics() {
         other => panic!("expected a named refusal for a non-model, got {other:?}"),
     }
     std::fs::remove_file(&garbage).ok();
+}
+
+/// C4: the recipes group read through the real producer's output — every
+/// Field/Stamp/Age/lineage/route assertion over the fixture's trap rows.
+#[test]
+fn reads_recipes_with_provenance_from_a_real_build() {
+    let root = fixture_root("recipes");
+    build_fixture(&root);
+    let model = ReadModel::open(model_path(&root)).expect("open the built model");
+
+    // The discriminator is live: this model did rebuild the recipes group.
+    assert!(model.recipes_group_built());
+    assert!(model.rebuilt_tables().contains(&"recipes".to_string()));
+
+    // C4: recipes() ascending by spell id, only the numeric KB rows — the
+    // non-integer id was dropped silently by the builder (measured trap).
+    let all = model.recipes().expect("recipes()");
+    let ids: Vec<i64> = all.iter().map(|r| r.spell_id).collect();
+    assert_eq!(ids, vec![500, 501, 502, 503]);
+
+    // Row 500 — the complete recipe: every field Answered with
+    // Stamp::KbByConstruction{"recipes"}, the group's input-derived age,
+    // lineage verbatim, output 868 linked.
+    let recipe = model.recipe(500).expect("query ok").expect("recipe 500");
+    let r = &recipe.recipe;
+    assert_eq!(r.built_at, Age("2026-11-18T11:06:40Z".to_string()));
+    let kb_stamp = Stamp::KbByConstruction { table: "recipes" };
+    let kb_age = Age("2026-11-18T11:06:40Z".to_string());
+    let kb_int = |value: i64| Field::Answered {
+        value,
+        stamp: kb_stamp.clone(),
+        built_at: kb_age.clone(),
+        tier: Tier::Kb,
+    };
+    assert_eq!(
+        r.profession,
+        Field::Answered {
+            value: "Cooking".to_string(),
+            stamp: kb_stamp.clone(),
+            built_at: kb_age.clone(),
+            tier: Tier::Kb,
+        }
+    );
+    assert_eq!(r.required_skill, kb_int(85));
+    assert_eq!(r.skill_tier, kb_int(100));
+    assert_eq!(r.cooldown_ms, kb_int(30000));
+    assert_eq!(r.reagent_count, kb_int(3));
+    assert_eq!(r.output_item_id, kb_int(868));
+    assert_eq!(r.output_item_route, ItemRoute::Page);
+    assert_eq!(
+        r.teaching_spell,
+        Field::Answered {
+            value: "Example Recipe".to_string(),
+            stamp: Stamp::KbByConstruction { table: "spells" },
+            built_at: Age("2026-11-18T11:06:40Z".to_string()),
+            tier: Tier::Kb,
+        }
+    );
+    assert_eq!(
+        r.lineage,
+        RecipeLineage {
+            source: Some("kb:recipes".to_string()),
+            build: Some("1.60.1.70000".to_string()),
+            generated_at: Some("2026-11-01T00:00:00Z".to_string()),
+            skill_source: Some("kb:db2_skill_lines".to_string()),
+            cooldown_source: Some("kb:recipes.cooldown".to_string()),
+        }
+    );
+
+    // The reagent rows: slots [1,2,3]; a recorded zero is Answered(0).
+    assert_eq!(
+        recipe
+            .reagents
+            .iter()
+            .map(|reagent| reagent.slot)
+            .collect::<Vec<_>>(),
+        vec![1, 2, 3]
+    );
+    assert_eq!(recipe.reagents[2].count.answered(), Some(&0));
+    assert_eq!(recipe.reagents[1].item_route, ItemRoute::NoRow);
+
+    // 501 — every cost field NULL with a sentence; lineage
+    // source/generated_at None; the teaching spell absent, by name.
+    let page501 = model.recipe(501).expect("query ok").expect("recipe 501");
+    let r501 = &page501.recipe;
+    assert!(r501.required_skill.answered().is_none());
+    assert!(r501.reagent_count.answered().is_none());
+    assert_eq!(r501.lineage.source, None);
+    assert_eq!(r501.lineage.generated_at, None);
+    assert_eq!(r501.lineage.build, Some("1.60.1.70000".to_string()));
+    assert_eq!(
+        r501.teaching_spell,
+        Field::Absent {
+            field: "teaching_spell",
+            reason: "the KB names no spell with this id",
+        }
+    );
+    // The NULL reagent count stays absent — never coerced to 0.
+    assert!(page501.reagents[0].count.answered().is_none());
+
+    // 502 — the output item is in no r_items row: NoRow, not NoName.
+    let page502 = model.recipe(502).expect("query ok").expect("recipe 502");
+    assert_eq!(page502.recipe.output_item_route, ItemRoute::NoRow);
+    // The KB's reagent_count claim says 1; the reagent list is empty. The
+    // claim is a claim — never the list's length.
+    assert_eq!(page502.recipe.reagent_count.answered(), Some(&1));
+    assert!(page502.reagents.is_empty());
+
+    // 503 — reagent 871 exists as an item row but is nameless: NoName.
+    let page503 = model.recipe(503).expect("query ok").expect("recipe 503");
+    assert_eq!(page503.reagents[0].item_route, ItemRoute::NoName);
+
+    // No recipe teaches spell 9999 (only an orphan reagent row exists).
+    assert!(model.recipe(9999).expect("query ok").is_none());
+
+    // recipe_reagents() ordered by slot, and the orphan row is real.
+    assert_eq!(
+        model
+            .recipe_reagents(500)
+            .expect("reagents")
+            .iter()
+            .map(|reagent| reagent.slot)
+            .collect::<Vec<_>>(),
+        vec![1, 2, 3]
+    );
+    assert_eq!(model.recipe_reagents(600).expect("orphan").len(), 1);
+}
+
+/// C5: `r_spells` holds named spells only — 506's empty name never lands,
+/// and the page set is ascending, complete, and closed.
+#[test]
+fn reads_spells_named_only_from_a_real_build() {
+    let root = fixture_root("spells");
+    build_fixture(&root);
+    let model = ReadModel::open(model_path(&root)).expect("open the built model");
+
+    let spells = model.spells().expect("spells()");
+    let ids: Vec<i64> = spells.iter().map(|s| s.id).collect();
+    assert_eq!(ids, vec![500, 502, 504, 505]);
+
+    // 506 exists upstream with an empty name: filtered out, so spell(506)
+    // is None — the model cannot distinguish "unnamed" from "absent".
+    assert!(model.spell(506).expect("query ok").is_none());
+
+    // Hostile name round-trips through the model as text.
+    let hostile = model.spell(505).expect("query ok").expect("spell 505");
+    assert_eq!(
+        hostile.name.answered(),
+        Some(&"Salt & Pepper 'Cursed' \"Beta\" <v2>".to_string())
+    );
+
+    // 504: a named spell the KB records no recipe for.
+    assert!(model.recipe(504).expect("query ok").is_none());
+}
+
+/// C3: a v1-shaped model (recipe and spell tables removed) opens, and the
+/// group readers refuse by name with the model's own schema version —
+/// never `TableMissing`, never an empty vec.
+#[test]
+fn a_v1_model_refuses_the_recipes_group_by_name() {
+    let root = fixture_root("v1");
+    build_fixture(&root);
+
+    // Demote a copy of the built model: drop the KB-only groups' tables,
+    // set schema_version "1", drop rebuilt_tables (as v1 models have it).
+    let model_path = model_path(&root);
+    let v1_path = root.join("wow_read_v1.db");
+    std::fs::copy(&model_path, &v1_path).expect("copy the model");
+    let conn = rusqlite::Connection::open(&v1_path).expect("open for demotion");
+    conn.execute("DROP TABLE r_recipes", [])
+        .expect("drop r_recipes");
+    conn.execute("DROP TABLE r_recipe_reagents", [])
+        .expect("drop r_recipe_reagents");
+    conn.execute("DROP TABLE r_spells", []).expect("drop r_spells");
+    conn.execute(
+        "UPDATE read_model_meta SET value = '1' WHERE key = 'schema_version'",
+        [],
+    )
+    .expect("demote schema_version");
+    conn.execute(
+        "DELETE FROM read_model_meta WHERE key = 'rebuilt_tables'",
+        [],
+    )
+    .expect("drop rebuilt_tables");
+    drop(conn);
+
+    let model = ReadModel::open(&v1_path).expect("a v1 model opens");
+    match model.recipes() {
+        Err(ReadError::GroupAbsent {
+            group,
+            schema_version,
+        }) => {
+            assert_eq!(group, "recipes");
+            assert_eq!(schema_version, "1");
+        }
+        other => panic!("expected GroupAbsent{{recipes}}, got {other:?}"),
+    }
+    match model.spells() {
+        Err(ReadError::GroupAbsent { group, .. }) => assert_eq!(group, "spells"),
+        other => panic!("expected GroupAbsent{{spells}}, got {other:?}"),
+    }
+    assert!(!model.recipes_group_built());
+    assert!(model.rebuilt_tables().is_empty());
+
+    // The R15c discriminator, the other side: a v2 model with the recipe
+    // tables present but EMPTY and rebuilt_tables naming some other group.
+    // That is "the KB holds no recipes", honestly — `Ok(vec![])`, not a
+    // refusal — while recipes_group_built() stays false because the last
+    // build did not rebuild the group.
+    let empty_path = root.join("wow_read_empty.db");
+    std::fs::copy(&model_path, &empty_path).expect("copy the model");
+    let conn = rusqlite::Connection::open(&empty_path).expect("open for emptying");
+    conn.execute("DELETE FROM r_recipes", []).expect("empty r_recipes");
+    conn.execute("DELETE FROM r_recipe_reagents", [])
+        .expect("empty r_recipe_reagents");
+    conn.execute(
+        "UPDATE read_model_meta SET value = '[\"items\"]' WHERE key = 'rebuilt_tables'",
+        [],
+    )
+    .expect("rewrite rebuilt_tables");
+    drop(conn);
+    let model = ReadModel::open(&empty_path).expect("the emptied model opens");
+    assert_eq!(
+        model.recipes().expect("an empty group is an answer"),
+        Vec::<notthott_data::Recipe>::new()
+    );
+    assert!(!model.recipes_group_built());
 }

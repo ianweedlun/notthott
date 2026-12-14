@@ -54,6 +54,9 @@ AVAILABLE = ("client", "server", "kb", "computed")
 # A stamp is evidence a reader can follow: a KB row names db/table/id, a
 # pinned extract names its file and the three pins that reproduce it.
 KB_SOURCE = re.compile(r"^[^/\s]+/[^/\s]+/\d+$")
+# A KB-only group (seam contract §4.2): the row is the KB's by construction —
+# the source names the table; no db/table/id triple exists to invent.
+KB_BY_CONSTRUCTION = re.compile(r"^kb-by-construction/[^/\s]+$")
 EXTRACT_PINS = ("data-sha256", "data-licence", "data-upstream")
 
 # The document key a renderer emits -> the matrix field(s) it draws. The
@@ -67,6 +70,30 @@ FIELD_OF = {
     "starts_quest": ("item.starts_quest",),
     "wowhead": ("item.wowhead",),
     "max_durability": ("item.max_durability",),
+    # The spell & recipe slice (CAPABILITIES row 2): KB by construction
+    # (seam contract §4.2) — the client tier is not wired in the reboot.
+    "name": ("spell.name",),
+    "subtext": ("spell.subtext",),
+    "category_name": ("spell.category",),
+    "spell": ("entity.id",),
+    "teaching_spell": ("recipe.teaching_spell",),
+    "recipe_name": ("recipe.name",),
+    "profession": ("recipe.profession",),
+    "skill_tier": ("recipe.skill_tier",),
+    "required_skill": ("recipe.required_skill",),
+    "tool": ("recipe.tool",),
+    "cooldown": ("recipe.cooldown",),
+    "cooldown_ms": ("recipe.cooldown_ms",),
+    "output_item_id": ("recipe.output_item",),
+    "output_item_name": ("recipe.output_item_name",),
+    "output_count": ("recipe.output_count",),
+    "trivial_low": ("recipe.trivial_low",),
+    "trivial_high": ("recipe.trivial_high",),
+    "reagent_count": ("recipe.reagent_count",),
+    "slot": ("recipe_reagent.slot",),
+    "count": ("recipe_reagent.count",),
+    "item_id": ("recipe_reagent.item",),
+    "item_name": ("recipe_reagent.item_name",),
 }
 
 # Ladder-table prose -> tier id. The table names tiers in words; the gate needs
@@ -272,10 +299,11 @@ def check_answers(violations, answers, matrix):
                     f"tier-stamp-agreement: {where} is kb but the element "
                     f"carries extract pin(s) {', '.join(pins)}"
                 )
-            elif not KB_SOURCE.match(source):
+            elif not (KB_SOURCE.match(source) or KB_BY_CONSTRUCTION.match(source)):
                 violations.append(
                     f"tier-stamp-agreement: {where} is kb but its source "
-                    f"{source!r} is not a db/table/id row"
+                    f"{source!r} is neither a db/table/id row nor a "
+                    f"kb-by-construction/<table> name"
                 )
         else:
             violations.append(

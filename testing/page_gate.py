@@ -199,11 +199,16 @@ def check_spell_pages(dist: Path, expected: dict):
                         )
             # The KB-by-construction stamp renders as the name "kb": a
             # db/table/id triple on a recipe cell would be an invented stamp.
-            if attrs.get("data-tier") == "kb" and attrs.get("data-source") != "kb":
+            source = attrs.get("data-source", "")
+            if attrs.get("data-tier") == "kb" and not (
+                re.fullmatch(r"[^/\s]+/[^/\s]+/\d+", source)
+                or re.fullmatch(r"kb-by-construction/[^/\s]+", source)
+            ):
                 fail(
                     "kb-by-construction-source",
                     f"spell {id_}: a kb-tier cell's data-source is "
-                    f"{attrs.get('data-source')!r}, not \"kb\"",
+                    f"{source!r}, neither a db/table/id row nor a "
+                    f"kb-by-construction/<table> name",
                 )
 
         # An absence is a sentence, not an empty cell.
@@ -355,8 +360,9 @@ def plant(page_html: str, rule: str) -> str:
     if rule == "provenance-completeness":
         return page_html.replace(' data-tier="kb"', "", 1)
     if rule == "absence-sentences":
+        # B7-era sentences name their field at compile time — scrub one.
         return page_html.replace(
-            'data-absent="1">the KB records no value for this field</td>',
+            'data-absent="1">the KB records no item_class for this item</td>',
             'data-absent="1"></td>',
             1,
         )
@@ -385,7 +391,9 @@ def plant(page_html: str, rule: str) -> str:
     if rule == "meta-build-not-lineage":
         return page_html.replace("(KB build 1.60.1.71139)", "(KB build)", 1)
     if rule == "kb-by-construction-source":
-        return page_html.replace('data-field="slot" data-value="1" data-source="kb"', 'data-field="slot" data-value="1" data-source="wow_forever.db/recipes/500"', 1)
+        # A kb cell whose source is NEITHER a db/table/id row nor a
+        # kb-by-construction/<table> name — an invented stamp.
+        return page_html.replace('data-source="kb-by-construction/recipe_reagents"', 'data-source="vibes"', 1)
     if rule == "item-route-states":
         # 868 is linked twice (produces and a reagent slot): a lie needs
         # both links dead, or the surviving one papers over the break.
@@ -394,9 +402,9 @@ def plant(page_html: str, rule: str) -> str:
         # The exact lie: reagent rows conjured out of the KB's claim.
         return page_html.replace(
             '<tr><td colspan="3" class="absent" data-absent="1">the KB records no reagent rows for this recipe</td></tr>',
-            '<tr><td data-field="slot" data-value="1" data-source="kb" data-built-at="2026-11-18T11:06:40Z" data-tier="kb">1</td>'
-            '<td data-field="item_name" data-value="Ghost Output" data-source="kb" data-built-at="2026-11-18T11:06:40Z" data-tier="kb">Ghost Output</td>'
-            '<td data-field="count" data-value="1" data-source="kb" data-built-at="2026-11-18T11:06:40Z" data-tier="kb">1</td></tr>',
+            '<tr><td data-field="slot" data-value="1" data-source="kb-by-construction/recipe_reagents" data-built-at="2026-11-18T11:06:40Z" data-tier="kb">1</td>'
+            '<td data-field="item_name" data-value="Ghost Output" data-source="kb-by-construction/recipe_reagents" data-built-at="2026-11-18T11:06:40Z" data-tier="kb">Ghost Output</td>'
+            '<td data-field="count" data-value="1" data-source="kb-by-construction/recipe_reagents" data-built-at="2026-11-18T11:06:40Z" data-tier="kb">1</td></tr>',
             1,
         )
     if rule == "skill-label-distinct":
