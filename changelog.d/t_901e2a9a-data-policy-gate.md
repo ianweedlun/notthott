@@ -1,0 +1,3 @@
+- Added `docs/data-policy.md` documenting the four-tier sourcing ladder and the policy that Wowhead is citation only with no crawler
+- Created `testing/data_policy_gate.py` enforcing the data policy by scanning for any wowhead fetches or references in the codebase  
+- Updated `.github/workflows/ci.yml` to include the new data policy gate in the contract job
