@@ -34,7 +34,7 @@ Data built at 2026-11-18T11:06:40Z (KB build 1.60.1.71139).</p>
 (function () {
   var bar = document.getElementById('omnibar');
   var list = document.getElementById('suggest');
-  var entries = null, first = null;
+  var entries = [{"id":868,"name":"Example Item","label":"Example Item — Weapon","url":"/item/868/"},{"id":869,"name":"Cheap Item","label":"Cheap Item — Armor","url":"/item/869/"},{"id":870,"name":"Null Fields Item","label":"Null Fields Item","url":"/item/870/"},{"id":872,"name":"Durability Item","label":"Durability Item — Gem","url":"/item/872/"},{"id":873,"name":"Regular Item","label":"Regular Item — Trinket","url":"/item/873/"},{"id":874,"name":"Salt &amp; Pepper &#39;Cursed&#39; &quot;Beta&quot; &lt;v2&gt;","label":"Salt &amp; Pepper &#39;Cursed&#39; &quot;Beta&quot; &lt;v2&gt; — Trade Goods","url":"/item/874/"}], first = null;
   function esc(s) {
     return s.replace(/[&<>"']/g, function (c) {
       return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
@@ -66,9 +66,6 @@ Data built at 2026-11-18T11:06:40Z (KB build 1.60.1.71139).</p>
     }
     render(out, t);
   }
-  fetch('search.json').then(function (r) { return r.json(); }).then(function (j) {
-    entries = j;
-  });
   bar.addEventListener('input', function () { search(bar.value); });
   document.getElementById('f').addEventListener('submit', function (ev) {
     ev.preventDefault();

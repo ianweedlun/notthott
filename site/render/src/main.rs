@@ -78,8 +78,11 @@ fn main() {
 
     // The landing page with the omnibar, and the suggest index it reads.
     std::fs::create_dir_all(&staging).expect("create staging root");
-    std::fs::write(staging.join("index.html"), render_landing(&model))
-        .expect("write landing page");
+    std::fs::write(
+        staging.join("index.html"),
+        render_landing(&model, &index_entries),
+    )
+    .expect("write landing page");
     std::fs::write(staging.join("search.json"), render_search_json(&index_entries))
         .expect("write suggest index");
 
@@ -277,7 +280,7 @@ fn render_item_page(model: &ReadModel, item: &notthott_data::Item) -> String {
     )
 }
 
-fn render_landing(model: &ReadModel) -> String {
+fn render_landing(model: &ReadModel, entries: &[(i64, String, String)]) -> String {
     let head = r#"<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -361,10 +364,21 @@ Data built at "#;
 </html>
 "#;
     // The landing carries no per-field values; it names the model's stamps.
+    // The suggest index is INLINED — a sandboxed pane (preview, offline
+    // mirror) kills fetch() silently, and a search box that shows nothing
+    // is a defect. search.json still ships for anything that wants it.
+    let entries_js = render_search_json(entries);
+    let entries_js = entries_js.trim_end();
+    let inlined = format!("var entries = {entries_js}, first = null;");
     format!(
         "{head}{built_at} (KB build {build}){tail}",
         built_at = esc(model.built_at()),
         build = esc(model.build()),
+    )
+    .replace("var entries = null, first = null;", &inlined)
+    .replace(
+        "  fetch('search.json').then(function (r) { return r.json(); }).then(function (j) {\n    entries = j;\n  });\n",
+        "",
     )
 }
 
