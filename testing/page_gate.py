@@ -12,9 +12,11 @@ Usage:
 Exits 0 green; non-zero names the first failing rule on stderr.
 """
 
+import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -29,8 +31,6 @@ HOST_PATH = "/home/"
 # The ids the fixture guarantees. Items: named rows get pages, 871 (NULL
 # name) does not. Spells: 500-505 get pages; 506 (empty name) and the
 # non-integer recipe id must not.
-NAMED_IDS = [868, 869, 870, 872, 873, 874]
-SPELL_IDS = [500, 501, 502, 503, 504, 505]
 
 
 class Page:
@@ -88,12 +88,43 @@ def fail(rule: str, detail: str):
     sys.exit(1)
 
 
-def check_item_pages(dist: Path):
+def expected_from_model(model: Path):
+    """The page sets the model itself names — never a literal list (B9).
+
+    Items: named rows get pages, nameless rows are skipped and counted.
+    Spells: every named spell, plus every recipe's teaching spell (the
+    recipe facts are real and the absence is the answer).
+    """
+    conn = sqlite3.connect(f"file:{model}?mode=ro", uri=True)
+    try:
+        item_ids = [r[0] for r in conn.execute(
+            "select id from r_items where name is not null order by id")]
+        skipped = conn.execute(
+            "select count(*) from r_items where name is null").fetchone()[0]
+        spell_ids = sorted({r[0] for r in conn.execute(
+            "select id from r_spells union select spell_id from r_recipes")})
+    finally:
+        conn.close()
+    return {"item_ids": item_ids, "skipped": skipped, "spell_ids": spell_ids}
+
+
+def save_expected(root: Path, expected: dict):
+    (root / "expected.json").write_text(json.dumps(expected))
+
+
+def load_expected(root: Path) -> dict:
+    path = root / "expected.json"
+    if not path.is_file():
+        fail("page-count", "expected.json absent — the model-derived page set was never recorded")
+    return json.loads(path.read_text())
+
+
+def check_item_pages(dist: Path, expected: dict):
     """B5/B7/B8/B10/B11 over the item pages, plus the page count (B9)."""
     item_dir = dist / "item"
     ids = sorted(int(p.name) for p in item_dir.iterdir())
-    if ids != NAMED_IDS:
-        fail("page-count", f"rendered {ids}, expected {NAMED_IDS} (nameless rows must be skipped)")
+    if ids != expected["item_ids"]:
+        fail("page-count", f"rendered {ids}, the model names {expected['item_ids']} (nameless rows must be skipped)")
 
     for id_ in ids:
         page = Page(item_dir / str(id_) / "index.html")
@@ -143,15 +174,15 @@ def check_item_pages(dist: Path):
                 fail("escaping", "item 874: raw <v2> markup leaked into the page")
 
 
-def check_spell_pages(dist: Path):
+def check_spell_pages(dist: Path, expected: dict):
     """The spell/recipe slice's rules over the /spell/ pages."""
     spell_dir = dist / "spell"
     ids = sorted(int(p.name) for p in spell_dir.iterdir())
-    if ids != SPELL_IDS:
+    if ids != expected["spell_ids"]:
         fail(
             "spell-page-count",
-            f"rendered spell pages {ids}, expected {SPELL_IDS} "
-            "(506 is nameless and the non-integer recipe id was dropped: no pages)",
+            f"rendered spell pages {ids}, the model names {expected['spell_ids']} "
+            "(every named spell plus every recipe's teaching spell — a nameless spell with no recipe gets no page)",
         )
 
     for id_ in ids:
@@ -281,7 +312,7 @@ def check_spell_pages(dist: Path):
         fail("escaping", "spell 505: raw <v2> markup leaked into the page")
 
     # The effects gap is NAMED on every spell page — never papered over.
-    for id_ in SPELL_IDS:
+    for id_ in expected["spell_ids"]:
         page = Page(spell_dir / str(id_) / "index.html")
         if "no spell description or effects" not in " ".join(page.texts):
             fail(
@@ -301,22 +332,22 @@ def check_goldens(dist: Path):
         fail("goldens", f"fresh render differs from committed goldens:\n{result.stdout[:500]}{result.stderr[:500]}")
 
 
-def check_search_index(dist: Path):
+def check_search_index(dist: Path, expected: dict):
     import json
 
     index = json.loads((dist / "search.json").read_text())
     ids = [e["id"] for e in index]
-    if ids != sorted(ids) or ids != NAMED_IDS:
-        fail("search-index", f"search.json ids {ids} are not {NAMED_IDS} in ascending order")
+    if ids != sorted(ids) or ids != expected["item_ids"]:
+        fail("search-index", f"search.json ids {ids} are not the model's {expected['item_ids']} in ascending order")
     for entry in index:
         if not re.fullmatch(r"/item/\d+/", entry["url"]):
             fail("search-index", f"bad url {entry['url']!r}")
 
 
-def check_pages(dist: Path):
+def check_pages(dist: Path, expected: dict):
     """Every rendered-page rule; the mode --from-self-test re-runs."""
-    check_item_pages(dist)
-    check_spell_pages(dist)
+    check_item_pages(dist, expected)
+    check_spell_pages(dist, expected)
 
 
 def plant(page_html: str, rule: str) -> str:
@@ -450,9 +481,10 @@ def self_test(dist: Path):
 
 def main():
     if "--from-self-test" in sys.argv:
-        # Re-run the page checks over the (possibly planted) dist tree.
+        # Re-run the page checks over the (possibly planted) dist tree,
+        # against the page set the model named (never a literal).
         root = Path(tempfile.gettempdir()) / "notthott-page-gate"
-        check_pages(root / "dist")
+        check_pages(root / "dist", load_expected(root))
         return
 
     root = Path(tempfile.gettempdir()) / "notthott-page-gate"
@@ -461,15 +493,34 @@ def main():
     root.mkdir(parents=True)
     model = build_fixture(root)
     dist = root / "dist"
-    render(model, dist)
+    stdout = render(model, dist)
+    expected = expected_from_model(model)
+    save_expected(root, expected)
+
+    # The renderer's own count line must agree with the model (B9).
+    m = re.fullmatch(
+        r"pages=(\d+) spell_pages=(\d+) skipped_no_name=(\d+)", stdout)
+    if not m:
+        fail("page-count", f"renderer printed no count line: {stdout!r}")
+    pages, spell_pages, skipped = (int(m.group(i)) for i in (1, 2, 3))
+    if (pages != len(expected["item_ids"])
+            or spell_pages != len(expected["spell_ids"])
+            or skipped != expected["skipped"]):
+        fail(
+            "page-count",
+            f"renderer claims pages={pages} spell_pages={spell_pages} "
+            f"skipped_no_name={skipped}, the model names "
+            f"{len(expected['item_ids'])} pages / {len(expected['spell_ids'])} "
+            f"spell pages / {expected['skipped']} skipped",
+        )
 
     if "--self-test" in sys.argv:
         self_test(dist)
         print("PAGE_GATE OK self-test green")
         return
 
-    check_pages(dist)
-    check_search_index(dist)
+    check_pages(dist, expected)
+    check_search_index(dist, expected)
     check_goldens(dist)
     print("PAGE_GATE OK provenance, absence, escaping, lineage, routes, goldens all green")
 
