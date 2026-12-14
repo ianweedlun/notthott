@@ -70,6 +70,13 @@ FIELD_OF = {
     "starts_quest": ("item.starts_quest",),
     "wowhead": ("item.wowhead",),
     "max_durability": ("item.max_durability",),
+    # The quest-only-drop overlay's cells: server tier only — the overlay
+    # is the only source that carries them (data-precedence.md, matrix).
+    "quest_drop_kind": ("item.quest_drop_kind",),
+    "quest_drop_name": ("item.quest_drop_name",),
+    "quest_drop_zone": ("item.quest_drop_zone",),
+    "quest_drop_levels": ("item.quest_drop_levels",),
+    "quest_drop_chance": ("item.quest_drop_chance",),
     # The spell & recipe slice (CAPABILITIES row 2): KB by construction
     # (seam contract §4.2) — the client tier is not wired in the reboot.
     "name": ("spell.name",),
@@ -283,11 +290,17 @@ def check_answers(violations, answers, matrix):
             )
             continue
 
-        # rule 3: the tier agrees with the stamp shape beside it.
+        # rule 3: the tier agrees with the stamp shape beside it. A server
+        # stamp is one of two shapes: the extract's pins (sha256/licence/
+        # upstream — the durability extract) or the overlay's dataset pins
+        # (sha256/version/commit — the quest-only-drop overlay rows).
         pins = [name for name in EXTRACT_PINS if name in attributes]
         source = attributes.get("data-source", "")
         if tier == "server":
-            missing = [name for name in EXTRACT_PINS if name not in attributes]
+            overlay_pins = "data-version" in attributes or "data-commit" in attributes
+            required = ("data-sha256", "data-version", "data-commit") if overlay_pins \
+                else EXTRACT_PINS
+            missing = [name for name in required if name not in attributes]
             if missing:
                 violations.append(
                     f"tier-stamp-agreement: {where} is server but the element "

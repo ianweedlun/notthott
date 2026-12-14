@@ -161,10 +161,17 @@ def check_item_pages(dist: Path, expected: dict):
             if not m.group(1).strip():
                 fail("absence-sentences", f"item {id_}: an absence cell is empty")
 
-        # B8: server-tier fields carry the extract pins, kb fields never do.
+        # B8: server-tier fields carry their pins — the extract pins
+        # (sha256/licence/upstream) or the overlay's dataset pins
+        # (sha256/version/commit) — and kb fields never do.
         for attrs in page.attrs:
             if attrs.get("data-tier") == "server":
-                for pin in ("data-sha256", "data-licence", "data-upstream"):
+                if "data-sha256" not in attrs:
+                    fail("server-tier-pins", f"item {id_}: server field missing data-sha256")
+                overlay_pins = "data-version" in attrs or "data-commit" in attrs
+                required = ("data-version", "data-commit") if overlay_pins \
+                    else ("data-licence", "data-upstream")
+                for pin in required:
                     if pin not in attrs:
                         fail("server-tier-pins", f"item {id_}: server field missing {pin}")
             if attrs.get("data-tier") == "kb" and "data-sha256" in attrs:

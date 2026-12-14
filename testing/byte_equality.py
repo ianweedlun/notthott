@@ -121,17 +121,21 @@ def finish_side(side):
             "stdout": stdout, "stderr": stderr}
 
 
-def compare_trees(a_root, a_tree, b_root, b_tree, fixture):
+def compare_trees(a_root, a_tree, b_root, b_tree, fixture, homes=()):
     """Byte-compare two import results.
 
     The only substitutions are each side's own path parameters — the state
-    root, the tree the script ran from, and the shared dump file's address
+    root, the tree the script ran from, the shared dump file's address, and
+    any data home the harness pinned via NOTTHOTT_HOME (normalised to the
+    same token as the tree, since that is exactly what it stands in for)
     — which the acceptance names explicitly: 'path parameters may move; the
     bytes may not'. The manifest embeds those paths as absolute strings, so
     two roots can never agree byte-for-byte on them; every other byte must
     be identical.
     """
     def normalise(data, root, tree):
+        for home in homes:
+            data = data.replace(str(home).encode(), b"<TREE>")
         return (data.replace(str(fixture).encode(), b"<FIXTURE>")
                     .replace(str(tree).encode(), b"<TREE>")
                     .replace(str(root).encode(), b"<ROOT>"))
@@ -179,6 +183,17 @@ def fixture_mode(attempts=5):
                           "archive tag's copy; the fixture moved, so the "
                           "comparison inputs must be re-pinned")
         last = None
+        # Equal inputs, equal homes: each side gets its own NOTTHOTT_HOME so
+        # the seam under test is the scripts, not the host's staged data. The
+        # moved side used to inherit this checkout's home, so the moment a
+        # dataset was pinned host-locally (the polestar quest merge, first)
+        # the new side resolved quest names the archive never could — six
+        # files of lawful difference the retry loop could never absorb. A
+        # data-dependent equality proof belongs to the read-model mode; this
+        # one proves the move, and the move alone.
+        neutral_home = tmp / "neutral-data-home"
+        neutral_home.mkdir()
+        homes = {"old": old_tree, "new": neutral_home}
         for attempt in range(1, attempts + 1):
             roots = {}
             for label, script in (("old", old_script), ("new", new_script)):
@@ -188,7 +203,9 @@ def fixture_mode(attempts=5):
             results = [finish_side(s) for s in [
                 launch_side(label, script,
                             ["--dump", fixture, "--root", root,
-                             "--no-render"])
+                             "--no-render"],
+                            env={**os.environ,
+                                 "NOTTHOTT_HOME": str(homes[label])})
                 for label, (script, root) in roots.items()]]
             bad = [r for r in results if r["rc"] != 0]
             if bad:
@@ -199,7 +216,7 @@ def fixture_mode(attempts=5):
             old_root = roots["old"][1]
             new_root = roots["new"][1]
             diffs = compare_trees(old_root, old_tree, new_root, ROOT,
-                                  fixture)
+                                  fixture, homes=(old_tree, neutral_home))
             files = sorted(str(p.relative_to(old_root))
                            for p in old_root.rglob("*") if p.is_file())
             total = sum((old_root / f).stat().st_size for f in files)

@@ -1,0 +1,16 @@
+{
+  "about": "Every third-party clone this project reads data from: the checkout's home, the exact upstream revision pinned, and its licence. The read model locates the pinned polestar clone through this manifest (wow_read_build.overlay_stamp); a clone whose checkout is missing on the host is a named absence, never a failure — CI has no databases. Bytes are not committed: the data homes under wow-sync/ are host-local staged artifacts, each re-creatable from the upstream named here, hash-verified at read time against the dataset's own manifest (datapackage.json, source.json).",
+  "clones": [
+    {
+      "name": "polestar",
+      "path": "wow-sync/databases/polestar",
+      "commit": "07a8b86bafd0228eccc40b2df7a8fd85062d4adc",
+      "upstream": "https://github.com/fitzforge/polestar.git",
+      "upstream_ref": "origin/next",
+      "upstream_commit": "07a8b86bafd0228eccc40b2df7a8fd85062d4adc",
+      "tag": "",
+      "licence": "GPL-3.0",
+      "about": "The quest merge (data/forever/quests.json, built with polestar's own `forge data build` at this commit) and the forever-db quest-only drop dataset (forever-db/data/item_source.jsonl, sha-verified against forever-db/datapackage.json). The producer pin is the revision the reboot's predecessor tree recorded for the same job (its vendor manifest, tag v0.4.3.1, upstream next at this commit); polestar is public, so the rebuild needs nothing from the lost tree."
+    }
+  ]
+}

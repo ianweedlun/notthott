@@ -59,6 +59,10 @@ TMP = OUT.with_suffix('.db.tmp')
 # r_quests here, stamped `source_db = quests.json` — never as a KB row the KB
 # never held.
 QUESTS_JSON = REPO_ROOT / 'wow-sync/databases/polestar/data/forever/quests.json'
+# The merge's own manifest (sha256, licence, upstream, producer): where it
+# declares a sha256, bytes that do not match refuse the build — the same
+# corruption class as the durability extract and the pinned overlay.
+QUESTS_MANIFEST = QUESTS_JSON.parent / 'source.json'
 # Polestar's Forever snapshot also carries the names behind a giver id, and the
 # addon DB carries the start/end links the merge leaves empty. Reading either
 # from wow-leveling would reach into a neighbour module, so `quest_entities.py`
@@ -701,9 +705,11 @@ def _self_test_mode() -> int:
         # check goes red on the drift. The items group's pinned-overlay
         # inputs (asset + datapackage.json) are resolved at stamp time by
         # `_group_stamps` and deliberately absent from the literal list.
+        declared = {group: sorted(Path(path).name for path in paths)
+                    for group, paths in GROUP_INPUTS.items()}
         expected_input_files = {
             'quests': ['quest-entities.json', 'quest-facts.json',
-                       'quests.json', 'wow_forever.db'],
+                       'quests.json', 'source.json', 'wow_forever.db'],
             'items': ['MANIFEST.json', 'item_template_durability.csv',
                       'quests.json', 'source.json', 'wow_forever.db'],
             'npcs': ['wow_forever.db'],
@@ -711,13 +717,41 @@ def _self_test_mode() -> int:
             'sets': ['wow_forever.db'],
             'recipes': ['wow_forever.db'],
         }
-        declared = {group: sorted(Path(path).name for path in paths)
-                    for group, paths in GROUP_INPUTS.items()}
         assert declared == expected_input_files, \
             f'declared group inputs drifted: {declared}'
         checks += 1
-    print(f'self-test: {checks} checks passed; 3 planted defects died '
-          '(corrupted-extract-sha refused, unknown-item max_durability '
+        # Canary 6: a quest merge whose bytes are not the ones its own
+        # source.json declares refuses before any merge row is imported —
+        # the same corruption class as the durability extract (canary 1).
+        merge_dir = root / 'merge'
+        merge_dir.mkdir()
+        merge_path = merge_dir / 'quests.json'
+        merge_path.write_text('{"1": {"name": "sample"}}', encoding='utf-8')
+        (merge_dir / 'source.json').write_text(json.dumps({
+            'sha256': '0' * 64, 'licence': 'GPL-3.0',
+            'upstream': 'https://github.com/fitzforge/polestar',
+        }) + '\n', encoding='utf-8')
+        try:
+            _refuse_bad_merge(merge_path, sha(merge_path))
+        except SystemExit as exc:
+            assert 'corrupt' in str(exc) and 'declares' in str(exc), \
+                f'merge corruption refused without naming the sha: {exc}'
+            print('canary corrupted-merge-sha: refused: '
+                  + str(exc).replace(str(merge_path), merge_path.name))
+        else:
+            raise AssertionError('corrupted quest merge was imported silently')
+        checks += 1
+        # ...and the honest path: a manifest that declares the real sha
+        # passes the same gate without a refusal.
+        (merge_dir / 'source.json').write_text(json.dumps({
+            'sha256': sha(merge_path), 'licence': 'GPL-3.0',
+            'upstream': 'https://github.com/fitzforge/polestar',
+        }) + '\n', encoding='utf-8')
+        _refuse_bad_merge(merge_path, sha(merge_path))
+        checks += 1
+    print(f'self-test: {checks} checks passed; 4 planted defects died '
+          '(corrupted-extract-sha refused, corrupted-merge-sha refused, '
+          'unknown-item max_durability '
           'refused, additive join kept every KB row)')
     return 0
 
@@ -930,14 +964,21 @@ def _load_quests(dst, src, built):
     mtime = QUESTS_JSON.stat().st_mtime
     meta['quests_json_mtime'] = repr(mtime)
     meta['quests_json_sha256'] = sha(QUESTS_JSON)
+    _refuse_bad_merge(QUESTS_JSON, meta['quests_json_sha256'])
     meta['objectives_checked_at'] = time.strftime('%Y-%m-%dT%H:%M:%SZ',
                                                   time.gmtime(mtime))
     data = json.loads(QUESTS_JSON.read_text(encoding='utf-8'))
     maps, links = _load_entities()
     for kind in ('npc', 'object', 'item'):
         maps.setdefault(kind, {})
-    area_names = {row['area_id']: row['name']
-                  for row in src.execute('select area_id, name from db2_areas')}
+    # The real upstream KB artifact (gblaku, build 1.60.1.71346) carries no
+    # db2_areas table: a merge quest's zone stays an honest NULL rather than
+    # failing the build, exactly like db2_factions below.
+    try:
+        area_names = {row['area_id']: row['name']
+                      for row in src.execute('select area_id, name from db2_areas')}
+    except sqlite3.Error:
+        area_names = {}
     maps['npc'] = {**maps['npc'],
                    **{row['id']: row['name'] for row in
                       src.execute('select id, name from npcs')}}
@@ -1099,6 +1140,35 @@ def _jsonl(path):
             if line:
                 rows.append(json.loads(line))
     return rows
+
+
+def _merge_declared_sha(quests_path):
+    """The sha256 the merge's own source.json declares, '' when undeclared.
+
+    An unreadable or unstaged manifest is the named-absence case, never a
+    refusal: the loader stamps the bytes it actually hashed, and a refusal
+    needs a declaration to disagree with.
+    """
+    try:
+        manifest = json.loads((Path(quests_path).parent / 'source.json')
+                              .read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return ''
+    return str(manifest.get('sha256') or '')
+
+
+def _refuse_bad_merge(quests_path, actual_sha):
+    """Refuse a quest merge whose bytes are not the ones source.json declares.
+
+    Same corruption class as the durability extract and the pinned overlay:
+    the loader refuses before any merge row is imported, naming both hashes.
+    """
+    declared = _merge_declared_sha(quests_path)
+    if declared and declared != actual_sha:
+        raise SystemExit(
+            f'WOW_READ_BUILD FAIL: {Path(quests_path).name} is sha256 '
+            f'{actual_sha}, but its source.json declares {declared}. The '
+            f'quest merge is corrupt; no merge row is imported from it.')
 
 
 def overlay_stamp():
@@ -1310,7 +1380,7 @@ SCHEMA_VERSION = '2'
 # through vendor/MANIFEST.json or WOW_POLESTAR_ROOT); `_group_stamps` adds
 # them at stamp time, which is why they are not literal paths here.
 GROUP_INPUTS = {
-    'quests': (KB, QUESTS_JSON, QUEST_ENTITIES, QUEST_FACTS),
+    'quests': (KB, QUESTS_JSON, QUESTS_MANIFEST, QUEST_ENTITIES, QUEST_FACTS),
     'items': (KB, QUESTS_JSON, DURABILITY_CSV, DURABILITY_MANIFEST,
               VENDOR_MANIFEST),
     'npcs': (KB,),
@@ -1636,7 +1706,17 @@ def main():
                    and abs(float(stored['quests_json_mtime']) - objectives_mtime) < 0.001
                    and stored.get('quest_entities_mtime')
                    and abs(float(stored['quest_entities_mtime']) - entities_mtime) < 0.001)
-        if (hashed or stamped) and complete:
+        # Content, not clock: the stamped branch answers "same input state",
+        # so an input that was ABSENT at stamp time must be checked by content
+        # too — a new file changes no stored mtime, and a stamped-only no-op
+        # would keep serving a model that never saw it (durability extract,
+        # pinned overlay: both were named absences once).
+        current = (stored.get('durability_sha256', '') == durability_sha
+                   and stored.get('item_source_overlay_sha256', '')
+                   == overlay['sha256']
+                   and stored.get('item_source_overlay_version', '')
+                   == overlay['version'])
+        if (hashed or stamped) and current and complete:
             return 0
     if TMP.exists():
         TMP.unlink()
