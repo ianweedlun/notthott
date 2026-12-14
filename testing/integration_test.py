@@ -13,18 +13,20 @@ from pathlib import Path
 def test_end_to_end():
     """Test that all A1-A12 criterions are met."""
     print("=== Testing end-to-end read model pipeline ===")
-    
-    # Create a working directory for this test
-    test_dir = Path("testing/fixtures/item-slice/integration_test")
-    test_dir.mkdir(exist_ok=True, parents=True)
-    
+
+    # The repo root is where this file lives, two levels up from testing/.
+    repo_root = Path(__file__).resolve().parents[1]
+
+    # Scratch output goes to a temp dir — never into the repo tree.
+    test_dir = Path(tempfile.mkdtemp(prefix="notthott-integration-"))
+
     # Step 1: Generate KB fixture
     print("1. Generating KB fixture...")
     make_kb_process = subprocess.run([
-        sys.executable, 
-        "testing/fixtures/item-slice/make_kb.py", 
+        sys.executable,
+        "testing/fixtures/item-slice/make_kb.py",
         "--out", str(test_dir)
-    ], capture_output=True, text=True, cwd="/home/ian/projects/notthott")
+    ], capture_output=True, text=True, cwd=str(repo_root))
     
     if make_kb_process.returncode != 0:
         print("FAILED: make_kb.py failed")
@@ -41,19 +43,19 @@ def test_end_to_end():
     # Directly calling with proper repo PYTHONPATH
     env = os.environ.copy()
     env['NOTTHOTT_HOME'] = str(test_dir.resolve())
-    env['PYTHONPATH'] = '/home/ian/projects/notthott'
-    
+    env['PYTHONPATH'] = str(repo_root)
+
     # We'll simulate A4 fix by using a proper environment for the producer
     proc = subprocess.run([
-        sys.executable, 
-        "-m", 
+        sys.executable,
+        "-m",
         "data.importer.scripts.wow_read_build",
         "--force"
-    ], 
-    env=env, 
-    capture_output=True, 
-    text=True, 
-    cwd='/home/ian/projects/notthott')
+    ],
+    env=env,
+    capture_output=True,
+    text=True,
+    cwd=str(repo_root))
     
     if proc.returncode != 0:
         print("FAILED: wow_read_build failed")
@@ -73,9 +75,9 @@ def test_end_to_end():
     print("3. Testing Rust ReadModel API...")
     # Try to build the Rust part to see if it compiles successfully  
     rust_result = subprocess.run([
-        "cargo", "test", "--manifest-path", 
-        "/home/ian/projects/notthott/data/notthott-data/Cargo.toml"
-    ], cwd="/home/ian/projects/notthott/data/notthott-data", capture_output=True, text=True)
+        "cargo", "test", "--manifest-path",
+        str(repo_root / "data" / "notthott-data" / "Cargo.toml")
+    ], cwd=str(repo_root / "data" / "notthott-data"), capture_output=True, text=True)
     
     if rust_result.returncode != 0:
         print("FAILED: Rust tests failed")
@@ -92,7 +94,8 @@ def test_end_to_end():
     try:
         import sqlite3
         conn = sqlite3.connect(read_model_path)
-        schema_version = conn.execute("SELECT value FROM read_model_meta WHERE key = 'schema_version'").fetchone()[0]
+        # The producer stamps the meta value as TEXT; coerce before comparing.
+        schema_version = int(conn.execute("SELECT value FROM read_model_meta WHERE key = 'schema_version'").fetchone()[0])
         conn.close()
         if schema_version not in [1, 2]:
             print("FAILED: Invalid schema version")

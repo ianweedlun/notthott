@@ -47,6 +47,12 @@ jobs:
         run: |
           python3 testing/data_policy_gate.py --self-test
           python3 testing/data_policy_gate.py
+      - name: spell & recipe pages pass the page gate (provenance, absence, lineage, routes, goldens)
+        # The plain gate is what executes the goldens rules; --self-test
+        # alone never ran them (same defect class the item gate caught).
+        run: |
+          python3 testing/page_gate.py
+          python3 testing/page_gate.py --self-test
 
   importer:
     runs-on: ubuntu-latest
