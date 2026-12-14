@@ -63,22 +63,30 @@ QUESTS_JSON = REPO_ROOT / 'wow-sync/databases/polestar/data/forever/quests.json'
 # declares a sha256, bytes that do not match refuse the build — the same
 # corruption class as the durability extract and the pinned overlay.
 QUESTS_MANIFEST = QUESTS_JSON.parent / 'source.json'
-# Polestar's Forever snapshot also carries the names behind a giver id, and the
-# addon DB carries the start/end links the merge leaves empty. Reading either
-# from wow-leveling would reach into a neighbour module, so `quest_entities.py`
-# copies exactly those facts into this module's polestar data folder, with each
-# input hashed. It is a name and giver authority only; the quest row itself
-# still comes from the KB or the merge, and both are stamped.
+# The names behind a giver id, and the start/end links the merge leaves
+# empty. Both were lost with the wow-leveling tree; the public upstream the
+# lost producers read is pinned and live (Efficient Games' EG Link output,
+# CC BY 4.0, `vendor/MANIFEST.json` clone `eg-link-output-wowf`), so
+# `eg_quest_inputs.py` reduces exactly those facts into this module's
+# polestar data folder. It is a name and giver authority only; the quest row
+# itself still comes from the KB or the merge, and both are stamped. Its own
+# manifest declares the produced bytes' sha256: a file that disagrees with
+# the declaration refuses the build (the merge's rule, below).
 QUEST_ENTITIES = (REPO_ROOT / 'wow-sync/databases/polestar/data/forever'
                   / 'quest-entities.json')
+QUEST_ENTITIES_MANIFEST = (QUEST_ENTITIES.parent
+                           / 'quest-entities.source.json')
 # The client's own quest record: flavour text, completion log, flags and the
-# item a quest hands over. Neither the KB nor the merge carries any of them, so
-# `quest_client_facts.py` copies them out of the Efficient Games cache export
-# (CC BY 4.0) into this module's data folder. The client outranks both, per
-# AGENTS.md: where it disagrees with the merge, the client's value is stored and
-# the merge's is recorded as stale on the row.
+# item a quest hands over. Neither the KB nor the merge carries any of them;
+# `eg_quest_inputs.py` reduces them from the same pinned EG Link output (the
+# game's caches of the server's answers, CC BY 4.0). The client outranks
+# both, per AGENTS.md: where it disagrees with the merge, the client's value
+# is stored and the merge's is recorded as stale on the row. Within the
+# client family a newer build outranks an older one, and the loser of that
+# disagreement is kept in the record's `stale`.
 QUEST_FACTS = (REPO_ROOT / 'wow-sync/databases/polestar/data/forever'
                / 'quest-facts.json')
+QUEST_FACTS_MANIFEST = QUEST_FACTS.parent / 'quest-facts.source.json'
 # The vendor manifest pins the third-party clones. It is the contract this file
 # reads instead of embedding a neighbour's path: `testing/portability.py` fails a
 # module that names another module's `router/`, and a dataset's manifest is the
@@ -336,7 +344,17 @@ def _load_client_facts():
         if name.startswith('client/'):
             attribution = meta.get('attribution') or ''
             break
-    return facts, {'build': (installed or builds or [''])[0],
+
+    def _newest(names_):
+        """The newest build string, by version numbers; '' when none parses."""
+        def key(value):
+            try:
+                return tuple(int(part) for part in value.split('.'))
+            except ValueError:
+                return (0,)
+        return max(names_, key=key) if names_ else ''
+
+    return facts, {'build': _newest(installed) or _newest(builds),
                    'attribution': attribution or 'Efficient Games, CC BY 4.0',
                    'sources': sources,
                    'scope': document.get('scope') or {}}
@@ -708,7 +726,8 @@ def _self_test_mode() -> int:
         declared = {group: sorted(Path(path).name for path in paths)
                     for group, paths in GROUP_INPUTS.items()}
         expected_input_files = {
-            'quests': ['quest-entities.json', 'quest-facts.json',
+            'quests': ['quest-entities.json', 'quest-entities.source.json',
+                       'quest-facts.json', 'quest-facts.source.json',
                        'quests.json', 'source.json', 'wow_forever.db'],
             'items': ['MANIFEST.json', 'item_template_durability.csv',
                       'quests.json', 'source.json', 'wow_forever.db'],
@@ -749,9 +768,41 @@ def _self_test_mode() -> int:
         }) + '\n', encoding='utf-8')
         _refuse_bad_merge(merge_path, sha(merge_path))
         checks += 1
-    print(f'self-test: {checks} checks passed; 4 planted defects died '
+        # Canary 7: the reduced quest indexes (quest-entities.json,
+        # quest-facts.json — eg_quest_inputs.py's outputs) refuse the same
+        # way: a manifest declaring other bytes stops the build by name.
+        index_dir = root / 'index'
+        index_dir.mkdir()
+        index_path = index_dir / 'quest-entities.json'
+        index_path.write_text('{"links": {}, "names": {}}', encoding='utf-8')
+        index_manifest = index_dir / 'quest-entities.source.json'
+        index_manifest.write_text(json.dumps({
+            'sha256': '0' * 64, 'licence': 'CC BY 4.0',
+            'upstream': 'https://github.com/JIVESCORP/eg-link-output-wowf',
+        }) + '\n', encoding='utf-8')
+        try:
+            _refuse_bad_input(index_path, index_manifest, sha(index_path),
+                              'The quest-entity index')
+        except SystemExit as exc:
+            assert 'corrupt' in str(exc) and 'declares' in str(exc), \
+                f'index corruption refused without naming the sha: {exc}'
+            print('canary corrupted-index-sha: refused: '
+                  + str(exc).replace(str(index_path), index_path.name))
+        else:
+            raise AssertionError('corrupted quest-entity index was '
+                                 'imported silently')
+        checks += 1
+        # ...and the honest declaration passes.
+        index_manifest.write_text(json.dumps({
+            'sha256': sha(index_path), 'licence': 'CC BY 4.0',
+            'upstream': 'https://github.com/JIVESCORP/eg-link-output-wowf',
+        }) + '\n', encoding='utf-8')
+        _refuse_bad_input(index_path, index_manifest, sha(index_path),
+                          'The quest-entity index')
+        checks += 1
+    print(f'self-test: {checks} checks passed; 5 planted defects died '
           '(corrupted-extract-sha refused, corrupted-merge-sha refused, '
-          'unknown-item max_durability '
+          'corrupted-quest-index-sha refused, unknown-item max_durability '
           'refused, additive join kept every KB row)')
     return 0
 
@@ -952,10 +1003,16 @@ def _load_quests(dst, src, built):
         stamp = QUEST_ENTITIES.stat().st_mtime
         meta['quest_entities_mtime'] = repr(stamp)
         meta['quest_entities_sha256'] = sha(QUEST_ENTITIES)
+        _refuse_bad_input(QUEST_ENTITIES, QUEST_ENTITIES_MANIFEST,
+                          meta['quest_entities_sha256'],
+                          'The quest-entity index')
     client, client_meta = _load_client_facts()
     if QUEST_FACTS.is_file():
         meta['quest_facts_mtime'] = repr(QUEST_FACTS.stat().st_mtime)
         meta['quest_facts_sha256'] = sha(QUEST_FACTS)
+        _refuse_bad_input(QUEST_FACTS, QUEST_FACTS_MANIFEST,
+                          meta['quest_facts_sha256'],
+                          'The quest-facts index')
     meta['quest_facts_rows'] = str(len(client))
     meta['client_build'] = client_meta.get('build', '')
     meta['client_attribution'] = client_meta.get('attribution', '')
@@ -1149,12 +1206,34 @@ def _merge_declared_sha(quests_path):
     refusal: the loader stamps the bytes it actually hashed, and a refusal
     needs a declaration to disagree with.
     """
+    return _declared_sha(Path(quests_path).parent / 'source.json')
+
+
+def _declared_sha(manifest_path):
+    """The sha256 a dataset manifest declares, '' when it cannot be read."""
     try:
-        manifest = json.loads((Path(quests_path).parent / 'source.json')
-                              .read_text(encoding='utf-8'))
+        manifest = json.loads(Path(manifest_path).read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return ''
     return str(manifest.get('sha256') or '')
+
+
+def _refuse_bad_input(path, manifest_path, actual_sha, subject):
+    """Refuse a dataset whose bytes are not the ones its manifest declares.
+
+    One corruption class, one refusal: the quest merge (source.json), the
+    quest-entity index and the quest-facts index (quest-*.source.json) and
+    the durability extract all declare their produced bytes' sha256 beside
+    them; a loader that reads a file whose hash disagrees with the
+    declaration is joining values nobody can attribute, so it refuses before
+    any row is imported, naming both hashes.
+    """
+    declared = _declared_sha(manifest_path)
+    if declared and declared != actual_sha:
+        raise SystemExit(
+            f'WOW_READ_BUILD FAIL: {Path(path).name} is sha256 '
+            f'{actual_sha}, but {Path(manifest_path).name} declares '
+            f'{declared}. {subject} is corrupt; none of it is imported.')
 
 
 def _refuse_bad_merge(quests_path, actual_sha):
@@ -1163,12 +1242,8 @@ def _refuse_bad_merge(quests_path, actual_sha):
     Same corruption class as the durability extract and the pinned overlay:
     the loader refuses before any merge row is imported, naming both hashes.
     """
-    declared = _merge_declared_sha(quests_path)
-    if declared and declared != actual_sha:
-        raise SystemExit(
-            f'WOW_READ_BUILD FAIL: {Path(quests_path).name} is sha256 '
-            f'{actual_sha}, but its source.json declares {declared}. The '
-            f'quest merge is corrupt; no merge row is imported from it.')
+    _refuse_bad_input(quests_path, Path(quests_path).parent / 'source.json',
+                      actual_sha, 'The quest merge')
 
 
 def overlay_stamp():
@@ -1380,7 +1455,8 @@ SCHEMA_VERSION = '2'
 # through vendor/MANIFEST.json or WOW_POLESTAR_ROOT); `_group_stamps` adds
 # them at stamp time, which is why they are not literal paths here.
 GROUP_INPUTS = {
-    'quests': (KB, QUESTS_JSON, QUESTS_MANIFEST, QUEST_ENTITIES, QUEST_FACTS),
+    'quests': (KB, QUESTS_JSON, QUESTS_MANIFEST, QUEST_ENTITIES,
+               QUEST_ENTITIES_MANIFEST, QUEST_FACTS, QUEST_FACTS_MANIFEST),
     'items': (KB, QUESTS_JSON, DURABILITY_CSV, DURABILITY_MANIFEST,
               VENDOR_MANIFEST),
     'npcs': (KB,),
