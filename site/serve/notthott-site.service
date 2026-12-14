@@ -1,0 +1,17 @@
+[Unit]
+Description=notthott static site - the item pages, byte-served from site/dist
+# Shipped from the repo; installed with:
+#   systemctl --user link "$PWD/site/serve/notthott-site.service"
+#   systemctl --user enable --now notthott-site
+# The owner's Nginx Proxy Manager is the only front door; this unit never
+# terminates TLS and never serves anything but the pre-generated files.
+
+[Service]
+Type=simple
+WorkingDirectory=%h/projects/notthott
+ExecStart=/usr/bin/python3 -m http.server 8765 --bind 0.0.0.0 --directory %h/projects/notthott/site/dist
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target
