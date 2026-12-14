@@ -39,8 +39,10 @@ jobs:
         run: |
           python3 testing/item_page_gate.py
           python3 testing/item_page_gate.py --self-test
-      - name: data policy gate (no wowhead fetches)
-        run: python3 testing/data_policy_gate.py --self-test
+      - name: data policy gate (no wowhead fetchers)
+        run: |
+          python3 testing/data_policy_gate.py --self-test
+          python3 testing/data_policy_gate.py
 
   importer:
     runs-on: ubuntu-latest

@@ -1,6 +1,8 @@
 # Data policy — sourcing and licensing
 
-This document records the owner's decided lines, not the author's inventions. Transcribed from the Douglas session (Dec 11) idea inventory and its cited sources, this is the official policy to enforce with the CI gate.
+This document records the owner's decided lines, not the author's inventions.
+Transcribed from the Douglas session (Dec 11) idea inventory
+(`docs/decisions/2026-12-14-idea-inventory.md`, lines 39-54).
 
 ## The four-tier sourcing ladder
 
@@ -23,6 +25,8 @@ The model discussed: Wowhead Client's upload-when-idle, done right.
 
 ## The CI gate
 
-The CI gate scans the tree for anything that fetches, scrapes, or re-licenses third-party data outside the policy — at minimum, any request target matching wowhead (or its known mirrors) in code or config is a named failure.
-
-The planted-defect pattern applies (a fake fetcher in a temp fixture must die by name in `--self-test`).
+The proposal on record: `testing/data_policy_gate.py` — a **CI gate that bans
+a wowhead fetcher** (inventory lines 51-52). A fetcher means an http-client
+call, a configured request target, or crawler tooling aimed at the site. A
+citation link in a rendered page is the permitted use and stays untouched;
+the gate's `--self-test` proves both directions.
