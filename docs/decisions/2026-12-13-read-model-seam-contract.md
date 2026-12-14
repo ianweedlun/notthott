@@ -246,7 +246,11 @@ builder copies verbatim instead of discarding. A consumer renders those
 columns as the KB row's own lineage and never substitutes one of them for the
 meta's `build`; the recipe's `spell_id` is the teaching spell's id, so "who
 learns it" joins `r_spells` on the same number, and "what it costs" is the
-recipe's `r_recipe_reagents` rows.
+recipe's `r_recipe_reagents` rows. The site's `/spell/<id>/` pages are the
+reference consumer: each recipe block carries the row lineage as
+`data-lineage-source` / `data-lineage-build` / `data-lineage-generated-at`
+verbatim, while the page's build chip stays `read_model_meta.build`, and the
+fields themselves are stamped `data-source="kb"` (the KB by construction).
 
 ### 4.3 The overlay's dataset stamp
 

@@ -1,0 +1,537 @@
+#!/usr/bin/env python3
+"""The page gate (B13, extended by the spell/recipe slice).
+
+Checks a FRESHLY RENDERED tree against the rules that make a page honest —
+item pages and spell pages alike — plus the committed goldens byte-for-byte
+(zero normalization). Every rule has a planted defect in --self-test mode
+that must turn the gate red BY NAME — a rule that cannot fail is not a gate.
+
+Usage:
+  page_gate.py [--self-test]
+
+Exits 0 green; non-zero names the first failing rule on stderr.
+"""
+
+import json
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+from html.parser import HTMLParser
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+GOLDEN = REPO / "site" / "golden"
+RELATIVE_AGE = re.compile(r"\b\d+\s+(seconds?|minutes?|hours?|days?|weeks?|months?|years?)\s+old\b")
+HOST_PATH = "/home/"
+
+# The ids the fixture guarantees. Items: named rows get pages, 871 (NULL
+# name) does not. Spells: 500-505 get pages; 506 (empty name) and the
+# non-integer recipe id must not.
+
+
+class Page:
+    """Parses one page: attributes, visible text, absences."""
+
+    def __init__(self, path: Path):
+        self.path = path
+        html = path.read_text()
+        self.raw = html
+        self.attrs = []  # per-td attr dicts
+        self.texts = []  # all visible text
+        owner = self
+
+        class P(HTMLParser):
+            def handle_starttag(self, tag, attrs):
+                if tag == "td":
+                    owner.attrs.append(dict(attrs))
+
+            def handle_data(self, data):
+                owner.texts.append(data)
+
+        P().feed(html)
+
+
+def build_fixture(root: Path):
+    root.mkdir(parents=True, exist_ok=True)
+    out = root / "kbroot"
+    for cmd in (
+        ["python3", "testing/fixtures/item-slice/make_kb.py", "--out", str(out)],
+        ["python3", "testing/read_model_fixture.py", "--out", str(out)],
+    ):
+        proc = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True)
+        if proc.returncode != 0:
+            print(f"PAGE_GATE FAIL fixture-build: {' '.join(cmd)}")
+            print(proc.stdout, proc.stderr)
+            sys.exit(3)
+    return out / "wow-sync/databases/recipes/wow-forever-db/wow_read.db"
+
+
+def render(model: Path, out: Path) -> str:
+    proc = subprocess.run(
+        ["cargo", "run", "--quiet", "--locked", "--", "--read-model", str(model), "--out", str(out)],
+        cwd=REPO / "site/render",
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        print("PAGE_GATE FAIL render:", proc.stderr.strip())
+        sys.exit(3)
+    return proc.stdout.strip()
+
+
+def fail(rule: str, detail: str):
+    print(f"PAGE_GATE FAIL {rule}: {detail}")
+    sys.exit(1)
+
+
+def expected_from_model(model: Path):
+    """The page sets the model itself names — never a literal list (B9).
+
+    Items: named rows get pages, nameless rows are skipped and counted.
+    Spells: every named spell, plus every recipe's teaching spell (the
+    recipe facts are real and the absence is the answer).
+    """
+    conn = sqlite3.connect(f"file:{model}?mode=ro", uri=True)
+    try:
+        item_ids = [r[0] for r in conn.execute(
+            "select id from r_items where name is not null order by id")]
+        skipped = conn.execute(
+            "select count(*) from r_items where name is null").fetchone()[0]
+        spell_ids = sorted({r[0] for r in conn.execute(
+            "select id from r_spells union select spell_id from r_recipes")})
+    finally:
+        conn.close()
+    return {"item_ids": item_ids, "skipped": skipped, "spell_ids": spell_ids}
+
+
+def save_expected(root: Path, expected: dict):
+    (root / "expected.json").write_text(json.dumps(expected))
+
+
+def load_expected(root: Path) -> dict:
+    path = root / "expected.json"
+    if not path.is_file():
+        fail("page-count", "expected.json absent — the model-derived page set was never recorded")
+    return json.loads(path.read_text())
+
+
+def check_item_pages(dist: Path, expected: dict):
+    """B5/B7/B8/B10/B11 over the item pages, plus the page count (B9)."""
+    item_dir = dist / "item"
+    ids = sorted(int(p.name) for p in item_dir.iterdir())
+    if ids != expected["item_ids"]:
+        fail("page-count", f"rendered {ids}, the model names {expected['item_ids']} (nameless rows must be skipped)")
+
+    for id_ in ids:
+        page = Page(item_dir / str(id_) / "index.html")
+
+        # B5: every value-carrying td is fully provenance-stamped.
+        for attrs in page.attrs:
+            if "data-value" in attrs:
+                for required in ("data-source", "data-built-at", "data-tier"):
+                    if required not in attrs:
+                        fail(
+                            "provenance-completeness",
+                            f"item {id_}: data-value without {required} ({attrs.get('data-field')})",
+                        )
+
+        # B7: an absence is a sentence, not an empty cell.
+        for m in re.finditer(r'data-absent="1">(.*?)</td>', page.raw, re.DOTALL):
+            if not m.group(1).strip():
+                fail("absence-sentences", f"item {id_}: an absence cell is empty")
+
+        # B8: server-tier fields carry the extract pins, kb fields never do.
+        for attrs in page.attrs:
+            if attrs.get("data-tier") == "server":
+                for pin in ("data-sha256", "data-licence", "data-upstream"):
+                    if pin not in attrs:
+                        fail("server-tier-pins", f"item {id_}: server field missing {pin}")
+            if attrs.get("data-tier") == "kb" and "data-sha256" in attrs:
+                fail("server-tier-pins", f"item {id_}: kb field carries an extract pin")
+
+        # B6: the page names the model's stamps in visible text.
+        joined = " ".join(page.texts)
+        if "2026-11-18T11:06:40Z" not in joined or "1.60.1.71139" not in joined:
+            fail("visible-source", f"item {id_}: page text must name built_at and KB build")
+
+        # B10: no host paths, no relative age, no clock.
+        if HOST_PATH in page.raw:
+            fail("no-host-paths", f"item {id_}: a host path leaked into the page")
+        if RELATIVE_AGE.search(page.raw):
+            fail("no-clock", f"item {id_}: a relative-age phrase is a clock read")
+
+        # B11: hostile characters parse as text (checked concretely on 874).
+        if id_ == 874:
+            hostile = "Salt & Pepper 'Cursed' \"Beta\" <v2>"
+            texts = " ".join(page.texts)
+            if hostile not in texts:
+                fail("escaping", "item 874: the hostile name did not round-trip as text")
+            if "<v2>" in page.raw:
+                fail("escaping", "item 874: raw <v2> markup leaked into the page")
+
+
+def check_spell_pages(dist: Path, expected: dict):
+    """The spell/recipe slice's rules over the /spell/ pages."""
+    spell_dir = dist / "spell"
+    ids = sorted(int(p.name) for p in spell_dir.iterdir())
+    if ids != expected["spell_ids"]:
+        fail(
+            "spell-page-count",
+            f"rendered spell pages {ids}, the model names {expected['spell_ids']} "
+            "(every named spell plus every recipe's teaching spell — a nameless spell with no recipe gets no page)",
+        )
+
+    for id_ in ids:
+        page = Page(spell_dir / str(id_) / "index.html")
+
+        # Every value-carrying td on a spell page is fully stamped.
+        for attrs in page.attrs:
+            if "data-value" in attrs:
+                for required in ("data-source", "data-built-at", "data-tier"):
+                    if required not in attrs:
+                        fail(
+                            "spell-provenance-completeness",
+                            f"spell {id_}: data-value without {required} ({attrs.get('data-field')})",
+                        )
+            # The KB-by-construction stamp renders as the name "kb": a
+            # db/table/id triple on a recipe cell would be an invented stamp.
+            source = attrs.get("data-source", "")
+            if attrs.get("data-tier") == "kb" and not (
+                re.fullmatch(r"[^/\s]+/[^/\s]+/\d+", source)
+                or re.fullmatch(r"kb-by-construction/[^/\s]+", source)
+            ):
+                fail(
+                    "kb-by-construction-source",
+                    f"spell {id_}: a kb-tier cell's data-source is "
+                    f"{source!r}, neither a db/table/id row nor a "
+                    f"kb-by-construction/<table> name",
+                )
+
+        # An absence is a sentence, not an empty cell.
+        for m in re.finditer(r'data-absent="1">(.*?)</td>', page.raw, re.DOTALL):
+            if not m.group(1).strip():
+                fail("spell-absence-sentences", f"spell {id_}: an absence cell is empty")
+
+        # No host paths, no relative age, no clock.
+        if HOST_PATH in page.raw:
+            fail("no-host-paths", f"spell {id_}: a host path leaked into the page")
+        if RELATIVE_AGE.search(page.raw):
+            fail("no-clock", f"spell {id_}: a relative-age phrase is a clock read")
+
+    # recipe-lineage-verbatim: the row lineage rides the page verbatim —
+    # and 501's absent lineage fields must not appear at all.
+    page500 = Page(spell_dir / "500" / "index.html")
+    for attr, value in (
+        ("data-lineage-source", "kb:recipes"),
+        ("data-lineage-build", "1.60.1.70000"),
+        ("data-lineage-generated-at", "2026-11-01T00:00:00Z"),
+    ):
+        if page500.raw.count(f'{attr}="{value}"') != 1:
+            fail(
+                "recipe-lineage-verbatim",
+                f"spell 500: {attr} must be exactly {value!r}, once",
+            )
+    page501_raw = (spell_dir / "501" / "index.html").read_text()
+    for attr in ("data-lineage-source", "data-lineage-generated-at"):
+        if attr in page501_raw:
+            fail("recipe-lineage-verbatim", f"spell 501: {attr} rendered for a NULL lineage field")
+
+    # meta-build-not-lineage: the page's build chip is the MODEL's build;
+    # the recipe block's lineage build is a different number. A page that
+    # shows only one of them (or conflates them) is lying either way.
+    joined500 = " ".join(page500.texts)
+    if "1.60.1.71139" not in joined500:
+        fail("meta-build-not-lineage", "spell 500: the model's build (1.60.1.71139) is not on the page")
+    if "1.60.1.70000" not in joined500:
+        fail("meta-build-not-lineage", "spell 500: the row's lineage build (1.60.1.70000) is not on the page")
+    if "1.60.1.70000" in page501_raw and 'data-lineage-build="1.60.1.70000"' not in page501_raw:
+        fail("meta-build-not-lineage", "spell 501: the lineage build leaked into visible text")
+
+    # item-route-states: a link only where a page exists — never a 404.
+    if 'href="/item/868/"' not in page500.raw or 'href="/item/870/"' not in page500.raw:
+        fail("item-route-states", "spell 500: a named reagent/output must link its /item/ page")
+    page502_raw = (spell_dir / "502" / "index.html").read_text()
+    if 'href="/item/4242/"' in page502_raw:
+        fail("item-route-states", "spell 502: linked item 4242, which has no page (NoRow)")
+    if "4242" not in page502_raw or "the KB records no item with id 4242" not in page502_raw:
+        fail("item-route-states", "spell 502: the absent output must render its id and the item-absent sentence")
+    page503_raw = (spell_dir / "503" / "index.html").read_text()
+    if 'href="/item/871/"' in page503_raw:
+        fail("item-route-states", "spell 503: linked item 871, which has no name (NoName)")
+    if "the KB records no name for this item" not in page503_raw:
+        fail("item-route-states", "spell 503: the nameless reagent must carry the no-name sentence")
+    page501 = Page(spell_dir / "501" / "index.html")
+    texts501 = " ".join(page501.texts)
+    if "the KB names no spell with this id" not in texts501:
+        fail("spell-absence-sentences", "spell 501: the absent teaching spell must be named as a sentence")
+    if len(re.findall(r'data-absent="1"', page501.raw)) < 8:
+        fail("spell-absence-sentences", "spell 501: fewer than 8 named absence cells")
+    # 504: a named spell the KB records no recipe for.
+    page504_raw = (spell_dir / "504" / "index.html").read_text()
+    if "the KB records no recipe that teaches this spell" not in page504_raw:
+        fail("spell-absence-sentences", "spell 504: the no-recipe absence must be a sentence")
+
+    # reagent-list-is-truth: the rendered list is the truth; the KB's
+    # reagent_count is a labelled claim that never becomes the list.
+    if page500.raw.count('data-field="slot"') != 3 or 'data-value="0"' not in page500.raw:
+        fail("reagent-list-is-truth", "spell 500: exactly 3 reagent rows (slots 1-3), the zero count rendered as 0")
+    if 'data-field="slot"' in page502_raw:
+        fail("reagent-list-is-truth", "spell 502: a reagent row rendered for a recipe whose KB claim says 1 and whose reagent rows number 0")
+    if "the KB records no reagent rows for this recipe" not in page502_raw:
+        fail("reagent-list-is-truth", "spell 502: the empty reagent list must say so")
+    if re.search(r'data-field="count"[^>]*data-value', page501.raw):
+        fail("reagent-list-is-truth", "spell 501: the NULL reagent count rendered as a value (NULL is an absence)")
+    claim502 = re.search(
+        r'data-field="reagent_count" data-value="(\d+)"', page502_raw
+    )
+    if not claim502 or claim502.group(1) != "1":
+        fail("reagent-list-is-truth", "spell 502: the KB's reagent_count claim (1) must render, labelled as a claim")
+
+    # skill-label-distinct: the KB tier and the real requirement are two
+    # rows with two labels — the fixture's 85/100 makes a swap visible.
+    m_req = re.search(
+        r'<th scope="row">Required skill</th><td [^>]*data-field="required_skill" data-value="(\d+)"',
+        page500.raw,
+    )
+    m_tier = re.search(
+        r'<th scope="row">Skill tier \(KB\)</th><td [^>]*data-field="skill_tier" data-value="(\d+)"',
+        page500.raw,
+    )
+    if not m_req or m_req.group(1) != "85":
+        fail("skill-label-distinct", "spell 500: the Required skill row must render 85")
+    if not m_tier or m_tier.group(1) != "100":
+        fail("skill-label-distinct", "spell 500: the Skill tier (KB) row must render 100")
+    if page500.raw.count("Required skill") != 1:
+        fail("skill-label-distinct", "spell 500: the two skill rows must not share a label")
+
+    # escaping, spell flavour: the hostile spell name round-trips as text.
+    page505 = Page(spell_dir / "505" / "index.html")
+    hostile = "Salt & Pepper 'Cursed' \"Beta\" <v2>"
+    if hostile not in " ".join(page505.texts):
+        fail("escaping", "spell 505: the hostile name did not round-trip as text")
+    if "<v2>" in page505.raw:
+        fail("escaping", "spell 505: raw <v2> markup leaked into the page")
+
+    # The effects gap is NAMED on every spell page — never papered over.
+    for id_ in expected["spell_ids"]:
+        page = Page(spell_dir / str(id_) / "index.html")
+        if "no spell description or effects" not in " ".join(page.texts):
+            fail(
+                "spell-absence-sentences",
+                f"spell {id_}: the page must name the effects gap, not silently skip it",
+            )
+
+
+def check_goldens(dist: Path):
+    """B4: byte-identical to the committed goldens, zero normalization."""
+    result = subprocess.run(
+        ["diff", "-r", str(GOLDEN), str(dist)],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        fail("goldens", f"fresh render differs from committed goldens:\n{result.stdout[:500]}{result.stderr[:500]}")
+
+
+def check_search_index(dist: Path, expected: dict):
+    import json
+
+    index = json.loads((dist / "search.json").read_text())
+    ids = [e["id"] for e in index]
+    if ids != sorted(ids) or ids != expected["item_ids"]:
+        fail("search-index", f"search.json ids {ids} are not the model's {expected['item_ids']} in ascending order")
+    for entry in index:
+        if not re.fullmatch(r"/item/\d+/", entry["url"]):
+            fail("search-index", f"bad url {entry['url']!r}")
+
+
+def check_pages(dist: Path, expected: dict):
+    """Every rendered-page rule; the mode --from-self-test re-runs."""
+    check_item_pages(dist, expected)
+    check_spell_pages(dist, expected)
+
+
+def plant(page_html: str, rule: str) -> str:
+    """Each rule's planted defect: the exact lie that rule exists to catch."""
+    if rule == "provenance-completeness":
+        return page_html.replace(' data-tier="kb"', "", 1)
+    if rule == "absence-sentences":
+        # B7-era sentences name their field at compile time — scrub one.
+        return page_html.replace(
+            'data-absent="1">the KB records no item_class for this item</td>',
+            'data-absent="1"></td>',
+            1,
+        )
+    if rule == "server-tier-pins":
+        return page_html.replace(' data-sha256="', ' data-xsha="', 1)
+    if rule == "no-host-paths":
+        return page_html.replace("<main>", '<main data-leak="/home/ian">')
+    if rule == "no-clock":
+        return page_html.replace("</main>", "<p>3 days old</p></main>")
+    if rule == "escaping":
+        return page_html.replace("&lt;v2&gt;", "<v2>")
+    if rule == "visible-source":
+        return page_html.replace("1.60.1.71139", "")
+    if rule == "goldens":
+        return page_html.replace("</h1>", "tampered</h1>", 1)
+    if rule == "spell-provenance-completeness":
+        return page_html.replace(' data-tier="kb"', "", 1)
+    if rule == "spell-absence-sentences":
+        return page_html.replace(
+            'data-field="teaching_spell" data-absent="1">the KB names no spell with this id</td>',
+            'data-field="teaching_spell" data-absent="1"></td>',
+            1,
+        )
+    if rule == "recipe-lineage-verbatim":
+        return page_html.replace('data-lineage-build="1.60.1.70000"', 'data-lineage-build="1.60.1.99999"', 1)
+    if rule == "meta-build-not-lineage":
+        return page_html.replace("(KB build 1.60.1.71139)", "(KB build)", 1)
+    if rule == "kb-by-construction-source":
+        # A kb cell whose source is NEITHER a db/table/id row nor a
+        # kb-by-construction/<table> name — an invented stamp.
+        return page_html.replace('data-source="kb-by-construction/recipe_reagents"', 'data-source="vibes"', 1)
+    if rule == "item-route-states":
+        # 868 is linked twice (produces and a reagent slot): a lie needs
+        # both links dead, or the surviving one papers over the break.
+        return page_html.replace('href="/item/868/"', 'href="/item/4242/"')
+    if rule == "reagent-list-is-truth":
+        # The exact lie: reagent rows conjured out of the KB's claim.
+        return page_html.replace(
+            '<tr><td colspan="3" class="absent" data-absent="1">the KB records no reagent rows for this recipe</td></tr>',
+            '<tr><td data-field="slot" data-value="1" data-source="kb-by-construction/recipe_reagents" data-built-at="2026-11-18T11:06:40Z" data-tier="kb">1</td>'
+            '<td data-field="item_name" data-value="Ghost Output" data-source="kb-by-construction/recipe_reagents" data-built-at="2026-11-18T11:06:40Z" data-tier="kb">Ghost Output</td>'
+            '<td data-field="count" data-value="1" data-source="kb-by-construction/recipe_reagents" data-built-at="2026-11-18T11:06:40Z" data-tier="kb">1</td></tr>',
+            1,
+        )
+    if rule == "skill-label-distinct":
+        return page_html.replace("<th scope=\"row\">Skill tier (KB)</th>", "<th scope=\"row\">Required skill</th>", 1)
+    raise AssertionError(rule)
+
+
+def self_test(dist: Path):
+    """Each planted defect must turn its named check red — else the gate lies."""
+    item_dir = dist / "item"
+    spell_dir = dist / "spell"
+    # Each defect goes into a page that actually carries that shape:
+    # 872 is fully answered (provenance/server pins), 870 has real absences,
+    # 874 carries the hostile name, 500 is the complete recipe, 501 the
+    # all-NULL recipe, 502 the claim-vs-list trap, 505 the hostile spell.
+    targets = {
+        "provenance-completeness": item_dir / "872/index.html",
+        "absence-sentences": item_dir / "870/index.html",
+        "server-tier-pins": item_dir / "872/index.html",
+        "no-host-paths": item_dir / "872/index.html",
+        "no-clock": item_dir / "872/index.html",
+        "escaping": item_dir / "874/index.html",
+        "visible-source": item_dir / "872/index.html",
+        "spell-provenance-completeness": spell_dir / "501/index.html",
+        "spell-absence-sentences": spell_dir / "501/index.html",
+        "recipe-lineage-verbatim": spell_dir / "500/index.html",
+        "meta-build-not-lineage": spell_dir / "500/index.html",
+        "kb-by-construction-source": spell_dir / "501/index.html",
+        "item-route-states": spell_dir / "500/index.html",
+        "reagent-list-is-truth": spell_dir / "502/index.html",
+        "skill-label-distinct": spell_dir / "500/index.html",
+    }
+    # escaping plants on the hostile SPELL page too — one rule, both shapes.
+    escaping_spell = spell_dir / "505/index.html"
+    pristine = {p: p.read_text() for p in set(targets.values())}
+    pristine[escaping_spell] = escaping_spell.read_text()
+    for rule, page_path in targets.items():
+        page_path.write_text(plant(pristine[page_path], rule))
+        code = subprocess.run(
+            [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
+            capture_output=True,
+            text=True,
+        )
+        out = code.stdout + code.stderr
+        if f"FAIL {rule}:" not in out:
+            print(f"PAGE_GATE SELF-TEST FAIL: planted {rule} did not turn the gate red")
+            sys.exit(1)
+        print(f"planted {rule}: refused by name")
+        # Restore immediately: the next rule's subprocess must see exactly
+        # one planted defect, not this one's leftovers masking it.
+        page_path.write_text(pristine[page_path])
+    # spell-page-count: a page for 506 must exist to be caught, then die.
+    ghost = spell_dir / "506"
+    ghost.mkdir()
+    (ghost / "index.html").write_text("<main>must not exist</main>")
+    code = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
+        capture_output=True,
+        text=True,
+    )
+    if "FAIL spell-page-count:" not in code.stdout + code.stderr:
+        print("PAGE_GATE SELF-TEST FAIL: planted spell-page-count did not turn the gate red")
+        sys.exit(1)
+    print("planted spell-page-count: refused by name")
+    shutil.rmtree(ghost)
+    # escaping, spell flavour: the same rule catches the hostile spell name.
+    escaping_spell.write_text(plant(pristine[escaping_spell], "escaping"))
+    code = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
+        capture_output=True,
+        text=True,
+    )
+    if "FAIL escaping:" not in code.stdout + code.stderr:
+        print("PAGE_GATE SELF-TEST FAIL: planted escaping (spell 505) did not turn the gate red")
+        sys.exit(1)
+    print("planted escaping (spell 505): refused by name")
+    escaping_spell.write_text(pristine[escaping_spell])
+    for page_path, text in pristine.items():
+        page_path.write_text(text)
+    print(f"self-test: all {len(targets) + 2} planted defects died by name")
+
+
+def main():
+    if "--from-self-test" in sys.argv:
+        # Re-run the page checks over the (possibly planted) dist tree,
+        # against the page set the model named (never a literal).
+        root = Path(tempfile.gettempdir()) / "notthott-page-gate"
+        check_pages(root / "dist", load_expected(root))
+        return
+
+    root = Path(tempfile.gettempdir()) / "notthott-page-gate"
+    if root.exists():
+        shutil.rmtree(root)
+    root.mkdir(parents=True)
+    model = build_fixture(root)
+    dist = root / "dist"
+    stdout = render(model, dist)
+    expected = expected_from_model(model)
+    save_expected(root, expected)
+
+    # The renderer's own count line must agree with the model (B9).
+    m = re.fullmatch(
+        r"pages=(\d+) spell_pages=(\d+) skipped_no_name=(\d+)", stdout)
+    if not m:
+        fail("page-count", f"renderer printed no count line: {stdout!r}")
+    pages, spell_pages, skipped = (int(m.group(i)) for i in (1, 2, 3))
+    if (pages != len(expected["item_ids"])
+            or spell_pages != len(expected["spell_ids"])
+            or skipped != expected["skipped"]):
+        fail(
+            "page-count",
+            f"renderer claims pages={pages} spell_pages={spell_pages} "
+            f"skipped_no_name={skipped}, the model names "
+            f"{len(expected['item_ids'])} pages / {len(expected['spell_ids'])} "
+            f"spell pages / {expected['skipped']} skipped",
+        )
+
+    if "--self-test" in sys.argv:
+        self_test(dist)
+        print("PAGE_GATE OK self-test green")
+        return
+
+    check_pages(dist, expected)
+    check_search_index(dist, expected)
+    check_goldens(dist)
+    print("PAGE_GATE OK provenance, absence, escaping, lineage, routes, goldens all green")
+
+
+if __name__ == "__main__":
+    main()

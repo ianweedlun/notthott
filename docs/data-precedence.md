@@ -59,8 +59,10 @@ The ladder is the authority on which tier owns a field;
 authority on what the pinned export holds. A sentence that says the export
 lacks a table states a fact about the census, so it carries a citation
 `census:<Table>` — the exact table name as the census spells it — and one of
-four verdicts. `precedence_gate.py` rule 4 resolves each citation against that
-index, and a claim with no citation is a finding rather than a default pass:
+four verdicts. No gate resolves these citations today: the reboot's
+`testing/precedence_gate.py` reads the ladder, the field matrix and the
+rendered pages, and the census index lives outside this tree. A claim with no
+citation is a finding rather than a default pass:
 
 - `missing-table`: the client census holds no such table. Naming no table is the
   honest answer only here.
@@ -116,9 +118,11 @@ No reader is wired by this document; a field that matters gets its own card.
    earlier; a hotfix outranks the installed export. Each appears in the matrix with
    a `reason:`.
 5. **Every answer prints which tier answered it.** A page that shows a value without
-   naming its source is the bug `testing/precedence_gate.py` rule 3 exists to catch.
-   The client section names its build; the quest footer names the cache, the snapshot
-   build, or the server dump; the read model names its age.
+   naming its source is the bug the gate's `tier-required` and `tier-stamp-agreement`
+   rules catch: every rendered answer names a tier, and the tier agrees with the stamp
+   beside it (a KB row is `kb`, a pinned extract is `server`, never the other way
+   round). The client section names its build; the quest footer names the cache, the
+   snapshot build, or the server dump; the read model names its age.
 6. **Void is a value.** "Not recorded by any tier", "the table was not read" and "the
    page does not draw this" are three different sentences and none of them is zero.
 7. **No runtime inference from prose.** Quest text describing "blood elves along the
@@ -138,12 +142,35 @@ this field's rank, highest first; **note** carries the measured evidence and any
 |---|---|---|---|---|---|---|---|---|
 | `entity.id` | item-page, item-tooltip, quest-page, npc-page, spell-page, set-page, search-results | yes | yes | yes | no | kb | client>server>kb | reason: ids are the join key in every tier, and the read model carries KB ids; a cross-tier id diff is not observable until a server extract exists. |
 | `item.name` | item-page, item-tooltip, search-results | yes | partial | yes | no | client+kb | client>server>kb | 19,377 named client rows against 32,011 KB rows; 0 differ over the intersection. The card draws KB; the client block prints the client row and its build. 12,634 KB ids have no client row (TACT chunks and ids the export never named). |
-| `item.quality` | item-page, item-tooltip, search-results | yes | no | yes | no | client+kb | client>kb>void | 0 differ over 19,377. |
+| `item.quality` | item-page, item-tooltip, search-results | yes | no | yes | no | client+kb | client>kb>void | 0 differ over 19,377. reason: the reboot's read model carries `Tier::Kb` and `Tier::Server` only, so its item page prints the KB's quality although the client can answer it; wiring the client tier is a migration, not a preference. |
 | `item.item_level` | item-page, item-tooltip | yes | no | yes | no | client+kb | client>kb>void | 0 differ over 19,377. |
 | `item.required_level` | item-page, item-tooltip | yes | partial | yes | no | kb | client>server>kb | 0 differ over 19,377, and the client block does not print it. reason: the client block draws name, quality, item level, prices and icon only; adding required level is a display change with its own card, not a source flip. |
-| `item.sell_price` | item-page, item-tooltip | yes | no | yes | no | client+kb | client>kb>void | 0 differ over 19,377; both values are printed. A client zero means no vendor transaction and is dropped, never quoted as `0c`. |
+| `spell.name` | spell-page | yes | partial | yes | no | kb | client>server>kb | The recipes group is KB by construction (seam contract §4.2). Fixture-measured only until the staged KB returns; the client tier is not wired in the reboot — wiring it is a migration with its own card.  reason: the reboot's read model carries Tier::Kb and Tier::Server only, so the page prints the KB's answer although the client can answer it; wiring the client tier is a migration with its own card. |
+| `spell.subtext` | spell-page | yes | no | yes | no | kb | client>kb>void | Same as `spell.name`: KB answers today; client tier unwired.  reason: the reboot's read model carries Tier::Kb and Tier::Server only, so the page prints the KB's answer although the client can answer it; wiring the client tier is a migration with its own card. |
+| `spell.category` | spell-page | yes | no | yes | no | kb | client>kb>void | Same as `spell.name`: KB answers today; client tier unwired.  reason: the reboot's read model carries Tier::Kb and Tier::Server only, so the page prints the KB's answer although the client can answer it; wiring the client tier is a migration with its own card. |
+| `recipe.teaching_spell` | spell-page | no | no | yes | no | kb | kb>void | "Who learns it" joins r_spells on the teaching spell's id — a KB-only group. |
+| `recipe.name` | spell-page | no | no | yes | no | kb | kb>void | KB by construction (§4.2); the row's own lineage columns are rendered on the page, never substituted for the model's build. |
+| `recipe.profession` | spell-page | partial | no | yes | no | kb | client>kb>void | KB answers today; the client carries tradeskill data but that tier is not wired.  reason: the reboot's read model carries Tier::Kb and Tier::Server only, so the page prints the KB's answer although the client can answer it; wiring the client tier is a migration with its own card. |
+| `recipe.skill_tier` | spell-page | partial | no | yes | no | kb | client>kb>void | Same as `recipe.profession`.  reason: the reboot's read model carries Tier::Kb and Tier::Server only, so the page prints the KB's answer although the client can answer it; wiring the client tier is a migration with its own card. |
+| `recipe.required_skill` | spell-page | partial | no | yes | no | kb | client>kb>void | Same as `recipe.profession`.  reason: the reboot's read model carries Tier::Kb and Tier::Server only, so the page prints the KB's answer although the client can answer it; wiring the client tier is a migration with its own card. |
+| `recipe.tool` | spell-page | no | no | yes | no | kb | kb>void | KB by construction. |
+| `recipe.cooldown_ms` | spell-page | no | yes | yes | no | kb | server>kb>void | The numeric cooldown in milliseconds; same lineage as `recipe.cooldown` — the KB row's own cooldown_source is rendered verbatim. reason: no server extract exists yet, so the KB answers; a server cooldown extract is a card, not a preference flip. |
+| `recipe.cooldown` | spell-page | no | yes | yes | no | kb | server>kb>void | The KB row carries its own cooldown_source lineage verbatim; a server answer would need a server extract that does not exist yet. |
+| `recipe.output_item` | spell-page | yes | no | yes | no | kb | client>kb>void | Joins r_items; the id is the join key in every tier.  reason: the reboot's read model carries Tier::Kb and Tier::Server only, so the page prints the KB's answer although the client can answer it; wiring the client tier is a migration with its own card. |
+| `recipe.output_item_name` | spell-page | yes | no | yes | no | kb | client>kb>void | Joins r_items for the name.  reason: the reboot's read model carries Tier::Kb and Tier::Server only, so the page prints the KB's answer although the client can answer it; wiring the client tier is a migration with its own card. |
+| `recipe.output_count` | spell-page | no | no | yes | no | kb | kb>void | KB by construction. |
+| `recipe.trivial_low` | spell-page | no | no | yes | no | kb | kb>void | KB by construction. |
+| `recipe.trivial_high` | spell-page | no | no | yes | no | kb | kb>void | KB by construction. |
+| `recipe.reagent_count` | spell-page | no | no | yes | no | kb | kb>void | A KB claim, never the list length — the rendered reagent rows are the truth, and a disagreement is rendered, not reconciled. |
+| `recipe_reagent.slot` | spell-page | no | no | yes | no | kb | kb>void | KB by construction. |
+| `recipe_reagent.count` | spell-page | no | no | yes | no | kb | kb>void | NULL preserved as absence, recorded zero as an answer. |
+| `recipe_reagent.item` | spell-page | yes | no | yes | no | kb | client>kb>void | Joins r_items for the reagent link.  reason: the reboot's read model carries Tier::Kb and Tier::Server only, so the page prints the KB's answer although the client can answer it; wiring the client tier is a migration with its own card. |
+| `recipe_reagent.item_name` | spell-page | yes | no | yes | no | kb | client>kb>void | Joins r_items; a nameless reagent renders the absence sentence.  reason: the reboot's read model carries Tier::Kb and Tier::Server only, so the page prints the KB's answer although the client can answer it; wiring the client tier is a migration with its own card. |
+| `item.sell_price` | item-page, item-tooltip | yes | no | yes | no | client+kb | client>kb>void | 0 differ over 19,377; both values are printed. A client zero means no vendor transaction and is dropped, never quoted as `0c`. reason: the reboot's static page prints the KB's column while the client can answer it — the client block is not wired on that page, and that migration is the flip. |
 | `item.repair_cost` | item-page | yes | yes | partial | yes | computed | computed>client>server>kb | floor(DurabilityCosts cost x max_durability x DurabilityQuality[2q+2]): 100 cost rows and 18 quality rows in client build 1.60.1.71139, the formula exact to the copper on five live Forever pages (868, 19019, 19972, 12414, 258882 hand-checked in `testing/fixtures/read-build-durability/expected.json`); max durability is the server extract's 8,163 rows joined onto the read model (#271), the multipliers and class/subclass are the client's, and item level/quality fall back to the KB when the client row lacks them. Every missing input is a named refusal beside the sell price, never `0c`. reason: no single tier holds the number — the bill is computed over client tables and a server extract, so the computed tier answers. |
 | `item.buy_price` | item-page, npc-page | yes | yes | yes | no | client+kb | client>server>kb | 0 differ over 19,377; NPC vendor tables print the KB's column. |
+| `item.starts_quest` | item-page | yes | no | yes | no | kb | client>kb>void | reason: the reboot's read model carries `Tier::Kb` and `Tier::Server` only (`data/notthott-data/src/lib.rs:111`), so its item page prints the KB's `starts_quest` column; the client measured 0 disagreements with the KB over the 19,377 ids both tiers name (the diff report below), so the flip is a migration card, not a numbers problem. No tier-2 extract in this tree names an item start-quest column, so server is `no` by the ladder's ownership list, not by a dump scan. |
+| `item.max_durability` | item-page | no | yes | no | no | server | server>void | the client cannot answer a per-item durability cap (the ladder's tier-1 `cannot answer` cell names it) and the item-slice KB the model is built from carries no durability column (`testing/fixtures/item-slice/make_kb.py`); the read model joins the CMaNGOS classic-db `item_template.MaxDurability` extract (`data/importer/scripts/wow_read_build.py:84-98`) and stamps the cell with that extract's `sha256`/`licence`/`upstream` pins (`data/notthott-data/src/lib.rs:480-500`), which is why the page prints `data-tier="server"` beside them. |
 | `item.icon` | item-page | yes | no | no | no | client | client>void | 18,448 of 19,377 ids carry an `IconFileDataID`; the icon cache is extracted from the client and keyed by build. A missing PNG is a named placeholder, never art from another item. |
 | `item.bonding` | item-page, item-tooltip | yes | partial | yes | no | kb | client>server>kb | reason: the client holds the enum id (`Bonding` 1 = binds when picked up); wow-site has no id-to-sentence map, so the KB's sentence answers. |
 | `item.unique` | item-page, item-tooltip | yes | no | yes | no | kb | client>kb>void | reason: `MaxCount` answers it in the export, but no client read is wired for this field on the card; the KB's flag answers. Measure agreement before flipping. |
@@ -227,9 +254,13 @@ this field's rank, highest first; **note** carries the measured evidence and any
 
 ## Pages that name their tier
 
-Every surface in the matrix prints a sentence naming the tier that answered it. The
-gate checks that each backticked literal below is still in `wow-site/view.py`; a
-renamed section title or a deleted footer line is a red gate, not a cosmetic edit.
+The table below records the predecessor's visible tier labels and the
+`wow-chat/view.py` literals that carried them. The reboot's static pages name
+each answer's tier in the markup — `data-tier` beside `data-source` and
+`data-built-at` — and name the read model's `built_at` and build in visible text;
+`testing/precedence_gate.py` enforces that markup contract and does not require a
+per-field visible tier word. Whether the static page should also print the tier as
+text is a product question with its own decision, not a rule this gate can assert.
 
 | surface | what names the tier today | gap |
 |---|---|---|
