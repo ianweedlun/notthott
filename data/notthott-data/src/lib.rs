@@ -424,12 +424,17 @@ struct ExtractPins {
     upstream: String,
 }
 
-/// NULL is an absence with a sentence, typed by its consumer.
-fn absent<T>(field: &'static str) -> Field<T> {
-    Field::Absent {
-        field,
-        reason: "the KB records no value for this field",
-    }
+/// NULL is an absence with a sentence, typed by its consumer — and the
+/// sentence names the field (refuted once as "no value for this field":
+/// a sentence about nothing). `reason` stays `&'static str`, so the name
+/// is baked in at compile time; the seam allocates nothing it does not own.
+macro_rules! kb_absent {
+    ($field:literal) => {
+        Field::Absent {
+            field: $field,
+            reason: concat!("the KB records no ", $field, " for this item"),
+        }
+    };
 }
 
 /// Builds an `Item` from raw row values. NULL becomes `Absent` with a
@@ -469,14 +474,16 @@ fn row_to_item(
         built_at: age.clone(),
         tier: Tier::Kb,
     };
-    let kb_field = |field: &'static str, value: Option<String>| match value {
-        Some(v) => kb_str(v),
-        None => absent(field),
-    };
-    let kb_int = |field: &'static str, value: Option<i64>| match value {
-        Some(v) => kb_int_val(v),
-        None => absent(field),
-    };
+    // The None arm is `kb_absent!` so each absence sentence carries its
+    // own field name; the macro needs the literal at compile time.
+    macro_rules! kb_field {
+        ($field:literal, $value:expr, $answered:expr) => {
+            match $value {
+                Some(v) => $answered(v),
+                None => kb_absent!($field),
+            }
+        };
+    }
     let max_durability = match max_durability {
         Some(v) => Field::Answered {
             value: v,
@@ -496,12 +503,12 @@ fn row_to_item(
     };
     Item {
         id,
-        name: kb_field("name", name),
-        item_class: kb_field("item_class", item_class),
-        quality: kb_field("quality", quality),
-        sell_price_copper: kb_int("sell_price_copper", sell_price_copper),
-        starts_quest: kb_int("starts_quest", starts_quest),
-        wowhead: kb_field("wowhead", wowhead),
+        name: kb_field!("name", name, kb_str),
+        item_class: kb_field!("item_class", item_class, kb_str),
+        quality: kb_field!("quality", quality, kb_str),
+        sell_price_copper: kb_field!("sell_price_copper", sell_price_copper, kb_int_val),
+        starts_quest: kb_field!("starts_quest", starts_quest, kb_int_val),
+        wowhead: kb_field!("wowhead", wowhead, kb_str),
         max_durability,
     }
 }
@@ -532,10 +539,11 @@ mod tests {
 
     #[test]
     fn absent_is_not_a_default() {
-        let absent: Field<i64> = Field::Absent {
-            field: "sell_price_copper",
-            reason: "the KB records no value for this field",
-        };
+        let absent: Field<i64> = kb_absent!("sell_price_copper");
         assert!(absent.answered().is_none());
+        let Field::Absent { field, reason } = &absent else {
+            panic!("an absence is an Absent");
+        };
+        assert_eq!(*reason, format!("the KB records no {field} for this item"));
     }
 }
