@@ -176,6 +176,23 @@ fn data_attrs(
 
 /// One string field as a table row (B5–B7): provenance in the attributes,
 /// the value in visible text, absence as a sentence.
+/// The source as the visitor reads it (B6): provenance is visible text,
+/// not just attributes. KB rows name their db/table/id; extract rows name
+/// the extract and its pins.
+fn visible_source(stamp: &Stamp) -> String {
+    match stamp {
+        Stamp::Kb { db, table, id } => format!("{db}/{table}/{id}"),
+        Stamp::Extract {
+            name,
+            sha256,
+            licence,
+            upstream,
+        } => format!(
+            "{name} (sha256 {sha256}, licence {licence}, upstream {upstream})"
+        ),
+    }
+}
+
 fn field_row(label: &str, field_name: &'static str, field: &Field<String>) -> String {
     match field {
         Field::Answered {
@@ -186,8 +203,9 @@ fn field_row(label: &str, field_name: &'static str, field: &Field<String>) -> St
         } => {
             let attrs = data_attrs(field_name, stamp, &built_at.0, *tier, value);
             format!(
-                r#"<tr><th scope="row">{label}</th><td {attrs}>{value}</td></tr>"#,
+                r#"<tr><th scope="row">{label}</th><td {attrs}>{value} <small class="src">source: {source}</small></td></tr>"#,
                 value = esc(value),
+                source = esc(&visible_source(stamp)),
             )
         }
         Field::Absent { reason, .. } => format!(
@@ -213,8 +231,9 @@ fn int_field_row(
         } => {
             let attrs = data_attrs(field_name, stamp, &built_at.0, *tier, &value.to_string());
             format!(
-                r#"<tr><th scope="row">{label}</th><td {attrs}>{shown}</td></tr>"#,
+                r#"<tr><th scope="row">{label}</th><td {attrs}>{shown} <small class="src">source: {source}</small></td></tr>"#,
                 shown = esc(&render(*value)),
+                source = esc(&visible_source(stamp)),
             )
         }
         Field::Absent { reason, .. } => format!(

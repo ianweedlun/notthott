@@ -118,10 +118,22 @@ def check_pages(dist: Path):
             if attrs.get("data-tier") == "kb" and "data-sha256" in attrs:
                 fail("server-tier-pins", f"item {id_}: kb field carries an extract pin")
 
-        # B6: the page names the model's stamps in visible text.
+        # B6: the page names the model's stamps AND the source filename in
+        # visible text (refuted once for attribute-only provenance — the
+        # rule now demands the name, and the plant scrubs it).
         joined = " ".join(page.texts)
         if "2026-11-18T11:06:40Z" not in joined or "1.60.1.71139" not in joined:
             fail("visible-source", f"item {id_}: page text must name built_at and KB build")
+        if "source: wow_forever.db" not in joined:
+            fail("visible-source", f"item {id_}: visible text must name the source filename")
+        # B15, the true invariant (amended 2026-12-14): no external resource
+        # references — a page is self-contained bytes. An inline <style> in
+        # a single page is NOT an SSG choice and stays (the owner's recorded
+        # demand: the site must feel like a website); anything that reaches
+        # off-page for rendering is a defect.
+        for tag in ("<link", "<script src=", "<img src=", "<iframe"):
+            if tag in page.raw.lower():
+                fail("external-resources", f"item {id_}: {tag} reaches off-page for rendering")
 
         # B10: no host paths, no relative age, no clock.
         if HOST_PATH in page.raw:
@@ -187,7 +199,9 @@ def plant(page_html: str, rule: str) -> str:
     if rule == "escaping":
         return page_html.replace("&lt;v2&gt;", "<v2>")
     if rule == "visible-source":
-        return page_html.replace("1.60.1.71139", "")
+        return page_html.replace("source: wow_forever.db", "source: redacted")
+    if rule == "external-resources":
+        return page_html.replace("</main>", '<script src="https://cdn.example/x.js"></script></main>', 1)
     if rule == "goldens":
         return page_html.replace("</h1>", "tampered</h1>", 1)
     raise AssertionError(rule)
@@ -206,6 +220,7 @@ def self_test(dist: Path):
         "no-clock": dist / "item/872/index.html",
         "escaping": dist / "item/874/index.html",
         "visible-source": dist / "item/872/index.html",
+        "external-resources": dist / "item/872/index.html",
     }
     pristine = {p: p.read_text() for p in set(targets.values())}
     for rule, page_path in targets.items():
