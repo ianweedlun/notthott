@@ -6,6 +6,7 @@ license.workspace = true
 description = "The notthott data engine: provenance-typed reads of the WoW Forever databases."
 
 [dependencies]
+rusqlite = { version = "0.37", features = ["bundled"] }
 
 [lints]
 workspace = true
