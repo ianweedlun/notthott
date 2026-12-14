@@ -91,19 +91,24 @@ def fail(rule: str, detail: str):
 
 
 def expected_from_model(model: Path):
-    """The page set the model itself names — never a literal list (B9)."""
+    """The page set the model itself names — never a literal list (B9).
+
+    The suggest rows are (id, name) pairs: the NAME is expected too — a
+    swapped source table keeps every id honest while lying about what the
+    visitor reads (D1's class).
+    """
     conn = sqlite3.connect(f"file:{model}?mode=ro", uri=True)
     try:
-        ids = [r[0] for r in conn.execute(
-            "select id from r_items where name is not null order by id")]
+        rows = [[r[0], r[1]] for r in conn.execute(
+            "select id, name from r_items where name is not null order by id")]
         skipped = conn.execute(
             "select count(*) from r_items where name is null").fetchone()[0]
     finally:
         conn.close()
-    return ids, skipped
+    return rows, skipped
 
 
-def check_counts(stdout: str, expected_ids: list, expected_skipped: int):
+def check_counts(stdout: str, expected_rows: list, expected_skipped: int):
     """The renderer's own count line must agree with the model (B9)."""
     # The M4 renderer extends the count line with spell_pages; the item
     # gate ignores that segment (the page gate asserts it against the model).
@@ -114,11 +119,11 @@ def check_counts(stdout: str, expected_ids: list, expected_skipped: int):
     if not m:
         fail("page-count", f"renderer printed no count line: {stdout!r}")
     pages, skipped = int(m.group(1)), int(m.group(4))
-    if pages != len(expected_ids) or skipped != expected_skipped:
+    if pages != len(expected_rows) or skipped != expected_skipped:
         fail(
             "page-count",
             f"renderer claims pages={pages} skipped_no_name={skipped}, "
-            f"the model names {len(expected_ids)} pages / {expected_skipped} skipped",
+            f"the model names {len(expected_rows)} pages / {expected_skipped} skipped",
         )
 
 
@@ -239,21 +244,27 @@ def check_goldens(dist: Path):
         fail("goldens", f"fresh render differs from committed goldens:\n{result.stdout[:500]}{result.stderr[:500]}")
 
 
-def check_search_index(dist: Path, expected_ids: list):
-    """The suggest index's item slice is the model's page set, ascending
-    (B9/B12); every entry is kind-honest: a URL only where a page exists —
-    quest and NPC rows carry `null`, never a link to a 404."""
+def check_search_index(dist: Path, expected_rows: list):
+    """The suggest index's item slice is the model's named rows, ascending,
+    (id, name) compared (B9/B12; the name since D1's class — an id-only
+    check cannot see a renamed row); every entry is kind-honest: a URL
+    only where a page exists — quest and NPC rows carry `null`, never a
+    link to a 404."""
     index = json.loads((dist / "search.json").read_text())
-    items = [e for e in index if e["kind"] == "item"]
-    ids = [e["id"] for e in items]
-    if ids != sorted(ids) or ids != expected_ids:
-        fail("search-index", f"search.json item ids {ids} are not the model's {expected_ids} in ascending order")
-    for entry in items:
-        if entry["url"] != f"/item/{entry['id']}/":
-            fail("search-index", f"bad url {entry['url']!r}")
+    items = [[e["id"], e["name"]] for e in index if e["kind"] == "item"]
+    if items != expected_rows:
+        detail = next(
+            (f"row {n}: rendered {g}, the model names {w}"
+             for n, (g, w) in enumerate(zip(items, expected_rows)) if g != w),
+            f"rendered {len(items)} rows, the model names {len(expected_rows)}",
+        )
+        fail("search-index", f"search.json item (id, name) rows are not the "
+             f"model's named rows: {detail}")
     for entry in index:
         if entry["kind"] not in ("item", "quest", "npc", "spell"):
             fail("search-index", f"unknown kind {entry['kind']!r}")
+        if entry["kind"] == "item" and entry["url"] != f"/item/{entry['id']}/":
+            fail("search-index", f"bad url {entry['url']!r}")
         if entry["kind"] in ("quest", "npc") and entry["url"] is not None:
             fail("search-index", f"{entry['kind']} {entry['id']} links {entry['url']!r} — no such page exists")
         if entry["kind"] == "spell" and not re.fullmatch(r"/spell/\d+/", entry["url"] or ""):
@@ -310,14 +321,14 @@ def from_self_test():
     root = Path(tempfile.gettempdir()) / "notthott-item-page-gate"
     model = root / "kbroot/wow-sync/databases/recipes/wow-forever-db/wow_read.db"
     dist = root / "dist"
-    expected_ids, _skipped = expected_from_model(model)
-    check_page_set(dist, expected_ids)
+    expected_rows, _skipped = expected_from_model(model)
+    check_page_set(dist, [row[0] for row in expected_rows])
     check_pages(dist, model_stamps(model))
-    check_search_index(dist, expected_ids)
+    check_search_index(dist, expected_rows)
     check_goldens(dist)
 
 
-def self_test(dist: Path, expected_ids: list, expected_skipped: int):
+def self_test(dist: Path, expected_rows: list, expected_skipped: int):
     """Each planted defect must turn its named check red — else the gate lies.
 
     Every scenario runs the FULL pipeline (page set, pages, search index,
@@ -338,6 +349,8 @@ def self_test(dist: Path, expected_ids: list, expected_skipped: int):
             print(out)
             sys.exit(1)
         print(f"planted {rule}: refused by name")
+
+    expected_ids = [row[0] for row in expected_rows]
 
     scenarios = [
         # (rule, page whose pristine bytes the plant mutates, plant fn)
@@ -382,6 +395,15 @@ def self_test(dist: Path, expected_ids: list, expected_skipped: int):
     expect_red("search-index", run_gate())
     (dist / "search.json").write_text(pristine_search)
 
+    # D1's class, item flavour: a renamed row — every id stays honest,
+    # the name the visitor reads lies. The rule reads (id, name).
+    planted = json.loads(pristine_search)
+    target = next(e for e in planted if e["kind"] == "item")
+    target["name"] = "Renamed Behind The Model's Back"
+    (dist / "search.json").write_text(json.dumps(planted))
+    expect_red("search-index", run_gate())
+    (dist / "search.json").write_text(pristine_search)
+
     (GOLDEN / "index.html").write_text(pristine_golden.replace("</h1>", "tampered</h1>", 1))
     expect_red("goldens", run_gate())
     (GOLDEN / "index.html").write_text(pristine_golden)
@@ -391,7 +413,7 @@ def self_test(dist: Path, expected_ids: list, expected_skipped: int):
     if (dist / "search.json").read_text() != pristine_search or (GOLDEN / "index.html").read_text() != pristine_golden:
         print("ITEM_PAGE_GATE SELF-TEST FAIL: residue left after self-test")
         sys.exit(1)
-    print(f"self-test: all {len(scenarios) + 3} planted defects died by name")
+    print(f"self-test: all {len(scenarios) + 4} planted defects died by name")
 
 
 def main():
@@ -406,18 +428,18 @@ def main():
     model = build_fixture(root)
     dist = root / "dist"
     stdout = render(model, dist)
-    expected_ids, expected_skipped = expected_from_model(model)
+    expected_rows, expected_skipped = expected_from_model(model)
 
     if "--self-test" in sys.argv:
-        check_counts(stdout, expected_ids, expected_skipped)
-        self_test(dist, expected_ids, expected_skipped)
+        check_counts(stdout, expected_rows, expected_skipped)
+        self_test(dist, expected_rows, expected_skipped)
         print("ITEM_PAGE_GATE OK self-test green")
         return
 
-    check_counts(stdout, expected_ids, expected_skipped)
-    check_page_set(dist, expected_ids)
+    check_counts(stdout, expected_rows, expected_skipped)
+    check_page_set(dist, [row[0] for row in expected_rows])
     check_pages(dist, model_stamps(model))
-    check_search_index(dist, expected_ids)
+    check_search_index(dist, expected_rows)
     check_goldens(dist)
     print("ITEM_PAGE_GATE OK provenance, absence, escaping, goldens all green")
 

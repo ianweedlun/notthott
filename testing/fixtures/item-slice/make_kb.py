@@ -190,12 +190,29 @@ def main():
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (874, "Salt & Pepper 'Cursed' \"Beta\" <v2>", "Trade Goods", "Uncommon", 755, 0, "https://www.wowhead.com/item=874", '{}', 'Orgrimmar', 'Horde', 1, 60))
     
-    # Insert NPCs and Quests to satisfy A2
+    # Insert NPCs and Quests to satisfy A2. The quest id is deliberately
+    # distinct from the npc id (both were 1, so a cross-kind source-table
+    # swap kept every per-kind id check green — D1's blind spot).
     cursor.execute("INSERT INTO npcs (id, name, zone, faction, min_level, max_level) VALUES (1, 'NPC 1', 'Durotar', 'Horde', 10, 20)")
-    cursor.execute("INSERT INTO quests (id, name, quest_level, required_level, faction, zone, start_npc, end_npc, wowhead, start_where, end_where) VALUES (1, 'Quest 1', 10, 5, 'Horde', 'Durotar', 1, 1, 'https://www.wowhead.com/quest=1', 'Durotar', 'Durotar')")
-    
+    cursor.execute("INSERT INTO quests (id, name, quest_level, required_level, faction, zone, start_npc, end_npc, wowhead, start_where, end_where) VALUES (2, 'Quest 1', 10, 5, 'Horde', 'Durotar', 1, 1, 'https://www.wowhead.com/quest=2', 'Durotar', 'Durotar')")
+
+    # Filler quests, ids 100-169: they push the named-row count (82) past
+    # the inline top (64), so the bounded inline slice is observable in the
+    # rendered bytes — with 12 named rows the bound was behaviourally
+    # invisible and a regression to inline-everything passed (D4). All 70
+    # names are the same length in one kind, which also gives the ranking
+    # gate's probes a same-length, same-kind band that only the id tier
+    # can order.
+    cursor.executemany(
+        "INSERT INTO quests (id, name, quest_level, required_level, faction, zone,"
+        " start_npc, end_npc, wowhead, start_where, end_where)"
+        " VALUES (?, ?, 10, 5, 'Horde', 'Durotar', 1, 1, ?, 'Durotar', 'Durotar')",
+        [(i, f"Filler Quest {i}", f"https://www.wowhead.com/quest={i}")
+         for i in range(100, 170)],
+    )
+
     # Insert item_sources (A2 also requires item_sources)
-    cursor.execute("INSERT INTO item_sources (item_id, kind, source_id) VALUES (868, 'quest', 1)")
+    cursor.execute("INSERT INTO item_sources (item_id, kind, source_id) VALUES (868, 'quest', 2)")
     cursor.execute("INSERT INTO item_sources (item_id, kind, source_id) VALUES (870, 'npc', 1)")
     
     # Meta table with build version

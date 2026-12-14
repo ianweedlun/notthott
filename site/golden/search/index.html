@@ -86,7 +86,7 @@ function nttWatch(fetchUrl, onLoad) {
   });
 }
 
-var INDEX = {"total":12,"top":[{"kind":"item","id":868,"name":"Example Item","url":"/item/868/"},{"kind":"item","id":869,"name":"Cheap Item","url":"/item/869/"},{"kind":"item","id":870,"name":"Null Fields Item","url":"/item/870/"},{"kind":"item","id":872,"name":"Durability Item","url":"/item/872/"},{"kind":"item","id":873,"name":"Regular Item","url":"/item/873/"},{"kind":"item","id":874,"name":"Salt & Pepper 'Cursed' \"Beta\" <v2>","url":"/item/874/"},{"kind":"quest","id":1,"name":"Quest 1","url":null},{"kind":"npc","id":1,"name":"NPC 1","url":null},{"kind":"spell","id":500,"name":"Example Recipe","url":"/spell/500/"},{"kind":"spell","id":502,"name":"Ghost Recipe","url":"/spell/502/"},{"kind":"spell","id":504,"name":"Lone Spell","url":"/spell/504/"},{"kind":"spell","id":505,"name":"Salt & Pepper 'Cursed' \"Beta\" <v2>","url":"/spell/505/"}]};
+var INDEX = {"total":82,"top":[{"kind":"item","id":868,"name":"Example Item","url":"/item/868/"},{"kind":"item","id":869,"name":"Cheap Item","url":"/item/869/"},{"kind":"item","id":870,"name":"Null Fields Item","url":"/item/870/"},{"kind":"item","id":872,"name":"Durability Item","url":"/item/872/"},{"kind":"item","id":873,"name":"Regular Item","url":"/item/873/"},{"kind":"item","id":874,"name":"Salt & Pepper 'Cursed' \"Beta\" <v2>","url":"/item/874/"},{"kind":"quest","id":2,"name":"Quest 1","url":null},{"kind":"quest","id":100,"name":"Filler Quest 100","url":null},{"kind":"quest","id":101,"name":"Filler Quest 101","url":null},{"kind":"quest","id":102,"name":"Filler Quest 102","url":null},{"kind":"quest","id":103,"name":"Filler Quest 103","url":null},{"kind":"quest","id":104,"name":"Filler Quest 104","url":null},{"kind":"quest","id":105,"name":"Filler Quest 105","url":null},{"kind":"quest","id":106,"name":"Filler Quest 106","url":null},{"kind":"quest","id":107,"name":"Filler Quest 107","url":null},{"kind":"quest","id":108,"name":"Filler Quest 108","url":null},{"kind":"quest","id":109,"name":"Filler Quest 109","url":null},{"kind":"quest","id":110,"name":"Filler Quest 110","url":null},{"kind":"quest","id":111,"name":"Filler Quest 111","url":null},{"kind":"quest","id":112,"name":"Filler Quest 112","url":null},{"kind":"quest","id":113,"name":"Filler Quest 113","url":null},{"kind":"quest","id":114,"name":"Filler Quest 114","url":null},{"kind":"quest","id":115,"name":"Filler Quest 115","url":null},{"kind":"quest","id":116,"name":"Filler Quest 116","url":null},{"kind":"quest","id":117,"name":"Filler Quest 117","url":null},{"kind":"quest","id":118,"name":"Filler Quest 118","url":null},{"kind":"quest","id":119,"name":"Filler Quest 119","url":null},{"kind":"quest","id":120,"name":"Filler Quest 120","url":null},{"kind":"quest","id":121,"name":"Filler Quest 121","url":null},{"kind":"quest","id":122,"name":"Filler Quest 122","url":null},{"kind":"quest","id":123,"name":"Filler Quest 123","url":null},{"kind":"quest","id":124,"name":"Filler Quest 124","url":null},{"kind":"quest","id":125,"name":"Filler Quest 125","url":null},{"kind":"quest","id":126,"name":"Filler Quest 126","url":null},{"kind":"quest","id":127,"name":"Filler Quest 127","url":null},{"kind":"quest","id":128,"name":"Filler Quest 128","url":null},{"kind":"quest","id":129,"name":"Filler Quest 129","url":null},{"kind":"quest","id":130,"name":"Filler Quest 130","url":null},{"kind":"quest","id":131,"name":"Filler Quest 131","url":null},{"kind":"quest","id":132,"name":"Filler Quest 132","url":null},{"kind":"quest","id":133,"name":"Filler Quest 133","url":null},{"kind":"quest","id":134,"name":"Filler Quest 134","url":null},{"kind":"quest","id":135,"name":"Filler Quest 135","url":null},{"kind":"quest","id":136,"name":"Filler Quest 136","url":null},{"kind":"quest","id":137,"name":"Filler Quest 137","url":null},{"kind":"quest","id":138,"name":"Filler Quest 138","url":null},{"kind":"quest","id":139,"name":"Filler Quest 139","url":null},{"kind":"quest","id":140,"name":"Filler Quest 140","url":null},{"kind":"quest","id":141,"name":"Filler Quest 141","url":null},{"kind":"quest","id":142,"name":"Filler Quest 142","url":null},{"kind":"quest","id":143,"name":"Filler Quest 143","url":null},{"kind":"quest","id":144,"name":"Filler Quest 144","url":null},{"kind":"quest","id":145,"name":"Filler Quest 145","url":null},{"kind":"quest","id":146,"name":"Filler Quest 146","url":null},{"kind":"quest","id":147,"name":"Filler Quest 147","url":null},{"kind":"quest","id":148,"name":"Filler Quest 148","url":null},{"kind":"quest","id":149,"name":"Filler Quest 149","url":null},{"kind":"quest","id":150,"name":"Filler Quest 150","url":null},{"kind":"quest","id":151,"name":"Filler Quest 151","url":null},{"kind":"quest","id":152,"name":"Filler Quest 152","url":null},{"kind":"quest","id":153,"name":"Filler Quest 153","url":null},{"kind":"quest","id":154,"name":"Filler Quest 154","url":null},{"kind":"quest","id":155,"name":"Filler Quest 155","url":null},{"kind":"quest","id":156,"name":"Filler Quest 156","url":null}]};
 (function () {
   var out = document.getElementById('results');
   var current = INDEX.top;
@@ -99,14 +99,19 @@ var INDEX = {"total":12,"top":[{"kind":"item","id":868,"name":"Example Item","ur
     }
     if (t.length < MIN_TERM && !digits) {
       out.innerHTML = '<p class="state">At least ' + MIN_TERM +
-        ' characters, please — the index is trigram, so “' + nttEsc(t) +
-        '” is too short to match anything.</p>';
+        ' characters, please — “' + nttEsc(t) +
+        '” is too short to be useful.</p>';
       return;
     }
     var items = nttFind(current, t);
     if (items.length === 0) {
-      out.innerHTML = '<p class="state">No name in the index matches “' + nttEsc(t) +
-        '”. The index covers every named item, quest, NPC and spell — this name is not in the KB.</p>';
+      var whole = INDEX.total <= INDEX.top.length;
+      out.innerHTML = whole
+        ? '<p class="state">No name in the index matches “' + nttEsc(t) +
+          '”. The index covers every named item, quest, NPC and spell — this name is not in the KB.</p>'
+        : '<p class="state">No name in the loaded slice matches “' + nttEsc(t) +
+          '”. Only the first ' + INDEX.top.length + ' of ' + INDEX.total +
+          ' named rows are in this pane — the full index did not load here — so this is not a full answer.</p>';
       return;
     }
     var html = '<p class="count">' + items.length +

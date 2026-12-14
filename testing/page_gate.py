@@ -89,13 +89,17 @@ def fail(rule: str, detail: str):
 
 
 def expected_from_model(model: Path):
-    """The page sets the model itself names — never a literal list (B9).
+    """The page set the model itself names — never a literal list (B9).
 
     Items: named rows get pages, nameless rows are skipped and counted.
     Spells: every named spell, plus every recipe's teaching spell (the
     recipe facts are real and the absence is the answer).
     The suggest sets are read the way the renderer must read them —
-    THROUGH the FTS tables (the rowid join; seam §3 R5/R6), names only.
+    THROUGH the FTS tables (the rowid join; seam §3 R5/R6), as (id, name)
+    pairs. The NAME is expected, not just the id: a swapped source table
+    keeps every row count and every id honest while lying about the one
+    thing a visitor reads (D1 — the third gate that checked the proxy,
+    not the visitor-facing fact).
     """
     conn = sqlite3.connect(f"file:{model}?mode=ro", uri=True)
     try:
@@ -112,8 +116,8 @@ def expected_from_model(model: Path):
             ("npc", "npcs_fts", "r_npcs"),
             ("spell", "spells_fts", "r_spells"),
         ):
-            suggest[kind] = [r[0] for r in conn.execute(
-                f"select x.id from {fts} f join {table} x on x.id = f.rowid "
+            suggest[kind] = [[r[0], r[1]] for r in conn.execute(
+                f"select x.id, x.name from {fts} f join {table} x on x.id = f.rowid "
                 "where x.name is not null and x.name != '' order by x.id")]
     finally:
         conn.close()
@@ -351,26 +355,39 @@ def check_goldens(dist: Path):
 
 
 SUGGEST_KIND_ORDER = ("item", "quest", "npc", "spell")
-SUGGEST_INLINE_TOP = "64"
+SUGGEST_INLINE_TOP = 64
+# Probe terms for the ranking rule: "item" spans five lengths in one kind
+# (the length tier), "salt" hits two rows with the same name in two kinds
+# (the kind tier), "filler" hits 70 same-length rows in one kind (the id
+# tier), "868" is the digits-are-an-id exemption.
+RANK_PROBES = ("item", "salt", "filler", "868")
 
 
 def check_search_index(dist: Path, expected: dict):
     """The suggest index is the model's FTS-joined suggest set, exactly
-    (B9/B12, grown by the search capability): per kind, the ids the model's
-    own rowid join names, ascending; kinds grouped in the fixed order; and
-    a URL only where a page exists — quest and NPC rows carry `null`, never
-    a link to a 404."""
+    (B9/B12, grown by the search capability): per kind, the (id, name)
+    pairs the model's own rowid join names, ascending; kinds grouped in
+    the fixed order; and a URL only where a page exists — quest and NPC
+    rows carry `null`, never a link to a 404. The NAME is compared, not
+    just the id: fry's live proof swapped the quest/npc source tables and
+    every id and row count stayed honest while the page lied about what
+    the visitor reads."""
     import json
 
     index = json.loads((dist / "search.json").read_text())
     for kind in SUGGEST_KIND_ORDER:
-        ids = [e["id"] for e in index if e["kind"] == kind]
+        got = [[e["id"], e["name"]] for e in index if e["kind"] == kind]
         want = expected["suggest"][kind]
-        if ids != sorted(ids) or ids != want:
+        if got != want:
+            detail = next(
+                (f"row {n}: rendered {g}, the model names {w}"
+                 for n, (g, w) in enumerate(zip(got, want)) if g != w),
+                f"rendered {len(got)} rows, the model names {len(want)}",
+            )
             fail(
                 "search-suggest",
-                f"search.json {kind} ids {ids} are not the model's "
-                f"FTS-joined {want} in ascending order",
+                f"search.json {kind} (id, name) rows are not the model's "
+                f"FTS-joined set: {detail}",
             )
     kinds = [e["kind"] for e in index]
     if kinds != sorted(kinds, key=SUGGEST_KIND_ORDER.index):
@@ -391,12 +408,104 @@ def check_search_index(dist: Path, expected: dict):
             )
 
 
+def expected_rank(entries: list, term: str) -> list:
+    """The documented ranking, derived independently of the page's JS:
+    substring hits (an all-digits term is an id), ordered by name length,
+    then the fixed kind order, then id."""
+    hits = [
+        e for e in entries
+        if (term.isdigit() and str(e["id"]) == term)
+        or term in e["name"].lower()
+    ]
+    hits.sort(key=lambda e: (len(e["name"]),
+                             SUGGEST_KIND_ORDER.index(e["kind"]),
+                             e["id"]))
+    return [[e["kind"], e["id"]] for e in hits]
+
+
+NODE_HARNESS = """
+function stub() {
+  return {addEventListener: function () {}, hidden: false, value: '',
+          innerHTML: '', textContent: '', style: {}};
+}
+globalThis.document = {getElementById: stub};
+globalThis.window = {location: {search: ''}};
+globalThis.fetch = function () { return new Promise(function () {}); };
+const out = [];
+for (const src of payload.pages) {
+  (function () {
+    const FULL = payload.full, PROBES = payload.probes;
+    eval(src);
+    out.push(PROBES.map(function (t) {
+      return nttFind(FULL, t).map(function (e) { return [e.kind, e.id]; });
+    }));
+  })();
+}
+console.log(JSON.stringify(out));
+"""
+
+
+def check_search_ranking(raw: str, rel: str, full: list):
+    """D4: the ranking is behaviour, not a comment. The page's own shipped
+    search code runs in node over the shipped index; the order it produces
+    must equal the documented rule derived here. A score sort, an
+    alphabetical sort, a dropped length tier or a swapped kind map all die
+    by name — golden diff or no golden diff."""
+    scripts = re.findall(r"<script>(.*?)</script>", raw, re.DOTALL)
+    core = next((s for s in scripts if "function nttRank" in s), None)
+    if core is None:
+        fail("search-ranking", f"{rel} carries no search core to execute")
+    payload = json.dumps({"pages": [core], "probes": list(RANK_PROBES),
+                          "full": full})
+    try:
+        proc = subprocess.run(["node", "-e", NODE_HARNESS.replace(
+            "const out = [];", f"const payload = {payload};\nconst out = [];"
+        )], capture_output=True, text=True, timeout=120)
+    except FileNotFoundError:
+        fail("search-ranking",
+             "node (the JS runtime) is required to execute the shipped "
+             "search code; the ranking is behaviour and must be run, not "
+             "assumed")
+    if proc.returncode != 0:
+        fail("search-ranking",
+             f"{rel}: the shipped search code did not run in node: "
+             f"{proc.stderr.strip()[:300]}")
+    for got_page in json.loads(proc.stdout):
+        for probe, got in zip(RANK_PROBES, got_page):
+            want = expected_rank(full, probe)
+            if got != want:
+                fail(
+                    "search-ranking",
+                    f"{rel}: query {probe!r} ranks {got[:6]} — the "
+                    f"documented rule (length, then {' < '.join(SUGGEST_KIND_ORDER)}, "
+                    f"then id) ranks {want[:6]}",
+                )
+
+
+def read_inline_index(raw: str, rel: str) -> dict:
+    """The inline bootstrap's `var INDEX = {...};`, parsed as JSON."""
+    marker = "var INDEX = "
+    i = raw.find(marker)
+    if i < 0:
+        fail("search-inline", f"{rel} carries no inline index bootstrap")
+    try:
+        obj, _ = json.JSONDecoder().raw_decode(raw[i + len(marker):])
+    except ValueError:
+        fail("search-inline", f"{rel}: the inline index is not valid JSON")
+    return obj
+
+
 def check_search_pages(dist: Path):
-    """The search pages carry the two rules that make search honest:
-    the trigram floor (R8 — a term under 3 characters is refused, since it
-    can only ever answer 'nothing found') and the bounded inline top with
-    its visible degradation note (a sandboxed pane must lose the index
-    LOUDLY, not silently)."""
+    """The search pages carry the rules that make search honest:
+    the floor (R8 — a term under 3 characters is refused because the flood
+    of partial hits is not useful — the refusal never claims the term
+    cannot match, which would be false: the client is a substring scan);
+    the bounded inline top, behaviourally (the bootstrap carries the true
+    total and exactly the bounded slice — inlining everything is the
+    theater the capability removed); the qualified zero state (a degraded
+    pane must not answer absence for a name the full index holds); and
+    the ranking, executed (check_search_ranking)."""
+    full = json.loads((dist / "search.json").read_text())
     for rel in ("index.html", "search/index.html"):
         raw = (dist / rel).read_text()
         if "MIN_TERM = 3" not in raw:
@@ -405,6 +514,35 @@ def check_search_pages(dist: Path):
             fail("search-inline", f"{rel} does not declare the bounded inline top")
         if "index-note" not in raw:
             fail("search-inline", f"{rel} carries no visible degradation note")
+        inline = read_inline_index(raw, rel)
+        if inline.get("total") != len(full):
+            fail("search-inline", f"{rel} claims total {inline.get('total')!r}, "
+                 f"the shipped index holds {len(full)} — a lying total makes "
+                 "the degradation note lie")
+        want_top = min(SUGGEST_INLINE_TOP, len(full))
+        if inline.get("top") != full[:want_top]:
+            fail("search-inline", f"{rel} inlines {len(inline.get('top', []))} rows, "
+                 f"the bounded top is {want_top} of {len(full)} — inlining "
+                 "everything is the theater this capability removed")
+        check_search_ranking(raw, rel, full)
+
+    # The shell is where the states render, so the sentence-level rules
+    # live there: the floor refusal states the honest reason (usefulness,
+    # never a false "cannot match"), and the zero state qualifies absence
+    # while only the bounded slice is loaded. The landing refuses the
+    # floor silently (no sentence to lie with).
+    raw = (dist / "search" / "index.html").read_text()
+    if "too short to be useful" not in raw:
+        fail("search-floor", "search/index.html does not state the honest floor reason")
+    if "too short to match anything" in raw or "can't match" in raw \
+            or "cannot match" in raw:
+        fail("search-floor", "search/index.html claims a short term cannot match — "
+             "the client is a substring scan and a short term matches "
+             "plenty; the floor is usefulness, not possibility")
+    if "not a full answer" not in raw:
+        fail("search-degraded-zero", "search/index.html has no qualified zero "
+             "state — while only the bounded slice is loaded, a miss must "
+             "not claim the name is not in the KB")
 
 
 def check_pages(dist: Path, expected: dict):
@@ -579,6 +717,25 @@ def self_test(dist: Path):
     print("planted search-suggest (quest url): refused by name")
     search_path.write_text(pristine_search)
 
+    # search-suggest #3: fry's live proof — the cross-kind name swap.
+    # Swapping the quest/npc source tables keeps every id, row count and
+    # kind honest; only the NAMES lie (the quest reads 'NPC 1'). The rule
+    # compares (id, name) pairs, so this dies even with identical ids.
+    planted = json.loads(pristine_search)
+    quests = [e for e in planted if e["kind"] == "quest"]
+    npcs = [e for e in planted if e["kind"] == "npc"]
+    quests[0]["name"], npcs[0]["name"] = npcs[0]["name"], quests[0]["name"]
+    search_path.write_text(json.dumps(planted))
+    code = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
+        capture_output=True, text=True,
+    )
+    if "FAIL search-suggest:" not in code.stdout + code.stderr:
+        print("PAGE_GATE SELF-TEST FAIL: planted search-suggest (cross-kind name swap) did not turn the gate red")
+        sys.exit(1)
+    print("planted search-suggest (cross-kind name swap): refused by name")
+    search_path.write_text(pristine_search)
+
     # search-floor: the trigram floor quietly drops to 2 — a term the index
     # can never match, served as if it were searchable.
     shell = dist / "search" / "index.html"
@@ -592,6 +749,38 @@ def self_test(dist: Path):
         print("PAGE_GATE SELF-TEST FAIL: planted search-floor did not turn the gate red")
         sys.exit(1)
     print("planted search-floor: refused by name")
+    shell.write_text(pristine_shell)
+
+    # search-floor #2: the false reason is back — the floor claimed the
+    # term cannot match, while the client is a substring scan and 'th'
+    # alone matches thousands of names. The floor is usefulness, and the
+    # sentence must say so.
+    shell.write_text(pristine_shell.replace(
+        "is too short to be useful", "is too short to match anything", 1))
+    code = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
+        capture_output=True, text=True,
+    )
+    if "FAIL search-floor:" not in code.stdout + code.stderr:
+        print("PAGE_GATE SELF-TEST FAIL: planted search-floor (false reason) did not turn the gate red")
+        sys.exit(1)
+    print("planted search-floor (false reason): refused by name")
+    shell.write_text(pristine_shell)
+
+    # search-degraded-zero: the bounded slice is loaded, fetch never ran,
+    # and the zero state still claims the name is not in the KB — for a
+    # name the full index holds hundreds of times. The slice answers
+    # "not found here", never absence.
+    shell.write_text(pristine_shell.replace(
+        "so this is not a full answer", "so this name is not in the KB", 1))
+    code = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
+        capture_output=True, text=True,
+    )
+    if "FAIL search-degraded-zero:" not in code.stdout + code.stderr:
+        print("PAGE_GATE SELF-TEST FAIL: planted search-degraded-zero did not turn the gate red")
+        sys.exit(1)
+    print("planted search-degraded-zero: refused by name")
     shell.write_text(pristine_shell)
 
     # search-inline: the bounded top inflates toward inline-everything —
@@ -610,9 +799,61 @@ def self_test(dist: Path):
     print("planted search-inline: refused by name")
     landing.write_text(pristine_landing)
 
+    # search-inline #2: the attribute still says 64 but the bootstrap
+    # inlines the WHOLE index — the bounded behaviour is a lie in the
+    # bytes the visitor downloads. The rule parses the bootstrap, so the
+    # literal check cannot be papered over.
+    full_index = json.loads(pristine_search)
+    marker = "var INDEX = "
+    i = pristine_landing.index(marker)
+    decoded, end = json.JSONDecoder().raw_decode(pristine_landing[i + len(marker):])
+    decoded["top"] = full_index
+    landing.write_text(
+        pristine_landing[:i + len(marker)]
+        + json.dumps(decoded)
+        + pristine_landing[i + len(marker) + end:])
+    code = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
+        capture_output=True, text=True,
+    )
+    if "FAIL search-inline:" not in code.stdout + code.stderr:
+        print("PAGE_GATE SELF-TEST FAIL: planted search-inline (inline-everything) did not turn the gate red")
+        sys.exit(1)
+    print("planted search-inline (inline-everything): refused by name")
+    landing.write_text(pristine_landing)
+
+    # search-ranking #1: the length tier is gone — a score-like sort by
+    # kind and id alone, which orders 'item' by id instead of name length.
+    landing.write_text(pristine_landing.replace(
+        "a.name.length - b.name.length", "0", 1))
+    code = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
+        capture_output=True, text=True,
+    )
+    if "FAIL search-ranking:" not in code.stdout + code.stderr:
+        print("PAGE_GATE SELF-TEST FAIL: planted search-ranking (length tier dropped) did not turn the gate red")
+        sys.exit(1)
+    print("planted search-ranking (length tier dropped): refused by name")
+    landing.write_text(pristine_landing)
+
+    # search-ranking #2: a score sort — alphabetical is the classic; the
+    # documented rank is a NAME (length, kind, id), never a comparison
+    # the visitor cannot rederive.
+    landing.write_text(pristine_landing.replace(
+        "a.name.length - b.name.length", "(a.name < b.name ? -1 : 1)", 1))
+    code = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
+        capture_output=True, text=True,
+    )
+    if "FAIL search-ranking:" not in code.stdout + code.stderr:
+        print("PAGE_GATE SELF-TEST FAIL: planted search-ranking (alphabetical) did not turn the gate red")
+        sys.exit(1)
+    print("planted search-ranking (alphabetical): refused by name")
+    landing.write_text(pristine_landing)
+
     for page_path, text in pristine.items():
         page_path.write_text(text)
-    print(f"self-test: all {len(targets) + 6} planted defects died by name")
+    print(f"self-test: all {len(targets) + 12} planted defects died by name")
 
 
 def main():

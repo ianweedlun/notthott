@@ -709,8 +709,11 @@ fn render_spell_page(
 
 /// The search JS core, shared byte-for-byte by the landing page and the
 /// /search/ shell. Three rules live here and nowhere else:
-/// - MIN_TERM = 3 — the trigram floor (seam §3 R8): a shorter term can
-///   only ever answer "nothing found", so it is refused before matching.
+/// - MIN_TERM = 3 — the floor (seam §3 R8): a shorter term is refused
+///   before matching. Not because it cannot match — the client is a
+///   substring scan and a short term matches plenty — but because the
+///   flood of partial hits is not useful. The refusal says that, never
+///   a false mechanism claim.
 /// - The rank — shortest name first, then kind order, then id. A NAME,
 ///   never a score: two runs order identically because nothing is
 ///   measured, only counted.
@@ -950,8 +953,11 @@ instead of linking.</p>
 ///   /search/            — the prompt state (no q).
 ///   /search/?q=th       — the floor state: under MIN_TERM, refused with
 ///                         the reason (an all-digits q is exempt: ids).
-///   /search/?q=zzzzzz   — the zero state: the index covers every named
-///                         row; a miss means the name is not in the KB.
+///   /search/?q=zzzzzz   — the zero state: on the loaded full index, a
+///                         miss means the name is not in the KB. While
+///                         only the bounded slice is loaded (fetch did
+///                         not run), the miss is QUALIFIED — a slice
+///                         that answers absence lies about 71k rows.
 ///   /search/?q=thunder  — the match state: single or multi, ranked by
 ///                         the named rule; unlinked kinds name the gap.
 /// The server answers every one of these with the same pre-generated
@@ -991,14 +997,19 @@ fn render_search_shell(model: &ReadModel, entries: &[SuggestEntry]) -> String {
     }}
     if (t.length < MIN_TERM && !digits) {{
       out.innerHTML = '<p class="state">At least ' + MIN_TERM +
-        ' characters, please — the index is trigram, so “' + nttEsc(t) +
-        '” is too short to match anything.</p>';
+        ' characters, please — “' + nttEsc(t) +
+        '” is too short to be useful.</p>';
       return;
     }}
     var items = nttFind(current, t);
     if (items.length === 0) {{
-      out.innerHTML = '<p class="state">No name in the index matches “' + nttEsc(t) +
-        '”. The index covers every named item, quest, NPC and spell — this name is not in the KB.</p>';
+      var whole = INDEX.total <= INDEX.top.length;
+      out.innerHTML = whole
+        ? '<p class="state">No name in the index matches “' + nttEsc(t) +
+          '”. The index covers every named item, quest, NPC and spell — this name is not in the KB.</p>'
+        : '<p class="state">No name in the loaded slice matches “' + nttEsc(t) +
+          '”. Only the first ' + INDEX.top.length + ' of ' + INDEX.total +
+          ' named rows are in this pane — the full index did not load here — so this is not a full answer.</p>';
       return;
     }}
     var html = '<p class="count">' + items.length +
