@@ -1,0 +1,3494 @@
+{
+ "about": "The client census: every table the installed client holds, measured with forge gamedata list (polestar 07a8b86bafd0) from the installed build. The in-tree authority absence claims cite as census:<Table>. Committed; the bytes it was measured from are host-local (wow-sync/databases/polestar/data/sources/client-tables/).",
+ "build": "1.60.1.71427",
+ "defs_commit": "3408a807c8e0f7256f3cfbdd5de6b4826efe2369",
+ "forge_commit": "07a8b86bafd0228eccc40b2df7a8fd85062d4adc",
+ "measured_with": "forge gamedata list",
+ "product": "wowf",
+ "table_count": 1161,
+ "tables": {
+  "AccountStoreCategory": {
+   "fdid": 6220124
+  },
+  "AccountStoreItem": {
+   "fdid": 6197817
+  },
+  "Achievement": {
+   "fdid": 1260179
+  },
+  "Achievement_Category": {
+   "fdid": 1324299
+  },
+  "ActionBarGroup": {
+   "fdid": 4572795
+  },
+  "ActionBarGroupEntry": {
+   "fdid": 4572797
+  },
+  "AdventureJournal": {
+   "fdid": 1115949
+  },
+  "AdventureJournalItem": {
+   "fdid": 5599873
+  },
+  "AdventureMapPOI": {
+   "fdid": 1267070
+  },
+  "AlliedRace": {
+   "fdid": 1710672
+  },
+  "AltMinimap": {
+   "fdid": 5156218
+  },
+  "AltMinimapFiledata": {
+   "fdid": 5156219
+  },
+  "AltMinimapWMO": {
+   "fdid": 5156220
+  },
+  "AnimKit": {
+   "fdid": 1304323
+  },
+  "AnimKitBoneSet": {
+   "fdid": 1375433
+  },
+  "AnimKitBoneSetAlias": {
+   "fdid": 1266937
+  },
+  "AnimKitConfig": {
+   "fdid": 1300872
+  },
+  "AnimKitConfigBoneSet": {
+   "fdid": 1300873
+  },
+  "AnimKitPriority": {
+   "fdid": 1266540
+  },
+  "AnimKitReplacement": {
+   "fdid": 1559807
+  },
+  "AnimKitSegment": {
+   "fdid": 1304324
+  },
+  "AnimReplacement": {
+   "fdid": 1301100
+  },
+  "AnimReplacementSet": {
+   "fdid": 1284817
+  },
+  "AnimaCable": {
+   "fdid": 3286805
+  },
+  "AnimaCylinder": {
+   "fdid": 3286804
+  },
+  "AnimaMaterial": {
+   "fdid": 3153990
+  },
+  "AnimationData": {
+   "fdid": 1375431
+  },
+  "AreaConditionalData": {
+   "fdid": 2123730
+  },
+  "AreaFarClipOverride": {
+   "fdid": 1537162
+  },
+  "AreaGroupMember": {
+   "fdid": 1093406
+  },
+  "AreaPOI": {
+   "fdid": 1000630
+  },
+  "AreaPOIState": {
+   "fdid": 1000631
+  },
+  "AreaPOIUiWidgetSet": {
+   "fdid": 5634691
+  },
+  "AreaTable": {
+   "fdid": 1353545
+  },
+  "AreaTrigger": {
+   "fdid": 1354401
+  },
+  "AreaTriggerActionSet": {
+   "fdid": 1352378
+  },
+  "AreaTriggerBoundedPlane": {
+   "fdid": 4266572
+  },
+  "AreaTriggerBox": {
+   "fdid": 1332554
+  },
+  "AreaTriggerCreateProperties": {
+   "fdid": 1937227
+  },
+  "AreaTriggerCylinder": {
+   "fdid": 1121943
+  },
+  "AreaTriggerDisk": {
+   "fdid": 4223661
+  },
+  "AreaTriggerSphere": {
+   "fdid": 1315630
+  },
+  "ArenaTrackedItem": {
+   "fdid": 5226140
+  },
+  "ArmorLocation": {
+   "fdid": 1284818
+  },
+  "Artifact": {
+   "fdid": 1007934
+  },
+  "ArtifactAppearance": {
+   "fdid": 1116407
+  },
+  "ArtifactAppearanceSet": {
+   "fdid": 1116408
+  },
+  "ArtifactCategory": {
+   "fdid": 1376210
+  },
+  "ArtifactItemToTransmog": {
+   "fdid": 2029780
+  },
+  "ArtifactPower": {
+   "fdid": 1007937
+  },
+  "ArtifactPowerLink": {
+   "fdid": 1133731
+  },
+  "ArtifactPowerPicker": {
+   "fdid": 1597467
+  },
+  "ArtifactPowerRank": {
+   "fdid": 1261405
+  },
+  "ArtifactQuestXP": {
+   "fdid": 1036203
+  },
+  "ArtifactTier": {
+   "fdid": 1600114
+  },
+  "ArtifactUnlock": {
+   "fdid": 1094540
+  },
+  "AssistedCombat": {
+   "fdid": 6698666
+  },
+  "AssistedCombatRule": {
+   "fdid": 6698667
+  },
+  "AssistedCombatStep": {
+   "fdid": 6698668
+  },
+  "AuctionHouse": {
+   "fdid": 1237439
+  },
+  "AuctionHouseCategory": {
+   "fdid": 4366440
+  },
+  "AuctionHouseRedirect": {
+   "fdid": 8426136
+  },
+  "AvailableSuperDistrict": {
+   "fdid": 8208798
+  },
+  "AzeriteEmpoweredItem": {
+   "fdid": 1846046
+  },
+  "AzeriteEssence": {
+   "fdid": 2829665
+  },
+  "AzeriteEssencePower": {
+   "fdid": 2829666
+  },
+  "AzeriteItem": {
+   "fdid": 1846048
+  },
+  "AzeriteItemMilestonePower": {
+   "fdid": 1915395
+  },
+  "AzeriteKnowledgeMultiplier": {
+   "fdid": 3148050
+  },
+  "AzeriteLevelInfo": {
+   "fdid": 3147968
+  },
+  "AzeritePower": {
+   "fdid": 1846044
+  },
+  "AzeritePowerSetMember": {
+   "fdid": 1846040
+  },
+  "AzeriteTierUnlock": {
+   "fdid": 1846043
+  },
+  "AzeriteTierUnlockSet": {
+   "fdid": 2446322
+  },
+  "AzeriteUnlockMapping": {
+   "fdid": 2564314
+  },
+  "BankBagSlotPrices": {
+   "fdid": 1284819
+  },
+  "BankTab": {
+   "fdid": 5242411
+  },
+  "BannedAddons": {
+   "fdid": 1373459
+  },
+  "BarberShopStyle": {
+   "fdid": 1237437
+  },
+  "BarrageEffect": {
+   "fdid": 2499852
+  },
+  "BattlePetAbility": {
+   "fdid": 841610
+  },
+  "BattlePetAbilityEffect": {
+   "fdid": 801575
+  },
+  "BattlePetAbilityState": {
+   "fdid": 801576
+  },
+  "BattlePetAbilityTurn": {
+   "fdid": 801577
+  },
+  "BattlePetBreedQuality": {
+   "fdid": 801578
+  },
+  "BattlePetBreedState": {
+   "fdid": 801579
+  },
+  "BattlePetDisplayOverride": {
+   "fdid": 1802988
+  },
+  "BattlePetEffectProperties": {
+   "fdid": 801580
+  },
+  "BattlePetNPCTeamMember": {
+   "fdid": 841648
+  },
+  "BattlePetSpecies": {
+   "fdid": 841622
+  },
+  "BattlePetSpeciesState": {
+   "fdid": 801581
+  },
+  "BattlePetSpeciesXAbility": {
+   "fdid": 801582
+  },
+  "BattlePetState": {
+   "fdid": 801583
+  },
+  "BattlePetTypeModifier": {
+   "fdid": 7871289
+  },
+  "BattlePetVisual": {
+   "fdid": 801584
+  },
+  "BattlePetXP": {
+   "fdid": 7877962
+  },
+  "BattlemasterList": {
+   "fdid": 1360265
+  },
+  "BattlemasterListXMap": {
+   "fdid": 5916746
+  },
+  "BattlepayCurrency": {
+   "fdid": 5549327
+  },
+  "BeamEffect": {
+   "fdid": 1525607
+  },
+  "BoneWindModifierModel": {
+   "fdid": 1467254
+  },
+  "BoneWindModifiers": {
+   "fdid": 1416756
+  },
+  "BonusRoll": {
+   "fdid": 1983274
+  },
+  "Bounty": {
+   "fdid": 1367866
+  },
+  "BountySet": {
+   "fdid": 1367865
+  },
+  "BroadcastText": {
+   "fdid": 841604
+  },
+  "BroadcastTextDuration": {
+   "fdid": 2166900
+  },
+  "CameraEffect": {
+   "fdid": 1117695
+  },
+  "CameraEffectEntry": {
+   "fdid": 1117696
+  },
+  "CameraMode": {
+   "fdid": 1343308
+  },
+  "Campaign": {
+   "fdid": 2031607
+  },
+  "CampaignXCondition": {
+   "fdid": 2031611
+  },
+  "CampaignXQuestLine": {
+   "fdid": 2036722
+  },
+  "CastableRaidBuffs": {
+   "fdid": 1283018
+  },
+  "CatalogShopGameTitleInfo": {
+   "fdid": 7388251
+  },
+  "CelestialBody": {
+   "fdid": 1592470
+  },
+  "Cfg_Categories": {
+   "fdid": 1068162
+  },
+  "Cfg_Configs": {
+   "fdid": 1080949
+  },
+  "Cfg_DatacenterLocality": {
+   "fdid": 7928017
+  },
+  "Cfg_GameRules": {
+   "fdid": 6841377
+  },
+  "Cfg_Regions": {
+   "fdid": 1082876
+  },
+  "Cfg_SuperDistrict": {
+   "fdid": 7929271
+  },
+  "Cfg_TimeEventRegionGroup": {
+   "fdid": 3055692
+  },
+  "ChallengeModeItemBonusOverride": {
+   "fdid": 2965645
+  },
+  "ChallengeModeReward": {
+   "fdid": 6982016
+  },
+  "ChallengeModeXReward": {
+   "fdid": 6984186
+  },
+  "CharBaseInfo": {
+   "fdid": 1343386
+  },
+  "CharBaseSection": {
+   "fdid": 1375798
+  },
+  "CharComponentTextureLayouts": {
+   "fdid": 1360262
+  },
+  "CharComponentTextureSections": {
+   "fdid": 1360263
+  },
+  "CharHairGeosets": {
+   "fdid": 1256914
+  },
+  "CharSectionCondition": {
+   "fdid": 2388725
+  },
+  "CharShipment": {
+   "fdid": 972425
+  },
+  "CharShipmentContainer": {
+   "fdid": 972405
+  },
+  "CharStartKit": {
+   "fdid": 3055696
+  },
+  "CharTitles": {
+   "fdid": 1349054
+  },
+  "CharacterFacialHairStyles": {
+   "fdid": 1369752
+  },
+  "CharacterLoadout": {
+   "fdid": 1344281
+  },
+  "CharacterLoadoutItem": {
+   "fdid": 1302846
+  },
+  "CharacterLoadoutPet": {
+   "fdid": 3724843
+  },
+  "CharacterServiceInfo": {
+   "fdid": 1815417
+  },
+  "ChatChannels": {
+   "fdid": 1345278
+  },
+  "ChatProfanity": {
+   "fdid": 1117084
+  },
+  "ChrClassRaceSex": {
+   "fdid": 1306188
+  },
+  "ChrClassTitle": {
+   "fdid": 1267497
+  },
+  "ChrClassUIChrModelInfo": {
+   "fdid": 3754770
+  },
+  "ChrClassUIDisplay": {
+   "fdid": 1316515
+  },
+  "ChrClassVillain": {
+   "fdid": 1267498
+  },
+  "ChrClasses": {
+   "fdid": 1361031
+  },
+  "ChrClassesXPowerTypes": {
+   "fdid": 1121420
+  },
+  "ChrCreateClassAnimTarget": {
+   "fdid": 3671168
+  },
+  "ChrCreateClassAnimTargetInfo": {
+   "fdid": 3671169
+  },
+  "ChrCustClientChoiceConversion": {
+   "fdid": 3590348
+  },
+  "ChrCustGeoComponentLink": {
+   "fdid": 5387095
+  },
+  "ChrCustItemGeoModify": {
+   "fdid": 3952714
+  },
+  "ChrCustomization": {
+   "fdid": 1611874
+  },
+  "ChrCustomizationBoneSet": {
+   "fdid": 3460181
+  },
+  "ChrCustomizationCategory": {
+   "fdid": 3526439
+  },
+  "ChrCustomizationChoice": {
+   "fdid": 3450554
+  },
+  "ChrCustomizationCondModel": {
+   "fdid": 3460182
+  },
+  "ChrCustomizationConversion": {
+   "fdid": 3463337
+  },
+  "ChrCustomizationDisplayInfo": {
+   "fdid": 3593032
+  },
+  "ChrCustomizationElement": {
+   "fdid": 3512765
+  },
+  "ChrCustomizationGeoset": {
+   "fdid": 3456171
+  },
+  "ChrCustomizationGlyphPet": {
+   "fdid": 5347591
+  },
+  "ChrCustomizationMaterial": {
+   "fdid": 3459652
+  },
+  "ChrCustomizationOption": {
+   "fdid": 3384247
+  },
+  "ChrCustomizationReq": {
+   "fdid": 3450453
+  },
+  "ChrCustomizationReqChoice": {
+   "fdid": 3580359
+  },
+  "ChrCustomizationSkinnedModel": {
+   "fdid": 3460183
+  },
+  "ChrCustomizationVisReq": {
+   "fdid": 4724136
+  },
+  "ChrCustomizationVoice": {
+   "fdid": 4672833
+  },
+  "ChrModel": {
+   "fdid": 3384313
+  },
+  "ChrModelAltVariant": {
+   "fdid": 8068383
+  },
+  "ChrModelAltVariantChoice": {
+   "fdid": 8068384
+  },
+  "ChrModelAltVariantOption": {
+   "fdid": 8068385
+  },
+  "ChrModelMaterial": {
+   "fdid": 3566562
+  },
+  "ChrModelTextureLayer": {
+   "fdid": 3548976
+  },
+  "ChrRaceRacialAbility": {
+   "fdid": 3507821
+  },
+  "ChrRaceXChrModel": {
+   "fdid": 3490304
+  },
+  "ChrRaces": {
+   "fdid": 1305311
+  },
+  "ChrRacesCreateScreenIcon": {
+   "fdid": 4566929
+  },
+  "ChrRacesPing": {
+   "fdid": 5320971
+  },
+  "ChrSelectBackgroundCDI": {
+   "fdid": 4195187
+  },
+  "ChrSpecialization": {
+   "fdid": 1343390
+  },
+  "ChrUpgradeBucket": {
+   "fdid": 984529
+  },
+  "ChrUpgradeBucketSpell": {
+   "fdid": 984528
+  },
+  "ChrUpgradeTier": {
+   "fdid": 984530
+  },
+  "CinematicCamera": {
+   "fdid": 1294214
+  },
+  "CinematicSequences": {
+   "fdid": 1134583
+  },
+  "ClientSceneEffect": {
+   "fdid": 1939843
+  },
+  "ClientSettings": {
+   "fdid": 5874295
+  },
+  "CloakDampening": {
+   "fdid": 1465903
+  },
+  "CloneEffect": {
+   "fdid": 2175218
+  },
+  "CollectableSourceEncounter": {
+   "fdid": 5152111
+  },
+  "CollectableSourceEncounterSparse": {
+   "fdid": 5152908
+  },
+  "CollectableSourceInfo": {
+   "fdid": 5152112
+  },
+  "CollectableSourceQuest": {
+   "fdid": 5205183
+  },
+  "CollectableSourceQuestSparse": {
+   "fdid": 5205600
+  },
+  "CollectableSourceVendor": {
+   "fdid": 5163410
+  },
+  "CollectableSourceVendorSparse": {
+   "fdid": 5159897
+  },
+  "CombatCondition": {
+   "fdid": 1120958
+  },
+  "CommentatorIndirectSpell": {
+   "fdid": 3067644
+  },
+  "CommentatorStartLocation": {
+   "fdid": 1664251
+  },
+  "CommentatorTrackedCooldown": {
+   "fdid": 1661584
+  },
+  "CommunityIcon": {
+   "fdid": 2098645
+  },
+  "ComponentModelFileData": {
+   "fdid": 1349053
+  },
+  "ComponentTextureFileData": {
+   "fdid": 1278239
+  },
+  "CompositeSpellsUIRedirect": {
+   "fdid": 7556242
+  },
+  "ConditionalChrModel": {
+   "fdid": 5211412
+  },
+  "ConditionalContentTuning": {
+   "fdid": 3501965
+  },
+  "ConditionalCreatureModelData": {
+   "fdid": 5525474
+  },
+  "ConditionalItemAppearance": {
+   "fdid": 5345180
+  },
+  "ConfigurationWarning": {
+   "fdid": 1709409
+  },
+  "ContentPush": {
+   "fdid": 5742435
+  },
+  "ContentRestrictionRule": {
+   "fdid": 4668112
+  },
+  "ContentRestrictionRuleSet": {
+   "fdid": 4281307
+  },
+  "ContentTuning": {
+   "fdid": 1962930
+  },
+  "ContentTuningXDifficulty": {
+   "fdid": 7001981
+  },
+  "ContentTuningXExpected": {
+   "fdid": 2976765
+  },
+  "ContentTuningXLabel": {
+   "fdid": 4659576
+  },
+  "Contribution": {
+   "fdid": 1587153
+  },
+  "ContributionStyle": {
+   "fdid": 2143633
+  },
+  "ContributionStyleContainer": {
+   "fdid": 2143634
+  },
+  "ConversationLine": {
+   "fdid": 1260801
+  },
+  "CooldownSet": {
+   "fdid": 6405756
+  },
+  "CooldownSetLinkedSpell": {
+   "fdid": 6422327
+  },
+  "CooldownSetSpell": {
+   "fdid": 6405757
+  },
+  "CooldownViewerItemSpell": {
+   "fdid": 7939216
+  },
+  "CorruptionEffects": {
+   "fdid": 3220711
+  },
+  "Covenant": {
+   "fdid": 3384973
+  },
+  "CraftingData": {
+   "fdid": 4545611
+  },
+  "CraftingDataEnchantQuality": {
+   "fdid": 4659601
+  },
+  "CraftingDataItemQuality": {
+   "fdid": 4545612
+  },
+  "CraftingDifficulty": {
+   "fdid": 4373536
+  },
+  "CraftingDifficultyQuality": {
+   "fdid": 4373537
+  },
+  "CraftingOrder": {
+   "fdid": 4529122
+  },
+  "CraftingOrderHouse": {
+   "fdid": 4688652
+  },
+  "CraftingOrderXLabel": {
+   "fdid": 5875491
+  },
+  "CraftingQuality": {
+   "fdid": 4373538
+  },
+  "CraftingQualityAtlasSet": {
+   "fdid": 7012110
+  },
+  "CraftingReagentEffect": {
+   "fdid": 4541803
+  },
+  "CraftingReagentQuality": {
+   "fdid": 4382197
+  },
+  "CraftingReagentRequirement": {
+   "fdid": 5049814
+  },
+  "Creature": {
+   "fdid": 841631
+  },
+  "CreatureDifficulty": {
+   "fdid": 879282
+  },
+  "CreatureDifficultyTreasure": {
+   "fdid": 4044373
+  },
+  "CreatureDispXUiCamera": {
+   "fdid": 1146692
+  },
+  "CreatureDisplayInfo": {
+   "fdid": 1108759
+  },
+  "CreatureDisplayInfoCond": {
+   "fdid": 1332686
+  },
+  "CreatureDisplayInfoCondXChoice": {
+   "fdid": 3670439
+  },
+  "CreatureDisplayInfoEvt": {
+   "fdid": 1586882
+  },
+  "CreatureDisplayInfoExtra": {
+   "fdid": 1264997
+  },
+  "CreatureDisplayInfoGeosetData": {
+   "fdid": 1720141
+  },
+  "CreatureDisplayInfoOption": {
+   "fdid": 3692043
+  },
+  "CreatureDisplayInfoTrn": {
+   "fdid": 1146698
+  },
+  "CreatureDisplayXUIModelScene": {
+   "fdid": 5551196
+  },
+  "CreatureFamily": {
+   "fdid": 1351351
+  },
+  "CreatureFamilyXUIModelScene": {
+   "fdid": 5551197
+  },
+  "CreatureImmunities": {
+   "fdid": 1131322
+  },
+  "CreatureLabel": {
+   "fdid": 3055733
+  },
+  "CreatureModelData": {
+   "fdid": 1365368
+  },
+  "CreatureMovementInfo": {
+   "fdid": 1125666
+  },
+  "CreatureSoundData": {
+   "fdid": 1344466
+  },
+  "CreatureSoundFidget": {
+   "fdid": 4178576
+  },
+  "CreatureType": {
+   "fdid": 1131315
+  },
+  "CreatureXContribution": {
+   "fdid": 1587158
+  },
+  "CreatureXDisplayInfo": {
+   "fdid": 1864302
+  },
+  "CreatureXUiWidgetSet": {
+   "fdid": 3055738
+  },
+  "Criteria": {
+   "fdid": 1263817
+  },
+  "CriteriaTree": {
+   "fdid": 1263818
+  },
+  "CriteriaTreeXEffect": {
+   "fdid": 1345969
+  },
+  "CurrencyCategory": {
+   "fdid": 1125667
+  },
+  "CurrencyContainer": {
+   "fdid": 1934603
+  },
+  "CurrencyTypes": {
+   "fdid": 1095531
+  },
+  "Curve": {
+   "fdid": 892585
+  },
+  "CurvePoint": {
+   "fdid": 892586
+  },
+  "DBData_M2Light": {
+   "fdid": 7813613
+  },
+  "DamageMeterOverride": {
+   "fdid": 7580602
+  },
+  "DataTagGroup": {
+   "fdid": 6653645
+  },
+  "DataTagGroupXDataTag": {
+   "fdid": 6653584
+  },
+  "DataTagInfo": {
+   "fdid": 6652252
+  },
+  "DataTagXHouseDecorRecord": {
+   "fdid": 7570371
+  },
+  "DataTagXRecord": {
+   "fdid": 6860787
+  },
+  "DeathThudLookups": {
+   "fdid": 1279415
+  },
+  "DecalProperties": {
+   "fdid": 1278176
+  },
+  "DeclinedWord": {
+   "fdid": 1279100
+  },
+  "DeclinedWordCases": {
+   "fdid": 1279099
+  },
+  "DecorCategory": {
+   "fdid": 6247348
+  },
+  "DecorDyeSlot": {
+   "fdid": 6254050
+  },
+  "DecorSubcategory": {
+   "fdid": 6247357
+  },
+  "DecorXDecorSubcategory": {
+   "fdid": 6247358
+  },
+  "DelvesSeason": {
+   "fdid": 5920079
+  },
+  "DelvesSeasonXSpell": {
+   "fdid": 5920080
+  },
+  "DestructibleModelData": {
+   "fdid": 1122116
+  },
+  "Difficulty": {
+   "fdid": 1352127
+  },
+  "DisplaySeason": {
+   "fdid": 4279827
+  },
+  "DissolveEffect": {
+   "fdid": 1304325
+  },
+  "DriveCapability": {
+   "fdid": 6320418
+  },
+  "DriveCapabilityTier": {
+   "fdid": 6336219
+  },
+  "DungeonEncounter": {
+   "fdid": 1347279
+  },
+  "DurabilityCosts": {
+   "fdid": 1283019
+  },
+  "DurabilityQuality": {
+   "fdid": 1130268
+  },
+  "DyeColor": {
+   "fdid": 6254051
+  },
+  "DyeColorCategory": {
+   "fdid": 6254052
+  },
+  "EdgeGlowEffect": {
+   "fdid": 1387381
+  },
+  "Emotes": {
+   "fdid": 1343602
+  },
+  "EmotesText": {
+   "fdid": 1347273
+  },
+  "EmotesTextData": {
+   "fdid": 1283024
+  },
+  "EmotesTextSound": {
+   "fdid": 1286524
+  },
+  "EncounterEvent": {
+   "fdid": 7571075
+  },
+  "EntryNode": {
+   "fdid": 5609253
+  },
+  "EntryTemplate": {
+   "fdid": 5609255
+  },
+  "EnvironmentalDamage": {
+   "fdid": 1278398
+  },
+  "EventSchedulerCategory": {
+   "fdid": 7499494
+  },
+  "EventSchedulerEvent": {
+   "fdid": 7499495
+  },
+  "Exhaustion": {
+   "fdid": 1343313
+  },
+  "ExpectedStat": {
+   "fdid": 1937326
+  },
+  "ExpectedStatMod": {
+   "fdid": 1969773
+  },
+  "ExteriorComponent": {
+   "fdid": 6931305
+  },
+  "ExteriorComponentExitPoint": {
+   "fdid": 6931306
+  },
+  "ExteriorComponentGroup": {
+   "fdid": 7280847
+  },
+  "ExteriorComponentGroupXHook": {
+   "fdid": 7280848
+  },
+  "ExteriorComponentHook": {
+   "fdid": 6931307
+  },
+  "ExteriorComponentType": {
+   "fdid": 6931308
+  },
+  "ExteriorComponentXGroup": {
+   "fdid": 7412982
+  },
+  "ExtraAbilityInfo": {
+   "fdid": 3527889
+  },
+  "FFTTile": {
+   "fdid": 7489860
+  },
+  "Faction": {
+   "fdid": 1361972
+  },
+  "FactionGroup": {
+   "fdid": 1343595
+  },
+  "FactionTemplate": {
+   "fdid": 1361579
+  },
+  "FlightCapability": {
+   "fdid": 4501047
+  },
+  "FlightCapabilityXGlideEvent": {
+   "fdid": 4644249
+  },
+  "FootprintTextures": {
+   "fdid": 1308056
+  },
+  "FootstepTerrainLookup": {
+   "fdid": 1267647
+  },
+  "FriendshipRepReaction": {
+   "fdid": 1237638
+  },
+  "FriendshipReputation": {
+   "fdid": 1237639
+  },
+  "FullScreenEffect": {
+   "fdid": 1348282
+  },
+  "GMSurveyAnswers": {
+   "fdid": 1283025
+  },
+  "GMSurveyCurrentSurvey": {
+   "fdid": 1278177
+  },
+  "GMSurveyQuestions": {
+   "fdid": 1278178
+  },
+  "GMSurveySurveys": {
+   "fdid": 1283020
+  },
+  "GameClockDebug": {
+   "fdid": 2922072
+  },
+  "GameMode": {
+   "fdid": 5008306
+  },
+  "GameObjectAnimGroupMember": {
+   "fdid": 3565753
+  },
+  "GameObjectArtKit": {
+   "fdid": 1266737
+  },
+  "GameObjectDiffAnimMap": {
+   "fdid": 1302847
+  },
+  "GameObjectDisplayCondition": {
+   "fdid": 5634246
+  },
+  "GameObjectDisplayInfo": {
+   "fdid": 1266277
+  },
+  "GameObjectDisplayInfoXSoundKit": {
+   "fdid": 1345272
+  },
+  "GameObjectLabel": {
+   "fdid": 4621877
+  },
+  "GameObjects": {
+   "fdid": 841620
+  },
+  "GameParameter": {
+   "fdid": 3405438
+  },
+  "GameTips": {
+   "fdid": 1368021
+  },
+  "GarrAbility": {
+   "fdid": 966238
+  },
+  "GarrAbilityCategory": {
+   "fdid": 1020248
+  },
+  "GarrAbilityEffect": {
+   "fdid": 966241
+  },
+  "GarrAutoCombatant": {
+   "fdid": 3305399
+  },
+  "GarrAutoSpell": {
+   "fdid": 3305400
+  },
+  "GarrAutoSpellEffect": {
+   "fdid": 3307335
+  },
+  "GarrBuilding": {
+   "fdid": 929747
+  },
+  "GarrBuildingDoodadSet": {
+   "fdid": 943937
+  },
+  "GarrBuildingPlotInst": {
+   "fdid": 983298
+  },
+  "GarrClassSpec": {
+   "fdid": 981570
+  },
+  "GarrClassSpecPlayerCond": {
+   "fdid": 1380674
+  },
+  "GarrEncounter": {
+   "fdid": 975304
+  },
+  "GarrEncounterSetXEncounter": {
+   "fdid": 1354772
+  },
+  "GarrEncounterXMechanic": {
+   "fdid": 967961
+  },
+  "GarrFollItemSetMember": {
+   "fdid": 981569
+  },
+  "GarrFollSupportSpell": {
+   "fdid": 1345970
+  },
+  "GarrFollower": {
+   "fdid": 949906
+  },
+  "GarrFollowerLevelXP": {
+   "fdid": 970979
+  },
+  "GarrFollowerQuality": {
+   "fdid": 1027793
+  },
+  "GarrFollowerSetXFollower": {
+   "fdid": 1361029
+  },
+  "GarrFollowerType": {
+   "fdid": 1118784
+  },
+  "GarrFollowerUICreature": {
+   "fdid": 1412636
+  },
+  "GarrFollowerXAbility": {
+   "fdid": 968468
+  },
+  "GarrItemLevelUpgradeData": {
+   "fdid": 1572314
+  },
+  "GarrMechanic": {
+   "fdid": 967963
+  },
+  "GarrMechanicSetXMechanic": {
+   "fdid": 1391531
+  },
+  "GarrMechanicType": {
+   "fdid": 967964
+  },
+  "GarrMission": {
+   "fdid": 967962
+  },
+  "GarrMissionSet": {
+   "fdid": 3055759
+  },
+  "GarrMissionTexture": {
+   "fdid": 1125220
+  },
+  "GarrMissionType": {
+   "fdid": 984174
+  },
+  "GarrMissionXEncounter": {
+   "fdid": 967960
+  },
+  "GarrMissionXFollower": {
+   "fdid": 1359096
+  },
+  "GarrMssnBonusAbility": {
+   "fdid": 1138458
+  },
+  "GarrPlot": {
+   "fdid": 937634
+  },
+  "GarrPlotBuilding": {
+   "fdid": 929743
+  },
+  "GarrPlotInstance": {
+   "fdid": 929742
+  },
+  "GarrPlotUICategory": {
+   "fdid": 937635
+  },
+  "GarrSiteLevel": {
+   "fdid": 939295
+  },
+  "GarrSiteLevelPlotInst": {
+   "fdid": 940404
+  },
+  "GarrSpecialization": {
+   "fdid": 937647
+  },
+  "GarrString": {
+   "fdid": 1416758
+  },
+  "GarrTalTreeXGarrTalResearch": {
+   "fdid": 3195601
+  },
+  "GarrTalent": {
+   "fdid": 1361032
+  },
+  "GarrTalentCost": {
+   "fdid": 3514438
+  },
+  "GarrTalentMapPOI": {
+   "fdid": 3534056
+  },
+  "GarrTalentRank": {
+   "fdid": 3069763
+  },
+  "GarrTalentRankGroupEntry": {
+   "fdid": 4382239
+  },
+  "GarrTalentRankGroupResearchMod": {
+   "fdid": 4389481
+  },
+  "GarrTalentResearch": {
+   "fdid": 3195518
+  },
+  "GarrTalentSocketProperties": {
+   "fdid": 3612617
+  },
+  "GarrTalentTree": {
+   "fdid": 1361030
+  },
+  "GarrType": {
+   "fdid": 1333161
+  },
+  "GarrUiAnimClassInfo": {
+   "fdid": 976037
+  },
+  "GarrUiAnimRaceInfo": {
+   "fdid": 976035
+  },
+  "GemProperties": {
+   "fdid": 1343604
+  },
+  "GlideEvent": {
+   "fdid": 4644012
+  },
+  "GlideEventBlendTimes": {
+   "fdid": 4682325
+  },
+  "GlobalColor": {
+   "fdid": 4328468
+  },
+  "GlobalCurve": {
+   "fdid": 3752002
+  },
+  "GlobalGameContentTuning": {
+   "fdid": 3756368
+  },
+  "GlobalPlayerCondition": {
+   "fdid": 4082838
+  },
+  "GlobalPlayerConditionSet": {
+   "fdid": 4082839
+  },
+  "GlobalStrings": {
+   "fdid": 1394440
+  },
+  "GlyphBindableSpell": {
+   "fdid": 1270147
+  },
+  "GlyphExclusiveCategory": {
+   "fdid": 948546
+  },
+  "GlyphProperties": {
+   "fdid": 1345274
+  },
+  "GlyphRequiredSpec": {
+   "fdid": 948496
+  },
+  "GossipNPCOption": {
+   "fdid": 4278503
+  },
+  "GossipNPCOptionDisplayInfo": {
+   "fdid": 4335720
+  },
+  "GossipOptionXUIWidgetSet": {
+   "fdid": 5746391
+  },
+  "GossipUIDisplayInfoCondition": {
+   "fdid": 5902977
+  },
+  "GossipXGarrTalentTrees": {
+   "fdid": 4407361
+  },
+  "GossipXUIDisplayInfo": {
+   "fdid": 3622253
+  },
+  "GradientEffect": {
+   "fdid": 2433582
+  },
+  "GroundEffectDoodad": {
+   "fdid": 1308057
+  },
+  "GroundEffectTexture": {
+   "fdid": 1308499
+  },
+  "GroupFinderActivity": {
+   "fdid": 974813
+  },
+  "GroupFinderActivityGrp": {
+   "fdid": 974814
+  },
+  "GroupFinderActivityXPvpBracket": {
+   "fdid": 4206623
+  },
+  "GroupFinderCategory": {
+   "fdid": 974812
+  },
+  "GuildColorBackground": {
+   "fdid": 1286526
+  },
+  "GuildColorBorder": {
+   "fdid": 1286527
+  },
+  "GuildColorEmblem": {
+   "fdid": 1286525
+  },
+  "GuildEmblem": {
+   "fdid": 2734754
+  },
+  "GuildPerkSpells": {
+   "fdid": 1135238
+  },
+  "GuildShirtBackground": {
+   "fdid": 2921008
+  },
+  "GuildShirtBorder": {
+   "fdid": 2921475
+  },
+  "GuildTabardBackground": {
+   "fdid": 2909769
+  },
+  "GuildTabardBorder": {
+   "fdid": 2920485
+  },
+  "GuildTabardEmblem": {
+   "fdid": 2910470
+  },
+  "Heirloom": {
+   "fdid": 1097696
+  },
+  "HelmetAnimScaling": {
+   "fdid": 1348283
+  },
+  "HelmetGeosetData": {
+   "fdid": 2821752
+  },
+  "HighlightColor": {
+   "fdid": 996358
+  },
+  "HolidayDescriptions": {
+   "fdid": 996360
+  },
+  "HolidayNames": {
+   "fdid": 996359
+  },
+  "HolidayXTimeEvent": {
+   "fdid": 6905813
+  },
+  "Holidays": {
+   "fdid": 996357
+  },
+  "Hotfixes": {
+   "fdid": 1995523
+  },
+  "House": {
+   "fdid": 5149690
+  },
+  "HouseDecor": {
+   "fdid": 5149691
+  },
+  "HouseDecorMaterial": {
+   "fdid": 6855863
+  },
+  "HouseDecorThemeSet": {
+   "fdid": 6860900
+  },
+  "HouseExteriorWmoData": {
+   "fdid": 6931309
+  },
+  "HouseLevelData": {
+   "fdid": 7149539
+  },
+  "HouseLevelRewardInfo": {
+   "fdid": 7495433
+  },
+  "HouseRoom": {
+   "fdid": 5163003
+  },
+  "HouseTheme": {
+   "fdid": 6998392
+  },
+  "ImportPriceArmor": {
+   "fdid": 1121229
+  },
+  "ImportPriceQuality": {
+   "fdid": 1121228
+  },
+  "ImportPriceShield": {
+   "fdid": 1121227
+  },
+  "ImportPriceWeapon": {
+   "fdid": 1121230
+  },
+  "InitiativeCycle": {
+   "fdid": 6880277
+  },
+  "InitiativeCyclePriority": {
+   "fdid": 6880278
+  },
+  "InitiativeMilestone": {
+   "fdid": 6880279
+  },
+  "InitiativeReward": {
+   "fdid": 6880280
+  },
+  "InitiativeRewardXMilestone": {
+   "fdid": 6914777
+  },
+  "InitiativeTask": {
+   "fdid": 6880281
+  },
+  "InitiativeXTask": {
+   "fdid": 6880282
+  },
+  "InvasionClientData": {
+   "fdid": 1336651
+  },
+  "Item": {
+   "fdid": 841626
+  },
+  "ItemAppearance": {
+   "fdid": 982462
+  },
+  "ItemAppearanceXUiCamera": {
+   "fdid": 1248126
+  },
+  "ItemArmorQuality": {
+   "fdid": 1283021
+  },
+  "ItemArmorShield": {
+   "fdid": 1277741
+  },
+  "ItemArmorTotal": {
+   "fdid": 1283022
+  },
+  "ItemBagFamily": {
+   "fdid": 1278179
+  },
+  "ItemBonus": {
+   "fdid": 959070
+  },
+  "ItemBonusList": {
+   "fdid": 1805807
+  },
+  "ItemBonusListGroup": {
+   "fdid": 3755382
+  },
+  "ItemBonusListGroupEntry": {
+   "fdid": 3025306
+  },
+  "ItemBonusListLevelDelta": {
+   "fdid": 1320358
+  },
+  "ItemBonusListWarforgeLevelDelta": {
+   "fdid": 2924997
+  },
+  "ItemBonusSeason": {
+   "fdid": 5155639
+  },
+  "ItemBonusSeasonBonusListGroup": {
+   "fdid": 5155640
+  },
+  "ItemBonusSeasonUpgradeCost": {
+   "fdid": 5155641
+  },
+  "ItemBonusSequenceSpell": {
+   "fdid": 3026822
+  },
+  "ItemBonusTree": {
+   "fdid": 3055768
+  },
+  "ItemBonusTreeGroupEntry": {
+   "fdid": 4407505
+  },
+  "ItemBonusTreeNode": {
+   "fdid": 987134
+  },
+  "ItemChildEquipment": {
+   "fdid": 1247926
+  },
+  "ItemClass": {
+   "fdid": 1140189
+  },
+  "ItemCondition": {
+   "fdid": 5128111
+  },
+  "ItemContextPickerEntry": {
+   "fdid": 1405665
+  },
+  "ItemConversion": {
+   "fdid": 4337196
+  },
+  "ItemConversionEntry": {
+   "fdid": 4337197
+  },
+  "ItemCreationContext": {
+   "fdid": 7152830
+  },
+  "ItemCreationContextGroup": {
+   "fdid": 7152831
+  },
+  "ItemCurrencyCost": {
+   "fdid": 801670
+  },
+  "ItemCurrencyValue": {
+   "fdid": 3755770
+  },
+  "ItemDamageAmmo": {
+   "fdid": 1277740
+  },
+  "ItemDamageOneHand": {
+   "fdid": 1277743
+  },
+  "ItemDamageOneHandCaster": {
+   "fdid": 1277739
+  },
+  "ItemDamageRanged": {
+   "fdid": 6156256
+  },
+  "ItemDamageThrown": {
+   "fdid": 6156257
+  },
+  "ItemDamageTwoHand": {
+   "fdid": 1277738
+  },
+  "ItemDamageTwoHandCaster": {
+   "fdid": 1277742
+  },
+  "ItemDamageWand": {
+   "fdid": 6156258
+  },
+  "ItemDisenchantLoot": {
+   "fdid": 1134087
+  },
+  "ItemDisplayInfo": {
+   "fdid": 1266429
+  },
+  "ItemDisplayInfoMaterialRes": {
+   "fdid": 1280614
+  },
+  "ItemDisplayInfoModelMatRes": {
+   "fdid": 4050937
+  },
+  "ItemEffect": {
+   "fdid": 969941
+  },
+  "ItemExtendedCost": {
+   "fdid": 801681
+  },
+  "ItemFixup": {
+   "fdid": 5152256
+  },
+  "ItemFixupAction": {
+   "fdid": 5475699
+  },
+  "ItemGroupIlvlScalingEntry": {
+   "fdid": 5015219
+  },
+  "ItemGroupSounds": {
+   "fdid": 1283023
+  },
+  "ItemLevelSelector": {
+   "fdid": 1588911
+  },
+  "ItemLevelSelectorQuality": {
+   "fdid": 1624937
+  },
+  "ItemLevelSelectorQualitySet": {
+   "fdid": 1624933
+  },
+  "ItemLevelWatermark": {
+   "fdid": 6914796
+  },
+  "ItemLimitCategory": {
+   "fdid": 1237440
+  },
+  "ItemLimitCategoryCondition": {
+   "fdid": 1378590
+  },
+  "ItemLogicalCost": {
+   "fdid": 4677533
+  },
+  "ItemLogicalCostGroup": {
+   "fdid": 4677534
+  },
+  "ItemModifiedAppearance": {
+   "fdid": 982457
+  },
+  "ItemModifiedAppearanceExtra": {
+   "fdid": 1278399
+  },
+  "ItemNameDescription": {
+   "fdid": 1332559
+  },
+  "ItemNameSlotOverride": {
+   "fdid": 3723474
+  },
+  "ItemOffsetCurve": {
+   "fdid": 7322704
+  },
+  "ItemPetFood": {
+   "fdid": 1302240
+  },
+  "ItemPriceBase": {
+   "fdid": 1121231
+  },
+  "ItemRangedDisplayInfo": {
+   "fdid": 1270315
+  },
+  "ItemRecraft": {
+   "fdid": 5150118
+  },
+  "ItemReforge": {
+   "fdid": 5633983
+  },
+  "ItemSalvage": {
+   "fdid": 4548446
+  },
+  "ItemSalvageLoot": {
+   "fdid": 4549058
+  },
+  "ItemScalingConfig": {
+   "fdid": 7322705
+  },
+  "ItemSearchName": {
+   "fdid": 1273408
+  },
+  "ItemSet": {
+   "fdid": 1343609
+  },
+  "ItemSetSpell": {
+   "fdid": 1314689
+  },
+  "ItemSparse": {
+   "fdid": 1572924
+  },
+  "ItemSpec": {
+   "fdid": 1135120
+  },
+  "ItemSpecOverride": {
+   "fdid": 1134576
+  },
+  "ItemSquishEra": {
+   "fdid": 7322706
+  },
+  "ItemSubClass": {
+   "fdid": 1261604
+  },
+  "ItemSubClassMask": {
+   "fdid": 1302852
+  },
+  "ItemVisuals": {
+   "fdid": 1343605
+  },
+  "ItemVisualsXEffect": {
+   "fdid": 3043873
+  },
+  "ItemXBonusTree": {
+   "fdid": 987133
+  },
+  "ItemXItemEffect": {
+   "fdid": 3177687
+  },
+  "ItemXTraitSystem": {
+   "fdid": 7001629
+  },
+  "JournalEncounter": {
+   "fdid": 1240336
+  },
+  "JournalEncounterCreature": {
+   "fdid": 1301155
+  },
+  "JournalEncounterItem": {
+   "fdid": 1344467
+  },
+  "JournalEncounterSection": {
+   "fdid": 1134413
+  },
+  "JournalEncounterXDifficulty": {
+   "fdid": 1121901
+  },
+  "JournalEncounterXMapLoc": {
+   "fdid": 1722928
+  },
+  "JournalInstance": {
+   "fdid": 1237438
+  },
+  "JournalInstanceEntrance": {
+   "fdid": 5228481
+  },
+  "JournalInstanceQueueLoc": {
+   "fdid": 5228217
+  },
+  "JournalItemXDifficulty": {
+   "fdid": 1277744
+  },
+  "JournalSectionXDifficulty": {
+   "fdid": 1121900
+  },
+  "JournalTier": {
+   "fdid": 1349056
+  },
+  "JournalTierXInstance": {
+   "fdid": 1285009
+  },
+  "Keychain": {
+   "fdid": 801693
+  },
+  "KeystoneAffix": {
+   "fdid": 1344761
+  },
+  "LFGDungeonGroup": {
+   "fdid": 1135058
+  },
+  "LFGDungeons": {
+   "fdid": 1361033
+  },
+  "LFGRoleRequirement": {
+   "fdid": 982805
+  },
+  "LabelXContentRestrictRuleSet": {
+   "fdid": 4281309
+  },
+  "LanguageWords": {
+   "fdid": 984702
+  },
+  "Languages": {
+   "fdid": 1135325
+  },
+  "LevelExperience": {
+   "fdid": 7880197
+  },
+  "LfgDungeonsGroupingMap": {
+   "fdid": 1339818
+  },
+  "Light": {
+   "fdid": 1375579
+  },
+  "LightData": {
+   "fdid": 1375580
+  },
+  "LightDataGlobalVolumeFog": {
+   "fdid": 7492879
+  },
+  "LightParams": {
+   "fdid": 1334669
+  },
+  "LightParamsLightShaft": {
+   "fdid": 5350588
+  },
+  "LightShaft": {
+   "fdid": 5350589
+  },
+  "LightSkybox": {
+   "fdid": 1308501
+  },
+  "LightWorldShadow": {
+   "fdid": 4680119
+  },
+  "Lightning": {
+   "fdid": 2003383
+  },
+  "Link": {
+   "fdid": 5609261
+  },
+  "LiquidMaterial": {
+   "fdid": 1132538
+  },
+  "LiquidObject": {
+   "fdid": 1308058
+  },
+  "LiquidType": {
+   "fdid": 1371380
+  },
+  "LiquidTypeXFFTTile": {
+   "fdid": 7489861
+  },
+  "LiquidTypeXTexture": {
+   "fdid": 2261065
+  },
+  "LivingWorldObjectTemplate": {
+   "fdid": 4276965
+  },
+  "LoadingScreenSkin": {
+   "fdid": 2478235
+  },
+  "LoadingScreenTaxiSplines": {
+   "fdid": 1302239
+  },
+  "LoadingScreens": {
+   "fdid": 1266541
+  },
+  "Locale": {
+   "fdid": 801706
+  },
+  "Location": {
+   "fdid": 801707
+  },
+  "Lock": {
+   "fdid": 1343608
+  },
+  "LockType": {
+   "fdid": 1284823
+  },
+  "LookAtController": {
+   "fdid": 1098785
+  },
+  "LoreText": {
+   "fdid": 3311370
+  },
+  "LoreTextPublic": {
+   "fdid": 3479846
+  },
+  "MCRCurrency": {
+   "fdid": 7449895
+  },
+  "MCRSlotXMCRCategory": {
+   "fdid": 3390955
+  },
+  "MailTemplate": {
+   "fdid": 1240344
+  },
+  "ManagedWorldState": {
+   "fdid": 1587159
+  },
+  "ManagedWorldStateBuff": {
+   "fdid": 1587155
+  },
+  "ManagedWorldStateInput": {
+   "fdid": 1587151
+  },
+  "ManifestInterfaceActionIcon": {
+   "fdid": 1375803
+  },
+  "ManifestInterfaceData": {
+   "fdid": 1375801
+  },
+  "ManifestInterfaceItemIcon": {
+   "fdid": 1375804
+  },
+  "Map": {
+   "fdid": 1349477
+  },
+  "MapCelestialBody": {
+   "fdid": 1597466
+  },
+  "MapChallengeMode": {
+   "fdid": 801709
+  },
+  "MapChallengeModeAffixCriteria": {
+   "fdid": 6374834
+  },
+  "MapDifficulty": {
+   "fdid": 1367868
+  },
+  "MapDifficultyRedirect": {
+   "fdid": 4913557
+  },
+  "MapDifficultyXCondition": {
+   "fdid": 1375435
+  },
+  "MapLoadingScreen": {
+   "fdid": 1719707
+  },
+  "MapRenderScale": {
+   "fdid": 4633656
+  },
+  "MarketingPromotionsXLocale": {
+   "fdid": 801710
+  },
+  "Material": {
+   "fdid": 1294217
+  },
+  "MawPower": {
+   "fdid": 2991315
+  },
+  "MawPowerRarity": {
+   "fdid": 2997952
+  },
+  "MinorTalent": {
+   "fdid": 1347274
+  },
+  "MissileTargeting": {
+   "fdid": 1710117
+  },
+  "ModelAnimCloakDampening": {
+   "fdid": 1465904
+  },
+  "ModelFileData": {
+   "fdid": 1337833
+  },
+  "ModelProperties": {
+   "fdid": 2060639
+  },
+  "ModelRibbonQuality": {
+   "fdid": 1399953
+  },
+  "ModelSound": {
+   "fdid": 5393273
+  },
+  "ModelSoundAnimEntry": {
+   "fdid": 5393274
+  },
+  "ModelSoundEntry": {
+   "fdid": 5393275
+  },
+  "ModelSoundOverride": {
+   "fdid": 5393276
+  },
+  "ModelSoundSettings": {
+   "fdid": 5682517
+  },
+  "ModelSoundTagEntry": {
+   "fdid": 5393277
+  },
+  "ModifiedCraftingCategory": {
+   "fdid": 3386486
+  },
+  "ModifiedCraftingItem": {
+   "fdid": 4530643
+  },
+  "ModifiedCraftingReagentItem": {
+   "fdid": 3386487
+  },
+  "ModifiedCraftingReagentSlot": {
+   "fdid": 3386488
+  },
+  "ModifiedCraftingSpellSlot": {
+   "fdid": 3390956
+  },
+  "ModifierTree": {
+   "fdid": 1267645
+  },
+  "Mount": {
+   "fdid": 921760
+  },
+  "MountCapability": {
+   "fdid": 1114709
+  },
+  "MountEquipment": {
+   "fdid": 2923510
+  },
+  "MountType": {
+   "fdid": 1114674
+  },
+  "MountTypeXCapability": {
+   "fdid": 1114715
+  },
+  "MountXDisplay": {
+   "fdid": 1576117
+  },
+  "MountXSpellVisualKitPicker": {
+   "fdid": 3989477
+  },
+  "Movie": {
+   "fdid": 1332556
+  },
+  "MovieFileData": {
+   "fdid": 1301154
+  },
+  "MovieVariation": {
+   "fdid": 1339819
+  },
+  "MultiStateProperties": {
+   "fdid": 1965592
+  },
+  "MultiTransitionProperties": {
+   "fdid": 1965589
+  },
+  "MusicOverride": {
+   "fdid": 5161908
+  },
+  "MythicPlusSeason": {
+   "fdid": 2400282
+  },
+  "MythicPlusSeasonKeyFloor": {
+   "fdid": 6684235
+  },
+  "MythicPlusSeasonRewardLevels": {
+   "fdid": 2123783
+  },
+  "MythicPlusSeasonTrackedAffix": {
+   "fdid": 4067473
+  },
+  "MythicPlusSeasonTrackedMap": {
+   "fdid": 4521365
+  },
+  "NPCCraftingOrderCustomer": {
+   "fdid": 5875492
+  },
+  "NPCCraftingOrderCustomerXLabel": {
+   "fdid": 5875493
+  },
+  "NPCCraftingOrderSet": {
+   "fdid": 5875494
+  },
+  "NPCCraftingOrderSetXCraftOrder": {
+   "fdid": 5875495
+  },
+  "NPCCraftingOrderSetXCustomer": {
+   "fdid": 5875496
+  },
+  "NPCCraftingOrderSetXTreasure": {
+   "fdid": 5912882
+  },
+  "NPCModelItemSlotDisplayInfo": {
+   "fdid": 1340661
+  },
+  "NPCSounds": {
+   "fdid": 1282621
+  },
+  "NameGen": {
+   "fdid": 1122117
+  },
+  "NamesProfanity": {
+   "fdid": 1117086
+  },
+  "NamesReserved": {
+   "fdid": 1117085
+  },
+  "NamesReservedLocale": {
+   "fdid": 1117087
+  },
+  "NeighborhoodInitiative": {
+   "fdid": 6699736
+  },
+  "NeighborhoodMap": {
+   "fdid": 5550624
+  },
+  "NeighborhoodNameGen": {
+   "fdid": 6237720
+  },
+  "NeighborhoodPlot": {
+   "fdid": 5550625
+  },
+  "Node": {
+   "fdid": 5609263
+  },
+  "NodeGraphParam": {
+   "fdid": 7183970
+  },
+  "NodeGraphParamValue": {
+   "fdid": 7183971
+  },
+  "NodeTemplate": {
+   "fdid": 5609279
+  },
+  "NodeTemplateXPinTemplate": {
+   "fdid": 5609267
+  },
+  "NumTalentsAtLevel": {
+   "fdid": 1953326
+  },
+  "ObjectEffect": {
+   "fdid": 1090577
+  },
+  "ObjectEffectModifier": {
+   "fdid": 1090575
+  },
+  "ObjectEffectPackageElem": {
+   "fdid": 1090578
+  },
+  "Occluder": {
+   "fdid": 2066958
+  },
+  "OccluderCurtain": {
+   "fdid": 3850529
+  },
+  "OccluderLocation": {
+   "fdid": 2115224
+  },
+  "OccluderNode": {
+   "fdid": 2066959
+  },
+  "OutlineEffect": {
+   "fdid": 1279739
+  },
+  "OverrideSpellData": {
+   "fdid": 1002186
+  },
+  "PVPBracketTypes": {
+   "fdid": 1394275
+  },
+  "PVPDifficulty": {
+   "fdid": 1339820
+  },
+  "PVPScoreboardCellInfo": {
+   "fdid": 2992916
+  },
+  "PVPScoreboardColumnHeader": {
+   "fdid": 2992917
+  },
+  "PVPScoreboardLayout": {
+   "fdid": 2992918
+  },
+  "PVPStat": {
+   "fdid": 2992919
+  },
+  "PageTextMaterial": {
+   "fdid": 1271600
+  },
+  "PaperDollItemFrame": {
+   "fdid": 1252503
+  },
+  "ParagonReputation": {
+   "fdid": 1581183
+  },
+  "ParticleColor": {
+   "fdid": 1284820
+  },
+  "Particulate": {
+   "fdid": 3396285
+  },
+  "ParticulateSound": {
+   "fdid": 2053913
+  },
+  "Path": {
+   "fdid": 801732
+  },
+  "PathEdge": {
+   "fdid": 2428705
+  },
+  "PathNode": {
+   "fdid": 801733
+  },
+  "PathNodeProperty": {
+   "fdid": 801734
+  },
+  "PathProperty": {
+   "fdid": 801735
+  },
+  "PerksActivity": {
+   "fdid": 4519766
+  },
+  "PerksActivityCondition": {
+   "fdid": 5524226
+  },
+  "PerksActivityTag": {
+   "fdid": 4694317
+  },
+  "PerksActivityThreshold": {
+   "fdid": 4519767
+  },
+  "PerksActivityThresholdGroup": {
+   "fdid": 4519768
+  },
+  "PerksActivityXHolidays": {
+   "fdid": 5330797
+  },
+  "PerksActivityXInterval": {
+   "fdid": 4519781
+  },
+  "PerksActivityXTag": {
+   "fdid": 4694318
+  },
+  "PerksUITheme": {
+   "fdid": 5389878
+  },
+  "PerksVendorCategory": {
+   "fdid": 4281310
+  },
+  "PerksVendorItem": {
+   "fdid": 4281311
+  },
+  "PerksVendorItemUIGroup": {
+   "fdid": 5386256
+  },
+  "PerksVendorItemUIInfo": {
+   "fdid": 4281312
+  },
+  "PerksVendorItemXInterval": {
+   "fdid": 4872513
+  },
+  "PetLoyalty": {
+   "fdid": 2179604
+  },
+  "PetPersonality": {
+   "fdid": 2179609
+  },
+  "Phase": {
+   "fdid": 1348558
+  },
+  "PhaseShiftZoneSounds": {
+   "fdid": 1267336
+  },
+  "PhaseXPhaseGroup": {
+   "fdid": 987581
+  },
+  "Pin": {
+   "fdid": 5609269
+  },
+  "PinTemplate": {
+   "fdid": 5609270
+  },
+  "PingType": {
+   "fdid": 5152358
+  },
+  "PlayerCompanionInfo": {
+   "fdid": 5922429
+  },
+  "PlayerCondition": {
+   "fdid": 1045411
+  },
+  "PlayerDataElementAccount": {
+   "fdid": 5715394
+  },
+  "PlayerDataElementCharacter": {
+   "fdid": 5715395
+  },
+  "PlayerDataFlagAccount": {
+   "fdid": 5426706
+  },
+  "PlayerDataFlagCharacter": {
+   "fdid": 5426708
+  },
+  "PlayerExpectedStat": {
+   "fdid": 7667204
+  },
+  "PlayerInteractionInfo": {
+   "fdid": 5346849
+  },
+  "PointLightConditionMap": {
+   "fdid": 5735564
+  },
+  "Positioner": {
+   "fdid": 1251523
+  },
+  "PositionerState": {
+   "fdid": 1251506
+  },
+  "PositionerStateEntry": {
+   "fdid": 1251533
+  },
+  "PowerDisplay": {
+   "fdid": 1332557
+  },
+  "PowerType": {
+   "fdid": 1266022
+  },
+  "PrestigeLevelInfo": {
+   "fdid": 1275869
+  },
+  "ProfTraitPathNode": {
+   "fdid": 4542069
+  },
+  "ProfTraitPerkNode": {
+   "fdid": 4542084
+  },
+  "ProfTraitTree": {
+   "fdid": 4542085
+  },
+  "ProfTraitTreeHighlight": {
+   "fdid": 4999865
+  },
+  "Profession": {
+   "fdid": 4508544
+  },
+  "ProfessionEffect": {
+   "fdid": 4505297
+  },
+  "ProfessionEffectType": {
+   "fdid": 4556715
+  },
+  "ProfessionExpansion": {
+   "fdid": 5662322
+  },
+  "ProfessionPropPoints": {
+   "fdid": 4452078
+  },
+  "ProfessionRating": {
+   "fdid": 4623413
+  },
+  "ProfessionTrait": {
+   "fdid": 4505298
+  },
+  "ProfessionTraitXEffect": {
+   "fdid": 4505494
+  },
+  "ProfessionTraitXLabel": {
+   "fdid": 4505299
+  },
+  "ProfessionXRating": {
+   "fdid": 4868299
+  },
+  "PvpBrawl": {
+   "fdid": 1585723
+  },
+  "PvpRating": {
+   "fdid": 4699082
+  },
+  "PvpScalingEffect": {
+   "fdid": 1591100
+  },
+  "PvpScalingEffectType": {
+   "fdid": 1591098
+  },
+  "PvpSeason": {
+   "fdid": 2966426
+  },
+  "PvpSeasonRewardLevels": {
+   "fdid": 2470695
+  },
+  "PvpTalent": {
+   "fdid": 1302853
+  },
+  "PvpTalentCategory": {
+   "fdid": 1891534
+  },
+  "PvpTalentSlotUnlock": {
+   "fdid": 1950197
+  },
+  "PvpTier": {
+   "fdid": 2066871
+  },
+  "QuestDrivenScenario": {
+   "fdid": 5917361
+  },
+  "QuestFactionReward": {
+   "fdid": 1282622
+  },
+  "QuestFeedbackEffect": {
+   "fdid": 1343388
+  },
+  "QuestHub": {
+   "fdid": 5905413
+  },
+  "QuestInfo": {
+   "fdid": 1120960
+  },
+  "QuestLabel": {
+   "fdid": 5202058
+  },
+  "QuestLine": {
+   "fdid": 973430
+  },
+  "QuestLineXQuest": {
+   "fdid": 973441
+  },
+  "QuestMoneyReward": {
+   "fdid": 1139047
+  },
+  "QuestObjective": {
+   "fdid": 1251960
+  },
+  "QuestPOIBlob": {
+   "fdid": 1251882
+  },
+  "QuestPOIPoint": {
+   "fdid": 1251883
+  },
+  "QuestPackageItem": {
+   "fdid": 801743
+  },
+  "QuestSort": {
+   "fdid": 1134585
+  },
+  "QuestV2": {
+   "fdid": 1139443
+  },
+  "QuestV2CliTask": {
+   "fdid": 1028735
+  },
+  "QuestXGroupActivity": {
+   "fdid": 1573634
+  },
+  "QuestXP": {
+   "fdid": 1139378
+  },
+  "QuestXUIQuestDetailsTheme": {
+   "fdid": 3448517
+  },
+  "QuestXUiWidgetSet": {
+   "fdid": 3923421
+  },
+  "RTPC": {
+   "fdid": 3405439
+  },
+  "RTPCData": {
+   "fdid": 3405440
+  },
+  "RaceStat": {
+   "fdid": 7722633
+  },
+  "RafActivity": {
+   "fdid": 3081207
+  },
+  "RandPropPoints": {
+   "fdid": 1310245
+  },
+  "RecipeProgressionGroupEntry": {
+   "fdid": 3671785
+  },
+  "RelicSlotTierRequirement": {
+   "fdid": 1716803
+  },
+  "RelicTalent": {
+   "fdid": 1671256
+  },
+  "RenownRewards": {
+   "fdid": 3743117
+  },
+  "RenownRewardsPlunderstorm": {
+   "fdid": 5662591
+  },
+  "ResearchBranch": {
+   "fdid": 1133729
+  },
+  "ResearchField": {
+   "fdid": 1133711
+  },
+  "ResearchProject": {
+   "fdid": 1134090
+  },
+  "ResearchSite": {
+   "fdid": 1134091
+  },
+  "Resistances": {
+   "fdid": 1135072
+  },
+  "RetroactiveDecorReward": {
+   "fdid": 7439104
+  },
+  "RetroactiveDecorRewardCriteria": {
+   "fdid": 7507122
+  },
+  "RewardPack": {
+   "fdid": 1307156
+  },
+  "RewardPackXCurrencyType": {
+   "fdid": 1307153
+  },
+  "RewardPackXItem": {
+   "fdid": 1307155
+  },
+  "RibbonQuality": {
+   "fdid": 1398908
+  },
+  "RolodexType": {
+   "fdid": 5936950
+  },
+  "RoomComponent": {
+   "fdid": 5503432
+  },
+  "RoomComponentOption": {
+   "fdid": 5503433
+  },
+  "RoomComponentOptionTexture": {
+   "fdid": 5503564
+  },
+  "RoomComponentTexture": {
+   "fdid": 5503573
+  },
+  "RoomGridLine": {
+   "fdid": 6378467
+  },
+  "RoomWmoData": {
+   "fdid": 5503435
+  },
+  "RopeEffect": {
+   "fdid": 3256786
+  },
+  "RuneforgeLegendaryAbility": {
+   "fdid": 3500241
+  },
+  "SDReplacementModel": {
+   "fdid": 1712172
+  },
+  "SSAOSettings": {
+   "fdid": 2056369
+  },
+  "Scenario": {
+   "fdid": 1139062
+  },
+  "ScenarioEventEntry": {
+   "fdid": 1141065
+  },
+  "ScenarioStep": {
+   "fdid": 1132761
+  },
+  "SceneScript": {
+   "fdid": 801754
+  },
+  "SceneScriptGlobalText": {
+   "fdid": 1758036
+  },
+  "SceneScriptPackage": {
+   "fdid": 801755
+  },
+  "SceneScriptPackageMember": {
+   "fdid": 801756
+  },
+  "SceneScriptText": {
+   "fdid": 1758037
+  },
+  "ScheduledInterval": {
+   "fdid": 1327082
+  },
+  "ScreenEffect": {
+   "fdid": 1302849
+  },
+  "ScreenEffectType": {
+   "fdid": 3063174
+  },
+  "ScreenLocation": {
+   "fdid": 1279416
+  },
+  "SeamlessSite": {
+   "fdid": 1328719
+  },
+  "ServerMessages": {
+   "fdid": 1301141
+  },
+  "ShadowyEffect": {
+   "fdid": 1239844
+  },
+  "SharedString": {
+   "fdid": 4620073
+  },
+  "SiegeableProperties": {
+   "fdid": 1954391
+  },
+  "SkillLine": {
+   "fdid": 1240935
+  },
+  "SkillLineAbility": {
+   "fdid": 1266278
+  },
+  "SkillLineCategory": {
+   "fdid": 2179610
+  },
+  "SkillLineXTraitTree": {
+   "fdid": 4505477
+  },
+  "SkillRaceClassInfo": {
+   "fdid": 1240406
+  },
+  "SkySceneXPlayerCondition": {
+   "fdid": 3581893
+  },
+  "Soulbind": {
+   "fdid": 3488583
+  },
+  "SoulbindConduit": {
+   "fdid": 3594380
+  },
+  "SoulbindConduitEnhancedSocket": {
+   "fdid": 4069554
+  },
+  "SoulbindConduitItem": {
+   "fdid": 3604984
+  },
+  "SoulbindConduitRank": {
+   "fdid": 3620681
+  },
+  "SoulbindConduitRankProperties": {
+   "fdid": 3858895
+  },
+  "SoulbindUIDisplayInfo": {
+   "fdid": 3490472
+  },
+  "SoundAmbience": {
+   "fdid": 1310628
+  },
+  "SoundAmbienceFlavor": {
+   "fdid": 1267065
+  },
+  "SoundBus": {
+   "fdid": 1310246
+  },
+  "SoundBusOverride": {
+   "fdid": 1598732
+  },
+  "SoundEmitterPillPoints": {
+   "fdid": 1092317
+  },
+  "SoundEmitters": {
+   "fdid": 1092316
+  },
+  "SoundEnvelope": {
+   "fdid": 1693131
+  },
+  "SoundFilter": {
+   "fdid": 1271601
+  },
+  "SoundFilterElem": {
+   "fdid": 1267066
+  },
+  "SoundKit": {
+   "fdid": 1237434
+  },
+  "SoundKitAdvanced": {
+   "fdid": 1237436
+  },
+  "SoundKitChild": {
+   "fdid": 1307289
+  },
+  "SoundKitEntry": {
+   "fdid": 1237435
+  },
+  "SoundKitFallback": {
+   "fdid": 1307288
+  },
+  "SoundMixGroup": {
+   "fdid": 4618887
+  },
+  "SoundOverride": {
+   "fdid": 1266542
+  },
+  "SoundParameter": {
+   "fdid": 3405441
+  },
+  "SoundProviderPreferences": {
+   "fdid": 1279417
+  },
+  "SoundWaterfallEmitter": {
+   "fdid": 4756178
+  },
+  "SourceInfo": {
+   "fdid": 1313612
+  },
+  "SpamMessages": {
+   "fdid": 1117088
+  },
+  "SpecSetMember": {
+   "fdid": 2057624
+  },
+  "SpecializationSpells": {
+   "fdid": 1240335
+  },
+  "SpecializationSpellsDisplay": {
+   "fdid": 2067238
+  },
+  "Spell": {
+   "fdid": 1140089
+  },
+  "SpellActionBarPref": {
+   "fdid": 1019373
+  },
+  "SpellActivationOverlay": {
+   "fdid": 1261603
+  },
+  "SpellAuraNames": {
+   "fdid": 3055890
+  },
+  "SpellAuraOptions": {
+   "fdid": 1139952
+  },
+  "SpellAuraRestrictions": {
+   "fdid": 981566
+  },
+  "SpellAuraVisXChrSpec": {
+   "fdid": 1280615
+  },
+  "SpellAuraVisibility": {
+   "fdid": 1280616
+  },
+  "SpellCastTimes": {
+   "fdid": 1134089
+  },
+  "SpellCastingRequirements": {
+   "fdid": 1002166
+  },
+  "SpellCategories": {
+   "fdid": 1139939
+  },
+  "SpellCategory": {
+   "fdid": 1280619
+  },
+  "SpellChainEffects": {
+   "fdid": 1343310
+  },
+  "SpellClassOptions": {
+   "fdid": 979663
+  },
+  "SpellClutterAreaEffectCounts": {
+   "fdid": 2428696
+  },
+  "SpellClutterFrameRates": {
+   "fdid": 2428707
+  },
+  "SpellClutterImpactModelCounts": {
+   "fdid": 2428708
+  },
+  "SpellClutterKitDistances": {
+   "fdid": 2428697
+  },
+  "SpellClutterMissileDist": {
+   "fdid": 2428733
+  },
+  "SpellClutterWeaponTrailDist": {
+   "fdid": 2428698
+  },
+  "SpellCooldowns": {
+   "fdid": 1139924
+  },
+  "SpellDescriptionVariables": {
+   "fdid": 1140004
+  },
+  "SpellDiminish": {
+   "fdid": 3055891
+  },
+  "SpellDispelType": {
+   "fdid": 1137829
+  },
+  "SpellDuration": {
+   "fdid": 1137828
+  },
+  "SpellEffect": {
+   "fdid": 1140088
+  },
+  "SpellEffectAutoDescription": {
+   "fdid": 1888495
+  },
+  "SpellEffectEmission": {
+   "fdid": 1310248
+  },
+  "SpellEffectNames": {
+   "fdid": 3055892
+  },
+  "SpellEmpower": {
+   "fdid": 4507381
+  },
+  "SpellEmpowerStage": {
+   "fdid": 4871072
+  },
+  "SpellEquippedItems": {
+   "fdid": 1140011
+  },
+  "SpellFlyout": {
+   "fdid": 1146819
+  },
+  "SpellFlyoutItem": {
+   "fdid": 1134085
+  },
+  "SpellFocusObject": {
+   "fdid": 1280620
+  },
+  "SpellInterrupts": {
+   "fdid": 1139906
+  },
+  "SpellItemEnchantment": {
+   "fdid": 1362771
+  },
+  "SpellItemEnchantmentCondition": {
+   "fdid": 1121834
+  },
+  "SpellKeyboundOverride": {
+   "fdid": 1127327
+  },
+  "SpellLabel": {
+   "fdid": 1347275
+  },
+  "SpellLearnSpell": {
+   "fdid": 1001907
+  },
+  "SpellLevels": {
+   "fdid": 1140079
+  },
+  "SpellMechanic": {
+   "fdid": 1014438
+  },
+  "SpellMisc": {
+   "fdid": 1003144
+  },
+  "SpellMissile": {
+   "fdid": 897956
+  },
+  "SpellMissileMotion": {
+   "fdid": 897955
+  },
+  "SpellName": {
+   "fdid": 1990283
+  },
+  "SpellOverrideName": {
+   "fdid": 2618823
+  },
+  "SpellPower": {
+   "fdid": 982806
+  },
+  "SpellPowerDifficulty": {
+   "fdid": 982804
+  },
+  "SpellProceduralEffect": {
+   "fdid": 1140477
+  },
+  "SpellProcsPerMinute": {
+   "fdid": 1133526
+  },
+  "SpellProcsPerMinuteMod": {
+   "fdid": 1133525
+  },
+  "SpellRadius": {
+   "fdid": 1134584
+  },
+  "SpellRange": {
+   "fdid": 1146820
+  },
+  "SpellReagents": {
+   "fdid": 841946
+  },
+  "SpellReagentsCurrency": {
+   "fdid": 1135239
+  },
+  "SpellReplacement": {
+   "fdid": 4674394
+  },
+  "SpellScaling": {
+   "fdid": 1139940
+  },
+  "SpellScript": {
+   "fdid": 3055899
+  },
+  "SpellScriptText": {
+   "fdid": 3055901
+  },
+  "SpellShapeshift": {
+   "fdid": 1139929
+  },
+  "SpellShapeshiftForm": {
+   "fdid": 1280618
+  },
+  "SpellSpecialUnitEffect": {
+   "fdid": 1268903
+  },
+  "SpellTargetRestrictions": {
+   "fdid": 1139993
+  },
+  "SpellTgtFilterRuleNode": {
+   "fdid": 6031283
+  },
+  "SpellTgtFilterRuleSetNode": {
+   "fdid": 6031284
+  },
+  "SpellTgtFilterRuleTemplate": {
+   "fdid": 6031285
+  },
+  "SpellTgtGatherNode": {
+   "fdid": 6031286
+  },
+  "SpellTgtGatherTemplate": {
+   "fdid": 6031287
+  },
+  "SpellTotems": {
+   "fdid": 1002162
+  },
+  "SpellVisual": {
+   "fdid": 897952
+  },
+  "SpellVisualAnim": {
+   "fdid": 1140479
+  },
+  "SpellVisualColorEffect": {
+   "fdid": 1094006
+  },
+  "SpellVisualEffectName": {
+   "fdid": 897948
+  },
+  "SpellVisualEvent": {
+   "fdid": 1685317
+  },
+  "SpellVisualKit": {
+   "fdid": 897949
+  },
+  "SpellVisualKitAreaModel": {
+   "fdid": 897951
+  },
+  "SpellVisualKitDecalAttach": {
+   "fdid": 7412806
+  },
+  "SpellVisualKitEffect": {
+   "fdid": 1140480
+  },
+  "SpellVisualKitModelAttach": {
+   "fdid": 897953
+  },
+  "SpellVisualKitPicker": {
+   "fdid": 3989478
+  },
+  "SpellVisualKitPickerEntry": {
+   "fdid": 3989479
+  },
+  "SpellVisualMissile": {
+   "fdid": 897954
+  },
+  "SpellVisualScreenEffect": {
+   "fdid": 3607312
+  },
+  "SpellXDescriptionVariables": {
+   "fdid": 1724949
+  },
+  "SpellXSpellVisual": {
+   "fdid": 1101657
+  },
+  "SpotLightConditionMap": {
+   "fdid": 5735565
+  },
+  "StableSlotPrices": {
+   "fdid": 2179613
+  },
+  "StartupFiles": {
+   "fdid": 1604265
+  },
+  "Stationery": {
+   "fdid": 1140758
+  },
+  "SubgraphNode": {
+   "fdid": 5636015
+  },
+  "SummonProperties": {
+   "fdid": 1345276
+  },
+  "SuperDistrictSet": {
+   "fdid": 8279681
+  },
+  "SuperDistrictSetCollection": {
+   "fdid": 8279682
+  },
+  "SuperDistrictSetXAvailableSD": {
+   "fdid": 8281618
+  },
+  "SuperDistrictTransfer": {
+   "fdid": 8279874
+  },
+  "TactKey": {
+   "fdid": 1302850
+  },
+  "TactKeyLookup": {
+   "fdid": 1302851
+  },
+  "Talent": {
+   "fdid": 1369062
+  },
+  "TalentTab": {
+   "fdid": 2178102
+  },
+  "TalentTreePrimarySpells": {
+   "fdid": 5581887
+  },
+  "TaxiNodes": {
+   "fdid": 1068100
+  },
+  "TaxiPath": {
+   "fdid": 1067802
+  },
+  "TaxiPathNode": {
+   "fdid": 1000437
+  },
+  "TerrainColorGradingRamp": {
+   "fdid": 3501705
+  },
+  "TerrainMaterial": {
+   "fdid": 1307290
+  },
+  "TerrainType": {
+   "fdid": 1310249
+  },
+  "TerrainTypeSounds": {
+   "fdid": 1284822
+  },
+  "TextureBlendSet": {
+   "fdid": 1328721
+  },
+  "TextureFileData": {
+   "fdid": 982459
+  },
+  "TierTransition": {
+   "fdid": 3076928
+  },
+  "TieredEntrance": {
+   "fdid": 7833678
+  },
+  "TimeEventData": {
+   "fdid": 3055910
+  },
+  "TotemCategory": {
+   "fdid": 1134586
+  },
+  "Toy": {
+   "fdid": 988200
+  },
+  "TradeSkillCategory": {
+   "fdid": 1301101
+  },
+  "TradeSkillItem": {
+   "fdid": 1329070
+  },
+  "TraitCond": {
+   "fdid": 4543085
+  },
+  "TraitCondAccountElement": {
+   "fdid": 5890759
+  },
+  "TraitCost": {
+   "fdid": 4420295
+  },
+  "TraitCurrency": {
+   "fdid": 4524216
+  },
+  "TraitCurrencySource": {
+   "fdid": 4539393
+  },
+  "TraitDefinition": {
+   "fdid": 4420327
+  },
+  "TraitDefinitionEffectPoints": {
+   "fdid": 4536895
+  },
+  "TraitEdge": {
+   "fdid": 4420308
+  },
+  "TraitNode": {
+   "fdid": 4420297
+  },
+  "TraitNodeEntry": {
+   "fdid": 4420298
+  },
+  "TraitNodeEntryXTraitCond": {
+   "fdid": 4543088
+  },
+  "TraitNodeEntryXTraitCost": {
+   "fdid": 4420299
+  },
+  "TraitNodeGroup": {
+   "fdid": 4420300
+  },
+  "TraitNodeGroupDisplayInfo": {
+   "fdid": 7935808
+  },
+  "TraitNodeGroupXTraitCond": {
+   "fdid": 4543090
+  },
+  "TraitNodeGroupXTraitCost": {
+   "fdid": 4420301
+  },
+  "TraitNodeGroupXTraitNode": {
+   "fdid": 4420302
+  },
+  "TraitNodeXTraitCond": {
+   "fdid": 4543092
+  },
+  "TraitNodeXTraitCost": {
+   "fdid": 4420303
+  },
+  "TraitNodeXTraitNodeEntry": {
+   "fdid": 4420304
+  },
+  "TraitSubTree": {
+   "fdid": 5534447
+  },
+  "TraitSystem": {
+   "fdid": 4635649
+  },
+  "TraitTree": {
+   "fdid": 4420305
+  },
+  "TraitTreeLoadout": {
+   "fdid": 4669507
+  },
+  "TraitTreeLoadoutEntry": {
+   "fdid": 4669509
+  },
+  "TraitTreeXTraitCost": {
+   "fdid": 4420306
+  },
+  "TraitTreeXTraitCurrency": {
+   "fdid": 4524218
+  },
+  "TransformMatrix": {
+   "fdid": 1338702
+  },
+  "TransmogDefaultLevel": {
+   "fdid": 2399695
+  },
+  "TransmogHoliday": {
+   "fdid": 1589454
+  },
+  "TransmogIllusion": {
+   "fdid": 3580450
+  },
+  "TransmogOutfitEntry": {
+   "fdid": 7320164
+  },
+  "TransmogOutfitSlotInfo": {
+   "fdid": 7300046
+  },
+  "TransmogOutfitSlotOption": {
+   "fdid": 7299793
+  },
+  "TransmogSet": {
+   "fdid": 1376213
+  },
+  "TransmogSetGroup": {
+   "fdid": 1576116
+  },
+  "TransmogSetItem": {
+   "fdid": 1376212
+  },
+  "TransmogSituation": {
+   "fdid": 7211446
+  },
+  "TransmogSituationGroup": {
+   "fdid": 7212733
+  },
+  "TransmogSituationTrigger": {
+   "fdid": 7210468
+  },
+  "TransportAnimation": {
+   "fdid": 1140686
+  },
+  "TransportPhysics": {
+   "fdid": 1121973
+  },
+  "TransportRotation": {
+   "fdid": 1140687
+  },
+  "Trophy": {
+   "fdid": 975024
+  },
+  "UIArrowCallout": {
+   "fdid": 5011999
+  },
+  "UIButton": {
+   "fdid": 6237799
+  },
+  "UIChromieTimeExpansionInfo": {
+   "fdid": 3488582
+  },
+  "UICinematicIntroInfo": {
+   "fdid": 6155772
+  },
+  "UICovenantAbility": {
+   "fdid": 3502042
+  },
+  "UICovenantHighlight": {
+   "fdid": 7265906
+  },
+  "UICovenantPreview": {
+   "fdid": 3502043
+  },
+  "UIDeadlyDebuff": {
+   "fdid": 4579858
+  },
+  "UIDungeonScoreRarity": {
+   "fdid": 4065278
+  },
+  "UIEventToast": {
+   "fdid": 3946498
+  },
+  "UIExpansionDisplayInfo": {
+   "fdid": 1729547
+  },
+  "UIExpansionDisplayInfoIcon": {
+   "fdid": 1729546
+  },
+  "UIGenericWidgetDisplay": {
+   "fdid": 4861207
+  },
+  "UIMapPinInfo": {
+   "fdid": 6237800
+  },
+  "UIModifiedInstance": {
+   "fdid": 4530951
+  },
+  "UIScenarioDisplayInfo": {
+   "fdid": 7725784
+  },
+  "UIScriptedAnimationEffect": {
+   "fdid": 3556601
+  },
+  "UISplashScreen": {
+   "fdid": 2960122
+  },
+  "UiCamFbackTalkingHeadChrRace": {
+   "fdid": 3055924
+  },
+  "UiCamFbackTransmogChrRace": {
+   "fdid": 1261406
+  },
+  "UiCamFbackTransmogWeapon": {
+   "fdid": 1261407
+  },
+  "UiCamera": {
+   "fdid": 1120287
+  },
+  "UiCameraType": {
+   "fdid": 1120288
+  },
+  "UiCanvas": {
+   "fdid": 1989363
+  },
+  "UiCovenantDisplayInfo": {
+   "fdid": 3509132
+  },
+  "UiItemInteraction": {
+   "fdid": 3182424
+  },
+  "UiMap": {
+   "fdid": 1957206
+  },
+  "UiMapArt": {
+   "fdid": 1957202
+  },
+  "UiMapArtStyleLayer": {
+   "fdid": 1957208
+  },
+  "UiMapArtTile": {
+   "fdid": 1957210
+  },
+  "UiMapAssignment": {
+   "fdid": 1957219
+  },
+  "UiMapFogOfWar": {
+   "fdid": 2006972
+  },
+  "UiMapFogOfWarVisualization": {
+   "fdid": 2006973
+  },
+  "UiMapGroup": {
+   "fdid": 6033745
+  },
+  "UiMapGroupMember": {
+   "fdid": 1957204
+  },
+  "UiMapLink": {
+   "fdid": 2030690
+  },
+  "UiMapXMapArt": {
+   "fdid": 1957217
+  },
+  "UiModelScene": {
+   "fdid": 1548215
+  },
+  "UiModelSceneActor": {
+   "fdid": 1548214
+  },
+  "UiModelSceneActorDisplay": {
+   "fdid": 1548216
+  },
+  "UiModelSceneCamera": {
+   "fdid": 1548213
+  },
+  "UiPartyPose": {
+   "fdid": 1993323
+  },
+  "UiQuestDetailsTheme": {
+   "fdid": 3448518
+  },
+  "UiTextureAtlas": {
+   "fdid": 897470
+  },
+  "UiTextureAtlasElement": {
+   "fdid": 1989276
+  },
+  "UiTextureAtlasElementSliceData": {
+   "fdid": 5319042
+  },
+  "UiTextureAtlasMember": {
+   "fdid": 897532
+  },
+  "UiTextureAtlasSet": {
+   "fdid": 7939471
+  },
+  "UiTextureKit": {
+   "fdid": 939159
+  },
+  "UiWeeklyReward": {
+   "fdid": 4737221
+  },
+  "UiWidget": {
+   "fdid": 1983278
+  },
+  "UiWidgetConstantSource": {
+   "fdid": 1983639
+  },
+  "UiWidgetDataSource": {
+   "fdid": 1983640
+  },
+  "UiWidgetMap": {
+   "fdid": 2322531
+  },
+  "UiWidgetSet": {
+   "fdid": 3055925
+  },
+  "UiWidgetStringSource": {
+   "fdid": 1983641
+  },
+  "UiWidgetVisTypeDataReq": {
+   "fdid": 2740907
+  },
+  "UiWidgetVisualization": {
+   "fdid": 1983276
+  },
+  "UiWidgetXWidgetSet": {
+   "fdid": 3386363
+  },
+  "UnitBlood": {
+   "fdid": 1284821
+  },
+  "UnitBloodLevels": {
+   "fdid": 1268904
+  },
+  "UnitCondition": {
+   "fdid": 1120959
+  },
+  "UnitPowerBar": {
+   "fdid": 1237753
+  },
+  "Vehicle": {
+   "fdid": 1368621
+  },
+  "VehiclePOIType": {
+   "fdid": 3311405
+  },
+  "VehicleSeat": {
+   "fdid": 1345447
+  },
+  "VehicleUIIndSeat": {
+   "fdid": 1279741
+  },
+  "VehicleUIIndicator": {
+   "fdid": 1279740
+  },
+  "Vignette": {
+   "fdid": 892861
+  },
+  "VignetteUiWidgetSet": {
+   "fdid": 5634692
+  },
+  "VirtualAttachment": {
+   "fdid": 1634482
+  },
+  "VirtualAttachmentCustomization": {
+   "fdid": 1634480
+  },
+  "VocalUISounds": {
+   "fdid": 1267067
+  },
+  "VoiceOverPriority": {
+   "fdid": 4211372
+  },
+  "VolumeFogCondition": {
+   "fdid": 3587230
+  },
+  "WMOAreaTable": {
+   "fdid": 1355528
+  },
+  "WMOMinimapTexture": {
+   "fdid": 1323241
+  },
+  "WarbandPlacementDisplayInfo": {
+   "fdid": 6655794
+  },
+  "WarbandScene": {
+   "fdid": 5736126
+  },
+  "WarbandSceneAnimChrSpec": {
+   "fdid": 6238760
+  },
+  "WarbandSceneAnimation": {
+   "fdid": 5754555
+  },
+  "WarbandScenePlacement": {
+   "fdid": 5736130
+  },
+  "WarbandScenePlacementFilterReq": {
+   "fdid": 6251586
+  },
+  "WarbandScenePlacementOption": {
+   "fdid": 6316088
+  },
+  "WarbandScenePlcmntAnimOverride": {
+   "fdid": 5756286
+  },
+  "WarbandSceneSourceInfo": {
+   "fdid": 6388961
+  },
+  "WaterfallData": {
+   "fdid": 2565222
+  },
+  "WaypointEdge": {
+   "fdid": 2565258
+  },
+  "WaypointMapVolume": {
+   "fdid": 6367989
+  },
+  "WaypointNode": {
+   "fdid": 2565265
+  },
+  "WaypointSafeLocs": {
+   "fdid": 2820850
+  },
+  "WbAccessControlList": {
+   "fdid": 879634
+  },
+  "WeaponImpactSounds": {
+   "fdid": 1267648
+  },
+  "WeaponSwingSounds2": {
+   "fdid": 1267068
+  },
+  "WeaponTrail": {
+   "fdid": 982461
+  },
+  "WeaponTrailModelDef": {
+   "fdid": 1239843
+  },
+  "WeaponTrailParam": {
+   "fdid": 1239842
+  },
+  "Weather": {
+   "fdid": 1343311
+  },
+  "WeatherXParticulate": {
+   "fdid": 1965591
+  },
+  "WeeklyRewardChestActivityTier": {
+   "fdid": 5390446
+  },
+  "WeeklyRewardChestThreshold": {
+   "fdid": 3580962
+  },
+  "WindSettings": {
+   "fdid": 943871
+  },
+  "WmoMaxScale": {
+   "fdid": 7836461
+  },
+  "WorldBossLockout": {
+   "fdid": 975279
+  },
+  "WorldChunkSounds": {
+   "fdid": 1267069
+  },
+  "WorldEffect": {
+   "fdid": 1343312
+  },
+  "WorldElapsedTimer": {
+   "fdid": 1135240
+  },
+  "WorldLayerMapSet": {
+   "fdid": 4550228
+  },
+  "WorldMapOverlay": {
+   "fdid": 1134579
+  },
+  "WorldMapOverlayTile": {
+   "fdid": 1957212
+  },
+  "WorldShadow": {
+   "fdid": 4680120
+  },
+  "WorldStateExpression": {
+   "fdid": 1332558
+  },
+  "WorldStateZoneSounds": {
+   "fdid": 1266941
+  },
+  "World_PVP_Area": {
+   "fdid": 1310255
+  },
+  "ZoneIntroMusicTable": {
+   "fdid": 1310251
+  },
+  "ZoneLight": {
+   "fdid": 1310253
+  },
+  "ZoneLightPoint": {
+   "fdid": 1310256
+  },
+  "ZoneMusic": {
+   "fdid": 1310254
+  },
+  "ZoneStory": {
+   "fdid": 1797864
+  }
+ }
+}

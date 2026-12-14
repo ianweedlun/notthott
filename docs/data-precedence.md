@@ -27,9 +27,21 @@ preference.
 
 The client tier is wired at the type level (`Tier::Client`, `Stamp::ClientTable`
 in `data/notthott-data`) and pinned at the data level. The export path decision:
-**wago.tools at the exact build is the client oracle for every table it serves**
-— its DB2 exports are the game client's own tables, extracted from the product's
-CASC storage — so re-establishing the pipeline needs no local client install.
+**The client oracle is our own forge extraction; wago.tools is the cross-check**
+(amended 2026-12-14, t_d2c8a3db, owner directive — this supersedes decision (a),
+which named wago the oracle while the client install was gone). The game client's
+own tables are read with polestar's forge (`wow-sync/clones/polestar`, pinned in
+`vendor/MANIFEST.json`) straight out of a CASC store assembled from Blizzard's
+unauthenticated CDN — no client installer, the store lives host-local at
+`/home/ian/notthott/wow-client`, and the recipe is recorded in the oracle
+manifest's `extraction` section. The wago.tools cache at
+`data/importer/client-oracle/wago-cache/1.60.1.71427/` stays pinned and
+hash-verified as the cross-check tier: 17 of its 26 tables are byte-identical
+to our extraction and the 9 divergences are rows in TACT-encrypted sections
+forge skips with a named key (zero changed rows) — the reconciliation is
+committed (`data/importer/client-oracle/reconcile-forge-vs-wago-1.60.1.71427.json`).
+Until the consumers re-point, the rendered client stamps keep quoting the wago
+pins; the re-point is its own card, never a silent flip.
 35 tables are pinned: 26 in the client-oracle cache at `1.60.1.71427` —
 the live product's build, where the t_ddf52eff re-pin (2026-12-14) moved
 them from the KB's `1.60.1.71346` on a measured diff — and the spell-family
@@ -109,7 +121,11 @@ api-stamp rules):
   the committed meta's pin.
 
 The client's own census, measured with `forge gamedata list` on build `1.60.1.71139`
-(2026-12-04): **1,161 tables**, of which **2** match `loot` (`ItemDisenchantLoot`,
+(2026-12-04) and re-measured 2026-12-14 at the live build `1.60.1.71427` from our
+own CDN-assembled extraction — the census is committed in-tree at
+`data/importer/client-oracle/census-1.60.1.71427.json` (1,161 tables; the
+`testing/client_build_watch.py --check` gate proves it agrees with the pin):
+**1,161 tables**, of which **2** match `loot` (`ItemDisenchantLoot`,
 `ItemSalvageLoot`), **0** are classic NPC vendor stock (`PerksVendor*` and
 `CollectableSourceVendor` are modern cosmetic UI), **26** carry `quest` in the name,
 **28** carry `creature`, and none carries a spawn position. That is why tier 2 owns
@@ -161,8 +177,12 @@ The register's counts were the 1.60.1.71139 census's; the rows marked
 re-measured carry the pins' counts — measured 2026-12-14 from the 71346
 exports, and re-measured at the t_ddf52eff 71427 re-pin for the oracle-owned
 tables that moved (ItemSparse, ItemSetSpell). The 71139 export itself is gone (lost with the client
-install); its census paragraph below is kept as the measurement record it
-is.
+install); its census paragraph above is kept as the measurement record it
+is, and the census now lives in-tree (`census-1.60.1.71427.json`, measured
+by forge from our own extraction), so every `census:<Table>` citation
+resolves in-tree. The forge-vs-wago reconciliation at 71427 additionally
+records, per compared table, whether our extraction and the wago cross-check
+agree byte-for-byte or differ only in TACT-encrypted rows.
 
 | claim | census | verdict | reader | sentence |
 |---|---|---|---|---|
