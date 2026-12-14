@@ -1,0 +1,113 @@
+{
+ "about": "forge-vs-wago at one build: our own CASC extraction (compare --out) against the pinned wago.tools cache. identical: byte-equal. Anything else is recorded, not reconciled away \u2014 wago serves Forever under wow_classic_beta and bakes the hotfix state of its extraction moment into every row, so a divergence is expected and must be explained, table by table, before wago demotes to cross-check.",
+ "build": "1.60.1.71427",
+ "forge_commit": "07a8b86bafd0228eccc40b2df7a8fd85062d4adc",
+ "product": "wowf",
+ "tables": {
+  "AreaTable": {
+   "rows": "1375",
+   "verdict": "rows ours 1375 wago 1421; ours only 0; wago only 46 (e.g. [\"16550\", \"16619\", \"16842\", \"16930\", \"16935\"]; 46 in encrypted sections); changed 0:  [section 1: encrypted with TACT key 0DA4670DB36FB2A9 (no key here); 16 records skipped; section 2: encrypted with TACT key D2C028CB7AC14D0B (no key here); 29 records skipped; section 3: encrypted with TACT key DA0E7785727A0A65 (no key here); 1 records skipped; BLTE chunks encrypted with TACT key(s) 0DA4670DB36FB2A9, D2C028CB7AC14D0B, DA0E7785727A0A65 left zero-filled]"
+  },
+  "Creature": {
+   "rows": "179",
+   "verdict": "rows ours 179 wago 189; ours only 0; wago only 10 (e.g. [\"249698\", \"249699\", \"249700\", \"266912\", \"71488\"]; 10 in encrypted sections); changed 0:  [section 1: encrypted with TACT key 057DC814574BD5B6 (no key here); 1 records skipped; section 2: encrypted with TACT key 42A3244EEEC79997 (no key here); 1 records skipped; section 3: encrypted with TACT key 4A65D29877A83715 (no key here); 1 records skipped; section 4: encrypted with TACT key CE85D44AAA89B1A5 (no key here); 2 records skipped; section 5: encrypted with TACT key D2C028CB7AC14D0B (no key here); 4 records skipped; section 6: encrypted with TACT key D731877A6452D7E6 (no key here); 1 records skipped; BLTE chunks encrypted with TACT key(s) 057DC814574BD5B6, 42A3244EEEC79997, 4A65D29877A83715, CE85D44AAA89B1A5, D2C028CB7AC14D0B, D731877A6452D7E6 left zero-filled]"
+  },
+  "DurabilityCosts": {
+   "rows": "100",
+   "verdict": "identical"
+  },
+  "DurabilityQuality": {
+   "rows": "18",
+   "verdict": "identical"
+  },
+  "Item": {
+   "rows": "31984",
+   "verdict": "rows ours 31984 wago 32078; ours only 0; wago only 94 (e.g. [\"266141\", \"266147\", \"266437\", \"267359\", \"268515\"]; 94 in encrypted sections); changed 0:  [section 1: encrypted with TACT key 1C43CC2976172D0C (no key here); 1 records skipped; section 2: encrypted with TACT key 39862674CB78D0CD (no key here); 9 records skipped; section 3: encrypted with TACT key 42A3244EEEC79997 (no key here); 1 records skipped; section 4: encrypted with TACT key 4A65D29877A83715 (no key here); 1 records skipped; section 5: encrypted with TACT key 5699DB626E0CD467 (no key here); 1 records skipped; section 6: encrypted with TACT key 630ED39C028F266B (no key here); 5 records skipped; section 7: encrypted with TACT key A25F88CB0FDA1966 (no key here); 1 records skipped; section 8: encrypted with TACT key B83B85D7FADE4F73 (no key here); 1 records skipped; section 9: encrypted with TACT key C508E508FE8885A7 (no key here); 1 records skipped; section 10: encrypted with TACT key CE85D44AAA89B1A5 (no key here); 1 records skipped; section 11: encrypted with TACT key D14A84AAF3DFA283 (no key here); 1 records skipped; section 12: encrypted with TACT key D2C028CB7AC14D0B (no key here); 1 records skipped; section 13: encrypted with TACT key D731877A6452D7E6 (no key here); 1 records skipped; section 14: encrypted with TACT key DA0E7785727A0A65 (no key here); 52 records skipped; section 15: encrypted with TACT key DEFE949FF04343D4 (no key here); 1 records skipped; section 16: encrypted with TACT key E7FB635D039786E5 (no key here); 1 records skipped; BLTE chunks encrypted with TACT key(s) 1C43CC2976172D0C, 39862674CB78D0CD, 42A3244EEEC79997, 4A65D29877A83715, 5699DB626E0CD467, 630ED39C028F266B, A25F88CB0FDA1966, B83B85D7FADE4F73, C508E508FE8885A7, CE85D44AAA89B1A5, D14A84AAF3DFA283, D2C028CB7AC14D0B, D731877A6452D7E6, DA0E7785727A0A65, DEFE949FF04343D4, E7FB635D039786E5 left zero-filled]"
+  },
+  "ItemAppearance": {
+   "rows": "9110",
+   "verdict": "rows ours 9110 wago 9127; ours only 0; wago only 17 (e.g. [\"116997\", \"136336\", \"138631\", \"138638\", \"138642\"]; 17 in encrypted sections); changed 0:  [section 1: encrypted with TACT key 057DC814574BD5B6 (no key here); 1 records skipped; section 2: encrypted with TACT key 39862674CB78D0CD (no key here); 8 records skipped; section 3: encrypted with TACT key 5699DB626E0CD467 (no key here); 1 records skipped; section 4: encrypted with TACT key 630ED39C028F266B (no key here); 4 records skipped; section 5: encrypted with TACT key A25F88CB0FDA1966 (no key here); 1 records skipped; section 6: encrypted with TACT key D14A84AAF3DFA283 (no key here); 1 records skipped; section 7: encrypted with TACT key DEFE949FF04343D4 (no key here); 1 records skipped; BLTE chunks encrypted with TACT key(s) 057DC814574BD5B6, 39862674CB78D0CD, 5699DB626E0CD467, 630ED39C028F266B, A25F88CB0FDA1966, D14A84AAF3DFA283, DEFE949FF04343D4 left zero-filled]"
+  },
+  "ItemArmorQuality": {
+   "rows": "100",
+   "verdict": "identical"
+  },
+  "ItemArmorShield": {
+   "rows": "100",
+   "verdict": "identical"
+  },
+  "ItemArmorTotal": {
+   "rows": "100",
+   "verdict": "identical"
+  },
+  "ItemClass": {
+   "rows": "17",
+   "verdict": "identical"
+  },
+  "ItemDamageAmmo": {
+   "rows": "1000",
+   "verdict": "identical"
+  },
+  "ItemDamageOneHand": {
+   "rows": "100",
+   "verdict": "identical"
+  },
+  "ItemDamageRanged": {
+   "rows": "100",
+   "verdict": "identical"
+  },
+  "ItemDamageThrown": {
+   "rows": "100",
+   "verdict": "identical"
+  },
+  "ItemDamageTwoHand": {
+   "rows": "100",
+   "verdict": "identical"
+  },
+  "ItemModifiedAppearance": {
+   "rows": "16898",
+   "verdict": "rows ours 16898 wago 16917; ours only 0; wago only 19 (e.g. [\"292050\", \"292133\", \"304088\", \"304089\", \"317755\"]; 19 in encrypted sections); changed 0:  [section 1: encrypted with TACT key 39862674CB78D0CD (no key here); 8 records skipped; section 2: encrypted with TACT key 5699DB626E0CD467 (no key here); 1 records skipped; section 3: encrypted with TACT key 630ED39C028F266B (no key here); 4 records skipped; section 4: encrypted with TACT key A25F88CB0FDA1966 (no key here); 1 records skipped; section 5: encrypted with TACT key D14A84AAF3DFA283 (no key here); 1 records skipped; section 6: encrypted with TACT key DA0E7785727A0A65 (no key here); 3 records skipped; section 7: encrypted with TACT key DEFE949FF04343D4 (no key here); 1 records skipped; BLTE chunks encrypted with TACT key(s) 39862674CB78D0CD, 5699DB626E0CD467, 630ED39C028F266B, A25F88CB0FDA1966, D14A84AAF3DFA283, DA0E7785727A0A65, DEFE949FF04343D4 left zero-filled]"
+  },
+  "ItemSetSpell": {
+   "rows": "1516",
+   "verdict": "identical"
+  },
+  "ItemSparse": {
+   "rows": "19377",
+   "verdict": "rows ours 19377 wago 19466; ours only 0; wago only 89 (e.g. [\"266136\", \"268872\", \"287625\", \"287648\", \"288185\"]; 89 in encrypted sections); changed 0:  [section 1: encrypted with TACT key 1C43CC2976172D0C (no key here); 1 records skipped; section 2: encrypted with TACT key 39862674CB78D0CD (no key here); 9 records skipped; section 3: encrypted with TACT key 42A3244EEEC79997 (no key here); 1 records skipped; section 4: encrypted with TACT key 4A65D29877A83715 (no key here); 1 records skipped; section 5: encrypted with TACT key 5699DB626E0CD467 (no key here); 1 records skipped; section 6: encrypted with TACT key 630ED39C028F266B (no key here); 5 records skipped; section 7: encrypted with TACT key A25F88CB0FDA1966 (no key here); 1 records skipped; section 8: encrypted with TACT key B83B85D7FADE4F73 (no key here); 1 records skipped; section 9: encrypted with TACT key C508E508FE8885A7 (no key here); 1 records skipped; section 10: encrypted with TACT key CE85D44AAA89B1A5 (no key here); 1 records skipped; section 11: encrypted with TACT key D14A84AAF3DFA283 (no key here); 1 records skipped; section 12: encrypted with TACT key D731877A6452D7E6 (no key here); 1 records skipped; section 13: encrypted with TACT key DA0E7785727A0A65 (no key here); 63 records skipped; section 14: encrypted with TACT key DEFE949FF04343D4 (no key here); 1 records skipped; section 15: encrypted with TACT key E7FB635D039786E5 (no key here); 1 records skipped; BLTE chunks encrypted with TACT key(s) 1C43CC2976172D0C, 39862674CB78D0CD, 42A3244EEEC79997, 4A65D29877A83715, 5699DB626E0CD467, 630ED39C028F266B, A25F88CB0FDA1966, B83B85D7FADE4F73, C508E508FE8885A7, CE85D44AAA89B1A5, D14A84AAF3DFA283, D731877A6452D7E6, DA0E7785727A0A65, DEFE949FF04343D4, E7FB635D039786E5 left zero-filled]"
+  },
+  "ItemSubClass": {
+   "rows": "100",
+   "verdict": "identical"
+  },
+  "Map": {
+   "rows": "75",
+   "verdict": "rows ours 75 wago 81; ours only 0; wago only 6 (e.g. [\"2970\", \"2974\", \"2994\", \"3001\", \"3039\"]; 6 in encrypted sections); changed 0:  [section 1: encrypted with TACT key D2C028CB7AC14D0B (no key here); 5 records skipped; section 2: encrypted with TACT key DA0E7785727A0A65 (no key here); 1 records skipped; BLTE chunks encrypted with TACT key(s) D2C028CB7AC14D0B, DA0E7785727A0A65 left zero-filled]"
+  },
+  "QuestFactionReward": {
+   "rows": "2",
+   "verdict": "identical"
+  },
+  "QuestPOIBlob": {
+   "rows": "57",
+   "verdict": "identical"
+  },
+  "QuestPOIPoint": {
+   "rows": "121",
+   "verdict": "identical"
+  },
+  "QuestV2": {
+   "rows": "6619",
+   "verdict": "rows ours 6619 wago 6711; ours only 0; wago only 92 (e.g. [\"94903\", \"94917\", \"95246\", \"95257\", \"95361\"]; 92 in encrypted sections); changed 0:  [section 1: encrypted with TACT key 057DC814574BD5B6 (no key here); 10 records skipped; section 2: encrypted with TACT key 3146BA4C4ECDBFAB (no key here); 1 records skipped; section 3: encrypted with TACT key 39862674CB78D0CD (no key here); 1 records skipped; section 4: encrypted with TACT key 630ED39C028F266B (no key here); 1 records skipped; section 5: encrypted with TACT key DA0E7785727A0A65 (no key here); 80 records skipped; BLTE chunks encrypted with TACT key(s) 057DC814574BD5B6, 3146BA4C4ECDBFAB, 39862674CB78D0CD, 630ED39C028F266B, DA0E7785727A0A65 left zero-filled]"
+  },
+  "QuestXP": {
+   "rows": "100",
+   "verdict": "identical"
+  },
+  "TotemCategory": {
+   "rows": "28",
+   "verdict": "rows ours 28 wago 29; ours only 0; wago only 1 (e.g. [\"383\"]; 1 in encrypted sections); changed 0:  [section 1: encrypted with TACT key 057DC814574BD5B6 (no key here); 1 records skipped; BLTE chunks encrypted with TACT key(s) 057DC814574BD5B6 left zero-filled]"
+  }
+ },
+ "wago_cache": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427"
+}

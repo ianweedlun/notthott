@@ -16,10 +16,17 @@ card, not a surprise.
 
 Three modes:
 
-  --check --fixture F [--manifest M]   offline: the recording parses, all its
-                                       regions agree on one build, and — with
-                                       a manifest — its sha256 matches the
-                                       manifest's pin.
+--check --fixture F [--manifest M]   offline: the recording parses, all its
+                                     regions agree on one build, its sha256
+                                     matches the manifest's pin, and — the
+                                     t_d2c8a3db wiring — the committed forge
+                                     census (data/importer/client-oracle/
+                                     census-<build>.json) exists, parses,
+                                     and names the same build as the
+                                     recording. The census is the oracle's
+                                     tier-1 measurement; a pin whose census
+                                     is missing or disagrees is a refusal,
+                                     not a pass.
   --watch --fixture F                  live: re-fetch the version service
                                        (3 retries) and compare the build rows
                                        against the recording. Equal: green.
@@ -51,6 +58,9 @@ REPO = Path(__file__).resolve().parents[1]
 DEFAULT_FIXTURE = (Path("testing") / "fixtures" / "client-build"
                    / "versions-wowf-71427.txt")
 DEFAULT_MANIFEST = Path("data/importer/client-oracle/manifest.json")
+# The t_d2c8a3db wiring: the committed forge census is the oracle's tier-1
+# measurement; --check proves it exists and agrees with the pinned build.
+CENSUS_DIR = Path("data/importer/client-oracle")
 VERSIONS_URL = "https://us.version.battle.net/v2/products/wowf/versions"
 # The oracle's pin: the live product's build at the t_ddf52eff re-pin
 # (2026-12-14). A live build above this is a re-pin decision (flagged, not
@@ -134,7 +144,41 @@ def compare(recorded: dict, live: dict) -> tuple:
                           f"the live product — a re-pin is a decision")
 
 
-def check_fixture(fixture: Path, manifest: Path | None) -> int:
+def check_census(census: Path | None, recorded: dict) -> int:
+    """The committed forge census agrees with the recording (t_d2c8a3db):
+    it exists, parses, names the recording's build, and holds tables."""
+    path = (census if census is not None
+            else REPO / CENSUS_DIR / f"census-{recorded['versions_name']}.json")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        print(f"CLIENT_BUILD_WATCH FAIL census-pin: cannot read the committed "
+              f"census {path}: {exc} — a pin whose census is missing is a "
+              "re-pin gap, never a silent pass")
+        return 1
+    except ValueError as exc:
+        print(f"CLIENT_BUILD_WATCH FAIL census-pin: the committed census "
+              f"{path} does not parse: {exc}")
+        return 1
+    build = data.get("build")
+    count = data.get("table_count")
+    if build != recorded["versions_name"]:
+        print(f"CLIENT_BUILD_WATCH FAIL census-pin: the census names build "
+              f"{build!r}, the recording pins "
+              f"{recorded['versions_name']!r} ({path}) — a census that "
+              "disagrees with its pin is red by name")
+        return 1
+    if not isinstance(count, int) or count <= 0:
+        print(f"CLIENT_BUILD_WATCH FAIL census-pin: the census's table_count "
+              f"{count!r} is not a positive count ({path})")
+        return 1
+    print(f"CLIENT_BUILD_WATCH census OK: {path.name} holds {count} tables "
+          f"at {build}, the recording's build")
+    return 0
+
+
+def check_fixture(fixture: Path, manifest: Path | None,
+                  census: Path | None = None) -> int:
     """Offline: the recording is parseable, self-consistent, pinned."""
     try:
         text = fixture.read_text(encoding="utf-8")
@@ -161,6 +205,9 @@ def check_fixture(fixture: Path, manifest: Path | None) -> int:
             print(f"CLIENT_BUILD_WATCH FAIL inputs: cannot read the manifest "
                   f"pin: {exc}")
             return 3
+    rc = check_census(census, parsed)
+    if rc:
+        return rc
     lag = parsed["build_id"] - PIN_BUILD
     state = ("at the pin" if lag == 0 else
              f"{lag} build(s) above the pin — triaged, see the manifest")
@@ -234,8 +281,23 @@ def self_test() -> int:
             print(f"SELF-TEST FAIL: a tampered recording answered rc={rc}")
             return 1
 
-    print("SELF-TEST OK: no-bump green; build-bump, family-gone and "
-          "recording-format each die by name")
+    # 5. census-pin (t_d2c8a3db): a missing committed census must die by name.
+    with tempfile.TemporaryDirectory() as td:
+        rc = check_fixture(fixture, None, census=Path(td) / "absent.json")
+        if rc != 1:
+            print(f"SELF-TEST FAIL: a missing census answered rc={rc}")
+            return 1
+        # 5b. a census that disagrees with the pin must die by name.
+        lier = Path(td) / "lier.json"
+        lier.write_text(json.dumps({"build": "1.60.1.99999",
+                                    "table_count": 1}), encoding="utf-8")
+        rc = check_fixture(fixture, None, census=lier)
+        if rc != 1:
+            print(f"SELF-TEST FAIL: a disagreeing census answered rc={rc}")
+            return 1
+
+    print("SELF-TEST OK: no-bump green; build-bump, family-gone, "
+          "recording-format and census-pin each die by name")
     return 0
 
 
