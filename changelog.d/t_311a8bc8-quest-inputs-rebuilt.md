@@ -14,8 +14,9 @@
   `quest-*.source.json` manifest declaring the produced bytes' sha256,
   licence and upstream. The rebuild carries: 3,000 client quest records
   (2,731 merge quests with flavour text, 5,355 objective texts, 24
-  quests with a handed item, 193 records keeping a displaced
-  lower-build value in `stale`), 746 NPC names, 4,279 object names,
+  quests with a handed item, 70 records keeping a displaced
+  lower-build value in `stale` — 75 displaced values in all),
+  746 NPC names, 4,279 object names,
   5,049 client-missing item names, and 648 quest start/end links —
   which names the giver or ender for 765 merge quests that previously
   rendered bare (from-unnamed-to-named; measured against the staged
@@ -31,7 +32,7 @@
   record instead of the first file order happened to list.
 
 Honest absences: drop-source rendering (the overlay is joined and
-stamped; the renderer does not yet surface it — follow-up card
+stamped; surfacing it on item pages is owned by follow-up card
 t_f27308b2) and quest-page rendering itself (the flavour text now sits
 in `r_quest_detail`; no quest page draws it yet). A giver no player has
 walked up to inside EG Link's coverage is absent until a source carries
