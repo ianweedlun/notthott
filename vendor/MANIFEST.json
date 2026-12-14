@@ -11,6 +11,17 @@
       "tag": "",
       "licence": "GPL-3.0",
       "about": "The quest merge (data/forever/quests.json, built with polestar's own `forge data build` at this commit) and the forever-db quest-only drop dataset (forever-db/data/item_source.jsonl, sha-verified against forever-db/datapackage.json). The producer pin is the revision the reboot's predecessor tree recorded for the same job (its vendor manifest, tag v0.4.3.1, upstream next at this commit); polestar is public, so the rebuild needs nothing from the lost tree."
-    }
+      },
+      {
+      "name": "eg-link-output-wowf",
+      "path": "wow-sync/databases/eg-link-output-wowf",
+      "commit": "cc1a3c7a35079b9d1b5e4fdbbd742d7fbaad036a",
+      "upstream": "https://github.com/JIVESCORP/eg-link-output-wowf.git",
+      "upstream_ref": "origin/main",
+      "upstream_commit": "cc1a3c7a35079b9d1b5e4fdbbd742d7fbaad036a",
+      "tag": "",
+      "licence": "CC BY 4.0",
+      "about": "Efficient Games' EG Link output for World of Warcraft: Forever — the public upstream the lost wow-leveling producers (quest_entities.py, quest_client_facts.py) read. The quest-entities and quest-facts inputs are reduced from this clone by `data/importer/scripts/eg_quest_inputs.py`; its data README credits it as 'Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0.' The repo commits daily without tags, so the pin is a commit: a newer main is a re-pin decision, not a silent upgrade."
+      }
   ]
 }

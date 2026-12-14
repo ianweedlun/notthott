@@ -97,15 +97,19 @@ var INDEX = {"total":10,"top":[{"kind":"item","id":868,"name":"Example Item","ur
     }
     if (t.length < MIN_TERM && !digits) {
       out.innerHTML = '<p class="state">At least ' + MIN_TERM +
-        ' characters, please — the index is trigram, so “' + nttEsc(t) +
-        '” is too short to match anything.</p>';
+        ' characters, please — “' + nttEsc(t) +
+        '” is too short to be useful.</p>';
       return;
     }
     var items = nttFind(current, t);
     if (items.length === 0) {
-      out.innerHTML = '<p class="state">No name in the index matches “' + nttEsc(t) +
-        '”. The index covers every named item and spell — this name is not in the KB.</p>';
-      return;
+      var whole = INDEX.total <= INDEX.top.length;
+      out.innerHTML = whole
+        ? '<p class="state">No name in the index matches “' + nttEsc(t) +
+          '”. The index covers every named item and spell — this name is not in the KB.</p>'
+        : '<p class="state">No name in the loaded slice matches “' + nttEsc(t) +
+          '”. Only the first ' + INDEX.top.length + ' of ' + INDEX.total +
+          ' named rows are in this pane — the full index did not load here — so this is not a full answer.</p>';      return;
     }
     var html = '<p class="count">' + items.length +
       (items.length === 1 ? ' match' : ' matches') + ' for “' + nttEsc(t) +
