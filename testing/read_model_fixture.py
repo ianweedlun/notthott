@@ -12,22 +12,14 @@ def main():
         sys.exit(1)
         
     out_dir = Path(sys.argv[2])
-    
-    # Copy db_paths.py to correct location for the producer
-    src_db_paths = out_dir / "db_paths.py"
-    dst_db_paths = out_dir / "wow-sync" / "databases" / "recipes" / "wow-forever-db" / "db_paths.py"
-    dst_db_paths.parent.mkdir(parents=True, exist_ok=True)
-    import shutil
-    shutil.copy(src_db_paths, dst_db_paths)
+    repo_root = Path(__file__).resolve().parents[1]
     
     # Set environment for the producer
     env = os.environ.copy()
     env['NOTTHOTT_HOME'] = str(out_dir.resolve())
+    env['PYTHONPATH'] = str(repo_root)
     
-    # Add the current directory to Python path so it can find package structure
-    env['PYTHONPATH'] = str(out_dir.resolve())
-    
-    # Run the producer with --force, from within the directory with the data module
+    # Run the producer with --force from the repo root (where the data package lives)
     proc = subprocess.run(
         [
             sys.executable, 
@@ -38,7 +30,7 @@ def main():
         env=env,
         capture_output=True,
         text=True,
-        cwd=out_dir
+        cwd=repo_root
     )
     
     if proc.returncode != 0:
