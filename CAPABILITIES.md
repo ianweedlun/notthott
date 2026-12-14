@@ -14,7 +14,7 @@ up front; the shipped rows decide.
 | spell & recipe page | shipped | What does this do, who learns it, and what does crafting it cost? `/spell/<id>/` |
 | quest page | not-yet | What starts this quest, what does it want, what does it pay? |
 | NPC & vendor page | not-yet | Who is this, what do they sell, and at what price? |
-| search & suggest | not-yet | I half-remember a name — take me there. |
+| search & suggest | shipped | I half-remember a name — take me there. `/search/?q=` |
 | market pages | not-yet | What is this worth on my house right now, and how old is that answer? |
 | character & professions view | not-yet | Given my character, what can I make and what pays? |
 | timeline | not-yet | What changed between builds — what did the hotfix touch? |

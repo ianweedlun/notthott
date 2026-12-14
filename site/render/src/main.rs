@@ -10,7 +10,17 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
-use notthott_data::{Field, ItemRoute, ReadError, ReadModel, Stamp, Tier};
+use notthott_data::{
+    Field, ItemRoute, ReadError, ReadModel, Stamp, SuggestEntry, SuggestKind, Tier,
+};
+
+/// The bounded inline top: how many index entries the landing page and the
+/// search shell carry INSIDE their own bytes. A sandboxed pane (preview,
+/// offline mirror) kills fetch() silently; these bytes keep search alive
+/// there, and the visible note names the degradation. 64 names, never the
+/// whole corpus inline — inlining everything is the exact theater this
+/// capability replaced.
+const SUGGEST_INLINE_TOP: usize = 64;
 
 fn main() {
     let mut args = std::env::args().skip(1);
@@ -55,26 +65,35 @@ fn main() {
     let items = model.items().expect("read items");
     let mut pages = 0usize;
     let mut skipped_no_name = 0usize;
-    let mut index_entries: Vec<(i64, String, String)> = Vec::new();
 
     for item in &items {
-        let Field::Answered { value: name, .. } = &item.name else {
+        if matches!(&item.name, Field::Absent { .. }) {
             skipped_no_name += 1;
             continue;
-        };
+        }
         let dir = staging.join("item").join(item.id.to_string());
         std::fs::create_dir_all(&dir).expect("create item dir");
         let html = render_item_page(&model, item);
         std::fs::write(dir.join("index.html"), html).expect("write item page");
         pages += 1;
+    }
 
-        // The suggest index entry: id, name, label — id order, no scores.
-        let mut label = String::new();
-        let _ = write!(label, "{name}");
-        if let Some(class) = item.item_class.answered() {
-            let _ = write!(label, " — {class}");
+    // The suggest index: every named row of the model's FTS groups, read
+    // THROUGH the FTS tables themselves (seam §3 R5: the rowid join; R6:
+    // never a bare FTS row). Kind order is fixed — item, quest, npc,
+    // spell — and ids ascend within a kind; the bytes are byte-stable.
+    // A kind whose group was never built contributes no rows (named
+    // absence, not a lie); any other refusal stops the build by name.
+    let mut suggest: Vec<SuggestEntry> = Vec::new();
+    for kind in SuggestKind::ALL {
+        match model.suggest_kind(kind) {
+            Ok(entries) => suggest.extend(entries),
+            Err(ReadError::GroupAbsent { .. }) => {}
+            Err(e) => {
+                eprintln!("NOTTHOTT-SITE FAIL: {e}");
+                std::process::exit(1);
+            }
         }
-        index_entries.push((item.id, name.clone(), label));
     }
 
     // Spell pages: every named spell, plus every recipe whose teaching
@@ -121,15 +140,23 @@ fn main() {
         spell_pages += 1;
     }
 
-    // The landing page with the omnibar, and the suggest index it reads.
+    // The landing page with the omnibar, the search shell at /search/, and
+    // the suggest index both read.
     std::fs::create_dir_all(&staging).expect("create staging root");
     std::fs::write(
         staging.join("index.html"),
-        render_landing(&model, &index_entries),
+        render_landing(&model, &suggest),
     )
     .expect("write landing page");
-    std::fs::write(staging.join("search.json"), render_search_json(&index_entries))
+    std::fs::write(staging.join("search.json"), render_search_json(&suggest))
         .expect("write suggest index");
+    let search_dir = staging.join("search");
+    std::fs::create_dir_all(&search_dir).expect("create search dir");
+    std::fs::write(
+        search_dir.join("index.html"),
+        render_search_shell(&model, &suggest),
+    )
+    .expect("write search shell");
 
     // Swap the staging tree into place.
     if out_dir.exists() {
@@ -147,7 +174,10 @@ fn main() {
         std::fs::rename(&staging, &out_dir).expect("move tree into place");
     }
 
-    println!("pages={pages} spell_pages={spell_pages} skipped_no_name={skipped_no_name}");
+    println!(
+        "pages={pages} spell_pages={spell_pages} suggest={} skipped_no_name={skipped_no_name}",
+        suggest.len()
+    );
 }
 
 /// Money per the seam: 255355 copper renders as 25g 53s 55c, and a recorded
@@ -676,121 +706,321 @@ fn render_spell_page(
     )
 }
 
-fn render_landing(model: &ReadModel, entries: &[(i64, String, String)]) -> String {
-    let head = r#"<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>notthott — the Forever answer</title>
-<style>
-body { font-family: system-ui, sans-serif; margin: 0; background: #12141a; color: #e8e8ee; }
-header { padding: 5rem 1rem 2rem; text-align: center; }
-h1 { font-weight: 700; letter-spacing: -0.02em; margin: 0 0 0.25rem; font-size: 2rem; }
-.sub { color: #9aa0b4; margin: 0 0 2rem; }
-#omnibar { width: min(640px, 92vw); height: 3rem; font-size: 1.1rem; padding: 0 1rem;
-  border: 1px solid #2e3345; border-radius: 10px; background: #1b1f2a; color: #e8e8ee; }
-#omnibar:focus { outline: 2px solid #7c8cf8; }
-#suggest { width: min(640px, 92vw); margin: 0.25rem auto 0; padding: 0; list-style: none;
-  border: 1px solid #2e3345; border-radius: 10px; background: #1b1f2a; overflow: hidden; text-align: left; }
-#suggest li a { display: block; padding: 0.6rem 1rem; color: #e8e8ee; text-decoration: none; }
-#suggest li + li { border-top: 1px solid #232839; }
-#suggest li mark { background: none; color: #7c8cf8; font-weight: 600; }
-#suggest li .id { color: #9aa0b4; margin-right: 0.75rem; }
-.hint { color: #6b7186; font-size: 0.85rem; margin-top: 1.5rem; }
-</style>
-</head>
-<body>
-<header>
-<h1>notthott</h1>
-<p class="sub">What is this item — stats, source, and where the number came from.</p>
-<form id="f"><input id="omnibar" type="text" placeholder="Search items by name or id…"
- autocomplete="off" autofocus aria-label="Search items"></form>
-<ul id="suggest" hidden></ul>
-<p class="hint">Type to search; Enter opens the first match. Every page names its sources.
-Data built at "#;
-    let tail = r#".</p>
-</header>
-<script>
-(function () {
-  var bar = document.getElementById('omnibar');
-  var list = document.getElementById('suggest');
-  var entries = null, first = null;
-  function esc(s) {
-    return s.replace(/[&<>"']/g, function (c) {
-      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
-    });
-  }
-  function render(items, q) {
-    list.innerHTML = items.map(function (e) {
-      var name = esc(e.name);
-      var i = e.name.toLowerCase().indexOf(q.toLowerCase());
-      if (i >= 0) {
-        name = esc(e.name.slice(0, i)) + '<mark>' + esc(e.name.slice(i, i + q.length)) +
-               '</mark>' + esc(e.name.slice(i + q.length));
-      }
-      return '<li><a href="' + e.url + '"><span class="id">' + e.id + '</span>' + name +
-             '</a></li>';
-    }).join('');
-    list.hidden = items.length === 0;
-    first = items.length ? items[0].url : null;
-  }
-  function search(q) {
-    if (!entries) return;
-    var t = q.trim();
-    if (!t) { render([], t); return; }
-    var tl = t.toLowerCase();
-    var out = [];
-    for (var n = 0; n < entries.length && out.length < 8; n++) {
-      var e = entries[n];
-      if (String(e.id) === tl || e.name.toLowerCase().indexOf(tl) >= 0) out.push(e);
-    }
-    render(out, t);
-  }
-  fetch('search.json').then(function (r) { return r.json(); }).then(function (j) {
-    entries = j;
+
+/// The search JS core, shared byte-for-byte by the landing page and the
+/// /search/ shell. Three rules live here and nowhere else:
+/// - MIN_TERM = 3 — the trigram floor (seam §3 R8): a shorter term can
+///   only ever answer "nothing found", so it is refused before matching.
+/// - The rank — shortest name first, then kind order, then id. A NAME,
+///   never a score: two runs order identically because nothing is
+///   measured, only counted.
+/// - An all-digits term is an id: "17" finds item 17 even though no name
+///   contains it.
+const SEARCH_CORE: &str = r#"var KINDS = {item: 0, quest: 1, npc: 2, spell: 3};
+var MIN_TERM = 3;
+function nttEsc(s) {
+  return s.replace(/[&<>"']/g, function (c) {
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
   });
-  bar.addEventListener('input', function () { search(bar.value); });
-  document.getElementById('f').addEventListener('submit', function (ev) {
-    ev.preventDefault();
-    if (first) window.location = first;
+}
+function nttRank(a, b) {
+  return (a.name.length - b.name.length) ||
+         (KINDS[a.kind] - KINDS[b.kind]) || (a.id - b.id);
+}
+function nttFind(entries, t) {
+  var digits = /^[0-9]+$/.test(t), out = [];
+  for (var i = 0; i < entries.length; i++) {
+    var e = entries[i];
+    if ((digits && String(e.id) === t) ||
+        e.name.toLowerCase().indexOf(t) >= 0) out.push(e);
+  }
+  out.sort(nttRank);
+  return out;
+}
+function nttMark(name, t) {
+  var i = t ? name.toLowerCase().indexOf(t.toLowerCase()) : -1;
+  if (i < 0) return nttEsc(name);
+  return nttEsc(name.slice(0, i)) + '<mark>' + nttEsc(name.slice(i, i + t.length)) +
+         '</mark>' + nttEsc(name.slice(i + t.length));
+}
+function nttRow(e, t) {
+  var tag = '<span class="kind">' + e.kind + '</span>';
+  var body = '<span class="id">' + e.id + '</span>' + nttMark(e.name, t);
+  if (e.url) return '<a href="' + e.url + '">' + tag + body + '</a>';
+  return '<span class="nolink">' + tag + body + ' <em>page not yet built</em></span>';
+}
+function nttWatch(fetchUrl, onLoad) {
+  var note = document.getElementById('index-note');
+  return fetch(fetchUrl).then(function (r) {
+    if (!r.ok) throw new Error(r.status);
+    return r.json();
+  }).then(onLoad).catch(function () {
+    // A sandboxed pane kills fetch() silently. The degradation is VISIBLE:
+    // the page says exactly what it is searching instead.
+    note.hidden = false;
+    note.textContent = 'The full search index did not load in this pane — showing ' +
+      'the first ' + INDEX.top.length + ' of ' + INDEX.total + ' named rows only.';
   });
-})();
-</script>
-</body>
-</html>
+}
 "#;
-    // The landing carries no per-field values; it names the model's stamps.
-    // The suggest index is INLINED — a sandboxed pane (preview, offline
-    // mirror) kills fetch() silently, and a search box that shows nothing
-    // is a defect. search.json still ships for anything that wants it.
-    let entries_js = render_search_json(entries);
-    let entries_js = entries_js.trim_end();
-    let inlined = format!("var entries = {entries_js}, first = null;");
-    format!(
-        "{head}{built_at} (KB build {build}){tail}",
-        built_at = esc(model.built_at()),
-        build = esc(model.build()),
-    )
-    .replace("var entries = null, first = null;", &inlined)
-    .replace(
-        "  fetch('search.json').then(function (r) { return r.json(); }).then(function (j) {\n    entries = j;\n  });\n",
-        "",
-    )
+
+/// One entry of the suggest index as JSON. `url` is null for kinds whose
+/// pages do not exist yet — the index names them, and the client renders
+/// them as named absences. Never a link to a 404.
+fn suggest_url(kind: SuggestKind, id: i64) -> String {
+    match kind {
+        SuggestKind::Item => format!("\"/item/{id}/\""),
+        SuggestKind::Spell => format!("\"/spell/{id}/\""),
+        SuggestKind::Quest | SuggestKind::Npc => "null".to_string(),
+    }
 }
 
-fn render_search_json(entries: &[(i64, String, String)]) -> String {
+/// A string as JSON, not as HTML: the index is machine-read, and the
+/// client does the HTML escaping at render time (one escape, never two).
+/// The real corpus carries backslashes in names — an HTML escaper lets
+/// them through and the JSON is invalid at `\_`.
+fn json_str(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => {
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// The suggest index, `search.json`: every named row of the model's FTS
+/// groups, kind order fixed (item, quest, npc, spell), ids ascending
+/// within a kind. Generated at build time from the read model's FTS
+/// tables; the server never answers a query — it serves these bytes.
+fn render_search_json(entries: &[SuggestEntry]) -> String {
     let mut out = String::from("[");
-    for (n, (id, name, label)) in entries.iter().enumerate() {
+    for (n, e) in entries.iter().enumerate() {
         if n > 0 {
             out.push(',');
         }
         let _ = write!(
             out,
-            r#"{{"id":{id},"name":"{name}","label":"{label}","url":"/item/{id}/"}}"#,
-            name = esc(name),
-            label = esc(label),
+            r#"{{"kind":"{kind}","id":{id},"name":{name},"url":{url}}}"#,
+            kind = e.kind.as_str(),
+            id = e.id,
+            name = json_str(&e.name),
+            url = suggest_url(e.kind, e.id),
         );
     }
     out.push_str("]\n");
     out
+}
+
+/// The inline bootstrap: the bounded top slice of the index, plus the
+/// true total, as page bytes. The slice is the document'd degradation for
+/// panes where fetch() cannot run; the total is what makes the
+/// degradation honest (the note names exactly what was lost).
+fn render_inline_index(entries: &[SuggestEntry]) -> String {
+    let top = &entries[..entries.len().min(SUGGEST_INLINE_TOP)];
+    let mut out = format!(r#"var INDEX = {{"total":{},"top":["#, entries.len());
+    for (n, e) in top.iter().enumerate() {
+        if n > 0 {
+            out.push(',');
+        }
+        let _ = write!(
+            out,
+            r#"{{"kind":"{kind}","id":{id},"name":{name},"url":{url}}}"#,
+            kind = e.kind.as_str(),
+            id = e.id,
+            name = json_str(&e.name),
+            url = suggest_url(e.kind, e.id),
+        );
+    }
+    out.push_str("]};");
+    out
+}
+
+const PAGE_STYLE: &str = r#"<style>
+body { font-family: system-ui, sans-serif; margin: 0; background: #12141a; color: #e8e8ee; }
+header { padding: 4rem 1rem 1.5rem; text-align: center; }
+h1 { font-weight: 700; letter-spacing: -0.02em; margin: 0 0 0.25rem; font-size: 2rem; }
+h1 a { color: inherit; text-decoration: none; }
+.sub { color: #9aa0b4; margin: 0 0 2rem; }
+#omnibar { width: min(640px, 92vw); height: 3rem; font-size: 1.1rem; padding: 0 1rem;
+  border: 1px solid #2e3345; border-radius: 10px; background: #1b1f2a; color: #e8e8ee; }
+#omnibar:focus { outline: 2px solid #7c8cf8; }
+ul.results, #suggest { width: min(640px, 92vw); margin: 0.25rem auto 0; padding: 0; list-style: none;
+  border: 1px solid #2e3345; border-radius: 10px; background: #1b1f2a; overflow: hidden; text-align: left; }
+ul.results li + li, #suggest li + li { border-top: 1px solid #232839; }
+ul.results a, #suggest li a, #suggest li .nolink, ul.results .nolink { display: block; padding: 0.6rem 1rem; color: #e8e8ee; text-decoration: none; }
+#suggest li mark, ul.results li mark { background: none; color: #7c8cf8; font-weight: 600; }
+#suggest li .id, ul.results li .id { color: #9aa0b4; margin-right: 0.75rem; }
+#suggest li .kind, ul.results li .kind { display: inline-block; min-width: 3.2rem; margin-right: 0.6rem;
+  color: #6b7186; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; }
+#suggest li .nolink em, ul.results li .nolink em { color: #6b7186; font-style: normal; font-size: 0.85rem; margin-left: 0.5rem; }
+#suggest li.all a, ul.results li.all a { color: #7c8cf8; }
+#index-note { width: min(640px, 92vw); margin: 0.75rem auto 0; color: #d9a441; font-size: 0.9rem; }
+.state { color: #9aa0b4; text-align: center; margin: 1.5rem 0; }
+.count { color: #9aa0b4; text-align: center; font-size: 0.9rem; }
+.hint { color: #6b7186; font-size: 0.85rem; margin-top: 1.5rem; }
+</style>"#;
+
+fn render_landing(model: &ReadModel, entries: &[SuggestEntry]) -> String {
+    let inline = render_inline_index(entries);
+    format!(
+        r#"<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>notthott — the Forever answer</title>
+{style}
+</head>
+<body data-inline-top="{inline_top}">
+<header>
+<h1><a href="/">notthott</a></h1>
+<p class="sub">What is this item — stats, source, and where the number came from.</p>
+<form id="f"><input id="omnibar" type="text" placeholder="Search items, quests, NPCs, spells…"
+ autocomplete="off" autofocus aria-label="Search the KB"></form>
+<ul id="suggest" hidden></ul>
+<p id="index-note" hidden></p>
+<p class="hint">Type to search; Enter opens the first match. Every page names its sources.
+Data built at {built_at} (KB build {build}). The search index covers every named item,
+quest, NPC and spell; quests and NPCs have no pages yet, so their rows name the gap
+instead of linking.</p>
+</header>
+<script>
+{core}
+{inline}
+(function () {{
+  var bar = document.getElementById('omnibar');
+  var list = document.getElementById('suggest');
+  var first = null;
+  function render(items, t) {{
+    var html = '';
+    for (var i = 0; i < items.length && i < 8; i++) {{
+      html += '<li>' + nttRow(items[i], t) + '</li>';
+    }}
+    if (items.length > 8) {{
+      html += '<li class="all"><a href="search/?q=' + encodeURIComponent(t) + '">All ' +
+              items.length + ' matches…</a></li>';
+    }}
+    list.innerHTML = html;
+    list.hidden = items.length === 0;
+    first = items.length ? items[0].url : null;
+  }}
+  function search(q) {{
+    var t = q.trim(), digits = /^[0-9]+$/.test(t);
+    if (!t || (t.length < MIN_TERM && !digits)) {{
+      list.hidden = true; first = null; return;
+    }}
+    render(nttFind(entries(), t), t);
+  }}
+  var current = INDEX.top;
+  nttWatch('search.json', function (j) {{ current = j; search(bar.value); }});
+  function entries() {{ return current; }}
+  bar.addEventListener('input', function () {{ search(bar.value); }});
+  document.getElementById('f').addEventListener('submit', function (ev) {{
+    ev.preventDefault();
+    var t = bar.value.trim();
+    if (first) {{ window.location = first; return; }}
+    if (t) window.location = 'search/?q=' + encodeURIComponent(t);
+  }});
+}})();
+</script>
+</body>
+</html>
+"#,
+        style = PAGE_STYLE,
+        inline_top = SUGGEST_INLINE_TOP,
+        core = SEARCH_CORE,
+        inline = inline,
+        built_at = esc(model.built_at()),
+        build = esc(model.build()),
+    )
+}
+
+/// The /search/ shell: a static page, pre-generated once, that resolves
+/// `?q=` client-side. The URL scheme and its states:
+///   /search/            — the prompt state (no q).
+///   /search/?q=th       — the floor state: under MIN_TERM, refused with
+///                         the reason (an all-digits q is exempt: ids).
+///   /search/?q=zzzzzz   — the zero state: the index covers every named
+///                         row; a miss means the name is not in the KB.
+///   /search/?q=thunder  — the match state: single or multi, ranked by
+///                         the named rule; unlinked kinds name the gap.
+/// The server answers every one of these with the same pre-generated
+/// bytes; no query endpoint exists.
+fn render_search_shell(model: &ReadModel, entries: &[SuggestEntry]) -> String {
+    let inline = render_inline_index(entries);
+    format!(
+        r#"<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>search — notthott</title>
+{style}
+</head>
+<body data-inline-top="{inline_top}">
+<header>
+<h1><a href="/">notthott</a></h1>
+<p class="sub">Every named item, quest, NPC and spell in the KB. Ranked shortest name first.</p>
+<form id="f" method="get" action="/search/"><input id="omnibar" type="text" name="q"
+ placeholder="Search by name or id…" autocomplete="off" autofocus aria-label="Search the KB"></form>
+<p id="index-note" hidden></p>
+</header>
+<main><div id="results" class="state"></div></main>
+<p class="hint" style="text-align:center">Data built at {built_at} (KB build {build}).</p>
+<script>
+{core}
+{inline}
+(function () {{
+  var out = document.getElementById('results');
+  var current = INDEX.top;
+  function show(q) {{
+    var t = q.trim(), digits = /^[0-9]+$/.test(t);
+    if (!t) {{
+      out.innerHTML = '<p class="state">Type at least ' + MIN_TERM +
+        ' characters of a name — or an id. The search box on the front page suggests as you type.</p>';
+      return;
+    }}
+    if (t.length < MIN_TERM && !digits) {{
+      out.innerHTML = '<p class="state">At least ' + MIN_TERM +
+        ' characters, please — the index is trigram, so “' + nttEsc(t) +
+        '” is too short to match anything.</p>';
+      return;
+    }}
+    var items = nttFind(current, t);
+    if (items.length === 0) {{
+      out.innerHTML = '<p class="state">No name in the index matches “' + nttEsc(t) +
+        '”. The index covers every named item, quest, NPC and spell — this name is not in the KB.</p>';
+      return;
+    }}
+    var html = '<p class="count">' + items.length +
+      (items.length === 1 ? ' match' : ' matches') + ' for “' + nttEsc(t) +
+      '”, ranked shortest name first</p><ul class="results">';
+    for (var i = 0; i < items.length; i++) html += '<li>' + nttRow(items[i], t) + '</li>';
+    out.innerHTML = html + '</ul>';
+  }}
+  var params = new URLSearchParams(window.location.search);
+  var q = params.get('q');
+  show(q === null ? '' : q);
+  nttWatch('../search.json', function (j) {{ current = j; show(q === null ? '' : q); }});
+}})();
+</script>
+</body>
+</html>
+"#,
+        style = PAGE_STYLE,
+        inline_top = SUGGEST_INLINE_TOP,
+        core = SEARCH_CORE,
+        inline = inline,
+        built_at = esc(model.built_at()),
+        build = esc(model.build()),
+    )
 }

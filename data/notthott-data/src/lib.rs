@@ -96,6 +96,15 @@ pub enum ReadError {
         group: &'static str,
         schema_version: String,
     },
+    /// This SQLite build has no FTS5 (seam §3 R7): its absence is SILENT —
+    /// a MATCH or a scan of an `*_fts` table answers 0 rows with no error
+    /// on such a build. The suggest reader refuses by name instead of
+    /// serving an index that quietly omits every name.
+    FtsUnavailable,
+    /// R5's producer invariant broke: an `*_fts` row count no longer equals
+    /// its `r_*` table's row count, so `rowid == id` cannot be trusted and
+    /// the join could attach a name to the wrong row.
+    FtsRowidDrift { table: &'static str },
 }
 
 impl fmt::Display for ReadError {
@@ -142,6 +151,16 @@ impl fmt::Display for ReadError {
                 f,
                 "read model schema {schema_version}: the {group} group was never built — \
                  its tables are absent, so an empty answer would lie"
+            ),
+            ReadError::FtsUnavailable => write!(
+                f,
+                "this SQLite build has no FTS5 — search would answer 0 rows \
+                 with no error (seam §3 R7), so the suggest index refuses to build"
+            ),
+            ReadError::FtsRowidDrift { table } => write!(
+                f,
+                "read model shape: {table} row count diverges from its r_* table — \
+                 the rowid == id mapping is broken and a joined name could be wrong"
             ),
         }
     }
@@ -359,6 +378,78 @@ pub struct Reagent {
 pub struct RecipePage {
     pub recipe: Recipe,
     pub reagents: Vec<Reagent>,
+}
+
+/// The suggest kinds, in the index's fixed order. The order is part of the
+/// contract: the index is byte-stable, so `item < quest < npc < spell` is
+/// written here and nowhere else. Kinds whose pages do not exist yet stay
+/// in the index (the model names them) but carry no URL — the renderer
+/// decides linkage, and it never links a 404.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum SuggestKind {
+    Item,
+    Quest,
+    Npc,
+    Spell,
+}
+
+impl SuggestKind {
+    /// The model's row table for this kind.
+    pub fn r_table(self) -> &'static str {
+        match self {
+            SuggestKind::Item => "r_items",
+            SuggestKind::Quest => "r_quests",
+            SuggestKind::Npc => "r_npcs",
+            SuggestKind::Spell => "r_spells",
+        }
+    }
+
+    /// The model's FTS index for this kind (contentless, trigram — seam §3).
+    pub fn fts_table(self) -> &'static str {
+        match self {
+            SuggestKind::Item => "items_fts",
+            SuggestKind::Quest => "quests_fts",
+            SuggestKind::Npc => "npcs_fts",
+            SuggestKind::Spell => "spells_fts",
+        }
+    }
+
+    /// The read-model group this kind belongs to (for `GroupAbsent`).
+    pub fn group(self) -> &'static str {
+        match self {
+            SuggestKind::Item => "items",
+            SuggestKind::Quest => "quests",
+            SuggestKind::Npc => "npcs",
+            SuggestKind::Spell => "spells",
+        }
+    }
+
+    /// The index's JSON name for this kind.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SuggestKind::Item => "item",
+            SuggestKind::Quest => "quest",
+            SuggestKind::Npc => "npc",
+            SuggestKind::Spell => "spell",
+        }
+    }
+
+    /// Every kind, in the index's fixed order.
+    pub const ALL: [SuggestKind; 4] = [
+        SuggestKind::Item,
+        SuggestKind::Quest,
+        SuggestKind::Npc,
+        SuggestKind::Spell,
+    ];
+}
+
+/// One suggest index entry: a kind, an id, and the name the KB carries.
+/// No score, no rank — order is decided by the renderer's documented rule.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SuggestEntry {
+    pub kind: SuggestKind,
+    pub id: i64,
+    pub name: String,
 }
 
 /// One named spell, as `r_spells` carries it. It carries only
@@ -798,13 +889,97 @@ impl ReadModel {
         .map_err(query_failed)
     }
 
+    /// R7, once per suggest build: FTS5's absence is silent, so the probe
+    /// is not optional. A build that answers 0 here can never search.
+    fn fts_ready(&self) -> Result<(), ReadError> {
+        let enabled: Option<i64> = self
+            .conn
+            .query_row("SELECT sqlite_compileoption_used('ENABLE_FTS5')", [], |row| {
+                row.get(0)
+            })
+            .optional()
+            .map_err(query_failed)?;
+        match enabled {
+            Some(1) => Ok(()),
+            _ => Err(ReadError::FtsUnavailable),
+        }
+    }
+
+    /// One suggest kind, ascending by id, read THROUGH the model's FTS
+    /// table (seam §3 R5): every row arrives via
+    /// `JOIN r_x ON r_x.id = x_fts.rowid`, never as a bare FTS row (R6) —
+    /// a column read from a contentless FTS table is NULL by construction.
+    ///
+    /// The producer's `rowid == id` invariant is re-checked here (R5):
+    /// a drifted count refuses the whole kind by name rather than risk
+    /// attaching one row's name to another row's id.
+    ///
+    /// `GroupAbsent` when the kind's group was never built. Names that are
+    /// NULL or empty never enter the index — they name nothing.
+    pub fn suggest_kind(&self, kind: SuggestKind) -> Result<Vec<SuggestEntry>, ReadError> {
+        self.fts_ready()?;
+        let (fts, table, group) = (kind.fts_table(), kind.r_table(), kind.group());
+        let present = |name: &str| -> Result<bool, ReadError> {
+            let has: i64 = self
+                .conn
+                .query_row(
+                    "SELECT count(*) FROM sqlite_master WHERE type='table' AND name = ?1",
+                    [name],
+                    |row| row.get(0),
+                )
+                .map_err(query_failed)?;
+            Ok(has > 0)
+        };
+        let fts_present = present(fts)?;
+        let r_present = present(table)?;
+        match (fts_present, r_present) {
+            (false, false) => return Err(self.group_absent(group)),
+            (true, true) => {}
+            (false, true) | (true, false) => {
+                return Err(ReadError::TableMissing {
+                    table: if fts_present { table } else { fts },
+                })
+            }
+        }
+        // R5: the rowid == id mapping is by construction — verify it.
+        let drift: i64 = self.conn.query_row(
+            &format!(
+                "SELECT (SELECT count(*) FROM {fts}) != (SELECT count(*) FROM {table})"
+            ),
+            [],
+            |row| row.get(0),
+        )
+        .map_err(query_failed)?;
+        if drift != 0 {
+            return Err(ReadError::FtsRowidDrift { table: fts });
+        }
+        let sql = format!(
+            "SELECT x.id, x.name FROM {fts} f JOIN {table} x ON x.id = f.rowid \
+             WHERE x.name IS NOT NULL AND x.name != '' ORDER BY x.id ASC"
+        );
+        let mut stmt = self.conn.prepare(&sql).map_err(query_failed)?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok(SuggestEntry {
+                    kind,
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                })
+            })
+            .map_err(query_failed)?;
+        let mut entries = Vec::new();
+        for row in rows {
+            entries.push(row.map_err(query_failed)?);
+        }
+        Ok(entries)
+    }
+
     fn group_absent(&self, group: &'static str) -> ReadError {
         ReadError::GroupAbsent {
             group,
             schema_version: self.schema_version.clone(),
         }
     }
-
     /// Where a link to item `id` may go: a link to a nameless item is a
     /// 404, not a page.
     fn item_route(&self, id: Option<i64>) -> Result<ItemRoute, ReadError> {
@@ -1160,6 +1335,24 @@ fn parse_rebuilt_tables(raw: Option<String>) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn suggest_kinds_carry_their_tables_in_the_fixed_order() {
+        // The index's byte stability rests on this order being written
+        // once, here, and never derived from iteration over a collection
+        // whose order could drift.
+        let kinds = SuggestKind::ALL;
+        assert_eq!(
+            kinds.map(|k| k.as_str()),
+            ["item", "quest", "npc", "spell"]
+        );
+        assert_eq!(kinds.map(|k| k.fts_table()),
+                   ["items_fts", "quests_fts", "npcs_fts", "spells_fts"]);
+        assert_eq!(kinds.map(|k| k.r_table()),
+                   ["r_items", "r_quests", "r_npcs", "r_spells"]);
+        assert_eq!(kinds.map(|k| k.group()),
+                   ["items", "quests", "npcs", "spells"]);
+    }
 
     #[test]
     fn an_unsourced_answer_does_not_compile() {

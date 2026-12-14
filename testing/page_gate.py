@@ -94,6 +94,8 @@ def expected_from_model(model: Path):
     Items: named rows get pages, nameless rows are skipped and counted.
     Spells: every named spell, plus every recipe's teaching spell (the
     recipe facts are real and the absence is the answer).
+    The suggest sets are read the way the renderer must read them —
+    THROUGH the FTS tables (the rowid join; seam §3 R5/R6), names only.
     """
     conn = sqlite3.connect(f"file:{model}?mode=ro", uri=True)
     try:
@@ -103,9 +105,20 @@ def expected_from_model(model: Path):
             "select count(*) from r_items where name is null").fetchone()[0]
         spell_ids = sorted({r[0] for r in conn.execute(
             "select id from r_spells union select spell_id from r_recipes")})
+        suggest = {}
+        for kind, fts, table in (
+            ("item", "items_fts", "r_items"),
+            ("quest", "quests_fts", "r_quests"),
+            ("npc", "npcs_fts", "r_npcs"),
+            ("spell", "spells_fts", "r_spells"),
+        ):
+            suggest[kind] = [r[0] for r in conn.execute(
+                f"select x.id from {fts} f join {table} x on x.id = f.rowid "
+                "where x.name is not null and x.name != '' order by x.id")]
     finally:
         conn.close()
-    return {"item_ids": item_ids, "skipped": skipped, "spell_ids": spell_ids}
+    return {"item_ids": item_ids, "skipped": skipped, "spell_ids": spell_ids,
+            "suggest": suggest}
 
 
 def save_expected(root: Path, expected: dict):
@@ -337,22 +350,69 @@ def check_goldens(dist: Path):
         fail("goldens", f"fresh render differs from committed goldens:\n{result.stdout[:500]}{result.stderr[:500]}")
 
 
+SUGGEST_KIND_ORDER = ("item", "quest", "npc", "spell")
+SUGGEST_INLINE_TOP = "64"
+
+
 def check_search_index(dist: Path, expected: dict):
+    """The suggest index is the model's FTS-joined suggest set, exactly
+    (B9/B12, grown by the search capability): per kind, the ids the model's
+    own rowid join names, ascending; kinds grouped in the fixed order; and
+    a URL only where a page exists — quest and NPC rows carry `null`, never
+    a link to a 404."""
     import json
 
     index = json.loads((dist / "search.json").read_text())
-    ids = [e["id"] for e in index]
-    if ids != sorted(ids) or ids != expected["item_ids"]:
-        fail("search-index", f"search.json ids {ids} are not the model's {expected['item_ids']} in ascending order")
-    for entry in index:
-        if not re.fullmatch(r"/item/\d+/", entry["url"]):
-            fail("search-index", f"bad url {entry['url']!r}")
+    for kind in SUGGEST_KIND_ORDER:
+        ids = [e["id"] for e in index if e["kind"] == kind]
+        want = expected["suggest"][kind]
+        if ids != sorted(ids) or ids != want:
+            fail(
+                "search-suggest",
+                f"search.json {kind} ids {ids} are not the model's "
+                f"FTS-joined {want} in ascending order",
+            )
+    kinds = [e["kind"] for e in index]
+    if kinds != sorted(kinds, key=SUGGEST_KIND_ORDER.index):
+        fail("search-suggest", f"kind order {kinds[0]}… is not the fixed "
+             f"{' < '.join(SUGGEST_KIND_ORDER)} order")
+    for e in index:
+        if e["kind"] == "item":
+            want_url = f"/item/{e['id']}/"
+        elif e["kind"] == "spell":
+            want_url = f"/spell/{e['id']}/"
+        else:
+            want_url = None
+        if e["url"] != want_url:
+            fail(
+                "search-suggest",
+                f"{e['kind']} {e['id']} carries url {e['url']!r}, the model "
+                f"names {want_url!r} — a link a page does not back is a 404",
+            )
+
+
+def check_search_pages(dist: Path):
+    """The search pages carry the two rules that make search honest:
+    the trigram floor (R8 — a term under 3 characters is refused, since it
+    can only ever answer 'nothing found') and the bounded inline top with
+    its visible degradation note (a sandboxed pane must lose the index
+    LOUDLY, not silently)."""
+    for rel in ("index.html", "search/index.html"):
+        raw = (dist / rel).read_text()
+        if "MIN_TERM = 3" not in raw:
+            fail("search-floor", f"{rel} no longer refuses terms under 3 characters")
+        if f'data-inline-top="{SUGGEST_INLINE_TOP}"' not in raw:
+            fail("search-inline", f"{rel} does not declare the bounded inline top")
+        if "index-note" not in raw:
+            fail("search-inline", f"{rel} carries no visible degradation note")
 
 
 def check_pages(dist: Path, expected: dict):
     """Every rendered-page rule; the mode --from-self-test re-runs."""
     check_item_pages(dist, expected)
     check_spell_pages(dist, expected)
+    check_search_index(dist, expected)
+    check_search_pages(dist)
 
 
 def plant(page_html: str, rule: str) -> str:
@@ -482,9 +542,77 @@ def self_test(dist: Path):
         sys.exit(1)
     print("planted escaping (spell 505): refused by name")
     escaping_spell.write_text(pristine[escaping_spell])
+
+    # The search rules, grown with the search capability. Each plant is the
+    # exact lie its rule exists to catch.
+    import json
+
+    search_path = dist / "search.json"
+    pristine_search = search_path.read_text()
+
+    # search-suggest #1: the index loses its first row — no longer the
+    # model's FTS-joined set.
+    search_path.write_text(json.dumps(json.loads(pristine_search)[1:]))
+    code = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
+        capture_output=True, text=True,
+    )
+    if "FAIL search-suggest:" not in code.stdout + code.stderr:
+        print("PAGE_GATE SELF-TEST FAIL: planted search-suggest (dropped row) did not turn the gate red")
+        sys.exit(1)
+    print("planted search-suggest (dropped row): refused by name")
+
+    # search-suggest #2: a quest row grows a URL — a link to a page that
+    # does not exist is a 404, and the index must never hand one out.
+    planted = json.loads(pristine_search)
+    for e in planted:
+        if e["kind"] == "quest":
+            e["url"] = "/quest/1/"
+    search_path.write_text(json.dumps(planted))
+    code = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
+        capture_output=True, text=True,
+    )
+    if "FAIL search-suggest:" not in code.stdout + code.stderr:
+        print("PAGE_GATE SELF-TEST FAIL: planted search-suggest (quest url) did not turn the gate red")
+        sys.exit(1)
+    print("planted search-suggest (quest url): refused by name")
+    search_path.write_text(pristine_search)
+
+    # search-floor: the trigram floor quietly drops to 2 — a term the index
+    # can never match, served as if it were searchable.
+    shell = dist / "search" / "index.html"
+    pristine_shell = shell.read_text()
+    shell.write_text(pristine_shell.replace("MIN_TERM = 3", "MIN_TERM = 2", 1))
+    code = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
+        capture_output=True, text=True,
+    )
+    if "FAIL search-floor:" not in code.stdout + code.stderr:
+        print("PAGE_GATE SELF-TEST FAIL: planted search-floor did not turn the gate red")
+        sys.exit(1)
+    print("planted search-floor: refused by name")
+    shell.write_text(pristine_shell)
+
+    # search-inline: the bounded top inflates toward inline-everything —
+    # the exact theater the search capability replaced.
+    landing = dist / "index.html"
+    pristine_landing = landing.read_text()
+    landing.write_text(
+        pristine_landing.replace('data-inline-top="64"', 'data-inline-top="999999999"', 1))
+    code = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
+        capture_output=True, text=True,
+    )
+    if "FAIL search-inline:" not in code.stdout + code.stderr:
+        print("PAGE_GATE SELF-TEST FAIL: planted search-inline did not turn the gate red")
+        sys.exit(1)
+    print("planted search-inline: refused by name")
+    landing.write_text(pristine_landing)
+
     for page_path, text in pristine.items():
         page_path.write_text(text)
-    print(f"self-test: all {len(targets) + 2} planted defects died by name")
+    print(f"self-test: all {len(targets) + 6} planted defects died by name")
 
 
 def main():
@@ -507,19 +635,21 @@ def main():
 
     # The renderer's own count line must agree with the model (B9).
     m = re.fullmatch(
-        r"pages=(\d+) spell_pages=(\d+) skipped_no_name=(\d+)", stdout)
+        r"pages=(\d+) spell_pages=(\d+) suggest=(\d+) skipped_no_name=(\d+)", stdout)
     if not m:
         fail("page-count", f"renderer printed no count line: {stdout!r}")
-    pages, spell_pages, skipped = (int(m.group(i)) for i in (1, 2, 3))
+    pages, spell_pages, suggest, skipped = (int(m.group(i)) for i in (1, 2, 3, 4))
+    want_suggest = sum(len(v) for v in expected["suggest"].values())
     if (pages != len(expected["item_ids"])
             or spell_pages != len(expected["spell_ids"])
+            or suggest != want_suggest
             or skipped != expected["skipped"]):
         fail(
             "page-count",
             f"renderer claims pages={pages} spell_pages={spell_pages} "
-            f"skipped_no_name={skipped}, the model names "
+            f"suggest={suggest} skipped_no_name={skipped}, the model names "
             f"{len(expected['item_ids'])} pages / {len(expected['spell_ids'])} "
-            f"spell pages / {expected['skipped']} skipped",
+            f"spell pages / {want_suggest} suggest rows / {expected['skipped']} skipped",
         )
 
     if "--self-test" in sys.argv:
@@ -528,9 +658,8 @@ def main():
         return
 
     check_pages(dist, expected)
-    check_search_index(dist, expected)
     check_goldens(dist)
-    print("PAGE_GATE OK provenance, absence, escaping, lineage, routes, goldens all green")
+    print("PAGE_GATE OK provenance, absence, escaping, lineage, routes, search, goldens all green")
 
 
 if __name__ == "__main__":

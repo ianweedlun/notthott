@@ -108,12 +108,12 @@ def check_counts(stdout: str, expected_ids: list, expected_skipped: int):
     # The M4 renderer extends the count line with spell_pages; the item
     # gate ignores that segment (the page gate asserts it against the model).
     m = re.fullmatch(
-        r"pages=(\d+)(?: spell_pages=(\d+))? skipped_no_name=(\d+)",
+        r"pages=(\d+)(?: spell_pages=(\d+))?(?: suggest=(\d+))? skipped_no_name=(\d+)",
         stdout.strip(),
     )
     if not m:
         fail("page-count", f"renderer printed no count line: {stdout!r}")
-    pages, skipped = int(m.group(1)), int(m.group(3))
+    pages, skipped = int(m.group(1)), int(m.group(4))
     if pages != len(expected_ids) or skipped != expected_skipped:
         fail(
             "page-count",
@@ -224,6 +224,8 @@ def check_pages(dist: Path, stamps: tuple):
     # B15 over the landing too (refuted once: the rule looked at item/*
     # only while the landing carries the site's inline <style>).
     check_external_resources((dist / "index.html").read_text(), "the landing")
+    check_external_resources(
+        (dist / "search" / "index.html").read_text(), "the search shell")
 
 
 def check_goldens(dist: Path):
@@ -238,14 +240,24 @@ def check_goldens(dist: Path):
 
 
 def check_search_index(dist: Path, expected_ids: list):
-    """The suggest index is the model's page set, ascending (B9/B12)."""
+    """The suggest index's item slice is the model's page set, ascending
+    (B9/B12); every entry is kind-honest: a URL only where a page exists —
+    quest and NPC rows carry `null`, never a link to a 404."""
     index = json.loads((dist / "search.json").read_text())
-    ids = [e["id"] for e in index]
+    items = [e for e in index if e["kind"] == "item"]
+    ids = [e["id"] for e in items]
     if ids != sorted(ids) or ids != expected_ids:
-        fail("search-index", f"search.json ids {ids} are not the model's {expected_ids} in ascending order")
-    for entry in index:
-        if not re.fullmatch(r"/item/\d+/", entry["url"]):
+        fail("search-index", f"search.json item ids {ids} are not the model's {expected_ids} in ascending order")
+    for entry in items:
+        if entry["url"] != f"/item/{entry['id']}/":
             fail("search-index", f"bad url {entry['url']!r}")
+    for entry in index:
+        if entry["kind"] not in ("item", "quest", "npc", "spell"):
+            fail("search-index", f"unknown kind {entry['kind']!r}")
+        if entry["kind"] in ("quest", "npc") and entry["url"] is not None:
+            fail("search-index", f"{entry['kind']} {entry['id']} links {entry['url']!r} — no such page exists")
+        if entry["kind"] == "spell" and not re.fullmatch(r"/spell/\d+/", entry["url"] or ""):
+            fail("search-index", f"spell {entry['id']} carries url {entry['url']!r}")
 
 
 def inject_page_count(dist: Path):
