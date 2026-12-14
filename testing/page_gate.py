@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""The page gate (B13, extended by the spell/recipe slice).
+"""The page gate (B13, extended by the spell/recipe and quest slices).
 
 Checks a FRESHLY RENDERED tree against the rules that make a page honest —
-item pages and spell pages alike — plus the committed goldens byte-for-byte
-(zero normalization). Every rule has a planted defect in --self-test mode
+item, spell and quest pages alike — plus the committed goldens
+byte-for-byte (zero normalization). Every rule has a planted defect in --self-test mode
 that must turn the gate red BY NAME — a rule that cannot fail is not a gate.
 
 Usage:
@@ -27,7 +27,16 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 GOLDEN = REPO / "site" / "golden"
 RELATIVE_AGE = re.compile(r"\b\d+\s+(seconds?|minutes?|hours?|days?|weeks?|months?|years?)\s+old\b")
+# A stamped value cell carries source prose verbatim (`data-value`), and that
+# prose can legitimately say "a mere 14 years old" (real quest 388). The clock
+# guard scans the page around such cells, never the source values themselves.
+STAMPED_CELL = re.compile(r'<td\b[^>]*\bdata-value="[^"]*"[^>]*>.*?</td>', re.DOTALL)
 HOST_PATH = "/home/"
+
+
+def relative_age_outside_values(raw: str) -> bool:
+    """True when a relative-age phrase renders outside a stamped value cell."""
+    return bool(RELATIVE_AGE.search(STAMPED_CELL.sub("", raw)))
 
 # The ids the fixture guarantees. Items: named rows get pages, 871 (NULL
 # name) does not. Spells: 500-505 get pages; 506 (empty name) and the
@@ -110,6 +119,8 @@ def expected_from_model(model: Path):
             "select count(*) from r_items where name is null").fetchone()[0]
         spell_ids = sorted({r[0] for r in conn.execute(
             "select id from r_spells union select spell_id from r_recipes")})
+        quest_ids = [r[0] for r in conn.execute(
+            "select id from r_quests where name is not null and name != '' order by id")]
         suggest = {}
         for kind, fts, table in (
             ("item", "items_fts", "r_items"),
@@ -129,16 +140,19 @@ def expected_from_model(model: Path):
     # The linkable kinds — derived from the page sets the model names (the
     # render set), never a literal: a kind is in the suggest index only if
     # the renderer emits pages for it AND this model names at least one.
-    # The renderer's page surfaces today: items (named rows) and spells
-    # (named rows + recipe teaching spells); quests and npcs have no page
-    # surface, so they ride the index nowhere.
+    # The renderer's page surfaces today: items (named rows), quests
+    # (named rows) and spells (named rows + recipe teaching spells); the
+    # NPC kind has no page surface, so it rides the index nowhere.
     linkable = []
     if item_ids:
         linkable.append("item")
+    if quest_ids:
+        linkable.append("quest")
     if spell_ids:
         linkable.append("spell")
     suggest = {k: v for k, v in suggest.items() if k in linkable}
     return {"item_ids": item_ids, "skipped": skipped, "spell_ids": spell_ids,
+            "quest_ids": quest_ids,
             "suggest": suggest, "built_at": built_at, "build": build}
 
 
@@ -209,7 +223,7 @@ def check_item_pages(dist: Path, expected: dict, fixture_traps: bool = True):
         # B10: no host paths, no relative age, no clock.
         if HOST_PATH in page.raw:
             fail("no-host-paths", f"item {id_}: a host path leaked into the page")
-        if RELATIVE_AGE.search(page.raw):
+        if relative_age_outside_values(page.raw):
             fail("no-clock", f"item {id_}: a relative-age phrase is a clock read")
 
         # The citation removal (t_0f5749e6, owner ruling §2 in
@@ -281,7 +295,7 @@ def check_spell_pages(dist: Path, expected: dict, fixture_traps: bool = True):
         # No host paths, no relative age, no clock.
         if HOST_PATH in page.raw:
             fail("no-host-paths", f"spell {id_}: a host path leaked into the page")
-        if RELATIVE_AGE.search(page.raw):
+        if relative_age_outside_values(page.raw):
             fail("no-clock", f"spell {id_}: a relative-age phrase is a clock read")
 
     if not fixture_traps:
@@ -388,6 +402,261 @@ def check_spell_pages(dist: Path, expected: dict, fixture_traps: bool = True):
                 "spell-absence-sentences",
                 f"spell {id_}: the page must name the effects gap, not silently skip it",
             )
+
+
+def check_quest_pages(dist: Path, expected: dict, fixture_traps: bool = True):
+    """The quest-page slice's rules (`CAPABILITIES.md` row 3).
+
+    Every value-carrying cell on a `/quest/<id>/` page names its tier and
+    its stamp shape (a KB row is kb, a kb-by-construction table is kb, the
+    client record is `snapshot` with its three pins); every absence is a
+    sentence that names its subject; no host paths, no clock, no Wowhead
+    citation. The page set is the model's named quests, never a literal.
+    """
+    quest_dir = dist / "quest"
+    ids = sorted(int(p.name) for p in quest_dir.iterdir())
+    if ids != expected["quest_ids"]:
+        fail(
+            "quest-page-count",
+            f"rendered quest pages {ids}, the model names "
+            f"{expected['quest_ids']} (named rows only)",
+        )
+
+    for id_ in ids:
+        page = Page(quest_dir / str(id_) / "index.html")
+
+        # B5: every value-carrying td is fully provenance-stamped.
+        for attrs in page.attrs:
+            if "data-value" in attrs:
+                for required in ("data-source", "data-built-at", "data-tier"):
+                    if required not in attrs:
+                        fail(
+                            "quest-provenance-completeness",
+                            f"quest {id_}: data-value without {required} "
+                            f"({attrs.get('data-field')})",
+                        )
+            tier = attrs.get("data-tier")
+            source = attrs.get("data-source", "")
+            if tier == "kb":
+                if not (
+                    re.fullmatch(r"[^/\s]+/[^/\s]+/\d+", source)
+                    or re.fullmatch(r"kb-by-construction/[^/\s]+", source)
+                ):
+                    fail(
+                        "quest-kb-source",
+                        f"quest {id_}: a kb cell's data-source is {source!r}, "
+                        "neither a db/table/id row nor a kb-by-construction/<table> name",
+                    )
+                if any(pin in attrs for pin in
+                       ("data-sha256", "data-licence", "data-upstream")):
+                    fail(
+                        "quest-tier-pins",
+                        f"quest {id_}: a kb cell carries snapshot pins",
+                    )
+            elif tier == "snapshot":
+                if not re.fullmatch(r"snapshot/[^/\s]+/[^/\s]+", source):
+                    fail(
+                        "quest-snapshot-source",
+                        f"quest {id_}: a snapshot cell's data-source is {source!r}, "
+                        "not snapshot/<clone>/<build>",
+                    )
+                for pin in ("data-sha256", "data-licence", "data-upstream"):
+                    if pin not in attrs:
+                        fail(
+                            "quest-snapshot-pins",
+                            f"quest {id_}: a snapshot cell is missing {pin}",
+                        )
+            elif tier is not None:
+                fail(
+                    "quest-tier-shapes",
+                    f"quest {id_}: a value cell carries tier {tier!r}, which "
+                    "has no stamp shape on a quest page",
+                )
+
+        # An absence is a sentence that names the field it refuses (or the
+        # missing detail row that explains every field of it).
+        for m in re.finditer(
+            r'<td[^>]*data-absent="1"[^>]*>(.*?)</td>', page.raw, re.DOTALL
+        ):
+            tag, sentence = m.group(0), m.group(1).strip()
+            if not sentence:
+                fail("quest-absence-sentences", f"quest {id_}: an absence cell is empty")
+            fieldm = re.search(r'data-field="([a-z_]+)"', tag)
+            if fieldm:
+                field = fieldm.group(1)
+                subject = field.split("_")[-1]
+                if subject not in sentence and "quest detail row" not in sentence:
+                    fail(
+                        "quest-absence-sentences",
+                        f"quest {id_}: the {field} absence sentence {sentence!r} "
+                        "does not name its subject",
+                    )
+
+        # The owner ruling removed Wowhead citations outright — quest pages too.
+        if "wowhead.com" in page.raw:
+            fail(
+                "quest-no-wowhead",
+                f"quest {id_}: a wowhead.com reference renders — the owner "
+                "ruling removed the citations outright",
+            )
+
+        # B6: the page names the model's own stamps in visible text.
+        joined = " ".join(page.texts)
+        if expected["built_at"] not in joined or expected["build"] not in joined:
+            fail(
+                "quest-visible-source",
+                f"quest {id_}: page text must name the model's built_at and KB build",
+            )
+
+        # B10: no host paths, no relative age.
+        if HOST_PATH in page.raw:
+            fail("quest-no-host-paths", f"quest {id_}: a host path leaked into the page")
+        if relative_age_outside_values(page.raw):
+            fail("quest-no-clock", f"quest {id_}: a relative-age phrase is a clock read")
+
+    if not fixture_traps:
+        return
+
+    # --- fixture traps (ids guaranteed by make_kb.py) --------------------
+    r700 = (quest_dir / "700" / "index.html").read_text()
+    m = re.search(
+        r'data-field="objective_text" data-value="([^"]*)" '
+        r'data-source="([^"]*)"[^>]*data-tier="([a-z]+)"',
+        r700,
+    )
+    if (
+        not m
+        or m.group(1) != "A different client wording of the objective."
+        or m.group(3) != "snapshot"
+        or not m.group(2).startswith("snapshot/eg-link-output-wowf/")
+    ):
+        fail(
+            "quest-snapshot-objective",
+            "quest 700: the client record's objective wording must render "
+            "with the snapshot tier and its pins",
+        )
+    if "Kill the example beasts and collect their heads." not in r700:
+        fail(
+            "quest-stale-quoted",
+            "quest 700: the displaced merge objective wording must be quoted, "
+            "not dropped",
+        )
+    if not re.search(
+        r'data-field="quest_xp" data-value="335" '
+        r'data-source="quests\.json/quests/700"[^>]*data-tier="kb"',
+        r700,
+    ):
+        fail(
+            "quest-merge-source",
+            "quest 700: xp must carry the quests.json/quests/700 merge stamp at kb tier",
+        )
+    if not re.search(
+        r'data-field="description" data-value="[^"]*" '
+        r'data-source="snapshot/[^"]*"[^>]*data-tier="snapshot"',
+        r700,
+    ):
+        fail(
+            "quest-snapshot-record",
+            "quest 700: description must render as a pinned snapshot value",
+        )
+    if "<b>bold</b>" in r700 or "&lt;b&gt;bold&lt;/b&gt;" not in r700:
+        fail(
+            "quest-escaping",
+            "quest 700: the client description's markup must parse as text",
+        )
+    if 'href="/item/870/"' not in r700:
+        fail(
+            "quest-provided-links",
+            "quest 700: provided item 870 must resolve to its item page link",
+        )
+    if 'href="/item/869/"' not in r700:
+        fail(
+            "quest-reward-routes",
+            "quest 700: reward item 869 must link its item page",
+        )
+    if "the KB records no effect for this quest reward" not in r700:
+        fail(
+            "quest-reward-routes",
+            "quest 700: the null reward effect must be a named absence",
+        )
+    if 'href="/quest/701/"' not in r700:
+        fail(
+            "quest-chain-routes",
+            "quest 700: following quest 701 must link its quest page",
+        )
+
+    r701 = (quest_dir / "701" / "index.html").read_text()
+    if "the KB records no quest_level for this quest" not in r701 \
+            or r701.count('data-absent="1"') < 10:
+        fail(
+            "quest-absence-sentences",
+            "quest 701: NULL KB fields must render as field-named absences",
+        )
+    if "the client record records no description for this quest" not in r701:
+        fail(
+            "quest-snapshot-record",
+            "quest 701: a quest with no client record must name the absence, "
+            "not invent a value",
+        )
+
+    r703 = (quest_dir / "703" / "index.html").read_text()
+    if not re.search(r'data-field="quest_xp" data-value="0"', r703):
+        fail(
+            "quest-zero-is-answer",
+            "quest 703: recorded zero XP must render as 0, not an absence",
+        )
+    if "the KB records no objective rows for this quest" not in r703 \
+            or "the KB records no reward rows for this quest" not in r703:
+        fail(
+            "quest-absence-sentences",
+            "quest 703: empty objective/reward lists must say so",
+        )
+
+    page704 = Page(quest_dir / "704" / "index.html")
+    hostile = "Salt & Pepper 'Cursed' \"Beta\" <v2>"
+    if hostile not in " ".join(page704.texts):
+        fail("quest-escaping", "quest 704: the hostile title did not round-trip as text")
+    if "<v2>" in page704.raw:
+        fail("quest-escaping", "quest 704: raw <v2> markup leaked into the title")
+    if "the KB records no quest detail row for this quest" not in page704.raw \
+            or 'data-field="quest_xp" data-absent="1"' not in page704.raw:
+        fail(
+            "quest-no-detail-absent",
+            "quest 704: a quest with no detail row must name that absence "
+            "in every detail-driven field",
+        )
+
+    r705 = (quest_dir / "705" / "index.html").read_text()
+    if 'href="/item/868/"' not in r705:
+        fail(
+            "quest-objective-routes",
+            "quest 705: item objective 868 must link its item page",
+        )
+    if 'href="/item/4242/"' in r705 or "the KB records no item with id 4242" not in r705:
+        fail(
+            "quest-objective-routes",
+            "quest 705: objective item 4242 has no page — it must carry the "
+            "absence sentence and no link",
+        )
+    if 'data-field="objective_count" data-absent="1"' not in r705 \
+            or "the KB records no count for this quest objective" not in r705:
+        fail(
+            "quest-absence-sentences",
+            "quest 705: the NULL objective count must be a named absence",
+        )
+    if 'data-field="reward_item_name" data-absent="1"' not in r705 \
+            or 'href="/item/871/"' in r705 \
+            or "the KB records no name for this item" not in r705:
+        fail(
+            "quest-reward-routes",
+            "quest 705: the nameless reward 871 must carry no link and the "
+            "no-name sentence",
+        )
+    if 'href="/quest/702/"' not in r705:
+        fail(
+            "quest-chain-routes",
+            "quest 705: prerequisite quest 702 must link its quest page",
+        )
 
 
 def check_goldens(dist: Path):
@@ -775,6 +1044,7 @@ def check_pages(dist: Path, expected: dict):
     """Every rendered-page rule; the mode --from-self-test re-runs."""
     check_item_pages(dist, expected)
     check_spell_pages(dist, expected)
+    check_quest_pages(dist, expected)
     check_search_index(dist, expected)
     check_search_pages(dist)
 
@@ -845,6 +1115,72 @@ def plant(page_html: str, rule: str) -> str:
         )
     if rule == "skill-label-distinct":
         return page_html.replace("<th scope=\"row\">Skill tier (KB)</th>", "<th scope=\"row\">Required skill</th>", 1)
+    if rule == "quest-provenance-completeness":
+        return page_html.replace(' data-tier="kb"', "", 1)
+    if rule == "quest-kb-source":
+        return page_html.replace(
+            'data-source="kb-by-construction/quest_objectives"', 'data-source="vibes"', 1)
+    if rule == "quest-tier-pins":
+        return page_html.replace(
+            'data-source="quests.json/quests/700"',
+            'data-source="quests.json/quests/700" data-sha256="' + "a" * 64 + '"', 1)
+    if rule == "quest-snapshot-source":
+        return page_html.replace(
+            'data-source="snapshot/eg-link-output-wowf/1.60.1.70170"',
+            'data-source="vibes"', 1)
+    if rule == "quest-snapshot-pins":
+        return page_html.replace(' data-licence="CC BY 4.0"', "", 1)
+    if rule == "quest-tier-shapes":
+        return page_html.replace('data-tier="snapshot"', 'data-tier="server"', 1)
+    if rule == "quest-absence-sentences":
+        return page_html.replace(
+            'data-absent="1">the KB records no quest_level for this quest</td>',
+            'data-absent="1"></td>', 1)
+    if rule == "quest-no-wowhead":
+        return page_html.replace(
+            "<main>",
+            '<main><a href="https://www.wowhead.com/quest=704">w</a>', 1)
+    if rule == "quest-visible-source":
+        return re.sub(r"KB build [\w.]+", "KB build", page_html, count=1)
+    if rule == "quest-no-host-paths":
+        return page_html.replace("<main>", '<main data-leak="/home/ian">', 1)
+    if rule == "quest-no-clock":
+        return page_html.replace("</main>", "<p>3 days old</p></main>")
+    if rule == "quest-snapshot-objective":
+        return page_html.replace(
+            'data-value="A different client wording of the objective."',
+            'data-value="Kill the example beasts and collect their heads."', 1)
+    if rule == "quest-stale-quoted":
+        return page_html.replace(
+            "Kill the example beasts and collect their heads.", "scrubbed")
+    if rule == "quest-merge-source":
+        return page_html.replace(
+            'data-field="quest_xp" data-value="335" '
+            'data-source="quests.json/quests/700"',
+            'data-field="quest_xp" data-value="335" '
+            'data-source="kb-by-construction/quest_detail"', 1)
+    if rule == "quest-snapshot-record":
+        return re.sub(
+            r"<tr><th scope=\"row\">Description</th>.*?</tr>",
+            "", page_html, count=1, flags=re.DOTALL)
+    if rule == "quest-provided-links":
+        return page_html.replace('href="/item/870/"', 'href="/item/4242/"')
+    if rule == "quest-reward-routes":
+        return page_html.replace('href="/item/869/"', 'href="/item/4242/"')
+    if rule == "quest-objective-routes":
+        return page_html.replace('href="/item/868/"', 'href="/item/4242/"')
+    if rule == "quest-chain-routes":
+        return page_html.replace('href="/quest/701/"', 'href="/quest/9999/"')
+    if rule == "quest-zero-is-answer":
+        return page_html.replace(
+            'data-field="quest_xp" data-value="0"',
+            'data-field="quest_xp" data-value="1"', 1)
+    if rule == "quest-no-detail-absent":
+        return page_html.replace(
+            'data-field="quest_xp" data-absent="1"',
+            'data-field="quest_xp" data-absent="0"', 1)
+    if rule == "quest-escaping":
+        return page_html.replace("&lt;v2&gt;", "<v2>")
     raise AssertionError(rule)
 
 
@@ -892,10 +1228,13 @@ def self_test(dist: Path):
     """Each planted defect must turn its named check red — else the gate lies."""
     item_dir = dist / "item"
     spell_dir = dist / "spell"
+    quest_dir = dist / "quest"
     # Each defect goes into a page that actually carries that shape:
     # 872 is fully answered (provenance/server pins), 870 has real absences,
     # 874 carries the hostile name, 500 is the complete recipe, 501 the
-    # all-NULL recipe, 502 the claim-vs-list trap, 505 the hostile spell.
+    # all-NULL recipe, 502 the claim-vs-list trap, 505 the hostile spell;
+    # quests: 700 the complete ranked record, 701 the all-NULL row, 703 the
+    # recorded zero, 704 the hostile title with no detail, 705 the routes.
     targets = {
         "provenance-completeness": item_dir / "872/index.html",
         "absence-sentences": item_dir / "870/index.html",
@@ -915,6 +1254,29 @@ def self_test(dist: Path):
         "item-route-states": spell_dir / "500/index.html",
         "reagent-list-is-truth": spell_dir / "502/index.html",
         "skill-label-distinct": spell_dir / "500/index.html",
+        # The quest-page slice's rules (CAPABILITIES row 3).
+        "quest-provenance-completeness": quest_dir / "705/index.html",
+        "quest-kb-source": quest_dir / "705/index.html",
+        "quest-tier-pins": quest_dir / "700/index.html",
+        "quest-snapshot-source": quest_dir / "700/index.html",
+        "quest-snapshot-pins": quest_dir / "700/index.html",
+        "quest-tier-shapes": quest_dir / "700/index.html",
+        "quest-absence-sentences": quest_dir / "701/index.html",
+        "quest-no-wowhead": quest_dir / "704/index.html",
+        "quest-visible-source": quest_dir / "700/index.html",
+        "quest-no-host-paths": quest_dir / "700/index.html",
+        "quest-no-clock": quest_dir / "700/index.html",
+        "quest-snapshot-objective": quest_dir / "700/index.html",
+        "quest-stale-quoted": quest_dir / "700/index.html",
+        "quest-merge-source": quest_dir / "700/index.html",
+        "quest-snapshot-record": quest_dir / "700/index.html",
+        "quest-provided-links": quest_dir / "700/index.html",
+        "quest-reward-routes": quest_dir / "700/index.html",
+        "quest-objective-routes": quest_dir / "705/index.html",
+        "quest-chain-routes": quest_dir / "700/index.html",
+        "quest-zero-is-answer": quest_dir / "703/index.html",
+        "quest-no-detail-absent": quest_dir / "704/index.html",
+        "quest-escaping": quest_dir / "704/index.html",
     }
     # escaping plants on the hostile SPELL page too — one rule, both shapes.
     escaping_spell = spell_dir / "505/index.html"
@@ -931,6 +1293,12 @@ def self_test(dist: Path):
     ghost.mkdir()
     (ghost / "index.html").write_text("<main>must not exist</main>")
     refuse("spell-page-count", "spell-page-count")
+    shutil.rmtree(ghost)
+    # quest-page-count: a page the model's named quests do not include.
+    ghost = quest_dir / "999"
+    ghost.mkdir()
+    (ghost / "index.html").write_text("<main>must not exist</main>")
+    refuse("quest-page-count", "quest-page-count")
     shutil.rmtree(ghost)
     # escaping, spell flavour: the same rule catches the hostile spell name.
     escaping_spell.write_text(plant(pristine[escaping_spell], "escaping"))
@@ -949,22 +1317,22 @@ def self_test(dist: Path):
     search_path.write_text(json.dumps(json.loads(pristine_search)[1:]))
     refuse("search-suggest", "search-suggest (dropped row)")
 
-    # search-suggest #2: a quest row rides the index — a kind whose pages
+    # search-suggest #2: an NPC row rides the index — a kind whose pages
     # this render never emitted has no page to link, so the row is either
     # a stranded click (null url) or a link to a 404. The pristine index
-    # carries no quest rows (that is the fix), so the plant INJECTS one.
+    # carries no npc rows (that is the fix), so the plant INJECTS one.
     planted = json.loads(pristine_search)
-    quest_row = dict(planted[0])
-    quest_row.update({"kind": "quest", "id": 1, "name": "Injected Quest", "url": "/quest/1/"})
-    # The row must sit in its CORRECT kind slot (between the items and the
+    npc_row = dict(planted[0])
+    npc_row.update({"kind": "npc", "id": 1, "name": "Injected NPC", "url": "/npc/1/"})
+    # The row must sit in its CORRECT kind slot (between the quests and the
     # spells): an appended row dies at the kind-order check before the
     # no-page-surface clause can speak — fry's live proof (t_ee044337):
     # with the row appended, a merge that dropped the clause went green.
-    first_non_item = next(i for i, r in enumerate(planted)
-                          if r["kind"] != "item")
-    planted.insert(first_non_item, quest_row)
+    first_spell = next(i for i, r in enumerate(planted)
+                       if r["kind"] == "spell")
+    planted.insert(first_spell, npc_row)
     search_path.write_text(json.dumps(planted))
-    refuse("search-suggest", "search-suggest (quest url)")
+    refuse("search-suggest", "search-suggest (npc url)")
     search_path.write_text(pristine_search)
 
     # search-suggest #3: an entry's url is nulled — the exact lie the
@@ -1140,9 +1508,10 @@ def main():
         expected = expected_from_model(model)
         check_item_pages(dist, expected, fixture_traps=False)
         check_spell_pages(dist, expected, fixture_traps=False)
+        check_quest_pages(dist, expected, fixture_traps=False)
         check_search_index(dist, expected)
         check_search_pages(dist)
-        print("PAGE_GATE OK supplied tree: item/spell provenance, absence, "
+        print("PAGE_GATE OK supplied tree: item/spell/quest provenance, absence, "
               "stamps, search index, search shell all green")
         return
 
@@ -1158,21 +1527,25 @@ def main():
 
     # The renderer's own count line must agree with the model (B9).
     m = re.fullmatch(
-        r"pages=(\d+) spell_pages=(\d+) suggest=(\d+) skipped_no_name=(\d+)", stdout)
+        r"pages=(\d+) spell_pages=(\d+) quest_pages=(\d+) suggest=(\d+) skipped_no_name=(\d+)",
+        stdout)
     if not m:
         fail("page-count", f"renderer printed no count line: {stdout!r}")
-    pages, spell_pages, suggest, skipped = (int(m.group(i)) for i in (1, 2, 3, 4))
+    pages, spell_pages, quest_pages, suggest, skipped = (int(m.group(i)) for i in (1, 2, 3, 4, 5))
     want_suggest = sum(len(v) for v in expected["suggest"].values())
     if (pages != len(expected["item_ids"])
             or spell_pages != len(expected["spell_ids"])
+            or quest_pages != len(expected["quest_ids"])
             or suggest != want_suggest
             or skipped != expected["skipped"]):
         fail(
             "page-count",
             f"renderer claims pages={pages} spell_pages={spell_pages} "
-            f"suggest={suggest} skipped_no_name={skipped}, the model names "
-            f"{len(expected['item_ids'])} pages / {len(expected['spell_ids'])} "
-            f"spell pages / {want_suggest} suggest rows / {expected['skipped']} skipped",
+            f"quest_pages={quest_pages} suggest={suggest} skipped_no_name={skipped}, "
+            f"the model names {len(expected['item_ids'])} pages / "
+            f"{len(expected['spell_ids'])} spell pages / "
+            f"{len(expected['quest_ids'])} quest pages / "
+            f"{want_suggest} suggest rows / {expected['skipped']} skipped",
         )
 
     if "--self-test" in sys.argv:
@@ -1190,6 +1563,7 @@ def main():
     if "--also-supplied" in sys.argv:
         check_item_pages(dist, expected, fixture_traps=False)
         check_spell_pages(dist, expected, fixture_traps=False)
+        check_quest_pages(dist, expected, fixture_traps=False)
         check_search_index(dist, expected)
         check_search_pages(dist)
         print("PAGE_GATE OK supplied-tree pass over the same fixture tree: "

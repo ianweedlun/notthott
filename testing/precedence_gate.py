@@ -76,6 +76,10 @@ KB_BY_CONSTRUCTION = re.compile(r"^kb-by-construction/[^/\s]+$")
 # pinned export — client-oracle/<build>/<Table>. The renderer emits it from
 # `Stamp::ClientTable`, always with `data-tier="client"`.
 CLIENT_SOURCE = re.compile(r"^client-oracle/[^/\s]+/[^/\s]+$")
+# A dated client-cache snapshot record (the EG Link quest cache): the source
+# names the snapshot family and build, and the element carries the reduced
+# file's three pins. Always data-tier="snapshot".
+SNAPSHOT_SOURCE = re.compile(r"^snapshot/[^/\s]+/[^/\s]+$")
 EXTRACT_PINS = ("data-sha256", "data-licence", "data-upstream")
 # The client oracle's committed pin (t_1c332ad4, re-pinned by t_ddf52eff):
 # every table's sha256 at the pinned build. A rendered client stamp must
@@ -151,6 +155,36 @@ FIELD_OF = {
     "count": ("recipe_reagent.count",),
     "item_id": ("recipe_reagent.item",),
     "item_name": ("recipe_reagent.item_name",),
+    # The quest-page slice (CAPABILITIES row 3). The row's own identity
+    # fields answer from the KB/merge today; detail-record fields answer
+    # from the pinned merge (kb), and the client record's fields from the
+    # dated EG Link snapshot (snapshot) — never conflated.
+    "quest_level": ("quest.level",),
+    "required_level": ("quest.required_level",),
+    "faction": ("quest.faction",),
+    "zone": ("quest.zone",),
+    "start_npc": ("quest.start_npc",),
+    "start_where": ("quest.place",),
+    "end_npc": ("quest.end_npc",),
+    "end_where": ("quest.place",),
+    "quest_xp": ("quest.xp",),
+    "repeatable": ("quest.repeatable",),
+    "objective_text": ("quest.objective_text",),
+    "objective_kind": ("quest.objectives",),
+    "objective_target_name": ("quest.objectives",),
+    "objective_count": ("quest.objectives",),
+    "objective_row_text": ("quest.objectives",),
+    "required_item_name": ("quest.required_items",),
+    "reputation_faction": ("quest.reputation",),
+    "reputation_value": ("quest.reputation",),
+    "chain_quest_name": ("quest.chain",),
+    "reward_item_name": ("quest.rewards",),
+    "reward_effect": ("quest.rewards",),
+    "description": ("quest.description",),
+    "completion_text": ("quest.completion_text",),
+    "flags": ("quest.flags",),
+    "client_build": ("quest.client_build",),
+    "provided_item_name": ("quest.provided_items",),
 }
 
 # Ladder-table prose -> tier id. The table names tiers in words; the gate needs
@@ -376,6 +410,15 @@ def check_answers(violations, answers, matrix, oracle):
                     f"tier-stamp-agreement: {where} is kb but its source "
                     f"{source!r} is neither a db/table/id row nor a "
                     f"kb-by-construction/<table> name"
+                )
+        elif tier == "snapshot":
+            missing = [name for name in EXTRACT_PINS if name not in attributes]
+            if missing or not SNAPSHOT_SOURCE.match(source):
+                violations.append(
+                    f"snapshot-stamp-agreement: {where} is snapshot but the "
+                    f"element is not a pinned snapshot record (source {source!r}"
+                    + (f", missing {', '.join(missing)}" if missing else "")
+                    + ")"
                 )
         elif tier == "client":
             missing = [name for name in EXTRACT_PINS if name not in attributes]
