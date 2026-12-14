@@ -267,6 +267,7 @@ fn data_attrs(
     raw_value: &str,
 ) -> String {
     let tier_name = match tier {
+        Tier::Client => "client",
         Tier::Server => "server",
         Tier::Kb => "kb",
     };
@@ -318,6 +319,27 @@ fn data_attrs(
             commit = esc(commit),
             built_at = esc(built_at),
         ),
+        // A pinned client DB2 export row (the oracle, tier 1): the source
+        // names the oracle and the build's table; the three pins make the
+        // export reproducible from the client-oracle manifest. The tier is
+        // `client` and nothing else — client evidence never renders as
+        // kb or server (`precedence_gate.py`, client-stamp-agreement).
+        Stamp::ClientTable {
+            build,
+            table,
+            sha256,
+            licence,
+            upstream,
+        } => format!(
+            r#"data-field="{field_name}" data-value="{value_holder}" data-source="client-oracle/{build}/{table}" data-sha256="{sha256}" data-licence="{licence}" data-upstream="{upstream}" data-built-at="{built_at}" data-tier="{tier_name}" "#,
+            value_holder = esc(raw_value),
+            build = esc(build),
+            table = esc(table),
+            sha256 = esc(sha256),
+            licence = esc(licence),
+            upstream = esc(upstream),
+            built_at = esc(built_at),
+        ),
     }
 }
 
@@ -351,6 +373,15 @@ fn visible_source(stamp: &Stamp) -> String {
             commit,
         } => format!(
             "{dataset} {source_file} (version {version}, commit {commit}, sha256 {sha256})"
+        ),
+        Stamp::ClientTable {
+            build,
+            table,
+            sha256,
+            licence,
+            upstream,
+        } => format!(
+            "client oracle {build} {table} (sha256 {sha256}, licence {licence}, upstream {upstream})"
         ),
     }
 }

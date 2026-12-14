@@ -17,11 +17,36 @@ preference.
 
 | # | tier | owns | cannot answer |
 |---|---|---|---|
-| 1 | **client build** — pinned export `1.60.1.71139` under `wow-sync/databases/polestar/data/sources/client-tables/`, the client quest cache, the icon cache, and a dated client-cache snapshot of the same family (older build, ranked below the installed build) | item identity, quality, item level, required level, prices, icons, bind/enum ids, weapon delay, quest identity and level, objectives, prose, flags, provided items, XP curve, quest links, creature names and levels, spell effects, profession reagents | drops, vendor stock, spawn positions, trainer lists, mail, instance resets, per-item durability caps; nothing that only the running server decides |
+| 1 | **client build** — the pinned wago.tools DB2 exports at build `1.60.1.71346` (the KB's own build; the pin and per-table sha256s live in `data/importer/client-oracle/manifest.json`, the host-local bytes under `wow-sync/databases/client-oracle/wago-cache/1.60.1.71346/` and `wow-sync/databases/recipes/wago-cache/1.60.1.71346/`), plus the client quest caches the overlay datasets pin, and a dated client-cache snapshot of the same family (older build, ranked below the installed build) | item identity, quality, item level, required level, prices, icons, bind/enum ids, weapon delay, quest identity and level, objectives, prose, flags, provided items, XP curve, quest links, creature names and levels, spell effects, profession reagents | drops, vendor stock, spawn positions, trainer lists, mail, instance resets, per-item durability caps; nothing that only the running server decides |
 | 2 | **server data** — the Forever world dump `TDB_full_world_forever_2026_10_14.sql` (TrinityCore TDB 1210.26091, sha256 `3357f624…76d341`) and the cmangos `classicdb` pin `22b51464` for the 1.12 table shapes and route facts | drops and drop chance, vendor stock, object and container loot, spawn positions, trainer lists, quest template columns | numbers that are client-only (item quality, icon, item level), quest cache prose, anything the running client computes |
 | 3 | **KB** — `wow-forever-db` (`items`, `item_sources`, `npcs`, `quests`) and the pfQuest/Questie campaign merge `data/forever/quests.json` | a field only where tiers 1 and 2 are silent, plus the joins that turn them into a page: source summaries, class and slot sentences, chain order, quest reward stubs | a field the client or the server already answers; it may copy that value, but the copy is not the authority |
 | 4 | **computed** — joins and arithmetic over tiers 1–3, reproducible from the recipe | DPS from delay and damage, armor and stat curves, difficulty bands, classifications, eligibility arithmetic, source summaries | anything whose input is missing; an estimate carries `dps_approx`-style evidence or it is not a computed value |
 | 5 | **unverified / void** — an explicit value | a field the site has decided not to draw, and every field a disagreement left unresolved | silence. A page prints the absence by name; it never omits the row and lets the reader assume zero |
+
+### The oracle pin (t_1c332ad4, 2026-12-14)
+
+The client tier is wired at the type level (`Tier::Client`, `Stamp::ClientTable`
+in `data/notthott-data`) and pinned at the data level. The export path decision:
+**wago.tools at the exact build is the client oracle for every table it serves**
+— its DB2 exports are the game client's own tables, extracted from the product's
+CASC storage — so re-establishing the pipeline needs no local client install.
+35 tables are pinned at `1.60.1.71346` (the KB's own build): 26 in the
+client-oracle cache, the spell-family nine in the recipes cache, each with
+sha256, byte count, row count, HTTP Last-Modified and URL in
+`data/importer/client-oracle/manifest.json`. No client data lands un-pinned:
+the repository commits pins and attribution, never game data. The pipeline is
+byte-reproducible — two independent fetches over the same build hash identical
+(verified 2026-12-14). One table the census named is absent at this build:
+`QuestPOI` (the client's map-pin data is `QuestPOIBlob` and `QuestPOIPoint`,
+both pinned).
+
+The live Blizzard product that ships the Forever client — `wowf`, on the
+version service — had already moved to `1.60.1.71427` when the pipeline was
+re-established; the pin stays at the KB's build until a re-pin decision (a
+newer build is never a silent upgrade), and `testing/client_build_watch.py`
+diffs the live version service against a committed recording and exits 10 by
+name (`build-bump`) the day it moves again. The oracle therefore cannot rot
+silently.
 
 The Blizzard Forever API is an additional source, not a general authority tier
 in this ladder. For item economics, the Forever item API exposes the same
@@ -55,14 +80,14 @@ installed game file.
 ## Absence claims against the census
 
 The ladder is the authority on which tier owns a field;
-`wow-sync/databases/polestar/data/sources/client-tables/index.json` is the
-authority on what the pinned export holds. A sentence that says the export
-lacks a table states a fact about the census, so it carries a citation
+`data/importer/client-oracle/manifest.json` is the authority on what the
+pinned oracle holds (re-established 2026-12-14 after the 71139 export was
+lost with the client install). A sentence that says the oracle lacks a table
+states a fact about the pinned tables, so it carries a citation
 `census:<Table>` — the exact table name as the census spells it — and one of
-four verdicts. No gate resolves these citations today: the reboot's
-`testing/precedence_gate.py` reads the ladder, the field matrix and the
-rendered pages, and the census index lives outside this tree. A claim with no
-citation is a finding rather than a default pass:
+four verdicts. `testing/precedence_gate.py` reads the ladder, the field
+matrix and the rendered pages. A claim with no citation is a finding rather
+than a default pass:
 
 - `missing-table`: the client census holds no such table. Naming no table is the
   honest answer only here.
@@ -83,6 +108,12 @@ and the ladder keeps the authority over which tier owns the field.
 
 ### The claim register
 
+The register's counts were the 1.60.1.71139 census's; the rows marked
+re-measured carry the 71346 pin's counts, measured 2026-12-14 from the
+pinned exports. The 71139 export itself is gone (lost with the client
+install); its census paragraph below is kept as the measurement record it
+is.
+
 | claim | census | verdict | reader | sentence |
 |---|---|---|---|---|
 | `item.dps`, `item.damage` | `census:ItemDamageOneHand` | holds-unread | — | the export holds ItemDamageOneHand with 100 rows and no reader reads it |
@@ -90,12 +121,12 @@ and the ladder keeps the authority over which tier owns the field.
 | `item.armor` quality curve | `census:ItemArmorQuality` | holds-unread | — | the export holds ItemArmorQuality with 100 rows and no reader reads it |
 | `item.armor` shield curve | `census:ItemArmorShield` | holds-unread | — | the export holds ItemArmorShield with 100 rows and no reader reads it |
 | `item.armor` total curve | `census:ItemArmorTotal` | holds-unread | — | the export holds ItemArmorTotal with 100 rows and no reader reads it |
-| `spell.grants`, `set.name`, `set.pieces`, `set.profession`, `set.bonuses` | `census:ItemSet` | holds-unread | — | the export holds ItemSet with 545 rows and no reader reads it |
-| `set.bonuses` thresholds | `census:ItemSetSpell` | holds-unread | — | the export holds ItemSetSpell with 1505 rows and no reader reads it |
-| spell and set availability prose | `census:Spell` | holds-read | `wow-sync/router/scripts/hotfix_sweep.py` | the export holds Spell with 32143 rows and a reader reads it |
-| `quest.objectives` counted rows | `census:QuestObjective` | zero-rows | — | the export holds QuestObjective with zero rows |
-| `quest.map_pin` POI blobs | `census:QuestPOI` | missing-table | — | the client census holds no QuestPOI table |
-| `item.name` client block (control) | `census:ItemSparse` | holds-read | `wow-sync/router/scripts/client_items.py` | the export holds ItemSparse with 19377 rows and a reader reads it |
+| `spell.grants`, `set.name`, `set.pieces`, `set.profession`, `set.bonuses` | `census:ItemSet` | holds-unread | — | the export holds ItemSet with 545 rows (unchanged, re-measured at 71346) and no reader reads it |
+| `set.bonuses` thresholds | `census:ItemSetSpell` | holds-unread | — | the export holds ItemSetSpell with 1505 rows (unchanged, re-measured at 71346) and no reader reads it |
+| spell and set availability prose | `census:Spell` | holds-read | `wow-sync/router/scripts/hotfix_sweep.py` | the export held Spell with 32143 rows at 71139 and the predecessor's sweep read it; re-measured at 71346 the pinned Spell.csv holds 37737 rows (and SpellEffect 43596) |
+| `quest.objectives` counted rows | `census:QuestObjective` | missing-table | — | re-measured at 71346: not a table (HTTP 400); it held zero rows at 71139 |
+| `quest.map_pin` POI blobs | `census:QuestPOI` | missing-table | — | the client census holds no QuestPOI table (re-probed at 71346, HTTP 400; the blobs and points are QuestPOIBlob 57 and QuestPOIPoint 121 rows, pinned) |
+| `item.name` client block (control) | `census:ItemSparse` | holds-read | `wow-sync/router/scripts/client_items.py` | the export held ItemSparse with 19377 rows at 71139 and the predecessor's reader read it; re-measured at 71346 the pinned ItemSparse.csv holds 19404 rows |
 
 The register's row counts are the census's, not the ladder's estimate: the nine
 `ItemDamage*` tables are eight with 100 rows and `ItemDamageAmmo` with 1,000.
@@ -142,34 +173,34 @@ this field's rank, highest first; **note** carries the measured evidence and any
 |---|---|---|---|---|---|---|---|---|
 | `entity.id` | item-page, item-tooltip, quest-page, npc-page, spell-page, set-page, search-results | yes | yes | yes | no | kb | client>server>kb | reason: ids are the join key in every tier, and the read model carries KB ids; a cross-tier id diff is not observable until a server extract exists. |
 | `item.name` | item-page, item-tooltip, search-results | yes | partial | yes | no | client+kb | client>server>kb | 19,377 named client rows against 32,011 KB rows; 0 differ over the intersection. The card draws KB; the client block prints the client row and its build. 12,634 KB ids have no client row (TACT chunks and ids the export never named). |
-| `item.quality` | item-page, item-tooltip, search-results | yes | no | yes | no | client+kb | client>kb>void | 0 differ over 19,377. reason: the reboot's read model carries `Tier::Kb` and `Tier::Server` only, so its item page prints the KB's quality although the client can answer it; wiring the client tier is a migration, not a preference. |
+| `item.quality` | item-page, item-tooltip, search-results | yes | no | yes | no | client+kb | client>kb>void | 0 differ over 19,377. reason: the read model carries `Tier::Client` and the oracle is pinned (`data/importer/client-oracle/manifest.json`), but its item page prints the KB's quality until a builder reads the client cache; flipping is a migration, not a preference. |
 | `item.item_level` | item-page, item-tooltip | yes | no | yes | no | client+kb | client>kb>void | 0 differ over 19,377. |
 | `item.required_level` | item-page, item-tooltip | yes | partial | yes | no | kb | client>server>kb | 0 differ over 19,377, and the client block does not print it. reason: the client block draws name, quality, item level, prices and icon only; adding required level is a display change with its own card, not a source flip. |
-| `spell.name` | spell-page | yes | partial | yes | no | kb | client>server>kb | The recipes group is KB by construction (seam contract §4.2). Fixture-measured only until the staged KB returns; the client tier is not wired in the reboot — wiring it is a migration with its own card.  reason: the reboot's read model carries Tier::Kb and Tier::Server only, so the page prints the KB's answer although the client can answer it; wiring the client tier is a migration with its own card. |
-| `spell.subtext` | spell-page | yes | no | yes | no | kb | client>kb>void | Same as `spell.name`: KB answers today; client tier unwired.  reason: the reboot's read model carries Tier::Kb and Tier::Server only, so the page prints the KB's answer although the client can answer it; wiring the client tier is a migration with its own card. |
-| `spell.category` | spell-page | yes | no | yes | no | kb | client>kb>void | Same as `spell.name`: KB answers today; client tier unwired.  reason: the reboot's read model carries Tier::Kb and Tier::Server only, so the page prints the KB's answer although the client can answer it; wiring the client tier is a migration with its own card. |
+| `spell.name` | spell-page | yes | partial | yes | no | kb | client>server>kb | The recipes group is KB by construction (seam contract §4.2). Fixture-measured only until the staged KB returns; the oracle is pinned and `Tier::Client` exists; wiring a field to it is a migration with its own card.  reason: the read model carries `Tier::Client` and the oracle is pinned (`data/importer/client-oracle/manifest.json`), but no builder reads the client cache for this field yet; flipping is a per-field migration card with its own measured diff. |
+| `spell.subtext` | spell-page | yes | no | yes | no | kb | client>kb>void | Same as `spell.name`: KB answers today; the client tier is pinned, no reader yet.  reason: the read model carries `Tier::Client` and the oracle is pinned (`data/importer/client-oracle/manifest.json`), but no builder reads the client cache for this field yet; flipping is a per-field migration card with its own measured diff. |
+| `spell.category` | spell-page | yes | no | yes | no | kb | client>kb>void | Same as `spell.name`: KB answers today; the client tier is pinned, no reader yet.  reason: the read model carries `Tier::Client` and the oracle is pinned (`data/importer/client-oracle/manifest.json`), but no builder reads the client cache for this field yet; flipping is a per-field migration card with its own measured diff. |
 | `recipe.teaching_spell` | spell-page | no | no | yes | no | kb | kb>void | "Who learns it" joins r_spells on the teaching spell's id — a KB-only group. |
 | `recipe.name` | spell-page | no | no | yes | no | kb | kb>void | KB by construction (§4.2); the row's own lineage columns are rendered on the page, never substituted for the model's build. |
-| `recipe.profession` | spell-page | partial | no | yes | no | kb | client>kb>void | KB answers today; the client carries tradeskill data but that tier is not wired.  reason: the reboot's read model carries Tier::Kb and Tier::Server only, so the page prints the KB's answer although the client can answer it; wiring the client tier is a migration with its own card. |
-| `recipe.skill_tier` | spell-page | partial | no | yes | no | kb | client>kb>void | Same as `recipe.profession`.  reason: the reboot's read model carries Tier::Kb and Tier::Server only, so the page prints the KB's answer although the client can answer it; wiring the client tier is a migration with its own card. |
-| `recipe.required_skill` | spell-page | partial | no | yes | no | kb | client>kb>void | Same as `recipe.profession`.  reason: the reboot's read model carries Tier::Kb and Tier::Server only, so the page prints the KB's answer although the client can answer it; wiring the client tier is a migration with its own card. |
+| `recipe.profession` | spell-page | partial | no | yes | no | kb | client>kb>void | KB answers today; the client carries tradeskill data and the oracle is pinned, but no builder reads it for this field yet.  reason: the read model carries `Tier::Client` and the oracle is pinned (`data/importer/client-oracle/manifest.json`), but no builder reads the client cache for this field yet; flipping is a per-field migration card with its own measured diff. |
+| `recipe.skill_tier` | spell-page | partial | no | yes | no | kb | client>kb>void | Same as `recipe.profession`.  reason: the read model carries `Tier::Client` and the oracle is pinned (`data/importer/client-oracle/manifest.json`), but no builder reads the client cache for this field yet; flipping is a per-field migration card with its own measured diff. |
+| `recipe.required_skill` | spell-page | partial | no | yes | no | kb | client>kb>void | Same as `recipe.profession`.  reason: the read model carries `Tier::Client` and the oracle is pinned (`data/importer/client-oracle/manifest.json`), but no builder reads the client cache for this field yet; flipping is a per-field migration card with its own measured diff. |
 | `recipe.tool` | spell-page | no | no | yes | no | kb | kb>void | KB by construction. |
 | `recipe.cooldown_ms` | spell-page | no | yes | yes | no | kb | server>kb>void | The numeric cooldown in milliseconds; same lineage as `recipe.cooldown` — the KB row's own cooldown_source is rendered verbatim. reason: no server extract exists yet, so the KB answers; a server cooldown extract is a card, not a preference flip. |
 | `recipe.cooldown` | spell-page | no | yes | yes | no | kb | server>kb>void | The KB row carries its own cooldown_source lineage verbatim; a server answer would need a server extract that does not exist yet. |
-| `recipe.output_item` | spell-page | yes | no | yes | no | kb | client>kb>void | Joins r_items; the id is the join key in every tier.  reason: the reboot's read model carries Tier::Kb and Tier::Server only, so the page prints the KB's answer although the client can answer it; wiring the client tier is a migration with its own card. |
-| `recipe.output_item_name` | spell-page | yes | no | yes | no | kb | client>kb>void | Joins r_items for the name.  reason: the reboot's read model carries Tier::Kb and Tier::Server only, so the page prints the KB's answer although the client can answer it; wiring the client tier is a migration with its own card. |
+| `recipe.output_item` | spell-page | yes | no | yes | no | kb | client>kb>void | Joins r_items; the id is the join key in every tier.  reason: the read model carries `Tier::Client` and the oracle is pinned (`data/importer/client-oracle/manifest.json`), but no builder reads the client cache for this field yet; flipping is a per-field migration card with its own measured diff. |
+| `recipe.output_item_name` | spell-page | yes | no | yes | no | kb | client>kb>void | Joins r_items for the name.  reason: the read model carries `Tier::Client` and the oracle is pinned (`data/importer/client-oracle/manifest.json`), but no builder reads the client cache for this field yet; flipping is a per-field migration card with its own measured diff. |
 | `recipe.output_count` | spell-page | no | no | yes | no | kb | kb>void | KB by construction. |
 | `recipe.trivial_low` | spell-page | no | no | yes | no | kb | kb>void | KB by construction. |
 | `recipe.trivial_high` | spell-page | no | no | yes | no | kb | kb>void | KB by construction. |
 | `recipe.reagent_count` | spell-page | no | no | yes | no | kb | kb>void | A KB claim, never the list length — the rendered reagent rows are the truth, and a disagreement is rendered, not reconciled. |
 | `recipe_reagent.slot` | spell-page | no | no | yes | no | kb | kb>void | KB by construction. |
 | `recipe_reagent.count` | spell-page | no | no | yes | no | kb | kb>void | NULL preserved as absence, recorded zero as an answer. |
-| `recipe_reagent.item` | spell-page | yes | no | yes | no | kb | client>kb>void | Joins r_items for the reagent link.  reason: the reboot's read model carries Tier::Kb and Tier::Server only, so the page prints the KB's answer although the client can answer it; wiring the client tier is a migration with its own card. |
-| `recipe_reagent.item_name` | spell-page | yes | no | yes | no | kb | client>kb>void | Joins r_items; a nameless reagent renders the absence sentence.  reason: the reboot's read model carries Tier::Kb and Tier::Server only, so the page prints the KB's answer although the client can answer it; wiring the client tier is a migration with its own card. |
+| `recipe_reagent.item` | spell-page | yes | no | yes | no | kb | client>kb>void | Joins r_items for the reagent link.  reason: the read model carries `Tier::Client` and the oracle is pinned (`data/importer/client-oracle/manifest.json`), but no builder reads the client cache for this field yet; flipping is a per-field migration card with its own measured diff. |
+| `recipe_reagent.item_name` | spell-page | yes | no | yes | no | kb | client>kb>void | Joins r_items; a nameless reagent renders the absence sentence.  reason: the read model carries `Tier::Client` and the oracle is pinned (`data/importer/client-oracle/manifest.json`), but no builder reads the client cache for this field yet; flipping is a per-field migration card with its own measured diff. |
 | `item.sell_price` | item-page, item-tooltip | yes | no | yes | no | client+kb | client>kb>void | 0 differ over 19,377; both values are printed. A client zero means no vendor transaction and is dropped, never quoted as `0c`. reason: the reboot's static page prints the KB's column while the client can answer it — the client block is not wired on that page, and that migration is the flip. |
 | `item.repair_cost` | item-page | yes | yes | partial | yes | computed | computed>client>server>kb | floor(DurabilityCosts cost x max_durability x DurabilityQuality[2q+2]): 100 cost rows and 18 quality rows in client build 1.60.1.71139, the formula exact to the copper on five live Forever pages (868, 19019, 19972, 12414, 258882 hand-checked in `testing/fixtures/read-build-durability/expected.json`); max durability is the server extract's 8,163 rows joined onto the read model (#271), the multipliers and class/subclass are the client's, and item level/quality fall back to the KB when the client row lacks them. Every missing input is a named refusal beside the sell price, never `0c`. reason: no single tier holds the number — the bill is computed over client tables and a server extract, so the computed tier answers. |
 | `item.buy_price` | item-page, npc-page | yes | yes | yes | no | client+kb | client>server>kb | 0 differ over 19,377; NPC vendor tables print the KB's column. |
-| `item.starts_quest` | item-page | yes | no | yes | no | kb | client>kb>void | reason: the reboot's read model carries `Tier::Kb` and `Tier::Server` only (`data/notthott-data/src/lib.rs:111`), so its item page prints the KB's `starts_quest` column; the client measured 0 disagreements with the KB over the 19,377 ids both tiers name (the diff report below), so the flip is a migration card, not a numbers problem. No tier-2 extract in this tree names an item start-quest column, so server is `no` by the ladder's ownership list, not by a dump scan. |
+| `item.starts_quest` | item-page | yes | no | yes | no | kb | client>kb>void | reason: the read model has carried `Tier::Client` since the oracle was re-pinned (t_1c332ad4), but its item page still prints the KB's `starts_quest` column; the client measured 0 disagreements with the KB over the 19,377 ids both tiers name (the diff report below), so the flip is a migration card, not a numbers problem. No tier-2 extract in this tree names an item start-quest column, so server is `no` by the ladder's ownership list, not by a dump scan. |
 | `item.max_durability` | item-page | no | yes | no | no | server | server>void | the client cannot answer a per-item durability cap (the ladder's tier-1 `cannot answer` cell names it) and the item-slice KB the model is built from carries no durability column (`testing/fixtures/item-slice/make_kb.py`); the read model joins the CMaNGOS classic-db `item_template.MaxDurability` extract (`data/importer/scripts/wow_read_build.py:84-98`) and stamps the cell with that extract's `sha256`/`licence`/`upstream` pins (`data/notthott-data/src/lib.rs:480-500`), which is why the page prints `data-tier="server"` beside them. |
 | `item.quest_drop_kind` | item-page | no | yes | no | no | server | server | The quest-only-drop overlay is the only tier that carries it: the KB's `item_sources` discarded every quest-only drop at upstream build time (`wow_read_build.py`, the overlay comment block), and the client has no quest-drop table to ask. Each cell carries the overlay row's own `sha256`/`version`/`commit` pins. |
 | `item.quest_drop_name` | item-page | no | yes | no | no | server | server | Resolved by the pinned overlay's build from the server dump's npc/object/item tables; the page prints the kind and id beside it, so an unresolved name stays a named absence, not a bare id. |

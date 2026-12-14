@@ -43,6 +43,16 @@ jobs:
         run: |
           python3 testing/precedence_gate.py
           python3 testing/precedence_gate.py --self-test
+      - name: the client oracle is pinned and the build watcher holds
+        # Offline pieces (self-tests, the recording check) are deterministic;
+        # --watch re-fetches the live wowf version service and exits 10 by
+        # name the day the product moves past the recording — that red is
+        # the flag, not a failure (docs/data-precedence.md, the oracle pin).
+        run: |
+          python3 data/importer/scripts/client_oracle_fetch.py --self-test
+          python3 testing/client_build_watch.py --self-test
+          python3 testing/client_build_watch.py --check
+          python3 testing/client_build_watch.py --watch
       - name: data policy gate (no wowhead fetchers)
         run: |
           python3 testing/data_policy_gate.py --self-test
