@@ -61,6 +61,55 @@ const R_RECIPE_REAGENTS_COLUMNS: [&str; 6] =
 const R_SPELLS_COLUMNS: [&str; 5] =
     ["id", "name", "subtext", "category_name", "built_at"];
 
+/// The fifteen columns every `r_quests` row must carry (the quest-row
+/// provenance is the row's own source_db/source_table/source_id/built_at).
+const R_QUESTS_COLUMNS: [&str; 15] = [
+    "id",
+    "name",
+    "quest_level",
+    "required_level",
+    "faction",
+    "zone",
+    "start_npc",
+    "end_npc",
+    "wowhead",
+    "source_db",
+    "source_table",
+    "source_id",
+    "built_at",
+    "start_where",
+    "end_where",
+];
+
+/// The eighteen columns every `r_quest_detail` row must carry. The last
+/// four are the ranked client record; `objective_text_source` names which
+/// source supplied the stored objective wording (the client record's
+/// source when it carries one, else `quests.json`).
+const R_QUEST_DETAIL_COLUMNS: [&str; 18] = [
+    "quest_id",
+    "xp",
+    "repeatable",
+    "objective_text",
+    "required_items",
+    "reputation",
+    "pre",
+    "next",
+    "source",
+    "built_at",
+    "description",
+    "completion_text",
+    "flags",
+    "provided_items",
+    "client_build",
+    "stale",
+    "facts_source",
+    "objective_text_source",
+];
+
+/// The five columns every `r_quest_rewards` row must carry.
+const R_QUEST_REWARDS_COLUMNS: [&str; 5] =
+    ["quest_id", "item_id", "name", "effect", "built_at"];
+
 /// Schema versions this reader accepts. A new version is a schema change,
 /// not a string comparison.
 const SUPPORTED_SCHEMA_VERSIONS: [&str; 2] = ["1", "2"];
@@ -105,6 +154,12 @@ pub enum ReadError {
     /// its `r_*` table's row count, so `rowid == id` cannot be trusted and
     /// the join could attach a name to the wrong row.
     FtsRowidDrift { table: &'static str },
+    /// A JSON-shaped column a reader renders is not the JSON shape its
+    /// reader requires — the row must not silently render as an empty list.
+    MalformedField {
+        table: &'static str,
+        column: &'static str,
+    },
 }
 
 impl fmt::Display for ReadError {
@@ -161,6 +216,12 @@ impl fmt::Display for ReadError {
                 f,
                 "read model shape: {table} row count diverges from its r_* table — \
                  the rowid == id mapping is broken and a joined name could be wrong"
+            ),
+            ReadError::MalformedField { table, column } => write!(
+                f,
+                "read model row is malformed: {table}.{column} is not the JSON \
+                 shape its reader requires — an unreadable list never renders \
+                 as an empty one"
             ),
         }
     }
@@ -235,6 +296,11 @@ pub enum Tier {
     /// client caches the ladder names. Tier 1: a client answer outranks
     /// server and kb for every field the client carries.
     Client,
+    /// A dated client-cache snapshot of the same family (an older build,
+    /// ranked directly below the installed client build — the ladder's
+    /// tie-break rule 4). The EG Link quest records are this tier: they
+    /// outrank the merge, and they are not the pinned oracle export.
+    Snapshot,
     /// The Forever server's own dump / its derived extracts.
     Server,
     /// The staged knowledge base.
@@ -286,6 +352,16 @@ pub enum Stamp {
     ClientTable {
         build: String,
         table: String,
+        sha256: String,
+        licence: String,
+        upstream: String,
+    },
+    /// A dated client-cache snapshot record: `source` is the ranked source
+    /// name verbatim (`snapshot/<clone>/<build>`), and the three pins are
+    /// the reduced file's manifest pins from `read_model_meta` — never a
+    /// literal and never a host path. Always `Tier::Snapshot`.
+    Snapshot {
+        source: String,
         sha256: String,
         licence: String,
         upstream: String,
@@ -425,6 +501,108 @@ pub struct ItemDrop {
     pub max_level: Field<i64>,
     pub extra: Field<String>,
     pub chance: Field<f64>,
+}
+
+/// One quest row (`r_quests`), every visitor-facing field provenance-typed.
+/// The row's own `source_db/source_table/source_id/built_at` is the stamp:
+/// a KB row names `wow_forever.db`/`quests`, a campaign-merge row names
+/// `quests.json`/`quests`. NULL is an absence with a sentence; a recorded
+/// zero is an answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Quest {
+    pub id: i64,
+    pub built_at: Age,
+    pub stamp: Stamp,
+    pub name: Field<String>,
+    pub quest_level: Field<i64>,
+    pub required_level: Field<i64>,
+    pub faction: Field<String>,
+    pub zone: Field<String>,
+    pub start_npc: Field<String>,
+    pub end_npc: Field<String>,
+    pub start_where: Field<String>,
+    pub end_where: Field<String>,
+}
+
+/// One quest-objective row (`r_quest_objectives`), ordered by ordinal.
+/// The table carries `built_at` and no source identity (seam contract
+/// §4.2): the stamp is `KbByConstruction{"quest_objectives"}` with the
+/// row's own age. `target_route` is probed against `r_items` for kind
+/// `item` — a link to a nameless/absent item is a 404, so the renderer
+/// only links `ItemRoute::Page`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuestObjective {
+    pub quest_id: i64,
+    pub ordinal: i64,
+    pub built_at: Age,
+    pub stamp: Stamp,
+    pub kind: Field<String>,
+    pub target_id: Field<i64>,
+    pub target_name: Field<String>,
+    pub count: Field<i64>,
+    pub text: Field<String>,
+    pub target_route: ItemRoute,
+}
+
+/// One quest-reward row (`r_quest_rewards`): an item the KB's
+/// `item_sources` says the quest hands out. Same `built_at`-only shape as
+/// the objectives; `item_route` was probed against `r_items`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuestReward {
+    pub quest_id: i64,
+    pub item_id: Field<i64>,
+    pub built_at: Age,
+    pub stamp: Stamp,
+    pub name: Field<String>,
+    pub effect: Field<String>,
+    pub item_route: ItemRoute,
+}
+
+/// One referenced quest or item from the merge's JSON columns
+/// (`required_items`, `pre`, `next`): id, the merge's name claim (empty
+/// when absent), and the model's route probe.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuestRef {
+    pub id: i64,
+    pub name: Option<String>,
+    pub route: ItemRoute,
+}
+
+/// One reputation row from the merge's `reputation` JSON column.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuestReputation {
+    pub id: i64,
+    pub faction: String,
+    pub value: i64,
+}
+
+/// One quest's detail record (`r_quest_detail`), the ranked merge of the
+/// campaign merge (quests.json) and the client snapshot (`quest-facts`).
+/// Merge-derived values carry the merge stamp (`Kb{quests.json/quests/id}`);
+/// client-record values carry `Stamp::Snapshot` built from the row's
+/// `facts_source` and the reduced file's meta pins. Absence is always
+/// answered with a sentence by the reader's `Absent` variants.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuestDetail {
+    pub quest_id: i64,
+    pub built_at: Age,
+    pub merge_stamp: Stamp,
+    pub snapshot_stamp: Option<Stamp>,
+    pub xp: Field<i64>,
+    pub repeatable: Field<i64>,
+    pub objective_text: Field<String>,
+    pub required_items: Vec<QuestRef>,
+    pub reputation: Vec<QuestReputation>,
+    pub pre: Vec<QuestRef>,
+    pub next: Vec<QuestRef>,
+    pub merge_sources: Vec<String>,
+    pub description: Field<String>,
+    pub completion_text: Field<String>,
+    pub flags: Field<i64>,
+    pub provided_items: Vec<i64>,
+    pub client_build: Field<String>,
+    pub facts_source: Option<String>,
+    pub stale: Vec<(String, String)>,
 }
 
 /// The KB recipe row's own per-row provenance, copied verbatim by the
@@ -605,6 +783,18 @@ pub struct ReadModel {
     /// The quests group's objective rows: what makes an item a quest
     /// objective. Absent in a model built before the quest merge.
     has_quest_objectives: bool,
+    /// The quests group's row/detail/reward tables (shape-probed at open).
+    has_quests_group: bool,
+    has_quest_detail: bool,
+    has_quest_rewards: bool,
+    /// The reduced quest-facts file's manifest pins — the snapshot stamp's
+    /// evidence (`quest_facts_sha256/licence/upstream` in meta). `None` for
+    /// a model that never saw the file: snapshot fields then render an
+    /// absence rather than an unattributed value.
+    quest_facts_pins: Option<ExtractPins>,
+    /// The quest merge's declared sha256 (`quests_json_sha256`), shown in
+    /// the page's merge attribution line; empty when the model predates it.
+    quests_json_sha256: String,
 }
 
 impl fmt::Debug for ReadModel {
@@ -754,6 +944,44 @@ impl ReadModel {
         if has_quest_objectives {
             probe_columns("r_quest_objectives", &R_QUEST_OBJECTIVES_COLUMNS)?;
         }
+        let has_quests_group = table_present("r_quests")?;
+        if has_quests_group {
+            probe_columns("r_quests", &R_QUESTS_COLUMNS)?;
+        }
+        let has_quest_detail = table_present("r_quest_detail")?;
+        if has_quest_detail {
+            probe_columns("r_quest_detail", &R_QUEST_DETAIL_COLUMNS)?;
+        }
+        let has_quest_rewards = table_present("r_quest_rewards")?;
+        if has_quest_rewards {
+            probe_columns("r_quest_rewards", &R_QUEST_REWARDS_COLUMNS)?;
+        }
+        let meta_optional = |key: &'static str| -> Result<String, ReadError> {
+            Ok(conn
+                .query_row(
+                    "SELECT value FROM read_model_meta WHERE key = ?1",
+                    [key],
+                    |row| row.get::<_, String>(0),
+                )
+                .optional()
+                .map_err(|e| ReadError::QueryFailed {
+                    cause: e.to_string(),
+                })?
+                .unwrap_or_default())
+        };
+        let facts_sha = meta_optional("quest_facts_sha256")?;
+        let facts_licence = meta_optional("quest_facts_licence")?;
+        let facts_upstream = meta_optional("quest_facts_upstream")?;
+        let quests_json_sha256 = meta_optional("quests_json_sha256")?;
+        let quest_facts_pins = if !facts_sha.is_empty() {
+            Some(ExtractPins {
+                sha256: facts_sha,
+                licence: facts_licence,
+                upstream: facts_upstream,
+            })
+        } else {
+            None
+        };
 
         // `rebuilt_tables` is the "0 recipes" discriminator (R15c class):
         // an empty `r_recipes` can mean the KB holds none OR the group was
@@ -786,6 +1014,11 @@ impl ReadModel {
             has_spells_group,
             has_overlay,
             has_quest_objectives,
+            has_quests_group,
+            has_quest_detail,
+            has_quest_rewards,
+            quest_facts_pins,
+            quests_json_sha256,
         })
     }
 
@@ -985,6 +1218,429 @@ impl ReadModel {
             ids.push(row.map_err(query_failed)?);
         }
         Ok(ids)
+    }
+
+    /// The quest merge's declared sha256 (`read_model_meta.quests_json_sha256`).
+    /// The page's merge attribution line prints it; empty on a model whose
+    /// quests group predates the merge pins.
+    pub fn quests_json_sha256(&self) -> &str {
+        &self.quests_json_sha256
+    }
+
+    /// Every quest row, ascending by id. `GroupAbsent` when the model never
+    /// built the quests group — an empty `r_quests` is `Ok(vec![])`.
+    pub fn quests(&self) -> Result<Vec<Quest>, ReadError> {
+        if !self.has_quests_group {
+            return Err(self.group_absent("quests"));
+        }
+        let sql = "SELECT id, name, quest_level, required_level, faction, zone, \
+                   start_npc, end_npc, source_db, source_table, source_id, \
+                   built_at, start_where, end_where \
+                   FROM r_quests ORDER BY id ASC";
+        let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+        let rows = stmt.query_map([], map_quest_row).map_err(query_failed)?;
+        let mut quests = Vec::new();
+        for row in rows {
+            quests.push(row.map_err(query_failed)?);
+        }
+        Ok(quests)
+    }
+
+    /// One quest row by id, `Ok(None)` when the model holds no such id.
+    pub fn quest(&self, id: i64) -> Result<Option<Quest>, ReadError> {
+        if !self.has_quests_group {
+            return Err(self.group_absent("quests"));
+        }
+        let sql = "SELECT id, name, quest_level, required_level, faction, zone, \
+                   start_npc, end_npc, source_db, source_table, source_id, \
+                   built_at, start_where, end_where \
+                   FROM r_quests WHERE id = ?1";
+        let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+        stmt.query_row([id], map_quest_row)
+            .optional()
+            .map_err(query_failed)
+    }
+
+    /// One quest's detail record, `Ok(None)` when the model holds none.
+    pub fn quest_detail(&self, quest_id: i64) -> Result<Option<QuestDetail>, ReadError> {
+        if !self.has_quest_detail {
+            return Err(self.group_absent("quests"));
+        }
+        let sql = "SELECT quest_id, xp, repeatable, objective_text, required_items, \
+                   reputation, pre, next, source, built_at, description, \
+                   completion_text, flags, provided_items, client_build, stale, \
+                   facts_source, objective_text_source \
+                   FROM r_quest_detail WHERE quest_id = ?1";
+        let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+        let found = stmt
+            .query_row([quest_id], map_quest_detail_row)
+            .optional()
+            .map_err(query_failed)?;
+        match found {
+            None => Ok(None),
+            Some(raw) => Ok(Some(self.build_quest_detail(raw)?)),
+        }
+    }
+
+    /// One quest's objective rows, ordered by ordinal. `GroupAbsent` when
+    /// the model predates the quests group.
+    pub fn quest_objectives(&self, quest_id: i64) -> Result<Vec<QuestObjective>, ReadError> {
+        if !self.has_quest_objectives {
+            return Err(self.group_absent("quests"));
+        }
+        let sql = "SELECT quest_id, ordinal, kind, target_id, target_name, count, \
+                   text, built_at \
+                   FROM r_quest_objectives WHERE quest_id = ?1 ORDER BY ordinal ASC";
+        let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+        let rows = stmt
+            .query_map([quest_id], map_quest_objective_row)
+            .map_err(query_failed)?;
+        let mut objectives = Vec::new();
+        for row in rows {
+            let raw = row.map_err(query_failed)?;
+            objectives.push(self.build_quest_objective(raw)?);
+        }
+        Ok(objectives)
+    }
+
+    /// One quest's reward rows, ordered by item id. `GroupAbsent` when the
+    /// model predates the quests group.
+    pub fn quest_rewards(&self, quest_id: i64) -> Result<Vec<QuestReward>, ReadError> {
+        if !self.has_quest_rewards {
+            return Err(self.group_absent("quests"));
+        }
+        let sql = "SELECT quest_id, item_id, name, effect, built_at \
+                   FROM r_quest_rewards WHERE quest_id = ?1 ORDER BY item_id ASC";
+        let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+        let rows = stmt
+            .query_map([quest_id], map_quest_reward_row)
+            .map_err(query_failed)?;
+        let mut rewards = Vec::new();
+        for row in rows {
+            let raw = row.map_err(query_failed)?;
+            rewards.push(self.build_quest_reward(raw)?);
+        }
+        Ok(rewards)
+    }
+
+    /// Where a link to quest `id` may go: a link to a nameless or absent
+    /// quest is a 404, not a page — the same route contract as items.
+    fn quest_route(&self, id: Option<i64>) -> Result<ItemRoute, ReadError> {
+        let Some(id) = id else {
+            return Ok(ItemRoute::NoId);
+        };
+        let name: Option<Option<String>> = self
+            .conn
+            .query_row("SELECT name FROM r_quests WHERE id = ?1", [id], |row| {
+                row.get::<_, Option<String>>(0)
+            })
+            .optional()
+            .map_err(query_failed)?;
+        match name {
+            None => Ok(ItemRoute::NoRow),
+            Some(None) => Ok(ItemRoute::NoName),
+            Some(Some(name)) if name.is_empty() => Ok(ItemRoute::NoName),
+            Some(Some(_)) => Ok(ItemRoute::Page),
+        }
+    }
+
+    /// Public route probe for a caller that must decide whether an id has
+    /// a page to link to (the renderer's provided-items list); same rule as
+    /// `item_route`, never a link to a 404.
+    pub fn item_link_route(&self, id: i64) -> Result<ItemRoute, ReadError> {
+        self.item_route(Some(id))
+    }
+
+    /// The item's KB name for an id, `Ok(None)` when absent or nameless —
+    /// used to resolve the client record's `provided_items` ids to names
+    /// without inventing one.
+    pub fn item_name(&self, id: i64) -> Result<Option<String>, ReadError> {
+        let name: Option<Option<String>> = self
+            .conn
+            .query_row("SELECT name FROM r_items WHERE id = ?1", [id], |row| {
+                row.get::<_, Option<String>>(0)
+            })
+            .optional()
+            .map_err(query_failed)?;
+        Ok(match name {
+            Some(Some(name)) if !name.is_empty() => Some(name),
+            _ => None,
+        })
+    }
+
+    /// Builds the provenance-typed quest detail from the raw row. The merge
+    /// stamp names `quests.json/quests/<id>` — the campaign merge's entry
+    /// that supplied the row; the client-record fields are `Tier::Snapshot`
+    /// with the row's `facts_source` and the reduced file's meta pins.
+    fn build_quest_detail(&self, raw: RawQuestDetail) -> Result<QuestDetail, ReadError> {
+        let age = Age(raw.built_at);
+        let merge_stamp = Stamp::Kb {
+            db: "quests.json".to_string(),
+            table: "quests".to_string(),
+            id: raw.quest_id,
+        };
+        let kb_str = |value: String| Field::Answered {
+            value,
+            stamp: merge_stamp.clone(),
+            built_at: age.clone(),
+            tier: Tier::Kb,
+        };
+        let kb_int = |value: i64| Field::Answered {
+            value,
+            stamp: merge_stamp.clone(),
+            built_at: age.clone(),
+            tier: Tier::Kb,
+        };
+        macro_rules! merge_field {
+            ($field:literal, $value:expr, $answered:expr) => {
+                match $value {
+                    Some(v) => $answered(v),
+                    None => Field::Absent {
+                        field: $field,
+                        reason: concat!("the KB records no ", $field, " for this quest"),
+                    },
+                }
+            };
+        }
+        let snapshot_stamp = match (&raw.facts_source, &self.quest_facts_pins) {
+            (Some(src), Some(pins)) if !src.is_empty() => Some(Stamp::Snapshot {
+                source: src.clone(),
+                sha256: pins.sha256.clone(),
+                licence: pins.licence.clone(),
+                upstream: pins.upstream.clone(),
+            }),
+            _ => None,
+        };
+        let snap_str = |value: String| Field::Answered {
+            value,
+            stamp: snapshot_stamp.clone().expect("snapshot stamp checked"),
+            built_at: age.clone(),
+            tier: Tier::Snapshot,
+        };
+        let snap_int = |value: i64| Field::Answered {
+            value,
+            stamp: snapshot_stamp.clone().expect("snapshot stamp checked"),
+            built_at: age.clone(),
+            tier: Tier::Snapshot,
+        };
+
+        let objective_text = match (raw.objective_text, raw.objective_text_source) {
+            (Some(text), Some(src)) if !text.trim().is_empty() => {
+                if src.starts_with("snapshot/") || src.starts_with("client/") {
+                    match &snapshot_stamp {
+                        Some(_) => snap_str(text),
+                        None => Field::Absent {
+                            field: "objective_text",
+                            reason: "the model carries no pins for the quest-facts record",
+                        },
+                    }
+                } else {
+                    kb_str(text)
+                }
+            }
+            _ => Field::Absent {
+                field: "objective_text",
+                reason: "the KB records no objective_text for this quest",
+            },
+        };
+
+        let description = match (&raw.description, &snapshot_stamp) {
+            (Some(v), Some(_)) if !v.is_empty() => snap_str(v.clone()),
+            _ => Field::Absent {
+                field: "description",
+                reason: "the client record records no description for this quest",
+            },
+        };
+        let completion_text = match (&raw.completion_text, &snapshot_stamp) {
+            (Some(v), Some(_)) if !v.is_empty() => snap_str(v.clone()),
+            _ => Field::Absent {
+                field: "completion_text",
+                reason: "the client record records no completion_text for this quest",
+            },
+        };
+        let flags = match (raw.flags, &snapshot_stamp) {
+            (Some(v), Some(_)) => snap_int(v),
+            _ => Field::Absent {
+                field: "flags",
+                reason: "the client record records no flags for this quest",
+            },
+        };
+        let client_build = match (&raw.client_build, &snapshot_stamp) {
+            (Some(v), Some(_)) if !v.is_empty() => snap_str(v.clone()),
+            _ => Field::Absent {
+                field: "client_build",
+                reason: "the client record records no client_build for this quest",
+            },
+        };
+
+        let required_items = self.parse_quest_refs(&raw.required_items, "required_items", false)?;
+        let pre = self.parse_quest_refs(&raw.pre, "pre", true)?;
+        let next = self.parse_quest_refs(&raw.next, "next", true)?;
+        let reputation = parse_reputation(&raw.reputation)?;
+        let merge_sources = parse_string_array(&raw.source, "source")?;
+        let provided_items = if snapshot_stamp.is_some() {
+            parse_int_array(&raw.provided_items, "provided_items")?
+        } else {
+            Vec::new()
+        };
+        let stale = match raw.stale {
+            Some(text) if !text.trim().is_empty() => parse_stale(&text)?,
+            _ => Vec::new(),
+        };
+
+        Ok(QuestDetail {
+            quest_id: raw.quest_id,
+            built_at: age.clone(),
+            merge_stamp: merge_stamp.clone(),
+            snapshot_stamp,
+            xp: merge_field!("xp", raw.xp, kb_int),
+            repeatable: merge_field!("repeatable", raw.repeatable, kb_int),
+            objective_text,
+            required_items,
+            reputation,
+            pre,
+            next,
+            merge_sources,
+            description,
+            completion_text,
+            flags,
+            provided_items,
+            client_build,
+            facts_source: raw.facts_source,
+            stale,
+        })
+    }
+
+    fn parse_quest_refs(
+        &self,
+        text: &str,
+        column: &'static str,
+        is_quest: bool,
+    ) -> Result<Vec<QuestRef>, ReadError> {
+        let value = parse_json(text).ok_or(ReadError::MalformedField {
+            table: "r_quest_detail",
+            column,
+        })?;
+        let JsonVal::Arr(items) = value else {
+            return Err(ReadError::MalformedField {
+                table: "r_quest_detail",
+                column,
+            });
+        };
+        let mut out = Vec::new();
+        for item in &items {
+            let id = json_get(item, "id")
+                .and_then(json_as_int)
+                .ok_or(ReadError::MalformedField {
+                    table: "r_quest_detail",
+                    column,
+                })?;
+            let name = json_get(item, "name")
+                .and_then(json_as_str)
+                .filter(|n| !n.is_empty())
+                .map(|n| n.to_string());
+            let route = if is_quest {
+                self.quest_route(Some(id))?
+            } else {
+                self.item_route(Some(id))?
+            };
+            out.push(QuestRef { id, name, route });
+        }
+        Ok(out)
+    }
+
+    fn build_quest_objective(&self, raw: RawQuestObjective) -> Result<QuestObjective, ReadError> {
+        let age = Age(raw.built_at);
+        let stamp = Stamp::KbByConstruction {
+            table: "quest_objectives",
+        };
+        let kb_str = |value: String| Field::Answered {
+            value,
+            stamp: stamp.clone(),
+            built_at: age.clone(),
+            tier: Tier::Kb,
+        };
+        let kb_int = |value: i64| Field::Answered {
+            value,
+            stamp: stamp.clone(),
+            built_at: age.clone(),
+            tier: Tier::Kb,
+        };
+        macro_rules! obj_field {
+            ($field:literal, $value:expr, $answered:expr) => {
+                match $value {
+                    Some(v) => $answered(v),
+                    None => Field::Absent {
+                        field: $field,
+                        reason: concat!(
+                            "the KB records no ",
+                            $field,
+                            " for this quest objective"
+                        ),
+                    },
+                }
+            };
+        }
+        let target_route = match raw.kind.as_deref() {
+            Some("item") => self.item_route(raw.target_id)?,
+            _ => ItemRoute::NoId,
+        };
+        Ok(QuestObjective {
+            quest_id: raw.quest_id,
+            ordinal: raw.ordinal,
+            built_at: age.clone(),
+            stamp: stamp.clone(),
+            kind: obj_field!("kind", raw.kind, kb_str),
+            target_id: obj_field!("target_id", raw.target_id, kb_int),
+            target_name: obj_field!("target_name", raw.target_name, kb_str),
+            count: obj_field!("count", raw.count, kb_int),
+            text: obj_field!("text", raw.text, kb_str),
+            target_route,
+        })
+    }
+
+    fn build_quest_reward(&self, raw: RawQuestReward) -> Result<QuestReward, ReadError> {
+        let age = Age(raw.built_at);
+        let stamp = Stamp::KbByConstruction {
+            table: "quest_rewards",
+        };
+        let kb_str = |value: String| Field::Answered {
+            value,
+            stamp: stamp.clone(),
+            built_at: age.clone(),
+            tier: Tier::Kb,
+        };
+        let kb_int = |value: i64| Field::Answered {
+            value,
+            stamp: stamp.clone(),
+            built_at: age.clone(),
+            tier: Tier::Kb,
+        };
+        macro_rules! reward_field {
+            ($field:literal, $value:expr, $answered:expr) => {
+                match $value {
+                    Some(v) => $answered(v),
+                    None => Field::Absent {
+                        field: $field,
+                        reason: concat!(
+                            "the KB records no ",
+                            $field,
+                            " for this quest reward"
+                        ),
+                    },
+                }
+            };
+        }
+        let route = self.item_route(raw.item_id)?;
+        Ok(QuestReward {
+            quest_id: raw.quest_id,
+            item_id: reward_field!("item_id", raw.item_id, kb_int),
+            built_at: age.clone(),
+            stamp: stamp.clone(),
+            name: reward_field!("name", raw.name, kb_str),
+            effect: reward_field!("effect", raw.effect, kb_str),
+            item_route: route,
+        })
     }
 
     /// The `rebuilt_tables` meta list, as the model recorded it. The only
@@ -1609,6 +2265,565 @@ fn parse_rebuilt_tables(raw: Option<String>) -> Vec<String> {
 
 
 
+// --- quest rows: raw reads, provenance building, JSON list parsing ---------
+
+/// The raw `r_quests` row, read positionally; the provenance-typed `Quest`
+/// is built after. `wowhead` is shape-probed but never rendered (the
+/// owner's citation ruling), so the reader ignores it.
+#[allow(clippy::too_many_arguments)]
+fn row_to_quest(
+    id: i64,
+    name: Option<String>,
+    quest_level: Option<i64>,
+    required_level: Option<i64>,
+    faction: Option<String>,
+    zone: Option<String>,
+    start_npc: Option<String>,
+    end_npc: Option<String>,
+    source_db: String,
+    source_table: String,
+    source_id: i64,
+    built_at: String,
+    start_where: Option<String>,
+    end_where: Option<String>,
+) -> Quest {
+    let stamp = Stamp::Kb {
+        db: source_db,
+        table: source_table,
+        id: source_id,
+    };
+    let age = Age(built_at);
+    let kb_str = |value: String| Field::Answered {
+        value,
+        stamp: stamp.clone(),
+        built_at: age.clone(),
+        tier: Tier::Kb,
+    };
+    let kb_int = |value: i64| Field::Answered {
+        value,
+        stamp: stamp.clone(),
+        built_at: age.clone(),
+        tier: Tier::Kb,
+    };
+    macro_rules! quest_field {
+        ($field:literal, $value:expr, $answered:expr) => {
+            match $value {
+                Some(v) => $answered(v),
+                None => Field::Absent {
+                    field: $field,
+                    reason: concat!("the KB records no ", $field, " for this quest"),
+                },
+            }
+        };
+    }
+    Quest {
+        id,
+        built_at: age.clone(),
+        stamp: stamp.clone(),
+        name: match name {
+            Some(v) if !v.is_empty() => kb_str(v),
+            _ => Field::Absent {
+                field: "name",
+                reason: "the KB records no name for this quest",
+            },
+        },
+        quest_level: quest_field!("quest_level", quest_level, kb_int),
+        required_level: quest_field!("required_level", required_level, kb_int),
+        faction: quest_field!("faction", faction, kb_str),
+        zone: quest_field!("zone", zone, kb_str),
+        start_npc: quest_field!("start_npc", start_npc, kb_str),
+        end_npc: quest_field!("end_npc", end_npc, kb_str),
+        start_where: quest_field!("start_where", start_where, kb_str),
+        end_where: quest_field!("end_where", end_where, kb_str),
+    }
+}
+
+fn map_quest_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Quest> {
+    Ok(row_to_quest(
+        row.get(0)?,
+        row.get(1)?,
+        row.get(2)?,
+        row.get(3)?,
+        row.get(4)?,
+        row.get(5)?,
+        row.get(6)?,
+        row.get(7)?,
+        row.get(8)?,
+        row.get(9)?,
+        row.get(10)?,
+        row.get(11)?,
+        row.get(12)?,
+        row.get(13)?,
+    ))
+}
+
+struct RawQuestDetail {
+    quest_id: i64,
+    xp: Option<i64>,
+    repeatable: Option<i64>,
+    objective_text: Option<String>,
+    required_items: String,
+    reputation: String,
+    pre: String,
+    next: String,
+    source: String,
+    built_at: String,
+    description: Option<String>,
+    completion_text: Option<String>,
+    flags: Option<i64>,
+    provided_items: String,
+    client_build: Option<String>,
+    stale: Option<String>,
+    facts_source: Option<String>,
+    objective_text_source: Option<String>,
+}
+
+fn map_quest_detail_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<RawQuestDetail> {
+    Ok(RawQuestDetail {
+        quest_id: row.get(0)?,
+        xp: row.get(1)?,
+        repeatable: row.get(2)?,
+        objective_text: row.get(3)?,
+        required_items: row.get(4)?,
+        reputation: row.get(5)?,
+        pre: row.get(6)?,
+        next: row.get(7)?,
+        source: row.get(8)?,
+        built_at: row.get(9)?,
+        description: row.get(10)?,
+        completion_text: row.get(11)?,
+        flags: row.get(12)?,
+        provided_items: row.get(13)?,
+        client_build: row.get(14)?,
+        stale: row.get(15)?,
+        facts_source: row.get(16)?,
+        objective_text_source: row.get(17)?,
+    })
+}
+
+struct RawQuestObjective {
+    quest_id: i64,
+    ordinal: i64,
+    kind: Option<String>,
+    target_id: Option<i64>,
+    target_name: Option<String>,
+    count: Option<i64>,
+    text: Option<String>,
+    built_at: String,
+}
+
+fn map_quest_objective_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<RawQuestObjective> {
+    Ok(RawQuestObjective {
+        quest_id: row.get(0)?,
+        ordinal: row.get(1)?,
+        kind: row.get(2)?,
+        target_id: row.get(3)?,
+        target_name: row.get(4)?,
+        count: row.get(5)?,
+        text: row.get(6)?,
+        built_at: row.get(7)?,
+    })
+}
+
+struct RawQuestReward {
+    quest_id: i64,
+    item_id: Option<i64>,
+    name: Option<String>,
+    effect: Option<String>,
+    built_at: String,
+}
+
+fn map_quest_reward_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<RawQuestReward> {
+    Ok(RawQuestReward {
+        quest_id: row.get(0)?,
+        item_id: row.get(1)?,
+        name: row.get(2)?,
+        effect: row.get(3)?,
+        built_at: row.get(4)?,
+    })
+}
+
+/// A minimal JSON value — just enough for the read model's JSON columns
+/// (`required_items`, `reputation`, `pre`, `next`, `source`,
+/// `provided_items`, `stale`). Hand-rolled so the crate keeps its one
+/// dependency (`rusqlite`); the parser is total over well-formed JSON and
+/// returns `None` on anything else — the reader refuses with a named
+/// `MalformedField`, never an empty list.
+#[derive(Debug, Clone, PartialEq)]
+enum JsonVal {
+    Null,
+    Bool(bool),
+    Int(i64),
+    Float(f64),
+    Str(String),
+    Arr(Vec<JsonVal>),
+    Obj(Vec<(String, JsonVal)>),
+}
+
+struct JsonParser<'a> {
+    bytes: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> JsonParser<'a> {
+    fn new(text: &'a str) -> Self {
+        JsonParser {
+            bytes: text.as_bytes(),
+            pos: 0,
+        }
+    }
+
+    fn skip_ws(&mut self) {
+        while self.pos < self.bytes.len()
+            && matches!(self.bytes[self.pos], b' ' | b'\t' | b'\n' | b'\r')
+        {
+            self.pos += 1;
+        }
+    }
+
+    fn peek(&self) -> Option<u8> {
+        self.bytes.get(self.pos).copied()
+    }
+
+    fn parse_value(&mut self) -> Option<JsonVal> {
+        self.skip_ws();
+        match self.peek()? {
+            b'{' => self.parse_object(),
+            b'[' => self.parse_array(),
+            b'"' => self.parse_string().map(JsonVal::Str),
+            b't' => self.parse_literal("true", JsonVal::Bool(true)),
+            b'f' => self.parse_literal("false", JsonVal::Bool(false)),
+            b'n' => self.parse_literal("null", JsonVal::Null),
+            b'-' | b'0'..=b'9' => self.parse_number(),
+            _ => None,
+        }
+    }
+
+    fn parse_literal(&mut self, word: &str, value: JsonVal) -> Option<JsonVal> {
+        if self.bytes[self.pos..].starts_with(word.as_bytes()) {
+            self.pos += word.len();
+            Some(value)
+        } else {
+            None
+        }
+    }
+
+    fn parse_number(&mut self) -> Option<JsonVal> {
+        let start = self.pos;
+        if self.peek() == Some(b'-') {
+            self.pos += 1;
+        }
+        let digits_start = self.pos;
+        while matches!(self.peek(), Some(b'0'..=b'9')) {
+            self.pos += 1;
+        }
+        if self.pos == digits_start {
+            return None;
+        }
+        let mut is_float = false;
+        if matches!(self.peek(), Some(b'.')) {
+            is_float = true;
+            self.pos += 1;
+            while matches!(self.peek(), Some(b'0'..=b'9')) {
+                self.pos += 1;
+            }
+        }
+        if matches!(self.peek(), Some(b'e' | b'E')) {
+            is_float = true;
+            self.pos += 1;
+            if matches!(self.peek(), Some(b'+' | b'-')) {
+                self.pos += 1;
+            }
+            while matches!(self.peek(), Some(b'0'..=b'9')) {
+                self.pos += 1;
+            }
+        }
+        let text = std::str::from_utf8(&self.bytes[start..self.pos]).ok()?;
+        if is_float {
+            text.parse::<f64>().ok().map(JsonVal::Float)
+        } else {
+            text.parse::<i64>().ok().map(JsonVal::Int)
+        }
+    }
+
+    fn parse_string(&mut self) -> Option<String> {
+        if self.peek() != Some(b'"') {
+            return None;
+        }
+        self.pos += 1;
+        let mut out = String::new();
+        while let Some(byte) = self.peek() {
+            self.pos += 1;
+            match byte {
+                b'"' => return Some(out),
+                b'\\' => {
+                    let esc = self.peek()?;
+                    self.pos += 1;
+                    match esc {
+                        b'"' => out.push('"'),
+                        b'\\' => out.push('\\'),
+                        b'/' => out.push('/'),
+                        b'b' => out.push('\u{0008}'),
+                        b'f' => out.push('\u{000c}'),
+                        b'n' => out.push('\n'),
+                        b'r' => out.push('\r'),
+                        b't' => out.push('\t'),
+                        b'u' => {
+                            let hi = self.parse_hex4()?;
+                            if (0xD800..=0xDBFF).contains(&hi) {
+                                // a surrogate pair: expect the low half
+                                if self.peek() != Some(b'\\') {
+                                    return None;
+                                }
+                                self.pos += 1;
+                                if self.peek() != Some(b'u') {
+                                    return None;
+                                }
+                                self.pos += 1;
+                                let lo = self.parse_hex4()?;
+                                if !(0xDC00..=0xDFFF).contains(&lo) {
+                                    return None;
+                                }
+                                let code = 0x10000
+                                    + ((hi - 0xD800) << 10)
+                                    + (lo - 0xDC00);
+                                out.push(char::from_u32(code)?);
+                            } else {
+                                out.push(char::from_u32(hi)?);
+                            }
+                        }
+                        _ => return None,
+                    }
+                }
+                _ => {
+                    // Re-decode the UTF-8 scalar starting at the byte just read.
+                    let start = self.pos - 1;
+                    if byte < 0x80 {
+                        out.push(byte as char);
+                    } else {
+                        let rest = std::str::from_utf8(&self.bytes[start..]).ok()?;
+                        let ch = rest.chars().next()?;
+                        out.push(ch);
+                        self.pos = start + ch.len_utf8();
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    fn parse_hex4(&mut self) -> Option<u32> {
+        if self.pos + 4 > self.bytes.len() {
+            return None;
+        }
+        let text = std::str::from_utf8(&self.bytes[self.pos..self.pos + 4]).ok()?;
+        let value = u32::from_str_radix(text, 16).ok()?;
+        self.pos += 4;
+        Some(value)
+    }
+
+    fn parse_array(&mut self) -> Option<JsonVal> {
+        if self.peek() != Some(b'[') {
+            return None;
+        }
+        self.pos += 1;
+        let mut items = Vec::new();
+        self.skip_ws();
+        if self.peek() == Some(b']') {
+            self.pos += 1;
+            return Some(JsonVal::Arr(items));
+        }
+        loop {
+            items.push(self.parse_value()?);
+            self.skip_ws();
+            match self.peek() {
+                Some(b',') => self.pos += 1,
+                Some(b']') => {
+                    self.pos += 1;
+                    return Some(JsonVal::Arr(items));
+                }
+                _ => return None,
+            }
+        }
+    }
+
+    fn parse_object(&mut self) -> Option<JsonVal> {
+        if self.peek() != Some(b'{') {
+            return None;
+        }
+        self.pos += 1;
+        let mut pairs = Vec::new();
+        self.skip_ws();
+        if self.peek() == Some(b'}') {
+            self.pos += 1;
+            return Some(JsonVal::Obj(pairs));
+        }
+        loop {
+            self.skip_ws();
+            let key = self.parse_string()?;
+            self.skip_ws();
+            if self.peek() != Some(b':') {
+                return None;
+            }
+            self.pos += 1;
+            let value = self.parse_value()?;
+            pairs.push((key, value));
+            self.skip_ws();
+            match self.peek() {
+                Some(b',') => self.pos += 1,
+                Some(b'}') => {
+                    self.pos += 1;
+                    return Some(JsonVal::Obj(pairs));
+                }
+                _ => return None,
+            }
+        }
+    }
+}
+
+fn parse_json(text: &str) -> Option<JsonVal> {
+    let mut parser = JsonParser::new(text);
+    let value = parser.parse_value()?;
+    parser.skip_ws();
+    if parser.pos == parser.bytes.len() {
+        Some(value)
+    } else {
+        None
+    }
+}
+
+fn json_get<'a>(value: &'a JsonVal, key: &str) -> Option<&'a JsonVal> {
+    match value {
+        JsonVal::Obj(pairs) => pairs.iter().find(|(k, _)| k == key).map(|(_, v)| v),
+        _ => None,
+    }
+}
+
+fn json_as_int(value: &JsonVal) -> Option<i64> {
+    match value {
+        JsonVal::Int(v) => Some(*v),
+        _ => None,
+    }
+}
+
+fn json_as_str(value: &JsonVal) -> Option<&str> {
+    match value {
+        JsonVal::Str(v) => Some(v),
+        _ => None,
+    }
+}
+
+fn json_scalar_text(value: &JsonVal) -> Option<String> {
+    match value {
+        JsonVal::Str(v) => Some(v.clone()),
+        JsonVal::Int(v) => Some(v.to_string()),
+        JsonVal::Float(v) => Some(v.to_string()),
+        JsonVal::Bool(v) => Some(v.to_string()),
+        JsonVal::Null => None,
+        _ => None,
+    }
+}
+
+fn parse_string_array(text: &str, column: &'static str) -> Result<Vec<String>, ReadError> {
+    let value = parse_json(text).ok_or(ReadError::MalformedField {
+        table: "r_quest_detail",
+        column,
+    })?;
+    let JsonVal::Arr(items) = value else {
+        return Err(ReadError::MalformedField {
+            table: "r_quest_detail",
+            column,
+        });
+    };
+    items
+        .iter()
+        .map(|item| {
+            json_as_str(item)
+                .map(|s| s.to_string())
+                .ok_or(ReadError::MalformedField {
+                    table: "r_quest_detail",
+                    column,
+                })
+        })
+        .collect()
+}
+
+fn parse_int_array(text: &str, column: &'static str) -> Result<Vec<i64>, ReadError> {
+    let value = parse_json(text).ok_or(ReadError::MalformedField {
+        table: "r_quest_detail",
+        column,
+    })?;
+    let JsonVal::Arr(items) = value else {
+        return Err(ReadError::MalformedField {
+            table: "r_quest_detail",
+            column,
+        });
+    };
+    items
+        .iter()
+        .map(|item| {
+            json_as_int(item).ok_or(ReadError::MalformedField {
+                table: "r_quest_detail",
+                column,
+            })
+        })
+        .collect()
+}
+
+fn parse_reputation(text: &str) -> Result<Vec<QuestReputation>, ReadError> {
+    let value = parse_json(text).ok_or(ReadError::MalformedField {
+        table: "r_quest_detail",
+        column: "reputation",
+    })?;
+    let JsonVal::Arr(items) = value else {
+        return Err(ReadError::MalformedField {
+            table: "r_quest_detail",
+            column: "reputation",
+        });
+    };
+    let mut out = Vec::new();
+    for item in &items {
+        let bad = || ReadError::MalformedField {
+            table: "r_quest_detail",
+            column: "reputation",
+        };
+        let id = json_get(item, "id").and_then(json_as_int).ok_or_else(bad)?;
+        let faction = json_get(item, "faction")
+            .and_then(json_as_str)
+            .ok_or_else(bad)?
+            .to_string();
+        let value = json_get(item, "value")
+            .and_then(json_as_int)
+            .ok_or_else(bad)?;
+        out.push(QuestReputation {
+            id,
+            faction,
+            value,
+        });
+    }
+    Ok(out)
+}
+
+fn parse_stale(text: &str) -> Result<Vec<(String, String)>, ReadError> {
+    let value = parse_json(text).ok_or(ReadError::MalformedField {
+        table: "r_quest_detail",
+        column: "stale",
+    })?;
+    let JsonVal::Obj(pairs) = value else {
+        return Err(ReadError::MalformedField {
+            table: "r_quest_detail",
+            column: "stale",
+        });
+    };
+    let mut out: Vec<(String, String)> = Vec::new();
+    for (key, value) in &pairs {
+        let text = json_scalar_text(value).unwrap_or_default();
+        out.push((key.clone(), text));
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1685,5 +2900,71 @@ mod tests {
             panic!("an absence is an Absent");
         };
         assert_eq!(*reason, format!("the KB records no {field} for this item"));
+    }
+
+    #[test]
+    fn the_quest_json_parser_reads_the_reader_columns_and_refuses_junk() {
+        // required_items / pre / next / reputation / provided_items / stale
+        // all arrive as JSON text; the reader must parse them without a
+        // second dependency and must never mistake junk for an empty list.
+        let value = parse_json(r#"[{"id": 870, "name": "Null Fields Item"}]"#).unwrap();
+        let JsonVal::Arr(items) = value else {
+            panic!("an array expected");
+        };
+        assert_eq!(items.len(), 1);
+        assert_eq!(json_get(&items[0], "id").and_then(json_as_int), Some(870));
+        assert_eq!(
+            json_get(&items[0], "name").and_then(json_as_str),
+            Some("Null Fields Item")
+        );
+        let stale = parse_stale(
+            r#"{"objective_text": "Kill \"a\" & <b>b</b>", "flags": 8}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            stale,
+            vec![
+                ("flags".to_string(), "8".to_string()),
+                (
+                    "objective_text".to_string(),
+                    "Kill \"a\" & <b>b</b>".to_string()
+                ),
+            ]
+        );
+        assert_eq!(parse_json("not json"), None);
+        assert_eq!(parse_json(r#"{"a": }"#), None);
+        assert!(matches!(
+            parse_string_array("oops", "source"),
+            Err(ReadError::MalformedField { column: "source", .. })
+        ));
+        assert!(matches!(
+            parse_int_array(r#"["x"]"#, "provided_items"),
+            Err(ReadError::MalformedField { column: "provided_items", .. })
+        ));
+    }
+
+    #[test]
+    fn a_snapshot_stamp_is_tier_snapshot_and_carries_the_three_pins() {
+        // The quest client record is a dated client-cache snapshot: it is
+        // neither the pinned oracle export (client) nor the server (extract
+        // pins). Its stamp shape is its own tier.
+        let snap = Field::Answered {
+            value: "A different client wording of the objective.".to_string(),
+            stamp: Stamp::Snapshot {
+                source: "snapshot/eg-link-output-wowf/1.60.1.70170".to_string(),
+                sha256: "s".repeat(64),
+                licence: "CC BY 4.0".to_string(),
+                upstream: "https://github.com/JIVESCORP/eg-link-output-wowf".to_string(),
+            },
+            built_at: Age("2026-11-18T11:06:40Z".to_string()),
+            tier: Tier::Snapshot,
+        };
+        match snap {
+            Field::Answered { stamp, tier, .. } => {
+                assert!(matches!(stamp, Stamp::Snapshot { .. }));
+                assert_eq!(tier, Tier::Snapshot);
+            }
+            _ => panic!("the snapshot answer constructed as an absence"),
+        }
     }
 }

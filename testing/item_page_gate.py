@@ -111,15 +111,16 @@ def expected_from_model(model: Path):
 
 def check_counts(stdout: str, expected_rows: list, expected_skipped: int):
     """The renderer's own count line must agree with the model (B9)."""
-    # The M4 renderer extends the count line with spell_pages; the item
-    # gate ignores that segment (the page gate asserts it against the model).
+    # The M4 renderer extends the count line with spell_pages and the
+    # quest slice with quest_pages; the item gate ignores those segments
+    # (the page gate asserts them against the model).
     m = re.fullmatch(
-        r"pages=(\d+)(?: spell_pages=(\d+))?(?: suggest=(\d+))? skipped_no_name=(\d+)",
+        r"pages=(\d+)(?: spell_pages=(\d+))?(?: quest_pages=(\d+))?(?: suggest=(\d+))? skipped_no_name=(\d+)",
         stdout.strip(),
     )
     if not m:
         fail("page-count", f"renderer printed no count line: {stdout!r}")
-    pages, skipped = int(m.group(1)), int(m.group(4))
+    pages, skipped = int(m.group(1)), int(m.group(5))
     if pages != len(expected_rows) or skipped != expected_skipped:
         fail(
             "page-count",
@@ -295,8 +296,14 @@ def check_search_index(dist: Path, expected_rows: list):
         )
         fail("search-index", f"search.json item (id, name) rows are not the "
              f"model's named rows: {detail}")
+    # A kind rides the index only if this render emitted its page directory
+    # — derived from the tree, never a literal list of kinds (the quest
+    # slice adds its kind the day its pages ship).
+    page_kinds = {"item", "spell"}
+    if (dist / "quest").is_dir():
+        page_kinds.add("quest")
     for entry in index:
-        if entry["kind"] not in ("item", "spell"):
+        if entry["kind"] not in page_kinds:
             fail("search-index", f"unknown kind {entry['kind']!r} — a kind without pages does not ride the index")
         if entry["url"] != f"/{entry['kind']}/{entry['id']}/":
             fail("search-index", f"bad url {entry['url']!r}")

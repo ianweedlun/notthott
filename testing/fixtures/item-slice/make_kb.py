@@ -153,25 +153,25 @@ def main():
     cursor.execute("""
         INSERT INTO items (id, name, item_class, quality, sell_price_copper, starts_quest, wowhead, effects, zone, faction, min_level, max_level) 
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, (868, "Example Item", "Weapon", "Epic", 12345, 1, "https://www.wowhead.com/item=868", '{"effect1": "power"}', 'Durotar', 'Horde', 10, 20))
+    """, (868, "Example Item", "Weapon", "Epic", 12345, 1, "https://www.wowhead.com/item=868", 'Use: Restores 25 health.', 'Durotar', 'Horde', 10, 20))
     
     # sell_price_copper = 0 (id=869)
     cursor.execute("""
         INSERT INTO items (id, name, item_class, quality, sell_price_copper, starts_quest, wowhead, effects, zone, faction, min_level, max_level) 
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, (869, "Cheap Item", "Armor", "Common", 0, 0, "https://www.wowhead.com/item=869", '{}', 'Elwynn Forest', 'Alliance', 5, 15))
+    """, (869, "Cheap Item", "Armor", "Common", 0, 0, "https://www.wowhead.com/item=869", None, 'Elwynn Forest', 'Alliance', 5, 15))
     
     # NULL item_class/quality/sell_price_copper (id=870)
     cursor.execute("""
         INSERT INTO items (id, name, item_class, quality, sell_price_copper, starts_quest, wowhead, effects, zone, faction, min_level, max_level) 
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, (870, "Null Fields Item", None, None, None, 0, "https://www.wowhead.com/item=870", '{}', None, None, None, None))
+    """, (870, "Null Fields Item", None, None, None, 0, "https://www.wowhead.com/item=870", 'Use: Restores 100 health.', None, None, None, None))
     
     # NULL name (id=871)
     cursor.execute("""
         INSERT INTO items (id, name, item_class, quality, sell_price_copper, starts_quest, wowhead, effects, zone, faction, min_level, max_level) 
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, (871, None, "Consumable", "Uncommon", 50, 1, "https://www.wowhead.com/item=871", '{}', 'Stranglethorn Vale', 'Neutral', 10, 25))
+    """, (871, None, "Consumable", "Uncommon", 50, 1, "https://www.wowhead.com/item=871", None, 'Stranglethorn Vale', 'Neutral', 10, 25))
     
     # Durability extract named item (id=872, we'll mark this one)
     cursor.execute("""
@@ -197,6 +197,38 @@ def main():
     # swap kept every per-kind id check green — D1's blind spot).
     cursor.execute("INSERT INTO npcs (id, name, zone, faction, min_level, max_level) VALUES (1, 'NPC 1', 'Durotar', 'Horde', 10, 20)")
     cursor.execute("INSERT INTO quests (id, name, quest_level, required_level, faction, zone, start_npc, end_npc, wowhead, start_where, end_where) VALUES (2, 'Quest 1', 10, 5, 'Horde', 'Durotar', 1, 1, 'https://www.wowhead.com/quest=2', 'Durotar', 'Durotar')")
+    # The quest-page slice's fixture rows (CAPABILITIES row 3). 700 is the
+    # complete case (client record from the snapshot, a stale disagreement);
+    # 701 is the all-NULL KB row (absence sentences); 703 records a zero XP;
+    # 704 is the hostile-title row with no merge detail (page-level absence);
+    # 705 exercises the objective/reward route states. 702 is merge-only.
+    cursor.execute(
+        "INSERT INTO quests (id, name, quest_level, required_level, faction, zone, "
+        "start_npc, end_npc, wowhead, start_where, end_where) VALUES "
+        "(700, 'The Example Bounty', 12, 10, 'Horde', 'Durotar', 1, 1, "
+        "'https://www.wowhead.com/quest=700', 'Durotar', 'Orgrimmar')")
+    cursor.execute(
+        "INSERT INTO quests (id, name, quest_level, required_level, faction, zone, "
+        "start_npc, end_npc, wowhead, start_where, end_where) VALUES "
+        "(701, 'Sparse Quest', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)")
+    cursor.execute(
+        "INSERT INTO quests (id, name, quest_level, required_level, faction, zone, "
+        "start_npc, end_npc, wowhead, start_where, end_where) VALUES "
+        "(703, 'Empty Ledger Quest', 1, 1, 'Alliance', NULL, NULL, NULL, NULL, NULL, NULL)")
+    cursor.execute(
+        "INSERT INTO quests (id, name, quest_level, required_level, faction, zone, "
+        "start_npc, end_npc, wowhead, start_where, end_where) VALUES "
+        "(704, 'Salt & Pepper ''Cursed'' \"Beta\" <v2>', 2, 1, NULL, NULL, NULL, NULL, NULL, NULL, NULL)")
+    cursor.execute(
+        "INSERT INTO quests (id, name, quest_level, required_level, faction, zone, "
+        "start_npc, end_npc, wowhead, start_where, end_where) VALUES "
+        "(705, 'Link Trading Quest', 20, 15, 'Horde', 'Durotar', 1, 1, NULL, NULL, NULL)")
+    # Quest rewards come from the KB's item_sources (kind='quest'). 870/869
+    # name their items and one carries an effect; 871 is nameless (NoName).
+    cursor.execute("INSERT INTO item_sources (item_id, kind, source_id) VALUES (870, 'quest', 700)")
+    cursor.execute("INSERT INTO item_sources (item_id, kind, source_id) VALUES (869, 'quest', 700)")
+    cursor.execute("INSERT INTO item_sources (item_id, kind, source_id) VALUES (869, 'quest', 705)")
+    cursor.execute("INSERT INTO item_sources (item_id, kind, source_id) VALUES (871, 'quest', 705)")
 
     # Filler items, ids 100-169: linkable named rows that push the index
     # past the inline top (64) — the fixture index grows to 80 rows
@@ -450,6 +482,58 @@ def main():
             ],
             "start": {}, "end": {}, "pre": [], "source": ["fixture"],
         },
+        # The quest-page slice's merge rows. 700: complete record with a
+        # client snapshot (the facts file, below) disagreeing on the
+        # objective wording. 701: every optional field NULL/empty.
+        # 702: merge-only quest (no KB row). 703: zero XP recorded, no
+        # objectives/rewards. 705: objective and reward route states.
+        "700": {
+            "id": 700, "title": "The Example Bounty", "level": 12, "minLevel": 10,
+            "start": {"npc": [1]}, "end": {"npc": [1]}, "pre": [], "next": 701,
+            "objectives": [
+                {"type": "item", "id": 870, "count": 1, "text": "Null Fields Item"},
+            ],
+            "objectiveText": "Kill the example beasts and collect their heads.",
+            "xp": 335, "repeatable": False, "requiredItems": [870],
+            "reputation": {"faction": 87, "value": 3000},
+            "source": ["pfquest", "questie-forever"],
+        },
+        "701": {
+            "id": 701, "title": "Sparse Quest", "level": None, "minLevel": None,
+            "start": {}, "end": {}, "pre": [], "next": None,
+            "objectives": [], "objectiveText": None, "xp": None,
+            "repeatable": False, "requiredItems": [], "reputation": {},
+            "source": ["pfquest"],
+        },
+        "702": {
+            "id": 702, "title": "Merged Quest", "level": 7, "minLevel": 5,
+            "start": {"npc": [1]}, "end": {}, "pre": [], "next": None,
+            "objectives": [
+                {"type": "kill", "id": 1, "count": 3, "text": "Slay NPC 1"},
+            ],
+            "objectiveText": "Slay three.", "xp": 100, "repeatable": True,
+            "requiredItems": [], "reputation": {}, "source": ["questie-forever"],
+        },
+        "703": {
+            "id": 703, "title": "Empty Ledger Quest", "level": 1, "minLevel": 1,
+            "start": {}, "end": {}, "pre": [], "next": None,
+            "objectives": [], "objectiveText": None, "xp": 0,
+            "repeatable": False, "requiredItems": [], "reputation": {},
+            "source": ["pfquest"],
+        },
+        "705": {
+            "id": 705, "title": "Link Trading Quest", "level": 20, "minLevel": 15,
+            "start": {"npc": [1]}, "end": {}, "pre": [702], "next": None,
+            "objectives": [
+                {"type": "item", "id": 868, "count": 1, "text": "Example Item"},
+                {"type": "item", "id": 4242, "count": 2, "text": "Ghost Trinket"},
+                {"type": "kill", "id": 6, "count": 4, "text": "Defias Trapper"},
+                {"type": "talk", "id": 1, "count": None, "text": "Speak with NPC 1"},
+            ],
+            "objectiveText": "Trade the example goods.",
+            "xp": 450, "repeatable": False, "requiredItems": [],
+            "reputation": {}, "source": ["pfquest", "questie-forever"],
+        },
     }
     quests_text = json.dumps(quests, sort_keys=True, indent=1) + "\n"
     quests_path = polestar / "data" / "forever" / "quests.json"
@@ -463,6 +547,50 @@ def main():
                 "sha256": sha256(quests_path),
                 "licence": "GPL-3.0",
                 "upstream": "https://github.com/fitzforge/polestar",
+            },
+            sort_keys=True,
+        ) + "\n",
+    )
+
+    # The client's own quest record (the facts input): only quest 700 has
+    # one. The snapshot wording differs from the merge's, so the merge's
+    # text lands in `stale` and the client's text is the stored objective
+    # wording — the page must stamp it snapshot and quote the loser.
+    facts = {
+        "about": "Fixture client quest record for the quest-page slice.",
+        "licence": "CC BY 4.0",
+        "sources": {
+            "snapshot/eg-link-output-wowf/1.60.1.70170": {
+                "build": "1.60.1.70170",
+                "locale": "enUS",
+                "collected_last": "2026-10-02",
+                "attribution": "Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0.",
+            }
+        },
+        "scope": {"quests": 1},
+        "quests": {
+            "700": {
+                "source": "snapshot/eg-link-output-wowf/1.60.1.70170",
+                "description": "A bounty posted by the fixture giver. & <b>bold</b>",
+                "completion_text": "Return to NPC 1.",
+                "objectives_text": "A different client wording of the objective.",
+                "flags": 8,
+                "provided": [870],
+                "stale": {"objective_text": "Kill the example beasts and collect their heads."},
+            }
+        },
+    }
+    facts_text = json.dumps(facts, sort_keys=True, indent=1, ensure_ascii=False) + "\n"
+    facts_path = polestar / "data" / "forever" / "quest-facts.json"
+    pinned_write(facts_path, facts_text)
+    pinned_write(
+        facts_path.parent / "quest-facts.source.json",
+        json.dumps(
+            {
+                "sha256": sha256(facts_path),
+                "licence": "CC BY 4.0",
+                "upstream": "https://github.com/JIVESCORP/eg-link-output-wowf",
+                "rows": 1,
             },
             sort_keys=True,
         ) + "\n",

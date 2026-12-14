@@ -1004,6 +1004,7 @@ def _load_quests(dst, src, built):
             'quest_entities_starters': '0', 'quest_facts': str(QUEST_FACTS),
             'quest_facts_mtime': '0', 'quest_facts_sha256': '',
             'quest_facts_rows': '0', 'client_build': '',
+            'quest_facts_licence': '', 'quest_facts_upstream': '',
             'client_attribution': ''}
     if QUEST_ENTITIES.is_file():
         stamp = QUEST_ENTITIES.stat().st_mtime
@@ -1019,6 +1020,15 @@ def _load_quests(dst, src, built):
         _refuse_bad_input(QUEST_FACTS, QUEST_FACTS_MANIFEST,
                           meta['quest_facts_sha256'],
                           'The quest-facts index')
+        # The manifest's own licence and upstream — the page names them
+        # beside the reduced file's sha256, never a literal in the reader.
+        try:
+            facts_manifest = json.loads(
+                QUEST_FACTS_MANIFEST.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            facts_manifest = {}
+        meta['quest_facts_licence'] = str(facts_manifest.get('licence') or '')
+        meta['quest_facts_upstream'] = str(facts_manifest.get('upstream') or '')
     meta['quest_facts_rows'] = str(len(client))
     meta['client_build'] = client_meta.get('build', '')
     meta['client_attribution'] = client_meta.get('attribution', '')
@@ -1157,12 +1167,17 @@ def _load_quests(dst, src, built):
         # and the merge's is kept on the row as stale, not dropped.
         facts = client.get(quest_id) or {}
         objective_text = row.get('objectiveText')
+        # Which ranked source supplied the stored objective wording: the
+        # client record when it carries one (it outranks the merge), else
+        # the merge itself. One column, so the page never guesses a tier.
+        objective_text_source = 'quests.json'
         stale = {}
         if facts.get('objectives_text'):
             if (objective_text
                     and _words(objective_text) != _words(facts['objectives_text'])):
                 stale['objective_text'] = objective_text
             objective_text = facts['objectives_text']
+            objective_text_source = facts.get('source') or 'quests.json'
         # A disagreement the index resolved is carried too: the page quotes the
         # loser beside the winner rather than dropping it.
         for field, value in (facts.get('stale') or {}).items():
@@ -1174,7 +1189,7 @@ def _load_quests(dst, src, built):
         source_build = (source_meta.get('build')
                         if source_id.startswith(('client/', 'snapshot/')) else None)
         dst.execute('insert or replace into r_quest_detail values '
-                    '(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                    '(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                     (quest_id, row.get('xp'), 1 if row.get('repeatable') else 0,
                      objective_text,
                      json.dumps(required, sort_keys=True),
@@ -1189,7 +1204,8 @@ def _load_quests(dst, src, built):
                      json.dumps(facts.get('provided') or [], sort_keys=True),
                      source_build if facts else None,
                      json.dumps(stale, sort_keys=True) if stale else None,
-                     source_id or None))
+                     source_id or None,
+                     objective_text_source if objective_text is not None else None))
     meta['quests_objectives'] = str(written)
     return meta
 
@@ -1627,6 +1643,20 @@ def _ensure_quest_place_columns(dst):
             dst.execute(f'ALTER TABLE r_quests ADD COLUMN {name} TEXT')
 
 
+def _ensure_quest_detail_column(dst):
+    """Add the per-field provenance column to a model that predates it.
+
+    A full build recreates `r_quest_detail` from the DDL, but `--tables quests`
+    against an older model copies that model and rewrites the group, so the
+    column has to exist before the copy loop writes eighteen values
+    positionally.
+    """
+    columns = {row[1] for row in dst.execute('PRAGMA table_info(r_quest_detail)')}
+    if columns and 'objective_text_source' not in columns:
+        dst.execute('ALTER TABLE r_quest_detail ADD COLUMN '
+                    'objective_text_source TEXT')
+
+
 def _ensure_item_durability_column(dst):
     """Reconcile an older model's `r_items` shape with the declared one.
 
@@ -1879,7 +1909,11 @@ def main():
       -- facts_source names the ranked source that supplied this row's record:
       -- client/<build>, snapshot/<build>, or server/<dump file>. client_build
       -- is set only for the first two; the world dump is a third-party export.
-      facts_source TEXT);
+      facts_source TEXT,
+      -- objective_text_source names the ranked source that supplied the
+      -- stored objective wording: the client record's source when it carries
+      -- one, else 'quests.json' (the merge). Additive (shape probe detects it).
+      objective_text_source TEXT);
     CREATE VIRTUAL TABLE quests_fts USING fts5(name, tokenize='trigram', content='');
     CREATE VIRTUAL TABLE items_fts USING fts5(name, tokenize='trigram', content='');
     CREATE VIRTUAL TABLE npcs_fts USING fts5(name, tokenize='trigram', content='');
@@ -1903,6 +1937,7 @@ def main():
     _ensure_search_tables(dst)
     _ensure_recipe_tables(dst)
     _ensure_quest_place_columns(dst)
+    _ensure_quest_detail_column(dst)
     _ensure_item_durability_column(dst)
     zones = _load_zones(dst, src, built_quests) if 'quests' in groups else None
     if 'quests' in groups:
@@ -2087,6 +2122,8 @@ def main():
         ('quest_facts_mtime', quests_meta['quest_facts_mtime']),
         ('quest_facts_sha256', quests_meta['quest_facts_sha256']),
         ('quest_facts_rows', quests_meta['quest_facts_rows']),
+        ('quest_facts_licence', quests_meta['quest_facts_licence']),
+        ('quest_facts_upstream', quests_meta['quest_facts_upstream']),
         ('client_build', quests_meta['client_build']),
         ('client_attribution', quests_meta['client_attribution']),
         ('quests_by_source', json.dumps(by_source, sort_keys=True)),

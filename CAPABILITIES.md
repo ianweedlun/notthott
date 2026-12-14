@@ -12,7 +12,7 @@ up front; the shipped rows decide.
 |---|---|---|
 | item page | shipped | What is this item — stats, source, and where the number came from? `/item/<id>/` |
 | spell & recipe page | shipped | What does this do, who learns it, and what does crafting it cost? `/spell/<id>/` |
-| quest page | not-yet | What starts this quest, what does it want, what does it pay? |
+| quest page | shipped | What starts this quest, what does it want, what does it pay? `/quest/<id>/` |
 | NPC & vendor page | not-yet | Who is this, what do they sell, and at what price? |
 | search & suggest | shipped | I half-remember a name — take me there. `/search/?q=` |
 | ask & chat (no model) | not-yet | Ask in plain words, get the page that answers it — a menu, never a guess. |

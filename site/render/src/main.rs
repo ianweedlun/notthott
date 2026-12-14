@@ -154,6 +154,60 @@ fn main() {
         spell_pages += 1;
     }
 
+    // Quest pages (CAPABILITIES row 3): every named quest row gets
+    // `/quest/<id>/`. The page joins the row's detail record (the ranked
+    // merge of the campaign merge and the client snapshot), objective rows
+    // and reward rows. A group the model never built contributes nothing.
+    let quests = match model.quests() {
+        Ok(quests) => quests,
+        Err(ReadError::GroupAbsent { .. }) => Vec::new(),
+        Err(e) => {
+            eprintln!("NOTTHOTT-SITE FAIL: {e}");
+            std::process::exit(1);
+        }
+    };
+    let mut quest_pages = 0usize;
+    for quest in &quests {
+        if matches!(&quest.name, Field::Absent { .. }) {
+            continue;
+        }
+        let detail = match model.quest_detail(quest.id) {
+            Ok(detail) => detail,
+            Err(ReadError::GroupAbsent { .. }) => None,
+            Err(e) => {
+                eprintln!("NOTTHOTT-SITE FAIL: {e}");
+                std::process::exit(1);
+            }
+        };
+        let objectives = match model.quest_objectives(quest.id) {
+            Ok(objectives) => objectives,
+            Err(ReadError::GroupAbsent { .. }) => Vec::new(),
+            Err(e) => {
+                eprintln!("NOTTHOTT-SITE FAIL: {e}");
+                std::process::exit(1);
+            }
+        };
+        let rewards = match model.quest_rewards(quest.id) {
+            Ok(rewards) => rewards,
+            Err(ReadError::GroupAbsent { .. }) => Vec::new(),
+            Err(e) => {
+                eprintln!("NOTTHOTT-SITE FAIL: {e}");
+                std::process::exit(1);
+            }
+        };
+        let dir = staging.join("quest").join(quest.id.to_string());
+        std::fs::create_dir_all(&dir).expect("create quest dir");
+        let html = render_quest_page(
+            &model,
+            quest,
+            detail.as_ref(),
+            &objectives,
+            &rewards,
+        );
+        std::fs::write(dir.join("index.html"), html).expect("write quest page");
+        quest_pages += 1;
+    }
+
     // The suggest index: every named row of the model's FTS groups, read
     // THROUGH the FTS tables themselves (seam §3 R5: the rowid join; R6:
     // never a bare FTS row). Kind order is fixed — item, quest, npc,
@@ -162,14 +216,17 @@ fn main() {
     // The index carries ONLY kinds whose pages this render emitted — the
     // linkable set is derived from the render itself (pages > 0), never a
     // literal. An entry the index cannot link is a stranded click, so a
-    // kind with no page surface has no rows here at all; quest and npc
-    // ride nowhere today (their pages do not exist yet — their FTS rows
-    // stay in the read model, and they rejoin the day their pages ship).
-    // A kind whose group was never built contributes no rows (named
-    // absence, not a lie); any other refusal stops the build by name.
+    // kind with no page surface has no rows here at all; the NPC kind
+    // rides nowhere today (its pages do not exist yet — its FTS rows stay
+    // in the read model, and it rejoins the day its pages ship). A kind
+    // whose group was never built contributes no rows (named absence, not
+    // a lie); any other refusal stops the build by name.
     let mut linkable: Vec<SuggestKind> = Vec::new();
     if pages > 0 {
         linkable.push(SuggestKind::Item);
+    }
+    if quest_pages > 0 {
+        linkable.push(SuggestKind::Quest);
     }
     if spell_pages > 0 {
         linkable.push(SuggestKind::Spell);
@@ -221,7 +278,7 @@ fn main() {
     }
 
     println!(
-        "pages={pages} spell_pages={spell_pages} suggest={} skipped_no_name={skipped_no_name}",
+        "pages={pages} spell_pages={spell_pages} quest_pages={quest_pages} suggest={} skipped_no_name={skipped_no_name}",
         suggest.len()
     );
 }
@@ -268,6 +325,7 @@ fn data_attrs(
 ) -> String {
     let tier_name = match tier {
         Tier::Client => "client",
+        Tier::Snapshot => "snapshot",
         Tier::Server => "server",
         Tier::Kb => "kb",
     };
@@ -340,6 +398,24 @@ fn data_attrs(
             upstream = esc(upstream),
             built_at = esc(built_at),
         ),
+        // A dated client-cache snapshot record: the verbatim source name
+        // (`snapshot/<clone>/<build>`) and the reduced file's manifest pins.
+        // The tier is `snapshot` and nothing else (precedence_gate's
+        // snapshot-stamp-agreement).
+        Stamp::Snapshot {
+            source,
+            sha256,
+            licence,
+            upstream,
+        } => format!(
+            r#"data-field="{field_name}" data-value="{value_holder}" data-source="{source}" data-sha256="{sha256}" data-licence="{licence}" data-upstream="{upstream}" data-built-at="{built_at}" data-tier="{tier_name}" "#,
+            value_holder = esc(raw_value),
+            source = esc(source),
+            sha256 = esc(sha256),
+            licence = esc(licence),
+            upstream = esc(upstream),
+            built_at = esc(built_at),
+        ),
     }
 }
 
@@ -382,6 +458,14 @@ fn visible_source(stamp: &Stamp) -> String {
             upstream,
         } => format!(
             "client oracle {build} {table} (sha256 {sha256}, licence {licence}, upstream {upstream})"
+        ),
+        Stamp::Snapshot {
+            source,
+            sha256,
+            licence,
+            upstream,
+        } => format!(
+            "client record {source} (sha256 {sha256}, licence {licence}, upstream {upstream})"
         ),
     }
 }
@@ -1002,6 +1086,579 @@ fn render_spell_page(
 }
 
 
+fn absent_row(label: &str, field_name: &str, reason: &str) -> String {
+    format!(
+        r#"<tr><th scope="row">{label}</th><td class="absent" data-field="{field_name}" data-absent="1">{reason}</td></tr>"#,
+        reason = esc(reason),
+    )
+}
+
+/// One objective-row string field cell (kind / target_name / text).
+fn obj_str_cell(field_name: &str, field: &Field<String>) -> String {
+    match field {
+        Field::Answered {
+            value,
+            stamp,
+            built_at,
+            tier,
+        } => {
+            let attrs = data_attrs(field_name, stamp, &built_at.0, *tier, value);
+            format!(r#"<td {attrs}>{}</td>"#, esc(value))
+        }
+        Field::Absent { reason, .. } => format!(
+            r#"<td class="absent" data-field="{field_name}" data-absent="1">{}</td>"#,
+            esc(reason)
+        ),
+    }
+}
+
+/// One objective-row integer field cell (count).
+fn obj_int_cell(field_name: &str, field: &Field<i64>) -> String {
+    match field {
+        Field::Answered {
+            value,
+            stamp,
+            built_at,
+            tier,
+        } => {
+            let raw = value.to_string();
+            let attrs = data_attrs(field_name, stamp, &built_at.0, *tier, &raw);
+            format!(r#"<td {attrs}>{raw}</td>"#)
+        }
+        Field::Absent { reason, .. } => format!(
+            r#"<td class="absent" data-field="{field_name}" data-absent="1">{}</td>"#,
+            esc(reason)
+        ),
+    }
+}
+
+/// The objectives table "what does it want": one row per objective, with
+/// the item target linked only where its page exists, and every absence a
+/// named sentence.
+fn objectives_table(objectives: &[notthott_data::QuestObjective]) -> String {
+    if objectives.is_empty() {
+        return "<p class=\"absent\" data-absent=\"1\">the KB records no objective rows for this quest</p>"
+            .to_string();
+    }
+    let mut rows = String::new();
+    for obj in objectives {
+        let kind_cell = obj_str_cell("objective_kind", &obj.kind);
+        let target_cell = match &obj.target_name {
+            Field::Answered {
+                value,
+                stamp,
+                built_at,
+                tier,
+            } => {
+                let attrs = data_attrs("objective_target_name", stamp, &built_at.0, *tier, value);
+                let id = obj.target_id.answered().copied();
+                let shown = match obj.target_route {
+                    ItemRoute::Page => {
+                        let id = id.expect("a Page route implies an item id");
+                        format!(r#"<a href="/item/{id}/">{}</a>"#, esc(value))
+                    }
+                    ItemRoute::NoRow => {
+                        let sentence = match id {
+                            Some(id) => format!("the KB records no item with id {id}"),
+                            None => "the KB records no item with this id".to_string(),
+                        };
+                        format!(
+                            r#"{} <span class="absent" data-absent="1">{}</span>"#,
+                            esc(value),
+                            esc(&sentence)
+                        )
+                    }
+                    ItemRoute::NoName => format!(
+                        r#"{} <span class="absent" data-absent="1">the KB records no name for this item</span>"#,
+                        esc(value)
+                    ),
+                    ItemRoute::NoId => esc(value),
+                };
+                format!(r#"<td {attrs}>{shown}</td>"#)
+            }
+            Field::Absent { reason, .. } => format!(
+                r#"<td class="absent" data-field="objective_target_name" data-absent="1">{}</td>"#,
+                esc(reason)
+            ),
+        };
+        let count_cell = obj_int_cell("objective_count", &obj.count);
+        let text_cell = obj_str_cell("objective_row_text", &obj.text);
+        let _ = write!(
+            rows,
+            "<tr>{kind_cell}{target_cell}{count_cell}{text_cell}</tr>"
+        );
+    }
+    format!(
+        r#"<table>
+<thead><tr><th scope="col">Kind</th><th scope="col">Target</th><th scope="col">Count</th><th scope="col">Text</th></tr></thead>
+<tbody>{rows}</tbody>
+</table>"#
+    )
+}
+
+/// The required-items list: the merge's claims joined with the model's
+/// route probe — a link only where the item page exists.
+fn required_items_section(model: &ReadModel, detail: &notthott_data::QuestDetail) -> String {
+    let mut out = String::from("<h3>Required items</h3>");
+    if detail.required_items.is_empty() {
+        out.push_str(
+            "<p class=\"absent\" data-absent=\"1\">the quest merge lists no required items for this quest</p>",
+        );
+        return out;
+    }
+    out.push_str("<table><tbody>");
+    for reference in &detail.required_items {
+        let text = reference
+            .name
+            .clone()
+            .unwrap_or_else(|| format!("item {}", reference.id));
+        let attrs = data_attrs(
+            "required_item_name",
+            &detail.merge_stamp,
+            &detail.built_at.0,
+            Tier::Kb,
+            &text,
+        );
+        let id = reference.id;
+        let shown = match reference.route {
+            ItemRoute::Page => format!(r#"<a href="/item/{id}/">{}</a>"#, esc(&text)),
+            ItemRoute::NoRow => format!(
+                r#"{} <span class="absent" data-absent="1">the KB records no item with id {id}</span>"#,
+                esc(&text)
+            ),
+            ItemRoute::NoName => format!(
+                r#"{} <span class="absent" data-absent="1">the KB records no name for this item</span>"#,
+                esc(&text)
+            ),
+            ItemRoute::NoId => esc(&text),
+        };
+        let _ = write!(out, "<tr><td {attrs}>{shown}</td></tr>");
+    }
+    out.push_str("</tbody></table>");
+    let _ = model;
+    out
+}
+
+/// The reputation list from the merge's ranked record.
+fn reputation_section(detail: &notthott_data::QuestDetail) -> String {
+    if detail.reputation.is_empty() {
+        return "<p class=\"absent\" data-absent=\"1\">the quest merge lists no reputation for this quest</p>"
+            .to_string();
+    }
+    let mut out = String::from(
+        r#"<table>
+<thead><tr><th scope="col">Faction</th><th scope="col">Reputation</th></tr></thead>
+<tbody>"#,
+    );
+    for rep in &detail.reputation {
+        let faction_attrs = data_attrs(
+            "reputation_faction",
+            &detail.merge_stamp,
+            &detail.built_at.0,
+            Tier::Kb,
+            &rep.faction,
+        );
+        let value_raw = rep.value.to_string();
+        let value_attrs = data_attrs(
+            "reputation_value",
+            &detail.merge_stamp,
+            &detail.built_at.0,
+            Tier::Kb,
+            &value_raw,
+        );
+        let _ = write!(
+            out,
+            "<tr><td {faction_attrs}>{}</td><td {value_attrs}>{value_raw}</td></tr>",
+            esc(&rep.faction)
+        );
+    }
+    out.push_str("</tbody></table>");
+    out
+}
+
+/// The chain: prerequisite and following quests, linked only where the
+/// quest page exists.
+fn chain_refs(
+    model: &ReadModel,
+    refs: &[notthott_data::QuestRef],
+    detail: &notthott_data::QuestDetail,
+    empty_sentence: &str,
+) -> String {
+    let _ = model;
+    if refs.is_empty() {
+        return format!(
+            r#"<p class="absent" data-absent="1">{}</p>"#,
+            esc(empty_sentence)
+        );
+    }
+    let mut out = String::from("<table><tbody>");
+    for reference in refs {
+        let text = reference
+            .name
+            .clone()
+            .unwrap_or_else(|| format!("quest {}", reference.id));
+        let attrs = data_attrs(
+            "chain_quest_name",
+            &detail.merge_stamp,
+            &detail.built_at.0,
+            Tier::Kb,
+            &text,
+        );
+        let id = reference.id;
+        let shown = match reference.route {
+            ItemRoute::Page => format!(r#"<a href="/quest/{id}/">{}</a>"#, esc(&text)),
+            ItemRoute::NoRow => format!(
+                r#"{} <span class="absent" data-absent="1">the KB names no quest with this id</span>"#,
+                esc(&text)
+            ),
+            ItemRoute::NoName => format!(
+                r#"{} <span class="absent" data-absent="1">the KB records no name for this quest</span>"#,
+                esc(&text)
+            ),
+            ItemRoute::NoId => esc(&text),
+        };
+        let _ = write!(out, "<tr><td {attrs}>{shown}</td></tr>");
+    }
+    out.push_str("</tbody></table>");
+    out
+}
+
+/// The rewards table: what the KB says the quest hands out (`item_sources`
+/// kind='quest'), links only where the item page exists.
+fn rewards_section(rewards: &[notthott_data::QuestReward]) -> String {
+    let mut out = String::from("<h3>Rewards</h3>");
+    if rewards.is_empty() {
+        out.push_str(
+            "<p class=\"absent\" data-absent=\"1\">the KB records no reward rows for this quest</p>",
+        );
+        return out;
+    }
+    out.push_str(
+        r#"<table>
+<thead><tr><th scope="col">Item</th><th scope="col">Effect</th></tr></thead>
+<tbody>"#,
+    );
+    for reward in rewards {
+        let id = reward.item_id.answered().copied();
+        let name_cell = match &reward.name {
+            Field::Answered {
+                value,
+                stamp,
+                built_at,
+                tier,
+            } => {
+                let attrs = data_attrs("reward_item_name", stamp, &built_at.0, *tier, value);
+                let shown = match reward.item_route {
+                    ItemRoute::Page => {
+                        let id = id.expect("a Page route implies an item id");
+                        format!(r#"<a href="/item/{id}/">{}</a>"#, esc(value))
+                    }
+                    ItemRoute::NoRow => format!(
+                        r#"{} <span class="absent" data-absent="1">the KB records no item with id {}</span>"#,
+                        esc(value),
+                        id.unwrap_or_default()
+                    ),
+                    ItemRoute::NoName => format!(
+                        r#"{} <span class="absent" data-absent="1">the KB records no name for this item</span>"#,
+                        esc(value)
+                    ),
+                    ItemRoute::NoId => esc(value),
+                };
+                format!(r#"<td {attrs}>{shown}</td>"#)
+            }
+            Field::Absent { reason, .. } => match reward.item_route {
+                ItemRoute::NoName => format!(
+                    r#"<td class="absent" data-field="reward_item_name" data-absent="1">item {} — {}; the KB records no name for this item</td>"#,
+                    id.unwrap_or_default(),
+                    esc(reason)
+                ),
+                _ => format!(
+                    r#"<td class="absent" data-field="reward_item_name" data-absent="1">{}</td>"#,
+                    esc(reason)
+                ),
+            },
+        };
+        let effect_cell = match &reward.effect {
+            Field::Answered {
+                value,
+                stamp,
+                built_at,
+                tier,
+            } => {
+                let attrs = data_attrs("reward_effect", stamp, &built_at.0, *tier, value);
+                format!(r#"<td {attrs}>{}</td>"#, esc(value))
+            }
+            Field::Absent { reason, .. } => format!(
+                r#"<td class="absent" data-field="reward_effect" data-absent="1">{}</td>"#,
+                esc(reason)
+            ),
+        };
+        let _ = write!(out, "<tr>{name_cell}{effect_cell}</tr>");
+    }
+    out.push_str("</tbody></table>");
+    out
+}
+
+/// The client record's provided-items list (the items the quest hands
+/// over per the snapshot). Ids resolve to KB item names/links; an
+/// unresolved one stays a named absence, never an invented name.
+fn provided_items_section(model: &ReadModel, detail: &notthott_data::QuestDetail) -> String {
+    let mut out = String::from("<h3>Provided items</h3>");
+    let Some(stamp) = &detail.snapshot_stamp else {
+        out.push_str(
+            "<p class=\"absent\" data-absent=\"1\">the client record lists no provided items for this quest</p>",
+        );
+        return out;
+    };
+    if detail.provided_items.is_empty() {
+        out.push_str(
+            "<p class=\"absent\" data-absent=\"1\">the client record lists no provided items for this quest</p>",
+        );
+        return out;
+    }
+    out.push_str("<table><tbody>");
+    for id in &detail.provided_items {
+        let id = *id;
+        let name = model.item_name(id).ok().flatten();
+        let route = model
+            .item_link_route(id)
+            .unwrap_or(ItemRoute::NoRow);
+        let text = name.clone().unwrap_or_else(|| format!("item {id}"));
+        let attrs = data_attrs("provided_item_name", stamp, &detail.built_at.0, Tier::Snapshot, &text);
+        let shown = match route {
+            ItemRoute::Page => format!(r#"<a href="/item/{id}/">{}</a>"#, esc(&text)),
+            ItemRoute::NoRow => format!(
+                r#"{} <span class="absent" data-absent="1">the KB records no item with id {id}</span>"#,
+                esc(&text)
+            ),
+            ItemRoute::NoName => format!(
+                r#"{} <span class="absent" data-absent="1">the KB records no name for this item</span>"#,
+                esc(&text)
+            ),
+            ItemRoute::NoId => esc(&text),
+        };
+        let _ = write!(out, "<tr><td {attrs}>{shown}</td></tr>");
+    }
+    out.push_str("</tbody></table>");
+    out
+}
+
+/// One `/quest/<id>/` page (CAPABILITIES row 3): what starts the quest,
+/// what it wants, what it pays. Every value carries source+age+tier; the
+/// client record's snapshot values say `snapshot` and its pins; every
+/// absence is a named sentence.
+fn render_quest_page(
+    model: &ReadModel,
+    quest: &notthott_data::Quest,
+    detail: Option<&notthott_data::QuestDetail>,
+    objectives: &[notthott_data::QuestObjective],
+    rewards: &[notthott_data::QuestReward],
+) -> String {
+    let title = quest
+        .name
+        .answered()
+        .cloned()
+        .unwrap_or_else(|| format!("Quest {}", quest.id));
+    let no_detail = "the KB records no quest detail row for this quest";
+
+    let mut identity = String::new();
+    identity.push_str(&int_field_row(
+        "Quest level",
+        "quest_level",
+        &quest.quest_level,
+        |v| v.to_string(),
+    ));
+    identity.push_str(&int_field_row(
+        "Required level",
+        "required_level",
+        &quest.required_level,
+        |v| v.to_string(),
+    ));
+    identity.push_str(&field_row("Faction", "faction", &quest.faction));
+    identity.push_str(&field_row("Zone", "zone", &quest.zone));
+    identity.push_str(&field_row("Starts with", "start_npc", &quest.start_npc));
+    identity.push_str(&field_row(
+        "Start location",
+        "start_where",
+        &quest.start_where,
+    ));
+    identity.push_str(&field_row("Ends with", "end_npc", &quest.end_npc));
+    identity.push_str(&field_row("End location", "end_where", &quest.end_where));
+
+    let mut wants = String::new();
+    let mut pays = String::new();
+    let mut chain = String::new();
+    let mut client = String::new();
+    let mut notes = String::new();
+
+    match detail {
+        Some(d) => {
+            wants.push_str("<table><tbody>");
+            wants.push_str(&field_row(
+                "Objective text",
+                "objective_text",
+                &d.objective_text,
+            ));
+            wants.push_str("</tbody></table>");
+            wants.push_str("<h3>Objectives</h3>");
+            wants.push_str(&objectives_table(objectives));
+            wants.push_str(&required_items_section(model, d));
+
+            let mut core = String::new();
+            core.push_str(&int_field_row(
+                "Experience",
+                "quest_xp",
+                &d.xp,
+                |v| v.to_string(),
+            ));
+            core.push_str(&int_field_row(
+                "Repeatable",
+                "repeatable",
+                &d.repeatable,
+                |v| if v == 0 { "no".to_string() } else { "yes".to_string() },
+            ));
+            pays.push_str(&format!("<table><tbody>{core}</tbody></table>"));
+            pays.push_str(&reputation_section(d));
+            pays.push_str(&rewards_section(rewards));
+
+            chain.push_str("<h3>Requires first</h3>");
+            chain.push_str(&chain_refs(
+                model,
+                &d.pre,
+                d,
+                "the quest merge lists no prerequisite quest for this quest",
+            ));
+            chain.push_str("<h3>Leads to</h3>");
+            chain.push_str(&chain_refs(
+                model,
+                &d.next,
+                d,
+                "the quest merge lists no following quest for this quest",
+            ));
+
+            let mut rows = String::new();
+            rows.push_str(&field_row("Description", "description", &d.description));
+            rows.push_str(&field_row(
+                "Completion text",
+                "completion_text",
+                &d.completion_text,
+            ));
+            rows.push_str(&int_field_row(
+                "Quest flags",
+                "flags",
+                &d.flags,
+                |v| v.to_string(),
+            ));
+            rows.push_str(&field_row(
+                "Client build",
+                "client_build",
+                &d.client_build,
+            ));
+            client.push_str(&format!("<table><tbody>{rows}</tbody></table>"));
+            client.push_str(&provided_items_section(model, d));
+
+            if !d.merge_sources.is_empty() {
+                notes.push_str(&format!(
+                    "<p class=\"src-note\">Quest detail, objectives and chain: recorded by the quest merge from {} (quests.json sha256 {}).</p>",
+                    esc(&d.merge_sources.join(", ")),
+                    esc(model.quests_json_sha256())
+                ));
+            }
+            if let Some(src) = &d.facts_source {
+                notes.push_str(&format!(
+                    "<p class=\"src-note\">Client record: {} — the dated client-cache snapshot; the client outranks the merge, and a displaced merge value is listed under Recorded disagreements.</p>",
+                    esc(src)
+                ));
+            }
+            if !d.stale.is_empty() {
+                let mut stale = String::from("<h3>Recorded disagreements</h3><ul class=\"stale\">");
+                for (key, value) in &d.stale {
+                    let _ = write!(
+                        stale,
+                        "<li><strong>{}</strong>: {}</li>",
+                        esc(key),
+                        esc(value)
+                    );
+                }
+                stale.push_str("</ul>");
+                notes.push_str(&stale);
+            }
+        }
+        None => {
+            wants.push_str("<table><tbody>");
+            wants.push_str(&absent_row("Objective text", "objective_text", no_detail));
+            wants.push_str("</tbody></table>");
+            wants.push_str("<h3>Objectives</h3>");
+            wants.push_str(&objectives_table(objectives));
+            wants.push_str(
+                "<h3>Required items</h3><p class=\"absent\" data-absent=\"1\">the quest merge lists no required items for this quest</p>",
+            );
+
+            let mut core = String::new();
+            core.push_str(&absent_row("Experience", "quest_xp", no_detail));
+            core.push_str(&absent_row("Repeatable", "repeatable", no_detail));
+            pays.push_str(&format!("<table><tbody>{core}</tbody></table>"));
+            pays.push_str(
+                "<p class=\"absent\" data-absent=\"1\">the quest merge lists no reputation for this quest</p>",
+            );
+            pays.push_str(&rewards_section(rewards));
+
+            chain.push_str(
+                "<h3>Requires first</h3><p class=\"absent\" data-absent=\"1\">the quest merge lists no prerequisite quest for this quest</p>",
+            );
+            chain.push_str(
+                "<h3>Leads to</h3><p class=\"absent\" data-absent=\"1\">the quest merge lists no following quest for this quest</p>",
+            );
+
+            let mut rows = String::new();
+            rows.push_str(&absent_row("Description", "description", no_detail));
+            rows.push_str(&absent_row("Completion text", "completion_text", no_detail));
+            rows.push_str(&absent_row("Quest flags", "flags", no_detail));
+            rows.push_str(&absent_row("Client build", "client_build", no_detail));
+            client.push_str(&format!("<table><tbody>{rows}</tbody></table>"));
+            client.push_str(
+                "<h3>Provided items</h3><p class=\"absent\" data-absent=\"1\">the client record lists no provided items for this quest</p>",
+            );
+        }
+    }
+
+    format!(
+        r#"<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{title} — notthott</title>
+</head>
+<body>
+<nav><a href="/">notthott</a></nav>
+<main>
+<h1>{title}</h1>
+<p>Quest {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
+{notes}
+<h2>Identity</h2>
+<table>
+<tbody>
+{identity}</tbody>
+</table>
+<h2>Wants</h2>
+{wants}
+<h2>Pays</h2>
+{pays}
+<h2>Chain</h2>
+{chain}
+<h2>Client record</h2>
+{client}
+</main>
+</body>
+</html>
+"#,
+        title = esc(&title),
+        id = quest.id,
+        built_at = esc(model.built_at()),
+        build = esc(model.build()),
+    )
+}
+
 /// The search JS core, shared byte-for-byte by the landing page and the
 /// /search/ shell. Three rules live here and nowhere else:
 /// - MIN_TERM = 3 — the floor (seam §3 R8): a shorter term is refused
@@ -1070,13 +1727,14 @@ function nttWatch(fetchUrl, onLoad) {
 /// The URL for one suggest entry, as a JSON string. Every entry in the
 /// index is of a kind whose pages this render emitted (the linkable
 /// filter), so the URL always resolves — an entry the index cannot link
-/// is a stranded click, and the index carries none. Quest and npc kinds
-/// never reach here: no pages, no index rows.
+/// is a stranded click, and the index carries none. The NPC kind never
+/// reaches here: no pages, no index rows.
 fn suggest_url(kind: SuggestKind, id: i64) -> String {
     match kind {
         SuggestKind::Item => format!("\"/item/{id}/\""),
+        SuggestKind::Quest => format!("\"/quest/{id}/\""),
         SuggestKind::Spell => format!("\"/spell/{id}/\""),
-        SuggestKind::Quest | SuggestKind::Npc => {
+        SuggestKind::Npc => {
             unreachable!("suggest entries are filtered to kinds with rendered pages")
         }
     }
@@ -1192,13 +1850,13 @@ fn render_landing(model: &ReadModel, entries: &[SuggestEntry]) -> String {
 <header>
 <h1><a href="/">notthott</a></h1>
 <p class="sub">What is this item — stats, source, and where the number came from.</p>
-<form id="f"><input id="omnibar" type="text" placeholder="Search items and spells…"
+<form id="f"><input id="omnibar" type="text" placeholder="Search items, quests and spells…"
  autocomplete="off" autofocus aria-label="Search the KB"></form>
 <ul id="suggest" hidden></ul>
 <p id="index-note" hidden></p>
 <p class="hint">Type to search; Enter opens the first match. Every page names its sources.
-Data built at {built_at} (KB build {build}). The search index covers every named item
-and spell — the kinds whose pages exist; a kind joins the index the day its pages do.</p>
+Data built at {built_at} (KB build {build}). The search index covers every named item,
+quest and spell — the kinds whose pages exist; a kind joins the index the day its pages do.</p>
 </header>
 <script>
 {core}
@@ -1287,7 +1945,7 @@ fn render_search_shell(model: &ReadModel, entries: &[SuggestEntry]) -> String {
 <body data-inline-top="{inline_top}">
 <header>
 <h1><a href="/">notthott</a></h1>
-<p class="sub">Every named item and spell in the KB. Ranked shortest name first.</p>
+<p class="sub">Every named item, quest and spell in the KB. Ranked shortest name first.</p>
 <form id="f" method="get" action="/search/"><input id="omnibar" type="text" name="q"
  placeholder="Search by name or id…" autocomplete="off" autofocus aria-label="Search the KB"></form>
 <p id="index-note" hidden></p>
@@ -1319,7 +1977,7 @@ fn render_search_shell(model: &ReadModel, entries: &[SuggestEntry]) -> String {
       var whole = loaded || INDEX.total <= INDEX.top.length;
       out.innerHTML = whole
         ? '<p class="state">No name in the index matches “' + nttEsc(t) +
-          '”. The index covers every named item and spell — this name is not in the KB.</p>'
+          '”. The index covers every named item, quest and spell — this name is not in the KB.</p>'
         : '<p class="state">No name in the loaded slice matches “' + nttEsc(t) +
           '”. Only the first ' + INDEX.top.length + ' of ' + INDEX.total +
           ' named rows are in this pane — the full index did not load here — so this is not a full answer.</p>';      return;
