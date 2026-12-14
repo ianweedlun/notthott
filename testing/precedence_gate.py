@@ -7,7 +7,7 @@ The gate reads the committed golden tree (`site/golden`), because
 render is byte-identical to those bytes. So this gate needs no cargo, no
 database and no fixture build: it inspects the product that ships.
 
-Seven page rules and one stamp-truth rule, each with a planted lie that
+Nine page rules and one stamp-truth rule, each with a planted lie that
 `--self-test` proves turns the gate red BY NAME:
 
   ladder-table          the document's ladder still lists the five tiers in
@@ -31,6 +31,18 @@ Seven page rules and one stamp-truth rule, each with a planted lie that
                         manifest.json`). Presence of a 64-hex sha proves
                         nothing — a forged pin (64 × `d`) passed the gate
                         until t_6498f77d closed it
+  api-stamp-agreement   the market pin's evidence is api: an element whose
+                        source names the market (`battle-net-api/
+                        <region>:house:<id>`) carries `data-tier="api"` with
+                        the snapshot's sha256 and BOTH captured stamps — and
+                        never renders as `kb` (t_b7dd6e2e); an api stamp the
+                        committed pins cannot verify is a refusal, never a
+                        pass
+  api-stamp-sha-mismatch
+                        an api stamp quotes the committed meta, not just its
+                        shape: `data-sha256`, `data-export-last-modified` and
+                        `data-built-at` must each equal the committed pin's
+                        (t_6498f77d's lesson, market edition)
   field-coverage        every rendered field maps to a matrix row, so a new
                         field cannot ship without its tier
   ladder-order          every row's order is the document's ladder order,
@@ -65,6 +77,13 @@ TIERS = ("client", "snapshot", "server", "kb", "computed", "void")
 LADDER = list(TIERS)
 LADDER_ROWS = ("client", "server", "kb", "computed", "void")
 AVAILABLE = ("client", "server", "kb", "computed")
+# The market's field-scoped tier (t_b7dd6e2e): the pinned Battle.net Game
+# Data API snapshot answers only the market fields the matrix names. It is
+# a legal data-tier on a page and a legal matrix order entry, but NOT a row
+# of the general ladder — the document's market-pin paragraph is its
+# authority, and every market row records a reason: for ranking outside it.
+API = "api"
+RENDER_TIERS = TIERS + (API,)
 
 # A stamp is evidence a reader can follow: a KB row names db/table/id, a
 # pinned extract names its file and the three pins that reproduce it.
@@ -80,6 +99,13 @@ CLIENT_SOURCE = re.compile(r"^client-oracle/[^/\s]+/[^/\s]+$")
 # names the snapshot family and build, and the element carries the reduced
 # file's three pins. Always data-tier="snapshot".
 SNAPSHOT_SOURCE = re.compile(r"^snapshot/[^/\s]+/[^/\s]+$")
+# The rendered api stamp (t_b7dd6e2e): the source names the market key the
+# house id selects (`battle-net-api/<region>:house:<id>`); the sha256 must
+# quote the committed snapshot's bytes and both captured stamps must equal
+# the committed meta's — presence of a 64-hex sha proves nothing (the same
+# lesson t_6498f77d taught the client stamps).
+API_SOURCE = re.compile(r"^battle-net-api/([a-z]+):house:(\d+)$")
+MARKET_DIR = Path("data") / "market"
 EXTRACT_PINS = ("data-sha256", "data-licence", "data-upstream")
 # The client oracle's committed pin (t_1c332ad4, re-pinned by t_ddf52eff):
 # every table's sha256 at the pinned build. A rendered client stamp must
@@ -110,6 +136,34 @@ def load_oracle_pins():
     if not pins:
         return None
     return build, pins
+
+
+def load_market_pins():
+    """market_key -> the committed market meta, from data/market/*/meta.json.
+
+    None when nothing can be read — the gate refuses an api stamp it cannot
+    verify; it never waves one through (the oracle loader's rule).
+    """
+    try:
+        market_dirs = sorted((REPO / MARKET_DIR).iterdir())
+    except OSError:
+        return None
+    pins = {}
+    for directory in market_dirs:
+        try:
+            meta = json.loads((directory / "meta.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        key = meta.get("market_key")
+        if not isinstance(key, str) or not key:
+            return None
+        if not all(
+            isinstance(meta.get(name), str) and meta.get(name)
+            for name in ("snapshot_sha256", "export_last_modified", "fetched_at")
+        ):
+            return None
+        pins[key] = meta
+    return pins or None
 
 
 # The document key a renderer emits -> the matrix field(s) it draws. The
@@ -155,6 +209,14 @@ FIELD_OF = {
     "count": ("recipe_reagent.count",),
     "item_id": ("recipe_reagent.item",),
     "item_name": ("recipe_reagent.item_name",),
+    # The market pin's cells (t_b7dd6e2e): api tier only — the pinned
+    # Battle.net Game Data API snapshot is the only source that carries
+    # them (docs/data-precedence.md, the market-pin paragraph).
+    "market_unit_price": ("market.commodity_unit_price",),
+    "market_quantity": ("market.commodity_quantity",),
+    "market_time_left": ("market.commodity_time_left",),
+    "market_export_as_of": ("market.export_as_of",),
+    "market_fetched_at": ("market.fetched_at",),
     # The quest-page slice (CAPABILITIES row 3). The row's own identity
     # fields answer from the KB/merge today; detail-record fields answer
     # from the pinned merge (kb), and the client record's fields from the
@@ -271,7 +333,7 @@ def parse_matrix(text):
                 word = "no"
             avail[tier] = word
         today = {part.strip() for part in row[6].split("+") if part.strip()}
-        unknown = sorted(today - set(TIERS))
+        unknown = sorted(today - set(RENDER_TIERS))
         if unknown:
             problems.append(
                 f"field-coverage: {field} answers today names unknown "
@@ -327,7 +389,7 @@ def check_ladder(violations, ladder, ladder_problems, matrix, matrix_problems):
         if not order:
             violations.append(f"ladder-order: {field} has no order")
             continue
-        unknown = [tier for tier in order if tier not in TIERS]
+        unknown = [tier for tier in order if tier not in RENDER_TIERS]
         if unknown:
             violations.append(
                 f"ladder-order: {field} names unknown tier(s) {unknown}"
@@ -352,7 +414,7 @@ def check_ladder(violations, ladder, ladder_problems, matrix, matrix_problems):
             )
 
 
-def check_answers(violations, answers, matrix, oracle):
+def check_answers(violations, answers, matrix, oracle, market_pins):
     if not answers:
         violations.append(
             "tier-required: no rendered answer under site/golden — a vacuous "
@@ -368,7 +430,7 @@ def check_answers(violations, answers, matrix, oracle):
         if not tier:
             violations.append(f"tier-required: {where} carries no data-tier")
             continue
-        if tier not in TIERS:
+        if tier not in RENDER_TIERS:
             violations.append(
                 f"tier-required: {where} names {tier!r}, which is not a ladder tier"
             )
@@ -400,7 +462,13 @@ def check_answers(violations, answers, matrix, oracle):
                     f"carries no {', '.join(missing)}"
                 )
         elif tier == "kb":
-            if pins:
+            if API_SOURCE.match(source):
+                violations.append(
+                    f"api-stamp-agreement: {where} is kb but its source "
+                    f"{source!r} names a pinned market snapshot — api "
+                    "evidence is data-tier=api, never a downgrade"
+                )
+            elif pins:
                 violations.append(
                     f"tier-stamp-agreement: {where} is kb but the element "
                     f"carries extract pin(s) {', '.join(pins)}"
@@ -462,6 +530,66 @@ def check_answers(violations, answers, matrix, oracle):
                         f"{rendered_sha!r} is not the manifest's pin for "
                         f"{oracle_table} at {build} — a stamp that quotes "
                         "the oracle must quote its bytes"
+                    )
+        elif tier == "api":
+            # The market pin's rule (t_b7dd6e2e): the stamp quotes the
+            # committed meta — sha256 (the snapshot's bytes), the export
+            # stamp and the fetch stamp — or it is refused by name. An api
+            # stamp that cannot be verified is a refusal, never a pass.
+            stamp_match = API_SOURCE.match(source)
+            missing = [
+                name
+                for name in (
+                    "data-sha256",
+                    "data-export-last-modified",
+                    "data-built-at",
+                )
+                if name not in attributes
+            ]
+            if stamp_match is None or missing:
+                violations.append(
+                    f"api-stamp-agreement: {where} is api but the element is "
+                    f"not a pinned market snapshot (source {source!r}"
+                    + (f", missing {', '.join(missing)}" if missing else "")
+                    + ")"
+                )
+            elif market_pins is None:
+                violations.append(
+                    f"api-stamp-agreement: {where} pins {source!r} but the "
+                    f"committed market pins under {MARKET_DIR} are missing, "
+                    "unreadable or malformed — an api stamp that cannot be "
+                    "verified is a refusal, never a pass"
+                )
+            else:
+                market_key = f"{stamp_match.group(1)}:house:{stamp_match.group(2)}"
+                meta = market_pins.get(market_key)
+                if meta is None:
+                    violations.append(
+                        f"api-stamp-sha-mismatch: {where} names {market_key!r}, "
+                        "which no committed market pin carries"
+                    )
+                elif attributes.get("data-sha256") != meta["snapshot_sha256"]:
+                    violations.append(
+                        f"api-stamp-sha-mismatch: {where} sha "
+                        f"{attributes.get('data-sha256')!r} is not the "
+                        f"committed snapshot's pin for {market_key} — a "
+                        "stamp that quotes the pin must quote its bytes"
+                    )
+                elif (
+                    attributes.get("data-export-last-modified")
+                    != meta["export_last_modified"]
+                ):
+                    violations.append(
+                        f"api-stamp-sha-mismatch: {where} export stamp "
+                        f"{attributes.get('data-export-last-modified')!r} is "
+                        f"not the committed pin's for {market_key}"
+                    )
+                elif attributes.get("data-built-at") != meta["fetched_at"]:
+                    violations.append(
+                        f"api-stamp-sha-mismatch: {where} built-at "
+                        f"{attributes.get('data-built-at')!r} is not the "
+                        f"committed pin's fetched_at for {market_key} — the "
+                        "age is the captured fetch stamp, never a clock"
                     )
         else:
             violations.append(
@@ -530,7 +658,9 @@ def run_checks(root):
     matrix, matrix_problems = parse_matrix(text)
     violations = []
     check_ladder(violations, ladder, ladder_problems, matrix, matrix_problems)
-    check_answers(violations, rendered_pages(root), matrix, load_oracle_pins())
+    check_answers(
+        violations, rendered_pages(root), matrix, load_oracle_pins(), load_market_pins()
+    )
     return violations
 
 
@@ -630,6 +760,17 @@ def _oracle_pin(table, forge=False):
     return manifest["build"], sha
 
 
+def _market_pin(market_key="us:house:111"):
+    """The committed market meta for a plant — the true pin. Plants built
+    from it are manifest-true except the one attribute each lies about."""
+    pins = load_market_pins()
+    if pins is None or market_key not in pins:
+        raise AssertionError(
+            f"the market pin {market_key!r} is gone — the plant cannot fire"
+        )
+    return pins[market_key]
+
+
 def plant_page(root, rule):
     """The page-side lie each page rule exists to catch."""
     target = root / GOLDEN / "item" / "872" / "index.html"
@@ -668,6 +809,36 @@ def plant_page(root, rule):
             1)
     elif rule == "field-coverage":
         planted = html.replace('data-field="quality"', 'data-field="made_up_fact"', 1)
+    elif rule == "api-stamp-agreement":
+        # The market pin's evidence downgraded: a battle-net-api source
+        # rendered as kb — exactly the lie a "it's just a table row" patch
+        # would ship. Every pin on the element stays market-true: this
+        # plant is the downgrade, and only the downgrade.
+        meta = _market_pin()
+        planted = html.replace(
+            "</body>",
+            f'<span data-field="market_unit_price" data-value="1489999" '
+            f'data-source="battle-net-api/us:house:111" '
+            f'data-sha256="{meta["snapshot_sha256"]}" '
+            f'data-export-last-modified="{meta["export_last_modified"]}" '
+            f'data-built-at="{meta["fetched_at"]}" data-tier="kb"></span></body>',
+            1,
+        )
+    elif rule == "api-stamp-sha-mismatch":
+        # The forged market pin (t_6498f77d's lesson, market edition): an
+        # api stamp in perfect shape — tier, source, export stamp, fetch
+        # stamp — whose sha256 is invented. Only the committed snapshot's
+        # bytes make it the pin.
+        meta = _market_pin()
+        planted = html.replace(
+            "</body>",
+            f'<span data-field="market_unit_price" data-value="1489999" '
+            f'data-source="battle-net-api/us:house:111" '
+            f'data-sha256="{"d" * 64}" '
+            f'data-export-last-modified="{meta["export_last_modified"]}" '
+            f'data-built-at="{meta["fetched_at"]}" data-tier="api"></span></body>',
+            1,
+        )
     else:
         raise AssertionError(rule)
     if planted == html:
@@ -687,6 +858,7 @@ def self_test():
 
         cases = ("ladder-table", "tier-required", "tier-stamp-agreement",
                  "client-stamp-agreement", "client-stamp-sha-mismatch",
+                 "api-stamp-agreement", "api-stamp-sha-mismatch",
                  "field-coverage", "ladder-order", "silent-override")
         for rule in cases:
             root = base / rule

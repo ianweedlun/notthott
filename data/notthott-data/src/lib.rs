@@ -160,6 +160,41 @@ pub enum ReadError {
         table: &'static str,
         column: &'static str,
     },
+    /// A key the market meta requires is absent (`market_capture.py`'s
+    /// committed `meta.json` — the snapshot's provenance record).
+    MarketMetaKeyMissing {
+        file: &'static str,
+        key: &'static str,
+    },
+    /// A market meta key is present but not the type/shape the reader
+    /// requires — the meta and the reader disagree about the pin's shape.
+    MarketMetaMalformed {
+        file: &'static str,
+        key: &'static str,
+    },
+    /// The market snapshot's body is not the shape its meta declares (an
+    /// entry is missing a required key, or the top level is not an object,
+    /// or the `auctions` key is absent — for the pinned non-empty house
+    /// that is schema drift, never "an empty market": an empty house is an
+    /// object without the key, and this pin does not key one).
+    MarketSnapshotShape {
+        detail: &'static str,
+    },
+    /// The meta's `market_key` does not match the `(region, house)` it
+    /// declares alongside — the trap the discovery brief live-probed: the
+    /// house id selects the book, and a key that names a different house
+    /// than the pin's own fields would let two books pass as one.
+    MarketHouseKeyMismatch {
+        expected: String,
+        found: String,
+    },
+    /// The meta's declared counts do not match the snapshot's bytes — the
+    /// pin and its provenance record disagree, so neither is trustworthy.
+    MarketCountDrift {
+        what: &'static str,
+        declared: i64,
+        found: i64,
+    },
 }
 
 impl fmt::Display for ReadError {
@@ -222,6 +257,36 @@ impl fmt::Display for ReadError {
                 "read model row is malformed: {table}.{column} is not the JSON \
                  shape its reader requires — an unreadable list never renders \
                  as an empty one"
+            ),
+            ReadError::MarketMetaKeyMissing { file, key } => write!(
+                f,
+                "market meta {file}: required key {key:?} is absent — a pin \
+                 that cannot name itself is not a pin"
+            ),
+            ReadError::MarketMetaMalformed { file, key } => write!(
+                f,
+                "market meta {file}: key {key:?} is present but not the shape \
+                 the market reader requires"
+            ),
+            ReadError::MarketSnapshotShape { detail } => write!(
+                f,
+                "market snapshot body is not the shape its meta declares: {detail} \
+                 (an empty house is an object without the key; this pin does not key one)"
+            ),
+            ReadError::MarketHouseKeyMismatch { expected, found } => write!(
+                f,
+                "market meta: market_key {found:?} does not match the pin's own \
+                 (region, house) — expected {expected:?} (the house id selects \
+                 the book, so a mismatched key would pass two books as one)"
+            ),
+            ReadError::MarketCountDrift {
+                what,
+                declared,
+                found,
+            } => write!(
+                f,
+                "market snapshot: declared {what} {declared} but the snapshot's \
+                 bytes hold {found} — the pin and its provenance disagree"
             ),
         }
     }
@@ -303,6 +368,14 @@ pub enum Tier {
     Snapshot,
     /// The Forever server's own dump / its derived extracts.
     Server,
+    /// The pinned market snapshot: the Battle.net Game Data API's auction
+    /// book as captured by a committed pinning event
+    /// (`data/market/<market>/`, `market_capture.py`). Field-scoped, not a
+    /// general authority (`docs/data-precedence.md`, the API paragraph): it
+    /// answers only the live auction/market fields the matrix names, which
+    /// no other tier carries — the AH book is not in the client tables, the
+    /// world dump or the KB. `Stamp::Api` is its only stamp.
+    Api,
     /// The staged knowledge base.
     Kb,
 }
@@ -365,6 +438,21 @@ pub enum Stamp {
         sha256: String,
         licence: String,
         upstream: String,
+    },
+    /// A pinned market snapshot row (t_b7dd6e2e): the Battle.net Game Data
+    /// API's auction book as committed by one pinning event. The five pins
+    /// name the capture — host, endpoint path, namespace, house id, the
+    /// API's own export stamp and the snapshot file's sha256 — all from the
+    /// committed meta (`data/market/<market>/meta.json`), never a host
+    /// path and never a clock. Always `Tier::Api`; the age is the meta's
+    /// `fetched_at`, a captured stamp, never a runtime clock.
+    Api {
+        host: String,
+        path: String,
+        namespace: String,
+        house: i64,
+        export_last_modified: String,
+        snapshot_sha256: String,
     },
 }
 
@@ -2824,6 +2912,412 @@ fn parse_stale(text: &str) -> Result<Vec<(String, String)>, ReadError> {
     Ok(out)
 }
 
+/// The committed meta's schema name — `market_capture.py` writes it; this
+/// reader accepts exactly the shape it names.
+const MARKET_META_SCHEMA: &str = "market-capture/1";
+/// The only source a `Tier::Api` answer may carry. A market stamp naming
+/// any other source is the tier lying about where the value came from.
+const MARKET_SOURCE: &str = "Blizzard Battle.net Game Data API";
+
+/// The pinned market snapshot's provenance record, read from the committed
+/// `meta.json`. Every field is a captured stamp — written once by the
+/// pinning event, never recomputed from a clock. Construction is private:
+/// the only path is `MarketSnapshot::open` over a committed pair.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MarketMeta {
+    schema: String,
+    source: String,
+    host: String,
+    endpoint_path: String,
+    namespace: String,
+    region: String,
+    ruleset: i64,
+    ruleset_name: String,
+    house: i64,
+    market_key: String,
+    export_last_modified: String,
+    fetched_at: String,
+    snapshot_sha256: String,
+    snapshot_bytes: i64,
+    entry_count: i64,
+    distinct_item_ids: i64,
+}
+
+impl MarketMeta {
+    pub fn source(&self) -> &str {
+        &self.source
+    }
+    pub fn host(&self) -> &str {
+        &self.host
+    }
+    pub fn endpoint_path(&self) -> &str {
+        &self.endpoint_path
+    }
+    pub fn namespace(&self) -> &str {
+        &self.namespace
+    }
+    pub fn region(&self) -> &str {
+        &self.region
+    }
+    pub fn ruleset(&self) -> i64 {
+        self.ruleset
+    }
+    pub fn ruleset_name(&self) -> &str {
+        &self.ruleset_name
+    }
+    pub fn house(&self) -> i64 {
+        self.house
+    }
+    /// The market's identity, `region:house:<id>` — the house id selects
+    /// the book; the ruleset id is only a routing key. Never summed across
+    /// rulesets or houses.
+    pub fn market_key(&self) -> &str {
+        &self.market_key
+    }
+    /// The API's own export stamp (the response's Last-Modified header,
+    /// normalised to ISO UTC by the capture): when Blizzard exported the
+    /// book this pin froze.
+    pub fn export_last_modified(&self) -> &str {
+        &self.export_last_modified
+    }
+    /// The fetch stamp: when this host saw the export. The `Age` of every
+    /// market answer — a captured stamp from this file, never a clock.
+    pub fn fetched_at(&self) -> &str {
+        &self.fetched_at
+    }
+    /// The snapshot file's declared sha256. Byte truth is gate-enforced
+    /// (`market_capture.py --verify`, the precedence gate's api-stamp rule);
+    /// this reader enforces shape truth.
+    pub fn snapshot_sha256(&self) -> &str {
+        &self.snapshot_sha256
+    }
+    pub fn snapshot_bytes(&self) -> i64 {
+        self.snapshot_bytes
+    }
+    pub fn entry_count(&self) -> i64 {
+        self.entry_count
+    }
+    pub fn distinct_item_ids(&self) -> i64 {
+        self.distinct_item_ids
+    }
+
+    /// The `Stamp::Api` every quote of this snapshot carries — built once
+    /// from the meta's own pins, never from a caller's arguments.
+    fn stamp(&self) -> Stamp {
+        Stamp::Api {
+            host: self.host.clone(),
+            path: self.endpoint_path.clone(),
+            namespace: self.namespace.clone(),
+            house: self.house,
+            export_last_modified: self.export_last_modified.clone(),
+            snapshot_sha256: self.snapshot_sha256.clone(),
+        }
+    }
+}
+
+/// One market entry from the pinned snapshot: the commodity's lowest
+/// recorded facts, provenance-typed. An item absent from the snapshot has
+/// no quote at all — `Field::Absent` with a sentence is the market page's
+/// shape (card C), never a zero price.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MarketQuote {
+    item_id: i64,
+    quantity: i64,
+    unit_price: Field<i64>,
+    time_left: Field<String>,
+}
+
+impl MarketQuote {
+    /// The item id this quote prices.
+    pub fn item_id(&self) -> i64 {
+        self.item_id
+    }
+    /// The units listed at this price, as the snapshot recorded them.
+    pub fn quantity(&self) -> i64 {
+        self.quantity
+    }
+    /// The unit price in copper, stamped `Stamp::Api`/`Tier::Api` with the
+    /// snapshot's fetch stamp. A missing price is an absence, never 0.
+    pub fn unit_price(&self) -> &Field<i64> {
+        &self.unit_price
+    }
+    /// The entry's own expiry bucket, verbatim from the snapshot.
+    pub fn time_left(&self) -> &Field<String> {
+        &self.time_left
+    }
+}
+
+/// ```compile_fail
+/// // A market answer without Stamp::Api provenance must not compile:
+/// // MarketQuote's fields are private and the crate mints its
+/// // Field::Answered values only inside `MarketSnapshot::open`, from the
+/// // committed meta's Stamp::Api + Tier::Api + Age(fetched_at). No public
+/// // constructor exists for a caller to hand a KB or Extract stamp to —
+/// // this proof greets any widening of that surface.
+/// let _ = notthott_data::MarketQuote {
+///     item_id: 29741,
+///     quantity: 20,
+///     unit_price: notthott_data::Field::Answered {
+///         value: 1_489_999,
+///         stamp: notthott_data::Stamp::Kb {
+///             db: "wow_forever.db".to_string(),
+///             table: "items".to_string(),
+///             id: 29741,
+///         },
+///         built_at: notthott_data::Age("2026-12-14T21:00:00Z".to_string()),
+///         tier: notthott_data::Tier::Kb,
+///     },
+///     time_left: notthott_data::Field::Absent {
+///         field: "time_left",
+///         reason: "the snapshot records no time_left",
+///     },
+/// };
+/// ```
+///
+/// A pinned market snapshot: one house, one endpoint family, one pinning
+/// event. Opened read-only from the committed pair
+/// (`data/market/<market>/meta.json` + the snapshot file); every market
+/// answer minted here carries `Stamp::Api` + `Tier::Api` and ages by the
+/// meta's `fetched_at` — a captured stamp, never a clock. The API fetch is
+/// a pinning event like the oracle re-pin: nothing here fetches, and
+/// nothing that renders may either (`site/render` has no network import).
+pub struct MarketSnapshot {
+    meta: MarketMeta,
+    quotes: Vec<MarketQuote>,
+}
+
+impl fmt::Debug for MarketSnapshot {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("MarketSnapshot")
+            .field("market_key", &self.meta.market_key)
+            .field("quotes", &self.quotes.len())
+            .finish()
+    }
+}
+
+impl MarketSnapshot {
+    /// Opens the committed pair. Every refusal is a named `ReadError`;
+    /// nothing panics. The meta is read first (the pin names the snapshot),
+    /// then the snapshot's shape is held against it.
+    pub fn open<P: AsRef<Path>, Q: AsRef<Path>>(
+        meta_path: P,
+        snapshot_path: Q,
+    ) -> Result<Self, ReadError> {
+        let meta_path = meta_path.as_ref();
+        let snapshot_path = snapshot_path.as_ref();
+        if !meta_path.exists() {
+            return Err(ReadError::ModelAbsent {
+                path: meta_path.to_path_buf(),
+            });
+        }
+        if !snapshot_path.exists() {
+            return Err(ReadError::ModelAbsent {
+                path: snapshot_path.to_path_buf(),
+            });
+        }
+        let meta_text = std::fs::read_to_string(meta_path).map_err(|e| ReadError::OpenFailed {
+            path: meta_path.to_path_buf(),
+            cause: e.to_string(),
+        })?;
+        let snapshot_text =
+            std::fs::read_to_string(snapshot_path).map_err(|e| ReadError::OpenFailed {
+                path: snapshot_path.to_path_buf(),
+                cause: e.to_string(),
+            })?;
+        let meta = Self::parse_meta(&meta_text)?;
+        let quotes = Self::parse_snapshot(&snapshot_text, &meta)?;
+        Ok(MarketSnapshot { meta, quotes })
+    }
+
+    /// The pin's provenance record.
+    pub fn meta(&self) -> &MarketMeta {
+        &self.meta
+    }
+
+    /// Every quote, in the snapshot's own byte order — the committed order
+    /// IS the deterministic order; nothing here re-sorts or re-groups. The
+    /// reader never collapses entries per item: the per-item market value
+    /// is a product decision with its own card, and this type must not
+    /// preempt it with a formula.
+    pub fn quotes(&self) -> &[MarketQuote] {
+        &self.quotes
+    }
+
+    fn parse_meta(text: &str) -> Result<MarketMeta, ReadError> {
+        const FILE: &str = "meta.json";
+        let bad = |key: &'static str| ReadError::MarketMetaMalformed { file: FILE, key };
+        let missing = |key: &'static str| ReadError::MarketMetaKeyMissing { file: FILE, key };
+        let value = parse_json(text).ok_or(bad("schema"))?;
+        let JsonVal::Obj(_) = value else {
+            return Err(bad("schema"));
+        };
+        let str_field = |key: &'static str| -> Result<String, ReadError> {
+            match json_get(&value, key) {
+                None => Err(missing(key)),
+                Some(JsonVal::Str(s)) if !s.is_empty() => Ok(s.clone()),
+                Some(_) => Err(bad(key)),
+            }
+        };
+        let int_field = |key: &'static str| -> Result<i64, ReadError> {
+            match json_get(&value, key) {
+                None => Err(missing(key)),
+                Some(v @ JsonVal::Int(_)) => Ok(json_as_int(v).unwrap_or_default()),
+                Some(_) => Err(bad(key)),
+            }
+        };
+        let schema = str_field("schema")?;
+        if schema != MARKET_META_SCHEMA {
+            return Err(bad("schema"));
+        }
+        let source = str_field("source")?;
+        if source != MARKET_SOURCE {
+            return Err(bad("source"));
+        }
+        let host = str_field("host")?;
+        let endpoint_path = str_field("endpoint_path")?;
+        let namespace = str_field("namespace")?;
+        let region = str_field("region")?;
+        let ruleset = int_field("ruleset")?;
+        let ruleset_name = str_field("ruleset_name")?;
+        let house = int_field("house")?;
+        if house <= 0 {
+            return Err(bad("house"));
+        }
+        let market_key = str_field("market_key")?;
+        let export_last_modified = str_field("export_last_modified")?;
+        let fetched_at = str_field("fetched_at")?;
+        let snapshot_sha256 = str_field("snapshot_sha256")?;
+        // Pin truth starts as shape truth: a sha256 that is not 64 hex
+        // characters is not a pin, and the stamp would quote nothing.
+        if snapshot_sha256.len() != 64
+            || !snapshot_sha256
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        {
+            return Err(bad("snapshot_sha256"));
+        }
+        let snapshot_bytes = int_field("snapshot_bytes")?;
+        if snapshot_bytes <= 0 {
+            return Err(bad("snapshot_bytes"));
+        }
+        let entry_count = int_field("entry_count")?;
+        let distinct_item_ids = int_field("distinct_item_ids")?;
+        if entry_count < 0 || distinct_item_ids < 0 {
+            return Err(bad("entry_count"));
+        }
+        // The trap, held at the type level: the key names the house that
+        // selects the book, and must agree with the pin's own fields.
+        let expected = format!("{region}:house:{house}");
+        if market_key != expected {
+            return Err(ReadError::MarketHouseKeyMismatch { expected, found: market_key });
+        }
+        Ok(MarketMeta {
+            schema,
+            source,
+            host,
+            endpoint_path,
+            namespace,
+            region,
+            ruleset,
+            ruleset_name,
+            house,
+            market_key,
+            export_last_modified,
+            fetched_at,
+            snapshot_sha256,
+            snapshot_bytes,
+            entry_count,
+            distinct_item_ids,
+        })
+    }
+
+    fn parse_snapshot(text: &str, meta: &MarketMeta) -> Result<Vec<MarketQuote>, ReadError> {
+        let value = parse_json(text)
+            .ok_or(ReadError::MarketSnapshotShape { detail: "not JSON" })?;
+        let JsonVal::Obj(_) = value else {
+            return Err(ReadError::MarketSnapshotShape {
+                detail: "top level is not an object",
+            });
+        };
+        // The empty-house shape is an object WITHOUT the key. This pin
+        // keys a non-empty house (the capture refuses an empty one), so a
+        // missing key here is drift, never "an empty market".
+        let Some(entries) = json_get(&value, "auctions") else {
+            return Err(ReadError::MarketSnapshotShape {
+                detail: "the auctions key is absent",
+            });
+        };
+        let JsonVal::Arr(entries) = entries else {
+            return Err(ReadError::MarketSnapshotShape {
+                detail: "auctions is not an array",
+            });
+        };
+        let stamp = meta.stamp();
+        let age = Age(meta.fetched_at().to_string());
+        let mut quotes = Vec::with_capacity(entries.len());
+        let mut item_ids: Vec<i64> = Vec::with_capacity(entries.len());
+        for entry in entries {
+            let bad = || ReadError::MarketSnapshotShape {
+                detail: "an entry is missing a required field or is the wrong type",
+            };
+            let JsonVal::Obj(_) = entry else {
+                return Err(ReadError::MarketSnapshotShape {
+                    detail: "an entry is not an object",
+                });
+            };
+            let item = json_get(entry, "item").ok_or_else(bad)?;
+            let item_id = json_get(item, "id").and_then(json_as_int).ok_or_else(bad)?;
+            let quantity = json_get(entry, "quantity")
+                .and_then(json_as_int)
+                .ok_or_else(bad)?;
+            let unit_price = json_get(entry, "unit_price")
+                .and_then(json_as_int)
+                .ok_or_else(bad)?;
+            let time_left = json_get(entry, "time_left")
+                .and_then(json_as_str)
+                .ok_or_else(bad)?
+                .to_string();
+            item_ids.push(item_id);
+            quotes.push(MarketQuote {
+                item_id,
+                quantity,
+                unit_price: Field::Answered {
+                    value: unit_price,
+                    stamp: stamp.clone(),
+                    built_at: age.clone(),
+                    tier: Tier::Api,
+                },
+                time_left: Field::Answered {
+                    value: time_left,
+                    stamp: stamp.clone(),
+                    built_at: age.clone(),
+                    tier: Tier::Api,
+                },
+            });
+        }
+        // The pin and its provenance record must agree about what the
+        // bytes hold, or neither is trustworthy.
+        if quotes.len() as i64 != meta.entry_count {
+            return Err(ReadError::MarketCountDrift {
+                what: "entry_count",
+                declared: meta.entry_count,
+                found: quotes.len() as i64,
+            });
+        }
+        item_ids.sort_unstable();
+        item_ids.dedup();
+        if item_ids.len() as i64 != meta.distinct_item_ids {
+            return Err(ReadError::MarketCountDrift {
+                what: "distinct_item_ids",
+                declared: meta.distinct_item_ids,
+                found: item_ids.len() as i64,
+            });
+        }
+        Ok(quotes)
+    }
+}
+
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2965,6 +3459,180 @@ mod tests {
                 assert_eq!(tier, Tier::Snapshot);
             }
             _ => panic!("the snapshot answer constructed as an absence"),
+        }
+    }
+
+    #[test]
+    fn an_api_stamp_is_tier_api_and_carries_the_capture_pins() {
+        // t_b7dd6e2e: the market pin's evidence shape. A market answer
+        // carries Stamp::Api (host, path, namespace, house, the API's own
+        // export stamp, the snapshot's sha256) and is Tier::Api — the age
+        // is the committed meta's fetched_at, never a clock.
+        let quote = Field::Answered {
+            value: 1_489_999,
+            stamp: Stamp::Api {
+                host: "us.api.blizzard.com".to_string(),
+                path: "/data/wow/ruleset/2/auctions/111/commodities".to_string(),
+                namespace: "dynamic-forever-us".to_string(),
+                house: 111,
+                export_last_modified: "2026-12-14T19:29:51Z".to_string(),
+                snapshot_sha256: "a".repeat(64),
+            },
+            built_at: Age("2026-12-14T21:40:00Z".to_string()),
+            tier: Tier::Api,
+        };
+        match quote {
+            Field::Answered { stamp, tier, built_at, .. } => {
+                assert!(matches!(stamp, Stamp::Api { .. }));
+                assert_eq!(tier, Tier::Api);
+                assert_eq!(built_at.0, "2026-12-14T21:40:00Z");
+            }
+            _ => panic!("the market answer constructed as an absence"),
+        }
+    }
+
+    /// Writes the two files of a market pair and returns their paths. The
+    /// names are fixed per test (no clock, no random in anything that
+    /// verifies); cargo runs tests in one process, so collisions are
+    /// avoided by construction.
+    fn write_market_pair(tag: &str, meta: &str, snapshot: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+        let dir = std::env::temp_dir();
+        let meta_path = dir.join(format!("notthott-market-{tag}-meta.json"));
+        let snap_path = dir.join(format!("notthott-market-{tag}-snapshot.json"));
+        std::fs::write(&meta_path, meta).unwrap();
+        std::fs::write(&snap_path, snapshot).unwrap();
+        (meta_path, snap_path)
+    }
+
+    const MARKET_FIXTURE_SNAPSHOT: &str = r#"{"_links":{"self":{"href":"x"}},"auctions":[{"id":1,"item":{"id":29741},"quantity":20,"unit_price":1489999,"time_left":"LONG"},{"id":2,"item":{"id":720},"quantity":5,"unit_price":12000,"time_left":"SHORT"},{"id":3,"item":{"id":29741},"quantity":1,"unit_price":1500000,"time_left":"VERY_LONG"}]}"#;
+    const MARKET_FIXTURE_SHA: &str = "ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34ab12cd34";
+
+    fn market_fixture_meta() -> String {
+        format!(
+            r#"{{"schema":"market-capture/1","source":"Blizzard Battle.net Game Data API","host":"us.api.blizzard.com","endpoint_path":"/data/wow/ruleset/2/auctions/111/commodities","namespace":"dynamic-forever-us","region":"us","ruleset":2,"ruleset_name":"Normal","house":111,"market_key":"us:house:111","export_last_modified":"2026-12-14T19:29:51Z","fetched_at":"2026-12-14T21:40:00Z","snapshot_sha256":"{sha}","snapshot_bytes":300,"entry_count":3,"distinct_item_ids":2,"http_status":200,"locale":"en_US"}}"#,
+            sha = MARKET_FIXTURE_SHA
+        )
+    }
+
+    #[test]
+    fn the_market_reader_answers_with_stamp_api_tier_api_and_the_meta_age() {
+        let (meta_path, snap_path) = write_market_pair(
+            "happy",
+            &market_fixture_meta(),
+            MARKET_FIXTURE_SNAPSHOT,
+        );
+        let snapshot = MarketSnapshot::open(&meta_path, &snap_path).unwrap();
+        assert_eq!(snapshot.meta().market_key(), "us:house:111");
+        assert_eq!(snapshot.meta().house(), 111);
+        assert_eq!(snapshot.meta().ruleset(), 2);
+        assert_eq!(snapshot.meta().export_last_modified(), "2026-12-14T19:29:51Z");
+        assert_eq!(snapshot.quotes().len(), 3);
+        // Item 29741 appears twice: the reader never collapses entries —
+        // the per-item market value is a product decision, not a formula
+        // this type may preempt.
+        let item_29741: Vec<_> = snapshot
+            .quotes()
+            .iter()
+            .filter(|q| q.item_id() == 29741)
+            .collect();
+        assert_eq!(item_29741.len(), 2);
+        for quote in &item_29741 {
+            match quote.unit_price() {
+                Field::Answered { stamp, built_at, tier, .. } => {
+                    assert!(matches!(stamp, Stamp::Api { host, path, namespace, house, export_last_modified, snapshot_sha256 }
+                        if host == "us.api.blizzard.com"
+                            && path == "/data/wow/ruleset/2/auctions/111/commodities"
+                            && namespace == "dynamic-forever-us"
+                            && *house == 111
+                            && export_last_modified == "2026-12-14T19:29:51Z"
+                            && snapshot_sha256 == MARKET_FIXTURE_SHA));
+                    assert_eq!(built_at.0, "2026-12-14T21:40:00Z");
+                    assert_eq!(*tier, Tier::Api);
+                }
+                _ => panic!("a snapshot entry rendered as an absence"),
+            }
+            assert!(quote.time_left().answered().is_some());
+        }
+        std::fs::remove_file(&meta_path).ok();
+        std::fs::remove_file(&snap_path).ok();
+    }
+
+    #[test]
+    fn the_market_reader_refuses_by_name() {
+        // The empty-house shape: an object WITHOUT the auctions key. This
+        // pin keys a non-empty house, so the absence is drift, never an
+        // empty market — and never an empty list that would render as zero.
+        let (_, snap_path) = write_market_pair(
+            "empty",
+            &market_fixture_meta(),
+            r#"{"_links":{}}"#,
+        );
+        let (meta_path, _) = write_market_pair("empty-meta", &market_fixture_meta(), "");
+        match MarketSnapshot::open(&meta_path, &snap_path) {
+            Err(ReadError::MarketSnapshotShape { detail }) => {
+                assert_eq!(detail, "the auctions key is absent")
+            }
+            other => panic!("an empty-house body passed: {other:?}"),
+        }
+
+        // The trap: a market_key that does not match the pin's own
+        // (region, house) — the house id selects the book.
+        let mismatched = market_fixture_meta().replace("us:house:111", "eu:house:111");
+        let (meta_path, snap_path) =
+            write_market_pair("keymismatch", &mismatched, MARKET_FIXTURE_SNAPSHOT);
+        match MarketSnapshot::open(&meta_path, &snap_path) {
+            Err(ReadError::MarketHouseKeyMismatch { expected, found }) => {
+                assert_eq!(expected, "us:house:111");
+                assert_eq!(found, "eu:house:111");
+            }
+            other => panic!("a mismatched market key passed: {other:?}"),
+        }
+
+        // Count drift: the meta declares what the bytes must hold.
+        let drifted = market_fixture_meta().replace("\"entry_count\":3", "\"entry_count\":4");
+        let (meta_path, snap_path) = write_market_pair("drift", &drifted, MARKET_FIXTURE_SNAPSHOT);
+        match MarketSnapshot::open(&meta_path, &snap_path) {
+            Err(ReadError::MarketCountDrift { what, declared, found }) => {
+                assert_eq!(what, "entry_count");
+                assert_eq!(declared, 4);
+                assert_eq!(found, 3);
+            }
+            other => panic!("count drift passed: {other:?}"),
+        }
+
+        // A sha256 that is not 64 hex characters is not a pin.
+        let forged = market_fixture_meta().replace(MARKET_FIXTURE_SHA, &"z".repeat(64));
+        let (meta_path, snap_path) = write_market_pair("forgedsha", &forged, MARKET_FIXTURE_SNAPSHOT);
+        assert!(matches!(
+            MarketSnapshot::open(&meta_path, &snap_path),
+            Err(ReadError::MarketMetaMalformed { key: "snapshot_sha256", .. })
+        ));
+
+        // A meta whose fetched_at is empty is a stamp that says nothing.
+        let ageless = market_fixture_meta().replace(
+            "\"fetched_at\":\"2026-12-14T21:40:00Z\"",
+            "\"fetched_at\":\"\"",
+        );
+        let (meta_path, snap_path) = write_market_pair("ageless", &ageless, MARKET_FIXTURE_SNAPSHOT);
+        assert!(matches!(
+            MarketSnapshot::open(&meta_path, &snap_path),
+            Err(ReadError::MarketMetaMalformed { key: "fetched_at", .. })
+        ));
+
+        // A meta naming any other source is the tier lying about provenance.
+        let mislabelled = market_fixture_meta().replace(
+            "Blizzard Battle.net Game Data API",
+            "Some Crawler",
+        );
+        let (meta_path, snap_path) = write_market_pair("source", &mislabelled, MARKET_FIXTURE_SNAPSHOT);
+        assert!(matches!(
+            MarketSnapshot::open(&meta_path, &snap_path),
+            Err(ReadError::MarketMetaMalformed { key: "source", .. })
+        ));
+
+        for tag in ["empty", "empty-meta", "keymismatch", "drift", "forgedsha", "ageless", "source"] {
+            std::fs::remove_file(std::env::temp_dir().join(format!("notthott-market-{tag}-meta.json"))).ok();
+            std::fs::remove_file(std::env::temp_dir().join(format!("notthott-market-{tag}-snapshot.json"))).ok();
         }
     }
 }

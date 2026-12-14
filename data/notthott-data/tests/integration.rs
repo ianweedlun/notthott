@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use notthott_data::{
-    Age, Field, ItemRoute, ReadError, ReadModel, RecipeLineage, Stamp, Tier,
+    Age, Field, ItemRoute, MarketSnapshot, ReadError, ReadModel, RecipeLineage, Stamp, Tier,
 };
 
 /// Repo root: `data/notthott-data` -> up two.
@@ -396,3 +396,53 @@ fn a_v1_model_refuses_the_recipes_group_by_name() {
     );
     assert!(!model.recipes_group_built());
 }
+
+/// t_b7dd6e2e: the committed market pin opens through `MarketSnapshot` and
+/// every quote it mints is `Stamp::Api`/`Tier::Api`, aged by the meta's
+/// `fetched_at` — a captured stamp, never a clock. The reader holds the
+/// meta's declared counts against the snapshot's actual bytes, so the
+/// committed pair cannot drift silently. The pin is committed
+/// (`data/market/us-house-111/`), so a missing pair is a red test, not a
+/// skip: a pin that vanished is exactly what this test exists to catch.
+#[test]
+fn the_committed_market_pin_opens_and_every_quote_is_api_stamped() {
+    let market = repo_root().join("data").join("market").join("us-house-111");
+    let meta_path = market.join("meta.json");
+    let snapshot_path = market.join("commodities.json");
+    let snapshot = MarketSnapshot::open(&meta_path, &snapshot_path)
+        .expect("the committed market pin opens through the reader");
+
+    let meta = snapshot.meta();
+    assert_eq!(meta.source(), "Blizzard Battle.net Game Data API");
+    assert_eq!(meta.host(), "us.api.blizzard.com");
+    assert_eq!(
+        meta.endpoint_path(),
+        "/data/wow/ruleset/2/auctions/111/commodities"
+    );
+    assert_eq!(meta.namespace(), "dynamic-forever-us");
+    assert_eq!(meta.region(), "us");
+    assert_eq!(meta.ruleset(), 2);
+    assert_eq!(meta.house(), 111);
+    // The trap: the market key names the house that selects the book, and
+    // the reader has already refused any (region, house) disagreement.
+    assert_eq!(meta.market_key(), "us:house:111");
+    // Both stamps are captured data, present and honest.
+    assert!(!meta.export_last_modified().is_empty());
+    assert!(!meta.fetched_at().is_empty());
+    assert_eq!(meta.snapshot_bytes() as u64, std::fs::metadata(&snapshot_path).expect("snapshot file").len());
+    assert!(!meta.snapshot_sha256().is_empty());
+
+    assert_eq!(snapshot.quotes().len() as i64, meta.entry_count());
+    assert!(snapshot.quotes().len() > 0, "the pinned house is non-empty");
+    for quote in snapshot.quotes() {
+        match quote.unit_price() {
+            Field::Answered { stamp, built_at, tier, .. } => {
+                assert!(
+                    matches!(stamp, Stamp::Api { house: 111, namespace, .. } if namespace == "dynamic-forever-us")
+                );
+                assert_eq!(*tier, Tier::Api);
+                assert_eq!(built_at.0, meta.fetched_at());
+            }
+            _ => panic!("a snapshot entry answered as an absence"),
+        }
+    }}

@@ -67,6 +67,47 @@ namespace/build and retrieval timestamp. Judge dynamic auction and profile
 responses by their scope and freshness contracts. An API miss, older namespace,
 or stale cache does not prove Forever lacks the underlying fact.
 
+### The market pin (t_b7dd6e2e, 2026-12-14)
+
+For the live auction book the API is more than a cross-check: no client table,
+world-dump table or KB table carries an auction book (the census above is why),
+so the market fields are answered by a **field-scoped tier** — `Tier::Api` with
+`Stamp::Api` in `data/notthott-data` — that answers nothing else. The pin lives
+at `data/market/us-house-111/` (`commodities.json`, the response's verbatim
+bytes, + `meta.json`, the pin's provenance record), captured by
+`data/importer/scripts/market_capture.py` from the undocumented
+`*-forever-{region}` namespaces on the Battle.net Game Data API (discovery
+brief t_893851f6: live-probed 2026-12-14, never in Blizzard's official docs).
+The fetch is a pinning event like the oracle re-pin — never fetched live into a
+render. Two stamps, both captured data and both rendered honestly:
+`export_last_modified` (the API's own `last-modified` header — when Blizzard
+exported the book) and `fetched_at` (the injected `--now` instant of the
+pinning run). No clock exists in the reader, the renderer or the gates.
+
+Rules the pin carries (each one enforced, by name, in
+`market_capture.py --verify`, the Rust reader, and the precedence gate's
+api-stamp rules):
+
+- **The house id selects the book.** The `{ruleset}` path segment does not
+  filter — every valid ruleset lists all 15 houses and two rulesets serve the
+  same house byte-identically. The market is keyed `us:house:111`
+  (`region:house:<id>`), never summed across rulesets or houses; a meta whose
+  `market_key` disagrees with its own `(region, house)` is refused
+  (`market-key-mismatch`).
+- **An empty house is an object without the `auctions` key** — absence is not
+  `[]` and never zero. This pin keys a non-empty house (111), so a keyless
+  body is drift (`empty-house`), not an empty market.
+- **Item names and quality come from the client/KB only.** The API's
+  `/data/wow/item/{id}` 404s for ~43% of auction-listed ids (forum 60334;
+  live-confirmed on 13127 and 720). A missing name is a named absence, never
+  a missing price.
+- **Byte truth is re-derived, never trusted.** `market_capture.py --verify`
+  recomputes sha256, byte count, entry count and distinct item ids from the
+  snapshot's bytes and refuses anything but byte-identity with the committed
+  meta (`meta-drift`); the Rust reader refuses the same drift by shape
+  (`MarketCountDrift`), and the gate holds every rendered api stamp against
+  the committed meta's pin.
+
 The client's own census, measured with `forge gamedata list` on build `1.60.1.71139`
 (2026-12-04): **1,161 tables**, of which **2** match `loot` (`ItemDisenchantLoot`,
 `ItemSalvageLoot`), **0** are classic NPC vendor stock (`PerksVendor*` and
@@ -216,6 +257,11 @@ this field's rank, highest first; **note** carries the measured evidence and any
 | `item.quest_drop_zone` | item-page | no | yes | no | no | server | server | The npc row's zone from the server dump, via the overlay's build; NULL stays an absence with a sentence (`the overlay dataset records no zone for this drop`). |
 | `item.quest_drop_levels` | item-page | no | yes | no | no | server | server | The npc row's min/max level, same provenance as the zone; both ends come from one row or neither does. |
 | `item.quest_drop_chance` | item-page | no | yes | no | no | server | server | The dataset's own `chance` value, sign already normalised upstream (`-80` quest-only → `80`); the page prints it verbatim, no invented precision. |
+| `market.commodity_unit_price` | — | no | no | no | no | api | api>void | The lowest recorded fact is the pinned snapshot's own entry; no client table, world-dump table or KB table carries an auction book. The market is keyed `us:house:111` — the house id selects the book, never summed across rulesets or houses. Names for these items come from the client/KB; the API's item endpoint 404s for ~43% of auction-listed ids. reason: api is the field-scoped tier of the market pin (`data/market/us-house-111/`, the paragraph above); it answers only the market fields and ranks nowhere else in the general ladder. |
+| `market.commodity_quantity` | — | no | no | no | no | api | api>void | Units at the recorded price, verbatim from the pinned snapshot; the read model never collapses entries per item — a per-item "market value" formula is a product decision (the predecessor's cheapest-15% is recorded precedent), not something the reader may preempt. reason: the market pin's field-scoped tier, as above. |
+| `market.commodity_time_left` | — | no | no | no | no | api | api>void | The entry's expiry bucket, verbatim (SHORT/MEDIUM/LONG/VERY_LONG). reason: the market pin's field-scoped tier, as above. |
+| `market.export_as_of` | — | no | no | no | no | api | api>void | The API's own export stamp (the response's `last-modified` header, normalised ISO UTC), rendered as the element's `data-export-last-modified` beside the visible as-of line. Captured by the pinning event; never a clock. reason: the market pin's field-scoped tier, as above. |
+| `market.fetched_at` | — | no | no | no | no | api | api>void | The fetch stamp — rendered as `data-built-at` (the age of every market answer), from the committed meta. Injected at the pinning event; render and verification never read a clock. reason: the market pin's field-scoped tier, as above. |
 | `item.icon` | item-page | yes | no | no | no | client | client>void | 18,448 of 19,377 ids carry an `IconFileDataID`; the icon cache is extracted from the client and keyed by build. A missing PNG is a named placeholder, never art from another item. |
 | `item.bonding` | item-page, item-tooltip | yes | partial | yes | no | kb | client>server>kb | reason: the client holds the enum id (`Bonding` 1 = binds when picked up); wow-site has no id-to-sentence map, so the KB's sentence answers. |
 | `item.unique` | item-page, item-tooltip | yes | no | yes | no | kb | client>kb>void | reason: `MaxCount` answers it in the export, but no client read is wired for this field on the card; the KB's flag answers. Measure agreement before flipping. |
