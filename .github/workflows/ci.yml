@@ -60,6 +60,15 @@ jobs:
         run: |
           python3 testing/data_policy_gate.py --self-test
           python3 testing/data_policy_gate.py
+      - name: vendored third-party code is pinned byte-exact (vendor gate)
+        run: |
+          python3 testing/vendor_gate.py
+          python3 testing/vendor_gate.py --self-test
+      - name: the vendored engine runs isolated (no site-packages, no network)
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        # -S -E: no site-packages, no env vars — vendor/ is the only path.
+        run: python3 -S -E testing/vendor_isolated_proof.py
       - name: spell & recipe pages pass the page gate (provenance, absence, lineage, routes, goldens)
         # The plain gate is what executes the goldens rules; --self-test
         # alone never ran them (same defect class the item gate caught).
