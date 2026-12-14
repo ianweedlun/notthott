@@ -37,12 +37,16 @@ convenience.
 
 ## State of the tree
 
-Scaffold. `CAPABILITIES.md` is all `not-yet`. `data/` carries a Cargo
-workspace skeleton with one passing test. `site/` and `addon/` are empty on
-purpose — their AGENTS.md is their entire content until real work arrives.
-Do not import code, databases or gate scripts from the predecessor tree
-(`ianweedlun/notthott`) except by explicit owner decision; the contracts
-survive, the code does not.
+First capability slice in flight (PR #506, review lane): `data/` carries the
+provenance-typed `ReadModel` (named refusals, `Field<T>` with a compile-fail
+proof) and the item-slice fixture; `site/` carries the static renderer
+(`site/render`), committed goldens (`site/golden`), and the systemd serve
+unit (`site/serve`, :8765, the owner's NPM fronts it). `CAPABILITIES.md`
+row 1 stays `not-yet` until a visitor reaches an item page at a URL —
+fixture-backed pages are not visitor-reachable. `addon/` is still empty on
+purpose. Do not import code, databases or gate scripts from the predecessor
+tree (`ianweedlun/notthott`) except by explicit owner decision; the
+contracts survive, the code does not.
 
 ## Working rules
 
