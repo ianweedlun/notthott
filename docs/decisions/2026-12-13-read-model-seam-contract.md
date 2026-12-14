@@ -86,6 +86,8 @@ values a consumer may pin.
 | `r_quest_objectives` | `quest_id`, `ordinal`, `kind`, `target_id`, `target_name`, `count`, `text`, `built_at`, PK(`quest_id`,`ordinal`) | 6,192 | `built_at` only |
 | `r_quest_rewards` | `quest_id`, `item_id`, `name`, `effect`, `built_at`, PK(`quest_id`,`item_id`) | 2,947 | `built_at` only |
 | `item_source_overlay` | `item_id`, `kind`, `source_kind`, `source_id`, `name`, `zone`, `min_level`, `max_level`, `extra`, `chance`, `dataset`, `dataset_version`, `dataset_release`, `dataset_commit`, `source_file`, `source_sha256`, `built_at`, PK(`item_id`,`source_kind`,`source_id`) | 3,183 | a **dataset** stamp, not the `r_*` shape — see §4.3 |
+| `r_recipes` | `spell_id` INTEGER PK, `name` TEXT, `profession` TEXT, `skill_tier` INTEGER, `required_skill` INTEGER, `skill_source` TEXT, `tool` TEXT, `cooldown` TEXT, `cooldown_ms` INTEGER, `cooldown_source` TEXT, `output_item_id` INTEGER, `output_item_name` TEXT, `output_count` INTEGER, `trivial_low` INTEGER, `trivial_high` INTEGER, `reagent_count` INTEGER, `source` TEXT, `build` TEXT, `generated_at` TEXT, `built_at` TEXT | 2,349 | `built_at`, plus the KB row's own `source`/`build`/`generated_at` copied verbatim — see §4.2 (added `schema_version` 2, 2026-12-14) |
+| `r_recipe_reagents` | `spell_id` INTEGER, `slot` INTEGER, `item_id` INTEGER, `item_name` TEXT, `count` INTEGER, `built_at` TEXT, PK(`spell_id`,`slot`) | 8,041 | `built_at` only (added `schema_version` 2, 2026-12-14) |
 
 Three things in that table are traps, and each is measured, not inferred:
 
@@ -112,7 +114,7 @@ Three things in that table are traps, and each is measured, not inferred:
 | `read_model_meta` | `key` TEXT PK, `value` TEXT NOT NULL — 40 rows of key/value, see §5 |
 | `items_fts`, `quests_fts`, `npcs_fts`, `spells_fts`, `sets_fts` | `CREATE VIRTUAL TABLE … USING fts5(name, tokenize='trigram', content='')` — **contentless**, see §3 |
 | `v_items`, `v_quests`, `v_npcs` | `SELECT` projections of the three `r_*` tables, same columns, same stamps; a convenience, not a second contract |
-| `ix_r_items_class`, `ix_r_quests_zone`, `ix_r_npcs_zone`, `ix_r_zones_name`, `ix_item_source_overlay_item` | ordinary indexes; a consumer may rely on the tables, never on a query plan |
+| `ix_r_items_class`, `ix_r_quests_zone`, `ix_r_npcs_zone`, `ix_r_zones_name`, `ix_item_source_overlay_item`, `ix_r_recipes_output`, `ix_r_recipes_profession`, `ix_r_recipe_reagents_item` | ordinary indexes; a consumer may rely on the tables, never on a query plan |
 
 The `_fts_config`, `_fts_data`, `_fts_docsize` and `_fts_idx` tables are FTS5's
 own storage. **R4.** Never read or write them; they are not an API.
@@ -235,6 +237,17 @@ attributes it to `read_model_meta.build`, and never invents a per-row source.
 `r_zones` is a special case: it is built from the KB's map tables and prefixed
 `r_` for symmetry, but its primary key is `area_id`, not `id`.
 
+Since `schema_version` `"2"` (2026-12-14), the recipes group's `r_recipes` and
+`r_recipe_reagents` follow this same shape — `built_at` per row, source the KB
+by construction, attribution to `read_model_meta.build` (R10) — with one
+addition: the KB's recipe rows carry their own per-row provenance (`source`,
+`build`, `generated_at`, plus `skill_source`/`cooldown_source`), which the
+builder copies verbatim instead of discarding. A consumer renders those
+columns as the KB row's own lineage and never substitutes one of them for the
+meta's `build`; the recipe's `spell_id` is the teaching spell's id, so "who
+learns it" joins `r_spells` on the same number, and "what it costs" is the
+recipe's `r_recipe_reagents` rows.
+
 ### 4.3 The overlay's dataset stamp
 
 `item_source_overlay` is the one table whose stamp is a **dataset pin**, not a
@@ -333,7 +346,7 @@ computes at `wow_read_build.py:1650`.
 
 ### 5.3 R15 — a partial rebuild is a different file, honestly labelled
 
-The builder rebuilds by group (`--tables items|quests|npcs|spells|sets`), because
+The builder rebuilds by group (`--tables items|quests|npcs|spells|sets|recipes`), because
 "a hotfix changes one table, not the model: rebuilding all of it would refresh
 rows nobody's evidence moved and restamp them as if it had"
 (`wow_read_build.py:1231`). Measured, by rebuilding `--tables items` into a copy of

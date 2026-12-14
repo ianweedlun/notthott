@@ -200,6 +200,36 @@ SETS_DDL = '''
     CREATE TABLE r_sets(id INTEGER PRIMARY KEY, name TEXT, profession TEXT,
       pieces INTEGER, built_at TEXT);
 '''
+# The craft tables: what the game can produce, who learns it, and what it
+# costs. Like spells and sets they are KB-only tables (seam contract §4.2), so
+# they carry `built_at` and their source is the KB by construction — but the
+# KB's recipe rows already carry their own per-row provenance (`source`,
+# `build`, `generated_at`, plus the skill and cooldown sources), which is
+# copied verbatim rather than re-attributed: the row says where it came from,
+# and the group's age is the KB input's own (GROUP_INPUTS below).
+# `r_recipes` is keyed by the recipe's spell id — unique upstream, and the id
+# of the spell that teaches it, so "who learns it" joins `r_spells` on the
+# same number. `r_recipe_reagents` is the cost: one row per slot, keyed
+# (spell_id, slot). The indexes are the two reverse questions a page asks —
+# "how do I craft this item" and "what can I craft with this item" — plus the
+# profession axis, the same one-index-per-query-axis shape as ix_r_quests_zone.
+RECIPES_DDL = '''
+    CREATE TABLE r_recipes(spell_id INTEGER PRIMARY KEY, name TEXT,
+      profession TEXT, skill_tier INTEGER, required_skill INTEGER,
+      skill_source TEXT, tool TEXT, cooldown TEXT, cooldown_ms INTEGER,
+      cooldown_source TEXT, output_item_id INTEGER, output_item_name TEXT,
+      output_count INTEGER, trivial_low INTEGER, trivial_high INTEGER,
+      reagent_count INTEGER, source TEXT, build TEXT, generated_at TEXT,
+      built_at TEXT);
+    CREATE INDEX ix_r_recipes_output ON r_recipes(output_item_id);
+    CREATE INDEX ix_r_recipes_profession ON r_recipes(profession);
+'''
+RECIPE_REAGENTS_DDL = '''
+    CREATE TABLE r_recipe_reagents(spell_id INTEGER NOT NULL,
+      slot INTEGER NOT NULL, item_id INTEGER, item_name TEXT,
+      count INTEGER, built_at TEXT, PRIMARY KEY(spell_id, slot));
+    CREATE INDEX ix_r_recipe_reagents_item ON r_recipe_reagents(item_id);
+'''
 SEARCH_GROUP_DDL = {'spells': SPELLS_DDL, 'sets': SETS_DDL}
 
 # A placeholder title is not content. The merge carries 126 of them; they must
@@ -679,6 +709,7 @@ def _self_test_mode() -> int:
             'npcs': ['wow_forever.db'],
             'spells': ['wow_forever.db'],
             'sets': ['wow_forever.db'],
+            'recipes': ['wow_forever.db'],
         }
         declared = {group: sorted(Path(path).name for path in paths)
                     for group, paths in GROUP_INPUTS.items()}
@@ -1250,8 +1281,9 @@ GROUP_OF = {
     'r_npcs': 'npcs', 'npcs_fts': 'npcs',
     'r_spells': 'spells', 'spells_fts': 'spells',
     'r_sets': 'sets', 'sets_fts': 'sets',
+    'r_recipes': 'recipes', 'r_recipe_reagents': 'recipes',
 }
-GROUPS = ('quests', 'items', 'npcs', 'spells', 'sets')
+GROUPS = ('quests', 'items', 'npcs', 'spells', 'sets', 'recipes')
 TABLE_OF_GROUP = {
     'quests': ('r_quests', 'r_quest_objectives', 'r_quest_rewards',
                'r_quest_detail', 'quests_fts'),
@@ -1259,12 +1291,14 @@ TABLE_OF_GROUP = {
     'npcs': ('r_npcs', 'npcs_fts'),
     'spells': ('r_spells', 'spells_fts'),
     'sets': ('r_sets', 'sets_fts'),
+    'recipes': ('r_recipes', 'r_recipe_reagents'),
 }
 
 # Version of the read model's declared shape (seam contract §5.4, answered by
 # docs/decisions/2026-12-13-importer-built-at-ruling.md Ruling 2). Bump it when
 # a table or the FTS shape changes; consumers ask it instead of guessing.
-SCHEMA_VERSION = '1'
+# 2: the recipes group (r_recipes, r_recipe_reagents) joined the model.
+SCHEMA_VERSION = '2'
 
 # Per-group declared inputs (docs/decisions/2026-12-13-importer-built-at-ruling.md
 # Ruling 1): a group's rows are stamped with the max mtime over these paths —
@@ -1282,6 +1316,7 @@ GROUP_INPUTS = {
     'npcs': (KB,),
     'spells': (KB,),
     'sets': (KB,),
+    'recipes': (KB,),
 }
 
 
@@ -1354,6 +1389,14 @@ def clear_group(dst, group):
         dst.execute(f'DROP TABLE IF EXISTS {table}')
         dst.executescript(SEARCH_GROUP_DDL[group])
         return
+    if group == 'recipes':
+        # The craft tables' shape belongs to this file, and a model built
+        # before the group existed has neither. Drop and recreate, the way
+        # the overlay and the search tables do.
+        dst.executescript('DROP TABLE IF EXISTS r_recipe_reagents;'
+                          'DROP TABLE IF EXISTS r_recipes;'
+                          + RECIPES_DDL + RECIPE_REAGENTS_DDL)
+        return
     for table in TABLE_OF_GROUP[group]:
         if table.endswith('_fts'):
             dst.execute(f'DROP TABLE IF EXISTS {table}')
@@ -1385,6 +1428,37 @@ def _ensure_search_tables(dst):
     for index in ('spells_fts', 'sets_fts'):
         dst.execute(f"CREATE VIRTUAL TABLE IF NOT EXISTS {index} USING fts5("
                     f"name, tokenize='trigram', content='')")
+
+
+def _ensure_recipe_tables(dst):
+    """Create the craft tables in a model that predates them.
+
+    A full build recreates them from the DDL, and `--tables recipes` drops and
+    recreates them in `clear_group`; but a partial rebuild of any *other*
+    group against a pre-recipes model copies that model, and the counts below
+    query both tables unconditionally. `IF NOT EXISTS` is the whole fix, and
+    the tables stay empty until a recipes rebuild fills them. These statements
+    restate the DDL constants' shape — an `IF NOT EXISTS` cannot live in the
+    constants themselves, because `clear_group` runs them right after a DROP.
+    """
+    dst.execute('CREATE TABLE IF NOT EXISTS r_recipes(spell_id INTEGER '
+                'PRIMARY KEY, name TEXT, profession TEXT, skill_tier INTEGER, '
+                'required_skill INTEGER, skill_source TEXT, tool TEXT, '
+                'cooldown TEXT, cooldown_ms INTEGER, cooldown_source TEXT, '
+                'output_item_id INTEGER, output_item_name TEXT, '
+                'output_count INTEGER, trivial_low INTEGER, trivial_high '
+                'INTEGER, reagent_count INTEGER, source TEXT, build TEXT, '
+                'generated_at TEXT, built_at TEXT)')
+    dst.execute('CREATE TABLE IF NOT EXISTS r_recipe_reagents(spell_id '
+                'INTEGER NOT NULL, slot INTEGER NOT NULL, item_id INTEGER, '
+                'item_name TEXT, count INTEGER, built_at TEXT, '
+                'PRIMARY KEY(spell_id, slot))')
+    dst.execute('CREATE INDEX IF NOT EXISTS ix_r_recipes_output '
+                'ON r_recipes(output_item_id)')
+    dst.execute('CREATE INDEX IF NOT EXISTS ix_r_recipes_profession '
+                'ON r_recipes(profession)')
+    dst.execute('CREATE INDEX IF NOT EXISTS ix_r_recipe_reagents_item '
+                'ON r_recipe_reagents(item_id)')
 
 
 def _ensure_quest_place_columns(dst):
@@ -1458,17 +1532,21 @@ def _int_or_none(value):
 
 
 def _has_search_tables(conn):
-    """True when a model carries the spell and set rows and their indexes.
+    """True when a model carries every group's rows and their indexes.
 
     The no-op check uses this: a model whose stamps agree but which has no
     `spells_fts` is stale in exactly the way this build exists to fix, so it
     must rebuild once rather than answer "nothing changed". `r_zones` is here
     for the same reason: a model built before the zone vocabulary existed
     cannot answer which quest values are places, so it is stale by shape.
+    `r_recipes`/`r_recipe_reagents` are here for the same reason again: a
+    model built before the craft group existed cannot answer who learns a
+    craft or what it costs.
     """
     names = {row[0] for row in conn.execute(
         "SELECT name FROM sqlite_master WHERE type = 'table'")}
-    if not {'r_spells', 'r_sets', 'spells_fts', 'sets_fts', 'r_zones'} <= names:
+    if not {'r_spells', 'r_sets', 'spells_fts', 'sets_fts', 'r_zones',
+            'r_recipes', 'r_recipe_reagents'} <= names:
         return False
     # `r_items.max_durability` is here for the same reason: a model built
     # before the durability extract existed cannot answer a repair-cost
@@ -1570,6 +1648,7 @@ def main():
     built_npcs = stamps.get('npcs', '')
     built_spells = stamps.get('spells', '')
     built_sets = stamps.get('sets', '')
+    built_recipes = stamps.get('recipes', '')
     # The meta row's own stamp is the newest of the rebuilt groups' input
     # stamps — "as of when the input state was last produced", not the build
     # moment. The KB is always among them, so this is never empty here.
@@ -1604,7 +1683,7 @@ def main():
       max_durability INTEGER);
     CREATE TABLE r_npcs(id INTEGER PRIMARY KEY,name TEXT,zone TEXT,faction TEXT,
       source_db TEXT,source_table TEXT,source_id INTEGER,built_at TEXT);
-    ''' + SPELLS_DDL + SETS_DDL + '''
+    ''' + SPELLS_DDL + SETS_DDL + RECIPES_DDL + RECIPE_REAGENTS_DDL + '''
     CREATE TABLE r_quest_objectives(quest_id INTEGER NOT NULL,ordinal INTEGER NOT NULL,
       kind TEXT,target_id INTEGER,target_name TEXT,count INTEGER,text TEXT,built_at TEXT,
       PRIMARY KEY(quest_id,ordinal));
@@ -1644,6 +1723,7 @@ def main():
         for group in sorted(groups):
             clear_group(dst, group)
     _ensure_search_tables(dst)
+    _ensure_recipe_tables(dst)
     _ensure_quest_place_columns(dst)
     _ensure_item_durability_column(dst)
     zones = _load_zones(dst, src, built_quests) if 'quests' in groups else None
@@ -1716,6 +1796,56 @@ def main():
       except sqlite3.OperationalError:
         print('WOW_READ_SETS absent: no db2_item_sets table in the KB')
 
+    # The craft tables: what the game can produce, who learns it, and what it
+    # costs. KB-only like the spells and sets above (seam contract §4.2): the
+    # stamp is the group's input-derived built_at, and a consumer attributes
+    # the row to read_model_meta.build — except these KB rows carry their own
+    # per-row provenance (source, build, generated_at), copied verbatim. A
+    # recipe's spell_id is the id of the spell that teaches it, so "who learns
+    # it" joins r_spells on the same number; the reagent rows are the cost.
+    if 'recipes' in groups:
+      try:
+        for row in src.execute(
+              'select spell_id, name, profession, skill_tier, required_skill, '
+              'skill_source, tool, cooldown, cooldown_ms, cooldown_source, '
+              'output_item_id, output_item_name, output_count, trivial_low, '
+              'trivial_high, reagent_count, source, build, generated_at '
+              'from recipes order by spell_id'):
+            ident = _int_id(row['spell_id'])
+            if ident is None:
+                continue
+            dst.execute('insert into r_recipes values '
+                        '(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                        (ident, row['name'], row['profession'],
+                         row['skill_tier'], row['required_skill'],
+                         row['skill_source'], row['tool'], row['cooldown'],
+                         row['cooldown_ms'], row['cooldown_source'],
+                         row['output_item_id'], row['output_item_name'],
+                         row['output_count'], row['trivial_low'],
+                         row['trivial_high'], row['reagent_count'],
+                         row['source'], row['build'], row['generated_at'],
+                         built_recipes))
+      except sqlite3.OperationalError as exc:
+        # A missing KB table is a named absence; any other failure (a shape
+        # drift, a bad bind) is a defect and must not print as "absent".
+        if 'no such table' not in str(exc):
+            raise
+        print('WOW_READ_RECIPES absent: no recipes table in the KB')
+      try:
+        for row in src.execute(
+              'select spell_id, slot, item_id, item_name, count '
+              'from recipe_reagents order by spell_id, slot'):
+            ident = _int_id(row['spell_id'])
+            if ident is None:
+                continue
+            dst.execute('insert into r_recipe_reagents values (?,?,?,?,?,?)',
+                        (ident, _int_or_none(row['slot']), row['item_id'],
+                         row['item_name'], row['count'], built_recipes))
+      except sqlite3.OperationalError as exc:
+        if 'no such table' not in str(exc):
+            raise
+        print('WOW_READ_REAGENTS absent: no recipe_reagents table in the KB')
+
     # Rewards: the KB already knows which quest hands out which item. The
     # join is on item_sources, where kind='quest' stores the quest id in
     # source_id and the quest name in name.
@@ -1741,6 +1871,9 @@ def main():
         'rewards': dst.execute('select count(*) from r_quest_rewards').fetchone()[0],
         'spells': dst.execute('select count(*) from r_spells').fetchone()[0],
         'sets': dst.execute('select count(*) from r_sets').fetchone()[0],
+        'recipes': dst.execute('select count(*) from r_recipes').fetchone()[0],
+        'recipe_reagents': dst.execute(
+            'select count(*) from r_recipe_reagents').fetchone()[0],
         'zones': zones or 0,
     }
     by_source = {row[0]: row[1] for row in dst.execute(
