@@ -1,0 +1,395 @@
+#!/usr/bin/env python3
+"""The item-page gate.
+
+Checks a FRESHLY RENDERED tree against the rules that make an item page
+honest, plus the committed goldens byte-for-byte (zero normalization).
+Every rule has a planted defect in --self-test mode that must turn the
+gate red BY NAME — a rule that cannot fail is not a gate. The expected
+page set comes from the read model itself, never from a hardcoded list,
+and the renderer's own pages=/skipped_no_name= count is asserted against
+the model too (refuted twice: a literal NAMED_IDS plus a discarded
+renderer stdout let a tree the model never had pass as "correct").
+
+Usage:
+  item_page_gate.py [--self-test]
+
+Exits 0 green; non-zero names the first failing rule on stderr.
+"""
+
+import json
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+from html.parser import HTMLParser
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+GOLDEN = REPO / "site" / "golden"
+RELATIVE_AGE = re.compile(r"\b\d+\s+(seconds?|minutes?|hours?|days?|weeks?|months?|years?)\s+old\b")
+HOST_PATH = "/home/"
+
+# B7: a KB absence is a sentence that names the field it refuses.
+KB_ABSENCE = "the KB records no {field} for this item"
+
+
+class Page:
+    """Parses one item page: attributes, visible text, absences."""
+
+    def __init__(self, path: Path):
+        self.path = path
+        html = path.read_text()
+        self.raw = html
+        self.attrs = []  # per-td attr dicts
+        self.texts = []  # all visible text
+        owner = self
+
+        class P(HTMLParser):
+            def handle_starttag(self, tag, attrs):
+                if tag == "td":
+                    owner.attrs.append(dict(attrs))
+
+            def handle_data(self, data):
+                owner.texts.append(data)
+
+        P().feed(html)
+
+
+def build_fixture(root: Path):
+    root.mkdir(parents=True, exist_ok=True)
+    out = root / "kbroot"
+    for cmd in (
+        ["python3", "testing/fixtures/item-slice/make_kb.py", "--out", str(out)],
+        ["python3", "testing/read_model_fixture.py", "--out", str(out)],
+    ):
+        proc = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True)
+        if proc.returncode != 0:
+            print(f"ITEM_PAGE_GATE FAIL fixture-build: {' '.join(cmd)}")
+            print(proc.stdout, proc.stderr)
+            sys.exit(3)
+    return out / "wow-sync/databases/recipes/wow-forever-db/wow_read.db"
+
+
+def render(model: Path, out: Path) -> str:
+    proc = subprocess.run(
+        ["cargo", "run", "--quiet", "--locked", "--", "--read-model", str(model), "--out", str(out)],
+        cwd=REPO / "site/render",
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        print("ITEM_PAGE_GATE FAIL render:", proc.stderr.strip())
+        sys.exit(3)
+    return proc.stdout.strip()
+
+
+def fail(rule: str, detail: str):
+    print(f"ITEM_PAGE_GATE FAIL {rule}: {detail}")
+    sys.exit(1)
+
+
+def expected_from_model(model: Path):
+    """The page set the model itself names — never a literal list (B9)."""
+    conn = sqlite3.connect(f"file:{model}?mode=ro", uri=True)
+    try:
+        ids = [r[0] for r in conn.execute(
+            "select id from r_items where name is not null order by id")]
+        skipped = conn.execute(
+            "select count(*) from r_items where name is null").fetchone()[0]
+    finally:
+        conn.close()
+    return ids, skipped
+
+
+def check_counts(stdout: str, expected_ids: list, expected_skipped: int):
+    """The renderer's own count line must agree with the model (B9)."""
+    m = re.fullmatch(r"pages=(\d+) skipped_no_name=(\d+)", stdout.strip())
+    if not m:
+        fail("page-count", f"renderer printed no count line: {stdout!r}")
+    pages, skipped = int(m.group(1)), int(m.group(2))
+    if pages != len(expected_ids) or skipped != expected_skipped:
+        fail(
+            "page-count",
+            f"renderer claims pages={pages} skipped_no_name={skipped}, "
+            f"the model names {len(expected_ids)} pages / {expected_skipped} skipped",
+        )
+
+
+def check_page_set(dist: Path, expected_ids: list):
+    """The rendered tree is exactly the model's page set (B9)."""
+    ids = sorted(int(p.name) for p in (dist / "item").iterdir())
+    if ids != expected_ids:
+        fail("page-count", f"rendered {ids}, the model names {expected_ids} (nameless rows must be skipped)")
+
+
+def check_external_resources(raw: str, where: str):
+    """B15, the true invariant (amended 2026-12-14): no external resource
+    references — a page is self-contained bytes. An inline <style> in a
+    single deterministic page is NOT an SSG choice and stays (the owner's
+    recorded demand: the site must feel like a website); anything that
+    reaches off-page for rendering is a defect."""
+    for tag in ("<link", "<script src=", "<img src=", "<iframe"):
+        if tag in raw.lower():
+            fail("external-resources", f"{where}: {tag} reaches off-page for rendering")
+
+
+def check_pages(dist: Path):
+    """B5/B6/B7/B8/B10/B11/B15 over the fresh render."""
+    for id_ in sorted(int(p.name) for p in (dist / "item").iterdir()):
+        page = Page(dist / "item" / str(id_) / "index.html")
+
+        # B5: every value-carrying td is fully provenance-stamped.
+        for attrs in page.attrs:
+            if "data-value" in attrs:
+                for required in ("data-source", "data-built-at", "data-tier"):
+                    if required not in attrs:
+                        fail(
+                            "provenance-completeness",
+                            f"item {id_}: data-value without {required} ({attrs.get('data-field')})",
+                        )
+
+        # B7: an absence is a sentence that names the field (or, for the
+        # extract-sourced durability, names its subject) — never an empty
+        # cell and never "no value for this field" (a sentence about
+        # nothing, refuted at b271bde).
+        for m in re.finditer(
+            r'<td class="absent" data-field="([a-z_]+)" data-absent="1">(.*?)</td>', page.raw, re.DOTALL
+        ):
+            field, sentence = m.group(1), m.group(2).strip()
+            if field == "max_durability":
+                if "durability" not in sentence:
+                    fail("absence-sentences", f"item {id_}: the {field} absence sentence does not name its subject")
+            elif sentence != KB_ABSENCE.format(field=field):
+                fail(
+                    "absence-sentences",
+                    f"item {id_}: the {field} absence sentence is {sentence!r}, not the field-naming sentence",
+                )
+
+        # B8: server-tier fields carry the extract pins, kb fields never do.
+        for attrs in page.attrs:
+            if attrs.get("data-tier") == "server":
+                for pin in ("data-sha256", "data-licence", "data-upstream"):
+                    if pin not in attrs:
+                        fail("server-tier-pins", f"item {id_}: server field missing {pin}")
+            if attrs.get("data-tier") == "kb" and "data-sha256" in attrs:
+                fail("server-tier-pins", f"item {id_}: kb field carries an extract pin")
+
+        # B6: the page names the model's stamps AND the source filename in
+        # visible text (refuted once for attribute-only provenance — the
+        # rule now demands the name, and the plant scrubs it).
+        joined = " ".join(page.texts)
+        if "2026-11-18T11:06:40Z" not in joined or "1.60.1.71139" not in joined:
+            fail("visible-source", f"item {id_}: page text must name built_at and KB build")
+        if "source: wow_forever.db" not in joined:
+            fail("visible-source", f"item {id_}: visible text must name the source filename")
+
+        # B10: no host paths, no relative age, no clock.
+        if HOST_PATH in page.raw:
+            fail("no-host-paths", f"item {id_}: a host path leaked into the page")
+        if RELATIVE_AGE.search(page.raw):
+            fail("no-clock", f"item {id_}: a relative-age phrase is a clock read")
+
+        # B11: hostile characters parse as text (checked concretely on 874).
+        if id_ == 874:
+            hostile = "Salt & Pepper 'Cursed' \"Beta\" <v2>"
+            texts = " ".join(page.texts)
+            if hostile not in texts:
+                fail("escaping", "item 874: the hostile name did not round-trip as text")
+            if "<v2>" in page.raw:
+                fail("escaping", "item 874: raw <v2> markup leaked into the page")
+
+        check_external_resources(page.raw, f"item {id_}")
+
+    # B15 over the landing too (refuted once: the rule looked at item/*
+    # only while the landing carries the site's inline <style>).
+    check_external_resources((dist / "index.html").read_text(), "the landing")
+
+
+def check_goldens(dist: Path):
+    """B4: byte-identical to the committed goldens, zero normalization."""
+    result = subprocess.run(
+        ["diff", "-r", str(GOLDEN), str(dist)],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        fail("goldens", f"fresh render differs from committed goldens:\n{result.stdout[:500]}{result.stderr[:500]}")
+
+
+def check_search_index(dist: Path, expected_ids: list):
+    """The suggest index is the model's page set, ascending (B9/B12)."""
+    index = json.loads((dist / "search.json").read_text())
+    ids = [e["id"] for e in index]
+    if ids != sorted(ids) or ids != expected_ids:
+        fail("search-index", f"search.json ids {ids} are not the model's {expected_ids} in ascending order")
+    for entry in index:
+        if not re.fullmatch(r"/item/\d+/", entry["url"]):
+            fail("search-index", f"bad url {entry['url']!r}")
+
+
+def inject_page_count(dist: Path):
+    """A page the model never named appears in the rendered tree."""
+    ghost = dist / "item" / "999"
+    ghost.mkdir(parents=True, exist_ok=True)
+    (ghost / "index.html").write_text(
+        (dist / "item" / "868" / "index.html").read_text()
+    )
+    return ghost
+
+
+def inject_search_index(dist: Path):
+    """The suggest index drops its first entry: no longer the model's set."""
+    path = dist / "search.json"
+    pristine = path.read_text()
+    path.write_text(json.dumps(json.loads(pristine)[1:]))
+    return pristine
+
+
+def plant_page(rule: str, page_html: str) -> str:
+    """The planted defect for the page-carried rules: the exact lie each
+    rule exists to catch."""
+    if rule == "provenance-completeness":
+        return page_html.replace(' data-tier="kb"', "", 1)
+    if rule == "absence-sentences":
+        # Empty the first field-naming absence — the exact defect B7 names.
+        return re.sub(
+            r'(data-absent="1">)the KB records no [a-z_]+ for this item(</td>)', r"\1\2", page_html, count=1
+        )
+    if rule == "server-tier-pins":
+        return page_html.replace(' data-sha256="', ' data-xsha="', 1)
+    if rule == "no-host-paths":
+        return page_html.replace("<main>", '<main data-leak="/home/ian">')
+    if rule == "no-clock":
+        return page_html.replace("</main>", "<p>3 days old</p></main>")
+    if rule == "escaping":
+        return page_html.replace("&lt;v2&gt;", "<v2>")
+    if rule == "visible-source":
+        return page_html.replace("source: wow_forever.db", "source: redacted")
+    if rule == "external-resources":
+        anchor = "</main>" if "</main>" in page_html else "</body>"
+        return page_html.replace(anchor, f'<script src="https://cdn.example/x.js"></script>{anchor}', 1)
+    raise AssertionError(rule)
+
+
+def from_self_test():
+    """The full pipeline over the (possibly planted) tree — every plant is
+    validated against every rule, not just the one it targets."""
+    root = Path(tempfile.gettempdir()) / "notthott-item-page-gate"
+    model = root / "kbroot/wow-sync/databases/recipes/wow-forever-db/wow_read.db"
+    dist = root / "dist"
+    expected_ids, _skipped = expected_from_model(model)
+    check_page_set(dist, expected_ids)
+    check_pages(dist)
+    check_search_index(dist, expected_ids)
+    check_goldens(dist)
+
+
+def self_test(dist: Path, expected_ids: list, expected_skipped: int):
+    """Each planted defect must turn its named check red — else the gate lies.
+
+    Every scenario runs the FULL pipeline (page set, pages, search index,
+    goldens), because a plant that only ever met check_pages could not
+    prove the golden or search-index rules fire at all (refuted: CI's
+    --self-test never executed them, and a tampered golden exited 0).
+    """
+    def run_gate():
+        return subprocess.run(
+            [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
+            capture_output=True, text=True,
+        )
+
+    def expect_red(rule: str, proc):
+        out = proc.stdout + proc.stderr
+        if f"FAIL {rule}:" not in out:
+            print(f"ITEM_PAGE_GATE SELF-TEST FAIL: planted {rule} did not turn the gate red")
+            print(out)
+            sys.exit(1)
+        print(f"planted {rule}: refused by name")
+
+    scenarios = [
+        # (rule, page whose pristine bytes the plant mutates, plant fn)
+        ("provenance-completeness", "item/872/index.html",
+         lambda: plant_page("provenance-completeness", read_pristine("item/872/index.html"))),
+        ("absence-sentences", "item/870/index.html",
+         lambda: plant_page("absence-sentences", read_pristine("item/870/index.html"))),
+        ("server-tier-pins", "item/872/index.html",
+         lambda: plant_page("server-tier-pins", read_pristine("item/872/index.html"))),
+        ("no-host-paths", "item/872/index.html",
+         lambda: plant_page("no-host-paths", read_pristine("item/872/index.html"))),
+        ("no-clock", "item/872/index.html",
+         lambda: plant_page("no-clock", read_pristine("item/872/index.html"))),
+        ("escaping", "item/874/index.html",
+         lambda: plant_page("escaping", read_pristine("item/874/index.html"))),
+        ("visible-source", "item/872/index.html",
+         lambda: plant_page("visible-source", read_pristine("item/872/index.html"))),
+        ("external-resources", "item/872/index.html",
+         lambda: plant_page("external-resources", read_pristine("item/872/index.html"))),
+        # The landing carries the same rule (the tree the rule originally missed).
+        ("external-resources", "index.html",
+         lambda: plant_page("external-resources", read_pristine("index.html"))),
+    ]
+    pristine_pages = {rel: (dist / rel).read_text() for _, rel, _ in scenarios}
+    pristine_search = (dist / "search.json").read_text()
+    pristine_golden = (GOLDEN / "index.html").read_text()
+
+    def read_pristine(rel: str) -> str:
+        return pristine_pages[rel]
+
+    for rule, rel, plant in scenarios:
+        (dist / rel).write_text(plant())
+        expect_red(rule, run_gate())
+        (dist / rel).write_text(pristine_pages[rel])
+
+    # Whole-tree plants: a ghost page, a truncated index, a tampered golden.
+    ghost = inject_page_count(dist)
+    expect_red("page-count", run_gate())
+    shutil.rmtree(ghost)
+
+    inject_search_index(dist)
+    expect_red("search-index", run_gate())
+    (dist / "search.json").write_text(pristine_search)
+
+    (GOLDEN / "index.html").write_text(pristine_golden.replace("</h1>", "tampered</h1>", 1))
+    expect_red("goldens", run_gate())
+    (GOLDEN / "index.html").write_text(pristine_golden)
+
+    # Leave no residue: the tree (and goldens) are restored byte for byte.
+    check_page_set(dist, expected_ids)
+    if (dist / "search.json").read_text() != pristine_search or (GOLDEN / "index.html").read_text() != pristine_golden:
+        print("ITEM_PAGE_GATE SELF-TEST FAIL: residue left after self-test")
+        sys.exit(1)
+    print(f"self-test: all {len(scenarios) + 3} planted defects died by name")
+
+
+def main():
+    root = Path(tempfile.gettempdir()) / "notthott-item-page-gate"
+    if "--from-self-test" in sys.argv:
+        from_self_test()
+        return
+
+    if root.exists():
+        shutil.rmtree(root)
+    root.mkdir(parents=True)
+    model = build_fixture(root)
+    dist = root / "dist"
+    stdout = render(model, dist)
+    expected_ids, expected_skipped = expected_from_model(model)
+
+    if "--self-test" in sys.argv:
+        check_counts(stdout, expected_ids, expected_skipped)
+        self_test(dist, expected_ids, expected_skipped)
+        print("ITEM_PAGE_GATE OK self-test green")
+        return
+
+    check_counts(stdout, expected_ids, expected_skipped)
+    check_page_set(dist, expected_ids)
+    check_pages(dist)
+    check_search_index(dist, expected_ids)
+    check_goldens(dist)
+    print("ITEM_PAGE_GATE OK provenance, absence, escaping, goldens all green")
+
+
+if __name__ == "__main__":
+    main()

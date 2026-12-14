@@ -32,10 +32,17 @@ jobs:
       - name: site renderer builds
         run: cargo build --locked
         working-directory: site/render
-      - name: pages pass the gate (provenance, absence, lineage, routes, escaping, goldens)
-        run: python3 testing/page_gate.py --self-test
-      - name: pages pass the plain gate (goldens + search index, zero normalization)
-        run: python3 testing/page_gate.py
+      - name: item pages pass the gate (provenance, absence, escaping, goldens)
+        # The plain gate is what executes the goldens and search-index
+        # rules; --self-test alone never ran them (refuted: a tampered
+        # golden and an off-page script in the landing both exited 0).
+        run: |
+          python3 testing/item_page_gate.py
+          python3 testing/item_page_gate.py --self-test
+      - name: every rendered answer names its tier and the ladder holds
+        run: |
+          python3 testing/precedence_gate.py
+          python3 testing/precedence_gate.py --self-test
 
   importer:
     runs-on: ubuntu-latest

@@ -6,11 +6,10 @@
 //! Every format template is a raw string, so the emitted HTML never
 //! carries stray escapes: what you read in the template is the bytes.
 
-use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
-use notthott_data::{Field, ItemRoute, ReadError, ReadModel, Stamp, Tier};
+use notthott_data::{Field, ReadModel, Stamp, Tier};
 
 fn main() {
     let mut args = std::env::args().skip(1);
@@ -77,50 +76,6 @@ fn main() {
         index_entries.push((item.id, name.clone(), label));
     }
 
-    // Spell pages: every named spell, plus every recipe whose teaching
-    // spell has no named row (the recipe facts are real and the absence is
-    // the answer). A nameless spell with no recipe gets no page — the same
-    // skip rule the item pages follow. Groups the model never built simply
-    // contribute nothing.
-    let spells = match model.spells() {
-        Ok(spells) => spells,
-        Err(ReadError::GroupAbsent { .. }) => Vec::new(),
-        Err(e) => {
-            eprintln!("NOTTHOTT-SITE FAIL: {e}");
-            std::process::exit(1);
-        }
-    };
-    let recipes = match model.recipes() {
-        Ok(recipes) => recipes,
-        Err(ReadError::GroupAbsent { .. }) => Vec::new(),
-        Err(e) => {
-            eprintln!("NOTTHOTT-SITE FAIL: {e}");
-            std::process::exit(1);
-        }
-    };
-    let spell_by_id: BTreeMap<i64, &_> = spells.iter().map(|s| (s.id, s)).collect();
-    // Deterministic page set: a BTreeSet of ids, walked in ascending order.
-    let mut page_ids: std::collections::BTreeSet<i64> = spell_by_id.keys().copied().collect();
-    for recipe in &recipes {
-        page_ids.insert(recipe.spell_id);
-    }
-    let mut spell_pages = 0usize;
-    for id in &page_ids {
-        let dir = staging.join("spell").join(id.to_string());
-        std::fs::create_dir_all(&dir).expect("create spell dir");
-        let recipe_page = match model.recipe(*id) {
-            Ok(page) => page,
-            Err(ReadError::GroupAbsent { .. }) => None,
-            Err(e) => {
-                eprintln!("NOTTHOTT-SITE FAIL: {e}");
-                std::process::exit(1);
-            }
-        };
-        let html = render_spell_page(&model, *id, spell_by_id.get(id).copied(), recipe_page.as_ref());
-        std::fs::write(dir.join("index.html"), html).expect("write spell page");
-        spell_pages += 1;
-    }
-
     // The landing page with the omnibar, and the suggest index it reads.
     std::fs::create_dir_all(&staging).expect("create staging root");
     std::fs::write(
@@ -147,7 +102,7 @@ fn main() {
         std::fs::rename(&staging, &out_dir).expect("move tree into place");
     }
 
-    println!("pages={pages} spell_pages={spell_pages} skipped_no_name={skipped_no_name}");
+    println!("pages={pages} skipped_no_name={skipped_no_name}");
 }
 
 /// Money per the seam: 255355 copper renders as 25g 53s 55c, and a recorded
@@ -202,13 +157,6 @@ fn data_attrs(
             table = esc(table),
             built_at = esc(built_at),
         ),
-        // A KB-only table (§4.2): the row is the KB's by construction, so
-        // the source is the name "kb" — no db/table/id triple to invent.
-        Stamp::KbByConstruction { .. } => format!(
-            r#"data-field="{field_name}" data-value="{value_holder}" data-source="kb" data-built-at="{built_at}" data-tier="{tier_name}" "#,
-            value_holder = esc(raw_value),
-            built_at = esc(built_at),
-        ),
         Stamp::Extract {
             name,
             sha256,
@@ -228,6 +176,23 @@ fn data_attrs(
 
 /// One string field as a table row (B5–B7): provenance in the attributes,
 /// the value in visible text, absence as a sentence.
+/// The source as the visitor reads it (B6): provenance is visible text,
+/// not just attributes. KB rows name their db/table/id; extract rows name
+/// the extract and its pins.
+fn visible_source(stamp: &Stamp) -> String {
+    match stamp {
+        Stamp::Kb { db, table, id } => format!("{db}/{table}/{id}"),
+        Stamp::Extract {
+            name,
+            sha256,
+            licence,
+            upstream,
+        } => format!(
+            "{name} (sha256 {sha256}, licence {licence}, upstream {upstream})"
+        ),
+    }
+}
+
 fn field_row(label: &str, field_name: &'static str, field: &Field<String>) -> String {
     match field {
         Field::Answered {
@@ -238,8 +203,9 @@ fn field_row(label: &str, field_name: &'static str, field: &Field<String>) -> St
         } => {
             let attrs = data_attrs(field_name, stamp, &built_at.0, *tier, value);
             format!(
-                r#"<tr><th scope="row">{label}</th><td {attrs}>{value}</td></tr>"#,
+                r#"<tr><th scope="row">{label}</th><td {attrs}>{value} <small class="src">source: {source}</small></td></tr>"#,
                 value = esc(value),
+                source = esc(&visible_source(stamp)),
             )
         }
         Field::Absent { reason, .. } => format!(
@@ -265,8 +231,9 @@ fn int_field_row(
         } => {
             let attrs = data_attrs(field_name, stamp, &built_at.0, *tier, &value.to_string());
             format!(
-                r#"<tr><th scope="row">{label}</th><td {attrs}>{shown}</td></tr>"#,
+                r#"<tr><th scope="row">{label}</th><td {attrs}>{shown} <small class="src">source: {source}</small></td></tr>"#,
                 shown = esc(&render(*value)),
+                source = esc(&visible_source(stamp)),
             )
         }
         Field::Absent { reason, .. } => format!(
@@ -327,325 +294,6 @@ fn render_item_page(model: &ReadModel, item: &notthott_data::Item) -> String {
 "#,
         title = esc(&title),
         id = item.id,
-        built_at = esc(model.built_at()),
-        build = esc(model.build()),
-    )
-}
-
-/// The recipe row's own lineage, verbatim: the attributes are the page
-/// vocabulary (`data-lineage-source|build|generated-at`), present only
-/// when the row carries the value. The row's `build` is lineage — it is
-/// never the page's build chip, which stays `ReadModel::build()`.
-fn lineage_span(lineage: &notthott_data::RecipeLineage) -> String {
-    let mut out = String::from(r#"<p class="lineage""#);
-    if let Some(source) = &lineage.source {
-        let _ = write!(out, r#" data-lineage-source="{}""#, esc(source));
-    }
-    if let Some(build) = &lineage.build {
-        let _ = write!(out, r#" data-lineage-build="{}""#, esc(build));
-    }
-    if let Some(generated_at) = &lineage.generated_at {
-        let _ = write!(out, r#" data-lineage-generated-at="{}""#, esc(generated_at));
-    }
-    out.push('>');
-    let mut sentences: Vec<String> = Vec::new();
-    if let Some(source) = &lineage.source {
-        sentences.push(format!("source {}", esc(source)));
-    }
-    if let Some(build) = &lineage.build {
-        sentences.push(format!("build {}", esc(build)));
-    }
-    if let Some(generated_at) = &lineage.generated_at {
-        sentences.push(format!("generated at {}", esc(generated_at)));
-    }
-    if sentences.is_empty() {
-        out.push_str("the KB records no lineage for this row.");
-    } else {
-        let _ = write!(out, "Recipe row lineage: {}.", sentences.join(", "));
-    }
-    out.push_str("</p>");
-    out
-}
-
-/// The Produces row: a link only when the item page exists; otherwise the
-/// id as text plus the route's own absence sentence. Never a link to a
-/// page that would 404.
-fn produces_row(recipe: &notthott_data::Recipe) -> String {
-    let (text, attrs) = match (&recipe.output_item_name, &recipe.output_item_id) {
-        (Field::Answered { value, stamp, built_at, tier }, _) => (
-            value.clone(),
-            data_attrs("output_item_name", stamp, &built_at.0, *tier, value),
-        ),
-        (_, Field::Answered { value, stamp, built_at, tier }) => (
-            format!("item {value}"),
-            data_attrs(
-                "output_item_id",
-                stamp,
-                &built_at.0,
-                *tier,
-                &value.to_string(),
-            ),
-        ),
-        _ => (String::new(), String::new()),
-    };
-    match recipe.output_item_route {
-        ItemRoute::Page => {
-            let id = recipe
-                .output_item_id
-                .answered()
-                .copied()
-                .expect("a Page route implies an item id");
-            format!(
-                r#"<tr><th scope="row">Produces</th><td {attrs}><a href="/item/{id}/">{text}</a></td></tr>"#,
-                text = esc(&text),
-            )
-        }
-        ItemRoute::NoRow => {
-            let sentence = match recipe.output_item_id.answered() {
-                Some(id) => format!("the KB records no item with id {id}"),
-                None => "the KB records no item with this id".to_string(),
-            };
-            format!(
-                r#"<tr><th scope="row">Produces</th><td {attrs}>{text} <span class="absent" data-absent="1">{sentence}</span></td></tr>"#,
-                text = esc(&text),
-            )
-        }
-        ItemRoute::NoName => format!(
-            r#"<tr><th scope="row">Produces</th><td {attrs}>{text} <span class="absent" data-absent="1">the KB records no name for this item</span></td></tr>"#,
-            text = esc(&text),
-        ),
-        ItemRoute::NoId => r#"<tr><th scope="row">Produces</th><td class="absent" data-field="output_item_id" data-absent="1">the KB records no output item id for this recipe</td></tr>"#.to_string(),
-    }
-}
-
-/// One reagent row's name cell: a link only when the item page exists;
-/// otherwise text plus the route's absence sentence. A link to a nameless
-/// item is a 404, never a link.
-fn reagent_name_cell(reagent: &notthott_data::Reagent) -> String {
-    let id = reagent.item_id.answered().copied();
-    let (text, attrs) = match (&reagent.item_name, &reagent.item_id) {
-        (Field::Answered { value, stamp, built_at, tier }, _) => (
-            value.clone(),
-            data_attrs("item_name", stamp, &built_at.0, *tier, value),
-        ),
-        (_, Field::Answered { value, stamp, built_at, tier }) => (
-            format!("item {value}"),
-            data_attrs("item_id", stamp, &built_at.0, *tier, &value.to_string()),
-        ),
-        _ => (String::new(), String::new()),
-    };
-    let link = |text: &str| {
-        let id = id.expect("a Page route implies an item id");
-        format!(r#"<a href="/item/{id}/">{}</a>"#, esc(text))
-    };
-    match reagent.item_route {
-        ItemRoute::Page => format!(r#"<td {attrs}>{}</td>"#, link(&text)),
-        ItemRoute::NoRow => {
-            let sentence = match id {
-                Some(id) => format!("the KB records no item with id {id}"),
-                None => "the KB records no item with this id".to_string(),
-            };
-            format!(
-                r#"<td {attrs}>{text} <span class="absent" data-absent="1">{sentence}</span></td>"#,
-                text = esc(&text),
-            )
-        }
-        ItemRoute::NoName => format!(
-            r#"<td {attrs}>{text} <span class="absent" data-absent="1">the KB records no name for this item</span></td>"#,
-            text = esc(&text),
-        ),
-        ItemRoute::NoId => {
-            r#"<td class="absent" data-field="item_id" data-absent="1">the KB records no item id for this slot</td>"#.to_string()
-        }
-    }
-}
-
-/// The reagents table: the list IS the truth about the cost. The KB's
-/// `reagent_count` claim renders separately, labelled as a claim — the two
-/// disagree in the wild, and the claim never becomes the list's length.
-fn reagents_table(reagents: &[notthott_data::Reagent]) -> String {
-    let mut rows = String::new();
-    if reagents.is_empty() {
-        rows.push_str(
-            r#"<tr><td colspan="3" class="absent" data-absent="1">the KB records no reagent rows for this recipe</td></tr>"#,
-        );
-    }
-    for reagent in reagents {
-        let count_cell = match &reagent.count {
-            Field::Answered {
-                value,
-                stamp,
-                built_at,
-                tier,
-            } => {
-                let attrs = data_attrs("count", stamp, &built_at.0, *tier, &value.to_string());
-                format!(r#"<td {attrs}>{value}</td>"#)
-            }
-            Field::Absent { reason, .. } => format!(
-                r#"<td class="absent" data-field="count" data-absent="1">{reason}</td>"#
-            ),
-        };
-        let _ = write!(
-            rows,
-            r#"<tr><td data-field="slot" data-value="{slot}" data-source="kb" data-built-at="{built_at}" data-tier="kb">{slot}</td>{name_cell}{count_cell}</tr>"#,
-            slot = reagent.slot,
-            built_at = esc(&reagent.built_at.0),
-            name_cell = reagent_name_cell(reagent),
-        );
-    }
-    format!(
-        r#"<table>
-<thead><tr><th scope="col">Slot</th><th scope="col">Reagent</th><th scope="col">Count</th></tr></thead>
-<tbody>{rows}</tbody>
-</table>"#
-    )
-}
-
-/// One `/spell/<id>/` page: identity plus the recipe facet. What the spell
-/// DOES is not in the read model (`r_spells` carries no description or
-/// effects), and the page says so instead of inventing it.
-fn render_spell_page(
-    model: &ReadModel,
-    id: i64,
-    spell: Option<&notthott_data::Spell>,
-    page: Option<&notthott_data::RecipePage>,
-) -> String {
-    let title = spell
-        .and_then(|s| s.name.answered())
-        .cloned()
-        .unwrap_or_else(|| format!("Spell {id}"));
-    let mut identity_rows = String::new();
-    match spell {
-        Some(spell) => {
-            identity_rows.push_str(&field_row("Name", "name", &spell.name));
-            identity_rows.push_str(&field_row("Subtext", "subtext", &spell.subtext));
-            identity_rows.push_str(&field_row(
-                "Category",
-                "category_name",
-                &spell.category_name,
-            ));
-        }
-        None => {
-            identity_rows.push_str(
-                r#"<tr><th scope="row">Spell</th><td class="absent" data-field="spell" data-absent="1">the KB names no spell with this id</td></tr>"#,
-            );
-        }
-    }
-
-    let recipe_html = match page {
-        Some(page) => {
-            let recipe = &page.recipe;
-            let mut rows = String::new();
-            rows.push_str(&field_row("Recipe name", "recipe_name", &recipe.name));
-            rows.push_str(&field_row("Profession", "profession", &recipe.profession));
-            rows.push_str(&int_field_row(
-                "Required skill",
-                "required_skill",
-                &recipe.required_skill,
-                |v| v.to_string(),
-            ));
-            // The KB tier is a separate claim that runs above the real
-            // requirement — its own label, never merged with the skill.
-            rows.push_str(&int_field_row(
-                "Skill tier (KB)",
-                "skill_tier",
-                &recipe.skill_tier,
-                |v| v.to_string(),
-            ));
-            rows.push_str(&field_row("Tool", "tool", &recipe.tool));
-            // `cooldown_ms` is preferred; the text `cooldown` renders only
-            // when the milliseconds are absent.
-            let cooldown_row = match &recipe.cooldown_ms {
-                Field::Answered {
-                    value,
-                    stamp,
-                    built_at,
-                    tier,
-                } => {
-                    let attrs =
-                        data_attrs("cooldown_ms", stamp, &built_at.0, *tier, &value.to_string());
-                    format!(
-                        r#"<tr><th scope="row">Cooldown (ms)</th><td {attrs}>{value}</td></tr>"#
-                    )
-                }
-                Field::Absent { .. } => {
-                    field_row("Cooldown", "cooldown", &recipe.cooldown)
-                }
-            };
-            rows.push_str(&cooldown_row);
-            rows.push_str(&produces_row(recipe));
-            rows.push_str(&int_field_row(
-                "Output count",
-                "output_count",
-                &recipe.output_count,
-                |v| v.to_string(),
-            ));
-            rows.push_str(&int_field_row(
-                "Trivial low",
-                "trivial_low",
-                &recipe.trivial_low,
-                |v| v.to_string(),
-            ));
-            rows.push_str(&int_field_row(
-                "Trivial high",
-                "trivial_high",
-                &recipe.trivial_high,
-                |v| v.to_string(),
-            ));
-            // The KB's own claim about the cost — labelled as a claim, so
-            // it can never pass for the reagent list's length.
-            rows.push_str(&int_field_row(
-                "Reagent count (KB claim)",
-                "reagent_count",
-                &recipe.reagent_count,
-                |v| v.to_string(),
-            ));
-            rows.push_str(&field_row(
-                "Taught by spell",
-                "teaching_spell",
-                &recipe.teaching_spell,
-            ));
-            let reagents = reagents_table(&page.reagents);
-            format!(
-                r#"<h2>Recipe</h2>
-{lineage}
-<table>
-<tbody>
-{rows}</tbody>
-</table>
-<h2>Reagents</h2>
-{reagents}"#,
-                lineage = lineage_span(&recipe.lineage),
-            )
-        }
-        None => r#"<p class="absent-note" data-absent="1">the KB records no recipe that teaches this spell</p>"#.to_string(),
-    };
-
-    // B6: the page names the model's own stamps in visible text.
-    format!(
-        r#"<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>{title} — notthott</title>
-</head>
-<body>
-<nav><a href="/">notthott</a></nav>
-<main>
-<h1>{title}</h1>
-<p>Spell {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
-<p class="absent-note">The KB carries no spell description or effects — what this spell does is not in the read model.</p>
-<h2>Identity</h2>
-<table>
-<tbody>
-{identity_rows}</tbody>
-</table>
-{recipe_html}
-</main>
-</body>
-</html>
-"#,
-        title = esc(&title),
         built_at = esc(model.built_at()),
         build = esc(model.build()),
     )

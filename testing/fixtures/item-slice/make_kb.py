@@ -1,14 +1,5 @@
 #!/usr/bin/env python3
-"""Generate a SQLite KB for item-slice and spell/recipe-slice read model tests.
-
-The KB-side tables mirror the producer's own SELECT lists exactly
-(`wow_read_build.py`): the recipes loader selects 19 columns from `recipes`
-and 5 from `recipe_reagents`; the spells loader selects 4 from `db2_spells`
-and filters NULL/empty names. Ids are TEXT there, as in the real KB. The
-KB's meta `build` is 1.60.1.71139 while the recipe rows' own lineage build is
-1.60.1.70000 — the two must differ, so a consumer that substitutes the row
-lineage for the model's build dies by value, not by review.
-"""
+"""Generate a SQLite KB for item-slice read model tests."""
 
 import os
 import sys
@@ -22,10 +13,6 @@ FIXTURE_EPOCH = 1795000000
 
 # Build version from brief
 BUILD_VERSION = "1.60.1.71139"
-
-# The recipe rows' own lineage build — deliberately != BUILD_VERSION.
-LINEAGE_BUILD = "1.60.1.70000"
-
 
 def main():
     if len(sys.argv) != 3 or sys.argv[1] != "--out":
@@ -97,52 +84,6 @@ def main():
         value TEXT
     )""")
     
-    # Spell/recipe slice: the KB-side tables, mirroring the producer's own
-    # SELECT lists (wow_read_build.py:1762, :1813, :1837). Ids are TEXT, as
-    # in the real KB — a non-numeric id must be dropped by the builder.
-    cursor.execute("""
-        CREATE TABLE db2_spells (
-            spell_id TEXT PRIMARY KEY,
-            name TEXT,
-            subtext TEXT,
-            category_name TEXT
-        )
-    """)
-    
-    cursor.execute("""
-        CREATE TABLE recipes (
-            spell_id TEXT PRIMARY KEY,
-            name TEXT,
-            profession TEXT,
-            skill_tier INTEGER,
-            required_skill INTEGER,
-            skill_source TEXT,
-            tool TEXT,
-            cooldown TEXT,
-            cooldown_ms INTEGER,
-            cooldown_source TEXT,
-            output_item_id INTEGER,
-            output_item_name TEXT,
-            output_count INTEGER,
-            trivial_low INTEGER,
-            trivial_high INTEGER,
-            reagent_count INTEGER,
-            source TEXT,
-            build TEXT,
-            generated_at TEXT
-        )
-    """)
-    
-    cursor.execute("""
-        CREATE TABLE recipe_reagents (
-            spell_id TEXT,
-            slot TEXT,
-            item_id INTEGER,
-            item_name TEXT,
-            count INTEGER
-        )
-    """)
-    
     # Insert fixture data that covers all the required cases
     # A3: complete row, sell_price_copper = 0, NULL fields, NULL name, 
     #     one id named by durability extract and one not
@@ -200,88 +141,6 @@ def main():
     
     # Meta table with build version
     cursor.execute("INSERT INTO meta (key, value) VALUES ('build', ?)", (BUILD_VERSION,))
-    
-    # --- Spell/recipe slice rows (fry's M4 discovery brief, §2) -------------
-    # db2_spells: named spells only get into r_spells (the builder filters
-    # NULL/empty names), so 506's empty name must vanish and 503's absent
-    # row must leave the recipe join empty — the two absences are
-    # indistinguishable downstream, which is the point.
-    SPELLS = [
-        # spell_id, name, subtext, category_name
-        ("500", "Example Recipe", "Teaches: Example Item", "Profession"),
-        ("502", "Ghost Recipe", "Teaches: an item the KB never held", "Profession"),
-        ("504", "Lone Spell", "A spell with no recipe at all", "Profession"),
-        # 505: every HTML-hostile character a name can carry (B11 analog).
-        ("505", "Salt & Pepper 'Cursed' \"Beta\" <v2>", "Hostile <sub> & text", "Profession"),
-        # 506: a spell row whose name is empty — filtered out of r_spells.
-        ("506", "", "Named never", "Profession"),
-    ]
-    cursor.executemany(
-        "INSERT INTO db2_spells (spell_id, name, subtext, category_name)"
-        " VALUES (?, ?, ?, ?)", SPELLS)
-
-    RECIPES = [
-        # 500 — complete recipe. skill tier 100 vs required skill 85 makes a
-        # label swap visible; the KB reagent_count claim happens to agree
-        # with its 3 reagent rows here; the traps live on 501–503.
-        ("500", "Example Item", "Cooking", 100, 85, "kb:db2_skill_lines",
-         "Cooking Fire", "30 s", 30000, "kb:recipes.cooldown",
-         868, "Example Item", 1, 50, 110, 3,
-         "kb:recipes", LINEAGE_BUILD, "2026-11-01T00:00:00Z"),
-        # 501 — every cost field NULL; lineage source/generated_at NULL;
-        # spell absent from db2_spells; one reagent with a NULL count.
-        ("501", None, None, None, None, None,
-         None, None, None, None,
-         None, None, None, None, None, None,
-         None, LINEAGE_BUILD, None),
-        # 502 — output 4242 is in no r_items row; reagent_count claims 1 but
-        # there are zero reagent rows (the claim is a KB claim, never the
-        # list length).
-        ("502", "Ghost Output", "Alchemy", 50, 25, "kb:db2_skill_lines",
-         None, None, None, None,
-         4242, "Ghost Output", 2, 10, 60, 1,
-         "kb:recipes", LINEAGE_BUILD, "2026-11-01T00:00:00Z"),
-        # 503 — spell absent from db2_spells; reagent 871 exists as an item
-        # row but carries no name (NoName route).
-        ("503", "Cheap Item", "Enchanting", 75, 60, "kb:db2_skill_lines",
-         "Runed Rod", None, None, None,
-         869, "Cheap Item", 1, 25, 90, 1,
-         "kb:recipes", LINEAGE_BUILD, "2026-11-01T00:00:00Z"),
-        # not-a-number — a non-integer spell id: the builder drops it
-        # silently (measured), so r_recipes holds no such row and no page
-        # may exist for it.
-        ("not-a-number", "Dropped", "Cooking", 1, 1, "kb:db2_skill_lines",
-         None, None, None, None,
-         868, "Dropped", 1, 1, 1, 0,
-         "kb:recipes", LINEAGE_BUILD, "2026-11-01T00:00:00Z"),
-    ]
-    cursor.executemany(
-        "INSERT INTO recipes (spell_id, name, profession, skill_tier,"
-        " required_skill, skill_source, tool, cooldown, cooldown_ms,"
-        " cooldown_source, output_item_id, output_item_name, output_count,"
-        " trivial_low, trivial_high, reagent_count, source, build,"
-        " generated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        RECIPES)
-
-    REAGENTS = [
-        # 500: slots 1–3; 9999 is a KB-only item no r_items row holds (NoRow);
-        # slot 3 records a count of 0 — a recorded zero, never an absence.
-        ("500", "1", 868, "Example Item", 2),
-        ("500", "2", 9999, "KB Only Reagent", 1),
-        ("500", "3", 870, "Null Fields Item", 0),
-        # 501: the reagent count is NULL — preserved as NULL (an absence),
-        # never coerced to 0.
-        ("501", "1", 868, "Example Item", None),
-        # 503: item row 871 exists but is nameless (NoName) — and the
-        # reagent row's own item_name is NULL too.
-        ("503", "1", 871, None, 3),
-        # 600: an orphan reagent row — no recipe teaches spell 600, but the
-        # cost row is real and lands in r_recipe_reagents anyway.
-        ("600", "1", 868, "Example Item", 1),
-    ]
-    cursor.executemany(
-        "INSERT INTO recipe_reagents (spell_id, slot, item_id, item_name,"
-        " count) VALUES (?, ?, ?, ?, ?)", REAGENTS)
     
     # Commit and close
     conn.commit()
