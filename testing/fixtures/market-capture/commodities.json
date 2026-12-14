@@ -1,0 +1,1 @@
+{"_links":{"self":{"href":"https://us.api.blizzard.com/data/wow/ruleset/2/auctions/111/commodities"}},"auctions":[{"id":1,"item":{"id":29741},"quantity":20,"unit_price":1489999,"time_left":"LONG"},{"id":2,"item":{"id":720},"quantity":5,"unit_price":12000,"time_left":"SHORT"},{"id":3,"item":{"id":29741},"quantity":1,"unit_price":1500000,"time_left":"VERY_LONG"}]}

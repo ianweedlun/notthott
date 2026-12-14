@@ -86,6 +86,18 @@ def main() -> int:
         run_case("wow_character_sync --self-test", [CHAR_SYNC, "--self-test"],
                  0, stdout_contains="checks passed")
 
+        # -- the market pin (t_b7dd6e2e): capture self-test + byte truth ---
+        # The capture job's own hermetic self-test runs offline over the
+        # committed fixture; the verify case holds the committed pin's meta
+        # against the snapshot's bytes, so CI refuses a drifted pair.
+        MARKET_CAPTURE = SCRIPTS / "market_capture.py"
+        run_case("market_capture --self-test", [MARKET_CAPTURE, "--self-test"],
+                 0, stdout_contains="self-test: all 7 checks green")
+        run_case("market_capture --verify over the committed pin",
+                 [MARKET_CAPTURE, "--verify", "--dir",
+                  ROOT / "data/market/us-house-111"], 0,
+                 stdout_contains="byte-identical")
+
         # -- seam contract section 9: the process contract -----------------
         trunc = sb / "trunc.lua"
         trunc.write_text('NotthottDB = {["characters"] = {',

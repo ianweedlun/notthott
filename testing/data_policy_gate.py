@@ -68,6 +68,15 @@ TARGET = re.compile(r"(?i)wowhead")
 # A configured fetch target: a URL to the site inside a config file.
 CONFIG_URL = re.compile(r"""(?i)https?://[^\s"'<>]*wowhead""")
 
+# A provenance citation inside a test fixture: the Tier-4 permitted use
+# (citation only). Shape-specific — a JSON string under a "url" key — and
+# scope-specific — testing/fixtures/ only. A request target in any other
+# key, or in any config-shaped file outside the fixtures, still dies.
+FIXTURE_CITATION_URL = re.compile(
+    r'^\s*"url":\s*"https?://[^\s"]*wowhead[^\s"]*",?\s*$'
+)
+FIXTURE_PREFIX = "testing/fixtures/"
+
 CONFIG_SUFFIXES = {
     ".yml", ".yaml", ".json", ".toml", ".ini",
     ".cfg", ".conf", ".env", ".properties", ".xml",
@@ -118,12 +127,20 @@ def check_no_wowhead_fetches(files):
 
 
 def check_no_wowhead_config(files):
-    """No configured request target pointing at the citation site."""
+    """No configured request target pointing at the citation site.
+
+    A citation URL inside a test fixture's "url" provenance field is the
+    permitted Tier-4 use (citation only) and is skipped; anything else —
+    any other key, any other file — is a request target and dies.
+    """
     for relpath, text in files:
         if Path(relpath).suffix.lower() not in CONFIG_SUFFIXES:
             continue
+        in_fixture = relpath.startswith(FIXTURE_PREFIX)
         for lineno, line in enumerate(text.splitlines(), 1):
             if CONFIG_URL.search(line):
+                if in_fixture and FIXTURE_CITATION_URL.match(line):
+                    continue
                 return f"{relpath}:{lineno}: a config file carries a request target for the site"
     return None
 
@@ -163,6 +180,15 @@ def clean_fixtures():
             ".github/workflows/ci.yml",
             "- name: data policy gate (no wowhead fetchers)\n",
         ),
+        # The question corpus's provenance citations: JSON "url" fields
+        # recording where each harvested question came from (t_6a1c929e).
+        # Citation only — the permitted Tier-4 use; a request target in
+        # any other key of that file is still refused.
+        (
+            "testing/fixtures/question-corpus/questions.json",
+            '      "url": "https://www.'
+            + 'wowhead.com/forever/quest=3446/into-the-depths"\n',
+        ),
     ]
 
 
@@ -183,6 +209,13 @@ def planted_fixtures():
             (
                 "conf/fetch.yaml",
                 "source: " + '"https://www.'
+                + 'wowhead.com/items"\n',
+            ),
+            # The exemption is key-and-scope specific: a non-citation key
+            # inside a test fixture is still a request target.
+            (
+                "testing/fixtures/evil.json",
+                '  "target": "https://www.'
                 + 'wowhead.com/items"\n',
             ),
         ],

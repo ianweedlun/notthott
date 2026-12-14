@@ -366,6 +366,7 @@ fn data_attrs(
         Tier::Client => "client",
         Tier::Snapshot => "snapshot",
         Tier::Server => "server",
+        Tier::Api => "api",
         Tier::Kb => "kb",
     };
     match stamp {
@@ -455,7 +456,38 @@ fn data_attrs(
             upstream = esc(upstream),
             built_at = esc(built_at),
         ),
+        // A pinned market snapshot row (t_b7dd6e2e): the source names the
+        // market (`battle-net-api/<region>:house:<id>` — the house id
+        // selects the book), the sha256 quotes the committed snapshot's
+        // bytes, and the two captured stamps both print: the API's own
+        // export time in `data-export-last-modified` and the fetch time as
+        // `data-built-at` (the age), both from the committed meta, never a
+        // clock. The tier is `api` and nothing else
+        // (`precedence_gate.py`, api-stamp-agreement).
+        Stamp::Api {
+            host: _,
+            path: _,
+            namespace,
+            house,
+            export_last_modified,
+            snapshot_sha256,
+        } => format!(
+            r#"data-field="{field_name}" data-value="{value_holder}" data-source="battle-net-api/{market_key}" data-sha256="{snapshot_sha256}" data-export-last-modified="{export_last_modified}" data-built-at="{built_at}" data-tier="{tier_name}" "#,
+            value_holder = esc(raw_value),
+            market_key = esc(&api_market_key(namespace, *house)),
+            snapshot_sha256 = esc(snapshot_sha256),
+            export_last_modified = esc(export_last_modified),
+            built_at = esc(built_at),
+        ),
     }
+}
+
+/// The market key a `Stamp::Api` renders: `<region>:house:<house>`, derived
+/// from the stamp's own namespace (`dynamic-forever-us` -> `us`). The house
+/// id selects the book; the key never names a ruleset.
+fn api_market_key(namespace: &str, house: i64) -> String {
+    let region = namespace.rsplit('-').next().unwrap_or(namespace);
+    format!("{region}:house:{house}")
 }
 
 /// One string field as a table row (B5–B7): provenance in the attributes,
@@ -505,6 +537,17 @@ fn visible_source(stamp: &Stamp) -> String {
             upstream,
         } => format!(
             "client record {source} (sha256 {sha256}, licence {licence}, upstream {upstream})"
+        ),
+        Stamp::Api {
+            host: _,
+            path: _,
+            namespace,
+            house,
+            export_last_modified,
+            snapshot_sha256: _,
+        } => format!(
+            "Blizzard Battle.net Game Data API {} (exported {export_last_modified}; namespace {namespace})",
+            api_market_key(namespace, *house)
         ),
     }
 }
