@@ -1,0 +1,512 @@
+#!/usr/bin/env python3
+"""The precedence gate: ladder rule 5 — every answer names its tier.
+
+`docs/data-precedence.md` is the authority on which tier answers which field.
+The gate reads the committed golden tree (`site/golden`), because
+`item_page_gate.py` has already proven, in the same CI job, that a fresh
+render is byte-identical to those bytes. So this gate needs no cargo, no
+database and no fixture build: it inspects the product that ships.
+
+Six rules, each with a planted lie that `--self-test` proves turns the gate
+red BY NAME:
+
+  ladder-table          the document's ladder still lists the five tiers in
+                        the rank order the gate checks against
+  tier-required         every rendered answer (`data-value`) names a tier
+  tier-stamp-agreement  the tier agrees with the stamp the element carries:
+                        a KB row (`db/table/id`) is `kb`, a pinned extract
+                        (`data-sha256`/`data-licence`/`data-upstream`) is
+                        `server` — and never the other way round
+  field-coverage        every rendered field maps to a matrix row, so a new
+                        field cannot ship without its tier
+  ladder-order          every row's order is the document's ladder order,
+                        unless the row records a `reason:`
+  silent-override       a page never prints a tier its row does not declare,
+                        and never prints below a tier that can answer unless
+                        the row records a `reason:`
+
+Usage:
+  precedence_gate.py [--self-test] [--root <dir>]
+
+Exit 0 green; 1 names every failing rule on stdout; 3 the inputs are missing.
+"""
+
+import re
+import shutil
+import sys
+import tempfile
+from html.parser import HTMLParser
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+DOC = Path("docs") / "data-precedence.md"
+GOLDEN = Path("site") / "golden"
+
+# The tiers the ladder can name. `snapshot` is tier 1's dated sub-rank: the
+# document's tie-break rule 4 puts a client-cache export one build earlier
+# between the installed build and the server, so it ranks directly under
+# `client` and is not a row of the ladder table.
+TIERS = ("client", "snapshot", "server", "kb", "computed", "void")
+LADDER = list(TIERS)
+LADDER_ROWS = ("client", "server", "kb", "computed", "void")
+AVAILABLE = ("client", "server", "kb", "computed")
+
+# A stamp is evidence a reader can follow: a KB row names db/table/id, a
+# pinned extract names its file and the three pins that reproduce it.
+KB_SOURCE = re.compile(r"^[^/\s]+/[^/\s]+/\d+$")
+EXTRACT_PINS = ("data-sha256", "data-licence", "data-upstream")
+
+# The document key a renderer emits -> the matrix field(s) it draws. The
+# matrix names fields the way the contract does (`item.sell_price`); the
+# renderer names its columns the way the read model does. A key with no entry
+# here is a rendered answer with no tier, and rule `field-coverage` refuses it.
+FIELD_OF = {
+    "sell_price_copper": ("item.sell_price",),
+    "item_class": ("item.class",),
+    "quality": ("item.quality",),
+    "starts_quest": ("item.starts_quest",),
+    "wowhead": ("item.wowhead",),
+    "max_durability": ("item.max_durability",),
+}
+
+# Ladder-table prose -> tier id. The table names tiers in words; the gate needs
+# ids, so it reads the bold label and maps it. An unrecognised row is a
+# finding, not a silent skip.
+LADDER_LABEL = {
+    "client build": "client",
+    "server data": "server",
+    "kb": "kb",
+    "computed": "computed",
+    "unverified / void": "void",
+}
+BOLD = re.compile(r"^\*\*([^*]+)\*\*")
+
+
+def table_after(text, heading):
+    """Data rows of the first markdown table below `heading`, as cell lists."""
+    rows, inside = [], False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("#"):
+            inside = heading.lower() in stripped.lower()
+            continue
+        if not inside or not stripped.startswith("|"):
+            continue
+        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+        if all(cell and set(cell) <= set("-: ") for cell in cells):
+            continue
+        rows.append(cells)
+    return rows
+
+
+def parse_ladder(text):
+    """The ladder table as tier ids, highest first."""
+    rows = table_after(text, "## The ladder")
+    problems, seq = [], []
+    if not rows:
+        return [], ["ladder-table: no table under '## The ladder'"]
+    for row in rows[1:]:
+        label = BOLD.match(row[1]) if len(row) > 1 else None
+        if not label:
+            problems.append(f"ladder-table: row {row[:1]} has no bold tier label")
+            continue
+        tier = LADDER_LABEL.get(label.group(1).strip().lower())
+        if tier is None:
+            problems.append(
+                f"ladder-table: {label.group(1).strip()!r} is not a tier this "
+                "gate can rank"
+            )
+            continue
+        seq.append(tier)
+    return seq, problems
+
+
+def parse_matrix(text):
+    """The field matrix: field -> {order, avail, today, reason}."""
+    rows = table_after(text, "## The field matrix")
+    problems, matrix = [], {}
+    if not rows:
+        return {}, ["field-coverage: no table under '## The field matrix'"]
+    header = [cell.lower() for cell in rows[0]]
+    expected = ["field", "surfaces", "client", "server", "kb", "computed",
+                "answers today", "order", "note"]
+    if header != expected:
+        problems.append(
+            f"field-coverage: matrix header is {header!r}, expected {expected!r}"
+        )
+    for row in rows[1:]:
+        if len(row) != 9:
+            problems.append(f"field-coverage: {len(row)} cells in {row[:1]}")
+            continue
+        if not (row[0].startswith("`") and row[0].endswith("`")):
+            problems.append(f"field-coverage: {row[0]!r} is not backticked")
+            continue
+        field = row[0].strip("`")
+        avail = {}
+        for tier, cell in zip(("client", "server", "kb", "computed"), row[2:6]):
+            word = cell.split()[0].rstrip(",;") if cell else ""
+            if word not in ("yes", "partial", "no"):
+                problems.append(
+                    f"field-coverage: {field} {tier}={cell!r} is not "
+                    "yes/partial/no"
+                )
+                word = "no"
+            avail[tier] = word
+        today = {part.strip() for part in row[6].split("+") if part.strip()}
+        unknown = sorted(today - set(TIERS))
+        if unknown:
+            problems.append(
+                f"field-coverage: {field} answers today names unknown "
+                f"tier(s) {unknown}"
+            )
+        matrix[field] = {
+            "avail": avail,
+            "today": today,
+            "today_cell": row[6],
+            "order": [part.strip() for part in row[7].split(">") if part.strip()],
+            "note": row[8],
+            "reason": "reason:" in row[8].lower(),
+        }
+    return matrix, problems
+
+
+class Answers(HTMLParser):
+    """Every element on a page that carries a rendered value."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.elements = []
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        if "data-value" in attributes:
+            self.elements.append(attributes)
+
+
+def rendered_pages(root):
+    """(page label, element attrs) for every rendered answer under the tree."""
+    golden = root / GOLDEN
+    found = []
+    for path in sorted(golden.rglob("index.html")):
+        parser = Answers()
+        parser.feed(path.read_text(encoding="utf-8"))
+        label = str(path.relative_to(golden).parent) or "index.html"
+        for attributes in parser.elements:
+            found.append((label, attributes))
+    return found
+
+
+def check_ladder(violations, ladder, ladder_problems, matrix, matrix_problems):
+    violations.extend(ladder_problems)
+    violations.extend(matrix_problems)
+    if ladder and ladder != list(LADDER_ROWS):
+        violations.append(
+            "ladder-table: the document's ladder reads "
+            f"{'>'.join(ladder)}, the gate ranks { '>'.join(LADDER_ROWS) }"
+        )
+    for field, row in matrix.items():
+        order = row["order"]
+        if not order:
+            violations.append(f"ladder-order: {field} has no order")
+            continue
+        unknown = [tier for tier in order if tier not in TIERS]
+        if unknown:
+            violations.append(
+                f"ladder-order: {field} names unknown tier(s) {unknown}"
+            )
+            continue
+        subsequence = [tier for tier in LADDER if tier in order]
+        if order != subsequence and not row["reason"]:
+            violations.append(
+                f"ladder-order: {field} order {'>'.join(order)} deviates from "
+                "the ladder with no reason:"
+            )
+        unranked = [
+            tier
+            for tier in AVAILABLE
+            if row["avail"].get(tier) in ("yes", "partial") and tier not in order
+        ]
+        if unranked and not row["reason"]:
+            violations.append(
+                f"ladder-order: {field} says {', '.join(unranked)} can answer "
+                f"but its order {'>'.join(order)} does not rank "
+                f"{'them' if len(unranked) > 1 else 'it'}"
+            )
+
+
+def check_answers(violations, answers, matrix):
+    if not answers:
+        violations.append(
+            "tier-required: no rendered answer under site/golden — a vacuous "
+            "tree is red, not green"
+        )
+        return
+    for page, attributes in answers:
+        field = attributes.get("data-field")
+        tier = attributes.get("data-tier")
+        where = f"{page}: {field or attributes.get('data-value', '')!r}"
+
+        # rule 2: every answer names a tier, and the tier is one the ladder has.
+        if not tier:
+            violations.append(f"tier-required: {where} carries no data-tier")
+            continue
+        if tier not in TIERS:
+            violations.append(
+                f"tier-required: {where} names {tier!r}, which is not a ladder tier"
+            )
+            continue
+
+        # rule 3: the tier agrees with the stamp shape beside it.
+        pins = [name for name in EXTRACT_PINS if name in attributes]
+        source = attributes.get("data-source", "")
+        if tier == "server":
+            missing = [name for name in EXTRACT_PINS if name not in attributes]
+            if missing:
+                violations.append(
+                    f"tier-stamp-agreement: {where} is server but the element "
+                    f"carries no {', '.join(missing)}"
+                )
+        elif tier == "kb":
+            if pins:
+                violations.append(
+                    f"tier-stamp-agreement: {where} is kb but the element "
+                    f"carries extract pin(s) {', '.join(pins)}"
+                )
+            elif not KB_SOURCE.match(source):
+                violations.append(
+                    f"tier-stamp-agreement: {where} is kb but its source "
+                    f"{source!r} is not a db/table/id row"
+                )
+        else:
+            violations.append(
+                f"tier-stamp-agreement: {where} is {tier}, and the renderer's "
+                "stamp carries only KB rows and pinned extracts — a tier with "
+                "no stamp shape cannot be checked"
+            )
+
+        # rule 4: the rendered field is one the matrix names.
+        if field is None:
+            violations.append(
+                f"field-coverage: {where} carries data-value but no data-field"
+            )
+            continue
+        fields = FIELD_OF.get(field)
+        if fields is None:
+            violations.append(
+                f"field-coverage: {where} has no matrix field — add it to the "
+                "field matrix and to FIELD_OF"
+            )
+            continue
+        for name in fields:
+            if name not in matrix:
+                violations.append(
+                    f"field-coverage: {where} maps to {name!r}, which has no "
+                    "matrix row"
+                )
+                continue
+
+            # rule 6: the page prints the tier the row declares, and nobody
+            # higher could have answered; a silent downgrade is red.
+            row = matrix[name]
+            if tier not in row["order"]:
+                violations.append(
+                    f"silent-override: {where} prints {tier}, which "
+                    f"{name!r} does not rank ({'>'.join(row['order'])})"
+                )
+            if tier not in row["today"]:
+                violations.append(
+                    f"silent-override: {where} prints {tier}, but {name!r} "
+                    f"declares answers today={row['today_cell']!r}"
+                )
+            if tier in row["order"] and not row["reason"]:
+                higher = [
+                    other
+                    for other in row["order"][: row["order"].index(tier)]
+                    if other in AVAILABLE
+                    and row["avail"].get(other) in ("yes", "partial")
+                ]
+                if higher:
+                    violations.append(
+                        f"silent-override: {where} answers from {tier} while "
+                        f"{'>'.join(higher)} can answer {name!r}; the row "
+                        "records no reason:"
+                    )
+
+
+def run_checks(root):
+    doc_path, golden = root / DOC, root / GOLDEN
+    if not doc_path.is_file():
+        return ["ladder-table: docs/data-precedence.md is missing"]
+    if not golden.is_dir():
+        return ["tier-required: site/golden is missing — nothing to check"]
+    text = doc_path.read_text(encoding="utf-8")
+    ladder, ladder_problems = parse_ladder(text)
+    matrix, matrix_problems = parse_matrix(text)
+    violations = []
+    check_ladder(violations, ladder, ladder_problems, matrix, matrix_problems)
+    check_answers(violations, rendered_pages(root), matrix)
+    return violations
+
+
+def report(violations):
+    if violations:
+        # One finding per (rule, detail): a field missing its tier on six pages
+        # is one defect, and the page list keeps it followable.
+        grouped, order = {}, []
+        for line in violations:
+            rule, _, rest = line.partition(": ")
+            match = re.match(r"^(item/[\w.-]+|index\.html): (.*)$", rest)
+            if match:
+                key, page = (rule, match.group(2)), match.group(1)
+            else:
+                key, page = (rule, rest), None
+            if key not in grouped:
+                grouped[key] = []
+                order.append(key)
+            if page and page not in grouped[key]:
+                grouped[key].append(page)
+        for key in order:
+            rule, detail = key
+            pages = grouped[key]
+            where = ""
+            if pages:
+                where = f" (on {', '.join(pages)})" if len(pages) <= 3 else (
+                    f" (on {len(pages)} pages)"
+                )
+            print(f"PRECEDENCE_GATE FAIL {rule}: {detail}{where}")
+        return 1
+    print("PRECEDENCE_GATE OK every answer names its tier and the ladder holds")
+    return 0
+
+
+# --- self-test -----------------------------------------------------------------
+
+
+def rewrite_row(text, field, mutate):
+    """Rewrite one matrix row by field name; `mutate` edits the cell list."""
+    lines = text.splitlines()
+    prefix = f"| `{field}` |"
+    for index, line in enumerate(lines):
+        if line.startswith(prefix):
+            cells = line.strip().strip("|").split("|")
+            mutate(cells)
+            lines[index] = "| " + " | ".join(cells) + " |"
+            return "\n".join(lines) + "\n"
+    raise AssertionError(f"matrix row {field!r} is gone — the plant cannot fire")
+
+
+def drop_ladder_row(text, label):
+    """Remove the ladder row whose bold label is `label`."""
+    kept = [
+        line
+        for line in text.splitlines()
+        if not line.strip().startswith("|") or label not in line
+    ]
+    if len(kept) == len(text.splitlines()):
+        raise AssertionError(f"ladder row {label!r} is gone — the plant cannot fire")
+    return "\n".join(kept) + "\n"
+
+
+def plant_doc(text, rule):
+    """The document-side lie each document rule exists to catch."""
+    if rule == "ladder-table":
+        return drop_ladder_row(text, "**computed**")
+
+    def reorder(cells):
+        cells[7] = " kb>void>client "
+
+    if rule == "ladder-order":
+        return rewrite_row(text, "item.item_level", reorder)
+
+    def promote(cells):
+        # The page prints item.sell_price from the KB while the client can
+        # answer it; strip the row's recorded reason: — the silent downgrade.
+        if "reason:" not in cells[8]:
+            raise AssertionError("item.sell_price records no reason: to strip")
+        cells[8] = cells[8].replace("reason:", "")
+
+    if rule == "silent-override":
+        return rewrite_row(text, "item.sell_price", promote)
+    raise AssertionError(rule)
+
+
+def plant_page(root, rule):
+    """The page-side lie each page rule exists to catch."""
+    target = root / GOLDEN / "item" / "872" / "index.html"
+    html = target.read_text(encoding="utf-8")
+    if rule == "tier-required":
+        planted = html.replace(' data-tier="kb"', "", 1)
+    elif rule == "tier-stamp-agreement":
+        # The durability cell keeps its pins and is relabelled kb.
+        planted = html.replace('data-tier="server"', 'data-tier="kb"', 1)
+    elif rule == "field-coverage":
+        planted = html.replace('data-field="quality"', 'data-field="made_up_fact"', 1)
+    else:
+        raise AssertionError(rule)
+    if planted == html:
+        raise AssertionError(f"{rule}: the plant did not change the page")
+    target.write_text(planted, encoding="utf-8")
+
+
+def self_test():
+    with tempfile.TemporaryDirectory(prefix="notthott-precedence-") as tmp:
+        base = Path(tmp)
+        clean = run_checks(REPO)
+        if clean:
+            print("PRECEDENCE_GATE SELF-TEST FAIL the live tree is not green:")
+            for line in clean:
+                print(f"  {line}")
+            return 1
+
+        cases = ("ladder-table", "tier-required", "tier-stamp-agreement",
+                 "field-coverage", "ladder-order", "silent-override")
+        for rule in cases:
+            root = base / rule
+            (root / DOC).parent.mkdir(parents=True)
+            shutil.copytree(REPO / GOLDEN, root / GOLDEN)
+            (root / DOC).write_text(
+                (REPO / DOC).read_text(encoding="utf-8"), encoding="utf-8"
+            )
+            try:
+                if rule in ("ladder-table", "ladder-order", "silent-override"):
+                    (root / DOC).write_text(
+                        plant_doc((root / DOC).read_text(encoding="utf-8"), rule),
+                        encoding="utf-8",
+                    )
+                else:
+                    plant_page(root, rule)
+            except AssertionError as error:
+                print(f"PRECEDENCE_GATE SELF-TEST FAIL {error}")
+                return 1
+            found = [line for line in run_checks(root) if line.startswith(rule + ":")]
+            if not found:
+                print(
+                    f"PRECEDENCE_GATE SELF-TEST FAIL planted {rule} did not turn "
+                    "the gate red by name:"
+                )
+                for line in run_checks(root):
+                    print(f"  {line}")
+                return 1
+            print(f"planted {rule}: refused by name")
+        print(f"self-test: all {len(cases)} planted lies died by name")
+    return 0
+
+
+def main(argv):
+    root = REPO
+    if "--root" in argv:
+        root = Path(argv[argv.index("--root") + 1]).resolve()
+    if "--self-test" in argv:
+        code = self_test()
+        if code == 0:
+            print("PRECEDENCE_GATE OK self-test green")
+        return code
+    doc_path, golden = root / DOC, root / GOLDEN
+    if not doc_path.is_file() or not golden.is_dir():
+        print(f"PRECEDENCE_GATE FAIL inputs: {DOC} and {GOLDEN} must both exist")
+        return 3
+    return report(run_checks(root))
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
