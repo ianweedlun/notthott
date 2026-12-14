@@ -2,11 +2,12 @@
 """The client-build watcher: the oracle never silently rots.
 
 Owner decision (t_1c332ad4, 2026-12-14): the wow-client data is the oracle —
-the highest tier in the precedence ladder. The oracle is pinned to build
-`1.60.1.71346` (the build the KB carries), but the live Blizzard product that
-ships the Forever client — `wowf`, on the version service at
-`https://us.version.battle.net/v2/products/wowf/versions` — moves without
-asking. A build bump does not invalidate the pin (a newer build is a re-pin
+the highest tier in the precedence ladder. The oracle is pinned at build
+`1.60.1.71427` — the live `wowf` product's build at the t_ddf52eff re-pin
+(it started at the KB's `1.60.1.71346` and was re-pinned on a measured
+diff; the product ships the Forever client from the version service at
+`https://us.version.battle.net/v2/products/wowf/versions` and moves without
+asking). A build bump does not invalidate the pin (a newer build is a re-pin
 decision, never a silent upgrade), but it must be *seen*: this gate diffs the
 live version-service response against a committed recording
 (`testing/fixtures/client-build/versions-wowf-<build>.txt`) and flags any
@@ -51,10 +52,10 @@ DEFAULT_FIXTURE = (Path("testing") / "fixtures" / "client-build"
                    / "versions-wowf-71427.txt")
 DEFAULT_MANIFEST = Path("data/importer/client-oracle/manifest.json")
 VERSIONS_URL = "https://us.version.battle.net/v2/products/wowf/versions"
-# The oracle's pin: the build the KB carries. A live build above this is a
-# re-pin decision (flagged, not failed); a recording above this is today's
-# already-triaged state (documented in the manifest).
-PIN_BUILD = 71346
+# The oracle's pin: the live product's build at the t_ddf52eff re-pin
+# (2026-12-14). A live build above this is a re-pin decision (flagged, not
+# failed); a recording at this build is the re-pinned, triage-free state.
+PIN_BUILD = 71427
 PIN_FAMILY = "1.60.1."
 RETRIES = 3
 
@@ -161,10 +162,11 @@ def check_fixture(fixture: Path, manifest: Path | None) -> int:
                   f"pin: {exc}")
             return 3
     lag = parsed["build_id"] - PIN_BUILD
+    state = ("at the pin" if lag == 0 else
+             f"{lag} build(s) above the pin — triaged, see the manifest")
     print(f"CLIENT_BUILD_WATCH check OK: recording={parsed['versions_name']} "
           f"seqn={parsed['seqn']} oracle_pin={PIN_FAMILY}{PIN_BUILD} "
-          f"(recording is {lag} build(s) above the pin — triaged, see the "
-          f"manifest)")
+          f"(recording is {state})")
     return 0
 
 

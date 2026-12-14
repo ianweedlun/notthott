@@ -32,11 +32,18 @@ Attribution: DB2 table data © Blizzard Entertainment; extracted and served by
 wago.tools (https://wago.tools). Bytes stay host-local; the repository
 commits pins, never game data.
 
-The build pin: 1.60.1.71346 — the build the KB itself carries (the same
-build the recipes corpus pins). The live `wowf` product had already moved to
-1.60.1.71427 when this pipeline was re-established (2026-12-14); the pin
-stays until a re-pin decision, and `testing/client_build_watch.py` flags any
-further movement of the product's version service.
+The build pin: 1.60.1.71427 — the live `wowf` product's build at the
+t_ddf52eff re-pin (2026-12-14). The pin started at 1.60.1.71346 (the build
+the KB carries) so the pipeline could be established coherently; the re-pin
+decision was taken on a measured diff of all 26 oracle tables at 71427
+against the 71346 pins — 7 tables moved, including 105 in-place
+`ItemSparse.RequiredLevel` changes where the live client now outranks the
+KB (the disagreement list:
+`data/importer/client-oracle/re-pin-2026-12-14-71427.md`). From here the
+pin tracks the live product, and `testing/client_build_watch.py` flags any
+further movement of the product's version service. The spell-family nine
+are not this cache's to move: they stay pinned at the recipes corpus' own
+1.60.1.71346 build and are recorded by reference.
 """
 import argparse
 import hashlib
@@ -46,7 +53,7 @@ import urllib.request
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
-BUILD = "1.60.1.71346"
+BUILD = "1.60.1.71427"
 ENDPOINT = "https://wago.tools/db2/{table}/csv?build=" + BUILD
 
 # The oracle tables this cache owns — the ones the precedence ladder's tier 1
@@ -77,12 +84,16 @@ TABLES = (
 
 # Probed absent at this build (HTTP 400): the honest inventory rows. The
 # client census at 1.60.1.71139 already said QuestPOI is not a table (the
-# blobs and points are); re-probed at 71346, same answer.
+# blobs and points are); re-probed at 71346 and again at the 71427 re-pin,
+# same answer.
 ABSENT_AT_BUILD = ("QuestPOI",)
 
-# The spell-family nine the recipes corpus already pins at this build
-# (wow-sync/databases/recipes/wago-cache/1.60.1.71346/): this cache does not
-# duplicate them; the emitted manifest records their pins by reference.
+# The spell-family nine the recipes corpus pins at ITS OWN build —
+# wow-sync/databases/recipes/wago-cache/1.60.1.71346/ (the KB's build, the
+# recipes corpus' deliberate pin, not this cache's to move): this cache does
+# not duplicate them; the emitted manifest records their pins by reference,
+# at their build, never relabelled as 71427 pins.
+RECIPES_BUILD = "1.60.1.71346"
 RECIPES_CACHE_TABLES = (
     "Spell", "SpellName", "SpellEffect", "SpellReagents", "SpellCooldowns",
     "SkillLine", "SkillLineAbility", "ItemSet", "SpellFocusObject",
@@ -94,7 +105,7 @@ MANIFEST_REL = Path("data/importer/client-oracle/manifest.json")
 FIXTURE_REL = (Path("testing") / "fixtures" / "client-build"
                / "versions-wowf-71427.txt")
 VERSIONS_URL = "https://us.version.battle.net/v2/products/wowf/versions"
-LIVE_BUILD_AT_RECORDING = 71427
+LIVE_BUILD_AT_RECORDING = 71427  # == BUILD since the t_ddf52eff re-pin
 
 ATTRIBUTION = (
     "DB2 table data (c) Blizzard Entertainment; extracted and served by "
@@ -247,18 +258,21 @@ def emit_manifest(cache: Path, recipes_cache: Path, repo_root: Path) -> int:
         path = recipes_cache / f"{table}.csv"
         data = path.read_bytes()
         tables[table] = {
-            "home": f"wow-sync/databases/recipes/wago-cache/{BUILD}/{table}.csv",
+            "home": f"wow-sync/databases/recipes/wago-cache/{RECIPES_BUILD}/{table}.csv",
             "bytes": len(data),
             "sha256": hashlib.sha256(data).hexdigest(),
-            "url": ENDPOINT.format(table=table),
-            "note": "pinned by the recipes corpus cache (host-local); "
-                    "see also its inputs.json",
+            "url": f"https://wago.tools/db2/{table}/csv?build={RECIPES_BUILD}",
+            "build": RECIPES_BUILD,
+            "note": "pinned by the recipes corpus cache (host-local) at its "
+                    f"own build {RECIPES_BUILD} — the KB's build, a pin this "
+                    "cache does not own; see also its inputs.json",
         }
     fixture = repo_root / FIXTURE_REL
     fixture_text = fixture.read_text(encoding="utf-8")
     manifest = {
-        "about": "The client oracle's pin (t_1c332ad4, 2026-12-14): wago.tools "
-                 "DB2 exports at the KB's own build are the game client's own "
+        "about": "The client oracle's pin (t_1c332ad4, re-pinned by "
+                 "t_ddf52eff, 2026-12-14): wago.tools DB2 exports at the "
+                 "live `wowf` product's build are the game client's own "
                  "tables — the precedence ladder's tier 1. The bytes are "
                  "host-local staged artifacts (never committed); this manifest "
                  "is the committed record any host re-fetches and "
@@ -274,11 +288,15 @@ def emit_manifest(cache: Path, recipes_cache: Path, repo_root: Path) -> int:
             "versions_url": VERSIONS_URL,
             "pin_build": BUILD,
             "live_build_at_recording": LIVE_BUILD_AT_RECORDING,
-            "note": f"the live wowf product had moved to "
-                    f"1.60.1.{LIVE_BUILD_AT_RECORDING} when this pipeline was "
-                    f"re-established; the pin stays at the KB's build until a "
-                    f"re-pin decision, and testing/client_build_watch.py "
-                    f"flags any further movement",
+            "note": f"re-pinned on 2026-12-14 (t_ddf52eff) from the KB's "
+                    f"1.60.1.71346 to the live product's "
+                    f"1.60.1.{LIVE_BUILD_AT_RECORDING} on a measured diff of "
+                    f"all 26 oracle tables (7 moved; the disagreement list is "
+                    f"data/importer/client-oracle/re-pin-2026-12-14-71427.md)"
+                    f". From here the pin tracks the live product; "
+                    f"testing/client_build_watch.py flags any further "
+                    f"movement. A newer build is a re-pin decision, never a "
+                    f"silent upgrade.",
         },
         "watcher": {
             "script": "testing/client_build_watch.py",
@@ -297,7 +315,8 @@ def emit_manifest(cache: Path, recipes_cache: Path, repo_root: Path) -> int:
                 "note": "not a table at this build; the client's map-pin data "
                         "is QuestPOIBlob (57 rows) and QuestPOIPoint (121 "
                         "rows), both pinned above — the census verdict at "
-                        "1.60.1.71139 re-probed and confirmed at " + BUILD,
+                        "1.60.1.71139 re-probed at 1.60.1.71346 and again at "
+                        "the 71427 re-pin, same answer",
             },
         },
     }
@@ -318,9 +337,9 @@ def main(argv=None) -> int:
     g.add_argument("--self-test", action="store_true")
     ap.add_argument("--recipes-cache", type=Path,
                     default=Path("wow-sync/databases/recipes/wago-cache")
-                    / BUILD,
+                    / RECIPES_BUILD,
                     help="the recipes corpus cache holding the spell-family "
-                         "nine (recorded by reference)")
+                         "nine at their own build (recorded by reference)")
     ap.add_argument("--repo-root", type=Path, default=Path.cwd(),
                     help="the tree the manifest is written into")
     args = ap.parse_args(argv)

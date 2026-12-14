@@ -9,8 +9,10 @@ fetched from `https://us.version.battle.net/v2/products/wowf/versions`.
 
 - `versions-wowf-71427.txt` — the verbatim version-service response recorded
   2026-12-14: the live product was at build `1.60.1.71427`, one build ahead
-  of the oracle pin `1.60.1.71346` (the build the KB carries). The sha256 of
-  this recording is pinned in `data/importer/client-oracle/manifest.json`.
+  of the then oracle pin `1.60.1.71346` (the build the KB carries). The
+  t_ddf52eff re-pin (same day) moved the oracle pin to `1.60.1.71427` on a
+  measured diff, so the recording now sits at the pin; its sha256 is pinned
+  in `data/importer/client-oracle/manifest.json`.
 
 `testing/client_build_watch.py` owns the semantics: `--check` validates the
 recording offline against the manifest's pin, `--watch` re-fetches the live

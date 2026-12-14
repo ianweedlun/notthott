@@ -517,7 +517,7 @@ def plant_page(root, rule):
         # would ship.
         planted = html.replace(
             'data-source="item_template_durability.csv" data-sha256=',
-            'data-source="client-oracle/1.60.1.71346/DurabilityCosts" '
+            'data-source="client-oracle/1.60.1.71427/DurabilityCosts" '
             'data-sha256=', 1)
     elif rule == "field-coverage":
         planted = html.replace('data-field="quality"', 'data-field="made_up_fact"', 1)

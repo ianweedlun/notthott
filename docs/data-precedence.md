@@ -17,7 +17,7 @@ preference.
 
 | # | tier | owns | cannot answer |
 |---|---|---|---|
-| 1 | **client build** — the pinned wago.tools DB2 exports at build `1.60.1.71346` (the KB's own build; the pin and per-table sha256s live in `data/importer/client-oracle/manifest.json`, the host-local bytes under `wow-sync/databases/client-oracle/wago-cache/1.60.1.71346/` and `wow-sync/databases/recipes/wago-cache/1.60.1.71346/`), plus the client quest caches the overlay datasets pin, and a dated client-cache snapshot of the same family (older build, ranked below the installed build) | item identity, quality, item level, required level, prices, icons, bind/enum ids, weapon delay, quest identity and level, objectives, prose, flags, provided items, XP curve, quest links, creature names and levels, spell effects, profession reagents | drops, vendor stock, spawn positions, trainer lists, mail, instance resets, per-item durability caps; nothing that only the running server decides |
+| 1 | **client build** — the pinned wago.tools DB2 exports at build `1.60.1.71427` (the live `wowf` product's build at the t_ddf52eff re-pin; the pin and per-table sha256s live in `data/importer/client-oracle/manifest.json`, the host-local bytes under `wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/` and the spell-family nine at the recipes corpus' own `wow-sync/databases/recipes/wago-cache/1.60.1.71346/`), plus the client quest caches the overlay datasets pin, and a dated client-cache snapshot of the same family (older build, ranked below the installed build) | item identity, quality, item level, required level, prices, icons, bind/enum ids, weapon delay, quest identity and level, objectives, prose, flags, provided items, XP curve, quest links, creature names and levels, spell effects, profession reagents | drops, vendor stock, spawn positions, trainer lists, mail, instance resets, per-item durability caps; nothing that only the running server decides |
 | 2 | **server data** — the Forever world dump `TDB_full_world_forever_2026_10_14.sql` (TrinityCore TDB 1210.26091, sha256 `3357f624…76d341`) and the cmangos `classicdb` pin `22b51464` for the 1.12 table shapes and route facts | drops and drop chance, vendor stock, object and container loot, spawn positions, trainer lists, quest template columns | numbers that are client-only (item quality, icon, item level), quest cache prose, anything the running client computes |
 | 3 | **KB** — `wow-forever-db` (`items`, `item_sources`, `npcs`, `quests`) and the pfQuest/Questie campaign merge `data/forever/quests.json` | a field only where tiers 1 and 2 are silent, plus the joins that turn them into a page: source summaries, class and slot sentences, chain order, quest reward stubs | a field the client or the server already answers; it may copy that value, but the copy is not the authority |
 | 4 | **computed** — joins and arithmetic over tiers 1–3, reproducible from the recipe | DPS from delay and damage, armor and stat curves, difficulty bands, classifications, eligibility arithmetic, source summaries | anything whose input is missing; an estimate carries `dps_approx`-style evidence or it is not a computed value |
@@ -30,20 +30,28 @@ in `data/notthott-data`) and pinned at the data level. The export path decision:
 **wago.tools at the exact build is the client oracle for every table it serves**
 — its DB2 exports are the game client's own tables, extracted from the product's
 CASC storage — so re-establishing the pipeline needs no local client install.
-35 tables are pinned at `1.60.1.71346` (the KB's own build): 26 in the
-client-oracle cache, the spell-family nine in the recipes cache, each with
+35 tables are pinned: 26 in the client-oracle cache at `1.60.1.71427` —
+the live product's build, where the t_ddf52eff re-pin (2026-12-14) moved
+them from the KB's `1.60.1.71346` on a measured diff — and the spell-family
+nine in the recipes cache at that corpus' own `1.60.1.71346` build,
+recorded by reference at their build, never relabelled. Each pin carries
 sha256, byte count, row count, HTTP Last-Modified and URL in
 `data/importer/client-oracle/manifest.json`. No client data lands un-pinned:
 the repository commits pins and attribution, never game data. The pipeline is
 byte-reproducible — two independent fetches over the same build hash identical
-(verified 2026-12-14). One table the census named is absent at this build:
-`QuestPOI` (the client's map-pin data is `QuestPOIBlob` and `QuestPOIPoint`,
-both pinned).
+(verified 2026-12-14 at 71346 and again at 71427). One table the census named
+is absent at both builds: `QuestPOI` (the client's map-pin data is
+`QuestPOIBlob` and `QuestPOIPoint`, both pinned).
 
 The live Blizzard product that ships the Forever client — `wowf`, on the
 version service — had already moved to `1.60.1.71427` when the pipeline was
-re-established; the pin stays at the KB's build until a re-pin decision (a
-newer build is never a silent upgrade), and `testing/client_build_watch.py`
+re-established; the pin held at the KB's build until the re-pin decision was
+taken on the measured diff. That diff is the re-pin's deliverable
+(`data/importer/client-oracle/re-pin-2026-12-14-71427.md`): 7 of the 26
+oracle tables moved, including 105 in-place `ItemSparse.RequiredLevel`
+changes where the live client now outranks the KB — each stays a per-field
+migration card, never a silent flip. From the re-pin onward the oracle pin
+tracks the live product, and `testing/client_build_watch.py`
 diffs the live version service against a committed recording and exits 10 by
 name (`build-bump`) the day it moves again. The oracle therefore cannot rot
 silently.
@@ -109,8 +117,9 @@ and the ladder keeps the authority over which tier owns the field.
 ### The claim register
 
 The register's counts were the 1.60.1.71139 census's; the rows marked
-re-measured carry the 71346 pin's counts, measured 2026-12-14 from the
-pinned exports. The 71139 export itself is gone (lost with the client
+re-measured carry the pins' counts — measured 2026-12-14 from the 71346
+exports, and re-measured at the t_ddf52eff 71427 re-pin for the oracle-owned
+tables that moved (ItemSparse, ItemSetSpell). The 71139 export itself is gone (lost with the client
 install); its census paragraph below is kept as the measurement record it
 is.
 
@@ -122,11 +131,11 @@ is.
 | `item.armor` shield curve | `census:ItemArmorShield` | holds-unread | — | the export holds ItemArmorShield with 100 rows and no reader reads it |
 | `item.armor` total curve | `census:ItemArmorTotal` | holds-unread | — | the export holds ItemArmorTotal with 100 rows and no reader reads it |
 | `spell.grants`, `set.name`, `set.pieces`, `set.profession`, `set.bonuses` | `census:ItemSet` | holds-unread | — | the export holds ItemSet with 545 rows (unchanged, re-measured at 71346) and no reader reads it |
-| `set.bonuses` thresholds | `census:ItemSetSpell` | holds-unread | — | the export holds ItemSetSpell with 1505 rows (unchanged, re-measured at 71346) and no reader reads it |
+| `set.bonuses` thresholds | `census:ItemSetSpell` | holds-unread | — | the export holds ItemSetSpell with 1516 rows (re-measured at the 71427 re-pin; 1505 at 71346) and no reader reads it |
 | spell and set availability prose | `census:Spell` | holds-read | `wow-sync/router/scripts/hotfix_sweep.py` | the export held Spell with 32143 rows at 71139 and the predecessor's sweep read it; re-measured at 71346 the pinned Spell.csv holds 37737 rows (and SpellEffect 43596) |
 | `quest.objectives` counted rows | `census:QuestObjective` | missing-table | — | re-measured at 71346: not a table (HTTP 400); it held zero rows at 71139 |
-| `quest.map_pin` POI blobs | `census:QuestPOI` | missing-table | — | the client census holds no QuestPOI table (re-probed at 71346, HTTP 400; the blobs and points are QuestPOIBlob 57 and QuestPOIPoint 121 rows, pinned) |
-| `item.name` client block (control) | `census:ItemSparse` | holds-read | `wow-sync/router/scripts/client_items.py` | the export held ItemSparse with 19377 rows at 71139 and the predecessor's reader read it; re-measured at 71346 the pinned ItemSparse.csv holds 19404 rows |
+| `quest.map_pin` POI blobs | `census:QuestPOI` | missing-table | — | the client census holds no QuestPOI table (re-probed at 71346 and again at the 71427 re-pin, HTTP 400 both times; the blobs and points are QuestPOIBlob 57 and QuestPOIPoint 121 rows, pinned) |
+| `item.name` client block (control) | `census:ItemSparse` | holds-read | `wow-sync/router/scripts/client_items.py` | the export held ItemSparse with 19377 rows at 71139 and the predecessor's reader read it; re-measured at 71346 the pinned ItemSparse.csv held 19404 rows, re-measured at the 71427 re-pin it holds 19467 |
 
 The register's row counts are the census's, not the ladder's estimate: the nine
 `ItemDamage*` tables are eight with 100 rows and `ItemDamageAmmo` with 1,000.
@@ -230,12 +239,12 @@ this field's rank, highest first; **note** carries the measured evidence and any
 | `spell.dispel` | spell-page | no | no | yes | no | kb | kb>void | 2,862 KB rows carry `dispel`; no client table in the export and no server row set carries it. |
 | `spell.mechanic` | spell-page | partial | no | yes | no | kb | client>kb>void | reason: `SpellEffect.EffectMechanic` is non-zero on 374 of 43,075 effect rows (15 distinct values) and is a per-effect column, not the spell row's; the page prints `db2_spells.mechanic` (1,266 rows). |
 | `spell.effects` | spell-page | yes | partial | yes | no | kb | client>server>kb | reason: `SpellEffect` has 43,075 rows across 32,136 spells and `db2_spell_effects` 43,551; the hotfix overlay's `spell_effect` holds 30 rows. The page reads the KB; no effect-level diff has run. |
-| `spell.grants` | spell-page | no | no | yes | no | kb | kb>void | `census:ItemSet` holds 545 rows and `census:ItemSetSpell` 1,505, with no reader for either; the hotfix overlay's `item_set`/`item_set_spell` hold 0 rows and the world dump has none. The 1,505 `db2_item_set_spells` rows answer. |
+| `spell.grants` | spell-page | no | no | yes | no | kb | kb>void | `census:ItemSet` holds 545 rows and `census:ItemSetSpell` 1,516 (re-measured at the 71427 re-pin), with no reader for either; the hotfix overlay's `item_set`/`item_set_spell` hold 0 rows and the world dump has none. The 1,505 `db2_item_set_spells` rows answer. |
 | `spell.references` | spell-page | no | no | yes | no | kb | kb>void | The spells a description's template names by id (`$25771d`, `$@spelldesc<id>`): their `duration_ms`, `description` and effect `base_points` come from the same `db2_spells`/`db2_spell_effects` rows the page already reads; neither the client export nor the world dump carries a resolved template. |
 | `set.name` | set-page, search-results | no | no | yes | no | kb | kb>void | `census:ItemSet` holds 545 rows and no reader reads it, and the server's `item_set` holds 0 rows; all 545 `db2_item_sets` rows are named. |
 | `set.pieces` | set-page, search-results | no | no | yes | no | kb | kb>void | `census:ItemSet` holds 545 rows and no reader reads it and the server's is empty; the piece list is `db2_item_sets.item_ids_json`, joined to the KB for each piece's name, quality, item level and slot. |
 | `set.profession` | set-page, search-results | no | no | yes | no | kb | kb>void | Same export and server gap; `required_skill`/`required_skill_rank` name a `db2_skill_lines` row, and 4 of 545 sets carry a skill. |
-| `set.bonuses` | set-page | no | no | yes | no | kb | kb>void | `census:ItemSetSpell` holds 1,505 rows and no reader reads it, and the server has 0 rows; the 1,505 `db2_item_set_spells` threshold rows answer, and 1,496 name their spell (the rest print the spell id). |
+| `set.bonuses` | set-page | no | no | yes | no | kb | kb>void | `census:ItemSetSpell` holds 1,516 rows at the 71427 re-pin and no reader reads it, and the server has 0 rows; the 1,505 `db2_item_set_spells` threshold rows answer, and 1,496 name their spell (the rest print the spell id). |
 | `item.wowhead` | item-page, item-tooltip | no | no | yes | no | kb | kb>void | A URL the KB records; no client table carries it. |
 | `item.source_summary` | item-page | no | yes | yes | yes | kb | server>kb | reason: the summary is composed from `item_sources`, which the KB builds from loot tables; the server owns the facts behind it (see `source.drop`). |
 | `source.drop` | item-page, npc-page | no | yes | yes | no | kb | server>kb>void | reason: the flip's indexing work landed on card #231: `loot_vendor_diff.py --export` writes `index.json` beside the diff document, indexing every server drop pair — the 1,565,737 the KB never held included — with the chance drawn by its group semantics, the KB's displaced percentages (1,526 pairs) kept in `stale`, and the `QuestRequired`, count and comment columns recorded per row. Measured 2026-12-06, re-measured 2026-12-12 on the same pin: 24,587 of the KB's 24,649 pairs (99.75%) exist in the dump after reference expansion, 62 are KB-only. The page still draws the KB's rows until the read model consumes the index. |
