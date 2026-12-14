@@ -1,15 +1,17 @@
 [Unit]
-Description=notthott static site - the item pages, byte-served from site/dist
+Description=notthott static site - the committed goldens, byte-served on :8765
 # Shipped from the repo; installed with:
-#   systemctl --user link "$PWD/site/serve/notthott-site.service"
-#   systemctl --user enable --now notthott-site
-# The owner's Nginx Proxy Manager is the only front door; this unit never
-# terminates TLS and never serves anything but the pre-generated files.
+#   cp site/serve/notthott-site.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now notthott-site
+# Strict handler (site/serve/notthott_site_server.py): no directory listings,
+# no redirects, no escapes — the committed goldens ARE production, so what the
+# gate verified is what the visitor gets. The owner's NPM is the only front
+# door; this unit never terminates TLS.
 
 [Service]
 Type=simple
 WorkingDirectory=%h/projects/notthott
-ExecStart=/usr/bin/python3 -m http.server 8765 --bind 0.0.0.0 --directory %h/projects/notthott/site/dist
+ExecStart=/usr/bin/python3 %h/projects/notthott/site/serve/notthott_site_server.py --root %h/projects/notthott/site/golden --bind 0.0.0.0 --port 8765
 Restart=on-failure
 RestartSec=2
 
