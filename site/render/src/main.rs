@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use notthott_data::{
     Field, ItemDrop, ItemRoute, ReadError, ReadModel, Stamp, SuggestEntry, SuggestKind, Tier,
@@ -26,11 +26,14 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let mut model_path: Option<PathBuf> = None;
     let mut out_dir: Option<PathBuf> = None;
-    let usage = "usage: notthott-site --read-model <path> --out <dir>";
+    let mut professions_map: Option<PathBuf> = None;
+    let usage = "usage: notthott-site --read-model <path> --out <dir> \
+                 [--professions-map <SkillLine.csv>]";
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--read-model" => model_path = args.next().map(PathBuf::from),
             "--out" => out_dir = args.next().map(PathBuf::from),
+            "--professions-map" => professions_map = args.next().map(PathBuf::from),
             _ => {
                 eprintln!(r#"{usage}: unknown argument "{arg}""#);
                 std::process::exit(2);
@@ -260,6 +263,42 @@ fn main() {
         render_search_shell(&model, &suggest),
     )
     .expect("write search shell");
+
+    // The visitor surface's KB joins: item names (id -> name for every
+    // named r_items row — exactly the rows with pages, so a joined name
+    // always links a page that exists) and profession names (id -> name
+    // from the pinned SkillLine export, passed as --professions-map; the
+    // committed fixture CSV backs the CI render, the host-local pinned
+    // CSV backs the real one). Both are static game data, deterministic
+    // bytes, never visitor state. Ascending id, one line of JSON.
+    let mut names = String::from("{");
+    let mut first = true;
+    for item in &items {
+        if let Some(name) = item.name.answered() {
+            if !first {
+                names.push(',');
+            }
+            first = false;
+            let _ = write!(names, "\"{}\":{}", item.id, json_str(name));
+        }
+    }
+    names.push_str("}\n");
+    std::fs::write(staging.join("item-names.json"), names).expect("write item-names.json");
+    let prof_json = render_professions_json(professions_map.as_deref());
+    std::fs::write(staging.join("professions.json"), prof_json).expect("write professions.json");
+
+    // The visitor surface at /character/: a static shell whose runtime JS
+    // parses the visitor's own addon dump client-side, stores a normalized
+    // projection in localStorage, and renders it — zero server-side user
+    // data (the static server has no write path; docs/decisions/
+    // 2026-12-14-owner-directives-late.md §3).
+    let character_dir = staging.join("character");
+    std::fs::create_dir_all(&character_dir).expect("create character dir");
+    std::fs::write(
+        character_dir.join("index.html"),
+        render_character_page(&model),
+    )
+    .expect("write character page");
 
     // Swap the staging tree into place.
     if out_dir.exists() {
@@ -1900,7 +1939,8 @@ fn render_landing(model: &ReadModel, entries: &[SuggestEntry]) -> String {
 <p class="hint">Type to search; Enter opens the first match — or asks the site a
 question. Every page names its sources.
 Data built at {built_at} (KB build {build}). The search index covers every named item,
-quest and spell — the kinds whose pages exist; a kind joins the index the day its pages do.</p>
+quest and spell — the kinds whose pages exist; a kind joins the index the day its pages do.
+Playing yourself? <a href="/character/">Bring your exported character</a>.</p>
 </header>
 <script>
 {core}
@@ -1951,6 +1991,88 @@ quest and spell — the kinds whose pages exist; a kind joins the index the day 
         built_at = esc(model.built_at()),
         build = esc(model.build()),
     )
+}
+
+/// The profession-name join, `professions.json`: SkillLine id -> display
+/// name, read from a pinned client-oracle SkillLine export passed as
+/// `--professions-map` (the committed fixture CSV backs the CI render;
+/// the host-local pinned CSV backs the real one — `wow-sync/` is not in
+/// git, so the pin cannot be hard-coded into the renderer). Ids ascend;
+/// the bytes are deterministic given the input. With no input the map is
+/// empty and the page renders its qualified absence — the join never
+/// pretends to know a name it was not given.
+fn render_professions_json(path: Option<&Path>) -> String {
+    let mut rows: Vec<(i64, String)> = Vec::new();
+    if let Some(path) = path {
+        let text = std::fs::read_to_string(path).unwrap_or_else(|e| {
+            eprintln!(r#"NOTTHOTT-SITE FAIL: professions map unreadable: {e}"#);
+            std::process::exit(1);
+        });
+        let mut lines = text.lines();
+        let header = lines.next().unwrap_or_default();
+        let cols: Vec<&str> = header.split(',').collect();
+        let id_i = cols.iter().position(|c| *c == "ID");
+        let name_i = cols.iter().position(|c| *c == "DisplayName_lang");
+        let (Some(id_i), Some(name_i)) = (id_i, name_i) else {
+            eprintln!(
+                r#"NOTTHOTT-SITE FAIL: professions map lacks ID/DisplayName_lang columns"#
+            );
+            std::process::exit(1);
+        };
+        for line in lines {
+            if line.is_empty() {
+                continue;
+            }
+            // Quote-aware split: a quoted field may carry commas (the
+            // client exports quote every Description_lang); a naive
+            // split(',') would shift the columns and read a lie.
+            let mut cols: Vec<String> = Vec::new();
+            let mut field = String::new();
+            let mut in_quotes = false;
+            let mut chars = line.chars().peekable();
+            while let Some(c) = chars.next() {
+                if in_quotes {
+                    if c == '"' {
+                        if chars.peek() == Some(&'"') {
+                            field.push('"');
+                            chars.next();
+                        } else {
+                            in_quotes = false;
+                        }
+                    } else {
+                        field.push(c);
+                    }
+                    continue;
+                }
+                match c {
+                    '"' => in_quotes = true,
+                    ',' => {
+                        cols.push(std::mem::take(&mut field));
+                    }
+                    _ => field.push(c),
+                }
+            }
+            cols.push(field);
+            if cols.len() <= id_i.max(name_i) {
+                continue;
+            }
+            if let Ok(id) = cols[id_i].trim().parse::<i64>() {
+                if !cols[name_i].is_empty() {
+                    rows.push((id, cols[name_i].to_string()));
+                }
+            }
+        }
+        rows.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    }
+    let mut out = String::from("{");
+    for (n, (id, name)) in rows.iter().enumerate() {
+        if n > 0 {
+            out.push(',');
+        }
+        let _ = write!(out, "\"{}\":{}", id, json_str(name));
+    }
+    out.push_str("}\n");
+    out
 }
 
 /// The /search/ shell: a static page, pre-generated once, that resolves
@@ -2048,4 +2170,715 @@ fn render_search_shell(model: &ReadModel, entries: &[SuggestEntry]) -> String {
         built_at = esc(model.built_at()),
         build = esc(model.build()),
     )
+}
+
+/// The visitor surface at /character/. The static bytes are deterministic
+/// (no model data but the build footer); every character value is runtime
+/// JS: the visitor brings their own addon dump, the page parses it with a
+/// bounded Lua-table reader (no eval, the same cap table and named
+/// refusal codes as `data/importer/scripts/wow_character_sync.py:128-153`,
+/// plus `dump_unknown_root` — the root global must be `HermesAddonDB`, or
+/// `NotthottDB`, the reboot fixture's name), stores a normalized
+/// `notthott.character.v1` projection in localStorage, and renders it.
+/// Zero user data server-side is the hard rule: the page performs no
+/// network write, sets no cookie, and stamps nothing as game data —
+/// visitor values carry `data-origin="visitor"` and the page carries no
+/// `data-tier`/`data-source` at all. Absence is verbatim from the dump
+/// format contract (`addon/DUMP-FORMAT.md`): an absent section is NOT
+/// captured, an empty table is none, a missing `dumpedAt` is no age,
+/// `clientUnloaded` is a stale flag, non-empty `errors` is a suspect
+/// section. Export-first (schema 3), full-dump fallback for older addons.
+const CHARACTER_PAGE: &str = r#"<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>my character — notthott</title>
+{style}
+<style>
+#import-row { width: min(720px, 94vw); margin: 1rem auto; display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center; }
+#import-row input[type=file], #import-row textarea, #import-row button, #ntt-picker { font: inherit; }
+#ntt-paste { width: min(720px, 94vw); margin: 0 auto; display: block; height: 6rem; }
+#ntt-status { width: min(720px, 94vw); margin: 0.75rem auto; color: #d9a441; font-size: 0.95rem; }
+#ntt-surface { width: min(860px, 96vw); margin: 1rem auto; }
+#ntt-surface h2 { margin: 1.5rem 0 0.4rem; font-size: 1.05rem; }
+#ntt-surface table { border-collapse: collapse; width: 100%; }
+#ntt-surface th, #ntt-surface td { text-align: left; padding: 0.2rem 0.6rem; border-bottom: 1px solid #23263a; vertical-align: top; }
+#ntt-surface th[scope=row] { color: #9aa0b4; font-weight: 500; width: 12rem; }
+#ntt-surface td.absent { color: #9aa0b4; font-style: italic; }
+.origin-note { color: #6b7186; font-size: 0.85rem; margin: 0.3rem 0 0.6rem; }
+.warn { color: #d9a441; font-size: 0.9rem; }
+#ntt-clear { margin: 1.5rem auto 0; display: block; }
+</style>
+</head>
+<body>
+<header>
+<h1><a href="/">notthott</a></h1>
+<p class="sub">Your exported character state — read, stored and rendered entirely in this browser.</p>
+</header>
+<main>
+<div id="import-row">
+  <label for="ntt-file">Bring your addon dump (HermesAddon.lua):</label>
+  <input id="ntt-file" type="file" aria-label="Addon dump file">
+  <button id="ntt-import" type="button">Import pasted text</button>
+</div>
+<textarea id="ntt-paste" placeholder="…or paste the dump's text here (the whole file, from the root global to the closing brace)."
+ aria-label="Paste the addon dump text"></textarea>
+<p id="ntt-status" role="status"></p>
+<div id="ntt-surface"></div>
+<select id="ntt-picker" aria-label="Stored character" hidden></select>
+<button id="ntt-clear" type="button">Clear my character data</button>
+<p class="hint" style="text-align:center">Item and profession names join against the KB
+(built at %BUILT_AT%, KB build %BUILD%). Your character values are never sent anywhere —
+the static server has no write path, and nothing here leaves your browser.</p>
+</main>
+<script>
+var NTT_CHAR = (function () {
+  'use strict';
+  var STORE_KEY = 'notthott.character.v1';
+  // The same cap table the importer's reader obeys
+  // (data/importer/scripts/wow_character_sync.py:128-153); the two
+  // projection caps are the storage contract in addon/DUMP-FORMAT.md.
+  var CAPS = {
+    maxBytes: 16 * 1024 * 1024,
+    maxDepth: 64,
+    maxNodes: 750000,
+    maxEntries: 500000,
+    maxCharacters: 200,
+    wallMs: 30000,
+    maxCharBytes: 262144,
+    maxTotalBytes: 1048576
+  };
+  function refuse(code, detail) {
+    var e = new Error(code + ': ' + detail);
+    e.nttCode = code;
+    throw e;
+  }
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  // ---- the Lua reader: the SavedVariables subset, no eval; caps are
+  // checked while reading and every failure is a named refusal. ----
+  function parseLua(text) {
+    var t0 = Date.now();
+    var i = 0, depth = 0, nodes = 0, entries = 0;
+    var n = text.length;
+    if (n > CAPS.maxBytes) {
+      refuse('dump_too_large', n + ' characters, over the ' + CAPS.maxBytes + '-byte cap');
+    }
+    function ws() {
+      while (i < n) {
+        var c = text[i];
+        if (c === ' ' || c === '\t' || c === '\r' || c === '\n') { i++; continue; }
+        if (c === '-' && text[i + 1] === '-') { while (i < n && text[i] !== '\n') i++; continue; }
+        break;
+      }
+    }
+    function str() {
+      var q = text[i]; i++;
+      var out = '';
+      while (i < n) {
+        var c = text[i];
+        if (c === '\\') {
+          var e2 = text[i + 1];
+          out += e2 === 'n' ? '\n' : e2 === 't' ? '\t' : e2;
+          i += 2;
+          continue;
+        }
+        if (c === q) { i++; return out; }
+        out += c; i++;
+      }
+      refuse('dump_unparseable', 'unterminated string at byte ' + i);
+    }
+    function number() {
+      var s = '';
+      while (i < n && /[-+0-9.eExAaFf]/.test(text[i])) s += text[i++];
+      var v = Number(s);
+      if (!isFinite(v)) refuse('dump_unparseable', 'bad number ' + s);
+      return v;
+    }
+    function value() {
+      if (Date.now() - t0 > CAPS.wallMs) refuse('dump_too_slow', 'parsing exceeded ' + CAPS.wallMs + 'ms');
+      ws();
+      var c = text[i];
+      if (c === '{') return table();
+      if (c === '"' || c === "'") return str();
+      if (/[-0-9]/.test(c)) return number();
+      if (text.startsWith('true', i)) { i += 4; return true; }
+      if (text.startsWith('false', i)) { i += 5; return false; }
+      if (text.startsWith('nil', i)) { i += 3; return null; }
+      refuse('dump_unparseable', 'unexpected ' + JSON.stringify(c) + ' at byte ' + i);
+    }
+    function count() {
+      if (++entries > CAPS.maxEntries) refuse('dump_too_deep', 'over ' + CAPS.maxEntries + ' entries');
+    }
+    function table() {
+      depth++;
+      if (depth > CAPS.maxDepth) refuse('dump_too_deep', 'nesting deeper than ' + CAPS.maxDepth);
+      if (++nodes > CAPS.maxNodes) refuse('dump_too_deep', 'over ' + CAPS.maxNodes + ' table nodes');
+      i++;
+      var obj = {};
+      var maxIdx = 0;
+      for (;;) {
+        ws();
+        if (i >= n) refuse('dump_unparseable', 'unterminated table at byte ' + i);
+        if (text[i] === '}') { i++; depth--; return obj; }
+        if (text[i] === '[') {
+          i++; ws();
+          var key = (text[i] === '"' || text[i] === "'") ? str() : number();
+          ws();
+          if (text[i] !== ']') refuse('dump_unparseable', 'expected ] at byte ' + i);
+          i++; ws();
+          if (text[i] !== '=') refuse('dump_unparseable', 'expected = at byte ' + i);
+          i++;
+          count();
+          obj[key] = value();
+        } else if (/[A-Za-z_]/.test(text[i])) {
+          // A bare word is a KEY only when '=' follows it — the check is a
+          // lookahead that never consumes the word (the reference reader,
+          // wow_character_sync.py, matches `name\s*=` the same way), so
+          // true/false/nil at ELEMENT position fall through to value()
+          // and parse as values. Real captures carry exactly that shape
+          // (legacy.discovery.readings = {0,{},false,} in addon 0.23.0).
+          var j = i;
+          while (j < n && /[A-Za-z0-9_]/.test(text[j])) j++;
+          var k2 = j;
+          while (k2 < n && (text[k2] === ' ' || text[k2] === '\t' ||
+                            text[k2] === '\r' || text[k2] === '\n')) k2++;
+          if (text[k2] === '=') {
+            var s = text.slice(i, j);
+            i = k2 + 1;
+            count();
+            obj[s] = value();
+          } else {
+            obj[++maxIdx] = value();
+          }
+        } else if (text[i] === '"' || text[i] === "'") {
+          // a bare string at element start is an array VALUE, never a key
+          // (Lua needs ["k"] brackets for string keys; real dumps carry
+          // tables like {["requires"] = {"Bartering"}}).
+          obj[++maxIdx] = str();
+        } else if (text[i] === '{') {
+          obj[++maxIdx] = table();
+        } else if (/[-0-9]/.test(text[i])) {
+          obj[++maxIdx] = number();
+        } else {
+          refuse('dump_unparseable', 'unexpected ' + JSON.stringify(text[i]) + ' at byte ' + i);
+        }
+        ws();
+        if (text[i] === ',' || text[i] === ';') { i++; continue; }
+        if (text[i] === '}') { i++; depth--; return obj; }
+        refuse('dump_unparseable', 'expected , or } at byte ' + i);
+      }
+    }
+    ws();
+    var m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(text.slice(i, i + 64));
+    if (!m) refuse('dump_unparseable', 'no root global assignment found');
+    var root = m[0];
+    i += root.length;
+    ws();
+    if (text[i] !== '=') refuse('dump_unparseable', 'expected = after the root global ' + root);
+    i++;
+    var val = value();
+    return { root: root, value: val };
+  }
+  // questsCompleted: sorted quest ids, delta-varint, base64 (Export.lua:31-61).
+  function decodeCompleted(b64) {
+    var bin;
+    try { bin = atob(b64); } catch (e) {
+      refuse('dump_unparseable', 'questsCompleted is not valid base64');
+    }
+    var ids = [], cur = 0, shift = 0, last = 0;
+    for (var k = 0; k < bin.length; k++) {
+      var b = bin.charCodeAt(k);
+      cur += (b & 0x7f) * Math.pow(2, shift);
+      if (b & 0x80) {
+        shift += 7;
+        if (shift > 42) refuse('dump_unparseable', 'questsCompleted varint is malformed');
+        continue;
+      }
+      last += cur;
+      ids.push(last);
+      cur = 0; shift = 0;
+    }
+    return ids;
+  }
+  // A Lua table read back as a list: array-shaped tables come back either
+  // as JS arrays or keyed "1".."k"; an EMPTY table is {} — the settled
+  // discrepancy (addon/DUMP-FORMAT.md): it normalizes to an empty LIST,
+  // never "not captured" and never a malformed dump. A dict-shaped table
+  // (string keys) is returned as-is; the renderer names it honestly.
+  function toList(o) {
+    if (Array.isArray(o)) return o;
+    if (o && typeof o === 'object') {
+      var keys = Object.keys(o);
+      for (var k = 0; k < keys.length; k++) {
+        if (!/^[1-9][0-9]*$/.test(keys[k])) return o;
+      }
+      var nums = keys.map(Number).sort(function (a, b) { return a - b; });
+      return nums.map(function (k2) { return o[String(k2)]; });
+    }
+    return null;
+  }
+  function num(v) { return typeof v === 'number' && isFinite(v) ? v : null; }
+  function txt(v) { return v === undefined || v === null ? null : String(v); }
+  function section(ex, full, key, map) {
+    var raw = (ex && ex[key] !== undefined) ? ex[key] : full[key];
+    if (raw === undefined) return null; // absent = not captured, never zero
+    var list = toList(raw);
+    if (list === null) return null;
+    if (!Array.isArray(list)) return 'unreadable'; // captured, unrenderable shape
+    return list.map(map);
+  }
+  function projectCharacter(key, full, ex) {
+    var src = ex || full;
+    var c = {};
+    var rawHeader = (ex && ex.character) ? ex.character : full.character;
+    c.header = rawHeader && typeof rawHeader === 'object' && !Array.isArray(rawHeader)
+      ? rawHeader : null;
+    c.dumpedAt = num(ex && ex.capturedAt !== undefined ? ex.capturedAt : full.dumpedAt);
+    c.stale = full.clientUnloaded === true;
+    c.suspect = (full.errors && typeof full.errors === 'object' &&
+      Object.keys(full.errors).length > 0) ? Object.keys(full.errors) : [];
+    c.addonVersion = txt(src.addonVersion) ||
+      (full.character && txt(full.character.addonVersion));
+    c.clientBuild = txt(src.clientBuild) ||
+      (full.character && txt(full.character.clientBuild));
+    c.equipment = section(ex, full, 'equipment', function (r) {
+      return {
+        slot: r && txt(r.slot), id: num(r && r.id),
+        durability: num(r && r.durability), maxDurability: num(r && r.maxDurability),
+        transmog: r && txt(r.transmog)
+      };
+    });
+    c.bags = section(ex, full, 'bags', function (b) {
+      var items = toList(b && b.items);
+      return {
+        index: num(b && b.index),
+        items: Array.isArray(items) ? items.map(function (it) {
+          return { slot: num(it && it.slot), id: num(it && it.id), count: num(it && it.count) };
+        }) : (items === null ? null : 'unreadable')
+      };
+    });
+    c.professions = section(ex, full, 'professions', function (p) {
+      return {
+        id: num(p && (p.id !== undefined ? p.id : p.skillID)),
+        rank: num(p && p.rank), maxRank: num(p && p.maxRank)
+      };
+    });
+    c.reputation = section(ex, full, 'reputation', function (r) {
+      return { name: r && txt(r.name), standing: r && txt(r.standing), value: num(r && r.value) };
+    });
+    if (ex && ex.questsCompleted !== undefined) {
+      c.questsCompleted = typeof ex.questsCompleted === 'string'
+        ? decodeCompleted(ex.questsCompleted) : 'unreadable';
+    } else if (full.completedQuests !== undefined) {
+      var cl = toList(full.completedQuests);
+      c.questsCompleted = Array.isArray(cl)
+        ? cl.map(function (v) { return num(typeof v === 'number' ? v : Number(v)); })
+        : 'unreadable';
+    } else {
+      c.questsCompleted = null;
+    }
+    var openRaw = (ex && ex.questsOpen !== undefined) ? ex.questsOpen : full.quests;
+    if (openRaw === undefined) {
+      c.questsOpen = null;
+    } else {
+      var ol = toList(openRaw);
+      c.questsOpen = Array.isArray(ol) ? ol.map(function (q) {
+        var objs = toList(q && q.objectives);
+        return {
+          id: num(q && q.id),
+          complete: q && typeof q.complete === 'boolean' ? q.complete : null,
+          objectives: Array.isArray(objs) ? objs.map(function (o) {
+            return { have: num(o && o.have), need: num(o && o.need),
+                     done: o && typeof o.done === 'boolean' ? o.done : null };
+          }) : (objs === null ? null : 'unreadable')
+        };
+      }) : 'unreadable';
+    }
+    return c;
+  }
+  function project(text, filename) {
+    var parsed = parseLua(text);
+    var root = parsed.root, db = parsed.value;
+    if (root !== 'HermesAddonDB' && root !== 'NotthottDB') {
+      refuse('dump_unknown_root', 'the dump opens ' + root +
+        ' — this site reads HermesAddonDB (or the fixture name NotthottDB)');
+    }
+    if (!db || typeof db !== 'object' || Array.isArray(db)) {
+      refuse('dump_not_a_table', 'the top-level value is not a table');
+    }
+    var chars = db.characters;
+    if (!chars || typeof chars !== 'object') {
+      refuse('dump_no_characters', 'no characters table found');
+    }
+    var keys = Object.keys(chars);
+    if (keys.length === 0) refuse('dump_no_characters', 'the characters table is empty');
+    if (keys.length > CAPS.maxCharacters) {
+      refuse('dump_too_many_characters', keys.length + ' characters, over the ' +
+        CAPS.maxCharacters + ' cap');
+    }
+    var exRoot = db.export && typeof db.export === 'object' && !Array.isArray(db.export)
+      ? db.export : null;
+    // The export block is trusted only when it declares the schema the
+    // format contract names (addon/DUMP-FORMAT.md: schema 3, additive,
+    // addon >= 0.22.0). Any other value — including a missing one — is a
+    // NAMED refusal, never a silent render of the block's contents: a
+    // fabricated export block would otherwise paint its own header over
+    // the real full-dump character.
+    if (exRoot && exRoot.schema !== 3) {
+      refuse('export-schema-unsupported',
+        'the export block declares schema ' + String(exRoot.schema) +
+        ' — this reader reads schema 3 only (addon/DUMP-FORMAT.md)');
+    }
+    var state = {
+      schema: 1,
+      // No savedAt: a runtime clock must not generate a stored value (the
+      // founding determinism rule); storage shape is versioned separately.
+      source: { filename: filename || null, addonVersion: null, clientBuild: null },
+      characters: {},
+      selected: null
+    };
+    var sorted = keys.slice().sort();
+    var total = 0;
+    for (var k = 0; k < sorted.length; k++) {
+      var name = sorted[k];
+      var full = chars[name];
+      if (!full || typeof full !== 'object' || Array.isArray(full)) {
+        refuse('dump_not_a_table', 'characters[' + name + '] is not a table');
+      }
+      var ex = exRoot && exRoot[name] && typeof exRoot[name] === 'object' &&
+        !Array.isArray(exRoot[name]) ? exRoot[name] : null;
+      var c = projectCharacter(name, full, ex);
+      var json = JSON.stringify(c);
+      if (json.length > CAPS.maxCharBytes) {
+        refuse('projection_too_large', name + ': ' + json.length +
+          ' bytes projected, over the ' + CAPS.maxCharBytes +
+          '-byte per-character cap — refused, never truncated');
+      }
+      total += json.length;
+      if (total > CAPS.maxTotalBytes) {
+        refuse('projection_too_large', 'total projection ' + total +
+          ' bytes, over the ' + CAPS.maxTotalBytes +
+          '-byte cap — refused, never truncated');
+      }
+      state.characters[name] = c;
+      if (!state.source.addonVersion && c.addonVersion) state.source.addonVersion = c.addonVersion;
+      if (!state.source.clientBuild && c.clientBuild) state.source.clientBuild = c.clientBuild;
+    }
+    state.selected = (typeof db.last === 'string' && state.characters[db.last])
+      ? db.last : sorted[0];
+    return state;
+  }
+  // ---- storage: localStorage, never a cookie, never the network. ----
+  function readState() {
+    try {
+      var raw = localStorage.getItem(STORE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+  }
+  function writeState(s) {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); }
+    catch (e) {
+      refuse('storage_quota_exceeded',
+        'the browser refused the write (quota); your previously saved state is untouched');
+    }
+  }
+  function clearAll() {
+    localStorage.removeItem(STORE_KEY);
+    state = null;
+  }
+  var state = readState();
+  function importText(text, filename) {
+    var s = project(text, filename);
+    writeState(s);
+    state = s;
+    return s;
+  }
+  // ---- the KB joins: static game data fetched GET-only; a sandboxed
+  // pane that kills fetch degrades to a qualified absence, never a lie. ----
+  var NAMES = null, PROFS = null, NAMES_LOADED = false, PROFS_LOADED = false;
+  function loadJoin(url, cb) {
+    try {
+      fetch(url, { method: 'GET' }).then(function (r) {
+        if (!r.ok) throw new Error('status ' + r.status);
+        return r.json();
+      }).then(function (j) { cb(j); }).catch(function () { cb(null); });
+    } catch (e) { cb(null); }
+  }
+  function itemName(id) {
+    if (NAMES_LOADED && NAMES && NAMES[String(id)] !== undefined) {
+      return '<a href="/item/' + id + '/">' + esc(NAMES[String(id)]) + '</a>';
+    }
+    if (!NAMES_LOADED) {
+      return '<span class="absent">the KB name join did not load here — item ' +
+        id + ' shown without its name</span>';
+    }
+    return '<span class="absent">the KB records no name for item ' + id + '</span>';
+  }
+  function profName(id) {
+    if (PROFS_LOADED && PROFS && PROFS[String(id)] !== undefined) {
+      return esc(PROFS[String(id)]);
+    }
+    if (!PROFS_LOADED) {
+      return '<span class="absent">the profession-name join did not load here — ' +
+        'skill ' + id + ' shown without its name</span>';
+    }
+    return '<span class="absent">the KB records no profession name for skill ' + id + '</span>';
+  }
+  function secState(v, what) {
+    if (v === null) {
+      return '<tr><td colspan="3" class="absent">Not captured — your dump holds no ' +
+        what + ' block.</td></tr>';
+    }
+    if (v === 'unreadable') {
+      return '<tr><td colspan="3" class="absent">Captured, but in a shape this page does not render.</td></tr>';
+    }
+    if (v.length === 0) {
+      return '<tr><td colspan="3" class="absent">None — your dump captured no entries here.</td></tr>';
+    }
+    return null;
+  }
+  function money(copper) {
+    if (copper === null) return '<span class="absent">not captured</span>';
+    var g = Math.floor(copper / 10000), s = Math.floor((copper % 10000) / 100);
+    return g + 'g ' + s + 's ' + (copper % 100) + 'c';
+  }
+  var HEADER_ROWS = [
+    ['name', 'Name'], ['nameFull', 'Full name'], ['level', 'Level'],
+    ['classToken', 'Class'], ['raceToken', 'Race'], ['faction', 'Faction'],
+    ['zone', 'Zone'], ['subZone', 'Subzone'], ['realmId', 'Realm id'],
+    ['moneyCopper', 'Money'], ['xp', 'XP'], ['xpMax', 'XP max'],
+    ['restedXp', 'Rested XP'], ['bindLocation', 'Bind location'],
+    ['mapID', 'Map id'], ['x', 'X'], ['y', 'Y'], ['maxQuests', 'Max quests']
+  ];
+  function provenanceLine(c) {
+    return 'From your exported character state · captured ' +
+      (c.dumpedAt ? new Date(c.dumpedAt * 1000).toISOString() : 'time unknown') +
+      ' · addon ' + esc(c.addonVersion || 'version unknown') +
+      ' · client build ' + esc(c.clientBuild || 'build unknown');
+  }
+  function renderSurface() {
+    var surface = document.getElementById('ntt-surface');
+    var picker = document.getElementById('ntt-picker');
+    if (!surface) return;
+    if (!state || !state.characters || Object.keys(state.characters).length === 0) {
+      surface.innerHTML = '<p class="state">No character state stored. Import your addon dump above — it stays in this browser.</p>';
+      if (picker) picker.hidden = true;
+      return;
+    }
+    var keys = Object.keys(state.characters).sort();
+    if (keys.indexOf(state.selected) < 0) state.selected = keys[0];
+    if (picker) {
+      var opts = '';
+      for (var i = 0; i < keys.length; i++) {
+        opts += '<option value="' + esc(keys[i]) + '"' +
+          (keys[i] === state.selected ? ' selected' : '') + '>' + esc(keys[i]) + '</option>';
+      }
+      picker.innerHTML = opts;
+      picker.hidden = keys.length < 2;
+    }
+    var c = state.characters[state.selected];
+    var h = c.header || {};
+    var out = '<h2>' + esc(state.selected) + '</h2>';
+    out += '<p class="origin-note" data-origin-label="visitor">' + esc(provenanceLine(c)) + '</p>';
+    if (c.stale) {
+      out += '<p class="warn">This block was marked clientUnloaded — it may be stale.</p>';
+    }
+    if (c.suspect.length > 0) {
+      out += '<p class="warn">Suspect sections (the dump recorded errors): ' +
+        c.suspect.map(esc).join(', ') + '.</p>';
+    }
+    out += '<table><caption class="origin-note">Character</caption><tbody>';
+    for (var r2 = 0; r2 < HEADER_ROWS.length; r2++) {
+      var field = HEADER_ROWS[r2][0], label = HEADER_ROWS[r2][1];
+      var v = h[field];
+      var shown;
+      if (field === 'moneyCopper') shown = money(num(v));
+      else if (v === undefined || v === null) shown = '<span class="absent">not captured</span>';
+      else shown = esc(String(v));
+      out += '<tr><th scope="row">' + label + '</th><td data-origin="visitor">' + shown + '</td></tr>';
+    }
+    out += '</tbody></table>';
+    out += '<h2>Equipment</h2><table><tbody>';
+    var eq = secState(c.equipment, 'equipment');
+    if (eq) { out += eq; }
+    else {
+      for (var e3 = 0; e3 < c.equipment.length; e3++) {
+        var row = c.equipment[e3];
+        out += '<tr><th scope="row">' + esc(row.slot || 'slot ' + (e3 + 1)) +
+          '</td><td data-origin="visitor">' +
+          (row.id === null ? '<span class="absent">no item id captured</span>' : itemName(row.id)) +
+          '</td><td data-origin="visitor">' +
+          (row.durability === null ? '<span class="absent">durability not captured</span>'
+            : esc(String(row.durability)) + ' / ' +
+              (row.maxDurability === null ? '?' : esc(String(row.maxDurability)))) +
+          '</td></tr>';
+      }
+    }
+    out += '</tbody></table>';
+    out += '<h2>Bags</h2>';
+    var bg = secState(c.bags, 'bags');
+    if (bg) { out += '<table><tbody>' + bg + '</tbody></table>'; }
+    else {
+      out += '<table><tbody>';
+      for (var b2 = 0; b2 < c.bags.length; b2++) {
+        var bag = c.bags[b2];
+        out += '<tr><th scope="row">Bag ' + (bag.index === null ? b2 + 1 : bag.index) +
+          '</th><td colspan="2" data-origin="visitor">';
+        if (bag.items === null) {
+          out += '<span class="absent">Captured, but in a shape this page does not render.</span>';
+        } else if (bag.items.length === 0) {
+          out += '<span class="absent">Empty — no items captured in this bag.</span>';
+        } else {
+          var parts = [];
+          for (var it = 0; it < bag.items.length; it++) {
+            var item = bag.items[it];
+            parts.push((item.count === null ? '' : item.count + '× ') +
+              (item.id === null ? '<span class="absent">no id</span>' : itemName(item.id)));
+          }
+          out += parts.join(', ');
+        }
+        out += '</td></tr>';
+      }
+      out += '</tbody></table>';
+    }
+    out += '<h2>Professions</h2><table><tbody>';
+    var pf = secState(c.professions, 'professions');
+    if (pf) { out += pf; }
+    else {
+      for (var p2 = 0; p2 < c.professions.length; p2++) {
+        var prof = c.professions[p2];
+        out += '<tr><th scope="row">' + (prof.id === null ? '<span class="absent">no skill id</span>' : profName(prof.id)) +
+          '</th><td data-origin="visitor">' +
+          (prof.rank === null ? '<span class="absent">rank not captured</span>' : esc(String(prof.rank))) +
+          ' / ' + (prof.maxRank === null ? '<span class="absent">max not captured</span>' : esc(String(prof.maxRank))) +
+          '</td><td data-origin="visitor">skill id ' + (prof.id === null ? 'not captured' : esc(String(prof.id))) + '</td></tr>';
+      }
+    }
+    out += '</tbody></table>';
+    out += '<h2>Reputation</h2><table><tbody>';
+    var rp = secState(c.reputation, 'reputation');
+    if (rp) { out += rp; }
+    else {
+      for (var r4 = 0; r4 < c.reputation.length; r4++) {
+        var rep = c.reputation[r4];
+        out += '<tr><th scope="row">' + (rep.name === null ? '<span class="absent">name not captured</span>' : esc(rep.name)) +
+          '</th><td data-origin="visitor">' + (rep.standing === null ? '<span class="absent">standing not captured</span>' : esc(rep.standing)) +
+          '</td><td data-origin="visitor">' + (rep.value === null ? '<span class="absent">value not captured</span>' : esc(String(rep.value))) + '</td></tr>';
+      }
+    }
+    out += '</tbody></table>';
+    out += '<h2>Quests</h2><table><tbody>';
+    out += '<tr><th scope="row">Completed</th><td data-origin="visitor">' +
+      (c.questsCompleted === null
+        ? '<span class="absent">Not captured — your dump holds no completed-quests block.</span>'
+        : (c.questsCompleted === 'unreadable'
+          ? '<span class="absent">Captured, but in a shape this page does not render.</span>'
+          : (c.questsCompleted.length === 0
+            ? '<span class="absent">None — your dump captured no completed quests.</span>'
+            : esc(String(c.questsCompleted.length)) + ' quests completed'))) +
+      '</td></tr>';
+    out += '<tr><th scope="row">Open</th><td data-origin="visitor">' +
+      (c.questsOpen === null
+        ? '<span class="absent">Not captured — your dump holds no quest-log block.</span>'
+        : (c.questsOpen === 'unreadable'
+          ? '<span class="absent">Captured, but in a shape this page does not render.</span>'
+          : (c.questsOpen.length === 0
+            ? '<span class="absent">None — your quest log was empty.</span>'
+            : esc(String(c.questsOpen.length)) + ' quests open'))) +
+      '</td></tr>';
+    out += '</tbody></table>';
+    out += '<p class="origin-note">Learned recipes are deferred: the addon captures them ' +
+      'only while the profession window is open, so an export alone cannot answer ' +
+      '“do I know this recipe”.</p>';
+    surface.innerHTML = out;
+  }
+  function setStatus(msg) {
+    var s = document.getElementById('ntt-status');
+    if (s) s.innerHTML = msg;
+  }
+  function doImport(text, filename) {
+    try {
+      importText(text, filename);
+      setStatus('Imported ' + Object.keys(state.characters).length +
+        ' character(s) — stored in this browser only (localStorage), never sent anywhere.');
+    } catch (e) {
+      setStatus('Refused: ' + esc(e.nttCode || 'dump_unparseable') + ' — ' + esc(e.message));
+    }
+    renderSurface();
+  }
+  function wire() {
+    var file = document.getElementById('ntt-file');
+    var paste = document.getElementById('ntt-paste');
+    var btn = document.getElementById('ntt-import');
+    var clearBtn = document.getElementById('ntt-clear');
+    var picker = document.getElementById('ntt-picker');
+    if (file && typeof file.addEventListener === 'function') {
+      file.addEventListener('change', function () {
+        var f = file.files && file.files[0];
+        if (!f) return;
+        if (f.size > CAPS.maxBytes) {
+          setStatus('Refused: dump_too_large — ' + esc(f.name) + ' is ' + f.size +
+            ' bytes, over the ' + CAPS.maxBytes + '-byte cap.');
+          return;
+        }
+        var r = new FileReader();
+        r.onload = function () { doImport(String(r.result), f.name); };
+        r.onerror = function () { setStatus('Refused: dump_unparseable — the file could not be read.'); };
+        r.readAsText(f);
+      });
+    }
+    if (btn && typeof btn.addEventListener === 'function') {
+      btn.addEventListener('click', function () { doImport(paste ? paste.value || '' : '', null); });
+    }
+    if (clearBtn && typeof clearBtn.addEventListener === 'function') {
+      clearBtn.addEventListener('click', function () {
+        clearAll();
+        setStatus('Cleared — the stored character state is deleted from this browser.');
+        renderSurface();
+      });
+    }
+    if (picker && typeof picker.addEventListener === 'function') {
+      picker.addEventListener('change', function () {
+        if (state && state.characters[picker.value]) {
+          state.selected = picker.value;
+          writeState(state);
+        }
+        renderSurface();
+      });
+    }
+    renderSurface();
+  }
+  wire();
+  loadJoin('/item-names.json', function (j) {
+    if (j) { NAMES = j; NAMES_LOADED = true; }
+    renderSurface();
+  });
+  loadJoin('/professions.json', function (j) {
+    if (j) { PROFS = j; PROFS_LOADED = true; }
+    renderSurface();
+  });
+  return {
+    importText: importText,
+    clear: clearAll,
+    state: function () { return state; },
+    renderSurface: renderSurface,
+    setStatus: setStatus,
+    project: project,
+    decodeCompleted: decodeCompleted,
+    CAPS: CAPS
+  };
+})();
+</script>
+</body>
+</html>
+"#;
+
+fn render_character_page(model: &ReadModel) -> String {
+    CHARACTER_PAGE
+        .replace("{style}", PAGE_STYLE)
+        .replace("%BUILT_AT%", &esc(model.built_at()))
+        .replace("%BUILD%", &esc(model.build()))
 }

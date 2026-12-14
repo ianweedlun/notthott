@@ -18,6 +18,7 @@ up front; the shipped rows decide.
 | ask & chat (no model) | not-yet | Ask in plain words, get the page that answers it — a menu, never a guess. |
 | market pages | not-yet | What is this worth on my house right now, and how old is that answer? |
 | character & professions view | not-yet | Given my character, what can I make and what pays? |
+| character state view | shipped | Given my exported character state, what did I capture — gear, bags, professions, reputation — with names joined from the KB? `/character/` |
 | timeline | not-yet | What changed between builds — what did the hotfix touch? |
 
 Nothing here is chat-only. A capability ships when a visitor with no agent

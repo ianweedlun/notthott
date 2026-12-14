@@ -82,7 +82,8 @@ def build_fixture(root: Path):
 
 def render(model: Path, out: Path) -> str:
     proc = subprocess.run(
-        ["cargo", "run", "--quiet", "--locked", "--", "--read-model", str(model), "--out", str(out)],
+        ["cargo", "run", "--quiet", "--locked", "--", "--read-model", str(model), "--out", str(out),
+         "--professions-map", str(REPO / "testing" / "fixtures" / "professions" / "SkillLine-fixture.csv")],
         cwd=REPO / "site/render",
         capture_output=True,
         text=True,

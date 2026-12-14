@@ -1,0 +1,11 @@
+DisplayName_lang,AlternateVerb_lang,Description_lang,HordeDisplayName_lang,NeutralDisplayName,ID,CategoryID,SpellIconFileID,CanLink,ParentSkillLineID,ParentTierIndex,Flags,SpellBookSpellID,ExpansionNameSharedStringID,HordeExpansionNameSharedStringID
+Swords,,"Higher weapon skill increases your chance to hit.",,,43,6,136235,0,0,0,128,0,0,0
+Defense,,"Higher defense makes you harder to hit and makes monsters less likely to land a crushing blow.",,,95,6,136235,0,0,0,128,0,0,0
+"First Aid",,"Higher first aid skill allows you to learn higher level first aid abilities.  First aid abilities can be found on trainers around the world as well as from quests and as drops from monsters.",,,129,9,135966,1,0,0,128,0,0,0
+Staves,,"Higher weapon skill increases your chance to hit.",,,136,6,136235,0,0,0,128,0,0,0
+Unarmed,,"Higher skill increases your chance to hit.",,,162,6,136235,0,0,0,128,0,0,0
+Blacksmithing,,"Higher smithing skill allows you to learn higher level smithing plans.  Blacksmithing plans can be found on trainers around the world as well as from quests and monsters.",,,164,11,136241,1,0,0,128,0,0,0
+Alchemy,,"Higher alchemy skill allows you to learn higher level alchemy recipes.  Alchemy recipes can be found on trainers around the world as well as from quests and monsters.",,,171,11,136240,1,0,0,128,0,0,0
+Daggers,,"Higher weapon skill increases your chance to hit.",,,173,6,136235,0,0,0,128,0,0,0
+Cooking,,"Higher cooking skill allows you to learn higher level cooking recipes.  Recipes can be found on trainers around the world as well as from quests and as drops from monsters.",,,185,9,133971,1,0,0,128,0,0,0
+Enchanting,,"Higher enchanting skill allows you to learn more powerful formulae.  Formulae can be found on trainers around the world as well as from quests and monsters.",,,333,11,136244,1,0,0,128,0,0,0
