@@ -7,7 +7,7 @@ The gate reads the committed golden tree (`site/golden`), because
 render is byte-identical to those bytes. So this gate needs no cargo, no
 database and no fixture build: it inspects the product that ships.
 
-Six rules, each with a planted lie that `--self-test` proves turns the gate
+Seven rules, each with a planted lie that `--self-test` proves turns the gate
 red BY NAME:
 
   ladder-table          the document's ladder still lists the five tiers in
@@ -17,6 +17,12 @@ red BY NAME:
                         a KB row (`db/table/id`) is `kb`, a pinned extract
                         (`data-sha256`/`data-licence`/`data-upstream`) is
                         `server` — and never the other way round
+  client-stamp-agreement client evidence is client: an element whose source
+                        names the pinned client oracle (`client-oracle/…`)
+                        carries `data-tier="client"` with the oracle's three
+                        pins — and never renders as `kb` or `server` (the
+                        oracle is tier 1; downgrading its evidence is the
+                        lie this rule exists to catch, t_1c332ad4)
   field-coverage        every rendered field maps to a matrix row, so a new
                         field cannot ship without its tier
   ladder-order          every row's order is the document's ladder order,
@@ -57,6 +63,10 @@ KB_SOURCE = re.compile(r"^[^/\s]+/[^/\s]+/\d+$")
 # A KB-only group (seam contract §4.2): the row is the KB's by construction —
 # the source names the table; no db/table/id triple exists to invent.
 KB_BY_CONSTRUCTION = re.compile(r"^kb-by-construction/[^/\s]+$")
+# The client oracle's evidence shape (t_1c332ad4): the source names the
+# pinned export — client-oracle/<build>/<Table>. The renderer emits it from
+# `Stamp::ClientTable`, always with `data-tier="client"`.
+CLIENT_SOURCE = re.compile(r"^client-oracle/[^/\s]+/[^/\s]+$")
 EXTRACT_PINS = ("data-sha256", "data-licence", "data-upstream")
 
 # The document key a renderer emits -> the matrix field(s) it draws. The
@@ -77,7 +87,9 @@ FIELD_OF = {
     "quest_drop_levels": ("item.quest_drop_levels",),
     "quest_drop_chance": ("item.quest_drop_chance",),
     # The spell & recipe slice (CAPABILITIES row 2): KB by construction
-    # (seam contract §4.2) — the client tier is not wired in the reboot.
+    # (seam contract §4.2) — the fields flip to the client tier per field,
+    # each with its own measured diff (the oracle is pinned; a flip without
+    # one is still a card).
     "name": ("spell.name",),
     "subtext": ("spell.subtext",),
     "category_name": ("spell.category",),
@@ -292,10 +304,19 @@ def check_answers(violations, answers, matrix):
         # rule 3: the tier agrees with the stamp shape beside it. A server
         # stamp is one of two shapes: the extract's pins (sha256/licence/
         # upstream — the durability extract) or the overlay's dataset pins
-        # (sha256/version/commit — the quest-only-drop overlay rows).
+        # (sha256/version/commit — the quest-only-drop overlay rows). A
+        # client stamp names the pinned oracle export and is never kb or
+        # server: the oracle is tier 1.
         pins = [name for name in EXTRACT_PINS if name in attributes]
         source = attributes.get("data-source", "")
+        client_source = CLIENT_SOURCE.match(source)
         if tier == "server":
+            if client_source:
+                violations.append(
+                    f"client-stamp-agreement: {where} is server but its "
+                    f"source {source!r} names the client oracle — client "
+                    "evidence is data-tier=client, never a downgrade"
+                )
             overlay_pins = "data-version" in attributes or "data-commit" in attributes
             required = ("data-sha256", "data-version", "data-commit") if overlay_pins \
                 else EXTRACT_PINS
@@ -316,6 +337,16 @@ def check_answers(violations, answers, matrix):
                     f"tier-stamp-agreement: {where} is kb but its source "
                     f"{source!r} is neither a db/table/id row nor a "
                     f"kb-by-construction/<table> name"
+                )
+        elif tier == "client":
+            missing = [name for name in EXTRACT_PINS if name not in attributes]
+            if missing or not client_source:
+                violations.append(
+                    f"client-stamp-agreement: {where} is client but the "
+                    f"element is not a pinned client-oracle export "
+                    f"(source {source!r}"
+                    + (f", missing {', '.join(missing)}" if missing else "")
+                    + ")"
                 )
         else:
             violations.append(
@@ -479,6 +510,14 @@ def plant_page(root, rule):
     elif rule == "tier-stamp-agreement":
         # The durability cell keeps its pins and is relabelled kb.
         planted = html.replace('data-tier="server"', 'data-tier="kb"', 1)
+    elif rule == "client-stamp-agreement":
+        # The oracle's evidence downgraded: a client-oracle source rendered
+        # as server — exactly the lie a "just print it as the extract" patch
+        # would ship.
+        planted = html.replace(
+            'data-source="item_template_durability.csv" data-sha256=',
+            'data-source="client-oracle/1.60.1.71427/DurabilityCosts" '
+            'data-sha256=', 1)
     elif rule == "field-coverage":
         planted = html.replace('data-field="quality"', 'data-field="made_up_fact"', 1)
     else:
@@ -499,7 +538,8 @@ def self_test():
             return 1
 
         cases = ("ladder-table", "tier-required", "tier-stamp-agreement",
-                 "field-coverage", "ladder-order", "silent-override")
+                 "client-stamp-agreement", "field-coverage", "ladder-order",
+                 "silent-override")
         for rule in cases:
             root = base / rule
             (root / DOC).parent.mkdir(parents=True)

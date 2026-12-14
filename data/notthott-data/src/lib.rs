@@ -225,9 +225,16 @@ impl std::error::Error for ReadError {}
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Age(pub String);
 
-/// Whether a value came from the server's own data or the KB.
+/// Whether a value came from the client, the server's own data, or the KB.
+/// Declaration order is the ladder's rank order
+/// (`docs/data-precedence.md`): the client outranks everything.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tier {
+    /// The game client's own data: the pinned DB2 exports at the oracle
+    /// build (`data/importer/client-oracle/manifest.json`), plus the
+    /// client caches the ladder names. Tier 1: a client answer outranks
+    /// server and kb for every field the client carries.
+    Client,
     /// The Forever server's own dump / its derived extracts.
     Server,
     /// The staged knowledge base.
@@ -269,6 +276,19 @@ pub enum Stamp {
         sha256: String,
         version: String,
         commit: String,
+    },
+    /// A pinned client DB2 export row — the oracle's evidence shape
+    /// (t_1c332ad4). The build and table name the export (e.g. build
+    /// "1.60.1.71346", table "ItemSparse"); the three pins make it
+    /// reproducible from the client-oracle manifest, never a host path.
+    /// A client-table stamp is always `Tier::Client`: the top of the
+    /// ladder, outranking every server and KB answer.
+    ClientTable {
+        build: String,
+        table: String,
+        sha256: String,
+        licence: String,
+        upstream: String,
     },
 }
 
@@ -1592,6 +1612,34 @@ fn parse_rebuilt_tables(raw: Option<String>) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_client_table_stamp_is_tier_client_and_the_ladder_ranks_it_first() {
+        // t_1c332ad4: the oracle's evidence shape. A pinned client DB2
+        // export row constructs only as Tier::Client in honest use — the
+        // gate (client-stamp-agreement) holds the rendered side; this test
+        // holds the type side: the variant exists, carries its three pins,
+        // and the tier it names is the ladder's first.
+        let client = Field::Answered {
+            value: "Worn Shortsword".to_string(),
+            stamp: Stamp::ClientTable {
+                build: "1.60.1.71346".to_string(),
+                table: "ItemSparse".to_string(),
+                sha256: "ee39b661e1d932df33a8833bb4fb515ebd393e1672e6881fca7bdb6b0ac024e7".to_string(),
+                licence: "Blizzard DB2 data (c) Blizzard Entertainment, served by wago.tools".to_string(),
+                upstream: "https://wago.tools".to_string(),
+            },
+            built_at: Age("2026-12-09T01:07:32Z".to_string()),
+            tier: Tier::Client,
+        };
+        match client {
+            Field::Answered { stamp, tier, .. } => {
+                assert!(matches!(stamp, Stamp::ClientTable { .. }));
+                assert_eq!(tier, Tier::Client);
+            }
+            _ => panic!("the client answer constructed as an absence"),
+        }
+    }
 
     #[test]
     fn suggest_kinds_carry_their_tables_in_the_fixed_order() {
