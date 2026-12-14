@@ -210,9 +210,13 @@ and `r_npcs` assert, in order:
   tables it equals `id` today (for the merged quests, the merge's own quest id);
   a consumer must not generalize that to other tables
   (`item_source_overlay.source_id` is a *creature or object* id, not an item id).
-- **`built_at` is when the pipeline last wrote this row**, ISO-8601 UTC with a
-  `Z`. It is a build clock, not the age of the fact. A fact whose source data
-  predates the build by a year still carries today's `built_at`.
+- **`built_at` is as of when the input state was last produced**, ISO-8601 UTC
+  with a `Z`: the max mtime over the build group's declared inputs
+  (`GROUP_INPUTS` in `wow_read_build.py`), the input's own recorded time —
+  inherited, never sampled from a build clock (the importer stamp ruling,
+  `docs/decisions/2026-12-13-importer-built-at-ruling.md`). A fact whose source
+  data was last produced a year ago carries that year's `built_at`, and two
+  rebuilds over an unchanged tree stamp identically.
 
 Completeness measured: all 32,011 / 6,142 / 10,118 rows carry all four columns
 non-NULL. The DDL does not enforce that (no `NOT NULL`); the practice does. A
@@ -307,7 +311,7 @@ gets an error, not a value.
 
 | key | measured value | semantics |
 |---|---|---|
-| `built_at` | `2026-12-09T07:26:36Z` | when this file was built (pipeline clock, UTC, `Z`) |
+| `built_at` | `2026-12-09T07:26:36Z` | as of when the input state was last produced (the max mtime over the rebuilt groups' declared inputs, UTC, `Z`). Stamp ruling 2026-12-13: input-derived, not a build clock — a rebuild over an unchanged tree restamps the same value, so the key is deterministic across rebuilds |
 | `build` | `1.60.1.71139` | the **game/KB build id**. Copied from the KB's `meta.build` (`wow_read_build.py:1665`), which equals `client_items.sqlite3` `meta.build` and the client-tables directory name — the "one build id" `testing/provenance_gate.py` holds four independent places to |
 | `client_build` | `` (empty) | the game-client chip. Empty in this model: the client-facts merge has not run. Read it, expect empty, never render it as a claim |
 | `source_db` | `/home/<owner>/notthott/wow-sync/databases/recipes/wow-forever-db/wow_forever.db` | which KB file was read — a **literal path from the building host**, kept as provenance of the write and never as a route. It is already stale if the tree moved |
@@ -344,8 +348,10 @@ the shipped file:
 | `read_model_meta.counts.zones` | **`0`** — the zones count is only recomputed when the quests group runs |
 | `item_source_overlay` | 3,183 rows, restamped with the new `built_at` — the overlay belongs to the items group (`wow_read_build.py:1645-1648`), so an items-only rebuild **rebuilds** it |
 
-So `read_model_meta.built_at` is **not** the age of every row in the file. It is
-the age of the newest assembly.
+So `read_model_meta.built_at` is **not** the age of every row in the file. It
+is the newest of the rebuilt groups' input stamps — and since the stamp ruling
+(2026-12-13) that means the input state's own time, not the build moment: an
+items-only rebuild over unchanged inputs rewrites the value it already carried.
 
 The overlay is the one table a reader can meet empty and misread, so its rule is
 stated by measurement rather than by group membership. It is scoped from the
@@ -383,15 +389,17 @@ not *refused* either: every other table still builds. That is the honest shape
 of the old tree and the new tree must consume it as such: absence with a name,
 never as zero.
 
-### 5.4 The key that does not exist
+### 5.4 schema version (the gap the 2026-12-13 ruling closed)
 
-**There is no schema version key.** 40 keys, no `schema`, no `schema_version`,
-no read-model version of any kind. The only `*version*` key is
-`item_source_overlay_version`, which versions a *dataset*, not the model.
-
-This is the single biggest gap in the seam, and it is stated as a finding rather
-than papered over: a consumer cannot ask "is this file a shape I understand". It
-can ask two weaker questions instead, and should ask both:
+**Historical finding, now answered.** The model this contract first measured
+had no schema version key: 40 keys, no `schema`, no `schema_version`, and this
+section called that "the single biggest gap in the seam". The importer stamp
+ruling (`docs/decisions/2026-12-13-importer-built-at-ruling.md`, Ruling 2)
+answered it in the same PR that changed the stamps: the builder now writes
+`schema_version = "1"` into `read_model_meta`, and bumps it when a table or
+the FTS shape changes. The two probes below remain as the *backup* checks —
+for a model built before the key existed, and because a key is only as honest
+as the producer that bumps it:
 
 1. **The tables and columns it needs exist** — `SELECT name FROM sqlite_master`,
    and a `PRAGMA table_info(<t>)` per table it reads. Cheap, exact, and it fails
@@ -401,9 +409,9 @@ can ask two weaker questions instead, and should ask both:
    `content=''`. A producer that ever moves to a stored-content index changes
    every query in §3, and this is the check that notices.
 
-A consumer that skips both is a consumer that will one day read a rebuilt model
-as if it were the old one, which is the exact class of silence the old tree spent
-54 gates on.
+A consumer that skips both *and* never reads `schema_version` is a consumer
+that will one day read a rebuilt model as if it were the old one, which is the
+exact class of silence the old tree spent 54 gates on.
 
 ---
 
@@ -695,11 +703,10 @@ tables printed here still read the build before it.
 
 ## 10. Open questions
 
-1. **Should the read model carry a `schema_version` meta key?** Nothing in this
-   contract can answer "is this file a shape I understand" (§5.4). A one-line
-   addition to the builder and a rule "bump it when a table or the FTS shape
-   changes" would close the seam's largest gap. It is a code change and therefore
-   outside this card.
+1. **Should the read model carry a `schema_version` meta key?** *Answered
+   2026-12-13* by the importer stamp ruling (Ruling 2): yes — the builder
+   writes `schema_version = "1"` and bumps it when a table or the FTS shape
+   changes; see §5.4.
 2. **Should a build in a tree without the polestar `quests.json` dataset
    succeed?** It does: every other table builds, `item_source_overlay` goes to 0
    rows, and the reason lands in `item_source_overlay_absent` — honest, but

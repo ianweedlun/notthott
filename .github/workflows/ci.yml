@@ -36,5 +36,5 @@ jobs:
       - uses: actions/checkout@v4
       - name: moved producers self-test and hold the seam contract's scenarios
         run: python3 testing/importer_suite.py
-      - name: byte equality against the archived producers (archive/poc-final)
+      - name: byte equality (fixture vs the archived producers; read-model determinism)
         run: python3 testing/byte_equality.py

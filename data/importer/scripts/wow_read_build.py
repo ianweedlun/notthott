@@ -651,6 +651,40 @@ def _self_test_mode() -> int:
         assert joined == {868: 105, 19019: 125, 258882: None}, \
             f'additive join values drifted: {joined}'
         checks += 1
+        # Canary 4 (Ruling 1 behaviour): the stamp inherits the newest
+        # declared input's own mtime, never the clock — two files with
+        # distinct mtimes must yield the later one's time, in the build's
+        # own ISO shape.
+        older, newer = root / 'older.in', root / 'newer.in'
+        older.write_text('a', encoding='utf-8')
+        newer.write_text('b', encoding='utf-8')
+        os.utime(older, (1_000_000, 1_000_000))
+        os.utime(newer, (2_000_000, 2_000_000))
+        assert _content_age_iso([older, newer]) == time.strftime(
+            '%Y-%m-%dT%H:%M:%SZ', time.gmtime(2_000_000)), \
+            'the input stamp did not inherit the newest input mtime'
+        checks += 1
+        # Canary 5 (Ruling 1 coverage): GROUP_INPUTS is the complete list of
+        # input files the build reads, per group, so every row stamp covers
+        # every actual read. The expectation is re-declared here by name: a
+        # group that gains or loses an input must touch both lists or this
+        # check goes red on the drift. The items group's pinned-overlay
+        # inputs (asset + datapackage.json) are resolved at stamp time by
+        # `_group_stamps` and deliberately absent from the literal list.
+        expected_input_files = {
+            'quests': ['quest-entities.json', 'quest-facts.json',
+                       'quests.json', 'wow_forever.db'],
+            'items': ['MANIFEST.json', 'item_template_durability.csv',
+                      'quests.json', 'source.json', 'wow_forever.db'],
+            'npcs': ['wow_forever.db'],
+            'spells': ['wow_forever.db'],
+            'sets': ['wow_forever.db'],
+        }
+        declared = {group: sorted(Path(path).name for path in paths)
+                    for group, paths in GROUP_INPUTS.items()}
+        assert declared == expected_input_files, \
+            f'declared group inputs drifted: {declared}'
+        checks += 1
     print(f'self-test: {checks} checks passed; 3 planted defects died '
           '(corrupted-extract-sha refused, unknown-item max_durability '
           'refused, additive join kept every KB row)')
@@ -1227,6 +1261,49 @@ TABLE_OF_GROUP = {
     'sets': ('r_sets', 'sets_fts'),
 }
 
+# Version of the read model's declared shape (seam contract §5.4, answered by
+# docs/decisions/2026-12-13-importer-built-at-ruling.md Ruling 2). Bump it when
+# a table or the FTS shape changes; consumers ask it instead of guessing.
+SCHEMA_VERSION = '1'
+
+# Per-group declared inputs (docs/decisions/2026-12-13-importer-built-at-ruling.md
+# Ruling 1): a group's rows are stamped with the max mtime over these paths —
+# the input state's own recorded time, never a sampled build clock. These lists
+# are a coverage contract: when a group's build code gains a new input file,
+# declare it here or its rows carry a stamp that never inherited its age. The
+# items group reads two further inputs whose address is a pin fact (the pinned
+# overlay's asset and its datapackage.json, resolved by `overlay_stamp()`
+# through vendor/MANIFEST.json or WOW_POLESTAR_ROOT); `_group_stamps` adds
+# them at stamp time, which is why they are not literal paths here.
+GROUP_INPUTS = {
+    'quests': (KB, QUESTS_JSON, QUEST_ENTITIES, QUEST_FACTS),
+    'items': (KB, QUESTS_JSON, DURABILITY_CSV, DURABILITY_MANIFEST,
+              VENDOR_MANIFEST),
+    'npcs': (KB,),
+    'spells': (KB,),
+    'sets': (KB,),
+}
+
+
+def _group_stamps(groups, overlay):
+    """Per-group `built_at`: the max mtime over the group's declared inputs.
+
+    The producer inherits the input's own recorded time and never samples the
+    clock (Ruling 1): two builds over an unchanged tree stamp identically, so
+    byte equality between them needs no clock choreography. A declared input
+    that is absent contributes nothing, exactly like `_content_age_iso`
+    everywhere else; a missing overlay pin contributes nothing to the items
+    stamp for the same named-absence reason the loader already accepts.
+    """
+    stamps = {}
+    for group in sorted(groups):
+        inputs = list(GROUP_INPUTS[group])
+        if group == 'items' and overlay.get('root'):
+            inputs.append(Path(overlay['asset']))
+            inputs.append(Path(overlay['root']) / OVERLAY_PACKAGE_FILE)
+        stamps[group] = _content_age_iso(inputs)
+    return stamps
+
 
 def table_selection(argv):
     """The read-model groups `--tables` names, or every group when absent.
@@ -1487,7 +1564,16 @@ def main():
         TMP.unlink()
     src = sqlite3.connect(f'file:{KB}?mode=ro', uri=True)
     src.row_factory = sqlite3.Row
-    built = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+    stamps = _group_stamps(groups, overlay)
+    built_quests = stamps.get('quests', '')
+    built_items = stamps.get('items', '')
+    built_npcs = stamps.get('npcs', '')
+    built_spells = stamps.get('spells', '')
+    built_sets = stamps.get('sets', '')
+    # The meta row's own stamp is the newest of the rebuilt groups' input
+    # stamps — "as of when the input state was last produced", not the build
+    # moment. The KB is always among them, so this is never empty here.
+    built = max((stamp for stamp in stamps.values() if stamp), default='')
     digest = sha(KB)
     if partial and OUT.exists():
         # Only the groups a caller named are rewritten; every other row keeps
@@ -1560,13 +1646,13 @@ def main():
     _ensure_search_tables(dst)
     _ensure_quest_place_columns(dst)
     _ensure_item_durability_column(dst)
-    zones = _load_zones(dst, src, built) if 'quests' in groups else None
+    zones = _load_zones(dst, src, built_quests) if 'quests' in groups else None
     if 'quests' in groups:
       for row in src.execute('select * from quests'):
         dst.execute('insert into r_quests values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                     (row['id'], row['name'], row['quest_level'], row['required_level'],
                      row['faction'], row['zone'], row['start_npc'], row['end_npc'],
-                     row['wowhead'], 'wow_forever.db', 'quests', row['id'], built,
+                     row['wowhead'], 'wow_forever.db', 'quests', row['id'], built_quests,
                      row['start_where'], row['end_where']))
         dst.execute('insert into quests_fts(rowid,name) values (?,?)', (row['id'], row['name']))
     durability_meta = {}
@@ -1576,14 +1662,14 @@ def main():
         dst.execute('insert into r_items values (?,?,?,?,?,?,?,?,?,?,?,?)',
                     (row['id'], row['name'], row['item_class'], row['quality'],
                      row['sell_price_copper'], row['starts_quest'], row['wowhead'],
-                     'wow_forever.db', 'items', row['id'], built,
+                     'wow_forever.db', 'items', row['id'], built_items,
                      durability.get(_int_or_none(row['id']))))
         dst.execute('insert into items_fts(rowid,name) values (?,?)', (row['id'], row['name']))
     if 'npcs' in groups:
       for row in src.execute('select * from npcs'):
         dst.execute('insert into r_npcs values (?,?,?,?,?,?,?,?)',
                     (row['id'], row['name'], row['zone'], row['faction'],
-                     'wow_forever.db', 'npcs', row['id'], built))
+                     'wow_forever.db', 'npcs', row['id'], built_npcs))
         dst.execute('insert into npcs_fts(rowid,name) values (?,?)', (row['id'], row['name']))
 
     # Spells and sets are KB-only tables, so their names are mirrored into the
@@ -1601,7 +1687,7 @@ def main():
                 continue
             dst.execute('insert into r_spells values (?,?,?,?,?)',
                         (ident, row['name'], row['subtext'],
-                         row['category_name'], built))
+                         row['category_name'], built_spells))
             dst.execute('insert into spells_fts(rowid,name) values (?,?)',
                         (ident, row['name']))
       except sqlite3.OperationalError:
@@ -1624,7 +1710,7 @@ def main():
             profession = None if skill in ('', '0') else skills.get(skill)
             dst.execute('insert into r_sets values (?,?,?,?,?)',
                         (ident, row['name'], profession,
-                         _piece_count(row['item_ids_json']), built))
+                         _piece_count(row['item_ids_json']), built_sets))
             dst.execute('insert into sets_fts(rowid,name) values (?,?)',
                         (ident, row['name']))
       except sqlite3.OperationalError:
@@ -1639,12 +1725,12 @@ def main():
             "i.effects as effect from item_sources s join items i on i.id = s.item_id "
             "where s.kind = 'quest' order by s.source_id, i.name collate nocase, s.item_id"):
         dst.execute('insert or ignore into r_quest_rewards values (?,?,?,?,?)',
-                    (row['quest_id'], row['item_id'], row['name'], row['effect'], built))
+                    (row['quest_id'], row['item_id'], row['name'], row['effect'], built_quests))
 
-    quests_meta = _load_quests(dst, src, built) if 'quests' in groups else {}
+    quests_meta = _load_quests(dst, src, built_quests) if 'quests' in groups else {}
     # The overlay is item data, so it belongs to the items group: a hotfix that
     # rebuilds items rebuilds it, and a quests-only rebuild leaves it alone.
-    overlay_meta = (_load_item_source_overlay(dst, src, built, overlay)
+    overlay_meta = (_load_item_source_overlay(dst, src, built_items, overlay)
                     if 'items' in groups else {})
 
     counts = {
@@ -1660,6 +1746,7 @@ def main():
     by_source = {row[0]: row[1] for row in dst.execute(
         'select source_db, count(*) from r_quests group by 1 order by 1')}
     pairs = [
+        ('schema_version', SCHEMA_VERSION),
         ('built_at', built), ('source_db', str(KB)), ('source_mtime', str(mtime)),
         ('source_sha256', digest), ('counts', json.dumps(counts, sort_keys=True)),
         ('build', src.execute("select value from meta where key = 'build'").fetchone()[0]),

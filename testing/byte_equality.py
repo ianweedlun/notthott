@@ -1,33 +1,34 @@
 #!/usr/bin/env python3
-"""Byte equality between the moved importer and the archived producers.
+"""Byte equality for the moved importer: two proofs, one script.
 
-The move is proven by bytes, not by eyeballing (founding intent:
-determinism everywhere; the absorption ruling: a move, not a rewrite).
-This script runs the producers from this tree and from the frozen archive
-tag `archive/poc-final` over the same inputs and demands identical bytes.
+fixture      old tree vs moved tree, `wow_character_sync.py` importing the
+             committed fixture dump into throwaway roots (seam contract
+             section 6: one folder per character, the manifest stamp).
+             Runs in CI. The vault's event stamps are wall clock by the
+             importer stamp ruling (2026-12-13, Ruling 3), so both runs
+             still start on the same wall-clock second; a retry absorbs a
+             boundary straddle, and a mismatch that survives every retry
+             is red.
+read-model   `wow_read_build.py` built twice, sequentially, over the staged
+             KB dataset (host-local, gitignored). Since the stamp ruling
+             (Ruling 1) `built_at` is input-derived — the max mtime over
+             the build group's declared inputs — so two real builds over
+             an unchanged tree are byte-identical in any clock second, and
+             the same-second coordination this mode once needed is
+             retired with it. The comparison against the archive is
+             retired too: the archived producer still samples the clock,
+             so byte equality against it would need exactly the
+             choreography the ruling removes. Set NOTTHOTT_STAGED to the
+             checkout that holds the staged KB; without the variable the
+             mode is skipped by name — a named skip, never a silent pass —
+             and an explicit `--mode read-model` without it refuses with
+             exit 3.
 
-Modes:
-
-  fixture      wow_character_sync.py, old tree vs moved tree, importing the
-               committed fixture dump into throwaway roots (seam contract
-               section 6: one folder per character, the manifest stamp).
-               Runs in CI. Both runs start on the same wall-clock second so
-               the producers' own second-granularity stamps agree; a retry
-               absorbs a boundary straddle, and a mismatch that survives
-               every retry is red.
-  read-model   wow_read_build.py's real build over the staged KB dataset
-               (old tree twice, moved tree once, all three bytes equal).
-               Host-only: the KB is gitignored staged data. Set
-               NOTTHOTT_STAGED to the checkout that holds it; without the
-               variable the mode is skipped by name — a named skip, never a
-               silent pass — and an explicit `--mode read-model` without it
-               refuses with exit 3.
-
-The clock is never patched. The only bytes not compared literally are each
-side's own path parameters (its state root and its tree), which the
-acceptance allows to move; every other byte must match. If the bytes
-cannot be made equal on equal inputs, that is a finding, not a harness bug
-to filter.
+The clock is never patched. In the fixture mode the only bytes not compared
+literally are each side's own path parameters (its state root and its
+tree), which the acceptance allows to move; every other byte must match. If
+the bytes cannot be made equal on equal inputs, that is a finding, not a
+harness bug to filter.
 """
 import argparse
 import hashlib
@@ -219,7 +220,16 @@ def fixture_mode(attempts=5):
 
 
 def read_model_mode():
-    """Old, old, moved: three real builds, one byte stream."""
+    """new, new: two sequential real builds over an unchanged tree.
+
+    The stamp ruling (2026-12-13, Ruling 1) made `built_at` input-derived,
+    so the builds agree in any clock second and the mode runs with no clock
+    choreography and no attempt loop. Equality here is the whole point: a
+    difference between two builds of an unchanged tree is a nondeterminism
+    finding, not something the harness normalises away. (The OUT path each
+    build writes is env-selected and appears nowhere in the file's bytes,
+    so the comparison is literal, not normalised.)
+    """
     staged = os.environ.get("NOTTHOTT_STAGED", "")
     if not staged:
         print("skip read-model: NOTTHOTT_STAGED is unset; the staged KB "
@@ -235,52 +245,35 @@ def read_model_mode():
                       "wow-sync/databases/recipes/wow-forever-db/)")
     with tempfile.TemporaryDirectory(prefix="byte-equality-read-") as tmp:
         tmp = Path(tmp)
-        old_tree = tmp / "archive"
-        old_tree.mkdir()
-        rc = archive_scripts(old_tree)
-        if rc:
-            return rc
-        sides = [
-            ("old-1", old_tree / "wow-sync/router/scripts/wow_read_build.py"),
-            ("old-2", old_tree / "wow-sync/router/scripts/wow_read_build.py"),
-            ("new", MOVED_SCRIPTS / "wow_read_build.py"),
-        ]
+        outs = {}
+        for label in ("build-1", "build-2"):
+            outs[label] = tmp / label / "wow_read.db"
+            outs[label].parent.mkdir()
         env = dict(os.environ, NOTTHOTT_HOME=str(staged))
-        last = None
-        for attempt in range(1, 4):
-            outs = {}
-            for label, _ in sides:
-                outs[label] = tmp / f"{label}-{attempt}" / "wow_read.db"
-                outs[label].parent.mkdir(parents=True)
-            wait_for_second_boundary()
-            procs = [finish_side(s) for s in [
-                launch_side(label, script, ["--force"], env=dict(
-                    env, WOW_READ_DB=str(outs[label])))
-                for label, script in sides]]
-            bad = [p for p in procs if p["rc"] != 0]
-            if bad:
-                for p in bad:
-                    print(f"{p['label']} build failed rc={p['rc']}: "
-                          f"{p['stderr'].strip()[-400:]}", file=sys.stderr)
+        for label, out in outs.items():
+            proc = subprocess.run(
+                [sys.executable, str(MOVED_SCRIPTS / "wow_read_build.py"),
+                 "--force"],
+                capture_output=True, text=True,
+                env=dict(env, WOW_READ_DB=str(out)))
+            if proc.returncode != 0:
+                print(f"{label} build failed rc={proc.returncode}: "
+                      f"{proc.stderr.strip()[-400:]}", file=sys.stderr)
                 return 1
-            hashes = {label: sha256_file(outs[label]) for label, _ in sides}
-            sizes = {label: outs[label].stat().st_size
-                     for label, _ in sides}
-            if len(set(hashes.values())) == 1:
-                digest = hashes["new"]
-                print(f"read-model byte equality: sha256 {digest} · "
-                      f"{sizes['new']} bytes · identical across "
-                      f"old-1/old-2/new (attempt {attempt}, started "
-                      f"{procs[0]['started']})")
-                return 0
-            last = [f"{label}: sha256 {h} · {sizes[label]} bytes"
-                    for (label, _), h in zip(sides, map(hashes.get, hashes))]
-            print(f"attempt {attempt}: builds differ; retrying on a shared "
-                  "clock second")
-        for line in last:
-            print(f"  {line}", file=sys.stderr)
-        return die(1, "the moved read-model build does not reproduce the "
-                      "archive's bytes on the same staged inputs")
+        hashes = {label: sha256_file(out) for label, out in outs.items()}
+        sizes = {label: out.stat().st_size for label, out in outs.items()}
+        if len(set(hashes.values())) != 1:
+            for label in outs:
+                print(f"{label}: sha256 {hashes[label]} · "
+                      f"{sizes[label]} bytes", file=sys.stderr)
+            return die(1, "two sequential real builds over an unchanged "
+                          "tree differ — that is a nondeterminism finding "
+                          "in the producer, not a harness problem")
+        digest = hashes["build-1"]
+        print(f"read-model byte equality: sha256 {digest} · "
+              f"{sizes['build-1']} bytes · two sequential real builds over "
+              "an unchanged tree, identical with no clock coordination")
+        return 0
 
 
 def main() -> int:
