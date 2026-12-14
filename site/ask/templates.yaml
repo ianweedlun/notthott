@@ -5,11 +5,11 @@
 # through the vendored hassil engine — zero inference, no model anywhere.
 #
 # The grammar is authored against the 63-probe question corpus
-# (testing/fixtures/question-corpus/questions.json). Probes whose snapshot
-# classification is `path: refuse` are deliberately NOT templated: the honest
-# answer for a removed quest chain, a carried-nowhere mechanic, a layering
-# complaint or a rant is the menu (never a guess). If a template here matches
-# one of those titles, the corpus eval (testing/ask_eval.py) fails.
+# (testing/fixtures/question-corpus/questions.json). Probes whose honest
+# answer is the menu (a removed quest chain, an uncarried mechanic, a
+# layering complaint, a rant — 13 of them) are deliberately NOT templated.
+# If a template here matches one of those titles, the corpus eval
+# (testing/ask_eval.py) fails.
 #
 # Slot lists:
 #   {level}   - number range 1..80 (plain numbers only; ranges like "33/34"

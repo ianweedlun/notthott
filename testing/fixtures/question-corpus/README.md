@@ -30,14 +30,18 @@ tree-native expectation is re-derived, not copied:
   context (e.g. B02's item name), the tree-native expectation is the
   title-derivable subset (often `{}`).
 - `expected_outcome` — `answer` (matched intent maps to a SHIPPED
-  capability) or `refuse` (everything else).
-- `refusal_class` — `refuse-no-route` (the menu; probes whose snapshot
-  classification is `path: refuse` are deliberately untemplated — for a
-  removed chain, an uncarried mechanic, a layering complaint or a rant
-  the menu is the honest answer) or `refuse-missing-capability` (matched,
-  but the owning row is `not-yet`: the refusal names the row, the
-  declared route string and the missing input, with no link until
-  shipped).
+  capability) or `refuse` (everything else). Shipped status comes from
+  the tree's own register (CAPABILITIES.md) via the engine's cap-drift
+  guard: when row 3 (quest pages) shipped in PR #539 mid-lane, the
+  guard refused to load the stale engine and the quest probes
+  re-derived as answers.
+- `refusal_class` — `refuse-no-route` (the menu; the probes whose honest
+  answer is the menu — A10, C05, C06, E04, F02–F08, G01, G04 — are
+  deliberately untemplated: for a removed chain, an uncarried mechanic,
+  a layering complaint or a rant the menu is the honest answer) or
+  `refuse-missing-capability` (matched, but the owning row is `not-yet`:
+  the refusal names the row, the declared route string and the missing
+  input, with no link until shipped).
 - `capability` / `route` / `missing` — the owning CAPABILITIES.md row
   (or null for the menu), the declared route string, and what data is
   absent.

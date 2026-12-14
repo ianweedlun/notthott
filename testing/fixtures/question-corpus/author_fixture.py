@@ -21,7 +21,7 @@ DEVIATIONS = {
     "B06": "Snapshot path=item-page (answer); the item names live in the quote. Tree-native: refuse-missing-capability (market pages).",
     "E06": "Snapshot path=recipe; a professions-guide question maps to the character & professions view row, not a spell page. Tree-native: refuse-missing-capability.",
     "E07": "Snapshot path=recipe; a professions tier-list question maps to the character & professions view row. Tree-native: refuse-missing-capability.",
-    "F01": "Snapshot path=refuse (no-route menu); the quest-comment grammar reads the title shape and cannot see the parenthetical layering complaint. The quest-page refusal still names the row, the declared route, and the missing input — never a guess. Tree-native: refuse-missing-capability.",
+    "F01": "Snapshot path=refuse (no-route menu); the quest-comment grammar reads the title shape and cannot see the parenthetical layering complaint. The shipped quest page for the named quest is the honest route for a quest-shaped question — the complaint itself has no page. Tree-native: answer via /quest/<id>/.",
     "H01": "Snapshot path=quest-sources; 'where do I pick up <item>' is an item-source question and search is shipped. Tree-native: answer via /search/?q=.",
     "B09": "Snapshot path=item-page; the title names a dungeon, not an item — the answer routes through shipped search. Class unchanged (answer); route /search/?q= instead of /item/<id>/.",
     "B03": "Snapshot path=item-page; the title names a set and a dungeon — the answer routes through shipped search. Class unchanged (answer); route /search/?q= instead of /item/<id>/.",

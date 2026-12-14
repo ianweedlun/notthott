@@ -57,7 +57,7 @@ ROUTE_TABLE = {
     "item": ("item page", "/item/<id>/", True, None),
     "item-search": ("search & suggest", "/search/?q={q}", True, None),
     "recipe": ("spell & recipe page", "/spell/<id>/", True, None),
-    "quest": ("quest page", "/quest/<id>/", False, "quest pages"),
+    "quest": ("quest page", "/quest/<id>/", True, None),
     "npc": ("NPC & vendor page", "/npc/<id>/", False, "NPC & vendor pages"),
     "economy": ("market pages", "/market/", False, "market price data"),
     "profession": (
@@ -68,8 +68,9 @@ ROUTE_TABLE = {
     ),
 }
 
-# Slot values that may carry a concrete id resolution (answer outcomes).
-_RESOLVABLE = {"item": "item", "item-search": "q"}
+# Slot values that may carry a concrete id resolution (answer outcomes):
+# intent -> the slot whose value a resolver resolves to a page id.
+_RESOLVABLE = {"item": "item", "quest": "quest"}
 
 
 class CapDriftError(RuntimeError):
@@ -241,11 +242,8 @@ def answer(text, engine=None, resolver=None):
             if name is not None:
                 found = resolver(name)
                 if found is not None:
-                    route = (
-                        f"/item/{found}/"
-                        if intent == "item"
-                        else f"/search/?q={name}"
-                    )
+                    kind = "item" if intent == "item" else "quest"
+                    route = f"/{kind}/{found}/"
                     resolved = True
                 else:
                     resolved = False

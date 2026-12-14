@@ -303,19 +303,19 @@
       "capability": "quest page",
       "date": "2026-12-02",
       "expected_intent": "quest",
-      "expected_outcome": "refuse",
+      "expected_outcome": "answer",
       "expected_slots": {
         "quest": "Into the Depths"
       },
       "family": "item-source",
       "id": "B01",
       "intent": "quest-detail",
-      "missing": "quest pages",
+      "missing": null,
       "note": "asks reputation gain, not loot",
       "path": "quest-detail",
       "quote": "Does this quest give steamwheedle cartel rep?",
       "quote_scope": "body",
-      "refusal_class": "refuse-missing-capability",
+      "refusal_class": null,
       "route": "/quest/<id>/",
       "slots": {
         "quest": "Into the Depths"
@@ -453,19 +453,19 @@
       "capability": "quest page",
       "date": "2026-11-21",
       "expected_intent": "quest",
-      "expected_outcome": "refuse",
+      "expected_outcome": "answer",
       "expected_slots": {
         "quest": "Tooga's Quest"
       },
       "family": "item-source",
       "id": "B07",
       "intent": "npc-location",
-      "missing": "quest pages",
+      "missing": null,
       "note": "wandering NPC spawn point",
       "path": "npc-location",
       "quote": "Found him near the ruins of a destroyed zeppelin just south of Thistleshrub Valley.",
       "quote_scope": "body",
-      "refusal_class": "refuse-missing-capability",
+      "refusal_class": null,
       "route": "/quest/<id>/",
       "slots": {
         "npc": "Tooga"
@@ -529,18 +529,18 @@
       "capability": "quest page",
       "date": "2026-11-28",
       "expected_intent": "quest",
-      "expected_outcome": "refuse",
+      "expected_outcome": "answer",
       "expected_slots": {
         "quest": "Into the Depths"
       },
       "family": "quest-chain",
       "id": "C01",
       "intent": "quest-chain",
-      "missing": "quest pages",
+      "missing": null,
       "path": "quest-chain",
       "quote": "I couldn't speak to him without first speaking to 'Angelas Moonbreeze' and picking up the quest 'The Sunken Temple' first.",
       "quote_scope": "body",
-      "refusal_class": "refuse-missing-capability",
+      "refusal_class": null,
       "route": "/quest/<id>/",
       "slots": {
         "prereq": "The Sunken Temple",
@@ -554,18 +554,18 @@
       "capability": "quest page",
       "date": "2026-11-10",
       "expected_intent": "quest",
-      "expected_outcome": "refuse",
+      "expected_outcome": "answer",
       "expected_slots": {
         "quest": "The Manor Ravenholdt"
       },
       "family": "quest-chain",
       "id": "C02",
       "intent": "quest-start",
-      "missing": "quest pages",
+      "missing": null,
       "path": "quest-start",
       "quote": "Rogue Trainers in the Undercity are not giving me the letter after selecting 'May I have it' but Shenthul in Orgrimmar did for some odd reason.",
       "quote_scope": "body",
-      "refusal_class": "refuse-missing-capability",
+      "refusal_class": null,
       "route": "/quest/<id>/",
       "slots": {
         "class": "rogue",
@@ -579,19 +579,19 @@
       "capability": "quest page",
       "date": "2026-11-30",
       "expected_intent": "quest",
-      "expected_outcome": "refuse",
+      "expected_outcome": "answer",
       "expected_slots": {
         "quest": "The Manor Ravenholdt"
       },
       "family": "quest-chain",
       "id": "C03",
       "intent": "quest-start",
-      "missing": "quest pages",
+      "missing": null,
       "note": "answer differs by faction",
       "path": "quest-start",
       "quote": "For alliance it's Mathias Shaw",
       "quote_scope": "body",
-      "refusal_class": "refuse-missing-capability",
+      "refusal_class": null,
       "route": "/quest/<id>/",
       "slots": {
         "faction": "alliance",
@@ -605,18 +605,18 @@
       "capability": "quest page",
       "date": "2026-11-25",
       "expected_intent": "quest",
-      "expected_outcome": "refuse",
+      "expected_outcome": "answer",
       "expected_slots": {
         "quest": "Library books"
       },
       "family": "quest-chain",
       "id": "C04",
       "intent": "quest-chain",
-      "missing": "quest pages",
+      "missing": null,
       "path": "quest-chain",
       "quote": "Quick question for anyone who's gone through the library book questline. I'm working toward the 25-book reward on my hunter and noticed the 25-book quest opens at 30 ...",
       "quote_scope": "body",
-      "refusal_class": "refuse-missing-capability",
+      "refusal_class": null,
       "route": "/quest/<id>/",
       "slots": {
         "level": 30,
@@ -676,19 +676,19 @@
       "capability": "quest page",
       "date": "2026-11-27",
       "expected_intent": "quest",
-      "expected_outcome": "refuse",
+      "expected_outcome": "answer",
       "expected_slots": {
         "quest": "Work Well Done"
       },
       "family": "quest-chain",
       "id": "C07",
       "intent": "quest-chain",
-      "missing": "quest pages",
+      "missing": null,
       "note": "player checked /run quest flags",
       "path": "quest-chain",
       "quote": "Bit stuck. Unable to complete the Work Well Done quest chain. Have done the commands to see if I have completed either the start of the chain or the end of the chain",
       "quote_scope": "body",
-      "refusal_class": "refuse-missing-capability",
+      "refusal_class": null,
       "route": "/quest/<id>/",
       "slots": {
         "quest": "Work Well Done"
@@ -701,18 +701,18 @@
       "capability": "quest page",
       "date": "2026-11-22",
       "expected_intent": "quest",
-      "expected_outcome": "refuse",
+      "expected_outcome": "answer",
       "expected_slots": {
         "quest": "Seed of Life"
       },
       "family": "quest-chain",
       "id": "C08",
       "intent": "quest-item",
-      "missing": "quest pages",
+      "missing": null,
       "path": "quest-item",
       "quote": "If you have a Herb Pouch equipped in your Reagent Bag Slot the Quest Item might have been put inside it.",
       "quote_scope": "body",
-      "refusal_class": "refuse-missing-capability",
+      "refusal_class": null,
       "route": "/quest/<id>/",
       "slots": {
         "item": "quest item",
@@ -726,17 +726,17 @@
       "capability": "quest page",
       "date": "2026-11",
       "expected_intent": "quest",
-      "expected_outcome": "refuse",
+      "expected_outcome": "answer",
       "expected_slots": {},
       "family": "quest-chain",
       "id": "C09",
       "intent": "quest-chain",
-      "missing": "quest pages",
+      "missing": null,
       "note": "recommendation framing",
       "path": "quest-chain",
       "quote": "My favorite lvl 50+ are the Linken's memory quest chain, Scholo Key, and the Brooding Essence quest chain that starts ...",
       "quote_scope": "body",
-      "refusal_class": "refuse-missing-capability",
+      "refusal_class": null,
       "route": "/quest/<id>/",
       "slots": {
         "level": "50+"
@@ -749,19 +749,19 @@
       "capability": "quest page",
       "date": "2026-11",
       "expected_intent": "quest",
-      "expected_outcome": "refuse",
+      "expected_outcome": "answer",
       "expected_slots": {
         "set": "T0.5"
       },
       "family": "quest-chain",
       "id": "C10",
       "intent": "quest-chain",
-      "missing": "quest pages",
+      "missing": null,
       "note": "abbreviation 'T0.5'",
       "path": "quest-chain",
       "quote": "The current material requirements to acquire a meaningful amount of the T0.5 sets (5 piece bonus) are unrealistic in a fresh environment. Even with double gathering, to get 5 piece would still cost me over 1000g ...",
       "quote_scope": "body",
-      "refusal_class": "refuse-missing-capability",
+      "refusal_class": null,
       "route": "/quest/<id>/",
       "slots": {
         "set": "T0.5"
@@ -774,18 +774,18 @@
       "capability": "quest page",
       "date": "2026-11",
       "expected_intent": "quest",
-      "expected_outcome": "refuse",
+      "expected_outcome": "answer",
       "expected_slots": {
         "zone": "Bolder'ok"
       },
       "family": "quest-chain",
       "id": "C11",
       "intent": "quest-start",
-      "missing": "quest pages",
+      "missing": null,
       "path": "quest-start",
       "quote": "I cleared every quest from the horde city. I have zero quests about Twilight cultists and bolder'ok is empty of quests. What am I supposed to do to unlock the quest hub.",
       "quote_scope": "body",
-      "refusal_class": "refuse-missing-capability",
+      "refusal_class": null,
       "route": "/quest/<id>/",
       "slots": {
         "zone": "Bolder'ok"
@@ -798,19 +798,19 @@
       "capability": "quest page",
       "date": "2026-11",
       "expected_intent": "quest",
-      "expected_outcome": "refuse",
+      "expected_outcome": "answer",
       "expected_slots": {
         "quest": "Rift Away"
       },
       "family": "quest-chain",
       "id": "C12",
       "intent": "quest-chain",
-      "missing": "quest pages",
+      "missing": null,
       "note": "objective credit mechanics",
       "path": "quest-item",
       "quote": "Has anyone else found out how to get credit for this quest (Rift Away)? The quest is part of a chain originating in the South Seas below Tanaris ... after he does his RP and the SI:7 agents take him away I seem to get no credit for the quest",
       "quote_scope": "body",
-      "refusal_class": "refuse-missing-capability",
+      "refusal_class": null,
       "route": "/quest/<id>/",
       "slots": {
         "quest": "Rift Away"
@@ -1195,21 +1195,21 @@
     {
       "capability": "quest page",
       "date": "2026-11-16",
-      "deviation": "Snapshot path=refuse (no-route menu); the quest-comment grammar reads the title shape and cannot see the parenthetical layering complaint. The quest-page refusal still names the row, the declared route, and the missing input — never a guess. Tree-native: refuse-missing-capability.",
+      "deviation": "Snapshot path=refuse (no-route menu); the quest-comment grammar reads the title shape and cannot see the parenthetical layering complaint. The shipped quest page for the named quest is the honest route for a quest-shaped question — the complaint itself has no page. Tree-native: answer via /quest/<id>/.",
       "expected_intent": "quest",
-      "expected_outcome": "refuse",
+      "expected_outcome": "answer",
       "expected_slots": {
         "quest": "Tooga's Quest"
       },
       "family": "state",
       "id": "F01",
       "intent": "refuse",
-      "missing": "quest pages",
+      "missing": null,
       "note": "sharding/layer state",
       "path": "refuse",
       "quote": "If you switch layers during the escort, the quest fails. I was 90% of the way there when I got layered, and the NPC disappeared.",
       "quote_scope": "body",
-      "refusal_class": "refuse-missing-capability",
+      "refusal_class": null,
       "route": "/quest/<id>/",
       "slots": {
         "quest": "Tooga's Quest"

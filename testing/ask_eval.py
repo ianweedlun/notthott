@@ -222,35 +222,55 @@ def build_read_model(out_dir: Path) -> Path:
 
 
 def check_resolution(engine, tmp_root: Path):
-    """Item-id resolution through the read-model fixture.
+    """Item and quest id resolution through the read-model fixture.
 
-    A named row resolves to its concrete /item/<id>/ URL; an unknown name
-    is a named absence (resolved: false), never a guessed URL.
+    A named row resolves to its concrete /item/<id>/ or /quest/<id>/ URL;
+    an unknown name is a named absence (resolved: false), never a
+    guessed URL.
     """
     model = build_read_model(tmp_root)
     conn = sqlite3.connect(f"file:{model}?mode=ro", uri=True)
     try:
-        names = dict(conn.execute(
+        item_names = dict(conn.execute(
             "select name, id from r_items where name is not null"))
+        quest_names = dict(conn.execute(
+            "select name, id from r_quests where name is not null"))
     finally:
         conn.close()
 
     def resolver(name):
-        return names.get(name)
+        if name in item_names:
+            return item_names[name]
+        if name in quest_names:
+            return quest_names[name]
+        return None
 
     engine_inst, statuses = engine.load_engine()
-    probe_name = sorted(names)[0]
-    item_id = names[probe_name]
+    item_name = sorted(item_names)[0]
     outcome = engine.answer(
-        f"{probe_name} quest page two versions",
+        f"{item_name} quest page two versions",
         engine=(engine_inst, statuses), resolver=resolver,
     )
     if outcome["kind"] != "answer" or not outcome.get("resolved"):
-        fail("resolution", f"{probe_name!r} did not resolve: {outcome}")
-    if outcome["route"] != f"/item/{item_id}/":
+        fail("resolution", f"{item_name!r} did not resolve: {outcome}")
+    if outcome["route"] != f"/item/{item_names[item_name]}/":
         fail("resolution",
-             f"{probe_name!r} resolved to {outcome['route']!r}, "
-             f"expected /item/{item_id}/")
+             f"{item_name!r} resolved to {outcome['route']!r}, "
+             f"expected /item/{item_names[item_name]}/")
+    quest_name = "The Example Bounty"
+    if quest_name not in quest_names:
+        fail("resolution", f"fixture quest {quest_name!r} missing from "
+                           f"the read model")
+    outcome = engine.answer(
+        f"{quest_name} comment",
+        engine=(engine_inst, statuses), resolver=resolver,
+    )
+    if outcome["kind"] != "answer" or not outcome.get("resolved"):
+        fail("resolution", f"{quest_name!r} did not resolve: {outcome}")
+    if outcome["route"] != f"/quest/{quest_names[quest_name]}/":
+        fail("resolution",
+             f"{quest_name!r} resolved to {outcome['route']!r}, "
+             f"expected /quest/{quest_names[quest_name]}/")
     outcome = engine.answer(
         "No Such Item Anywhere quest page two versions",
         engine=(engine_inst, statuses), resolver=resolver,
@@ -258,7 +278,8 @@ def check_resolution(engine, tmp_root: Path):
     if outcome.get("resolved") is not False:
         fail("resolution",
              f"unknown name did not produce a named absence: {outcome}")
-    print(f"  resolution: {probe_name!r} -> /item/{item_id}/; "
+    print(f"  resolution: {item_name!r} -> /item/{item_names[item_name]}/; "
+          f"{quest_name!r} -> /quest/{quest_names[quest_name]}/; "
           f"unknown -> named absence")
 
 
