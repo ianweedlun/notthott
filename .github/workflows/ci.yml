@@ -33,7 +33,12 @@ jobs:
         run: cargo build --locked
         working-directory: site/render
       - name: item pages pass the gate (provenance, absence, escaping, goldens)
-        run: python3 testing/item_page_gate.py --self-test
+        # The plain gate is what executes the goldens and search-index
+        # rules; --self-test alone never ran them (refuted: a tampered
+        # golden and an off-page script in the landing both exited 0).
+        run: |
+          python3 testing/item_page_gate.py
+          python3 testing/item_page_gate.py --self-test
 
   importer:
     runs-on: ubuntu-latest
