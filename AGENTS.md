@@ -46,7 +46,11 @@ row 1 stays `not-yet` until a visitor reaches an item page at a URL —
 fixture-backed pages are not visitor-reachable. `addon/` is still empty on
 purpose. Do not import code, databases or gate scripts from the predecessor
 tree (`ianweedlun/notthott`) except by explicit owner decision; the
-contracts survive, the code does not.
+contracts survive, the code does not. One owner decision stands recorded:
+the predecessor public snapshot
+(`~/backups/notthott-public-snapshot-20261205.git`) is a consult-only
+reference — read it before blocking on missing knowledge
+(`docs/decisions/2026-12-14-predecessor-snapshot-reference-ruling.md`).
 
 ## Working rules
 
