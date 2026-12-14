@@ -105,10 +105,15 @@ def expected_from_model(model: Path):
 
 def check_counts(stdout: str, expected_ids: list, expected_skipped: int):
     """The renderer's own count line must agree with the model (B9)."""
-    m = re.fullmatch(r"pages=(\d+) skipped_no_name=(\d+)", stdout.strip())
+    # The M4 renderer extends the count line with spell_pages; the item
+    # gate ignores that segment (the page gate asserts it against the model).
+    m = re.fullmatch(
+        r"pages=(\d+)(?: spell_pages=(\d+))? skipped_no_name=(\d+)",
+        stdout.strip(),
+    )
     if not m:
         fail("page-count", f"renderer printed no count line: {stdout!r}")
-    pages, skipped = int(m.group(1)), int(m.group(2))
+    pages, skipped = int(m.group(1)), int(m.group(3))
     if pages != len(expected_ids) or skipped != expected_skipped:
         fail(
             "page-count",
