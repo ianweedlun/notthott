@@ -190,6 +190,25 @@ macro_rules! spell_field {
         }
     };
 }
+/// NULL in an overlay row is the dataset's own absence, not the KB's — the
+/// sentence names the dataset, so a page can never pass the gap off as the
+/// KB's.
+macro_rules! overlay_absent {
+    ($field:literal) => {
+        Field::Absent {
+            field: $field,
+            reason: concat!("the overlay dataset records no ", $field, " for this drop"),
+        }
+    };
+}
+macro_rules! overlay_field {
+    ($field:literal, $value:expr, $stamp:expr, $built_at:expr, $answered:path) => {
+        match $value {
+            Some(v) => $answered(v, $stamp, $built_at),
+            None => overlay_absent!($field),
+        }
+    };
+}
 macro_rules! recipe_field {
     ($field:literal, $value:expr, $answered:expr) => {
         match $value {
@@ -239,6 +258,18 @@ pub enum Stamp {
     /// construction, so the stamp names the table and nothing else — no
     /// db/table/id triple to invent, and never the model's own build.
     KbByConstruction { table: &'static str },
+    /// A pinned overlay dataset row: the dataset's name and the source file
+    /// the row was read from, with the version and the upstream commit the
+    /// vendor manifest pins, and the file's declared sha256. These are the
+    /// row's own NOT NULL provenance columns — a row that cannot print all
+    /// five is never imported (`wow_read_build.py`, the overlay insert).
+    Overlay {
+        dataset: String,
+        source_file: String,
+        sha256: String,
+        version: String,
+        commit: String,
+    },
 }
 
 /// A field with provenance. An `Answered` value is unconstructible without
@@ -308,6 +339,72 @@ pub enum ItemRoute {
     NoRow,
     /// The KB records no item id at all (the column is NULL).
     NoId,
+}
+
+/// The seventeen columns every `item_source_overlay` row must carry. From
+/// `wow_read_build.py` (OVERLAY_DDL): thirteen data + provenance columns
+/// and the four dataset pins whose NOT NULL constraint is what makes a row
+/// printable.
+const ITEM_SOURCE_OVERLAY_COLUMNS: [&str; 17] = [
+    "item_id",
+    "kind",
+    "source_kind",
+    "source_id",
+    "name",
+    "zone",
+    "min_level",
+    "max_level",
+    "extra",
+    "chance",
+    "dataset",
+    "dataset_version",
+    "dataset_release",
+    "dataset_commit",
+    "source_file",
+    "source_sha256",
+    "built_at",
+];
+
+/// The eight columns every `r_quest_objectives` row must carry (the quests
+/// group's objective rows; the reader needs only `kind`/`target_id`).
+const R_QUEST_OBJECTIVES_COLUMNS: [&str; 8] = [
+    "quest_id",
+    "ordinal",
+    "kind",
+    "target_id",
+    "target_name",
+    "count",
+    "text",
+    "built_at",
+];
+
+/// One quest-only drop source for an item, from the pinned
+/// `item_source_overlay` table. The builder's scope rule guarantees the
+/// interesting half of the claim: an item with overlay rows has NO usable
+/// served source in the KB (the overlay exists precisely for the items the
+/// KB's `item_sources` never covered). Every field is provenance-typed
+/// with the ROW's own overlay stamp — the same discipline as
+/// `max_durability`, at row granularity. `chance` is the dataset's own
+/// value (percent, sign already normalised); `name`, `zone`, the levels
+/// and `chance` are absent with a sentence when the dataset records none.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ItemDrop {
+    pub item_id: i64,
+    /// Page vocabulary: drop / object / container.
+    pub kind: String,
+    /// Dataset vocabulary: npc / object / item.
+    pub source_kind: String,
+    pub source_id: i64,
+    pub built_at: Age,
+    /// The row's own overlay stamp — identical across the row's fields by
+    /// construction, carried once so the renderer can stamp every cell.
+    pub stamp: Stamp,
+    pub name: Field<String>,
+    pub zone: Field<String>,
+    pub min_level: Field<i64>,
+    pub max_level: Field<i64>,
+    pub extra: Field<String>,
+    pub chance: Field<f64>,
 }
 
 /// The KB recipe row's own per-row provenance, copied verbatim by the
@@ -480,6 +577,14 @@ pub struct ReadModel {
     /// Shape probe at open: the KB-only groups this model actually carries.
     has_recipes_group: bool,
     has_spells_group: bool,
+    /// The pinned quest-only-drop overlay (`item_source_overlay`): present
+    /// in every model whose items group was rebuilt after the overlay
+    /// landed. Absent is lawful — the pinned dataset is host-local and CI
+    /// has none; the meta names that absence, and the readers answer empty.
+    has_overlay: bool,
+    /// The quests group's objective rows: what makes an item a quest
+    /// objective. Absent in a model built before the quest merge.
+    has_quest_objectives: bool,
 }
 
 impl fmt::Debug for ReadModel {
@@ -621,6 +726,14 @@ impl ReadModel {
         if has_spells_group {
             probe_columns("r_spells", &R_SPELLS_COLUMNS)?;
         }
+        let has_overlay = table_present("item_source_overlay")?;
+        if has_overlay {
+            probe_columns("item_source_overlay", &ITEM_SOURCE_OVERLAY_COLUMNS)?;
+        }
+        let has_quest_objectives = table_present("r_quest_objectives")?;
+        if has_quest_objectives {
+            probe_columns("r_quest_objectives", &R_QUEST_OBJECTIVES_COLUMNS)?;
+        }
 
         // `rebuilt_tables` is the "0 recipes" discriminator (R15c class):
         // an empty `r_recipes` can mean the KB holds none OR the group was
@@ -651,6 +764,8 @@ impl ReadModel {
             rebuilt_tables,
             has_recipes_group,
             has_spells_group,
+            has_overlay,
+            has_quest_objectives,
         })
     }
 
@@ -744,6 +859,112 @@ impl ReadModel {
             items.push(row.map_err(query_failed)?);
         }
         Ok(items)
+    }
+
+    /// Every quest-only drop row, ascending by the table's own primary key
+    /// `(item_id, source_kind, source_id)` — deterministic order, no set
+    /// iteration. `Ok(vec![])` when the model predates the overlay: the
+    /// pinned dataset is host-local, CI has none, and the build meta's
+    /// `item_source_overlay_absent` names exactly that absence — an empty
+    /// answer here is the honest shape, never a refusal.
+    pub fn item_drops(&self) -> Result<Vec<ItemDrop>, ReadError> {
+        if !self.has_overlay {
+            return Ok(Vec::new());
+        }
+        let sql = "SELECT item_id, kind, source_kind, source_id, name, zone, \
+                   min_level, max_level, extra, chance, dataset, dataset_version, \
+                   dataset_release, dataset_commit, source_file, source_sha256, \
+                   built_at \
+                   FROM item_source_overlay \
+                   ORDER BY item_id ASC, source_kind ASC, source_id ASC";
+        let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+        let rows = stmt
+            .query_map([], |row| {
+                let stamp = Stamp::Overlay {
+                    dataset: row.get(10)?,
+                    source_file: row.get(14)?,
+                    sha256: row.get(15)?,
+                    version: row.get(11)?,
+                    commit: row.get(13)?,
+                };
+                let built_at = Age(row.get(16)?);
+                Ok(ItemDrop {
+                    item_id: row.get(0)?,
+                    kind: row.get::<_, String>(1)?,
+                    source_kind: row.get::<_, String>(2)?,
+                    source_id: row.get::<_, i64>(3)?,
+                    built_at: built_at.clone(),
+                    stamp: stamp.clone(),
+                    name: overlay_field!(
+                        "name",
+                        row.get::<_, Option<String>>(4)?,
+                        &stamp,
+                        &built_at,
+                        overlay_str
+                    ),
+                    zone: overlay_field!(
+                        "zone",
+                        row.get::<_, Option<String>>(5)?,
+                        &stamp,
+                        &built_at,
+                        overlay_str
+                    ),
+                    min_level: overlay_field!(
+                        "min_level",
+                        row.get::<_, Option<i64>>(6)?,
+                        &stamp,
+                        &built_at,
+                        overlay_int
+                    ),
+                    max_level: overlay_field!(
+                        "max_level",
+                        row.get::<_, Option<i64>>(7)?,
+                        &stamp,
+                        &built_at,
+                        overlay_int
+                    ),
+                    extra: overlay_field!(
+                        "extra",
+                        row.get::<_, Option<String>>(8)?,
+                        &stamp,
+                        &built_at,
+                        overlay_str
+                    ),
+                    chance: overlay_field!(
+                        "chance",
+                        row.get::<_, Option<f64>>(9)?,
+                        &stamp,
+                        &built_at,
+                        overlay_float
+                    ),
+                })
+            })
+            .map_err(query_failed)?;
+        let mut drops = Vec::new();
+        for row in rows {
+            drops.push(row.map_err(query_failed)?);
+        }
+        Ok(drops)
+    }
+
+    /// The distinct quest-objective item ids, ascending — the rows that
+    /// make an item a quest objective (`r_quest_objectives`, kind `item`).
+    /// `Ok(vec![])` when the model predates the quest merge, for the same
+    /// named-absence reason as `item_drops`.
+    pub fn quest_objective_items(&self) -> Result<Vec<i64>, ReadError> {
+        if !self.has_quest_objectives {
+            return Ok(Vec::new());
+        }
+        let sql = "SELECT DISTINCT target_id FROM r_quest_objectives \
+                   WHERE kind = 'item' AND target_id IS NOT NULL \
+                   ORDER BY target_id ASC";
+        let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+        let rows = stmt.query_map([], |row| row.get(0)).map_err(query_failed)?;
+        let mut ids = Vec::new();
+        for row in rows {
+            ids.push(row.map_err(query_failed)?);
+        }
+        Ok(ids)
     }
 
     /// The `rebuilt_tables` meta list, as the model recorded it. The only
@@ -1025,6 +1246,35 @@ struct ExtractPins {
     sha256: String,
     licence: String,
     upstream: String,
+}
+
+/// The overlay row's answered fields: Tier::Server (a pinned external
+/// dataset, like the durability extract), the row's own stamp and age.
+fn overlay_str(value: String, stamp: &Stamp, built_at: &Age) -> Field<String> {
+    Field::Answered {
+        value,
+        stamp: stamp.clone(),
+        built_at: built_at.clone(),
+        tier: Tier::Server,
+    }
+}
+
+fn overlay_int(value: i64, stamp: &Stamp, built_at: &Age) -> Field<i64> {
+    Field::Answered {
+        value,
+        stamp: stamp.clone(),
+        built_at: built_at.clone(),
+        tier: Tier::Server,
+    }
+}
+
+fn overlay_float(value: f64, stamp: &Stamp, built_at: &Age) -> Field<f64> {
+    Field::Answered {
+        value,
+        stamp: stamp.clone(),
+        built_at: built_at.clone(),
+        tier: Tier::Server,
+    }
 }
 
 /// NULL is an absence with a sentence, typed by its consumer — and the

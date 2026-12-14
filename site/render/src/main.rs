@@ -11,7 +11,7 @@ use std::fmt::Write as _;
 use std::path::PathBuf;
 
 use notthott_data::{
-    Field, ItemRoute, ReadError, ReadModel, Stamp, SuggestEntry, SuggestKind, Tier,
+    Field, ItemDrop, ItemRoute, ReadError, ReadModel, Stamp, SuggestEntry, SuggestKind, Tier,
 };
 
 /// The bounded inline top: how many index entries the landing page and the
@@ -63,6 +63,31 @@ fn main() {
     }
 
     let items = model.items().expect("read items");
+    // The quest-only-drop overlay, grouped per item (the SQL already orders
+    // by (item_id, source_kind, source_id), so each group is page-ready in
+    // read order), and the quest-objective item set — what makes an item
+    // page owe the drop section its honest absence. Groups the model never
+    // built contribute nothing (named absence, not a lie).
+    let mut drops_by_item: BTreeMap<i64, Vec<ItemDrop>> = BTreeMap::new();
+    match model.item_drops() {
+        Ok(drops) => {
+            for drop in drops {
+                drops_by_item.entry(drop.item_id).or_default().push(drop);
+            }
+        }
+        Err(e) => {
+            eprintln!("NOTTHOTT-SITE FAIL: {e}");
+            std::process::exit(1);
+        }
+    }
+    let objective_items: std::collections::BTreeSet<i64> =
+        match model.quest_objective_items() {
+            Ok(ids) => ids.into_iter().collect(),
+            Err(e) => {
+                eprintln!("NOTTHOTT-SITE FAIL: {e}");
+                std::process::exit(1);
+            }
+        };
     let mut pages = 0usize;
     let mut skipped_no_name = 0usize;
 
@@ -73,7 +98,14 @@ fn main() {
         }
         let dir = staging.join("item").join(item.id.to_string());
         std::fs::create_dir_all(&dir).expect("create item dir");
-        let html = render_item_page(&model, item);
+        let empty: Vec<ItemDrop> = Vec::new();
+        let drops = drops_by_item.get(&item.id).unwrap_or(&empty);
+        let html = render_item_page(
+            &model,
+            item,
+            drops,
+            objective_items.contains(&item.id),
+        );
         std::fs::write(dir.join("index.html"), html).expect("write item page");
         pages += 1;
     }
@@ -253,6 +285,25 @@ fn data_attrs(
             upstream = esc(upstream),
             built_at = esc(built_at),
         ),
+        // A pinned overlay dataset row: the dataset and its source file,
+        // with the version + commit the manifest pins and the file's
+        // declared sha256 — the row's own NOT NULL columns, verbatim.
+        Stamp::Overlay {
+            dataset,
+            source_file,
+            sha256,
+            version,
+            commit,
+        } => format!(
+            r#"data-field="{field_name}" data-value="{value_holder}" data-source="{dataset}/{source_file}" data-sha256="{sha256}" data-version="{version}" data-commit="{commit}" data-built-at="{built_at}" data-tier="{tier_name}" "#,
+            value_holder = esc(raw_value),
+            dataset = esc(dataset),
+            source_file = esc(source_file),
+            sha256 = esc(sha256),
+            version = esc(version),
+            commit = esc(commit),
+            built_at = esc(built_at),
+        ),
     }
 }
 
@@ -277,6 +328,15 @@ fn visible_source(stamp: &Stamp) -> String {
             upstream,
         } => format!(
             "{name} (sha256 {sha256}, licence {licence}, upstream {upstream})"
+        ),
+        Stamp::Overlay {
+            dataset,
+            source_file,
+            sha256,
+            version,
+            commit,
+        } => format!(
+            "{dataset} {source_file} (version {version}, commit {commit}, sha256 {sha256})"
         ),
     }
 }
@@ -330,7 +390,191 @@ fn int_field_row(
     }
 }
 
-fn render_item_page(model: &ReadModel, item: &notthott_data::Item) -> String {
+/// The chance as the dataset states it — the value verbatim, no invented
+/// precision (`80` renders `80%`, `12.5` renders `12.5%`).
+fn chance_text(chance: f64) -> String {
+    format!("{chance}%")
+}
+
+/// One drop row's provenance-stamped cell: the row's own overlay stamp on
+/// every cell, so each value answers "where from, how old" on its own.
+fn drop_cell(field_name: &'static str, shown: &str, raw: &str, drop: &ItemDrop) -> String {
+    let attrs = data_attrs(field_name, &drop.stamp, &drop.built_at.0, Tier::Server, raw);
+    format!(r#"<td {attrs}>{}</td>"#, esc(shown))
+}
+
+/// One drop row's absent cell: the dataset's own absence sentence, naming
+/// its field.
+fn drop_absent_cell(field_name: &'static str, reason: &str) -> String {
+    format!(
+        r#"<td class="absent" data-field="{field_name}" data-absent="1">{reason}</td>"#
+    )
+}
+
+/// The levels cell: `5–5` when both ends answer, the single end otherwise,
+/// the dataset's absence sentence when neither does.
+fn levels_cell(drop: &ItemDrop) -> String {
+    match (&drop.min_level, &drop.max_level) {
+        (
+            Field::Answered {
+                value: min, ..
+            },
+            Field::Answered {
+                value: max, ..
+            },
+        ) => {
+            let shown = if min == max {
+                min.to_string()
+            } else {
+                format!("{min}\u{2013}{max}")
+            };
+            drop_cell("quest_drop_levels", &shown, &shown, drop)
+        }
+        (Field::Answered { value, .. }, Field::Absent { .. }) => {
+            let shown = value.to_string();
+            drop_cell("quest_drop_levels", &shown, &shown, drop)
+        }
+        (Field::Absent { .. }, Field::Answered { value, .. }) => {
+            let shown = value.to_string();
+            drop_cell("quest_drop_levels", &shown, &shown, drop)
+        }
+        (
+            Field::Absent { reason, .. },
+            Field::Absent { .. },
+        ) => drop_absent_cell("quest_drop_levels", reason),
+    }
+}
+
+/// The source cell: the resolved name when the dataset carries one — the
+/// kind and id always, since the name resolves against authorities the
+/// dataset does not control.
+fn source_cell(drop: &ItemDrop) -> String {
+    let target = format!("{} {}", drop.source_kind, drop.source_id);
+    match &drop.name {
+        Field::Answered {
+            value,
+            stamp,
+            built_at,
+            tier,
+        } => {
+            let attrs = data_attrs("quest_drop_name", stamp, &built_at.0, *tier, value);
+            format!(
+                r#"<td {attrs}>{} <small class="src">{}</small></td>"#,
+                esc(value),
+                esc(&target)
+            )
+        }
+        Field::Absent { reason, .. } => format!(
+            r#"<td data-field="quest_drop_name">{target} <span class="absent" data-absent="1">{reason}</span></td>"#,
+            target = esc(&target),
+            reason = esc(reason),
+        ),
+    }
+}
+
+/// The quest-only-drop section. The builder's scope rule is what makes the
+/// section's claim safe: an item with overlay rows has NO usable served
+/// source in the KB — the overlay exists precisely for the items the KB's
+/// `item_sources` never covered. An objective item with no overlay row gets
+/// the honest sentence: the read model carries no served sources at all, so
+/// the page cannot and does not claim the KB has none.
+fn drops_section(drops: &[ItemDrop], is_objective: bool) -> String {
+    if drops.is_empty() && !is_objective {
+        return String::new();
+    }
+    let mut out = String::from("<h2>Quest-only drops</h2>\n");
+    if drops.is_empty() {
+        out.push_str(
+            r#"<table>
+<thead><tr><th scope="col">Kind</th><th scope="col">Source</th><th scope="col">Zone</th><th scope="col">Levels</th><th scope="col">Chance</th></tr></thead>
+<tbody>
+<tr><td colspan="5" class="absent" data-field="quest_drop_sources" data-absent="1">This item is a quest objective. The quest-only-drop overlay names no source for it, and the read model carries no served sources.</td></tr>
+</tbody>
+</table>"#,
+        );
+        return out;
+    }
+    // The rows share one dataset stamp by construction; the paragraph names
+    // it in visible text once, and every cell carries it in attributes.
+    if let Stamp::Overlay {
+        dataset,
+        source_file,
+        sha256,
+        version,
+        commit,
+    } = &drops[0].stamp
+    {
+        out.push_str(&format!(
+            r#"<p class="src-note">Quest-only drop sources: the served sources never covered these. Provenance: {dataset} {source_file}, version {version}, commit {commit}, sha256 {sha256}.</p>"#,
+            dataset = esc(dataset),
+            source_file = esc(source_file),
+            sha256 = esc(sha256),
+            version = esc(version),
+            commit = esc(commit),
+        ));
+    }
+    let mut rows = String::new();
+    for drop in drops {
+        let kind_cell = drop_cell("quest_drop_kind", &drop.kind, &drop.kind, drop);
+        let zone_cell = match &drop.zone {
+            Field::Answered {
+                value,
+                stamp,
+                built_at,
+                tier,
+            } => {
+                let attrs = data_attrs("quest_drop_zone", stamp, &built_at.0, *tier, value);
+                format!(r#"<td {attrs}>{}</td>"#, esc(value))
+            }
+            Field::Absent { reason, .. } => drop_absent_cell("quest_drop_zone", reason),
+        };
+        let chance_cell = match &drop.chance {
+            Field::Answered {
+                value,
+                stamp,
+                built_at,
+                tier,
+            } => {
+                let shown = chance_text(*value);
+                let attrs = data_attrs(
+                    "quest_drop_chance",
+                    stamp,
+                    &built_at.0,
+                    *tier,
+                    &value.to_string(),
+                );
+                format!(r#"<td {attrs}>{}</td>"#, esc(&shown))
+            }
+            Field::Absent { reason, .. } => drop_absent_cell("quest_drop_chance", reason),
+        };
+        let _ = write!(
+            rows,
+            r#"<tr data-drop-source="{}:{}">{}{}{}{}{}</tr>"#,
+            esc(&drop.source_kind),
+            drop.source_id,
+            kind_cell,
+            source_cell(drop),
+            zone_cell,
+            levels_cell(drop),
+            chance_cell,
+        );
+    }
+    let _ = write!(
+        out,
+        r#"<table>
+<thead><tr><th scope="col">Kind</th><th scope="col">Source</th><th scope="col">Zone</th><th scope="col">Levels</th><th scope="col">Chance</th></tr></thead>
+<tbody>{rows}</tbody>
+</table>"#
+    );
+    out
+}
+
+fn render_item_page(
+    model: &ReadModel,
+    item: &notthott_data::Item,
+    drops: &[ItemDrop],
+    is_objective: bool,
+) -> String {
     let title = item
         .name
         .answered()
@@ -376,6 +620,7 @@ fn render_item_page(model: &ReadModel, item: &notthott_data::Item) -> String {
 <tbody>
 {rows}</tbody>
 </table>
+{drops_section}
 </main>
 </body>
 </html>
@@ -384,6 +629,7 @@ fn render_item_page(model: &ReadModel, item: &notthott_data::Item) -> String {
         id = item.id,
         built_at = esc(model.built_at()),
         build = esc(model.build()),
+        drops_section = drops_section(drops, is_objective),
     )
 }
 

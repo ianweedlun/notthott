@@ -180,18 +180,36 @@ def check_pages(dist: Path, stamps: tuple):
             if field == "max_durability":
                 if "durability" not in sentence:
                     fail("absence-sentences", f"item {id_}: the {field} absence sentence does not name its subject")
+            elif field == "quest_drop_sources":
+                if "quest-only-drop overlay" not in sentence:
+                    fail("absence-sentences", f"item {id_}: the {field} absence sentence does not name its subject")
+            elif field.startswith("quest_drop_"):
+                if "overlay dataset" not in sentence:
+                    fail("absence-sentences", f"item {id_}: the {field} absence sentence does not name its subject")
             elif sentence != KB_ABSENCE.format(field=field):
                 fail(
                     "absence-sentences",
                     f"item {id_}: the {field} absence sentence is {sentence!r}, not the field-naming sentence",
                 )
 
-        # B8: server-tier fields carry the extract pins, kb fields never do.
+        # B8: server-tier fields carry their pins — the extract pins for
+        # extract-sourced fields (licence + upstream), the dataset pins for
+        # overlay-sourced fields (version + commit) — and every server field
+        # names the bytes it came from with data-sha256. A kb field never
+        # carries an extract pin.
         for attrs in page.attrs:
             if attrs.get("data-tier") == "server":
-                for pin in ("data-sha256", "data-licence", "data-upstream"):
-                    if pin not in attrs:
-                        fail("server-tier-pins", f"item {id_}: server field missing {pin}")
+                if "data-sha256" not in attrs:
+                    fail("server-tier-pins", f"item {id_}: server field missing data-sha256")
+                overlay_pins = "data-version" in attrs or "data-commit" in attrs
+                if overlay_pins:
+                    for pin in ("data-version", "data-commit"):
+                        if pin not in attrs:
+                            fail("server-tier-pins", f"item {id_}: overlay-sourced server field missing {pin}")
+                else:
+                    for pin in ("data-licence", "data-upstream"):
+                        if pin not in attrs:
+                            fail("server-tier-pins", f"item {id_}: server field missing {pin}")
             if attrs.get("data-tier") == "kb" and "data-sha256" in attrs:
                 fail("server-tier-pins", f"item {id_}: kb field carries an extract pin")
 
@@ -260,6 +278,85 @@ def check_search_index(dist: Path, expected_ids: list):
             fail("search-index", f"spell {entry['id']} carries url {entry['url']!r}")
 
 
+def drop_expectations(model: Path):
+    """The drop-section truth the model itself names: overlay rows per item
+    (in the table's own (item_id, source_kind, source_id) order), the
+    quest-objective item set, and nothing hardcoded (B9's rule, one table
+    further down the seam)."""
+    conn = sqlite3.connect(f"file:{model}?mode=ro", uri=True)
+    try:
+        def table_exists(name):
+            return conn.execute(
+                "select count(*) from sqlite_master where type='table' and name=?",
+                (name,)).fetchone()[0] > 0
+        rows = {}
+        if table_exists("item_source_overlay"):
+            for item_id, sk, sid in conn.execute(
+                    "select item_id, source_kind, source_id from item_source_overlay"
+                    " order by item_id, source_kind, source_id"):
+                rows.setdefault(item_id, []).append((sk, sid))
+        objectives = set()
+        if table_exists("r_quest_objectives"):
+            objectives = {r[0] for r in conn.execute(
+                "select distinct target_id from r_quest_objectives"
+                " where kind='item' and target_id is not null")}
+    finally:
+        conn.close()
+    return rows, objectives
+
+
+def check_drop_sources(dist: Path, model: Path):
+    """The quest-only-drop section answers to the overlay table, cell for
+    cell, and to nothing else:
+
+    - an item the overlay covers renders every row, in the table's own
+      order, each row stamped with the dataset's version and sha256 — and
+      never the absence sentence (that would be a lie of the opposite sign);
+    - a quest objective with no overlay row carries the absence sentence.
+      The read model carries no served `item_sources`, so the renderer
+      cannot tell a true gap item from one the KB serves some other way —
+      the sentence it renders claims only what the model knows, and this
+      rule enforces that it is present for every objective without rows;
+    - any other item renders neither: a silent item is not a lie, a
+      phantom section is.
+
+    The source model may predate the overlay (a named absence at build
+    time): then every expectation is empty and the rule demands the section
+    be absent everywhere — a page that renders drops from a model that has
+    none is exactly the defect this rule kills.
+    """
+    rows, objectives = drop_expectations(model)
+    for id_ in sorted(int(p.name) for p in (dist / "item").iterdir()):
+        raw = (dist / "item" / str(id_) / "index.html").read_text()
+        expected = rows.get(id_, [])
+        found = [
+            (kind, int(sid)) for kind, sid in re.findall(
+                r'<tr data-drop-source="([a-z]+):(\d+)">', raw)
+        ]
+        absence = 'data-field="quest_drop_sources" data-absent="1"' in raw
+        if expected:
+            if absence:
+                fail("drop-sources", f"item {id_}: the overlay covers it but the page claims absence")
+            if found != expected:
+                fail("drop-sources",
+                     f"item {id_}: rendered drop rows {found} != the model's {expected}")
+            for m in re.finditer(r'<tr data-drop-source="[^"]+">(.*?)</tr>', raw, re.DOTALL):
+                segment = m.group(1)
+                for pin in ("data-version=", "data-sha256=", 'data-tier="server"'):
+                    if pin not in segment:
+                        fail("drop-sources",
+                             f"item {id_}: a drop row lacks {pin.rstrip('=')} — unprovenanced provenance")
+        elif id_ in objectives:
+            if found:
+                fail("drop-sources", f"item {id_}: no overlay rows but the page renders {found}")
+            if not absence:
+                fail("drop-sources",
+                     f"item {id_}: a quest objective with no overlay row must say so honestly")
+        elif found or absence:
+            fail("drop-sources",
+                 f"item {id_}: neither objective nor overlay item — the section must not appear")
+
+
 def inject_page_count(dist: Path):
     """A page the model never named appears in the rendered tree."""
     ghost = dist / "item" / "999"
@@ -298,6 +395,18 @@ def plant_page(rule: str, page_html: str) -> str:
         return page_html.replace("&lt;v2&gt;", "<v2>")
     if rule == "visible-source":
         return page_html.replace("source: wow_forever.db", "source: redacted")
+    if rule == "server-tier-pins-overlay":
+        # The overlay-specific B8 plant: a drop row that loses its dataset
+        # pins (version/commit) while keeping the tier claim.
+        return page_html.replace(' data-version="', ' data-xversion="', 1)
+    if rule == "drop-sources":
+        # Whichever page the scenario hands in: a covered page loses one
+        # overlay row; a gap page loses its absence sentence.
+        if '<tr data-drop-source="' in page_html:
+            return re.sub(r'<tr data-drop-source="[^"]+">.*?</tr>', "", page_html, count=1, flags=re.DOTALL)
+        return re.sub(
+            r'<td colspan="5" class="absent" data-field="quest_drop_sources"[^>]*>.*?</td>',
+            "", page_html, count=1, flags=re.DOTALL)
     if rule == "external-resources":
         anchor = "</main>" if "</main>" in page_html else "</body>"
         return page_html.replace(anchor, f'<script src="https://cdn.example/x.js"></script>{anchor}', 1)
@@ -313,6 +422,7 @@ def from_self_test():
     expected_ids, _skipped = expected_from_model(model)
     check_page_set(dist, expected_ids)
     check_pages(dist, model_stamps(model))
+    check_drop_sources(dist, model)
     check_search_index(dist, expected_ids)
     check_goldens(dist)
 
@@ -347,12 +457,22 @@ def self_test(dist: Path, expected_ids: list, expected_skipped: int):
          lambda: plant_page("absence-sentences", read_pristine("item/870/index.html"))),
         ("server-tier-pins", "item/872/index.html",
          lambda: plant_page("server-tier-pins", read_pristine("item/872/index.html"))),
+        # The overlay row's dataset pins: the amended B8 must catch a drop
+        # row that claims server tier without its version/commit.
+        ("server-tier-pins", "item/868/index.html",
+         lambda: plant_page("server-tier-pins-overlay", read_pristine("item/868/index.html"))),
         ("no-host-paths", "item/872/index.html",
          lambda: plant_page("no-host-paths", read_pristine("item/872/index.html"))),
         ("no-clock", "item/872/index.html",
          lambda: plant_page("no-clock", read_pristine("item/872/index.html"))),
         ("escaping", "item/874/index.html",
          lambda: plant_page("escaping", read_pristine("item/874/index.html"))),
+        # The drop section: a covered page must keep every overlay row, a
+        # gap page must keep its honest absence.
+        ("drop-sources", "item/868/index.html",
+         lambda: plant_page("drop-sources", read_pristine("item/868/index.html"))),
+        ("drop-sources", "item/869/index.html",
+         lambda: plant_page("drop-sources", read_pristine("item/869/index.html"))),
         ("visible-source", "item/872/index.html",
          lambda: plant_page("visible-source", read_pristine("item/872/index.html"))),
         ("external-resources", "item/872/index.html",
@@ -400,6 +520,27 @@ def main():
         from_self_test()
         return
 
+    # Supplied-tree mode: the same rules over a tree someone else rendered
+    # (the real corpus, a staging dir), reading expectations from the model
+    # that tree was rendered from. No fixture build, no render, no goldens
+    # (the committed goldens are the fixture baseline, not this tree's).
+    #   item_page_gate.py --model <read_model.db> --dist <tree>
+    argv = sys.argv[1:]
+    if "--model" in argv or "--dist" in argv:
+        try:
+            model = Path(argv[argv.index("--model") + 1])
+            dist = Path(argv[argv.index("--dist") + 1])
+        except (IndexError, ValueError):
+            print("usage: item_page_gate.py --model <read_model.db> --dist <tree>", file=sys.stderr)
+            sys.exit(2)
+        expected_ids, _skipped = expected_from_model(model)
+        check_page_set(dist, expected_ids)
+        check_pages(dist, model_stamps(model))
+        check_drop_sources(dist, model)
+        check_search_index(dist, expected_ids)
+        print("ITEM_PAGE_GATE OK supplied tree: provenance, absence, drop sources, search index all green")
+        return
+
     if root.exists():
         shutil.rmtree(root)
     root.mkdir(parents=True)
@@ -417,9 +558,10 @@ def main():
     check_counts(stdout, expected_ids, expected_skipped)
     check_page_set(dist, expected_ids)
     check_pages(dist, model_stamps(model))
+    check_drop_sources(dist, model)
     check_search_index(dist, expected_ids)
     check_goldens(dist)
-    print("ITEM_PAGE_GATE OK provenance, absence, escaping, goldens all green")
+    print("ITEM_PAGE_GATE OK provenance, absence, drop sources, escaping, goldens all green")
 
 
 if __name__ == "__main__":
