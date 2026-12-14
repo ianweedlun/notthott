@@ -9,6 +9,13 @@ this file owns *right now*.
 
 **As of:** 2026-12-14 late (PR #547).
 
+**Authority order (avoid double-entry):** the board is authoritative for
+card status — this file's lane table is *narrative*, corrected when the
+tender verifies. CAPABILITIES.md owns which capabilities exist (main:
+**4 of 9 shipped** — item, spell & recipe, quest, search); the roadmap owns
+order; this file owns *right now*. A fact recorded here must not also be
+edited in a second place; the second place cites this one.
+
 ## Current wave
 
 **Wave 0 — close what is flying.** Nothing new starts until these land or are
