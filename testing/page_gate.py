@@ -117,6 +117,18 @@ def expected_from_model(model: Path):
                 "where x.name is not null and x.name != '' order by x.id")]
     finally:
         conn.close()
+    # The linkable kinds — derived from the page sets the model names (the
+    # render set), never a literal: a kind is in the suggest index only if
+    # the renderer emits pages for it AND this model names at least one.
+    # The renderer's page surfaces today: items (named rows) and spells
+    # (named rows + recipe teaching spells); quests and npcs have no page
+    # surface, so they ride the index nowhere.
+    linkable = []
+    if item_ids:
+        linkable.append("item")
+    if spell_ids:
+        linkable.append("spell")
+    suggest = {k: v for k, v in suggest.items() if k in linkable}
     return {"item_ids": item_ids, "skipped": skipped, "spell_ids": spell_ids,
             "suggest": suggest}
 
@@ -362,15 +374,20 @@ SUGGEST_INLINE_TOP = "64"
 
 
 def check_search_index(dist: Path, expected: dict):
-    """The suggest index is the model's FTS-joined suggest set, exactly
-    (B9/B12, grown by the search capability): per kind, the ids the model's
-    own rowid join names, ascending; kinds grouped in the fixed order; and
-    a URL only where a page exists — quest and NPC rows carry `null`, never
-    a link to a 404."""
+    """The suggest index is the linkable kinds' FTS-joined suggest set,
+    exactly (B9/B12, grown by the search capability): per kind, the ids
+    the model's own rowid join names, ascending; kinds grouped in the
+    fixed order; and every entry carries a RESOLVABLE url — the kind's
+    page exists in this render and the url names it. The rule: no suggest
+    entry with a null or unresolvable url — an entry the index cannot
+    link is a stranded click, and a link to a page that does not exist
+    is the same defect by another name."""
     import json
 
     index = json.loads((dist / "search.json").read_text())
     for kind in SUGGEST_KIND_ORDER:
+        if kind not in expected["suggest"]:
+            continue
         ids = [e["id"] for e in index if e["kind"] == kind]
         want = expected["suggest"][kind]
         if ids != sorted(ids) or ids != want:
@@ -384,17 +401,26 @@ def check_search_index(dist: Path, expected: dict):
         fail("search-suggest", f"kind order {kinds[0]}… is not the fixed "
              f"{' < '.join(SUGGEST_KIND_ORDER)} order")
     for e in index:
-        if e["kind"] == "item":
-            want_url = f"/item/{e['id']}/"
-        elif e["kind"] == "spell":
-            want_url = f"/spell/{e['id']}/"
-        else:
-            want_url = None
+        if e["kind"] not in expected["suggest"]:
+            fail(
+                "search-suggest",
+                f"{e['kind']} {e['id']} rides the index but this render "
+                f"emits no {e['kind']} pages — an entry without a page "
+                f"surface is a stranded click",
+            )
+        want_url = f"/{e['kind']}/{e['id']}/"
         if e["url"] != want_url:
             fail(
                 "search-suggest",
-                f"{e['kind']} {e['id']} carries url {e['url']!r}, the model "
-                f"names {want_url!r} — a link a page does not back is a 404",
+                f"{e['kind']} {e['id']} carries url {e['url']!r}, the "
+                f"render names {want_url!r} — a null or wrong url is a "
+                f"stranded click",
+            )
+        if not (dist / e["url"].lstrip("/") / "index.html").is_file():
+            fail(
+                "search-suggest",
+                f"{e['kind']} {e['id']} links {e['url']!r} — no such page "
+                f"exists in the render",
             )
 
 
@@ -569,12 +595,14 @@ def self_test(dist: Path):
         sys.exit(1)
     print("planted search-suggest (dropped row): refused by name")
 
-    # search-suggest #2: a quest row grows a URL — a link to a page that
-    # does not exist is a 404, and the index must never hand one out.
+    # search-suggest #2: a quest row rides the index — a kind whose pages
+    # this render never emitted has no page to link, so the row is either
+    # a stranded click (null url) or a link to a 404. The pristine index
+    # carries no quest rows (that is the fix), so the plant INJECTS one.
     planted = json.loads(pristine_search)
-    for e in planted:
-        if e["kind"] == "quest":
-            e["url"] = "/quest/1/"
+    quest_row = dict(planted[0])
+    quest_row.update({"kind": "quest", "id": 1, "name": "Injected Quest", "url": "/quest/1/"})
+    planted.append(quest_row)
     search_path.write_text(json.dumps(planted))
     code = subprocess.run(
         [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
@@ -584,6 +612,21 @@ def self_test(dist: Path):
         print("PAGE_GATE SELF-TEST FAIL: planted search-suggest (quest url) did not turn the gate red")
         sys.exit(1)
     print("planted search-suggest (quest url): refused by name")
+    search_path.write_text(pristine_search)
+
+    # search-suggest #3: an entry's url is nulled — the exact lie the
+    # no-stranded-click rule exists to catch.
+    planted = json.loads(pristine_search)
+    planted[0]["url"] = None
+    search_path.write_text(json.dumps(planted))
+    code = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
+        capture_output=True, text=True,
+    )
+    if "FAIL search-suggest:" not in code.stdout + code.stderr:
+        print("PAGE_GATE SELF-TEST FAIL: planted search-suggest (nulled url) did not turn the gate red")
+        sys.exit(1)
+    print("planted search-suggest (nulled url): refused by name")
     search_path.write_text(pristine_search)
 
     # search-floor: the trigram floor quietly drops to 2 — a term the index
@@ -619,7 +662,7 @@ def self_test(dist: Path):
 
     for page_path, text in pristine.items():
         page_path.write_text(text)
-    print(f"self-test: all {len(targets) + 6} planted defects died by name")
+    print(f"self-test: all {len(targets) + 7} planted defects died by name")
 
 
 def main():

@@ -110,24 +110,6 @@ fn main() {
         pages += 1;
     }
 
-    // The suggest index: every named row of the model's FTS groups, read
-    // THROUGH the FTS tables themselves (seam §3 R5: the rowid join; R6:
-    // never a bare FTS row). Kind order is fixed — item, quest, npc,
-    // spell — and ids ascend within a kind; the bytes are byte-stable.
-    // A kind whose group was never built contributes no rows (named
-    // absence, not a lie); any other refusal stops the build by name.
-    let mut suggest: Vec<SuggestEntry> = Vec::new();
-    for kind in SuggestKind::ALL {
-        match model.suggest_kind(kind) {
-            Ok(entries) => suggest.extend(entries),
-            Err(ReadError::GroupAbsent { .. }) => {}
-            Err(e) => {
-                eprintln!("NOTTHOTT-SITE FAIL: {e}");
-                std::process::exit(1);
-            }
-        }
-    }
-
     // Spell pages: every named spell, plus every recipe whose teaching
     // spell has no named row (the recipe facts are real and the absence is
     // the answer). A nameless spell with no recipe gets no page — the same
@@ -170,6 +152,38 @@ fn main() {
         let html = render_spell_page(&model, *id, spell_by_id.get(id).copied(), recipe_page.as_ref());
         std::fs::write(dir.join("index.html"), html).expect("write spell page");
         spell_pages += 1;
+    }
+
+    // The suggest index: every named row of the model's FTS groups, read
+    // THROUGH the FTS tables themselves (seam §3 R5: the rowid join; R6:
+    // never a bare FTS row). Kind order is fixed — item, quest, npc,
+    // spell — and ids ascend within a kind; the bytes are byte-stable.
+    //
+    // The index carries ONLY kinds whose pages this render emitted — the
+    // linkable set is derived from the render itself (pages > 0), never a
+    // literal. An entry the index cannot link is a stranded click, so a
+    // kind with no page surface has no rows here at all; quest and npc
+    // ride nowhere today (their pages do not exist yet — their FTS rows
+    // stay in the read model, and they rejoin the day their pages ship).
+    // A kind whose group was never built contributes no rows (named
+    // absence, not a lie); any other refusal stops the build by name.
+    let mut linkable: Vec<SuggestKind> = Vec::new();
+    if pages > 0 {
+        linkable.push(SuggestKind::Item);
+    }
+    if spell_pages > 0 {
+        linkable.push(SuggestKind::Spell);
+    }
+    let mut suggest: Vec<SuggestEntry> = Vec::new();
+    for kind in linkable {
+        match model.suggest_kind(kind) {
+            Ok(entries) => suggest.extend(entries),
+            Err(ReadError::GroupAbsent { .. }) => {}
+            Err(e) => {
+                eprintln!("NOTTHOTT-SITE FAIL: {e}");
+                std::process::exit(1);
+            }
+        }
     }
 
     // The landing page with the omnibar, the search shell at /search/, and
@@ -992,8 +1006,7 @@ function nttMark(name, t) {
 function nttRow(e, t) {
   var tag = '<span class="kind">' + e.kind + '</span>';
   var body = '<span class="id">' + e.id + '</span>' + nttMark(e.name, t);
-  if (e.url) return '<a href="' + e.url + '">' + tag + body + '</a>';
-  return '<span class="nolink">' + tag + body + ' <em>page not yet built</em></span>';
+  return '<a href="' + e.url + '">' + tag + body + '</a>';
 }
 function nttWatch(fetchUrl, onLoad) {
   var note = document.getElementById('index-note');
@@ -1010,14 +1023,18 @@ function nttWatch(fetchUrl, onLoad) {
 }
 "#;
 
-/// One entry of the suggest index as JSON. `url` is null for kinds whose
-/// pages do not exist yet — the index names them, and the client renders
-/// them as named absences. Never a link to a 404.
+/// The URL for one suggest entry, as a JSON string. Every entry in the
+/// index is of a kind whose pages this render emitted (the linkable
+/// filter), so the URL always resolves — an entry the index cannot link
+/// is a stranded click, and the index carries none. Quest and npc kinds
+/// never reach here: no pages, no index rows.
 fn suggest_url(kind: SuggestKind, id: i64) -> String {
     match kind {
         SuggestKind::Item => format!("\"/item/{id}/\""),
         SuggestKind::Spell => format!("\"/spell/{id}/\""),
-        SuggestKind::Quest | SuggestKind::Npc => "null".to_string(),
+        SuggestKind::Quest | SuggestKind::Npc => {
+            unreachable!("suggest entries are filtered to kinds with rendered pages")
+        }
     }
 }
 
@@ -1045,10 +1062,11 @@ fn json_str(s: &str) -> String {
     out
 }
 
-/// The suggest index, `search.json`: every named row of the model's FTS
-/// groups, kind order fixed (item, quest, npc, spell), ids ascending
-/// within a kind. Generated at build time from the read model's FTS
-/// tables; the server never answers a query — it serves these bytes.
+/// The suggest index, `search.json`: every named row of the linkable
+/// kinds' FTS groups (the kinds this render emitted pages for), kind
+/// order fixed, ids ascending within a kind. Generated at build time
+/// from the read model's FTS tables; the server never answers a query —
+/// it serves these bytes.
 fn render_search_json(entries: &[SuggestEntry]) -> String {
     let mut out = String::from("[");
     for (n, e) in entries.iter().enumerate() {
@@ -1104,12 +1122,11 @@ h1 a { color: inherit; text-decoration: none; }
 ul.results, #suggest { width: min(640px, 92vw); margin: 0.25rem auto 0; padding: 0; list-style: none;
   border: 1px solid #2e3345; border-radius: 10px; background: #1b1f2a; overflow: hidden; text-align: left; }
 ul.results li + li, #suggest li + li { border-top: 1px solid #232839; }
-ul.results a, #suggest li a, #suggest li .nolink, ul.results .nolink { display: block; padding: 0.6rem 1rem; color: #e8e8ee; text-decoration: none; }
+ul.results a, #suggest li a { display: block; padding: 0.6rem 1rem; color: #e8e8ee; text-decoration: none; }
 #suggest li mark, ul.results li mark { background: none; color: #7c8cf8; font-weight: 600; }
 #suggest li .id, ul.results li .id { color: #9aa0b4; margin-right: 0.75rem; }
 #suggest li .kind, ul.results li .kind { display: inline-block; min-width: 3.2rem; margin-right: 0.6rem;
   color: #6b7186; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; }
-#suggest li .nolink em, ul.results li .nolink em { color: #6b7186; font-style: normal; font-size: 0.85rem; margin-left: 0.5rem; }
 #suggest li.all a, ul.results li.all a { color: #7c8cf8; }
 #index-note { width: min(640px, 92vw); margin: 0.75rem auto 0; color: #d9a441; font-size: 0.9rem; }
 .state { color: #9aa0b4; text-align: center; margin: 1.5rem 0; }
@@ -1131,14 +1148,13 @@ fn render_landing(model: &ReadModel, entries: &[SuggestEntry]) -> String {
 <header>
 <h1><a href="/">notthott</a></h1>
 <p class="sub">What is this item — stats, source, and where the number came from.</p>
-<form id="f"><input id="omnibar" type="text" placeholder="Search items, quests, NPCs, spells…"
+<form id="f"><input id="omnibar" type="text" placeholder="Search items and spells…"
  autocomplete="off" autofocus aria-label="Search the KB"></form>
 <ul id="suggest" hidden></ul>
 <p id="index-note" hidden></p>
 <p class="hint">Type to search; Enter opens the first match. Every page names its sources.
-Data built at {built_at} (KB build {build}). The search index covers every named item,
-quest, NPC and spell; quests and NPCs have no pages yet, so their rows name the gap
-instead of linking.</p>
+Data built at {built_at} (KB build {build}). The search index covers every named item
+and spell — the kinds whose pages exist; a kind joins the index the day its pages do.</p>
 </header>
 <script>
 {core}
@@ -1197,9 +1213,10 @@ instead of linking.</p>
 ///   /search/?q=th       — the floor state: under MIN_TERM, refused with
 ///                         the reason (an all-digits q is exempt: ids).
 ///   /search/?q=zzzzzz   — the zero state: the index covers every named
-///                         row; a miss means the name is not in the KB.
+///                         linkable row; a miss means the name is not in
+///                         the KB.
 ///   /search/?q=thunder  — the match state: single or multi, ranked by
-///                         the named rule; unlinked kinds name the gap.
+///                         the named rule; every row links its page.
 /// The server answers every one of these with the same pre-generated
 /// bytes; no query endpoint exists.
 fn render_search_shell(model: &ReadModel, entries: &[SuggestEntry]) -> String {
@@ -1215,7 +1232,7 @@ fn render_search_shell(model: &ReadModel, entries: &[SuggestEntry]) -> String {
 <body data-inline-top="{inline_top}">
 <header>
 <h1><a href="/">notthott</a></h1>
-<p class="sub">Every named item, quest, NPC and spell in the KB. Ranked shortest name first.</p>
+<p class="sub">Every named item and spell in the KB. Ranked shortest name first.</p>
 <form id="f" method="get" action="/search/"><input id="omnibar" type="text" name="q"
  placeholder="Search by name or id…" autocomplete="off" autofocus aria-label="Search the KB"></form>
 <p id="index-note" hidden></p>
@@ -1244,7 +1261,7 @@ fn render_search_shell(model: &ReadModel, entries: &[SuggestEntry]) -> String {
     var items = nttFind(current, t);
     if (items.length === 0) {{
       out.innerHTML = '<p class="state">No name in the index matches “' + nttEsc(t) +
-        '”. The index covers every named item, quest, NPC and spell — this name is not in the KB.</p>';
+        '”. The index covers every named item and spell — this name is not in the KB.</p>';
       return;
     }}
     var html = '<p class="count">' + items.length +

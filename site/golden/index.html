@@ -15,12 +15,11 @@ h1 a { color: inherit; text-decoration: none; }
 ul.results, #suggest { width: min(640px, 92vw); margin: 0.25rem auto 0; padding: 0; list-style: none;
   border: 1px solid #2e3345; border-radius: 10px; background: #1b1f2a; overflow: hidden; text-align: left; }
 ul.results li + li, #suggest li + li { border-top: 1px solid #232839; }
-ul.results a, #suggest li a, #suggest li .nolink, ul.results .nolink { display: block; padding: 0.6rem 1rem; color: #e8e8ee; text-decoration: none; }
+ul.results a, #suggest li a { display: block; padding: 0.6rem 1rem; color: #e8e8ee; text-decoration: none; }
 #suggest li mark, ul.results li mark { background: none; color: #7c8cf8; font-weight: 600; }
 #suggest li .id, ul.results li .id { color: #9aa0b4; margin-right: 0.75rem; }
 #suggest li .kind, ul.results li .kind { display: inline-block; min-width: 3.2rem; margin-right: 0.6rem;
   color: #6b7186; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; }
-#suggest li .nolink em, ul.results li .nolink em { color: #6b7186; font-style: normal; font-size: 0.85rem; margin-left: 0.5rem; }
 #suggest li.all a, ul.results li.all a { color: #7c8cf8; }
 #index-note { width: min(640px, 92vw); margin: 0.75rem auto 0; color: #d9a441; font-size: 0.9rem; }
 .state { color: #9aa0b4; text-align: center; margin: 1.5rem 0; }
@@ -32,14 +31,13 @@ ul.results a, #suggest li a, #suggest li .nolink, ul.results .nolink { display: 
 <header>
 <h1><a href="/">notthott</a></h1>
 <p class="sub">What is this item — stats, source, and where the number came from.</p>
-<form id="f"><input id="omnibar" type="text" placeholder="Search items, quests, NPCs, spells…"
+<form id="f"><input id="omnibar" type="text" placeholder="Search items and spells…"
  autocomplete="off" autofocus aria-label="Search the KB"></form>
 <ul id="suggest" hidden></ul>
 <p id="index-note" hidden></p>
 <p class="hint">Type to search; Enter opens the first match. Every page names its sources.
-Data built at 2026-11-18T11:06:40Z (KB build 1.60.1.71139). The search index covers every named item,
-quest, NPC and spell; quests and NPCs have no pages yet, so their rows name the gap
-instead of linking.</p>
+Data built at 2026-11-18T11:06:40Z (KB build 1.60.1.71139). The search index covers every named item
+and spell — the kinds whose pages exist; a kind joins the index the day its pages do.</p>
 </header>
 <script>
 var KINDS = {item: 0, quest: 1, npc: 2, spell: 3};
@@ -72,8 +70,7 @@ function nttMark(name, t) {
 function nttRow(e, t) {
   var tag = '<span class="kind">' + e.kind + '</span>';
   var body = '<span class="id">' + e.id + '</span>' + nttMark(e.name, t);
-  if (e.url) return '<a href="' + e.url + '">' + tag + body + '</a>';
-  return '<span class="nolink">' + tag + body + ' <em>page not yet built</em></span>';
+  return '<a href="' + e.url + '">' + tag + body + '</a>';
 }
 function nttWatch(fetchUrl, onLoad) {
   var note = document.getElementById('index-note');
@@ -89,7 +86,7 @@ function nttWatch(fetchUrl, onLoad) {
   });
 }
 
-var INDEX = {"total":16,"top":[{"kind":"item","id":868,"name":"Example Item","url":"/item/868/"},{"kind":"item","id":869,"name":"Cheap Item","url":"/item/869/"},{"kind":"item","id":870,"name":"Null Fields Item","url":"/item/870/"},{"kind":"item","id":872,"name":"Durability Item","url":"/item/872/"},{"kind":"item","id":873,"name":"Regular Item","url":"/item/873/"},{"kind":"item","id":874,"name":"Salt & Pepper 'Cursed' \"Beta\" <v2>","url":"/item/874/"},{"kind":"quest","id":1,"name":"Quest 1","url":null},{"kind":"quest","id":11,"name":"Fixture Drop Quest","url":null},{"kind":"quest","id":12,"name":"Fixture Gap Quest","url":null},{"kind":"quest","id":13,"name":"Fixture Served Quest","url":null},{"kind":"quest","id":14,"name":"Fixture Container Quest","url":null},{"kind":"npc","id":1,"name":"NPC 1","url":null},{"kind":"spell","id":500,"name":"Example Recipe","url":"/spell/500/"},{"kind":"spell","id":502,"name":"Ghost Recipe","url":"/spell/502/"},{"kind":"spell","id":504,"name":"Lone Spell","url":"/spell/504/"},{"kind":"spell","id":505,"name":"Salt & Pepper 'Cursed' \"Beta\" <v2>","url":"/spell/505/"}]};
+var INDEX = {"total":10,"top":[{"kind":"item","id":868,"name":"Example Item","url":"/item/868/"},{"kind":"item","id":869,"name":"Cheap Item","url":"/item/869/"},{"kind":"item","id":870,"name":"Null Fields Item","url":"/item/870/"},{"kind":"item","id":872,"name":"Durability Item","url":"/item/872/"},{"kind":"item","id":873,"name":"Regular Item","url":"/item/873/"},{"kind":"item","id":874,"name":"Salt & Pepper 'Cursed' \"Beta\" <v2>","url":"/item/874/"},{"kind":"spell","id":500,"name":"Example Recipe","url":"/spell/500/"},{"kind":"spell","id":502,"name":"Ghost Recipe","url":"/spell/502/"},{"kind":"spell","id":504,"name":"Lone Spell","url":"/spell/504/"},{"kind":"spell","id":505,"name":"Salt & Pepper 'Cursed' \"Beta\" <v2>","url":"/spell/505/"}]};
 (function () {
   var bar = document.getElementById('omnibar');
   var list = document.getElementById('suggest');

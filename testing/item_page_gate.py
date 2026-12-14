@@ -259,8 +259,9 @@ def check_goldens(dist: Path):
 
 def check_search_index(dist: Path, expected_ids: list):
     """The suggest index's item slice is the model's page set, ascending
-    (B9/B12); every entry is kind-honest: a URL only where a page exists —
-    quest and NPC rows carry `null`, never a link to a 404."""
+    (B9/B12); every entry is kind-honest AND link-honest: only kinds whose
+    pages the render emits ride the index, and every url resolves to a
+    page that exists — no null url, no link to a 404."""
     index = json.loads((dist / "search.json").read_text())
     items = [e for e in index if e["kind"] == "item"]
     ids = [e["id"] for e in items]
@@ -270,12 +271,12 @@ def check_search_index(dist: Path, expected_ids: list):
         if entry["url"] != f"/item/{entry['id']}/":
             fail("search-index", f"bad url {entry['url']!r}")
     for entry in index:
-        if entry["kind"] not in ("item", "quest", "npc", "spell"):
-            fail("search-index", f"unknown kind {entry['kind']!r}")
-        if entry["kind"] in ("quest", "npc") and entry["url"] is not None:
+        if entry["kind"] not in ("item", "spell"):
+            fail("search-index", f"unknown kind {entry['kind']!r} — a kind without pages does not ride the index")
+        if entry["url"] != f"/{entry['kind']}/{entry['id']}/":
+            fail("search-index", f"bad url {entry['url']!r}")
+        if not (dist / entry["url"].lstrip("/") / "index.html").is_file():
             fail("search-index", f"{entry['kind']} {entry['id']} links {entry['url']!r} — no such page exists")
-        if entry["kind"] == "spell" and not re.fullmatch(r"/spell/\d+/", entry["url"] or ""):
-            fail("search-index", f"spell {entry['id']} carries url {entry['url']!r}")
 
 
 def drop_expectations(model: Path):
