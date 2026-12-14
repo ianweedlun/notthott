@@ -827,6 +827,23 @@ def plant(page_html: str, rule: str) -> str:
     raise AssertionError(rule)
 
 
+plants_run: list = []
+
+
+def refuse(check, label):
+    """Run the gate over the planted tree; the named check must die red."""
+    code = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
+        capture_output=True,
+        text=True,
+    )
+    if f"FAIL {check}:" not in code.stdout + code.stderr:
+        print(f"PAGE_GATE SELF-TEST FAIL: planted {label} did not turn the gate red")
+        sys.exit(1)
+    print(f"planted {label}: refused by name")
+    plants_run.append(label)
+
+
 def self_test(dist: Path):
     """Each planted defect must turn its named check red — else the gate lies."""
     item_dir = dist / "item"
@@ -858,16 +875,7 @@ def self_test(dist: Path):
     pristine[escaping_spell] = escaping_spell.read_text()
     for rule, page_path in targets.items():
         page_path.write_text(plant(pristine[page_path], rule))
-        code = subprocess.run(
-            [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
-            capture_output=True,
-            text=True,
-        )
-        out = code.stdout + code.stderr
-        if f"FAIL {rule}:" not in out:
-            print(f"PAGE_GATE SELF-TEST FAIL: planted {rule} did not turn the gate red")
-            sys.exit(1)
-        print(f"planted {rule}: refused by name")
+        refuse(rule, rule)
         # Restore immediately: the next rule's subprocess must see exactly
         # one planted defect, not this one's leftovers masking it.
         page_path.write_text(pristine[page_path])
@@ -875,27 +883,11 @@ def self_test(dist: Path):
     ghost = spell_dir / "506"
     ghost.mkdir()
     (ghost / "index.html").write_text("<main>must not exist</main>")
-    code = subprocess.run(
-        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
-        capture_output=True,
-        text=True,
-    )
-    if "FAIL spell-page-count:" not in code.stdout + code.stderr:
-        print("PAGE_GATE SELF-TEST FAIL: planted spell-page-count did not turn the gate red")
-        sys.exit(1)
-    print("planted spell-page-count: refused by name")
+    refuse("spell-page-count", "spell-page-count")
     shutil.rmtree(ghost)
     # escaping, spell flavour: the same rule catches the hostile spell name.
     escaping_spell.write_text(plant(pristine[escaping_spell], "escaping"))
-    code = subprocess.run(
-        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
-        capture_output=True,
-        text=True,
-    )
-    if "FAIL escaping:" not in code.stdout + code.stderr:
-        print("PAGE_GATE SELF-TEST FAIL: planted escaping (spell 505) did not turn the gate red")
-        sys.exit(1)
-    print("planted escaping (spell 505): refused by name")
+    refuse("escaping", "escaping (spell 505)")
     escaping_spell.write_text(pristine[escaping_spell])
 
     # The search rules, grown with the search capability. Each plant is the
@@ -908,14 +900,7 @@ def self_test(dist: Path):
     # search-suggest #1: the index loses its first row — no longer the
     # model's FTS-joined set.
     search_path.write_text(json.dumps(json.loads(pristine_search)[1:]))
-    code = subprocess.run(
-        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
-        capture_output=True, text=True,
-    )
-    if "FAIL search-suggest:" not in code.stdout + code.stderr:
-        print("PAGE_GATE SELF-TEST FAIL: planted search-suggest (dropped row) did not turn the gate red")
-        sys.exit(1)
-    print("planted search-suggest (dropped row): refused by name")
+    refuse("search-suggest", "search-suggest (dropped row)")
 
     # search-suggest #2: a quest row rides the index — a kind whose pages
     # this render never emitted has no page to link, so the row is either
@@ -932,14 +917,7 @@ def self_test(dist: Path):
                           if r["kind"] != "item")
     planted.insert(first_non_item, quest_row)
     search_path.write_text(json.dumps(planted))
-    code = subprocess.run(
-        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
-        capture_output=True, text=True,
-    )
-    if "FAIL search-suggest:" not in code.stdout + code.stderr:
-        print("PAGE_GATE SELF-TEST FAIL: planted search-suggest (quest url) did not turn the gate red")
-        sys.exit(1)
-    print("planted search-suggest (quest url): refused by name")
+    refuse("search-suggest", "search-suggest (quest url)")
     search_path.write_text(pristine_search)
 
     # search-suggest #3: an entry's url is nulled — the exact lie the
@@ -947,14 +925,7 @@ def self_test(dist: Path):
     planted = json.loads(pristine_search)
     planted[0]["url"] = None
     search_path.write_text(json.dumps(planted))
-    code = subprocess.run(
-        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
-        capture_output=True, text=True,
-    )
-    if "FAIL search-suggest:" not in code.stdout + code.stderr:
-        print("PAGE_GATE SELF-TEST FAIL: planted search-suggest (nulled url) did not turn the gate red")
-        sys.exit(1)
-    print("planted search-suggest (nulled url): refused by name")
+    refuse("search-suggest", "search-suggest (nulled url)")
     search_path.write_text(pristine_search)
 
     # search-suggest #4: the D1 class — the cross-kind name swap. Swapping
@@ -966,14 +937,7 @@ def self_test(dist: Path):
     spells = [e for e in planted if e["kind"] == "spell"]
     items[0]["name"], spells[0]["name"] = spells[0]["name"], items[0]["name"]
     search_path.write_text(json.dumps(planted))
-    code = subprocess.run(
-        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
-        capture_output=True, text=True,
-    )
-    if "FAIL search-suggest:" not in code.stdout + code.stderr:
-        print("PAGE_GATE SELF-TEST FAIL: planted search-suggest (cross-kind name swap) did not turn the gate red")
-        sys.exit(1)
-    print("planted search-suggest (cross-kind name swap): refused by name")
+    refuse("search-suggest", "search-suggest (cross-kind name swap)")
     search_path.write_text(pristine_search)
 
     # search-floor: the trigram floor quietly drops to 2 — a term the index
@@ -981,14 +945,7 @@ def self_test(dist: Path):
     shell = dist / "search" / "index.html"
     pristine_shell = shell.read_text()
     shell.write_text(pristine_shell.replace("MIN_TERM = 3", "MIN_TERM = 2", 1))
-    code = subprocess.run(
-        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
-        capture_output=True, text=True,
-    )
-    if "FAIL search-floor:" not in code.stdout + code.stderr:
-        print("PAGE_GATE SELF-TEST FAIL: planted search-floor did not turn the gate red")
-        sys.exit(1)
-    print("planted search-floor: refused by name")
+    refuse("search-floor", "search-floor")
     shell.write_text(pristine_shell)
 
     # search-floor #2: the false reason is back — the floor claimed the
@@ -997,14 +954,7 @@ def self_test(dist: Path):
     # sentence must say so.
     shell.write_text(pristine_shell.replace(
         "is too short to be useful", "is too short to match anything", 1))
-    code = subprocess.run(
-        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
-        capture_output=True, text=True,
-    )
-    if "FAIL search-floor:" not in code.stdout + code.stderr:
-        print("PAGE_GATE SELF-TEST FAIL: planted search-floor (false reason) did not turn the gate red")
-        sys.exit(1)
-    print("planted search-floor (false reason): refused by name")
+    refuse("search-floor", "search-floor (false reason)")
     shell.write_text(pristine_shell)
 
     # search-degraded-zero: the bounded slice is loaded, fetch never ran,
@@ -1013,14 +963,7 @@ def self_test(dist: Path):
     # "not found here", never absence.
     shell.write_text(pristine_shell.replace(
         "so this is not a full answer", "so this name is not in the KB", 1))
-    code = subprocess.run(
-        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
-        capture_output=True, text=True,
-    )
-    if "FAIL search-degraded-zero:" not in code.stdout + code.stderr:
-        print("PAGE_GATE SELF-TEST FAIL: planted search-degraded-zero did not turn the gate red")
-        sys.exit(1)
-    print("planted search-degraded-zero: refused by name")
+    refuse("search-degraded-zero", "search-degraded-zero")
     shell.write_text(pristine_shell)
 
     # search-zero-state: the qualification keys on the bootstrap window
@@ -1032,14 +975,7 @@ def self_test(dist: Path):
     shell.write_text(pristine_shell.replace(
         "var whole = loaded || INDEX.total <= INDEX.top.length;",
         "var whole = INDEX.total <= INDEX.top.length;", 1))
-    code = subprocess.run(
-        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
-        capture_output=True, text=True,
-    )
-    if "FAIL search-zero-state:" not in code.stdout + code.stderr:
-        print("PAGE_GATE SELF-TEST FAIL: planted search-zero-state (window-keyed) did not turn the gate red")
-        sys.exit(1)
-    print("planted search-zero-state (window-keyed): refused by name")
+    refuse("search-zero-state", "search-zero-state (window-keyed)")
     shell.write_text(pristine_shell)
 
     # search-zero-state #2: the loaded flag is set but the fetched rows
@@ -1049,14 +985,7 @@ def self_test(dist: Path):
     # named). Only a hit probe after load can catch it.
     shell.write_text(pristine_shell.replace(
         "current = j; loaded = true;", "current = []; loaded = true;", 1))
-    code = subprocess.run(
-        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
-        capture_output=True, text=True,
-    )
-    if "FAIL search-zero-state:" not in code.stdout + code.stderr:
-        print("PAGE_GATE SELF-TEST FAIL: planted search-zero-state (discarded index) did not turn the gate red")
-        sys.exit(1)
-    print("planted search-zero-state (discarded index): refused by name")
+    refuse("search-zero-state", "search-zero-state (discarded index)")
     shell.write_text(pristine_shell)
 
     # search-inline: the bounded top inflates toward inline-everything —
@@ -1065,14 +994,7 @@ def self_test(dist: Path):
     pristine_landing = landing.read_text()
     landing.write_text(
         pristine_landing.replace('data-inline-top="64"', 'data-inline-top="999999999"', 1))
-    code = subprocess.run(
-        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
-        capture_output=True, text=True,
-    )
-    if "FAIL search-inline:" not in code.stdout + code.stderr:
-        print("PAGE_GATE SELF-TEST FAIL: planted search-inline did not turn the gate red")
-        sys.exit(1)
-    print("planted search-inline: refused by name")
+    refuse("search-inline", "search-inline")
     landing.write_text(pristine_landing)
 
     # search-inline #2: the attribute still says 64 but the bootstrap's
@@ -1090,28 +1012,14 @@ def self_test(dist: Path):
         pristine_landing[:i + len(marker)]
         + json.dumps(decoded)
         + pristine_landing[i + len(marker) + end:])
-    code = subprocess.run(
-        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
-        capture_output=True, text=True,
-    )
-    if "FAIL search-inline:" not in code.stdout + code.stderr:
-        print("PAGE_GATE SELF-TEST FAIL: planted search-inline (inline-everything) did not turn the gate red")
-        sys.exit(1)
-    print("planted search-inline (inline-everything): refused by name")
+    refuse("search-inline", "search-inline (inline-everything)")
     landing.write_text(pristine_landing)
 
     # search-ranking #1: the length tier is gone — a score-like sort by
     # kind and id alone, which orders 'item' by id instead of name length.
     landing.write_text(pristine_landing.replace(
         "a.name.length - b.name.length", "0", 1))
-    code = subprocess.run(
-        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
-        capture_output=True, text=True,
-    )
-    if "FAIL search-ranking:" not in code.stdout + code.stderr:
-        print("PAGE_GATE SELF-TEST FAIL: planted search-ranking (length tier dropped) did not turn the gate red")
-        sys.exit(1)
-    print("planted search-ranking (length tier dropped): refused by name")
+    refuse("search-ranking", "search-ranking (length tier dropped)")
     landing.write_text(pristine_landing)
 
     # search-ranking #2: a score sort — alphabetical is the classic; the
@@ -1119,36 +1027,23 @@ def self_test(dist: Path):
     # the visitor cannot rederive.
     landing.write_text(pristine_landing.replace(
         "a.name.length - b.name.length", "(a.name < b.name ? -1 : 1)", 1))
-    code = subprocess.run(
-        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
-        capture_output=True, text=True,
-    )
-    if "FAIL search-ranking:" not in code.stdout + code.stderr:
-        print("PAGE_GATE SELF-TEST FAIL: planted search-ranking (alphabetical) did not turn the gate red")
-        sys.exit(1)
-    print("planted search-ranking (alphabetical): refused by name")
+    refuse("search-ranking", "search-ranking (alphabetical)")
     landing.write_text(pristine_landing)
 
-    # search-ranking #3 (case): the exact lie t_166da9cd fixed — the term
-    # is compared RAW against the lowercased name, so a visitor typing
+    # search-ranking #3 (case): the exact lie t_166da9cd fixed — the raw
+    # term is compared against the lowercased name, so a visitor typing
     # "Liadrin" gets a false absence while "liadrin" hits. The plant
-    # restores the raw-term comparison; the executed harness's
+    # restores that pre-fix comparison exactly; the executed harness's
     # upper-cased probe must die by name.
     shell.write_text(pristine_shell.replace(
-        "e.name.toLowerCase().indexOf(q) >= 0", "e.name.indexOf(q) >= 0", 1))
-    code = subprocess.run(
-        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
-        capture_output=True, text=True,
-    )
-    if "FAIL search-ranking:" not in code.stdout + code.stderr:
-        print("PAGE_GATE SELF-TEST FAIL: planted search-ranking (case-sensitive comparison) did not turn the gate red")
-        sys.exit(1)
-    print("planted search-ranking (case-sensitive comparison): refused by name")
+        "e.name.toLowerCase().indexOf(q) >= 0",
+        "e.name.toLowerCase().indexOf(t) >= 0", 1))
+    refuse("search-ranking", "search-ranking (case-sensitive comparison)")
     shell.write_text(pristine_shell)
 
     for page_path, text in pristine.items():
         page_path.write_text(text)
-    print(f"self-test: all {len(targets) + 17} planted defects died by name")
+    print(f"self-test: all {len(plants_run)} planted defects died by name")
 
 def main():
     if "--from-self-test" in sys.argv:
