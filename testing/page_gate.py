@@ -12,6 +12,7 @@ Usage:
 Exits 0 green; non-zero names the first failing rule on stderr.
 """
 
+import ast
 import json
 import os
 import re
@@ -830,6 +831,26 @@ def plant(page_html: str, rule: str) -> str:
 plants_run: list = []
 
 
+def declared_refuse_sites(targets_count: int) -> int:
+    """The declared plant count, derived from the SOURCE, never from the
+    run (t_9ef4be5a): the targets loop contributes one refusal per
+    target, and every refuse() call site outside that loop contributes
+    one. The summary line asserts the executed count against this
+    figure, so a plant added or removed — or a hand-bumped count —
+    fails red instead of printing a lie over exit 0."""
+    tree = ast.parse(Path(__file__).read_text())
+    fn = next(n for n in ast.walk(tree)
+              if isinstance(n, ast.FunctionDef) and n.name == "self_test")
+    loop_bodies = {id(n) for loop in (n for n in ast.walk(fn)
+                                      if isinstance(n, ast.For))
+                   for n in ast.walk(loop)}
+    sites = [n for n in ast.walk(fn)
+             if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+             and n.func.id == "refuse"]
+    outside = sum(1 for s in sites if id(s) not in loop_bodies)
+    return targets_count + outside
+
+
 def refuse(check, label):
     """Run the gate over the planted tree; the named check must die red."""
     code = subprocess.run(
@@ -1043,7 +1064,26 @@ def self_test(dist: Path):
 
     for page_path, text in pristine.items():
         page_path.write_text(text)
-    print(f"self-test: all {len(plants_run)} planted defects died by name")
+    executed = len(plants_run)
+    declared = declared_refuse_sites(len(targets))
+    if executed != declared:
+        print(f"PAGE_GATE SELF-TEST FAIL: {executed} plants executed, "
+              f"the source declares {declared} refuse sites — the count "
+              f"drifted, the summary line would lie")
+        sys.exit(1)
+    summary = (f"self-test: all {executed} planted defects died by name "
+               f"(the source declares {declared} refuse sites)")
+    # The printed count is checked against the independently derived
+    # figure: a hand-bumped literal inside the summary string fails this
+    # comparison instead of printing a lie over exit 0 (fry's t_9d94cddc
+    # negative control: a restored constant printed 32 over 31 executed).
+    m = re.search(r"all (\d+) planted defects", summary)
+    assert m is not None  # the format above guarantees the match; narrowing for the type checker
+    if int(m.group(1)) != declared:
+        print(f"PAGE_GATE SELF-TEST FAIL: the summary line claims {m.group(1)}, "
+              f"the source declares {declared} refuse sites")
+        sys.exit(1)
+    print(summary)
 
 def main():
     if "--from-self-test" in sys.argv:

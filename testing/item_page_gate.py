@@ -16,6 +16,7 @@ Usage:
 Exits 0 green; non-zero names the first failing rule on stderr.
 """
 
+import ast
 import json
 import re
 import shutil
@@ -531,7 +532,31 @@ def self_test(dist: Path, expected_rows: list, expected_skipped: int):
     if (dist / "search.json").read_text() != pristine_search or (GOLDEN / "index.html").read_text() != pristine_golden:
         print("ITEM_PAGE_GATE SELF-TEST FAIL: residue left after self-test")
         sys.exit(1)
-    print(f"self-test: all {len(scenarios) + 4} planted defects died by name")
+    # The count is derived from the SOURCE, never a literal (t_9ef4be5a):
+    # the scenarios loop contributes one refusal per scenario, every
+    # expect_red() call site outside it contributes one — the +4-shaped
+    # constant could drift the moment a plant is added or removed.
+    tree = ast.parse(Path(__file__).read_text())
+    fn = next(n for n in ast.walk(tree)
+              if isinstance(n, ast.FunctionDef) and n.name == "self_test")
+    loop_bodies = {id(n) for loop in (n for n in ast.walk(fn)
+                                      if isinstance(n, ast.For))
+                   for n in ast.walk(loop)}
+    outside = sum(
+        1 for n in ast.walk(fn)
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+        and n.func.id == "expect_red" and id(n) not in loop_bodies)
+    summary = f"self-test: all {len(scenarios) + outside} planted defects died by name"
+    # The printed count is checked against the independently derived
+    # figure (t_9ef4be5a): a hand-bumped literal inside the summary
+    # string fails this comparison instead of printing a lie over exit 0.
+    m = re.search(r"all (\d+) planted defects", summary)
+    assert m is not None  # the format above guarantees the match; narrowing for the type checker
+    if int(m.group(1)) != len(scenarios) + outside:
+        print(f"ITEM_PAGE_GATE SELF-TEST FAIL: the summary line claims "
+              f"{m.group(1)}, the source derives {len(scenarios) + outside}")
+        sys.exit(1)
+    print(summary)
 
 
 def main():
