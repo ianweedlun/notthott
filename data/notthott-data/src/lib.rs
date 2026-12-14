@@ -11,9 +11,9 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, OptionalExtension};
 
-/// The thirteen columns every `r_items` row must carry (shape is the authority;
+/// The twelve columns every `r_items` row must carry (shape is the authority;
 /// `schema_version` alone is not). From `wow_read_build.py`, the items group.
-const R_ITEMS_COLUMNS: [&str; 13] = [
+const R_ITEMS_COLUMNS: [&str; 12] = [
     "id",
     "name",
     "item_class",
@@ -26,13 +26,7 @@ const R_ITEMS_COLUMNS: [&str; 13] = [
     "source_id",
     "built_at",
     "max_durability",
-    "wowhead_forever_page",
 ];
-
-/// The sentence a verified-dead Wowhead citation renders as. It names the
-/// check that dropped the citation — never a bare "no value", and never a
-/// claim about the whole branch: the model knows only the item it observed.
-pub const WOWHEAD_COVERAGE_ABSENT: &str = "the verified Wowhead Forever coverage check records no page for this item — the citation is dropped";
 
 /// The twenty columns every `r_recipes` row must carry. From
 /// `wow_read_build.py`, the recipes group (19 KB columns + `built_at`).
@@ -331,11 +325,6 @@ pub struct Item {
     /// Server-tier: joined from the CMaNGOS durability extract, stamped with
     /// the extract's pins from meta — never with the KB row's stamp.
     pub max_durability: Field<i64>,
-    /// The verified Wowhead Forever citation check (t_450225fc): `Some(0)`
-    /// drops the `wowhead` citation for the named-absence sentence,
-    /// `Some(1)` affirms the page, `None` is unobserved (the KB's URL
-    /// stands). Not a visitor-facing field of its own — it decides one.
-    pub wowhead_forever_page: Option<i64>,
 }
 
 /// Where a link to an item may go. A link to a nameless item is a 404,
@@ -805,7 +794,7 @@ impl ReadModel {
     pub fn item(&self, id: i64) -> Result<Option<Item>, ReadError> {
         let sql = "SELECT id, name, item_class, quality, sell_price_copper, \
                    starts_quest, wowhead, source_db, source_table, source_id, \
-                   built_at, max_durability, wowhead_forever_page \
+                   built_at, max_durability \
                    FROM r_items WHERE id = ?1";
         let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
         let found = stmt
@@ -824,7 +813,6 @@ impl ReadModel {
                     row.get::<_, i64>(9)?,
                     row.get::<_, String>(10)?,
                     row.get::<_, Option<i64>>(11)?,
-                    row.get::<_, Option<i64>>(12)?,
                 ))
             })
             .map_err(|e| match e {
@@ -844,7 +832,7 @@ impl ReadModel {
     pub fn items(&self) -> Result<Vec<Item>, ReadError> {
         let sql = "SELECT id, name, item_class, quality, sell_price_copper, \
                    starts_quest, wowhead, source_db, source_table, source_id, \
-                   built_at, max_durability, wowhead_forever_page \
+                   built_at, max_durability \
                    FROM r_items ORDER BY id ASC";
         let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
         let rows = stmt
@@ -863,7 +851,6 @@ impl ReadModel {
                     row.get::<_, i64>(9)?,
                     row.get::<_, String>(10)?,
                     row.get::<_, Option<i64>>(11)?,
-                    row.get::<_, Option<i64>>(12)?,
                 ))
             })
             .map_err(query_failed)?;
@@ -1305,10 +1292,10 @@ macro_rules! kb_absent {
 
 /// Builds an `Item` from raw row values. NULL becomes `Absent` with a
 /// sentence; recorded zero stays `Answered(0)`; the durability extract's
-/// stamp is its meta pins, never the KB row's. A verified-dead Wowhead
-/// citation (`wowhead_forever_page = Some(0)`) turns the KB's URL into the
-/// coverage absence — the URL is real data, but citing it would land the
-/// visitor on Wowhead's dropped-item splat.
+/// stamp is its meta pins, never the KB row's. The `wowhead` URL stays a
+/// KB answer in the model — the owner ruling of 2026-12-14 (§2, no
+/// Wowhead citations) has the renderer stop emitting it, never the model
+/// stop reading it.
 #[allow(clippy::too_many_arguments)]
 fn row_to_item(
     pins: &ExtractPins,
@@ -1324,7 +1311,6 @@ fn row_to_item(
     source_id: i64,
     built_at: String,
     max_durability: Option<i64>,
-    wowhead_forever_page: Option<i64>,
 ) -> Item {
     let kb_stamp = Stamp::Kb {
         db: source_db,
@@ -1371,16 +1357,10 @@ fn row_to_item(
             reason: "the CMaNGOS durability extract names no durability for this item",
         },
     };
-    // The verified coverage check outranks the KB's URL: a dropped page
-    // renders the named absence, everything else renders the KB's answer
-    // (or the KB's own absence when the KB records no URL at all).
-    let wowhead = match (wowhead, wowhead_forever_page) {
-        (Some(_), Some(0)) => Field::Absent {
-            field: "wowhead",
-            reason: WOWHEAD_COVERAGE_ABSENT,
-        },
-        (other, _) => kb_field!("wowhead", other, kb_str),
-    };
+    // The KB's URL stays the KB's answer in the model. The renderer no
+    // longer emits it (owner ruling §2); the page gate refuses any
+    // wowhead.com href that leaks onto an item page.
+    let wowhead = kb_field!("wowhead", wowhead, kb_str);
     Item {
         id,
         name: kb_field!("name", name, kb_str),
@@ -1390,7 +1370,6 @@ fn row_to_item(
         starts_quest: kb_field!("starts_quest", starts_quest, kb_int_val),
         wowhead,
         max_durability,
-        wowhead_forever_page,
     }
 }
 

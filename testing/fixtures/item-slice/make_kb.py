@@ -357,37 +357,10 @@ def main():
     os.utime(durability_csv, (FIXTURE_EPOCH, FIXTURE_EPOCH))
     os.utime(source_json, (FIXTURE_EPOCH, FIXTURE_EPOCH))
 
-    # Create the Wowhead Forever citation-coverage input and its source.json
-    # (t_450225fc). Item 869 is the verified absence (the citation drops and
-    # the named-absence sentence renders); 868 is the verified presence; the
-    # rest are unobserved (the KB's URL stands). The sha256 is computed from
-    # the bytes just written, like every pinned input.
-    coverage_dir = out_dir / "wow-sync" / "databases" / "wowhead-forever-coverage"
-    coverage_dir.mkdir(parents=True, exist_ok=True)
-    coverage_jsonl = coverage_dir / "coverage.jsonl"
-    coverage_rows = [
-        {"item_id": 868, "forever_page": True,
-         "checked_url": "https://www.wowhead.com/forever/item=868",
-         "verified_at": "2026-12-14", "method": "browser render check"},
-        {"item_id": 869, "forever_page": False,
-         "checked_url": "https://www.wowhead.com/forever/item=869",
-         "verified_at": "2026-12-14", "method": "browser render check",
-         "evidence": "Wowhead renders \"Item #869 doesn't exist. It may have been removed from the game.\""},
-    ]
-    with open(coverage_jsonl, "w") as f:
-        for row in coverage_rows:
-            f.write(json.dumps(row, sort_keys=True) + "\n")
-    coverage_source = coverage_dir / "source.json"
-    with open(coverage_source, "w") as f:
-        f.write("{\n")
-        f.write('  "name": "coverage.jsonl",\n')
-        f.write('  "sha256": "%s",\n' % hashlib.sha256(coverage_jsonl.read_bytes()).hexdigest())
-        f.write('  "rows": %d,\n' % len(coverage_rows))
-        f.write('  "method": "live render check of wowhead.com/forever item pages",\n')
-        f.write('  "verified_at": "2026-12-14"\n')
-        f.write("}\n")
-    os.utime(coverage_jsonl, (FIXTURE_EPOCH, FIXTURE_EPOCH))
-    os.utime(coverage_source, (FIXTURE_EPOCH, FIXTURE_EPOCH))
+    # The Wowhead Forever citation-coverage input died with the citations
+    # (owner ruling §2, docs/decisions/2026-12-14-owner-directives-late.md;
+    # card t_0f5749e6). The fixture writes none; the item pages cite
+    # nothing and the gates refuse any wowhead.com href that appears.
 
     # ------------------------------------------------------------------
     # The quest-only-drop overlay's three fixture inputs: the pinned

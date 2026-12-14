@@ -109,25 +109,6 @@ DURABILITY_DIR = (REPO_ROOT / 'wow-sync/databases/polestar/data/sources'
 DURABILITY_CSV = DURABILITY_DIR / 'item_template_durability.csv'
 DURABILITY_MANIFEST = DURABILITY_DIR / 'source.json'
 
-# The Wowhead Forever citation-coverage check (t_450225fc, 2026-12-14).
-#
-# The KB records a `wowhead` URL for every item, but the URLs are the KB
-# builder's pattern output, not a checked page: Wowhead's Forever branch
-# has dropped items the wowf build still defines (item 17, Martin Fury,
-# verified live 2026-12-14 — "Item #17 doesn't exist", while the wago
-# `Item` export at the same build carries all 32,011 ids, 17 included).
-# No export we can pin discriminates dropped from live — the drop is
-# Wowhead's own database state — so the only honest input is the recorded
-# observation itself: `wowhead-forever-coverage/coverage.jsonl`, one row
-# per live render check, with its sha256 pinned in `source.json` beside
-# it like every other input. A verified page renders the citation; a
-# verified absence drops it for the named-absence sentence; an unobserved
-# item keeps the KB's URL (the observation input, not a rule, decides).
-# The check is additive: an item the input does not name is never edited.
-COVERAGE_DIR = REPO_ROOT / 'wow-sync/databases/wowhead-forever-coverage'
-COVERAGE_JSONL = COVERAGE_DIR / 'coverage.jsonl'
-COVERAGE_MANIFEST = COVERAGE_DIR / 'source.json'
-
 # The reads and writes of the durability answer this build carries. `kb_items`
 # is a source read: more KB items means more `r_items` rows. The extract and
 # its manifest are source reads too: a different extract joins different
@@ -141,26 +122,18 @@ BINDINGS = {
         "durability_extract": {"kind": "source", "varies": True,
                                "why": "the CMaNGOS item_template.MaxDurability subset joined onto r_items.max_durability by item id"},
         "durability_manifest": {"kind": "source", "varies": True,
-                               "why": "source.json declares the extract's sha256, licence and upstream; a mismatch refuses the join"},
-        "coverage_input": {"kind": "source", "varies": True,
-                           "why": "the verified Wowhead Forever page checks joined onto r_items.wowhead_forever_page by item id"},
-        "coverage_manifest": {"kind": "source", "varies": True,
-                              "why": "source.json declares the coverage input's sha256; a mismatch refuses the join"},
+                                "why": "source.json declares the extract's sha256, licence and upstream; a mismatch refuses the join"},
     },
     "writes": {
         "r_items": ["id", "name", "item_class", "quality", "sell_price_copper",
                     "starts_quest", "wowhead", "source_db", "source_table",
-                    "source_id", "built_at", "max_durability",
-                    "wowhead_forever_page"],
+                    "source_id", "built_at", "max_durability"],
         "v_items": ["id", "name", "item_class", "quality", "sell_price_copper",
                     "starts_quest", "wowhead", "source_db", "source_table",
-                    "source_id", "built_at", "max_durability",
-                    "wowhead_forever_page"],
+                    "source_id", "built_at", "max_durability"],
         "read_model_meta_keys": ["durability_extract", "durability_sha256",
                                  "durability_rows", "durability_absent",
-                                 "durability_licence", "durability_upstream",
-                                 "coverage_sha256", "coverage_rows",
-                                 "coverage_dropped", "coverage_absent"],
+                                 "durability_licence", "durability_upstream"],
     },
 }
 
@@ -460,57 +433,6 @@ def _load_durability(csv_path=None, manifest_path=None):
     return values, meta
 
 
-def _load_coverage(jsonl_path=None, manifest_path=None):
-    """(item id -> 0|1, meta) from the verified Wowhead Forever checks.
-
-    `0` = the live render check found no page on Wowhead's Forever branch
-    (the citation must drop); `1` = the check found the page; an item the
-    input does not name is unobserved (NULL — the KB's URL stands, and no
-    code anywhere decides liveness by id). A missing input is a named
-    absence in the meta, not a failed build — every `r_items` row is still
-    written with NULL there — but bytes the input's own `source.json` does
-    not declare are corruption, and the build refuses rather than join an
-    unattributable observation (the durability extract's rule).
-    """
-    jsonl_path = (Path(jsonl_path) if jsonl_path is not None
-                  else COVERAGE_JSONL)
-    manifest_path = (Path(manifest_path) if manifest_path is not None
-                     else COVERAGE_MANIFEST)
-    meta = {'coverage_sha256': '', 'coverage_rows': '0',
-            'coverage_dropped': '0', 'coverage_absent': ''}
-    if not jsonl_path.is_file():
-        meta['coverage_absent'] = f'no coverage input at {jsonl_path}'
-        return {}, meta
-    digest = sha(jsonl_path)
-    declared = ''
-    try:
-        manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
-        declared = str(manifest.get('sha256') or '')
-    except (OSError, ValueError):
-        manifest = {}
-    if declared and declared != digest:
-        raise SystemExit(
-            f'WOW_READ_BUILD FAIL: {jsonl_path} is sha256 {digest}, but '
-            f'{manifest_path.name} declares {declared}. The coverage input '
-            f'is corrupt; no citation is dropped from it.')
-    values = {}
-    with jsonl_path.open(encoding='utf-8') as handle:
-        for line in handle:
-            line = line.strip()
-            if not line:
-                continue
-            row = json.loads(line)
-            ident = _int_or_none(row.get('item_id'))
-            page = row.get('forever_page')
-            if ident is None or page not in (True, False):
-                continue
-            values[ident] = 1 if page else 0
-    meta.update(coverage_sha256=digest,
-                coverage_rows=str(len(values)),
-                coverage_dropped=str(sum(1 for v in values.values() if v == 0)))
-    return values, meta
-
-
 def require_max_durability(item_id, max_durability):
     """The item's max durability, or a refusal naming the missing field.
 
@@ -539,14 +461,17 @@ _R_ITEMS_TYPES = {
     'quality': 'INTEGER', 'sell_price_copper': 'INTEGER',
     'starts_quest': 'INTEGER', 'wowhead': 'TEXT', 'source_db': 'TEXT',
     'source_table': 'TEXT', 'source_id': 'INTEGER', 'built_at': 'TEXT',
-    'max_durability': 'INTEGER', 'wowhead_forever_page': 'INTEGER',
+    'max_durability': 'INTEGER',
 }
 # The declared columns a model built before their inputs existed cannot
 # have, and which this build adds additively in place (`_ensure_item_...
 # _column`). Their absence in an existing model is stale-by-shape, named
 # as such by --check-bindings, never a silent pass: every other declared
-# column must actually be there.
-_ADDITIVE_COLUMNS = frozenset({'max_durability', 'wowhead_forever_page'})
+# column must actually be there. (`wowhead_forever_page` used to be here;
+# the citation removal (t_0f5749e6) RETIRED it instead — models that carry
+# it get the column dropped by the same migration, never kept as dead
+# shape.)
+_ADDITIVE_COLUMNS = frozenset({'max_durability'})
 
 
 def _rel(path):
@@ -591,17 +516,12 @@ def _capability_header():
         'durability_upstream': str(manifest.get('upstream') or ''),
         'durability_commit': str(manifest.get('commit') or ''),
         'durability_licence': str(manifest.get('licence') or ''),
-        'coverage_input': _rel(COVERAGE_JSONL),
-        'coverage_sha256': (sha(COVERAGE_JSONL)
-                            if COVERAGE_JSONL.is_file() else ''),
         'read_model': _rel(OUT),
     }
     return {'header': {
         'source': (f"{provenance['kb_items']} items joined with "
                    f"{provenance['durability_extract']} "
-                   '(CMaNGOS item_template.MaxDurability subset) and with '
-                   f"{provenance['coverage_input']} "
-                   '(verified Wowhead Forever citation checks)'),
+                   '(CMaNGOS item_template.MaxDurability subset)'),
         'build': build or 'unrecorded',
         'generated_at': checked,
         'content_checked_at': checked,
@@ -612,15 +532,13 @@ def _capability_header():
     }}
 
 
-def _fixture_read_db(root, item_ids, durability, coverage=None):
+def _fixture_read_db(root, item_ids, durability):
     """A temp read model in exactly the declared shape, joined like the build.
 
     The join is the build's own rule stated once: every KB item id gets its
-    `r_items` row, `max_durability` is the extract's value or NULL, and
-    `wowhead_forever_page` is the coverage check's verdict or NULL. Nothing
-    here invents a value and nothing drops a row.
+    `r_items` row and `max_durability` is the extract's value or NULL.
+    Nothing here invents a value and nothing drops a row.
     """
-    coverage = coverage or {}
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
     path = root / 'wow_read_fixture.db'
@@ -636,8 +554,7 @@ def _fixture_read_db(root, item_ids, durability, coverage=None):
         values.update(id=ident, name=f'fixture item {ident}', quality=2,
                       source_db='wow_forever.db', source_table='items',
                       source_id=ident, built_at='fixture',
-                      max_durability=durability.get(ident),
-                      wowhead_forever_page=coverage.get(ident))
+                      max_durability=durability.get(ident))
         con.execute(f'INSERT INTO r_items VALUES ({placeholders})',
                     [values[name] for name in _R_ITEMS_COLUMNS])
     for key in _META_DURABILITY_KEYS:
@@ -655,38 +572,6 @@ def _fixture_durability(path):
                 con.execute('SELECT id, max_durability FROM r_items')}
     finally:
         con.close()
-
-
-def _fixture_coverage(path):
-    con = sqlite3.connect(f'file:{path}?mode=ro', uri=True)
-    try:
-        return {row[0]: row[1] for row in
-                con.execute(
-                    'SELECT id, wowhead_forever_page FROM r_items '
-                    'WHERE wowhead_forever_page IS NOT NULL')}
-    finally:
-        con.close()
-
-
-def _write_coverage_fixture(root, rows, *, corrupt=False):
-    """(jsonl, manifest) temp coverage input; `corrupt` declares a wrong sha."""
-    root = Path(root)
-    root.mkdir(parents=True, exist_ok=True)
-    jsonl_path = root / 'coverage.jsonl'
-    manifest_path = root / 'source.json'
-    with jsonl_path.open('w', encoding='utf-8') as handle:
-        for ident, page in rows:
-            handle.write(json.dumps(
-                {'item_id': ident, 'forever_page': bool(page),
-                 'checked_url': f'https://www.wowhead.com/forever/item={ident}',
-                 'verified_at': '2026-12-14', 'method': 'browser render check'},
-                sort_keys=True) + '\n')
-    digest = sha(jsonl_path)
-    declared = '0' * 64 if corrupt else digest
-    manifest_path.write_text(json.dumps(
-        {'name': 'coverage.jsonl', 'sha256': declared, 'rows': len(rows)},
-        sort_keys=True) + '\n', encoding='utf-8')
-    return jsonl_path, manifest_path
 
 
 def _write_extract_fixture(root, rows, *, corrupt=False):
@@ -959,7 +844,7 @@ def _check_bindings_mode(path_arg) -> int:
         suffix = ('; ' + '; '.join(notes)) if notes else ''
         print(f'check-bindings: PASS {path} carries the declared r_items '
               f'shape ({len(_R_ITEMS_COLUMNS)} columns incl. '
-              f'max_durability, wowhead_forever_page){suffix}')
+              f'max_durability){suffix}')
         return 0
     # No path: prove the declared shape on a temp fixture model, and prove
     # each varying read actually moves the answer (the ah_history pattern).
@@ -979,23 +864,6 @@ def _check_bindings_mode(path_arg) -> int:
         assert _fixture_durability(two_rows) == {868: 105, 19019: 125}, \
             'durability_extract is bound to a constant'
         varying += 2
-        # coverage_input varies: another check verdict joins its column, and
-        # an item the input does not name stays NULL (unobserved, not 0).
-        two_checks = _fixture_read_db(root / 'two-checks', [868, 19019],
-                                      {868: 105}, {868: 0})
-        assert _fixture_coverage(two_checks) == {868: 0}, \
-            'coverage_input is bound to a constant'
-        varying += 1
-        # coverage_manifest varies: a sha mismatch refuses the join.
-        bad_jsonl, bad_manifest = _write_coverage_fixture(
-            root / 'bad-coverage', [(868, False)], corrupt=True)
-        try:
-            _load_coverage(bad_jsonl, bad_manifest)
-        except SystemExit:
-            pass
-        else:
-            raise AssertionError('coverage_manifest is bound to a constant')
-        varying += 1
         # durability_manifest varies: a sha mismatch refuses the join.
         bad_csv, bad_manifest = _write_extract_fixture(
             root / 'bad', [(868, 'Ardent Custodian', 2, 4, 21, 43, 38, 105)],
@@ -1760,25 +1628,36 @@ def _ensure_quest_place_columns(dst):
 
 
 def _ensure_item_durability_column(dst):
-    """Add the additive `r_items` columns to a model that predates them.
+    """Reconcile an older model's `r_items` shape with the declared one.
 
     A full build recreates `r_items` from the DDL, but `--tables items`
     against an older model copies that model and rewrites the group, so the
-    columns (and the view over them) have to exist before the copy loop
-    writes thirteen values into an eleven-column table.
+    declared columns have to exist — and the RETIRED citation column must
+    be gone — before the copy loop writes twelve values positionally. The
+    retired column (`wowhead_forever_page`, dropped by the owner's
+    citation ruling, t_0f5749e6) is removed in place: SQLite refuses to
+    drop a column a view references, so the view dies first and is
+    rebuilt from the surviving columns.
     """
     columns = {row[1] for row in dst.execute('PRAGMA table_info(r_items)')}
-    if columns and 'max_durability' not in columns:
+    if not columns:
+        return
+    view_stale = False
+    if 'wowhead_forever_page' in columns:
+        dst.execute('DROP VIEW IF EXISTS v_items')
+        dst.execute('ALTER TABLE r_items DROP COLUMN wowhead_forever_page')
+        columns.discard('wowhead_forever_page')
+        view_stale = True
+    added = False
+    if 'max_durability' not in columns:
         dst.execute('ALTER TABLE r_items ADD COLUMN max_durability INTEGER')
-    if columns and 'wowhead_forever_page' not in columns:
-        dst.execute('ALTER TABLE r_items ADD COLUMN wowhead_forever_page INTEGER')
-    if columns and ('max_durability' not in columns
-                    or 'wowhead_forever_page' not in columns):
+        added = True
+    if added or view_stale:
         dst.execute('DROP VIEW IF EXISTS v_items')
         dst.execute('CREATE VIEW v_items AS SELECT id,name,item_class,quality,'
                     'sell_price_copper,starts_quest,wowhead,source_db,'
-                    'source_table,source_id,built_at,max_durability,'
-                    'wowhead_forever_page FROM r_items')
+                    'source_table,source_id,built_at,max_durability '
+                    'FROM r_items')
 
 
 def _load_zones(dst, src, built):
@@ -1979,11 +1858,7 @@ def main():
       -- Per-item max durability from the CMaNGOS extract beside the neighbour
       -- sources; NULL where the extract names no row for the id. Additive:
       -- the join never removes an r_items row.
-      max_durability INTEGER,
-      -- The verified Wowhead Forever citation check (t_450225fc): 1 = the
-      -- live check found the page, 0 = it found none (the citation drops),
-      -- NULL = unobserved (the KB's URL stands). Additive like durability.
-      wowhead_forever_page INTEGER);
+      max_durability INTEGER);
     CREATE TABLE r_npcs(id INTEGER PRIMARY KEY,name TEXT,zone TEXT,faction TEXT,
       source_db TEXT,source_table TEXT,source_id INTEGER,built_at TEXT);
     ''' + SPELLS_DDL + SETS_DDL + RECIPES_DDL + RECIPE_REAGENTS_DDL + '''
@@ -2015,7 +1890,7 @@ def main():
       start_where,end_where FROM r_quests;
     CREATE VIEW v_items AS SELECT id,name,item_class,quality,sell_price_copper,
       starts_quest,wowhead,source_db,source_table,source_id,built_at,
-      max_durability,wowhead_forever_page FROM r_items;
+      max_durability FROM r_items;
     CREATE VIEW v_npcs AS SELECT id,name,zone,faction,source_db,source_table,
       source_id,built_at FROM r_npcs;
     CREATE INDEX ix_r_quests_zone ON r_quests(zone);
@@ -2039,10 +1914,8 @@ def main():
                      row['start_where'], row['end_where']))
         dst.execute('insert into quests_fts(rowid,name) values (?,?)', (row['id'], row['name']))
     durability_meta = {}
-    coverage_meta = {}
     if 'items' in groups:
       durability, durability_meta = _load_durability()
-      coverage, coverage_meta = _load_coverage()
       # `quality` in r_items is the KB's quality DESIGNATION. The staged KB
       # carries it in `quality_name` (TEXT) beside the numeric `quality` id
       # (gblaku 2026-12); the older KB shape held only the text column. Both
@@ -2052,13 +1925,12 @@ def main():
       quality_expr = ('quality_name' if 'quality_name' in item_cols
                       else 'quality')
       for row in src.execute('select * from items'):
-        dst.execute('insert into r_items values (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        dst.execute('insert into r_items values (?,?,?,?,?,?,?,?,?,?,?,?)',
                     (row['id'], row['name'], row['item_class'],
                      row[quality_expr],
                      row['sell_price_copper'], row['starts_quest'], row['wowhead'],
                      'wow_forever.db', 'items', row['id'], built_items,
-                     durability.get(_int_or_none(row['id'])),
-                     coverage.get(_int_or_none(row['id']))))
+                     durability.get(_int_or_none(row['id']))))
         dst.execute('insert into items_fts(rowid,name) values (?,?)', (row['id'], row['name']))
     if 'npcs' in groups:
       for row in src.execute('select * from npcs'):
@@ -2237,10 +2109,6 @@ def main():
         ('durability_absent', durability_meta['durability_absent']),
         ('durability_licence', durability_meta['durability_licence']),
         ('durability_upstream', durability_meta['durability_upstream']),
-        ('coverage_sha256', coverage_meta['coverage_sha256']),
-        ('coverage_rows', coverage_meta['coverage_rows']),
-        ('coverage_dropped', coverage_meta['coverage_dropped']),
-        ('coverage_absent', coverage_meta['coverage_absent']),
         ]
     for key, value in pairs:
         dst.execute('insert or replace into read_model_meta values (?,?)', (key, value))

@@ -68,7 +68,6 @@ FIELD_OF = {
     "item_class": ("item.class",),
     "quality": ("item.quality",),
     "starts_quest": ("item.starts_quest",),
-    "wowhead": ("item.wowhead",),
     "max_durability": ("item.max_durability",),
     # The quest-only-drop overlay's cells: server tier only — the overlay
     # is the only source that carries them (data-precedence.md, matrix).

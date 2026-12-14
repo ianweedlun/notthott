@@ -145,19 +145,15 @@ RULES = [
 
 
 def clean_fixtures():
-    """The permitted uses: a citation link in a rendered page, the
-    citation renderer, a tagline mention. No rule may fire on these."""
+    """The permitted uses: mentions in prose and the gate's own CI wire.
+    No rule may fire on these. The citation removal (t_0f5749e6, owner
+    ruling §2) took the two former uses — a citation link in a rendered
+    page and the citation renderer line — out of the tree entirely: the
+    renderer never emits a Wowhead field any more, so the fixtures that
+    blessed those shapes were retired with it. The policy itself is
+    unchanged (Tier 4: citation only, no fetcher/crawler); the page gates
+    now refuse any wowhead.com href that appears on an item page."""
     return [
-        (
-            "site/golden/item/868/index.html",
-            "<tr><td><a href=\"https://www."
-            + 'wowhead.com/item=868">Wowhead</a></td></tr>\n',
-        ),
-        (
-            "site/render/src/main.rs",
-            'rows.push_str(&field_row("Wowhead", '
-            + '"wowhead", &item.wowhead));\n',
-        ),
         (
             "README.md",
             "A Wowhead-class database site for WoW Forever.\n",

@@ -609,7 +609,11 @@ fn render_item_page(
         &item.starts_quest,
         |v| v.to_string(),
     ));
-    rows.push_str(&field_row("Wowhead", "wowhead", &item.wowhead));
+    // The Wowhead citation row is gone outright (owner ruling §2,
+    // docs/decisions/2026-12-14-owner-directives-late.md): no item page
+    // emits a wowhead.com link, and an absent citation is silence — no
+    // named-absence sentence stands in for it. The page gate refuses any
+    // wowhead.com href that appears on an item page.
     rows.push_str(&int_field_row(
         "Max durability",
         "max_durability",

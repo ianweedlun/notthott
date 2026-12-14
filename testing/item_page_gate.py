@@ -35,11 +35,6 @@ HOST_PATH = "/home/"
 # B7: a KB absence is a sentence that names the field it refuses.
 KB_ABSENCE = "the KB records no {field} for this item"
 
-# The t_450225fc sentence: a citation the pinned coverage check dropped.
-# Must stay in lockstep with notthott-data's WOWHEAD_COVERAGE_ABSENT.
-COVERAGE_ABSENCE = ("the verified Wowhead Forever coverage check records "
-                    "no page for this item — the citation is dropped")
-
 
 class Page:
     """Parses one item page: attributes, visible text, absences."""
@@ -109,14 +104,9 @@ def expected_from_model(model: Path):
             "select id, name from r_items where name is not null order by id")]
         skipped = conn.execute(
             "select count(*) from r_items where name is null").fetchone()[0]
-        # The citation verdict per item id: wowhead_forever_page (0 = the
-        # coverage check dropped it, 1 = verified, NULL = unobserved) with
-        # the KB-recorded URL the page must not render when it is 0.
-        coverage = {r[0]: (r[1], r[2]) for r in conn.execute(
-            "select id, wowhead_forever_page, wowhead from r_items")}
     finally:
         conn.close()
-    return rows, skipped, coverage
+    return rows, skipped
 
 
 def check_counts(stdout: str, expected_rows: list, expected_skipped: int):
@@ -169,9 +159,9 @@ def model_stamps(model: Path):
     return meta["built_at"], meta["build"]
 
 
-def check_pages(dist: Path, stamps: tuple, coverage: dict):
+def check_pages(dist: Path, stamps: tuple):
     """B5/B6/B7/B8/B10/B11/B15 over the fresh render, plus the
-    wowhead-citation rule (t_450225fc)."""
+    no-wowhead-citations rule (t_0f5749e6)."""
     built_at, kb_build = stamps
     for id_ in sorted(int(p.name) for p in (dist / "item").iterdir()):
         page = Page(dist / "item" / str(id_) / "index.html")
@@ -203,30 +193,21 @@ def check_pages(dist: Path, stamps: tuple, coverage: dict):
             elif field.startswith("quest_drop_"):
                 if "overlay dataset" not in sentence:
                     fail("absence-sentences", f"item {id_}: the {field} absence sentence does not name its subject")
-            elif field == "wowhead" and sentence == COVERAGE_ABSENCE:
-                pass  # the wowhead-citation rule checks this against the model
             elif sentence != KB_ABSENCE.format(field=field):
                 fail(
                     "absence-sentences",
                     f"item {id_}: the {field} absence sentence is {sentence!r}, not the field-naming sentence",
                 )
 
-        # The Wowhead citation answers to the model's coverage verdict
-        # (t_450225fc): a dropped citation must render the named absence
-        # and never the dead URL; any other verdict must not claim the
-        # absence. No id literal — the model's column decides.
-        verdict, wowhead_url = coverage.get(id_, (None, None))
-        dropped_absence = COVERAGE_ABSENCE in page.raw
-        if verdict == 0:
-            if not dropped_absence:
-                fail("wowhead-citation",
-                     f"item {id_}: the coverage check dropped the citation but the page does not say so")
-            if wowhead_url and wowhead_url in page.raw:
-                fail("wowhead-citation",
-                     f"item {id_}: the dropped citation's URL {wowhead_url!r} still renders — the visitor lands on the dead page")
-        elif dropped_absence:
-            fail("wowhead-citation",
-                 f"item {id_}: the page claims a dropped citation the model never recorded")
+        # The citation removal (t_0f5749e6, owner ruling §2 in
+        # docs/decisions/2026-12-14-owner-directives-late.md): NO item page
+        # carries a wowhead.com reference — not a link, not a mention. This
+        # is the removal's own guard: a regression to citations must not be
+        # able to ship silently.
+        if "wowhead.com" in page.raw:
+            fail("no-wowhead-citations",
+                 f"item {id_}: a wowhead.com reference renders — the owner "
+                 "ruling removed the citations outright")
 
         # B8: server-tier fields carry their pins — the extract pins for
         # extract-sourced fields (licence + upstream), the dataset pins for
@@ -251,11 +232,15 @@ def check_pages(dist: Path, stamps: tuple, coverage: dict):
 
         # B6: the page names the model's stamps AND the source filename in
         # visible text (refuted once for attribute-only provenance — the
-        # rule now demands the name, and the plant scrubs it).
+        # rule now demands the name, and the plant scrubs it). A page with
+        # no answered cell has no row-level source to name: the header's
+        # model stamps are all it carries (the filler items' only KB answer
+        # was the Wowhead URL, gone with the citations — t_0f5749e6).
         joined = " ".join(page.texts)
         if built_at not in joined or kb_build not in joined:
             fail("visible-source", f"item {id_}: page text must name built_at and KB build")
-        if "source: wow_forever.db" not in joined:
+        if any("data-value" in attrs for attrs in page.attrs) \
+                and "source: wow_forever.db" not in joined:
             fail("visible-source", f"item {id_}: visible text must name the source filename")
 
         # B10: no host paths, no relative age, no clock.
@@ -447,29 +432,18 @@ def plant_page(rule: str, page_html: str) -> str:
         return re.sub(
             r'<td colspan="5" class="absent" data-field="quest_drop_sources"[^>]*>.*?</td>',
             "", page_html, count=1, flags=re.DOTALL)
-    if rule == "wowhead-citation":
-        # Whichever lie the scenario hands in: the coverage item's page
-        # reinstates the dead citation as a fully-stamped answered row
-        # (the exact pre-fix render); a clean page claims the dropped
-        # citation the model never recorded.
-        if COVERAGE_ABSENCE in page_html:
-            built = re.search(r'data-built-at="([^"]+)"', page_html).group(1)
-            row = ('<tr><th scope="row">Wowhead</th><td data-field="wowhead" '
-                   'data-value="https://www.wowhead.com/item=869" '
-                   'data-source="wow_forever.db/items/869" '
-                   f'data-built-at="{built}" data-tier="kb" >'
-                   'https://www.wowhead.com/item=869 <small class="src">'
-                   'source: wow_forever.db/items/869</small></td></tr>')
-            return re.sub(
-                r'<tr><th scope="row">Wowhead</th><td class="absent" data-field="wowhead" data-absent="1">.*?</td></tr>',
-                row, page_html, count=1, flags=re.DOTALL)
+    if rule == "no-wowhead-citations":
+        # The exact pre-removal render: the citation as the renderer used
+        # to emit it, stamped like every other row — the lie the removal
+        # guard exists to catch, on whichever page the scenario hands in.
         built = re.search(r'data-built-at="([^"]+)"', page_html).group(1)
-        row = ('<tr><th scope="row">Wowhead</th><td class="absent" '
-               'data-field="wowhead" data-absent="1">'
-               + COVERAGE_ABSENCE + '</td></tr>')
-        return re.sub(
-            r'<tr><th scope="row">Wowhead</th><td data-field="wowhead" .*?</td></tr>',
-            row, page_html, count=1, flags=re.DOTALL)
+        row = ('<tr><th scope="row">Wowhead</th><td data-field="wowhead" '
+               'data-value="https://www.wowhead.com/item=869" '
+               'data-source="wow_forever.db/items/869" '
+               f'data-built-at="{built}" data-tier="kb" >'
+               'https://www.wowhead.com/item=869 <small class="src">'
+               'source: wow_forever.db/items/869</small></td></tr>')
+        return page_html.replace("</table>", row + "</table>", 1)
     if rule == "external-resources":
         anchor = "</main>" if "</main>" in page_html else "</body>"
         return page_html.replace(anchor, f'<script src="https://cdn.example/x.js"></script>{anchor}', 1)
@@ -482,16 +456,15 @@ def from_self_test():
     root = Path(tempfile.gettempdir()) / "notthott-item-page-gate"
     model = root / "kbroot/wow-sync/databases/recipes/wow-forever-db/wow_read.db"
     dist = root / "dist"
-    expected_rows, _skipped, coverage = expected_from_model(model)
+    expected_rows, _skipped = expected_from_model(model)
     check_page_set(dist, [row[0] for row in expected_rows])
-    check_pages(dist, model_stamps(model), coverage)
+    check_pages(dist, model_stamps(model))
     check_drop_sources(dist, model)
     check_search_index(dist, expected_rows)
     check_goldens(dist)
 
 
-def self_test(dist: Path, expected_rows: list, expected_skipped: int,
-              coverage: dict):
+def self_test(dist: Path, expected_rows: list, expected_skipped: int):
     """Each planted defect must turn its named check red — else the gate lies.
 
     Every scenario runs the FULL pipeline (page set, pages, search index,
@@ -539,12 +512,10 @@ def self_test(dist: Path, expected_rows: list, expected_skipped: int,
          lambda: plant_page("drop-sources", read_pristine("item/868/index.html"))),
         ("drop-sources", "item/869/index.html",
          lambda: plant_page("drop-sources", read_pristine("item/869/index.html"))),
-        # The Wowhead citation (t_450225fc): the coverage item's page must
-        # not resurrect the dead link, and no other page may claim the drop.
-        ("wowhead-citation", "item/869/index.html",
-         lambda: plant_page("wowhead-citation", read_pristine("item/869/index.html"))),
-        ("wowhead-citation", "item/872/index.html",
-         lambda: plant_page("wowhead-citation", read_pristine("item/872/index.html"))),
+        # The citation removal (t_0f5749e6): a page that grows a Wowhead
+        # citation again — the exact pre-removal render — must die by name.
+        ("no-wowhead-citations", "item/869/index.html",
+         lambda: plant_page("no-wowhead-citations", read_pristine("item/869/index.html"))),
         ("visible-source", "item/872/index.html",
          lambda: plant_page("visible-source", read_pristine("item/872/index.html"))),
         ("external-resources", "item/872/index.html",
@@ -638,9 +609,9 @@ def main():
         except (IndexError, ValueError):
             print("usage: item_page_gate.py --model <read_model.db> --dist <tree>", file=sys.stderr)
             sys.exit(2)
-        expected_rows, _skipped, coverage = expected_from_model(model)
+        expected_rows, _skipped = expected_from_model(model)
         check_page_set(dist, [row[0] for row in expected_rows])
-        check_pages(dist, model_stamps(model), coverage)
+        check_pages(dist, model_stamps(model))
         check_drop_sources(dist, model)
         check_search_index(dist, expected_rows)
         print("ITEM_PAGE_GATE OK supplied tree: provenance, absence, drop sources, search index all green")
@@ -652,17 +623,17 @@ def main():
     model = build_fixture(root)
     dist = root / "dist"
     stdout = render(model, dist)
-    expected_rows, expected_skipped, coverage = expected_from_model(model)
+    expected_rows, expected_skipped = expected_from_model(model)
 
     if "--self-test" in sys.argv:
         check_counts(stdout, expected_rows, expected_skipped)
-        self_test(dist, expected_rows, expected_skipped, coverage)
+        self_test(dist, expected_rows, expected_skipped)
         print("ITEM_PAGE_GATE OK self-test green")
         return
 
     check_counts(stdout, expected_rows, expected_skipped)
     check_page_set(dist, [row[0] for row in expected_rows])
-    check_pages(dist, model_stamps(model), coverage)
+    check_pages(dist, model_stamps(model))
     check_drop_sources(dist, model)
     check_search_index(dist, expected_rows)
     check_goldens(dist)
