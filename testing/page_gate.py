@@ -29,6 +29,11 @@ GOLDEN = REPO / "site" / "golden"
 RELATIVE_AGE = re.compile(r"\b\d+\s+(seconds?|minutes?|hours?|days?|weeks?|months?|years?)\s+old\b")
 HOST_PATH = "/home/"
 
+# The t_450225fc sentence: a citation the pinned coverage check dropped.
+# Must stay in lockstep with notthott-data's WOWHEAD_COVERAGE_ABSENT.
+COVERAGE_ABSENCE = ("the verified Wowhead Forever coverage check records "
+                    "no page for this item — the citation is dropped")
+
 # The ids the fixture guarantees. Items: named rows get pages, 871 (NULL
 # name) does not. Spells: 500-505 get pages; 506 (empty name) and the
 # non-integer recipe id must not.
@@ -124,6 +129,10 @@ def expected_from_model(model: Path):
             conn.execute("select value from read_model_meta where key = ?",
                          (key,)).fetchone()[0]
             for key in ("built_at", "build"))
+        # The Wowhead citation verdict (t_450225fc): the model's per-item
+        # column decides which citations drop; JSON keys are strings.
+        wowhead = {str(r[0]): [r[1], r[2]] for r in conn.execute(
+            "select id, wowhead_forever_page, wowhead from r_items")}
     finally:
         conn.close()
     # The linkable kinds — derived from the page sets the model names (the
@@ -139,7 +148,8 @@ def expected_from_model(model: Path):
         linkable.append("spell")
     suggest = {k: v for k, v in suggest.items() if k in linkable}
     return {"item_ids": item_ids, "skipped": skipped, "spell_ids": spell_ids,
-            "suggest": suggest, "built_at": built_at, "build": build}
+            "suggest": suggest, "built_at": built_at, "build": build,
+            "wowhead": wowhead}
 
 
 def save_expected(root: Path, expected: dict):
@@ -211,6 +221,24 @@ def check_item_pages(dist: Path, expected: dict, fixture_traps: bool = True):
             fail("no-host-paths", f"item {id_}: a host path leaked into the page")
         if RELATIVE_AGE.search(page.raw):
             fail("no-clock", f"item {id_}: a relative-age phrase is a clock read")
+
+        # The Wowhead citation answers to the model's coverage verdict
+        # (t_450225fc): a dropped citation renders the named absence and
+        # never the dead URL; no other page claims the drop. The verdict
+        # comes from the model's own r_items.wowhead_forever_page column.
+        verdict, wowhead_url = expected.get("wowhead", {}).get(
+            str(id_), [None, None])
+        dropped_absence = COVERAGE_ABSENCE in page.raw
+        if verdict == 0:
+            if not dropped_absence:
+                fail("wowhead-citation",
+                     f"item {id_}: the coverage check dropped the citation but the page does not say so")
+            if wowhead_url and wowhead_url in page.raw:
+                fail("wowhead-citation",
+                     f"item {id_}: the dropped citation's URL still renders — the visitor lands on the dead page")
+        elif dropped_absence:
+            fail("wowhead-citation",
+                 f"item {id_}: the page claims a dropped citation the model never recorded")
 
         # B11: hostile characters parse as text (checked concretely on 874,
         # a fixture trap row).
@@ -790,6 +818,20 @@ def plant(page_html: str, rule: str) -> str:
         return page_html.replace("</main>", "<p>3 days old</p></main>")
     if rule == "escaping":
         return page_html.replace("&lt;v2&gt;", "<v2>")
+    if rule == "wowhead-citation":
+        # The exact pre-fix lie: the coverage item's dead citation rendered
+        # as a fully-stamped answered row, the way the renderer emitted it
+        # before the citation check existed.
+        built = re.search(r'data-built-at="([^"]+)"', page_html).group(1)
+        row = ('<tr><th scope="row">Wowhead</th><td data-field="wowhead" '
+               'data-value="https://www.wowhead.com/item=869" '
+               'data-source="wow_forever.db/items/869" '
+               f'data-built-at="{built}" data-tier="kb" >'
+               'https://www.wowhead.com/item=869 <small class="src">'
+               'source: wow_forever.db/items/869</small></td></tr>')
+        return re.sub(
+            r'<tr><th scope="row">Wowhead</th><td class="absent" data-field="wowhead" data-absent="1">.*?</td></tr>',
+            row, page_html, count=1, flags=re.DOTALL)
     if rule == "visible-source":
         return re.sub(r"KB build [\w.]+", "KB build", page_html, count=1)
     if rule == "goldens":
@@ -881,6 +923,9 @@ def self_test(dist: Path):
         "no-clock": item_dir / "872/index.html",
         "escaping": item_dir / "874/index.html",
         "visible-source": item_dir / "872/index.html",
+        # t_450225fc: the coverage item (869) must not resurrect the dead
+        # citation — the plant reinstates the exact pre-fix render.
+        "wowhead-citation": item_dir / "869/index.html",
         "spell-provenance-completeness": spell_dir / "501/index.html",
         "spell-absence-sentences": spell_dir / "501/index.html",
         "recipe-lineage-verbatim": spell_dir / "500/index.html",
