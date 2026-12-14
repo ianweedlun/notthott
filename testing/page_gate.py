@@ -21,11 +21,17 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import typing
 from html.parser import HTMLParser
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 GOLDEN = REPO / "site" / "golden"
+# The parent self-test run names its own scratch root for the
+# --from-self-test subprocesses (never a shared fixed path — two runs on
+# one fixed path destroy each other, and a dead run's tree must never be
+# reused by the next verdict).
+ROOT_ENV = "NOTTHOTT_PAGE_GATE_ROOT"
 RELATIVE_AGE = re.compile(r"\b\d+\s+(seconds?|minutes?|hours?|days?|weeks?|months?|years?)\s+old\b")
 # A stamped value cell carries source prose verbatim (`data-value`), and that
 # prose can legitimately say "a mere 14 years old" (real quest 388). The clock
@@ -93,7 +99,7 @@ def render(model: Path, out: Path) -> str:
     return proc.stdout.strip()
 
 
-def fail(rule: str, detail: str):
+def fail(rule: str, detail: str) -> typing.NoReturn:
     print(f"PAGE_GATE FAIL {rule}: {detail}")
     sys.exit(1)
 
@@ -1229,6 +1235,25 @@ def self_test(dist: Path):
     item_dir = dist / "item"
     spell_dir = dist / "spell"
     quest_dir = dist / "quest"
+
+    # Clean-room rule: the baseline must be green BEFORE any plant. If the
+    # freshly rendered tree is already red, whatever is being read is
+    # leftover state, not this run's plants — refuse by name instead of
+    # misreporting a verdict about residue as a verdict about a plant
+    # (observed during the #539 merge: an interrupted self-test's residue
+    # flipped the next run's verdict).
+    baseline = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
+        capture_output=True, text=True,
+    )
+    if baseline.returncode != 0:
+        print("PAGE_GATE SELF-TEST FAIL: stale-plant-residue — the freshly "
+              "rendered tree is red before any plant was applied; refusing "
+              "to plant (the verdict below is about leftover state, not "
+              "this run's defects):")
+        print(baseline.stdout + baseline.stderr)
+        sys.exit(1)
+
     # Each defect goes into a page that actually carries that shape:
     # 872 is fully answered (provenance/server pins), 870 has real absences,
     # 874 carries the hostile name, 500 is the complete recipe, 501 the
@@ -1283,10 +1308,12 @@ def self_test(dist: Path):
     pristine = {p: p.read_text() for p in set(targets.values())}
     pristine[escaping_spell] = escaping_spell.read_text()
     for rule, page_path in targets.items():
+        # Restore-before-plant: every plant is written over the pristine
+        # bytes, so the cycle is idempotent — no order, no prior state,
+        # changes the verdict.
+        page_path.write_text(pristine[page_path])
         page_path.write_text(plant(pristine[page_path], rule))
         refuse(rule, rule)
-        # Restore immediately: the next rule's subprocess must see exactly
-        # one planted defect, not this one's leftovers masking it.
         page_path.write_text(pristine[page_path])
     # spell-page-count: a page for 506 must exist to be caught, then die.
     ghost = spell_dir / "506"
@@ -1482,8 +1509,19 @@ def self_test(dist: Path):
 def main():
     if "--from-self-test" in sys.argv:
         # Re-run the page checks over the (possibly planted) dist tree,
-        # against the page set the model named (never a literal).
-        root = Path(tempfile.gettempdir()) / "notthott-page-gate"
+        # against the page set the model named (never a literal). The root
+        # is the one the parent self-test run named — never a shared fixed
+        # path, whose leftover state flips verdicts.
+        value = os.environ.get(ROOT_ENV)
+        if not value:
+            fail(
+                "fixture-root",
+                f"--from-self-test without ${ROOT_ENV}: the parent self-test "
+                "run names its own scratch root, and this mode refuses to "
+                "guess one (a shared or stale root is exactly the leftover "
+                "state that flips a verdict)",
+            )
+        root = Path(value)
         check_pages(root / "dist", load_expected(root))
         return
 
@@ -1515,60 +1553,65 @@ def main():
               "stamps, search index, search shell all green")
         return
 
-    root = Path(tempfile.gettempdir()) / "notthott-page-gate"
-    if root.exists():
-        shutil.rmtree(root)
-    root.mkdir(parents=True)
-    model = build_fixture(root)
-    dist = root / "dist"
-    stdout = render(model, dist)
-    expected = expected_from_model(model)
-    save_expected(root, expected)
+    # A root unique to THIS run: two runs on one shared fixed path destroy
+    # each other, and an interrupted run's tree must never be reused by
+    # the next verdict. The root dies with the run; a SIGKILL orphan can
+    # only ever leave an unreferenced scratch dir.
+    root = Path(tempfile.mkdtemp(prefix="notthott-page-gate-"))
+    os.environ[ROOT_ENV] = str(root)
+    try:
+        model = build_fixture(root)
+        dist = root / "dist"
+        stdout = render(model, dist)
+        expected = expected_from_model(model)
+        save_expected(root, expected)
 
-    # The renderer's own count line must agree with the model (B9).
-    m = re.fullmatch(
-        r"pages=(\d+) spell_pages=(\d+) quest_pages=(\d+) suggest=(\d+) skipped_no_name=(\d+)",
-        stdout)
-    if not m:
-        fail("page-count", f"renderer printed no count line: {stdout!r}")
-    pages, spell_pages, quest_pages, suggest, skipped = (int(m.group(i)) for i in (1, 2, 3, 4, 5))
-    want_suggest = sum(len(v) for v in expected["suggest"].values())
-    if (pages != len(expected["item_ids"])
-            or spell_pages != len(expected["spell_ids"])
-            or quest_pages != len(expected["quest_ids"])
-            or suggest != want_suggest
-            or skipped != expected["skipped"]):
-        fail(
-            "page-count",
-            f"renderer claims pages={pages} spell_pages={spell_pages} "
-            f"quest_pages={quest_pages} suggest={suggest} skipped_no_name={skipped}, "
-            f"the model names {len(expected['item_ids'])} pages / "
-            f"{len(expected['spell_ids'])} spell pages / "
-            f"{len(expected['quest_ids'])} quest pages / "
-            f"{want_suggest} suggest rows / {expected['skipped']} skipped",
-        )
+        # The renderer's own count line must agree with the model (B9).
+        m = re.fullmatch(
+            r"pages=(\d+) spell_pages=(\d+) quest_pages=(\d+) suggest=(\d+) skipped_no_name=(\d+)",
+            stdout)
+        if not m:
+            fail("page-count", f"renderer printed no count line: {stdout!r}")
+        pages, spell_pages, quest_pages, suggest, skipped = (int(m.group(i)) for i in (1, 2, 3, 4, 5))
+        want_suggest = sum(len(v) for v in expected["suggest"].values())
+        if (pages != len(expected["item_ids"])
+                or spell_pages != len(expected["spell_ids"])
+                or quest_pages != len(expected["quest_ids"])
+                or suggest != want_suggest
+                or skipped != expected["skipped"]):
+            fail(
+                "page-count",
+                f"renderer claims pages={pages} spell_pages={spell_pages} "
+                f"quest_pages={quest_pages} suggest={suggest} skipped_no_name={skipped}, "
+                f"the model names {len(expected['item_ids'])} pages / "
+                f"{len(expected['spell_ids'])} spell pages / "
+                f"{len(expected['quest_ids'])} quest pages / "
+                f"{want_suggest} suggest rows / {expected['skipped']} skipped",
+            )
 
-    if "--self-test" in sys.argv:
-        self_test(dist)
-        print("PAGE_GATE OK self-test green")
-        return
+        if "--self-test" in sys.argv:
+            self_test(dist)
+            print("PAGE_GATE OK self-test green")
+            return
 
-    check_pages(dist, expected)
-    check_goldens(dist)
-    # --also-supplied: run the supplied-tree rules over the fixture tree
-    # this run just rendered, so the supplied mode's wiring is exercised
-    # where CI can see it. Real scale stays manual by construction — the
-    # real corpus is not in CI — but a broken supplied mode (the mode the
-    # zero-state lie needed) must not be discovered only by hand.
-    if "--also-supplied" in sys.argv:
-        check_item_pages(dist, expected, fixture_traps=False)
-        check_spell_pages(dist, expected, fixture_traps=False)
-        check_quest_pages(dist, expected, fixture_traps=False)
-        check_search_index(dist, expected)
-        check_search_pages(dist)
-        print("PAGE_GATE OK supplied-tree pass over the same fixture tree: "
-              "the supplied mode's rules run green there too")
-    print("PAGE_GATE OK provenance, absence, escaping, lineage, routes, search, goldens all green")
+        check_pages(dist, expected)
+        check_goldens(dist)
+        # --also-supplied: run the supplied-tree rules over the fixture tree
+        # this run just rendered, so the supplied mode's wiring is exercised
+        # where CI can see it. Real scale stays manual by construction — the
+        # real corpus is not in CI — but a broken supplied mode (the mode the
+        # zero-state lie needed) must not be discovered only by hand.
+        if "--also-supplied" in sys.argv:
+            check_item_pages(dist, expected, fixture_traps=False)
+            check_spell_pages(dist, expected, fixture_traps=False)
+            check_quest_pages(dist, expected, fixture_traps=False)
+            check_search_index(dist, expected)
+            check_search_pages(dist)
+            print("PAGE_GATE OK supplied-tree pass over the same fixture tree: "
+                  "the supplied mode's rules run green there too")
+        print("PAGE_GATE OK provenance, absence, escaping, lineage, routes, search, goldens all green")
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
 
 
 if __name__ == "__main__":

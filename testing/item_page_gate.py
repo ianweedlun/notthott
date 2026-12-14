@@ -18,17 +18,24 @@ Exits 0 green; non-zero names the first failing rule on stderr.
 
 import ast
 import json
+import os
 import re
 import shutil
 import sqlite3
 import subprocess
 import sys
 import tempfile
+import typing
 from html.parser import HTMLParser
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 GOLDEN = REPO / "site" / "golden"
+# The parent self-test run names its own scratch root for the
+# --from-self-test subprocesses (never a shared fixed path — two runs on
+# one fixed path destroy each other, and a dead run's tree must never be
+# reused by the next verdict).
+ROOT_ENV = "NOTTHOTT_ITEM_PAGE_GATE_ROOT"
 RELATIVE_AGE = re.compile(r"\b\d+\s+(seconds?|minutes?|hours?|days?|weeks?|months?|years?)\s+old\b")
 HOST_PATH = "/home/"
 
@@ -86,7 +93,7 @@ def render(model: Path, out: Path) -> str:
     return proc.stdout.strip()
 
 
-def fail(rule: str, detail: str):
+def fail(rule: str, detail: str) -> typing.NoReturn:
     print(f"ITEM_PAGE_GATE FAIL {rule}: {detail}")
     sys.exit(1)
 
@@ -268,10 +275,18 @@ def check_pages(dist: Path, stamps: tuple):
         (dist / "search" / "index.html").read_text(), "the search shell")
 
 
-def check_goldens(dist: Path):
-    """B4: byte-identical to the committed goldens, zero normalization."""
+def check_goldens(dist: Path, golden: Path | None = None):
+    """B4: byte-identical to the goldens, zero normalization.
+
+    The plain gate checks the committed goldens (the product rule); the
+    self-test's subprocess checks the run's own scratch copy — a plant
+    against the committed goldens would write residue into the live
+    working tree, and an interrupted run's residue must never be able to
+    flip the next verdict (observed 2026-12-14 during the #539 merge)."""
+    if golden is None:
+        golden = GOLDEN
     result = subprocess.run(
-        ["diff", "-r", str(GOLDEN), str(dist)],
+        ["diff", "-r", str(golden), str(dist)],
         capture_output=True,
         text=True,
     )
@@ -457,10 +472,24 @@ def plant_page(rule: str, page_html: str) -> str:
     raise AssertionError(rule)
 
 
+def fixture_root() -> Path:
+    """The scratch root this run's parent named — never a shared fixed path."""
+    value = os.environ.get(ROOT_ENV)
+    if not value:
+        fail(
+            "fixture-root",
+            f"--from-self-test without ${ROOT_ENV}: the parent self-test run "
+            "names its own scratch root, and this mode refuses to guess one "
+            "(a shared or stale root is exactly the leftover state that "
+            "flips a verdict)",
+        )
+    return Path(value)
+
+
 def from_self_test():
     """The full pipeline over the (possibly planted) tree — every plant is
     validated against every rule, not just the one it targets."""
-    root = Path(tempfile.gettempdir()) / "notthott-item-page-gate"
+    root = fixture_root()
     model = root / "kbroot/wow-sync/databases/recipes/wow-forever-db/wow_read.db"
     dist = root / "dist"
     expected_rows, _skipped = expected_from_model(model)
@@ -468,7 +497,7 @@ def from_self_test():
     check_pages(dist, model_stamps(model))
     check_drop_sources(dist, model)
     check_search_index(dist, expected_rows)
-    check_goldens(dist)
+    check_goldens(dist, golden=root / "golden")
 
 
 def self_test(dist: Path, expected_rows: list, expected_skipped: int):
@@ -535,39 +564,79 @@ def self_test(dist: Path, expected_rows: list, expected_skipped: int):
     pristine_search = (dist / "search.json").read_text()
     pristine_golden = (GOLDEN / "index.html").read_text()
 
+    # Clean-room rule 1: the goldens plant never touches the committed
+    # goldens. The subprocess verifies against this run's own scratch copy
+    # — a plant into site/golden/ is residue in the live working tree, and
+    # an interrupted run's residue flipped the next gate's verdict during
+    # the #539 merge (a false red, the cheap version of the expensive
+    # failure).
+    golden_copy = dist.parent / "golden"
+    shutil.copytree(GOLDEN, golden_copy)
+
+    # Clean-room rule 2: the baseline must be green BEFORE any plant. If
+    # the freshly rendered tree is already red, whatever is being read is
+    # leftover state, not this run's plants — refuse by name instead of
+    # misreporting a verdict about residue as a verdict about a plant.
+    baseline = run_gate()
+    if baseline.returncode != 0:
+        print("ITEM_PAGE_GATE SELF-TEST FAIL: stale-plant-residue — the "
+              "freshly rendered tree is red before any plant was applied; "
+              "refusing to plant (the verdict below is about leftover "
+              "state, not this run's defects):")
+        print(baseline.stdout + baseline.stderr)
+        sys.exit(1)
+
     def read_pristine(rel: str) -> str:
         return pristine_pages[rel]
 
-    for rule, rel, plant in scenarios:
-        (dist / rel).write_text(plant())
-        expect_red(rule, run_gate())
-        (dist / rel).write_text(pristine_pages[rel])
+    try:
+        for rule, rel, plant in scenarios:
+            # Restore-before-plant AND restore-after: the plant/verify
+            # cycle is idempotent — every scenario runs against exactly
+            # one live defect, regardless of what ran before it.
+            (dist / rel).write_text(pristine_pages[rel])
+            (dist / rel).write_text(plant())
+            expect_red(rule, run_gate())
+            (dist / rel).write_text(pristine_pages[rel])
 
-    # Whole-tree plants: a ghost page, a truncated index, a tampered golden.
-    ghost = inject_page_count(dist)
-    expect_red("page-count", run_gate())
-    shutil.rmtree(ghost)
+        # Whole-tree plants: a ghost page, a truncated index, a tampered
+        # golden (the scratch copy — never the committed one).
+        ghost = inject_page_count(dist)
+        expect_red("page-count", run_gate())
+        shutil.rmtree(ghost)
 
-    inject_search_index(dist)
-    expect_red("search-index", run_gate())
-    (dist / "search.json").write_text(pristine_search)
+        inject_search_index(dist)
+        expect_red("search-index", run_gate())
+        (dist / "search.json").write_text(pristine_search)
 
-    # D1's class, item flavour: a renamed row — every id stays honest,
-    # the name the visitor reads lies. The rule reads (id, name).
-    planted = json.loads(pristine_search)
-    target = next(e for e in planted if e["kind"] == "item")
-    target["name"] = "Renamed Behind The Model's Back"
-    (dist / "search.json").write_text(json.dumps(planted))
-    expect_red("search-index", run_gate())
-    (dist / "search.json").write_text(pristine_search)
+        # D1's class, item flavour: a renamed row — every id stays honest,
+        # the name the visitor reads lies. The rule reads (id, name).
+        planted = json.loads(pristine_search)
+        target = next(e for e in planted if e["kind"] == "item")
+        target["name"] = "Renamed Behind The Model's Back"
+        (dist / "search.json").write_text(json.dumps(planted))
+        expect_red("search-index", run_gate())
+        (dist / "search.json").write_text(pristine_search)
 
-    (GOLDEN / "index.html").write_text(pristine_golden.replace("</h1>", "tampered</h1>", 1))
-    expect_red("goldens", run_gate())
-    (GOLDEN / "index.html").write_text(pristine_golden)
+        (golden_copy / "index.html").write_text(pristine_golden.replace("</h1>", "tampered</h1>", 1))
+        expect_red("goldens", run_gate())
+    finally:
+        # Leave no residue even on a failed run: every mutated surface is
+        # restored byte for byte, and the scratch root itself is removed
+        # by main()'s finally.
+        (dist / "search.json").write_text(pristine_search)
+        shutil.copytree(GOLDEN, golden_copy, dirs_exist_ok=True)
+        for rel, text in pristine_pages.items():
+            (dist / rel).write_text(text)
 
-    # Leave no residue: the tree (and goldens) are restored byte for byte.
+    # The committed goldens were never opened for writing — assert it.
+    if (GOLDEN / "index.html").read_text() != pristine_golden:
+        print("ITEM_PAGE_GATE SELF-TEST FAIL: the committed goldens changed "
+              "during the self-test — residue in the live working tree")
+        sys.exit(1)
+    # Leave no residue in the run's own tree either.
     check_page_set(dist, expected_ids)
-    if (dist / "search.json").read_text() != pristine_search or (GOLDEN / "index.html").read_text() != pristine_golden:
+    if (dist / "search.json").read_text() != pristine_search:
         print("ITEM_PAGE_GATE SELF-TEST FAIL: residue left after self-test")
         sys.exit(1)
     # The count is derived from the SOURCE, never a literal (t_9ef4be5a):
@@ -598,7 +667,6 @@ def self_test(dist: Path, expected_rows: list, expected_skipped: int):
 
 
 def main():
-    root = Path(tempfile.gettempdir()) / "notthott-item-page-gate"
     if "--from-self-test" in sys.argv:
         from_self_test()
         return
@@ -624,27 +692,34 @@ def main():
         print("ITEM_PAGE_GATE OK supplied tree: provenance, absence, drop sources, search index all green")
         return
 
-    if root.exists():
-        shutil.rmtree(root)
-    root.mkdir(parents=True)
-    model = build_fixture(root)
-    dist = root / "dist"
-    stdout = render(model, dist)
-    expected_rows, expected_skipped = expected_from_model(model)
+    # A root unique to THIS run: two runs on one shared fixed path destroy
+    # each other (reproduced: concurrent --self-test pairs died 3/3 in the
+    # rmtree race), and an interrupted run's tree must never be reused by
+    # the next verdict. The root dies with the run; a SIGKILL orphan can
+    # only ever leave an unreferenced scratch dir.
+    root = Path(tempfile.mkdtemp(prefix="notthott-item-page-gate-"))
+    os.environ[ROOT_ENV] = str(root)
+    try:
+        model = build_fixture(root)
+        dist = root / "dist"
+        stdout = render(model, dist)
+        expected_rows, expected_skipped = expected_from_model(model)
 
-    if "--self-test" in sys.argv:
+        if "--self-test" in sys.argv:
+            check_counts(stdout, expected_rows, expected_skipped)
+            self_test(dist, expected_rows, expected_skipped)
+            print("ITEM_PAGE_GATE OK self-test green")
+            return
+
         check_counts(stdout, expected_rows, expected_skipped)
-        self_test(dist, expected_rows, expected_skipped)
-        print("ITEM_PAGE_GATE OK self-test green")
-        return
-
-    check_counts(stdout, expected_rows, expected_skipped)
-    check_page_set(dist, [row[0] for row in expected_rows])
-    check_pages(dist, model_stamps(model))
-    check_drop_sources(dist, model)
-    check_search_index(dist, expected_rows)
-    check_goldens(dist)
-    print("ITEM_PAGE_GATE OK provenance, absence, drop sources, escaping, goldens all green")
+        check_page_set(dist, [row[0] for row in expected_rows])
+        check_pages(dist, model_stamps(model))
+        check_drop_sources(dist, model)
+        check_search_index(dist, expected_rows)
+        check_goldens(dist)
+        print("ITEM_PAGE_GATE OK provenance, absence, drop sources, escaping, goldens all green")
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
 
 
 if __name__ == "__main__":
