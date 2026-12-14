@@ -1738,9 +1738,18 @@ def main():
     durability_meta = {}
     if 'items' in groups:
       durability, durability_meta = _load_durability()
+      # `quality` in r_items is the KB's quality DESIGNATION. The staged KB
+      # carries it in `quality_name` (TEXT) beside the numeric `quality` id
+      # (gblaku 2026-12); the older KB shape held only the text column. Both
+      # are the KB's own column, copied verbatim — the numeric id is used
+      # only when no name column exists.
+      item_cols = {r[1] for r in src.execute('PRAGMA table_info(items)')}
+      quality_expr = ('quality_name' if 'quality_name' in item_cols
+                      else 'quality')
       for row in src.execute('select * from items'):
         dst.execute('insert into r_items values (?,?,?,?,?,?,?,?,?,?,?,?)',
-                    (row['id'], row['name'], row['item_class'], row['quality'],
+                    (row['id'], row['name'], row['item_class'],
+                     row[quality_expr],
                      row['sell_price_copper'], row['starts_quest'], row['wowhead'],
                      'wow_forever.db', 'items', row['id'], built_items,
                      durability.get(_int_or_none(row['id']))))

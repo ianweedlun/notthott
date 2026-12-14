@@ -289,10 +289,17 @@ def main():
     
     # Generate db_paths.py according to fry's measurements
     # Key requirement: must define KB_DB and READ_DB as pathlib.Path, not DATABASE_PATH
+    # READ_DB honours WOW_READ_DB: the byte-equality read-model harness
+    # redirects the build's output to a scratch path through that env var,
+    # and a db_paths that ignores it makes the proof hash a path nobody wrote.
     with open(db_dir / "db_paths.py", "w") as f:
+        f.write("import os\n")
         f.write("from pathlib import Path\n")
-        f.write(f'KB_DB = Path("{(db_dir / "kb.db").resolve()}")\n')
-        f.write(f'READ_DB = Path("{(db_dir / "wow_read.db").resolve()}")\n')
+        f.write('_HERE = Path(__file__).resolve().parent\n')
+        f.write('KB_DB = _HERE / "kb.db"\n')
+        f.write('READ_DB = Path(os.environ["WOW_READ_DB"]) '
+                'if os.environ.get("WOW_READ_DB") '
+                'else _HERE / "wow_read.db"\n')
     
     # Set mtime to pinned epoch for determinism (A1)
     os.utime(db_path, (FIXTURE_EPOCH, FIXTURE_EPOCH))

@@ -140,8 +140,22 @@ def check_external_resources(raw: str, where: str):
             fail("external-resources", f"{where}: {tag} reaches off-page for rendering")
 
 
-def check_pages(dist: Path):
+def model_stamps(model: Path):
+    """The model's own (built_at, build) — B6 answers to the model, never to
+    constants (refuted on the real corpus: the fixture's stamps hardcoded in
+    the rule made every honest page of a differently-stamped model fail)."""
+    conn = sqlite3.connect(f"file:{model}?mode=ro", uri=True)
+    try:
+        meta = dict(conn.execute(
+            "select key, value from read_model_meta").fetchall())
+    finally:
+        conn.close()
+    return meta["built_at"], meta["build"]
+
+
+def check_pages(dist: Path, stamps: tuple):
     """B5/B6/B7/B8/B10/B11/B15 over the fresh render."""
+    built_at, kb_build = stamps
     for id_ in sorted(int(p.name) for p in (dist / "item").iterdir()):
         page = Page(dist / "item" / str(id_) / "index.html")
 
@@ -185,7 +199,7 @@ def check_pages(dist: Path):
         # visible text (refuted once for attribute-only provenance — the
         # rule now demands the name, and the plant scrubs it).
         joined = " ".join(page.texts)
-        if "2026-11-18T11:06:40Z" not in joined or "1.60.1.71139" not in joined:
+        if built_at not in joined or kb_build not in joined:
             fail("visible-source", f"item {id_}: page text must name built_at and KB build")
         if "source: wow_forever.db" not in joined:
             fail("visible-source", f"item {id_}: visible text must name the source filename")
@@ -286,7 +300,7 @@ def from_self_test():
     dist = root / "dist"
     expected_ids, _skipped = expected_from_model(model)
     check_page_set(dist, expected_ids)
-    check_pages(dist)
+    check_pages(dist, model_stamps(model))
     check_search_index(dist, expected_ids)
     check_goldens(dist)
 
@@ -390,7 +404,7 @@ def main():
 
     check_counts(stdout, expected_ids, expected_skipped)
     check_page_set(dist, expected_ids)
-    check_pages(dist)
+    check_pages(dist, model_stamps(model))
     check_search_index(dist, expected_ids)
     check_goldens(dist)
     print("ITEM_PAGE_GATE OK provenance, absence, escaping, goldens all green")

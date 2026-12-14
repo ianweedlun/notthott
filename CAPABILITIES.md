@@ -10,7 +10,7 @@ up front; the shipped rows decide.
 
 | capability | status | the visitor question it answers |
 |---|---|---|
-| item page | not-yet | What is this item — stats, source, and where the number came from? |
+| item page | shipped | What is this item — stats, source, and where the number came from? `/item/<id>/` |
 | spell & recipe page | not-yet | What does this do, who learns it, and what does crafting it cost? |
 | quest page | not-yet | What starts this quest, what does it want, what does it pay? |
 | NPC & vendor page | not-yet | Who is this, what do they sell, and at what price? |

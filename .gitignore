@@ -1,2 +1,11 @@
 target/
 __pycache__/
+
+# The staged KB data home (NOTTHOTT_HOST data, downloaded artifact + built
+# read models). Procedure: wow_kb_refresh equivalent — download, integrity
+# check, stamp; see data/importer/scripts/wow_read_build.py header.
+wow-sync/
+
+# The rendered corpus the serve unit puts on :8765 (render -> gate -> serve).
+# Generated, host-local, ~198 MB; site/golden stays the CI fixture baseline.
+site/dist/
