@@ -34,6 +34,8 @@ jobs:
         working-directory: site/render
       - name: pages pass the gate (provenance, absence, lineage, routes, escaping, goldens)
         run: python3 testing/page_gate.py --self-test
+      - name: pages pass the plain gate (goldens + search index, zero normalization)
+        run: python3 testing/page_gate.py
 
   importer:
     runs-on: ubuntu-latest
