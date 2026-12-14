@@ -49,7 +49,8 @@ just its engineering discipline.
   lines: no automated scraping, no re-hosting their percentages, no
   prose copying, no hotlinked icons, no comment harvesting. The
   proposal on record: `docs/data-policy.md` with a **CI gate that bans
-  a wowhead fetcher** (the gate never shipped — a real card).
+  a wowhead fetcher** (shipped: t_901e2a9a, PR #509, data_policy_gate.py
+  live in CI + wowhead-scan in the page gate).
 - Drop rates with real denominators are the thing Wowhead cannot be
   beaten on without volunteers — hence the addon.
 
@@ -101,7 +102,8 @@ snapshot).
 - **Gap flagged tonight:** `docs/data-precedence.md` traveled to the
   reboot but its enforcement gate (`testing/precedence_gate.py`) did
   not — ladder rule 5 ("every answer prints which tier answered it")
-  is unenforced. A real card.
+  is unenforced. A real card. (shipped: t_91841f93, precedence_gate.py
+  with self-test plants + client-stamp rules).
 
 ## What this maps to
 
@@ -111,3 +113,7 @@ search → rows 3–8 → 1.0 sign-off) is the march order. M2's recovery
 path: the predecessor inventory (above) documents every source; the
 server dump/KB must be re-staged from the owner's data — everything
 else on the ladder needs no owner input.
+
+> This document is a harvest snapshot taken on December 14, 2026, recording
+> the state of the idea inventory at that time. Items are claims made on
+> December 14 morning, not live status.
