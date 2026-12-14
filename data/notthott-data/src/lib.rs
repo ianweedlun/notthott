@@ -9,7 +9,7 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 
 /// The twelve columns every `r_items` row must carry (shape is the authority;
 /// `schema_version` alone is not). From `wow_read_build.py`, the items group.
@@ -27,6 +27,39 @@ const R_ITEMS_COLUMNS: [&str; 12] = [
     "built_at",
     "max_durability",
 ];
+
+/// The twenty columns every `r_recipes` row must carry. From
+/// `wow_read_build.py`, the recipes group (19 KB columns + `built_at`).
+const R_RECIPES_COLUMNS: [&str; 20] = [
+    "spell_id",
+    "name",
+    "profession",
+    "skill_tier",
+    "required_skill",
+    "skill_source",
+    "tool",
+    "cooldown",
+    "cooldown_ms",
+    "cooldown_source",
+    "output_item_id",
+    "output_item_name",
+    "output_count",
+    "trivial_low",
+    "trivial_high",
+    "reagent_count",
+    "source",
+    "build",
+    "generated_at",
+    "built_at",
+];
+
+/// The six columns every `r_recipe_reagents` row must carry.
+const R_RECIPE_REAGENTS_COLUMNS: [&str; 6] =
+    ["spell_id", "slot", "item_id", "item_name", "count", "built_at"];
+
+/// The five columns every `r_spells` row must carry.
+const R_SPELLS_COLUMNS: [&str; 5] =
+    ["id", "name", "subtext", "category_name", "built_at"];
 
 /// Schema versions this reader accepts. A new version is a schema change,
 /// not a string comparison.
@@ -56,6 +89,13 @@ pub enum ReadError {
     QueryFailed { cause: String },
     /// A `read_model_meta` key this reader needs is absent.
     MetaMissing { key: &'static str },
+    /// The model predates a KB-only group: its tables are absent, so an
+    /// empty answer would lie. `schema_version` is the model's own — the
+    /// version, not the shape probe, is what names the gap here.
+    GroupAbsent {
+        group: &'static str,
+        schema_version: String,
+    },
 }
 
 impl fmt::Display for ReadError {
@@ -95,6 +135,14 @@ impl fmt::Display for ReadError {
             ReadError::MetaMissing { key } => {
                 write!(f, "read model meta: required key {key:?} is absent")
             }
+            ReadError::GroupAbsent {
+                group,
+                schema_version,
+            } => write!(
+                f,
+                "read model schema {schema_version}: the {group} group was never built — \
+                 its tables are absent, so an empty answer would lie"
+            ),
         }
     }
 }
@@ -135,6 +183,10 @@ pub enum Stamp {
         licence: String,
         upstream: String,
     },
+    /// A KB-only table (seam contract §4.2): the row is the KB's by
+    /// construction, so the stamp names the table and nothing else — no
+    /// db/table/id triple to invent, and never the model's own build.
+    KbByConstruction { table: &'static str },
 }
 
 /// A field with provenance. An `Answered` value is unconstructible without
@@ -192,6 +244,102 @@ pub struct Item {
     pub max_durability: Field<i64>,
 }
 
+/// Where a link to an item may go. A link to a nameless item is a 404,
+/// not a page — the route states are the page's own honesty contract.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ItemRoute {
+    /// The item row exists and is named: `/item/<id>/` exists to link to.
+    Page,
+    /// The item row exists but carries no name: no page, no link.
+    NoName,
+    /// No item row with this id in the model.
+    NoRow,
+    /// The KB records no item id at all (the column is NULL).
+    NoId,
+}
+
+/// The KB recipe row's own per-row provenance, copied verbatim by the
+/// builder (seam contract §4.2). Never a substitute for the model's build:
+/// the page's build chip is `ReadModel::build()`, these are the row's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecipeLineage {
+    pub source: Option<String>,
+    pub build: Option<String>,
+    pub generated_at: Option<String>,
+    pub skill_source: Option<String>,
+    pub cooldown_source: Option<String>,
+}
+
+/// One recipe: what it makes, who learns it (the `r_spells` join on the
+/// teaching spell's id), and the KB's own claim of what it costs.
+/// `reagent_count` is a KB claim — the reagent ROWS are the truth, and the
+/// two disagree in the wild (fry's M4 probe: 3 of 4 probe rows).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Recipe {
+    /// The teaching spell's id — the page joins `r_spells` on it.
+    pub spell_id: i64,
+    pub built_at: Age,
+    pub name: Field<String>,
+    pub profession: Field<String>,
+    /// The KB skill tier. Runs ~15 above the real requirement at artisan —
+    /// it is labelled separately from `required_skill` on the page, never
+    /// merged with it (data-precedence.md:226).
+    pub skill_tier: Field<i64>,
+    pub required_skill: Field<i64>,
+    pub tool: Field<String>,
+    /// Text cooldown; `cooldown_ms` is preferred for display when answered.
+    pub cooldown: Field<String>,
+    pub cooldown_ms: Field<i64>,
+    pub output_item_id: Field<i64>,
+    /// The KB's own name claim for the output — the model's item row is the
+    /// page authority when a route exists (`output_item_route`).
+    pub output_item_name: Field<String>,
+    pub output_item_route: ItemRoute,
+    pub output_count: Field<i64>,
+    pub trivial_low: Field<i64>,
+    pub trivial_high: Field<i64>,
+    /// The KB's claim. Never rendered as the reagent list's length.
+    pub reagent_count: Field<i64>,
+    pub lineage: RecipeLineage,
+    /// The teaching spell's name via the `r_spells` join — absent, with a
+    /// sentence, when the KB names no spell with this id (a spell that
+    /// exists but is unnamed is indistinguishable from absent, by design).
+    pub teaching_spell: Field<String>,
+}
+
+/// One reagent row: the cost. The list of these is the truth about what a
+/// craft costs; `Recipe::reagent_count` is only the KB's claim about it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reagent {
+    pub slot: i64,
+    pub built_at: Age,
+    pub item_id: Field<i64>,
+    pub item_name: Field<String>,
+    pub item_route: ItemRoute,
+    /// NULL stays absent; a recorded zero stays `Answered(0)` — never
+    /// collapsed into each other.
+    pub count: Field<i64>,
+}
+
+/// One recipe plus its reagent rows, as a page asks for them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecipePage {
+    pub recipe: Recipe,
+    pub reagents: Vec<Reagent>,
+}
+
+/// One named spell, as `r_spells` carries it. It carries only
+/// name/subtext/category — no description, no effects. What a spell DOES
+/// is not in the read model, and this type must not pretend otherwise.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Spell {
+    pub id: i64,
+    pub built_at: Age,
+    pub name: Field<String>,
+    pub subtext: Field<String>,
+    pub category_name: Field<String>,
+}
+
 /// A read-only view of one built read model.
 pub struct ReadModel {
     conn: Connection,
@@ -200,6 +348,14 @@ pub struct ReadModel {
     built_at: String,
     build: String,
     durability_pins: ExtractPins,
+    /// The `rebuilt_tables` meta list — the only discriminator between "the
+    /// KB holds no recipes" and "this model never rebuilt the recipes
+    /// group" (an empty `r_recipes` is a valid, honest answer; the meta
+    /// list is what names the gap).
+    rebuilt_tables: Vec<String>,
+    /// Shape probe at open: the KB-only groups this model actually carries.
+    has_recipes_group: bool,
+    has_spells_group: bool,
 }
 
 impl fmt::Debug for ReadModel {
@@ -294,6 +450,70 @@ impl ReadModel {
         };
         let build = meta_or(&conn, "build")?;
 
+        // The KB-only groups (§4.2) are optional at open: a model built
+        // before the recipes group, or a partial rebuild that skipped it,
+        // opens fine — the group's readers refuse by name instead. When a
+        // group's tables ARE present, the shape probe is the authority.
+        let table_present = |table: &'static str| -> Result<bool, ReadError> {
+            let has: i64 = conn
+                .query_row(
+                    "SELECT count(*) FROM sqlite_master WHERE type='table' AND name = ?1",
+                    [table],
+                    |row| row.get(0),
+                )
+                .map_err(|e| ReadError::QueryFailed {
+                    cause: e.to_string(),
+                })?;
+            Ok(has > 0)
+        };
+        let probe_columns = |table: &'static str, columns: &[&'static str]| -> Result<(), ReadError> {
+            for column in columns {
+                let has: i64 = conn
+                    .query_row(
+                        "SELECT count(*) FROM pragma_table_info(?1) WHERE name = ?2",
+                        [table, column],
+                        |row| row.get(0),
+                    )
+                    .map_err(|e| ReadError::QueryFailed {
+                        cause: e.to_string(),
+                    })?;
+                if has == 0 {
+                    return Err(ReadError::ColumnMissing { table, column });
+                }
+            }
+            Ok(())
+        };
+        let has_recipes_group = table_present("r_recipes")?;
+        if has_recipes_group {
+            probe_columns("r_recipes", &R_RECIPES_COLUMNS)?;
+            if !table_present("r_recipe_reagents")? {
+                return Err(ReadError::TableMissing {
+                    table: "r_recipe_reagents",
+                });
+            }
+            probe_columns("r_recipe_reagents", &R_RECIPE_REAGENTS_COLUMNS)?;
+        }
+        let has_spells_group = table_present("r_spells")?;
+        if has_spells_group {
+            probe_columns("r_spells", &R_SPELLS_COLUMNS)?;
+        }
+
+        // `rebuilt_tables` is the "0 recipes" discriminator (R15c class):
+        // an empty `r_recipes` can mean the KB holds none OR the group was
+        // never rebuilt; only this meta list says which. A v1 model has no
+        // such key, and that is exactly "not rebuilt".
+        let rebuilt_tables = parse_rebuilt_tables(
+            conn.query_row(
+                "SELECT value FROM read_model_meta WHERE key = 'rebuilt_tables'",
+                [],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(|e| ReadError::QueryFailed {
+                cause: e.to_string(),
+            })?,
+        );
+
         // End the shape probe's borrow before the connection moves into the model.
         drop(stmt);
 
@@ -304,6 +524,9 @@ impl ReadModel {
             built_at,
             build,
             durability_pins,
+            rebuilt_tables,
+            has_recipes_group,
+            has_spells_group,
         })
     }
 
@@ -397,6 +620,178 @@ impl ReadModel {
             items.push(row.map_err(query_failed)?);
         }
         Ok(items)
+    }
+
+    /// The `rebuilt_tables` meta list, as the model recorded it. The only
+    /// honest answer to "why does this model show 0 recipes?" — an empty
+    /// table is also what a KB with no recipes looks like.
+    pub fn rebuilt_tables(&self) -> &[String] {
+        &self.rebuilt_tables
+    }
+
+    /// Whether the last build rebuilt the recipes group. `false` for a v1
+    /// model and for a partial rebuild that skipped the group — in both,
+    /// `recipes()` returning an empty vec would be a lie.
+    pub fn recipes_group_built(&self) -> bool {
+        self.rebuilt_tables.iter().any(|group| group == "recipes")
+    }
+
+    /// Every recipe, ascending by spell id. `GroupAbsent` when the model
+    /// predates the recipes group — an empty `r_recipes` is `Ok(vec![])`,
+    /// never a refusal.
+    pub fn recipes(&self) -> Result<Vec<Recipe>, ReadError> {
+        if !self.has_recipes_group {
+            return Err(self.group_absent("recipes"));
+        }
+        let mut stmt = self
+            .conn
+            .prepare(if self.has_spells_group {
+                RECIPE_SQL
+            } else {
+                RECIPE_SQL_NO_SPELLS
+            })
+            .map_err(query_failed)?;
+        let rows = stmt
+            .query_map([], map_raw_recipe)
+            .map_err(query_failed)?;
+        let mut recipes = Vec::new();
+        for row in rows {
+            recipes.push(row.map_err(query_failed)?.recipe(self)?);
+        }
+        Ok(recipes)
+    }
+
+    /// One recipe by teaching-spell id, with its reagent rows ordered by
+    /// slot. `Ok(None)` when the model holds no such recipe.
+    pub fn recipe(&self, spell_id: i64) -> Result<Option<RecipePage>, ReadError> {
+        if !self.has_recipes_group {
+            return Err(self.group_absent("recipes"));
+        }
+        let sql = if self.has_spells_group {
+            format!("{RECIPE_SQL} WHERE r.spell_id = ?1")
+        } else {
+            format!("{RECIPE_SQL_NO_SPELLS} WHERE r.spell_id = ?1")
+        };
+        let mut stmt = self.conn.prepare(&sql).map_err(query_failed)?;
+        let found = stmt
+            .query_row([spell_id], map_raw_recipe)
+            .optional()
+            .map_err(query_failed)?;
+        match found {
+            None => Ok(None),
+            Some(raw) => Ok(Some(RecipePage {
+                recipe: raw.recipe(self)?,
+                reagents: self.recipe_reagents(spell_id)?,
+            })),
+        }
+    }
+
+    /// The reagent rows for one recipe, ordered by slot. The list is the
+    /// truth about the cost; `reagent_count` is only the KB's claim.
+    pub fn recipe_reagents(&self, spell_id: i64) -> Result<Vec<Reagent>, ReadError> {
+        if !self.has_recipes_group {
+            return Err(self.group_absent("recipes"));
+        }
+        let sql = "SELECT slot, item_id, item_name, count, built_at \
+                   FROM r_recipe_reagents WHERE spell_id = ?1 ORDER BY slot ASC";
+        let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+        let rows = stmt
+            .query_map([spell_id], |row| {
+                Ok(row_to_reagent(
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, Option<i64>>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                    row.get::<_, Option<i64>>(3)?,
+                    row.get::<_, String>(4)?,
+                ))
+            })
+            .map_err(query_failed)?;
+        let mut reagents = Vec::new();
+        for row in rows {
+            let mut reagent = row.map_err(query_failed)?;
+            reagent.item_route = self.item_route(reagent.item_id.answered().copied())?;
+            reagents.push(reagent);
+        }
+        Ok(reagents)
+    }
+
+    /// Every named spell, ascending by id. Nameless spells are not in the
+    /// model (the builder filters them), so `spells()` is the page set.
+    pub fn spells(&self) -> Result<Vec<Spell>, ReadError> {
+        if !self.has_spells_group {
+            return Err(self.group_absent("spells"));
+        }
+        let sql = "SELECT id, name, subtext, category_name, built_at \
+                   FROM r_spells ORDER BY id ASC";
+        let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok(row_to_spell(
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, Option<String>>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                    row.get::<_, Option<String>>(3)?,
+                    row.get::<_, String>(4)?,
+                ))
+            })
+            .map_err(query_failed)?;
+        let mut spells = Vec::new();
+        for row in rows {
+            spells.push(row.map_err(query_failed)?);
+        }
+        Ok(spells)
+    }
+
+    /// One spell by id, `Ok(None)` when the model holds no such spell. A
+    /// spell that exists upstream but is unnamed is `None` too — the model
+    /// cannot tell the two apart, and says so on the page instead.
+    pub fn spell(&self, id: i64) -> Result<Option<Spell>, ReadError> {
+        if !self.has_spells_group {
+            return Err(self.group_absent("spells"));
+        }
+        let sql = "SELECT id, name, subtext, category_name, built_at \
+                   FROM r_spells WHERE id = ?1";
+        let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+        stmt.query_row([id], |row| {
+            Ok(row_to_spell(
+                row.get::<_, i64>(0)?,
+                row.get::<_, Option<String>>(1)?,
+                row.get::<_, Option<String>>(2)?,
+                row.get::<_, Option<String>>(3)?,
+                row.get::<_, String>(4)?,
+            ))
+        })
+        .optional()
+        .map_err(query_failed)
+    }
+
+    fn group_absent(&self, group: &'static str) -> ReadError {
+        ReadError::GroupAbsent {
+            group,
+            schema_version: self.schema_version.clone(),
+        }
+    }
+
+    /// Where a link to item `id` may go: a link to a nameless item is a
+    /// 404, not a page.
+    fn item_route(&self, id: Option<i64>) -> Result<ItemRoute, ReadError> {
+        let Some(id) = id else {
+            return Ok(ItemRoute::NoId);
+        };
+        // Outer Option: no row. Inner Option: a row with a NULL name.
+        let name: Option<Option<String>> = self
+            .conn
+            .query_row("SELECT name FROM r_items WHERE id = ?1", [id], |row| {
+                row.get::<_, Option<String>>(0)
+            })
+            .optional()
+            .map_err(query_failed)?;
+        match name {
+            None => Ok(ItemRoute::NoRow),
+            Some(None) => Ok(ItemRoute::NoName),
+            Some(Some(name)) if name.is_empty() => Ok(ItemRoute::NoName),
+            Some(Some(_)) => Ok(ItemRoute::Page),
+        }
     }
 }
 
@@ -504,6 +899,234 @@ fn row_to_item(
         wowhead: kb_field("wowhead", wowhead),
         max_durability,
     }
+}
+
+/// The recipe query: every `r_recipes` column in shape order, plus the
+/// teaching spell's name and stamp age from the `r_spells` join.
+const RECIPE_SQL: &str = "SELECT r.spell_id, r.name, r.profession, r.skill_tier, \
+    r.required_skill, r.skill_source, r.tool, r.cooldown, r.cooldown_ms, \
+    r.cooldown_source, r.output_item_id, r.output_item_name, r.output_count, \
+    r.trivial_low, r.trivial_high, r.reagent_count, r.source, r.build, \
+    r.generated_at, r.built_at, s.name, s.built_at \
+    FROM r_recipes r LEFT JOIN r_spells s ON s.id = r.spell_id";
+
+/// The same read when the model carries recipes but no spells group (a
+/// partial rebuild can produce that shape): the join columns read as NULL,
+/// which lands exactly where an absent spell belongs.
+const RECIPE_SQL_NO_SPELLS: &str = "SELECT r.spell_id, r.name, r.profession, r.skill_tier, \
+    r.required_skill, r.skill_source, r.tool, r.cooldown, r.cooldown_ms, \
+    r.cooldown_source, r.output_item_id, r.output_item_name, r.output_count, \
+    r.trivial_low, r.trivial_high, r.reagent_count, r.source, r.build, \
+    r.generated_at, r.built_at, NULL, NULL \
+    FROM r_recipes r";
+
+/// The raw recipe row, read infallibly in the query closure; the
+/// provenance-typed `Recipe` (which needs a route probe) is built after.
+#[derive(Debug, Clone)]
+struct RawRecipe {
+    spell_id: i64,
+    name: Option<String>,
+    profession: Option<String>,
+    skill_tier: Option<i64>,
+    required_skill: Option<i64>,
+    skill_source: Option<String>,
+    tool: Option<String>,
+    cooldown: Option<String>,
+    cooldown_ms: Option<i64>,
+    cooldown_source: Option<String>,
+    output_item_id: Option<i64>,
+    output_item_name: Option<String>,
+    output_count: Option<i64>,
+    trivial_low: Option<i64>,
+    trivial_high: Option<i64>,
+    reagent_count: Option<i64>,
+    source: Option<String>,
+    build: Option<String>,
+    generated_at: Option<String>,
+    built_at: String,
+    teaching_spell_name: Option<String>,
+    teaching_spell_built_at: Option<String>,
+}
+
+fn map_raw_recipe(row: &rusqlite::Row<'_>) -> rusqlite::Result<RawRecipe> {
+    Ok(RawRecipe {
+        spell_id: row.get(0)?,
+        name: row.get(1)?,
+        profession: row.get(2)?,
+        skill_tier: row.get(3)?,
+        required_skill: row.get(4)?,
+        skill_source: row.get(5)?,
+        tool: row.get(6)?,
+        cooldown: row.get(7)?,
+        cooldown_ms: row.get(8)?,
+        cooldown_source: row.get(9)?,
+        output_item_id: row.get(10)?,
+        output_item_name: row.get(11)?,
+        output_count: row.get(12)?,
+        trivial_low: row.get(13)?,
+        trivial_high: row.get(14)?,
+        reagent_count: row.get(15)?,
+        source: row.get(16)?,
+        build: row.get(17)?,
+        generated_at: row.get(18)?,
+        built_at: row.get(19)?,
+        teaching_spell_name: row.get(20)?,
+        teaching_spell_built_at: row.get(21)?,
+    })
+}
+
+impl RawRecipe {
+    /// Builds the provenance-typed recipe. Every field's stamp is
+    /// `KbByConstruction{"recipes"}` with the row's own `built_at` — the KB
+    /// by construction (§4.2); the row's `build` is lineage, never the
+    /// page's build.
+    fn recipe(self, model: &ReadModel) -> Result<Recipe, ReadError> {
+        let age = Age(self.built_at);
+        let kb_str = |field: &'static str, value: Option<String>| match value {
+            Some(value) => Field::Answered {
+                value,
+                stamp: Stamp::KbByConstruction { table: "recipes" },
+                built_at: age.clone(),
+                tier: Tier::Kb,
+            },
+            None => absent(field),
+        };
+        let kb_int = |field: &'static str, value: Option<i64>| match value {
+            Some(value) => Field::Answered {
+                value,
+                stamp: Stamp::KbByConstruction { table: "recipes" },
+                built_at: age.clone(),
+                tier: Tier::Kb,
+            },
+            None => absent(field),
+        };
+        let teaching_spell = match (&self.teaching_spell_name, &self.teaching_spell_built_at) {
+            (Some(name), Some(built_at)) => Field::Answered {
+                value: name.clone(),
+                stamp: Stamp::KbByConstruction { table: "spells" },
+                built_at: Age(built_at.clone()),
+                tier: Tier::Kb,
+            },
+            // A spell row that exists but is unnamed never enters `r_spells`,
+            // so this sentence covers both "no such spell" and "unnamed" —
+            // the model cannot tell them apart, and says so on the page.
+            _ => Field::Absent {
+                field: "teaching_spell",
+                reason: "the KB names no spell with this id",
+            },
+        };
+        Ok(Recipe {
+            spell_id: self.spell_id,
+            built_at: age.clone(),
+            name: kb_str("name", self.name),
+            profession: kb_str("profession", self.profession),
+            skill_tier: kb_int("skill_tier", self.skill_tier),
+            required_skill: kb_int("required_skill", self.required_skill),
+            tool: kb_str("tool", self.tool),
+            cooldown: kb_str("cooldown", self.cooldown),
+            cooldown_ms: kb_int("cooldown_ms", self.cooldown_ms),
+            output_item_id: kb_int("output_item_id", self.output_item_id),
+            output_item_name: kb_str("output_item_name", self.output_item_name),
+            output_item_route: model.item_route(self.output_item_id)?,
+            output_count: kb_int("output_count", self.output_count),
+            trivial_low: kb_int("trivial_low", self.trivial_low),
+            trivial_high: kb_int("trivial_high", self.trivial_high),
+            reagent_count: kb_int("reagent_count", self.reagent_count),
+            lineage: RecipeLineage {
+                source: self.source,
+                build: self.build,
+                generated_at: self.generated_at,
+                skill_source: self.skill_source,
+                cooldown_source: self.cooldown_source,
+            },
+            teaching_spell,
+        })
+    }
+}
+
+/// NULL is an absence with a sentence, typed by its consumer; a recorded
+/// zero is an answer. The stamp is the reagents row's own.
+fn row_to_reagent(
+    slot: i64,
+    item_id: Option<i64>,
+    item_name: Option<String>,
+    count: Option<i64>,
+    built_at: String,
+) -> Reagent {
+    let age = Age(built_at);
+    let kb = |field: &'static str, value: Option<i64>| match value {
+        Some(value) => Field::Answered {
+            value,
+            stamp: Stamp::KbByConstruction {
+                table: "recipe_reagents",
+            },
+            built_at: age.clone(),
+            tier: Tier::Kb,
+        },
+        None => absent(field),
+    };
+    Reagent {
+        slot,
+        built_at: age.clone(),
+        item_id: kb("item_id", item_id),
+        item_name: match item_name {
+            Some(name) => Field::Answered {
+                value: name,
+                stamp: Stamp::KbByConstruction {
+                    table: "recipe_reagents",
+                },
+                built_at: age.clone(),
+                tier: Tier::Kb,
+            },
+            None => absent("item_name"),
+        },
+        item_route: ItemRoute::NoId, // the route probe fills this in
+        count: kb("count", count),
+    }
+}
+
+/// NULL is an absence with a sentence; the stamp is the spells row's own
+/// (`KbByConstruction{"spells"}`) — never the model's build.
+fn row_to_spell(
+    id: i64,
+    name: Option<String>,
+    subtext: Option<String>,
+    category_name: Option<String>,
+    built_at: String,
+) -> Spell {
+    let age = Age(built_at);
+    let kb = |field: &'static str, value: Option<String>| match value {
+        Some(value) => Field::Answered {
+            value,
+            stamp: Stamp::KbByConstruction { table: "spells" },
+            built_at: age.clone(),
+            tier: Tier::Kb,
+        },
+        None => absent(field),
+    };
+    Spell {
+        id,
+        built_at: age.clone(),
+        name: kb("name", name),
+        subtext: kb("subtext", subtext),
+        category_name: kb("category_name", category_name),
+    }
+}
+
+/// The `rebuilt_tables` meta value is a JSON array of group names. Parsed
+/// by hand — the shape is the producer's own `json.dumps(sorted(groups))`,
+/// and a dependency on a JSON crate for one flat array of simple strings
+/// is weight without a job.
+fn parse_rebuilt_tables(raw: Option<String>) -> Vec<String> {
+    let Some(raw) = raw else {
+        return Vec::new();
+    };
+    let inner = raw.trim().trim_start_matches('[').trim_end_matches(']');
+    inner
+        .split(',')
+        .map(|part| part.trim().trim_matches('"').to_string())
+        .filter(|part| !part.is_empty())
+        .collect()
 }
 
 
