@@ -7,21 +7,24 @@ The tender corrects drift when it verifies (claims are claims). CAPABILITIES.md
 owns which capabilities exist; `docs/roadmap-2026-12-14.md` owns the order;
 this file owns *right now*.
 
-**As of:** 2026-12-14 17:35 EST — addon v1 is LIVE (PR #542 merged + deployed to :8765).
+**As of:** 2026-12-14 18:12 EST — /ask/ is LIVE (PR #546 merged + deployed
+to :8765); card 4's gates are in independent verification (PR #549).
 
 **Authority order (avoid double-entry):** the board is authoritative for
 card status — this file's lane table is *narrative*, corrected when the
 tender verifies. CAPABILITIES.md owns which capabilities exist (main:
-**5 of 10 shipped** — item, spell & recipe, quest, search, character
-state view); the roadmap owns
+**6 of 10 shipped** with this PR's ask & chat flip — item, spell & recipe,
+quest, search, ask & chat, character state view); the roadmap owns
 order; this file owns *right now*. A fact recorded here must not also be
 edited in a second place; the second place cites this one.
 
 ## Current wave
 
-**Wave 0 — close what is flying.** Exit = the oracle spike verdict +
-addon v1 green (**done**: #542 merged, `/character/` visitor-reachable) +
-/ask/ visitor-reachable (PR #546 open, verify card pending).
+**Wave 0 — close what is flying.** Exit = the oracle spike verdict + addon
+v1 green (**done**: #542 merged, `/character/` visitor-reachable) + /ask/
+visitor-reachable (**done**: #546 merged as 802ee2afbe, deployed to :8765,
+`/ask/?q=…` 200 with byte-identical repeats; search.json 63,210 entries,
+zero null urls).
 
 ## Live lanes
 
@@ -30,7 +33,7 @@ addon v1 green (**done**: #542 merged, `/character/` visitor-reachable) +
 | Client oracle | t_d2c8a3db | PRs #543/#544 merged; blocked→running on the forge-vs-CDN-store spike (owner ruled: CDN is the source, no installer; live build 71427 probed) |
 | Oracle children (gated) | t_d051900b icons, t_11d9a75a Moonbrook, t_f48de72b avatars, t_8167cd8b armory census, t_285e5ffe census 0–1, t_8710b7b5 trust surface | todo, auto-promote when t_d2c8a3db completes |
 | Addon v1 | t_1c717f17 / PR #542 | **MERGED** (squash 535b0a4a, 17:18 EST) after rework t_c17e99b5 — fry re-verify t_f013ff35 GREEN (57/57 captures, 63 gate plants die, schema-99 refuses by name) + dwight browser proof t_9fde4015 GREEN. Deployed to :8765 17:28 EST (model of record `518744a2…`, double render byte-identical, all gates green, `/character/` 200 with `data-origin="visitor"` stamps). A redundant second re-verify (t_8b14b6ce, spawned by a parallel run) was still in flight at merge; its verdict is moot but its evidence lands on the card. |
-| Ask engine | t_2f163c7d (card 3) PR #546 open, CI green at 0bd5f0754c; verify card t_d6970ebd todo; t_4a8213a7 gated on it | cards 1–2 merged (#538, #540) |
+| Ask engine | t_4a8213a7 (card 4) PR #549 open (question gate + no-model gate + CI + CAPABILITIES flip), verify card t_4ff57f03 with fry; t_2f163c7d (card 3) **MERGED** (#546, squash 802ee2afbe, 18:03 EST) — fry verify t_d6970ebd GREEN (10/10); branch was BEHIND main so main was merged via throwaway worktree and the merged tree re-verified locally (all gates + cargo + smoke) before push; deployed to :8765 18:04 EST (double render byte-identical, model of record `518744a2…`, serve unit restarted for the new route) | cards 1–3 merged (#538, #540, #546) |
 | Market | PR #545 merged | first snapshot pinned (104,290 entries); next cards wait for Wave 2 freshness display |
 
 ## Next cardable (in wave order — cut only when the wave opens)

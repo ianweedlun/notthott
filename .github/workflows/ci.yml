@@ -71,6 +71,17 @@ jobs:
         run: python3 -S -E testing/vendor_isolated_proof.py
       - name: the ask-engine corpus eval (63 probes, pass=1.000, deterministic)
         run: python3 testing/ask_eval.py --self-test
+      - name: the question gate (63 probes pass=1.000, refusals shaped, no-guess, deterministic)
+        # The plain gate is what executes the no-guess and determinism
+        # rules; --self-test alone never ran them (same defect class the
+        # item gate caught).
+        run: |
+          python3 testing/question_gate.py
+          python3 testing/question_gate.py --self-test
+      - name: no model in the loop (no-model gate over all project Python)
+        run: |
+          python3 testing/no_model_gate.py
+          python3 testing/no_model_gate.py --self-test
       - name: spell & recipe pages pass the page gate (provenance, absence, lineage, routes, goldens)
         # The plain gate is what executes the goldens rules; --self-test
         # alone never ran them (same defect class the item gate caught).
