@@ -1,0 +1,18 @@
+# The vendored engine's recognition probe — the isolated proof's fixture.
+# Shape fry's A01 (route at level 33, alliance) distilled to one sentence.
+language: en
+intents:
+  route:
+    data:
+      - sentences:
+          - "where do i go at {level} as {faction}"
+lists:
+  level:
+    type: number
+    range:
+      from: 1
+      to: 70
+  faction:
+    values:
+      - alliance
+      - horde
