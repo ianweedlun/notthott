@@ -13,6 +13,28 @@
       "about": "The quest merge (data/forever/quests.json, built with polestar's own `forge data build` at this commit) and the forever-db quest-only drop dataset (forever-db/data/item_source.jsonl, sha-verified against forever-db/datapackage.json). The producer pin is the revision the reboot's predecessor tree recorded for the same job (its vendor manifest, tag v0.4.3.1, upstream next at this commit); polestar is public, so the rebuild needs nothing from the lost tree."
     },
     {
+      "name": "polestar-repo",
+      "path": "wow-sync/clones/polestar",
+      "commit": "07a8b86bafd0228eccc40b2df7a8fd85062d4adc",
+      "upstream": "https://github.com/fitzforge/polestar.git",
+      "upstream_ref": "origin/next",
+      "upstream_commit": "07a8b86bafd0228eccc40b2df7a8fd85062d4adc",
+      "tag": "",
+      "licence": "GPL-3.0",
+      "about": "The full polestar source clone (owner directive t_d2c8a3db, 2026-12-14: the ultimate oracle is the game data itself, read with polestar's forge). This is the forge-gamedata home the client oracle runs from: `forge gamedata list` (the census), `export --table T` (the pinned extraction under wow-sync/databases/polestar/data/sources/client-tables/<build>/), and `hotfix` (the DBCache overlay rows) all run from this checkout at the pinned commit. It was previously only in ~/.hermes scratch (pruned on a 24h idle policy) — card t_d2c8a3db moved it here so the oracle's producer is durable. The `polestar` entry above stays the staged data home; this entry is the code home. Read-only against the client: forge never writes to the install."
+    },
+    {
+      "name": "wowdbdefs",
+      "path": "wow-sync/clones/polestar/data/sources/wowdbdefs",
+      "commit": "3408a807c8e0f7256f3cfbdd5de6b4826efe2369",
+      "upstream": "https://github.com/wowdev/WoWDBDefs.git",
+      "upstream_ref": "origin/master",
+      "upstream_commit": "3408a807c8e0f7256f3cfbdd5de6b4826efe2369",
+      "tag": "",
+      "licence": "CC BY-SA 4.0 (definitions, analytics, schlumpf), BSD-3-Clause (code, exedumper)",
+      "about": "WoWDBDefs — the table definitions forge reads the installed client's DB2 files with (column names, kinds and layouts per build; forge-gamedata's dbd.rs consumes manifest.json + definitions/). Checked out at the polestar clone's canonical `data/sources/wowdbdefs` location — forge resolves it there by default (crates/forge/src/cli/gamedata.rs) — and credited, never copied. A newer upstream master is a re-pin decision like any clone: the census and every extracted CSV name the defs revision they were read with."
+    },
+    {
       "name": "eg-link-output-wowf",
       "path": "wow-sync/databases/eg-link-output-wowf",
       "commit": "cc1a3c7a35079b9d1b5e4fdbbd742d7fbaad036a",
