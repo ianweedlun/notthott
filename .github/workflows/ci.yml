@@ -69,6 +69,8 @@ jobs:
           PYTHONDONTWRITEBYTECODE: "1"
         # -S -E: no site-packages, no env vars — vendor/ is the only path.
         run: python3 -S -E testing/vendor_isolated_proof.py
+      - name: the ask-engine corpus eval (63 probes, pass=1.000, deterministic)
+        run: python3 testing/ask_eval.py --self-test
       - name: spell & recipe pages pass the page gate (provenance, absence, lineage, routes, goldens)
         # The plain gate is what executes the goldens rules; --self-test
         # alone never ran them (same defect class the item gate caught).

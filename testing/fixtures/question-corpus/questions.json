@@ -1,0 +1,1517 @@
+{
+  "captured": "2026-12-03",
+  "corpus": "notthott ask-engine question corpus (63 probes)",
+  "method": "Discourse search API (us/eu Blizzard forums, category 347), Reddit public search, Wowhead Forever quest pages via extract, guide and YouTube titles",
+  "provenance_fields": "id, src, url, date, family, path, title, quote, intent, slots (+ note, quote_scope) are preserved verbatim from the snapshot; they are the harvest's provenance, not the engine's expectation",
+  "questions": [
+    {
+      "capability": null,
+      "date": "2026-11-14",
+      "expected_intent": "route",
+      "expected_outcome": "refuse",
+      "expected_slots": {
+        "level": "33-34"
+      },
+      "family": "route",
+      "id": "A01",
+      "intent": "route",
+      "missing": "leveling route data (no CAPABILITIES row yet)",
+      "note": "STV is overloaded; wants alternatives",
+      "path": "route",
+      "quote": "I am unsure of where I can really go to quest now that I am in that ball park. Alliance since that might matter. I tried STV but it was slam full so couldnt really tag anything, so taking advice on where else to go.",
+      "quote_scope": "body",
+      "refusal_class": "refuse-missing-capability",
+      "route": "/route?level=33-34&faction=",
+      "slots": {
+        "faction": "alliance",
+        "level": 33
+      },
+      "src": "forum",
+      "title": "Where do I go at 33/34 to quest?",
+      "url": "https://us.forums.blizzard.com/en/wow/t/2415298"
+    },
+    {
+      "capability": null,
+      "date": "2026-11-29",
+      "expected_intent": "route",
+      "expected_outcome": "refuse",
+      "expected_slots": {
+        "level": 50,
+        "level_max": 60
+      },
+      "family": "route",
+      "id": "A02",
+      "intent": "route",
+      "missing": "leveling route data (no CAPABILITIES row yet)",
+      "note": "time pressure; asks for fastest",
+      "path": "route",
+      "quote": "I just hit level 50. I play on Horde side. Would anyone be able to help me figure out the fastest route to reach level 60 please? Raids are opening soon and I have limited time.",
+      "quote_scope": "body",
+      "refusal_class": "refuse-missing-capability",
+      "route": "/route?level=50&faction=",
+      "slots": {
+        "faction": "horde",
+        "level": 50
+      },
+      "src": "forum",
+      "title": "50 to 60 help",
+      "url": "https://us.forums.blizzard.com/en/wow/t/2432200"
+    },
+    {
+      "capability": null,
+      "date": "2026-11",
+      "expected_intent": "route",
+      "expected_outcome": "refuse",
+      "expected_slots": {
+        "level": 49
+      },
+      "family": "route",
+      "id": "A03",
+      "intent": "route",
+      "missing": "leveling route data (no CAPABILITIES row yet)",
+      "path": "route",
+      "quote": "Where am I supposed to quest as Alliance at 49?",
+      "quote_scope": "body",
+      "refusal_class": "refuse-missing-capability",
+      "route": "/route?level=49&faction=",
+      "slots": {
+        "faction": "alliance",
+        "level": 49
+      },
+      "src": "reddit",
+      "title": "Stuck at 49 no clue where to go",
+      "url": "https://www.reddit.com/r/wowforever/comments/1y0tezx"
+    },
+    {
+      "capability": null,
+      "date": "2026-11",
+      "expected_intent": "route",
+      "expected_outcome": "refuse",
+      "expected_slots": {
+        "done_zones": [
+          "Loch Modan"
+        ]
+      },
+      "family": "route",
+      "id": "A04",
+      "intent": "route",
+      "missing": "leveling route data (no CAPABILITIES row yet)",
+      "note": "apologetic register",
+      "path": "route",
+      "quote": "I am a Dwarven Hunter, i just cleared all quests in Dun Morogh and Loch Modan, but where do i go now? Wetlands? Sorry for stupid question",
+      "quote_scope": "body",
+      "refusal_class": "refuse-missing-capability",
+      "route": "/route?level=&faction=",
+      "slots": {
+        "class": "hunter",
+        "done_zones": [
+          "Dun Morogh",
+          "Loch Modan"
+        ],
+        "level": "~20",
+        "race": "dwarf"
+      },
+      "src": "reddit",
+      "title": "Where do i go after Loch Modan?",
+      "url": "https://www.reddit.com/r/wowforever/comments/1xyewf6"
+    },
+    {
+      "capability": null,
+      "date": "2026-10-02",
+      "expected_intent": "route",
+      "expected_outcome": "refuse",
+      "expected_slots": {},
+      "family": "route",
+      "id": "A05",
+      "intent": "route",
+      "missing": "leveling route data (no CAPABILITIES row yet)",
+      "note": "expects a main story quest (retail habit)",
+      "path": "route",
+      "quote": "im level 20, did a bunch of westfall stuff, but i just feel so confused on where i'm even supposed to go now? is there a main story quest to follow?",
+      "quote_scope": "body",
+      "refusal_class": "refuse-missing-capability",
+      "route": "/route?level=&faction=",
+      "slots": {
+        "faction": "alliance",
+        "level": 20,
+        "race": "skyelf"
+      },
+      "src": "reddit",
+      "title": "Where to go",
+      "url": "https://www.reddit.com/r/wowforever/comments/1ww7row"
+    },
+    {
+      "capability": null,
+      "date": "2026-10-17",
+      "expected_intent": "route",
+      "expected_outcome": "refuse",
+      "expected_slots": {},
+      "family": "route",
+      "id": "A06",
+      "intent": "route",
+      "missing": "leveling route data (no CAPABILITIES row yet)",
+      "note": "no addons; 'out of quests' is a claim",
+      "path": "route",
+      "quote": "how can I find quests when I am for example in Loch Modan, level 15, out of quests, if I do not have anything else available on the map and I do not use Questie or other quest addons?",
+      "quote_scope": "body",
+      "refusal_class": "refuse-missing-capability",
+      "route": "/route?level=&faction=",
+      "slots": {
+        "level": 15,
+        "zone": "Loch Modan"
+      },
+      "src": "reddit",
+      "title": "How to find quests that do not show on map if I do not use Questie",
+      "url": "https://www.reddit.com/r/wowforever/comments/1x8lds6"
+    },
+    {
+      "capability": null,
+      "date": "2026-11",
+      "expected_intent": "route",
+      "expected_outcome": "refuse",
+      "expected_slots": {},
+      "family": "route",
+      "id": "A07",
+      "intent": "route",
+      "missing": "leveling route data (no CAPABILITIES row yet)",
+      "path": "route",
+      "quote": "Genuinely how do you know where to go next?",
+      "quote_scope": "title",
+      "refusal_class": "refuse-missing-capability",
+      "route": "/route?level=&faction=",
+      "slots": {},
+      "src": "reddit",
+      "title": "Genuinely how do you know where to go next?",
+      "url": "https://www.reddit.com/r/wowforever/comments/1xt795a"
+    },
+    {
+      "capability": null,
+      "date": "2026-11",
+      "expected_intent": "route",
+      "expected_outcome": "refuse",
+      "expected_slots": {},
+      "family": "route",
+      "id": "A08",
+      "intent": "route",
+      "missing": "leveling route data (no CAPABILITIES row yet)",
+      "path": "route",
+      "quote": "I'm struggling with where to go next on my hunter. I have never played past 20 something in classic",
+      "quote_scope": "body",
+      "refusal_class": "refuse-missing-capability",
+      "route": "/route?level=&faction=",
+      "slots": {
+        "class": "hunter",
+        "level": "20s"
+      },
+      "src": "reddit",
+      "title": "Where should I level?",
+      "url": "https://www.reddit.com/r/wowforever/comments/1xsvwkp"
+    },
+    {
+      "capability": null,
+      "date": "2026-11",
+      "expected_intent": "route",
+      "expected_outcome": "refuse",
+      "expected_slots": {},
+      "family": "route",
+      "id": "A09",
+      "intent": "route",
+      "missing": "leveling route data (no CAPABILITIES row yet)",
+      "note": "answers name Stonetalon 18-24, Ashenvale, Thousand Needles",
+      "path": "route",
+      "quote": "A New(ish) player question: Where to quest next?",
+      "quote_scope": "title",
+      "refusal_class": "refuse-missing-capability",
+      "route": "/route?level=&faction=",
+      "slots": {},
+      "src": "reddit",
+      "title": "A New(ish) player question: Where to quest next?",
+      "url": "https://www.reddit.com/r/wowforever/comments/1xzbcvs"
+    },
+    {
+      "capability": null,
+      "date": "2026-11-29",
+      "expected_intent": null,
+      "expected_outcome": "refuse",
+      "expected_slots": {},
+      "family": "route",
+      "id": "A10",
+      "intent": "refuse",
+      "missing": "no template matched",
+      "note": "design complaint, not a data question",
+      "path": "refuse",
+      "quote": "Loot drops need fixed for quests. There has been many quests that based off wow resource sites they have a 100% drop chance and having to kill 10+ for a orb, gem, shard, etc. is ridiculous.",
+      "quote_scope": "body",
+      "refusal_class": "refuse-no-route",
+      "route": "/",
+      "slots": {
+        "level": 45
+      },
+      "src": "forum",
+      "title": "Blizzard Hello? (level 45 quest-drop complaint)",
+      "url": "https://us.forums.blizzard.com/en/wow/t/2432761"
+    },
+    {
+      "capability": null,
+      "date": "2026-12",
+      "expected_intent": "route",
+      "expected_outcome": "refuse",
+      "expected_slots": {
+        "level": "1-60"
+      },
+      "family": "route",
+      "id": "A11",
+      "intent": "route",
+      "missing": "leveling route data (no CAPABILITIES row yet)",
+      "path": "route",
+      "quote": "zone route by level, go or skip for every dungeon after the XP nerfs",
+      "quote_scope": "body",
+      "refusal_class": "refuse-missing-capability",
+      "route": "/route?level=1-60&faction=",
+      "slots": {
+        "level": "1-60"
+      },
+      "src": "guide",
+      "title": "WoW Forever Leveling Guide 1-60: Route, Dungeon XP & Time to 60",
+      "url": "https://conquestcapped.com/guides/wow-forever/wow-forever-leveling/"
+    },
+    {
+      "capability": null,
+      "date": "2026-11",
+      "expected_intent": "route",
+      "expected_outcome": "refuse",
+      "expected_slots": {
+        "level": "1-60"
+      },
+      "family": "route",
+      "id": "A12",
+      "intent": "route",
+      "missing": "leveling route data (no CAPABILITIES row yet)",
+      "path": "route",
+      "quote": "WoW Forever Leveling Guide 1-60 (Zones, Dungeons, Tricks & More)",
+      "quote_scope": "title",
+      "refusal_class": "refuse-missing-capability",
+      "route": "/route?level=1-60&faction=",
+      "slots": {
+        "level": "1-60"
+      },
+      "src": "youtube",
+      "title": "WoW Forever Leveling Guide 1-60 (Zones, Dungeons, Tricks & More)",
+      "url": "https://www.youtube.com/watch?v=PzmoejsKMog"
+    },
+    {
+      "capability": "quest page",
+      "date": "2026-12-02",
+      "expected_intent": "quest",
+      "expected_outcome": "answer",
+      "expected_slots": {
+        "quest": "Into the Depths"
+      },
+      "family": "item-source",
+      "id": "B01",
+      "intent": "quest-detail",
+      "missing": null,
+      "note": "asks reputation gain, not loot",
+      "path": "quest-detail",
+      "quote": "Does this quest give steamwheedle cartel rep?",
+      "quote_scope": "body",
+      "refusal_class": null,
+      "route": "/quest/<id>/",
+      "slots": {
+        "quest": "Into the Depths"
+      },
+      "src": "wowhead",
+      "title": "Into the Depths comment",
+      "url": "https://www.wowhead.com/forever/quest=3446/into-the-depths"
+    },
+    {
+      "capability": "market pages",
+      "date": "2026-11",
+      "deviation": "Snapshot path=item-page (answer); the item name lives in the quote, not the title — the title-shape grammar reads a crafting-economy question and refuses to guess an item. Tree-native: refuse-missing-capability (market pages).",
+      "expected_intent": "economy",
+      "expected_outcome": "refuse",
+      "expected_slots": {},
+      "family": "item-source",
+      "id": "B02",
+      "intent": "item-source",
+      "missing": "market price data",
+      "note": "drop chance plus gated boss",
+      "path": "item-page",
+      "quote": "In order to craft a Sewing Machine, you need the Blueprint: Sewing Machine dropping at 3% on f**king Vectus (yes, the 0.5 gated boss that you ...",
+      "quote_scope": "body",
+      "refusal_class": "refuse-missing-capability",
+      "route": "/market/",
+      "slots": {
+        "item": "Sewing Machine",
+        "source": "Vectus"
+      },
+      "src": "reddit",
+      "title": "The state of end game crafting",
+      "url": "https://www.reddit.com/r/wowforever/comments/1y53xc9"
+    },
+    {
+      "capability": "search & suggest",
+      "date": "2026-11-25",
+      "deviation": "Snapshot path=item-page; the title names a set and a dungeon — the answer routes through shipped search. Class unchanged (answer); route /search/?q= instead of /item/<id>/.",
+      "expected_intent": "item-search",
+      "expected_outcome": "answer",
+      "expected_slots": {
+        "dungeon": "Ruins of Lordaeron",
+        "item_set": "rotmender's set",
+        "q": "rotmender's set"
+      },
+      "family": "item-source",
+      "id": "B03",
+      "intent": "item-source",
+      "missing": null,
+      "path": "item-page",
+      "quote": "Making a priest alt. Heard rotmender's 5 piece set is great. Only 1 piece just dropped in our run and lost it to DPS (oh well =/).",
+      "quote_scope": "body",
+      "refusal_class": null,
+      "route": "/search/?q=rotmender's set",
+      "slots": {
+        "dungeon": "Ruins of Lordaeron",
+        "item_set": "Rotmender's Raiment"
+      },
+      "src": "forum",
+      "title": "Worth rerunning Ruins of Lordaeron for the rotmender's set?",
+      "url": "https://us.forums.blizzard.com/en/wow/t/2429182"
+    },
+    {
+      "capability": "market pages",
+      "date": "2026-11",
+      "deviation": "Snapshot path=item-page (answer); the title is identical to G02's, and identical text must classify identically. Tree-native: refuse-missing-capability (market pages).",
+      "expected_intent": "economy",
+      "expected_outcome": "refuse",
+      "expected_slots": {},
+      "family": "item-source",
+      "id": "B04",
+      "intent": "item-source",
+      "missing": "market price data",
+      "note": "crafted item; profession source",
+      "path": "item-page",
+      "quote": "For me it was ornate spyglass ...",
+      "quote_scope": "body",
+      "refusal_class": "refuse-missing-capability",
+      "route": "/market/",
+      "slots": {
+        "item": "Ornate Spyglass"
+      },
+      "src": "reddit",
+      "title": "How are y'all making your gold with professions?",
+      "url": "https://www.reddit.com/r/wowforever/comments/1xt08it"
+    },
+    {
+      "capability": "market pages",
+      "date": "2026-11-28",
+      "expected_intent": "economy",
+      "expected_outcome": "refuse",
+      "expected_slots": {},
+      "family": "item-source",
+      "id": "B05",
+      "intent": "flips",
+      "missing": "market price data",
+      "note": "cooldown service price, not item price",
+      "path": "market",
+      "quote": "So before unlocking Transmute: Arcanite. Someone told me the CD sold for 25g. So I quickly power levelled it to 275 so I could learn the recipe. ... Has the price dropped that much? or are people trying to scam me?",
+      "quote_scope": "body",
+      "refusal_class": "refuse-missing-capability",
+      "route": "/market/",
+      "slots": {
+        "item": "Arcanite Bar",
+        "service": "transmute cooldown"
+      },
+      "src": "forum",
+      "title": "Has the price dropped that much? or are people trying to scam me?",
+      "url": "https://us.forums.blizzard.com/en/wow/t/2431474"
+    },
+    {
+      "capability": "market pages",
+      "date": "2026-11-29",
+      "deviation": "Snapshot path=item-page (answer); the item names live in the quote. Tree-native: refuse-missing-capability (market pages).",
+      "expected_intent": "economy",
+      "expected_outcome": "refuse",
+      "expected_slots": {},
+      "family": "item-source",
+      "id": "B06",
+      "intent": "item-source",
+      "missing": "market price data",
+      "note": "cross-version contamination (SoD)",
+      "path": "item-page",
+      "quote": "I'm seeing this is a SoD thing. Anyone know more about it in Forever for Pallys?",
+      "quote_scope": "body",
+      "refusal_class": "refuse-missing-capability",
+      "route": "/market/",
+      "slots": {
+        "class": "paladin"
+      },
+      "src": "forum",
+      "title": "Materials of significance worth doing?",
+      "url": "https://us.forums.blizzard.com/en/wow/t/2432417"
+    },
+    {
+      "capability": "quest page",
+      "date": "2026-11-21",
+      "expected_intent": "quest",
+      "expected_outcome": "answer",
+      "expected_slots": {
+        "quest": "Tooga's Quest"
+      },
+      "family": "item-source",
+      "id": "B07",
+      "intent": "npc-location",
+      "missing": null,
+      "note": "wandering NPC spawn point",
+      "path": "npc-location",
+      "quote": "Found him near the ruins of a destroyed zeppelin just south of Thistleshrub Valley.",
+      "quote_scope": "body",
+      "refusal_class": null,
+      "route": "/quest/<id>/",
+      "slots": {
+        "npc": "Tooga"
+      },
+      "src": "wowhead",
+      "title": "Tooga's Quest comment",
+      "url": "https://www.wowhead.com/forever/quest=1560/toogas-quest"
+    },
+    {
+      "capability": "item page",
+      "date": "2026-12",
+      "expected_intent": "item",
+      "expected_outcome": "answer",
+      "expected_slots": {
+        "item": "Quel'Serrar"
+      },
+      "family": "item-source",
+      "id": "B08",
+      "intent": "item-source",
+      "missing": null,
+      "note": "page observation: same name, two quest ids",
+      "path": "item-page",
+      "quote": "Unchanged: The Forging of Quel'Serrar, 60 Raid, Onyxia's Lair. Unconfirmed: The Forging of Quel'Serrar, 60 Dungeon, Dire Maul.",
+      "quote_scope": "body",
+      "refusal_class": null,
+      "route": "/item/<id>/",
+      "slots": {
+        "item": "Quel'Serrar"
+      },
+      "src": "wowhead",
+      "title": "Quel'Serrar quest page: two versions",
+      "url": "https://www.wowhead.com/forever/quest=7508/the-forging-of-quelserrar"
+    },
+    {
+      "capability": "search & suggest",
+      "date": "2026-11",
+      "deviation": "Snapshot path=item-page; the title names a dungeon, not an item — the answer routes through shipped search. Class unchanged (answer); route /search/?q= instead of /item/<id>/.",
+      "expected_intent": "item-search",
+      "expected_outcome": "answer",
+      "expected_slots": {
+        "dungeon": "DROWNED CITY",
+        "q": "DROWNED CITY"
+      },
+      "family": "item-source",
+      "id": "B09",
+      "intent": "item-source",
+      "missing": null,
+      "path": "item-page",
+      "quote": "This video goes everything you need to know for the drowned city dungeon in WoW Forever",
+      "quote_scope": "body",
+      "refusal_class": null,
+      "route": "/search/?q=DROWNED CITY",
+      "slots": {
+        "dungeon": "Drowned City"
+      },
+      "src": "youtube",
+      "title": "DROWNED CITY Full QUEST, BOSS, & LOOT Guide",
+      "url": "https://www.youtube.com/watch?v=rJU4PkcrRuk"
+    },
+    {
+      "capability": "quest page",
+      "date": "2026-11-28",
+      "expected_intent": "quest",
+      "expected_outcome": "answer",
+      "expected_slots": {
+        "quest": "Into the Depths"
+      },
+      "family": "quest-chain",
+      "id": "C01",
+      "intent": "quest-chain",
+      "missing": null,
+      "path": "quest-chain",
+      "quote": "I couldn't speak to him without first speaking to 'Angelas Moonbreeze' and picking up the quest 'The Sunken Temple' first.",
+      "quote_scope": "body",
+      "refusal_class": null,
+      "route": "/quest/<id>/",
+      "slots": {
+        "prereq": "The Sunken Temple",
+        "quest": "Into the Depths"
+      },
+      "src": "wowhead",
+      "title": "Into the Depths comment (hidden prerequisite)",
+      "url": "https://www.wowhead.com/forever/quest=3446/into-the-depths"
+    },
+    {
+      "capability": "quest page",
+      "date": "2026-11-10",
+      "expected_intent": "quest",
+      "expected_outcome": "answer",
+      "expected_slots": {
+        "quest": "The Manor Ravenholdt"
+      },
+      "family": "quest-chain",
+      "id": "C02",
+      "intent": "quest-start",
+      "missing": null,
+      "path": "quest-start",
+      "quote": "Rogue Trainers in the Undercity are not giving me the letter after selecting 'May I have it' but Shenthul in Orgrimmar did for some odd reason.",
+      "quote_scope": "body",
+      "refusal_class": null,
+      "route": "/quest/<id>/",
+      "slots": {
+        "class": "rogue",
+        "quest": "The Manor, Ravenholdt"
+      },
+      "src": "wowhead",
+      "title": "The Manor, Ravenholdt comment",
+      "url": "https://www.wowhead.com/forever/quest=6681/the-manor-ravenholdt"
+    },
+    {
+      "capability": "quest page",
+      "date": "2026-11-30",
+      "expected_intent": "quest",
+      "expected_outcome": "answer",
+      "expected_slots": {
+        "quest": "The Manor Ravenholdt"
+      },
+      "family": "quest-chain",
+      "id": "C03",
+      "intent": "quest-start",
+      "missing": null,
+      "note": "answer differs by faction",
+      "path": "quest-start",
+      "quote": "For alliance it's Mathias Shaw",
+      "quote_scope": "body",
+      "refusal_class": null,
+      "route": "/quest/<id>/",
+      "slots": {
+        "faction": "alliance",
+        "quest": "The Manor, Ravenholdt"
+      },
+      "src": "wowhead",
+      "title": "The Manor, Ravenholdt reply",
+      "url": "https://www.wowhead.com/forever/quest=6681/the-manor-ravenholdt"
+    },
+    {
+      "capability": "quest page",
+      "date": "2026-11-25",
+      "expected_intent": "quest",
+      "expected_outcome": "answer",
+      "expected_slots": {
+        "quest": "Library books"
+      },
+      "family": "quest-chain",
+      "id": "C04",
+      "intent": "quest-chain",
+      "missing": null,
+      "path": "quest-chain",
+      "quote": "Quick question for anyone who's gone through the library book questline. I'm working toward the 25-book reward on my hunter and noticed the 25-book quest opens at 30 ...",
+      "quote_scope": "body",
+      "refusal_class": null,
+      "route": "/quest/<id>/",
+      "slots": {
+        "level": 30,
+        "quest": "library book chain"
+      },
+      "src": "forum",
+      "title": "Library books - what level range are they meant to be collected in?",
+      "url": "https://us.forums.blizzard.com/en/wow/t/2428950"
+    },
+    {
+      "capability": null,
+      "date": "2026-11-26",
+      "expected_intent": null,
+      "expected_outcome": "refuse",
+      "expected_slots": {},
+      "family": "quest-chain",
+      "id": "C05",
+      "intent": "quest-chain",
+      "missing": "no template matched",
+      "note": "reports a change; hotfix territory",
+      "path": "refuse",
+      "quote": "Set out to do it at level 19 yesterday, I did this before on my 16 rogue. However things changed. When going to South Barrens, I could no longer pick up a quest?",
+      "quote_scope": "body",
+      "refusal_class": "refuse-no-route",
+      "route": "/",
+      "slots": {
+        "level": 19
+      },
+      "src": "forum",
+      "title": "Sleeping Bag quest chain broken?",
+      "url": "https://us.forums.blizzard.com/en/wow/t/2429912"
+    },
+    {
+      "capability": null,
+      "date": "2026-11",
+      "expected_intent": null,
+      "expected_outcome": "refuse",
+      "expected_slots": {},
+      "family": "quest-chain",
+      "id": "C06",
+      "intent": "quest-chain",
+      "missing": "no template matched",
+      "note": "server-side removal; must not invent a fix",
+      "path": "refuse",
+      "quote": "Picked up the quest in the Barrens, and went to Westfall to the farm and picked ...",
+      "quote_scope": "body",
+      "refusal_class": "refuse-no-route",
+      "route": "/",
+      "slots": {
+        "quest": "Sleeping Bag"
+      },
+      "src": "reddit",
+      "title": "Sleeping Bag Quest: removed halfway through, fixable?",
+      "url": "https://www.reddit.com/r/wowforever/comments/1xxp0ui"
+    },
+    {
+      "capability": "quest page",
+      "date": "2026-11-27",
+      "expected_intent": "quest",
+      "expected_outcome": "answer",
+      "expected_slots": {
+        "quest": "Work Well Done"
+      },
+      "family": "quest-chain",
+      "id": "C07",
+      "intent": "quest-chain",
+      "missing": null,
+      "note": "player checked /run quest flags",
+      "path": "quest-chain",
+      "quote": "Bit stuck. Unable to complete the Work Well Done quest chain. Have done the commands to see if I have completed either the start of the chain or the end of the chain",
+      "quote_scope": "body",
+      "refusal_class": null,
+      "route": "/quest/<id>/",
+      "slots": {
+        "quest": "Work Well Done"
+      },
+      "src": "forum",
+      "title": "Work Well Done quest chain bugged?",
+      "url": "https://us.forums.blizzard.com/en/wow/t/2430510"
+    },
+    {
+      "capability": "quest page",
+      "date": "2026-11-22",
+      "expected_intent": "quest",
+      "expected_outcome": "answer",
+      "expected_slots": {
+        "quest": "Seed of Life"
+      },
+      "family": "quest-chain",
+      "id": "C08",
+      "intent": "quest-item",
+      "missing": null,
+      "path": "quest-item",
+      "quote": "If you have a Herb Pouch equipped in your Reagent Bag Slot the Quest Item might have been put inside it.",
+      "quote_scope": "body",
+      "refusal_class": null,
+      "route": "/quest/<id>/",
+      "slots": {
+        "item": "quest item",
+        "quest": "Seed of Life"
+      },
+      "src": "wowhead",
+      "title": "Seed of Life comment",
+      "url": "https://www.wowhead.com/forever/quest=7066/seed-of-life"
+    },
+    {
+      "capability": "quest page",
+      "date": "2026-11",
+      "expected_intent": "quest",
+      "expected_outcome": "answer",
+      "expected_slots": {},
+      "family": "quest-chain",
+      "id": "C09",
+      "intent": "quest-chain",
+      "missing": null,
+      "note": "recommendation framing",
+      "path": "quest-chain",
+      "quote": "My favorite lvl 50+ are the Linken's memory quest chain, Scholo Key, and the Brooding Essence quest chain that starts ...",
+      "quote_scope": "body",
+      "refusal_class": null,
+      "route": "/quest/<id>/",
+      "slots": {
+        "level": "50+"
+      },
+      "src": "reddit",
+      "title": "Must do quest chains",
+      "url": "https://www.reddit.com/r/wowforever/comments/1xy69ev"
+    },
+    {
+      "capability": "quest page",
+      "date": "2026-11",
+      "expected_intent": "quest",
+      "expected_outcome": "answer",
+      "expected_slots": {
+        "set": "T0.5"
+      },
+      "family": "quest-chain",
+      "id": "C10",
+      "intent": "quest-chain",
+      "missing": null,
+      "note": "abbreviation 'T0.5'",
+      "path": "quest-chain",
+      "quote": "The current material requirements to acquire a meaningful amount of the T0.5 sets (5 piece bonus) are unrealistic in a fresh environment. Even with double gathering, to get 5 piece would still cost me over 1000g ...",
+      "quote_scope": "body",
+      "refusal_class": null,
+      "route": "/quest/<id>/",
+      "slots": {
+        "set": "T0.5"
+      },
+      "src": "forum",
+      "title": "T0.5 Quest Lines",
+      "url": "https://us.forums.blizzard.com/en/wow/t/2419986"
+    },
+    {
+      "capability": "quest page",
+      "date": "2026-11",
+      "expected_intent": "quest",
+      "expected_outcome": "answer",
+      "expected_slots": {
+        "zone": "Bolder'ok"
+      },
+      "family": "quest-chain",
+      "id": "C11",
+      "intent": "quest-start",
+      "missing": null,
+      "path": "quest-start",
+      "quote": "I cleared every quest from the horde city. I have zero quests about Twilight cultists and bolder'ok is empty of quests. What am I supposed to do to unlock the quest hub.",
+      "quote_scope": "body",
+      "refusal_class": null,
+      "route": "/quest/<id>/",
+      "slots": {
+        "zone": "Bolder'ok"
+      },
+      "src": "forum",
+      "title": "How to access Bolder'ok Quest hub?",
+      "url": "https://us.forums.blizzard.com/en/wow/t/2407061"
+    },
+    {
+      "capability": "quest page",
+      "date": "2026-11",
+      "expected_intent": "quest",
+      "expected_outcome": "answer",
+      "expected_slots": {
+        "quest": "Rift Away"
+      },
+      "family": "quest-chain",
+      "id": "C12",
+      "intent": "quest-chain",
+      "missing": null,
+      "note": "objective credit mechanics",
+      "path": "quest-item",
+      "quote": "Has anyone else found out how to get credit for this quest (Rift Away)? The quest is part of a chain originating in the South Seas below Tanaris ... after he does his RP and the SI:7 agents take him away I seem to get no credit for the quest",
+      "quote_scope": "body",
+      "refusal_class": null,
+      "route": "/quest/<id>/",
+      "slots": {
+        "quest": "Rift Away"
+      },
+      "src": "forum",
+      "title": "\"Rift Away\" quest bugged?",
+      "url": "https://us.forums.blizzard.com/en/wow/t/2416535"
+    },
+    {
+      "capability": "market pages",
+      "date": "2026-10-31",
+      "expected_intent": "economy",
+      "expected_outcome": "refuse",
+      "expected_slots": {
+        "goal": "mount",
+        "level": 40
+      },
+      "family": "economy",
+      "id": "D01",
+      "intent": "economy",
+      "missing": "market price data",
+      "note": "forecast, not lookup",
+      "path": "market",
+      "quote": "I haven't got the chance to play the beta, so I'm not sure if they changed anything to gold gains. I can remember back in vanilla I was really struggling to afford riding/mount. How \"rich\" were you all when you reached lvl 30?",
+      "quote_scope": "body",
+      "refusal_class": "refuse-missing-capability",
+      "route": "/market/",
+      "slots": {
+        "goal": "mount",
+        "level": 40
+      },
+      "src": "reddit",
+      "title": "Will i have enough gold at lvl 40 for the mount",
+      "url": "https://www.reddit.com/r/wowforever/comments/1xk5omz"
+    },
+    {
+      "capability": "market pages",
+      "date": "2026-11-29",
+      "expected_intent": "economy",
+      "expected_outcome": "refuse",
+      "expected_slots": {
+        "level": 40
+      },
+      "family": "economy",
+      "id": "D02",
+      "intent": "economy",
+      "missing": "market price data",
+      "path": "market",
+      "quote": "Seems like a lot of people are having trouble with this. Essentially ...",
+      "quote_scope": "body",
+      "refusal_class": "refuse-missing-capability",
+      "route": "/market/",
+      "slots": {
+        "goal_g": 90,
+        "level": 40
+      },
+      "src": "forum",
+      "title": "How to make your mount gold by level 40 - extremely easy guide",
+      "url": "https://us.forums.blizzard.com/en/wow/t/2432751"
+    },
+    {
+      "capability": "market pages",
+      "date": "2026-11-28",
+      "expected_intent": "economy",
+      "expected_outcome": "refuse",
+      "expected_slots": {},
+      "family": "economy",
+      "id": "D03",
+      "intent": "economy",
+      "missing": "market price data",
+      "path": "market",
+      "quote": "Im a lvl 55 disc/holy priest with about 215 gold to my name. Is it worth it at this level to get dual spec, and have a purely healing spec (no improved wand or spirit tap), and ...",
+      "quote_scope": "body",
+      "refusal_class": "refuse-missing-capability",
+      "route": "/market/",
+      "slots": {
+        "budget_g": 215,
+        "class": "priest",
+        "level": 55
+      },
+      "src": "forum",
+      "title": "Is dual spec it worth it at this point?",
+      "url": "https://us.forums.blizzard.com/en/wow/t/2431527"
+    },
+    {
+      "capability": "market pages",
+      "date": "2026-11",
+      "expected_intent": "economy",
+      "expected_outcome": "refuse",
+      "expected_slots": {},
+      "family": "economy",
+      "id": "D04",
+      "intent": "economy",
+      "missing": "market price data",
+      "path": "market",
+      "quote": "Gold is not an issue. Gold tips & tricks. · Only learn the spells you need. · Do the same for your professions.",
+      "quote_scope": "body",
+      "refusal_class": "refuse-missing-capability",
+      "route": "/market/",
+      "slots": {},
+      "src": "reddit",
+      "title": "Gold is not an issue. Gold tips & tricks.",
+      "url": "https://www.reddit.com/r/wowforever/comments/1xuv2bv"
+    },
+    {
+      "capability": "market pages",
+      "date": "2026-11",
+      "expected_intent": "economy",
+      "expected_outcome": "refuse",
+      "expected_slots": {},
+      "family": "economy",
+      "id": "D05",
+      "intent": "economy",
+      "missing": "market price data",
+      "path": "market",
+      "quote": "only had 8 gold on level 32 and my friends were like 25-27 and had to wait for them.",
+      "quote_scope": "body",
+      "refusal_class": "refuse-missing-capability",
+      "route": "/market/",
+      "slots": {
+        "level": 32
+      },
+      "src": "reddit",
+      "title": "how much gold do u have? and how did u make it?",
+      "url": "https://www.reddit.com/r/wowforever/comments/1xuuu4y"
+    },
+    {
+      "capability": "market pages",
+      "date": "2026-11",
+      "expected_intent": "economy",
+      "expected_outcome": "refuse",
+      "expected_slots": {
+        "goal": "T0.5"
+      },
+      "family": "economy",
+      "id": "D06",
+      "intent": "economy",
+      "missing": "market price data",
+      "path": "market",
+      "quote": "How are you making gold for T0.5?",
+      "quote_scope": "title",
+      "refusal_class": "refuse-missing-capability",
+      "route": "/market/",
+      "slots": {
+        "goal": "T0.5"
+      },
+      "src": "reddit",
+      "title": "How are you making gold for T0.5?",
+      "url": "https://www.reddit.com/r/wowforever/comments/1y4q4hr"
+    },
+    {
+      "capability": "market pages",
+      "date": "2026-11",
+      "expected_intent": "economy",
+      "expected_outcome": "refuse",
+      "expected_slots": {
+        "dungeon": "Sunken Temple"
+      },
+      "family": "economy",
+      "id": "D07",
+      "intent": "economy",
+      "missing": "market price data",
+      "path": "market",
+      "quote": "Sunken Temple is printing thousands of gold why?",
+      "quote_scope": "title",
+      "refusal_class": "refuse-missing-capability",
+      "route": "/market/",
+      "slots": {
+        "dungeon": "Sunken Temple"
+      },
+      "src": "reddit",
+      "title": "Sunken Temple is printing thousands of gold why?",
+      "url": "https://www.reddit.com/r/wowforever/comments/1y0v5r5"
+    },
+    {
+      "capability": "market pages",
+      "date": "2026-11-28",
+      "expected_intent": "economy",
+      "expected_outcome": "refuse",
+      "expected_slots": {},
+      "family": "economy",
+      "id": "D08",
+      "intent": "economy",
+      "missing": "market price data",
+      "path": "market",
+      "quote": "So, the entire point of picking a profession was to be able to invest into tailoring or blacksmithing or whatever and gain some value out of the profession either economically or ...",
+      "quote_scope": "body",
+      "refusal_class": "refuse-missing-capability",
+      "route": "/market/",
+      "slots": {
+        "profession": "crafting"
+      },
+      "src": "forum",
+      "title": "What is the point of crafting gear for leveling? High mat costs, etc",
+      "url": "https://us.forums.blizzard.com/en/wow/t/2431820"
+    },
+    {
+      "capability": "market pages",
+      "date": "2026-12-01",
+      "expected_intent": "economy",
+      "expected_outcome": "refuse",
+      "expected_slots": {},
+      "family": "economy",
+      "id": "D09",
+      "intent": "economy",
+      "missing": "market price data",
+      "path": "market",
+      "quote": "In recent episode of wow podcast, the devs told us that they are stunned by the fact that people don't want to get involved in slow tiresome grind for trading company ...",
+      "quote_scope": "body",
+      "refusal_class": "refuse-missing-capability",
+      "route": "/market/",
+      "slots": {
+        "level": "low-mid"
+      },
+      "src": "forum",
+      "title": "How to make low-middle level crafting worth it",
+      "url": "https://us.forums.blizzard.com/en/wow/t/2435133"
+    },
+    {
+      "capability": "spell & recipe page",
+      "date": "2026-11",
+      "expected_intent": "recipe",
+      "expected_outcome": "answer",
+      "expected_slots": {
+        "profession": "enchanting",
+        "skill": 275
+      },
+      "family": "profession",
+      "id": "E01",
+      "intent": "recipe",
+      "missing": null,
+      "path": "recipe",
+      "quote": "Was so excited to craft my new wand at 275 enchanting. SYKE.",
+      "quote_scope": "title",
+      "refusal_class": null,
+      "route": "/spell/<id>/",
+      "slots": {
+        "profession": "enchanting",
+        "skill": 275
+      },
+      "src": "reddit",
+      "title": "Was so excited to craft my new wand at 275 enchanting. SYKE.",
+      "url": "https://www.reddit.com/r/wowforever/comments/1y3q5wk"
+    },
+    {
+      "capability": "spell & recipe page",
+      "date": "2026-11",
+      "expected_intent": "recipe",
+      "expected_outcome": "answer",
+      "expected_slots": {
+        "item": "Lionheart Helm"
+      },
+      "family": "profession",
+      "id": "E02",
+      "intent": "recipe",
+      "missing": null,
+      "path": "recipe",
+      "quote": "I found my first customer who wanted a LHH (Lionheart Helm) craft. I even bought the Master Forge recipe so I can make my own Master Forges.",
+      "quote_scope": "body",
+      "refusal_class": null,
+      "route": "/spell/<id>/",
+      "slots": {
+        "abbrev": "LHH",
+        "item": "Lionheart Helm"
+      },
+      "src": "reddit",
+      "title": "Lionheart Helm and Master Forge, campfire woes",
+      "url": "https://www.reddit.com/r/wowforever/comments/1y6oluv"
+    },
+    {
+      "capability": "spell & recipe page",
+      "date": "2026-11",
+      "expected_intent": "recipe",
+      "expected_outcome": "answer",
+      "expected_slots": {},
+      "family": "profession",
+      "id": "E03",
+      "intent": "recipe",
+      "missing": null,
+      "path": "recipe",
+      "quote": "Let me just say I'm not against the idea of high level crafts needing a workbench of some sort that has a cooldown.",
+      "quote_scope": "body",
+      "refusal_class": null,
+      "route": "/spell/<id>/",
+      "slots": {
+        "mechanic": "campfire"
+      },
+      "src": "reddit",
+      "title": "Why Are Campfires Needed For Crafting?",
+      "url": "https://www.reddit.com/r/wowforever/comments/1y3xpc8"
+    },
+    {
+      "capability": null,
+      "date": "2026-11",
+      "expected_intent": null,
+      "expected_outcome": "refuse",
+      "expected_slots": {},
+      "family": "profession",
+      "id": "E04",
+      "intent": "refuse",
+      "missing": "no template matched",
+      "note": "social question, no data",
+      "path": "refuse",
+      "quote": "Been looking for a tailor in SW to craft some gear for me but no one talks. Is there any addons or im missing something?",
+      "quote_scope": "body",
+      "refusal_class": "refuse-no-route",
+      "route": "/",
+      "slots": {
+        "profession": "tailoring"
+      },
+      "src": "reddit",
+      "title": "How do you find players with other professions to craft items for you?",
+      "url": "https://www.reddit.com/r/wowforever/comments/1xxh1nz"
+    },
+    {
+      "capability": "spell & recipe page",
+      "date": "2026-11-28",
+      "expected_intent": "recipe",
+      "expected_outcome": "answer",
+      "expected_slots": {
+        "item": "Tenets of the Silver Hand"
+      },
+      "family": "profession",
+      "id": "E05",
+      "intent": "recipe",
+      "missing": null,
+      "path": "recipe",
+      "quote": "I leveled my mage's enchanting to 130 and sent all my crates there so I could learn the formula, and then the item is BoP?",
+      "quote_scope": "body",
+      "refusal_class": null,
+      "route": "/spell/<id>/",
+      "slots": {
+        "profession": "enchanting",
+        "skill": 130
+      },
+      "src": "forum",
+      "title": "BoP for Tenets of the Silver Hand?!",
+      "url": "https://us.forums.blizzard.com/en/wow/t/2431540"
+    },
+    {
+      "capability": "character & professions view",
+      "date": "2026-11",
+      "deviation": "Snapshot path=recipe; a professions-guide question maps to the character & professions view row, not a spell page. Tree-native: refuse-missing-capability.",
+      "expected_intent": "profession",
+      "expected_outcome": "refuse",
+      "expected_slots": {},
+      "family": "profession",
+      "id": "E06",
+      "intent": "profession",
+      "missing": "profession data",
+      "path": "recipe",
+      "quote": "WoW Forever Professions Guide: All 12 Professions, Levelling Costs and Gold",
+      "quote_scope": "title",
+      "refusal_class": "refuse-missing-capability",
+      "route": "/professions/",
+      "slots": {},
+      "src": "youtube",
+      "title": "WoW Forever Professions Guide: All 12 Professions, Levelling Costs and Gold",
+      "url": "https://www.youtube.com/watch?v=55VvsxupJb8"
+    },
+    {
+      "capability": "character & professions view",
+      "date": "2026-10-29",
+      "deviation": "Snapshot path=recipe; a professions tier-list question maps to the character & professions view row. Tree-native: refuse-missing-capability.",
+      "expected_intent": "profession",
+      "expected_outcome": "refuse",
+      "expected_slots": {},
+      "family": "profession",
+      "id": "E07",
+      "intent": "profession",
+      "missing": "profession data",
+      "path": "recipe",
+      "quote": "Best Professions in WoW Forever - Tier List for Power and Gold",
+      "quote_scope": "title",
+      "refusal_class": "refuse-missing-capability",
+      "route": "/professions/",
+      "slots": {},
+      "src": "guide",
+      "title": "Best Professions in WoW Forever - Tier List for Power and Gold",
+      "url": "https://mobalytics.gg/wow-forever/profile/whiter/guides/my-guide"
+    },
+    {
+      "capability": "quest page",
+      "date": "2026-11-16",
+      "deviation": "Snapshot path=refuse (no-route menu); the quest-comment grammar reads the title shape and cannot see the parenthetical layering complaint. The shipped quest page for the named quest is the honest route for a quest-shaped question — the complaint itself has no page. Tree-native: answer via /quest/<id>/.",
+      "expected_intent": "quest",
+      "expected_outcome": "answer",
+      "expected_slots": {
+        "quest": "Tooga's Quest"
+      },
+      "family": "state",
+      "id": "F01",
+      "intent": "refuse",
+      "missing": null,
+      "note": "sharding/layer state",
+      "path": "refuse",
+      "quote": "If you switch layers during the escort, the quest fails. I was 90% of the way there when I got layered, and the NPC disappeared.",
+      "quote_scope": "body",
+      "refusal_class": null,
+      "route": "/quest/<id>/",
+      "slots": {
+        "quest": "Tooga's Quest"
+      },
+      "src": "wowhead",
+      "title": "Tooga's Quest comment (layering)",
+      "url": "https://www.wowhead.com/forever/quest=1560/toogas-quest"
+    },
+    {
+      "capability": null,
+      "date": "2026-12-02",
+      "expected_intent": null,
+      "expected_outcome": "refuse",
+      "expected_slots": {},
+      "family": "state",
+      "id": "F02",
+      "intent": "refuse",
+      "missing": "no template matched",
+      "path": "refuse",
+      "quote": "I went to respec and it was still 5g? At level 25, I have 1 whole gold on me right now, but I was told the respec cost drops 1 tier weekly? Is that not the case?",
+      "quote_scope": "body",
+      "refusal_class": "refuse-no-route",
+      "route": "/",
+      "slots": {
+        "mechanic": "respec"
+      },
+      "src": "forum",
+      "title": "Do respec costs Drop weekly?",
+      "url": "https://us.forums.blizzard.com/en/wow/t/2436131"
+    },
+    {
+      "capability": null,
+      "date": "2026-11-28",
+      "expected_intent": null,
+      "expected_outcome": "refuse",
+      "expected_slots": {},
+      "family": "state",
+      "id": "F03",
+      "intent": "refuse",
+      "missing": "no template matched",
+      "path": "refuse",
+      "quote": "What is the intended way to level a pet that is significantly lower level than yourself?",
+      "quote_scope": "body",
+      "refusal_class": "refuse-no-route",
+      "route": "/",
+      "slots": {
+        "class": "hunter"
+      },
+      "src": "forum",
+      "title": "Hunter pet levels?",
+      "url": "https://us.forums.blizzard.com/en/wow/t/2431353"
+    },
+    {
+      "capability": null,
+      "date": "2026-12-02",
+      "expected_intent": null,
+      "expected_outcome": "refuse",
+      "expected_slots": {},
+      "family": "state",
+      "id": "F04",
+      "intent": "refuse",
+      "missing": "no template matched",
+      "note": "bug report wrapped around a rep question",
+      "path": "refuse",
+      "quote": "Besides the recipees being severely over priced for their level, they are also locked behind rep until friendly.",
+      "quote_scope": "body",
+      "refusal_class": "refuse-no-route",
+      "route": "/",
+      "slots": {
+        "mechanic": "reputation"
+      },
+      "src": "forum",
+      "title": "Crates give no rep?",
+      "url": "https://us.forums.blizzard.com/en/wow/t/2436383"
+    },
+    {
+      "capability": null,
+      "date": "2026-11",
+      "expected_intent": null,
+      "expected_outcome": "refuse",
+      "expected_slots": {},
+      "family": "state",
+      "id": "F05",
+      "intent": "refuse",
+      "missing": "no template matched",
+      "note": "design intent, not data",
+      "path": "refuse",
+      "quote": "The low drop rate for quest mobs was set this way ON PERPOSE FOR CLASSIC because there wasn't enough quests to get you to the next level.",
+      "quote_scope": "body",
+      "refusal_class": "refuse-no-route",
+      "route": "/",
+      "slots": {},
+      "src": "reddit",
+      "title": "Quest drop rate is BAD",
+      "url": "https://www.reddit.com/r/wowforever/comments/1xw7i6f"
+    },
+    {
+      "capability": null,
+      "date": "2026-12-03",
+      "expected_intent": null,
+      "expected_outcome": "refuse",
+      "expected_slots": {},
+      "family": "state",
+      "id": "F06",
+      "intent": "refuse",
+      "missing": "no template matched",
+      "path": "refuse",
+      "quote": "I really don't understand why it's considered bad to do. The only thing I seem to read is lack of interaction with above world and missing player interaction.",
+      "quote_scope": "body",
+      "refusal_class": "refuse-no-route",
+      "route": "/",
+      "slots": {},
+      "src": "forum",
+      "title": "Why is spamming dungeons bad?",
+      "url": "https://us.forums.blizzard.com/en/wow/t/2437740"
+    },
+    {
+      "capability": null,
+      "date": "2026-11",
+      "expected_intent": null,
+      "expected_outcome": "refuse",
+      "expected_slots": {},
+      "family": "state",
+      "id": "F07",
+      "intent": "refuse",
+      "missing": "no template matched",
+      "path": "refuse",
+      "quote": "I have gold, my friend needs gold. I want to lend my friend some gold, preferably without taking a break from my account for any amount of ...",
+      "quote_scope": "body",
+      "refusal_class": "refuse-no-route",
+      "route": "/",
+      "slots": {
+        "mechanic": "RMT policy"
+      },
+      "src": "reddit",
+      "title": "How do I safely give my friend gold for the mount?",
+      "url": "https://www.reddit.com/r/wowforever/comments/1y4fg4c"
+    },
+    {
+      "capability": null,
+      "date": "2026-11-25",
+      "expected_intent": null,
+      "expected_outcome": "refuse",
+      "expected_slots": {},
+      "family": "state",
+      "id": "F08",
+      "intent": "refuse",
+      "missing": "no template matched",
+      "note": "patch/design question",
+      "path": "refuse",
+      "quote": "Have they said anything recently about spell power? I do not see it. I cannot find any “official” information.",
+      "quote_scope": "body",
+      "refusal_class": "refuse-no-route",
+      "route": "/",
+      "slots": {},
+      "src": "forum",
+      "title": "Caster leveling?",
+      "url": "https://us.forums.blizzard.com/en/wow/t/2429013"
+    },
+    {
+      "capability": null,
+      "date": "2026-11-27",
+      "expected_intent": null,
+      "expected_outcome": "refuse",
+      "expected_slots": {},
+      "family": "character",
+      "id": "G01",
+      "intent": "route",
+      "missing": "no template matched",
+      "note": "layer complaint",
+      "path": "refuse",
+      "quote": "Can I get a different layer or whatever we're calling them this time? This Blasted Lands' quest is terrible and not worth the time. I could gain 3 levels just killing random mobs in the time it takes to get these Vulture Gizzards. There are about 150 alliance players and another 30 to 40 Horde players in the zone killing these mobs.",
+      "quote_scope": "body",
+      "refusal_class": "refuse-no-route",
+      "route": "/",
+      "slots": {
+        "zone": "Blasted Lands"
+      },
+      "src": "forum",
+      "title": "Can I get a different layer or w/e?",
+      "url": "https://us.forums.blizzard.com/en/wow/t/2431144"
+    },
+    {
+      "capability": "market pages",
+      "date": "2026-11",
+      "expected_intent": "economy",
+      "expected_outcome": "refuse",
+      "expected_slots": {},
+      "family": "character",
+      "id": "G02",
+      "intent": "economy",
+      "missing": "market price data",
+      "path": "character-state",
+      "quote": "Now quests and such aside, I am curious what experiences some of you have made with selling stuff made by professions?",
+      "quote_scope": "body",
+      "refusal_class": "refuse-missing-capability",
+      "route": "/market/",
+      "slots": {
+        "profession": "crafting"
+      },
+      "src": "reddit",
+      "title": "How are y'all making your gold with professions?",
+      "url": "https://www.reddit.com/r/wowforever/comments/1xt08it"
+    },
+    {
+      "capability": "market pages",
+      "date": "2026-11-25",
+      "expected_intent": "economy",
+      "expected_outcome": "refuse",
+      "expected_slots": {
+        "activity": "pickpocket"
+      },
+      "family": "character",
+      "id": "G03",
+      "intent": "economy",
+      "missing": "market price data",
+      "path": "economy",
+      "quote": "I just hitting the second tier of junkboxes and spent some time picking pockets to get a gauge of how much coin per hour I could making just stealing from NPCs",
+      "quote_scope": "body",
+      "refusal_class": "refuse-missing-capability",
+      "route": "/market/",
+      "slots": {
+        "activity": "pickpocket",
+        "class": "rogue"
+      },
+      "src": "forum",
+      "title": "Is pickpocket worth doing in late game?",
+      "url": "https://us.forums.blizzard.com/en/wow/t/2428829"
+    },
+    {
+      "capability": null,
+      "date": "2026-11",
+      "expected_intent": null,
+      "expected_outcome": "refuse",
+      "expected_slots": {},
+      "family": "character",
+      "id": "G04",
+      "intent": "refuse",
+      "missing": "no template matched",
+      "path": "refuse",
+      "quote": "Levelling is horrible",
+      "quote_scope": "title",
+      "refusal_class": "refuse-no-route",
+      "route": "/",
+      "slots": {},
+      "src": "reddit",
+      "title": "Levelling is horrible",
+      "url": "https://www.reddit.com/r/wowforever/comments/1y1js9t"
+    },
+    {
+      "capability": null,
+      "date": "2026-11",
+      "expected_intent": "route",
+      "expected_outcome": "refuse",
+      "expected_slots": {
+        "level": 60
+      },
+      "family": "character",
+      "id": "G05",
+      "intent": "route",
+      "missing": "leveling route data (no CAPABILITIES row yet)",
+      "path": "route",
+      "quote": "Just Hit 60? - Everything You NEED To Know",
+      "quote_scope": "title",
+      "refusal_class": "refuse-missing-capability",
+      "route": "/route?level=60&faction=",
+      "slots": {
+        "level": 60
+      },
+      "src": "youtube",
+      "title": "Just Hit 60? - Everything You NEED To Know",
+      "url": "https://www.youtube.com/watch?v=yfDETEmC01I"
+    },
+    {
+      "capability": "search & suggest",
+      "date": "2026-12-04",
+      "deviation": "Snapshot path=quest-sources; 'where do I pick up <item>' is an item-source question and search is shipped. Tree-native: answer via /search/?q=.",
+      "expected_intent": "item-search",
+      "expected_outcome": "answer",
+      "expected_slots": {
+        "item": "Glittering Dust",
+        "q": "Glittering Dust"
+      },
+      "family": "item-source",
+      "id": "H01",
+      "intent": "quest-sources",
+      "missing": null,
+      "note": "Written for card t_b56aec81 as the class of question the join must answer; the quest page states the ask (\"find the blood elves along the cliffs of Azshara\"). The expected drop answer is recorded in the card, not in item_sources: item 20028 has zero rows, which is why this case expects an honest void.",
+      "path": "quest-sources",
+      "quote": "I need to go pick up Magic Dust for a Sunken Temple run. How do I pick it up?",
+      "quote_scope": "body",
+      "refusal_class": null,
+      "route": "/search/?q=Glittering Dust",
+      "slots": {
+        "item": "Glittering Dust",
+        "quest": "Magic Dust"
+      },
+      "src": "wowhead",
+      "title": "Magic Dust - where do I pick up Glittering Dust?",
+      "url": "https://www.wowhead.com/forever/quest=8251"
+    }
+  ],
+  "source": "consult-only predecessor snapshot ~/backups/notthott-public-snapshot-20261205.git @ 612ed6d6, testing/fixtures/question-corpus/questions.json — read once at fixture-authoring time per the predecessor-snapshot ruling; never read at test time or at runtime",
+  "tree_native_fields": "expected_intent/expected_slots are what the deterministic engine (site/ask/templates.yaml + readers) must produce from the TITLE alone; expected_outcome is answer|refuse; refusal_class is refuse-no-route (menu) | refuse-missing-capability; capability/route/missing name the owning row, the declared route string and the absent input. deviation, when present, records where the tree-native expectation differs from the snapshot's human classification and why"
+}
