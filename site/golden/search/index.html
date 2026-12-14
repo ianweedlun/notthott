@@ -50,11 +50,12 @@ function nttRank(a, b) {
          (KINDS[a.kind] - KINDS[b.kind]) || (a.id - b.id);
 }
 function nttFind(entries, t) {
+  var q = t.toLowerCase();
   var digits = /^[0-9]+$/.test(t), out = [];
   for (var i = 0; i < entries.length; i++) {
     var e = entries[i];
     if ((digits && String(e.id) === t) ||
-        e.name.toLowerCase().indexOf(t) >= 0) out.push(e);
+        e.name.toLowerCase().indexOf(q) >= 0) out.push(e);
   }
   out.sort(nttRank);
   return out;

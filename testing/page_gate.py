@@ -462,12 +462,15 @@ def check_search_index(dist: Path, expected: dict):
 
 def expected_rank(entries: list, term: str) -> list:
     """The documented ranking, derived independently of the page's JS:
-    substring hits (an all-digits term is an id), ordered by name length,
-    then the fixed kind order, then id."""
+    substring hits (an all-digits term is an id; matching is
+    CASE-INSENSITIVE — a capitalized query finds the same rows as its
+    lowercase form, t_166da9cd), ordered by name length, then the fixed
+    kind order, then id."""
+    t = term.lower()
     hits = [
         e for e in entries
         if (term.isdigit() and str(e["id"]) == term)
-        or term in e["name"].lower()
+        or t in e["name"].lower()
     ]
     hits.sort(key=lambda e: (len(e["name"]),
                              SUGGEST_KIND_ORDER.index(e["kind"]),
@@ -569,24 +572,39 @@ def check_search_ranking(raw: str, rel: str, full: list):
     search code runs in node over the shipped index; the order it produces
     must equal the documented rule derived here. A score sort, an
     alphabetical sort, a dropped length tier or a swapped kind map all die
-    by name — golden diff or no golden diff."""
+    by name — golden diff or no golden diff. So does a case-sensitive
+    comparison (t_166da9cd): the harness also runs an upper-cased probe
+    whose expected ranking is its lowercase form's — the shell that
+    answers "Liadrin" with nothing while "liadrin" hits dies here,
+    executed."""
     scripts = re.findall(r"<script>(.*?)</script>", raw, re.DOTALL)
     core = next((s for s in scripts if "function nttRank" in s), None)
     if core is None:
         fail("search-ranking", f"{rel} carries no search core to execute")
+    case_probe = next((p.upper() for p in RANK_PROBES
+                       if p.upper() != p and expected_rank(full, p)), None)
+    if case_probe is None:
+        fail("search-ranking",
+             "the index holds no name a mixed-case probe can be built "
+             "from — the case rule cannot be executed against this index")
+    assert case_probe is not None  # fail() exits; narrowing for the type checker
+    probes = list(RANK_PROBES) + [case_probe]
     out = run_node_harness(
-        NODE_HARNESS, {"pages": [core], "probes": list(RANK_PROBES),
+        NODE_HARNESS, {"pages": [core], "probes": probes,
                        "full": full},
         "search-ranking")
     for got_page in json.loads(out):
-        for probe, got in zip(RANK_PROBES, got_page):
+        for probe, got in zip(probes, got_page):
             want = expected_rank(full, probe)
             if got != want:
+                case_note = (" — matching is case-insensitive, a "
+                             "capitalized query must rank as its lowercase "
+                             "form" if probe != probe.lower() else "")
                 fail(
                     "search-ranking",
                     f"{rel}: query {probe!r} ranks {got[:6]} — the "
                     f"documented rule (length, then {' < '.join(SUGGEST_KIND_ORDER)}, "
-                    f"then id) ranks {want[:6]}",
+                    f"then id) ranks {want[:6]}{case_note}",
                 )
 
 
@@ -683,18 +701,22 @@ def check_search_zero_state(raw: str, full: list):
         probe += "z"
     hit = next(
         (e for e in reversed(full)
-         if len(e["name"]) >= 3 and not e["name"].isdigit() and e["url"]),
+         if len(e["name"]) >= 3 and not e["name"].isdigit() and e["url"]
+         and e["name"].upper() != e["name"].lower()),
         None)
     if hit is None:
         fail("search-zero-state",
-             "the index holds no name a query can be built from — the "
-             "hit probe needs a linkable name to ask the shell for")
+             "the index holds no cased, linkable name a query can be "
+             "built from — the hit probe needs a name that exercises "
+             "case handling")
     assert hit is not None  # fail() exits; narrowing for the type checker
     out = json.loads(run_node_harness(
         ZERO_HARNESS,
-        # nttFind lowercases the entry name and compares the raw term, so
-        # the probe goes in lowercased — the shell's own convention.
-        {"shell": shell, "full": full, "probe": probe, "hit": hit["name"].lower()},
+        # The probe goes in UPPERCASED (t_166da9cd): matching is
+        # case-insensitive, so a capitalized query must still find the
+        # row — the zero path proves the case rule, not just the hit.
+        {"shell": shell, "full": full, "probe": probe,
+         "hit": hit["name"].upper()},
         "search-zero-state"))
     want_qualified = len(full) > min(SUGGEST_INLINE_TOP, len(full))
     degraded, loaded = out["degraded"] or "", out["loaded"] or ""
@@ -1107,9 +1129,26 @@ def self_test(dist: Path):
     print("planted search-ranking (alphabetical): refused by name")
     landing.write_text(pristine_landing)
 
+    # search-ranking #3 (case): the exact lie t_166da9cd fixed — the term
+    # is compared RAW against the lowercased name, so a visitor typing
+    # "Liadrin" gets a false absence while "liadrin" hits. The plant
+    # restores the raw-term comparison; the executed harness's
+    # upper-cased probe must die by name.
+    shell.write_text(pristine_shell.replace(
+        "e.name.toLowerCase().indexOf(q) >= 0", "e.name.indexOf(q) >= 0", 1))
+    code = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
+        capture_output=True, text=True,
+    )
+    if "FAIL search-ranking:" not in code.stdout + code.stderr:
+        print("PAGE_GATE SELF-TEST FAIL: planted search-ranking (case-sensitive comparison) did not turn the gate red")
+        sys.exit(1)
+    print("planted search-ranking (case-sensitive comparison): refused by name")
+    shell.write_text(pristine_shell)
+
     for page_path, text in pristine.items():
         page_path.write_text(text)
-    print(f"self-test: all {len(targets) + 16} planted defects died by name")
+    print(f"self-test: all {len(targets) + 17} planted defects died by name")
 
 def main():
     if "--from-self-test" in sys.argv:

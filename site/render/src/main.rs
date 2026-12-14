@@ -979,6 +979,11 @@ fn render_spell_page(
 ///   measured, only counted.
 /// - An all-digits term is an id: "17" finds item 17 even though no name
 ///   contains it.
+/// - Matching is case-insensitive (t_166da9cd): the term is lowercased
+///   once and compared against the lowercased name, so a visitor typing
+///   "Liadrin" gets the same rows as "liadrin". A raw-term comparison
+///   answers a capitalized name with a false absence — the lie class the
+///   zero state exists to kill.
 const SEARCH_CORE: &str = r#"var KINDS = {item: 0, quest: 1, npc: 2, spell: 3};
 var MIN_TERM = 3;
 function nttEsc(s) {
@@ -991,11 +996,12 @@ function nttRank(a, b) {
          (KINDS[a.kind] - KINDS[b.kind]) || (a.id - b.id);
 }
 function nttFind(entries, t) {
+  var q = t.toLowerCase();
   var digits = /^[0-9]+$/.test(t), out = [];
   for (var i = 0; i < entries.length; i++) {
     var e = entries[i];
     if ((digits && String(e.id) === t) ||
-        e.name.toLowerCase().indexOf(t) >= 0) out.push(e);
+        e.name.toLowerCase().indexOf(q) >= 0) out.push(e);
   }
   out.sort(nttRank);
   return out;
