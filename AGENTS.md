@@ -55,7 +55,10 @@ A second owner decision stands recorded: standing pre-approvals for the
 recurring decision points — data-sourcing ladder, CAPABILITIES flips,
 merge authority, serving infra, credentials, the addon start
 (`docs/decisions/2026-12-14-standing-owner-authority.md`). Consult both
-before any owner ask.
+before any owner ask. A third ruling stands recorded: ask & chat are
+deterministic capabilities with hassil as the engine, and the vendoring
+doctrine (vendor/ + manifest + gate) is adopted
+(`docs/decisions/2026-12-14-ask-engine-vendoring-ruling.md`).
 
 ## Working rules
 
