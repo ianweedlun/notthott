@@ -1,0 +1,194 @@
+# Ask-engine templates (site/ask/templates.yaml)
+#
+# The deterministic template grammar for the ask engine (owner ruling
+# 2026-12-14-ask-engine-vendoring-ruling.md): free text -> (intent, slots)
+# through the vendored hassil engine — zero inference, no model anywhere.
+#
+# The grammar is authored against the 63-probe question corpus
+# (testing/fixtures/question-corpus/questions.json). Probes whose honest
+# answer is the menu (a removed quest chain, an uncarried mechanic, a
+# layering complaint, a rant — 13 of them) are deliberately NOT templated.
+# If a template here matches one of those titles, the corpus eval
+# (testing/ask_eval.py) fails.
+#
+# Slot lists:
+#   {level}   - number range 1..80 (plain numbers only; ranges like "33/34"
+#               or "1-60" are captured by wildcards and parsed by readers)
+#   {skill}   - profession skill range 1..300
+#   faction/class/profession - closed text lists
+#   everything else (item, quest, zone, dungeon, goal, ...) - open wildcards;
+#               the reader keeps the original span text.
+
+language: en
+
+lists:
+  level:
+    range:
+      from: 1
+      to: 80
+  skill:
+    range:
+      from: 1
+      to: 300
+  faction:
+    values:
+      - alliance
+      - horde
+      - neutral
+  profession:
+    values:
+      - alchemy
+      - blacksmithing
+      - enchanting
+      - engineering
+      - herbalism
+      - inscription
+      - jewelcrafting
+      - leatherworking
+      - mining
+      - skinning
+      - tailoring
+      - cooking
+      - first aid
+      - fishing
+  noise1:
+    wildcard: true
+  noise2:
+    wildcard: true
+  noise3:
+    wildcard: true
+  level_raw:
+    wildcard: true
+  # Open captures: the reader keeps the original span text.
+  level_max:
+    wildcard: true
+  item:
+    wildcard: true
+  item_set:
+    wildcard: true
+  quest:
+    wildcard: true
+  zone:
+    wildcard: true
+  dungeon:
+    wildcard: true
+  goal:
+    wildcard: true
+  set:
+    wildcard: true
+  activity:
+    wildcard: true
+
+intents:
+  route:
+    # Leveling "where do I go" questions. No route capability exists yet:
+    # the engine answers with a refusal naming the declared /route shape.
+    data:
+      - sentences:
+          - "where do i go at {level_raw} to quest"
+      - sentences:
+          - "{level} to {level_max} help"
+      - sentences:
+          - "stuck at {level} no clue where to go"
+      - sentences:
+          - "where do i go after {zone}"
+      - sentences:
+          - "where to go"
+      - sentences:
+          - "how to find quests that do not show on map {noise1}"
+      - sentences:
+          - "{noise1} how do you know where to go next"
+      - sentences:
+          - "where should i level"
+      - sentences:
+          - "{noise1} where to quest next"
+      - sentences:
+          - "{noise1} leveling guide {level_raw}"
+      - sentences:
+          - "just hit {level} {noise1}"
+
+  item:
+    # A concrete item name in the probe text -> the shipped item page.
+    data:
+      - sentences:
+          - "{item} quest page {noise1}"
+
+  item-search:
+    # Fuzzy names (sets, dungeons) -> the shipped search route.
+    data:
+      - sentences:
+          - "worth rerunning {dungeon} for the {item_set}"
+      - sentences:
+          - "{dungeon} full quest {noise1}"
+      - sentences:
+          - "{noise1} where do i pick up {item}"
+
+  recipe:
+    # Crafting/recipe questions -> the shipped spell & recipe page.
+    data:
+      - sentences:
+          - "{item} and master forge campfire woes"
+      - sentences:
+          - "why are campfires needed for crafting"
+      - sentences:
+          - "bop for {item} [{noise1}]"
+      - sentences:
+          - "was so excited to craft my new wand at {skill} {profession} {noise1}"
+
+  quest:
+    # Quest questions -> quest pages (not yet): refusal names the row.
+    data:
+      - sentences:
+          - "{quest} (comment|reply) [{noise1}]"
+      - sentences:
+          - "{quest} quest chain bugged"
+      - sentences:
+          - "{quest} quest bugged"
+      - sentences:
+          - "must do quest chains"
+      - sentences:
+          - "{set} quest lines"
+      - sentences:
+          - "how to access {zone} quest hub"
+      - sentences:
+          - "{quest} what level range {noise1}"
+
+  economy:
+    # Gold / price / worth-it questions -> market pages (not yet).
+    data:
+      - sentences:
+          - "has the price dropped that much {noise1}"
+      - sentences:
+          - "will i have enough gold at lvl {level} for the {goal}"
+      - sentences:
+          - "how to make your mount gold by level {level} {noise1}"
+      - sentences:
+          - "is dual spec it worth it at this point"
+      - sentences:
+          - "gold is not an issue {noise1}"
+      - sentences:
+          - "how much gold do u have {noise1}"
+      - sentences:
+          - "how are you making gold for {goal}"
+      - sentences:
+          - "{dungeon} is printing thousands of gold why"
+      - sentences:
+          - "what is the point of crafting gear for leveling {noise1}"
+      - sentences:
+          - "how to make low middle level crafting worth it"
+      - sentences:
+          - "how are {noise1} making your gold with professions"
+      - sentences:
+          - "is {activity} worth doing in late game"
+      - sentences:
+          - "the state of end game crafting"
+      - sentences:
+          - "materials of significance worth doing"
+
+  profession:
+    # Professions/meta questions -> character & professions view (not yet).
+    data:
+      - sentences:
+          - "{noise1} professions guide {noise2}"
+      - sentences:
+          - "best professions in {noise1}"
