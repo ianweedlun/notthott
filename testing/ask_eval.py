@@ -15,10 +15,12 @@ acceptance:
 - refusal-shape: every refusal names the missing input and the owning
                 capability/route (menu outcomes name the shipped rows)
 - determinism : three repeated full-corpus runs are byte-identical
-- resolution  : item-id resolution through the item-slice read-model
-                fixture (the same make_kb + read_model_fixture producer
-                the page gate uses): a fixture name resolves to its
-                /item/<id>/ URL, an unknown name is a named absence
+- resolution  : item/quest/spell id resolution through the item-slice
+                read-model fixture (the same make_kb +
+                read_model_fixture producer the page gate uses): a
+                fixture name resolves to its /item/<id>/, /quest/<id>/
+                or /spell/<id>/ URL (a recipe probe's name resolves as
+                a spell), an unknown name is a named absence
 
 `--self-test` plants each defect class and requires the eval to refuse by
 name, then restores pristine bytes and leaves no residue.
@@ -117,6 +119,13 @@ def run_corpus(engine_module, pair, questions):
 
 
 def check_expectations(questions, results):
+    """Every expectation field dies by its own rule name.
+
+    The self-test plants intent and slots defects and requires the eval to
+    refuse BY NAME — a plant that dies as generic pass-rate proves nothing
+    about the rule that was supposed to catch it (fry's t_692f5d3c
+    residual, fixed here).
+    """
     misses = []
     for probe, result in zip(
         sorted(questions, key=lambda q: q["id"]), results
@@ -159,8 +168,15 @@ def check_expectations(questions, results):
     if misses:
         for pid, field, detail in misses[:10]:
             print(f"  {pid}: {field}: {detail}")
-        fail("pass-rate", f"{len(misses)}/63 probes mismatched — "
-                          f"pass={1 - len(misses) / 63:.3f}, need 1.000")
+        by_field = {field for _pid, field, _detail in misses}
+        if "intent" in by_field:
+            rule = "intent-match"
+        elif "slots" in by_field:
+            rule = "slots-match"
+        else:
+            rule = "pass-rate"
+        fail(rule, f"{len(misses)}/63 probes mismatched — "
+                   f"pass={1 - len(misses) / 63:.3f}, need 1.000")
 
 
 def check_routes(engine_module, results):
@@ -222,11 +238,12 @@ def build_read_model(out_dir: Path) -> Path:
 
 
 def check_resolution(engine, tmp_root: Path):
-    """Item and quest id resolution through the read-model fixture.
+    """Item, quest and spell id resolution through the read-model fixture.
 
-    A named row resolves to its concrete /item/<id>/ or /quest/<id>/ URL;
-    an unknown name is a named absence (resolved: false), never a
-    guessed URL.
+    A named row resolves to its concrete /item/<id>/, /quest/<id>/ or
+    /spell/<id>/ URL (a recipe probe's name resolves as a spell); an
+    unknown name is a named absence (resolved: false), never a guessed
+    URL.
     """
     model = build_read_model(tmp_root)
     conn = sqlite3.connect(f"file:{model}?mode=ro", uri=True)
@@ -235,6 +252,8 @@ def check_resolution(engine, tmp_root: Path):
             "select name, id from r_items where name is not null"))
         quest_names = dict(conn.execute(
             "select name, id from r_quests where name is not null"))
+        spell_names = dict(conn.execute(
+            "select name, id from r_spells where name is not null"))
     finally:
         conn.close()
 
@@ -243,6 +262,8 @@ def check_resolution(engine, tmp_root: Path):
             return item_names[name]
         if name in quest_names:
             return quest_names[name]
+        if name in spell_names:
+            return spell_names[name]
         return None
 
     engine_inst, statuses = engine.load_engine()
@@ -271,6 +292,20 @@ def check_resolution(engine, tmp_root: Path):
         fail("resolution",
              f"{quest_name!r} resolved to {outcome['route']!r}, "
              f"expected /quest/{quest_names[quest_name]}/")
+    spell_name = "Lone Spell"
+    if spell_name not in spell_names:
+        fail("resolution", f"fixture spell {spell_name!r} missing from "
+                           f"the read model")
+    outcome = engine.answer(
+        f"BoP for {spell_name}?!",
+        engine=(engine_inst, statuses), resolver=resolver,
+    )
+    if outcome["kind"] != "answer" or not outcome.get("resolved"):
+        fail("resolution", f"{spell_name!r} did not resolve: {outcome}")
+    if outcome["route"] != f"/spell/{spell_names[spell_name]}/":
+        fail("resolution",
+             f"{spell_name!r} resolved to {outcome['route']!r}, "
+             f"expected /spell/{spell_names[spell_name]}/")
     outcome = engine.answer(
         "No Such Item Anywhere quest page two versions",
         engine=(engine_inst, statuses), resolver=resolver,
@@ -280,6 +315,7 @@ def check_resolution(engine, tmp_root: Path):
              f"unknown name did not produce a named absence: {outcome}")
     print(f"  resolution: {item_name!r} -> /item/{item_names[item_name]}/; "
           f"{quest_name!r} -> /quest/{quest_names[quest_name]}/; "
+          f"{spell_name!r} -> /spell/{spell_names[spell_name]}/; "
           f"unknown -> named absence")
 
 
@@ -299,7 +335,15 @@ def self_test(engine, questions):
         if proc.returncode == 0:
             FIXTURE.write_text(original)
             fail("self-test", f"planted {rule} passed: {label}")
-        print(f"  planted {rule}: refused ({label})")
+        # A plant must die by the rule that exists to catch it — a plant
+        # that dies as generic pass-rate proves nothing about the rule
+        # (fry's t_692f5d3c residual: expect_fail checked returncode only).
+        if f"ASK_EVAL FAIL {rule}" not in proc.stdout:
+            FIXTURE.write_text(original)
+            fail("self-test",
+                 f"planted {rule} died as the wrong rule ({label}): "
+                 f"{proc.stdout.strip().splitlines()[-1] if proc.stdout.strip() else '(no output)'}")
+        print(f"  planted {rule}: refused by name ({label})")
         FIXTURE.write_text(original)
 
     def truncate(d):

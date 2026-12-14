@@ -1897,7 +1897,8 @@ fn render_landing(model: &ReadModel, entries: &[SuggestEntry]) -> String {
  autocomplete="off" autofocus aria-label="Search the KB"></form>
 <ul id="suggest" hidden></ul>
 <p id="index-note" hidden></p>
-<p class="hint">Type to search; Enter opens the first match. Every page names its sources.
+<p class="hint">Type to search; Enter opens the first match — or asks the site a
+question. Every page names its sources.
 Data built at {built_at} (KB build {build}). The search index covers every named item,
 quest and spell — the kinds whose pages exist; a kind joins the index the day its pages do.</p>
 </header>
@@ -1936,7 +1937,7 @@ quest and spell — the kinds whose pages exist; a kind joins the index the day 
     ev.preventDefault();
     var t = bar.value.trim();
     if (first) {{ window.location = first; return; }}
-    if (t) window.location = 'search/?q=' + encodeURIComponent(t);
+    if (t) window.location = 'ask/?q=' + encodeURIComponent(t);
   }});
 }})();
 </script>

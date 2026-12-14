@@ -11,15 +11,228 @@ Serves the site's committed bytes and nothing else:
   - No server-side rendering, no templating, no cache: the pre-generated
     pages ARE the product.
 
+The ONE exception, by contract amendment (ask-engine card 3, t_2f163c7d):
+a single deterministic dispatch route, /ask/, takes `?q=` and last-turn
+slot params and renders the ask engine's outcome — a link to the shipped
+page that answers, a named refusal, or the menu. No model, no network, no
+clock anywhere in the path: the same URL renders the same bytes, always.
+The engine (site/ask/) loads at startup from this repo's tree and refuses
+to serve on cap-drift; the name resolver reads the served root's committed
+search.json — the same index the suggest bar uses. Every other path keeps
+the strict static contract above.
+
 Deterministic by construction: the same root serves the same bytes.
 
 Usage: notthott_site_server.py --root <dir> [--bind 0.0.0.0] [--port 8765]
 """
 
 import argparse
+import html
+import importlib.util
+import json
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import quote, urlparse, parse_qsl
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+ENGINE_PATH = REPO_ROOT / "site" / "ask" / "engine.py"
+
+
+class AskSurface:
+    """The /ask/ dispatch route's dependencies, loaded once at startup.
+
+    Engine by path (stdlib owns the `site` name), capabilities register
+    cross-checked at load (cap-drift refuses), and the name resolver over
+    the served root's committed search.json: a name resolves only when
+    exactly one committed URL carries it — ambiguity is a named absence,
+    never a guess.
+    """
+
+    def __init__(self, root: Path):
+        spec = importlib.util.spec_from_file_location("ask_engine", ENGINE_PATH)
+        assert spec is not None and spec.loader is not None  # the engine ships in this tree
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.module = module
+        self.pair = module.load_engine()  # raises CapDriftError on drift
+        entries = json.loads((root / "search.json").read_text(encoding="utf-8"))
+        by_name: dict[str, set[str]] = {}
+        url_ids: dict[str, int] = {}
+        for entry in entries:
+            by_name.setdefault(entry["name"].casefold(), set()).add(entry["url"])
+            url_ids[entry["url"]] = entry["id"]
+        self._by_name = by_name
+        self._url_ids = url_ids
+
+    def resolver(self, name: str):
+        """The engine's contract: name -> page id (never a URL)."""
+        urls = self._by_name.get(name.casefold())
+        if urls and len(urls) == 1:
+            return self._url_ids[next(iter(urls))]
+        return None
+
+    def outcome(self, q: str, overrides: dict[str, str]):
+        return self.module.answer_with_overrides(
+            q, overrides, engine=self.pair, resolver=self.resolver)
+
+    def menu_rows(self, outcome):
+        rows = outcome.get("menu")
+        if rows is None:
+            rows = [
+                {"capability": capability, "route": pattern}
+                for (capability, pattern, shipped, _missing)
+                in self.module.ROUTE_TABLE.values()
+                if shipped and capability is not None
+            ]
+        return rows
+
+
+ASK_STYLE = (
+    "body{font-family:system-ui,sans-serif;background:#12141f;color:#e8e8ee;"
+    "margin:0;padding:2rem 1rem;}header,main{width:min(680px,92vw);"
+    "margin:0 auto;}h1 a{color:#e8e8ee;text-decoration:none;}"
+    "#omnibar{width:100%;height:2.6rem;font-size:1.05rem;padding:0 .8rem;"
+    "background:#1a1d2e;color:#e8e8ee;border:1px solid #232839;"
+    "border-radius:4px;box-sizing:border-box;}"
+    "#omnibar:focus{outline:2px solid #7c8cf8;}"
+    "code{color:#9aa0b4;}a{color:#7c8cf8;}"
+    ".absent{color:#d08770;}.note{color:#9aa0b4;font-size:.9rem;}"
+    "ul{padding-left:1.2rem;}li{margin:.3rem 0;}"
+)
+
+
+def _href(route: str) -> str:
+    """A URL-safe href for a route that may embed captured visitor text."""
+    return html.escape(quote(route, safe="/?&=:._-()[]"), quote=True)
+
+
+def render_ask(outcome, q: str | None) -> bytes:
+    """The /ask/ page bytes: deterministic in (q, overrides) alone.
+
+    The three outcome kinds render honestly: an answer links the shipped
+    page (or names the absence), a refusal names the missing input and the
+    declared route (no link until shipped), and the menu lists the shipped
+    rows. No clock, no random; iteration is list order throughout.
+    """
+    kind = outcome["kind"]
+    intent = outcome.get("intent")
+    route = outcome.get("route", "/")
+    parts = [
+        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
+        "<title>notthott — ask</title>\n",
+        f"<style>{ASK_STYLE}</style>\n</head>\n<body>\n",
+        "<header><h1><a href=\"/\">notthott</a></h1>",
+        "<form id=\"f\" method=\"get\" action=\"/ask/\">",
+        "<input id=\"omnibar\" type=\"text\" name=\"q\" autocomplete=\"off\" ",
+        "aria-label=\"Ask the site\"",
+    ]
+    if q is not None:
+        parts.append(f" value=\"{html.escape(q, quote=True)}\"")
+    parts.append("></form>\n</header>\n")
+    attrs = (f" data-ask-kind=\"{html.escape(kind, quote=True)}\""
+             f" data-ask-intent=\"{html.escape(str(intent), quote=True)}\""
+             f" data-ask-route=\"{html.escape(route, quote=True)}\"")
+    parts.append(f"<main{attrs}>\n")
+    if q is None:
+        parts.append(
+            "<p>Ask in plain words — a name, a question. This engine is "
+            "templates and slot readers: no model, nothing guessed.</p>\n")
+    elif kind == "answer" and outcome.get("resolved"):
+        parts.append(
+            f"<p>That answer lives at <a href=\"{_href(route)}\">"
+            f"{html.escape(route)}</a>.</p>\n"
+            "<p class=\"note\">The page carries every number's source and "
+            "age.</p>\n")
+    elif kind == "answer" and outcome.get("resolved") is False:
+        name = outcome.get("slots", {}).get(
+            _resolve_slot_name(outcome), "")
+        parts.append(
+            f"<p class=\"absent\">I matched the {html.escape(str(intent))} "
+            f"question, but the KB records no row named "
+            f"&ldquo;{html.escape(str(name))}&rdquo; — nothing guessed."
+            "</p>\n"
+            f"<p>Half-remembered it? <a href=\"{_href('/search/?q=' + str(name))}\">"
+            f"Search for it</a> instead.</p>\n")
+    elif kind == "answer":
+        # A shipped route without a resolver path — the search shell, which
+        # serves the query. Only /search/ routes link; nothing else ships.
+        parts.append(
+            f"<p>That answer lives at <a href=\"{_href(route)}\">"
+            f"{html.escape(route)}</a>.</p>\n")
+    elif kind == "refuse_missing":
+        capability = outcome.get("capability")
+        owner = (f"the &ldquo;{html.escape(str(capability))}&rdquo; row"
+                 if capability else "no CAPABILITIES row yet")
+        parts.append(
+            f"<p class=\"absent\">Not built yet: {html.escape(str(outcome.get('missing')))}."
+            f"</p>\n"
+            f"<p>It would live at <code>{html.escape(route)}</code>, under "
+            f"{owner}. No link until it ships.</p>\n")
+    else:  # menu
+        parts.append(
+            "<p class=\"absent\">I have no template for that — and I do not "
+            "guess.</p>\n")
+        if q:
+            parts.append(
+                f"<p>Half-remembered a name? <a href=\"{_href('/search/?q=' + q)}\">"
+                f"Search for &ldquo;{html.escape(q)}&rdquo;</a>.</p>\n")
+        parts.append("<p>What the site answers today:</p>\n<ul>\n")
+        for row in outcome["menu"]:
+            parts.append(
+                f"<li>{html.escape(row['capability'])} — "
+                f"<code>{html.escape(row['route'])}</code></li>\n")
+        parts.append("</ul>\n")
+    if q is None:
+        parts.append("<p>What the site answers today:</p>\n<ul>\n")
+        for row in outcome["menu"]:
+            parts.append(
+                f"<li>{html.escape(row['capability'])} — "
+                f"<code>{html.escape(row['route'])}</code></li>\n")
+        parts.append("</ul>\n")
+    parts.append("</main>\n</body>\n</html>\n")
+    return "".join(parts).encode("utf-8")
+
+
+def _resolve_slot_name(outcome):
+    """The slot whose unresolved name the absence names, by intent."""
+    module_slot = {"item": "item", "quest": "quest", "recipe": "item"}
+    return module_slot.get(outcome.get("intent"), "item")
+
+
+class _AskHandlerMixin:
+    """The /ask/ dispatch, shared by the strict handler."""
+
+    ask: AskSurface | None = None
+
+    def handle_ask(self, head_only: bool):
+        assert self.ask is not None  # startup loads the surface or exits
+        parsed = urlparse(self.path)
+        params = parse_qsl(parsed.query, keep_blank_values=True)
+        q = None
+        overrides: dict[str, str] = {}
+        known = self.ask.module.SLOT_OVERRIDE_KEYS
+        for key, value in params:
+            if key == "q":
+                if q is None:
+                    q = value
+            elif key in known and key not in overrides:
+                overrides[key] = value
+        outcome = self.ask.outcome(q, overrides) if q is not None else None
+        if outcome is None:
+            outcome = {
+                "kind": "landing",
+                "intent": None,
+                "route": "/",
+                "menu": self.ask.menu_rows({"menu": None}),
+            }
+        body = render_ask(outcome, q)
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if not head_only:
+            self.wfile.write(body)
 
 
 def resolve(root: Path, url_path: str) -> Path | None:
@@ -48,7 +261,7 @@ def resolve(root: Path, url_path: str) -> Path | None:
     return resolved
 
 
-class Handler(BaseHTTPRequestHandler):
+class Handler(_AskHandlerMixin, BaseHTTPRequestHandler):
     server_version = "notthott-site"
     root: Path
 
@@ -59,6 +272,9 @@ class Handler(BaseHTTPRequestHandler):
         self.serve(head_only=False)
 
     def serve(self, head_only: bool):
+        if urlparse(self.path).path.strip("/") == "ask":
+            self.handle_ask(head_only)
+            return
         path = resolve(self.root, self.path)
         if path is None:
             self.send_error(404, "notthott: no such page")
@@ -95,6 +311,12 @@ def main():
     root = Path(args.root).resolve()
     if not root.is_dir():
         print(f"notthott: serve root absent: {root}", file=sys.stderr)
+        sys.exit(1)
+    try:
+        Handler.ask = AskSurface(root)
+    except Exception as exc:
+        print(f"notthott: the /ask/ dispatch route failed to load: "
+              f"{type(exc).__name__}: {exc}", file=sys.stderr)
         sys.exit(1)
     Handler.root = root
     ThreadingHTTPServer((args.bind, args.port), Handler).serve_forever()

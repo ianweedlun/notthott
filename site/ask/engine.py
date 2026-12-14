@@ -69,8 +69,24 @@ ROUTE_TABLE = {
 }
 
 # Slot values that may carry a concrete id resolution (answer outcomes):
-# intent -> the slot whose value a resolver resolves to a page id.
-_RESOLVABLE = {"item": "item", "quest": "quest"}
+# intent -> (the slot whose value a resolver resolves to a page id, the
+# page kind of the resolved route). Recipe probes carry the crafted
+# thing's name in the `item` slot and resolve to /spell/<id>/.
+_RESOLVABLE = {
+    "item": ("item", "item"),
+    "quest": ("quest", "quest"),
+    "recipe": ("item", "spell"),
+}
+
+# Follow-up slot overrides (card 3): the follow-up URL re-runs the last
+# intent with these slots overridden as plain query params. Any other
+# query key is ignored — never a guess. The numeric keys go through the
+# level reader; every other key is the raw param text.
+_OVERRIDE_NUMERIC = ("level", "level_max", "skill")
+SLOT_OVERRIDE_KEYS = _OVERRIDE_NUMERIC + (
+    "faction", "zone", "item", "item_set", "quest", "dungeon", "goal",
+    "set", "activity",
+)
 
 
 class CapDriftError(RuntimeError):
@@ -209,40 +225,18 @@ def _format_route(pattern, slots):
     return route
 
 
-def answer(text, engine=None, resolver=None):
-    """Classify one probe text.
-
-    resolver: optional callable(name) -> id for item lookups; when it
-    resolves, the route becomes the concrete URL; when it returns None the
-    outcome carries `resolved: false` and names the absence. Never a guess.
-    """
-    if engine is None:
-        engine, statuses = load_engine()
-    else:
-        engine, statuses = engine
-    result = recognize(text, engine)
-    if result is None:
-        return {
-            "kind": "menu",
-            "intent": None,
-            "slots": {},
-            "capability": None,
-            "route": "/",
-            "missing": "no template matched",
-            "menu": _menu(statuses),
-        }
-    intent = result.intent.name
-    slots = read_slots(intent, result)
+def _outcome(intent, slots, statuses, resolver):
+    """The route table applied to one (intent, slots) classification."""
     capability, pattern, shipped, missing = ROUTE_TABLE[intent]
     if shipped:
         route = _format_route(pattern, slots)
         resolved = None
         if resolver is not None and intent in _RESOLVABLE:
-            name = slots.get(_RESOLVABLE[intent])
+            slot_name, kind = _RESOLVABLE[intent]
+            name = slots.get(slot_name)
             if name is not None:
                 found = resolver(name)
                 if found is not None:
-                    kind = "item" if intent == "item" else "quest"
                     route = f"/{kind}/{found}/"
                     resolved = True
                 else:
@@ -265,6 +259,78 @@ def answer(text, engine=None, resolver=None):
         "route": _format_route(pattern, slots),
         "missing": missing,
     }
+
+
+def answer(text, engine=None, resolver=None):
+    """Classify one probe text.
+
+    resolver: optional callable(name) -> id for item/quest/spell lookups;
+    when it resolves, the route becomes the concrete URL; when it returns
+    None the outcome carries `resolved: false` and names the absence.
+    Never a guess.
+    """
+    if engine is None:
+        engine, statuses = load_engine()
+    else:
+        engine, statuses = engine
+    result = recognize(text, engine)
+    if result is None:
+        return {
+            "kind": "menu",
+            "intent": None,
+            "slots": {},
+            "capability": None,
+            "route": "/",
+            "missing": "no template matched",
+            "menu": _menu(statuses),
+        }
+    intent = result.intent.name
+    slots = read_slots(intent, result)
+    return _outcome(intent, slots, statuses, resolver)
+
+
+def answer_with_overrides(text, overrides, engine=None, resolver=None):
+    """Re-run one probe's intent with URL slot overrides (card 3).
+
+    The follow-up URL carries the original text in `q` plus slot params;
+    a matched intent's slots are overridden before route formatting and
+    resolution, so the answer equals the fresh equivalent's. An unmatched
+    text stays a menu — with no matched intent there is no last turn to
+    re-run, and inventing one would be a guess.
+    """
+    if engine is None:
+        engine, statuses = load_engine()
+    else:
+        engine, statuses = engine
+    result = recognize(text, engine)
+    if result is None:
+        return {
+            "kind": "menu",
+            "intent": None,
+            "slots": {},
+            "capability": None,
+            "route": "/",
+            "missing": "no template matched",
+            "menu": _menu(statuses),
+        }
+    intent = result.intent.name
+    slots = read_slots(intent, result)
+    for key in SLOT_OVERRIDE_KEYS:
+        value = overrides.get(key)
+        if value is None or value == "":
+            continue
+        if key in _OVERRIDE_NUMERIC:
+            slots[key] = _read_level(value)
+        else:
+            slots[key] = value
+    if intent == "item-search":
+        # The shipped search route takes the most specific captured name,
+        # re-derived over the overridden slots.
+        for key in ("item_set", "dungeon", "item"):
+            if key in slots:
+                slots["q"] = slots[key]
+                break
+    return _outcome(intent, slots, statuses, resolver)
 
 
 def _menu(statuses):

@@ -1,0 +1,221 @@
+#!/usr/bin/env python3
+"""The /ask/ dispatch route's HTTP smoke (ask-engine card 3, t_2f163c7d).
+
+Launches the strict site server over a freshly rendered fixture tree and
+fires the acceptance at it over real HTTP:
+
+- landing    : GET /ask/ (and bare /ask) renders the ask page with the
+               shipped-rows menu — 200 HTML.
+- answer     : a shipped item probe resolves to its concrete page link.
+- refusal    : an unmatched-but-templated probe renders the named
+               full-rule refusal (missing input + declared route).
+- menu       : text no template matches renders the menu (no guess).
+- override   : a follow-up URL with a slot override re-runs the last
+               intent with the overridden slot; its rendered route equals
+               the fresh equivalent's.
+- static     : the strict contract is untouched — /item/ bare is 404,
+               /item/100/ is 200, POST is 405.
+- determinism: three GETs of the same URL return byte-identical bodies.
+
+The renderer + gates prove the bytes; this proves the route. No clock, no
+random, no set iteration in anything asserted. CI wiring is card 4's
+scope; this runs in the tender's serve battery and locally.
+"""
+
+import html
+import http.client
+import json
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+SERVER = REPO / "site/serve/notthott_site_server.py"
+
+
+def fail(rule, detail):
+    print(f"ASK_SERVE_SMOKE FAIL {rule}: {detail}")
+    sys.exit(1)
+
+
+def free_port():
+    """An ephemeral localhost port — test scaffolding, never rendered."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def render_fixture(root: Path) -> Path:
+    """The fixture tree, built and rendered exactly as the page gate does."""
+    out = root / "kbroot"
+    for cmd in (
+        ["python3", "testing/fixtures/item-slice/make_kb.py", "--out", str(out)],
+        ["python3", "testing/read_model_fixture.py", "--out", str(out)],
+    ):
+        proc = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True)
+        if proc.returncode != 0:
+            fail("fixture-build", f"{' '.join(cmd)}: {proc.stderr.strip()}")
+    model = out / "wow-sync/databases/recipes/wow-forever-db/wow_read.db"
+    dist = root / "dist"
+    proc = subprocess.run(
+        ["cargo", "run", "--quiet", "--locked", "--",
+         "--read-model", str(model), "--out", str(dist)],
+        cwd=REPO / "site/render", capture_output=True, text=True)
+    if proc.returncode != 0:
+        fail("fixture-render", proc.stderr.strip())
+    if not (dist / "search.json").is_file():
+        fail("fixture-render", "the renderer wrote no search.json")
+    return dist
+
+
+def get(conn, path, method="GET"):
+    conn.request(method, path)
+    resp = conn.getresponse()
+    body = resp.read()
+    return resp.status, dict(resp.getheaders()), body
+
+
+def attr(body: bytes, name: str) -> str:
+    match = re.search(rf'data-ask-{name}="([^"]*)"', body.decode("utf-8"))
+    if match is None:
+        fail("shape", f"data-ask-{name} absent from the /ask/ page")
+    # the attribute as the DOM would parse it (entities unescaped)
+    return html.unescape(match.group(1))
+
+
+def main():
+    port = free_port()
+    with tempfile.TemporaryDirectory() as tmp:
+        dist = render_fixture(Path(tmp))
+        server = subprocess.Popen(
+            [sys.executable, str(SERVER), "--root", str(dist),
+             "--bind", "127.0.0.1", "--port", str(port)],
+            cwd=REPO, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            run_probes(port, server)
+        finally:
+            server.terminate()
+            server.wait(timeout=10)
+
+
+def run_probes(port, server):
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    for _ in range(50):
+        try:
+            conn.connect()
+            break
+        except OSError:
+            if server.poll() is not None:
+                fail("startup", "the server exited before accepting")
+            time.sleep(0.1)
+    else:
+        fail("startup", "the server never accepted a connection")
+
+    # --- static contract untouched ------------------------------------
+    status, _h, _b = get(conn, "/item/")
+    if status != 404:
+        fail("static", f"/item/ bare answered {status}, expected 404")
+    status, headers, _b = get(conn, "/item/100/")
+    if status != 200:
+        fail("static", f"/item/100/ answered {status}, expected 200")
+    status, headers, _b = get(conn, "/", method="POST")
+    if status != 405:
+        fail("static", f"POST / answered {status}, expected 405")
+
+    # --- the landing (no q) -------------------------------------------
+    status, headers, body = get(conn, "/ask/")
+    if status != 200 or "text/html" not in headers.get("Content-Type", ""):
+        fail("landing", f"GET /ask/ answered {status} {headers.get('Content-Type')}")
+    if attr(body, "kind") != "landing":
+        fail("landing", f"kind is {attr(body, 'kind')!r}, expected 'landing'")
+    if "item page" not in body.decode("utf-8"):
+        fail("landing", "the menu does not list the shipped rows")
+    status, _h, body_bare = get(conn, "/ask")
+    if status != 200 or attr(body_bare, "kind") != "landing":
+        fail("landing", "bare /ask is not the same answer as /ask/")
+
+    # --- a shipped item probe resolves to its page ---------------------
+    q = "Filler Item 100 quest page two versions"
+    status, _h, body = get(conn, f"/ask/?q={q.replace(' ', '%20')}")
+    if status != 200:
+        fail("answer", f"the item probe answered {status}")
+    if attr(body, "kind") != "answer":
+        fail("answer", f"kind is {attr(body, 'kind')!r}, expected 'answer'")
+    route = attr(body, "route")
+    if route != "/item/100/":
+        fail("answer", f"route is {route!r}, expected '/item/100/'")
+    if 'href="/item/100/"' not in body.decode("utf-8"):
+        fail("answer", "the answer does not link its page")
+    # the linked page really serves
+    status, _h, _b = get(conn, route)
+    if status != 200:
+        fail("answer", f"the answer's link {route} answered {status}")
+
+    # --- a templated probe with no capability: the named refusal -------
+    status, _h, body = get(conn, "/ask/?q=where%20to%20go")
+    if status != 200:
+        fail("refusal", f"the route probe answered {status}")
+    if attr(body, "kind") != "refuse_missing":
+        fail("refusal", f"kind is {attr(body, 'kind')!r}, expected 'refuse_missing'")
+    route = attr(body, "route")
+    if route != "/route?level=&faction=":
+        fail("refusal", f"refusal route is {route!r}")
+    if "Not built yet" not in body.decode("utf-8"):
+        fail("refusal", "the refusal does not name the missing input")
+
+    # --- unmatched text: the menu, never a guess ------------------------
+    status, _h, body = get(conn, "/ask/?q=why%20is%20the%20moon%20red")
+    if status != 200:
+        fail("menu", f"the unmatched probe answered {status}")
+    if attr(body, "kind") != "menu":
+        fail("menu", f"kind is {attr(body, 'kind')!r}, expected 'menu'")
+    if "do not guess" not in body.decode("utf-8"):
+        fail("menu", "the menu does not name the no-guess rule")
+
+    # --- a slot-override follow-up equals the fresh equivalent ----------
+    follow = "/ask/?q=where%20do%20i%20go%20at%2034%20to%20quest&level=35"
+    status, _h, body = get(conn, follow)
+    if status != 200:
+        fail("override", f"the follow-up answered {status}")
+    follow_route = attr(body, "route")
+    status, _h, body = get(conn, "/ask/?q=stuck%20at%2035%20no%20clue%20where%20to%20go")
+    if status != 200:
+        fail("override", f"the fresh equivalent answered {status}")
+    fresh_route = attr(body, "route")
+    if follow_route != fresh_route or "level=35" not in follow_route:
+        fail("override",
+             f"the follow-up route {follow_route!r} does not equal the "
+             f"fresh equivalent's {fresh_route!r}")
+    # an unknown param key is ignored, never guessed into the answer
+    status, _h, body = get(conn, follow + "&not-a-slot=1")
+    if attr(body, "route") != follow_route:
+        fail("override", "an unknown param changed the answer")
+
+    # --- determinism: same URL, same bytes, three times -----------------
+    url = "/ask/?q=Filler%20Item%20100%20quest%20page%20two%20versions"
+    runs = [get(conn, url)[2] for _ in range(3)]
+    if len(set(runs)) != 1:
+        fail("determinism", "three GETs of the same URL differ")
+    runs = [get(conn, "/ask/")[2] for _ in range(3)]
+    if len(set(runs)) != 1:
+        fail("determinism", "the landing's three GETs differ")
+
+    # --- HEAD works, no body --------------------------------------------
+    conn.request("HEAD", "/ask/?q=where%20to%20go")
+    resp = conn.getresponse()
+    head_body = resp.read()
+    if resp.status != 200 or head_body:
+        fail("head", f"HEAD answered {resp.status} with {len(head_body)} B")
+
+    conn.close()
+    print("ASK_SERVE_SMOKE OK landing, answer, refusal, menu, slot "
+          "override, static contract, HEAD, 3x byte-identical — all over "
+          "real HTTP")
+
+
+if __name__ == "__main__":
+    main()
