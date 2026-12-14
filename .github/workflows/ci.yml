@@ -29,6 +29,11 @@ jobs:
       - name: the test run was not empty
         run: cargo test --workspace --locked -- --list | grep -q "test"
         working-directory: data
+      - name: site renderer builds
+        run: cargo build --locked
+        working-directory: site/render
+      - name: item pages pass the gate (provenance, absence, escaping, goldens)
+        run: python3 testing/item_page_gate.py --self-test
 
   importer:
     runs-on: ubuntu-latest
