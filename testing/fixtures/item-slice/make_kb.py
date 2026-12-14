@@ -194,9 +194,12 @@ def main():
     cursor.execute("INSERT INTO npcs (id, name, zone, faction, min_level, max_level) VALUES (1, 'NPC 1', 'Durotar', 'Horde', 10, 20)")
     cursor.execute("INSERT INTO quests (id, name, quest_level, required_level, faction, zone, start_npc, end_npc, wowhead, start_where, end_where) VALUES (1, 'Quest 1', 10, 5, 'Horde', 'Durotar', 1, 1, 'https://www.wowhead.com/quest=1', 'Durotar', 'Durotar')")
     
-    # Insert item_sources (A2 also requires item_sources)
+    # Insert item_sources (A2 also requires item_sources). Kinds are the
+    # builder's own served vocabulary: 'quest' is a reward, never a usable
+    # source; 'drop' is usable, so item 870 is SERVED and falls outside the
+    # quest-only-drop overlay's scope (the served-exclusion case).
     cursor.execute("INSERT INTO item_sources (item_id, kind, source_id) VALUES (868, 'quest', 1)")
-    cursor.execute("INSERT INTO item_sources (item_id, kind, source_id) VALUES (870, 'npc', 1)")
+    cursor.execute("INSERT INTO item_sources (item_id, kind, source_id) VALUES (870, 'drop', 1)")
     
     # Meta table with build version
     cursor.execute("INSERT INTO meta (key, value) VALUES ('build', ?)", (BUILD_VERSION,))
@@ -330,7 +333,135 @@ def main():
     # Set mtimes for the durability files too
     os.utime(durability_csv, (FIXTURE_EPOCH, FIXTURE_EPOCH))
     os.utime(source_json, (FIXTURE_EPOCH, FIXTURE_EPOCH))
-    
+
+    # ------------------------------------------------------------------
+    # The quest-only-drop overlay's three fixture inputs: the pinned
+    # polestar clone (item_source.jsonl + datapackage.json + object.jsonl),
+    # the quest merge (quests.json + its declaring source.json), and the
+    # vendor manifest that pins the clone. The REAL builder runs over these
+    # unchanged (read_model_fixture.py just sets NOTTHOTT_HOME), so the
+    # overlay table, its scope rule and the merge-sha refusal are all
+    # exercised on CI by production code, never by a fixture fake. Every
+    # file's mtime is pinned to FIXTURE_EPOCH: `built_at` is the input's
+    # own recorded time, and a sampled wall clock would poison it.
+    import json
+
+    def pinned_write(path, text):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        os.utime(path, (FIXTURE_EPOCH, FIXTURE_EPOCH))
+
+    sha256 = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()  # noqa: E731
+
+    polestar = out_dir / "wow-sync" / "databases" / "polestar"
+    forever = polestar / "forever-db" / "data"
+    overlay_rows = [
+        # 868: a quest reward item_source row ('quest' is never a usable
+        # source), so 868 stays IN scope: two overlay rows, an npc drop
+        # (npc 1 is a fixture KB row, so zone/levels resolve) and an object.
+        {"item": 868, "kind": "npc", "id": 1, "chance": 35.0},
+        {"item": 868, "kind": "object", "id": 7, "chance": 100.0},
+        # 874: a container (item) source, unnamed in the page vocabulary
+        # sense — 869 is a KB item row, so the name resolves.
+        {"item": 874, "kind": "item", "id": 869, "chance": 12.5},
+        # 869 is IN scope but carries NO overlay row: the gap item whose
+        # page must say so honestly. 870 is SERVED (item_sources 'drop'
+        # above), so it is outside the scope and no row may exist for it.
+    ]
+    overlay_text = "".join(
+        json.dumps(row, sort_keys=True) + "\n" for row in overlay_rows
+    )
+    pinned_write(forever / "item_source.jsonl", overlay_text)
+    # An object-name authority row: the overlay's object sources resolve
+    # their names here (the KB has no object rows).
+    pinned_write(forever / "object.jsonl", json.dumps({"id": 7, "name": "Fixture Barrel"}) + "\n")
+    # The dataset's own manifest: the version the pages must print, and the
+    # hash the builder verifies before a single row is imported.
+    pinned_write(
+        polestar / "forever-db" / "datapackage.json",
+        json.dumps(
+            {
+                "version": "0.0.1-fixture",
+                "resources": [
+                    {
+                        "path": "forever-db/data/item_source.jsonl",
+                        "hash": "sha256:" + sha256(forever / "item_source.jsonl"),
+                    }
+                ],
+            },
+            sort_keys=True,
+        ) + "\n",
+    )
+
+    # The quest merge: three merge-only quests, one per scope case.
+    quests = {
+        "11": {
+            "id": 11, "title": "Fixture Drop Quest", "level": 5, "minLevel": 1,
+            "objectives": [
+                {"type": "item", "id": 868, "count": 1, "text": "Example Item"},
+            ],
+            "start": {}, "end": {}, "pre": [], "source": ["fixture"],
+        },
+        "12": {
+            "id": 12, "title": "Fixture Gap Quest", "level": 6, "minLevel": 1,
+            "objectives": [
+                {"type": "item", "id": 869, "count": 1, "text": "Cheap Item"},
+            ],
+            "start": {}, "end": {}, "pre": [], "source": ["fixture"],
+        },
+        "13": {
+            "id": 13, "title": "Fixture Served Quest", "level": 7, "minLevel": 1,
+            "objectives": [
+                {"type": "item", "id": 870, "count": 1, "text": "Null Fields Item"},
+            ],
+            "start": {}, "end": {}, "pre": [], "source": ["fixture"],
+        },
+        "14": {
+            "id": 14, "title": "Fixture Container Quest", "level": 8, "minLevel": 1,
+            "objectives": [
+                {"type": "item", "id": 874, "count": 1, "text": "Hostile Item"},
+            ],
+            "start": {}, "end": {}, "pre": [], "source": ["fixture"],
+        },
+    }
+    quests_text = json.dumps(quests, sort_keys=True, indent=1) + "\n"
+    quests_path = polestar / "data" / "forever" / "quests.json"
+    pinned_write(quests_path, quests_text)
+    # The merge's own declaring manifest — the honest path: the sha matches,
+    # so the merge-sha refusal stays silent in the fixture build.
+    pinned_write(
+        quests_path.parent / "source.json",
+        json.dumps(
+            {
+                "sha256": sha256(quests_path),
+                "licence": "GPL-3.0",
+                "upstream": "https://github.com/fitzforge/polestar",
+            },
+            sort_keys=True,
+        ) + "\n",
+    )
+
+    # The vendor manifest that pins the clone: the builder resolves the
+    # overlay's root, tag and commit through it (path is relative to the
+    # fixture home, which IS NOTTHOTT_HOME here).
+    pinned_write(
+        out_dir / "vendor" / "MANIFEST.json",
+        json.dumps(
+            {
+                "clones": [
+                    {
+                        "name": "polestar",
+                        "path": "wow-sync/databases/polestar",
+                        "tag": "v0.0.1-fixture",
+                        "commit": "f" * 40,
+                    }
+                ],
+            },
+            sort_keys=True,
+        ) + "\n",
+    )
+    # ------------------------------------------------------------------
+
     print(f"Created database at {db_path}")
     print(f"Created db_paths.py at {db_dir / 'db_paths.py'}")
     print(f"Created duration extract at {durability_csv}")
