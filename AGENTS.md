@@ -51,6 +51,11 @@ the predecessor public snapshot
 (`~/backups/notthott-public-snapshot-20261205.git`) is a consult-only
 reference — read it before blocking on missing knowledge
 (`docs/decisions/2026-12-14-predecessor-snapshot-reference-ruling.md`).
+A second owner decision stands recorded: standing pre-approvals for the
+recurring decision points — data-sourcing ladder, CAPABILITIES flips,
+merge authority, serving infra, credentials, the addon start
+(`docs/decisions/2026-12-14-standing-owner-authority.md`). Consult both
+before any owner ask.
 
 ## Working rules
 
