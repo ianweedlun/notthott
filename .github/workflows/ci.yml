@@ -39,6 +39,10 @@ jobs:
         run: |
           python3 testing/item_page_gate.py
           python3 testing/item_page_gate.py --self-test
+      - name: every rendered answer names its tier and the ladder holds
+        run: |
+          python3 testing/precedence_gate.py
+          python3 testing/precedence_gate.py --self-test
 
   importer:
     runs-on: ubuntu-latest
