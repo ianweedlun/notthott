@@ -29,3 +29,12 @@ jobs:
       - name: the test run was not empty
         run: cargo test --workspace --locked -- --list | grep -q "test"
         working-directory: data
+
+  importer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: moved producers self-test and hold the seam contract's scenarios
+        run: python3 testing/importer_suite.py
+      - name: byte equality against the archived producers (archive/poc-final)
+        run: python3 testing/byte_equality.py
