@@ -136,10 +136,15 @@ fn reads_items_with_provenance_from_a_real_build() {
     let regular = model.item(873).unwrap().unwrap();
     assert!(regular.max_durability.answered().is_none());
 
-    // Deterministic order: ascending ids, every item present.
+    // Deterministic order: ascending ids, every item present. The 70
+    // filler rows (ids 100–169) are items too — linkable named rows that
+    // keep the bounded-slice bounds observable at fixture scale (D4 and
+    // the zero-state qualification; t_46eb29ab).
     let all = model.items().expect("query all");
     let ids: Vec<i64> = all.iter().map(|i| i.id).collect();
-    assert_eq!(ids, vec![868, 869, 870, 871, 872, 873, 874]);
+    let mut want: Vec<i64> = (100..170).collect();
+    want.extend([868, 869, 870, 871, 872, 873, 874]);
+    assert_eq!(ids, want);
 }
 
 #[test]

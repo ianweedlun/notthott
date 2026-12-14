@@ -119,6 +119,10 @@ def expected_from_model(model: Path):
             suggest[kind] = [[r[0], r[1]] for r in conn.execute(
                 f"select x.id, x.name from {fts} f join {table} x on x.id = f.rowid "
                 "where x.name is not null and x.name != '' order by x.id")]
+        built_at, build = (
+            conn.execute("select value from read_model_meta where key = ?",
+                         (key,)).fetchone()[0]
+            for key in ("built_at", "build"))
     finally:
         conn.close()
     # The linkable kinds — derived from the page sets the model names (the
@@ -134,7 +138,7 @@ def expected_from_model(model: Path):
         linkable.append("spell")
     suggest = {k: v for k, v in suggest.items() if k in linkable}
     return {"item_ids": item_ids, "skipped": skipped, "spell_ids": spell_ids,
-            "suggest": suggest}
+            "suggest": suggest, "built_at": built_at, "build": build}
 
 
 def save_expected(root: Path, expected: dict):
@@ -148,8 +152,11 @@ def load_expected(root: Path) -> dict:
     return json.loads(path.read_text())
 
 
-def check_item_pages(dist: Path, expected: dict):
-    """B5/B7/B8/B10/B11 over the item pages, plus the page count (B9)."""
+def check_item_pages(dist: Path, expected: dict, fixture_traps: bool = True):
+    """B5/B7/B8/B10/B11 over the item pages, plus the page count (B9).
+    The fixture_traps flag scopes the hostile-characters row (874) — a
+    trap row only the fixture builds; a supplied tree's item 874 is a
+    different item."""
     item_dir = dist / "item"
     ids = sorted(int(p.name) for p in item_dir.iterdir())
     if ids != expected["item_ids"]:
@@ -189,9 +196,13 @@ def check_item_pages(dist: Path, expected: dict):
             if attrs.get("data-tier") == "kb" and "data-sha256" in attrs:
                 fail("server-tier-pins", f"item {id_}: kb field carries an extract pin")
 
-        # B6: the page names the model's stamps in visible text.
+        # B6: the page names the MODEL's stamps in visible text — read
+        # from the model's meta, never a literal: the fixture's stamps
+        # are not the real corpus's (t_46eb29ab: the supplied-tree run
+        # died on the fixture's timestamp before it could reach the
+        # search rules).
         joined = " ".join(page.texts)
-        if "2026-11-18T11:06:40Z" not in joined or "1.60.1.71139" not in joined:
+        if expected["built_at"] not in joined or expected["build"] not in joined:
             fail("visible-source", f"item {id_}: page text must name built_at and KB build")
 
         # B10: no host paths, no relative age, no clock.
@@ -200,8 +211,9 @@ def check_item_pages(dist: Path, expected: dict):
         if RELATIVE_AGE.search(page.raw):
             fail("no-clock", f"item {id_}: a relative-age phrase is a clock read")
 
-        # B11: hostile characters parse as text (checked concretely on 874).
-        if id_ == 874:
+        # B11: hostile characters parse as text (checked concretely on 874,
+        # a fixture trap row).
+        if id_ == 874 and fixture_traps:
             hostile = "Salt & Pepper 'Cursed' \"Beta\" <v2>"
             texts = " ".join(page.texts)
             if hostile not in texts:
@@ -210,8 +222,13 @@ def check_item_pages(dist: Path, expected: dict):
                 fail("escaping", "item 874: raw <v2> markup leaked into the page")
 
 
-def check_spell_pages(dist: Path, expected: dict):
-    """The spell/recipe slice's rules over the /spell/ pages."""
+def check_spell_pages(dist: Path, expected: dict, fixture_traps: bool = True):
+    """The spell/recipe slice's rules over the /spell/ pages. The
+    fixture_traps block (spells 500/501's lineage literals, route and
+    reagent states) pins specific trap rows only the fixture builds —
+    a supplied tree (the real corpus) has different rows under those
+    ids, so the traps stay a fixture-scoped proof; the per-page rules
+    above are attribute-driven and run on any tree."""
     spell_dir = dist / "spell"
     ids = sorted(int(p.name) for p in spell_dir.iterdir())
     if ids != expected["spell_ids"]:
@@ -258,6 +275,8 @@ def check_spell_pages(dist: Path, expected: dict):
         if RELATIVE_AGE.search(page.raw):
             fail("no-clock", f"spell {id_}: a relative-age phrase is a clock read")
 
+    if not fixture_traps:
+        return
     # recipe-lineage-verbatim: the row lineage rides the page verbatim —
     # and 501's absent lineage fields must not appear at all.
     page500 = Page(spell_dir / "500" / "index.html")
@@ -457,6 +476,7 @@ def expected_rank(entries: list, term: str) -> list:
 
 
 NODE_HARNESS = """
+const payload = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
 function stub() {
   return {addEventListener: function () {}, hidden: false, value: '',
           innerHTML: '', textContent: '', style: {}};
@@ -476,6 +496,68 @@ for (const src of payload.pages) {
 }
 console.log(JSON.stringify(out));
 """
+ZERO_HARNESS = """
+const fs = require('fs');
+const payload = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+function run(mode) {
+  return new Promise(function (resolve) {
+    const els = {};
+    globalThis.document = {getElementById: function (id) {
+      return els[id] || (els[id] = {addEventListener: function () {},
+                                    hidden: true, value: '', innerHTML: '',
+                                    textContent: '', style: {}});
+    }};
+    globalThis.window = {location: {search: '?q=' + encodeURIComponent(payload.probe)}};
+    globalThis.URLSearchParams = function (s) {
+      const m = /[?&]q=([^&]*)/.exec(s);
+      return {get: function (k) { return k === 'q' && m ? decodeURIComponent(m[1]) : null; }};
+    };
+    globalThis.fetch = (mode === 'blocked')
+      ? function () { return Promise.reject(new Error('blocked')); }
+      : function () {
+          return Promise.resolve({ok: true, json: function () {
+            return Promise.resolve(payload.full); }});
+        };
+    (function () { eval(payload.shell); })();
+    setTimeout(function () { resolve(els); }, 20);
+  });
+}
+(async function () {
+  const degraded = await run('blocked');
+  const loaded = await run('ok');
+  console.log(JSON.stringify({
+    degraded: degraded.results ? degraded.results.innerHTML : null,
+    loaded: loaded.results ? loaded.results.innerHTML : null,
+    noteHiddenLoaded: loaded['index-note'] ? loaded['index-note'].hidden : null,
+  }));
+})();
+"""
+
+
+def run_node_harness(harness_js: str, payload: dict, rule: str) -> str:
+    """Run a JS harness in node with the payload passed as a FILE (argv),
+    never embedded in the command line: the real corpus's index (~2 MB of
+    JSON) bursts the argv ceiling (E2BIG) when the payload rides in
+    `node -e`, which silently capped every behavioural check at fixture
+    scale — the real corpus could never be gate-checked behaviourally."""
+    with tempfile.TemporaryDirectory() as td:
+        tdp = Path(td)
+        (tdp / "payload.json").write_text(json.dumps(payload))
+        (tdp / "harness.js").write_text(harness_js)
+        try:
+            proc = subprocess.run(
+                ["node", str(tdp / "harness.js"), str(tdp / "payload.json")],
+                capture_output=True, text=True, timeout=120)
+        except FileNotFoundError:
+            fail(rule,
+                 "node (the JS runtime) is required to execute the shipped "
+                 "search code; search honesty is behaviour and must be "
+                 "run, not assumed")
+    if proc.returncode != 0:
+        fail(rule,
+             f"the shipped search code did not run in node: "
+             f"{proc.stderr.strip()[:300]}")
+    return proc.stdout
 
 
 def check_search_ranking(raw: str, rel: str, full: list):
@@ -488,22 +570,11 @@ def check_search_ranking(raw: str, rel: str, full: list):
     core = next((s for s in scripts if "function nttRank" in s), None)
     if core is None:
         fail("search-ranking", f"{rel} carries no search core to execute")
-    payload = json.dumps({"pages": [core], "probes": list(RANK_PROBES),
-                          "full": full})
-    try:
-        proc = subprocess.run(["node", "-e", NODE_HARNESS.replace(
-            "const out = [];", f"const payload = {payload};\nconst out = [];"
-        )], capture_output=True, text=True, timeout=120)
-    except FileNotFoundError:
-        fail("search-ranking",
-             "node (the JS runtime) is required to execute the shipped "
-             "search code; the ranking is behaviour and must be run, not "
-             "assumed")
-    if proc.returncode != 0:
-        fail("search-ranking",
-             f"{rel}: the shipped search code did not run in node: "
-             f"{proc.stderr.strip()[:300]}")
-    for got_page in json.loads(proc.stdout):
+    out = run_node_harness(
+        NODE_HARNESS, {"pages": [core], "probes": list(RANK_PROBES),
+                       "full": full},
+        "search-ranking")
+    for got_page in json.loads(out):
         for probe, got in zip(RANK_PROBES, got_page):
             want = expected_rank(full, probe)
             if got != want:
@@ -576,6 +647,60 @@ def check_search_pages(dist: Path):
         fail("search-degraded-zero", "search/index.html has no qualified zero "
              "state — while only the bounded slice is loaded, a miss must "
              "not claim the name is not in the KB")
+    check_search_zero_state(raw, full)
+
+
+def check_search_zero_state(raw: str, full: list):
+    """The qualified zero state is BEHAVIOUR, not a sentence to grep: the
+    shipped shell runs in node twice — fetch blocked, fetch delivering the
+    full index — over a probe that hits nothing. The qualification must
+    key on what actually loaded, never on the bootstrap window: the
+    window-keyed shell kept saying 'the full index did not load here'
+    AFTER fetch had delivered every one of the real corpus's 57,043 rows
+    (t_46eb29ab ZERO-1) — a false mechanism, invisible to a sentence
+    check because both states carried the honest-looking words. A miss
+    over the whole index IS a full answer; a miss over the bounded slice
+    is not."""
+    scripts = re.findall(r"<script>(.*?)</script>", raw, re.DOTALL)
+    shell = next((s for s in scripts if "not a full answer" in s), None)
+    if shell is None:
+        fail("search-zero-state",
+             "search/index.html carries no search shell to execute")
+    probe = "zzzzqqqq"
+    while any(probe in e["name"].lower() for e in full):
+        probe += "z"
+    out = json.loads(run_node_harness(
+        ZERO_HARNESS, {"shell": shell, "full": full, "probe": probe},
+        "search-zero-state"))
+    want_qualified = len(full) > min(SUGGEST_INLINE_TOP, len(full))
+    degraded, loaded = out["degraded"] or "", out["loaded"] or ""
+    if want_qualified:
+        if "not a full answer" not in degraded or \
+                "did not load here" not in degraded:
+            fail("search-zero-state",
+                 "with the full index un-loaded, a zero state must stay "
+                 "qualified — a bounded slice that answers absence lies "
+                 "about the rows it did not load")
+    elif "not in the KB" not in degraded:
+        fail("search-zero-state",
+             "the bootstrap already carries the whole index, yet the "
+             "zero state claims the answer is incomplete — a false "
+             "degradation")
+    if "not in the KB" not in loaded:
+        fail("search-zero-state",
+             "the full index loaded and the probe hits nothing, yet the "
+             "zero state will not answer absence — an absence the whole "
+             "index cannot answer is not in the KB")
+    if "not a full answer" in loaded or "did not load here" in loaded:
+        fail("search-zero-state",
+             "the full index loaded, yet the zero state claims it did "
+             "not — the qualification keyed on the bootstrap window, "
+             "not on what loaded; the claim is false after every row "
+             "has been delivered")
+    if out["noteHiddenLoaded"] is not True:
+        fail("search-zero-state",
+             "the visible degradation note shows even though the full "
+             "index loaded — the pane lies about its own state")
 
 
 def check_pages(dist: Path, expected: dict):
@@ -606,7 +731,7 @@ def plant(page_html: str, rule: str) -> str:
     if rule == "escaping":
         return page_html.replace("&lt;v2&gt;", "<v2>")
     if rule == "visible-source":
-        return page_html.replace("1.60.1.71139", "")
+        return re.sub(r"KB build [\w.]+", "KB build", page_html, count=1)
     if rule == "goldens":
         return page_html.replace("</h1>", "tampered</h1>", 1)
     if rule == "spell-provenance-completeness":
@@ -620,7 +745,7 @@ def plant(page_html: str, rule: str) -> str:
     if rule == "recipe-lineage-verbatim":
         return page_html.replace('data-lineage-build="1.60.1.70000"', 'data-lineage-build="1.60.1.99999"', 1)
     if rule == "meta-build-not-lineage":
-        return page_html.replace("(KB build 1.60.1.71139)", "(KB build)", 1)
+        return re.sub(r"\(KB build [\w.]+\)", "(KB build)", page_html, count=1)
     if rule == "kb-by-construction-source":
         # A kb cell whose source is NEITHER a db/table/id row nor a
         # kb-by-construction/<table> name — an invented stamp.
@@ -740,7 +865,13 @@ def self_test(dist: Path):
     planted = json.loads(pristine_search)
     quest_row = dict(planted[0])
     quest_row.update({"kind": "quest", "id": 1, "name": "Injected Quest", "url": "/quest/1/"})
-    planted.append(quest_row)
+    # The row must sit in its CORRECT kind slot (between the items and the
+    # spells): an appended row dies at the kind-order check before the
+    # no-page-surface clause can speak — fry's live proof (t_ee044337):
+    # with the row appended, a merge that dropped the clause went green.
+    first_non_item = next(i for i, r in enumerate(planted)
+                          if r["kind"] != "item")
+    planted.insert(first_non_item, quest_row)
     search_path.write_text(json.dumps(planted))
     code = subprocess.run(
         [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
@@ -833,6 +964,25 @@ def self_test(dist: Path):
     print("planted search-degraded-zero: refused by name")
     shell.write_text(pristine_shell)
 
+    # search-zero-state: the qualification keys on the bootstrap window
+    # instead of what loaded — the exact lie that shipped on the #524
+    # merge head (dcca1d1): on the real corpus the window never equals
+    # the index, so AFTER fetch delivered every row the pane still said
+    # "the full index did not load here". Both states carry honest-
+    # looking words, so only the executed shell can catch it.
+    shell.write_text(pristine_shell.replace(
+        "var whole = loaded || INDEX.total <= INDEX.top.length;",
+        "var whole = INDEX.total <= INDEX.top.length;", 1))
+    code = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
+        capture_output=True, text=True,
+    )
+    if "FAIL search-zero-state:" not in code.stdout + code.stderr:
+        print("PAGE_GATE SELF-TEST FAIL: planted search-zero-state (window-keyed) did not turn the gate red")
+        sys.exit(1)
+    print("planted search-zero-state (window-keyed): refused by name")
+    shell.write_text(pristine_shell)
+
     # search-inline: the bounded top inflates toward inline-everything —
     # the exact theater the search capability replaced.
     landing = dist / "index.html"
@@ -905,7 +1055,7 @@ def self_test(dist: Path):
 
     for page_path, text in pristine.items():
         page_path.write_text(text)
-    print(f"self-test: all {len(targets) + 14} planted defects died by name")
+    print(f"self-test: all {len(targets) + 15} planted defects died by name")
 
 def main():
     if "--from-self-test" in sys.argv:
@@ -913,6 +1063,33 @@ def main():
         # against the page set the model named (never a literal).
         root = Path(tempfile.gettempdir()) / "notthott-page-gate"
         check_pages(root / "dist", load_expected(root))
+        return
+
+    # Supplied-tree mode: the same rules over a tree someone else
+    # rendered (the real corpus, a staging dir), expectations read from
+    # the model that tree was rendered from. No fixture build, no render,
+    # no goldens (the committed goldens are the fixture baseline, not
+    # this tree's). This is the mode that runs the search rules at real
+    # scale — the fixture cannot prove them there, and the zero-state lie
+    # shipped on the #524 merge head precisely because nothing executed
+    # the shell past the fixture's size (t_46eb29ab).
+    #   page_gate.py --model <read_model.db> --dist <tree>
+    argv = sys.argv[1:]
+    if "--model" in argv or "--dist" in argv:
+        try:
+            model = Path(argv[argv.index("--model") + 1])
+            dist = Path(argv[argv.index("--dist") + 1])
+        except (IndexError, ValueError):
+            print("usage: page_gate.py --model <read_model.db> --dist <tree>",
+                  file=sys.stderr)
+            sys.exit(2)
+        expected = expected_from_model(model)
+        check_item_pages(dist, expected, fixture_traps=False)
+        check_spell_pages(dist, expected, fixture_traps=False)
+        check_search_index(dist, expected)
+        check_search_pages(dist)
+        print("PAGE_GATE OK supplied tree: item/spell provenance, absence, "
+              "stamps, search index, search shell all green")
         return
 
     root = Path(tempfile.gettempdir()) / "notthott-page-gate"

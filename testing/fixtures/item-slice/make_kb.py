@@ -196,18 +196,21 @@ def main():
     cursor.execute("INSERT INTO npcs (id, name, zone, faction, min_level, max_level) VALUES (1, 'NPC 1', 'Durotar', 'Horde', 10, 20)")
     cursor.execute("INSERT INTO quests (id, name, quest_level, required_level, faction, zone, start_npc, end_npc, wowhead, start_where, end_where) VALUES (2, 'Quest 1', 10, 5, 'Horde', 'Durotar', 1, 1, 'https://www.wowhead.com/quest=2', 'Durotar', 'Durotar')")
 
-    # Filler quests, ids 100-169: they push the named-row count (82) past
-    # the inline top (64), so the bounded inline slice is observable in the
-    # rendered bytes — with 12 named rows the bound was behaviourally
-    # invisible and a regression to inline-everything passed (D4). All 70
-    # names are the same length in one kind, which also gives the ranking
-    # gate's probes a same-length, same-kind band that only the id tier
-    # can order.
+    # Filler items, ids 100-169: linkable named rows that push the index
+    # past the inline top (64) — the fixture index grows to 80 rows
+    # (76 items + 4 spells). Both bounded-slice contracts stay observable
+    # at fixture scale: the inline-everything bound (D4) and the
+    # zero-state qualification (the degraded pane must not answer
+    # absence). When these rows were quests (unlinkable under #524's
+    # stranded-click rule), the fixture index fell to 10 rows, top ==
+    # full made honest and inline-everything bytes identical, and the
+    # bounds held only degenerately (t_46eb29ab). All
+    # 70 names are the same length in one kind, which also gives the
+    # ranking gate's probes a same-length, same-kind band that only the
+    # id tier can order.
     cursor.executemany(
-        "INSERT INTO quests (id, name, quest_level, required_level, faction, zone,"
-        " start_npc, end_npc, wowhead, start_where, end_where)"
-        " VALUES (?, ?, 10, 5, 'Horde', 'Durotar', 1, 1, ?, 'Durotar', 'Durotar')",
-        [(i, f"Filler Quest {i}", f"https://www.wowhead.com/quest={i}")
+        "INSERT INTO items (id, name, wowhead) VALUES (?, ?, ?)",
+        [(i, f"Filler Item {i}", f"https://www.wowhead.com/item={i}")
          for i in range(100, 170)],
     )
 

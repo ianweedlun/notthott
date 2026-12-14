@@ -1217,10 +1217,19 @@ and spell — the kinds whose pages exist; a kind joins the index the day its pa
 ///                         the reason (an all-digits q is exempt: ids).
 ///   /search/?q=zzzzzz   — the zero state: the index covers every named
 ///                         linkable row; a miss means the name is not in
-///                         the KB. While only the bounded slice is loaded
-///                         (fetch did not run), the miss is QUALIFIED —
-///                         a slice that answers absence lies about the
-///                         rows it did not load.///   /search/?q=thunder  — the match state: single or multi, ranked by
+///                         the KB — once the full index has actually
+///                         loaded. While only the bounded slice is held
+///                         (fetch did not run) AND the bootstrap window
+///                         is smaller than the index, the miss is
+///                         QUALIFIED — a slice that answers absence lies
+///                         about the rows it did not load. The
+///                         qualification keys on what loaded, never on
+///                         the window size alone: a window-size guess
+///                         kept saying "the full index did not load
+///                         here" after fetch had delivered every row —
+///                         a false mechanism, the same class of lie the
+///                         floor rule exists to kill.
+///   /search/?q=thunder  — the match state: single or multi, ranked by
 ///                         the named rule; every row links its page.
 /// The server answers every one of these with the same pre-generated
 /// bytes; no query endpoint exists.
@@ -1250,6 +1259,7 @@ fn render_search_shell(model: &ReadModel, entries: &[SuggestEntry]) -> String {
 (function () {{
   var out = document.getElementById('results');
   var current = INDEX.top;
+  var loaded = false;
   function show(q) {{
     var t = q.trim(), digits = /^[0-9]+$/.test(t);
     if (!t) {{
@@ -1265,7 +1275,7 @@ fn render_search_shell(model: &ReadModel, entries: &[SuggestEntry]) -> String {
     }}
     var items = nttFind(current, t);
     if (items.length === 0) {{
-      var whole = INDEX.total <= INDEX.top.length;
+      var whole = loaded || INDEX.total <= INDEX.top.length;
       out.innerHTML = whole
         ? '<p class="state">No name in the index matches “' + nttEsc(t) +
           '”. The index covers every named item and spell — this name is not in the KB.</p>'
@@ -1282,7 +1292,7 @@ fn render_search_shell(model: &ReadModel, entries: &[SuggestEntry]) -> String {
   var params = new URLSearchParams(window.location.search);
   var q = params.get('q');
   show(q === null ? '' : q);
-  nttWatch('../search.json', function (j) {{ current = j; show(q === null ? '' : q); }});
+  nttWatch('../search.json', function (j) {{ current = j; loaded = true; show(q === null ? '' : q); }});
 }})();
 </script>
 </body>
