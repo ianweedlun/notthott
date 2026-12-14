@@ -854,10 +854,13 @@ plants_run: list = []
 def declared_refuse_sites(targets_count: int) -> int:
     """The declared plant count, derived from the SOURCE, never from the
     run (t_9ef4be5a): the targets loop contributes one refusal per
-    target, and every refuse() call site outside that loop contributes
-    one. The summary line asserts the executed count against this
-    figure, so a plant added or removed — or a hand-bumped count —
-    fails red instead of printing a lie over exit 0."""
+    target, and every refuse() call site outside any loop in self_test
+    contributes one. The summary line asserts the executed count against
+    this figure, so a hand-bumped count — or a refuse() site that does
+    not execute — fails red instead of printing a lie over exit 0.
+    Scope note: removing a plant keeps both sides equal and stays green
+    (the printed line is still true); this assert protects the truth of
+    the count, not the breadth of coverage (fry, t_21f26b57 control E)."""
     tree = ast.parse(Path(__file__).read_text())
     fn = next(n for n in ast.walk(tree)
               if isinstance(n, ast.FunctionDef) and n.name == "self_test")
