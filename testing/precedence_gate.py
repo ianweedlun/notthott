@@ -7,8 +7,8 @@ The gate reads the committed golden tree (`site/golden`), because
 render is byte-identical to those bytes. So this gate needs no cargo, no
 database and no fixture build: it inspects the product that ships.
 
-Seven rules, each with a planted lie that `--self-test` proves turns the gate
-red BY NAME:
+Seven page rules and one stamp-truth rule, each with a planted lie that
+`--self-test` proves turns the gate red BY NAME:
 
   ladder-table          the document's ladder still lists the five tiers in
                         the rank order the gate checks against
@@ -23,6 +23,14 @@ red BY NAME:
                         pins — and never renders as `kb` or `server` (the
                         oracle is tier 1; downgrading its evidence is the
                         lie this rule exists to catch, t_1c332ad4)
+  client-stamp-sha-mismatch
+                        a client-oracle stamp quotes the oracle's bytes, not
+                        just its name: the rendered `data-sha256` must equal
+                        the committed manifest's sha256 for that table at
+                        that build (`data/importer/client-oracle/
+                        manifest.json`). Presence of a 64-hex sha proves
+                        nothing — a forged pin (64 × `d`) passed the gate
+                        until t_6498f77d closed it
   field-coverage        every rendered field maps to a matrix row, so a new
                         field cannot ship without its tier
   ladder-order          every row's order is the document's ladder order,
@@ -37,6 +45,7 @@ Usage:
 Exit 0 green; 1 names every failing rule on stdout; 3 the inputs are missing.
 """
 
+import json
 import re
 import shutil
 import sys
@@ -68,6 +77,36 @@ KB_BY_CONSTRUCTION = re.compile(r"^kb-by-construction/[^/\s]+$")
 # `Stamp::ClientTable`, always with `data-tier="client"`.
 CLIENT_SOURCE = re.compile(r"^client-oracle/[^/\s]+/[^/\s]+$")
 EXTRACT_PINS = ("data-sha256", "data-licence", "data-upstream")
+# The client oracle's committed pin (t_1c332ad4, re-pinned by t_ddf52eff):
+# every table's sha256 at the pinned build. A rendered client stamp must
+# quote this manifest's bytes, not just name it (t_6498f77d): the manifest
+# is the committed record any host re-fetches and hash-verifies against.
+ORACLE_MANIFEST = Path("data") / "importer" / "client-oracle" / "manifest.json"
+
+
+def load_oracle_pins():
+    """(build, {table: sha256}) from the committed oracle manifest.
+
+    None when the manifest is missing, unreadable or malformed — the gate
+    refuses a client stamp it cannot verify; it never waves one through.
+    """
+    try:
+        manifest = json.loads((REPO / ORACLE_MANIFEST).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    build = manifest.get("build")
+    tables = manifest.get("tables")
+    if not isinstance(build, str) or not build or not isinstance(tables, dict):
+        return None
+    pins = {
+        table: str(entry["sha256"])
+        for table, entry in tables.items()
+        if isinstance(entry, dict) and entry.get("sha256")
+    }
+    if not pins:
+        return None
+    return build, pins
+
 
 # The document key a renderer emits -> the matrix field(s) it draws. The
 # matrix names fields the way the contract does (`item.sell_price`); the
@@ -279,7 +318,7 @@ def check_ladder(violations, ladder, ladder_problems, matrix, matrix_problems):
             )
 
 
-def check_answers(violations, answers, matrix):
+def check_answers(violations, answers, matrix, oracle):
     if not answers:
         violations.append(
             "tier-required: no rendered answer under site/golden — a vacuous "
@@ -348,6 +387,39 @@ def check_answers(violations, answers, matrix):
                     + (f", missing {', '.join(missing)}" if missing else "")
                     + ")"
                 )
+            elif oracle is None:
+                violations.append(
+                    f"client-stamp-sha-mismatch: {where} pins {source!r} but "
+                    "the oracle manifest is missing, unreadable or malformed "
+                    f"({ORACLE_MANIFEST}) — a client stamp that cannot be "
+                    "verified is a refusal, never a pass"
+                )
+            else:
+                # t_6498f77d: pin truth, not pin presence. The rendered sha
+                # must be the committed manifest's sha256 for that table at
+                # that build — a forged 64-hex string used to pass here.
+                build, pins = oracle
+                parts = source.split("/")
+                oracle_build, oracle_table = parts[1], parts[2]
+                rendered_sha = attributes.get("data-sha256", "")
+                if oracle_build != build:
+                    violations.append(
+                        f"client-stamp-sha-mismatch: {where} pins build "
+                        f"{oracle_build!r} but the manifest pins {build!r}"
+                    )
+                elif oracle_table not in pins:
+                    violations.append(
+                        f"client-stamp-sha-mismatch: {where} names table "
+                        f"{oracle_table!r}, which the manifest does not pin "
+                        f"at {build}"
+                    )
+                elif rendered_sha != pins[oracle_table]:
+                    violations.append(
+                        f"client-stamp-sha-mismatch: {where} sha "
+                        f"{rendered_sha!r} is not the manifest's pin for "
+                        f"{oracle_table} at {build} — a stamp that quotes "
+                        "the oracle must quote its bytes"
+                    )
         else:
             violations.append(
                 f"tier-stamp-agreement: {where} is {tier}, and the renderer's "
@@ -415,7 +487,7 @@ def run_checks(root):
     matrix, matrix_problems = parse_matrix(text)
     violations = []
     check_ladder(violations, ladder, ladder_problems, matrix, matrix_problems)
-    check_answers(violations, rendered_pages(root), matrix)
+    check_answers(violations, rendered_pages(root), matrix, load_oracle_pins())
     return violations
 
 
@@ -501,6 +573,20 @@ def plant_doc(text, rule):
     raise AssertionError(rule)
 
 
+def _oracle_pin(table, forge=False):
+    """(build, sha256) from the committed oracle manifest.
+
+    `forge` swaps in 64 × 'd' — the exact forged pin fry's t_e7d5d192
+    verify slipped past the gate. Everything else about the plant stays
+    manifest-true, so the sha is the only lie in the cell.
+    """
+    manifest = json.loads((REPO / ORACLE_MANIFEST).read_text(encoding="utf-8"))
+    sha = manifest["tables"][table]["sha256"]
+    if forge:
+        sha = "d" * 64
+    return manifest["build"], sha
+
+
 def plant_page(root, rule):
     """The page-side lie each page rule exists to catch."""
     target = root / GOLDEN / "item" / "872" / "index.html"
@@ -513,11 +599,30 @@ def plant_page(root, rule):
     elif rule == "client-stamp-agreement":
         # The oracle's evidence downgraded: a client-oracle source rendered
         # as server — exactly the lie a "just print it as the extract" patch
-        # would ship.
+        # would ship. The pin itself stays manifest-true: this plant is the
+        # downgrade, and only the downgrade.
+        build, sha = _oracle_pin("DurabilityCosts")
+        planted = re.sub(
+            r'data-source="item_template_durability\.csv" data-sha256="[0-9a-f]{64}"',
+            f'data-source="client-oracle/{build}/DurabilityCosts" '
+            f'data-sha256="{sha}"',
+            html, count=1)
+    elif rule == "client-stamp-sha-mismatch":
+        # The forged pin (t_6498f77d): a client stamp in perfect shape —
+        # tier, source, all three pins — whose sha256 is invented. Presence
+        # is not truth: only the manifest's bytes make it the oracle.
+        build, _ = _oracle_pin("ItemSparse", forge=True)
         planted = html.replace(
-            'data-source="item_template_durability.csv" data-sha256=',
-            'data-source="client-oracle/1.60.1.71427/DurabilityCosts" '
-            'data-sha256=', 1)
+            'data-field="quality" data-value="Rare" '
+            'data-source="wow_forever.db/items/872" '
+            'data-built-at="2026-11-18T11:06:40Z" data-tier="kb"',
+            f'data-field="quality" data-value="Rare" '
+            f'data-source="client-oracle/{build}/ItemSparse" '
+            f'data-sha256="{"d" * 64}" '
+            'data-licence="Blizzard DB2 data (c) Blizzard Entertainment, '
+            'served by wago.tools" data-upstream="https://wago.tools" '
+            'data-built-at="2026-11-18T11:06:40Z" data-tier="client"',
+            1)
     elif rule == "field-coverage":
         planted = html.replace('data-field="quality"', 'data-field="made_up_fact"', 1)
     else:
@@ -538,8 +643,8 @@ def self_test():
             return 1
 
         cases = ("ladder-table", "tier-required", "tier-stamp-agreement",
-                 "client-stamp-agreement", "field-coverage", "ladder-order",
-                 "silent-override")
+                 "client-stamp-agreement", "client-stamp-sha-mismatch",
+                 "field-coverage", "ladder-order", "silent-override")
         for rule in cases:
             root = base / rule
             (root / DOC).parent.mkdir(parents=True)
