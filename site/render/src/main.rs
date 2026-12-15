@@ -381,6 +381,89 @@ fn main() {
         quest_pages += 1;
     }
 
+    // NPC pages (CAPABILITIES row 4): every named roster row gets
+    // `/npc/<id>/`. The page joins the row's spawns, drops and vendor
+    // stock from the surfaces the read model carries; quests join by
+    // name (documented precedent — several NPCs share a name, and the
+    // page says so when this one's does). A group the model never built
+    // contributes nothing.
+    let npcs = match model.npcs() {
+        Ok(npcs) => npcs,
+        Err(e) => {
+            eprintln!("NOTTHOTT-SITE FAIL: {e}");
+            std::process::exit(1);
+        }
+    };
+    let mut npc_pages = 0usize;
+    for npc in &npcs {
+        let Some(npc_name) = npc.name.answered() else {
+            continue;
+        };
+        let spawns = match model.npc_spawns(npc.id) {
+            Ok(spawns) => spawns,
+            Err(e) => {
+                eprintln!("NOTTHOTT-SITE FAIL: {e}");
+                std::process::exit(1);
+            }
+        };
+        let drops = match model.npc_drops(npc.id) {
+            Ok(drops) => drops,
+            Err(e) => {
+                eprintln!("NOTTHOTT-SITE FAIL: {e}");
+                std::process::exit(1);
+            }
+        };
+        let vendor = match model.npc_vendor(npc.id) {
+            Ok(vendor) => vendor,
+            Err(e) => {
+                eprintln!("NOTTHOTT-SITE FAIL: {e}");
+                std::process::exit(1);
+            }
+        };
+        // The name-match quest join (the roster's documented precedent):
+        // a quest whose start/end npc names this npc's name. Names are
+        // not ids — when several roster rows carry this name, the page
+        // says the join may name another npc's quests.
+        let name_matches = npcs
+            .iter()
+            .filter(|other| other.name.answered() == Some(npc_name))
+            .count();
+        let mut npc_quests: Vec<(i64, String, String)> = Vec::new();
+        for quest in &quests {
+            let mut roles: Vec<&str> = Vec::new();
+            if quest.start_npc.answered() == Some(&npc_name.to_string()) {
+                roles.push("starts with");
+            }
+            if quest.end_npc.answered() == Some(&npc_name.to_string()) {
+                roles.push("ends with");
+            }
+            if roles.is_empty() {
+                continue;
+            }
+            let Some(qname) = quest.name.answered() else {
+                continue;
+            };
+            npc_quests.push((
+                quest.id,
+                qname.clone(),
+                roles.join(", ").to_string(),
+            ));
+        }
+        let dir = staging.join("npc").join(npc.id.to_string());
+        std::fs::create_dir_all(&dir).expect("create npc dir");
+        let html = render_npc_page(
+            &model,
+            npc,
+            &spawns,
+            &drops,
+            &vendor,
+            &npc_quests,
+            name_matches > 1,
+        );
+        std::fs::write(dir.join("index.html"), html).expect("write npc page");
+        npc_pages += 1;
+    }
+
     // The suggest index: every named row of the model's FTS groups, read
     // THROUGH the FTS tables themselves (seam §3 R5: the rowid join; R6:
     // never a bare FTS row). Kind order is fixed — item, quest, npc,
@@ -400,6 +483,9 @@ fn main() {
     }
     if quest_pages > 0 {
         linkable.push(SuggestKind::Quest);
+    }
+    if npc_pages > 0 {
+        linkable.push(SuggestKind::Npc);
     }
     if spell_pages > 0 {
         linkable.push(SuggestKind::Spell);
@@ -495,7 +581,7 @@ fn main() {
     }
 
     println!(
-        "pages={pages} spell_pages={spell_pages} quest_pages={quest_pages} suggest={} skipped_no_name={skipped_no_name}",
+        "pages={pages} spell_pages={spell_pages} quest_pages={quest_pages} npc_pages={npc_pages} suggest={} skipped_no_name={skipped_no_name}",
         suggest.len()
     );
 }
@@ -2227,19 +2313,434 @@ function nttWatch(fetchUrl, onLoad) {
 }
 "#;
 
+/// The NPC page (CAPABILITIES row 4): who is this, where does it stand,
+/// what does it drop, what does it sell, and which quests name it. Every
+/// cell carries the row's own stamp — the roster/spawn/drop rows the
+/// overlay's (server tier), the vendor rows the snapshot's — so the page
+/// answers "where from, how old" per value, never per page.
+fn render_npc_page(
+    model: &ReadModel,
+    npc: &notthott_data::Npc,
+    spawns: &[notthott_data::NpcSpawn],
+    drops: &[notthott_data::NpcDrop],
+    vendor: &[notthott_data::NpcVendorEntry],
+    quests: &[(i64, String, String)],
+    shared_name: bool,
+) -> String {
+    let title = npc
+        .name
+        .answered()
+        .cloned()
+        .unwrap_or_else(|| format!("NPC {}", npc.id));
+    let page_built_at = model.built_at();
+
+    // The receipt for one server-tier overlay cell (the roster/spawn/drop
+    // family) and one snapshot-tier vendor cell.
+    let overlay_receipt = |claim: String| {
+        design::receipt(&design::Receipt {
+            verb: design::verb_for_tier(Tier::Server),
+            built_at: &npc.built_at.0,
+            page_built_at,
+            source: "",
+            claim: Some(&claim),
+            capability: "npcs",
+            full: false,
+            age: None,
+        })
+    };
+    let snapshot_receipt = |built_at: &str, claim: String| {
+        design::receipt(&design::Receipt {
+            verb: design::verb_for_tier(Tier::Snapshot),
+            built_at,
+            page_built_at,
+            source: "",
+            claim: Some(&claim),
+            capability: "npcs",
+            full: false,
+            age: None,
+        })
+    };
+
+    // One provenance-stamped cell for an overlay-family field.
+    let overlay_cell = |field_name: &str, shown: &str, raw: &str, stamp: &Stamp, built_at: &str| {
+        let attrs = data_attrs(field_name, stamp, built_at, Tier::Server, raw);
+        format!(r#"<td {attrs}>{}</td>"#, esc(shown))
+    };
+    let absent_cell = |field_name: &str, reason: &str| {
+        format!(
+            r#"<td class="absent" data-field="{field_name}" data-absent="1">{}</td>"#,
+            esc(reason)
+        )
+    };
+
+    let mut identity = String::new();
+    if let Field::Answered {
+        value,
+        stamp,
+        built_at,
+        tier,
+    } = &npc.name
+    {
+        let attrs = data_attrs("npc_name", stamp, &built_at.0, *tier, value);
+        identity.push_str(&format!(
+            r#"<tr><th scope="row">Name</th><td {attrs}>{} <small class="src">source: {}</small></td></tr>"#,
+            esc(value),
+            esc(&visible_source(stamp))
+        ));
+    }
+    match &npc.subname {
+        Field::Answered {
+            value,
+            stamp,
+            built_at,
+            tier,
+        } => {
+            let attrs = data_attrs("npc_subname", stamp, &built_at.0, *tier, value);
+            identity.push_str(&format!(
+                r#"<tr><th scope="row">Title</th><td {attrs}>{} <small class="src">source: {}</small></td></tr>"#,
+                esc(value),
+                esc(&visible_source(stamp))
+            ));
+        }
+        Field::Absent { reason, .. } => identity.push_str(&format!(
+            r#"<tr><th scope="row">Title</th><td class="absent" data-field="npc_subname" data-absent="1">{}</td></tr>"#,
+            esc(reason)
+        )),
+    }
+    match (&npc.level_min, &npc.level_max) {
+        (
+            Field::Answered {
+                value: min,
+                stamp,
+                built_at,
+                tier,
+            },
+            Field::Answered {
+                value: max,
+                stamp: stamp2,
+                built_at: built_at2,
+                tier: tier2,
+            },
+        ) => {
+            let shown = if min == max {
+                min.to_string()
+            } else {
+                format!("{min}\u{2013}{max}")
+            };
+            let attrs = data_attrs("npc_level", stamp, &built_at.0, *tier, &shown);
+            let _ = (stamp2, built_at2, tier2);
+            identity.push_str(&format!(
+                r#"<tr><th scope="row">Level</th><td {attrs}>{} <small class="src">source: {}</small></td></tr>"#,
+                esc(&shown),
+                esc(&visible_source(stamp))
+            ));
+        }
+        _ => identity.push_str(
+            r#"<tr><th scope="row">Level</th><td class="absent" data-field="npc_level" data-absent="1">the overlay dataset records no level band for this npc</td></tr>"#,
+        ),
+    }
+    match &npc.rank {
+        Field::Answered {
+            value,
+            stamp,
+            built_at,
+            tier,
+        } => {
+            let attrs = data_attrs("npc_rank", stamp, &built_at.0, *tier, &value.to_string());
+            identity.push_str(&format!(
+                r#"<tr><th scope="row">Rank</th><td {attrs}>{} <small class="src">source: {}</small></td></tr>"#,
+                value,
+                esc(&visible_source(stamp))
+            ));
+        }
+        Field::Absent { reason, .. } => identity.push_str(&format!(
+            r#"<tr><th scope="row">Rank</th><td class="absent" data-field="npc_rank" data-absent="1">{}</td></tr>"#,
+            esc(reason)
+        )),
+    }
+    identity.push_str(&field_row("Zone", "zone", &npc.zone));
+    identity.push_str(&field_row("Faction", "faction", &npc.faction));
+    match &npc.faction_template {
+        Field::Answered {
+            value,
+            stamp,
+            built_at,
+            tier,
+        } => {
+            let attrs = data_attrs(
+                "npc_faction_template",
+                stamp,
+                &built_at.0,
+                *tier,
+                &value.to_string(),
+            );
+            identity.push_str(&format!(
+                r#"<tr><th scope="row">Faction template</th><td {attrs}>{} <small class="src">source: {}</small></td></tr>"#,
+                value,
+                esc(&visible_source(stamp))
+            ));
+        }
+        Field::Absent { reason, .. } => identity.push_str(&format!(
+            r#"<tr><th scope="row">Faction template</th><td class="absent" data-field="npc_faction_template" data-absent="1">{}</td></tr>"#,
+            esc(reason)
+        )),
+    }
+
+    // Spawns: where the dataset says this npc stands. Each cell carries
+    // the spawn row's own stamp; an npc with no spawn rows says so.
+    let mut spawns_html = String::new();
+    if spawns.is_empty() {
+        spawns_html.push_str(
+            "<p class=\"absent\" data-absent=\"1\">the overlay dataset records no spawn points for this npc</p>",
+        );
+    } else {
+        spawns_html.push_str("<table><thead><tr><th>#</th><th>Map</th><th>X</th><th>Y</th><th>Z</th><th>Receipt</th></tr></thead><tbody>");
+        for spawn in spawns {
+            let stamp = &spawn.stamp;
+            let built = &spawn.built_at.0;
+            let cell = |field: &str, shown: String, raw: Option<String>, reason: Option<&String>| {
+                match reason {
+                    Some(reason) => absent_cell(field, reason),
+                    None => overlay_cell(field, &shown, &raw.unwrap_or_else(|| shown.clone()), stamp, built),
+                }
+            };
+            let axis = |field: &str, f: &Field<f64>| match f {
+                Field::Answered { value, .. } => {
+                    cell(field, format!("{value:.1}"), Some(format!("{value}")), None)
+                }
+                Field::Absent { reason, .. } => absent_cell(field, reason),
+            };
+            let map_cell = match (&spawn.map, &spawn.built_at) {
+                (Field::Answered { value, .. }, _) => {
+                    cell("spawn_map", value.to_string(), Some(value.to_string()), None)
+                }
+                (Field::Absent { reason, .. }, _) => absent_cell("spawn_map", reason),
+            };
+            let x_cell = axis("spawn_x", &spawn.x);
+            let y_cell = axis("spawn_y", &spawn.y);
+            let z_cell = axis("spawn_z", &spawn.z);
+            let claim = format!(
+                "npc/{}/spawn_{}_{}",
+                npc.id,
+                spawn.map.answered().map(|m| m.to_string()).unwrap_or_else(|| "?".to_string()),
+                spawn.ordinal
+            );
+            spawns_html.push_str(&format!(
+                "<tr><td>{}</td>{map_cell}{x_cell}{y_cell}{z_cell}<td>{}</td></tr>",
+                spawn.ordinal,
+                overlay_receipt(claim),
+            ));
+        }
+        spawns_html.push_str("</tbody></table>");
+    }
+
+    // Drops: the whole npc kind of the dataset's item_source — the
+    // reverse of the item page's quest-only scope, and the page says so.
+    let mut drops_html = String::new();
+    if drops.is_empty() {
+        drops_html.push_str(
+            "<p class=\"absent\" data-absent=\"1\">the overlay dataset records no drops for this npc</p>",
+        );
+    } else {
+        drops_html.push_str("<table><thead><tr><th>Item</th><th>Chance</th><th>Receipt</th></tr></thead><tbody>");
+        for drop in drops {
+            let item_name = model.item_name(drop.item_id).ok().flatten();
+            let item_cell = match (&drop.item_route, item_name) {
+                (ItemRoute::Page, Some(name)) => format!(
+                    r#"<td><a href="/item/{}/">{}</a></td>"#,
+                    drop.item_id,
+                    esc(&name)
+                ),
+                (_, Some(name)) => format!(r#"<td>{}</td>"#, esc(&name)),
+                (_, None) => format!(
+                    r#"<td class="absent" data-field="drop_item" data-absent="1">item {} is not a named row of the KB</td>"#,
+                    drop.item_id
+                ),
+            };
+            let chance_cell = match &drop.chance {
+                Field::Answered { value, .. } => overlay_cell(
+                    "drop_chance",
+                    &chance_text(*value),
+                    &format!("{value}"),
+                    &drop.stamp,
+                    &drop.built_at.0,
+                ),
+                Field::Absent { reason, .. } => absent_cell("drop_chance", reason),
+            };
+            let claim = format!("npc/{}/drop_item_{}", npc.id, drop.item_id);
+            drops_html.push_str(&format!(
+                "<tr>{item_cell}{chance_cell}<td>{}</td></tr>",
+                overlay_receipt(claim)
+            ));
+        }
+        drops_html.push_str("</tbody></table>");
+    }
+
+    // Vendor stock: the reduced EG Link snapshot. Price in copper shown
+    // as the player reads money (g/s/c), raw copper in the attribute.
+    let money = |copper: i64| -> String {
+        let (g, s, c) = (copper / 10_000, (copper % 10_000) / 100, copper % 100);
+        let mut out = String::new();
+        if g > 0 {
+            out.push_str(&format!("{g}g "));
+        }
+        if s > 0 || (g > 0 && c > 0) {
+            out.push_str(&format!("{s}s "));
+        }
+        if c > 0 || out.is_empty() {
+            out.push_str(&format!("{c}c"));
+        }
+        out.trim_end().to_string()
+    };
+    let mut vendor_html = String::new();
+    if vendor.is_empty() {
+        vendor_html.push_str(
+            "<p class=\"absent\" data-absent=\"1\">the vendor snapshot records no stock for this npc</p>",
+        );
+    } else {
+        vendor_html.push_str("<table><thead><tr><th>Item</th><th>Cost</th><th>Stack</th><th>Receipt</th></tr></thead><tbody>");
+        for entry in vendor {
+            let item_name = model.item_name(entry.item_id).ok().flatten();
+            let item_cell = match (&entry.item_route, item_name) {
+                (ItemRoute::Page, Some(name)) => format!(
+                    r#"<td><a href="/item/{}/">{}</a></td>"#,
+                    entry.item_id,
+                    esc(&name)
+                ),
+                (_, Some(name)) => format!(r#"<td>{}</td>"#, esc(&name)),
+                (_, None) => format!(
+                    r#"<td class="absent" data-field="vendor_item" data-absent="1">item {} is not a named row of the KB</td>"#,
+                    entry.item_id
+                ),
+            };
+            let cost_cell = match &entry.cost_copper {
+                Field::Answered {
+                    value,
+                    stamp,
+                    built_at,
+                    tier,
+                } => {
+                    let attrs = data_attrs(
+                        "vendor_cost",
+                        stamp,
+                        &built_at.0,
+                        *tier,
+                        &value.to_string(),
+                    );
+                    format!(
+                        r#"<td {attrs}>{} <small class="src">source: {}</small></td>"#,
+                        esc(&money(*value)),
+                        esc(&visible_source(stamp))
+                    )
+                }
+                Field::Absent { reason, .. } => absent_cell("vendor_cost", reason),
+            };
+            let stack_cell = match &entry.stack {
+                Field::Answered { value, .. } => {
+                    let attrs = data_attrs(
+                        "vendor_stack",
+                        &entry.stamp,
+                        &entry.built_at.0,
+                        Tier::Snapshot,
+                        &value.to_string(),
+                    );
+                    format!(r#"<td {attrs}>{}</td>"#, value)
+                }
+                Field::Absent { reason, .. } => absent_cell("vendor_stack", reason),
+            };
+            let claim = format!("npc/{}/vendor_item_{}", npc.id, entry.item_id);
+            vendor_html.push_str(&format!(
+                "<tr>{item_cell}{cost_cell}{stack_cell}<td>{}</td></tr>",
+                snapshot_receipt(&entry.built_at.0, claim)
+            ));
+        }
+        vendor_html.push_str("</tbody></table>");
+    }
+
+    // Quests: the name-match join's answer, always stated as a join.
+    let quests_html = if quests.is_empty() {
+        "<p class=\"absent\" data-absent=\"1\">no quest in the KB names this npc as its start or end</p>".to_string()
+    } else {
+        let mut rows = String::new();
+        for (id, name, roles) in quests {
+            rows.push_str(&format!(
+                r#"<tr><td><a href="/quest/{}/">{}</a></td><td>{}</td><td>{}</td></tr>"#,
+                id,
+                esc(name),
+                esc(roles),
+                id
+            ));
+        }
+        format!(
+            "<table><thead><tr><th>Quest</th><th>Role (name match)</th><th>Id</th></tr></thead><tbody>{rows}</tbody></table>"
+        )
+    };
+    let shared_note = if shared_name {
+        "<p class=\"src-note\">Several NPCs share this name. The quest list below joins on the name, so it may name quests that belong to a different NPC with the same name; the spawn, drop and vendor rows are this id's own.</p>"
+    } else {
+        ""
+    };
+
+    let mut notes = String::new();
+    notes.push_str(&format!(
+        "<p class=\"src-note\">Drops are the overlay dataset's whole npc kind for this creature — not the item page's quest-only scope.</p>"
+    ));
+    notes.push_str(shared_note);
+
+    format!(
+        r#"<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{title} — notthott</title>
+<link rel="icon" href="data:,">
+</head>
+<body>
+<nav><a href="/">notthott</a></nav>
+<main>
+<h1>{title}</h1>
+<p>NPC {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
+{notes}
+<h2>Identity</h2>
+<table>
+<tbody>
+{identity}</tbody>
+</table>
+<h2>Spawns</h2>
+{spawns_html}
+<h2>Drops</h2>
+{drops_html}
+<h2>Vendor stock</h2>
+{vendor_html}
+<h2>Quests</h2>
+{quests_html}
+</main>
+</body>
+</html>
+"#,
+        title = esc(&title),
+        id = npc.id,
+        built_at = esc(model.built_at()),
+        build = esc(model.build()),
+        notes = notes,
+        identity = identity,
+        spawns_html = spawns_html,
+        drops_html = drops_html,
+        vendor_html = vendor_html,
+        quests_html = quests_html,
+    )
+}
+
 /// The URL for one suggest entry, as a JSON string. Every entry in the
 /// index is of a kind whose pages this render emitted (the linkable
 /// filter), so the URL always resolves — an entry the index cannot link
-/// is a stranded click, and the index carries none. The NPC kind never
-/// reaches here: no pages, no index rows.
+/// is a stranded click, and the index carries none.
 fn suggest_url(kind: SuggestKind, id: i64) -> String {
     match kind {
         SuggestKind::Item => format!("\"/item/{id}/\""),
         SuggestKind::Quest => format!("\"/quest/{id}/\""),
+        SuggestKind::Npc => format!("\"/npc/{id}/\""),
         SuggestKind::Spell => format!("\"/spell/{id}/\""),
-        SuggestKind::Npc => {
-            unreachable!("suggest entries are filtered to kinds with rendered pages")
-        }
     }
 }
 
@@ -2682,7 +3183,7 @@ fn write_prove_it_pages(
 <h3 class="claim-title">Search index coverage</h3>
 <p class="claim-id">search/index</p>
 <p class="claim-verdict">We computed · {}</p>
-<p class="claim-source">The suggest index carries {suggest_count} named rows across the kinds with pages: item, quest and spell.</p>
+<p class="claim-source">The suggest index carries {suggest_count} named rows across the kinds with pages: item, quest, npc and spell.</p>
 <p class="claim-source">Source: the read model's suggest tables, read through the FTS rowid join.</p>
 <p><a href="/search/">Open the search surface</a></p>
 </li>"#,
@@ -2887,8 +3388,8 @@ function update(chips) {
     var nameOnly = !lastChips.some(function (c) { return c.kind !== 'text'; });
     out.innerHTML = whole
       ? (nameOnly
-        ? '<p class="state">No entry in the index matches “' + nttEsc(parsed.text) + '”. The index covers every named item, quest and spell — this name is not in the KB.</p><p class="smallprint">Try fewer words, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="/ask/">ask the site</a>.</p>'
-        : '<p class="state">No entry in the index matches the current chips. The index covers every named item, quest and spell — the filters exclude everything.</p><p class="smallprint">Try fewer words, remove a filter, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="/ask/">ask the site</a>.</p>')
+        ? '<p class="state">No entry in the index matches “' + nttEsc(parsed.text) + '”. The index covers every named item, quest, npc and spell — this name is not in the KB.</p><p class="smallprint">Try fewer words, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="/ask/">ask the site</a>.</p>'
+        : '<p class="state">No entry in the index matches the current chips. The index covers every named item, quest, npc and spell — the filters exclude everything.</p><p class="smallprint">Try fewer words, remove a filter, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="/ask/">ask the site</a>.</p>')
       : '<p class="state">No entry in the loaded slice matches the current chips. Only the first ' + INDEX.top.length + ' of ' + INDEX.total + ' rows are in this pane — the full index did not load here — so this is not a full answer.</p>';
     return;
   }
@@ -2912,7 +3413,7 @@ nttWatch('../search.json', function (j) { current = j; loaded = true; update(las
         &(format!(r#"<div class="prose">
 <p class="kicker">Search</p>
 <h1>Search the KB</h1>
-<p class="smallprint">Every named item, quest and spell in the KB, ranked shortest name first. The parse shows as editable chips; the facets grow from the result set, not a fixed panel.</p>
+<p class="smallprint">Every named item, quest, npc and spell in the KB, ranked shortest name first. The parse shows as editable chips; the facets grow from the result set, not a fixed panel.</p>
 <form id="f" role="search" onsubmit="return false">
 <label for="q" class="smallprint">Query</label>
 <input id="q" name="q" type="search" placeholder="Search by name, kind, or id…" autocomplete="off" autofocus aria-label="Search the KB">
