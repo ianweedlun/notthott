@@ -28,20 +28,23 @@ DB. Upstream CMaNGOS classic-db is demoted to cross-check tier for this field.
   `MaxDurability` column; that stands unchanged
   (`2026-12-15-client-data-oracle-and-receipts-ruling.md`).
 
-## What our own Wow.exe disassembly does and does not change
+## What our own Wow.exe disassembly changes
 
 Since #570 the `wow-exe` fetch is reproducible and pinned, and disassembly is
-an in-house capability — no third-party binary source, no wiki constants.
-That upgrades **verification**, not **value sourcing**:
+an in-house capability. Its job is **derivation**: the client derives answers
+at runtime — the type×quality durability formula and its constants,
+repair-cost math — that are otherwise hidden until a client is logged in.
+Disassembly recovers those derivations now, first-party, from the shipped
+binary:
 
-- Derivations the client performs (the type×quality durability formula and its
-  constants, repair-cost math) can now be confirmed against the shipped binary
-  itself — a first-party cross-check that outranks Wowpedia and any external
-  disassembly write-up.
-- It does **not** make the client a value source for server-authored stored
-  data. `item_template.MaxDurability` is a database row the server owns; no
-  amount of client disassembly reads it. The tier-2 replacement path above
-  stands exactly as written.
+- A formula recovered from the binary, applied to tier-1 client tables,
+  produces values at the **computed tier** — rendered with the "We computed"
+  verb, never passed off as the server's stored word.
+- The server's stored `item_template.MaxDurability` column remains the oracle
+  where it exists, because it captures per-item overrides no formula predicts.
+  The computed path answers when the extract cannot, and cross-checks the
+  extract when it can. Both paths replace the retired 1.12.1 CSV; neither is
+  a third-party claim.
 
 ## The landing sequence (pump action once the owner's restage is done)
 
