@@ -1,0 +1,78 @@
+{
+  "page_kind": "quest",
+  "note": "Quest-page comments. Every template declares the page facts it needs; a template whose requires are missing is never selected. No template prints an XP figure, a level requirement or any other number that would read as data. {level} is the commenter's own level and is not used by any template here.",
+  "templates": [
+    {
+      "id": "objective-travel",
+      "requires": ["quest_name", "objective"],
+      "text": "Took {objective} for {quest_name} and the travel was the real quest.",
+      "voice": {}
+    },
+    {
+      "id": "start-end-npcs",
+      "requires": ["quest_name", "start_npc", "end_npc"],
+      "text": "{quest_name} started with {start_npc} and ended with {end_npc}; the middle is my fault.",
+      "voice": {}
+    },
+    {
+      "id": "chain-mistake",
+      "requires": ["quest_name", "chain_next"],
+      "text": "Following it to {chain_next} would be a mistake. I know because I did.",
+      "voice": {}
+    },
+    {
+      "id": "reward-feeling",
+      "requires": ["quest_name", "reward"],
+      "text": "The reward, {reward}, is exactly what I wanted and I still feel underpaid.",
+      "voice": {}
+    },
+    {
+      "id": "never-finished",
+      "requires": ["quest_name"],
+      "text": "I never finished {quest_name}. That is the review.",
+      "voice": {}
+    },
+    {
+      "id": "faction-personal",
+      "requires": ["quest_name", "faction"],
+      "text": "{faction} made this personal in a way I did not expect.",
+      "voice": {}
+    },
+    {
+      "id": "repeatable-again",
+      "requires": ["quest_name", "repeatable"],
+      "text": "Repeatable or not, I would do {quest_name} again.",
+      "voice": {}
+    },
+    {
+      "id": "warrior-grind",
+      "requires": ["quest_name"],
+      "text": "Warrior's take: the grind is the point and I am here for it.",
+      "voice": {"classes": ["Warrior"]}
+    },
+    {
+      "id": "priest-pity",
+      "requires": ["quest_name"],
+      "text": "Priest's take: I healed people through this and would do it again.",
+      "voice": {"classes": ["Priest"]}
+    },
+    {
+      "id": "hunter-track",
+      "requires": ["quest_name", "objective"],
+      "text": "Hunter's take: tracking {objective} for {quest_name} was the good part.",
+      "voice": {"classes": ["Hunter"]}
+    },
+    {
+      "id": "mage-teleport",
+      "requires": ["quest_name"],
+      "text": "Mage's take: I skipped half of it and somehow finished first.",
+      "voice": {"classes": ["Mage"]}
+    },
+    {
+      "id": "generic-thread",
+      "requires": [],
+      "text": "No notes. Just glad it is on the record.",
+      "voice": {}
+    }
+  ]
+}

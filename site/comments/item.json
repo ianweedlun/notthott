@@ -1,0 +1,119 @@
+{
+ "page_kind": "item",
+ "note": "Item-page comments. Every template declares the page facts it needs; a template whose requires are missing is never selected. No template prints a drop chance, a price or any other figure that would read as data. {level} is the commenter's own level and is not used by any template here.",
+ "templates": [
+  {
+   "id": "drop-npc-corridor",
+   "requires": [
+    "drop_npc",
+    "drop_zone"
+   ],
+   "text": "Dropped {drop_npc} in {drop_zone} and still think the trip was worth it.",
+   "voice": {}
+  },
+  {
+   "id": "vendor-detour",
+   "requires": [
+    "vendor_npc"
+   ],
+   "text": "Went to {vendor_npc} for something else and came back with this anyway.",
+   "voice": {}
+  },
+  {
+   "id": "quest-bag",
+   "requires": [
+    "name",
+    "quest_name"
+   ],
+   "text": "Something has been in my bag since {quest_name} and I still have not explained it to anyone.",
+   "voice": {}
+  },
+  {
+   "id": "zone-trip",
+   "requires": [
+    "name",
+    "drop_zone"
+   ],
+   "text": "Took it to {drop_zone} and the walk there was half the point.",
+   "voice": {}
+  },
+  {
+   "id": "generic-pickup",
+   "requires": [],
+   "text": "Not a review. Just that I would pick this up again.",
+   "voice": {}
+  },
+  {
+   "id": "warrior-boring",
+   "requires": [],
+   "text": "Warrior's take: boring to look at, impossible to put down.",
+   "voice": {
+    "classes": [
+     "Warrior"
+    ]
+   }
+  },
+  {
+   "id": "priest-healing",
+   "requires": [],
+   "text": "I would rather heal than read this, and yet here I am.",
+   "voice": {
+    "classes": [
+     "Priest"
+    ]
+   }
+  },
+  {
+   "id": "hunter-range",
+   "requires": [],
+   "text": "Something about how this looks at range gets me.",
+   "voice": {
+    "classes": [
+     "Hunter"
+    ]
+   }
+  },
+  {
+   "id": "mage-spell-name",
+   "requires": [
+    "name"
+   ],
+   "text": "I kept it because the name sounded like a spell.",
+   "voice": {
+    "classes": [
+     "Mage"
+    ]
+   }
+  },
+  {
+   "id": "guild-trap",
+   "requires": [],
+   "text": "My guild says it is a trap. My guild says a lot of things.",
+   "voice": {}
+  },
+  {
+   "id": "rogue-steel",
+   "requires": [
+    "name"
+   ],
+   "text": "No preface needed. It just works.",
+   "voice": {
+    "classes": [
+     "Rogue"
+    ]
+   }
+  },
+  {
+   "id": "shaman-spirit",
+   "requires": [
+    "drop_npc"
+   ],
+   "text": "{drop_npc} has been following me since I picked this up, and I take that as a sign.",
+   "voice": {
+    "classes": [
+     "Shaman"
+    ]
+   }
+  }
+ ]
+}
