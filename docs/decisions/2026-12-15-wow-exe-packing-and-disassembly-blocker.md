@@ -101,8 +101,9 @@ distinction is not resolved by this card because the PE is packed.
 
 ## Files
 
-- PEs (local, gitignored): `scratch/wow-71427/Wow.exe` (large), `Wow-small.exe` (small),
-  plus their `.blte` blobs.
+- PEs (local, gitignored): moved 2026-12-15 to `~/notthott-lab/wowf/1.60.1.71427/exe/`
+  — small retained; large + BLTE dropped from disk (refetchable from the
+  content keys below, see `pins.json` there).
 - This note is the analysis record; the repo commits pins/records, never the PE.
 
 ## Packaging fix (2026-12-15, same PR, follow-up)
@@ -230,6 +231,13 @@ RWX‑stub engine (12–60 KB stubs that are filled, executed, and zeroed
 per‑function). This is a multi‑week reverse‑engineering effort, not a
 bounded card task. The prior lane's REA Ghidra auto‑analysis of the 81 MB
 packed PE timed out at 1,800 s and does not decrypt in any case.
+
+- Install cross-check (2026-12-15): the owner's installed client
+  (`C:\Program Files (x86)\World of Warcraft\_forever_\Wow.exe`) hashes
+  to the same sha256 as the small variant above (`29f3c0aa…70e351`) —
+  the CDN loose-file fetch and the Battle.net install deliver
+  byte-identical PEs, so an installer rerun cannot improve this lane's
+  inputs.
 
 ### Net
 
