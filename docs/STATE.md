@@ -103,6 +103,20 @@ on the 71427 read model — see t_7f06ed32.
   watcher should treat a `hotfix` key appearing as a first-class event.
 - Owner rulings standing: CDN is the client-data source (no installer);
   Wowhead citations dropped entirely; notthott.bot domain — owner handles.
+  Client data is the oracle when it is the same build and stale data is being
+  replaced — do not insist on a server/same-build attestation the brief does not
+  require; receipts name the actual oracle
+  (`docs/decisions/2026-12-15-client-data-oracle-and-receipts-ruling.md`).
 - bender seat: not for implementation (three refuted completions).
+- external-resources gate: `data:` favicons are inline, not off-page — allow
+  non-network `data:` URIs; B15's invariant is "nothing reaches off-page," and
+  the gate over-enforced by flagging `data:` (see
+  `docs/decisions/2026-12-15-client-data-oracle-and-receipts-ruling.md`).
+- PR #564 (residual/trust-surface) at d726d2813a: spell page inline favicon
+  (889cdaa027), fixture baseline regenerated for 5c19ed8357 (a3ac0bb9e4),
+  item gate allows inline data: favicons (c6e559bdc9), no-model allowlist
+  for the design gate's test-only playwright (d726d2813a). Item gate plain
+  and self-test green (22 plants). Verify card t_8ad45bd9 running for amy;
+  CI contract pending / importer green at last check.
   fry = discovery + verification; amy = verification; dwight = visitor
   proofs. Verification is never the implementer.
