@@ -13,7 +13,12 @@ The tender corrects drift when it verifies (claims are claims). CAPABILITIES.md
 owns which capabilities exist; `docs/roadmap-2026-12-14.md` owns the order;
 this file owns *right now*.
 
-**As of:** 2026-12-15 14:05 EST — search-parser fix MERGED (#587, squash
+**As of:** 2026-12-15 14:55 EST — WDB miner parser scope MERGED (#591, squash
+85fe129a54, 14:45 EST): tender-verified at the exact head 7a3b2995bd before
+merge (plant gate 15/15 die-by-name on self-test AND plain run, no_model_gate
+green at 95 files, CI contract+importer success on update-merge head
+6a3df0981b22) and squash-pinned there; amy's verify card t_67496074 is queued.
+Search-parser fix MERGED earlier (#587, squash
 1714aa0b03); tender verified
 main's advance to 5f475018ff. Wave 3's opener is **MERGED**: #584 (squash 73db8e0af0)
 landed the 71427 oracle-derived world DB (t_dd6d2d18, amy-verified
@@ -35,13 +40,15 @@ the tender updated the branch onto main (merge 150da14b5b, both local
 gates green on the merged tree), CI contract+importer went SUCCESS on
 that exact head, and PR #587 squash-merged as 1714aa0b03 (14:00 EST).
 The t_7f06ed32 rebuild + swap now has no unmerged prerequisite. The WDB
-miner's parser scope is in flight (t_79ba32fe, as of 14:16 EST): the
+miner's parser scope is **MERGED** (t_79ba32fe, #591 squash 85fe129a54,
+14:45 EST; tender-verified before merge; amy verify t_67496074 queued):
+the
 deterministic Cache/WDB parser (`data/importer/scripts/wdb_parse.py`,
 quest v12 / creature v4 / gameobject v4 ported from the pinned polestar
 clone), its plant gate (`testing/wdb_parse_gate.py`, 15 cases, every
 planted defect dies by name), the capture stamper
 (`data/importer/scripts/wdb_harvest.py`) and the harvest procedure
-(`docs/wdb-harvest.md`) are PR'd; the runtime-cache capture tier is
+(`docs/wdb-harvest.md`) are on main; the runtime-cache capture tier is
 documented in `docs/data-precedence.md` and answers NOTHING until the
 first real flush passes the decode-validation gate against the
 oracle-derived world DB — the client never reached login (t_8fca9135
