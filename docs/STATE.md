@@ -7,9 +7,10 @@ The tender corrects drift when it verifies (claims are claims). CAPABILITIES.md
 owns which capabilities exist; `docs/roadmap-2026-12-14.md` owns the order;
 this file owns *right now*.
 
-**As of:** 2026-12-14 18:30 EST — **Wave 0 exit met**: the client oracle
-(#550, 6566636015) and ask card 4 (#549, b234b763a4) are merged; Wave 1 is
-open (corpus re-pin from our own extraction).
+**As of:** 2026-12-14 20:06 EST — Wave 0 exit met (#550, 6566636015; ask
+card 4 #549, b234b763a4). Wave 1 in flight: #554 armory census merged
+(squash 7b24028f, 20:00 EST) and #555 source register merged (squash
+45413bd35d, 20:05 EST); re-pin t_5a93f6c6 + assembler t_ba433b23 ready.
 
 **Authority order (avoid double-entry):** the board is authoritative for
 card status — this file's lane table is *narrative*, corrected when the
@@ -30,25 +31,26 @@ rows), addon v1 green (#542, `/character/` visitor-reachable), /ask/ live
 urls, re-verified 18:26 EST). Wave 1 = re-point the client-oracle
 consumers from the wago pins to `client-tables/1.60.1.71427` (carded:
 t_5a93f6c6, ready) with the CDN store assembler promoted to a committed,
-gated tool alongside it (t_ba433b23, ready); `docs/source-register.md`
-plus the precedence-gate register check are the wave's remaining
-uncarded items (comment 135 on t_d2c8a3db is the spec).
+gated tool alongside it (t_ba433b23, ready). `docs/source-register.md`
+is MERGED (#555, squash 45413bd35d, 20:05 EST); the precedence-gate
+register check rides in that batch (comment 135 on t_d2c8a3db was the spec).
 
 ## Live lanes
 
 | lane | card(s) | state |
 |---|---|---|
 | Client oracle | t_d2c8a3db | **DONE** — PR #550 merged (squash 6566636015); ruling recorded at `docs/decisions/2026-12-14-client-oracle-cdn-extraction-ruling.md`. Follow-ups carded: consumer re-pin t_5a93f6c6, assembler promotion t_ba433b23 (both ready). |
-| Oracle children (promoted) | t_d051900b icons MERGED — PR #552; t_285e5ffe census 0–1 MERGED — PR #553; ready: t_11d9a75a Moonbrook, t_8167cd8b armory census, t_8710b7b5 trust surface, t_f48de72b avatars, t_ba433b23 assembler | auto-promoted when t_d2c8a3db completed; the dispatcher admits them as the seat frees |
+| Oracle children (promoted) | t_d051900b icons MERGED — PR #552; t_285e5ffe census 0–1 MERGED — PR #553; t_8167cd8b armory MERGED — PR #554; t_57153d52 source register MERGED — PR #555; running: t_11d9a75a Moonbrook; ready: t_8710b7b5 trust surface, t_f48de72b avatars, t_ba433b23 assembler | auto-promoted when t_d2c8a3db completed; the dispatcher admits them as the seat frees |
 | Addon v1 | t_1c717f17 / PR #542 | **MERGED** (squash 535b0a4a, 17:18 EST) after rework t_c17e99b5 — fry re-verify t_f013ff35 GREEN (57/57 captures, 63 gate plants die, schema-99 refuses by name) + dwight browser proof t_9fde4015 GREEN. Deployed to :8765 17:28 EST (model of record `518744a2…`, double render byte-identical, all gates green, `/character/` 200 with `data-origin="visitor"` stamps). A redundant second re-verify (t_8b14b6ce, spawned by a parallel run) was still in flight at merge; its verdict is moot but its evidence lands on the card. |
 | Ask engine | t_4a8213a7 (card 4) **MERGED** — PR #549 (squash b234b763a4, 18:25 EST): question gate + no-model gate + CI wiring + CAPABILITIES flip (6/10 shipped); fry verify t_4ff57f03 GREEN. Ask cards 1–4 all merged (#538/#540/#546/#549); t_2f163c7d (card 3) **MERGED** (#546, squash 802ee2afbe, 18:03 EST) — fry verify t_d6970ebd GREEN (10/10); branch was BEHIND main so main was merged via throwaway worktree and the merged tree re-verified locally (all gates + cargo + smoke) before push; deployed to :8765 18:04 EST (double render byte-identical, model of record `518744a2…`, serve unit restarted for the new route) | cards 1–3 merged (#538, #540, #546) |
 | Market | PR #545 merged | first snapshot pinned (104,290 entries); next cards wait for Wave 2 freshness display |
+| Addon repo | t_94a1e758 | **BLOCKED on owner remote writes** — local repo fdd213907 / tag v0.25.0 (240 checks, 0 failures) + notthott pin dac67751ae ready; owner must create `ianweedlun/notthott-addon`, push, and merge dac67751ae; t_a8b5a937 waits for the import proof |
 
 ## Next cardable (in wave order — cut only when the wave opens)
 
-1. **Wave 1:** corpus re-pin from own extraction at 71427 (supersedes wago
-   ETL of 71346); `docs/source-register.md` (comment 135 on t_d2c8a3db is
-   the spec); precedence gate grows the register check.
+1. **Wave 1:** corpus re-pin t_5a93f6c6 from own extraction at 71427
+   (supersedes wago ETL of 71346) and assembler promotion t_ba433b23
+   (ready) — the precedence gate grows the register check inside that batch.
 2. **Wave 2 (with the re-pin):** the trust surface batch is already carded
    (t_8710b7b5); parity register + search chips ride inside it.
 3. **Wave 3:** quest pages (corpus ready); market pages (freshness first);
