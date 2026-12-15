@@ -29,6 +29,7 @@ Exits 0 clean; 1 refused (named on stderr).
 import argparse
 import hashlib
 import json
+import shutil
 import sys
 from pathlib import Path
 
@@ -64,7 +65,7 @@ def stamp(args):
     entries = {}
     for path in files:
         sha, size = digest(path)
-        path.replace(dest / path.name)
+        shutil.copy2(path, dest / path.name)
         entries[path.name] = {"sha256": sha, "bytes": size}
     meta = {
         "capture_id": dest.name,

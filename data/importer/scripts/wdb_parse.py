@@ -488,10 +488,9 @@ def main(argv=None):
                          f"(default {DEFAULT_BUILD})")
     ap.add_argument("--kind", choices=sorted(KINDS),
                     help="refuse a file that is not this kind")
-    ap.add_argument("--out", help="write the JSON documents here instead "
-                                  "of stdout (one file per input, "
-                                  "<stem>.json beside --out's directory "
-                                  "layout)")
+    ap.add_argument("--out", help="write ONE combined NDJSON document to "
+                                  "this path — one JSON line per input "
+                                  "file, in input order")
     args = ap.parse_args(argv)
 
     docs = []
