@@ -9,6 +9,14 @@ export path into `data/`. It does not own any interpretation of the data it
 collects — collection and interpretation are different modules with
 different failure modes.
 
-Currently empty on purpose. The collector's design restarts from the
-founding intent: an observation carries who saw it, when, and on which
-client build, or it is not an observation.
+The Lua addon source is not vendored here: it stands alone in
+[NotthottAddon](https://github.com/ianweedlun/notthott-addon) (v0.25.0), born
+renamed — folder `NotthottAddon`, TOC `NotthottAddon.toc`, main
+`NotthottAddon.lua`, SavedVariables root `NotthottAddonDB`, dump
+`NotthottAddon.lua`. The old roots (`HermesAddonDB`, `NotthottDB`) and the old
+file name (`HermesAddon.lua`) are permanent accepted reader history; the addon
+copy-migrates the old root into the new one on load and never deletes the old
+file. This module owns the notthott-side contract: which roots readers accept,
+the dump format pointer, and the importer/export path into `data/`. It does not
+own any interpretation of the data it collects — collection and interpretation
+are different modules with different failure modes.
