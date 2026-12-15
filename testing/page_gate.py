@@ -910,6 +910,139 @@ def check_search_ranking(raw: str, rel: str, full: list):
                 )
 
 
+KIND_WORD_CORPUS = [
+    # The fixed corpus for the kind-word rule (t_6b713127): small enough
+    # to hold in the gate source, shaped like the real index, listed in
+    # the documented rank order (name length, kind, id — the order the
+    # shipped search.json carries, so the retry inherits the ranking the
+    # way the page's `current` does), and built so every probe's answer
+    # changes if the fallback is wrong — "Damaged Diary" shares the text
+    # half of "spell dam" ("dam") but not the kind word, so a fallback
+    # that returns the pool unchecked (or the pre-fix filter that
+    # returns nothing) both die.
+    {"kind": "spell", "id": 3, "name": "Frost Bolt", "url": "/spell/3/"},
+    {"kind": "spell", "id": 4, "name": "Frost Armor", "url": "/spell/4/"},
+    {"kind": "item", "id": 2, "name": "Damaged Diary", "url": "/item/2/"},
+    {"kind": "quest", "id": 5, "name": "Spell Warding", "url": "/quest/5/"},
+    {"kind": "item", "id": 1, "name": "Increase Spell Dam 14", "url": "/item/1/"},
+]
+KIND_WORD_PROBES = (
+    # The tender's three repros: a kind word inside a real indexed name
+    # must not zero-state the name.
+    "Increase Spell Dam 14",
+    "spell dam",
+    "Increase Spell Dam",
+    # The idiom the fallback must NOT change: the chips answer it, so no
+    # retry fires and the answer is the chip-filtered set, ranked.
+    "frost spells",
+)
+
+KIND_WORD_HARNESS = """
+const payload = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
+eval(payload.core);
+eval(payload.parser);
+// Exactly the shell's flow: the pool is nttFind over the parsed text
+// half (whole-string substring, ranked), then the chips filter it, with
+// the full index as the zero-result retry pool.
+const out = payload.probes.map(function (q) {
+  const parsed = SearchParse.parseQuery(q);
+  const pool = parsed.text ? nttFind(payload.corpus, parsed.text)
+                           : payload.corpus.slice();
+  return SearchParse.filterEntries(pool, parsed.chips, '', payload.corpus)
+    .map(function (e) { return [e.kind, e.id]; });
+});
+console.log(JSON.stringify(out));
+"""
+
+
+KIND_WORD_JS = {"item": "item", "items": "item", "spell": "spell",
+                "spells": "spell", "quest": "quest", "quests": "quest"}
+KIND_WORD_STOP = re.compile(r"^(?:show me|show me the|find|search for|i want|give me)\s+", re.I)
+KIND_WORD_RE = re.compile(r"\b(item|items|spell|spells|quest|quests)\b", re.I)
+
+
+def expected_kind_words(corpus: list, probes: tuple) -> list:
+    """The documented parse-and-filter rule, derived independently of the
+    page's JS (the same relation expected_rank holds to nttRank): strip a
+    stop-prefix, pull standalone kind words into kind chips, build the
+    pool with nttFind's own semantics (the whole text half as one
+    case-insensitive substring — splitting the kind word out can break
+    the substring, which is half the defect), rank by the documented
+    rule, apply the kind chips — and on a TOTAL chip miss, retry the
+    query as pure text over the full index (every word, kind words
+    included, present in the name), in rank order. This is the fix
+    t_6b713127 shipped; the gate pins it so a parser that zero-states a
+    name again dies by name."""
+    ordered = sorted(corpus, key=lambda e: (len(e["name"]),
+                                            SUGGEST_KIND_ORDER.index(e["kind"]),
+                                            e["id"]))
+    out = []
+    for probe in probes:
+        raw = " ".join(probe.split()).strip()
+        work = KIND_WORD_STOP.sub("", raw)
+        kinds: list = []
+
+        def grab(m):
+            kinds.append(KIND_WORD_JS[m.group(0).lower()])
+            return " "
+
+        work = KIND_WORD_RE.sub(grab, work)
+        text = " ".join(work.split())
+        tokens = [t for t in text.lower().split() if t]
+        # nttFind's semantics: the whole text half is ONE substring probe.
+        if text:
+            t = text.lower()
+            pool = [e for e in ordered
+                    if (text.isdigit() and str(e["id"]) == text)
+                    or t in e["name"].lower()]
+        else:
+            pool = list(ordered)
+        res = [e for e in pool if not kinds or e["kind"] in set(kinds)]
+        if not res and kinds:
+            words = set(tokens) | set(kinds)
+            res = [e for e in ordered
+                   if all(w in e["name"].lower() for w in words)]
+        out.append([[e["kind"], e["id"]] for e in res])
+    return out
+
+
+def check_search_kind_words(raw: str, rel: str):
+    """search-kind-words: a kind word inside a name is the accepted
+    ambiguity of a name search — BEHAVIOUR, not a comment. The shipped
+    parser and ranking core are lifted from the page and executed in node
+    over a fixed corpus (KIND_WORD_CORPUS): the tender's repros
+    ("Increase Spell Dam 14", "spell dam", "Increase Spell Dam") must
+    return the item whose name carries the kind word, and "frost spells"
+    must keep its chip-filtered answer. The expected rankings are derived
+    here, independently of the JS; the comparison is byte-comparable
+    JSON, so a parser change that flips one row flips the gate."""
+    scripts = re.findall(r"<script>(.*?)</script>", raw, re.DOTALL)
+    core = next((s for s in scripts if "function nttRank" in s), None)
+    parser_tag = next((s for s in scripts if "SearchParse" in s), None)
+    if core is None or parser_tag is None:
+        fail("search-kind-words",
+             f"{rel} carries no search core or parser to execute")
+    marker = "})(typeof window !== 'undefined' ? window : globalThis);"
+    i = parser_tag.find(marker)
+    if i < 0:
+        fail("search-kind-words",
+             f"{rel}: the parser script no longer carries the parser "
+             "IIFE close — the parser cannot be lifted from the page")
+    parser = parser_tag[:i + len(marker)]
+    want = expected_kind_words(KIND_WORD_CORPUS, KIND_WORD_PROBES)
+    got = json.loads(run_node_harness(
+        KIND_WORD_HARNESS,
+        {"core": core, "parser": parser, "corpus": KIND_WORD_CORPUS,
+         "probes": list(KIND_WORD_PROBES)},
+        "search-kind-words"))
+    for probe, g, w in zip(KIND_WORD_PROBES, got, want):
+        if g != w:
+            fail("search-kind-words",
+                 f"{rel}: query {probe!r} returns {g} — the documented "
+                 f"rule (kind chips, retried as pure text on a total "
+                 f"chip miss, ranked by the named rule) returns {w}")
+
+
 def read_inline_index(raw: str, rel: str) -> dict:
     """The inline bootstrap's `var INDEX = {...};`, parsed as JSON."""
     marker = "var INDEX = "
@@ -971,6 +1104,12 @@ def check_search_pages(dist: Path):
         fail("search-degraded-zero", "search/index.html has no qualified zero "
              "state — while only the bounded slice is loaded, a miss must "
              "not claim the name is not in the KB")
+    # The parser ships only in the search shell (the landing suggests
+    # with the core alone), so the kind-word rule runs where the parser
+    # is — executing it on the landing would check a page that never
+    # parses chips.
+    check_search_kind_words(
+        (dist / "search" / "index.html").read_text(), "search/index.html")
     check_search_zero_state(raw, full)
 
 
@@ -1891,6 +2030,17 @@ def self_test(dist: Path):
         "e.name.toLowerCase().indexOf(q) >= 0",
         "e.name.toLowerCase().indexOf(t) >= 0", 1))
     refuse("search-ranking", "search-ranking (case-sensitive comparison)")
+    shell.write_text(pristine_shell)
+
+    # search-kind-words: the exact lie t_6b713127 fixed — a standalone
+    # kind word became a chip filter even when it was part of a name, so
+    # "Increase Spell Dam 14" zero-stated the very item it names. The
+    # plant restores the pre-fix filter (no zero-result retry); the
+    # executed harness's probes must die by name.
+    shell.write_text(pristine_shell.replace(
+        "if (!out.length && kinds.size && retryPool) {",
+        "if (false && kinds.size && retryPool) {", 1))
+    refuse("search-kind-words", "search-kind-words (zero-result fallback removed)")
     shell.write_text(pristine_shell)
 
     for page_path, text in pristine.items():

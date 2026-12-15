@@ -13,8 +13,14 @@ The tender corrects drift when it verifies (claims are claims). CAPABILITIES.md
 owns which capabilities exist; `docs/roadmap-2026-12-14.md` owns the order;
 this file owns *right now*.
 
-**As of:** 2026-12-15 12:55 EST — tender drift correction after verifying
-main's advance. Wave 3's opener is **MERGED**: #584 (squash 73db8e0af0)
+**As of:** 2026-12-15 13:00 EST — search-parser fix implemented. The
+kind-word zero-state amy named at #584 verification (t_c3d5fdf4) is
+fixed in PR to main: mechanism (b), a zero-result retry of the query as
+pure text when the kind chips exclude every text match — the one parser
+(`site/render/src/search_parse.js`) serves both the search page and the
+ask eval, and the search gate grew a named behavioural rule
+(`search-kind-words`, fixed corpus, byte-comparable) with its own plant.
+Wave 3's opener is **MERGED**: #584 (squash 73db8e0af0)
 landed the 71427 oracle-derived world DB (t_dd6d2d18, amy-verified
 t_c3d5fdf4 PASS); #582 (squash be2159059a) merged the unpack round-2
 documented negative with fry's five audit-prose corrections (t_8d1e1b41,
@@ -27,7 +33,8 @@ override documented but unimplemented + stale fixture goldens) and fix
 card t_f5381cb3 is appending normal commits on the branch (00c07ec80d,
 06e04636c at last verify; no force-push — the verified sha stays an
 ancestor); fry's merge bless t_1140de6b is queued, scope amended to the
-fix commits. Search-parser fix t_6b713127 queued; t_7c96db34 (amy)
+fix commits. Search-parser fix t_6b713127 is implemented in the PR carrying this
+line; t_7c96db34 (amy)
 verifies it; t_7f06ed32 rebuild + swap follows that chain. Standing,
 still true: acceptance residual t_e78915d4 CLOSED (~09:50 EST, owner
 say-it-out-loud PASS on the item-25 tier-1 receipt; t_8710b7b5 closed

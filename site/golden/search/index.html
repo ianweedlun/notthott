@@ -550,8 +550,9 @@ var INDEX = {"total":91,"top":[{"kind":"item","id":100,"name":"Filler Item 100",
 
     // Kind words as standalone words. The pilot's index has three kinds;
     // a name that happens to contain the word is the accepted ambiguity
-    // of a name search, and the text chip keeps the word when it is not
-    // standalone.
+    // of a name search: the word still parses as a kind chip, and when
+    // that chip excludes every text match, filterEntries retries the
+    // query as pure text (the zero-result fallback there).
     work = work.replace(/\b(item|items|spell|spells|quest|quests)\b/gi, function (word) {
       kinds.push(KIND_WORDS[word.toLowerCase()]);
       return ' ';
@@ -635,7 +636,7 @@ var INDEX = {"total":91,"top":[{"kind":"item","id":100,"name":"Filler Item 100",
   /// Apply chips to the suggest entries. Text matching mirrors the
   /// search page's own rule (all words present), and the kind/id chips
   /// narrow it. The result set is what the facets grow from.
-  function filterEntries(entries, chips, text) {
+  function filterEntries(entries, chips, text, retryPool) {
     var kinds = new Set();
     var ids = [];
     chips.forEach(function (c) {
@@ -647,6 +648,34 @@ var INDEX = {"total":91,"top":[{"kind":"item","id":100,"name":"Filler Item 100",
       if (ids.length && !ids.some(function (id) { return entryMatchesId(entry, id); })) return false;
       return entryMatchesText(entry, text || '');
     });
+    // Zero-result fallback: a kind word can be part of a name ("Increase
+    // Spell Dam 14"), not a filter — and splitting the word out of the
+    // text can also break the text half itself ("Increase Dam 14" is no
+    // name's substring). When the kind chips exclude everything, the
+    // accepted ambiguity wins: the query is retried as pure text over
+    // the retryPool — every word of the parsed query, kind words
+    // included, must appear in the name. The caller passes the full
+    // index (the shell passes `current`), which ships in documented
+    // rank order, so the retry inherits the ranking instead of
+    // reimplementing it. The fallback fires only on a total chip miss,
+    // so a query the chips do answer ("frost spells") is untouched, and
+    // it is a pure function of (entries, chips, retryPool): the same
+    // query in, the same results out, every time.
+    if (!out.length && kinds.size && retryPool) {
+      var words = [];
+      chips.forEach(function (c) {
+        if (c.kind === 'text') {
+          String(c.value).toLowerCase().split(/\s+/).forEach(function (w) {
+            if (w) words.push(w);
+          });
+        } else if (c.kind === 'kind') {
+          words.push(c.value);
+        }
+      });
+      return retryPool.filter(function (entry) {
+        return entryMatchesText(entry, words.join(' '));
+      });
+    }
     return out;
   }
 
@@ -768,7 +797,7 @@ function update(chips) {
     return;
   }
   var matches = parsed.text ? nttFind(current, parsed.text) : current.slice();
-  var entries = SearchParse.filterEntries(matches, chips, '');
+  var entries = SearchParse.filterEntries(matches, chips, '', current);
   renderFacets(entries, chips);
   if (entries.length === 0) {
     var whole = loaded || INDEX.total <= INDEX.top.length;

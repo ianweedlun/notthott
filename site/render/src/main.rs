@@ -2873,7 +2873,7 @@ function update(chips) {
     return;
   }
   var matches = parsed.text ? nttFind(current, parsed.text) : current.slice();
-  var entries = SearchParse.filterEntries(matches, chips, '');
+  var entries = SearchParse.filterEntries(matches, chips, '', current);
   renderFacets(entries, chips);
   if (entries.length === 0) {
     var whole = loaded || INDEX.total <= INDEX.top.length;
