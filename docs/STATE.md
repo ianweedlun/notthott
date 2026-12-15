@@ -11,10 +11,14 @@ this file owns *right now*.
 (squash 8e27351358), #564 (squash e072ace7e0), #570 (squash
 4645a91ea3), #571 (squash 36846fc9fa), #569 (squash 16808298a6), #568
 (squash 7007c80b5d), #567 (squash cda529b893), #575 (squash 8be4d63b53, 04:36 EST). The acceptance residual
-t_e78915d4 is blocked on the owner's say-it-out-loud record only — every
-technical item it carried is in main. Live deploy (t_7f06ed32) still
+t_e78915d4 is CLOSED (2026-12-15, ~09:50 EST): the owner's say-it-out-loud
+PASS is recorded on the card, retargeted by owner ruling to the stable
+tier-1 receipt (item 25 sell price) — the trust-surface batch card
+t_8710b7b5 closed with it as superseded. Live deploy (t_7f06ed32) still
 blocked on the owner re-staging the server world DB to 71427; do not
-deploy 71346.
+deploy 71346. Owner ruling `2026-12-15-retire-1121-durability-extract-ruling.md`
+(retiring the 1.12.1 durability extract as a value source) lands in the
+same change; the 71427 restage is also its trigger.
 
 **Authority order (avoid double-entry):** the board is authoritative for
 card status — this file's lane table is *narrative*, corrected when the
@@ -66,8 +70,11 @@ the stale 1.12.1 tier-2 extract. Live deploy of #561/#564 is gated on the
 
 ## Next cardable (in wave order — cut only when the wave opens)
 
-0. **Shippable now:** — none. #575 MERGED (t_eb1c8247 closed); the only wave 2 work left is the owner-only acceptance residual (item 1).
-1. **Wave 2 acceptance:** t_e78915d4 (blocked) — the owner's say-it-out-loud record on one receipt only. Every technical item it carried is merged in #564. No agent work remains until Ian records it.
+0. **Shippable now:** — none. #575 MERGED (t_eb1c8247 closed). Wave 2's
+   exit condition is MET: the acceptance residual t_e78915d4 closed
+   2026-12-15 (owner say-it-out-loud PASS on the item-25 tier-1 receipt,
+   retargeted by ruling; t_8710b7b5 closed as superseded with it).
+1. **Wave 2 acceptance:** t_e78915d4 — **CLOSED** (see As-of).
 2. **Wave 3 (opens when wave 2 exits):** market pages (freshness first);
    character & professions view (addon + armory); NPC & vendor pages —
    **owner input: server world DB re-stage**. Quest pages shipped (#540,
