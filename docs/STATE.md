@@ -7,10 +7,10 @@ The tender corrects drift when it verifies (claims are claims). CAPABILITIES.md
 owns which capabilities exist; `docs/roadmap-2026-12-14.md` owns the order;
 this file owns *right now*.
 
-**As of:** 2026-12-15 02:55 EST — Wave 2 implementation MERGED: #561
+**As of:** 2026-12-15 04:40 EST — Wave 2 implementation MERGED: #561
 (squash 8e27351358), #564 (squash e072ace7e0), #570 (squash
 4645a91ea3), #571 (squash 36846fc9fa), #569 (squash 16808298a6), #568
-(squash 7007c80b5d), #567 (squash cda529b893). The acceptance residual
+(squash 7007c80b5d), #567 (squash cda529b893), #575 (squash 8be4d63b53, 04:36 EST). The acceptance residual
 t_e78915d4 is blocked on the owner's say-it-out-loud record only — every
 technical item it carried is in main. Live deploy (t_7f06ed32) still
 blocked on the owner re-staging the server world DB to 71427; do not
@@ -62,11 +62,11 @@ the stale 1.12.1 tier-2 extract. Live deploy of #561/#564 is gated on the
 | Avatars | t_f48de72b | **BLOCKED on environment** — full client install/listfile missing (wow-client is an install-only stub). Producer/embedder/read-side committed as 5af73d9b60 on a stale branch (parent 1e59de7b03); rebased prep on `avatars/rebased` @ 4782f60ef (cargo 14/14, make_cast --check 100, looks --check 100/0 with the local Item.csv export, producer 18/18) — merge-ready for the bake, not before. |
 | Addon repo | t_94a1e758 | **BLOCKED on owner remote writes** — local repo fdd213907 / tag v0.25.0 (240 checks, 0 failures) + notthott pin dac67751ae ready; owner must create `ianweedlun/notthott-addon`, push, and merge dac67751ae; t_a8b5a937 waits for the import proof |
 | Max durability | t_b4fbeeb2 / t_2379a6a7 | **MERGED** — #568 (7007c80b5d) fit/validate + #569 (16808298a6) 263-key committed base, amy verified t_848822b5. t_2379a6a7 resolved by owner call (a) 2026-12-15 (server-received accepted; binary tiebreaker closed by the ratified ruling + the unpack lane). Card still `triage` — the platform refuses `complete` on triage; next lane or owner closes it. |
-| Tier-2 extract replacement | t_b2c44c01 | **DONE — finding** (fry, 02:52 EST): no current public tier-2 `item_template.MaxDurability` extract exists. ForeverCore datapackage (producerCommit 4e1cd841c94d41348635d7c67a7280c8ad9960c5) lists no item_template resource; the only full DB with it is cmangos 1.12.1 z2815 (commit 28ef6259c782928b08a8dc9cacf6bc02e64f2b29, 2024-01-17, GPL-3.0, 17,718 rows). No rebrand, no tier move, no repo change (scratch workspace; verified by the tender). Blocked on the owner staging the server item_template — or a current full DB including it — for the ruling's replacement to land. Receipt note routed separately: t_eb1c8247 (fry, ready; t_d14f389a archived — its worktree path defaulted outside the repo, so it never spawned). |
+| Tier-2 extract replacement | t_b2c44c01 | **DONE — finding** (fry, 02:52 EST): no current public tier-2 `item_template.MaxDurability` extract exists. ForeverCore datapackage (producerCommit 4e1cd841c94d41348635d7c67a7280c8ad9960c5) lists no item_template resource; the only full DB with it is cmangos 1.12.1 z2815 (commit 28ef6259c782928b08a8dc9cacf6bc02e64f2b29, 2024-01-17, GPL-3.0, 17,718 rows). No rebrand, no tier move, no repo change (scratch workspace; verified by the tender). Blocked on the owner staging the server item_template — or a current full DB including it — for the ruling's replacement to land. Receipt note MERGED — t_eb1c8247 (#575, squash 8be4d63b53, 04:36 EST); amy verify t_044e6cef PASS (29/29 item plants, 63/63 page plants, real model 8159/8159 answered cells noted, old model refused by name; superseded/unlisted/missing registry refused by name). The extract replacement itself remains owner-blocked (t_b2c44c01 finding). |
 
 ## Next cardable (in wave order — cut only when the wave opens)
 
-0. **Shippable now:** t_eb1c8247 (fry, ready; t_d14f389a archived on a bad workspace path) — render the ruling's replacement-pending note on the stale 1.12.1 tier-2 source; it does not wait on the owner, only the extract swap does.
+0. **Shippable now:** — none. #575 MERGED (t_eb1c8247 closed); the only wave 2 work left is the owner-only acceptance residual (item 1).
 1. **Wave 2 acceptance:** t_e78915d4 (blocked) — the owner's say-it-out-loud record on one receipt only. Every technical item it carried is merged in #564. No agent work remains until Ian records it.
 2. **Wave 3 (opens when wave 2 exits):** market pages (freshness first);
    character & professions view (addon + armory); NPC & vendor pages —
@@ -98,6 +98,12 @@ the stale 1.12.1 tier-2 extract. Live deploy of #561/#564 is gated on the
 - #506 merge gate closed: 789b0845db is an ancestor of main, contract+
   importer green on it, and the serve battery passes (root 200, `/item/`
   404, `/item/25/` 200, search 63,210 entries / 0 null urls).
+- #575 merge gate closed: squash 8be4d63b53 on main (2026-12-15 04:36
+  EST), CI contract+importer green on head 2bda9a7e7c, amy verify
+  t_044e6cef PASS. The shared main tree's uncommitted partial
+  (testing/item_page_gate.py:1013 SyntaxError, no
+  durability-source-registry.json) is NOT in the PR and is not merged —
+  clear before any in-tree gate; it is not the merged content.
 - Deploy recipe note: the SkillLine path above is the pinned 71346 one;
   after the owner's 71427 re-stage, re-point to
   `.../1.60.1.71427/SkillLine.csv` (not in-tree yet — the re-stage
