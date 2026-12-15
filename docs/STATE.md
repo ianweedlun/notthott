@@ -1,5 +1,21 @@
 # STATE — the execution snapshot (the tender's need-to-knows)
 
+> **2026-12-15 (~18:20–18:30 EST), owner ruling
+> `2026-12-15-determinism-artifact-boundary-ruling.md`:** determinism binds at
+> the artifact boundary — render output is a pure function of (data, design
+> version); the data layer and the design layer iterate independently.
+> "Deterministic" was being conflated with "self-contained" (single-file
+> pages with inlined styles — 11.8 KB/style block, ~60% of every page,
+> ~400 MB duplicated corpus-wide); that conflation is named and refused.
+> Design assets externalize with content hashes and swap without re-render;
+> gates gain size/duplication budgets; design iterates on the fixture, the
+> corpus render is a ship event. The in-flight deploy renders were KILLED by
+> owner order (~18:30 EST) — they rendered the superseded implementation.
+> All site/design cards are PAUSED and recut under this ruling; NPC/vendor
+> data-layer WIP (six commits, `wave3-npc-vendor-pages`) is preserved and
+> resumes under the recut. The tender cron is paused; it resumes with the
+> recut.
+
 > **2026-12-15, owner ruling `2026-12-15-retire-cmangos-world-db-ruling.md`:**
 > CMaNGOS data is retired as a source for our world data. There is no owner
 > re-stage of the server world DB — that ask does not exist and must not be
