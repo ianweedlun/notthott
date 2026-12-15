@@ -5,6 +5,13 @@
 //!
 //! Every format template is a raw string, so the emitted HTML never
 //! carries stray escapes: what you read in the template is the bytes.
+//!
+//! `mod comments` is the Moonbrook Archive: the deterministic 100-person
+//! comment cast, its requires-fenced templates, and the provenance gate that
+//! keeps the comment path away from real player data.
+
+mod comments;
+mod design;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -169,6 +176,16 @@ fn main() {
         }
     };
 
+    // The comment path is provenance-gated before a single page is written:
+    // if any module on it names real player data, the build fails by name.
+    // (The `cargo test` clean-room plant test covers the same gate without a
+    // working tree; this is the build-time fail.)
+    if let Some(root) = comment_root() {
+        if !comments::provenance::check_build(&root) {
+            std::process::exit(1);
+        }
+    }
+
     // Render into a staging directory beside --out, then swap in: a failed
     // run leaves the previous tree untouched instead of half a site.
     let staging = out_dir.with_extension("staging");
@@ -221,12 +238,19 @@ fn main() {
         if let Some((fdid, true)) = stamp.as_ref().map(|s| (s.fdid, s.png)) {
             stamped_pngs.insert(fdid);
         }
+        let comments = comments_section(
+            "item",
+            &item.id.to_string(),
+            &comments::item_facts(&model, item, drops),
+            None,
+        );
         let html = render_item_page(
             &model,
             item,
             drops,
             objective_items.contains(&item.id),
             stamp.as_ref(),
+            &comments,
         );
         std::fs::write(dir.join("index.html"), html).expect("write item page");
         pages += 1;
@@ -333,12 +357,24 @@ fn main() {
         };
         let dir = staging.join("quest").join(quest.id.to_string());
         std::fs::create_dir_all(&dir).expect("create quest dir");
+        let comments = comments_section(
+            "quest",
+            &quest.id.to_string(),
+            &comments::quest_facts(
+                quest,
+                detail.as_ref(),
+                &objectives,
+                &rewards,
+            ),
+            quest.required_level.answered().and_then(|value| u32::try_from(*value).ok()),
+        );
         let html = render_quest_page(
             &model,
             quest,
             detail.as_ref(),
             &objectives,
             &rewards,
+            &comments,
         );
         std::fs::write(dir.join("index.html"), html).expect("write quest page");
         quest_pages += 1;
@@ -379,9 +415,17 @@ fn main() {
         }
     }
 
-    // The landing page with the omnibar, the search shell at /search/, and
-    // the suggest index both read.
+    // The design system and the search parser ship as page assets: one
+    // stylesheet inlined into every page (B15: self-contained bytes, no
+    // <link>), and one parser the search page and the eval share (no model
+    // in the loop, one source of truth for the chips). Both are embedded
+    // at build time; nothing is fetched at render time.
     std::fs::create_dir_all(&staging).expect("create staging root");
+
+    // The Prove-It pages: one per shipped capability, claims first, with
+    // deep links that land on the exact claim card.
+    write_prove_it_pages(&model, staging.join("prove-it"), suggest.len())
+        .expect("write prove-it pages");
     std::fs::write(
         staging.join("index.html"),
         render_landing(&model, &suggest),
@@ -685,6 +729,93 @@ fn visible_source(stamp: &Stamp) -> String {
     }
 }
 
+/// The item page's row: the same stamped cell as the shared row, plus the
+/// four-verbs receipt and the claim anchor. Receipts are for non-trivial
+/// answers — every value on an item page carries a source, so every row
+/// gets one; the compact form stays one line under the value.
+fn item_field_row(
+    label: &str,
+    field_name: &'static str,
+    field: &Field<String>,
+    item_id: i64,
+    page_built_at: &str,
+) -> String {
+    match field {
+        Field::Answered {
+            value,
+            stamp,
+            built_at,
+            tier,
+        } => {
+            let attrs = data_attrs(field_name, stamp, &built_at.0, *tier, value);
+            let source = crate::visible_source(stamp);
+            let claim = format!("item/{item_id}/{field_name}");
+            let receipt = design::receipt(&design::Receipt {
+                verb: design::verb_for_tier(*tier),
+                built_at: &built_at.0,
+                page_built_at,
+                source: "",
+                claim: Some(&claim),
+                capability: "items",
+                full: false,
+            });
+            format!(
+                r#"<tr id="claim-{field_name}"><th scope="row">{label}</th><td {attrs}>{value} {receipt} <small class="src">source: {source}</small></td></tr>"#,
+                value = esc(value),
+                receipt = receipt,
+                source = esc(&source),
+            )
+        }
+        Field::Absent { reason, .. } => format!(
+            r#"<tr id="claim-{field_name}"><th scope="row">{label}</th><td class="absent" data-field="{field_name}" data-absent="1">{reason}</td></tr>"#
+        ),
+    }
+}
+
+/// The item page's integer row, with the receipt.
+#[allow(clippy::too_many_arguments)]
+fn item_int_field_row(
+    label: &str,
+    field_name: &'static str,
+    field: &Field<i64>,
+    render: fn(i64) -> String,
+    item_id: i64,
+    page_built_at: &str,
+) -> String {
+    match field {
+        Field::Answered {
+            value,
+            stamp,
+            built_at,
+            tier,
+        } => {
+            let attrs = data_attrs(field_name, stamp, &built_at.0, *tier, &value.to_string());
+            let source = crate::visible_source(stamp);
+            let claim = format!("item/{item_id}/{field_name}");
+            let receipt = design::receipt(&design::Receipt {
+                verb: design::verb_for_tier(*tier),
+                built_at: &built_at.0,
+                page_built_at,
+                source: "",
+                claim: Some(&claim),
+                capability: "items",
+                full: false,
+            });
+            format!(
+                r#"<tr id="claim-{field_name}"><th scope="row">{label}</th><td {attrs}>{shown} {receipt} <small class="src">source: {source}</small></td></tr>"#,
+                shown = esc(&render(*value)),
+                receipt = receipt,
+                source = esc(&source),
+            )
+        }
+        Field::Absent { reason, .. } => format!(
+            r#"<tr id="claim-{field_name}"><th scope="row">{label}</th><td class="absent" data-field="{field_name}" data-absent="1">{reason}</td></tr>"#
+        ),
+    }
+}
+
+/// The shared string row, unchanged for spell/quest pages (the pilot's
+/// receipts live on the item page; the Prove-It pages cover those claims).
 fn field_row(label: &str, field_name: &'static str, field: &Field<String>) -> String {
     match field {
         Field::Answered {
@@ -792,7 +923,7 @@ fn levels_cell(drop: &ItemDrop) -> String {
 /// The source cell: the resolved name when the dataset carries one — the
 /// kind and id always, since the name resolves against authorities the
 /// dataset does not control.
-fn source_cell(drop: &ItemDrop) -> String {
+fn source_cell(drop: &ItemDrop, page_built_at: &str) -> String {
     let target = format!("{} {}", drop.source_kind, drop.source_id);
     match &drop.name {
         Field::Answered {
@@ -802,10 +933,24 @@ fn source_cell(drop: &ItemDrop) -> String {
             tier,
         } => {
             let attrs = data_attrs("quest_drop_name", stamp, &built_at.0, *tier, value);
+            let claim = format!(
+                "item/{}/drop_{}_{}",
+                drop.item_id, drop.source_kind, drop.source_id
+            );
+            let receipt = design::receipt(&design::Receipt {
+                verb: design::verb_for_tier(*tier),
+                built_at: &built_at.0,
+                page_built_at,
+                source: "",
+                claim: Some(&claim),
+                capability: "items",
+                full: false,
+            });
             format!(
-                r#"<td {attrs}>{} <small class="src">{}</small></td>"#,
-                esc(value),
-                esc(&target)
+                r#"<td {attrs}>{value} <span class="smallprint">{target}</span> {receipt}</td>"#,
+                value = esc(value),
+                target = esc(&target),
+                receipt = receipt,
             )
         }
         Field::Absent { reason, .. } => format!(
@@ -822,7 +967,7 @@ fn source_cell(drop: &ItemDrop) -> String {
 /// `item_sources` never covered. An objective item with no overlay row gets
 /// the honest sentence: the read model carries no served sources at all, so
 /// the page cannot and does not claim the KB has none.
-fn drops_section(drops: &[ItemDrop], is_objective: bool) -> String {
+fn drops_section(drops: &[ItemDrop], is_objective: bool, page_built_at: &str) -> String {
     if drops.is_empty() && !is_objective {
         return String::new();
     }
@@ -897,7 +1042,7 @@ fn drops_section(drops: &[ItemDrop], is_objective: bool) -> String {
             esc(&drop.source_kind),
             drop.source_id,
             kind_cell,
-            source_cell(drop),
+            source_cell(drop, page_built_at),
             zone_cell,
             levels_cell(drop),
             chance_cell,
@@ -913,43 +1058,103 @@ fn drops_section(drops: &[ItemDrop], is_objective: bool) -> String {
     out
 }
 
+/// The repository root that holds the comment path, if the process was
+/// started inside one (the build and the test both are). Walk up from the
+/// working directory so a render from a subdirectory still gates the same
+/// tree.
+fn comment_root() -> Option<PathBuf> {
+    let mut dir = std::env::current_dir().ok()?;
+    loop {
+        if dir.join("site/comments/cast.json").is_file() {
+            return Some(dir);
+        }
+        if !dir.pop() {
+            return None;
+        }
+    }
+}
+
+// The comment fact builders (`item_facts`, `quest_facts`) live in
+// `comments.rs`: the provenance gate scans that module and the data it
+// reads, so the page-fact logic is part of the gated path, not the caller.
+
+/// The comment section for one page, or an empty string when no template
+/// applies. A build error — a template that prints a figure, an undeclared
+/// fact — stops the render by name: a missing block would be silent, and so
+/// would a wrong one.
+fn comments_section(
+    kind: &str,
+    page_id: &str,
+    facts: &BTreeMap<String, String>,
+    floor: Option<u32>,
+) -> String {
+    match comments::block(kind, page_id, facts, floor) {
+        Ok(Some(block)) => comments::section(&block),
+        Ok(None) => String::new(),
+        Err(error) => {
+            eprintln!("NOTTHOTT-SITE FAIL: {kind}/{page_id} comments: {error}");
+            std::process::exit(1);
+        }
+    }
+}
+
 fn render_item_page(
     model: &ReadModel,
     item: &notthott_data::Item,
     drops: &[ItemDrop],
     is_objective: bool,
     icon: Option<&IconStamp>,
+    comments: &str,
 ) -> String {
     let title = item
         .name
         .answered()
         .cloned()
         .unwrap_or_else(|| format!("Item {}", item.id));
+    let page_built_at = model.built_at();
     let mut rows = String::new();
-    rows.push_str(&int_field_row(
+    rows.push_str(&item_int_field_row(
         "Sell price",
         "sell_price_copper",
         &item.sell_price_copper,
         money,
+        item.id,
+        page_built_at,
     ));
-    rows.push_str(&field_row("Item class", "item_class", &item.item_class));
-    rows.push_str(&field_row("Quality", "quality", &item.quality));
-    rows.push_str(&int_field_row(
+    rows.push_str(&item_field_row(
+        "Item class",
+        "item_class",
+        &item.item_class,
+        item.id,
+        page_built_at,
+    ));
+    rows.push_str(&item_field_row(
+        "Quality",
+        "quality",
+        &item.quality,
+        item.id,
+        page_built_at,
+    ));
+    rows.push_str(&item_int_field_row(
         "Starts quest",
         "starts_quest",
         &item.starts_quest,
         |v| v.to_string(),
+        item.id,
+        page_built_at,
     ));
     // The Wowhead citation row is gone outright (owner ruling §2,
     // docs/decisions/2026-12-14-owner-directives-late.md): no item page
     // emits a wowhead.com link, and an absent citation is silence — no
     // named-absence sentence stands in for it. The page gate refuses any
     // wowhead.com href that appears on an item page.
-    rows.push_str(&int_field_row(
+    rows.push_str(&item_int_field_row(
         "Max durability",
         "max_durability",
         &item.max_durability,
         |v| v.to_string(),
+        item.id,
+        page_built_at,
     ));
 
     // The client's own icon (tier `client`), when this render carries an
@@ -981,33 +1186,28 @@ fn render_item_page(
     };
 
     // B6: the page names the model's own stamps in visible text.
-    format!(
-        r#"<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>{title} — notthott</title>
-</head>
-<body>
-<nav><a href="/">notthott</a></nav>
-<main>
+    let drops_html = drops_section(drops, is_objective, page_built_at);
+    let main = format!(
+        r#"<div class="prose">
 <h1>{title}</h1>
 <p>Item {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
 {icon_block}<table>
 <tbody>
 {rows}</tbody>
 </table>
-{drops_section}
-</main>
-</body>
-</html>
-"#,
+{drops_html}
+{comments}
+</div>"#,
         title = esc(&title),
         id = item.id,
-        built_at = esc(model.built_at()),
+        built_at = esc(page_built_at),
         build = esc(model.build()),
-        drops_section = drops_section(drops, is_objective),
-    )
+        icon_block = icon_block,
+        rows = rows,
+        drops_html = drops_html,
+        comments = comments,
+    );
+    design::shell(&title, "", &main, page_built_at, model.build(), "")
 }
 
 /// The recipe row's own lineage, verbatim: the attributes are the page
@@ -1697,6 +1897,7 @@ fn render_quest_page(
     detail: Option<&notthott_data::QuestDetail>,
     objectives: &[notthott_data::QuestObjective],
     rewards: &[notthott_data::QuestReward],
+    comments: &str,
 ) -> String {
     let title = quest
         .name
@@ -1892,6 +2093,7 @@ fn render_quest_page(
 {chain}
 <h2>Client record</h2>
 {client}
+{comments}
 </main>
 </body>
 </html>
@@ -1900,6 +2102,7 @@ fn render_quest_page(
         id = quest.id,
         built_at = esc(model.built_at()),
         build = esc(model.build()),
+        comments = comments,
     )
 }
 
@@ -2237,6 +2440,254 @@ fn render_professions_json(path: Option<&Path>) -> String {
     out
 }
 
+/// The Prove-It pages: one per shipped capability, claims built from the
+/// same read model the pages render (never a literal list), plus the
+/// surface claims for the search index and the ask engine. Every claim
+/// carries its own stamp and age; a claim the model cannot answer is a
+/// named gap, not a guess.
+fn write_prove_it_pages(
+    model: &ReadModel,
+    root: PathBuf,
+    suggest_count: usize,
+) -> Result<(), String> {
+    let built_at = model.built_at().to_string();
+    let build = model.build().to_string();
+    for capability in ["items", "spells", "quests", "search", "ask"] {
+        std::fs::create_dir_all(root.join(capability))
+            .map_err(|e| format!("prove-it/{capability}: {e}"))?;
+    }
+
+    let mut links = String::new();
+    let mut item_claims: Vec<design::Claim> = Vec::new();
+    let items = model.items().map_err(|e| format!("prove-it items: {e}"))?;
+    for item in &items {
+        if item_claims.len() >= 40 {
+            break;
+        }
+        let notthott_data::Field::Answered {
+            value,
+            stamp,
+            built_at,
+            tier,
+        } = &item.sell_price_copper
+        else {
+            continue;
+        };
+        item_claims.push(design::Claim {
+            id: format!("item/{}/sell_price_copper", item.id),
+            title: "Sell price".to_string(),
+            detail: money(*value),
+            verb: Some(design::verb_for_tier(*tier)),
+            built_at: Some(built_at.0.clone()),
+            page_built_at: model.built_at().to_string(),
+            source: crate::visible_source(stamp),
+            capability: "items",
+            page_url: format!("/item/{}/", item.id),
+            page_anchor: Some("claim-sell_price_copper".to_string()),
+            gap: None,
+        });
+    }
+    let item_cards: String = item_claims
+        .iter()
+        .map(design::claim_card)
+        .collect::<Vec<_>>()
+        .join("");
+    links.push_str(&design::landing_link(
+        "items",
+        "Item claims",
+        item_claims.len(),
+        "Sell price, with the source and the age behind every number.",
+    ));
+    std::fs::write(
+        root.join("items/index.html"),
+        design::prove_it_page(
+            "items",
+            "Item claims",
+            "What an item is worth, where the price came from, and how old that source is. A gap stays a gap.",
+            &item_cards,
+            &built_at,
+            &build,
+        ),
+    )
+    .map_err(|e| format!("write prove-it/items: {e}"))?;
+
+    let mut spell_claims: Vec<design::Claim> = Vec::new();
+    let spells = model.spells().map_err(|e| format!("prove-it spells: {e}"))?;
+    for spell in &spells {
+        if spell_claims.len() >= 20 {
+            break;
+        }
+        let notthott_data::Field::Answered {
+            value,
+            stamp,
+            built_at,
+            tier,
+        } = &spell.name
+        else {
+            continue;
+        };
+        spell_claims.push(design::Claim {
+            id: format!("spell/{}/name", spell.id),
+            title: "Name".to_string(),
+            detail: value.clone(),
+            verb: Some(design::verb_for_tier(*tier)),
+            built_at: Some(built_at.0.clone()),
+            page_built_at: model.built_at().to_string(),
+            source: crate::visible_source(stamp),
+            capability: "spells",
+            page_url: format!("/spell/{}/", spell.id),
+            page_anchor: Some("claim-name".to_string()),
+            gap: None,
+        });
+    }
+    let spell_cards: String = spell_claims
+        .iter()
+        .map(design::claim_card)
+        .collect::<Vec<_>>()
+        .join("");
+    links.push_str(&design::landing_link(
+        "spells",
+        "Spell claims",
+        spell_claims.len(),
+        "A spell's name, from the same read model the spell page prints.",
+    ));
+    std::fs::write(
+        root.join("spells/index.html"),
+        design::prove_it_page(
+            "spells",
+            "Spell claims",
+            "What the site calls a spell, and where that name came from.",
+            &spell_cards,
+            &built_at,
+            &build,
+        ),
+    )
+    .map_err(|e| format!("write prove-it/spells: {e}"))?;
+
+    let mut quest_claims: Vec<design::Claim> = Vec::new();
+    let quests = model.quests().map_err(|e| format!("prove-it quests: {e}"))?;
+    for quest in &quests {
+        if quest_claims.len() >= 20 {
+            break;
+        }
+        let notthott_data::Field::Answered {
+            value,
+            stamp,
+            built_at,
+            tier,
+        } = &quest.name
+        else {
+            continue;
+        };
+        quest_claims.push(design::Claim {
+            id: format!("quest/{}/name", quest.id),
+            title: "Name".to_string(),
+            detail: value.clone(),
+            verb: Some(design::verb_for_tier(*tier)),
+            built_at: Some(built_at.0.clone()),
+            page_built_at: model.built_at().to_string(),
+            source: crate::visible_source(stamp),
+            capability: "quests",
+            page_url: format!("/quest/{}/", quest.id),
+            page_anchor: Some("claim-name".to_string()),
+            gap: None,
+        });
+    }
+    let quest_cards: String = quest_claims
+        .iter()
+        .map(design::claim_card)
+        .collect::<Vec<_>>()
+        .join("");
+    links.push_str(&design::landing_link(
+        "quests",
+        "Quest claims",
+        quest_claims.len(),
+        "A quest's name, from the same read model the quest page prints.",
+    ));
+    std::fs::write(
+        root.join("quests/index.html"),
+        design::prove_it_page(
+            "quests",
+            "Quest claims",
+            "What the site calls a quest, and where that name came from.",
+            &quest_cards,
+            &built_at,
+            &build,
+        ),
+    )
+    .map_err(|e| format!("write prove-it/quests: {e}"))?;
+
+    // Surface claims: the search index and the ask engine are computed
+    // surfaces, so their receipt is "We computed" with the count as the
+    // claim. Neither is a guess about a page.
+    let surface_claims = format!(
+        r#"<li class="claim claim--computed" id="{}" data-claim="search/index">
+<h3 class="claim-title">Search index coverage</h3>
+<p class="claim-id">search/index</p>
+<p class="claim-verdict">We computed · {}</p>
+<p class="claim-source">The suggest index carries {suggest_count} named rows across the kinds with pages: item, quest and spell.</p>
+<p class="claim-source">Source: the read model's suggest tables, read through the FTS rowid join.</p>
+<p><a href="/search/">Open the search surface</a></p>
+</li>"#,
+        design::claim_anchor("search/index"),
+        suggest_count,
+    );
+    let ask_claims = format!(
+        r#"<li class="claim claim--computed" id="{}" data-claim="ask/engine">
+<h3 class="claim-title">Ask engine: templates, no model</h3>
+<p class="claim-id">ask/engine</p>
+<p class="claim-verdict">We computed · same build</p>
+<p class="claim-source">The ask engine classifies free text with the vendored hassil template grammar; no model sits between a source and a rendered answer.</p>
+<p class="claim-source">Source: site/ask/engine.py and site/ask/templates.yaml, committed and reviewed like any other source.</p>
+<p><a href="/ask/">Open the ask surface</a></p>
+</li>"#,
+        design::claim_anchor("ask/engine"),
+    );
+    std::fs::write(
+        root.join("search/index.html"),
+        design::prove_it_page(
+            "search",
+            "Search claims",
+            "What the search surface covers, and how its index is built.",
+            &surface_claims,
+            &built_at,
+            &build,
+        ),
+    )
+    .map_err(|e| format!("write prove-it/search: {e}"))?;
+    std::fs::write(
+        root.join("ask/index.html"),
+        design::prove_it_page(
+            "ask",
+            "Ask claims",
+            "What the ask surface is: a deterministic menu of shipped capabilities, never a guess.",
+            &ask_claims,
+            &built_at,
+            &build,
+        ),
+    )
+    .map_err(|e| format!("write prove-it/ask: {e}"))?;
+
+    links.push_str(&design::landing_link(
+        "search",
+        "Search claims",
+        1,
+        "The index's row count and the rule that no model fills a gap.",
+    ));
+    links.push_str(&design::landing_link(
+        "ask",
+        "Ask claims",
+        1,
+        "The engine is template-based: the same text always takes the same route.",
+    ));
+    std::fs::write(
+        root.join("index.html"),
+        design::prove_it_landing(&built_at, &build, &links),
+    )
+    .map_err(|e| format!("write prove-it/index: {e}"))?;
+    Ok(())
+}
+
 /// The /search/ shell: a static page, pre-generated once, that resolves
 /// `?q=` client-side. The URL scheme and its states:
 ///   /search/            — the prompt state (no q).
@@ -2262,75 +2713,162 @@ fn render_professions_json(path: Option<&Path>) -> String {
 /// bytes; no query endpoint exists.
 fn render_search_shell(model: &ReadModel, entries: &[SuggestEntry]) -> String {
     let inline = render_inline_index(entries);
-    format!(
-        r#"<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>search — notthott</title>
-{style}
-</head>
-<body data-inline-top="{inline_top}">
-<header>
-<h1><a href="/">notthott</a></h1>
-<p class="sub">Every named item, quest and spell in the KB. Ranked shortest name first.</p>
-<form id="f" method="get" action="/search/"><input id="omnibar" type="text" name="q"
- placeholder="Search by name or id…" autocomplete="off" autofocus aria-label="Search the KB"></form>
-<p id="index-note" hidden></p>
-</header>
-<main><div id="results" class="state"></div></main>
-<p class="hint" style="text-align:center">Data built at {built_at} (KB build {build}).</p>
-<script>
-{core}
-{inline}
-(function () {{
-  var out = document.getElementById('results');
-  var current = INDEX.top;
-  var loaded = false;
-  function show(q) {{
-    var t = q.trim(), digits = /^[0-9]+$/.test(t);
-    if (!t) {{
-      out.innerHTML = '<p class="state">Type at least ' + MIN_TERM +
-        ' characters of a name — or an id. The search box on the front page suggests as you type.</p>';
+    let script = String::from("<script>\n")
+        + SEARCH_CORE
+        + &inline
+        + "</script>\n"
+        + "<script>\n"
+        + include_str!("search_parse.js")
+        + "\n"
+        + r#""use strict";
+var out = document.getElementById('results');
+var chipsEl = document.getElementById('chips');
+var facetsEl = document.getElementById('facets');
+var qInput = document.getElementById('q');
+var current = INDEX.top;
+var loaded = false;
+var lastChips = [];
+
+function renderChips(parsed) {
+  chipsEl.innerHTML = '';
+  parsed.chips.forEach(function (chip, i) {
+    var li = document.createElement('li');
+    li.className = 'chip';
+    var input = document.createElement('input');
+    input.className = 'chip-input';
+    input.value = chip.value;
+    input.setAttribute('aria-label', chip.kind === 'text' ? 'Search text' : 'Filter fragment: ' + chip.value);
+    input.addEventListener('change', function () {
+      var rep = SearchParse.parseQuery(input.value);
+      var next = parsed.chips.slice(0, i).concat(rep.chips, parsed.chips.slice(i + 1));
+      update(next);
+    });
+    var rm = document.createElement('button');
+    rm.type = 'button';
+    rm.className = 'chip-remove';
+    rm.textContent = '\u00d7';
+    rm.setAttribute('aria-label', 'Remove fragment: ' + chip.value);
+    rm.addEventListener('click', function () {
+      update(parsed.chips.filter(function (_c, j) { return j !== i; }));
+    });
+    li.appendChild(input);
+    li.appendChild(rm);
+    chipsEl.appendChild(li);
+  });
+  if (!parsed.chips.length) {
+    var empty = document.createElement('li');
+    empty.className = 'chip smallprint';
+    empty.textContent = 'No fragments yet — type a name, a kind, or an id.';
+    chipsEl.appendChild(empty);
+  }
+}
+
+function renderFacets(entries, chips) {
+  var facets = SearchParse.facetsFor(entries);
+  var active = {};
+  chips.forEach(function (c) { if (c.kind === 'kind') active[c.value] = true; });
+  var html = '<fieldset class="facets"><legend>Refine these results</legend>';
+  html += '<div class="facet-row"><button type="button" class="facet-clear"' + (Object.keys(active).length ? '' : ' disabled') + '>All kinds: ' + facets.total + '</button></div>';
+  ['item', 'spell', 'quest'].forEach(function (kind) {
+    html += '<div class="facet-row"><button type="button" class="facet-clear" data-kind="' + kind + '" aria-pressed="' + (active[kind] ? 'true' : 'false') + '">' + kind + ': ' + facets.kinds[kind] + '</button></div>';
+  });
+  if (facets.idMin !== null) {
+    html += '<p class="smallprint">Ids in this set: ' + facets.idMin + '\u2013' + facets.idMax + '.</p>';
+  }
+  html += '</fieldset>';
+  facetsEl.innerHTML = html;
+  var all = facetsEl.querySelector('.facet-clear');
+  if (all && !all.hasAttribute('data-kind')) {
+    all.addEventListener('click', function () {
+      update(lastChips.filter(function (c) { return c.kind !== 'kind'; }));
+    });
+  }
+  Array.prototype.forEach.call(facetsEl.querySelectorAll('[data-kind]'), function (btn) {
+    btn.addEventListener('click', function () {
+      var kind = btn.getAttribute('data-kind');
+      var next = lastChips.filter(function (c) { return !(c.kind === 'kind' && c.value === kind); });
+      if (next.length === lastChips.length) next.push({ value: kind, kind: 'kind' });
+      update(next);
+    });
+  });
+}
+
+function update(chips) {
+  lastChips = chips;
+  var parsed = { chips: chips, text: '' };
+  for (var i = 0; i < chips.length; i++) if (chips[i].kind === 'text') parsed.text = chips[i].value;
+  var q = SearchParse.chipsQuery(chips);
+  if (qInput.value !== q) qInput.value = q;
+  renderChips(parsed);
+
+  if (!chips.length) {
+    out.innerHTML = '<p class="state">Type a name, a kind, or an id. The front page suggests as you type.</p>';
+    facetsEl.innerHTML = '';
+    return;
+  }
+  if (!parsed.text && !chips.some(function (c) { return c.kind === 'id'; })) {
+    out.innerHTML = '<p class="state">Add a name or an id to narrow the list.</p>';
+    facetsEl.innerHTML = '';
+    return;
+  }
+  if (parsed.text.length < MIN_TERM && !chips.some(function (c) { return c.kind === 'id'; })) {
+    out.innerHTML = '<p class="state state--error">At least ' + MIN_TERM + ' characters of a name — or an id. \u201c' + nttEsc(parsed.text) + '\u201d is too short to be useful.</p><p class="smallprint"><a href="/ask/">Ask the site a question</a> \u00b7 <a href="/search/?q=' + encodeURIComponent('100') + '">Try an id</a></p>';
+    facetsEl.innerHTML = '';
+    return;
+  }
+  var matches = parsed.text ? nttFind(current, parsed.text) : current.slice();
+  var entries = SearchParse.filterEntries(matches, chips, '');
+  renderFacets(entries, chips);
+  if (entries.length === 0) {
+    var whole = loaded || INDEX.total <= INDEX.top.length;
+    if (!whole) {
+      out.innerHTML = '<p class="state">No entry in the loaded slice matches the current chips. Only the first ' + INDEX.top.length + ' of ' + INDEX.total + ' rows are in this pane — the full index did not load here — so this is not a full answer.</p>';
       return;
-    }}
-    if (t.length < MIN_TERM && !digits) {{
-      out.innerHTML = '<p class="state">At least ' + MIN_TERM +
-        ' characters, please — “' + nttEsc(t) +
-        '” is too short to be useful.</p>';
-      return;
-    }}
-    var items = nttFind(current, t);
-    if (items.length === 0) {{
-      var whole = loaded || INDEX.total <= INDEX.top.length;
-      out.innerHTML = whole
-        ? '<p class="state">No name in the index matches “' + nttEsc(t) +
-          '”. The index covers every named item, quest and spell — this name is not in the KB.</p>'
-        : '<p class="state">No name in the loaded slice matches “' + nttEsc(t) +
-          '”. Only the first ' + INDEX.top.length + ' of ' + INDEX.total +
-          ' named rows are in this pane — the full index did not load here — so this is not a full answer.</p>';      return;
-    }}
-    var html = '<p class="count">' + items.length +
-      (items.length === 1 ? ' match' : ' matches') + ' for “' + nttEsc(t) +
-      '”, ranked shortest name first</p><ul class="results">';
-    for (var i = 0; i < items.length; i++) html += '<li>' + nttRow(items[i], t) + '</li>';
-    out.innerHTML = html + '</ul>';
-  }}
-  var params = new URLSearchParams(window.location.search);
-  var q = params.get('q');
-  show(q === null ? '' : q);
-  nttWatch('../search.json', function (j) {{ current = j; loaded = true; show(q === null ? '' : q); }});
-}})();
-</script>
-</body>
-</html>
-"#,
-        style = PAGE_STYLE,
-        inline_top = SUGGEST_INLINE_TOP,
-        core = SEARCH_CORE,
-        inline = inline,
-        built_at = esc(model.built_at()),
-        build = esc(model.build()),
+    }
+    // A name miss with no filters can answer absence from the whole index;
+    // a filter miss cannot — the chips, not the index, did the excluding.
+    var nameOnly = !lastChips.some(function (c) { return c.kind !== 'text'; });
+    out.innerHTML = whole
+      ? (nameOnly
+        ? '<p class="state">No entry in the index matches “' + nttEsc(parsed.text) + '”. The index covers every named item, quest and spell — this name is not in the KB.</p><p class="smallprint">Try fewer words, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="/ask/">ask the site</a>.</p>'
+        : '<p class="state">No entry in the index matches the current chips. The index covers every named item, quest and spell — the filters exclude everything.</p><p class="smallprint">Try fewer words, remove a filter, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="/ask/">ask the site</a>.</p>')
+      : '<p class="state">No entry in the loaded slice matches the current chips. Only the first ' + INDEX.top.length + ' of ' + INDEX.total + ' rows are in this pane — the full index did not load here — so this is not a full answer.</p>';
+    return;
+  }
+  var html = '<p class="count">' + entries.length + (entries.length === 1 ? ' match' : ' matches') + (parsed.text ? ' for \u201c' + nttEsc(parsed.text) + '\u201d' : '') + '</p><ul class="results">';
+  for (var i = 0; i < entries.length; i++) html += '<li>' + nttRow(entries[i], parsed.text) + '</li>';
+  out.innerHTML = html + '</ul>';
+}
+
+qInput.addEventListener('input', function () {
+  update(SearchParse.parseQuery(qInput.value).chips);
+});
+var params = new URLSearchParams(window.location.search);
+var q = params.get('q');
+qInput.value = q || '';
+update(SearchParse.parseQuery(q || '').chips);
+nttWatch('../search.json', function (j) { current = j; loaded = true; update(lastChips); });
+</script>"#;
+    design::shell(
+        "Search the KB",
+        "search",
+        r#"<div class="prose">
+<p class="kicker">Search</p>
+<h1>Search the KB</h1>
+<p class="smallprint">Every named item, quest and spell in the KB, ranked shortest name first. The parse shows as editable chips; the facets grow from the result set, not a fixed panel.</p>
+<form id="f" role="search" onsubmit="return false">
+<label for="q" class="smallprint">Query</label>
+<input id="q" name="q" type="search" placeholder="Search by name, kind, or id…" autocomplete="off" autofocus aria-label="Search the KB">
+</form>
+<p id="status" class="count" role="status"></p>
+<p id="index-note" data-inline-top="64" hidden></p>
+<ul id="chips" class="chips" aria-label="Parsed query"></ul>
+<div id="facets"></div>
+<div id="results"></div>
+</div>"#,
+        model.built_at(),
+        model.build(),
+        &script,
     )
 }
 

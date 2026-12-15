@@ -1,0 +1,448 @@
+//! The trust surface, shared by every page: the design tokens, the
+//! four-verbs receipt, named gaps, and the Prove-It claim card.
+//!
+//! A receipt is one sentence a player can read out loud: a dot for the
+//! source family, the verb in plain words, and the age of that source
+//! against this page's build. The full form adds the source the verb
+//! stands for and a link to the exact claim. A gap is naked — no dot, no
+//! invented verb — because a missing answer is not a source.
+
+use std::fmt::Write as _;
+
+use notthott_data::Tier;
+
+pub const DESIGN_CSS: &str = include_str!("design.css");
+
+/// The four verbs, in the owner's words (owner riff 2026-12-14).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verb {
+    /// The game files say: the client build, or a dated client cache.
+    GameFiles,
+    /// The server says: the world dump, or the server-side market book.
+    Server,
+    /// Players report: the staged knowledge base, including the
+    /// pfQuest/Questie community merge.
+    Players,
+    /// We computed: a join or arithmetic over the tiers above.
+    Computed,
+}
+
+impl Verb {
+    pub fn label(self) -> &'static str {
+        match self {
+            Verb::GameFiles => "The game files say",
+            Verb::Server => "The server says",
+            Verb::Players => "Players report",
+            Verb::Computed => "We computed",
+        }
+    }
+
+    /// The CSS hook for the dot. Never color-only: the verb text is right
+    /// next to it, and the dot is `aria-hidden`.
+    pub fn tier_class(self) -> &'static str {
+        match self {
+            Verb::GameFiles => "client",
+            Verb::Server => "server",
+            Verb::Players => "kb",
+            Verb::Computed => "computed",
+        }
+    }
+}
+
+/// The tier-to-verb map. The verb is a reading of the tier, never a
+/// replacement for the source: the full receipt prints the source too.
+pub fn verb_for_tier(tier: Tier) -> Verb {
+    match tier {
+        Tier::Client | Tier::Snapshot => Verb::GameFiles,
+        Tier::Server | Tier::Api => Verb::Server,
+        Tier::Kb => Verb::Players,
+    }
+}
+
+/// Days between two ISO dates, either may carry a time suffix. No clock:
+/// both stamps come from the model, so two renders of one model agree.
+fn days_between(later: &str, earlier: &str) -> Option<i64> {
+    let parse = |raw: &str| -> Option<i64> {
+        let day = raw.get(..10)?;
+        let bytes = day.as_bytes();
+        if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+            return None;
+        }
+        let num = |at: usize, len: usize| -> Option<i64> {
+            day.get(at..at + len)?
+                .parse::<i64>()
+                .ok()
+        };
+        let y = num(0, 4)?;
+        let m = num(5, 2)?;
+        let d = num(8, 2)?;
+        if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+            return None;
+        }
+        // Howard Hinnant's days_from_civil; deterministic, no chrono.
+        let y = if m <= 2 { y - 1 } else { y };
+        let era = if y >= 0 { y } else { y - 399 } / 400;
+        let yoe = y - era * 400;
+        let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        Some(era * 146097 + doe - 719468)
+    };
+    let a = parse(later)?;
+    let b = parse(earlier)?;
+    Some(a - b)
+}
+
+fn age_label(built_at: &str, page_built_at: &str) -> String {
+    let built = built_at.trim();
+    if built.is_empty() {
+        return "no build date".to_string();
+    }
+    match days_between(page_built_at, built) {
+        Some(0) => "same build".to_string(),
+        Some(days) if days > 0 => {
+            let unit = if days == 1 {
+                "day"
+            } else {
+                "days"
+            };
+            format!("built {} · {days} {unit} old", short_date(built))
+        }
+        Some(_) => format!("built {} (ahead of this page)", short_date(built)),
+        None => format!("built {built}"),
+    }
+}
+
+fn short_date(raw: &str) -> String {
+    raw.get(..10).filter(|d| d.as_bytes().get(4) == Some(&b'-')).unwrap_or(raw).to_string()
+}
+
+fn percent_encode(value: &str) -> String {
+    let mut out = String::new();
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char)
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+/// A claim id is `capability/id/field` (e.g. `item/100/sell_price_copper`);
+/// its anchor is `claim-` with the slashes as dashes.
+pub fn claim_anchor(claim: &str) -> String {
+    format!("claim-{}", claim.replace('/', "-"))
+}
+
+/// One receipt, compact (inline on a page) or full (on the Prove-It page).
+pub struct Receipt<'a> {
+    pub verb: Verb,
+    pub built_at: &'a str,
+    pub page_built_at: &'a str,
+    /// The source as the visitor reads it; empty on the compact form.
+    pub source: &'a str,
+    /// `item/100/sell_price_copper`; links to the exact claim.
+    pub claim: Option<&'a str>,
+    /// The capability the claim lives under (`items`, `spells`, ...).
+    pub capability: &'a str,
+    pub full: bool,
+}
+
+pub fn receipt(r: &Receipt<'_>) -> String {
+    let mut out = String::new();
+    let _ = write!(
+        out,
+        "<p class=\"receipt\" data-receipt=\"{}\" data-verb=\"{}\" data-tier=\"{}\" data-built-at=\"{}\" data-age=\"{}\"",
+        if r.full { "full" } else { "compact" },
+        r.verb.label().replace(' ', "-"),
+        r.verb.tier_class(),
+        crate::esc(r.built_at),
+        crate::esc(&age_label(r.built_at, r.page_built_at)),
+    );
+    if let Some(claim) = r.claim {
+        let _ = write!(out, " data-claim=\"{}\"", crate::esc(claim));
+    }
+    out.push('>');
+    let _ = write!(
+        out,
+        r#" <span class="receipt-dot" aria-hidden="true"></span> <span class="receipt-verb">{}</span> <span class="receipt-age">{}</span>"#,
+        crate::esc(r.verb.label()),
+        crate::esc(&age_label(r.built_at, r.page_built_at)),
+    );
+    if r.full && !r.source.is_empty() {
+        let _ = write!(out, r#" <span class="receipt-source">{}</span>"#, crate::esc(r.source));
+    }
+    if let Some(claim) = r.claim {
+        let _ = write!(
+            out,
+            r#" <a class="receipt-prove" href="/prove-it/{}/#{}">Prove it</a>"#,
+            r.capability,
+            crate::esc(&claim_anchor(claim)),
+        );
+    }
+    out.push_str("</p>");
+    out
+}
+
+/// A named gap renders naked: no dot, no verb, no number that was never
+/// read. The reason names the field; the next step is a real control.
+pub fn gap(reason: &str, next: Option<&str>) -> String {
+    let mut out = String::from(r#"<p class="gap"><span class="gap-label">No receipt</span> "#);
+    out.push_str(&crate::esc(reason));
+    if let Some(next) = next {
+        out.push_str(r#" <span class="gap-next">"#);
+        out.push_str(next);
+        out.push_str("</span>");
+    }
+    out.push_str("</p>");
+    out
+}
+
+/// One claim card on the Prove-It page. A claim with a gap renders the
+/// gap, never a receipt with a fabricated source.
+pub struct Claim {
+    pub id: String,
+    pub title: String,
+    pub detail: String,
+    pub verb: Option<Verb>,
+    pub built_at: Option<String>,
+    pub page_built_at: String,
+    pub source: String,
+    pub capability: &'static str,
+    pub page_url: String,
+    pub page_anchor: Option<String>,
+    pub gap: Option<String>,
+}
+
+impl Claim {
+    pub fn anchor(&self) -> String {
+        claim_anchor(&self.id)
+    }
+}
+
+pub fn claim_card(claim: &Claim) -> String {
+    let mut out = String::new();
+    let _ = write!(
+        out,
+        "<li class=\"claim claim--{}\" id=\"{}\" data-claim=\"{}\"",
+        claim.verb.map(|v| v.tier_class()).unwrap_or("computed"),
+        crate::esc(&claim.anchor()),
+        crate::esc(&claim.id),
+    );
+    out.push('>');
+    let _ = write!(
+        out,
+        r#" <h3 class="claim-title">{}</h3> <p class="claim-id">{}</p> <p class="claim-verdict">{}</p>"#,
+        crate::esc(&claim.title),
+        crate::esc(&claim.id),
+        match claim.verb {
+            Some(verb) => format!(
+                "{} · {}",
+                verb.label(),
+                age_label(
+                    claim.built_at.as_deref().unwrap_or(""),
+                    &claim.page_built_at,
+                )
+            ),
+            None => "No receipt".to_string(),
+        },
+    );
+    if let Some(reason) = &claim.gap {
+        out.push_str(&format!(r#" <p class="claim-source">{}</p>"#, crate::esc(reason)));
+    } else {
+        let _ = write!(
+            out,
+            r#" <p class="claim-source">{}</p>"#,
+            crate::esc(&claim.detail),
+        );
+        if !claim.source.is_empty() {
+            let _ = write!(out, r#" <p class="claim-source">Source: {}</p>"#, crate::esc(&claim.source));
+        }
+    }
+    let mut links = Vec::new();
+    if !claim.page_url.is_empty() {
+        let url = match &claim.page_anchor {
+            Some(anchor) => format!("{}/#{}", claim.page_url.trim_end_matches('/'), anchor),
+            None => claim.page_url.clone(),
+        };
+        links.push(format!(r#" <a href="{}">Open the source page</a>"#, crate::esc(&url)));
+    }
+    links.push(format!(
+        r#" <a href="/prove-it/{}/#{}">Link to this claim</a>"#,
+        claim.capability,
+        crate::esc(&claim.anchor()),
+    ));
+    out.push_str(&links.join(""));
+    out.push_str("</li>");
+    out
+}
+
+/// The Prove-It page frame: the source ladder (why one source outranks
+/// another), the plain-language reading key, and the claim list.
+/// `claims_html` is one `<li class="claim">` per claim, already rendered.
+pub fn prove_it_page(
+    capability: &str,
+    title: &str,
+    blurb: &str,
+    claims_html: &str,
+    built_at: &str,
+    build: &str,
+) -> String {
+    let main = format!(
+        r#"<div class="prose">
+<p class="kicker">Prove it</p>
+<h1>{title}</h1>
+<p>{blurb}</p>
+
+<h2>Why one source outranks another</h2>
+<div class="table-wrap">
+<table class="ladder">
+<caption class="smallprint">The ladder is the precedence order in docs/data-precedence.md. A receipt never names only the verb: the full form prints the source the verb stands for.</caption>
+<thead><tr><th scope="col">Source family</th><th scope="col">Verb a reader hears</th><th scope="col">Why it sits here</th><th scope="col">What it cannot answer</th></tr></thead>
+<tbody>
+<tr><td>The game client build (or a dated client cache)</td><td>The game files say</td><td>Tier 1: the files the game ships from. A dated cache sits below the installed build.</td><td>Drops, vendor stock, spawns, and anything only the running server decides.</td></tr>
+<tr><td>The Forever server dump / the server-side market book</td><td>The server says</td><td>Tier 2: the live world's own data, or the server's book of what is listed.</td><td>Client-only numbers (quality, icon, item level) and anything the client computes.</td></tr>
+<tr><td>The staged knowledge base, including the pfQuest/Questie merge</td><td>Players report</td><td>Tier 3: answers only where tiers 1 and 2 are silent, plus the joins that make a page. It may copy a value, but the copy is not the authority.</td><td>A field a higher tier already answers; a disagreement left unresolved is a named gap, not a pick.</td></tr>
+<tr><td>A join or arithmetic over the tiers</td><td>We computed</td><td>Tier 4: reproducible from the recipe, with the inputs named.</td><td>Anything whose input is missing; an estimate without evidence is not a computed value.</td></tr>
+<tr><td>Deliberately not drawn / unresolved</td><td>No receipt</td><td>Tier 5: silence with a name. The page says what it does not carry.</td><td>Everything a page would have to guess.</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>How to read a receipt</h2>
+<ul class="prose">
+<li><strong>The dot</strong> is the source family. It is a visual cue, never the only cue: the verb is printed in words.</li>
+<li><strong>The verb</strong> is the sentence a player can say out loud: “The game files say 12g 34s 56c.”</li>
+<li><strong>The age</strong> is how old that source is against this page's build. “Same build” means the source and the page were built together; a number means the source is older.</li>
+<li><strong>Prove it</strong> opens this exact claim, with the source printed, and the source page's row anchor.</li>
+<li><strong>No receipt</strong> is a named gap: the site does not carry the answer. It is never a zero, a blank, or a quiet omission.</li>
+</ul>
+</div>
+<section aria-labelledby="claims-heading">
+<h2 id="claims-heading">Claims</h2>
+<p class="smallprint">Every claim is a page field, a source, and an age. Claims are listed deterministically; a deep link to one anchor lands on that card.</p>
+<ul class="claims">
+{claims_html}
+</ul>
+</section>
+"#,
+        title = crate::esc(title),
+        blurb = crate::esc(blurb),
+        claims_html = claims_html,
+    );
+    crate::design::shell(
+        &format!("Prove it — {title}"),
+        "prove-it",
+        &main,
+        built_at,
+        build,
+        "",
+    )
+}
+
+/// The Prove-It landing: the four verbs, the ladder in one paragraph, and
+/// links per shipped capability.
+pub fn prove_it_landing(built_at: &str, build: &str, links: &str) -> String {
+    let main = format!(
+        r#"<div class="prose">
+<p class="kicker">Trust</p>
+<h1>Prove it</h1>
+<p>notthott answers from first-party data with receipts. A receipt is one
+sentence: <strong>The game files say</strong>, <strong>The server says</strong>,
+<strong>Players report</strong>, or <strong>We computed</strong> — with the
+source's age beside it. Where the site does not carry an answer, it says so
+by name.</p>
+
+<h2>What you can check</h2>
+<ul class="claims">
+{links}
+</ul>
+
+<h2>The rule in one line</h2>
+<p>The client build is the primary source for every field the client
+carries, and for nothing else. The server answers drops and the world. The
+knowledge base answers only where both are silent. Computed values show
+their inputs. A disagreement is a named gap, not a winner.</p>
+
+<p class="smallprint">Data built at {built_at} (KB build {build}). The ladder
+and the field matrix live in <code>docs/data-precedence.md</code>; the
+per-behavior Wowhead register sits beside <code>CAPABILITIES.md</code>.</p>
+</div>
+"#,
+        built_at = crate::esc(built_at),
+        build = crate::esc(build),
+        links = links,
+    );
+    crate::design::shell("Prove it", "prove-it", &main, built_at, build, "")
+}
+
+/// One link in the landing's claim list: a capability page and a count.
+pub fn landing_link(capability: &str, title: &str, count: usize, blurb: &str) -> String {
+    format!(
+        r#"<li><a href="/prove-it/{capability}/">{title}</a> <span class="smallprint">({count} claims)</span><br>{blurb}</li>"#,
+        capability = capability,
+        title = crate::esc(title),
+        count = count,
+        blurb = crate::esc(blurb),
+    )
+}
+pub fn shell(
+    title: &str,
+    nav: &str,
+    main: &str,
+    built_at: &str,
+    build: &str,
+    extra_head: &str,
+) -> String {
+    let current_home = if nav == "home" { " aria-current=\"page\"" } else { "" };
+    let current_search = if nav == "search" { " aria-current=\"page\"" } else { "" };
+    let current_ask = if nav == "ask" { " aria-current=\"page\"" } else { "" };
+    let current_prove = if nav == "prove-it" { " aria-current=\"page\"" } else { "" };
+    format!(
+        r##"<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title} — notthott</title>
+<style>
+{css}
+</style>
+{extra_head}
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="masthead">
+  <div class="masthead-inner">
+    <a class="brand" href="/">notthott<span class="brand-thin">the Forever answer · every number names its source</span></a>
+    <nav class="nav" aria-label="Main">
+      <a href="/"{current_home}>Home</a>
+      <a href="/search/"{current_search}>Search</a>
+      <a href="/ask/"{current_ask}>Ask</a>
+      <a href="/prove-it/"{current_prove}>Prove it</a>
+    </nav>
+  </div>
+</header>
+<main id="main" class="shell-main">
+{main}
+</main>
+<footer class="shell-footer smallprint">
+  <p>Data built at {built_at} (KB build {build}). Every receipt names a source and an age; a gap is named, never filled.</p>
+  <p><a href="/prove-it/">Read how to trust a number</a> · <a href="/search/">Search the KB</a> · <a href="/ask/">Ask the site</a></p>
+</footer>
+</body>
+</html>
+"##,
+        title = crate::esc(title),
+        extra_head = extra_head,
+        css = DESIGN_CSS,
+        current_home = current_home,
+        current_search = current_search,
+        current_ask = current_ask,
+        current_prove = current_prove,
+        built_at = crate::esc(built_at),
+        build = crate::esc(build),
+        main = main,
+    )
+}

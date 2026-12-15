@@ -2,18 +2,480 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Durability Item — notthott</title>
+<style>
+:root {
+  /* The 2006 bones: paper, ink, a double rule, a hard little shadow. */
+  --paper: #f5efe3;
+  --paper-2: #ece3d2;
+  --paper-3: #e2d6c0;
+  --ink: #1b1a17;
+  --ink-2: #4b463d;
+  --ink-3: #6b6457;
+  --line: #cfc3ad;
+  --line-strong: #8d8069;
+  --accent: #0d6b5c;
+  --accent-2: #a8551a;
+  --focus: #174ea6;
+  --gap: #9a3412;
+
+  /* 2026 manners: one accent per source tier, never color-only. */
+  --tier-client: #0d6b5c;
+  --tier-snapshot: #2f6f8f;
+  --tier-server: #174ea6;
+  --tier-api: #6b3fa0;
+  --tier-kb: #9a5b12;
+  --tier-computed: #5b3f86;
+  --tier-gap: #9a3412;
+
+  --measure: 44rem;
+  --page: 68rem;
+  --radius: 4px;
+  --shadow-hard: 4px 4px 0 rgba(27, 26, 23, 0.14);
+  --font-display: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: clamp(1rem, 0.96rem + 0.18vw, 1.0625rem);
+  line-height: 1.55;
+}
+
+/* Bounded and centered: the content column never runs edge to edge. */
+.shell-header,
+.shell-main,
+.shell-footer {
+  width: min(100% - 2rem, var(--page));
+  margin-inline: auto;
+}
+
+.shell-main { padding-block: 1.25rem 4rem; }
+
+.prose { max-width: var(--measure); }
+
+a { color: var(--accent); text-underline-offset: 0.15em; }
+a:hover { color: var(--accent-2); }
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+[tabindex]:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  background: var(--ink);
+  color: var(--paper);
+  padding: 0.75rem 1rem;
+  z-index: 10;
+}
+.skip-link:focus { left: 0.5rem; top: 0.5rem; }
+
+/* 2006 bones: masthead with a double rule and a small-print line. */
+.masthead {
+  border-top: 3px double var(--line-strong);
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(var(--paper-2), var(--paper));
+}
+.masthead-inner {
+  width: min(100% - 2rem, var(--page));
+  margin-inline: auto;
+  padding-block: 1rem 0.85rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.brand {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  color: var(--ink);
+}
+.brand:hover { color: var(--accent); }
+.brand .brand-thin {
+  display: block;
+  font-family: var(--font-body);
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  font-size: 0.92rem;
+}
+.nav a { text-decoration: none; padding: 0.35rem 0.15rem; border-bottom: 2px solid transparent; }
+.nav a:hover { border-bottom-color: var(--accent); }
+.nav a[aria-current="page"] { border-bottom-color: var(--accent-2); font-weight: 600; }
+
+/* Small print: the 2006 footer, kept legible in 2026. */
+.smallprint {
+  color: var(--ink-3);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+.smallprint strong { color: var(--ink-2); }
+
+h1, h2, h3 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.005em;
+}
+h1 { font-size: clamp(1.75rem, 1.35rem + 1.6vw, 2.5rem); margin: 0 0 0.4rem; }
+h2 { font-size: clamp(1.3rem, 1.1rem + 0.8vw, 1.6rem); margin: 2rem 0 0.6rem; }
+h3 { font-size: 1.12rem; margin: 1.4rem 0 0.4rem; }
+p { margin: 0 0 0.85rem; }
+ul, ol { margin: 0 0 1rem 1.15rem; padding: 0; }
+li { margin: 0.2rem 0; }
+
+/* Panels: the 2006 box, with a 2026 contrast floor. */
+.panel {
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-hard);
+  padding: 1rem 1.1rem;
+  margin: 1rem 0;
+}
+.panel > h2:first-child, .panel > h3:first-child { margin-top: 0; }
+.panel--tint { background: var(--paper-2); }
+.panel--accent { border-color: var(--accent); }
+.panel--warn { border-color: var(--gap); }
+.panel--warn::before {
+  content: "Note: ";
+  font-weight: 700;
+}
+
+.kicker {
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin: 0 0 0.35rem;
+}
+
+/* Tables: rules, not boxes; tabular numbers. */
+.table-wrap { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
+caption { text-align: left; font-weight: 600; padding-bottom: 0.4rem; }
+th, td { text-align: left; vertical-align: top; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--line); }
+th[scope="row"] { font-weight: 600; white-space: nowrap; }
+tbody tr:last-child th, tbody tr:last-child td { border-bottom: 0; }
+thead th { border-bottom: 2px solid var(--line-strong); font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* Receipts: dot + verb + age, inline. */
+.receipt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.45rem;
+  margin: 0.15rem 0 0.35rem;
+  font-size: 0.82rem;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+.receipt-dot {
+  width: 0.62rem;
+  height: 0.62rem;
+  border-radius: 50%;
+  background: var(--tier-client);
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  flex: 0 0 auto;
+  transform: translateY(0.1rem);
+}
+.receipt[data-tier="server"] .receipt-dot { background: var(--tier-server); }
+.receipt[data-tier="api"] .receipt-dot { background: var(--tier-api); }
+.receipt[data-tier="kb"] .receipt-dot { background: var(--tier-kb); }
+.receipt[data-tier="computed"] .receipt-dot { background: var(--tier-computed); }
+.receipt[data-tier="snapshot"] .receipt-dot { background: var(--tier-snapshot); }
+.receipt-verb { font-weight: 650; color: var(--ink); }
+.receipt-age { color: var(--ink-3); }
+.receipt-source { flex-basis: 100%; color: var(--ink-3); font-size: 0.78rem; overflow-wrap: anywhere; }
+.receipt-prove { margin-left: auto; font-size: 0.8rem; white-space: nowrap; }
+
+/* A named gap renders naked: no dot, no invented verb, just the name. */
+.gap {
+  margin: 0.2rem 0 0.5rem;
+  padding: 0.45rem 0.6rem;
+  border-left: 4px solid var(--tier-gap);
+  background: rgba(154, 52, 18, 0.07);
+  font-size: 0.9rem;
+}
+.gap-label {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 0.72rem;
+  color: var(--gap);
+}
+.gap-next { display: block; margin-top: 0.25rem; }
+
+/* Chips: the parse, editable. Every control is a real control. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  list-style: none;
+  margin: 0.75rem 0;
+  padding: 0;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid var(--line-strong);
+  background: var(--paper-2);
+  padding: 0.15rem 0.2rem 0.15rem 0.6rem;
+  border-radius: 999px;
+  max-width: 100%;
+}
+.chip-input {
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  padding: 0.35rem 0;
+  min-width: 6rem;
+  max-width: 24rem;
+}
+.chip-input:focus { outline: none; }
+.chip-input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.chip-remove, .chip-edit {
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-2);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.chip-remove:hover, .chip-edit:hover { background: var(--paper-3); color: var(--ink); }
+.chip-remove:focus-visible, .chip-edit:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+
+/* Facets grow from the result set, not from a fixed 40-checkbox panel. */
+.facets {
+  border: 1px solid var(--line);
+  background: var(--paper-2);
+  padding: 0.8rem 1rem;
+  margin: 1rem 0;
+}
+.facets legend {
+  font-weight: 700;
+  font-size: 0.82rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0 0.35rem;
+}
+.facet-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  align-items: center;
+  margin: 0.35rem 0;
+}
+.facet-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2rem;
+  font-size: 0.92rem;
+}
+.facet-count {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+  font-size: 0.85rem;
+}
+.facet-clear {
+  font: inherit;
+  font-size: 0.85rem;
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  padding: 0.3rem 0.7rem;
+  cursor: pointer;
+}
+
+/* Results */
+.results { list-style: none; margin: 0; padding: 0; }
+.results li { border-bottom: 1px solid var(--line); }
+.results li:last-child { border-bottom: 0; }
+.results a {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.6rem;
+  align-items: baseline;
+  padding: 0.65rem 0.2rem;
+  color: var(--ink);
+  text-decoration: none;
+}
+.results a:hover { color: var(--accent); }
+.results .result-name { font-weight: 650; }
+.results .result-kind {
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.results .result-id { color: var(--ink-3); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.results mark { background: #f3d9a4; color: inherit; }
+
+.state, .count {
+  padding: 1rem 0.2rem;
+}
+.count { color: var(--ink-2); font-size: 0.92rem; }
+.state { color: var(--ink-2); }
+.state--error { color: var(--gap); }
+.state--unknown { color: var(--ink-2); }
+
+/* Prove-It: claim cards and the ladder. */
+.claim {
+  border: 1px solid var(--line-strong);
+  border-left: 6px solid var(--tier-client);
+  background: var(--paper);
+  padding: 0.9rem 1rem;
+  margin: 1rem 0;
+  scroll-margin-top: 1rem;
+}
+.claim--server { border-left-color: var(--tier-server); }
+.claim--kb { border-left-color: var(--tier-kb); }
+.claim--computed { border-left-color: var(--tier-computed); }
+.claim--snapshot { border-left-color: var(--tier-snapshot); }
+.claim--api { border-left-color: var(--tier-api); }
+.claim--gap { border-left-color: var(--tier-gap); background: rgba(154, 52, 18, 0.06); }
+.claim-current { outline: 3px solid var(--focus); outline-offset: 2px; }
+.claim-id {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+.claims {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.claims > .claim { list-style: none; }
+.claim-title { margin: 0.25rem 0 0.15rem; font-size: 1.05rem; }
+.claim-verdict { font-weight: 700; }
+.claim-source { color: var(--ink-2); font-size: 0.9rem; overflow-wrap: anywhere; }
+
+.ladder { width: 100%; font-size: 0.92rem; }
+.ladder th:first-child, .ladder td:first-child { white-space: nowrap; }
+
+/* 390px first-class: nothing scrolls sideways, targets stay 44px. */
+@media (max-width: 40rem) {
+  .shell-header, .shell-main, .shell-footer, .masthead-inner { width: calc(100% - 1.5rem); }
+  .masthead-inner { align-items: flex-start; }
+  .nav { font-size: 0.9rem; }
+  .receipt-prove { margin-left: 0; }
+  .chip-input { max-width: 60vw; }
+  .panel { box-shadow: 2px 2px 0 rgba(27, 26, 23, 0.12); padding: 0.85rem 0.9rem; }
+  .results a { align-items: flex-start; }
+  table { font-size: 0.9rem; }
+  th[scope="row"] { white-space: normal; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --ink: #000;
+    --ink-2: #1b1a17;
+    --ink-3: #33302a;
+    --line: #6f6657;
+    --line-strong: #3d382f;
+    --paper: #fff;
+    --paper-2: #f2f2f2;
+  }
+}
+</style>
+
 </head>
 <body>
-<nav><a href="/">notthott</a></nav>
-<main>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="masthead">
+  <div class="masthead-inner">
+    <a class="brand" href="/">notthott<span class="brand-thin">the Forever answer · every number names its source</span></a>
+    <nav class="nav" aria-label="Main">
+      <a href="/">Home</a>
+      <a href="/search/">Search</a>
+      <a href="/ask/">Ask</a>
+      <a href="/prove-it/">Prove it</a>
+    </nav>
+  </div>
+</header>
+<main id="main" class="shell-main">
+<div class="prose">
 <h1>Durability Item</h1>
 <p>Item 872. Every number on this page names where it came from and when that source was built. Read model built at 2026-11-18T11:06:40Z (KB build 1.60.1.71139).</p>
 <table>
 <tbody>
-<tr><th scope="row">Sell price</th><td data-field="sell_price_copper" data-value="200" data-source="wow_forever.db/items/872" data-built-at="2026-11-18T11:06:40Z" data-tier="kb" >2s 0c <small class="src">source: wow_forever.db/items/872</small></td></tr><tr><th scope="row">Item class</th><td data-field="item_class" data-value="Gem" data-source="wow_forever.db/items/872" data-built-at="2026-11-18T11:06:40Z" data-tier="kb" >Gem <small class="src">source: wow_forever.db/items/872</small></td></tr><tr><th scope="row">Quality</th><td data-field="quality" data-value="Rare" data-source="wow_forever.db/items/872" data-built-at="2026-11-18T11:06:40Z" data-tier="kb" >Rare <small class="src">source: wow_forever.db/items/872</small></td></tr><tr><th scope="row">Starts quest</th><td data-field="starts_quest" data-value="0" data-source="wow_forever.db/items/872" data-built-at="2026-11-18T11:06:40Z" data-tier="kb" >0 <small class="src">source: wow_forever.db/items/872</small></td></tr><tr><th scope="row">Max durability</th><td data-field="max_durability" data-value="75" data-source="item_template_durability.csv" data-sha256="80545343d512dbf8ab222b251fc21778f4ea1108ba1c1ec96140760ca816f787" data-licence="scratch-test" data-upstream="https://github.com/cmangos/issues/wiki/item_template_durability" data-built-at="2026-11-18T11:06:40Z" data-tier="server" >75 <small class="src">source: item_template_durability.csv (sha256 80545343d512dbf8ab222b251fc21778f4ea1108ba1c1ec96140760ca816f787, licence scratch-test, upstream https://github.com/cmangos/issues/wiki/item_template_durability)</small></td></tr></tbody>
+<tr id="claim-sell_price_copper"><th scope="row">Sell price</th><td data-field="sell_price_copper" data-value="200" data-source="wow_forever.db/items/872" data-built-at="2026-11-18T11:06:40Z" data-tier="kb" >2s 0c <p class="receipt" data-receipt="compact" data-verb="Players-report" data-tier="kb" data-built-at="2026-11-18T11:06:40Z" data-age="same build" data-claim="item/872/sell_price_copper"> <span class="receipt-dot" aria-hidden="true"></span> <span class="receipt-verb">Players report</span> <span class="receipt-age">same build</span> <a class="receipt-prove" href="/prove-it/items/#claim-item-872-sell_price_copper">Prove it</a></p> <small class="src">source: wow_forever.db/items/872</small></td></tr><tr id="claim-item_class"><th scope="row">Item class</th><td data-field="item_class" data-value="Gem" data-source="wow_forever.db/items/872" data-built-at="2026-11-18T11:06:40Z" data-tier="kb" >Gem <p class="receipt" data-receipt="compact" data-verb="Players-report" data-tier="kb" data-built-at="2026-11-18T11:06:40Z" data-age="same build" data-claim="item/872/item_class"> <span class="receipt-dot" aria-hidden="true"></span> <span class="receipt-verb">Players report</span> <span class="receipt-age">same build</span> <a class="receipt-prove" href="/prove-it/items/#claim-item-872-item_class">Prove it</a></p> <small class="src">source: wow_forever.db/items/872</small></td></tr><tr id="claim-quality"><th scope="row">Quality</th><td data-field="quality" data-value="Rare" data-source="wow_forever.db/items/872" data-built-at="2026-11-18T11:06:40Z" data-tier="kb" >Rare <p class="receipt" data-receipt="compact" data-verb="Players-report" data-tier="kb" data-built-at="2026-11-18T11:06:40Z" data-age="same build" data-claim="item/872/quality"> <span class="receipt-dot" aria-hidden="true"></span> <span class="receipt-verb">Players report</span> <span class="receipt-age">same build</span> <a class="receipt-prove" href="/prove-it/items/#claim-item-872-quality">Prove it</a></p> <small class="src">source: wow_forever.db/items/872</small></td></tr><tr id="claim-starts_quest"><th scope="row">Starts quest</th><td data-field="starts_quest" data-value="0" data-source="wow_forever.db/items/872" data-built-at="2026-11-18T11:06:40Z" data-tier="kb" >0 <p class="receipt" data-receipt="compact" data-verb="Players-report" data-tier="kb" data-built-at="2026-11-18T11:06:40Z" data-age="same build" data-claim="item/872/starts_quest"> <span class="receipt-dot" aria-hidden="true"></span> <span class="receipt-verb">Players report</span> <span class="receipt-age">same build</span> <a class="receipt-prove" href="/prove-it/items/#claim-item-872-starts_quest">Prove it</a></p> <small class="src">source: wow_forever.db/items/872</small></td></tr><tr id="claim-max_durability"><th scope="row">Max durability</th><td data-field="max_durability" data-value="75" data-source="item_template_durability.csv" data-sha256="80545343d512dbf8ab222b251fc21778f4ea1108ba1c1ec96140760ca816f787" data-licence="scratch-test" data-upstream="https://github.com/cmangos/issues/wiki/item_template_durability" data-built-at="2026-11-18T11:06:40Z" data-tier="server" >75 <p class="receipt" data-receipt="compact" data-verb="The-server-says" data-tier="server" data-built-at="2026-11-18T11:06:40Z" data-age="same build" data-claim="item/872/max_durability"> <span class="receipt-dot" aria-hidden="true"></span> <span class="receipt-verb">The server says</span> <span class="receipt-age">same build</span> <a class="receipt-prove" href="/prove-it/items/#claim-item-872-max_durability">Prove it</a></p> <small class="src">source: item_template_durability.csv (sha256 80545343d512dbf8ab222b251fc21778f4ea1108ba1c1ec96140760ca816f787, licence scratch-test, upstream https://github.com/cmangos/issues/wiki/item_template_durability)</small></td></tr></tbody>
 </table>
 
+<section class="comments" id="moonbrook-archive" data-comments="moonbrook">
+<h2>The Moonbrook Archive</h2>
+<p class="comments-fiction">Simulated players from a realm that does not exist. Nothing below is data.</p>
+<p class="comments-anchor">14 June 2007</p>
+<ol class="comments-list">
+<li class="comment">
+<p class="comment-head"><span class="comment-name" style="color:#F58CBA">Corin</span> <span class="comment-meta">Level 54, Dwarf · Paladin, Moonbrook, Guild Not Found — patch 1.4</span></p>
+<p class="comment-body">Not a review. Just that I would pick this up again.</p>
+<p class="comment-age">47 minutes ago</p>
+</li>
+<li class="comment">
+<p class="comment-head"><span class="comment-name" style="color:#69CCF0">Durn</span> <span class="comment-meta">Level 14, Gnome · Mage, Moonbrook, We Have A Tabard — a free trial in 2006</span></p>
+<p class="comment-body">My guild says it is a trap. My guild says a lot of things.</p>
+<p class="comment-age">4 hours ago</p>
+</li>
+<li class="comment">
+<p class="comment-head"><span class="comment-name" style="color:#69CCF0">Ewan</span> <span class="comment-meta">Level 59, Human · Mage, Moonbrook, Tuesday Is Raid Night — patch 1.3</span></p>
+<p class="comment-body">I kept it because the name sounded like a spell.</p>
+<p class="comment-age">yesterday</p>
+</li>
+<li class="comment">
+<p class="comment-head"><span class="comment-name" style="color:#F58CBA">Quincy</span> <span class="comment-meta">Level 52, Dwarf · Paladin, Moonbrook, The Moonbrook Nine — patch 1.7</span></p>
+<p class="comment-body">My guild says it is a trap. My guild says a lot of things.</p>
+<p class="comment-age">2 days ago</p>
+</li>
+</ol>
+</section>
+
+</div>
 </main>
+<footer class="shell-footer smallprint">
+  <p>Data built at 2026-11-18T11:06:40Z (KB build 1.60.1.71139). Every receipt names a source and an age; a gap is named, never filled.</p>
+  <p><a href="/prove-it/">Read how to trust a number</a> · <a href="/search/">Search the KB</a> · <a href="/ask/">Ask the site</a></p>
+</footer>
 </body>
 </html>

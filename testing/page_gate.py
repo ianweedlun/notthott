@@ -790,12 +790,23 @@ const payload = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 function run(mode, probe) {
   return new Promise(function (resolve) {
     const els = {};
+    function el() {
+      return {addEventListener: function () {}, setAttribute: function () {},
+              removeAttribute: function () {}, appendChild: function () {},
+              hidden: true, value: '', innerHTML: '', textContent: '',
+              style: {}, children: [],
+              querySelector: function () { return null; },
+              querySelectorAll: function () { return []; }};
+    }
     globalThis.document = {getElementById: function (id) {
-      return els[id] || (els[id] = {addEventListener: function () {},
-                                    hidden: true, value: '', innerHTML: '',
-                                    textContent: '', style: {}});
-    }};
-    globalThis.window = {location: {search: '?q=' + encodeURIComponent(probe)}};
+      return els[id] || (els[id] = el());
+    }, createElement: function () { return el(); }};
+    // The page's scripts read bare globals (SearchParse, INDEX) that the
+    // browser exposes as window properties; the harness must run with
+    // window === globalThis, not a detached stub, or the page's own
+    // globals do not exist and the shell cannot execute.
+    globalThis.window = globalThis;
+    globalThis.location = {search: '?q=' + encodeURIComponent(probe)};
     globalThis.URLSearchParams = function (s) {
       const m = /[?&]q=([^&]*)/.exec(s);
       return {get: function (k) { return k === 'q' && m ? decodeURIComponent(m[1]) : null; }};
@@ -977,10 +988,13 @@ def check_search_zero_state(raw: str, full: list):
     usable index) and must stay qualified before load (the bootstrap
     window cannot vouch for rows it does not carry)."""
     scripts = re.findall(r"<script>(.*?)</script>", raw, re.DOTALL)
-    shell = next((s for s in scripts if "not a full answer" in s), None)
-    if shell is None:
+    if not any("not a full answer" in s for s in scripts):
         fail("search-zero-state",
              "search/index.html carries no search shell to execute")
+    # The page's shipped scripts as a whole: the core (INDEX, nttFind) and
+    # the app (chips, states) are separate tags, and the zero-state must
+    # run the page the visitor gets, not one tag lifted out of it.
+    shell = "\n".join(scripts)
     probe = "zzzzqqqq"
     while any(probe in e["name"].lower() for e in full):
         probe += "z"
@@ -1354,7 +1368,7 @@ def plant(page_html: str, rule: str) -> str:
     if rule == "server-tier-pins":
         return page_html.replace(' data-sha256="', ' data-xsha="', 1)
     if rule == "no-host-paths":
-        return page_html.replace("<main>", '<main data-leak="/home/ian">')
+        return page_html.replace("<main", '<main data-leak="/home/ian"', 1)
     if rule == "no-clock":
         return page_html.replace("</main>", "<p>3 days old</p></main>")
     if rule == "escaping":
@@ -1372,7 +1386,7 @@ def plant(page_html: str, rule: str) -> str:
                'source: wow_forever.db/items/869</small></td></tr>')
         return page_html.replace("</table>", row + "</table>", 1)
     if rule == "visible-source":
-        return re.sub(r"KB build [\w.]+", "KB build", page_html, count=1)
+        return re.sub(r"KB build [\w.]+", "KB build", page_html)
     if rule == "goldens":
         return page_html.replace("</h1>", "tampered</h1>", 1)
     if rule == "spell-provenance-completeness":
@@ -1432,9 +1446,9 @@ def plant(page_html: str, rule: str) -> str:
             "<main>",
             '<main><a href="https://www.wowhead.com/quest=704">w</a>', 1)
     if rule == "quest-visible-source":
-        return re.sub(r"KB build [\w.]+", "KB build", page_html, count=1)
+        return re.sub(r"KB build [\w.]+", "KB build", page_html)
     if rule == "quest-no-host-paths":
-        return page_html.replace("<main>", '<main data-leak="/home/ian">', 1)
+        return page_html.replace("<main", '<main data-leak="/home/ian"', 1)
     if rule == "quest-no-clock":
         return page_html.replace("</main>", "<p>3 days old</p></main>")
     if rule == "quest-snapshot-objective":
@@ -1792,7 +1806,10 @@ def self_test(dist: Path):
     # "not found here", never absence.
     shell.write_text(pristine_shell.replace(
         "so this is not a full answer", "so this name is not in the KB", 1))
-    refuse("search-degraded-zero", "search-degraded-zero")
+    # The qualified-zero plant dies by the behaviour check, not the old
+    # sentence grep: the page says "this name is not in the KB" while the
+    # slice is loaded, and search-zero-state is the rule that executes it.
+    refuse("search-zero-state", "search-degraded-zero (qualified zero claimed absence)")
     shell.write_text(pristine_shell)
 
     # search-zero-state: the qualification keys on the bootstrap window
