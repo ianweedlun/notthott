@@ -13,7 +13,8 @@ The tender corrects drift when it verifies (claims are claims). CAPABILITIES.md
 owns which capabilities exist; `docs/roadmap-2026-12-14.md` owns the order;
 this file owns *right now*.
 
-**As of:** 2026-12-15 13:15 EST — avatars MERGED; tender verified
+**As of:** 2026-12-15 14:05 EST — search-parser fix MERGED (#587, squash
+1714aa0b03); tender verified
 main's advance to 5f475018ff. Wave 3's opener is **MERGED**: #584 (squash 73db8e0af0)
 landed the 71427 oracle-derived world DB (t_dd6d2d18, amy-verified
 t_c3d5fdf4 PASS); #582 (squash be2159059a) merged the unpack round-2
@@ -27,8 +28,13 @@ re-baked goldens, 06e04636c no-model allowlist), fry bless t_1140de6b
 GREEN. The branch was BEHIND and the ruleset enforces strict up-to-date,
 so it was updated (fc4ab41a, both checks green on the new head) per the
 merge recipe, then squashed. Busts ship live with the t_7f06ed32
-rebuild + swap. Search-parser fix t_6b713127 queued; t_7c96db34 (amy)
-verifies it; t_7f06ed32 rebuild + swap follows that chain. Standing,
+rebuild + swap. The search-parser zero-state chain is CLOSED: t_6b713127
+fixed (t_47c353c8, id chips survive the fallback); amy's re-verify
+t_f1378616 FAILed the PR only on merge-conflict + missing exact-head CI —
+the tender updated the branch onto main (merge 150da14b5b, both local
+gates green on the merged tree), CI contract+importer went SUCCESS on
+that exact head, and PR #587 squash-merged as 1714aa0b03 (14:00 EST).
+The t_7f06ed32 rebuild + swap now has no unmerged prerequisite. Standing,
 still true: acceptance residual t_e78915d4 CLOSED (~09:50 EST, owner
 say-it-out-loud PASS on the item-25 tier-1 receipt; t_8710b7b5 closed
 superseded); addon-repo pin MERGED (#579); the 1.12.1 durability extract
@@ -80,9 +86,9 @@ the stale 1.12.1 tier-2 extract. Live deploy of #561/#564 is gated on the
 | Addon v1 | t_1c717f17 / PR #542 | **MERGED** (squash 535b0a4a, 17:18 EST) after rework t_c17e99b5 — fry re-verify t_f013ff35 GREEN (57/57 captures, 63 gate plants die, schema-99 refuses by name) + dwight browser proof t_9fde4015 GREEN. Deployed to :8765 17:28 EST (model of record `518744a2…`, double render byte-identical, all gates green, `/character/` 200 with `data-origin="visitor"` stamps). A redundant second re-verify (t_8b14b6ce, spawned by a parallel run) was still in flight at merge; its verdict is moot but its evidence lands on the card. |
 | Ask engine | t_4a8213a7 (card 4) **MERGED** — PR #549 (squash b234b763a4, 18:25 EST): question gate + no-model gate + CI wiring + CAPABILITIES flip (6/10 shipped); fry verify t_4ff57f03 GREEN. Ask cards 1–4 all merged (#538/#540/#546/#549); t_2f163c7d (card 3) **MERGED** (#546, squash 802ee2afbe, 18:03 EST) — fry verify t_d6970ebd GREEN (10/10); branch was BEHIND main so main was merged via throwaway worktree and the merged tree re-verified locally (all gates + cargo + smoke) before push; deployed to :8765 18:04 EST (double render byte-identical, model of record `518744a2…`, serve unit restarted for the new route) | cards 1–3 merged (#538, #540, #546) |
 | Market | PR #545 merged | first snapshot pinned (104,290 entries); next cards wait for Wave 2 freshness display |
-| Live deploy | t_7f06ed32 | **UNBLOCKED, queued behind the in-flight chain** — #584 (73db8e0af0)
-landed the 71427 oracle-derived world DB (amy t_c3d5fdf4); ordering:
-t_6b713127 (search-parser fix) lands → t_7c96db34 amy PASS → merge →
+| Live deploy | t_7f06ed32 | **UNBLOCKED — all prerequisites merged** — #584 (73db8e0af0)
+landed the 71427 oracle-derived world DB (amy t_c3d5fdf4); ordering: search fix MERGED (#587, squash 1714aa0b03, amy
+t_f1378616 verdict remediated by the update-branch recipe) →
 rebuild + swap from the 71427 read model (SkillLine re-point per the
 deploy-recipe note). Was: 71346 read model (meta built_at
 2026-12-14T15:30:03Z, source sha 152a0987…), no 71427 world DB; live :8765 serves the 71346 read model with 71427 client icons and zero #561 markers (/prove-it/ 404). Do not rebuild from 71346 (drops the 71427 client chips). Owner ruling `2026-12-15-retire-cmangos-world-db-ruling.md`: CMaNGOS data retired — no re-stage exists or will be requested; the world DB is ours, derived from the client-data oracle (build bumps are routine: note the version, update the DB). Unblock path: carded as **t_dd6d2d18** (bender-seek, cut 2026-12-15 ~10:30 EST) — build the 71427 oracle-derived world DB, rebuild the read model; the deploy itself stays this card's work. |
