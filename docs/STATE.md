@@ -34,7 +34,18 @@ t_f1378616 FAILed the PR only on merge-conflict + missing exact-head CI —
 the tender updated the branch onto main (merge 150da14b5b, both local
 gates green on the merged tree), CI contract+importer went SUCCESS on
 that exact head, and PR #587 squash-merged as 1714aa0b03 (14:00 EST).
-The t_7f06ed32 rebuild + swap now has no unmerged prerequisite. Standing,
+The t_7f06ed32 rebuild + swap now has no unmerged prerequisite. The WDB
+miner's parser scope is in flight (t_79ba32fe, as of 14:16 EST): the
+deterministic Cache/WDB parser (`data/importer/scripts/wdb_parse.py`,
+quest v12 / creature v4 / gameobject v4 ported from the pinned polestar
+clone), its plant gate (`testing/wdb_parse_gate.py`, 15 cases, every
+planted defect dies by name), the capture stamper
+(`data/importer/scripts/wdb_harvest.py`) and the harvest procedure
+(`docs/wdb-harvest.md`) are PR'd; the runtime-cache capture tier is
+documented in `docs/data-precedence.md` and answers NOTHING until the
+first real flush passes the decode-validation gate against the
+oracle-derived world DB — the client never reached login (t_8fca9135
+CAS wall), so no capture exists. Standing,
 still true: acceptance residual t_e78915d4 CLOSED (~09:50 EST, owner
 say-it-out-loud PASS on the item-25 tier-1 receipt; t_8710b7b5 closed
 superseded); addon-repo pin MERGED (#579); the 1.12.1 durability extract

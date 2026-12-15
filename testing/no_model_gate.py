@@ -68,6 +68,9 @@ ALLOWED_ROOTS = frozenset((
     "client_items", "db_paths", "item_page_gate", "looks",
     "max_durability_fit", "max_durability_wago_gate",
     "memory", "real_model_gate",
+    # the WDB parser, imported by its gate for the record constants the
+    # encoders must mirror; added by t_79ba32fe
+    "wdb_parse",
 ))
 
 MODEL_URL_RE = re.compile(

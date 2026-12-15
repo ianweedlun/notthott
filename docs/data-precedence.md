@@ -152,6 +152,30 @@ is a recorded tier-2 override inside the tier-1 field, and the row's note must s
 so. `AGENTS.md` states the same order from the other side: a hotfix first, then the
 installed game file.
 
+### The runtime-cache capture tier (t_79ba32fe, 2026-12-15)
+
+The client's own `Cache/WDB` flushes are a new provenance tier: **the
+client captured from the server at build 71427** — what the running
+Forever server actually answered to an owner-consented session, written
+to disk by the client itself (`Cache/WDB/<locale>/*.wdb`; harvest
+procedure `docs/wdb-harvest.md`, parser
+`data/importer/scripts/wdb_parse.py`, gate `testing/wdb_parse_gate.py`).
+It is a field-scoped tier like the market pin: it answers only the
+fields a named, sha256-pinned capture actually holds, only for the ids
+that capture's records carry (what a session encountered — never a
+census), and it ranks above the tier-2 server dump and the KB for those
+fields: the same cache family the proven tie-break already ranks over
+`quest_template`, but captured at the live build instead of one earlier.
+A runtime capture that disagrees with the static client build's row for
+the same field is a recorded finding (the server's word outranking the
+shipped table — the hotfix-overlay shape), never a silent flip; until
+the decode-validation gate has compared the first real flush against the
+oracle-derived world DB (t_dd6d2d18), nothing answers from this tier at
+all: the parser ships first, the decoders are provisional, and no field
+row in the matrix names a capture yet. The matrix and
+`testing/precedence_gate.py` grow the tier's stamp rules in the same
+change that first renders from a capture.
+
 ### Replacing the stale 1.12 classicdb extract (2026-12-15)
 
 `item.max_durability` is a **tier-2** field, not a tier-1 one: the client build
