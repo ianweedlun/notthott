@@ -845,7 +845,8 @@ def _self_test_mode() -> int:
                        'quests.json', 'source.json', 'wow_forever.db'],
             'items': ['MANIFEST.json', 'item_template_durability.csv',
                       'quests.json', 'source.json', 'wow_forever.db'],
-            'npcs': ['wow_forever.db'],
+            'npcs': ['npc-vendors.json', 'npc-vendors.source.json',
+                     'wow_forever.db'],
             'spells': ['wow_forever.db'],
             'sets': ['wow_forever.db'],
             'recipes': ['wow_forever.db'],
@@ -1853,8 +1854,16 @@ def _group_stamps(groups, overlay):
     stamps = {}
     for group in sorted(groups):
         inputs = list(GROUP_INPUTS[group])
-        if group == 'items' and overlay.get('root'):
-            inputs.append(Path(overlay['asset']))
+        if group in ('items', 'npcs') and overlay.get('root'):
+            # Both groups read the pinned overlay's files: items reads the
+            # drop file, npcs reads the npc roster and the spawn points, and
+            # the datapackage declares all three. Resolved at stamp time
+            # through vendor/MANIFEST.json (or WOW_POLESTAR_ROOT).
+            for key, name in (('asset', OVERLAY_SOURCE_FILE),
+                              ('npc_asset', OVERLAY_NPC_FILE),
+                              ('spawn_asset', OVERLAY_SPAWN_FILE)):
+                if overlay.get(key):
+                    inputs.append(Path(overlay[key]))
             inputs.append(Path(overlay['root']) / OVERLAY_PACKAGE_FILE)
         stamps[group] = _content_age_iso(inputs)
     return stamps
@@ -1930,7 +1939,33 @@ def clear_group(dst, group):
             dst.execute('DROP TABLE IF EXISTS item_source_overlay')
             dst.executescript(OVERLAY_DDL)
             continue
+        if table in ('r_npc_spawns', 'r_npc_drops', 'r_npc_vendor'):
+            # The NPC surfaces' shape belongs to this file, and a model built
+            # before the group gained them has none (CAPABILITIES row 4). Drop
+            # and recreate rather than assume — the same rule as the overlay.
+            dst.execute(f'DROP TABLE IF EXISTS {table}')
+            dst.executescript(NPC_DDL)
+            continue
         dst.execute(f'DELETE FROM {table}')
+
+
+def _ensure_npc_tables(dst):
+    """Reconcile an older model's `r_npcs` shape with the declared one.
+
+    A full build recreates `r_npcs` from the DDL, but `--tables npcs` against
+    an older model copies that model and rewrites the group, so the five
+    additive overlay columns have to exist before the copy loop writes
+    thirteen values positionally. The three NPC surface tables are handled in
+    `clear_group` (drop and recreate, the overlay's rule).
+    """
+    columns = {row[1] for row in dst.execute('PRAGMA table_info(r_npcs)')}
+    if not columns:
+        return
+    for name, kind in (('subname', 'TEXT'), ('level_min', 'INTEGER'),
+                       ('level_max', 'INTEGER'), ('rank', 'INTEGER'),
+                       ('faction_template', 'INTEGER')):
+        if name not in columns:
+            dst.execute(f'ALTER TABLE r_npcs ADD COLUMN {name} {kind}')
 
 
 def _ensure_search_tables(dst):
@@ -2166,6 +2201,11 @@ def main():
     entities_sha = sha(QUEST_ENTITIES) if QUEST_ENTITIES.is_file() else ''
     facts_sha = sha(QUEST_FACTS) if QUEST_FACTS.is_file() else ''
     durability_sha = sha(DURABILITY_CSV) if DURABILITY_CSV.is_file() else ''
+    # The reduced vendor stock is an input like the overlay: its declared
+    # sha256 (or its absence) decides the no-op test, so a re-pin rebuilds.
+    vendors_sha = (''
+                   if not NPC_VENDOR_JSON.is_file()
+                   else sha(NPC_VENDOR_JSON))
     # The pinned dataset is an input like any other: a re-pin that changes its
     # bytes or its version must rebuild, or the overlay would keep serving rows
     # whose provenance no longer matches the file they claim to come from.
@@ -2191,6 +2231,9 @@ def main():
                   == overlay['sha256']
                   and stored.get('item_source_overlay_version', '')
                   == overlay['version']
+                  and stored.get('npc_overlay_npc_sha256', '')
+                  == overlay.get('npc_sha256', '')
+                  and stored.get('npc_vendors_sha256', '') == vendors_sha
                   and stored.get('durability_sha256', '') == durability_sha)
         stamped = (stored.get('source_mtime')
                    and abs(float(stored['source_mtime']) - mtime) < 0.001
@@ -2207,7 +2250,10 @@ def main():
                    and stored.get('item_source_overlay_sha256', '')
                    == overlay['sha256']
                    and stored.get('item_source_overlay_version', '')
-                   == overlay['version'])
+                   == overlay['version']
+                   and stored.get('npc_overlay_npc_sha256', '')
+                   == overlay.get('npc_sha256', '')
+                   and stored.get('npc_vendors_sha256', '') == vendors_sha)
         if (hashed or stamped) and current and complete:
             return 0
     if TMP.exists():
@@ -2308,6 +2354,7 @@ def main():
     _ensure_quest_place_columns(dst)
     _ensure_quest_detail_column(dst)
     _ensure_item_durability_column(dst)
+    _ensure_npc_tables(dst)
     zones = _load_zones(dst, src, built_quests) if 'quests' in groups else None
     if 'quests' in groups:
       for row in src.execute('select * from quests'):
@@ -2532,6 +2579,28 @@ def main():
         ('durability_replacement_claim',
          durability_meta.get('durability_replacement_claim', '')),
         ]
+    if 'npcs' in groups:
+        pairs += [
+        ('npc_overlay', npc_meta['npc_overlay']),
+        ('npc_overlay_sha256', npc_meta['npc_overlay_sha256']),
+        ('npc_overlay_npc_sha256', npc_meta['npc_overlay_npc_sha256']),
+        ('npc_overlay_spawn_sha256', npc_meta['npc_overlay_spawn_sha256']),
+        ('npc_overlay_version', npc_meta['npc_overlay_version']),
+        ('npc_overlay_release', npc_meta['npc_overlay_release']),
+        ('npc_overlay_commit', npc_meta['npc_overlay_commit']),
+        ('npc_overlay_npcs', npc_meta['npc_overlay_npcs']),
+        ('npc_overlay_spawns', npc_meta['npc_overlay_spawns']),
+        ('npc_overlay_drops', npc_meta['npc_overlay_drops']),
+        ('npc_overlay_absent', npc_meta['npc_overlay_absent']),
+        ('npc_vendors', vendor_meta['npc_vendors']),
+        ('npc_vendors_sha256', vendor_meta['npc_vendors_sha256']),
+        ('npc_vendors_build', vendor_meta['npc_vendors_build']),
+        ('npc_vendors_licence', vendor_meta['npc_vendors_licence']),
+        ('npc_vendors_upstream', vendor_meta['npc_vendors_upstream']),
+        ('npc_vendors_rows', vendor_meta['npc_vendors_rows']),
+        ('npc_vendors_npcs', vendor_meta['npc_vendors_npcs']),
+        ('npc_vendors_absent', vendor_meta['npc_vendors_absent']),
+        ]
     for key, value in pairs:
         dst.execute('insert or replace into read_model_meta values (?,?)', (key, value))
     dst.commit()
@@ -2558,6 +2627,25 @@ def main():
             print(f"WOW_READ_DURABILITY rows={durability_meta['durability_rows']} "
                   f"licence={durability_meta['durability_licence']} "
                   f"sha256={durability_meta['durability_sha256']}")
+    if 'npcs' in groups:
+        if npc_meta.get('npc_overlay_absent'):
+            print(f"WOW_READ_NPC_OVERLAY absent: "
+                  f"{npc_meta['npc_overlay_absent']}")
+        else:
+            print(f"WOW_READ_NPC_OVERLAY npcs={npc_meta['npc_overlay_npcs']} "
+                  f"spawns={npc_meta['npc_overlay_spawns']} "
+                  f"drops={npc_meta['npc_overlay_drops']} "
+                  f"version={npc_meta['npc_overlay_version']} "
+                  f"commit={npc_meta['npc_overlay_commit']} "
+                  f"sha256={npc_meta['npc_overlay_sha256']}")
+        if vendor_meta.get('npc_vendors_absent'):
+            print(f"WOW_READ_NPC_VENDORS absent: "
+                  f"{vendor_meta['npc_vendors_absent']}")
+        else:
+            print(f"WOW_READ_NPC_VENDORS rows={vendor_meta['npc_vendors_rows']} "
+                  f"npcs={vendor_meta['npc_vendors_npcs']} "
+                  f"build={vendor_meta['npc_vendors_build']} "
+                  f"sha256={vendor_meta['npc_vendors_sha256']}")
     return 0
 
 
