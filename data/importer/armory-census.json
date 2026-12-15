@@ -1,0 +1,492 @@
+{
+  "build": "armory-census/1",
+  "capture_root": "captures",
+  "generated_at": "2026-12-15T20:05:00Z",
+  "path_count": 18,
+  "paths": [
+    {
+      "bytes": 21533,
+      "capture": "captures/landing.body",
+      "id": "landing",
+      "method": "GET",
+      "note": "SPA shell: region/locale links only, no payload, no data call",
+      "sha256": "e5067347979c84f04dee2bd67e14d14e5d66fa13bdc1ec0107058457287d4e24",
+      "status": 200,
+      "url": "https://worldofwarcraft.blizzard.com/en-us/forever/us/armory/",
+      "verdict": "200 + shell (SPA-only)"
+    },
+    {
+      "bytes": 332645,
+      "capture": "captures/character-base.body",
+      "id": "character-base",
+      "method": "GET",
+      "note": "the proven character page (t_ee7497ce); same marker as armory_parse.py",
+      "payload": {
+        "character": {
+          "class": "Paladin",
+          "guild": "Chosen",
+          "guild_slug": "chosen",
+          "last_updated": "2026-12-14T04:50:39Z",
+          "level": 60,
+          "name": "Saint Durgen",
+          "slug": "saint-durgen"
+        },
+        "character_keys": [
+          "achievementUrl",
+          "avatar",
+          "class",
+          "faction",
+          "gear",
+          "gender",
+          "guild",
+          "isOutdated",
+          "isRemix",
+          "lastUpdatedTimestamp",
+          "level",
+          "media",
+          "name",
+          "professions",
+          "pvp",
+          "race",
+          "region",
+          "render",
+          "ruleset",
+          "showRangedSlot",
+          "slug",
+          "specs",
+          "stats",
+          "surname",
+          "url"
+        ],
+        "has_payload": true,
+        "quest_log_present": false,
+        "surfaces": {
+          "achievementIndex": false,
+          "gear": true,
+          "guild": true,
+          "pets": false,
+          "professions": true,
+          "pvp": true,
+          "reputations": false,
+          "specs": true,
+          "stats": true
+        },
+        "top_level_keys": [
+          "character",
+          "summary",
+          "supportedArmoryTabs"
+        ]
+      },
+      "sha256": "0fdcae7378252e29f6c752745cb99ed057dc426bf6b894fc9513d19596d985fb",
+      "status": 200,
+      "url": "https://worldofwarcraft.blizzard.com/en-us/forever/us/armory/character/saint-durgen",
+      "verdict": "200 + SSR payload"
+    },
+    {
+      "bytes": 37770,
+      "capture": "captures/character-achievements.body",
+      "id": "character-achievements",
+      "method": "GET",
+      "note": "SSR sub-page: character + achievementIndex",
+      "payload": {
+        "character": {
+          "class": "Paladin",
+          "guild": "Chosen",
+          "guild_slug": "chosen",
+          "last_updated": "2026-12-14T04:50:39Z",
+          "level": 60,
+          "name": "Saint Durgen",
+          "slug": "saint-durgen"
+        },
+        "character_keys": [
+          "achievementUrl",
+          "avatar",
+          "background",
+          "class",
+          "faction",
+          "gender",
+          "guild",
+          "isOutdated",
+          "isRemix",
+          "lastUpdatedTimestamp",
+          "level",
+          "media",
+          "name",
+          "race",
+          "region",
+          "ruleset",
+          "slug",
+          "surname",
+          "url"
+        ],
+        "has_payload": true,
+        "quest_log_present": false,
+        "surfaces": {
+          "achievementIndex": true,
+          "gear": false,
+          "guild": true,
+          "pets": false,
+          "professions": false,
+          "pvp": false,
+          "reputations": false,
+          "specs": false,
+          "stats": false
+        },
+        "top_level_keys": [
+          "achievementIndex",
+          "character",
+          "supportedArmoryTabs"
+        ]
+      },
+      "sha256": "eb025603ad451801831a50931468bd554e4576b2320c534ad5c12620198fb3c8",
+      "status": 200,
+      "url": "https://worldofwarcraft.blizzard.com/en-us/forever/us/armory/character/saint-durgen/achievements",
+      "verdict": "200 + SSR payload"
+    },
+    {
+      "bytes": 38343,
+      "capture": "captures/character-pvp.body",
+      "id": "character-pvp",
+      "method": "GET",
+      "note": "SSR sub-page: character + pvp ratings",
+      "payload": {
+        "character": {
+          "class": "Paladin",
+          "guild": "Chosen",
+          "guild_slug": "chosen",
+          "last_updated": "2026-12-14T04:50:39Z",
+          "level": 60,
+          "name": "Saint Durgen",
+          "slug": "saint-durgen"
+        },
+        "character_keys": [
+          "achievementUrl",
+          "avatar",
+          "background",
+          "class",
+          "faction",
+          "gender",
+          "guild",
+          "isOutdated",
+          "isRemix",
+          "lastUpdatedTimestamp",
+          "level",
+          "media",
+          "name",
+          "race",
+          "region",
+          "ruleset",
+          "slug",
+          "surname",
+          "url"
+        ],
+        "has_payload": true,
+        "quest_log_present": false,
+        "surfaces": {
+          "achievementIndex": false,
+          "gear": false,
+          "guild": true,
+          "pets": false,
+          "professions": false,
+          "pvp": true,
+          "reputations": false,
+          "specs": false,
+          "stats": false
+        },
+        "top_level_keys": [
+          "character",
+          "pvp",
+          "supportedArmoryTabs"
+        ]
+      },
+      "sha256": "cfb90bbe853991ec244dc568ceed1bc28d9a39bfdd1da015d1c3179397373f24",
+      "status": 200,
+      "url": "https://worldofwarcraft.blizzard.com/en-us/forever/us/armory/character/saint-durgen/pvp",
+      "verdict": "200 + SSR payload"
+    },
+    {
+      "bytes": 116426,
+      "capture": "captures/character-collections.body",
+      "id": "character-collections",
+      "method": "GET",
+      "note": "SSR sub-page: character + pets",
+      "payload": {
+        "character": {
+          "class": "Paladin",
+          "guild": "Chosen",
+          "guild_slug": "chosen",
+          "last_updated": "2026-12-14T04:50:39Z",
+          "level": 60,
+          "name": "Saint Durgen",
+          "slug": "saint-durgen"
+        },
+        "character_keys": [
+          "achievementUrl",
+          "avatar",
+          "background",
+          "class",
+          "faction",
+          "gender",
+          "guild",
+          "isOutdated",
+          "isRemix",
+          "lastUpdatedTimestamp",
+          "level",
+          "media",
+          "name",
+          "race",
+          "region",
+          "ruleset",
+          "slug",
+          "surname",
+          "url"
+        ],
+        "has_payload": true,
+        "quest_log_present": false,
+        "surfaces": {
+          "achievementIndex": false,
+          "gear": false,
+          "guild": true,
+          "pets": true,
+          "professions": false,
+          "pvp": false,
+          "reputations": false,
+          "specs": false,
+          "stats": false
+        },
+        "top_level_keys": [
+          "character",
+          "pets",
+          "supportedArmoryTabs"
+        ]
+      },
+      "sha256": "bdcc030cc89567c6fad2c52022621f71139228811583e6b885f4ba792d637eaf",
+      "status": 200,
+      "url": "https://worldofwarcraft.blizzard.com/en-us/forever/us/armory/character/saint-durgen/collections",
+      "verdict": "200 + SSR payload"
+    },
+    {
+      "bytes": 39974,
+      "capture": "captures/character-reputation.body",
+      "id": "character-reputation",
+      "method": "GET",
+      "note": "SSR sub-page: character + reputations",
+      "payload": {
+        "character": {
+          "class": "Paladin",
+          "guild": "Chosen",
+          "guild_slug": "chosen",
+          "last_updated": "2026-12-14T04:50:39Z",
+          "level": 60,
+          "name": "Saint Durgen",
+          "slug": "saint-durgen"
+        },
+        "character_keys": [
+          "achievementUrl",
+          "avatar",
+          "background",
+          "class",
+          "faction",
+          "gender",
+          "guild",
+          "isOutdated",
+          "isRemix",
+          "lastUpdatedTimestamp",
+          "level",
+          "media",
+          "name",
+          "race",
+          "region",
+          "ruleset",
+          "slug",
+          "surname",
+          "url"
+        ],
+        "has_payload": true,
+        "quest_log_present": false,
+        "surfaces": {
+          "achievementIndex": false,
+          "gear": false,
+          "guild": true,
+          "pets": false,
+          "professions": false,
+          "pvp": false,
+          "reputations": true,
+          "specs": false,
+          "stats": false
+        },
+        "top_level_keys": [
+          "character",
+          "reputations",
+          "supportedArmoryTabs"
+        ]
+      },
+      "sha256": "b2830a1a264a58575a8c700e41723cb5f075841ae54cc11937f262fe6885ddc6",
+      "status": 200,
+      "url": "https://worldofwarcraft.blizzard.com/en-us/forever/us/armory/character/saint-durgen/reputation",
+      "verdict": "200 + SSR payload"
+    },
+    {
+      "bytes": 21081,
+      "capture": "captures/guild-profile.body",
+      "id": "guild-profile",
+      "method": "GET",
+      "note": "client-rendered; its first paint calls POST /graphql",
+      "sha256": "98e2ae989a86b72cc4a5708e4d3e8aa1d05b552eeb961a28741c374d8d88425d",
+      "status": 200,
+      "url": "https://worldofwarcraft.blizzard.com/en-us/forever/us/armory/guild/chosen",
+      "verdict": "200 + shell (SPA-only)"
+    },
+    {
+      "bytes": 53,
+      "capture": "captures/graphql-get.body",
+      "id": "graphql-get",
+      "method": "GET",
+      "note": "no plain GET accepted",
+      "sha256": "8b9ddc429e0f13841a9df887fc76e9b70779b1036787ea1499017d74d81e1c10",
+      "status": 400,
+      "url": "https://worldofwarcraft.blizzard.com/graphql",
+      "verdict": "400 refused (persisted-query only)"
+    },
+    {
+      "bytes": 53,
+      "capture": "captures/graphql-post-unpersisted.body",
+      "id": "graphql-post-unpersisted",
+      "method": "POST",
+      "note": "an unpersisted query: the named refusal the site itself returns",
+      "sha256": "8b9ddc429e0f13841a9df887fc76e9b70779b1036787ea1499017d74d81e1c10",
+      "status": 400,
+      "url": "https://worldofwarcraft.blizzard.com/graphql",
+      "verdict": "400 refused (persisted-query only)"
+    },
+    {
+      "bytes": 17977,
+      "capture": "captures/guilds-plural.body",
+      "id": "guilds-plural",
+      "method": "GET",
+      "note": "plural guild route",
+      "sha256": "dd299226aca194cdb75991e017c463005904afa984701b9c07257d38bfcd4f90",
+      "status": 404,
+      "url": "https://worldofwarcraft.blizzard.com/en-us/forever/us/armory/guilds/chosen",
+      "verdict": "404 absent"
+    },
+    {
+      "bytes": 17670,
+      "capture": "captures/realm-list.body",
+      "id": "realm-list",
+      "method": "GET",
+      "note": "realm list; /realm, /realm/us, /realms/us and /realm/us/area-52 were probed too, all 404/500 shells",
+      "sha256": "42cd2eed63472b5ba0793538c83031bed811d262bb34dd02ac92e03b265ba5e4",
+      "status": 500,
+      "url": "https://worldofwarcraft.blizzard.com/en-us/forever/us/armory/realms",
+      "verdict": "500 error page, no payload (Error 500 - WoW)"
+    },
+    {
+      "bytes": 18028,
+      "capture": "captures/realm-slug.body",
+      "id": "realm-slug",
+      "method": "GET",
+      "note": "realm by slug",
+      "sha256": "0f5b54b65872a3a1613618d450aeea6c4c5e4fbc243725ab2658624f7085d26e",
+      "status": 404,
+      "url": "https://worldofwarcraft.blizzard.com/en-us/forever/us/armory/realm/us/area-52",
+      "verdict": "404 absent"
+    },
+    {
+      "bytes": 17670,
+      "capture": "captures/search.body",
+      "id": "search",
+      "method": "GET",
+      "note": "search index; /search/characters is 404",
+      "sha256": "5eeb2b65bec4cf63f6199626ad91b02f444c223adcf1b5d93acace8c5e208456",
+      "status": 500,
+      "url": "https://worldofwarcraft.blizzard.com/en-us/forever/us/armory/search",
+      "verdict": "500 error page, no payload (Error 500 - WoW)"
+    },
+    {
+      "bytes": 18045,
+      "capture": "captures/search-characters.body",
+      "id": "search-characters",
+      "method": "GET",
+      "note": "character search route",
+      "sha256": "94bddc41a8c74d6a05a25b5b2864fa421a6ab905374e75cc2d258006947c5e58",
+      "status": 404,
+      "url": "https://worldofwarcraft.blizzard.com/en-us/forever/us/armory/search/characters",
+      "verdict": "404 absent"
+    },
+    {
+      "bytes": 17721,
+      "capture": "captures/character-index.body",
+      "id": "character-index",
+      "method": "GET",
+      "note": "character index without a slug",
+      "sha256": "8fd735c57714ec648b0cc6d589d2f65baba977897f4dfa95045813a6841b8bbc",
+      "status": 500,
+      "url": "https://worldofwarcraft.blizzard.com/en-us/forever/us/armory/character",
+      "verdict": "500 error page, no payload (Error 500 - WoW)"
+    },
+    {
+      "bytes": 18215,
+      "capture": "captures/character-gear-tab.body",
+      "id": "character-gear-tab",
+      "method": "GET",
+      "note": "gear is not a separate route; it is in the base payload",
+      "sha256": "38ea894a033933e65a7d340092fd752d048e6aba2c0da644dc6fd29203a35baa",
+      "status": 404,
+      "url": "https://worldofwarcraft.blizzard.com/en-us/forever/us/armory/character/saint-durgen/gear",
+      "verdict": "404 absent"
+    },
+    {
+      "bytes": 18095,
+      "capture": "captures/character-unknown.body",
+      "id": "character-unknown",
+      "method": "GET",
+      "note": "unknown character: the site answers its own 500 shell, not a 404",
+      "sha256": "a340e9b9908032aa1dbc5bb2f9874af463b060eeef0ef4006bdbc98e93bc9aaf",
+      "status": 500,
+      "url": "https://worldofwarcraft.blizzard.com/en-us/forever/us/armory/character/no-such-character-xyz",
+      "verdict": "500 error page, no payload (Error 500 - WoW)"
+    },
+    {
+      "bytes": 17908,
+      "capture": "captures/guild-roster-tab.body",
+      "id": "guild-roster-tab",
+      "method": "GET",
+      "note": "roster is a GraphQL tab, not a URL",
+      "sha256": "e7a6b6ca6e21fcef4a00b283c18ff80e370463de168f3ad61f66382810e8bbab",
+      "status": 500,
+      "url": "https://worldofwarcraft.blizzard.com/en-us/forever/us/armory/guild/chosen/members",
+      "verdict": "500 error page, no payload (Error 500 - WoW)"
+    }
+  ],
+  "policy": {
+    "bounded": "one request per fixed path; no recursion, pagination, search or bulk",
+    "site": "Blizzard's public Forever armory, unauthenticated, no login",
+    "third_party": "no third-party database mirrors; tier 4 stays citation-only",
+    "wowhead": "never-pull (tier 4, citation-only)"
+  },
+  "proof": {
+    "armory_parse": "t_ee7497ce \u2014 --self-test/--replay offline over a recorded page",
+    "character_marker": "var characterProfileInitialState",
+    "note": "the base character page uses the same marker armory_parse.py extracts"
+  },
+  "register_row": {
+    "authority": "feeds the character-state path (the armory_parse.py capability)",
+    "cannot_answer": [
+      "the quest log \u2014 the armory does not carry it; that is the addon's dump",
+      "the guild roster as a readable source: it lives behind /graphql persisted queries, which refuse unpersisted calls (400)",
+      "a realm list or a search endpoint at the probed paths (404/500 shells, no payload)",
+      "anything requiring login; the public armory is the unauthenticated slice"
+    ],
+    "register_ref": "comment 135 on t_d2c8a3db, row 3",
+    "serves": [
+      "character identity, level, class/race/faction, guild name+slug",
+      "gear (18 slots), professions with ranks, specs with talent names, stats",
+      "PvP ratings/rank, achievements index, collections/pets, reputations",
+      "a per-character SSR payload for five sub-pages, no client needed"
+    ],
+    "status": "probed; character and its four sub-pages are sources, the guild roster is not directly enumerable",
+    "surface": "Forever armory (Blizzard web, unauthenticated)"
+  },
+  "schema": "armory-census/1"
+}

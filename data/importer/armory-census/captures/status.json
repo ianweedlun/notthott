@@ -1,0 +1,20 @@
+{
+  "character-achievements": 200,
+  "character-base": 200,
+  "character-collections": 200,
+  "character-gear-tab": 404,
+  "character-index": 500,
+  "character-pvp": 200,
+  "character-reputation": 200,
+  "character-unknown": 500,
+  "graphql-get": 400,
+  "graphql-post-unpersisted": 400,
+  "guild-profile": 200,
+  "guild-roster-tab": 500,
+  "guilds-plural": 404,
+  "landing": 200,
+  "realm-list": 500,
+  "realm-slug": 404,
+  "search": 500,
+  "search-characters": 404
+}
