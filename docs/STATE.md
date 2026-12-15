@@ -131,6 +131,13 @@ the stale 1.12.1 tier-2 extract. Live deploy of #561/#564 is gated on the
   after the 71427 read model lands, re-point to
   `.../1.60.1.71427/SkillLine.csv` (supplied by the client-data oracle
   store — no re-stage; `2026-12-15-retire-cmangos-world-db-ruling.md`).
+- Client-build ledger (t_8db675c5): every live `--watch` appends the
+  observation (no-bump included) to
+  `testing/fixtures/client-build/versions-wowf-ledger.jsonl`;
+  offline `--check` validates it and flags `pin-stale` (exit 10) when
+  the newest observed build is ahead of the recording — a WoW-side bump
+  is red by name in CI without network, and the re-pin card reads the
+  chronology for the spot-regression range.
 - Notthott CDN facts (live-probed 2026-12-14): versions endpoint
   `us.version.battle.net/v2/products/wowf/versions` (unauthenticated);
   BuildConfig for 71427 carries `patch` + `patch-index`, **no `hotfix`
