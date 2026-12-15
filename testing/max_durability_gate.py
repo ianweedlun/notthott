@@ -36,6 +36,15 @@ def main():
     base = {tuple(int(x) for x in k.split(':')): v for k, v in d['base'].items()}
     fails = []
 
+    # The committed base must be the rebuilt base, not a truncated subset. The
+    # rebuilt count is recorded in fixtures.json as base_expected_keys with the
+    # rebuild note; a drift fails here so CI cannot pass on a partial base again
+    # (t_e1faf5a7: 24 committed vs 263 rebuilt, invisible to the 33 rows).
+    expected = d.get('base_expected_keys')
+    if expected is not None and len(base) != expected:
+        fails.append(f"committed base has {len(base)} keys; rebuilt count is {expected} "
+                     f"— drift (update base_expected_keys only with a recorded reason)")
+
     fd = model['full_data']
     if fd['mae'] > 2.0 or fd['gt5'] / fd['scored'] > 0.02:
         fails.append(f"full-data regression: mae={fd['mae']} gt5={fd['gt5']}/{fd['scored']}")
