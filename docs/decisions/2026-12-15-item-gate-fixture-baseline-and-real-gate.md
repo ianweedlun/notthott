@@ -51,6 +51,22 @@ leave CI green with no real pinning at all. The real gate above is what keeps
 the real build honest, so the fixture baseline is a CI convenience, not the
 real-page record.
 
+## Evidence (2026-12-15)
+
+- `python3 testing/item_page_gate.py` — OK: fixture build 1.60.1.71139 vs
+  the committed baseline.
+- `python3 testing/item_page_gate.py --self-test` — all 22 planted defects
+  died by name.
+- `python3 testing/golden_split_check.py` — baseline is the stamped fixture
+  build; the real gate refuses the fixture model.
+- `python3 testing/precedence_gate.py` and `--self-test` — OK; 10 planted
+  lies died by name.
+- `python3 testing/real_model_gate.py --model
+  wow-sync/databases/recipes/wow-forever-db/wow_read.db --dist site/dist` —
+  OK on the full real render: 24,511 named items, 6,167 quests, build
+  1.60.1.71346 (built 2026-12-14T15:30:03Z), including the precedence tier
+  rule on the real tree (~82s).
+
 ## How to run
 
 CI (already wired):
