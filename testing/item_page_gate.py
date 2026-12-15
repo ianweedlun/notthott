@@ -2,7 +2,7 @@
 """The item-page gate.
 
 Checks a FRESHLY RENDERED tree against the rules that make an item page
-honest, plus the committed goldens byte-for-byte (zero normalization).
+honest, plus the committed baseline byte-for-byte (zero normalization).
 Every rule has a planted defect in --self-test mode that must turn the
 gate red BY NAME — a rule that cannot fail is not a gate. The expected
 page set comes from the read model itself, never from a hardcoded list,
@@ -10,8 +10,31 @@ and the renderer's own pages=/skipped_no_name= count is asserted against
 the model too (refuted twice: a literal NAMED_IDS plus a discarded
 renderer stdout let a tree the model never had pass as "correct").
 
+Two modes, and the split is the point:
+
+  plain (no --model/--dist)   builds the FIXTURE model and checks it
+                             against the committed fixture baseline
+                             (site/golden, with model.json pinning the
+                             fixture build). CI runs this: it has no real
+                             read model (wow-sync/ is host-local).
+  supplied (--model/--dist)   checks a tree someone else rendered against
+                             the model it was rendered from — this is how
+                             the REAL corpus is gated: the full real render
+                             against the real read model, no golden (the
+                             full corpus is not committable). With
+                             --golden DIR it also byte-checks DIR, whose
+                             model.json must pin the model's build.
+
+The committed baseline is fixture, not real: the old site/golden was a
+patchwork of two builds (23 fixture ids do not exist in the real corpus,
+spells 500-505 are fixture-only) and a faithful real slice needs a
+905-item/987-quest closure with residual gaps. See
+docs/decisions/2026-12-15-item-gate-fixture-baseline-and-real-gate.md.
+
 Usage:
-  item_page_gate.py [--self-test]
+  item_page_gate.py
+  item_page_gate.py --self-test
+  item_page_gate.py --model <read_model.db> --dist <tree> [--golden DIR]
 
 Exits 0 green; non-zero names the first failing rule on stderr.
 """
@@ -30,7 +53,17 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
+# The committed baseline is the FIXTURE build (the same tree the gate builds
+# in CI), not the real corpus: the full real render is ~569 MB and the old
+# 76-page "real" tree was a patchwork of two builds (23 ids exist only in
+# the fixture, spells 500-505 are fixture-only). The real corpus is gated
+# in full by the supplied-tree gate against the model of record — see
+# testing/real_model_gate.py and docs/decisions/2026-12-15-item-gate-
+# fixture-baseline-and-real-gate.md. A golden tree must carry model.json
+# pinning the build it was rendered from; the plain gate and any --golden
+# supplied run verify it before comparing bytes.
 GOLDEN = REPO / "site" / "golden"
+MANIFEST = "model.json"
 # The parent self-test run names its own scratch root for the
 # --from-self-test subprocesses (never a shared fixed path — two runs on
 # one fixed path destroy each other, and a dead run's tree must never be
@@ -329,18 +362,47 @@ def check_pages(dist: Path, stamps: tuple):
         (dist / "search" / "index.html").read_text(), "the search shell")
 
 
+def check_golden_manifest(model: Path, golden: Path):
+    """The golden tree must pin the build it was rendered from.
+
+    Without this, a fixture build could be compared against a real-model
+    baseline (or a stale one) and the byte diff would fail for the wrong
+    reason — or pass for the wrong one. The manifest is data, not a
+    comment: build and built_at must equal the model's read_model_meta,
+    and model.json must be present.
+    """
+    recorded = golden / MANIFEST
+    if not recorded.is_file():
+        fail("golden-manifest",
+             f"{golden} has no {MANIFEST}; a golden tree must pin the build "
+             f"it was rendered from (regenerate it with "
+             f"testing/make_fixture_golden.py, or ship the manifest with it)")
+    saved = json.loads(recorded.read_text())
+    built_at, build = model_stamps(model)
+    if saved.get("build") != build or saved.get("built_at") != built_at:
+        fail("golden-model-pin",
+             f"{golden} is the golden tree for read model build "
+             f"{saved.get('build')} (built_at {saved.get('built_at')}), but the "
+             f"model is build {build} (built_at {built_at}). Goldens and model "
+             f"must be the same build; regenerate the goldens or pass the "
+             f"tree that matches this build.")
+
+
 def check_goldens(dist: Path, golden: Path | None = None):
     """B4: byte-identical to the goldens, zero normalization.
 
-    The plain gate checks the committed goldens (the product rule); the
-    self-test's subprocess checks the run's own scratch copy — a plant
-    against the committed goldens would write residue into the live
-    working tree, and an interrupted run's residue must never be able to
-    flip the next verdict (observed 2026-12-14 during the #539 merge)."""
+    The plain gate checks the committed fixture baseline; the self-test's
+    subprocess checks the run's own scratch copy — a plant against the
+    committed goldens would write residue into the live working tree, and
+    an interrupted run's residue must never be able to flip the next
+    verdict (observed 2026-12-14 during the #539 merge). model.json is
+    the manifest, not a rendered page, so it is excluded from the byte diff
+    and checked by check_golden_manifest instead.
+    """
     if golden is None:
         golden = GOLDEN
     result = subprocess.run(
-        ["diff", "-r", str(golden), str(dist)],
+        ["diff", "-r", "--exclude=" + MANIFEST, str(golden), str(dist)],
         capture_output=True,
         text=True,
     )
@@ -573,6 +635,7 @@ def from_self_test():
     check_icons(dist)
     check_drop_sources(dist, model)
     check_search_index(dist, expected_rows)
+    check_golden_manifest(model, golden)
     check_goldens(dist, golden=golden)
 
 
@@ -639,6 +702,7 @@ def self_test(dist: Path, expected_rows: list, expected_skipped: int):
     pristine_pages = {rel: (dist / rel).read_text() for _, rel, _ in scenarios}
     pristine_search = (dist / "search.json").read_text()
     pristine_golden = (GOLDEN / "index.html").read_text()
+    pristine_manifest = (GOLDEN / MANIFEST).read_text()
 
     # Clean-room rule 1: the goldens plant never touches the committed
     # goldens. The subprocess verifies against this run's own scratch copy
@@ -696,6 +760,16 @@ def self_test(dist: Path, expected_rows: list, expected_skipped: int):
 
         (golden_copy / "index.html").write_text(pristine_golden.replace("</h1>", "tampered</h1>", 1))
         expect_red("goldens", run_gate())
+        (golden_copy / "index.html").write_text(pristine_golden)
+
+        # The manifest pin: a golden tree from a different build must refuse
+        # by name, not diff into a wall of bytes. (The fixture build vs the
+        # old real-model baseline is exactly this mistake.)
+        tampered_manifest = json.loads(pristine_manifest)
+        tampered_manifest["build"] = "1.60.1.99999"
+        (golden_copy / MANIFEST).write_text(json.dumps(tampered_manifest, indent=2) + "\n")
+        expect_red("golden-model-pin", run_gate())
+        (golden_copy / MANIFEST).write_text(pristine_manifest)
 
         # The client's icon tier (t_d051900b): a SECOND tree rendered WITH
         # an icons fixture, so the icon rules fire against real stamps. The
@@ -740,6 +814,7 @@ def self_test(dist: Path, expected_rows: list, expected_skipped: int):
         os.environ[DIST_ENV] = str(dist_icons)
         os.environ[GOLDEN_ENV] = str(root / "golden-icons")
         shutil.copytree(dist_icons, root / "golden-icons")
+        shutil.copy2(GOLDEN / MANIFEST, root / "golden-icons" / MANIFEST)
         try:
             baseline = run_gate()
             if baseline.returncode != 0:
@@ -782,7 +857,8 @@ def self_test(dist: Path, expected_rows: list, expected_skipped: int):
             (dist / rel).write_text(text)
 
     # The committed goldens were never opened for writing — assert it.
-    if (GOLDEN / "index.html").read_text() != pristine_golden:
+    if ((GOLDEN / "index.html").read_text() != pristine_golden
+            or (GOLDEN / MANIFEST).read_text() != pristine_manifest):
         print("ITEM_PAGE_GATE SELF-TEST FAIL: the committed goldens changed "
               "during the self-test — residue in the live working tree")
         sys.exit(1)
@@ -825,24 +901,35 @@ def main():
 
     # Supplied-tree mode: the same rules over a tree someone else rendered
     # (the real corpus, a staging dir), reading expectations from the model
-    # that tree was rendered from. No fixture build, no render, no goldens
-    # (the committed goldens are the fixture baseline, not this tree's).
-    #   item_page_gate.py --model <read_model.db> --dist <tree>
+    # that tree was rendered from. No fixture build, no render. The real
+    # corpus is gated here, against the model — the committed baseline is
+    # the fixture baseline, not this tree's. With --golden DIR the tree is
+    # additionally checked byte-for-byte against DIR, and DIR's model.json
+    # must pin this model's build (the real slice / staging case).
+    #   item_page_gate.py --model <read_model.db> --dist <tree> [--golden DIR]
     argv = sys.argv[1:]
     if "--model" in argv or "--dist" in argv:
         try:
             model = Path(argv[argv.index("--model") + 1])
             dist = Path(argv[argv.index("--dist") + 1])
         except (IndexError, ValueError):
-            print("usage: item_page_gate.py --model <read_model.db> --dist <tree>", file=sys.stderr)
+            print("usage: item_page_gate.py --model <read_model.db> --dist <tree> "
+                  "[--golden DIR]", file=sys.stderr)
             sys.exit(2)
+        golden = Path(argv[argv.index("--golden") + 1]) if "--golden" in argv else None
         expected_rows, _skipped = expected_from_model(model)
         check_page_set(dist, [row[0] for row in expected_rows])
         check_pages(dist, model_stamps(model))
         check_icons(dist)
         check_drop_sources(dist, model)
         check_search_index(dist, expected_rows)
-        print("ITEM_PAGE_GATE OK supplied tree: provenance, absence, drop sources, search index all green")
+        if golden is not None:
+            check_golden_manifest(model, golden)
+            check_goldens(dist, golden)
+            print(f"ITEM_PAGE_GATE OK supplied tree + {golden}: rules, manifest pin "
+                  f"and byte goldens all green")
+        else:
+            print("ITEM_PAGE_GATE OK supplied tree: provenance, absence, drop sources, search index all green")
         return
 
     # A root unique to THIS run: two runs on one shared fixed path destroy
@@ -870,8 +957,11 @@ def main():
         check_icons(dist)
         check_drop_sources(dist, model)
         check_search_index(dist, expected_rows)
+        check_golden_manifest(model, GOLDEN)
         check_goldens(dist)
-        print("ITEM_PAGE_GATE OK provenance, absence, drop sources, escaping, goldens all green")
+        print("ITEM_PAGE_GATE OK fixture build vs the committed fixture baseline: "
+              "provenance, absence, drop sources, escaping, goldens all green "
+              f"(baseline {GOLDEN}, build {model_stamps(model)[1]})")
     finally:
         shutil.rmtree(root, ignore_errors=True)
 

@@ -2,10 +2,14 @@
 """The precedence gate: ladder rule 5 — every answer names its tier.
 
 `docs/data-precedence.md` is the authority on which tier answers which field.
-The gate reads the committed golden tree (`site/golden`), because
-`item_page_gate.py` has already proven, in the same CI job, that a fresh
-render is byte-identical to those bytes. So this gate needs no cargo, no
-database and no fixture build: it inspects the product that ships.
+The gate reads a rendered tree, `site/golden` by default: the committed
+baseline the CI job just proved a fresh render is byte-identical to. Set
+`NOTTHOTT_PRECEDENCE_GOLDEN` to gate another tree — the real-model gate
+points it at the real render, because the shipped product is real while the
+committed baseline is the fixture build (see
+docs/decisions/2026-12-15-item-gate-fixture-baseline-and-real-gate.md).
+This gate needs no cargo and no database either way: it inspects the product
+it is given.
 
 Nine page rules and one stamp-truth rule, each with a planted lie that
 `--self-test` proves turns the gate red BY NAME:
@@ -59,6 +63,7 @@ Exit 0 green; 1 names every failing rule on stdout; 3 the inputs are missing.
 """
 
 import json
+import os
 import re
 import shutil
 import sys
@@ -68,7 +73,9 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 DOC = Path("docs") / "data-precedence.md"
-GOLDEN = Path("site") / "golden"
+GOLDEN = (Path(os.environ["NOTTHOTT_PRECEDENCE_GOLDEN"])
+          if "NOTTHOTT_PRECEDENCE_GOLDEN" in os.environ
+          else Path("site") / "golden")
 
 # The tiers the ladder can name. `snapshot` is tier 1's dated sub-rank: the
 # document's tie-break rule 4 puts a client-cache export one build earlier
