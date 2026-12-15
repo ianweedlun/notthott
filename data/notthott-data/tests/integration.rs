@@ -74,8 +74,9 @@ fn reads_items_with_provenance_from_a_real_build() {
     build_fixture(&root);
     let model = ReadModel::open(model_path(&root)).expect("open the built model");
 
-    // A5: the stamps the producer recorded, verbatim.
-    assert_eq!(model.schema_version(), "2");
+    // A5: the stamps the producer recorded, verbatim. Schema 3 since the
+    // NPC surfaces joined the model (CAPABILITIES row 4).
+    assert_eq!(model.schema_version(), "3");
     assert_eq!(model.built_at(), "2026-11-18T11:06:40Z");
 
     // A complete row: every field answered with the KB row's own stamp.
