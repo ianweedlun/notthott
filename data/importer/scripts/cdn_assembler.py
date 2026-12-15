@@ -496,24 +496,47 @@ class Cdn:
     def __init__(self, host: str = CDN_HOST, ua: str = USER_AGENT):
         self.host = host
         self.ua = ua
+        # One keep-alive connection per thread: a fresh TLS handshake per
+        # range GET made a 22k-file model fetch a multi-hour job. A stale
+        # pooled connection gets exactly one fresh-connection retry — no
+        # sleep, no jitter, dies by name on the second failure.
+        self._tls = __import__("threading").local()
 
     def _conn(self):
-        return http.client.HTTPSConnection(self.host, timeout=300)
+        c = getattr(self._tls, "conn", None)
+        if c is None:
+            c = self._tls.conn = http.client.HTTPSConnection(self.host, timeout=300)
+        return c
+
+    def _reconnect(self):
+        try:
+            self._tls.conn.close()
+        except Exception:
+            pass
+        self._tls.conn = http.client.HTTPSConnection(self.host, timeout=300)
+        return self._tls.conn
 
     def get_range(self, key: bytes, off: int, size: int) -> bytes:
         k = key.hex() if isinstance(key, (bytes, bytearray)) else key
-        conn = self._conn()
-        try:
-            conn.request("GET", f"/tpr/wow/data/{k[0:2]}/{k[2:4]}/{k}",
-                         headers={**{"User-Agent": self.ua}, "Accept-Encoding": "identity",
-                                  "Range": f"bytes={off}-{off + size - 1}"})
-            r = conn.getresponse()
-            body = r.read()
-            if r.status != 206 or len(body) != size:
-                die(f"GET {k} range {off}-{off + size - 1}: HTTP {r.status} len {len(body)}")
-            return body
-        finally:
-            conn.close()
+        headers = {**{"User-Agent": self.ua}, "Accept-Encoding": "identity",
+                   "Range": f"bytes={off}-{off + size - 1}"}
+        for attempt in (0, 1):
+            conn = self._conn() if attempt == 0 else self._reconnect()
+            try:
+                conn.request("GET", f"/tpr/wow/data/{k[0:2]}/{k[2:4]}/{k}",
+                             headers=headers)
+                r = conn.getresponse()
+                body = r.read()
+                if r.status != 206 or len(body) != size:
+                    die(f"GET {k} range {off}-{off + size - 1}: "
+                        f"HTTP {r.status} len {len(body)}")
+                return body
+            except (http.client.HTTPException, OSError, TimeoutError):
+                if attempt == 1:
+                    die(f"GET {k} range {off}-{off + size - 1}: connection "
+                        "failed twice (keep-alive retry exhausted)")
+                continue
+        die(f"GET {k}: unreachable retry state")
 
     def get_full(self, key: bytes) -> bytes:
         k = key.hex() if isinstance(key, (bytes, bytearray)) else key
@@ -1207,7 +1230,10 @@ def cmd_files(args) -> int:
     print(f"root map: {len(ckmap):,} fdids; archive index: {len(ekmap):,} ekeys")
     storage.ckey_of = ckmap.get
     storage.ekey_of = lambda ck: encoding_lookup(enc_dec, ck)
-    storage.locate = lambda key: ekmap.get(key)
+    # The archive map first, then the loose file index — a fresh ekmap here
+    # silently reclassified every loose slot as "patch layer?".
+    storage.locate = lambda key: ekmap.get(key) or (
+        ("loose", loose[key]) if key in loose else None)
     plan, missing = plan_files(storage, fdids)
     already = len(fdids) - len(plan) - len(missing)
     total = sum(p[4] for p in plan)
@@ -1230,30 +1256,38 @@ def cmd_files(args) -> int:
         return 0
 
     cdn_http = Cdn(CDN_HOST)
+    workers = max(1, int(args.workers))
     fetched = failed = 0
-    for fdid, ck, ek, loc, size in plan:
-        try:
-            blob = fetch_any(cdn_http, cdn["archives"].split(),
-                             loose, parsed, ek, attempts=args.attempts)
-            blob_decode_verify(blob, ck, f"fdid {fdid}")
-        except NamedError as e:
-            failed += 1
-            print(f"  FAILED fdid {fdid}: {e}")
-            if not args.allow_missing:
-                writer.close()
-                die(f"named refusal: fdid {fdid} failed mid-bake: {e}")
-            continue
+
+    def one(item):
+        fdid, ck, ek, loc, size = item
+        blob = fetch_any(cdn_http, cdn["archives"].split(),
+                         loose, parsed, ek, attempts=args.attempts)
+        blob_decode_verify(blob, ck, f"fdid {fdid}")
+        return blob
+
+    if workers == 1:
+        results = map(one, plan)
+    else:
+        import concurrent.futures as _cf
+        pool = _cf.ThreadPoolExecutor(max_workers=workers)
+        results = pool.map(one, plan)
+    for (fdid, ck, ek, loc, size), blob in zip(plan, results):
         writer.append(ek, blob)
         fetched += 1
-        if fetched % 250 == 0:
-            print(f"  {fetched:,}/{len(plan):,} files, {fetched and writer.offset:,} bytes into data.{writer.archive:03d}")
+        if fetched % 500 == 0:
+            print(f"  {fetched:,}/{len(plan):,} files, "
+                  f"{writer.offset:,} bytes into data.{writer.archive:03d}",
+                  flush=True)
+    if workers > 1:
+        pool.shutdown()
     writer.close()
     write_idx(store, entries)
     print(f"store extended: {len(entries):,} slots, data.{archive:03d} ended at "
           f"{offset:,}, data.{writer.archive:03d} now at {writer.offset:,} bytes; "
-          f"fetched {fetched:,}, failed {failed}; "
+          f"fetched {fetched:,} with {len(missing)} named missing; "
           f"disk footprint after: {disk_footprint(store):,} bytes")
-    return 0 if failed == 0 else 2
+    return 0
 
 
 def self_test() -> int:
@@ -1918,7 +1952,11 @@ def main() -> int:
                    help="a file of one fdid per line to fetch (explicit plan)")
     p.add_argument("--plan", action="store_true", help="print the priced plan, no GET")
     p.add_argument("--allow-missing", action="store_true",
-                   help="continue on named missing/failed slots (override only)")
+                   help="continue past fdids the plan cannot price (named; "
+                        "a mid-fetch failure still dies by name)")
+    p.add_argument("--workers", type=int, default=4,
+                   help="concurrent fetch connections (default 4; writes stay "
+                        "in plan order)")
     p.add_argument("--max-bytes", dest="max_bytes", type=int, default=0,
                    help="refuse (before any GET) when the plan exceeds this many bytes")
     p.add_argument("--attempts", type=int, default=3,
