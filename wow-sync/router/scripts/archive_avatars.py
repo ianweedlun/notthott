@@ -51,9 +51,19 @@ The client paths come from the environment so a checkout can point at whatever
 install it owns:
 
     FORGE      path to the `forge` binary
-    DEFS       path to the wowdbdefs directory
     LISTFILE   community listfile csv
+    DEFS       path to the wowdbdefs directory
     WOW_CLIENT the World of Warcraft install
+    WOWSER_FORMAT path to @wowserhq/format (the renderer's parser); the
+               worktree default is data/importer/icons/node_modules/@wowserhq/format
+
+    A full-bake acceptance needs host-local assets a clean checkout does not
+    carry: the CDN-assembled client store (cdn_assembler.py, ~1.8 GB), the
+    extracted-file cache under $CACHE/notthott/avatars/raw, the client-tables
+    CSVs (passed via --tables), and the forge binary (polestar's rust build).
+    What a bare tree CAN verify: `--plan` (prices every slot), `--verify`
+    (re-reads the committed report against the committed cache listing), the
+    site's cargo tests (pinned goldens), and render_bust.js --self-test.
     CACHE      defaults to ${XDG_CACHE_HOME:-~/.cache}/notthott/avatars
 """
 
