@@ -1,6 +1,6 @@
 {
   "captured": "2026-12-03",
-  "corpus": "notthott ask-engine question corpus (63 probes)",
+  "corpus": "notthott ask-engine question corpus (68 probes: 63 existing + 5 item-filter)",
   "method": "Discourse search API (us/eu Blizzard forums, category 347), Reddit public search, Wowhead Forever quest pages via extract, guide and YouTube titles",
   "provenance_fields": "id, src, url, date, family, path, title, quote, intent, slots (+ note, quote_scope) are preserved verbatim from the snapshot; they are the harvest's provenance, not the engine's expectation",
   "questions": [
@@ -1510,6 +1510,141 @@
       "src": "wowhead",
       "title": "Magic Dust - where do I pick up Glittering Dust?",
       "url": "https://www.wowhead.com/forever/quest=8251"
+    },
+    {
+      "capability": "search & suggest",
+      "date": "2026-12-14",
+      "deviation": "Authored filter probe: explicit kind + id range; the answer routes through shipped search, not a page for the range.",
+      "expected_intent": "item-filter",
+      "expected_outcome": "answer",
+      "expected_slots": {
+        "id_range": "100-200",
+        "kind": "item",
+        "q": "items 100-200"
+      },
+      "family": "item-filter",
+      "id": "I01",
+      "intent": "item-filter",
+      "missing": null,
+      "path": "search-page",
+      "quote": "Show me items 100-200, I want to see what drops in that range.",
+      "quote_scope": "title",
+      "refusal_class": null,
+      "route": "/search/?q=items 100-200",
+      "slots": {
+        "filter": "items 100-200"
+      },
+      "src": "tender-authored",
+      "title": "Show me items 100-200",
+      "url": ""
+    },
+    {
+      "capability": "search & suggest",
+      "date": "2026-12-14",
+      "deviation": "Authored filter probe: explicit kind + id range; the answer routes through shipped search, not a page for the range.",
+      "expected_intent": "item-filter",
+      "expected_outcome": "answer",
+      "expected_slots": {
+        "id_range": "1-100",
+        "kind": "spell",
+        "q": "spells 1-100"
+      },
+      "family": "item-filter",
+      "id": "I02",
+      "intent": "item-filter",
+      "missing": null,
+      "path": "search-page",
+      "quote": "Give me spells 1-100, I am comparing what drops in that band.",
+      "quote_scope": "title",
+      "refusal_class": null,
+      "route": "/search/?q=spells 1-100",
+      "slots": {
+        "filter": "spells 1-100"
+      },
+      "src": "tender-authored",
+      "title": "Give me spells 1-100",
+      "url": ""
+    },
+    {
+      "capability": "search & suggest",
+      "date": "2026-12-14",
+      "deviation": "Authored filter probe: explicit kind + id range; the answer routes through shipped search, not a page for the range.",
+      "expected_intent": "item-filter",
+      "expected_outcome": "answer",
+      "expected_slots": {
+        "id_range": "1-60",
+        "kind": "quest",
+        "q": "quests 1-60"
+      },
+      "family": "item-filter",
+      "id": "I03",
+      "intent": "item-filter",
+      "missing": null,
+      "path": "search-page",
+      "quote": "Find quests 1-60, I am starting fresh and need the early range.",
+      "quote_scope": "title",
+      "refusal_class": null,
+      "route": "/search/?q=quests 1-60",
+      "slots": {
+        "filter": "quests 1-60"
+      },
+      "src": "tender-authored",
+      "title": "Find quests 1-60",
+      "url": ""
+    },
+    {
+      "capability": "search & suggest",
+      "date": "2026-12-14",
+      "deviation": "Authored filter probe: explicit kind + single id; the answer routes through shipped search, not a page for the id.",
+      "expected_intent": "item-filter",
+      "expected_outcome": "answer",
+      "expected_slots": {
+        "id_range": "100",
+        "kind": "item",
+        "q": "item 100"
+      },
+      "family": "item-filter",
+      "id": "I04",
+      "intent": "item-filter",
+      "missing": null,
+      "path": "search-page",
+      "quote": "Show me item 100, I want the single entry, not a range.",
+      "quote_scope": "title",
+      "refusal_class": null,
+      "route": "/search/?q=item 100",
+      "slots": {
+        "filter": "item 100"
+      },
+      "src": "tender-authored",
+      "title": "Show me item 100",
+      "url": ""
+    },
+    {
+      "capability": "search & suggest",
+      "date": "2026-12-14",
+      "deviation": "Authored filter probe: explicit kind + single id; the answer routes through shipped search, not a page for the id.",
+      "expected_intent": "item-filter",
+      "expected_outcome": "answer",
+      "expected_slots": {
+        "id_range": "700",
+        "kind": "quest",
+        "q": "quest 700"
+      },
+      "family": "item-filter",
+      "id": "I05",
+      "intent": "item-filter",
+      "missing": null,
+      "path": "search-page",
+      "quote": "Give me quest 700, I want that one quest by id.",
+      "quote_scope": "title",
+      "refusal_class": null,
+      "route": "/search/?q=quest 700",
+      "slots": {
+        "filter": "quest 700"
+      },
+      "src": "tender-authored",
+      "title": "Give me quest 700",
+      "url": ""
     }
   ],
   "source": "consult-only predecessor snapshot ~/backups/notthott-public-snapshot-20261205.git @ 612ed6d6, testing/fixtures/question-corpus/questions.json — read once at fixture-authoring time per the predecessor-snapshot ruling; never read at test time or at runtime",

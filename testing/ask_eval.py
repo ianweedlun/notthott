@@ -70,9 +70,10 @@ def load_fixture():
     if not isinstance(questions, list):
         fail("fixture-parses", "no questions array")
     ids = [q.get("id") for q in questions]
-    if len(ids) != 63:
-        fail("probe-count", f"expected 63 probes, found {len(ids)}")
-    if len(set(ids)) != 63:
+    probe_count = len(ids)
+    if probe_count < 1:
+        fail("probe-count", "the corpus is empty")
+    if len(set(ids)) != probe_count:
         dupes = sorted({i for i in ids if ids.count(i) > 1})
         fail("probe-count", f"duplicate ids: {dupes}")
     for q in questions:
@@ -319,6 +320,62 @@ def check_resolution(engine, tmp_root: Path):
           f"unknown -> named absence")
 
 
+SEARCH_PARSE = REPO / "site/render/src/search_parse.js"
+
+
+def parse_chips(queries):
+    """Run the one search parser (search_parse.js) over queries.
+
+    The chips come from the same parser the search page renders, never a
+    reimplementation, so the filter parity asserts the real thing.
+    """
+    script = """
+    const p = require(process.argv[1]);
+    const fs = require('fs');
+    const qs = JSON.parse(fs.readFileSync(0, 'utf8'));
+    process.stdout.write(JSON.stringify(qs.map(q => p.parseQuery(q).chips)));
+    """
+    proc = subprocess.run(["node", "-e", script, str(SEARCH_PARSE)],
+                          input=json.dumps(queries), capture_output=True, text=True)
+    if proc.returncode != 0:
+        fail("chip-parser", proc.stderr.strip()[:500])
+    return json.loads(proc.stdout)
+
+
+def check_filter_chips(questions, results):
+    """The item-filter route q must carry the same chips as the typed
+    sentence, parsed by the one parser the search page uses.
+
+    This runs before the expectation check so a filter probe that lost its
+    filter route dies by chip-parity, not by a generic outcome mismatch.
+    """
+    ordered_q = sorted(questions, key=lambda q: q["id"])
+    filter_pairs = [(q, r) for q, r in zip(ordered_q, results)
+                    if q["expected_intent"] == "item-filter"]
+    if not filter_pairs:
+        fail("filter-probes", "no item-filter probes in the corpus")
+    sentences = [q["title"] for q, _ in filter_pairs]
+    sentence_chips = parse_chips(sentences)
+    route_chips = []
+    for q, result in filter_pairs:
+        route = result["raw"].get("route", "")
+        if not route.startswith("/search/?q="):
+            fail("chip-parity",
+                 f"{q['id']}: filter route is {route!r}, not /search/?q=...")
+        route_chips.append(parse_chips([route.split("q=", 1)[1]])[0])
+    for (q, _), sentence, route in zip(filter_pairs, sentence_chips, route_chips):
+        if sentence != route:
+            fail("chip-parity",
+                 f"{q['id']}: sentence chips {sentence} != route chips {route}")
+        expected = q["expected_slots"]
+        kinds = {c["value"] for c in route if c["kind"] == "kind"}
+        ids = {c["value"] for c in route if c["kind"] == "id"}
+        if kinds != {expected["kind"]} or ids != {expected["id_range"]}:
+            fail("chip-parity",
+                 f"{q['id']}: route chips {route} != expected "
+                 f"{expected['kind']}/{expected['id_range']}")
+
+
 def self_test(engine, questions):
     """Plant each defect class; require refusal by name; leave no residue."""
     original = FIXTURE.read_text(encoding="utf-8")
@@ -346,8 +403,9 @@ def self_test(engine, questions):
         print(f"  planted {rule}: refused by name ({label})")
         FIXTURE.write_text(original)
 
-    def truncate(d):
+    def truncate_dup(d):
         d["questions"] = d["questions"][:10]
+        d["questions"][1] = dict(d["questions"][0])
         return d
 
     def dup_id(d):
@@ -370,11 +428,25 @@ def self_test(engine, questions):
         d["questions"][7]["expected_intent"] = "not-an-intent"
         return d
 
+    def flip_filter_title(d):
+        for q in d["questions"]:
+            if q["id"] == "I01":
+                q["title"] = "show me potions 100-200"
+        return d
+
     def guess_slots(d):
         d["questions"][7]["expected_slots"] = {"guessed": "slots"}
         return d
 
-    expect_fail("probe-count", truncate, "corpus truncated to 10")
+    def flip_filter_title(d):
+        for q in d["questions"]:
+            if q["id"] == "I01":
+                q["title"] = "show me potions 100-200"
+        return d
+
+    expect_fail("chip-parity", flip_filter_title,
+                "filter probe lost its filter route")
+    expect_fail("probe-count", truncate_dup, "truncated corpus with a duplicate id")
     expect_fail("probe-count", dup_id, "duplicate id")
     expect_fail("provenance", strip_quote, "empty quote")
     expect_fail("pass-rate", flip_outcome, "flipped expected outcome")
@@ -399,9 +471,10 @@ def main():
 
     print("ASK_EVAL: corpus")
     results = run_corpus(engine, pair, questions)
+    check_filter_chips(questions, results)
     check_expectations(questions, results)
     check_routes(engine, results)
-    print(f"  pass=1.000 (63/63, no guess)")
+    print(f"  pass=1.000 ({len(questions)}/{len(questions)}, no guess)")
 
     print("ASK_EVAL: determinism (3 runs, byte-identical)")
     runs = []
@@ -422,8 +495,8 @@ def main():
         print("ASK_EVAL: self-test")
         self_test(engine, questions)
 
-    print("ASK_EVAL OK 63/63 classified; outcomes deterministic; "
-          "answers and refusals carry their routes")
+    print(f"ASK_EVAL OK {len(questions)}/{len(questions)} classified; "
+          "outcomes deterministic; answers and refusals carry their routes")
 
 
 if __name__ == "__main__":

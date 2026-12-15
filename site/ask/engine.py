@@ -56,6 +56,7 @@ ROUTE_TABLE = {
     ),
     "item": ("item page", "/item/<id>/", True, None),
     "item-search": ("search & suggest", "/search/?q={q}", True, None),
+    "item-filter": ("search & suggest", "/search/?q={q}", True, None),
     "recipe": ("spell & recipe page", "/spell/<id>/", True, None),
     "quest": ("quest page", "/quest/<id>/", True, None),
     "npc": ("NPC & vendor page", "/npc/<id>/", False, "NPC & vendor pages"),
@@ -77,6 +78,34 @@ _RESOLVABLE = {
     "quest": ("quest", "quest"),
     "recipe": ("item", "spell"),
 }
+
+# kind_word values from the ask templates -> the index's canonical kind.
+KIND_WORDS = {
+    "item": "item",
+    "items": "item",
+    "spell": "spell",
+    "spells": "spell",
+    "quest": "quest",
+    "quests": "quest",
+}
+
+_FILTER_RE = re.compile(
+    r"^(items|item|spells|spell|quests|quest)\s+(\d+(?:[-\u2013/]\d+)?)$",
+    re.I,
+)
+
+
+def _filter_slots(raw):
+    """Parse an explicit kind + id/range filter. None when the span is not
+    one: the caller refuses by name, never guesses a route."""
+    if raw is None:
+        return None
+    match = _FILTER_RE.match(str(raw).strip())
+    if not match:
+        return None
+    kind = KIND_WORDS[match.group(1).lower()]
+    return {"kind": kind, "id_range": match.group(2),
+            "q": f"{match.group(1).lower()} {match.group(2)}"}
 
 # Follow-up slot overrides (card 3): the follow-up URL re-runs the last
 # intent with these slots overridden as plain query params. Any other
@@ -207,6 +236,10 @@ def read_slots(intent, result):
             continue  # search-query slot is derived from other slots below
         else:
             slots[name] = raw
+    if intent == "item-filter":
+        parsed = _filter_slots(slots.pop("filter", None))
+        if parsed is not None:
+            slots.update(parsed)
     if intent == "item-search":
         # The shipped search route takes the most specific captured name.
         for key in ("item_set", "dungeon", "item"):
@@ -286,6 +319,8 @@ def answer(text, engine=None, resolver=None):
         }
     intent = result.intent.name
     slots = read_slots(intent, result)
+    if intent == "item-filter" and "q" not in slots:
+        return _filter_refusal(statuses)
     return _outcome(intent, slots, statuses, resolver)
 
 
@@ -323,6 +358,10 @@ def answer_with_overrides(text, overrides, engine=None, resolver=None):
             slots[key] = _read_level(value)
         else:
             slots[key] = value
+    if intent == "item-filter":
+        parsed = _filter_slots(slots.pop("filter", None))
+        if parsed is not None:
+            slots.update(parsed)
     if intent == "item-search":
         # The shipped search route takes the most specific captured name,
         # re-derived over the overridden slots.
@@ -330,7 +369,23 @@ def answer_with_overrides(text, overrides, engine=None, resolver=None):
             if key in slots:
                 slots["q"] = slots[key]
                 break
+    if intent == "item-filter" and "q" not in slots:
+        return _filter_refusal(statuses)
     return _outcome(intent, slots, statuses, resolver)
+
+
+def _filter_refusal(statuses):
+    """An explicit filter that is not a kind + id/range is a menu, never a
+    guessed route."""
+    return {
+        "kind": "menu",
+        "intent": None,
+        "slots": {},
+        "capability": None,
+        "route": "/",
+        "missing": "explicit kind/id filter",
+        "menu": _menu(statuses),
+    }
 
 
 def _menu(statuses):

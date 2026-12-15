@@ -78,6 +78,10 @@ lists:
     wildcard: true
   activity:
     wildcard: true
+  kind_word:
+    wildcard: true
+  filter:
+    wildcard: true
 
 intents:
   route:
@@ -122,6 +126,19 @@ intents:
           - "{dungeon} full quest {noise1}"
       - sentences:
           - "{noise1} where do i pick up {item}"
+
+  item-filter:
+    # Explicit kind + id/range filters -> the shipped search route. The
+    # route q carries the same chips as the typed sentence; ask_eval checks
+    # that parity with search_parse.parseQuery, so a filter that loses a
+    # chip is a refusal of its own, not a silent rewrite.
+    data:
+      - sentences:
+          - "show me {filter}"
+      - sentences:
+          - "give me {filter}"
+      - sentences:
+          - "find {filter}"
 
   recipe:
     # Crafting/recipe questions -> the shipped spell & recipe page.
