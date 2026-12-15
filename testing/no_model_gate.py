@@ -55,14 +55,18 @@ ALLOWED_ROOTS = frozenset((
     "urllib", "xml", "zlib", "zoneinfo",
     # real CASC dependency for 4-mode BLTE (not a model); added by t_ba433b23
     "lz4",
+    # stdlib the tree grew into: the avatars lane's bounded forge workers
+    # (locks + semaphore) and the looks self-test runner
+    "threading", "unittest",
     # vendored hassil dependencies
     "hassil", "yaml",
     # browser automation for the design gate (test-only, not a model);
     # added by t_d7b36279's residual PR, whose scope includes design_gate
     "playwright",
     # first-party modules
-    "armory_parse", "character_render", "client_items", "db_paths",
-    "item_page_gate", "max_durability_fit", "max_durability_wago_gate",
+    "armory_parse", "avatar_armour", "avatar_look", "character_render",
+    "client_items", "db_paths", "item_page_gate", "looks",
+    "max_durability_fit", "max_durability_wago_gate",
     "memory", "real_model_gate",
 ))
 

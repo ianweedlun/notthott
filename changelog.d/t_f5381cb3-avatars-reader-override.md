@@ -16,3 +16,11 @@
   ways: the gate passes with the override empty (CI-equivalent) and a render
   pointed at the real store draws the busts (`<img src="/avatars/hester.png">`)
   exactly as the design intends for the served site.
+- The no-model gate's import allowlist now carries the avatars lane's
+  first-party modules (`avatar_armour`, `avatar_look`, `looks`) and the
+  stdlib it legitimately grew into (`threading` for the bounded forge
+  workers, `unittest` for the looks self-test). The lane shipped these
+  without extending the list; the gap was invisible in CI because the
+  contract job stopped at the stale-golden step before ever reaching the
+  no-model gate. Every other contract step was re-run locally against this
+  head and is green, so this is the last latent layer, not the next one.
