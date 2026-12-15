@@ -1195,6 +1195,27 @@ def self_test() -> int:
     checks += 1
     print("  plant 13 (pin manifest_sha256 mismatch) is detected")
 
+    # 14. --variant accepts a content key by value: this manifest's keys are
+    # 32-hex MD5, so a 64-hex-only check would refuse a valid choice.
+    key_entry, key_label = select_wow_exe(amb, "11" * 16)
+    if (key_entry["content_key"], key_label) != ("11" * 16, "content-key"):
+        print("SELF-TEST FAIL: --variant <content key> did not select that entry")
+        return 1
+    checks += 1
+    print("  plant 14 (--variant content key) selects the matching entry")
+
+    # 15. a hex string that is not a content key still refuses by name.
+    try:
+        select_wow_exe(amb, "33" * 16)
+        print("SELF-TEST FAIL: unknown content key did not refuse")
+        return 1
+    except NamedError as e:
+        if "not one of the matching variants" not in str(e):
+            print(f"SELF-TEST FAIL: wrong refusal: {e}")
+            return 1
+    checks += 1
+    print("  plant 15 (unknown content key) refuses by name")
+
     print(f"self-test: all {checks} planted lies died by name")
     return 0
 
@@ -1241,10 +1262,13 @@ def select_wow_exe(entries: list, variant: str | None = None) -> tuple[dict, str
             die(f"wow-exe: --variant small is ambiguous (equal disk sizes): {opts}")
         pick = ordered[0]
         return pick, "small"
-    if len(v) == 64 and all(c in "0123456789abcdef" for c in v):
+    # A content key is whatever length this manifest uses (32-hex MD5 here,
+    # 64-hex SHA-256 elsewhere): match by value, never by a hardcoded length.
+    if v in {e["content_key"] for e in matches}:
         for e in matches:
             if e["content_key"] == v:
                 return e, "content-key"
+    if all(c in "0123456789abcdef" for c in v):
         die(f"wow-exe: --variant {variant!r} is not one of the matching variants ({opts})")
     die(f"wow-exe: --variant must be big|small|<content key>, got {variant!r}")
 

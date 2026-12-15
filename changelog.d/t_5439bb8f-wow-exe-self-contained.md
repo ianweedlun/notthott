@@ -17,3 +17,7 @@
   `manifest_sha256` when it is supplied, and `wow-exe` passes it on every
   check — so a manifest swap with identical entry fields is refused before
   any fetch (exit 2, named). A new self-test plant 13 covers this.
+- **`--variant` accepts a content key by value.** The old check only accepted
+  64-hex (SHA-256) keys, but this manifest's content keys are 32-hex MD5, so
+  the documented `--variant <content key>` refused a valid choice. Keys are
+  matched by value now; plants 14-15 cover the positive and negative cases.
