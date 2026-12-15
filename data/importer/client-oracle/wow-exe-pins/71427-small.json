@@ -1,0 +1,33 @@
+{
+ "build": "71427",
+ "content_key": "bf5307edbee7eaed4bed8f68fc0f11ee",
+ "disk_size": 68592082,
+ "manifest": "files-71427.json",
+ "manifest_sha256": "fb816d7db80d080133de19be45ef3d5a95d4f2438f7ac1a0039ec59f4187c759",
+ "name": "Wow.exe",
+ "sha256": "29f3c0aacbafc8e7d80d22776c59b21b46fb843cf17f84d7f563c613ad70e351",
+ "size": 81810640,
+ "tags": [
+  "CN",
+  "EU",
+  "KR",
+  "TW",
+  "US",
+  "Windows",
+  "deDE",
+  "enUS",
+  "esES",
+  "esMX",
+  "frFR",
+  "koKR",
+  "ptBR",
+  "ruRU",
+  "speech",
+  "text",
+  "x86_64",
+  "zhCN",
+  "zhTW"
+ ],
+ "tool": "cdn_assembler.py wow-exe/1",
+ "variant": "small"
+}
