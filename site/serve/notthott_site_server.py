@@ -285,8 +285,15 @@ class Handler(_AskHandlerMixin, BaseHTTPRequestHandler):
             self.send_error(404, "notthott: no such page")
             return
         self.send_response(200)
-        self.send_header("Content-Type", "text/html; charset=utf-8"
-                         if path.suffix in (".html", "") else "application/json")
+        # The rendered tree is pages, JSON indexes and the client's icon
+        # PNGs; the type follows the suffix, nothing is sniffed.
+        content_type = {
+            ".html": "text/html; charset=utf-8",
+            "": "text/html; charset=utf-8",
+            ".json": "application/json",
+            ".png": "image/png",
+        }.get(path.suffix, "application/octet-stream")
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         if not head_only:

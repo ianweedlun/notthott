@@ -6,7 +6,7 @@
 //! Every format template is a raw string, so the emitted HTML never
 //! carries stray escapes: what you read in the template is the bytes.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -22,18 +22,111 @@ use notthott_data::{
 /// capability replaced.
 const SUGGEST_INLINE_TOP: usize = 64;
 
+/// The client's own icon index (`index.tsv`, written by
+/// data/importer/scripts/client_icons.py): the item -> icon file data id
+/// map, the encrypted ledger and the build pin, plus the cache directory
+/// the PNGs live in. The file is a deterministic line format — no JSON
+/// library lives in this renderer.
+struct IconIndex {
+    dir: PathBuf,
+    build: String,
+    items: BTreeMap<i64, i64>,
+    encrypted: BTreeSet<i64>,
+}
+
+impl IconIndex {
+    fn load(dir: &Path) -> Result<IconIndex, String> {
+        let path = dir.join("index.tsv");
+        let text = std::fs::read_to_string(&path)
+            .map_err(|e| format!("icons: cannot read {}: {e}", path.display()))?;
+        let mut build: Option<String> = None;
+        let mut items = BTreeMap::new();
+        let mut encrypted = BTreeSet::new();
+        for line in text.lines() {
+            if line.starts_with('#') || line.trim().is_empty() {
+                continue;
+            }
+            let mut parts = line.split('\t');
+            let kind = parts.next().unwrap_or("");
+            match kind {
+                "build" => {
+                    build = parts.next().map(str::to_string);
+                }
+                "item" => {
+                    let item_id = parts.next().and_then(|v| v.parse::<i64>().ok());
+                    let fdid = parts.next().and_then(|v| v.parse::<i64>().ok());
+                    match (item_id, fdid) {
+                        (Some(id), Some(fdid)) if id > 0 && fdid > 0 => {
+                            items.insert(id, fdid);
+                        }
+                        _ => return Err(format!(
+                            "icons: {} carries a malformed item row: {line:?}",
+                            path.display())),
+                    }
+                }
+                "encrypted" => {
+                    match parts.next().and_then(|v| v.parse::<i64>().ok()) {
+                        Some(fdid) if fdid > 0 => { encrypted.insert(fdid); }
+                        _ => return Err(format!(
+                            "icons: {} carries a malformed encrypted row: {line:?}",
+                            path.display())),
+                    }
+                }
+                other => return Err(format!(
+                    "icons: {} carries an unknown row kind {other:?}",
+                    path.display())),
+            }
+        }
+        let build = build.ok_or_else(|| {
+            format!("icons: {} names no build row", path.display())
+        })?;
+        Ok(IconIndex { dir: dir.to_path_buf(), build, items, encrypted })
+    }
+
+    /// The stamp one item page draws, if any. PNG presence is host state at
+    /// render time and part of the page's bytes — the same cache renders
+    /// the same page.
+    fn stamp(&self, item_id: i64) -> IconStamp {
+        match self.items.get(&item_id).copied() {
+            Some(fdid) => IconStamp {
+                fdid,
+                png: self.dir.join(format!("{fdid}.png")).is_file(),
+                encrypted: self.encrypted.contains(&fdid),
+                build: self.build.clone(),
+            },
+            None => IconStamp {
+                fdid: 0,
+                png: false,
+                encrypted: false,
+                build: self.build.clone(),
+            },
+        }
+    }
+}
+
+/// What one item page says about the client's icon. `fdid == 0` is the
+/// client recording no icon — an honest absence, not a failure.
+struct IconStamp {
+    fdid: i64,
+    png: bool,
+    encrypted: bool,
+    build: String,
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let mut model_path: Option<PathBuf> = None;
     let mut out_dir: Option<PathBuf> = None;
     let mut professions_map: Option<PathBuf> = None;
+    let mut icons_dir: Option<PathBuf> = None;
     let usage = "usage: notthott-site --read-model <path> --out <dir> \
-                 [--professions-map <SkillLine.csv>]";
+                 [--professions-map <SkillLine.csv>] [--icons <dir>]";
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--read-model" => model_path = args.next().map(PathBuf::from),
             "--out" => out_dir = args.next().map(PathBuf::from),
             "--professions-map" => professions_map = args.next().map(PathBuf::from),
+            "--icons" => icons_dir = args.next().map(PathBuf::from),
             _ => {
                 eprintln!(r#"{usage}: unknown argument "{arg}""#);
                 std::process::exit(2);
@@ -43,6 +136,24 @@ fn main() {
     let (Some(model_path), Some(out_dir)) = (model_path, out_dir) else {
         eprintln!("{usage}");
         std::process::exit(2);
+    };
+    // The client's own icons (tier `client`): the gitignored cache
+    // client_icons.py fills, passed as --icons (the deploy recipe) or
+    // NOTTHOTT_ICONS (the gates). Unset means no icon stamps at all — a
+    // render over a checkout with no client cache stays byte-identical to
+    // the committed goldens.
+    let icons_dir = icons_dir.or_else(|| {
+        std::env::var("NOTTHOTT_ICONS").ok().map(PathBuf::from)
+    });
+    let icons = match icons_dir.as_deref() {
+        Some(dir) => match IconIndex::load(dir) {
+            Ok(index) => Some(index),
+            Err(e) => {
+                eprintln!("NOTTHOTT-SITE FAIL: {e}");
+                std::process::exit(1);
+            }
+        },
+        None => None,
     };
 
     // B12: every refusal happens before a single page is written —
@@ -93,6 +204,9 @@ fn main() {
         };
     let mut pages = 0usize;
     let mut skipped_no_name = 0usize;
+    // The fdids this render actually stamped into a page with bytes on
+    // disk: exactly these get copied into the tree (ascending, no dupes).
+    let mut stamped_pngs: BTreeSet<i64> = BTreeSet::new();
 
     for item in &items {
         if matches!(&item.name, Field::Absent { .. }) {
@@ -103,14 +217,33 @@ fn main() {
         std::fs::create_dir_all(&dir).expect("create item dir");
         let empty: Vec<ItemDrop> = Vec::new();
         let drops = drops_by_item.get(&item.id).unwrap_or(&empty);
+        let stamp = icons.as_ref().map(|ix| ix.stamp(item.id));
+        if let Some((fdid, true)) = stamp.as_ref().map(|s| (s.fdid, s.png)) {
+            stamped_pngs.insert(fdid);
+        }
         let html = render_item_page(
             &model,
             item,
             drops,
             objective_items.contains(&item.id),
+            stamp.as_ref(),
         );
         std::fs::write(dir.join("index.html"), html).expect("write item page");
         pages += 1;
+    }
+
+    // The stamped icons themselves: the cache holds the client's art, the
+    // rendered tree carries the bytes a page links. Only stamped fdids ride
+    // — the render ships what it draws, never the whole cache.
+    if let Some(ix) = &icons {
+        let icon_dir = staging.join("icon");
+        std::fs::create_dir_all(&icon_dir).expect("create icon dir");
+        for fdid in &stamped_pngs {
+            let bytes = std::fs::read(ix.dir.join(format!("{fdid}.png")))
+                .expect("read stamped icon (presence was checked at stamp time)");
+            std::fs::write(icon_dir.join(format!("{fdid}.png")), bytes)
+                .expect("write icon into the tree");
+        }
     }
 
     // Spell pages: every named spell, plus every recipe whose teaching
@@ -785,6 +918,7 @@ fn render_item_page(
     item: &notthott_data::Item,
     drops: &[ItemDrop],
     is_objective: bool,
+    icon: Option<&IconStamp>,
 ) -> String {
     let title = item
         .name
@@ -818,6 +952,34 @@ fn render_item_page(
         |v| v.to_string(),
     ));
 
+    // The client's own icon (tier `client`), when this render carries an
+    // icon index. Three honest states: bytes on disk -> the image; bytes
+    // the client holds but this install cannot read (TACT-encrypted) or
+    // simply not extracted -> a named sentence, never broken art; and
+    // IconFileDataID 0 / no row -> the client records no icon, which is the
+    // client's answer, not a failure.
+    let icon_block = match icon {
+        None => String::new(),
+        Some(stamp) if stamp.fdid == 0 => String::from(
+            "<p class=\"icon icon-none\">The client records no icon file id for this item.</p>\n"),
+        Some(stamp) if stamp.png => format!(
+            "<p class=\"icon\"><img src=\"/icon/{fdid}.png\" alt=\"{alt} icon\" width=\"64\" height=\"64\" data-icon=\"{fdid}\" data-tier=\"client\" data-build=\"{build}\"></p>\n",
+            fdid = stamp.fdid,
+            alt = esc(&title),
+            build = esc(&stamp.build),
+        ),
+        Some(stamp) if stamp.encrypted => format!(
+            "<p class=\"icon icon-missing\" data-icon=\"{fdid}\" data-tier=\"client\" data-build=\"{build}\">The client serves this icon from a TACT-encrypted chunk; this install has no key, so the page shows no art.</p>\n",
+            fdid = stamp.fdid,
+            build = esc(&stamp.build),
+        ),
+        Some(stamp) => format!(
+            "<p class=\"icon icon-missing\" data-icon=\"{fdid}\" data-tier=\"client\" data-build=\"{build}\">This icon's bytes are not extracted on this host, so the page shows no art.</p>\n",
+            fdid = stamp.fdid,
+            build = esc(&stamp.build),
+        ),
+    };
+
     // B6: the page names the model's own stamps in visible text.
     format!(
         r#"<!DOCTYPE html>
@@ -831,7 +993,7 @@ fn render_item_page(
 <main>
 <h1>{title}</h1>
 <p>Item {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
-<table>
+{icon_block}<table>
 <tbody>
 {rows}</tbody>
 </table>

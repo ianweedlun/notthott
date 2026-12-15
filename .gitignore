@@ -1,6 +1,10 @@
 target/
 __pycache__/
 
+# The icon decoder's Node dependencies: host state like the polestar clone
+# and the Rust target trees (data/importer/icons/README.md).
+node_modules/
+
 # The staged KB data home (NOTTHOTT_HOST data, downloaded artifact + built
 # read models). Procedure: wow_kb_refresh equivalent — download, integrity
 # check, stamp; see data/importer/scripts/wow_read_build.py header.

@@ -36,6 +36,10 @@ GOLDEN = REPO / "site" / "golden"
 # one fixed path destroy each other, and a dead run's tree must never be
 # reused by the next verdict).
 ROOT_ENV = "NOTTHOTT_ITEM_PAGE_GATE_ROOT"
+# The icon self-test scenarios re-point the subprocess at their own tree and
+# golden baseline (never the main scenario's, never the committed goldens).
+DIST_ENV = "NOTTHOTT_ITEM_PAGE_GATE_DIST"
+GOLDEN_ENV = "NOTTHOTT_ITEM_PAGE_GATE_GOLDEN"
 RELATIVE_AGE = re.compile(r"\b\d+\s+(seconds?|minutes?|hours?|days?|weeks?|months?|years?)\s+old\b")
 HOST_PATH = "/home/"
 
@@ -80,10 +84,14 @@ def build_fixture(root: Path):
     return out / "wow-sync/databases/recipes/wow-forever-db/wow_read.db"
 
 
-def render(model: Path, out: Path) -> str:
+def render(model: Path, out: Path, icons: Path | None = None) -> str:
+    command = ["cargo", "run", "--quiet", "--locked", "--", "--read-model", str(model),
+               "--out", str(out),
+               "--professions-map", str(REPO / "testing" / "fixtures" / "professions" / "SkillLine-fixture.csv")]
+    if icons is not None:
+        command += ["--icons", str(icons)]
     proc = subprocess.run(
-        ["cargo", "run", "--quiet", "--locked", "--", "--read-model", str(model), "--out", str(out),
-         "--professions-map", str(REPO / "testing" / "fixtures" / "professions" / "SkillLine-fixture.csv")],
+        command,
         cwd=REPO / "site/render",
         capture_output=True,
         text=True,
@@ -149,10 +157,55 @@ def check_external_resources(raw: str, where: str):
     references — a page is self-contained bytes. An inline <style> in a
     single deterministic page is NOT an SSG choice and stays (the owner's
     recorded demand: the site must feel like a website); anything that
-    reaches off-page for rendering is a defect."""
-    for tag in ("<link", "<script src=", "<img src=", "<iframe"):
+    reaches off-page for rendering is a defect. Amended t_d051900b: an
+    <img> the render carries into its own tree (the client's icon,
+    /icon/<fdid>.png) is in-tree bytes, not an external resource — an <img>
+    that points anywhere else still dies here, and icon-check names it."""
+    for tag in ("<link", "<script src=", "<iframe"):
         if tag in raw.lower():
             fail("external-resources", f"{where}: {tag} reaches off-page for rendering")
+    for m in re.finditer(r"<img\s+[^>]*src=\"([^\"]+)\"", raw):
+        if not re.fullmatch(r"/icon/\d+\.png", m.group(1)):
+            fail("external-resources",
+                 f"{where}: <img src=\"{m.group(1)}\"> is not an in-tree icon path")
+
+
+def icon_stamps(dist: Path):
+    """(img_src, attrs) for every client-icon <img> in the item pages, plus
+    every element claiming the client tier."""
+    stamps, claimed = [], []
+    for id_ in sorted(int(p.name) for p in (dist / "item").iterdir()):
+        raw = (dist / "item" / str(id_) / "index.html").read_text()
+        for m in re.finditer(r'<img\s+[^>]*src="(/icon/\d+\.png)"([^>]*)>', raw):
+            stamps.append((id_, m.group(1), dict(re.findall(
+                r'(data-[a-z0-9-]+)="([^"]*)"', m.group(2)))))
+        for m in re.finditer(r'<[a-z]+\s[^>]*data-tier="client"[^>]*>', raw):
+            claimed.append((id_, dict(re.findall(
+                r'(data-[a-z0-9-]+)="([^"]*)"', m.group(0)))))
+    return stamps, claimed
+
+
+def check_icons(dist: Path):
+    """The client tier's own rules (t_d051900b): an icon the page draws is
+    provenance-stamped (data-tier=client AND the build pin) and the bytes it
+    names exist in the rendered tree — a page that links art the render did
+    not carry is a 404 wearing an <img> tag."""
+    stamps, claimed = icon_stamps(dist)
+    for id_, src, attrs in stamps:
+        for required in ("data-icon", "data-tier", "data-build"):
+            if required not in attrs:
+                fail("icon-provenance",
+                     f"item {id_}: {src} renders without {required}")
+        if attrs.get("data-tier") != "client":
+            fail("icon-provenance",
+                 f"item {id_}: {src} claims tier {attrs.get('data-tier')!r}, not client")
+        if not (dist / src.lstrip("/")).is_file():
+            fail("icon-served",
+                 f"item {id_}: {src} renders but the render carried no such file")
+    for id_, attrs in claimed:
+        if "data-build" not in attrs:
+            fail("icon-provenance",
+                 f"item {id_}: a data-tier=client element without the build pin")
 
 
 def model_stamps(model: Path):
@@ -473,6 +526,21 @@ def plant_page(rule: str, page_html: str) -> str:
     raise AssertionError(rule)
 
 
+def fixture_png() -> bytes:
+    """A deterministic 8x8 RGBA PNG — fixture bytes, never client art."""
+    import struct
+    import zlib
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return (struct.pack(">I", len(data)) + kind + data
+                + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF))
+
+    ihdr = struct.pack(">IIBBBBB", 8, 8, 8, 6, 0, 0, 0)
+    raw = b"".join(b"\x00" + b"\xa0\xc0\xe0\xff" * 8 for _ in range(8))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr)
+            + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+
+
 def fixture_root() -> Path:
     """The scratch root this run's parent named — never a shared fixed path."""
     value = os.environ.get(ROOT_ENV)
@@ -492,13 +560,18 @@ def from_self_test():
     validated against every rule, not just the one it targets."""
     root = fixture_root()
     model = root / "kbroot/wow-sync/databases/recipes/wow-forever-db/wow_read.db"
-    dist = root / "dist"
+    # The icon scenarios re-point this run at their own tree and their own
+    # golden baseline (a tree rendered WITH an icons fixture); the default
+    # is the main scenario's tree against the fixture baseline.
+    dist = Path(os.environ.get(DIST_ENV) or root / "dist")
+    golden = Path(os.environ[GOLDEN_ENV]) if GOLDEN_ENV in os.environ else root / "golden"
     expected_rows, _skipped = expected_from_model(model)
     check_page_set(dist, [row[0] for row in expected_rows])
     check_pages(dist, model_stamps(model))
+    check_icons(dist)
     check_drop_sources(dist, model)
     check_search_index(dist, expected_rows)
-    check_goldens(dist, golden=root / "golden")
+    check_goldens(dist, golden=golden)
 
 
 def self_test(dist: Path, expected_rows: list, expected_skipped: int):
@@ -621,6 +694,82 @@ def self_test(dist: Path, expected_rows: list, expected_skipped: int):
 
         (golden_copy / "index.html").write_text(pristine_golden.replace("</h1>", "tampered</h1>", 1))
         expect_red("goldens", run_gate())
+
+        # The client's icon tier (t_d051900b): a SECOND tree rendered WITH
+        # an icons fixture, so the icon rules fire against real stamps. The
+        # subprocess re-points at this tree and its own golden baseline via
+        # the env — the committed goldens are never touched.
+        root = fixture_root()
+        model = root / "kbroot/wow-sync/databases/recipes/wow-forever-db/wow_read.db"
+        icons_fixture = root / "icons-fixture"
+        icons_fixture.mkdir()
+        (icons_fixture / "index.tsv").write_text(
+            "# fixture index\nbuild\t1.60.1.99999\n"
+            "item\t869\t123456\nitem\t870\t654321\nencrypted\t654321\n",
+            encoding="utf-8",
+        )
+        (icons_fixture / "123456.png").write_bytes(fixture_png())
+        dist_icons = root / "dist-icons"
+        render(model, dist_icons, icons=icons_fixture)
+
+        # The three honest states, asserted once on the clean render: 869
+        # draws its icon, 870 names its icon TACT-encrypted, 868 (absent
+        # from the fixture) says the client records no icon.
+        page869 = (dist_icons / "item/869/index.html").read_text()
+        page870 = (dist_icons / "item/870/index.html").read_text()
+        page868 = (dist_icons / "item/868/index.html").read_text()
+        if '<img src="/icon/123456.png"' not in page869:
+            print("ITEM_PAGE_GATE SELF-TEST FAIL: the icons render drew no "
+                  "icon for the covered item 869")
+            sys.exit(1)
+        if "TACT-encrypted" not in page870 or 'data-icon="654321"' not in page870:
+            print("ITEM_PAGE_GATE SELF-TEST FAIL: the icons render did not "
+                  "name item 870's icon TACT-encrypted")
+            sys.exit(1)
+        if "records no icon file id" not in page868:
+            print("ITEM_PAGE_GATE SELF-TEST FAIL: the icons render said "
+                  "nothing about item 868's recorded absence")
+            sys.exit(1)
+        if not (dist_icons / "icon/123456.png").is_file():
+            print("ITEM_PAGE_GATE SELF-TEST FAIL: the render carried no "
+                  "bytes for the icon it drew")
+            sys.exit(1)
+
+        os.environ[DIST_ENV] = str(dist_icons)
+        os.environ[GOLDEN_ENV] = str(root / "golden-icons")
+        shutil.copytree(dist_icons, root / "golden-icons")
+        try:
+            baseline = run_gate()
+            if baseline.returncode != 0:
+                print("ITEM_PAGE_GATE SELF-TEST FAIL: stale-plant-residue — "
+                      "the icons-rendered tree is red before any plant:")
+                print(baseline.stdout + baseline.stderr)
+                sys.exit(1)
+            pristine869 = page869
+            icon_png = fixture_png()
+            try:
+                (dist_icons / "item/869/index.html").write_text(
+                    pristine869.replace(' data-tier="client"', "", 1))
+                expect_red("icon-provenance", run_gate())
+                (dist_icons / "item/869/index.html").write_text(pristine869)
+                (dist_icons / "item/869/index.html").write_text(
+                    pristine869.replace(' data-build="1.60.1.99999"', "", 1))
+                expect_red("icon-provenance", run_gate())
+                (dist_icons / "item/869/index.html").write_text(pristine869)
+                (dist_icons / "item/869/index.html").write_text(
+                    pristine869.replace("/icon/123456.png", "/icon/999999.png", 1))
+                expect_red("icon-served", run_gate())
+                (dist_icons / "item/869/index.html").write_text(pristine869)
+                (dist_icons / "icon/123456.png").unlink()
+                expect_red("icon-served", run_gate())
+                (dist_icons / "icon/123456.png").write_bytes(icon_png)
+            finally:
+                (dist_icons / "item/869/index.html").write_text(pristine869)
+                (dist_icons / "icon/123456.png").write_bytes(icon_png)
+        finally:
+            os.environ.pop(DIST_ENV, None)
+            os.environ.pop(GOLDEN_ENV, None)
+            shutil.rmtree(root / "golden-icons", ignore_errors=True)
     finally:
         # Leave no residue even on a failed run: every mutated surface is
         # restored byte for byte, and the scratch root itself is removed
@@ -688,6 +837,7 @@ def main():
         expected_rows, _skipped = expected_from_model(model)
         check_page_set(dist, [row[0] for row in expected_rows])
         check_pages(dist, model_stamps(model))
+        check_icons(dist)
         check_drop_sources(dist, model)
         check_search_index(dist, expected_rows)
         print("ITEM_PAGE_GATE OK supplied tree: provenance, absence, drop sources, search index all green")
@@ -715,6 +865,7 @@ def main():
         check_counts(stdout, expected_rows, expected_skipped)
         check_page_set(dist, [row[0] for row in expected_rows])
         check_pages(dist, model_stamps(model))
+        check_icons(dist)
         check_drop_sources(dist, model)
         check_search_index(dist, expected_rows)
         check_goldens(dist)

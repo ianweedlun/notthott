@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""The no-model gate (card 4 of the ask-engine lane, t_4a8213a7).
+
+The founding hard line: no model in the loop. This gate enforces it over
+every Python file the tree ships — tracked or staged-for-commit (`git
+ls-files --cached --others --exclude-standard '*.py'`):
+
+- model-import           : an import rooted at a known model/LLM SDK
+- non-allowlisted-import : an import whose root is not on the tree's
+                           allowlist (the stdlib roots the tree uses, the
+                           vendored hassil deps, first-party modules) —
+                           any SDK the tree never shipped dies here
+- random-import          : the determinism hard line lives beside the model
+                           rule — nothing in the tree imports random
+- model-url              : a literal model-API endpoint in any scanned file
+
+`--self-test` plants each defect class and requires refusal BY NAME, plants
+a clean control file that must NOT trip the gate, and leaves no residue.
+
+No clock, no random, no set iteration in anything rendered or verified.
+"""
+
+import ast
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+
+# Known model/LLM SDK import roots. Anything on this list dies by name even
+# if the allowlist ever grew to include it by mistake.
+MODEL_ROOTS = (
+    "openai", "anthropic", "cohere", "litellm", "langchain",
+    "transformers", "torch", "mistralai", "groq", "huggingface",
+    "replicate", "together",
+)
+
+# The import allowlist: the stdlib roots the tree actually uses, the
+# vendored hassil dependencies, and first-party modules. An import root
+# outside this set is a refusal — the tree never grew a dependency without
+# a card, so a new root in a diff is exactly what this rule exists to catch.
+ALLOWED_ROOTS = frozenset((
+    "__future__", "abc", "argparse", "ast", "base64", "binascii", "bisect",
+    "codecs",
+    "collections", "concurrent", "contextlib", "copy", "copyreg", "csv",
+    "dataclasses",
+    "datetime", "decimal", "email", "enum", "fractions", "functools",
+    "hashlib", "html", "http",
+    "importlib", "io", "itertools", "json", "logging", "math", "os",
+    "pathlib", "re", "shutil", "socket", "sqlite3", "stat", "struct",
+    "subprocess", "sys", "tempfile", "time", "types", "typing",
+    "unicodedata",
+    "unicode_rbnf", "urllib", "xml", "zlib", "zoneinfo",
+    # vendored hassil dependencies
+    "hassil", "yaml",
+    # first-party modules
+    "armory_parse", "character_render", "client_items", "db_paths",
+    "memory",
+))
+
+MODEL_URL_RE = re.compile(
+    r"api[.]openai[.]com|api[.]anthropic[.]com|api[.]cohere[.]com"
+    r"|generativelanguage[.]googleapis[.]com|api[.]groq[.]com"
+    r"|openrouter[.]ai|api[.]together[.](?:ai|xyz)|api[.]mistral[.]ai"
+    r"|api[.]deepseek[.]com|dashscope[.]aliyuncs[.]com"
+)
+
+
+def fail(rule, detail):
+    print(f"NO_MODEL_GATE FAIL {rule}: {detail}")
+    sys.exit(1)
+
+
+def py_files():
+    proc = subprocess.run(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard",
+         "--", "*.py"],
+        cwd=REPO, capture_output=True, text=True)
+    if proc.returncode != 0:
+        fail("tree", f"git ls-files failed: {proc.stderr.strip()}")
+    files = sorted(
+        line for line in proc.stdout.splitlines() if line.strip())
+    if not files:
+        fail("tree", "git ls-files found no Python files")
+    return files
+
+
+def scan(rel, text):
+    """One file: import roots by AST, model URLs by literal scan."""
+    rel_path = REPO / rel
+    try:
+        tree = ast.parse(text, filename=str(rel_path))
+    except SyntaxError as exc:
+        fail("parses", f"{rel}: {exc}")
+
+    def note(root, lineno):
+        if root in MODEL_ROOTS:
+            fail("model-import (" + root + ")",
+                 f"{rel}:{lineno} imports {root!r}")
+        if root == "random":
+            fail("random-import", f"{rel}:{lineno} imports random")
+        if root not in ALLOWED_ROOTS:
+            fail("non-allowlisted-import (" + root + ")",
+                 f"{rel}:{lineno} imports {root!r} — the tree never "
+                 f"shipped this dependency; extend the allowlist by card "
+                 f"only")
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                note(alias.name.split(".")[0], node.lineno)
+        elif isinstance(node, ast.ImportFrom):
+            if node.level != 0 or not node.module:
+                continue  # relative imports are first-party by construction
+            note(node.module.split(".")[0], node.lineno)
+
+    for match in sorted(MODEL_URL_RE.finditer(text), key=lambda m: m.start()):
+        fail("model-url", f"{rel}: literal model endpoint {match.group(0)!r}")
+
+
+def run_gate():
+    for rel in py_files():
+        text = (REPO / rel).read_text(encoding="utf-8")
+        scan(rel, text)
+
+
+def self_test():
+    """Plant each class; require refusal by name; plant a clean control;
+    leave no residue."""
+    plants = (
+        ("testing/_nm_plant_model.py", "import openai\n",
+         "model-import (openai)", "model SDK import"),
+        ("testing/_nm_plant_random.py", "import random\n",
+         "random-import", "random import"),
+        ("testing/_nm_plant_unknown.py", "import frobnicate_sdk\n",
+         "non-allowlisted-import (frobnicate_sdk)", "non-allowlisted import"),
+        ("testing/_nm_plant_url.py",
+         'ENDPOINT = "https://%s/v1/chat/completions"\n'
+         % ("api." + "openai" + ".com"),
+         "model-url", "model URL literal"),
+    )
+    for rel, body, rule, label in plants:
+        path = REPO / rel
+        path.write_text(body, encoding="utf-8")
+        try:
+            proc = subprocess.run(
+                [sys.executable, str(Path(__file__).resolve())],
+                cwd=REPO, capture_output=True, text=True)
+            if proc.returncode == 0:
+                fail("self-test", f"planted {rule} passed: {label}")
+            if f"NO_MODEL_GATE FAIL {rule}" not in proc.stdout:
+                fail("self-test",
+                     f"planted {label} died as the wrong rule: "
+                     f"{proc.stdout.strip().splitlines()[-1] if proc.stdout.strip() else '(no output)'}")
+            print(f"  planted {rule}: refused by name ({label})")
+        finally:
+            path.unlink(missing_ok=True)
+
+    # Control: the allowlisted imports must NOT trip the gate.
+    control = REPO / "testing/_nm_plant_clean.py"
+    control.write_text(
+        "import json\nimport sqlite3\nfrom pathlib import Path\n",
+        encoding="utf-8")
+    try:
+        proc = subprocess.run(
+            [sys.executable, str(Path(__file__).resolve())],
+            cwd=REPO, capture_output=True, text=True)
+        if proc.returncode != 0:
+            fail("self-test",
+                 f"clean control file tripped the gate: {proc.stdout}")
+        print("  control (allowlisted imports only): passed clean")
+    finally:
+        control.unlink(missing_ok=True)
+
+    # The gate must still be green on the restored tree.
+    proc = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve())],
+        cwd=REPO, capture_output=True, text=True)
+    if proc.returncode != 0:
+        fail("self-test",
+             f"clean tree not green after restore: {proc.stdout} {proc.stderr}")
+    print("  clean tree green after restore")
+
+
+def main():
+    if "--self-test" in sys.argv:
+        self_test()
+    else:
+        files = py_files()
+        run_gate()
+        print(f"NO_MODEL_GATE OK {len(files)} Python files scanned — "
+              f"no model imports, no non-allowlisted imports, no random, "
+              f"no model URLs")
+
+
+if __name__ == "__main__":
+    main()

@@ -15,7 +15,7 @@ up front; the shipped rows decide.
 | quest page | shipped | What starts this quest, what does it want, what does it pay? `/quest/<id>/` |
 | NPC & vendor page | not-yet | Who is this, what do they sell, and at what price? |
 | search & suggest | shipped | I half-remember a name — take me there. `/search/?q=` |
-| ask & chat (no model) | not-yet | Ask in plain words, get the page that answers it — a menu, never a guess. |
+| ask & chat (no model) | shipped | Ask in plain words, get the page that answers it — a menu, never a guess. `/ask/?q=` |
 | market pages | not-yet | What is this worth on my house right now, and how old is that answer? |
 | character & professions view | not-yet | Given my character, what can I make and what pays? |
 | character state view | shipped | Given my exported character state, what did I capture — gear, bags, professions, reputation — with names joined from the KB? `/character/` |
