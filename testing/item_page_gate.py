@@ -489,7 +489,9 @@ def plant_page(rule: str, page_html: str) -> str:
     if rule == "server-tier-pins":
         return page_html.replace(' data-sha256="', ' data-xsha="', 1)
     if rule == "no-host-paths":
-        return page_html.replace("<main>", '<main data-leak="/home/ian">')
+        # The shell's main tag carries id/class now; the plant must attach
+        # the leak to whatever element opens the shell, not to a bare "<main>".
+        return re.sub(r"<main\b", '<main data-leak="/home/ian"', page_html, count=1)
     if rule == "no-clock":
         return page_html.replace("</main>", "<p>3 days old</p></main>")
     if rule == "escaping":

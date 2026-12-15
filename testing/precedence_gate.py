@@ -779,8 +779,13 @@ def plant_page(root, rule):
     if rule == "tier-required":
         planted = html.replace(' data-tier="kb"', "", 1)
     elif rule == "tier-stamp-agreement":
-        # The durability cell keeps its pins and is relabelled kb.
-        planted = html.replace('data-tier="server"', 'data-tier="kb"', 1)
+        # The durability cell keeps its pins and is relabelled kb. The first
+        # data-tier="server" on the page is the compact receipt, not the
+        # cell — target the cell by its field so the plant stays the exact
+        # lie the rule exists to catch as the template's element order moves.
+        planted = re.sub(
+            r'(<td[^>]*data-field="max_durability"[^>]*data-tier=")server(")',
+            r"\1kb\2", html, count=1)
     elif rule == "client-stamp-agreement":
         # The oracle's evidence downgraded: a client-oracle source rendered
         # as server — exactly the lie a "just print it as the extract" patch
