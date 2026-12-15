@@ -1,0 +1,27 @@
+<section class="comments" id="moonbrook-archive" data-comments="moonbrook">
+<h2>The Moonbrook Archive</h2>
+<p class="comments-fiction">Simulated players from a realm that does not exist. Nothing below is data.</p>
+<p class="comments-anchor">14 June 2007</p>
+<ol class="comments-list">
+<li class="comment">
+<p class="comment-head"><img class="comment-avatar" src="/avatars/tazra.png" width="44" height="44" alt="" loading="lazy" decoding="async" style="width:44px;height:44px;border-radius:50%;object-fit:cover;flex:0 0 44px"> <span class="comment-name" style="color:#0070DE">Tazra</span> <span class="comment-meta">Level 14, Troll · Shaman, Moonbrook, The Moonbrook Nine — patch 1.3</span></p>
+<p class="comment-body">Went to Test Merchant for something else and came back with this anyway.</p>
+<p class="comment-age">1 hour ago</p>
+</li>
+<li class="comment">
+<p class="comment-head"><img class="comment-avatar" src="/avatars/sekki.png" width="44" height="44" alt="" loading="lazy" decoding="async" style="width:44px;height:44px;border-radius:50%;object-fit:cover;flex:0 0 44px"> <span class="comment-name" style="color:#C79C6E">Sekki</span> <span class="comment-meta">Level 60, Troll · Warrior, Moonbrook,  — October 2004</span></p>
+<p class="comment-body">Not a review. Just that I would pick this up again.</p>
+<p class="comment-age">4 hours ago</p>
+</li>
+<li class="comment">
+<p class="comment-head"><img class="comment-avatar" src="/avatars/freya.png" width="44" height="44" alt="" loading="lazy" decoding="async" style="width:44px;height:44px;border-radius:50%;object-fit:cover;flex:0 0 44px"> <span class="comment-name" style="color:#FFFFFF">Freya</span> <span class="comment-meta">Level 60, Dwarf · Priest, Moonbrook,  — October 2004</span></p>
+<p class="comment-body">My guild says it is a trap. My guild says a lot of things.</p>
+<p class="comment-age">yesterday</p>
+</li>
+<li class="comment">
+<p class="comment-head"><img class="comment-avatar" src="/avatars/lorna.png" width="44" height="44" alt="" loading="lazy" decoding="async" style="width:44px;height:44px;border-radius:50%;object-fit:cover;flex:0 0 44px"> <span class="comment-name" style="color:#FFF569">Lorna</span> <span class="comment-meta">Level 11, Gnome · Rogue, Moonbrook, We Have A Tabard — launch day</span></p>
+<p class="comment-body">Took it to Test Woods and the walk there was half the point.</p>
+<p class="comment-age">2 days ago</p>
+</li>
+</ol>
+</section>

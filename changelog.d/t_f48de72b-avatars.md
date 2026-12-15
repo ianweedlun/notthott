@@ -19,9 +19,15 @@
   PNG, stale PNG removed), and `--verify` re-reads the report against the cast
   and the cache. A bake also copies the PNGs into `site/dist/avatars/` for the
   static build.
+- **The golden item block is bake-independent.** The item-12 golden test
+  renders against a pinned avatar cache root (`block_in`), cold and warm, so
+  which PNGs a bake has left on disk never decides the verdict — a golden
+  that flips after a bake is not a verification.
 
 Deterministic from the live build's tables: `looks.py --check` exits 0 against
 the committed record, and the producer's 18 rule/refusal tests pass. The
-read-side's warm/cold/no-look/slug tests pass. A full 100-bust bake needs the
-client's M2/`.skin`/BLP storage, which this host's partial install does not
-hold; the driver is in `--plan` and its refusal/report paths are exercised.
+read-side's warm/cold/no-look/slug tests pass. The client's M2/`.skin`/BLP
+storage is assembled from Blizzard's CDN by `cdn_assembler.py` into
+`wow-sync/client/71427` (models + cast textures, ~1.8 GB, single-writer
+locked, resume-by-truncated-key), and the full 100-bust bake ran from it:
+200 PNGs, `--verify` PASS, demo page 100 busts / 0 cold discs.
