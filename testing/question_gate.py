@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The question gate (card 4 of the ask-engine lane, t_4a8213a7).
 
-The ask & chat capability's enforcing gate: the 63-probe corpus classifies
+The ask & chat capability's enforcing gate: the probe corpus classifies
 pass=1.000, every refusal carries its reason and its route, an unresolvable
 name is a named absence (never a guessed answer), and repeated runs are
 byte-identical. It re-runs the ask_eval harness's own checks (same fixture,
@@ -190,13 +190,15 @@ def self_test(eval_mod, fixture_original, engine_original, questions):
             d["questions"][7]["expected_slots"] = {"guessed": "slots"}
             return d
 
-        def truncate(d):
+        def truncate_dup(d):
             d["questions"] = d["questions"][:10]
+            d["questions"][1] = dict(d["questions"][0])
             return d
 
         plant_fixture(flip_intent, "intent-match", "wrong expected intent")
         plant_fixture(guess_slots, "slots-match", "guessed expected slots")
-        plant_fixture(truncate, "probe-count", "corpus truncated to 10")
+        plant_fixture(truncate_dup, "probe-count",
+                    "truncated corpus with a duplicate id")
 
         # --- engine plants ---
 
@@ -226,7 +228,7 @@ def self_test(eval_mod, fixture_original, engine_original, questions):
 
         # nondeterministic parse: repeated runs diverge. The phantom slot
         # rides a counter modulo 3 — the read_slots call count per run is
-        # even (50 of 63 probes match a template), so a modulo-2 plant
+        # even (most probes match a template), so a modulo-2 plant
         # would realign every run and prove nothing.
         plant_engine([
             (
@@ -268,12 +270,29 @@ def self_test(eval_mod, fixture_original, engine_original, questions):
     print("  clean tree green after restore")
 
 
+EXPECTED_PROBES = 68
+
+
+def check_probe_count(questions):
+    """The corpus is a fixed size; truncation or a duplicate id must die by
+    name, not slip through a smaller corpus."""
+    ids = [q.get("id") for q in questions]
+    if len(ids) != EXPECTED_PROBES or len(set(ids)) != EXPECTED_PROBES:
+        fail("probe-count",
+             f"expected {EXPECTED_PROBES} probes, found {len(ids)} "
+             f"(unique {len(set(ids))})")
+
+
 def main():
     do_self_test = "--self-test" in sys.argv
     eval_mod = load_eval()
     data, questions = eval_mod.load_fixture()
     fixture_original = eval_mod.FIXTURE.read_text(encoding="utf-8")
     engine_original = ENGINE_PATH.read_text(encoding="utf-8")
+
+    # The corpus is a fixed size; truncation or a duplicate id must die by
+    # name before any classification runs (the ask eval owns the same rule).
+    check_probe_count(questions)
 
     print("QUESTION_GATE: corpus")
     engine_mod = load_engine_module()
@@ -295,7 +314,7 @@ def main():
     results = eval_mod.run_corpus(engine_mod, pair, questions)
     check_refusal_shapes(eval_mod, questions, results)
     eval_mod.check_expectations(questions, results)
-    print("  pass=1.000 (63/63, no guess)")
+    print(f"  pass=1.000 ({len(questions)}/{len(questions)}, no guess)")
 
     print("QUESTION_GATE: refusal shapes (reason + route on every refusal)")
     eval_mod.check_routes(engine_mod, results)
@@ -308,8 +327,8 @@ def main():
         print("QUESTION_GATE: self-test")
         self_test(eval_mod, fixture_original, engine_original, questions)
 
-    print("QUESTION_GATE OK 63/63 classified pass=1.000; refusals carry "
-          "reason and route; unknown names are named absences; "
+    print(f"QUESTION_GATE OK {len(questions)}/{len(questions)} classified pass=1.000; "
+          "refusals carry reason and route; unknown names are named absences; "
           "outcomes deterministic")
 
 
