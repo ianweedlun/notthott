@@ -349,6 +349,53 @@ def root_ckey_map(root: bytes, locale: int) -> dict:
     return out
 
 
+def root_ckey_map_all(root: bytes, locale: int) -> dict:
+    """{fdid: [ckey, ...]} — every root entry per fdid, in root order.
+
+    The planner's root_ckey_map keeps one ckey per fdid (locale-preferred,
+    first-wins otherwise). That is exactly one arbitrary choice when an fdid
+    carries more than one root entry, and the local reader is free to prefer
+    a different one: forge `gamedata file` resolves an fdid to its FIRST
+    entry, this planner to its locale-preferred LAST. Two entries, two ckeys,
+    two ekeys — a store that only holds the planner's choice makes the reader
+    die with "encoding key ... is not in the local storage" on a file the
+    store actually fetched. Every root entry is fetched and indexed.
+    """
+    if len(root) < 12 or root[:4] != b"TSFM":
+        die("root: not MFST")
+    u32at = lambda o: int.from_bytes(root[o:o + 4], "little")
+    if 0x18 <= u32at(4) <= 0x40:
+        pos, version = u32at(4), u32at(8)
+    else:
+        pos, version = 12, 0
+    out: dict = {}
+    while pos < len(root):
+        n = u32at(pos)
+        if version >= 2:
+            locales = u32at(pos + 4)
+            content = u32at(pos + 8) | u32at(pos + 12) | (root[pos + 16] << 17)
+            pos += 17
+        else:
+            content = u32at(pos + 4)
+            locales = u32at(pos + 8)
+            pos += 12
+        deltas = pos
+        ckeys = deltas + n * 4
+        end = ckeys + n * 16 + (0 if content & NO_NAME_HASH else n * 8)
+        if end > len(root):
+            die("root: block overruns file")
+        if not content & LOW_VIOLENCE:
+            cur = 0xFFFFFFFF
+            for i in range(n):
+                cur = (cur + 1 + u32at(deltas + i * 4)) & 0xFFFFFFFF
+                k = root[ckeys + i * 16:ckeys + i * 16 + 16]
+                lst = out.setdefault(cur, [])
+                if k not in lst:
+                    lst.append(k)
+        pos = end
+    return out
+
+
 # ------------------------------------------------------------- archive indexes
 
 def parse_index(data: bytes, num: int, archive_hash_hex: str):
@@ -667,7 +714,7 @@ def plan_tables(storage: Storage, table_names, allow_missing: bool):
         if not ek:
             missing.append((name, "ckey not in encoding"))
             continue
-        if ek in storage.store_entries:
+        if ek[:9] in storage.store_entries:
             continue
         loc = storage.locate(ek)
         if not loc:
@@ -1101,7 +1148,7 @@ def plan_files(storage: Storage, fdids: list):
         if not ek:
             missing.append((fdid, "ckey not in encoding"))
             continue
-        if ek in storage.store_entries:
+        if ek[:9] in storage.store_entries:
             continue
         loc = storage.locate(ek)
         if not loc:
@@ -1183,6 +1230,26 @@ def blob_decode_verify(blob: bytes, ck: bytes, what: str) -> bytes:
 def cmd_files(args) -> int:
     raw = Path(args.raw)
     store = Path(args.store)
+    # Single-writer guard: blobs land in data.NNN immediately but the .idx is
+    # written once, at the end of the run, from this process's in-memory
+    # entries. Two concurrent 'files' runs on one store interleave the data
+    # appends and the last write_idx would clobber the first run's index —
+    # so refuse by name while another live fetcher holds the store. A stale
+    # lock (holder dead) is removed and the run proceeds.
+    lock = store / ".fetch.lock"
+    if lock.exists():
+        try:
+            lpid = int(lock.read_text().strip())
+            live = b"cdn_assembler" in Path(f"/proc/{lpid}/cmdline").read_bytes()
+        except (ValueError, OSError):
+            live = False
+        if live:
+            die(f"named refusal: store busy — a cdn_assembler files run "
+                f"(pid {lpid}) is writing this store; its .idx lands when it "
+                "exits, so re-run after it finishes (resume skips every fdid "
+                "it already fetched)")
+        lock.unlink()
+    lock.write_text(f"{os.getpid()}\n")
     build, cdn, parsed, loose, enc_blob, enc_dec, root_ekey, root_blob, \
         root_dec, _defs = load_raw(raw, need_defs=False)
     archive, offset, entries = open_store(store)
@@ -1237,8 +1304,38 @@ def cmd_files(args) -> int:
     plan, missing = plan_files(storage, fdids)
     already = len(fdids) - len(plan) - len(missing)
     total = sum(p[4] for p in plan)
+    # Alias root entries: an fdid with more than one root entry has one ckey
+    # per entry, and the local reader may prefer any of them (forge takes the
+    # first, the planner the locale-preferred last). Price the rest the same
+    # way; a store missing the reader's pick is a render-time refusal.
+    ckall = root_ckey_map_all(root_dec, ENUS)
+    aliases, alias_missing = [], []
+    seen_ek = {p[2][:9] for p in plan} | set(entries)
+    for fdid in fdids:
+        primary = ckmap.get(fdid)
+        for ck in ckall.get(fdid) or []:
+            if primary is not None and ck == primary:
+                continue
+            ek = encoding_lookup(enc_dec, ck)
+            if not ek:
+                alias_missing.append((fdid, "alias ckey not in encoding"))
+                continue
+            if ek[:9] in seen_ek:
+                continue
+            seen_ek.add(ek[:9])
+            loc = storage.locate(ek)
+            if not loc:
+                alias_missing.append((fdid, "alias ekey not in base storage (patch layer?)"))
+                continue
+            aliases.append((fdid, ck, ek, loc, loc[1]))
     print(f"plan: {len(fdids):,} fdids -> {len(plan):,} to fetch "
           f"({total:,} bytes), {already:,} already in store, {len(missing)} missing")
+    if aliases or alias_missing:
+        print(f"alias root entries: {len(aliases):,} to fetch, "
+              f"{len(alias_missing)} unpriceable")
+    plan += aliases
+    missing += alias_missing
+    total = sum(p[4] for p in plan)
     for fdid, why in missing[:20]:
         print(f"  {fdid}: {why}")
     if len(missing) > 20:
@@ -1577,6 +1674,24 @@ def self_test() -> int:
     checks += 1
     print(f"  plant 16 (unpriced fdid) is named, not fetched: {missing16[0][1]}")
 
+    # 16b. resume: idx-read store entries are keyed by the truncated 9-byte
+    # ekey (the on-disk idx format), so the planner must compare truncated.
+    # A full-key compare can never match after a restart and re-fetches
+    # everything the previous run already stored.
+    storage9 = Storage(
+        loose={}, parsed={}, store_entries={b"\x04" * 9: (0, 0, 1)},
+        encoding=b"", root=b"", defs={})
+    storage9.ckey_of = lambda fdid: b"\x03" * 16
+    storage9.ekey_of = lambda ckey: b"\x04" * 16
+    storage9.locate = lambda key: None
+    plan9, missing9 = plan_files(storage9, [424242])
+    if plan9 or missing9:
+        print(f"SELF-TEST FAIL: truncated-key resume check: "
+              f"plan={plan9} missing={missing9}")
+        return 1
+    checks += 1
+    print("  plant 16b (9-byte idx keys mark stored slots) resumes, not re-fetches")
+
     # 17. the data writer rolls to data.001 at the 30-bit offset boundary; the
     # idx entry carries the new archive number.
     import tempfile
@@ -1634,6 +1749,27 @@ def self_test() -> int:
             return 1
     checks += 1
     print("  plant 19 (root map) agrees with root_ckey_of, fdid for fdid")
+
+    # 20. root_ckey_map_all keeps EVERY root entry per fdid, in order, so the
+    # alias plan can price the entry the local reader prefers. The plant-19
+    # root gives each fdid one entry; this one gives fdid 100 two (k19a first,
+    # k19b second, same locale). The one-pass map kept only one — a reader
+    # picking the other died on a file the store had actually fetched.
+    block20 = (2).to_bytes(4, "little") + (0).to_bytes(4, "little") \
+        + (0x2).to_bytes(4, "little") \
+        + d0.to_bytes(4, "little") + (0xFFFFFFFF).to_bytes(4, "little") \
+        + k19a + k19b + b"\x00" * 16
+    root20 = b"TSFM" + (12).to_bytes(4, "little") + (0).to_bytes(4, "little") + block20
+    all20 = root_ckey_map_all(root20, ENUS)
+    if all20.get(100) != [k19a, k19b] or len(all20) != 1:
+        print(f"SELF-TEST FAIL: root_ckey_map_all wrong: {all20}")
+        return 1
+    map20 = root_ckey_map(root20, ENUS)
+    if map20.get(100) != k19b:
+        print(f"SELF-TEST FAIL: root_ckey_map should keep the locale-preferred last: {map20}")
+        return 1
+    checks += 1
+    print("  plant 20 (root map, all entries) keeps both ckeys of a multi-entry fdid")
 
     print(f"self-test: all {checks} planted lies died by name")
     return 0

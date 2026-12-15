@@ -660,7 +660,7 @@ def render(jobs: list) -> dict:
         Path(name).unlink(missing_ok=True)
     if done.returncode != 0:
         raise LookError("renderer failed: "
-                        + " ".join((done.stdout + done.stderr).splitlines()[-3:]))
+                        + " ".join((done.stdout + done.stderr).splitlines()[-30:]))
     try:
         return json.loads(done.stdout.strip().splitlines()[-1])
     except (ValueError, IndexError) as exc:
