@@ -1,5 +1,5 @@
 {
- "about": "The client oracle's pin (t_1c332ad4, re-pinned by t_ddf52eff, and amended by t_d2c8a3db, 2026-12-14): the game client's own DB2 tables, read from the live `wowf` build by polestar's forge out of the CDN-assembled CASC store, are the precedence ladder's tier 1. The wago.tools cache below is the cross-check tier: it stays pinned and hash-verified, and the forge-vs-wago reconciliation at 71427 is committed beside it (17 of 26 compared tables byte-identical; all 9 divergences are rows in TACT-encrypted sections forge skips with a named key, zero changed rows). The oracle's own bytes are host-local staged artifacts (never committed); this manifest is the committed record of what was measured and from where.",
+ "about": "The client oracle's pin (t_1c332ad4, re-pinned by t_ddf52eff, re-pointed by t_5a93f6c6, 2026-12-14): tier 1 is this repository's own forge extraction at the live wowf build 1.60.1.71427 \u2014 wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427/ with its source.json \u2014 and every tables[].sha256 here quotes that extraction's bytes, never the wago cache. The wago.tools cache is the cross-check tier: its 26 pins are recorded under cross_check.wago, hash-verified, and the committed reconcile records 17 byte-identical tables and 9 divergences that are wago-only rows in TACT-encrypted sections forge skips with a named key (0 changed rows, 0 rows only ours). The spell-family nine stay pinned by reference at the recipes corpus' own 1.60.1.71346 build, never relabelled as 71427 pins. The repository commits pins and records, never game data.",
  "absent_at_build": {
   "QuestPOI": {
    "http": 400,
@@ -7,15 +7,343 @@
   }
  },
  "assembler": {
-  "constraints": "price before fetch; parallelism <= 2; no clock/random/set iteration in the tool; unpriced/missing slot is a named refusal, never a silent skip; disk footprint reported",
+  "constraints": "price before fetch; parallelism <= 2; no clock/random/set iteration; unpriced/missing slot is a named refusal, never a silent skip; disk footprint reported",
   "plan": "python3 data/importer/scripts/cdn_assembler.py tables --raw <raw> --store <store> --plan",
   "self_test": "python3 data/importer/scripts/cdn_assembler.py self-test",
   "tool": "data/importer/scripts/cdn_assembler.py"
  },
- "attribution": "DB2 table data (c) Blizzard Entertainment; extracted and served by wago.tools (https://wago.tools). The repository commits pins, never game data: bytes are host-local staged artifacts, hash-verified on read. Our own extraction reads the game client's CASC storage with polestar's forge-gamedata (GPLv3, AGPLv3-compatible; vendor/MANIFEST.json clone `polestar-repo` at 07a8b86ba, NOTICE and THIRD_PARTY credits carried there) against WoWDBDefs definitions (CC BY-SA 4.0, clone `wowdbdefs`). DB2 table data (c) Blizzard Entertainment.",
+ "attribution": "DB2 table data (c) Blizzard Entertainment. Tier 1 is this repository's own extraction: the game client's CASC storage read with polestar's forge-gamedata (GPLv3, AGPLv3-compatible; vendor/MANIFEST.json clone polestar-repo at 07a8b86ba, NOTICE and THIRD_PARTY credits carried there) against WoWDBDefs definitions (CC BY-SA 4.0, clone wowdbdefs), from Blizzard's unauthenticated CDN. The wago.tools cache at wow-sync/databases/client-oracle/wago-cache/1.60.1.71427 is the cross-check tier only: its pins are recorded under cross_check.wago and stay hash-verified, and no rendered stamp quotes them. The repository commits pins and records, never game data.",
  "build": "1.60.1.71427",
- "cache": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427",
- "export_path_decision": "AMENDED 2026-12-14 (t_d2c8a3db, owner directive; supersedes decision (a) of 2026-12-14): tier 1 is our own forge extraction at the live build from the Blizzard CDN (unauthenticated, no client installer) \u2014 see `extraction` below. wago.tools at the exact build is the cross-check tier: its pinned cache stays valid and hash-verified, its divergences are recorded with their cause (encrypted sections; wago holds TACT keys the store does not), and its pins remain the stamp bytes the rendered client stamps quote until the consumers re-point (a follow-up card). A newer live build is a re-pin decision, never a silent upgrade.",
+ "cache": "wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427",
+ "cross_check": {
+  "recipes": {
+   "build": "1.60.1.71346",
+   "cache": "wow-sync/databases/recipes/wago-cache/1.60.1.71346",
+   "tables": {
+    "ItemSet": {
+     "bytes": 52567,
+     "home": "wow-sync/databases/recipes/wago-cache/1.60.1.71346/ItemSet.csv",
+     "sha256": "227cea07f3595d34662640c5c761e56c6a3ea2867b84ec5ef53cceccab3298db"
+    },
+    "SkillLine": {
+     "bytes": 14266,
+     "home": "wow-sync/databases/recipes/wago-cache/1.60.1.71346/SkillLine.csv",
+     "sha256": "f3867d43ab42d1f5278e6e5028d0151bc06e4ef8e5cbd790a20df6ee57aa654d"
+    },
+    "SkillLineAbility": {
+     "bytes": 407573,
+     "home": "wow-sync/databases/recipes/wago-cache/1.60.1.71346/SkillLineAbility.csv",
+     "sha256": "01be997e6dbf1c4d897477a734d58c186d85a917ea1976cdfcd2cb07e715205e"
+    },
+    "Spell": {
+     "bytes": 2248746,
+     "home": "wow-sync/databases/recipes/wago-cache/1.60.1.71346/Spell.csv",
+     "sha256": "4504f2fd5cbf07b5ef0d36f3913a57148db701ee8893b7f7345de3343618fb8f"
+    },
+    "SpellCooldowns": {
+     "bytes": 120641,
+     "home": "wow-sync/databases/recipes/wago-cache/1.60.1.71346/SpellCooldowns.csv",
+     "sha256": "00bc60aef48ea9848db613a8ede607a36a92b5f20df5ebe6c550ba0f27380e4f"
+    },
+    "SpellEffect": {
+     "bytes": 3932811,
+     "home": "wow-sync/databases/recipes/wago-cache/1.60.1.71346/SpellEffect.csv",
+     "sha256": "5553a57fd5025121d21fed544e1f7e23c28babe13e8759287cacb32aae147a8c"
+    },
+    "SpellFocusObject": {
+     "bytes": 6471,
+     "home": "wow-sync/databases/recipes/wago-cache/1.60.1.71346/SpellFocusObject.csv",
+     "sha256": "b1a55c93823332c97019a2680ec4d9237ac57028d125a678fb11db4ef953dc5a"
+    },
+    "SpellName": {
+     "bytes": 852523,
+     "home": "wow-sync/databases/recipes/wago-cache/1.60.1.71346/SpellName.csv",
+     "sha256": "974e658c82e1ff04caaa9d40980f4edbaaedac0bd3bd86049b1b4645b80e2fff"
+    },
+    "SpellReagents": {
+     "bytes": 291445,
+     "home": "wow-sync/databases/recipes/wago-cache/1.60.1.71346/SpellReagents.csv",
+     "sha256": "12f41a3abe439c23fece723807278d5a0794c7cfbbf5a42cd480c616b1997e7f"
+    }
+   }
+  },
+  "wago": {
+   "cache": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427",
+   "reconcile": "data/importer/client-oracle/reconcile-forge-vs-wago-1.60.1.71427.json",
+   "summary": {
+    "byte_identical": 17,
+    "changed_rows": 0,
+    "compared": 26,
+    "ours_only": 0,
+    "record": "data/importer/client-oracle/reconcile-forge-vs-wago-1.60.1.71427.json",
+    "wago_only": 9
+   },
+   "tables": {
+    "AreaTable": {
+     "build": "1.60.1.71427",
+     "bytes": 154278,
+     "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/AreaTable.csv",
+     "last_modified_http": "Mon, 14 Dec 2026 19:07:11 GMT",
+     "last_modified_unix": 1797275231.0,
+     "rows": 1421,
+     "sha256": "a27b4d7e8fecd42b8841ab57738fc503417fb8fceeb8015be78755540de060bf",
+     "url": "https://wago.tools/db2/AreaTable/csv?build=1.60.1.71427"
+    },
+    "Creature": {
+     "build": "1.60.1.71427",
+     "bytes": 11970,
+     "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/Creature.csv",
+     "last_modified_http": "Mon, 14 Dec 2026 19:07:09 GMT",
+     "last_modified_unix": 1797275229.0,
+     "rows": 189,
+     "sha256": "9f7ee232d46f648743f31001956e5c83632314ebf977e324e1fae2ff3319b58a",
+     "url": "https://wago.tools/db2/Creature/csv?build=1.60.1.71427"
+    },
+    "DurabilityCosts": {
+     "build": "1.60.1.71427",
+     "bytes": 9038,
+     "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/DurabilityCosts.csv",
+     "last_modified_http": "Mon, 14 Dec 2026 19:07:02 GMT",
+     "last_modified_unix": 1797275222.0,
+     "rows": 100,
+     "sha256": "ed81db2d9543fc674749f5a31c2f9dcd05e202615e5ddce40cdd6bf6eec5a5d1",
+     "url": "https://wago.tools/db2/DurabilityCosts/csv?build=1.60.1.71427"
+    },
+    "DurabilityQuality": {
+     "build": "1.60.1.71427",
+     "bytes": 154,
+     "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/DurabilityQuality.csv",
+     "last_modified_http": "Mon, 14 Dec 2026 19:07:03 GMT",
+     "last_modified_unix": 1797275223.0,
+     "rows": 18,
+     "sha256": "c68cb370c03b3aeeff7e33e0ad167c546c1381088a921f6ee47161108b062c2c",
+     "url": "https://wago.tools/db2/DurabilityQuality/csv?build=1.60.1.71427"
+    },
+    "Item": {
+     "build": "1.60.1.71427",
+     "bytes": 1446985,
+     "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/Item.csv",
+     "last_modified_http": "Mon, 14 Dec 2026 18:50:19 GMT",
+     "last_modified_unix": 1797274219.0,
+     "rows": 32078,
+     "sha256": "772779f4d929fdab41f71fb5912ecd13fb8ceff2db3f27991d8698a5d37841f1",
+     "url": "https://wago.tools/db2/Item/csv?build=1.60.1.71427"
+    },
+    "ItemAppearance": {
+     "build": "1.60.1.71427",
+     "bytes": 257420,
+     "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/ItemAppearance.csv",
+     "last_modified_http": "Mon, 14 Dec 2026 19:06:51 GMT",
+     "last_modified_unix": 1797275211.0,
+     "rows": 9127,
+     "sha256": "b386ba092757266f028a9598606c5ab6b7f7d6510a566ed370454da84d3f69bb",
+     "url": "https://wago.tools/db2/ItemAppearance/csv?build=1.60.1.71427"
+    },
+    "ItemArmorQuality": {
+     "build": "1.60.1.71427",
+     "bytes": 8986,
+     "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/ItemArmorQuality.csv",
+     "last_modified_http": "Mon, 14 Dec 2026 19:07:00 GMT",
+     "last_modified_unix": 1797275220.0,
+     "rows": 100,
+     "sha256": "1411c5bd3f36fc9faa8e27b6eb5dd29b839ad85880a19ba83e2cee7f5bdd7354",
+     "url": "https://wago.tools/db2/ItemArmorQuality/csv?build=1.60.1.71427"
+    },
+    "ItemArmorShield": {
+     "build": "1.60.1.71427",
+     "bytes": 3850,
+     "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/ItemArmorShield.csv",
+     "last_modified_http": "Mon, 14 Dec 2026 19:07:01 GMT",
+     "last_modified_unix": 1797275221.0,
+     "rows": 100,
+     "sha256": "741b0d7741dc4c91be5b45d3ced30a8198c3178ecdbdffe9bb055bb7479a8ff9",
+     "url": "https://wago.tools/db2/ItemArmorShield/csv?build=1.60.1.71427"
+    },
+    "ItemArmorTotal": {
+     "build": "1.60.1.71427",
+     "bytes": 6798,
+     "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/ItemArmorTotal.csv",
+     "last_modified_http": "Mon, 14 Dec 2026 19:07:02 GMT",
+     "last_modified_unix": 1797275222.0,
+     "rows": 100,
+     "sha256": "2cfdf38cc7dea5a92ca494eab45b4940d3415d3a137f6473716173d2d6413189",
+     "url": "https://wago.tools/db2/ItemArmorTotal/csv?build=1.60.1.71427"
+    },
+    "ItemClass": {
+     "build": "1.60.1.71427",
+     "bytes": 455,
+     "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/ItemClass.csv",
+     "last_modified_http": "Mon, 14 Dec 2026 19:06:53 GMT",
+     "last_modified_unix": 1797275213.0,
+     "rows": 17,
+     "sha256": "f1fc0772fa4e98bfa53aaef6efbb390d46b2d96cdb2cd85a064254b4b243b1fb",
+     "url": "https://wago.tools/db2/ItemClass/csv?build=1.60.1.71427"
+    },
+    "ItemDamageAmmo": {
+     "build": "1.60.1.71427",
+     "bytes": 114420,
+     "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/ItemDamageAmmo.csv",
+     "last_modified_http": "Mon, 14 Dec 2026 19:06:59 GMT",
+     "last_modified_unix": 1797275219.0,
+     "rows": 1000,
+     "sha256": "c966f96b2238ccfd4c37b62ce9503d783fbbdbd40bb07e42e88f5b806f92d565",
+     "url": "https://wago.tools/db2/ItemDamageAmmo/csv?build=1.60.1.71427"
+    },
+    "ItemDamageOneHand": {
+     "build": "1.60.1.71427",
+     "bytes": 10979,
+     "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/ItemDamageOneHand.csv",
+     "last_modified_http": "Mon, 14 Dec 2026 19:06:55 GMT",
+     "last_modified_unix": 1797275215.0,
+     "rows": 100,
+     "sha256": "591fd04d419f2cf878e614bec4c37aed120f00291c82b0c54799a24afbce6f7f",
+     "url": "https://wago.tools/db2/ItemDamageOneHand/csv?build=1.60.1.71427"
+    },
+    "ItemDamageRanged": {
+     "build": "1.60.1.71427",
+     "bytes": 10913,
+     "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/ItemDamageRanged.csv",
+     "last_modified_http": "Mon, 14 Dec 2026 19:06:57 GMT",
+     "last_modified_unix": 1797275217.0,
+     "rows": 100,
+     "sha256": "8b1516f55d59eaa4e7c42f6ce1d7554dd263224cc7c54e482f6cb84f94a84095",
+     "url": "https://wago.tools/db2/ItemDamageRanged/csv?build=1.60.1.71427"
+    },
+    "ItemDamageThrown": {
+     "build": "1.60.1.71427",
+     "bytes": 10947,
+     "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/ItemDamageThrown.csv",
+     "last_modified_http": "Mon, 14 Dec 2026 19:06:58 GMT",
+     "last_modified_unix": 1797275218.0,
+     "rows": 100,
+     "sha256": "8e22434b5099a25f5bf07807088373d86d3486ecee79168a0c25ebf0e1384626",
+     "url": "https://wago.tools/db2/ItemDamageThrown/csv?build=1.60.1.71427"
+    },
+    "ItemDamageTwoHand": {
+     "build": "1.60.1.71427",
+     "bytes": 10984,
+     "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/ItemDamageTwoHand.csv",
+     "last_modified_http": "Mon, 14 Dec 2026 19:06:56 GMT",
+     "last_modified_unix": 1797275216.0,
+     "rows": 100,
+     "sha256": "36061d34a6a15fc594be9a69afa0e5f29d1e4892fe88e593e2fac67539ff3f44",
+     "url": "https://wago.tools/db2/ItemDamageTwoHand/csv?build=1.60.1.71427"
+    },
+    "ItemModifiedAppearance": {
+     "build": "1.60.1.71427",
+     "bytes": 463005,
+     "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/ItemModifiedAppearance.csv",
+     "last_modified_http": "Mon, 14 Dec 2026 18:50:20 GMT",
+     "last_modified_unix": 1797274220.0,
+     "rows": 16917,
+     "sha256": "59f374bbf7197d5455cc60ba62bada1e8608dab98f9dd80b2165256f062d540b",
+     "url": "https://wago.tools/db2/ItemModifiedAppearance/csv?build=1.60.1.71427"
+    },
+    "ItemSetSpell": {
+     "build": "1.60.1.71427",
+     "bytes": 33799,
+     "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/ItemSetSpell.csv",
+     "last_modified_http": "Mon, 14 Dec 2026 19:07:13 GMT",
+     "last_modified_unix": 1797275233.0,
+     "rows": 1516,
+     "sha256": "712d6d2ae1c20ee1f6235bb07c5c473d372aabe05f86ece6533a9e02bea1f8ff",
+     "url": "https://wago.tools/db2/ItemSetSpell/csv?build=1.60.1.71427"
+    },
+    "ItemSparse": {
+     "build": "1.60.1.71427",
+     "bytes": 5387694,
+     "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/ItemSparse.csv",
+     "last_modified_http": "Mon, 14 Dec 2026 18:50:23 GMT",
+     "last_modified_unix": 1797274223.0,
+     "rows": 19467,
+     "sha256": "1eea53e273798fed61eec3d60de80579a1469591afad049341d29fe3caadaa1d",
+     "url": "https://wago.tools/db2/ItemSparse/csv?build=1.60.1.71427"
+    },
+    "ItemSubClass": {
+     "build": "1.60.1.71427",
+     "bytes": 3787,
+     "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/ItemSubClass.csv",
+     "last_modified_http": "Mon, 14 Dec 2026 19:06:54 GMT",
+     "last_modified_unix": 1797275214.0,
+     "rows": 100,
+     "sha256": "b780c3fd8b6ef227c31164f42db2ee8ba94454461fa858b8590c98a1929e6c6f",
+     "url": "https://wago.tools/db2/ItemSubClass/csv?build=1.60.1.71427"
+    },
+    "Map": {
+     "build": "1.60.1.71427",
+     "bytes": 12632,
+     "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/Map.csv",
+     "last_modified_http": "Mon, 14 Dec 2026 19:07:10 GMT",
+     "last_modified_unix": 1797275230.0,
+     "rows": 83,
+     "sha256": "14e0242a04796b5639a7f0a580974cb88ab700ac0d389b0c9184a9d7bbd8223c",
+     "url": "https://wago.tools/db2/Map/csv?build=1.60.1.71427"
+    },
+    "QuestFactionReward": {
+     "build": "1.60.1.71427",
+     "bytes": 210,
+     "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/QuestFactionReward.csv",
+     "last_modified_http": "Mon, 14 Dec 2026 19:07:08 GMT",
+     "last_modified_unix": 1797275228.0,
+     "rows": 2,
+     "sha256": "8a3410df3971ead4de0a0e7d9787f44536889f31dfb2e70ef7d00fb35f463971",
+     "url": "https://wago.tools/db2/QuestFactionReward/csv?build=1.60.1.71427"
+    },
+    "QuestPOIBlob": {
+     "build": "1.60.1.71427",
+     "bytes": 2042,
+     "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/QuestPOIBlob.csv",
+     "last_modified_http": "Mon, 14 Dec 2026 19:07:07 GMT",
+     "last_modified_unix": 1797275227.0,
+     "rows": 57,
+     "sha256": "1528a4982cccac2713fcf9a7fc2ec168f057f893ef92368723f52ea81e0c02d9",
+     "url": "https://wago.tools/db2/QuestPOIBlob/csv?build=1.60.1.71427"
+    },
+    "QuestPOIPoint": {
+     "build": "1.60.1.71427",
+     "bytes": 3559,
+     "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/QuestPOIPoint.csv",
+     "last_modified_http": "Mon, 14 Dec 2026 19:07:07 GMT",
+     "last_modified_unix": 1797275227.0,
+     "rows": 121,
+     "sha256": "eb20fac60ae0c4ef3590f7b4c247dff6215f3a479db149c3d4c76310026d7d9e",
+     "url": "https://wago.tools/db2/QuestPOIPoint/csv?build=1.60.1.71427"
+    },
+    "QuestV2": {
+     "build": "1.60.1.71427",
+     "bytes": 84142,
+     "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/QuestV2.csv",
+     "last_modified_http": "Mon, 14 Dec 2026 19:07:04 GMT",
+     "last_modified_unix": 1797275224.0,
+     "rows": 6711,
+     "sha256": "a3607c40782eec3e80f910ec605cf728e0ea4a6980a7737872aaad684b6a99b5",
+     "url": "https://wago.tools/db2/QuestV2/csv?build=1.60.1.71427"
+    },
+    "QuestXP": {
+     "build": "1.60.1.71427",
+     "bytes": 4428,
+     "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/QuestXP.csv",
+     "last_modified_http": "Mon, 14 Dec 2026 19:07:06 GMT",
+     "last_modified_unix": 1797275226.0,
+     "rows": 100,
+     "sha256": "1513f3f2646ae0b33b79de6219614792f0dbc050bb5bd76c1c4f0fce668a86fd",
+     "url": "https://wago.tools/db2/QuestXP/csv?build=1.60.1.71427"
+    },
+    "TotemCategory": {
+     "build": "1.60.1.71427",
+     "bytes": 867,
+     "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/TotemCategory.csv",
+     "last_modified_http": "Mon, 14 Dec 2026 19:07:12 GMT",
+     "last_modified_unix": 1797275232.0,
+     "rows": 29,
+     "sha256": "ba854281b52d07468935aed2384c7dbd7f663fc272dbc12d68028968270ca5ac",
+     "url": "https://wago.tools/db2/TotemCategory/csv?build=1.60.1.71427"
+    }
+   },
+   "upstream": "https://wago.tools"
+  }
+ },
+ "export_path_decision": "AMENDED 2026-12-14 (t_d2c8a3db, owner directive; superseded again by t_5a93f6c6): tier 1 is our own forge extraction at the live build from the Blizzard CDN (unauthenticated, no client installer). The consumers are re-pointed: client_items.py (ItemSparse) and the hotfix/Spell-family reader read client-tables/<build>/; rendered client stamps quote client-tables/<build>/ bytes via source.json; the manifest's pins are our extraction's. The wago cache stays pinned as the cross-check tier under cross_check.wago, hash-verified; its fetch job is optional. The spell-family nine remain recorded by reference at the recipes corpus' own 1.60.1.71346 build. A newer live build is a re-pin decision, never a silent upgrade.",
  "extraction": {
   "about": "Tier 1's own measurement record: how the oracle's bytes were read, deterministically, without a client installer.",
   "build_config": "8ef148828ac83e009f604e5db1c4eddb",
@@ -32,9 +360,11 @@
   "driver": "data/importer/scripts/client_extract.py",
   "export": {
    "about": "per-table CSV + source.json (product, build, forge/defs commits, per-table rows + sha256 + the encrypted-section notes forge skipped with)",
+   "by_reference": 9,
    "command": "client_extract.py --wow <store> export",
    "home": "wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427",
-   "tables": 35
+   "tables": 35,
+   "tier1_pins": 26
   },
   "forge_commit": "07a8b86bafd0228eccc40b2df7a8fd85062d4adc",
   "hotfix_channel": "absent: the 71427 BuildConfig publishes no `hotfix` key (grep over all 1190 lines: only `patch*`), and the CDN store holds no client Cache \u2014 `forge gamedata hotfix` refuses by name (no client folder whose .flavor.info names wowf). The launcher channel's in-build corrections ride the same CDN as `patch-archives`; per-row hotfixes on Forever come from the game server at login and live in the server's own data. A future BuildConfig gaining a `hotfix` key is a first-class census diff.",
@@ -44,7 +374,7 @@
    "verdict": "26 tables compared: 17 byte-identical; 9 differ only by rows wago holds that the store's encrypted sections hide (forge skips them with the named TACT key), 0 changed rows, 0 rows only ours"
   },
   "source": "Blizzard CDN/TACT, unauthenticated (owner ruling 2026-12-14)",
-  "store": "data/importer/scripts/cdn_assembler.py \u2014 the committed, deterministic CDN store assembler: `cdn_assembler.py manifest|indices|store|tables` prices every slot before any GET (named refusal on unpriced/missing), caps parallelism at 2, reports the disk footprint, and dies by name on a bad footer/root md5 or a missing slot. `--self-test` plants each lie and requires it to die by name; `--plan` prices the manifest's 35 tables (2,699,950 bytes, 0 missing) without any GET. Replaces the spike steps step1_manifest.py \u2026 step5_extend_store.py, which are removed from the tree; the spike's consult-only reference is the predecessor snapshot named in AGENTS.md."
+  "store": "/home/ian/notthott/wow-client \u2014 the CDN-assembled CASC store: encoding + root + the fetched slots in one data.000 with forge-layout .idx files; .build.info names wowf 1.60.1.71427 (build key 9de11845924efd4f559b27ac6b7d807b). Host-local, ~175 MB at this build; grown slot by slot, each slot priced before its GET."
  },
  "product": {
   "live_build_at_recording": 71427,
@@ -53,246 +383,323 @@
   "pin_build": "1.60.1.71427",
   "versions_url": "https://us.version.battle.net/v2/products/wowf/versions"
  },
- "reproducible": "two independent --download runs over the same build hash identical (verified 2026-12-14); re-fetch any table from its url and compare sha256",
+ "reproducible": "the tier-1 export is reproducible (two independent extraction runs over the same store hash identical); the wago cross-check pins re-fetch and hash-identical (verified 2026-12-14) \u2014 re-fetch any table from its url and compare sha256",
  "tables": {
   "AreaTable": {
-   "bytes": 154278,
-   "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/AreaTable.csv",
-   "last_modified_http": "Mon, 14 Dec 2026 19:07:11 GMT",
-   "last_modified_unix": 1797275231.0,
-   "rows": 1421,
-   "sha256": "a27b4d7e8fecd42b8841ab57738fc503417fb8fceeb8015be78755540de060bf",
-   "url": "https://wago.tools/db2/AreaTable/csv?build=1.60.1.71427"
+   "build": "1.60.1.71427",
+   "bytes": 149101,
+   "home": "wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427/AreaTable.csv",
+   "note": "our forge extraction at the pinned build (source.json); the wago cross-check is recorded under cross_check.wago",
+   "notes": [
+    "section 1: encrypted with TACT key 0DA4670DB36FB2A9 (no key here); 16 records skipped",
+    "section 2: encrypted with TACT key D2C028CB7AC14D0B (no key here); 29 records skipped",
+    "section 3: encrypted with TACT key DA0E7785727A0A65 (no key here); 1 records skipped",
+    "BLTE chunks encrypted with TACT key(s) 0DA4670DB36FB2A9, D2C028CB7AC14D0B, DA0E7785727A0A65 left zero-filled"
+   ],
+   "rows": 1375,
+   "sha256": "4767c5d4323e602effe9288f7e90e59e026c479fedf7eb387e27d9bfa7e50958"
   },
   "Creature": {
-   "bytes": 11970,
-   "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/Creature.csv",
-   "last_modified_http": "Mon, 14 Dec 2026 19:07:09 GMT",
-   "last_modified_unix": 1797275229.0,
-   "rows": 189,
-   "sha256": "9f7ee232d46f648743f31001956e5c83632314ebf977e324e1fae2ff3319b58a",
-   "url": "https://wago.tools/db2/Creature/csv?build=1.60.1.71427"
+   "build": "1.60.1.71427",
+   "bytes": 11359,
+   "home": "wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427/Creature.csv",
+   "note": "our forge extraction at the pinned build (source.json); the wago cross-check is recorded under cross_check.wago",
+   "notes": [
+    "section 1: encrypted with TACT key 057DC814574BD5B6 (no key here); 1 records skipped",
+    "section 2: encrypted with TACT key 42A3244EEEC79997 (no key here); 1 records skipped",
+    "section 3: encrypted with TACT key 4A65D29877A83715 (no key here); 1 records skipped",
+    "section 4: encrypted with TACT key CE85D44AAA89B1A5 (no key here); 2 records skipped",
+    "section 5: encrypted with TACT key D2C028CB7AC14D0B (no key here); 4 records skipped",
+    "section 6: encrypted with TACT key D731877A6452D7E6 (no key here); 1 records skipped",
+    "BLTE chunks encrypted with TACT key(s) 057DC814574BD5B6, 42A3244EEEC79997, 4A65D29877A83715, CE85D44AAA89B1A5, D2C028CB7AC14D0B, D731877A6452D7E6 left zero-filled"
+   ],
+   "rows": 179,
+   "sha256": "a45e51988011efb20db2e1824d202637d030a23b2f800f1b9325ecd988e29da3"
   },
   "DurabilityCosts": {
+   "build": "1.60.1.71427",
    "bytes": 9038,
-   "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/DurabilityCosts.csv",
-   "last_modified_http": "Mon, 14 Dec 2026 19:07:02 GMT",
-   "last_modified_unix": 1797275222.0,
+   "home": "wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427/DurabilityCosts.csv",
+   "note": "our forge extraction at the pinned build (source.json); the wago cross-check is recorded under cross_check.wago",
+   "notes": [],
    "rows": 100,
-   "sha256": "ed81db2d9543fc674749f5a31c2f9dcd05e202615e5ddce40cdd6bf6eec5a5d1",
-   "url": "https://wago.tools/db2/DurabilityCosts/csv?build=1.60.1.71427"
+   "sha256": "ed81db2d9543fc674749f5a31c2f9dcd05e202615e5ddce40cdd6bf6eec5a5d1"
   },
   "DurabilityQuality": {
+   "build": "1.60.1.71427",
    "bytes": 154,
-   "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/DurabilityQuality.csv",
-   "last_modified_http": "Mon, 14 Dec 2026 19:07:03 GMT",
-   "last_modified_unix": 1797275223.0,
+   "home": "wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427/DurabilityQuality.csv",
+   "note": "our forge extraction at the pinned build (source.json); the wago cross-check is recorded under cross_check.wago",
+   "notes": [],
    "rows": 18,
-   "sha256": "c68cb370c03b3aeeff7e33e0ad167c546c1381088a921f6ee47161108b062c2c",
-   "url": "https://wago.tools/db2/DurabilityQuality/csv?build=1.60.1.71427"
+   "sha256": "c68cb370c03b3aeeff7e33e0ad167c546c1381088a921f6ee47161108b062c2c"
   },
   "Item": {
-   "bytes": 1446985,
-   "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/Item.csv",
-   "last_modified_http": "Mon, 14 Dec 2026 18:50:19 GMT",
-   "last_modified_unix": 1797274219.0,
-   "rows": 32078,
-   "sha256": "772779f4d929fdab41f71fb5912ecd13fb8ceff2db3f27991d8698a5d37841f1",
-   "url": "https://wago.tools/db2/Item/csv?build=1.60.1.71427"
+   "build": "1.60.1.71427",
+   "bytes": 1442631,
+   "home": "wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427/Item.csv",
+   "note": "our forge extraction at the pinned build (source.json); the wago cross-check is recorded under cross_check.wago",
+   "notes": [
+    "section 1: encrypted with TACT key 1C43CC2976172D0C (no key here); 1 records skipped",
+    "section 2: encrypted with TACT key 39862674CB78D0CD (no key here); 9 records skipped",
+    "section 3: encrypted with TACT key 42A3244EEEC79997 (no key here); 1 records skipped",
+    "section 4: encrypted with TACT key 4A65D29877A83715 (no key here); 1 records skipped",
+    "section 5: encrypted with TACT key 5699DB626E0CD467 (no key here); 1 records skipped",
+    "section 6: encrypted with TACT key 630ED39C028F266B (no key here); 5 records skipped",
+    "section 7: encrypted with TACT key A25F88CB0FDA1966 (no key here); 1 records skipped",
+    "section 8: encrypted with TACT key B83B85D7FADE4F73 (no key here); 1 records skipped",
+    "section 9: encrypted with TACT key C508E508FE8885A7 (no key here); 1 records skipped",
+    "section 10: encrypted with TACT key CE85D44AAA89B1A5 (no key here); 1 records skipped",
+    "section 11: encrypted with TACT key D14A84AAF3DFA283 (no key here); 1 records skipped",
+    "section 12: encrypted with TACT key D2C028CB7AC14D0B (no key here); 1 records skipped",
+    "section 13: encrypted with TACT key D731877A6452D7E6 (no key here); 1 records skipped",
+    "section 14: encrypted with TACT key DA0E7785727A0A65 (no key here); 52 records skipped",
+    "section 15: encrypted with TACT key DEFE949FF04343D4 (no key here); 1 records skipped",
+    "section 16: encrypted with TACT key E7FB635D039786E5 (no key here); 1 records skipped",
+    "BLTE chunks encrypted with TACT key(s) 1C43CC2976172D0C, 39862674CB78D0CD, 42A3244EEEC79997, 4A65D29877A83715, 5699DB626E0CD467, 630ED39C028F266B, A25F88CB0FDA1966, B83B85D7FADE4F73, C508E508FE8885A7, CE85D44AAA89B1A5, D14A84AAF3DFA283, D2C028CB7AC14D0B, D731877A6452D7E6, DA0E7785727A0A65, DEFE949FF04343D4, E7FB635D039786E5 left zero-filled"
+   ],
+   "rows": 31984,
+   "sha256": "fb7d8e9e96045911680af03231a4dc920756f87a9ef05314fa463bacbee41c01"
   },
   "ItemAppearance": {
-   "bytes": 257420,
-   "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/ItemAppearance.csv",
-   "last_modified_http": "Mon, 14 Dec 2026 19:06:51 GMT",
-   "last_modified_unix": 1797275211.0,
-   "rows": 9127,
-   "sha256": "b386ba092757266f028a9598606c5ab6b7f7d6510a566ed370454da84d3f69bb",
-   "url": "https://wago.tools/db2/ItemAppearance/csv?build=1.60.1.71427"
+   "build": "1.60.1.71427",
+   "bytes": 256822,
+   "home": "wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427/ItemAppearance.csv",
+   "note": "our forge extraction at the pinned build (source.json); the wago cross-check is recorded under cross_check.wago",
+   "notes": [
+    "section 1: encrypted with TACT key 057DC814574BD5B6 (no key here); 1 records skipped",
+    "section 2: encrypted with TACT key 39862674CB78D0CD (no key here); 8 records skipped",
+    "section 3: encrypted with TACT key 5699DB626E0CD467 (no key here); 1 records skipped",
+    "section 4: encrypted with TACT key 630ED39C028F266B (no key here); 4 records skipped",
+    "section 5: encrypted with TACT key A25F88CB0FDA1966 (no key here); 1 records skipped",
+    "section 6: encrypted with TACT key D14A84AAF3DFA283 (no key here); 1 records skipped",
+    "section 7: encrypted with TACT key DEFE949FF04343D4 (no key here); 1 records skipped",
+    "BLTE chunks encrypted with TACT key(s) 057DC814574BD5B6, 39862674CB78D0CD, 5699DB626E0CD467, 630ED39C028F266B, A25F88CB0FDA1966, D14A84AAF3DFA283, DEFE949FF04343D4 left zero-filled"
+   ],
+   "rows": 9110,
+   "sha256": "9676395492c953e51ec49d01fca61b86b7698a3dacb7a6ffd9f0bc88b394a4e7"
   },
   "ItemArmorQuality": {
+   "build": "1.60.1.71427",
    "bytes": 8986,
-   "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/ItemArmorQuality.csv",
-   "last_modified_http": "Mon, 14 Dec 2026 19:07:00 GMT",
-   "last_modified_unix": 1797275220.0,
+   "home": "wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427/ItemArmorQuality.csv",
+   "note": "our forge extraction at the pinned build (source.json); the wago cross-check is recorded under cross_check.wago",
+   "notes": [],
    "rows": 100,
-   "sha256": "1411c5bd3f36fc9faa8e27b6eb5dd29b839ad85880a19ba83e2cee7f5bdd7354",
-   "url": "https://wago.tools/db2/ItemArmorQuality/csv?build=1.60.1.71427"
+   "sha256": "1411c5bd3f36fc9faa8e27b6eb5dd29b839ad85880a19ba83e2cee7f5bdd7354"
   },
   "ItemArmorShield": {
+   "build": "1.60.1.71427",
    "bytes": 3850,
-   "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/ItemArmorShield.csv",
-   "last_modified_http": "Mon, 14 Dec 2026 19:07:01 GMT",
-   "last_modified_unix": 1797275221.0,
+   "home": "wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427/ItemArmorShield.csv",
+   "note": "our forge extraction at the pinned build (source.json); the wago cross-check is recorded under cross_check.wago",
+   "notes": [],
    "rows": 100,
-   "sha256": "741b0d7741dc4c91be5b45d3ced30a8198c3178ecdbdffe9bb055bb7479a8ff9",
-   "url": "https://wago.tools/db2/ItemArmorShield/csv?build=1.60.1.71427"
+   "sha256": "741b0d7741dc4c91be5b45d3ced30a8198c3178ecdbdffe9bb055bb7479a8ff9"
   },
   "ItemArmorTotal": {
+   "build": "1.60.1.71427",
    "bytes": 6798,
-   "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/ItemArmorTotal.csv",
-   "last_modified_http": "Mon, 14 Dec 2026 19:07:02 GMT",
-   "last_modified_unix": 1797275222.0,
+   "home": "wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427/ItemArmorTotal.csv",
+   "note": "our forge extraction at the pinned build (source.json); the wago cross-check is recorded under cross_check.wago",
+   "notes": [],
    "rows": 100,
-   "sha256": "2cfdf38cc7dea5a92ca494eab45b4940d3415d3a137f6473716173d2d6413189",
-   "url": "https://wago.tools/db2/ItemArmorTotal/csv?build=1.60.1.71427"
+   "sha256": "2cfdf38cc7dea5a92ca494eab45b4940d3415d3a137f6473716173d2d6413189"
   },
   "ItemClass": {
+   "build": "1.60.1.71427",
    "bytes": 455,
-   "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/ItemClass.csv",
-   "last_modified_http": "Mon, 14 Dec 2026 19:06:53 GMT",
-   "last_modified_unix": 1797275213.0,
+   "home": "wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427/ItemClass.csv",
+   "note": "our forge extraction at the pinned build (source.json); the wago cross-check is recorded under cross_check.wago",
+   "notes": [],
    "rows": 17,
-   "sha256": "f1fc0772fa4e98bfa53aaef6efbb390d46b2d96cdb2cd85a064254b4b243b1fb",
-   "url": "https://wago.tools/db2/ItemClass/csv?build=1.60.1.71427"
+   "sha256": "f1fc0772fa4e98bfa53aaef6efbb390d46b2d96cdb2cd85a064254b4b243b1fb"
   },
   "ItemDamageAmmo": {
+   "build": "1.60.1.71427",
    "bytes": 114420,
-   "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/ItemDamageAmmo.csv",
-   "last_modified_http": "Mon, 14 Dec 2026 19:06:59 GMT",
-   "last_modified_unix": 1797275219.0,
+   "home": "wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427/ItemDamageAmmo.csv",
+   "note": "our forge extraction at the pinned build (source.json); the wago cross-check is recorded under cross_check.wago",
+   "notes": [],
    "rows": 1000,
-   "sha256": "c966f96b2238ccfd4c37b62ce9503d783fbbdbd40bb07e42e88f5b806f92d565",
-   "url": "https://wago.tools/db2/ItemDamageAmmo/csv?build=1.60.1.71427"
+   "sha256": "c966f96b2238ccfd4c37b62ce9503d783fbbdbd40bb07e42e88f5b806f92d565"
   },
   "ItemDamageOneHand": {
+   "build": "1.60.1.71427",
    "bytes": 10979,
-   "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/ItemDamageOneHand.csv",
-   "last_modified_http": "Mon, 14 Dec 2026 19:06:55 GMT",
-   "last_modified_unix": 1797275215.0,
+   "home": "wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427/ItemDamageOneHand.csv",
+   "note": "our forge extraction at the pinned build (source.json); the wago cross-check is recorded under cross_check.wago",
+   "notes": [],
    "rows": 100,
-   "sha256": "591fd04d419f2cf878e614bec4c37aed120f00291c82b0c54799a24afbce6f7f",
-   "url": "https://wago.tools/db2/ItemDamageOneHand/csv?build=1.60.1.71427"
+   "sha256": "591fd04d419f2cf878e614bec4c37aed120f00291c82b0c54799a24afbce6f7f"
   },
   "ItemDamageRanged": {
+   "build": "1.60.1.71427",
    "bytes": 10913,
-   "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/ItemDamageRanged.csv",
-   "last_modified_http": "Mon, 14 Dec 2026 19:06:57 GMT",
-   "last_modified_unix": 1797275217.0,
+   "home": "wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427/ItemDamageRanged.csv",
+   "note": "our forge extraction at the pinned build (source.json); the wago cross-check is recorded under cross_check.wago",
+   "notes": [],
    "rows": 100,
-   "sha256": "8b1516f55d59eaa4e7c42f6ce1d7554dd263224cc7c54e482f6cb84f94a84095",
-   "url": "https://wago.tools/db2/ItemDamageRanged/csv?build=1.60.1.71427"
+   "sha256": "8b1516f55d59eaa4e7c42f6ce1d7554dd263224cc7c54e482f6cb84f94a84095"
   },
   "ItemDamageThrown": {
+   "build": "1.60.1.71427",
    "bytes": 10947,
-   "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/ItemDamageThrown.csv",
-   "last_modified_http": "Mon, 14 Dec 2026 19:06:58 GMT",
-   "last_modified_unix": 1797275218.0,
+   "home": "wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427/ItemDamageThrown.csv",
+   "note": "our forge extraction at the pinned build (source.json); the wago cross-check is recorded under cross_check.wago",
+   "notes": [],
    "rows": 100,
-   "sha256": "8e22434b5099a25f5bf07807088373d86d3486ecee79168a0c25ebf0e1384626",
-   "url": "https://wago.tools/db2/ItemDamageThrown/csv?build=1.60.1.71427"
+   "sha256": "8e22434b5099a25f5bf07807088373d86d3486ecee79168a0c25ebf0e1384626"
   },
   "ItemDamageTwoHand": {
+   "build": "1.60.1.71427",
    "bytes": 10984,
-   "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/ItemDamageTwoHand.csv",
-   "last_modified_http": "Mon, 14 Dec 2026 19:06:56 GMT",
-   "last_modified_unix": 1797275216.0,
+   "home": "wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427/ItemDamageTwoHand.csv",
+   "note": "our forge extraction at the pinned build (source.json); the wago cross-check is recorded under cross_check.wago",
+   "notes": [],
    "rows": 100,
-   "sha256": "36061d34a6a15fc594be9a69afa0e5f29d1e4892fe88e593e2fac67539ff3f44",
-   "url": "https://wago.tools/db2/ItemDamageTwoHand/csv?build=1.60.1.71427"
+   "sha256": "36061d34a6a15fc594be9a69afa0e5f29d1e4892fe88e593e2fac67539ff3f44"
   },
   "ItemModifiedAppearance": {
-   "bytes": 463005,
-   "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/ItemModifiedAppearance.csv",
-   "last_modified_http": "Mon, 14 Dec 2026 18:50:20 GMT",
-   "last_modified_unix": 1797274220.0,
-   "rows": 16917,
-   "sha256": "59f374bbf7197d5455cc60ba62bada1e8608dab98f9dd80b2165256f062d540b",
-   "url": "https://wago.tools/db2/ItemModifiedAppearance/csv?build=1.60.1.71427"
+   "build": "1.60.1.71427",
+   "bytes": 462454,
+   "home": "wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427/ItemModifiedAppearance.csv",
+   "note": "our forge extraction at the pinned build (source.json); the wago cross-check is recorded under cross_check.wago",
+   "notes": [
+    "section 1: encrypted with TACT key 39862674CB78D0CD (no key here); 8 records skipped",
+    "section 2: encrypted with TACT key 5699DB626E0CD467 (no key here); 1 records skipped",
+    "section 3: encrypted with TACT key 630ED39C028F266B (no key here); 4 records skipped",
+    "section 4: encrypted with TACT key A25F88CB0FDA1966 (no key here); 1 records skipped",
+    "section 5: encrypted with TACT key D14A84AAF3DFA283 (no key here); 1 records skipped",
+    "section 6: encrypted with TACT key DA0E7785727A0A65 (no key here); 3 records skipped",
+    "section 7: encrypted with TACT key DEFE949FF04343D4 (no key here); 1 records skipped",
+    "BLTE chunks encrypted with TACT key(s) 39862674CB78D0CD, 5699DB626E0CD467, 630ED39C028F266B, A25F88CB0FDA1966, D14A84AAF3DFA283, DA0E7785727A0A65, DEFE949FF04343D4 left zero-filled"
+   ],
+   "rows": 16898,
+   "sha256": "b0fc7551a95456e1ead54e79e02d53f972fbb93f7abdff699a1f8b37d2875b18"
   },
   "ItemSet": {
    "build": "1.60.1.71346",
    "bytes": 52567,
    "home": "wow-sync/databases/recipes/wago-cache/1.60.1.71346/ItemSet.csv",
-   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 \u2014 the KB's build, a pin this cache does not own; see also its inputs.json",
+   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 \u2014 the KB's build, a pin this cache does not own; recorded by reference, never relabelled as a 71427 pin",
    "sha256": "227cea07f3595d34662640c5c761e56c6a3ea2867b84ec5ef53cceccab3298db",
    "url": "https://wago.tools/db2/ItemSet/csv?build=1.60.1.71346"
   },
   "ItemSetSpell": {
+   "build": "1.60.1.71427",
    "bytes": 33799,
-   "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/ItemSetSpell.csv",
-   "last_modified_http": "Mon, 14 Dec 2026 19:07:13 GMT",
-   "last_modified_unix": 1797275233.0,
+   "home": "wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427/ItemSetSpell.csv",
+   "note": "our forge extraction at the pinned build (source.json); the wago cross-check is recorded under cross_check.wago",
+   "notes": [],
    "rows": 1516,
-   "sha256": "712d6d2ae1c20ee1f6235bb07c5c473d372aabe05f86ece6533a9e02bea1f8ff",
-   "url": "https://wago.tools/db2/ItemSetSpell/csv?build=1.60.1.71427"
+   "sha256": "712d6d2ae1c20ee1f6235bb07c5c473d372aabe05f86ece6533a9e02bea1f8ff"
   },
   "ItemSparse": {
-   "bytes": 5387694,
-   "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/ItemSparse.csv",
-   "last_modified_http": "Mon, 14 Dec 2026 18:50:23 GMT",
-   "last_modified_unix": 1797274223.0,
-   "rows": 19467,
-   "sha256": "1eea53e273798fed61eec3d60de80579a1469591afad049341d29fe3caadaa1d",
-   "url": "https://wago.tools/db2/ItemSparse/csv?build=1.60.1.71427"
+   "build": "1.60.1.71427",
+   "bytes": 5360064,
+   "home": "wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427/ItemSparse.csv",
+   "note": "our forge extraction at the pinned build (source.json); the wago cross-check is recorded under cross_check.wago",
+   "notes": [
+    "section 1: encrypted with TACT key 1C43CC2976172D0C (no key here); 1 records skipped",
+    "section 2: encrypted with TACT key 39862674CB78D0CD (no key here); 9 records skipped",
+    "section 3: encrypted with TACT key 42A3244EEEC79997 (no key here); 1 records skipped",
+    "section 4: encrypted with TACT key 4A65D29877A83715 (no key here); 1 records skipped",
+    "section 5: encrypted with TACT key 5699DB626E0CD467 (no key here); 1 records skipped",
+    "section 6: encrypted with TACT key 630ED39C028F266B (no key here); 5 records skipped",
+    "section 7: encrypted with TACT key A25F88CB0FDA1966 (no key here); 1 records skipped",
+    "section 8: encrypted with TACT key B83B85D7FADE4F73 (no key here); 1 records skipped",
+    "section 9: encrypted with TACT key C508E508FE8885A7 (no key here); 1 records skipped",
+    "section 10: encrypted with TACT key CE85D44AAA89B1A5 (no key here); 1 records skipped",
+    "section 11: encrypted with TACT key D14A84AAF3DFA283 (no key here); 1 records skipped",
+    "section 12: encrypted with TACT key D731877A6452D7E6 (no key here); 1 records skipped",
+    "section 13: encrypted with TACT key DA0E7785727A0A65 (no key here); 63 records skipped",
+    "section 14: encrypted with TACT key DEFE949FF04343D4 (no key here); 1 records skipped",
+    "section 15: encrypted with TACT key E7FB635D039786E5 (no key here); 1 records skipped",
+    "BLTE chunks encrypted with TACT key(s) 1C43CC2976172D0C, 39862674CB78D0CD, 42A3244EEEC79997, 4A65D29877A83715, 5699DB626E0CD467, 630ED39C028F266B, A25F88CB0FDA1966, B83B85D7FADE4F73, C508E508FE8885A7, CE85D44AAA89B1A5, D14A84AAF3DFA283, D731877A6452D7E6, DA0E7785727A0A65, DEFE949FF04343D4, E7FB635D039786E5 left zero-filled"
+   ],
+   "rows": 19377,
+   "sha256": "a0c665674bc42e8457c877fee4399fbe8364a179828c95648395d90174f06f68"
   },
   "ItemSubClass": {
+   "build": "1.60.1.71427",
    "bytes": 3787,
-   "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/ItemSubClass.csv",
-   "last_modified_http": "Mon, 14 Dec 2026 19:06:54 GMT",
-   "last_modified_unix": 1797275214.0,
+   "home": "wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427/ItemSubClass.csv",
+   "note": "our forge extraction at the pinned build (source.json); the wago cross-check is recorded under cross_check.wago",
+   "notes": [],
    "rows": 100,
-   "sha256": "b780c3fd8b6ef227c31164f42db2ee8ba94454461fa858b8590c98a1929e6c6f",
-   "url": "https://wago.tools/db2/ItemSubClass/csv?build=1.60.1.71427"
+   "sha256": "b780c3fd8b6ef227c31164f42db2ee8ba94454461fa858b8590c98a1929e6c6f"
   },
   "Map": {
-   "bytes": 12632,
-   "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/Map.csv",
-   "last_modified_http": "Mon, 14 Dec 2026 19:07:10 GMT",
-   "last_modified_unix": 1797275230.0,
-   "rows": 83,
-   "sha256": "14e0242a04796b5639a7f0a580974cb88ab700ac0d389b0c9184a9d7bbd8223c",
-   "url": "https://wago.tools/db2/Map/csv?build=1.60.1.71427"
+   "build": "1.60.1.71427",
+   "bytes": 11965,
+   "home": "wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427/Map.csv",
+   "note": "our forge extraction at the pinned build (source.json); the wago cross-check is recorded under cross_check.wago",
+   "notes": [
+    "section 1: encrypted with TACT key D2C028CB7AC14D0B (no key here); 5 records skipped",
+    "section 2: encrypted with TACT key DA0E7785727A0A65 (no key here); 1 records skipped",
+    "BLTE chunks encrypted with TACT key(s) D2C028CB7AC14D0B, DA0E7785727A0A65 left zero-filled"
+   ],
+   "rows": 75,
+   "sha256": "f512e63be1416637c7a47bfd9fa486cfa5ebb22b811b8c2673df18c197e0cb65"
   },
   "QuestFactionReward": {
+   "build": "1.60.1.71427",
    "bytes": 210,
-   "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/QuestFactionReward.csv",
-   "last_modified_http": "Mon, 14 Dec 2026 19:07:08 GMT",
-   "last_modified_unix": 1797275228.0,
+   "home": "wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427/QuestFactionReward.csv",
+   "note": "our forge extraction at the pinned build (source.json); the wago cross-check is recorded under cross_check.wago",
+   "notes": [],
    "rows": 2,
-   "sha256": "8a3410df3971ead4de0a0e7d9787f44536889f31dfb2e70ef7d00fb35f463971",
-   "url": "https://wago.tools/db2/QuestFactionReward/csv?build=1.60.1.71427"
+   "sha256": "8a3410df3971ead4de0a0e7d9787f44536889f31dfb2e70ef7d00fb35f463971"
   },
   "QuestPOIBlob": {
+   "build": "1.60.1.71427",
    "bytes": 2042,
-   "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/QuestPOIBlob.csv",
-   "last_modified_http": "Mon, 14 Dec 2026 19:07:07 GMT",
-   "last_modified_unix": 1797275227.0,
+   "home": "wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427/QuestPOIBlob.csv",
+   "note": "our forge extraction at the pinned build (source.json); the wago cross-check is recorded under cross_check.wago",
+   "notes": [],
    "rows": 57,
-   "sha256": "1528a4982cccac2713fcf9a7fc2ec168f057f893ef92368723f52ea81e0c02d9",
-   "url": "https://wago.tools/db2/QuestPOIBlob/csv?build=1.60.1.71427"
+   "sha256": "1528a4982cccac2713fcf9a7fc2ec168f057f893ef92368723f52ea81e0c02d9"
   },
   "QuestPOIPoint": {
+   "build": "1.60.1.71427",
    "bytes": 3559,
-   "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/QuestPOIPoint.csv",
-   "last_modified_http": "Mon, 14 Dec 2026 19:07:07 GMT",
-   "last_modified_unix": 1797275227.0,
+   "home": "wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427/QuestPOIPoint.csv",
+   "note": "our forge extraction at the pinned build (source.json); the wago cross-check is recorded under cross_check.wago",
+   "notes": [],
    "rows": 121,
-   "sha256": "eb20fac60ae0c4ef3590f7b4c247dff6215f3a479db149c3d4c76310026d7d9e",
-   "url": "https://wago.tools/db2/QuestPOIPoint/csv?build=1.60.1.71427"
+   "sha256": "eb20fac60ae0c4ef3590f7b4c247dff6215f3a479db149c3d4c76310026d7d9e"
   },
   "QuestV2": {
-   "bytes": 84142,
-   "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/QuestV2.csv",
-   "last_modified_http": "Mon, 14 Dec 2026 19:07:04 GMT",
-   "last_modified_unix": 1797275224.0,
-   "rows": 6711,
-   "sha256": "a3607c40782eec3e80f910ec605cf728e0ea4a6980a7737872aaad684b6a99b5",
-   "url": "https://wago.tools/db2/QuestV2/csv?build=1.60.1.71427"
+   "build": "1.60.1.71427",
+   "bytes": 82853,
+   "home": "wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427/QuestV2.csv",
+   "note": "our forge extraction at the pinned build (source.json); the wago cross-check is recorded under cross_check.wago",
+   "notes": [
+    "section 1: encrypted with TACT key 057DC814574BD5B6 (no key here); 10 records skipped",
+    "section 2: encrypted with TACT key 3146BA4C4ECDBFAB (no key here); 1 records skipped",
+    "section 3: encrypted with TACT key 39862674CB78D0CD (no key here); 1 records skipped",
+    "section 4: encrypted with TACT key 630ED39C028F266B (no key here); 1 records skipped",
+    "section 5: encrypted with TACT key DA0E7785727A0A65 (no key here); 80 records skipped",
+    "BLTE chunks encrypted with TACT key(s) 057DC814574BD5B6, 3146BA4C4ECDBFAB, 39862674CB78D0CD, 630ED39C028F266B, DA0E7785727A0A65 left zero-filled"
+   ],
+   "rows": 6619,
+   "sha256": "1efd6b03f20762a5631b2dd5bde87d000202e4fd4ff149718dae73d5ce05c3db"
   },
   "QuestXP": {
+   "build": "1.60.1.71427",
    "bytes": 4428,
-   "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/QuestXP.csv",
-   "last_modified_http": "Mon, 14 Dec 2026 19:07:06 GMT",
-   "last_modified_unix": 1797275226.0,
+   "home": "wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427/QuestXP.csv",
+   "note": "our forge extraction at the pinned build (source.json); the wago cross-check is recorded under cross_check.wago",
+   "notes": [],
    "rows": 100,
-   "sha256": "1513f3f2646ae0b33b79de6219614792f0dbc050bb5bd76c1c4f0fce668a86fd",
-   "url": "https://wago.tools/db2/QuestXP/csv?build=1.60.1.71427"
+   "sha256": "1513f3f2646ae0b33b79de6219614792f0dbc050bb5bd76c1c4f0fce668a86fd"
   },
   "SkillLine": {
    "build": "1.60.1.71346",
    "bytes": 14266,
    "home": "wow-sync/databases/recipes/wago-cache/1.60.1.71346/SkillLine.csv",
-   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 \u2014 the KB's build, a pin this cache does not own; see also its inputs.json",
+   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 \u2014 the KB's build, a pin this cache does not own; recorded by reference, never relabelled as a 71427 pin",
    "sha256": "f3867d43ab42d1f5278e6e5028d0151bc06e4ef8e5cbd790a20df6ee57aa654d",
    "url": "https://wago.tools/db2/SkillLine/csv?build=1.60.1.71346"
   },
@@ -300,7 +707,7 @@
    "build": "1.60.1.71346",
    "bytes": 407573,
    "home": "wow-sync/databases/recipes/wago-cache/1.60.1.71346/SkillLineAbility.csv",
-   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 \u2014 the KB's build, a pin this cache does not own; see also its inputs.json",
+   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 \u2014 the KB's build, a pin this cache does not own; recorded by reference, never relabelled as a 71427 pin",
    "sha256": "01be997e6dbf1c4d897477a734d58c186d85a917ea1976cdfcd2cb07e715205e",
    "url": "https://wago.tools/db2/SkillLineAbility/csv?build=1.60.1.71346"
   },
@@ -308,7 +715,7 @@
    "build": "1.60.1.71346",
    "bytes": 2248746,
    "home": "wow-sync/databases/recipes/wago-cache/1.60.1.71346/Spell.csv",
-   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 \u2014 the KB's build, a pin this cache does not own; see also its inputs.json",
+   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 \u2014 the KB's build, a pin this cache does not own; recorded by reference, never relabelled as a 71427 pin",
    "sha256": "4504f2fd5cbf07b5ef0d36f3913a57148db701ee8893b7f7345de3343618fb8f",
    "url": "https://wago.tools/db2/Spell/csv?build=1.60.1.71346"
   },
@@ -316,7 +723,7 @@
    "build": "1.60.1.71346",
    "bytes": 120641,
    "home": "wow-sync/databases/recipes/wago-cache/1.60.1.71346/SpellCooldowns.csv",
-   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 \u2014 the KB's build, a pin this cache does not own; see also its inputs.json",
+   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 \u2014 the KB's build, a pin this cache does not own; recorded by reference, never relabelled as a 71427 pin",
    "sha256": "00bc60aef48ea9848db613a8ede607a36a92b5f20df5ebe6c550ba0f27380e4f",
    "url": "https://wago.tools/db2/SpellCooldowns/csv?build=1.60.1.71346"
   },
@@ -324,7 +731,7 @@
    "build": "1.60.1.71346",
    "bytes": 3932811,
    "home": "wow-sync/databases/recipes/wago-cache/1.60.1.71346/SpellEffect.csv",
-   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 \u2014 the KB's build, a pin this cache does not own; see also its inputs.json",
+   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 \u2014 the KB's build, a pin this cache does not own; recorded by reference, never relabelled as a 71427 pin",
    "sha256": "5553a57fd5025121d21fed544e1f7e23c28babe13e8759287cacb32aae147a8c",
    "url": "https://wago.tools/db2/SpellEffect/csv?build=1.60.1.71346"
   },
@@ -332,7 +739,7 @@
    "build": "1.60.1.71346",
    "bytes": 6471,
    "home": "wow-sync/databases/recipes/wago-cache/1.60.1.71346/SpellFocusObject.csv",
-   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 \u2014 the KB's build, a pin this cache does not own; see also its inputs.json",
+   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 \u2014 the KB's build, a pin this cache does not own; recorded by reference, never relabelled as a 71427 pin",
    "sha256": "b1a55c93823332c97019a2680ec4d9237ac57028d125a678fb11db4ef953dc5a",
    "url": "https://wago.tools/db2/SpellFocusObject/csv?build=1.60.1.71346"
   },
@@ -340,7 +747,7 @@
    "build": "1.60.1.71346",
    "bytes": 852523,
    "home": "wow-sync/databases/recipes/wago-cache/1.60.1.71346/SpellName.csv",
-   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 \u2014 the KB's build, a pin this cache does not own; see also its inputs.json",
+   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 \u2014 the KB's build, a pin this cache does not own; recorded by reference, never relabelled as a 71427 pin",
    "sha256": "974e658c82e1ff04caaa9d40980f4edbaaedac0bd3bd86049b1b4645b80e2fff",
    "url": "https://wago.tools/db2/SpellName/csv?build=1.60.1.71346"
   },
@@ -348,21 +755,24 @@
    "build": "1.60.1.71346",
    "bytes": 291445,
    "home": "wow-sync/databases/recipes/wago-cache/1.60.1.71346/SpellReagents.csv",
-   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 \u2014 the KB's build, a pin this cache does not own; see also its inputs.json",
+   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 \u2014 the KB's build, a pin this cache does not own; recorded by reference, never relabelled as a 71427 pin",
    "sha256": "12f41a3abe439c23fece723807278d5a0794c7cfbbf5a42cd480c616b1997e7f",
    "url": "https://wago.tools/db2/SpellReagents/csv?build=1.60.1.71346"
   },
   "TotemCategory": {
-   "bytes": 867,
-   "home": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/TotemCategory.csv",
-   "last_modified_http": "Mon, 14 Dec 2026 19:07:12 GMT",
-   "last_modified_unix": 1797275232.0,
-   "rows": 29,
-   "sha256": "ba854281b52d07468935aed2384c7dbd7f663fc272dbc12d68028968270ca5ac",
-   "url": "https://wago.tools/db2/TotemCategory/csv?build=1.60.1.71427"
+   "build": "1.60.1.71427",
+   "bytes": 846,
+   "home": "wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427/TotemCategory.csv",
+   "note": "our forge extraction at the pinned build (source.json); the wago cross-check is recorded under cross_check.wago",
+   "notes": [
+    "section 1: encrypted with TACT key 057DC814574BD5B6 (no key here); 1 records skipped",
+    "BLTE chunks encrypted with TACT key(s) 057DC814574BD5B6 left zero-filled"
+   ],
+   "rows": 28,
+   "sha256": "8455ad1e7467791ed9b57145f2f30b1ccd761206e535ac9e8576a9612c9a82b1"
   }
  },
- "upstream": "https://wago.tools",
+ "upstream": "https://us.cdn.blizzard.com/tpr/wow (CASC data) via polestar forge-gamedata",
  "watcher": {
   "fixture": "testing/fixtures/client-build/versions-wowf-71427.txt",
   "fixture_sha256": "9349aad6394170e67314af7a68494ed998efc96c49787e3ab0581a8b8007473b",

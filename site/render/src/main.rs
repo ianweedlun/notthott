@@ -552,7 +552,7 @@ fn data_attrs(
         ),
         // A pinned client DB2 export row (the oracle, tier 1): the source
         // names the oracle and the build's table; the three pins make the
-        // export reproducible from the client-oracle manifest. The tier is
+        // make the export reproducible from the client-tables manifest. The
         // `client` and nothing else — client evidence never renders as
         // kb or server (`precedence_gate.py`, client-stamp-agreement).
         Stamp::ClientTable {
@@ -562,7 +562,7 @@ fn data_attrs(
             licence,
             upstream,
         } => format!(
-            r#"data-field="{field_name}" data-value="{value_holder}" data-source="client-oracle/{build}/{table}" data-sha256="{sha256}" data-licence="{licence}" data-upstream="{upstream}" data-built-at="{built_at}" data-tier="{tier_name}" "#,
+            r#"data-field="{field_name}" data-value="{value_holder}" data-source="client-tables/{build}/{table}" data-sha256="{sha256}" data-licence="{licence}" data-upstream="{upstream}" data-built-at="{built_at}" data-tier="{tier_name}" "#,
             value_holder = esc(raw_value),
             build = esc(build),
             table = esc(table),

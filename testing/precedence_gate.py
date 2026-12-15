@@ -18,19 +18,20 @@ Nine page rules and one stamp-truth rule, each with a planted lie that
                         (`data-sha256`/`data-licence`/`data-upstream`) is
                         `server` — and never the other way round
   client-stamp-agreement client evidence is client: an element whose source
-                        names the pinned client oracle (`client-oracle/…`)
-                        carries `data-tier="client"` with the oracle's three
-                        pins — and never renders as `kb` or `server` (the
-                        oracle is tier 1; downgrading its evidence is the
-                        lie this rule exists to catch, t_1c332ad4)
+                        names the pinned client extraction (`client-tables/…`)
+                        carries `data-tier="client"` with the extraction's
+                        three pins — and never renders as `kb` or `server`
+                        (the client tier is tier 1; downgrading its evidence
+                        is the lie this rule exists to catch, t_1c332ad4)
   client-stamp-sha-mismatch
-                        a client-oracle stamp quotes the oracle's bytes, not
-                        just its name: the rendered `data-sha256` must equal
-                        the committed manifest's sha256 for that table at
-                        that build (`data/importer/client-oracle/
-                        manifest.json`). Presence of a 64-hex sha proves
-                        nothing — a forged pin (64 × `d`) passed the gate
-                        until t_6498f77d closed it
+                        a client-tables stamp quotes the extraction's bytes,
+                        not just its name: the rendered `data-sha256` must
+                        equal the committed manifest's sha256 for that table
+                        at that build
+                        (`data/importer/client-oracle/manifest.json`).
+                        Presence of a 64-hex sha proves nothing — a forged
+                        pin (64 × `d`) passed the gate until t_6498f77d
+                        closed it
   api-stamp-agreement   the market pin's evidence is api: an element whose
                         source names the market (`battle-net-api/
                         <region>:house:<id>`) carries `data-tier="api"` with
@@ -91,10 +92,10 @@ KB_SOURCE = re.compile(r"^[^/\s]+/[^/\s]+/\d+$")
 # A KB-only group (seam contract §4.2): the row is the KB's by construction —
 # the source names the table; no db/table/id triple exists to invent.
 KB_BY_CONSTRUCTION = re.compile(r"^kb-by-construction/[^/\s]+$")
-# The client oracle's evidence shape (t_1c332ad4): the source names the
-# pinned export — client-oracle/<build>/<Table>. The renderer emits it from
-# `Stamp::ClientTable`, always with `data-tier="client"`.
-CLIENT_SOURCE = re.compile(r"^client-oracle/[^/\s]+/[^/\s]+$")
+# The client extraction's evidence shape (t_1c332ad4): the source names
+# the pinned export — client-tables/<build>/<Table>. The renderer emits it
+# from `Stamp::ClientTable`, always with `data-tier="client"`.
+CLIENT_SOURCE = re.compile(r"^client-tables/[^/\s]+/[^/\s]+$")
 # A dated client-cache snapshot record (the EG Link quest cache): the source
 # names the snapshot family and build, and the element carries the reduced
 # file's three pins. Always data-tier="snapshot".
@@ -788,7 +789,7 @@ def plant_page(root, rule):
         build, sha = _oracle_pin("DurabilityCosts")
         planted = re.sub(
             r'data-source="item_template_durability\.csv" data-sha256="[0-9a-f]{64}"',
-            f'data-source="client-oracle/{build}/DurabilityCosts" '
+            f'data-source="client-tables/{build}/DurabilityCosts" '
             f'data-sha256="{sha}"',
             html, count=1)
     elif rule == "client-stamp-sha-mismatch":
@@ -801,10 +802,12 @@ def plant_page(root, rule):
             'data-source="wow_forever.db/items/872" '
             'data-built-at="2026-11-18T11:06:40Z" data-tier="kb"',
             f'data-field="quality" data-value="Rare" '
-            f'data-source="client-oracle/{build}/ItemSparse" '
+            f'data-source="client-tables/{build}/ItemSparse" '
             f'data-sha256="{"d" * 64}" '
             'data-licence="Blizzard DB2 data (c) Blizzard Entertainment, '
-            'served by wago.tools" data-upstream="https://wago.tools" '
+            'extracted by polestar forge-gamedata" '
+            'data-upstream="https://us.cdn.blizzard.com/tpr/wow (CASC data) '
+            'via polestar forge-gamedata" '
             'data-built-at="2026-11-18T11:06:40Z" data-tier="client"',
             1)
     elif rule == "field-coverage":

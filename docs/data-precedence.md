@@ -17,7 +17,7 @@ preference.
 
 | # | tier | owns | cannot answer |
 |---|---|---|---|
-| 1 | **client build** — the pinned wago.tools DB2 exports at build `1.60.1.71427` (the live `wowf` product's build at the t_ddf52eff re-pin; the pin and per-table sha256s live in `data/importer/client-oracle/manifest.json`, the host-local bytes under `wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/` and the spell-family nine at the recipes corpus' own `wow-sync/databases/recipes/wago-cache/1.60.1.71346/`), plus the client quest caches the overlay datasets pin, and a dated client-cache snapshot of the same family (older build, ranked below the installed build) | item identity, quality, item level, required level, prices, icons, bind/enum ids, weapon delay, quest identity and level, objectives, prose, flags, provided items, XP curve, quest links, creature names and levels, spell effects, profession reagents | drops, vendor stock, spawn positions, trainer lists, mail, instance resets, per-item durability caps; nothing that only the running server decides |
+| 1 | **client build** — this repository's own forge extraction of the client's CASC storage at build `1.60.1.71427` (`wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427/` with `source.json`; the pin and per-table sha256s live in `data/importer/client-oracle/manifest.json`), with the wago.tools cache at `wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/` as the hash-verified cross-check tier (manifest `cross_check.wago`), the spell-family nine by reference at the recipes corpus' own `wow-sync/databases/recipes/wago-cache/1.60.1.71346/`, plus the client quest caches the overlay datasets pin, and a dated client-cache snapshot of the same family (older build, ranked below the installed build) | item identity, quality, item level, required level, prices, icons, bind/enum ids, weapon delay, quest identity and level, objectives, prose, flags, provided items, XP curve, quest links, creature names and levels, spell effects, profession reagents | drops, vendor stock, spawn positions, trainer lists, mail, instance resets, per-item durability caps; nothing that only the running server decides |
 | 2 | **server data** — the Forever world dump `TDB_full_world_forever_2026_10_14.sql` (TrinityCore TDB 1210.26091, sha256 `3357f624…76d341`) and the cmangos `classicdb` pin `22b51464` for the 1.12 table shapes and route facts | drops and drop chance, vendor stock, object and container loot, spawn positions, trainer lists, quest template columns | numbers that are client-only (item quality, icon, item level), quest cache prose, anything the running client computes |
 | 3 | **KB** — `wow-forever-db` (`items`, `item_sources`, `npcs`, `quests`) and the pfQuest/Questie campaign merge `data/forever/quests.json` | a field only where tiers 1 and 2 are silent, plus the joins that turn them into a page: source summaries, class and slot sentences, chain order, quest reward stubs | a field the client or the server already answers; it may copy that value, but the copy is not the authority |
 | 4 | **computed** — joins and arithmetic over tiers 1–3, reproducible from the recipe | DPS from delay and damage, armor and stat curves, difficulty bands, classifications, eligibility arithmetic, source summaries | anything whose input is missing; an estimate carries `dps_approx`-style evidence or it is not a computed value |
@@ -40,18 +40,23 @@ own tables are read with polestar's forge (`wow-sync/clones/polestar`, pinned in
 unauthenticated CDN — no client installer, the store lives host-local at
 `/home/ian/notthott/wow-client`, and the recipe is recorded in the oracle
 manifest's `extraction` section. The wago.tools cache at
-`data/importer/client-oracle/wago-cache/1.60.1.71427/` stays pinned and
-hash-verified as the cross-check tier: 17 of its 26 tables are byte-identical
-to our extraction and the 9 divergences are rows in TACT-encrypted sections
-forge skips with a named key (zero changed rows) — the reconciliation is
-committed (`data/importer/client-oracle/reconcile-forge-vs-wago-1.60.1.71427.json`).
-Until the consumers re-point, the rendered client stamps keep quoting the wago
-pins; the re-point is its own card, never a silent flip.
-35 tables are pinned: 26 in the client-oracle cache at `1.60.1.71427` —
-the live product's build, where the t_ddf52eff re-pin (2026-12-14) moved
-them from the KB's `1.60.1.71346` on a measured diff — and the spell-family
-nine in the recipes cache at that corpus' own `1.60.1.71346` build,
-recorded by reference at their build, never relabelled. Each pin carries
+`wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/` stays pinned and
+hash-verified as the cross-check tier under the manifest's `cross_check.wago`:
+17 of its 26 tables are byte-identical to our extraction and the 9 divergences
+are rows in TACT-encrypted sections forge skips with a named key (zero changed
+rows, zero ours-only) — the reconciliation is committed
+(`data/importer/client-oracle/reconcile-forge-vs-wago-1.60.1.71427.json`) and
+its verdicts are cited in the manifest. The consumers are re-pointed
+(t_5a93f6c6, 2026-12-14): the manifest's `tables[].sha256` quote the
+extraction's `source.json`, the renderer stamps quote
+`client-tables/<build>/` bytes, and the readers read the extraction. The wago
+cache remains the cross-check tier; a divergence is named and explained, never
+a silent flip.
+35 entries are pinned: 26 tier-1 tables to our forge extraction at
+`1.60.1.71427` — the live product's build, where the t_ddf52eff re-pin
+(2026-12-14) moved them from the KB's `1.60.1.71346` on a measured diff —
+and the spell-family nine in the recipes cache at that corpus' own
+`1.60.1.71346` build, recorded by reference at their build, never relabelled. Each pin carries
 sha256, byte count, row count, HTTP Last-Modified and URL in
 `data/importer/client-oracle/manifest.json`. No client data lands un-pinned:
 the repository commits pins and attribution, never game data. The pipeline is

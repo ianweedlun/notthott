@@ -74,6 +74,12 @@ refusal over a heroic run.
    re-point**, which is its own card (the readers
    `wow-sync/router/scripts/client_items.py` and `hotfix_sweep.py`, the
    renderer's stamp bytes, and the goldens). Never a silent flip.
+   **Re-point status: completed by t_5a93f6c6 (2026-12-14).** The manifest's
+   tier-1 pins quote the extraction's `source.json`, the renderer stamps
+   quote `client-tables/<build>/`, and the readers read the extraction; the
+   wago cache stays pinned and hash-verified under `cross_check.wago`. The
+   reconcile record's verdicts (17 byte-identical, 9 wago-only divergences,
+   0 changed rows, 0 ours-only) are cited wherever the divergence appears.
 2. **A newer live build is a re-pin decision**, flagged by
    `testing/client_build_watch.py --watch` (exit 10, `build-bump`). The
    census-pin gate proves the committed census agrees with the pin, so a
