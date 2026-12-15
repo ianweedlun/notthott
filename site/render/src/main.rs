@@ -10,6 +10,7 @@
 //! comment cast, its requires-fenced templates, and the provenance gate that
 //! keeps the comment path away from real player data.
 
+mod avatars;
 mod comments;
 mod design;
 

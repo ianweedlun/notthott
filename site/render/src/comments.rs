@@ -459,6 +459,9 @@ pub struct Member {
     pub played_since: String,
     pub gear: String,
     pub seed: String,
+    /// The producer's record is present and is not null.
+    pub has_look: bool,
+    pub look_reason: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -659,6 +662,8 @@ fn fill(text: &str, facts: &BTreeMap<String, String>) -> Result<String, String> 
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Comment {
+    pub id: String,
+    pub avatar: String,
     pub name: String,
     pub initial: String,
     pub race: String,
@@ -759,6 +764,13 @@ pub fn cast() -> Result<Vec<Member>, String> {
                 .and_then(Json::as_str)
                 .ok_or_else(|| format!("cast[{index}]: missing seed"))?
                 .to_string(),
+            // The embedder copies the producer's record as `look`; a null or
+            // absent record means the tables did not resolve an appearance.
+            has_look: entry.get("look").and_then(Json::as_object).is_some(),
+            look_reason: entry
+                .get("look_reason")
+                .and_then(Json::as_str)
+                .map(str::to_string),
         };
         if !is_colour(&member.colour) {
             return Err(format!("cast[{index}]: bad colour {:?}", member.colour));
@@ -856,6 +868,20 @@ pub fn block(
     page_id: &str,
     facts: &BTreeMap<String, String>,
     floor: Option<u32>,
+) -> Result<Option<Block>, String> {
+    block_in(kind, page_id, facts, floor, None)
+}
+
+/// `block` with the avatar cache root pinned: `None` reads the repo's live
+/// cache (the render path, warm after a bake); `Some(root)` pins the cache
+/// state so goldens and tests stay byte-stable regardless of which PNGs a
+/// bake has left on disk (the determinism contract).
+pub fn block_in(
+    kind: &str,
+    page_id: &str,
+    facts: &BTreeMap<String, String>,
+    floor: Option<u32>,
+    avatar_root: Option<&std::path::Path>,
 ) -> Result<Option<Block>, String> {
     let templates = match kind {
         "item" => parse_templates(ITEM_TEMPLATES, kind)?,
@@ -958,9 +984,16 @@ pub fn block(
         }
         let minutes = AGES[(index as usize) % AGES.len()]
             + seed_u32(&[kind, page_id, "jitter", &index.to_string()], 41);
+        let initial = member.name.chars().next().map(|c| c.to_ascii_uppercase()).unwrap_or('?');
+        let avatar = match avatar_root {
+            Some(root) => crate::avatars::markup_in(root, &member.id, initial, &member.colour, member.has_look),
+            None => crate::avatars::markup(&member.id, initial, &member.colour, member.has_look),
+        };
         comments.push(Comment {
+            id: member.id.clone(),
+            avatar,
             name: member.name.clone(),
-            initial: member.name.chars().next().map(|c| c.to_ascii_uppercase()).unwrap_or('?').to_string(),
+            initial: initial.to_string(),
             race: member.race.clone(),
             class: member.class.clone(),
             level: member.level,
@@ -1133,11 +1166,12 @@ pub fn section(block: &Block) -> String {
         let _ = write!(
             out,
             "<li class=\"comment\">\n\
-             <p class=\"comment-head\"><span class=\"comment-name\" style=\"color:{}\">{}</span> \
+             <p class=\"comment-head\">{} <span class=\"comment-name\" style=\"color:{}\">{}</span> \
              <span class=\"comment-meta\">Level {}, {} · {}, {}, {} — {}</span></p>\n\
              <p class=\"comment-body\">{}</p>\n\
              <p class=\"comment-age\">{}</p>\n\
              </li>\n",
+            &comment.avatar,
             esc(&comment.colour),
             esc(&comment.name),
             comment.level,
@@ -1474,6 +1508,12 @@ mod tests {
 
     #[test]
     fn the_golden_item_block_is_stable() {
+        // Byte-stability is proven against a PINNED avatar cache, not the
+        // repo's live one: which PNGs a bake has left on disk must not
+        // decide the verdict (determinism contract). Cold (empty cache:
+        // coloured discs) and warm (every commenter's PNG planted: <img>
+        // busts) are both golden; the render path (`block`) keeps reading
+        // the live cache.
         let page = facts(&[
             ("name", "Test Blade"),
             ("drop_npc", "Test Grum"),
@@ -1483,16 +1523,39 @@ mod tests {
             ("quality_name", "Common"),
             ("item_class", "Weapon"),
         ]);
-        let block = block("item", "12", &page, None).expect("block").expect("block exists");
-        let rendered = section(&block);
-        let golden = repo_root()
-            .join("site/comments/goldens/item-12.txt");
+        let cold_dir = repo_root().join("target/golden-cache-cold");
+        let warm_dir = repo_root().join("target/golden-cache-warm");
+        let _ = std::fs::remove_dir_all(&cold_dir);
+        let _ = std::fs::remove_dir_all(&warm_dir);
+        std::fs::create_dir_all(&cold_dir).expect("cold cache dir");
+        std::fs::create_dir_all(&warm_dir).expect("warm cache dir");
+        let cold_block = block_in("item", "12", &page, None, Some(&cold_dir))
+            .expect("block")
+            .expect("block exists");
+        let cold_rendered = section(&cold_block);
+        // Plant a PNG per commenter in the roster, then render warm.
+        for comment in &cold_block.comments {
+            std::fs::write(warm_dir.join(format!("{}.png", comment.id)), b"\x89PNG\r\n\x1a\n")
+                .expect("plant warm png");
+        }
+        let warm_block = block_in("item", "12", &page, None, Some(&warm_dir))
+            .expect("block")
+            .expect("block exists");
+        let warm_rendered = section(&warm_block);
+        let _ = std::fs::remove_dir_all(&cold_dir);
+        let _ = std::fs::remove_dir_all(&warm_dir);
+        let golden_cold = repo_root().join("site/comments/goldens/item-12.txt");
+        let golden_warm = repo_root().join("site/comments/goldens/item-12-warm.txt");
         if std::env::var_os("NOTTHOTT_UPDATE_GOLDENS").is_some() {
-            std::fs::write(&golden, rendered).expect("write golden");
+            std::fs::write(&golden_cold, &cold_rendered).expect("write cold golden");
+            std::fs::write(&golden_warm, &warm_rendered).expect("write warm golden");
             return;
         }
-        let committed = std::fs::read_to_string(&golden)
-            .unwrap_or_else(|err| panic!("read golden {}: {err}", golden.display()));
-        assert_eq!(committed, rendered, "the item block is not byte-stable; re-run with NOTTHOTT_UPDATE_GOLDENS");
+        let committed_cold = std::fs::read_to_string(&golden_cold)
+            .unwrap_or_else(|err| panic!("read golden {}: {err}", golden_cold.display()));
+        assert_eq!(committed_cold, cold_rendered, "the cold item block is not byte-stable; re-run with NOTTHOTT_UPDATE_GOLDENS");
+        let committed_warm = std::fs::read_to_string(&golden_warm)
+            .unwrap_or_else(|err| panic!("read golden {}: {err}", golden_warm.display()));
+        assert_eq!(committed_warm, warm_rendered, "the warm item block is not byte-stable; re-run with NOTTHOTT_UPDATE_GOLDENS");
     }
 }

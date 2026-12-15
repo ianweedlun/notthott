@@ -19,10 +19,12 @@ Owner rules encoded here:
     tier, with the occasional capped raider still in greens because that is
     funny.
 
-The reboot has no character-look producer (the predecessor's avatars came
-from wow-sync's look producer). This script therefore does not embed an
-appearance, and `comments.rs` never invents one: the block shows a class
-coloured initial and nothing else. A substituted face would be invented.
+The producer (`wow-sync/router/scripts/avatars/looks.py`) resolves every
+member's skin, face, hair and class armour from the client's own tables and
+writes `character_looks.json`. This script is the embedder: it copies that
+record onto each member as `look` and changes nothing else. A member the
+producer refused has `look: null` and a reason, and the block shows an initial,
+never a substituted face.
 
 Run:
     python3 site/comments/make_cast.py
@@ -127,7 +129,7 @@ def _level(index):
     return 55 + _n(index, "levelspread") % 5        # 55-59, nearly there
 
 
-def build():
+def _roster():
     races = list(RACES)
     members = []
     used = set()
@@ -169,11 +171,52 @@ def build():
         "note": ("A roster of a hundred simulated players. Built once by "
                  "make_cast.py from fixed pools; ids, seeds and identities are "
                  "stable across rebuilds. `colour` is the class colour used by "
-                 "the cold-cache disc. The reboot has no look producer, so there "
-                 "is no appearance field: the block shows an initial, never a "
-                 "substituted face."),
+                 "the cold-cache disc. Each member carries the producer's "
+                 "`look` record; a member the tables could not resolve has "
+                 "`look: null` and a reason, and the block shows an initial, "
+                 "never a substituted face."),
         "members": members,
     }
+
+
+LOOKS = HERE / "character_looks.json"
+
+
+def _load_looks():
+    """The producer's record, or None when it has not been built.
+
+    A missing file is a missing producer, not an empty one: the embedder then
+    writes `look: null` and a reason, so a checkout that has not run the
+    producer cannot silently dress anybody.
+    """
+    try:
+        document = json.loads(LOOKS.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as exc:
+        raise CastError(f"cannot read {LOOKS}: {exc}")
+    if not isinstance(document.get("looks"), dict):
+        raise CastError(f"{LOOKS}: missing a looks object")
+    return document
+
+
+def build():
+    """The roster with the producer's record embedded as `look` on each member.
+
+    Nothing else is added or changed: the embedder's only job is to put the
+    producer's record where the reader can find it.
+    """
+    document = _roster()
+    looks_doc = _load_looks()
+    refused = (looks_doc or {}).get("refused") or {}
+    looks = (looks_doc or {}).get("looks") or {}
+    for member in document["members"]:
+        record = looks.get(member["id"])
+        member["look"] = record
+        if record is None:
+            member["look_reason"] = refused.get(
+                member["id"], "the look producer produced no record for this member")
+    return document
 
 
 def render(document):

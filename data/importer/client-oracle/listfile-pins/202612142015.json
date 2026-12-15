@@ -1,0 +1,7 @@
+{
+ "bytes": 156724284,
+ "release": "202612142015",
+ "sha256": "7abf8730f5c211670b2855ba55d4141a13f3d54fae89a4c2a457222c44d57d2f",
+ "source_url": "https://github.com/wowdev/wow-listfile/releases/download/202612142015/community-listfile.csv",
+ "tool": "cdn_assembler.py listfile/1"
+}

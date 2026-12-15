@@ -1,0 +1,4407 @@
+{
+ "cast": "site/comments/cast.json",
+ "sizes": [
+  44,
+  88
+ ],
+ "selected": [
+  "marlow",
+  "tusk",
+  "alenya",
+  "sephra",
+  "brannick",
+  "fen",
+  "nyx",
+  "korrin",
+  "rilla",
+  "durn",
+  "pim",
+  "zugra",
+  "torvald",
+  "cordelia",
+  "sable",
+  "halvor",
+  "grimmar",
+  "harwin",
+  "thokk",
+  "elspeth",
+  "wren",
+  "dannel",
+  "rook",
+  "bront",
+  "cassia",
+  "karn",
+  "tazra",
+  "ivo",
+  "bram",
+  "lorna",
+  "nell",
+  "tamsin",
+  "osric",
+  "rhaza",
+  "mahra",
+  "tahu",
+  "aldous",
+  "ogg",
+  "zekkal",
+  "grull",
+  "wuntu",
+  "rowan",
+  "targa",
+  "silas",
+  "kazrak",
+  "milo",
+  "jinna",
+  "verity",
+  "ahnka",
+  "quincy",
+  "corin",
+  "mogra",
+  "greta",
+  "jasper",
+  "koru",
+  "jindu",
+  "edda",
+  "petra",
+  "magnus",
+  "odo",
+  "ada",
+  "urza",
+  "sekki",
+  "durok",
+  "hester",
+  "mani",
+  "leda",
+  "perrin",
+  "ulric",
+  "walter",
+  "bertram",
+  "rastak",
+  "doran",
+  "ewan",
+  "nora",
+  "rosa",
+  "volni",
+  "sorrel",
+  "zugg",
+  "thea",
+  "vesta",
+  "zulmar",
+  "yara",
+  "hurl",
+  "etu",
+  "hakkan",
+  "molg",
+  "gideon",
+  "hollis",
+  "nark",
+  "wapha",
+  "cicely",
+  "imre",
+  "jory",
+  "urthak",
+  "lachlan",
+  "tahka",
+  "kaya",
+  "freya",
+  "maren"
+ ],
+ "members": [
+  {
+   "id": "marlow",
+   "state": "rendered",
+   "files": [
+    "marlow.png",
+    "marlow@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 13181,
+     "item": 1810,
+     "name": "Tough Leather Armor",
+     "level": 22,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 4493,
+     "item": 4195,
+     "name": "Feathered Boots",
+     "level": 22,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 15766,
+     "item": 4832,
+     "name": "Mystic Sarong",
+     "level": 24,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "tusk",
+   "state": "rendered",
+   "files": [
+    "tusk.png",
+    "tusk@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 3278,
+     "item": 3807,
+     "name": "Hardened Leather Tunic",
+     "level": 28,
+     "sections": [
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 23354,
+     "item": 20157,
+     "name": "Defiler's Chain Greaves",
+     "level": 28,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 8160,
+     "item": 5963,
+     "name": "Barbaric Leggings",
+     "level": 29,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "alenya",
+   "state": "rendered",
+   "files": [
+    "alenya.png",
+    "alenya@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 3843,
+     "item": 3547,
+     "name": "White Leather D03 Breastplate",
+     "level": 1,
+     "sections": [
+      0,
+      1,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 3827,
+     "item": 3533,
+     "name": "Red Leather C03 Boots",
+     "level": 1,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 3844,
+     "item": 3548,
+     "name": "Unused White Leather D03 Pants",
+     "level": 1,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "sephra",
+   "state": "rendered",
+   "files": [
+    "sephra.png",
+    "sephra@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 9511,
+     "item": 4243,
+     "name": "Fine Leather Tunic",
+     "level": 12,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 4487,
+     "item": 4789,
+     "name": "Stable Boots",
+     "level": 13,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 5441,
+     "item": 845,
+     "name": "Tanned Leather Pants",
+     "level": 12,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "brannick",
+   "state": "rendered",
+   "files": [
+    "brannick.png",
+    "brannick@2x.png"
+   ],
+   "armour": {
+    "feet": {
+     "display": 10295,
+     "item": 792,
+     "name": "Knitted Sandals",
+     "level": 5,
+     "sections": [
+      7
+     ]
+    },
+    "legs": {
+     "display": 2185,
+     "item": 794,
+     "name": "Knitted Pants",
+     "level": 5,
+     "sections": [
+      5,
+      6
+     ]
+    },
+    "robe": {
+     "display": 17123,
+     "item": 6241,
+     "name": "White Linen Robe",
+     "level": 5,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "fen",
+   "state": "rendered",
+   "files": [
+    "fen.png",
+    "fen@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 5655,
+     "item": 2314,
+     "name": "Toughened Leather Armor",
+     "level": 19,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 4493,
+     "item": 4195,
+     "name": "Feathered Boots",
+     "level": 22,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 5605,
+     "item": 1800,
+     "name": "Rawhide Pants",
+     "level": 19,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "nyx",
+   "state": "rendered",
+   "files": [
+    "nyx.png",
+    "nyx@2x.png"
+   ],
+   "armour": {
+    "feet": {
+     "display": 15621,
+     "item": 10046,
+     "name": "Simple Linen Boots",
+     "level": 4,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 1883,
+     "item": 4343,
+     "name": "Brown Linen Pants",
+     "level": 5,
+     "sections": [
+      5,
+      6
+     ]
+    },
+    "robe": {
+     "display": 16655,
+     "item": 3328,
+     "name": "Spider Web Robe",
+     "level": 4,
+     "sections": [
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "korrin",
+   "state": "rendered",
+   "files": [
+    "korrin.png",
+    "korrin@2x.png"
+   ],
+   "armour": {
+    "feet": {
+     "display": 715269,
+     "item": 253893,
+     "name": "Flame Boots",
+     "level": 12,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 2308,
+     "item": 201,
+     "name": "Thick Cloth Pants",
+     "level": 17,
+     "sections": [
+      5,
+      6
+     ]
+    },
+    "robe": {
+     "display": 16614,
+     "item": 2614,
+     "name": "Robe of Apprenticeship",
+     "level": 12,
+     "sections": [
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "rilla",
+   "state": "rendered",
+   "files": [
+    "rilla.png",
+    "rilla@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 8359,
+     "item": 4255,
+     "name": "Green Leather Armor",
+     "level": 26,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 23354,
+     "item": 20157,
+     "name": "Defiler's Chain Greaves",
+     "level": 28,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 6183,
+     "item": 4830,
+     "name": "Saber Leggings",
+     "level": 23,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "durn",
+   "state": "rendered",
+   "files": [
+    "durn.png",
+    "durn@2x.png"
+   ],
+   "armour": {
+    "feet": {
+     "display": 15621,
+     "item": 10046,
+     "name": "Simple Linen Boots",
+     "level": 4,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 1883,
+     "item": 4343,
+     "name": "Brown Linen Pants",
+     "level": 5,
+     "sections": [
+      5,
+      6
+     ]
+    },
+    "robe": {
+     "display": 10465,
+     "item": 6238,
+     "name": "Brown Linen Robe",
+     "level": 5,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "pim",
+   "state": "rendered",
+   "files": [
+    "pim.png",
+    "pim@2x.png"
+   ],
+   "armour": {
+    "feet": {
+     "display": 16045,
+     "item": 2117,
+     "name": "Thin Cloth Shoes",
+     "level": 1,
+     "sections": [
+      7
+     ]
+    },
+    "legs": {
+     "display": 6050,
+     "item": 39,
+     "name": "Recruit's Pants",
+     "level": 1,
+     "sections": [
+      5,
+      6
+     ]
+    },
+    "robe": {
+     "display": 9943,
+     "item": 6098,
+     "name": "Neophyte's Robe",
+     "level": 1,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "zugra",
+   "state": "rendered",
+   "files": [
+    "zugra.png",
+    "zugra@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 16871,
+     "item": 2370,
+     "name": "Battered Leather Harness",
+     "level": 5,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 743018,
+     "item": 277003,
+     "name": "Cloudy Gustwoven Boots",
+     "level": 6,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 18452,
+     "item": 2372,
+     "name": "Battered Leather Pants",
+     "level": 5,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "torvald",
+   "state": "rendered",
+   "files": [
+    "torvald.png",
+    "torvald@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 714404,
+     "item": 252450,
+     "name": "Defender's Leather Tunic",
+     "level": 22,
+     "sections": [
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 4493,
+     "item": 4195,
+     "name": "Feathered Boots",
+     "level": 22,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 714555,
+     "item": 252446,
+     "name": "Totemic Leather Pants",
+     "level": 20,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "cordelia",
+   "state": "rendered",
+   "files": [
+    "cordelia.png",
+    "cordelia@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 11487,
+     "item": 6709,
+     "name": "Moonglow Vest",
+     "level": 13,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 4487,
+     "item": 4789,
+     "name": "Stable Boots",
+     "level": 13,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 704,
+     "item": 1792,
+     "name": "Patched Leather Pants",
+     "level": 13,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "sable",
+   "state": "rendered",
+   "files": [
+    "sable.png",
+    "sable@2x.png"
+   ],
+   "armour": {
+    "feet": {
+     "display": 7949,
+     "item": 2367,
+     "name": "Woven Boots",
+     "level": 5,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 2185,
+     "item": 794,
+     "name": "Knitted Pants",
+     "level": 5,
+     "sections": [
+      5,
+      6
+     ]
+    },
+    "robe": {
+     "display": 10465,
+     "item": 6238,
+     "name": "Brown Linen Robe",
+     "level": 5,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "halvor",
+   "state": "rendered",
+   "files": [
+    "halvor.png",
+    "halvor@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 12372,
+     "item": 6526,
+     "name": "Battle Harness",
+     "level": 32,
+     "sections": [
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 32641,
+     "item": 20101,
+     "name": "Highlander's Lizardhide Boots",
+     "level": 38,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 5469,
+     "item": 8193,
+     "name": "Nightscape Pants",
+     "level": 41,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "grimmar",
+   "state": "rendered",
+   "files": [
+    "grimmar.png",
+    "grimmar@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 12971,
+     "item": 6773,
+     "name": "Kolkar Marauder Chain",
+     "level": 35,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 23354,
+     "item": 20200,
+     "name": "Defiler's Mail Greaves",
+     "level": 40,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 3409,
+     "item": 7920,
+     "name": "Mithril Plate Pants",
+     "level": 40,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "harwin",
+   "state": "rendered",
+   "files": [
+    "harwin.png",
+    "harwin@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 5558,
+     "item": 1425,
+     "name": "Worn Leather Vest",
+     "level": 4,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 3713,
+     "item": 2302,
+     "name": "Handstitched Leather Boots",
+     "level": 3,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 18452,
+     "item": 2372,
+     "name": "Battered Leather Pants",
+     "level": 5,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "thokk",
+   "state": "rendered",
+   "files": [
+    "thokk.png",
+    "thokk@2x.png"
+   ],
+   "armour": {
+    "feet": {
+     "display": 715321,
+     "item": 254003,
+     "name": "Frothing Slippers",
+     "level": 30,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 11308,
+     "item": 10035,
+     "name": "Tuxedo Pants",
+     "level": 30,
+     "sections": [
+      5,
+      6
+     ]
+    },
+    "robe": {
+     "display": 4368,
+     "item": 10001,
+     "name": "Black Mageweave Robe",
+     "level": 37,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "elspeth",
+   "state": "rendered",
+   "files": [
+    "elspeth.png",
+    "elspeth@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 10883,
+     "item": 5739,
+     "name": "Barbaric Harness",
+     "level": 33,
+     "sections": [
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 9750,
+     "item": 7391,
+     "name": "Swift Boots",
+     "level": 35,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 5469,
+     "item": 8193,
+     "name": "Nightscape Pants",
+     "level": 41,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "wren",
+   "state": "rendered",
+   "files": [
+    "wren.png",
+    "wren@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 9511,
+     "item": 4243,
+     "name": "Fine Leather Tunic",
+     "level": 12,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 8086,
+     "item": 2975,
+     "name": "Hunting Boots",
+     "level": 9,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 743072,
+     "item": 277096,
+     "name": "Zephrali Pants",
+     "level": 9,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "dannel",
+   "state": "rendered",
+   "files": [
+    "dannel.png",
+    "dannel@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 989,
+     "item": 2141,
+     "name": "Cuirboulli Vest",
+     "level": 22,
+     "sections": [
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 945,
+     "item": 1804,
+     "name": "Tough Leather Boots",
+     "level": 21,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 5605,
+     "item": 1800,
+     "name": "Rawhide Pants",
+     "level": 19,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "rook",
+   "state": "rendered",
+   "files": [
+    "rook.png",
+    "rook@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 1975,
+     "item": 4244,
+     "name": "Hillman's Leather Vest",
+     "level": 15,
+     "sections": [
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 714559,
+     "item": 252440,
+     "name": "Trapper's Leather Boots",
+     "level": 17,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 5605,
+     "item": 1800,
+     "name": "Rawhide Pants",
+     "level": 19,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "bront",
+   "state": "rendered",
+   "files": [
+    "bront.png",
+    "bront@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 8071,
+     "item": 7374,
+     "name": "Dusky Leather Armor",
+     "level": 30,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 5875,
+     "item": 274490,
+     "name": "Centaur Hoofwarmers",
+     "level": 35,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 8416,
+     "item": 2465,
+     "name": "Studded Pants",
+     "level": 32,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "cassia",
+   "state": "rendered",
+   "files": [
+    "cassia.png",
+    "cassia@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 10883,
+     "item": 5739,
+     "name": "Barbaric Harness",
+     "level": 33,
+     "sections": [
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 9750,
+     "item": 7391,
+     "name": "Swift Boots",
+     "level": 35,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 743319,
+     "item": 277225,
+     "name": "Feathered Leggings",
+     "level": 40,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "karn",
+   "state": "rendered",
+   "files": [
+    "karn.png",
+    "karn@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 743031,
+     "item": 277086,
+     "name": "Zephrali Harness",
+     "level": 9,
+     "sections": [
+      0,
+      1,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 743074,
+     "item": 277097,
+     "name": "Zephrali Footwraps",
+     "level": 9,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 16658,
+     "item": 1507,
+     "name": "Warped Leather Pants",
+     "level": 9,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "tazra",
+   "state": "rendered",
+   "files": [
+    "tazra.png",
+    "tazra@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 2106,
+     "item": 799,
+     "name": "Rough Leather Vest",
+     "level": 5,
+     "sections": [
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 16980,
+     "item": 2963,
+     "name": "Burnt Leather Boots",
+     "level": 4,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 2176,
+     "item": 798,
+     "name": "Rough Leather Pants",
+     "level": 5,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "ivo",
+   "state": "rendered",
+   "files": [
+    "ivo.png",
+    "ivo@2x.png"
+   ],
+   "armour": {
+    "feet": {
+     "display": 5868,
+     "item": 2971,
+     "name": "Spellbinder Boots",
+     "level": 9,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 742996,
+     "item": 277038,
+     "name": "Azure Stormsewn Leggings",
+     "level": 7,
+     "sections": [
+      5,
+      6
+     ]
+    },
+    "robe": {
+     "display": 12089,
+     "item": 5110,
+     "name": "Dalaran Wizard's Robe",
+     "level": 13,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "bram",
+   "state": "rendered",
+   "files": [
+    "bram.png",
+    "bram@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 11487,
+     "item": 6709,
+     "name": "Moonglow Vest",
+     "level": 13,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 3749,
+     "item": 4788,
+     "name": "Agile Boots",
+     "level": 15,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 3248,
+     "item": 7282,
+     "name": "Light Leather Pants",
+     "level": 14,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "lorna",
+   "state": "rendered",
+   "files": [
+    "lorna.png",
+    "lorna@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 3843,
+     "item": 3547,
+     "name": "White Leather D03 Breastplate",
+     "level": 1,
+     "sections": [
+      0,
+      1,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 744845,
+     "item": 279468,
+     "name": "Monster Feet (DNT)",
+     "level": 1,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 3826,
+     "item": 3532,
+     "name": "Unused Red Leather C03 Pants",
+     "level": 1,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "nell",
+   "state": "rendered",
+   "files": [
+    "nell.png",
+    "nell@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 3843,
+     "item": 3547,
+     "name": "White Leather D03 Breastplate",
+     "level": 1,
+     "sections": [
+      0,
+      1,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 744845,
+     "item": 279468,
+     "name": "Monster Feet (DNT)",
+     "level": 1,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 8740,
+     "item": 153,
+     "name": "Primitive Kilt",
+     "level": 1,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "tamsin",
+   "state": "rendered",
+   "files": [
+    "tamsin.png",
+    "tamsin@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 714398,
+     "item": 252434,
+     "name": "Defender's Leather Armor",
+     "level": 15,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 4956,
+     "item": 2315,
+     "name": "Gray Leather Boots",
+     "level": 15,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 2628,
+     "item": 5958,
+     "name": "Fine Leather Pants",
+     "level": 16,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "osric",
+   "state": "rendered",
+   "files": [
+    "osric.png",
+    "osric@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 4151,
+     "item": 7930,
+     "name": "Heavy Mithril Breastplate",
+     "level": 41,
+     "sections": [
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 27829,
+     "item": 20128,
+     "name": "Highlander's Plate Greaves",
+     "level": 40,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 16103,
+     "item": 7926,
+     "name": "Ornate Mithril Pants",
+     "level": 40,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "rhaza",
+   "state": "rendered",
+   "files": [
+    "rhaza.png",
+    "rhaza@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 5655,
+     "item": 2314,
+     "name": "Toughened Leather Armor",
+     "level": 19,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 14283,
+     "item": 238,
+     "name": "Cured Leather Boots",
+     "level": 17,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 4265,
+     "item": 237,
+     "name": "Cured Leather Pants",
+     "level": 17,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "mahra",
+   "state": "rendered",
+   "files": [
+    "mahra.png",
+    "mahra@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 12755,
+     "item": 3968,
+     "name": "Thick Leather Tunic",
+     "level": 40,
+     "sections": [
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 714472,
+     "item": 252465,
+     "name": "Prowler's Leather Shoes",
+     "level": 40,
+     "sections": [
+      7
+     ]
+    },
+    "legs": {
+     "display": 4388,
+     "item": 8212,
+     "name": "Wild Leather Leggings",
+     "level": 45,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "tahu",
+   "state": "rendered",
+   "files": [
+    "tahu.png",
+    "tahu@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 12295,
+     "item": 8367,
+     "name": "Dragonscale Breastplate",
+     "level": 46,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 2977,
+     "item": 2426,
+     "name": "Brigandine Boots",
+     "level": 45,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 12169,
+     "item": 8185,
+     "name": "Turtle Scale Leggings",
+     "level": 42,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "aldous",
+   "state": "rendered",
+   "files": [
+    "aldous.png",
+    "aldous@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 14945,
+     "item": 7935,
+     "name": "Ornate Mithril Breastplate",
+     "level": 43,
+     "sections": [
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 744501,
+     "item": 250542,
+     "name": "Shining Mithril Boots",
+     "level": 40,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 9068,
+     "item": 277241,
+     "name": "Double-Plated Legplates",
+     "level": 40,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "ogg",
+   "state": "rendered",
+   "files": [
+    "ogg.png",
+    "ogg@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 12755,
+     "item": 3968,
+     "name": "Thick Leather Tunic",
+     "level": 40,
+     "sections": [
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 714500,
+     "item": 252532,
+     "name": "Skycaller's Leather Shoes",
+     "level": 40,
+     "sections": [
+      7
+     ]
+    },
+    "legs": {
+     "display": 4388,
+     "item": 8212,
+     "name": "Wild Leather Leggings",
+     "level": 45,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "zekkal",
+   "state": "rendered",
+   "files": [
+    "zekkal.png",
+    "zekkal@2x.png"
+   ],
+   "armour": {
+    "feet": {
+     "display": 8418,
+     "item": 2438,
+     "name": "Embroidered Boots",
+     "level": 45,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 8974,
+     "item": 13871,
+     "name": "Frostweave Pants",
+     "level": 51,
+     "sections": [
+      5,
+      6
+     ]
+    },
+    "robe": {
+     "display": 24612,
+     "item": 13868,
+     "name": "Frostweave Robe",
+     "level": 46,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "grull",
+   "state": "rendered",
+   "files": [
+    "grull.png",
+    "grull@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 12971,
+     "item": 6773,
+     "name": "Kolkar Marauder Chain",
+     "level": 35,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 23354,
+     "item": 20092,
+     "name": "Highlander's Chain Greaves",
+     "level": 40,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 14787,
+     "item": 7929,
+     "name": "Orcish War Leggings",
+     "level": 40,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "wuntu",
+   "state": "rendered",
+   "files": [
+    "wuntu.png",
+    "wuntu@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 2974,
+     "item": 2423,
+     "name": "Brigandine Vest",
+     "level": 45,
+     "sections": [
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 23354,
+     "item": 20092,
+     "name": "Highlander's Chain Greaves",
+     "level": 40,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 3409,
+     "item": 7920,
+     "name": "Mithril Plate Pants",
+     "level": 40,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "rowan",
+   "state": "rendered",
+   "files": [
+    "rowan.png",
+    "rowan@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 8435,
+     "item": 8175,
+     "name": "Nightscape Tunic",
+     "level": 36,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 714472,
+     "item": 252465,
+     "name": "Prowler's Leather Shoes",
+     "level": 40,
+     "sections": [
+      7
+     ]
+    },
+    "legs": {
+     "display": 743319,
+     "item": 277225,
+     "name": "Feathered Leggings",
+     "level": 40,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "targa",
+   "state": "rendered",
+   "files": [
+    "targa.png",
+    "targa@2x.png"
+   ],
+   "armour": {
+    "feet": {
+     "display": 9048,
+     "item": 10031,
+     "name": "Shadoweave Boots",
+     "level": 43,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 7520,
+     "item": 10009,
+     "name": "Red Mageweave Pants",
+     "level": 38,
+     "sections": [
+      5,
+      6
+     ]
+    },
+    "robe": {
+     "display": 24950,
+     "item": 10004,
+     "name": "Shadoweave Robe",
+     "level": 38,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "silas",
+   "state": "rendered",
+   "files": [
+    "silas.png",
+    "silas@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 9563,
+     "item": 8211,
+     "name": "Wild Leather Vest",
+     "level": 40,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 714491,
+     "item": 252531,
+     "name": "Skulker's Leather Shoes",
+     "level": 40,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 743319,
+     "item": 277225,
+     "name": "Feathered Leggings",
+     "level": 40,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "kazrak",
+   "state": "rendered",
+   "files": [
+    "kazrak.png",
+    "kazrak@2x.png"
+   ],
+   "armour": {
+    "feet": {
+     "display": 5875,
+     "item": 10039,
+     "name": "Stormcloth Boots",
+     "level": 45,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 7520,
+     "item": 12256,
+     "name": "Cindercloth Leggings",
+     "level": 44,
+     "sections": [
+      5,
+      6
+     ]
+    },
+    "robe": {
+     "display": 24612,
+     "item": 13868,
+     "name": "Frostweave Robe",
+     "level": 46,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "milo",
+   "state": "rendered",
+   "files": [
+    "milo.png",
+    "milo@2x.png"
+   ],
+   "armour": {
+    "feet": {
+     "display": 2496,
+     "item": 20094,
+     "name": "Highlander's Cloth Boots",
+     "level": 48,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 8974,
+     "item": 13871,
+     "name": "Frostweave Pants",
+     "level": 51,
+     "sections": [
+      5,
+      6
+     ]
+    },
+    "robe": {
+     "display": 24612,
+     "item": 13868,
+     "name": "Frostweave Robe",
+     "level": 46,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "jinna",
+   "state": "rendered",
+   "files": [
+    "jinna.png",
+    "jinna@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 712871,
+     "item": 250540,
+     "name": "Shining Mithril Breastplate",
+     "level": 40,
+     "sections": [
+      0,
+      1,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 744501,
+     "item": 250542,
+     "name": "Shining Mithril Boots",
+     "level": 40,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 712973,
+     "item": 250544,
+     "name": "Shining Mithril Pants",
+     "level": 44,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "verity",
+   "state": "rendered",
+   "files": [
+    "verity.png",
+    "verity@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 14945,
+     "item": 7935,
+     "name": "Ornate Mithril Breastplate",
+     "level": 43,
+     "sections": [
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 27829,
+     "item": 20183,
+     "name": "Defiler's Lamellar Greaves",
+     "level": 40,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 5611,
+     "item": 7921,
+     "name": "Heavy Mithril Pants",
+     "level": 40,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "ahnka",
+   "state": "rendered",
+   "files": [
+    "ahnka.png",
+    "ahnka@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 12295,
+     "item": 8367,
+     "name": "Dragonscale Breastplate",
+     "level": 46,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 23354,
+     "item": 20122,
+     "name": "Highlander's Mail Greaves",
+     "level": 40,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 741383,
+     "item": 276201,
+     "name": "Misplaced Pantaloons",
+     "level": 40,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "quincy",
+   "state": "rendered",
+   "files": [
+    "quincy.png",
+    "quincy@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 9695,
+     "item": 274758,
+     "name": "Coldmetal Guard",
+     "level": 50,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 5615,
+     "item": 7933,
+     "name": "Heavy Mithril Boots",
+     "level": 42,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 3414,
+     "item": 8093,
+     "name": "Platemail Leggings",
+     "level": 45,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "corin",
+   "state": "rendered",
+   "files": [
+    "corin.png",
+    "corin@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 21305,
+     "item": 12405,
+     "name": "Thorium Armor",
+     "level": 45,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 5387,
+     "item": 8089,
+     "name": "Platemail Boots",
+     "level": 45,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 712973,
+     "item": 250544,
+     "name": "Shining Mithril Pants",
+     "level": 44,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "mogra",
+   "state": "rendered",
+   "files": [
+    "mogra.png",
+    "mogra@2x.png"
+   ],
+   "armour": {
+    "feet": {
+     "display": 8418,
+     "item": 2438,
+     "name": "Embroidered Boots",
+     "level": 45,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 7592,
+     "item": 2437,
+     "name": "Embroidered Pants",
+     "level": 45,
+     "sections": [
+      5,
+      6
+     ]
+    },
+    "robe": {
+     "display": 21957,
+     "item": 13858,
+     "name": "Runecloth Robe",
+     "level": 47,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "greta",
+   "state": "rendered",
+   "files": [
+    "greta.png",
+    "greta@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 9563,
+     "item": 8211,
+     "name": "Wild Leather Vest",
+     "level": 40,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 32641,
+     "item": 20168,
+     "name": "Defiler's Lizardhide Boots",
+     "level": 38,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 5469,
+     "item": 8193,
+     "name": "Nightscape Pants",
+     "level": 41,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "jasper",
+   "state": "rendered",
+   "files": [
+    "jasper.png",
+    "jasper@2x.png"
+   ],
+   "armour": {
+    "feet": {
+     "display": 9048,
+     "item": 10031,
+     "name": "Shadoweave Boots",
+     "level": 43,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 4310,
+     "item": 14107,
+     "name": "Felcloth Pants",
+     "level": 50,
+     "sections": [
+      5,
+      6
+     ]
+    },
+    "robe": {
+     "display": 24612,
+     "item": 13868,
+     "name": "Frostweave Robe",
+     "level": 46,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "koru",
+   "state": "rendered",
+   "files": [
+    "koru.png",
+    "koru@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 23666,
+     "item": 7939,
+     "name": "Truesilver Breastplate",
+     "level": 44,
+     "sections": [
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 27829,
+     "item": 20183,
+     "name": "Defiler's Lamellar Greaves",
+     "level": 40,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 3414,
+     "item": 8093,
+     "name": "Platemail Leggings",
+     "level": 45,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "jindu",
+   "state": "rendered",
+   "files": [
+    "jindu.png",
+    "jindu@2x.png"
+   ],
+   "armour": {
+    "feet": {
+     "display": 5875,
+     "item": 10039,
+     "name": "Stormcloth Boots",
+     "level": 45,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 8974,
+     "item": 13871,
+     "name": "Frostweave Pants",
+     "level": 51,
+     "sections": [
+      5,
+      6
+     ]
+    },
+    "robe": {
+     "display": 24612,
+     "item": 13868,
+     "name": "Frostweave Robe",
+     "level": 46,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "edda",
+   "state": "rendered",
+   "files": [
+    "edda.png",
+    "edda@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 712871,
+     "item": 250540,
+     "name": "Shining Mithril Breastplate",
+     "level": 40,
+     "sections": [
+      0,
+      1,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 27829,
+     "item": 20209,
+     "name": "Defiler's Plate Greaves",
+     "level": 40,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 3414,
+     "item": 8093,
+     "name": "Platemail Leggings",
+     "level": 45,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "petra",
+   "state": "rendered",
+   "files": [
+    "petra.png",
+    "petra@2x.png"
+   ],
+   "armour": {
+    "feet": {
+     "display": 8418,
+     "item": 2438,
+     "name": "Embroidered Boots",
+     "level": 45,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 7520,
+     "item": 12256,
+     "name": "Cindercloth Leggings",
+     "level": 44,
+     "sections": [
+      5,
+      6
+     ]
+    },
+    "robe": {
+     "display": 21957,
+     "item": 13858,
+     "name": "Runecloth Robe",
+     "level": 47,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "magnus",
+   "state": "rendered",
+   "files": [
+    "magnus.png",
+    "magnus@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 24348,
+     "item": 277237,
+     "name": "Inspiring Chestplate",
+     "level": 40,
+     "sections": [
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 27829,
+     "item": 20183,
+     "name": "Defiler's Lamellar Greaves",
+     "level": 40,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 712973,
+     "item": 250544,
+     "name": "Shining Mithril Pants",
+     "level": 44,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "odo",
+   "state": "rendered",
+   "files": [
+    "odo.png",
+    "odo@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 8331,
+     "item": 2470,
+     "name": "Reinforced Leather Vest",
+     "level": 45,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 714579,
+     "item": 252466,
+     "name": "Warden's Leather Shoes",
+     "level": 40,
+     "sections": [
+      7
+     ]
+    },
+    "legs": {
+     "display": 4388,
+     "item": 8212,
+     "name": "Wild Leather Leggings",
+     "level": 45,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "ada",
+   "state": "rendered",
+   "files": [
+    "ada.png",
+    "ada@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 35159,
+     "item": 22488,
+     "name": "Dreamwalker Tunic",
+     "level": 60,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 36351,
+     "item": 22480,
+     "name": "Bonescythe Sabatons",
+     "level": 60,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 35161,
+     "item": 22489,
+     "name": "Dreamwalker Legguards",
+     "level": 60,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "urza",
+   "state": "rendered",
+   "files": [
+    "urza.png",
+    "urza@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 22583,
+     "item": 269502,
+     "name": "Dwarven Plate",
+     "level": 53,
+     "sections": [
+      0,
+      1,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 27829,
+     "item": 20109,
+     "name": "Highlander's Lamellar Greaves",
+     "level": 48,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 27275,
+     "item": 272481,
+     "name": "Premier Mortarplate Legguards",
+     "level": 55,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "sekki",
+   "state": "rendered",
+   "files": [
+    "sekki.png",
+    "sekki@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 35618,
+     "item": 22425,
+     "name": "Redemption Tunic",
+     "level": 60,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 35067,
+     "item": 22420,
+     "name": "Dreadnaught Sabatons",
+     "level": 60,
+     "sections": [
+      0,
+      3,
+      4,
+      5,
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 35051,
+     "item": 22417,
+     "name": "Dreadnaught Legplates",
+     "level": 60,
+     "sections": [
+      0,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "durok",
+   "state": "rendered",
+   "files": [
+    "durok.png",
+    "durok@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 35054,
+     "item": 22476,
+     "name": "Bonescythe Breastplate",
+     "level": 60,
+     "sections": [
+      0,
+      1,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 36351,
+     "item": 22480,
+     "name": "Bonescythe Sabatons",
+     "level": 60,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 35065,
+     "item": 22477,
+     "name": "Bonescythe Legplates",
+     "level": 60,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "hester",
+   "state": "rendered",
+   "files": [
+    "hester.png",
+    "hester@2x.png"
+   ],
+   "armour": {
+    "feet": {
+     "display": 8268,
+     "item": 3945,
+     "name": "Twill Boots",
+     "level": 50,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 25208,
+     "item": 13865,
+     "name": "Runecloth Pants",
+     "level": 52,
+     "sections": [
+      5,
+      6
+     ]
+    },
+    "robe": {
+     "display": 15820,
+     "item": 14100,
+     "name": "Brightcloth Robe",
+     "level": 49,
+     "sections": [
+      0,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "mani",
+   "state": "rendered",
+   "files": [
+    "mani.png",
+    "mani@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 35049,
+     "item": 22416,
+     "name": "Dreadnaught Breastplate",
+     "level": 60,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 35613,
+     "item": 22430,
+     "name": "Redemption Boots",
+     "level": 60,
+     "sections": [
+      0,
+      3,
+      4,
+      5,
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 35051,
+     "item": 22417,
+     "name": "Dreadnaught Legplates",
+     "level": 60,
+     "sections": [
+      0,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "leda",
+   "state": "rendered",
+   "files": [
+    "leda.png",
+    "leda@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 35049,
+     "item": 22416,
+     "name": "Dreadnaught Breastplate",
+     "level": 60,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 35613,
+     "item": 22430,
+     "name": "Redemption Boots",
+     "level": 60,
+     "sections": [
+      0,
+      3,
+      4,
+      5,
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 35051,
+     "item": 22417,
+     "name": "Dreadnaught Legplates",
+     "level": 60,
+     "sections": [
+      0,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "perrin",
+   "state": "rendered",
+   "files": [
+    "perrin.png",
+    "perrin@2x.png"
+   ],
+   "armour": {
+    "feet": {
+     "display": 35525,
+     "item": 22500,
+     "name": "Frostfire Sandals",
+     "level": 60,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 35522,
+     "item": 22497,
+     "name": "Frostfire Leggings",
+     "level": 60,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    },
+    "robe": {
+     "display": 35185,
+     "item": 22504,
+     "name": "Plagueheart Robe",
+     "level": 60,
+     "sections": [
+      0,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "ulric",
+   "state": "rendered",
+   "files": [
+    "ulric.png",
+    "ulric@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 31241,
+     "item": 272734,
+     "name": "Premier Chainmail Hauberk",
+     "level": 55,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 21181,
+     "item": 12419,
+     "name": "Radiant Boots",
+     "level": 53,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 28447,
+     "item": 20295,
+     "name": "Blue Dragonscale Leggings",
+     "level": 55,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "walter",
+   "state": "rendered",
+   "files": [
+    "walter.png",
+    "walter@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 35054,
+     "item": 22476,
+     "name": "Bonescythe Breastplate",
+     "level": 60,
+     "sections": [
+      0,
+      1,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 36351,
+     "item": 22480,
+     "name": "Bonescythe Sabatons",
+     "level": 60,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 35065,
+     "item": 22477,
+     "name": "Bonescythe Legplates",
+     "level": 60,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "bertram",
+   "state": "rendered",
+   "files": [
+    "bertram.png",
+    "bertram@2x.png"
+   ],
+   "armour": {
+    "feet": {
+     "display": 29594,
+     "item": 20326,
+     "name": "90 Epic Frost Boots",
+     "level": 60,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 35184,
+     "item": 22505,
+     "name": "Plagueheart Leggings",
+     "level": 60,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    },
+    "robe": {
+     "display": 35185,
+     "item": 22504,
+     "name": "Plagueheart Robe",
+     "level": 60,
+     "sections": [
+      0,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "rastak",
+   "state": "rendered",
+   "files": [
+    "rastak.png",
+    "rastak@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 35049,
+     "item": 22416,
+     "name": "Dreadnaught Breastplate",
+     "level": 60,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 35067,
+     "item": 22420,
+     "name": "Dreadnaught Sabatons",
+     "level": 60,
+     "sections": [
+      0,
+      3,
+      4,
+      5,
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 35051,
+     "item": 22417,
+     "name": "Dreadnaught Legplates",
+     "level": 60,
+     "sections": [
+      0,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "doran",
+   "state": "rendered",
+   "files": [
+    "doran.png",
+    "doran@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 740637,
+     "item": 250601,
+     "name": "Breastplate of Salvation",
+     "level": 56,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 27829,
+     "item": 20049,
+     "name": "Highlander's Lamellar Greaves",
+     "level": 58,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 28843,
+     "item": 17013,
+     "name": "Dark Iron Leggings",
+     "level": 55,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "ewan",
+   "state": "rendered",
+   "files": [
+    "ewan.png",
+    "ewan@2x.png"
+   ],
+   "armour": {
+    "feet": {
+     "display": 715307,
+     "item": 254093,
+     "name": "Earthenweave Boots",
+     "level": 49,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 15984,
+     "item": 14045,
+     "name": "Cindercloth Pants",
+     "level": 51,
+     "sections": [
+      5,
+      6
+     ]
+    },
+    "robe": {
+     "display": 15820,
+     "item": 14100,
+     "name": "Brightcloth Robe",
+     "level": 49,
+     "sections": [
+      0,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "nora",
+   "state": "rendered",
+   "files": [
+    "nora.png",
+    "nora@2x.png"
+   ],
+   "armour": {
+    "feet": {
+     "display": 27164,
+     "item": 272701,
+     "name": "Premier Silk Boots",
+     "level": 55,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 8181,
+     "item": 272458,
+     "name": "Premier Magus Pants",
+     "level": 55,
+     "sections": [
+      5,
+      6
+     ]
+    },
+    "robe": {
+     "display": 30823,
+     "item": 18486,
+     "name": "Mooncloth Robe",
+     "level": 56,
+     "sections": [
+      0,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "rosa",
+   "state": "rendered",
+   "files": [
+    "rosa.png",
+    "rosa@2x.png"
+   ],
+   "armour": {
+    "feet": {
+     "display": 2496,
+     "item": 20054,
+     "name": "Highlander's Cloth Boots",
+     "level": 58,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 8142,
+     "item": 17611,
+     "name": "Legionnaire's Satin Trousers",
+     "level": 58,
+     "sections": [
+      5,
+      6
+     ]
+    },
+    "robe": {
+     "display": 25203,
+     "item": 14154,
+     "name": "Truefaith Vestments",
+     "level": 57,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "volni",
+   "state": "rendered",
+   "files": [
+    "volni.png",
+    "volni@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 27282,
+     "item": 272625,
+     "name": "Premier Linked Hauberk",
+     "level": 55,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 28760,
+     "item": 16984,
+     "name": "Black Dragonscale Boots",
+     "level": 56,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 714465,
+     "item": 252606,
+     "name": "Pristine Scorpid Leggings",
+     "level": 56,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "sorrel",
+   "state": "rendered",
+   "files": [
+    "sorrel.png",
+    "sorrel@2x.png"
+   ],
+   "armour": {
+    "feet": {
+     "display": 8268,
+     "item": 3945,
+     "name": "Twill Boots",
+     "level": 50,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 4310,
+     "item": 14107,
+     "name": "Felcloth Pants",
+     "level": 50,
+     "sections": [
+      5,
+      6
+     ]
+    },
+    "robe": {
+     "display": 24612,
+     "item": 14136,
+     "name": "Robe of Winter Night",
+     "level": 52,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "zugg",
+   "state": "rendered",
+   "files": [
+    "zugg.png",
+    "zugg@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 27282,
+     "item": 273357,
+     "name": "Premier Ringmail Chestpiece",
+     "level": 55,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 29652,
+     "item": 272609,
+     "name": "Premier Linked Greaves",
+     "level": 55,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 28447,
+     "item": 20295,
+     "name": "Blue Dragonscale Leggings",
+     "level": 55,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "thea",
+   "state": "rendered",
+   "files": [
+    "thea.png",
+    "thea@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 22583,
+     "item": 269502,
+     "name": "Dwarven Plate",
+     "level": 53,
+     "sections": [
+      0,
+      1,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 740611,
+     "item": 275627,
+     "name": "Clutchlord's Stompers",
+     "level": 53,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 22545,
+     "item": 12414,
+     "name": "Thorium Leggings",
+     "level": 55,
+     "sections": [
+      0,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "vesta",
+   "state": "rendered",
+   "files": [
+    "vesta.png",
+    "vesta@2x.png"
+   ],
+   "armour": {
+    "feet": {
+     "display": 8268,
+     "item": 3945,
+     "name": "Twill Boots",
+     "level": 50,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 15984,
+     "item": 14045,
+     "name": "Cindercloth Pants",
+     "level": 51,
+     "sections": [
+      5,
+      6
+     ]
+    },
+    "robe": {
+     "display": 21957,
+     "item": 13858,
+     "name": "Runecloth Robe",
+     "level": 47,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "zulmar",
+   "state": "rendered",
+   "files": [
+    "zulmar.png",
+    "zulmar@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 12837,
+     "item": 15045,
+     "name": "Green Dragonscale Breastplate",
+     "level": 47,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 714512,
+     "item": 252576,
+     "name": "Stalker's Mail Sabatons",
+     "level": 47,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 4339,
+     "item": 3997,
+     "name": "Laminated Scale Pants",
+     "level": 51,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "yara",
+   "state": "rendered",
+   "files": [
+    "yara.png",
+    "yara@2x.png"
+   ],
+   "armour": {
+    "feet": {
+     "display": 29594,
+     "item": 20326,
+     "name": "90 Epic Frost Boots",
+     "level": 60,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 35184,
+     "item": 22505,
+     "name": "Plagueheart Leggings",
+     "level": 60,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    },
+    "robe": {
+     "display": 36354,
+     "item": 22512,
+     "name": "Robe of Faith",
+     "level": 60,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "hurl",
+   "state": "rendered",
+   "files": [
+    "hurl.png",
+    "hurl@2x.png"
+   ],
+   "armour": {
+    "feet": {
+     "display": 30337,
+     "item": 272794,
+     "name": "Premier Dreadweave Boots",
+     "level": 55,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 8175,
+     "item": 272630,
+     "name": "Premier Felweave Legguards",
+     "level": 55,
+     "sections": [
+      5,
+      6
+     ]
+    },
+    "robe": {
+     "display": 18834,
+     "item": 14153,
+     "name": "Robe of the Void",
+     "level": 57,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "etu",
+   "state": "rendered",
+   "files": [
+    "etu.png",
+    "etu@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 35049,
+     "item": 22416,
+     "name": "Dreadnaught Breastplate",
+     "level": 60,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 35613,
+     "item": 22430,
+     "name": "Redemption Boots",
+     "level": 60,
+     "sections": [
+      0,
+      3,
+      4,
+      5,
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 35051,
+     "item": 22417,
+     "name": "Dreadnaught Legplates",
+     "level": 60,
+     "sections": [
+      0,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "hakkan",
+   "state": "rendered",
+   "files": [
+    "hakkan.png",
+    "hakkan@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 740637,
+     "item": 250601,
+     "name": "Breastplate of Salvation",
+     "level": 56,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 27270,
+     "item": 16509,
+     "name": "Blood Guard's Plate Boots",
+     "level": 58,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 28843,
+     "item": 17013,
+     "name": "Dark Iron Leggings",
+     "level": 55,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "molg",
+   "state": "rendered",
+   "files": [
+    "molg.png",
+    "molg@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 35054,
+     "item": 22476,
+     "name": "Bonescythe Breastplate",
+     "level": 60,
+     "sections": [
+      0,
+      1,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 35173,
+     "item": 22492,
+     "name": "Dreamwalker Boots",
+     "level": 60,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 35065,
+     "item": 22477,
+     "name": "Bonescythe Legplates",
+     "level": 60,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "gideon",
+   "state": "rendered",
+   "files": [
+    "gideon.png",
+    "gideon@2x.png"
+   ],
+   "armour": {
+    "feet": {
+     "display": 30337,
+     "item": 272794,
+     "name": "Premier Dreadweave Boots",
+     "level": 55,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 29457,
+     "item": 272657,
+     "name": "Premier Dreadweave Legguards",
+     "level": 55,
+     "sections": [
+      5,
+      6
+     ]
+    },
+    "robe": {
+     "display": 18834,
+     "item": 14153,
+     "name": "Robe of the Void",
+     "level": 57,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "hollis",
+   "state": "rendered",
+   "files": [
+    "hollis.png",
+    "hollis@2x.png"
+   ],
+   "armour": {
+    "feet": {
+     "display": 31027,
+     "item": 17616,
+     "name": "Blood Guard's Satin Boots",
+     "level": 58,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 25198,
+     "item": 17599,
+     "name": "Knight-Captain's Satin Leggings",
+     "level": 58,
+     "sections": [
+      5,
+      6
+     ]
+    },
+    "robe": {
+     "display": 25203,
+     "item": 14154,
+     "name": "Truefaith Vestments",
+     "level": 57,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "nark",
+   "state": "rendered",
+   "files": [
+    "nark.png",
+    "nark@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 35054,
+     "item": 22476,
+     "name": "Bonescythe Breastplate",
+     "level": 60,
+     "sections": [
+      0,
+      1,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 35173,
+     "item": 22492,
+     "name": "Dreamwalker Boots",
+     "level": 60,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 35065,
+     "item": 22477,
+     "name": "Bonescythe Legplates",
+     "level": 60,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "wapha",
+   "state": "rendered",
+   "files": [
+    "wapha.png",
+    "wapha@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 25676,
+     "item": 15048,
+     "name": "Blue Dragonscale Breastplate",
+     "level": 52,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 21181,
+     "item": 12419,
+     "name": "Radiant Boots",
+     "level": 53,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 4339,
+     "item": 3997,
+     "name": "Laminated Scale Pants",
+     "level": 51,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "cicely",
+   "state": "rendered",
+   "files": [
+    "cicely.png",
+    "cicely@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 714396,
+     "item": 252483,
+     "name": "Dawn Armor",
+     "level": 56,
+     "sections": [
+      0,
+      1,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 5489,
+     "item": 16982,
+     "name": "Corehound Boots",
+     "level": 54,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 714420,
+     "item": 252486,
+     "name": "Ironfeather Leggings",
+     "level": 56,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "imre",
+   "state": "rendered",
+   "files": [
+    "imre.png",
+    "imre@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 35054,
+     "item": 22476,
+     "name": "Bonescythe Breastplate",
+     "level": 60,
+     "sections": [
+      0,
+      1,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 35173,
+     "item": 22492,
+     "name": "Dreamwalker Boots",
+     "level": 60,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 35065,
+     "item": 22477,
+     "name": "Bonescythe Legplates",
+     "level": 60,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "jory",
+   "state": "rendered",
+   "files": [
+    "jory.png",
+    "jory@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 740637,
+     "item": 250601,
+     "name": "Breastplate of Salvation",
+     "level": 56,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 27829,
+     "item": 20048,
+     "name": "Highlander's Plate Greaves",
+     "level": 58,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 28843,
+     "item": 17013,
+     "name": "Dark Iron Leggings",
+     "level": 55,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "urthak",
+   "state": "rendered",
+   "files": [
+    "urthak.png",
+    "urthak@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 12295,
+     "item": 8367,
+     "name": "Dragonscale Breastplate",
+     "level": 46,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 714535,
+     "item": 252574,
+     "name": "Supple Scorpid Boots",
+     "level": 46,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 744348,
+     "item": 252580,
+     "name": "Supple Scorpid Leggings",
+     "level": 48,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "lachlan",
+   "state": "rendered",
+   "files": [
+    "lachlan.png",
+    "lachlan@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 714543,
+     "item": 252484,
+     "name": "Timbermaw Tunic",
+     "level": 56,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 5489,
+     "item": 16982,
+     "name": "Corehound Boots",
+     "level": 54,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 714420,
+     "item": 252486,
+     "name": "Ironfeather Leggings",
+     "level": 56,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "tahka",
+   "state": "rendered",
+   "files": [
+    "tahka.png",
+    "tahka@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 16726,
+     "item": 12641,
+     "name": "Invulnerable Mail",
+     "level": 57,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 28760,
+     "item": 16984,
+     "name": "Black Dragonscale Boots",
+     "level": 56,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 714475,
+     "item": 252603,
+     "name": "Red Dragonscale Leggings",
+     "level": 56,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "kaya",
+   "state": "rendered",
+   "files": [
+    "kaya.png",
+    "kaya@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 13803,
+     "item": 15053,
+     "name": "Volcanic Breastplate",
+     "level": 52,
+     "sections": [
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 31552,
+     "item": 19052,
+     "name": "Dawn Treaders",
+     "level": 53,
+     "sections": [
+      5,
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 746819,
+     "item": 252478,
+     "name": "Blue Suede Pants",
+     "level": 51,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "freya",
+   "state": "rendered",
+   "files": [
+    "freya.png",
+    "freya@2x.png"
+   ],
+   "armour": {
+    "feet": {
+     "display": 35186,
+     "item": 22508,
+     "name": "Plagueheart Sandals",
+     "level": 60,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      7
+     ]
+    },
+    "legs": {
+     "display": 35522,
+     "item": 22497,
+     "name": "Frostfire Leggings",
+     "level": 60,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    },
+    "robe": {
+     "display": 36354,
+     "item": 22512,
+     "name": "Robe of Faith",
+     "level": 60,
+     "sections": [
+      0,
+      1,
+      3,
+      4,
+      5,
+      6
+     ]
+    }
+   }
+  },
+  {
+   "id": "maren",
+   "state": "rendered",
+   "files": [
+    "maren.png",
+    "maren@2x.png"
+   ],
+   "armour": {
+    "chest": {
+     "display": 16726,
+     "item": 12641,
+     "name": "Invulnerable Mail",
+     "level": 57,
+     "sections": [
+      0,
+      3,
+      4
+     ]
+    },
+    "feet": {
+     "display": 28760,
+     "item": 16984,
+     "name": "Black Dragonscale Boots",
+     "level": 56,
+     "sections": [
+      6,
+      7
+     ]
+    },
+    "legs": {
+     "display": 714465,
+     "item": 252606,
+     "name": "Pristine Scorpid Leggings",
+     "level": 56,
+     "sections": [
+      5,
+      6
+     ]
+    }
+   }
+  }
+ ]
+}

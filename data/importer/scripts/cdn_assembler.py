@@ -25,6 +25,10 @@ Usage:
   cdn_assembler.py all        --raw DIR --store DIR [--manifest PATH]
   cdn_assembler.py wow-exe    --build 71427 [--out DIR] [--variant big|small]
                              [--pin PATH] [--raw DIR]
+  cdn_assembler.py listfile   --out PATH [--release TAG] [--pin PATH] [--force]
+  cdn_assembler.py files      --raw DIR --store DIR --listfile PATH
+                             --prefixes a/,b/ | --fdids-from FILE
+                             [--plan] [--allow-missing] [--max-bytes N]
   cdn_assembler.py self-test
 
 The spike scripts are the provenance of every parser below (re-typed, not
@@ -305,6 +309,93 @@ def root_ckey_of(root: bytes, fdid: int, locale: int):
     return hit or first
 
 
+def root_ckey_map(root: bytes, locale: int) -> dict:
+    """{fdid: ckey} in one pass — root_ckey_of is a scan per fdid, which is
+    fine for a handful of tables and hopeless for tens of thousands of model
+    files. Same first/_locale-preferred semantics as root_ckey_of."""
+    if len(root) < 12 or root[:4] != b"TSFM":
+        die("root: not MFST")
+    u32at = lambda o: int.from_bytes(root[o:o + 4], "little")
+    if 0x18 <= u32at(4) <= 0x40:
+        pos, version = u32at(4), u32at(8)
+    else:
+        pos, version = 12, 0
+    out = {}
+    while pos < len(root):
+        n = u32at(pos)
+        if version >= 2:
+            locales = u32at(pos + 4)
+            content = u32at(pos + 8) | u32at(pos + 12) | (root[pos + 16] << 17)
+            pos += 17
+        else:
+            content = u32at(pos + 4)
+            locales = u32at(pos + 8)
+            pos += 12
+        deltas = pos
+        ckeys = deltas + n * 4
+        end = ckeys + n * 16 + (0 if content & NO_NAME_HASH else n * 8)
+        if end > len(root):
+            die("root: block overruns file")
+        if not content & LOW_VIOLENCE:
+            cur = 0xFFFFFFFF
+            for i in range(n):
+                cur = (cur + 1 + u32at(deltas + i * 4)) & 0xFFFFFFFF
+                k = root[ckeys + i * 16:ckeys + i * 16 + 16]
+                if cur not in out:
+                    out[cur] = k
+                if locales & locale:
+                    out[cur] = k
+        pos = end
+    return out
+
+
+def root_ckey_map_all(root: bytes, locale: int) -> dict:
+    """{fdid: [ckey, ...]} — every root entry per fdid, in root order.
+
+    The planner's root_ckey_map keeps one ckey per fdid (locale-preferred,
+    first-wins otherwise). That is exactly one arbitrary choice when an fdid
+    carries more than one root entry, and the local reader is free to prefer
+    a different one: forge `gamedata file` resolves an fdid to its FIRST
+    entry, this planner to its locale-preferred LAST. Two entries, two ckeys,
+    two ekeys — a store that only holds the planner's choice makes the reader
+    die with "encoding key ... is not in the local storage" on a file the
+    store actually fetched. Every root entry is fetched and indexed.
+    """
+    if len(root) < 12 or root[:4] != b"TSFM":
+        die("root: not MFST")
+    u32at = lambda o: int.from_bytes(root[o:o + 4], "little")
+    if 0x18 <= u32at(4) <= 0x40:
+        pos, version = u32at(4), u32at(8)
+    else:
+        pos, version = 12, 0
+    out: dict = {}
+    while pos < len(root):
+        n = u32at(pos)
+        if version >= 2:
+            locales = u32at(pos + 4)
+            content = u32at(pos + 8) | u32at(pos + 12) | (root[pos + 16] << 17)
+            pos += 17
+        else:
+            content = u32at(pos + 4)
+            locales = u32at(pos + 8)
+            pos += 12
+        deltas = pos
+        ckeys = deltas + n * 4
+        end = ckeys + n * 16 + (0 if content & NO_NAME_HASH else n * 8)
+        if end > len(root):
+            die("root: block overruns file")
+        if not content & LOW_VIOLENCE:
+            cur = 0xFFFFFFFF
+            for i in range(n):
+                cur = (cur + 1 + u32at(deltas + i * 4)) & 0xFFFFFFFF
+                k = root[ckeys + i * 16:ckeys + i * 16 + 16]
+                lst = out.setdefault(cur, [])
+                if k not in lst:
+                    lst.append(k)
+        pos = end
+    return out
+
+
 # ------------------------------------------------------------- archive indexes
 
 def parse_index(data: bytes, num: int, archive_hash_hex: str):
@@ -452,24 +543,47 @@ class Cdn:
     def __init__(self, host: str = CDN_HOST, ua: str = USER_AGENT):
         self.host = host
         self.ua = ua
+        # One keep-alive connection per thread: a fresh TLS handshake per
+        # range GET made a 22k-file model fetch a multi-hour job. A stale
+        # pooled connection gets exactly one fresh-connection retry — no
+        # sleep, no jitter, dies by name on the second failure.
+        self._tls = __import__("threading").local()
 
     def _conn(self):
-        return http.client.HTTPSConnection(self.host, timeout=300)
+        c = getattr(self._tls, "conn", None)
+        if c is None:
+            c = self._tls.conn = http.client.HTTPSConnection(self.host, timeout=300)
+        return c
+
+    def _reconnect(self):
+        try:
+            self._tls.conn.close()
+        except Exception:
+            pass
+        self._tls.conn = http.client.HTTPSConnection(self.host, timeout=300)
+        return self._tls.conn
 
     def get_range(self, key: bytes, off: int, size: int) -> bytes:
         k = key.hex() if isinstance(key, (bytes, bytearray)) else key
-        conn = self._conn()
-        try:
-            conn.request("GET", f"/tpr/wow/data/{k[0:2]}/{k[2:4]}/{k}",
-                         headers={**{"User-Agent": self.ua}, "Accept-Encoding": "identity",
-                                  "Range": f"bytes={off}-{off + size - 1}"})
-            r = conn.getresponse()
-            body = r.read()
-            if r.status != 206 or len(body) != size:
-                die(f"GET {k} range {off}-{off + size - 1}: HTTP {r.status} len {len(body)}")
-            return body
-        finally:
-            conn.close()
+        headers = {**{"User-Agent": self.ua}, "Accept-Encoding": "identity",
+                   "Range": f"bytes={off}-{off + size - 1}"}
+        for attempt in (0, 1):
+            conn = self._conn() if attempt == 0 else self._reconnect()
+            try:
+                conn.request("GET", f"/tpr/wow/data/{k[0:2]}/{k[2:4]}/{k}",
+                             headers=headers)
+                r = conn.getresponse()
+                body = r.read()
+                if r.status != 206 or len(body) != size:
+                    die(f"GET {k} range {off}-{off + size - 1}: "
+                        f"HTTP {r.status} len {len(body)}")
+                return body
+            except (http.client.HTTPException, OSError, TimeoutError):
+                if attempt == 1:
+                    die(f"GET {k} range {off}-{off + size - 1}: connection "
+                        "failed twice (keep-alive retry exhausted)")
+                continue
+        die(f"GET {k}: unreachable retry state")
 
     def get_full(self, key: bytes) -> bytes:
         k = key.hex() if isinstance(key, (bytes, bytearray)) else key
@@ -503,7 +617,11 @@ class _RangeSource(Protocol):
 
 
 def fetch_slot(cdn: _RangeSource, archives, loc) -> bytes:
-    return cdn.get_range(archives[loc[0]].encode(), loc[1], loc[2])
+    # The archive hash is already hex: pass the string through unchanged.
+    # `archives[i].encode()` double-encoded the URL (hex of the ASCII), and
+    # every archive-located slot 404ed — the wow-exe lane never noticed
+    # because Wow.exe is a loose file.
+    return cdn.get_range(archives[loc[0]], loc[1], loc[2])
 
 
 def fetch_loose(cdn: _RangeSource, key: bytes, size: int, chunk: int = 8 << 20,
@@ -596,7 +714,7 @@ def plan_tables(storage: Storage, table_names, allow_missing: bool):
         if not ek:
             missing.append((name, "ckey not in encoding"))
             continue
-        if ek in storage.store_entries:
+        if ek[:9] in storage.store_entries:
             continue
         loc = storage.locate(ek)
         if not loc:
@@ -943,6 +1061,332 @@ def cmd_all(args) -> int:
     return 0
 
 
+# ----------------------------------------------------------------- listfile
+
+LISTFILE_RELEASE_TAG = "202612142015"
+LISTFILE_ASSET = "community-listfile.csv"
+LISTFILE_URL = ("https://github.com/wowdev/wow-listfile/releases/download/"
+                f"{LISTFILE_RELEASE_TAG}/{LISTFILE_ASSET}")
+
+
+def cmd_listfile(args) -> int:
+    """Fetch the community listfile once and pin it (wow-exe pin discipline).
+
+    The listfile is data, not tooling: the release tag and sha256 are recorded
+    in a pin beside the file, and a re-run with a differing file dies by name
+    instead of silently rebasing the bake onto a newer listfile. The release's
+    lowercase csv already spells paths the way avatar_look reads them
+    (`fdid;character/...`, forward slashes), so the bytes are stored as
+    fetched — no normalization, no re-encoding.
+    """
+    out = Path(args.out)
+    pin_path = (Path(args.pin) if args.pin
+                else out.with_name(out.name + ".pin.json"))
+    release = args.release
+    url = (f"https://github.com/wowdev/wow-listfile/releases/download/"
+           f"{release}/{LISTFILE_ASSET}")
+    if pin_path.exists():
+        try:
+            pin = json.loads(pin_path.read_text())
+        except (OSError, ValueError) as e:
+            die(f"listfile: cannot read pin {pin_path}: {e}")
+        if not isinstance(pin, dict):
+            die(f"listfile: pin {pin_path} is not a JSON object")
+        if not out.is_file():
+            die(f"listfile: pin {pin_path} exists but {out} is missing")
+        sha = hashlib.sha256(out.read_bytes()).hexdigest()
+        expected = {"source_url": url, "release": release,
+                    "sha256": sha, "bytes": out.stat().st_size}
+        problems = [f"{k}: pin {pin.get(k)!r} != expected {v!r}"
+                    for k, v in expected.items() if pin.get(k) != v]
+        if problems:
+            die("listfile: pin mismatch at " + str(pin_path) + ": "
+                + "; ".join(problems)
+                + " (pass a new --pin or remove it to regenerate)")
+        print(f"listfile: {out} ok ({out.stat().st_size:,} bytes, "
+              f"sha256 {sha[:16]}…, release {release})")
+        return 0
+    if not out.is_file() or args.force:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        import urllib.request as _ur
+        req = _ur.Request(url, headers={"User-Agent": USER_AGENT,
+                                        "Accept-Encoding": "identity"})
+        try:
+            with _ur.urlopen(req, timeout=600) as r:
+                data = r.read()
+        except Exception as e:
+            die(f"listfile: GET {url}: {e}")
+        out.write_bytes(data)
+        print(f"listfile: downloaded {len(data):,} bytes from {url}")
+    else:
+        data = out.read_bytes()
+        print(f"listfile: using existing {out} ({len(data):,} bytes)")
+    sha = hashlib.sha256(data).hexdigest()
+    pin = {"bytes": len(data), "release": release, "sha256": sha,
+           "source_url": url, "tool": "cdn_assembler.py listfile/1"}
+    try:
+        pin_path.parent.mkdir(parents=True, exist_ok=True)
+        pin_path.write_text(json.dumps(pin, indent=1, sort_keys=True) + "\n")
+    except OSError as e:
+        die(f"listfile: cannot write pin {pin_path}: {e}")
+    print(f"listfile: pin {pin_path} (candidate — review before commit)")
+    print(f"  sha256 {sha}")
+    return 0
+
+
+# --------------------------------------------------------------------- files
+
+def plan_files(storage: Storage, fdids: list):
+    """Price every model/texture slot before any GET (the `tables` rule)."""
+    plan, missing = [], []
+    for fdid in fdids:
+        ck = storage.ckey_of(fdid)
+        if not ck:
+            missing.append((fdid, "fdid not in root"))
+            continue
+        ek = storage.ekey_of(ck)
+        if not ek:
+            missing.append((fdid, "ckey not in encoding"))
+            continue
+        if ek[:9] in storage.store_entries:
+            continue
+        loc = storage.locate(ek)
+        if not loc:
+            missing.append((fdid, "ekey not in base storage (patch layer?)"))
+            continue
+        plan.append((fdid, ck, ek, loc, loc[1]))
+    return plan, missing
+
+
+class DataWriter:
+    """Appends fetched blobs to the store's data.NNN synthetic archives.
+
+    The .idx offset field is 30 bits, so one data.000 cannot exceed 1 GiB;
+    on overflow the writer rolls to data.001 and records entries against the
+    new archive number, exactly as a real client's local storage does.
+    """
+
+    def __init__(self, store: Path, archive: int, offset: int, entries: dict):
+        self.store = store
+        self.data_dir = store / "Data" / "data"
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        self.archive = archive
+        self.offset = offset
+        self.entries = entries
+        self._fh = None
+
+    def _file(self):
+        if self._fh is None:
+            path = self.data_dir / f"data.{self.archive:03d}"
+            if not path.exists():
+                path.write_bytes(b"")
+            self._fh = open(path, "r+b")
+        return self._fh
+
+    def append(self, key: bytes, blob: bytes) -> None:
+        if self.offset + len(blob) > (1 << OFF_BITS):
+            if self._fh is not None:
+                self._fh.close()
+                self._fh = None
+            self.archive += 1
+            self.offset = 0
+        f = self._file()
+        f.seek(self.offset)
+        f.write(blob)
+        self.entries[key] = (self.archive, self.offset, len(blob))
+        self.offset += len(blob)
+
+    def close(self) -> None:
+        if self._fh is not None:
+            self._fh.close()
+            self._fh = None
+
+
+def open_store(store: Path):
+    """The store's current (archive, offset, entries) write cursor."""
+    data_dir = store / "Data" / "data"
+    if not (data_dir / "data.000").is_file():
+        die(f"named refusal: {data_dir / 'data.000'} missing; "
+            "run 'cdn_assembler.py store' first")
+    entries = read_store_entries(store)
+    archive = 0
+    while (data_dir / f"data.{archive + 1:03d}").is_file():
+        archive += 1
+    offset = (data_dir / f"data.{archive:03d}").stat().st_size
+    return archive, offset, entries
+
+
+def blob_decode_verify(blob: bytes, ck: bytes, what: str) -> bytes:
+    """BLTE-decode one fetched file and check its md5 against the root ckey."""
+    raw = blob[30:] if blob[:4] != b"BLTE" and blob[30:34] == b"BLTE" else blob
+    decoded, encrypted = blte_decode(raw)
+    if encrypted:
+        die(f"{what}: BLTE contains encrypted chunk(s); refusing "
+            "(the md5 cannot be checked and forge cannot decrypt)")
+    verify_decoded(decoded, ck, what)
+    return decoded
+
+
+def cmd_files(args) -> int:
+    raw = Path(args.raw)
+    store = Path(args.store)
+    # Single-writer guard: blobs land in data.NNN immediately but the .idx is
+    # written once, at the end of the run, from this process's in-memory
+    # entries. Two concurrent 'files' runs on one store interleave the data
+    # appends and the last write_idx would clobber the first run's index —
+    # so refuse by name while another live fetcher holds the store. A stale
+    # lock (holder dead) is removed and the run proceeds.
+    lock = store / ".fetch.lock"
+    if lock.exists():
+        try:
+            lpid = int(lock.read_text().strip())
+            live = b"cdn_assembler" in Path(f"/proc/{lpid}/cmdline").read_bytes()
+        except (ValueError, OSError):
+            live = False
+        if live:
+            die(f"named refusal: store busy — a cdn_assembler files run "
+                f"(pid {lpid}) is writing this store; its .idx lands when it "
+                "exits, so re-run after it finishes (resume skips every fdid "
+                "it already fetched)")
+        lock.unlink()
+    lock.write_text(f"{os.getpid()}\n")
+    build, cdn, parsed, loose, enc_blob, enc_dec, root_ekey, root_blob, \
+        root_dec, _defs = load_raw(raw, need_defs=False)
+    archive, offset, entries = open_store(store)
+    writer = DataWriter(store, archive, offset, entries)
+
+    # The fdid set: either a priced plan file (one fdid per line) or every
+    # listfile path under the given prefixes. Never both, never neither.
+    if args.fdids_from and args.prefixes:
+        die("files: pass --fdids-from or --prefixes, not both")
+    if args.fdids_from:
+        text = Path(args.fdids_from).read_text()
+        try:
+            fdids = sorted({int(tok) for tok in text.split()})
+        except ValueError as e:
+            die(f"files: {args.fdids_from} is not one fdid per line: {e}")
+    elif args.prefixes:
+        listfile = Path(args.listfile)
+        if not listfile.is_file():
+            die(f"files: no listfile at {listfile} (run the 'listfile' command)")
+        prefixes = tuple(f"{p.strip('/').lower()}/".encode()
+                         for p in args.prefixes.split(",") if p.strip())
+        if not prefixes:
+            die("files: --prefixes is empty")
+        fdids = set()
+        for line in listfile.read_bytes().split(b"\n"):
+            cut = line.find(b";")
+            if cut <= 0:
+                continue
+            path = line[cut + 1:].strip().lower()
+            if path.startswith(prefixes):
+                fdids.add(int(line[:cut]))
+        fdids = sorted(fdids)
+    else:
+        die("files: pass --prefixes or --fdids-from")
+
+    storage = Storage(loose, parsed, entries, enc_dec, root_dec, {})
+    # One-pass maps: root_ckey_of scans the root per fdid and locate() scans
+    # every archive index per ekey — both hopeless at model-file scale.
+    print(f"root map: indexing {len(root_dec):,} bytes once …")
+    ckmap = root_ckey_map(root_dec, ENUS)
+    ekmap = {}
+    for i in sorted(parsed):
+        for k, size, off in parsed[i]:
+            ekmap[k] = ((i, off, size), size)
+    print(f"root map: {len(ckmap):,} fdids; archive index: {len(ekmap):,} ekeys")
+    storage.ckey_of = ckmap.get
+    storage.ekey_of = lambda ck: encoding_lookup(enc_dec, ck)
+    # The archive map first, then the loose file index — a fresh ekmap here
+    # silently reclassified every loose slot as "patch layer?".
+    storage.locate = lambda key: ekmap.get(key) or (
+        ("loose", loose[key]) if key in loose else None)
+    plan, missing = plan_files(storage, fdids)
+    already = len(fdids) - len(plan) - len(missing)
+    total = sum(p[4] for p in plan)
+    # Alias root entries: an fdid with more than one root entry has one ckey
+    # per entry, and the local reader may prefer any of them (forge takes the
+    # first, the planner the locale-preferred last). Price the rest the same
+    # way; a store missing the reader's pick is a render-time refusal.
+    ckall = root_ckey_map_all(root_dec, ENUS)
+    aliases, alias_missing = [], []
+    seen_ek = {p[2][:9] for p in plan} | set(entries)
+    for fdid in fdids:
+        primary = ckmap.get(fdid)
+        for ck in ckall.get(fdid) or []:
+            if primary is not None and ck == primary:
+                continue
+            ek = encoding_lookup(enc_dec, ck)
+            if not ek:
+                alias_missing.append((fdid, "alias ckey not in encoding"))
+                continue
+            if ek[:9] in seen_ek:
+                continue
+            seen_ek.add(ek[:9])
+            loc = storage.locate(ek)
+            if not loc:
+                alias_missing.append((fdid, "alias ekey not in base storage (patch layer?)"))
+                continue
+            aliases.append((fdid, ck, ek, loc, loc[1]))
+    print(f"plan: {len(fdids):,} fdids -> {len(plan):,} to fetch "
+          f"({total:,} bytes), {already:,} already in store, {len(missing)} missing")
+    if aliases or alias_missing:
+        print(f"alias root entries: {len(aliases):,} to fetch, "
+              f"{len(alias_missing)} unpriceable")
+    plan += aliases
+    missing += alias_missing
+    total = sum(p[4] for p in plan)
+    for fdid, why in missing[:20]:
+        print(f"  {fdid}: {why}")
+    if len(missing) > 20:
+        print(f"  … and {len(missing) - 20} more missing")
+    if missing and not args.allow_missing:
+        die(f"named refusal: unpriced/missing slot(s) before any GET "
+            f"({len(missing)}); re-run with --allow-missing to proceed anyway")
+    if args.max_bytes and total > args.max_bytes:
+        die(f"named refusal: the plan is {total:,} bytes > --max-bytes "
+            f"{args.max_bytes:,}; nothing was fetched")
+    print(f"disk footprint before: {disk_footprint(store):,} bytes")
+    if args.plan:
+        print("plan-only: no GET performed")
+        writer.close()
+        return 0
+
+    cdn_http = Cdn(CDN_HOST)
+    workers = max(1, int(args.workers))
+    fetched = failed = 0
+
+    def one(item):
+        fdid, ck, ek, loc, size = item
+        blob = fetch_any(cdn_http, cdn["archives"].split(),
+                         loose, parsed, ek, attempts=args.attempts)
+        blob_decode_verify(blob, ck, f"fdid {fdid}")
+        return blob
+
+    if workers == 1:
+        results = map(one, plan)
+    else:
+        import concurrent.futures as _cf
+        pool = _cf.ThreadPoolExecutor(max_workers=workers)
+        results = pool.map(one, plan)
+    for (fdid, ck, ek, loc, size), blob in zip(plan, results):
+        writer.append(ek, blob)
+        fetched += 1
+        if fetched % 500 == 0:
+            print(f"  {fetched:,}/{len(plan):,} files, "
+                  f"{writer.offset:,} bytes into data.{writer.archive:03d}",
+                  flush=True)
+    if workers > 1:
+        pool.shutdown()
+    writer.close()
+    write_idx(store, entries)
+    print(f"store extended: {len(entries):,} slots, data.{archive:03d} ended at "
+          f"{offset:,}, data.{writer.archive:03d} now at {writer.offset:,} bytes; "
+          f"fetched {fetched:,} with {len(missing)} named missing; "
+          f"disk footprint after: {disk_footprint(store):,} bytes")
+    return 0
+
+
 def self_test() -> int:
     """Hermetic plants: each lie must die by name, no network, no clock."""
     global encoding_lookup
@@ -1215,6 +1659,117 @@ def self_test() -> int:
             return 1
     checks += 1
     print("  plant 15 (unknown content key) refuses by name")
+
+    # 16. the files planner names an fdid this storage cannot price; the
+    # command layer refuses before any GET — the same rule `tables` is held to.
+    storage16 = Storage(
+        loose={}, parsed={}, store_entries={}, encoding=b"", root=b"", defs={})
+    storage16.ckey_of = lambda fdid: b"\x03" * 16
+    storage16.ekey_of = lambda ck: b"\x04" * 16
+    storage16.locate = lambda key: None
+    plan16, missing16 = plan_files(storage16, [424242])
+    if plan16 or not missing16 or missing16[0][1] != "ekey not in base storage (patch layer?)":
+        print(f"SELF-TEST FAIL: plan_files wrong refusal: {missing16}")
+        return 1
+    checks += 1
+    print(f"  plant 16 (unpriced fdid) is named, not fetched: {missing16[0][1]}")
+
+    # 16b. resume: idx-read store entries are keyed by the truncated 9-byte
+    # ekey (the on-disk idx format), so the planner must compare truncated.
+    # A full-key compare can never match after a restart and re-fetches
+    # everything the previous run already stored.
+    storage9 = Storage(
+        loose={}, parsed={}, store_entries={b"\x04" * 9: (0, 0, 1)},
+        encoding=b"", root=b"", defs={})
+    storage9.ckey_of = lambda fdid: b"\x03" * 16
+    storage9.ekey_of = lambda ckey: b"\x04" * 16
+    storage9.locate = lambda key: None
+    plan9, missing9 = plan_files(storage9, [424242])
+    if plan9 or missing9:
+        print(f"SELF-TEST FAIL: truncated-key resume check: "
+              f"plan={plan9} missing={missing9}")
+        return 1
+    checks += 1
+    print("  plant 16b (9-byte idx keys mark stored slots) resumes, not re-fetches")
+
+    # 17. the data writer rolls to data.001 at the 30-bit offset boundary; the
+    # idx entry carries the new archive number.
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        tstore = Path(td)
+        (tstore / "Data" / "data").mkdir(parents=True)
+        (tstore / "Data" / "data" / "data.000").write_bytes(b"")
+        w17 = DataWriter(tstore, 0, (1 << OFF_BITS) - 4, {})
+        w17.append(b"\x05" * 16, b"abcd")
+        w17.append(b"\x06" * 16, b"efgh")
+        w17.close()
+        if (tstore / "Data" / "data" / "data.001").read_bytes() != b"efgh":
+            print("SELF-TEST FAIL: rollover blob not in data.001")
+            return 1
+        if w17.entries[b"\x05" * 16] != (0, (1 << OFF_BITS) - 4, 4) or \
+           w17.entries[b"\x06" * 16] != (1, 0, 4):
+            print(f"SELF-TEST FAIL: rollover entries wrong: {w17.entries}")
+            return 1
+    checks += 1
+    print("  plant 17 (30-bit rollover) writes data.001 with the right entries")
+
+    # 18. an archive-range fetch uses the archive hash hex verbatim, not the
+    # hex of its ASCII bytes.
+    class _UrlCdn:
+        def __init__(self):
+            self.keys = []
+
+        def get_range(self, key, off, size):
+            self.keys.append(key if isinstance(key, str) else key.hex())
+            return b"x" * size
+
+    url_cdn = _UrlCdn()
+    fetch_slot(url_cdn, ["aa" * 16], (0, 105735831, 31829))
+    if url_cdn.keys[0] != "aa" * 16:
+        print(f"SELF-TEST FAIL: archive URL key mangled: {url_cdn.keys[0]!r}")
+        return 1
+    checks += 1
+    print("  plant 18 (archive-range URL) passes the archive hash hex verbatim")
+
+    # 19. the one-pass root map agrees with root_ckey_of, fdid for fdid.
+    k19a, k19b = bytes(range(16)), bytes(range(16, 32))
+    d0 = (100 - 0x1_0000_0000) & 0xFFFFFFFF
+    block19 = (2).to_bytes(4, "little") + (0).to_bytes(4, "little") \
+        + (0x2).to_bytes(4, "little") \
+        + d0.to_bytes(4, "little") + (99).to_bytes(4, "little") \
+        + k19a + k19b + b"\x00" * 16
+    root19 = b"TSFM" + (12).to_bytes(4, "little") + (0).to_bytes(4, "little") + block19
+    map19 = root_ckey_map(root19, ENUS)
+    if map19.get(100) != k19a or map19.get(200) != k19b or 300 in map19:
+        print(f"SELF-TEST FAIL: root_ckey_map wrong: {sorted(map19)}")
+        return 1
+    for fdid19 in (100, 200, 300):
+        if root_ckey_of(root19, fdid19, ENUS) != map19.get(fdid19):
+            print(f"SELF-TEST FAIL: root_ckey_map disagrees with root_ckey_of at {fdid19}")
+            return 1
+    checks += 1
+    print("  plant 19 (root map) agrees with root_ckey_of, fdid for fdid")
+
+    # 20. root_ckey_map_all keeps EVERY root entry per fdid, in order, so the
+    # alias plan can price the entry the local reader prefers. The plant-19
+    # root gives each fdid one entry; this one gives fdid 100 two (k19a first,
+    # k19b second, same locale). The one-pass map kept only one — a reader
+    # picking the other died on a file the store had actually fetched.
+    block20 = (2).to_bytes(4, "little") + (0).to_bytes(4, "little") \
+        + (0x2).to_bytes(4, "little") \
+        + d0.to_bytes(4, "little") + (0xFFFFFFFF).to_bytes(4, "little") \
+        + k19a + k19b + b"\x00" * 16
+    root20 = b"TSFM" + (12).to_bytes(4, "little") + (0).to_bytes(4, "little") + block20
+    all20 = root_ckey_map_all(root20, ENUS)
+    if all20.get(100) != [k19a, k19b] or len(all20) != 1:
+        print(f"SELF-TEST FAIL: root_ckey_map_all wrong: {all20}")
+        return 1
+    map20 = root_ckey_map(root20, ENUS)
+    if map20.get(100) != k19b:
+        print(f"SELF-TEST FAIL: root_ckey_map should keep the locale-preferred last: {map20}")
+        return 1
+    checks += 1
+    print("  plant 20 (root map, all entries) keeps both ckeys of a multi-entry fdid")
 
     print(f"self-test: all {checks} planted lies died by name")
     return 0
@@ -1508,6 +2063,41 @@ def main() -> int:
     p.add_argument("--attempts", type=int, default=3,
                    help="fixed fetch attempts per chunk/archive (default 3)")
     p.set_defaults(fn=cmd_wow_exe)
+
+    p = sub.add_parser("listfile")
+    p.add_argument("--out", required=True,
+                   help="where the community listfile csv is stored (pinned "
+                        "local data; the pin JSON lands beside it)")
+    p.add_argument("--pin", default=None,
+                   help="pin JSON to check if present, otherwise write "
+                        "(default <out>.pin.json)")
+    p.add_argument("--release", default=LISTFILE_RELEASE_TAG,
+                   help=f"wowdev/wow-listfile release tag (default {LISTFILE_RELEASE_TAG})")
+    p.add_argument("--force", action="store_true",
+                   help="re-download even when the file exists (the pin still "
+                        "binds the bytes)")
+    p.set_defaults(fn=cmd_listfile)
+
+    p = sub.add_parser("files")
+    common(p)
+    p.add_argument("--listfile", help="pinned community listfile (for --prefixes)")
+    p.add_argument("--prefixes",
+                   help="comma-separated listfile path prefixes whose fdids "
+                        "are fetched, e.g. character/human/,character/dwarf/")
+    p.add_argument("--fdids-from", dest="fdids_from",
+                   help="a file of one fdid per line to fetch (explicit plan)")
+    p.add_argument("--plan", action="store_true", help="print the priced plan, no GET")
+    p.add_argument("--allow-missing", action="store_true",
+                   help="continue past fdids the plan cannot price (named; "
+                        "a mid-fetch failure still dies by name)")
+    p.add_argument("--workers", type=int, default=4,
+                   help="concurrent fetch connections (default 4; writes stay "
+                        "in plan order)")
+    p.add_argument("--max-bytes", dest="max_bytes", type=int, default=0,
+                   help="refuse (before any GET) when the plan exceeds this many bytes")
+    p.add_argument("--attempts", type=int, default=3,
+                   help="fixed fetch attempts per chunk/archive (default 3)")
+    p.set_defaults(fn=cmd_files)
 
     p = sub.add_parser("self-test")
     p.set_defaults(fn=lambda a: self_test())
