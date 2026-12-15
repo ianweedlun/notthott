@@ -309,6 +309,46 @@ def root_ckey_of(root: bytes, fdid: int, locale: int):
     return hit or first
 
 
+def root_ckey_map(root: bytes, locale: int) -> dict:
+    """{fdid: ckey} in one pass — root_ckey_of is a scan per fdid, which is
+    fine for a handful of tables and hopeless for tens of thousands of model
+    files. Same first/_locale-preferred semantics as root_ckey_of."""
+    if len(root) < 12 or root[:4] != b"TSFM":
+        die("root: not MFST")
+    u32at = lambda o: int.from_bytes(root[o:o + 4], "little")
+    if 0x18 <= u32at(4) <= 0x40:
+        pos, version = u32at(4), u32at(8)
+    else:
+        pos, version = 12, 0
+    out = {}
+    while pos < len(root):
+        n = u32at(pos)
+        if version >= 2:
+            locales = u32at(pos + 4)
+            content = u32at(pos + 8) | u32at(pos + 12) | (root[pos + 16] << 17)
+            pos += 17
+        else:
+            content = u32at(pos + 4)
+            locales = u32at(pos + 8)
+            pos += 12
+        deltas = pos
+        ckeys = deltas + n * 4
+        end = ckeys + n * 16 + (0 if content & NO_NAME_HASH else n * 8)
+        if end > len(root):
+            die("root: block overruns file")
+        if not content & LOW_VIOLENCE:
+            cur = 0xFFFFFFFF
+            for i in range(n):
+                cur = (cur + 1 + u32at(deltas + i * 4)) & 0xFFFFFFFF
+                k = root[ckeys + i * 16:ckeys + i * 16 + 16]
+                if cur not in out:
+                    out[cur] = k
+                if locales & locale:
+                    out[cur] = k
+        pos = end
+    return out
+
+
 # ------------------------------------------------------------- archive indexes
 
 def parse_index(data: bytes, num: int, archive_hash_hex: str):
@@ -1156,6 +1196,18 @@ def cmd_files(args) -> int:
         die("files: pass --prefixes or --fdids-from")
 
     storage = Storage(loose, parsed, entries, enc_dec, root_dec, {})
+    # One-pass maps: root_ckey_of scans the root per fdid and locate() scans
+    # every archive index per ekey — both hopeless at model-file scale.
+    print(f"root map: indexing {len(root_dec):,} bytes once …")
+    ckmap = root_ckey_map(root_dec, ENUS)
+    ekmap = {}
+    for i in sorted(parsed):
+        for k, size, off in parsed[i]:
+            ekmap[k] = ((i, off, size), size)
+    print(f"root map: {len(ckmap):,} fdids; archive index: {len(ekmap):,} ekeys")
+    storage.ckey_of = ckmap.get
+    storage.ekey_of = lambda ck: encoding_lookup(enc_dec, ck)
+    storage.locate = lambda key: ekmap.get(key)
     plan, missing = plan_files(storage, fdids)
     already = len(fdids) - len(plan) - len(missing)
     total = sum(p[4] for p in plan)
@@ -1529,6 +1581,25 @@ def self_test() -> int:
         return 1
     checks += 1
     print("  plant 18 (archive-range URL) passes the archive hash hex verbatim")
+
+    # 19. the one-pass root map agrees with root_ckey_of, fdid for fdid.
+    k19a, k19b = bytes(range(16)), bytes(range(16, 32))
+    d0 = (100 - 0x1_0000_0000) & 0xFFFFFFFF
+    block19 = (2).to_bytes(4, "little") + (0).to_bytes(4, "little") \
+        + (0x2).to_bytes(4, "little") \
+        + d0.to_bytes(4, "little") + (99).to_bytes(4, "little") \
+        + k19a + k19b + b"\x00" * 16
+    root19 = b"TSFM" + (12).to_bytes(4, "little") + (0).to_bytes(4, "little") + block19
+    map19 = root_ckey_map(root19, ENUS)
+    if map19.get(100) != k19a or map19.get(200) != k19b or 300 in map19:
+        print(f"SELF-TEST FAIL: root_ckey_map wrong: {sorted(map19)}")
+        return 1
+    for fdid19 in (100, 200, 300):
+        if root_ckey_of(root19, fdid19, ENUS) != map19.get(fdid19):
+            print(f"SELF-TEST FAIL: root_ckey_map disagrees with root_ckey_of at {fdid19}")
+            return 1
+    checks += 1
+    print("  plant 19 (root map) agrees with root_ckey_of, fdid for fdid")
 
     print(f"self-test: all {checks} planted lies died by name")
     return 0
