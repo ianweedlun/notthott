@@ -78,8 +78,8 @@ def server_subtype(e):
     return 'weapon-item-override'
 
 
-def check_offline():
-    d = load_json(FIX)
+def check_offline(fixture_path=FIX):
+    d = load_json(fixture_path)
     model = load_json(MODEL_FIX)
     base = base_from_fixture({'base': d['base']}) if 'base' in d else base_from_fixture(model)
     fails = []
@@ -140,7 +140,9 @@ def check_offline():
             need(p is not None, f"{label} {e['entry']}: no base for key")
             if p is None:
                 continue
-            need(abs(p - e['max']) == abs(e['err']),
+            need(p == e['pred'],
+                 f"{label} {e['entry']}: recomputed pred {p} != recorded {e['pred']}")
+            need(e['max'] - p == e['err'],
                  f"{label} {e['entry']}: recomputed err {e['max'] - p} != recorded {e['err']}")
             need(abs(e['err']) > 5, f"{label} {e['entry']}: |err| {abs(e['err'])} <= 5 (stale fixture)")
             need(e['kind'] == 'formula-exception',
@@ -311,6 +313,8 @@ def check_full(args):
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument('--fixture', default=FIX,
+                    help='cross-check fixture to test (default: the committed one)')
     ap.add_argument('--full', action='store_true',
                     help='re-run from local source data instead of the committed fixture')
     ap.add_argument('--cmangos')
@@ -328,7 +332,7 @@ def main():
             print("FAIL --full missing: " + ', '.join(missing), file=sys.stderr)
             return 1
         return check_full(a)
-    return check_offline()
+    return check_offline(a.fixture)
 
 
 if __name__ == '__main__':
