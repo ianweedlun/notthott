@@ -507,7 +507,11 @@ class _RangeSource(Protocol):
 
 
 def fetch_slot(cdn: _RangeSource, archives, loc) -> bytes:
-    return cdn.get_range(archives[loc[0]].encode(), loc[1], loc[2])
+    # The archive hash is already hex: pass the string through unchanged.
+    # `archives[i].encode()` double-encoded the URL (hex of the ASCII), and
+    # every archive-located slot 404ed — the wow-exe lane never noticed
+    # because Wow.exe is a loose file.
+    return cdn.get_range(archives[loc[0]], loc[1], loc[2])
 
 
 def fetch_loose(cdn: _RangeSource, key: bytes, size: int, chunk: int = 8 << 20,
@@ -1507,6 +1511,24 @@ def self_test() -> int:
             return 1
     checks += 1
     print("  plant 17 (30-bit rollover) writes data.001 with the right entries")
+
+    # 18. an archive-range fetch uses the archive hash hex verbatim, not the
+    # hex of its ASCII bytes.
+    class _UrlCdn:
+        def __init__(self):
+            self.keys = []
+
+        def get_range(self, key, off, size):
+            self.keys.append(key if isinstance(key, str) else key.hex())
+            return b"x" * size
+
+    url_cdn = _UrlCdn()
+    fetch_slot(url_cdn, ["aa" * 16], (0, 105735831, 31829))
+    if url_cdn.keys[0] != "aa" * 16:
+        print(f"SELF-TEST FAIL: archive URL key mangled: {url_cdn.keys[0]!r}")
+        return 1
+    checks += 1
+    print("  plant 18 (archive-range URL) passes the archive hash hex verbatim")
 
     print(f"self-test: all {checks} planted lies died by name")
     return 0
