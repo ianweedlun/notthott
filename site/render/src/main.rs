@@ -2717,7 +2717,7 @@ fn render_search_shell(model: &ReadModel, entries: &[SuggestEntry]) -> String {
         + SEARCH_CORE
         + &inline
         + "</script>\n"
-        + "<script>\n"
+        + "<script>\ndocument.addEventListener('DOMContentLoaded', function () {\n"
         + include_str!("search_parse.js")
         + "\n"
         + r#""use strict";
@@ -2848,6 +2848,7 @@ var q = params.get('q');
 qInput.value = q || '';
 update(SearchParse.parseQuery(q || '').chips);
 nttWatch('../search.json', function (j) { current = j; loaded = true; update(lastChips); });
+});
 </script>"#;
     design::shell(
         "Search the KB",

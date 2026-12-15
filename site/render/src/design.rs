@@ -296,7 +296,7 @@ pub fn prove_it_page(
 <p>{blurb}</p>
 
 <h2>Why one source outranks another</h2>
-<div class="table-wrap">
+<div class="table-wrap" tabindex="0" role="region" aria-label="Precedence ladder">
 <table class="ladder">
 <caption class="smallprint">The ladder is the precedence order in docs/data-precedence.md. A receipt never names only the verb: the full form prints the source the verb stands for.</caption>
 <thead><tr><th scope="col">Source family</th><th scope="col">Verb a reader hears</th><th scope="col">Why it sits here</th><th scope="col">What it cannot answer</th></tr></thead>
