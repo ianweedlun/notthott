@@ -36,7 +36,6 @@ import hashlib
 import http.client
 import json
 import os
-import pickle
 import struct
 import sys
 import urllib.request
@@ -78,6 +77,59 @@ def bucket_of(key: bytes) -> int:
     for b in key[:9]:
         x ^= b
     return ((x & 0xF) ^ (x >> 4)) & 0xF
+
+
+# ------------------------------------------------------------------ caches (no pickle)
+
+def write_base_indices(path: Path, blobs: dict) -> None:
+    """Deterministic container: BIN1 | count | (len, bytes)*. No pickle."""
+    data = bytearray(b"BIN1" + len(blobs).to_bytes(4, "little"))
+    for b in blobs.values():
+        data += len(b).to_bytes(4, "little") + b
+    path.write_bytes(bytes(data))
+
+
+def read_base_indices(path: Path) -> dict:
+    raw = path.read_bytes()
+    if raw[:4] != b"BIN1":
+        die("base-indices: bad magic")
+    n = int.from_bytes(raw[4:8], "little")
+    p = 8
+    out = {}
+    for i in range(n):
+        ln = int.from_bytes(raw[p:p + 4], "little")
+        p += 4
+        out[i] = raw[p:p + ln]
+        p += ln
+    if p != len(raw):
+        die("base-indices: trailing bytes")
+    return out
+
+
+def write_loose_cache(path: Path, loose: dict) -> None:
+    """LIC1 | count | (key9, size4 LE)*. No pickle."""
+    data = bytearray(b"LIC1" + len(loose).to_bytes(4, "little"))
+    for k, s in loose.items():
+        data += k + s.to_bytes(4, "little")
+    path.write_bytes(bytes(data))
+
+
+def read_loose_cache(path: Path) -> dict:
+    raw = path.read_bytes()
+    if raw[:4] != b"LIC1":
+        die("file-index cache: bad magic")
+    n = int.from_bytes(raw[4:8], "little")
+    p = 8
+    out = {}
+    for _ in range(n):
+        k = raw[p:p + 9]
+        p += 9
+        s = int.from_bytes(raw[p:p + 4], "little")
+        p += 4
+        out[k] = s
+    if p != len(raw):
+        die("file-index cache: trailing bytes")
+    return out
 
 
 # ---------------------------------------------------------------- BLTE / encoding
@@ -612,7 +664,7 @@ def cmd_indices(args) -> int:
         list(ex.map(worker, range(DEFAULT_WORKERS)))
     total = sum(len(v) for v in out.values())
     print(f"downloaded {len(out)} index files, {total:,} bytes")
-    (raw / "base-indices.pkl").write_bytes(pickle.dumps(out, protocol=4))
+    write_base_indices(raw / "base-indices.bin", out)
 
     parsed = {}
     hdr0 = None
@@ -627,7 +679,6 @@ def cmd_indices(args) -> int:
     total_entries = sum(len(v) for v in parsed.values())
     print(f"parsed {len(parsed)} indices; layout: {hdr0}")
     print(f"total entries: {total_entries:,} (footer-name md5 verified)")
-    (raw / "base-parsed.pkl").write_bytes(pickle.dumps(parsed, protocol=4))
     json.dump({"layout": hdr0, "archives": len(archives), "entries": total_entries,
               "footer_name_md5_ok": f"{len(archives)}/{len(archives)}"},
               open(raw / "step2-summary.json", "w"), indent=1)
@@ -661,20 +712,22 @@ def cdn_head_len(url: str) -> int:
 def load_raw(raw: Path):
     build = parse_kv((raw / "build-config.txt").read_text())
     cdn = parse_kv((raw / "cdn-config.txt").read_text())
-    parsed = pickle.loads((raw / "base-parsed.pkl").read_bytes())
+    hashes = cdn["archives"].split()
+    parsed = {i: parse_index(blob, i, hashes[i])[0]
+              for i, blob in read_base_indices(raw / "base-indices.bin").items()}
     # Caches written by `manifest`/`indices` or the spike: the tool refreshes
     # them by re-running those steps, but reads them when present so the
     # store/tables steps stay offline-able after the indices are priced.
-    fi_cache = raw / "file-index.pkl"
+    fi_cache = raw / "file-index.bin"
     if fi_cache.exists():
-        loose = pickle.loads(fi_cache.read_bytes())
+        loose = read_loose_cache(fi_cache)
         print(f"loose index: cache {fi_cache.name} ({len(loose):,} entries)")
     else:
         fi_raw = urllib.request.urlopen(urllib.request.Request(
             f"{CDN_BASE}/data/{cdn['file-index'][0:2]}/{cdn['file-index'][2:4]}/{cdn['file-index']}.index",
             headers={"User-Agent": USER_AGENT, "Accept-Encoding": "identity"})).read()
         loose = parse_loose_index(fi_raw, cdn["file-index"])
-        fi_cache.write_bytes(pickle.dumps(loose, protocol=4))
+        write_loose_cache(fi_cache, loose)
         print(f"loose index: fetched ({len(loose):,} entries)")
     enc_cache = raw / "encoding-ekey.bin"
     if enc_cache.exists():

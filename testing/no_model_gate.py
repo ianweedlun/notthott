@@ -51,7 +51,9 @@ ALLOWED_ROOTS = frozenset((
     "pathlib", "re", "shutil", "socket", "sqlite3", "stat", "struct",
     "subprocess", "sys", "tempfile", "time", "types", "typing",
     "unicodedata",
-    "unicode_rbnf", "urllib", "xml", "zlib", "zoneinfo",
+    "urllib", "xml", "zlib", "zoneinfo",
+    # real CASC dependency for 4-mode BLTE (not a model); added by t_ba433b23
+    "lz4",
     # vendored hassil dependencies
     "hassil", "yaml",
     # first-party modules
