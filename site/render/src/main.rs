@@ -435,10 +435,7 @@ fn main() {
         let mut joined_by_name = false;
         for quest in &quests {
             let mut roles: Vec<&str> = Vec::new();
-            for (field, role) in (
-                (&quest.start_npc, "starts with"),
-                (&quest.end_npc, "ends with"),
-            ) {
+            for (field, role) in [(&quest.start_npc, "starts with"), (&quest.end_npc, "ends with")] {
                 let Some(value) = field.answered() else {
                     continue;
                 };
