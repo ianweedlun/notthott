@@ -2717,7 +2717,7 @@ fn render_search_shell(model: &ReadModel, entries: &[SuggestEntry]) -> String {
         + SEARCH_CORE
         + &inline
         + "</script>\n"
-        + "<script>\ndocument.addEventListener('DOMContentLoaded', function () {\n"
+        + "<script>\n"
         + include_str!("search_parse.js")
         + "\n"
         + r#""use strict";
@@ -2848,12 +2848,11 @@ var q = params.get('q');
 qInput.value = q || '';
 update(SearchParse.parseQuery(q || '').chips);
 nttWatch('../search.json', function (j) { current = j; loaded = true; update(lastChips); });
-});
 </script>"#;
     design::shell(
         "Search the KB",
         "search",
-        r#"<div class="prose">
+        &(format!(r#"<div class="prose">
 <p class="kicker">Search</p>
 <h1>Search the KB</h1>
 <p class="smallprint">Every named item, quest and spell in the KB, ranked shortest name first. The parse shows as editable chips; the facets grow from the result set, not a fixed panel.</p>
@@ -2866,10 +2865,10 @@ nttWatch('../search.json', function (j) { current = j; loaded = true; update(las
 <ul id="chips" class="chips" aria-label="Parsed query"></ul>
 <div id="facets"></div>
 <div id="results"></div>
-</div>"#,
+</div>"#) + &script),
         model.built_at(),
         model.build(),
-        &script,
+        "",
     )
 }
 
