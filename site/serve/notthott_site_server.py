@@ -119,7 +119,7 @@ def render_ask(outcome, q: str | None) -> bytes:
     intent = outcome.get("intent")
     route = outcome.get("route", "/")
     parts = [
-        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
+        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<link rel=\"icon\" href=\"data:,\">\n"
         "<title>notthott — ask</title>\n",
         f"<style>{ASK_STYLE}</style>\n</head>\n<body>\n",
         "<header><h1><a href=\"/\">notthott</a></h1>",

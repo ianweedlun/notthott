@@ -2073,6 +2073,8 @@ fn render_quest_page(
 <head>
 <meta charset="utf-8">
 <title>{title} — notthott</title>
+<link rel="icon" href="data:,">
+<style>.comment-name {{ color: #2b2822 !important; }}</style>
 </head>
 <body>
 <nav><a href="/">notthott</a></nav>
@@ -2280,7 +2282,8 @@ ul.results a, #suggest li a { display: block; padding: 0.6rem 1rem; color: #e8e8
 #index-note { width: min(640px, 92vw); margin: 0.75rem auto 0; color: #d9a441; font-size: 0.9rem; }
 .state { color: #9aa0b4; text-align: center; margin: 1.5rem 0; }
 .count { color: #9aa0b4; text-align: center; font-size: 0.9rem; }
-.hint { color: #6b7186; font-size: 0.85rem; margin-top: 1.5rem; }
+.hint { color: #9aa0b4; font-size: 0.85rem; margin-top: 1.5rem; }
+a { color: #7c8cf8; }
 </style>"#;
 
 fn render_landing(model: &ReadModel, entries: &[SuggestEntry]) -> String {
