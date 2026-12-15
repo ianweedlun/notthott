@@ -269,7 +269,9 @@ Ratified by the owner; this ruling and the tooling/data split are locked in.
     (`item_template.MaxDurability`) remains authoritative for the stored value, overrides, and exceptions.
 
     Determinism: the extraction is sha256-pinned (census/manifest) and keyed to build
-    `wowf 1.60.1.71427` / `9de11845924efd4f559b27ac6b7d807b`, so re-runs are reproducible.## Addendum 2026-12-15 — unpacking attempts, the loader dependency, and the precise blocker
+    `wowf 1.60.1.71427` / `9de11845924efd4f559b27ac6b7d807b`, so re-runs are reproducible.
+
+## Addendum 2026-12-15 — unpacking attempts, the loader dependency, and the precise blocker
 
 **New fact: the US/EU small variant needs a second PE.** `Wow-small.exe`
 (81,810,640, sha256 `29f3c0aacbafc8e7d80d22776c59b21b46fb843cf17f84d7f563c613ad70e351`)
@@ -322,3 +324,44 @@ server extract has per-item overrides the type×quality formula cannot produce; 
 addon live oracle observes per-item `maxDurability`). What remains unresolved is
 only "pure receive" vs "compute base + consume per-item overrides" — and the binary
 was the tiebreaker for that.
+## Addendum 2026-12-15 — client durability attributes and the tiebreaker's residual
+
+The 1.60.1.71427 client DB2 export carries more than the Item/ItemSparse pair used
+for the fit. Beyond those, the cache holds:
+
+- `Item.csv`: ClassID, SubclassID, **Material** (armor material), **InventoryType**,
+  and via ItemSparse OverallQualityID/ItemLevel — the formula's inputs.
+- `ItemArmorTotal.csv` (100 armor types × ItemLevel × Cloth/Leather/Mail/Plate) —
+  armor *value* by material/level, not durability.
+- `ItemArmorQuality.csv` (armor type × Qualitymod_0..6 =
+  0.90/0.95/1.00/1.10/1.20/1.20/1.20) — the quality multiplier used for armor
+  value (and plausibly durability).
+- `ItemArmorShield.csv` — shield armor by quality/level.
+- `DurabilityQuality.csv` (per item class: 1, 0.6, 1, 0.8, 1, 1, 1.2, 1.25, 1.44,
+  2.5, 1.73, 3, 0, …) and `DurabilityCosts.csv` (per subclass per-hit cost arrays,
+  values 1–10).
+
+Read: the client has the formula's inputs and adjacent durability logic, so it
+**can** compute a base — the earlier "the client cannot compute" phrasing was too
+strong. But no client table carries a MaxDurability column, and the 25/17/5
+constants are absent from the data (DurabilityQuality's 2.5/3/1.44 are per-class
+multipliers, not the formula's 25/17/5; DurabilityCosts are per-hit costs). The
+authoritative value remains server-authored (`item_template.MaxDurability`) with
+per-item overrides the client cannot derive — the 61 >5 rows include three crafted
+ilvl-54 armor pieces (−10 each) and three weapon/item overrides (e.g. Cragwood
+Maul −15, Staff of Soran'ruk −13).
+
+Determination: the client **receives** the authoritative max durability. What the
+packed exe would still settle is whether it also computes a base/fallback that the
+server overrides — the "pure receive" vs "compute base + consume per-item overrides"
+nuance. That is unconfirmed: both 1.60.1.71427 PEs are packed (the small imports
+`Wow_loader.dll`, itself obfuscated; `.text` ~8.0 entropy) and the unpack lane
+(t_19b800d7) is closed — dynamic capture blocked by `ptrace_scope=1`/`dumpable=0`/
+read-only packed pages; Ghidra via REA timed out; offline reversal not done.
+Closure paths: native Windows VM/debugger with the real loader; offline reversal of
+`wow_loader.dll`'s unpacker; licensed analysis provider. No PE bytes committed.
+
+Effect on the ruling: unchanged — max durability is a tier-2/server field; the
+shipped fit stands (98.4% within 5 on 3,918 strict-joined rows; 97.9% live on 433).
+This addendum corrects only the strength of the "client cannot compute" phrasing
+and records the tiebreaker's residual.
