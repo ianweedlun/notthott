@@ -23,6 +23,8 @@ Usage:
   cdn_assembler.py tables     --raw DIR --store DIR [--manifest PATH]
                              [--tables a,b,...] [--plan] [--allow-missing]
   cdn_assembler.py all        --raw DIR --store DIR [--manifest PATH]
+  cdn_assembler.py wow-exe    --build 71427 [--out DIR] [--variant big|small]
+                             [--pin PATH] [--raw DIR]
   cdn_assembler.py self-test
 
 The spike scripts are the provenance of every parser below (re-typed, not
@@ -83,9 +85,14 @@ def bucket_of(key: bytes) -> int:
 # ------------------------------------------------------------------ caches (no pickle)
 
 def write_base_indices(path: Path, blobs: dict) -> None:
-    """Deterministic container: BIN1 | count | (len, bytes)*. No pickle."""
+    """Deterministic container: BIN1 | count | (len, bytes)*. No pickle.
+
+    Entries are written in key order: read_base_indices keys them by position,
+    so writing in dict completion order would scramble archive N onto index N.
+    """
     data = bytearray(b"BIN1" + len(blobs).to_bytes(4, "little"))
-    for b in blobs.values():
+    for i in sorted(blobs):
+        b = blobs[i]
         data += len(b).to_bytes(4, "little") + b
     path.write_bytes(bytes(data))
 
@@ -107,9 +114,13 @@ def read_base_indices(path: Path) -> dict:
     return out
 
 
-def write_loose_cache(path: Path, loose: dict) -> None:
-    """LIC1 | count | (key9, size4 LE)*. No pickle."""
-    data = bytearray(b"LIC1" + len(loose).to_bytes(4, "little"))
+def write_loose_cache(path: Path, loose: dict, key_len: int) -> None:
+    """LIC2 | key_len | count | (key, size4 LE)*. No pickle.
+
+    key_len is the loose index's real key width (9 or 16 depending on the
+    build); hardcoding 9 made the cache unreadable for 16-byte keys.
+    """
+    data = bytearray(b"LIC2" + bytes([key_len]) + len(loose).to_bytes(4, "little"))
     for k, s in loose.items():
         data += k + s.to_bytes(4, "little")
     path.write_bytes(bytes(data))
@@ -117,14 +128,19 @@ def write_loose_cache(path: Path, loose: dict) -> None:
 
 def read_loose_cache(path: Path) -> dict:
     raw = path.read_bytes()
-    if raw[:4] != b"LIC1":
-        die("file-index cache: bad magic")
-    n = int.from_bytes(raw[4:8], "little")
-    p = 8
+    if raw[:4] != b"LIC2":
+        die("file-index cache: bad magic (delete it to rebuild)")
+    key_len = raw[4]
+    n = int.from_bytes(raw[5:9], "little")
+    expected = 9 + n * (key_len + 4)
+    if key_len == 0 or len(raw) != expected:
+        die(f"file-index cache: malformed (key_len {key_len}, count {n}, "
+            f"size {len(raw)}, expected {expected})")
+    p = 9
     out = {}
     for _ in range(n):
-        k = raw[p:p + 9]
-        p += 9
+        k = raw[p:p + key_len]
+        p += key_len
         s = int.from_bytes(raw[p:p + 4], "little")
         p += 4
         out[k] = s
@@ -378,7 +394,7 @@ def parse_loose_index(fi_raw: bytes, fi_key_hex: str):
             size = int.from_bytes(block[p + key_b:p + entry_size], "big")
             loose[key] = size
             p += entry_size
-    return loose
+    return loose, key_b
 
 
 # ------------------------------------------------------------------ storage I/O
@@ -514,13 +530,20 @@ def fetch_loose(cdn: _RangeSource, key: bytes, size: int, chunk: int = 8 << 20,
     return bytes(buf)
 
 
-def fetch_any(cdn: _RangeSource, archives, loose, parsed, key: bytes) -> bytes:
+def fetch_any(cdn: _RangeSource, archives, loose, parsed, key: bytes,
+              attempts: int = 1) -> bytes:
     loc = locate(key, loose, parsed)
     if loc is None:
         die(f"ekey {key.hex()} in neither loose index nor base archives")
     if loc[0] == "loose":
-        return fetch_loose(cdn, key, loc[1])
-    return fetch_slot(cdn, archives, loc[0])
+        return fetch_loose(cdn, key, loc[1], attempts=max(1, attempts))
+    last = None
+    for _ in range(max(1, attempts)):
+        try:
+            return fetch_slot(cdn, archives, loc[0])
+        except NamedError as e:
+            last = e
+    die(f"GET archive {loc[0]} after {max(1, attempts)} attempt(s): {last}")
 
 
 def locate(key: bytes, loose: dict, parsed: dict):
@@ -707,7 +730,7 @@ def cmd_indices(args) -> int:
     for i in sample:
         span = max((off + size) for (_, size, off) in parsed[i]) if parsed[i] else 0
         try:
-            bl = cdn_head_len(f"{CDN_BASE}{path_of(archives[i])}")
+            bl = cdn_head_len(f"https://{CDN_HOST}{path_of(archives[i])}")
         except NamedError:
             bad += 1
             continue
@@ -721,10 +744,21 @@ def cmd_indices(args) -> int:
 
 
 def cdn_head_len(url: str) -> int:
-    import urllib.request
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept-Encoding": "identity"}, method="HEAD")
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return int(r.headers["Content-Length"])
+    import urllib.error
+    last = None
+    # Fixed retries, no sleep/jitter: a transient 404 must not cost the step.
+    for _ in range(3):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT,
+                                                      "Accept-Encoding": "identity"},
+                                         method="HEAD")
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return int(r.headers["Content-Length"])
+        except urllib.error.HTTPError as e:
+            last = e
+        except Exception as e:  # connection reset/timeout: retry the fixed count
+            last = e
+    die(f"HEAD {url} failed after 3 attempt(s): {last}")
 
 
 def load_raw(raw: Path):
@@ -737,15 +771,19 @@ def load_raw(raw: Path):
     # them by re-running those steps, but reads them when present so the
     # store/tables steps stay offline-able after the indices are priced.
     fi_cache = raw / "file-index.bin"
+    loose = None
     if fi_cache.exists():
-        loose = read_loose_cache(fi_cache)
-        print(f"loose index: cache {fi_cache.name} ({len(loose):,} entries)")
-    else:
+        try:
+            loose = read_loose_cache(fi_cache)
+            print(f"loose index: cache {fi_cache.name} ({len(loose):,} entries)")
+        except NamedError as e:
+            print(f"loose index: cache unusable ({e}); re-fetching")
+    if loose is None:
         fi_raw = urllib.request.urlopen(urllib.request.Request(
             f"{CDN_BASE}/data/{cdn['file-index'][0:2]}/{cdn['file-index'][2:4]}/{cdn['file-index']}.index",
             headers={"User-Agent": USER_AGENT, "Accept-Encoding": "identity"})).read()
-        loose = parse_loose_index(fi_raw, cdn["file-index"])
-        write_loose_cache(fi_cache, loose)
+        loose, key_len = parse_loose_index(fi_raw, cdn["file-index"])
+        write_loose_cache(fi_cache, loose, key_len)
         print(f"loose index: fetched ({len(loose):,} entries)")
     enc_cache = raw / "encoding-ekey.bin"
     if enc_cache.exists():
@@ -1001,7 +1039,7 @@ def self_test() -> int:
     try:
         decode_wow_exe({"name": "Wow.exe",
                         "content_key": hashlib.md5(b"other").hexdigest(),
-                        "disk_size": 0, "size": len(bad_blob) - 9},
+                        "disk_size": len(bad_blob), "size": len(bad_blob) - 9},
                        b"", {bad_encoded: len(bad_blob)}, {}, bad_cdn, [], attempts=1)
         print("SELF-TEST FAIL: md5 mismatch did not die")
         return 1
@@ -1031,7 +1069,7 @@ def self_test() -> int:
     try:
         decode_wow_exe({"name": "Wow.exe",
                         "content_key": hashlib.md5(b"12345").hexdigest(),
-                        "disk_size": 0, "size": 6},
+                        "disk_size": len(short_blob), "size": 6},
                        b"", {short_encoded: len(short_blob)}, {}, short_cdn, [], attempts=1)
         print("SELF-TEST FAIL: decoded size mismatch did not die")
         return 1
@@ -1066,7 +1104,7 @@ def self_test() -> int:
     try:
         out9 = decode_wow_exe({"name": "Wow.exe",
                                "content_key": hashlib.md5(payload9).hexdigest(),
-                               "disk_size": 0, "size": len(payload9)},
+                               "disk_size": len(blob9), "size": len(payload9)},
                               b"", {encoded9: len(blob9)}, {}, key_cdn, [], attempts=1)
     finally:
         encoding_lookup = real_lookup
@@ -1078,6 +1116,55 @@ def self_test() -> int:
         return 1
     checks += 1
     print("  plant 9 (encoding key, not content key) is used for the fetch")
+
+    # 10. no Wow.exe at all dies by name.
+    try:
+        select_wow_exe([])
+        print("SELF-TEST FAIL: absent Wow.exe did not refuse")
+        return 1
+    except NamedError as e:
+        if "no Wow.exe install entry" not in str(e):
+            print(f"SELF-TEST FAIL: wrong refusal: {e}")
+            return 1
+        checks += 1
+        print(f"  plant 10 (absent Wow.exe) died by name: {e}")
+
+    # 11. CDN bytes != manifest on-disk size dies by name (not a rounding issue).
+    class _WrongSizeCdn:
+        def get_range(self, key, off, size):
+            return blob9
+
+    def size_lookup(enc: bytes, ck: bytes) -> bytes:
+        return encoded9
+
+    encoding_lookup = size_lookup
+    try:
+        decode_wow_exe({"name": "Wow.exe",
+                        "content_key": hashlib.md5(payload9).hexdigest(),
+                        "disk_size": len(blob9) + 1, "size": len(payload9)},
+                       b"", {encoded9: len(blob9)}, {}, _WrongSizeCdn(), [], attempts=1)
+        print("SELF-TEST FAIL: CDN byte count != manifest disk_size did not die")
+        return 1
+    except NamedError as e:
+        if "CDN bytes" not in str(e):
+            print(f"SELF-TEST FAIL: wrong refusal: {e}")
+            return 1
+        checks += 1
+        print(f"  plant 11 (CDN bytes vs disk_size) died by name: {e}")
+    finally:
+        encoding_lookup = real_lookup
+
+    # 12. a pin whose sha256 disagrees is detected before the PE is trusted.
+    full_pin = {"build": "71427", "content_key": big["content_key"],
+                "disk_size": big["disk_size"], "size": big["size"],
+                "name": big["name"], "tags": sorted(big["tags"]),
+                "variant": "big", "sha256": "00" * 32}
+    problems = pin_problems(full_pin, big, "11" * 32, "71427", "big")
+    if not any(p.startswith("sha256:") for p in problems):
+        print("SELF-TEST FAIL: pin sha256 mismatch not detected")
+        return 1
+    checks += 1
+    print("  plant 12 (pin sha256 mismatch) is detected")
 
     print(f"self-test: all {checks} planted lies died by name")
     return 0
@@ -1133,6 +1220,34 @@ def select_wow_exe(entries: list, variant: str | None = None) -> tuple[dict, str
     die(f"wow-exe: --variant must be big|small|<content key>, got {variant!r}")
 
 
+def fetch_and_verify(entry: dict, ekey: bytes, loose: dict, parsed: dict,
+                    archives: list, cdn: _RangeSource,
+                    attempts: int = 3) -> tuple[bytes, bytes]:
+    """Fetch one encoded slot, BLTE-decode it, and verify both manifest sizes.
+
+    Returns (decoded_pe, cdn_blob). The CDN bytes and decoded bytes are
+    checked separately: disk_size is the BLTE on-disk length, size is the
+    decoded PE length. A mismatch is a refusal, not a rounding issue.
+    """
+    loc = locate(ekey, loose, parsed)
+    if loc is None:
+        die(f"wow-exe: encoded key {ekey.hex()} in neither loose index nor base "
+            f"archives (patch layer needed?)")
+    blob = fetch_any(cdn, archives, loose, parsed, ekey, attempts=attempts)
+    disk = int(entry["disk_size"])
+    if len(blob) != disk:
+        die(f"wow-exe: CDN bytes {len(blob):,} != manifest on-disk size {disk:,}")
+    decoded, encrypted = blte_decode(blob)
+    if encrypted:
+        die("wow-exe: BLTE contains encrypted chunk(s); refusing (md5 cannot be checked)")
+    content_key = bytes.fromhex(entry["content_key"])
+    verify_decoded(decoded, content_key, "Wow.exe")
+    expected = int(entry["size"])
+    if len(decoded) != expected:
+        die(f"wow-exe: decoded size {len(decoded):,} != manifest size {expected:,}")
+    return decoded, blob
+
+
 def decode_wow_exe(entry: dict, enc_dec: bytes, loose: dict, parsed: dict,
                    cdn: _RangeSource, archives: list, attempts: int = 3) -> bytes:
     """Resolve content key -> encoding key -> CDN slot, fetch, decode, verify."""
@@ -1140,27 +1255,39 @@ def decode_wow_exe(entry: dict, enc_dec: bytes, loose: dict, parsed: dict,
     ekey = encoding_lookup(enc_dec, content_key)
     if ekey is None:
         die(f"wow-exe: no encoding key for content key {entry['content_key']}")
-    loc = locate(ekey, loose, parsed)
-    if loc is None:
-        die(f"wow-exe: encoded key {ekey.hex()} in neither loose index nor base "
-            f"archives (patch layer needed?)")
-    blob = fetch_any(cdn, archives, loose, parsed, ekey)
-    decoded, encrypted = blte_decode(blob)
-    if encrypted:
-        die("wow-exe: BLTE contains encrypted chunk(s); refusing (md5 cannot be checked)")
-    verify_decoded(decoded, content_key, "Wow.exe")
-    expected = int(entry["size"])
-    if len(decoded) != expected:
-        die(f"wow-exe: decoded size {len(decoded):,} != manifest size {expected:,}")
+    decoded, _blob = fetch_and_verify(entry, ekey, loose, parsed, archives, cdn,
+                                     attempts=attempts)
     return decoded
 
 
 def fetch_wow_exe(entry: dict, raw: Path, cdn: _RangeSource,
-                  attempts: int = 3) -> bytes:
+                  attempts: int = 3) -> tuple[bytes, bytes]:
     build, cdn_cfg, parsed, loose, enc_blob, enc_dec, root_ekey, root_blob, root_dec, defs = \
         load_raw(raw)
-    return decode_wow_exe(entry, enc_dec, loose, parsed, cdn,
-                          cdn_cfg["archives"].split(), attempts=attempts)
+    content_key = bytes.fromhex(entry["content_key"])
+    ekey = encoding_lookup(enc_dec, content_key)
+    if ekey is None:
+        die(f"wow-exe: no encoding key for content key {entry['content_key']}")
+    return fetch_and_verify(entry, ekey, loose, parsed,
+                           cdn_cfg["archives"].split(), cdn, attempts=attempts)
+
+
+def pin_problems(pin: dict, entry: dict, sha256: str, build: str, variant: str,
+                include_sha: bool = True) -> list[str]:
+    """Every pinned field that disagrees with the selected entry/fetched bytes."""
+    expected = {
+        "build": build,
+        "content_key": entry["content_key"],
+        "disk_size": int(entry["disk_size"]),
+        "size": int(entry["size"]),
+        "name": entry["name"],
+        "tags": sorted(entry["tags"]),
+        "variant": variant,
+    }
+    if include_sha:
+        expected["sha256"] = sha256
+    return [f"{k}: pin {pin.get(k)!r} != expected {v!r}"
+            for k, v in expected.items() if pin.get(k) != v]
 
 
 def cmd_wow_exe(args) -> int:
@@ -1179,35 +1306,67 @@ def cmd_wow_exe(args) -> int:
             die(f"wow-exe: --raw {raw} is not priced (missing {name}); run "
                 f"'cdn_assembler.py manifest --raw {raw}' then "
                 f"'cdn_assembler.py indices --raw {raw}' first")
-    decoded = fetch_wow_exe(entry, raw, Cdn(CDN_HOST), attempts=args.attempts)
-    out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
-    dest = out / "Wow.exe"
-    dest.write_bytes(decoded)
-    pin = {
-        "build": args.build,
-        "content_key": entry["content_key"],
-        "disk_size": int(entry["disk_size"]),
-        "manifest": str(manifest_path),
-        "manifest_sha256": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
-        "name": entry["name"],
-        "sha256": hashlib.sha256(decoded).hexdigest(),
-        "size": int(entry["size"]),
-        "tags": sorted(entry["tags"]),
-        "tool": "cdn_assembler.py wow-exe",
-        "variant": variant_label,
-    }
+    pin_path = (Path(args.pin) if args.pin
+                else Path("data/importer/client-oracle/wow-exe-pins")
+                / f"{args.build}-{variant_label}.json")
+    if pin_path.exists():
+        try:
+            pin = json.loads(pin_path.read_text())
+        except (OSError, ValueError) as e:
+            die(f"wow-exe: cannot read pin {pin_path}: {e}")
+        if not isinstance(pin, dict):
+            die(f"wow-exe: pin {pin_path} is not a JSON object")
+        problems = pin_problems(pin, entry, "", args.build, variant_label,
+                                include_sha=False)
+        if problems:
+            die("wow-exe: pin mismatch at " + str(pin_path) + ": "
+                + "; ".join(problems) + " (pass a new --pin or remove it to regenerate)")
+    decoded, blob = fetch_wow_exe(entry, raw, Cdn(CDN_HOST), attempts=args.attempts)
+    sha256 = hashlib.sha256(decoded).hexdigest()
+    if pin_path.exists():
+        try:
+            pin = json.loads(pin_path.read_text())
+        except (OSError, ValueError) as e:
+            die(f"wow-exe: cannot read pin {pin_path}: {e}")
+        problems = pin_problems(pin, entry, sha256, args.build, variant_label)
+        if problems:
+            die("wow-exe: pin mismatch at " + str(pin_path) + ": "
+                + "; ".join(problems) + " (pass a new --pin or remove it to regenerate)")
+        print(f"  pin {pin_path} ok")
+    else:
+        pin = {
+            "build": args.build,
+            "content_key": entry["content_key"],
+            "disk_size": int(entry["disk_size"]),
+            "manifest": manifest_path.name,
+            "manifest_sha256": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
+            "name": entry["name"],
+            "sha256": sha256,
+            "size": int(entry["size"]),
+            "tags": sorted(entry["tags"]),
+            "tool": "cdn_assembler.py wow-exe/1",
+            "variant": variant_label,
+        }
+        try:
+            pin_path.parent.mkdir(parents=True, exist_ok=True)
+            pin_path.write_text(json.dumps(pin, indent=1, sort_keys=True) + "\n")
+        except OSError as e:
+            die(f"wow-exe: cannot write pin {pin_path}: {e}")
+        print(f"  pin {pin_path} (candidate — review before commit)")
+    out = Path(args.out) if args.out else Path("wow-sync/client") / args.build
+    try:
+        out.mkdir(parents=True, exist_ok=True)
+        dest = out / "Wow.exe"
+        dest.write_bytes(decoded)
+    except OSError as e:
+        die(f"wow-exe: cannot write {out / 'Wow.exe'}: {e}")
     print(f"wow-exe: {dest}")
-    print(f"  content key {entry['content_key']}  disk {int(entry['disk_size']):,}  "
-          f"decoded {len(decoded):,}")
-    print(f"  sha256 {pin['sha256']}")
+    print(f"  content key {entry['content_key']}")
+    print(f"  CDN bytes (BLTE on-disk) {len(blob):,}")
+    print(f"  decoded bytes (PE) {len(decoded):,}  manifest size {int(entry['size']):,}")
+    print(f"  sha256 {sha256}")
     print(f"  build {args.build}  variant {variant_label}")
-    print(f"  tags {', '.join(pin['tags'])}")
-    if args.pin:
-        pin_path = Path(args.pin)
-        pin_path.parent.mkdir(parents=True, exist_ok=True)
-        pin_path.write_text(json.dumps(pin, indent=1, sort_keys=True) + "\n")
-        print(f"  pin {pin_path}")
+    print(f"  tags {', '.join(sorted(entry['tags']))}")
     return 0
 
 
@@ -1246,8 +1405,9 @@ def main() -> int:
     p.set_defaults(fn=cmd_all)
 
     p = sub.add_parser("wow-exe")
-    p.add_argument("--out", required=True,
-                   help="directory to write the decoded Wow.exe into (gitignored local store)")
+    p.add_argument("--out", default=None,
+                   help="directory to write the decoded Wow.exe into "
+                        "(default wow-sync/client/<build>; gitignored local store)")
     p.add_argument("--raw", default=None,
                    help="priced raw dir (build-config.txt, cdn-config.txt, "
                         "base-indices.bin); default wow-sync/client-oracle/raw-<build>")
@@ -1257,9 +1417,11 @@ def main() -> int:
                    help="explicit install manifest JSON (overrides --build)")
     p.add_argument("--variant",
                    help="big|small|<content key> when multiple Wow.exe entries match")
-    p.add_argument("--pin", help="write a deterministic pin JSON here")
+    p.add_argument("--pin", default=None,
+                   help="pin JSON to check if present, otherwise write (default "
+                        "data/importer/client-oracle/wow-exe-pins/<build>-<variant>.json)")
     p.add_argument("--attempts", type=int, default=3,
-                   help="fixed fetch attempts per chunk (default 3)")
+                   help="fixed fetch attempts per chunk/archive (default 3)")
     p.set_defaults(fn=cmd_wow_exe)
 
     p = sub.add_parser("self-test")
