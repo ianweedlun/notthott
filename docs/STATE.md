@@ -15,6 +15,23 @@
 > data-layer WIP (six commits, `wave3-npc-vendor-pages`) is preserved and
 > resumes under the recut. The tender cron is paused; it resumes with the
 > recut.
+>
+> **2026-12-15 (~19:30 EST), recut head STAGED (t_1c9fba8c, branch
+> `site-css-externalize`):** the design
+> system is externalized — one `/css/site.css` written by the render, one
+> content-hashed `<link>` per page (`?v=` = the asset's sha256 prefix,
+> repeated on the count line as `css_sha256=`), zero inline `<style>`
+> blocks on any page kind, and the size/duplication gate
+> (`testing/size_gate.py`, CI) holds per-kind page-size budgets and the
+> >4 KB cross-page rule and asserts the strict server answers `text/css`.
+> Measured (fixture A/B, main's renderer vs this branch): item pages
+> 17,146 → 5,393 bytes avg, fixture tree −60%. Honest correction to the
+> ruling's ~400 MB figure: only shell pages (item, prove-it, search,
+> landing, character) carried the inline block — spell (32,184 pages) and
+> quest pages had bare heads — so the projected real-corpus delta is
+> ≈ −230 MB (~28% of ~810 MB), not half. The design layer now iterates on
+> the fixture; the corpus render is a ship event (deploy t_7f06ed32).
+> Sequence after this card: perf t_c21e5c7b → deploy v1 → the page cards.
 
 > **2026-12-15, owner ruling `2026-12-15-retire-cmangos-world-db-ruling.md`:**
 > CMaNGOS data is retired as a source for our world data. There is no owner

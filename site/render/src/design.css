@@ -416,3 +416,58 @@ thead th { border-bottom: 2px solid var(--line-strong); font-size: 0.78rem; lett
     --paper-2: #f2f2f2;
   }
 }
+
+/* The night pages: the landing and /character/ stand outside the shell
+   (no masthead, centered column, dark theme). Externalized 2026-12-15
+   (ruling `2026-12-15-determinism-artifact-boundary-ruling.md`): these
+   rules lived in per-page <style> blocks — 60% of every page's bytes —
+   and now live here, scoped under body.night so the paper theme never
+   bleeds into them and they never bleed into the shell. */
+body.night {
+  background: #12141a;
+  color: #e8e8ee;
+  font-family: system-ui, sans-serif;
+}
+body.night header { padding: 4rem 1rem 1.5rem; text-align: center; }
+body.night h1 {
+  font-family: system-ui, sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin: 0 0 0.25rem;
+  font-size: 2rem;
+}
+body.night h1 a { color: inherit; text-decoration: none; }
+body.night .sub { color: #9aa0b4; margin: 0 0 2rem; }
+body.night #omnibar { width: min(640px, 92vw); height: 3rem; font-size: 1.1rem; padding: 0 1rem;
+  border: 1px solid #2e3345; border-radius: 10px; background: #1b1f2a; color: #e8e8ee; }
+body.night #omnibar:focus { outline: 2px solid #7c8cf8; }
+body.night ul.results, body.night #suggest { width: min(640px, 92vw); margin: 0.25rem auto 0; padding: 0; list-style: none;
+  border: 1px solid #2e3345; border-radius: 10px; background: #1b1f2a; overflow: hidden; text-align: left; }
+body.night ul.results li + li, body.night #suggest li + li { border-top: 1px solid #232839; }
+body.night ul.results a, body.night #suggest li a { display: block; padding: 0.6rem 1rem; color: #e8e8ee; text-decoration: none; }
+body.night #suggest li mark, body.night ul.results li mark { background: none; color: #7c8cf8; font-weight: 600; }
+body.night #suggest li .id, body.night ul.results li .id { color: #9aa0b4; margin-right: 0.75rem; }
+body.night #suggest li .kind, body.night ul.results li .kind { display: inline-block; min-width: 3.2rem; margin-right: 0.6rem;
+  color: #6b7186; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; }
+body.night #suggest li.all a, body.night ul.results li.all a { color: #7c8cf8; }
+body.night #index-note { width: min(640px, 92vw); margin: 0.75rem auto 0; color: #d9a441; font-size: 0.9rem; }
+body.night .state { color: #9aa0b4; text-align: center; margin: 1.5rem 0; }
+body.night .count { color: #9aa0b4; text-align: center; font-size: 0.9rem; }
+body.night .hint { color: #9aa0b4; font-size: 0.85rem; margin-top: 1.5rem; }
+body.night a { color: #7c8cf8; }
+
+/* The character surface's import/render controls (same externalization;
+   IDs and classes exist only on /character/). */
+body.night #import-row { width: min(720px, 94vw); margin: 1rem auto; display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center; }
+body.night #import-row input[type=file], body.night #import-row textarea, body.night #import-row button, body.night #ntt-picker { font: inherit; }
+body.night #ntt-paste { width: min(720px, 94vw); margin: 0 auto; display: block; height: 6rem; }
+body.night #ntt-status { width: min(720px, 94vw); margin: 0.75rem auto; color: #d9a441; font-size: 0.95rem; }
+body.night #ntt-surface { width: min(860px, 96vw); margin: 1rem auto; }
+body.night #ntt-surface h2 { margin: 1.5rem 0 0.4rem; font-size: 1.05rem; }
+body.night #ntt-surface table { border-collapse: collapse; width: 100%; }
+body.night #ntt-surface th, body.night #ntt-surface td { text-align: left; padding: 0.2rem 0.6rem; border-bottom: 1px solid #23263a; vertical-align: top; }
+body.night #ntt-surface th[scope=row] { color: #9aa0b4; font-weight: 500; width: 12rem; }
+body.night #ntt-surface td.absent { color: #9aa0b4; font-style: italic; }
+body.night .origin-note { color: #6b7186; font-size: 0.85rem; margin: 0.3rem 0 0.6rem; }
+body.night .warn { color: #d9a441; font-size: 0.9rem; }
+body.night #ntt-clear { margin: 1.5rem auto 0; display: block; }

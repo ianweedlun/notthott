@@ -1,0 +1,462 @@
+#!/usr/bin/env python3
+"""The size/duplication gate — the gates catch what is measured.
+
+Cut 2026-12-15 from owner ruling
+`docs/decisions/2026-12-15-determinism-artifact-boundary-ruling.md`
+§4: "Gates catch what is measured... The render pipeline gains a
+size/duplication gate with explicit budgets (per-kind page size;
+contiguous-block repetition across pages). Repeated byte blocks must be
+externalized (link/file/icon) or carry a recorded reason." The old corpus
+carried ~11.8 KB of byte-identical CSS inlined into every page (~60% of an
+item page) and every gate called it healthy, because no gate measured size
+or cross-page duplication. This gate is the consequence, plus the
+externalization contract itself: one `/css/site.css`, one content-hashed
+`<link>` per page, zero inline `<style>` blocks, and the strict server
+serving the stylesheet as `text/css`.
+
+Usage:
+  size_gate.py                 # build the fixture, render, check (CI)
+  size_gate.py --dist TREE     # check a supplied render (real corpus, deploy)
+  size_gate.py --self-test     # every plant must die by name
+
+Exits 0 green; non-zero names the first failing rule on stderr.
+"""
+
+import argparse
+import hashlib
+import http.client
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from collections import defaultdict
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import item_page_gate as fixture_gate  # noqa: E402
+
+SERVER = REPO / "site" / "serve" / "notthott_site_server.py"
+
+# The stylesheet contract: one asset, one link, hash pinned in the query.
+CSS_PATH = Path("css") / "site.css"
+_CSS_LINK_RE = re.compile(r'<link\s+rel="stylesheet"\s+href="/css/site\.css\?v=([0-9a-f]{16})"\s*/?>',
+                          re.I)
+_ANY_STYLE_RE = re.compile(r"<style\b", re.I)
+
+# Contiguous-block repetition: windows of this many bytes, scanned at this
+# stride, must not repeat across two distinct pages. 4 KB is the ruling's
+# threshold ("no contiguous block >4 KB repeats across pages unless
+# externalized or registered with a reason"); the stride keeps the scan
+# linear enough for a full-corpus pass while making a shared block longer
+# than WINDOW + STRIDE certain to produce overlapping hits.
+WINDOW = 4096
+STRIDE = 1024
+
+# Registered reasons (the ruling's escape hatch): a window hash that is a
+# known, argued shared block goes here with the reason. Empty by design —
+# the first green run found nothing worth registering.
+REPEATED_BLOCK_REASONS: dict[str, str] = {}
+
+# Per-kind page-size budgets, bytes (the kind is the page's directory under
+# the render root; "root" is the landing). Derived 2026-12-15 from the
+# fixture's first post-externalization green run: max observed per kind,
+# rounded up with headroom for one honest page-growth round. The design
+# layer moves these numbers WITH INTENT (a budget change names why in the
+# changelog entry); a silent breach is a defect, not a new normal.
+PAGE_BUDGETS = {
+    "root": 16_000,
+    "item": 24_000,
+    "spell": 12_000,
+    "quest": 24_000,
+    "search": 40_000,
+    "character": 64_000,
+    "prove-it": 16_000,
+}
+
+
+LAST_RULE = ""
+
+
+def fail(rule: str, detail: str) -> None:
+    global LAST_RULE
+    LAST_RULE = rule
+    print(f"SIZE_GATE FAIL {rule}: {detail}", file=sys.stderr)
+    raise SystemExit(1)
+
+
+def page_kind(rel: Path) -> str:
+    return rel.parts[0] if len(rel.parts) > 1 else "root"
+
+
+def pages(dist: Path) -> list[Path]:
+    return sorted(dist.rglob("*.html"))
+
+
+def check_css_asset(dist: Path) -> str:
+    """The asset exists, exactly once, and returns its sha256 hex."""
+    css = dist / CSS_PATH
+    if not css.is_file():
+        fail("css-asset-exists",
+             f"{CSS_PATH} is missing — every page links it, so the link is "
+             f"a 404 wearing a <link> tag")
+    strays = [p.relative_to(dist) for p in dist.glob("css/*") if p.name != "site.css"]
+    if strays:
+        fail("css-asset-exists",
+             f"unexpected file(s) beside the stylesheet: "
+             f"{', '.join(map(str, strays))} — one /css/site.css, nothing else")
+    data = css.read_bytes()
+    if not data:
+        fail("css-asset-exists", f"{CSS_PATH} is empty")
+    return hashlib.sha256(data).hexdigest()
+
+
+def check_links(dist: Path, sha256_hex: str) -> int:
+    """Every page: exactly one stylesheet link, hash pinned, no inline style."""
+    want = sha256_hex[:16]
+    checked = 0
+    for page in pages(dist):
+        rel = page.relative_to(dist)
+        raw = page.read_text(encoding="utf-8")
+        if _ANY_STYLE_RE.search(raw):
+            fail("no-inline-style",
+                 f"{rel}: an inline <style> block — the design lives in "
+                 f"{CSS_PATH}, not in the page (artifact-boundary ruling)")
+        links = _CSS_LINK_RE.findall(raw)
+        if len(links) != 1:
+            fail("css-link",
+                 f"{rel}: expected exactly one /css/site.css link, found "
+                 f"{len(links)} — one link per page, hash-pinned")
+        if links[0] != want:
+            fail("css-hash-pin",
+                 f"{rel}: link pins {links[0]}, the asset hashes to {want} "
+                 f"— a link that does not name its bytes is a stale promise")
+        checked += 1
+    if checked == 0:
+        fail("css-link", "the tree carries no HTML pages — nothing to check")
+    return checked
+
+
+def check_count_line(render_out: str, sha256_hex: str) -> None:
+    """The render's count line carries the asset hash (fixture mode only:
+    the render receipt names the bytes it shipped)."""
+    m = re.search(r"css_sha256=([0-9a-f]{64})", render_out)
+    if m is None:
+        fail("css-count-line",
+             "the render's count line carries no css_sha256= — the receipt "
+             "must name the design asset it rendered")
+    if m.group(1) != sha256_hex:
+        fail("css-count-line",
+             f"count line says css_sha256={m.group(1)}, the asset hashes to "
+             f"{sha256_hex}")
+
+
+def check_budgets(dist: Path) -> dict[str, int]:
+    """Per-kind page-size budgets (bytes)."""
+    maxes: dict[str, int] = defaultdict(int)
+    for page in pages(dist):
+        kind = page_kind(page.relative_to(dist))
+        size = page.stat().st_size
+        maxes[kind] = max(maxes[kind], size)
+        budget = PAGE_BUDGETS.get(kind)
+        if budget is None:
+            fail("page-size-budget",
+                 f"{page.relative_to(dist)}: page kind {kind!r} has no "
+                 f"budget — add it to PAGE_BUDGETS with intent, do not "
+                 f"invent kinds silently")
+        elif size > budget:
+            fail("page-size-budget",
+                 f"{page.relative_to(dist)} is {size} bytes, kind {kind!r} "
+                 f"budgets {budget} — if the growth is intended, move the "
+                 f"budget with a recorded reason")
+    return dict(sorted(maxes.items()))
+
+
+def check_duplication(dist: Path) -> int:
+    """No contiguous block > WINDOW bytes repeats across two distinct pages
+    (4 KB windows, 1 KB stride). The stylesheet is externalized, so a hit
+    means real duplicated payload — register it with a reason or split it."""
+    seen: dict[str, tuple[Path, int]] = {}
+    offenders: dict[tuple[str, str], int] = {}
+    for page in pages(dist):
+        rel = str(page.relative_to(dist))
+        data = page.read_bytes()
+        for off in range(0, max(0, len(data) - WINDOW), STRIDE):
+            digest = hashlib.sha256(data[off:off + WINDOW]).hexdigest()
+            if REPEATED_BLOCK_REASONS.get(digest):
+                continue
+            first = seen.get(digest)
+            if first is None:
+                seen[digest] = (page, off)
+            elif first[0] != page:
+                pair = (str(first[0].relative_to(dist)), rel)
+                offenders.setdefault(pair, first[1])
+    if offenders:
+        (a, b), off = next(iter(offenders.items()))
+        fail("cross-page-duplication",
+             f"{a} and {b} share a contiguous block >{WINDOW} bytes "
+             f"(first at offset {off}; {len(offenders)} page pair(s) "
+             f"affected) — externalize it or register the block in "
+             f"REPEATED_BLOCK_REASONS with a reason")
+    return len(seen)
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def serve_tree(dist: Path, server_script: Path | None = None):
+    """Start the strict server over the tree; returns (proc, port)."""
+    script = server_script or SERVER
+    port = free_port()
+    proc = subprocess.Popen(
+        [sys.executable, str(script), "--root", str(dist), "--port", str(port)],
+        cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    deadline = time.time() + 10
+    while time.time() < deadline:
+        if proc.poll() is not None:
+            fail("serve-css-mime",
+                 f"the strict server exited at boot: "
+                 f"{proc.stderr.read().decode()[-500:]}")
+        try:
+            import urllib.request
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=1).read()
+            return proc, port
+        except Exception:
+            time.sleep(0.1)
+    proc.terminate()
+    fail("serve-css-mime", "the strict server never came up")
+
+
+def check_serve_mime(dist: Path, sha256_hex: str,
+                     server_script: Path | None = None) -> None:
+    """The strict server answers /css/site.css with 200 and text/css."""
+    proc, port = serve_tree(dist, server_script)
+    try:
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        conn.request("GET", "/css/site.css")
+        resp = conn.getresponse()
+        body = resp.read()
+        ctype = resp.getheader("Content-Type", "")
+        if resp.status != 200:
+            fail("serve-css-mime",
+                 f"GET /css/site.css answered {resp.status}, expected 200")
+        if not ctype.startswith("text/css"):
+            fail("serve-css-mime",
+                 f"GET /css/site.css answered Content-Type {ctype!r}, "
+                 f"expected text/css — a stylesheet served as "
+                 f"application/octet-stream is a refusal wearing a 200")
+        if hashlib.sha256(body).hexdigest() != sha256_hex:
+            fail("serve-css-mime",
+                 "the served stylesheet bytes do not hash to the pinned "
+                 "sha256 — the server is not serving the rendered tree")
+        conn.close()
+    finally:
+        proc.terminate()
+        proc.wait(timeout=5)
+
+
+# ---------------------------------------------------------------- plants
+
+
+def mutate_copy(dist: Path, tmp: Path) -> Path:
+    copy = Path(tmp) / "tree"
+    shutil.copytree(dist, copy)
+    return copy
+
+
+def plant_inline_style(dist: Path, tmp: Path) -> Path:
+    copy = mutate_copy(dist, tmp)
+    page = copy / "index.html"
+    raw = page.read_text()
+    if "</head>" not in raw:
+        fail("plant", "landing has no </head> for the plant")
+    page.write_text(raw.replace("</head>", "<style>.hint { color: #6b7186; }</style></head>", 1))
+    return copy
+
+
+def plant_missing_css(dist: Path, tmp: Path) -> Path:
+    copy = mutate_copy(dist, tmp)
+    (copy / CSS_PATH).unlink()
+    return copy
+
+
+def plant_stale_hash(dist: Path, tmp: Path) -> Path:
+    copy = mutate_copy(dist, tmp)
+    css = copy / CSS_PATH
+    css.write_text(css.read_text() + "\n/* a design edit that nobody re-pinned */\n")
+    return copy
+
+
+def plant_missing_link(dist: Path, tmp: Path) -> Path:
+    copy = mutate_copy(dist, tmp)
+    item = sorted((copy / "item").glob("*/index.html"))[0]
+    raw = item.read_text()
+    new, n = _CSS_LINK_RE.subn("", raw, count=1)
+    if n != 1:
+        fail("plant", "stylesheet link not found for the plant")
+    item.write_text(new)
+    return copy
+
+
+def plant_over_budget(dist: Path, tmp: Path) -> Path:
+    copy = mutate_copy(dist, tmp)
+    page = copy / "index.html"
+    raw = page.read_text()
+    pad = "<!-- " + ("pad" * 4096) + " -->\n"
+    if "</body>" not in raw:
+        fail("plant", "landing has no </body> for the plant")
+    page.write_text(raw.replace("</body>", pad * 2 + "</body>", 1))
+    return copy
+
+
+def plant_duplication(dist: Path, tmp: Path) -> Path:
+    copy = mutate_copy(dist, tmp)
+    items = sorted((copy / "item").glob("*/index.html"))
+    if len(items) < 2:
+        fail("plant", "fewer than two item pages for the plant")
+    block = ("<!-- " + ("shared " * 1200) + "-->\n")  # > 8 KB, identical bytes
+    for item in items[:2]:
+        raw = item.read_text()
+        if "</body>" not in raw:
+            fail("plant", "item page has no </body> for the plant")
+        item.write_text(raw.replace("</body>", block + "</body>", 1))
+    return copy
+
+
+def plant_mime(dist: Path, tmp: Path) -> tuple[Path, Path]:
+    copy = mutate_copy(dist, tmp)
+    server_copy = Path(tmp) / "server.py"
+    raw = SERVER.read_text()
+    new, n = re.subn(r'\s*"\.css": "text/css; charset=utf-8",', "", raw, count=1)
+    if n != 1:
+        fail("plant", "the .css mime mapping was not found for the plant")
+    # The server resolves the ask engine from its own location; point the
+    # copy back at the real repo so the ONLY defect is the missing mime
+    # line and the plant dies by the rule that exists to catch it.
+    new = new.replace(
+        "REPO_ROOT = Path(__file__).resolve().parents[2]",
+        f"REPO_ROOT = Path({str(REPO)!r})", 1)
+    server_copy.write_text(new)
+    return copy, server_copy
+
+
+def self_test(dist: Path, sha256_hex: str, render_out: str) -> None:
+    """Every plant must die by the rule that exists to catch it."""
+    clean = Path(tempfile.mkdtemp(prefix="size-gate-clean-")) / "clean"
+    shutil.copytree(dist, clean)
+
+    # The positive checks first: the clean tree must pass everything.
+    check_css_asset(clean)
+    check_links(clean, sha256_hex)
+    check_count_line(render_out, sha256_hex)
+    check_budgets(clean)
+    check_duplication(clean)
+    check_serve_mime(clean, sha256_hex)
+
+    specs = [
+        ("no-inline-style", lambda tmp: plant_inline_style(clean, tmp)),
+        ("css-asset-exists", lambda tmp: plant_missing_css(clean, tmp)),
+        ("css-hash-pin", lambda tmp: plant_stale_hash(clean, tmp)),
+        ("css-link", lambda tmp: plant_missing_link(clean, tmp)),
+        ("page-size-budget", lambda tmp: plant_over_budget(clean, tmp)),
+        ("cross-page-duplication", lambda tmp: plant_duplication(clean, tmp)),
+    ]
+    for name, plant in specs:
+        with tempfile.TemporaryDirectory(prefix="size-gate-plant-") as tmp:
+            root = plant(Path(tmp))
+            died_as = _first_refusal(root)
+            if died_as != name:
+                fail("self-test",
+                     f"{name}: died as {died_as or 'nothing'}, expected {name}")
+        print(f"planted {name}: refused by name")
+
+    # The mime plant swaps the server script too, so it runs its own rig.
+    with tempfile.TemporaryDirectory(prefix="size-gate-plant-") as tmp:
+        copy, server_copy = plant_mime(clean, Path(tmp))
+        died_as = _first_refusal(copy, server_script=server_copy)
+        if died_as != "serve-css-mime":
+            fail("self-test",
+                 f"serve-css-mime: died as {died_as or 'nothing'}, "
+                 f"expected serve-css-mime")
+    print("planted serve-css-mime: refused by name")
+    shutil.rmtree(clean.parent, ignore_errors=True)
+
+
+def _first_refusal(dist: Path,
+                   server_script: Path | None = None) -> str:
+    """Run every rule against the tree; return the rule that fired first,
+    '' if none did."""
+    global LAST_RULE
+    LAST_RULE = ""
+    try:
+        sha = check_css_asset(dist)
+        check_links(dist, sha)
+        check_budgets(dist)
+        check_duplication(dist)
+        check_serve_mime(dist, sha, server_script)
+    except SystemExit:
+        return LAST_RULE
+    return ""
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--dist", type=Path,
+                    help="check a supplied render instead of building the fixture")
+    ap.add_argument("--self-test", action="store_true",
+                    help="plants must die by name")
+    args = ap.parse_args()
+
+    if args.self_test:
+        root = Path(tempfile.mkdtemp(prefix="size-gate-selftest-"))
+        try:
+            model = fixture_gate.build_fixture(root)
+            dist = root / "dist"
+            render_out = fixture_gate.render(model, dist)
+            sha = check_css_asset(dist)
+            self_test(dist, sha, render_out)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+        print("SIZE_GATE OK self-test green")
+        return 0
+
+    render_out = ""
+    if args.dist:
+        dist = args.dist
+        if not dist.is_dir():
+            fail("supplied-tree", f"{dist} is not a directory")
+    else:
+        root = Path(tempfile.mkdtemp(prefix="size-gate-fixture-"))
+        try:
+            model = fixture_gate.build_fixture(root)
+            dist = root / "dist"
+            render_out = fixture_gate.render(model, dist)
+        except BaseException:
+            shutil.rmtree(root, ignore_errors=True)
+            raise
+
+    sha = check_css_asset(dist)
+    checked = check_links(dist, sha)
+    if render_out:
+        check_count_line(render_out, sha)
+    maxes = check_budgets(dist)
+    check_duplication(dist)
+    check_serve_mime(dist, sha)
+
+    where = f"supplied tree {dist}" if args.dist else "fixture build"
+    print(f"SIZE_GATE OK {where}: {checked} pages, one hashed link each, "
+          f"zero inline styles; css/site.css sha256 {sha}; "
+          f"per-kind max bytes {maxes}; no cross-page block repeats")
+    if not args.dist:
+        shutil.rmtree(root, ignore_errors=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
