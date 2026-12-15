@@ -185,6 +185,27 @@ def check_page_set(dist: Path, expected_ids: list):
         fail("page-count", f"rendered {ids}, the model names {expected_ids} (nameless rows must be skipped)")
 
 
+_ATTR_VALUE_RE = re.compile(
+    r"""([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))""",
+    re.I,
+)
+
+
+def attr_value(tag: str, name: str):
+    """Quote-agnostic attribute value: double, single, or unquoted.
+
+    The external-resources rule reads href/src this way so an external
+    reference written with single quotes or bare cannot slip past a
+    double-quote-only pattern (t_8ad45bd9's refuted verdict).
+    """
+    for m in _ATTR_VALUE_RE.finditer(tag):
+        if m.group(1).lower() == name.lower():
+            for value in (m.group(2), m.group(3), m.group(4)):
+                if value is not None:
+                    return value
+    return None
+
+
 def check_external_resources(raw: str, where: str):
     """B15, the true invariant (amended 2026-12-14): no external resource
     references — a page is self-contained bytes. An inline <style> in a
@@ -201,17 +222,20 @@ def check_external_resources(raw: str, where: str):
     # data: URI is self-contained bytes, not an off-page reference — a favicon
     # is the legitimate case. Anything else that reaches off-page still dies.
     for m in re.finditer(r"<link\b[^>]*>", raw, re.I):
-        href = re.search(r'href="([^"]*)"', m.group(0), re.I)
-        if href is None or href.group(1).lower().startswith("data:"):
+        href = attr_value(m.group(0), "href")
+        if href is None or href.lower().startswith("data:"):
             continue
         fail("external-resources", f"{where}: <link> reaches off-page for rendering")
     for tag in ("<script src=", "<iframe"):
         if tag in raw.lower():
             fail("external-resources", f"{where}: {tag} reaches off-page for rendering")
-    for m in re.finditer(r"<img\s+[^>]*src=\"([^\"]+)\"", raw):
-        if not re.fullmatch(r"/icon/\d+\.png", m.group(1)):
+    for m in re.finditer(r"<img\b[^>]*>", raw, re.I):
+        src = attr_value(m.group(0), "src")
+        if src is None:
+            continue
+        if not re.fullmatch(r"/icon/\d+\.png", src):
             fail("external-resources",
-                 f"{where}: <img src=\"{m.group(1)}\"> is not an in-tree icon path")
+                 f"{where}: <img src=\"{src}\"> is not an in-tree icon path")
 
 
 def icon_stamps(dist: Path):
@@ -549,6 +573,20 @@ def inject_search_index(dist: Path):
     return pristine
 
 
+def plant_external_reference(page_html: str, style: str) -> str:
+    """Plant an off-page reference in the quote style the rule must read."""
+    anchor = "</main>" if "</main>" in page_html else "</body>"
+    tags = {
+        "link-double": '<link href="https://cdn.example/x.css" rel="stylesheet">',
+        "link-single": "<link href='https://cdn.example/x.css' rel='stylesheet'>",
+        "link-unquoted": '<link href=https://cdn.example/x.css rel=stylesheet>',
+        "img-single": "<img src='https://cdn.example/x.png' alt='x'>",
+    }
+    if style not in tags:
+        raise AssertionError(style)
+    return page_html.replace(anchor, tags[style] + anchor, 1)
+
+
 def plant_page(rule: str, page_html: str) -> str:
     """The planted defect for the page-carried rules: the exact lie each
     rule exists to catch."""
@@ -709,6 +747,20 @@ def self_test(dist: Path, expected_rows: list, expected_skipped: int):
         # The landing carries the same rule (the tree the rule originally missed).
         ("external-resources", "index.html",
          lambda: plant_page("external-resources", read_pristine("index.html"))),
+        # The link/img branches, in every quote style the rule must read
+        # (t_8ad45bd9's refuted verdict: double-quote-only href parsing).
+        ("external-resources", "item/872/index.html",
+         lambda: plant_external_reference(
+             read_pristine("item/872/index.html"), "link-double")),
+        ("external-resources", "index.html",
+         lambda: plant_external_reference(
+             read_pristine("index.html"), "link-single")),
+        ("external-resources", "item/870/index.html",
+         lambda: plant_external_reference(
+             read_pristine("item/870/index.html"), "link-unquoted")),
+        ("external-resources", "item/869/index.html",
+         lambda: plant_external_reference(
+             read_pristine("item/869/index.html"), "img-single")),
     ]
     pristine_pages = {rel: (dist / rel).read_text() for _, rel, _ in scenarios}
     pristine_search = (dist / "search.json").read_text()
