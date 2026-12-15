@@ -309,6 +309,14 @@ def emit_manifest(cache: Path, recipes_cache: Path, repo_root: Path) -> int:
                         "hash identical (verified 2026-12-14); re-fetch any "
                         "table from its url and compare sha256",
         "tables": tables,
+        "assembler": {
+            "tool": "data/importer/scripts/cdn_assembler.py",
+            "self_test": "python3 data/importer/scripts/cdn_assembler.py self-test",
+            "plan": "python3 data/importer/scripts/cdn_assembler.py tables --raw <raw> --store <store> --plan",
+            "constraints": "price before fetch; parallelism <= 2; no clock/random/set iteration; "
+                           "unpriced/missing slot is a named refusal, never a silent skip; "
+                           "disk footprint reported",
+        },
         "absent_at_build": {
             "QuestPOI": {
                 "http": 400,
@@ -322,6 +330,15 @@ def emit_manifest(cache: Path, recipes_cache: Path, repo_root: Path) -> int:
     }
     out = repo_root / MANIFEST_REL
     out.parent.mkdir(parents=True, exist_ok=True)
+    # Preserve the committed extraction recipe (census/export/reconcile and
+    # the assembler pointer) across regeneration — the manifest is the
+    # recipe of record, not a generated-only artifact.
+    if out.exists():
+        try:
+            prior = json.loads(out.read_text(encoding="utf-8"))
+            manifest["extraction"] = prior.get("extraction", manifest.get("extraction", {}))
+        except Exception:
+            pass
     out.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n",
                    encoding="utf-8")
     print(f"manifest written: {out} ({len(tables)} tables pinned)")

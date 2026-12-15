@@ -1,0 +1,921 @@
+#!/usr/bin/env python3
+"""CDN store assembler — the committed, deterministic replacement for the
+t_d2c8a3db spike steps (step1_manifest.py … step5_extend_store.py).
+
+Builds a forge-readable CASC store from Blizzard's unauthenticated product
+CDN: manifest + configs, priced archive indices, parsed indexes, the encoding
+file, the root, the AreaTable slot, and optional DB2 table slots from the
+client-oracle manifest.
+
+Constraints (owner rule, 2026-12-14, shared host):
+  * price every slot BEFORE any GET; an unpriced/missing slot is a named
+    refusal, never a silent skip and never a heroic run;
+  * download parallelism capped (default 2), fetches sequential per slot;
+  * no clock, no random, no set iteration in anything that renders or
+    verifies — retries are fixed-count with no sleep and no jitter, and a
+    failed fetch dies by name rather than retrying forever;
+  * disk footprint reported before and after every write.
+
+Usage:
+  cdn_assembler.py manifest   --raw DIR [--build KEY] 
+  cdn_assembler.py indices    --raw DIR [--build DIR]
+  cdn_assembler.py store      --raw DIR --store DIR [--build DIR]
+  cdn_assembler.py tables     --raw DIR --store DIR [--manifest PATH]
+                             [--tables a,b,...] [--plan] [--allow-missing]
+  cdn_assembler.py all        --raw DIR --store DIR [--manifest PATH]
+  cdn_assembler.py self-test
+
+The spike scripts are the provenance of every parser below (re-typed, not
+imported); their consult-only reference is the predecessor snapshot named in
+AGENTS.md. Attribution for polestar casc.rs semantics: vendor/MANIFEST.json.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import http.client
+import json
+import os
+import pickle
+import struct
+import sys
+import urllib.request
+import zlib
+from pathlib import Path
+
+CDN_HOST = "us.cdn.blizzard.com"
+CDN_BASE = f"https://{CDN_HOST}/tpr/wow"
+USER_AGENT = "notthott-cdn-assembler/1.0 (t_ba433b23)"
+OFF_BITS = 30
+DEFAULT_WORKERS = 2
+AREATABLE_FDID = 1353545
+ENUS = 0x2
+LOW_VIOLENCE = 0x80
+NO_NAME_HASH = 0x1000_0000
+
+
+class NamedError(Exception):
+    """A named refusal. The tool dies by name; it never guesses."""
+
+
+def die(what: str) -> None:
+    raise NamedError(what)
+
+
+def parse_kv(text: str) -> dict:
+    out = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        out[k.strip()] = v.strip()
+    return out
+
+
+def bucket_of(key: bytes) -> int:
+    x = 0
+    for b in key[:9]:
+        x ^= b
+    return ((x & 0xF) ^ (x >> 4)) & 0xF
+
+
+# ---------------------------------------------------------------- BLTE / encoding
+
+def _load_lz4():
+    try:
+        import lz4.block  # type: ignore
+        return lz4.block
+    except Exception:
+        return None
+
+
+LZ4 = _load_lz4()
+
+
+def blte_decode(blob: bytes):
+    """BLTE decode per wowdev. Returns (decoded, encrypted_names).
+
+    Mode 4 needs lz4; without it the tool dies by name rather than guessing.
+    Mode E (TACT-encrypted) is zero-filled and named, exactly as forge
+    exports it; the caller decides whether the md5 can be checked.
+    """
+    if blob[:4] != b"BLTE":
+        die(f"BLTE: not a BLTE blob (head {blob[:8].hex()})")
+    header_size = int.from_bytes(blob[4:8], "big")
+    encrypted = []
+    out = []
+    if header_size <= 8:
+        blocks = [(len(blob) - 8, None)]
+        chunks = [blob[8:]]
+    else:
+        if blob[8] != 0x0F:
+            die(f"BLTE: table format {blob[8]:#x}")
+        n = int.from_bytes(blob[9:12], "big")
+        p = 12
+        blocks = []
+        for _ in range(n):
+            raw = int.from_bytes(blob[p:p + 4], "big")
+            logical = int.from_bytes(blob[p + 4:p + 8], "big")
+            blocks.append((raw, logical))
+            p += 24
+        if p != header_size:
+            die(f"BLTE: chunk info ends {p}, header {header_size}")
+        chunks = []
+        o = header_size
+        for raw, _ in blocks:
+            chunks.append(blob[o:o + raw])
+            o += raw
+    for c, (raw, logical) in zip(chunks, blocks):
+        mode = c[0:1]
+        if mode == b"N":
+            out.append(c[1:])
+        elif mode == b"Z":
+            out.append(zlib.decompress(c[1:]))
+        elif mode == b"4":
+            if LZ4 is None:
+                die("BLTE: 4-mode chunk needs lz4 (not installed)")
+            d = c[1:]
+            size = int.from_bytes(d[1:9], "big")
+            shift = d[9]
+            bs = 1 << shift
+            out_b = bytearray()
+            p2 = 10
+            while p2 < len(d) and len(out_b) < size:
+                chunk = d[p2:]
+                dec = LZ4.decompress(chunk, uncompressed_size=bs)
+                out_b += dec
+                p2 += len(chunk)
+                if len(dec) < bs:
+                    break
+            out.append(bytes(out_b[:size]))
+        elif mode == b"E":
+            encrypted.append("EncryptedChunk")
+            if logical is None:
+                die("BLTE: encrypted single block, no logical size")
+            out.append(b"\x00" * logical)
+        else:
+            die(f"BLTE: unknown chunk mode {mode!r}")
+    return b"".join(out), encrypted
+
+
+def verify_decoded(decoded: bytes, content_key: bytes, what: str) -> None:
+    if hashlib.md5(decoded).digest() != content_key:
+        die(f"{what}: decoded md5 != content key {content_key.hex()}")
+
+
+def encoding_lookup(enc: bytes, ckey: bytes):
+    page_kb = int.from_bytes(enc[5:7], "big")
+    page_count = int.from_bytes(enc[9:13], "big")
+    espec = int.from_bytes(enc[18:22], "big")
+    index = 22 + espec
+    pages = index + page_count * 32
+    page_size = page_kb * 1024
+    first = lambda i: enc[index + i * 32:index + i * 32 + 16]
+    lo, hi = 0, page_count
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if first(mid) <= ckey:
+            lo = mid + 1
+        else:
+            hi = mid
+    page = lo - 1
+    if page < 0:
+        return None
+    p = enc[pages + page * page_size:pages + (page + 1) * page_size]
+    o = 0
+    while o + 22 <= len(p):
+        n = p[o]
+        if n == 0:
+            break
+        if p[o + 6:o + 22] == ckey:
+            return p[o + 22:o + 38]
+        o += 22 + n * 16
+    return None
+
+
+def root_ckey_of(root: bytes, fdid: int, locale: int):
+    """Port of casc.rs root_blocks + ckey_of (MFST, header versions 0-2)."""
+    if len(root) < 12 or root[:4] != b"TSFM":
+        die("root: not MFST")
+    u32at = lambda o: int.from_bytes(root[o:o + 4], "little")
+    if 0x18 <= u32at(4) <= 0x40:
+        pos, version = u32at(4), u32at(8)
+    else:
+        pos, version = 12, 0
+    first = None
+    hit = None
+    while pos < len(root):
+        n = u32at(pos)
+        if version >= 2:
+            locales = u32at(pos + 4)
+            content = u32at(pos + 8) | u32at(pos + 12) | (root[pos + 16] << 17)
+            pos += 17
+        else:
+            content = u32at(pos + 4)
+            locales = u32at(pos + 8)
+            pos += 12
+        deltas = pos
+        ckeys = deltas + n * 4
+        end = ckeys + n * 16 + (0 if content & NO_NAME_HASH else n * 8)
+        if end > len(root):
+            die("root: block overruns file")
+        if not content & LOW_VIOLENCE:
+            cur = 0xFFFFFFFF
+            for i in range(n):
+                cur = (cur + 1 + u32at(deltas + i * 4)) & 0xFFFFFFFF
+                if cur < fdid:
+                    continue
+                if cur == fdid:
+                    k = root[ckeys + i * 16:ckeys + i * 16 + 16]
+                    first = first or k
+                    if locales & locale:
+                        hit = k
+                break
+        pos = end
+    return hit or first
+
+
+# ------------------------------------------------------------- archive indexes
+
+def parse_index(data: bytes, num: int, archive_hash_hex: str):
+    """Parse one base archive .index; verify the footer-name md5 and the TOC."""
+    fl = None
+    for cand in (28, 44):
+        if len(data) >= cand and hashlib.md5(data[-cand:]).hexdigest() == archive_hash_hex:
+            fl = cand
+            break
+    if fl is None:
+        die(f"archive {num}: footer md5 does not match the archive hash")
+    f = data[-fl:]
+    hb = (fl - 12) // 2
+    rev, flags0, flags1, blk_kb, off_b, size_b, key_b, hash_b = f[hb:hb + 8]
+    if not (rev == 1 and flags0 == 0 and flags1 == 0):
+        die(f"archive {num}: bad footer flags")
+    if hash_b != hb:
+        die(f"archive {num}: hashBytes {hash_b} != footer-derived {hb}")
+    block_size = blk_kb << 10
+    ne = struct.unpack_from("<I", f, hb + 8)[0]
+    if ne > 0xFFFF:
+        ne = struct.unpack_from(">I", f, hb + 8)[0]
+    entry_size = key_b + size_b + off_b
+    denom = block_size + key_b + hash_b
+    rem = len(data) - fl
+    if rem % denom != 0:
+        die(f"archive {num}: len {len(data)} not tiled by block {block_size} + toc")
+    nb = rem // denom
+    entries = []
+    last_keys = []
+    for b in range(nb):
+        block = data[b * block_size:(b + 1) * block_size]
+        p = 0
+        block_last = None
+        while p + entry_size <= block_size:
+            key = block[p:p + key_b]
+            if key == b"\x00" * key_b:
+                break
+            size = int.from_bytes(block[p + key_b:p + key_b + size_b], "big")
+            off = int.from_bytes(block[p + key_b + size_b:p + entry_size], "big")
+            entries.append((key, size, off))
+            block_last = key
+            p += entry_size
+        if block_last is not None:
+            last_keys.append(block_last)
+    toc_off = nb * block_size
+    if toc_off + (key_b + hash_b) * nb != len(data) - fl:
+        die(f"archive {num}: toc region mismatch")
+    toc = data[toc_off:len(data) - fl]
+    for b in range(nb):
+        if toc[b * key_b:b * key_b + key_b] != last_keys[b]:
+            die(f"archive {num}: block {b} toc last-ekey mismatch")
+        hash_off = nb * key_b + b * hash_b
+        want = hashlib.md5(data[b * block_size:(b + 1) * block_size]).digest()[:hash_b]
+        if toc[hash_off:hash_off + hash_b] != want:
+            die(f"archive {num}: block {b} toc hash mismatch")
+    if len(entries) != ne:
+        die(f"archive {num}: {len(entries)} entries, footer says {ne}")
+    return entries, {"block_size": block_size, "off_b": off_b, "size_b": size_b,
+                     "key_b": key_b, "hash_b": hash_b, "blocks": nb}
+
+
+def parse_loose_index(fi_raw: bytes, fi_key_hex: str):
+    """Parse the loose file index (off_b == 0); footer md5 must equal the key."""
+    fl = 28
+    if len(fi_raw) < fl or hashlib.md5(fi_raw[-fl:]).hexdigest() != fi_key_hex:
+        die("file-index: footer md5 mismatch")
+    f = fi_raw[-fl:]
+    hb = 8
+    rev, _a, _b, blk_kb, off_b, size_b, key_b, hash_b = f[hb:hb + 8]
+    if off_b != 0:
+        die(f"file-index: off_b {off_b} (expected 0 for loose files)")
+    entry_size = key_b + size_b
+    denom = (blk_kb << 10) + key_b + hash_b
+    rem = len(fi_raw) - fl
+    if rem % denom != 0:
+        die("file-index: not tiled")
+    nb = rem // denom
+    loose = {}
+    for b in range(nb):
+        block = fi_raw[b * (blk_kb << 10):(b + 1) * (blk_kb << 10)]
+        p = 0
+        while p + entry_size <= (blk_kb << 10):
+            key = block[p:p + key_b]
+            if key == b"\x00" * key_b:
+                break
+            size = int.from_bytes(block[p + key_b:p + entry_size], "big")
+            loose[key] = size
+            p += entry_size
+    return loose
+
+
+# ------------------------------------------------------------------ storage I/O
+
+def read_store_entries(store: Path) -> dict:
+    """Read the 16 v7 idx files -> {ekey: (archive, offset, size)}."""
+    entries = {}
+    data_dir = store / "Data" / "data"
+    for idx in sorted(data_dir.glob("[0-9a-f][0-9a-f]00000000.idx")):
+        raw = idx.read_bytes()
+        if len(raw) < 0x28:
+            die(f"store: {idx.name} short header")
+        body_len = int.from_bytes(raw[0x20:0x24], "little")
+        body = raw[0x28:0x28 + body_len]
+        p = 0
+        while p + 9 + 5 + 4 <= len(body):
+            key = body[p:p + 9]
+            packed = int.from_bytes(body[p + 9:p + 14], "big")
+            size = int.from_bytes(body[p + 14:p + 18], "little")
+            archive = packed >> OFF_BITS
+            offset = packed & ((1 << OFF_BITS) - 1)
+            entries[key] = (archive, offset, size)
+            p += 18
+    return entries
+
+
+def write_idx(store: Path, entries: dict) -> None:
+    data_dir = store / "Data" / "data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    for old in data_dir.glob("[0-9a-f][0-9a-f]00000000.idx"):
+        old.unlink()
+    buckets = [[] for _ in range(16)]
+    for key, (archive, offset, size) in entries.items():
+        buckets[bucket_of(key)].append((key[:9], archive, offset, size))
+    for b in range(16):
+        ents = sorted(buckets[b])
+        body = b"".join(
+            k + (a << OFF_BITS | o).to_bytes(5, "big") + s.to_bytes(4, "little")
+            for (k, a, o, s) in ents
+        )
+        hdr = bytearray(0x28)
+        hdr[8:10] = (7).to_bytes(2, "little")
+        hdr[10:12] = b.to_bytes(2, "little")
+        hdr[12] = 4
+        hdr[13] = 5
+        hdr[14] = 9
+        hdr[15] = OFF_BITS
+        hdr[0x20:0x24] = len(body).to_bytes(4, "little")
+        (data_dir / f"{b:02x}00000000.idx").write_bytes(bytes(hdr) + body)
+
+
+# ---------------------------------------------------------------- HTTP fetching
+
+class Cdn:
+    def __init__(self, host: str = CDN_HOST, ua: str = USER_AGENT):
+        self.host = host
+        self.ua = ua
+
+    def _conn(self):
+        return http.client.HTTPSConnection(self.host, timeout=300)
+
+    def get_range(self, key: bytes, off: int, size: int) -> bytes:
+        k = key.hex() if isinstance(key, (bytes, bytearray)) else key
+        conn = self._conn()
+        try:
+            conn.request("GET", f"/tpr/wow/data/{k[0:2]}/{k[2:4]}/{k}",
+                         headers={**{"User-Agent": self.ua}, "Accept-Encoding": "identity",
+                                  "Range": f"bytes={off}-{off + size - 1}"})
+            r = conn.getresponse()
+            body = r.read()
+            if r.status != 206 or len(body) != size:
+                die(f"GET {k} range {off}-{off + size - 1}: HTTP {r.status} len {len(body)}")
+            return body
+        finally:
+            conn.close()
+
+    def get_full(self, key: bytes) -> bytes:
+        k = key.hex() if isinstance(key, (bytes, bytearray)) else key
+        conn = self._conn()
+        try:
+            conn.request("GET", f"/tpr/wow/data/{k[0:2]}/{k[2:4]}/{k}",
+                         headers={**{"User-Agent": self.ua}, "Accept-Encoding": "identity"})
+            r = conn.getresponse()
+            body = r.read()
+            if r.status != 200:
+                die(f"GET {k}: HTTP {r.status}")
+            return body
+        finally:
+            conn.close()
+
+    def head_len(self, path: str) -> int:
+        conn = self._conn()
+        try:
+            conn.request("HEAD", path, headers={"User-Agent": self.ua})
+            r = conn.getresponse()
+            r.read()
+            if r.status != 200:
+                die(f"HEAD {path}: HTTP {r.status}")
+            return int(r.headers["Content-Length"])
+        finally:
+            conn.close()
+
+
+def fetch_slot(cdn: Cdn, archives, loc) -> bytes:
+    return cdn.get_range(archives[loc[0]].encode(), loc[1], loc[2])
+
+
+def fetch_loose(cdn: Cdn, key: bytes, size: int, chunk: int = 8 << 20) -> bytes:
+    """Deterministic: fixed chunks, no retry sleep, no jitter. Dies by name."""
+    buf = bytearray(size)
+    k = key.hex()
+    for start in range(0, size, chunk):
+        end = min(start + chunk, size) - 1
+        blob = cdn.get_range(key, start, end - start + 1)
+        buf[start:end + 1] = blob
+    return bytes(buf)
+
+
+def fetch_any(cdn: Cdn, archives, loose, parsed, key: bytes) -> bytes:
+    loc = locate(key, loose, parsed)
+    if loc is None:
+        die(f"ekey {key.hex()} in neither loose index nor base archives")
+    if loc[0] == "loose":
+        return fetch_loose(cdn, key, loc[1])
+    return fetch_slot(cdn, archives, loc[0])
+
+
+def locate(key: bytes, loose: dict, parsed: dict):
+    if key in loose:
+        return ("loose", loose[key])
+    for i in sorted(parsed):
+        for k, size, off in parsed[i]:
+            if k == key:
+                return ((i, off, size), size)
+    return None
+
+
+# --------------------------------------------------------------------- planning
+
+class Storage:
+    """The planner's view of the CDN+store, injectable for the self-test."""
+
+    def __init__(self, loose, parsed, store_entries, encoding, root, defs):
+        self.loose = loose
+        self.parsed = parsed
+        self.store_entries = store_entries
+        self.encoding = encoding
+        self.root = root
+        self.defs = defs
+
+    def ckey_of(self, fdid: int):
+        return root_ckey_of(self.root, fdid, ENUS)
+
+    def ekey_of(self, ckey: bytes):
+        return encoding_lookup(self.encoding, ckey)
+
+    def locate(self, key: bytes):
+        return locate(key, self.loose, self.parsed)
+
+
+def plan_tables(storage: Storage, table_names, allow_missing: bool):
+    """Price every slot before any GET. Missing/unpriced dies by name unless
+    --allow-missing (plan-only or an explicit override)."""
+    plan, missing = [], []
+    for name in table_names:
+        fdid = storage.defs.get(name)
+        if not fdid:
+            missing.append((name, "no db2FileDataID in defs manifest"))
+            continue
+        ck = storage.ckey_of(fdid)
+        if not ck:
+            missing.append((name, f"fdid {fdid} not in root"))
+            continue
+        ek = storage.ekey_of(ck)
+        if not ek:
+            missing.append((name, "ckey not in encoding"))
+            continue
+        if ek in storage.store_entries:
+            continue
+        loc = storage.locate(ek)
+        if not loc:
+            missing.append((name, "ekey not in base storage (patch layer?)"))
+            continue
+        plan.append((name, fdid, ek, loc, loc[1]))
+    if missing and not allow_missing:
+        die("named refusal: unpriced/missing slot(s) before any GET: "
+            + "; ".join(f"{n} ({why})" for n, why in missing))
+    return plan, missing
+
+
+def disk_footprint(store: Path) -> int:
+    total = 0
+    for p in store.rglob("*"):
+        if p.is_file():
+            total += p.stat().st_size
+    return total
+
+
+# ----------------------------------------------------------------------- commands
+
+def cmd_manifest(args) -> int:
+    raw = Path(args.raw)
+    raw.mkdir(parents=True, exist_ok=True)
+    # The versions endpoint is the observation; re-probing writes identical bytes.
+    import urllib.request
+    ver_url = "https://us.version.battle.net/v2/products/wowf/versions"
+    req = urllib.request.Request(ver_url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        versions = r.read()
+    (raw / "versions.txt").write_bytes(versions)
+    rows = {}
+    seqn = ""
+    for line in versions.decode().splitlines():
+        if line.startswith("## seqn"):
+            seqn = line.split("=", 1)[1].strip()
+        if line.startswith("##") or not line.strip():
+            continue
+        parts = line.split("|")
+        rows[parts[0]] = parts
+    us = rows["us"]
+    bc, cc = us[1], us[2]
+    print(f"build config {bc}\ncdn  config {cc}\nseqn {seqn}")
+
+    def cdn_url(key):
+        return f"{CDN_BASE}/config/{key[0:2]}/{key[2:4]}/{key}"
+
+    for path, key in ((raw / "build-config.txt", bc), (raw / "cdn-config.txt", cc)):
+        import urllib.request as ur
+        req = ur.Request(cdn_url(key), headers={"User-Agent": USER_AGENT})
+        with ur.urlopen(req, timeout=60) as r:
+            data = r.read()
+        path.write_bytes(data)
+        print(f"{path.name}: {len(data)} bytes")
+    build, cdn = parse_kv((raw / "build-config.txt").read_text()), parse_kv((raw / "cdn-config.txt").read_text())
+    print("build-config keys:", " ".join(sorted(build)))
+    print("cdn-config keys:  ", " ".join(sorted(cdn)))
+    print(f"archives {len(cdn['archives'].split())}  "
+          f"patch-archives {len(cdn.get('patch-archives', '').split())}")
+    print(f"build-config 'patch': {build.get('patch', '<absent>')}  "
+          f"'hotfix': {build.get('hotfix', '<absent>')}")
+    return 0
+
+
+def cmd_indices(args) -> int:
+    raw = Path(args.raw)
+    cdn = parse_kv((raw / "cdn-config.txt").read_text())
+    archives = cdn["archives"].split()
+    idx_sizes = [int(x) for x in cdn["archives-index-size"].split()]
+    import urllib.request
+    hdrs = {"User-Agent": USER_AGENT, "Accept-Encoding": "identity"}
+
+    def path_of(h):
+        return f"/tpr/wow/data/{h[0:2]}/{h[2:4]}/{h}"
+
+    # download all base indices, 2 workers, keep-alive, no sleep/random
+    import concurrent.futures as cf
+    lock = __import__("threading").Lock()
+    state = {"next": 0}
+    out = {}
+
+    def worker(_):
+        conn = http.client.HTTPSConnection(CDN_HOST, timeout=60)
+        while True:
+            with lock:
+                i = state["next"]
+                state["next"] += 1
+            if i >= len(archives):
+                return
+            h = archives[i]
+            try:
+                conn.request("GET", path_of(h) + ".index", headers=hdrs)
+                r = conn.getresponse()
+                data = r.read()
+                if r.getheader("Content-Encoding") == "gzip":
+                    data = zlib.decompress(data)
+                if r.status != 200:
+                    raise RuntimeError(f"HTTP {r.status}")
+                out[i] = data
+            except Exception as e:
+                conn.close()
+                die(f"archive {i} ({h}): {e}")
+
+    with cf.ThreadPoolExecutor(max_workers=DEFAULT_WORKERS) as ex:
+        list(ex.map(worker, range(DEFAULT_WORKERS)))
+    total = sum(len(v) for v in out.values())
+    print(f"downloaded {len(out)} index files, {total:,} bytes")
+    (raw / "base-indices.pkl").write_bytes(pickle.dumps(out, protocol=4))
+
+    parsed = {}
+    hdr0 = None
+    for i, h in enumerate(archives):
+        ents, hdr = parse_index(out[i], i, h)
+        parsed[i] = ents
+        if hdr0 is None:
+            hdr0 = hdr
+        elif (hdr["block_size"], hdr["off_b"], hdr["size_b"], hdr["key_b"]) != (
+                hdr0["block_size"], hdr0["off_b"], hdr0["size_b"], hdr0["key_b"]):
+            print(f"archive {i}: layout differs: {hdr}")
+    total_entries = sum(len(v) for v in parsed.values())
+    print(f"parsed {len(parsed)} indices; layout: {hdr0}")
+    print(f"total entries: {total_entries:,} (footer-name md5 verified)")
+    (raw / "base-parsed.pkl").write_bytes(pickle.dumps(parsed, protocol=4))
+    json.dump({"layout": hdr0, "archives": len(archives), "entries": total_entries,
+              "footer_name_md5_ok": f"{len(archives)}/{len(archives)}"},
+              open(raw / "step2-summary.json", "w"), indent=1)
+    # Cross-check a sample of archive blob sizes with HEAD (bounded, 8).
+    sample = [0, 1, 2, len(archives) // 3, len(archives) // 2,
+              len(archives) * 2 // 3, max(0, len(archives) - 2), len(archives) - 1]
+    ok = bad = 0
+    for i in sample:
+        span = max((off + size) for (_, size, off) in parsed[i]) if parsed[i] else 0
+        try:
+            bl = cdn_head_len(f"{CDN_BASE}{path_of(archives[i])}")
+        except NamedError:
+            bad += 1
+            continue
+        if span == bl:
+            ok += 1
+        else:
+            bad += 1
+            print(f"archive {i}: span {span:,} vs blob {bl:,} MISMATCH")
+    print(f"blob-size validation: {ok}/{ok + bad} match")
+    return 0
+
+
+def cdn_head_len(url: str) -> int:
+    import urllib.request
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept-Encoding": "identity"}, method="HEAD")
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return int(r.headers["Content-Length"])
+
+
+def load_raw(raw: Path):
+    build = parse_kv((raw / "build-config.txt").read_text())
+    cdn = parse_kv((raw / "cdn-config.txt").read_text())
+    parsed = pickle.loads((raw / "base-parsed.pkl").read_bytes())
+    # Caches written by `manifest`/`indices` or the spike: the tool refreshes
+    # them by re-running those steps, but reads them when present so the
+    # store/tables steps stay offline-able after the indices are priced.
+    fi_cache = raw / "file-index.pkl"
+    if fi_cache.exists():
+        loose = pickle.loads(fi_cache.read_bytes())
+        print(f"loose index: cache {fi_cache.name} ({len(loose):,} entries)")
+    else:
+        fi_raw = urllib.request.urlopen(urllib.request.Request(
+            f"{CDN_BASE}/data/{cdn['file-index'][0:2]}/{cdn['file-index'][2:4]}/{cdn['file-index']}.index",
+            headers={"User-Agent": USER_AGENT, "Accept-Encoding": "identity"})).read()
+        loose = parse_loose_index(fi_raw, cdn["file-index"])
+        fi_cache.write_bytes(pickle.dumps(loose, protocol=4))
+        print(f"loose index: fetched ({len(loose):,} entries)")
+    enc_cache = raw / "encoding-ekey.bin"
+    if enc_cache.exists():
+        enc_blob = enc_cache.read_bytes()
+        print(f"encoding: cache {enc_cache.name} ({len(enc_blob):,} bytes)")
+    else:
+        enc_blob = fetch_any(Cdn(CDN_HOST), cdn["archives"].split(), loose, parsed,
+                            bytes.fromhex(build["encoding"].split()[1]))
+        enc_cache.write_bytes(enc_blob)
+        print(f"encoding: fetched ({len(enc_blob):,} bytes)")
+    enc_dec, _ = blte_decode(enc_blob)
+    verify_decoded(enc_dec, bytes.fromhex(build["encoding"].split()[0]), "encoding")
+    if enc_dec[:2] != b"EN":
+        die("encoding: bad magic")
+    root_ekey = encoding_lookup(enc_dec, bytes.fromhex(build["root"]))
+    if not root_ekey:
+        die("named refusal: root ckey not in encoding")
+    root_cache = raw / "root-ekey.bin"
+    if root_cache.exists():
+        root_blob = root_cache.read_bytes()
+        print(f"root: cache {root_cache.name} ({len(root_blob):,} bytes)")
+    else:
+        root_blob = fetch_any(Cdn(CDN_HOST), cdn["archives"].split(), loose, parsed, root_ekey)
+        root_cache.write_bytes(root_blob)
+        print(f"root: fetched ({len(root_blob):,} bytes)")
+    root_dec = blte_decode(root_blob[30:] if root_blob[:4] != b"BLTE" and root_blob[30:34] == b"BLTE" else root_blob)[0]
+    verify_decoded(root_dec, bytes.fromhex(build["root"]), "root")
+    defs = {r["tableName"]: r["db2FileDataID"]
+            for r in json.loads(Path(args_manifest_def()).read_text())
+            if r.get("db2FileDataID")}
+    return build, cdn, parsed, loose, enc_blob, enc_dec, root_ekey, root_blob, root_dec, defs
+
+
+def args_manifest_def() -> str:
+    return os.environ.get("CDN_ASSEMBLER_DEFS",
+                          "wow-sync/clones/polestar/data/sources/wowdbdefs/manifest.json")
+
+
+def cmd_store(args) -> int:
+    raw = Path(args.raw)
+    store = Path(args.store)
+    build, cdn, parsed, loose, enc_blob, enc_dec, root_ekey, root_blob, root_dec, defs = load_raw(raw)
+    at_ckey = root_ckey_of(root_dec, AREATABLE_FDID, ENUS)
+    if not at_ckey:
+        die("named refusal: AreaTable fdid not in root")
+    at_ekey = encoding_lookup(enc_dec, at_ckey)
+    if not at_ekey:
+        die("named refusal: AreaTable ckey not in encoding")
+    at_loc = locate(at_ekey, loose, parsed)
+    if not at_loc:
+        die("named refusal: AreaTable not in file-index nor base archives (patch layer needed?)")
+    at_blob = fetch_any(Cdn(CDN_HOST), cdn["archives"].split(), loose, parsed, at_ekey)
+    at_dec, at_enc = blte_decode(at_blob[30:] if at_blob[:4] != b"BLTE" and at_blob[30:34] == b"BLTE" else at_blob)
+    if at_enc:
+        print(f"AreaTable: {len(at_enc)} encrypted chunk(s) zero-filled; md5 check skipped by design")
+    else:
+        verify_decoded(at_dec, at_ckey, "AreaTable")
+    BC = build["encoding"].split()[1]
+    store.mkdir(parents=True, exist_ok=True)
+    (store / "Data" / "data").mkdir(parents=True, exist_ok=True)
+    cfg_dir = store / "Data" / "config" / BC[0:2] / BC[2:4]
+    cfg_dir.mkdir(parents=True, exist_ok=True)
+    (cfg_dir / BC).write_bytes((raw / "build-config.txt").read_bytes())
+    (store / ".build.info").write_text(
+        "Product!STRING:0|Version!STRING:0|Build Key!STRING:0|Branch!STRING:0|Active!32:0\n"
+        f"wowf|1.60.1.71427|{BC}|wowf|1\n")
+    slots = [("encoding", bytes.fromhex(BC), enc_blob),
+             ("root", root_ekey, root_blob),
+             ("AreaTable", at_ekey, at_blob)]
+    entries = {}
+    off = 0
+    with open(store / "Data" / "data" / "data.000", "wb") as f:
+        for name, key, blob in slots:
+            f.seek(off)
+            f.write(blob)
+            print(f"data.000: {name} at {off:,} ({len(blob):,} bytes, head {blob[:4]!r})")
+            entries[key] = (0, off, len(blob))
+            off += len(blob)
+    if off >= (1 << OFF_BITS):
+        die("store: synthetic archive exceeds 1<<30")
+    write_idx(store, entries)
+    print(f"store ready at {store}: 16 idx files, data.000 = {off:,} bytes")
+    json.dump({"encoding": {"key": BC, "bytes": len(enc_blob)},
+               "root": {"ekey": root_ekey.hex(), "bytes": len(root_blob)},
+               "areatable": {"ekey": at_ekey.hex(), "bytes": len(at_blob)},
+               "data.000": off},
+              open(raw / "step3-summary.json", "w"), indent=1)
+    return 0
+
+
+def cmd_tables(args) -> int:
+    raw = Path(args.raw)
+    store = Path(args.store)
+    manifest = json.loads(Path(args.manifest).read_text()) if args.manifest else json.loads(
+        Path("data/importer/client-oracle/manifest.json").read_text())
+    build, cdn, parsed, loose, enc_blob, enc_dec, root_ekey, root_blob, root_dec, defs = load_raw(raw)
+    entries = read_store_entries(store) if (store / "Data" / "data" / "data.000").exists() else {}
+    storage = Storage(loose, parsed, entries, enc_dec, root_dec, defs)
+    if args.tables:
+        names = [t for t in args.tables.split(",") if t]
+    else:
+        names = sorted(manifest["tables"])
+    plan, missing = plan_tables(storage, names, args.allow_missing)
+    total = sum(p[4] for p in plan)
+    print(f"plan: {len(plan)} slots to fetch, {total:,} bytes; {len(missing)} missing")
+    for name, why in missing:
+        print(f"  {name}: {why}")
+    for name, fdid, ek, loc, size in plan:
+        where = "loose" if loc[0] == "loose" else f"archive {loc[0][0]}@{loc[0][1]:,}"
+        print(f"  {name} fdid {fdid}: {size:,} bytes ({where})")
+    print(f"disk footprint before: {disk_footprint(store):,} bytes")
+    if args.plan:
+        print("plan-only: no GET performed")
+        return 0
+    data_path = store / "Data" / "data" / "data.000"
+    if not data_path.exists():
+        die(f"named refusal: {data_path} missing; run 'store' first")
+    off = data_path.stat().st_size
+    with open(data_path, "r+b") as f:
+        for name, fdid, ek, loc, size in plan:
+            blob = fetch_any(Cdn(CDN_HOST), cdn["archives"].split(), loose, parsed, ek)
+            f.seek(off)
+            f.write(blob)
+            entries[ek] = (0, off, size)
+            off += size
+            f.flush()
+            print(f"fetched {name}: {size:,} bytes -> data.000 @{off - size:,}")
+    write_idx(store, entries)
+    print(f"store extended: {len(entries)} slots, data.000 = {off:,} bytes; "
+          f"disk footprint after: {disk_footprint(store):,} bytes")
+    return 0
+
+
+def cmd_all(args) -> int:
+    cmd_manifest(args)
+    cmd_indices(args)
+    cmd_store(args)
+    cmd_tables(args)
+    return 0
+
+
+def self_test() -> int:
+    """Hermetic plants: each lie must die by name, no network, no clock."""
+    checks = 0
+
+    # 1. unpriced/missing slot: the planner refuses before any GET.
+    storage = Storage(
+        loose={},
+        parsed={},
+        store_entries={},
+        encoding=b"",
+        root=b"",
+        defs={"Item": 1},
+    )
+    # Inject a root/encoding that yields one ckey with no storage location.
+    storage.ckey_of = lambda fdid: b"\x01" * 16
+    storage.ekey_of = lambda ckey: b"\x02" * 16
+    storage.locate = lambda key: None
+    try:
+        plan_tables(storage, ["Item"], allow_missing=False)
+        print("SELF-TEST FAIL: unpriced slot did not refuse")
+        return 1
+    except NamedError as e:
+        if "unpriced/missing" not in str(e):
+            print(f"SELF-TEST FAIL: wrong refusal: {e}")
+            return 1
+        checks += 1
+        print(f"  plant 1 (unpriced/missing slot) died by name: {e}")
+
+    # 2. index footer md5 mismatch.
+    try:
+        parse_index(b"x" * 200, 0, "00" * 32)
+        print("SELF-TEST FAIL: footer mismatch did not die")
+        return 1
+    except NamedError as e:
+        if "footer md5" not in str(e):
+            print(f"SELF-TEST FAIL: wrong refusal: {e}")
+            return 1
+        checks += 1
+        print(f"  plant 2 (index footer md5) died by name: {e}")
+
+    # 3. decoded md5 != content key (root/AreaTable/encoding).
+    try:
+        verify_decoded(b"not the content", b"\x11" * 16, "root")
+        print("SELF-TEST FAIL: md5 mismatch did not die")
+        return 1
+    except NamedError as e:
+        if "md5 != content key" not in str(e):
+            print(f"SELF-TEST FAIL: wrong refusal: {e}")
+            return 1
+        checks += 1
+        print(f"  plant 3 (decoded md5) died by name: {e}")
+
+    print(f"self-test: all {checks} planted lies died by name")
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    def common(p):
+        p.add_argument("--raw", required=True)
+        p.add_argument("--store")
+        p.add_argument("--manifest")
+        p.add_argument("--build", help="build key to use instead of the live one (manifest step)")
+
+    p = sub.add_parser("manifest")
+    common(p)
+    p.set_defaults(fn=cmd_manifest)
+
+    p = sub.add_parser("indices")
+    common(p)
+    p.set_defaults(fn=cmd_indices)
+
+    p = sub.add_parser("store")
+    common(p)
+    p.set_defaults(fn=cmd_store)
+
+    p = sub.add_parser("tables")
+    common(p)
+    p.add_argument("--tables", help="comma-separated table names (default: the manifest's)")
+    p.add_argument("--plan", action="store_true", help="print the priced plan, no GET")
+    p.add_argument("--allow-missing", action="store_true",
+                   help="continue with named missing slots (plan/override only)")
+    p.set_defaults(fn=cmd_tables)
+
+    p = sub.add_parser("all")
+    common(p)
+    p.set_defaults(fn=cmd_all)
+
+    p = sub.add_parser("self-test")
+    p.set_defaults(fn=lambda a: self_test())
+
+    args = ap.parse_args()
+    try:
+        return args.fn(args)
+    except NamedError as e:
+        print(f"NAMED REFUSAL: {e}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

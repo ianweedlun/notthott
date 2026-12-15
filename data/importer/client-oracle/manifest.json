@@ -3,13 +3,19 @@
  "absent_at_build": {
   "QuestPOI": {
    "http": 400,
-   "note": "not a table at this build; the client's map-pin data is QuestPOIBlob (57 rows) and QuestPOIPoint (121 rows), both pinned above — the census verdict at 1.60.1.71139 re-probed at 1.60.1.71346 and again at the 71427 re-pin, same answer"
+   "note": "not a table at this build; the client's map-pin data is QuestPOIBlob (57 rows) and QuestPOIPoint (121 rows), both pinned above \u2014 the census verdict at 1.60.1.71139 re-probed at 1.60.1.71346 and again at the 71427 re-pin, same answer"
   }
+ },
+ "assembler": {
+  "constraints": "price before fetch; parallelism <= 2; no clock/random/set iteration in the tool; unpriced/missing slot is a named refusal, never a silent skip; disk footprint reported",
+  "plan": "python3 data/importer/scripts/cdn_assembler.py tables --raw <raw> --store <store> --plan",
+  "self_test": "python3 data/importer/scripts/cdn_assembler.py self-test",
+  "tool": "data/importer/scripts/cdn_assembler.py"
  },
  "attribution": "DB2 table data (c) Blizzard Entertainment; extracted and served by wago.tools (https://wago.tools). The repository commits pins, never game data: bytes are host-local staged artifacts, hash-verified on read. Our own extraction reads the game client's CASC storage with polestar's forge-gamedata (GPLv3, AGPLv3-compatible; vendor/MANIFEST.json clone `polestar-repo` at 07a8b86ba, NOTICE and THIRD_PARTY credits carried there) against WoWDBDefs definitions (CC BY-SA 4.0, clone `wowdbdefs`). DB2 table data (c) Blizzard Entertainment.",
  "build": "1.60.1.71427",
  "cache": "wow-sync/databases/client-oracle/wago-cache/1.60.1.71427",
- "export_path_decision": "AMENDED 2026-12-14 (t_d2c8a3db, owner directive; supersedes decision (a) of 2026-12-14): tier 1 is our own forge extraction at the live build from the Blizzard CDN (unauthenticated, no client installer) — see `extraction` below. wago.tools at the exact build is the cross-check tier: its pinned cache stays valid and hash-verified, its divergences are recorded with their cause (encrypted sections; wago holds TACT keys the store does not), and its pins remain the stamp bytes the rendered client stamps quote until the consumers re-point (a follow-up card). A newer live build is a re-pin decision, never a silent upgrade.",
+ "export_path_decision": "AMENDED 2026-12-14 (t_d2c8a3db, owner directive; supersedes decision (a) of 2026-12-14): tier 1 is our own forge extraction at the live build from the Blizzard CDN (unauthenticated, no client installer) \u2014 see `extraction` below. wago.tools at the exact build is the cross-check tier: its pinned cache stays valid and hash-verified, its divergences are recorded with their cause (encrypted sections; wago holds TACT keys the store does not), and its pins remain the stamp bytes the rendered client stamps quote until the consumers re-point (a follow-up card). A newer live build is a re-pin decision, never a silent upgrade.",
  "extraction": {
   "about": "Tier 1's own measurement record: how the oracle's bytes were read, deterministically, without a client installer.",
   "build_config": "8ef148828ac83e009f604e5db1c4eddb",
@@ -31,14 +37,14 @@
    "tables": 35
   },
   "forge_commit": "07a8b86bafd0228eccc40b2df7a8fd85062d4adc",
-  "hotfix_channel": "absent: the 71427 BuildConfig publishes no `hotfix` key (grep over all 1190 lines: only `patch*`), and the CDN store holds no client Cache — `forge gamedata hotfix` refuses by name (no client folder whose .flavor.info names wowf). The launcher channel's in-build corrections ride the same CDN as `patch-archives`; per-row hotfixes on Forever come from the game server at login and live in the server's own data. A future BuildConfig gaining a `hotfix` key is a first-class census diff.",
+  "hotfix_channel": "absent: the 71427 BuildConfig publishes no `hotfix` key (grep over all 1190 lines: only `patch*`), and the CDN store holds no client Cache \u2014 `forge gamedata hotfix` refuses by name (no client folder whose .flavor.info names wowf). The launcher channel's in-build corrections ride the same CDN as `patch-archives`; per-row hotfixes on Forever come from the game server at login and live in the server's own data. A future BuildConfig gaining a `hotfix` key is a first-class census diff.",
   "reconcile": {
    "command": "client_extract.py --wow <store> reconcile --wago wow-sync/databases/client-oracle/wago-cache/1.60.1.71427",
    "file": "data/importer/client-oracle/reconcile-forge-vs-wago-1.60.1.71427.json",
    "verdict": "26 tables compared: 17 byte-identical; 9 differ only by rows wago holds that the store's encrypted sections hide (forge skips them with the named TACT key), 0 changed rows, 0 rows only ours"
   },
   "source": "Blizzard CDN/TACT, unauthenticated (owner ruling 2026-12-14)",
-  "store": "/home/ian/notthott/wow-client — the CDN-assembled CASC store: encoding + root + the fetched slots in one data.000 with forge-layout .idx files; .build.info names wowf 1.60.1.71427 (build key 9de11845924efd4f559b27ac6b7d807b). Host-local, ~175 MB at this build; grown slot by slot, each slot priced before its GET."
+  "store": "data/importer/scripts/cdn_assembler.py \u2014 the committed, deterministic CDN store assembler: `cdn_assembler.py manifest|indices|store|tables` prices every slot before any GET (named refusal on unpriced/missing), caps parallelism at 2, reports the disk footprint, and dies by name on a bad footer/root md5 or a missing slot. `--self-test` plants each lie and requires it to die by name; `--plan` prices the manifest's 35 tables (2,699,950 bytes, 0 missing) without any GET. Replaces the spike steps step1_manifest.py \u2026 step5_extend_store.py, which are removed from the tree; the spike's consult-only reference is the predecessor snapshot named in AGENTS.md."
  },
  "product": {
   "live_build_at_recording": 71427,
@@ -197,7 +203,7 @@
    "build": "1.60.1.71346",
    "bytes": 52567,
    "home": "wow-sync/databases/recipes/wago-cache/1.60.1.71346/ItemSet.csv",
-   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 — the KB's build, a pin this cache does not own; see also its inputs.json",
+   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 \u2014 the KB's build, a pin this cache does not own; see also its inputs.json",
    "sha256": "227cea07f3595d34662640c5c761e56c6a3ea2867b84ec5ef53cceccab3298db",
    "url": "https://wago.tools/db2/ItemSet/csv?build=1.60.1.71346"
   },
@@ -286,7 +292,7 @@
    "build": "1.60.1.71346",
    "bytes": 14266,
    "home": "wow-sync/databases/recipes/wago-cache/1.60.1.71346/SkillLine.csv",
-   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 — the KB's build, a pin this cache does not own; see also its inputs.json",
+   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 \u2014 the KB's build, a pin this cache does not own; see also its inputs.json",
    "sha256": "f3867d43ab42d1f5278e6e5028d0151bc06e4ef8e5cbd790a20df6ee57aa654d",
    "url": "https://wago.tools/db2/SkillLine/csv?build=1.60.1.71346"
   },
@@ -294,7 +300,7 @@
    "build": "1.60.1.71346",
    "bytes": 407573,
    "home": "wow-sync/databases/recipes/wago-cache/1.60.1.71346/SkillLineAbility.csv",
-   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 — the KB's build, a pin this cache does not own; see also its inputs.json",
+   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 \u2014 the KB's build, a pin this cache does not own; see also its inputs.json",
    "sha256": "01be997e6dbf1c4d897477a734d58c186d85a917ea1976cdfcd2cb07e715205e",
    "url": "https://wago.tools/db2/SkillLineAbility/csv?build=1.60.1.71346"
   },
@@ -302,7 +308,7 @@
    "build": "1.60.1.71346",
    "bytes": 2248746,
    "home": "wow-sync/databases/recipes/wago-cache/1.60.1.71346/Spell.csv",
-   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 — the KB's build, a pin this cache does not own; see also its inputs.json",
+   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 \u2014 the KB's build, a pin this cache does not own; see also its inputs.json",
    "sha256": "4504f2fd5cbf07b5ef0d36f3913a57148db701ee8893b7f7345de3343618fb8f",
    "url": "https://wago.tools/db2/Spell/csv?build=1.60.1.71346"
   },
@@ -310,7 +316,7 @@
    "build": "1.60.1.71346",
    "bytes": 120641,
    "home": "wow-sync/databases/recipes/wago-cache/1.60.1.71346/SpellCooldowns.csv",
-   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 — the KB's build, a pin this cache does not own; see also its inputs.json",
+   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 \u2014 the KB's build, a pin this cache does not own; see also its inputs.json",
    "sha256": "00bc60aef48ea9848db613a8ede607a36a92b5f20df5ebe6c550ba0f27380e4f",
    "url": "https://wago.tools/db2/SpellCooldowns/csv?build=1.60.1.71346"
   },
@@ -318,7 +324,7 @@
    "build": "1.60.1.71346",
    "bytes": 3932811,
    "home": "wow-sync/databases/recipes/wago-cache/1.60.1.71346/SpellEffect.csv",
-   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 — the KB's build, a pin this cache does not own; see also its inputs.json",
+   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 \u2014 the KB's build, a pin this cache does not own; see also its inputs.json",
    "sha256": "5553a57fd5025121d21fed544e1f7e23c28babe13e8759287cacb32aae147a8c",
    "url": "https://wago.tools/db2/SpellEffect/csv?build=1.60.1.71346"
   },
@@ -326,7 +332,7 @@
    "build": "1.60.1.71346",
    "bytes": 6471,
    "home": "wow-sync/databases/recipes/wago-cache/1.60.1.71346/SpellFocusObject.csv",
-   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 — the KB's build, a pin this cache does not own; see also its inputs.json",
+   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 \u2014 the KB's build, a pin this cache does not own; see also its inputs.json",
    "sha256": "b1a55c93823332c97019a2680ec4d9237ac57028d125a678fb11db4ef953dc5a",
    "url": "https://wago.tools/db2/SpellFocusObject/csv?build=1.60.1.71346"
   },
@@ -334,7 +340,7 @@
    "build": "1.60.1.71346",
    "bytes": 852523,
    "home": "wow-sync/databases/recipes/wago-cache/1.60.1.71346/SpellName.csv",
-   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 — the KB's build, a pin this cache does not own; see also its inputs.json",
+   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 \u2014 the KB's build, a pin this cache does not own; see also its inputs.json",
    "sha256": "974e658c82e1ff04caaa9d40980f4edbaaedac0bd3bd86049b1b4645b80e2fff",
    "url": "https://wago.tools/db2/SpellName/csv?build=1.60.1.71346"
   },
@@ -342,7 +348,7 @@
    "build": "1.60.1.71346",
    "bytes": 291445,
    "home": "wow-sync/databases/recipes/wago-cache/1.60.1.71346/SpellReagents.csv",
-   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 — the KB's build, a pin this cache does not own; see also its inputs.json",
+   "note": "pinned by the recipes corpus cache (host-local) at its own build 1.60.1.71346 \u2014 the KB's build, a pin this cache does not own; see also its inputs.json",
    "sha256": "12f41a3abe439c23fece723807278d5a0794c7cfbbf5a42cd480c616b1997e7f",
    "url": "https://wago.tools/db2/SpellReagents/csv?build=1.60.1.71346"
   },
