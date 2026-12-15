@@ -165,20 +165,26 @@ the PE's memory layout (`.text` LOAD segment at `0x140001000`, R+E).
 **Result: `.text` is fully encrypted at the capture point.**
 
 - Whole-segment entropy (ELF PT_LOAD scan): `0x140001000`–`0x143be7000`
-  (62,808,064 B in core), entropy **8.000** (uniform — all 60 1 MiB chunks
-  `7.9995`–`7.9997`).
+  (62,808,064 B in core), entropy **7.9998** (uniform — 59 full 1 MiB chunks
+  `7.9994`–`7.9997` plus a 942,080 B tail chunk at `7.9979`).
 - Entry-point page (`0x1401e6000`–`0x1401e8000`, containing the exe entry RVA
   `0x1e6fe0`): entropy **7.9705**, head `3b5fb726…` — does NOT match a
   normal x86 prologue.
-- Scanned every executable (`PF_X`) load segment in the core: the ONLY
-  low-entropy code regions are wine's own `ntdll.so` (entropy 6.385), the
-  wine loader (3.467), and the vdso (6.328). No decrypted game code exists
-  anywhere in the 263 MB core. The loader DLL's `.text` at `0x6ffff94b0000`
-  (`0x1ffd000` r-xp) is also not recovered as a low-entropy region in this
-  scan (clearly not a bulk-deciphered image).
+- Scanned every executable (`PF_X`) load segment in the core. Every row
+  below the 7.5 scan threshold is wine/loader plumbing and **none is game
+  code**: wine's own `ntdll.so` (entropy 6.385), the wine loader (3.467), the
+  vdso (6.328), the loader DLL's `.text` at `0x6ffff94b0000` (7.168, see
+  below), a mapped region
+  at `0x6ffffe121000` (6.276), one at `0x7ffff7fb9000` (3.999), plus 11
+  zero-filled rows (the 10 anon RWX stubs below, and the loader image header
+  page `0x6ffff94a1000`). No decrypted game code exists anywhere in the
+  263 MB core. The loader DLL's `.text` at `0x6ffff94b0000`
+  (`0x1ffd000` r-xp) is flagged by the same scan at entropy **7.168** —
+  identical to its packed file entropy 7.1677, i.e. present but not
+  decrypted (clearly not a bulk-deciphered image).
 - Anon `rwxp` stubs (the protector's pre-allocated code-slots for on-demand
-  decryption, e.g. `0x6ffffb4ad000`, `0x6ffffb532000`, `0x6ffffb656000`,
-  `0x6ffffb672000`, and six more, each 56–60 KB) read **zero** at idle —
+  decryption — ten stubs from `0x6ffffb4ad000` to `0x6ffffb6d2000`, 12–60 KB
+  each, five of them 56–60 KB) read **zero** at idle —
   consistent with Arxan-style on‑demand decrypt → execute → wipe. No
   entrapped decrypted code was present.
 
@@ -199,16 +205,17 @@ the loader's own decoded state, and is inspectable offline).
 **The loader is itself packed** (`.text` entropy 7.1677, only partially clear),
 so even the loader must unpack itself before it can decrypt the exe's `.text`.
 
-Loader DllMain entry (`0x181fd70c0`) starts with anti‑tamper:
-`movabs rbx,0x2b992ddfa232; cmp rax,rbx` (magic constant check), followed by
-opaque‑predicate XOR chains (`call [rip+…]; mov eax,eax; xor [rbp-0x10],rax`)
-and an indirect‑call table.
+Loader DllMain entry (`0x181fd70c0`) opens with opaque‑predicate XOR chains
+(`call [rip+…]; mov eax,eax; xor [rbp-0x10],rax`) and an indirect‑call table;
+the anti‑tamper magic‑constant check `movabs
+rbx,0x2b992ddfa232; cmp rax,rbx` sits at `0x181fd7114`, inside the callee
+`0x181fd7100` that the entry calls on `edx == 1`.
 
 The export ord#1 is a decoy: `0x180e44650: mov eax,1; ret`. The code
 immediately after it (`0x180e44660`) computes an obfuscated RPC: arithmetic
 mutation (`xor eax,[rip+0x12d42cb]; lea edx,[rax+0x4e7ea5b6]; xor
 r8d,0x1bcdc628; …`), then `call 0x1800add1a0` (the obfuscated dispatcher).
-The dispatch target is itself obfuscated: `0x180e446f0: movabs rax,
+The dispatch target is itself obfuscated: `0x180e446f2: movabs rax,
 0xcba1a5b5bd54c0ad; xor rax,[rsp+0x30]; jmp rax` — an indirect jump whose
 destination is XOR‑decoded at runtime from the stack, defeating static
 control‑flow reconstruction.
@@ -218,7 +225,7 @@ first, (b) stubs for >20 Windows API DLLs the loader imports (bcrypt / winhttp
 / ntdll / wintrust / ncrypt / iphlpapi / sfc / SetupDi / etc. — the loader
 contains the full client API surface), (c) correct anti‑debug responses
 (`PEB.BeingDebugged`, `NtQueryInformationProcess`), and (d) the on‑demand
-RWX‑stub engine (56–60 KB stubs that are filled, executed, and zeroed
+RWX‑stub engine (12–60 KB stubs that are filled, executed, and zeroed
 per‑function). This is a multi‑week reverse‑engineering effort, not a
 bounded card task. The prior lane's REA Ghidra auto‑analysis of the 81 MB
 packed PE timed out at 1,800 s and does not decrypt in any case.
