@@ -13,7 +13,16 @@ The tender corrects drift when it verifies (claims are claims). CAPABILITIES.md
 owns which capabilities exist; `docs/roadmap-2026-12-14.md` owns the order;
 this file owns *right now*.
 
-**As of:** 2026-12-15 15:05 EST — the #591 repair MERGED on main: #593 (squash
+**As of:** 2026-12-15 17:25 EST — client-source rulings + CAS-wall close-out
+LANDED (docs PR): client data is **Blizzard source only** — the CDN assembly
+AND the Battle.net installed client both qualify, mechanism by least
+resistance (`docs/decisions/2026-12-15-blizzard-source-ruling.md`, amending
+the 2026-12-14 CDN-only mechanism constraint; content/provenance ruling
+stands); the "331 GB client size" figure is struck as made-up — the recorded
+number is 99 GB (owner's installed client); the large Wow.exe variant + BLTE
+blob are dropped from disk (pins prove provenance;
+`cdn_assembler.py wow-exe` refetches bytes on demand).
+Earlier — the #591 repair MERGED on main: #593 (squash
 1b820a6a56, 15:00 EST), review round 1 APPROVED (t_71e4dd28 run 321) before
 merge, tender re-verified at the exact head fc7796dadb (all six gates green on
 a detached checkout, hands-on copy-contract probe — the source keeps its
@@ -193,7 +202,10 @@ rebuild + swap. |
   BuildConfig for 71427 carries `patch` + `patch-index`, **no `hotfix`
   key** — DB2 hotfix records are server-side at login, not on the CDN; the
   watcher should treat a `hotfix` key appearing as a first-class event.
-- Owner rulings standing: CDN is the client-data source (no installer);
+- Owner rulings standing: client data is **Blizzard source only** (CDN or
+  installed client both qualify — 2026-12-15 amendment,
+  `docs/decisions/2026-12-15-blizzard-source-ruling.md`; the 331 GB size
+  figure is struck as made-up, the installed client is 99 GB);
   Wowhead citations dropped entirely; notthott.bot domain — owner handles.
   Client data is the oracle when it is the same build and stale data is being
   replaced — do not insist on a server/same-build attestation the brief does not
@@ -225,9 +237,34 @@ rebuild + swap. |
   with Install Key/IM Size/CDN Path/Hosts/Servers/Tags) hit the same wall,
   so the missing piece is service-side install info, not the build-info file.
   Named successor lever (owner-approved in chat): Battle.net lab install as
-  the known-good reference/diff source — lab scaffolding only, CDN-only
-  ruling stands. 16 client minidumps + .txt companions (sha256 manifest)
+  the known-good reference/diff source — lab scaffolding only; the CDN-only
+  mechanism constraint is since lifted by the 2026-12-15 Blizzard-source
+  amendment (`docs/decisions/2026-12-15-blizzard-source-ruling.md`).
+  16 client minidumps + .txt companions (sha256 manifest)
   handed to the unpack lane (t_8d1e1b41) in the t_8fca9135 workspace
   `dumps/`; hook sources, boot scripts, and dialog screenshots pinned in
-  `evidence/`. Game data from our CDN assembly only; attribution
+  `evidence/`. Game data from Blizzard sources per the ruling; attribution
   © Blizzard + Forever modifications.
+- Client-material layout settled (owner, 2026-12-15): oracle store stays
+  at `/home/ian/notthott/wow-client` (committed manifest path); study
+  PEs/loader/core moved to `~/notthott-lab/wowf/1.60.1.71427/{exe,dumps}`
+  with `pins.json` (hash-verified on placement); `~/notthott-lab/wowf/
+  LAYOUT.md` is the map. Scratch is never a home — it prunes after 24 h.
+  Owner install is the update mechanism; Blizzard-source ruling:
+  `docs/decisions/2026-12-15-blizzard-source-ruling.md`.
+- CAS-wall lane CLOSED as a documented negative (t_ef694a83 close-out,
+  2026-12-15 ~17:15 ET, owner directive — a bootable lab store is no longer
+  needed; findings are real deliverables): `product.db`/`.product.db` are
+  plaintext protobuf with a byte-identical round-trip codec
+  (`synth_product_db.py` + `synth_codec.py`, `~/notthott-lab/`); boot26/27
+  REFUTED local-artifact synthesis — the client never opens local Battle.net
+  artifacts, "active install info" validates against the live
+  `us.version.battle.net/v2/products/wowf/versions` row, where build 71427
+  IS the current row; the client is https-only for versions (the :80 stub
+  route is dead); boot28's retail contamination is quarantined
+  (`wowf-syn/Data-retail-contam-boot28`). If the lane ever revives, Install
+  Key provenance (`8ba5205b…`, synthesized) is the top suspect; the Boot Key
+  discrepancy (`9de118…` assembled store vs `8ef148…` CDN + owner install)
+  is carded separately for reconciliation. Full evidence pinned in the
+  t_ef694a83 workspace `evidence/` and `~/notthott-lab/` — referenced, not
+  duplicated.
