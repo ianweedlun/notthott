@@ -25,6 +25,10 @@ Usage:
   cdn_assembler.py all        --raw DIR --store DIR [--manifest PATH]
   cdn_assembler.py wow-exe    --build 71427 [--out DIR] [--variant big|small]
                              [--pin PATH] [--raw DIR]
+  cdn_assembler.py listfile   --out PATH [--release TAG] [--pin PATH] [--force]
+  cdn_assembler.py files      --raw DIR --store DIR --listfile PATH
+                             --prefixes a/,b/ | --fdids-from FILE
+                             [--plan] [--allow-missing] [--max-bytes N]
   cdn_assembler.py self-test
 
 The spike scripts are the provenance of every parser below (re-typed, not
@@ -943,6 +947,259 @@ def cmd_all(args) -> int:
     return 0
 
 
+# ----------------------------------------------------------------- listfile
+
+LISTFILE_RELEASE_TAG = "202612142015"
+LISTFILE_ASSET = "community-listfile.csv"
+LISTFILE_URL = ("https://github.com/wowdev/wow-listfile/releases/download/"
+                f"{LISTFILE_RELEASE_TAG}/{LISTFILE_ASSET}")
+
+
+def cmd_listfile(args) -> int:
+    """Fetch the community listfile once and pin it (wow-exe pin discipline).
+
+    The listfile is data, not tooling: the release tag and sha256 are recorded
+    in a pin beside the file, and a re-run with a differing file dies by name
+    instead of silently rebasing the bake onto a newer listfile. The release's
+    lowercase csv already spells paths the way avatar_look reads them
+    (`fdid;character/...`, forward slashes), so the bytes are stored as
+    fetched — no normalization, no re-encoding.
+    """
+    out = Path(args.out)
+    pin_path = (Path(args.pin) if args.pin
+                else out.with_name(out.name + ".pin.json"))
+    release = args.release
+    url = (f"https://github.com/wowdev/wow-listfile/releases/download/"
+           f"{release}/{LISTFILE_ASSET}")
+    if pin_path.exists():
+        try:
+            pin = json.loads(pin_path.read_text())
+        except (OSError, ValueError) as e:
+            die(f"listfile: cannot read pin {pin_path}: {e}")
+        if not isinstance(pin, dict):
+            die(f"listfile: pin {pin_path} is not a JSON object")
+        if not out.is_file():
+            die(f"listfile: pin {pin_path} exists but {out} is missing")
+        sha = hashlib.sha256(out.read_bytes()).hexdigest()
+        expected = {"source_url": url, "release": release,
+                    "sha256": sha, "bytes": out.stat().st_size}
+        problems = [f"{k}: pin {pin.get(k)!r} != expected {v!r}"
+                    for k, v in expected.items() if pin.get(k) != v]
+        if problems:
+            die("listfile: pin mismatch at " + str(pin_path) + ": "
+                + "; ".join(problems)
+                + " (pass a new --pin or remove it to regenerate)")
+        print(f"listfile: {out} ok ({out.stat().st_size:,} bytes, "
+              f"sha256 {sha[:16]}…, release {release})")
+        return 0
+    if not out.is_file() or args.force:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        import urllib.request as _ur
+        req = _ur.Request(url, headers={"User-Agent": USER_AGENT,
+                                        "Accept-Encoding": "identity"})
+        try:
+            with _ur.urlopen(req, timeout=600) as r:
+                data = r.read()
+        except Exception as e:
+            die(f"listfile: GET {url}: {e}")
+        out.write_bytes(data)
+        print(f"listfile: downloaded {len(data):,} bytes from {url}")
+    else:
+        data = out.read_bytes()
+        print(f"listfile: using existing {out} ({len(data):,} bytes)")
+    sha = hashlib.sha256(data).hexdigest()
+    pin = {"bytes": len(data), "release": release, "sha256": sha,
+           "source_url": url, "tool": "cdn_assembler.py listfile/1"}
+    try:
+        pin_path.parent.mkdir(parents=True, exist_ok=True)
+        pin_path.write_text(json.dumps(pin, indent=1, sort_keys=True) + "\n")
+    except OSError as e:
+        die(f"listfile: cannot write pin {pin_path}: {e}")
+    print(f"listfile: pin {pin_path} (candidate — review before commit)")
+    print(f"  sha256 {sha}")
+    return 0
+
+
+# --------------------------------------------------------------------- files
+
+def plan_files(storage: Storage, fdids: list):
+    """Price every model/texture slot before any GET (the `tables` rule)."""
+    plan, missing = [], []
+    for fdid in fdids:
+        ck = storage.ckey_of(fdid)
+        if not ck:
+            missing.append((fdid, "fdid not in root"))
+            continue
+        ek = storage.ekey_of(ck)
+        if not ek:
+            missing.append((fdid, "ckey not in encoding"))
+            continue
+        if ek in storage.store_entries:
+            continue
+        loc = storage.locate(ek)
+        if not loc:
+            missing.append((fdid, "ekey not in base storage (patch layer?)"))
+            continue
+        plan.append((fdid, ck, ek, loc, loc[1]))
+    return plan, missing
+
+
+class DataWriter:
+    """Appends fetched blobs to the store's data.NNN synthetic archives.
+
+    The .idx offset field is 30 bits, so one data.000 cannot exceed 1 GiB;
+    on overflow the writer rolls to data.001 and records entries against the
+    new archive number, exactly as a real client's local storage does.
+    """
+
+    def __init__(self, store: Path, archive: int, offset: int, entries: dict):
+        self.store = store
+        self.data_dir = store / "Data" / "data"
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        self.archive = archive
+        self.offset = offset
+        self.entries = entries
+        self._fh = None
+
+    def _file(self):
+        if self._fh is None:
+            path = self.data_dir / f"data.{self.archive:03d}"
+            if not path.exists():
+                path.write_bytes(b"")
+            self._fh = open(path, "r+b")
+        return self._fh
+
+    def append(self, key: bytes, blob: bytes) -> None:
+        if self.offset + len(blob) > (1 << OFF_BITS):
+            if self._fh is not None:
+                self._fh.close()
+                self._fh = None
+            self.archive += 1
+            self.offset = 0
+        f = self._file()
+        f.seek(self.offset)
+        f.write(blob)
+        self.entries[key] = (self.archive, self.offset, len(blob))
+        self.offset += len(blob)
+
+    def close(self) -> None:
+        if self._fh is not None:
+            self._fh.close()
+            self._fh = None
+
+
+def open_store(store: Path):
+    """The store's current (archive, offset, entries) write cursor."""
+    data_dir = store / "Data" / "data"
+    if not (data_dir / "data.000").is_file():
+        die(f"named refusal: {data_dir / 'data.000'} missing; "
+            "run 'cdn_assembler.py store' first")
+    entries = read_store_entries(store)
+    archive = 0
+    while (data_dir / f"data.{archive + 1:03d}").is_file():
+        archive += 1
+    offset = (data_dir / f"data.{archive:03d}").stat().st_size
+    return archive, offset, entries
+
+
+def blob_decode_verify(blob: bytes, ck: bytes, what: str) -> bytes:
+    """BLTE-decode one fetched file and check its md5 against the root ckey."""
+    raw = blob[30:] if blob[:4] != b"BLTE" and blob[30:34] == b"BLTE" else blob
+    decoded, encrypted = blte_decode(raw)
+    if encrypted:
+        die(f"{what}: BLTE contains encrypted chunk(s); refusing "
+            "(the md5 cannot be checked and forge cannot decrypt)")
+    verify_decoded(decoded, ck, what)
+    return decoded
+
+
+def cmd_files(args) -> int:
+    raw = Path(args.raw)
+    store = Path(args.store)
+    build, cdn, parsed, loose, enc_blob, enc_dec, root_ekey, root_blob, \
+        root_dec, _defs = load_raw(raw, need_defs=False)
+    archive, offset, entries = open_store(store)
+    writer = DataWriter(store, archive, offset, entries)
+
+    # The fdid set: either a priced plan file (one fdid per line) or every
+    # listfile path under the given prefixes. Never both, never neither.
+    if args.fdids_from and args.prefixes:
+        die("files: pass --fdids-from or --prefixes, not both")
+    if args.fdids_from:
+        text = Path(args.fdids_from).read_text()
+        try:
+            fdids = sorted({int(tok) for tok in text.split()})
+        except ValueError as e:
+            die(f"files: {args.fdids_from} is not one fdid per line: {e}")
+    elif args.prefixes:
+        listfile = Path(args.listfile)
+        if not listfile.is_file():
+            die(f"files: no listfile at {listfile} (run the 'listfile' command)")
+        prefixes = tuple(f"{p.strip('/').lower()}/".encode()
+                         for p in args.prefixes.split(",") if p.strip())
+        if not prefixes:
+            die("files: --prefixes is empty")
+        fdids = set()
+        for line in listfile.read_bytes().split(b"\n"):
+            cut = line.find(b";")
+            if cut <= 0:
+                continue
+            path = line[cut + 1:].strip().lower()
+            if path.startswith(prefixes):
+                fdids.add(int(line[:cut]))
+        fdids = sorted(fdids)
+    else:
+        die("files: pass --prefixes or --fdids-from")
+
+    storage = Storage(loose, parsed, entries, enc_dec, root_dec, {})
+    plan, missing = plan_files(storage, fdids)
+    already = len(fdids) - len(plan) - len(missing)
+    total = sum(p[4] for p in plan)
+    print(f"plan: {len(fdids):,} fdids -> {len(plan):,} to fetch "
+          f"({total:,} bytes), {already:,} already in store, {len(missing)} missing")
+    for fdid, why in missing[:20]:
+        print(f"  {fdid}: {why}")
+    if len(missing) > 20:
+        print(f"  … and {len(missing) - 20} more missing")
+    if missing and not args.allow_missing:
+        die(f"named refusal: unpriced/missing slot(s) before any GET "
+            f"({len(missing)}); re-run with --allow-missing to proceed anyway")
+    if args.max_bytes and total > args.max_bytes:
+        die(f"named refusal: the plan is {total:,} bytes > --max-bytes "
+            f"{args.max_bytes:,}; nothing was fetched")
+    print(f"disk footprint before: {disk_footprint(store):,} bytes")
+    if args.plan:
+        print("plan-only: no GET performed")
+        writer.close()
+        return 0
+
+    cdn_http = Cdn(CDN_HOST)
+    fetched = failed = 0
+    for fdid, ck, ek, loc, size in plan:
+        try:
+            blob = fetch_any(cdn_http, cdn["archives"].split(),
+                             loose, parsed, ek, attempts=args.attempts)
+            blob_decode_verify(blob, ck, f"fdid {fdid}")
+        except NamedError as e:
+            failed += 1
+            print(f"  FAILED fdid {fdid}: {e}")
+            if not args.allow_missing:
+                writer.close()
+                die(f"named refusal: fdid {fdid} failed mid-bake: {e}")
+            continue
+        writer.append(ek, blob)
+        fetched += 1
+        if fetched % 250 == 0:
+            print(f"  {fetched:,}/{len(plan):,} files, {fetched and writer.offset:,} bytes into data.{writer.archive:03d}")
+    writer.close()
+    write_idx(store, entries)
+    print(f"store extended: {len(entries):,} slots, data.{archive:03d} ended at "
+          f"{offset:,}, data.{writer.archive:03d} now at {writer.offset:,} bytes; "
+          f"fetched {fetched:,}, failed {failed}; "
+          f"disk footprint after: {disk_footprint(store):,} bytes")
+    return 0 if failed == 0 else 2
+
+
 def self_test() -> int:
     """Hermetic plants: each lie must die by name, no network, no clock."""
     global encoding_lookup
@@ -1215,6 +1472,41 @@ def self_test() -> int:
             return 1
     checks += 1
     print("  plant 15 (unknown content key) refuses by name")
+
+    # 16. the files planner names an fdid this storage cannot price; the
+    # command layer refuses before any GET — the same rule `tables` is held to.
+    storage16 = Storage(
+        loose={}, parsed={}, store_entries={}, encoding=b"", root=b"", defs={})
+    storage16.ckey_of = lambda fdid: b"\x03" * 16
+    storage16.ekey_of = lambda ck: b"\x04" * 16
+    storage16.locate = lambda key: None
+    plan16, missing16 = plan_files(storage16, [424242])
+    if plan16 or not missing16 or missing16[0][1] != "ekey not in base storage (patch layer?)":
+        print(f"SELF-TEST FAIL: plan_files wrong refusal: {missing16}")
+        return 1
+    checks += 1
+    print(f"  plant 16 (unpriced fdid) is named, not fetched: {missing16[0][1]}")
+
+    # 17. the data writer rolls to data.001 at the 30-bit offset boundary; the
+    # idx entry carries the new archive number.
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        tstore = Path(td)
+        (tstore / "Data" / "data").mkdir(parents=True)
+        (tstore / "Data" / "data" / "data.000").write_bytes(b"")
+        w17 = DataWriter(tstore, 0, (1 << OFF_BITS) - 4, {})
+        w17.append(b"\x05" * 16, b"abcd")
+        w17.append(b"\x06" * 16, b"efgh")
+        w17.close()
+        if (tstore / "Data" / "data" / "data.001").read_bytes() != b"efgh":
+            print("SELF-TEST FAIL: rollover blob not in data.001")
+            return 1
+        if w17.entries[b"\x05" * 16] != (0, (1 << OFF_BITS) - 4, 4) or \
+           w17.entries[b"\x06" * 16] != (1, 0, 4):
+            print(f"SELF-TEST FAIL: rollover entries wrong: {w17.entries}")
+            return 1
+    checks += 1
+    print("  plant 17 (30-bit rollover) writes data.001 with the right entries")
 
     print(f"self-test: all {checks} planted lies died by name")
     return 0
@@ -1508,6 +1800,37 @@ def main() -> int:
     p.add_argument("--attempts", type=int, default=3,
                    help="fixed fetch attempts per chunk/archive (default 3)")
     p.set_defaults(fn=cmd_wow_exe)
+
+    p = sub.add_parser("listfile")
+    p.add_argument("--out", required=True,
+                   help="where the community listfile csv is stored (pinned "
+                        "local data; the pin JSON lands beside it)")
+    p.add_argument("--pin", default=None,
+                   help="pin JSON to check if present, otherwise write "
+                        "(default <out>.pin.json)")
+    p.add_argument("--release", default=LISTFILE_RELEASE_TAG,
+                   help=f"wowdev/wow-listfile release tag (default {LISTFILE_RELEASE_TAG})")
+    p.add_argument("--force", action="store_true",
+                   help="re-download even when the file exists (the pin still "
+                        "binds the bytes)")
+    p.set_defaults(fn=cmd_listfile)
+
+    p = sub.add_parser("files")
+    common(p)
+    p.add_argument("--listfile", help="pinned community listfile (for --prefixes)")
+    p.add_argument("--prefixes",
+                   help="comma-separated listfile path prefixes whose fdids "
+                        "are fetched, e.g. character/human/,character/dwarf/")
+    p.add_argument("--fdids-from", dest="fdids_from",
+                   help="a file of one fdid per line to fetch (explicit plan)")
+    p.add_argument("--plan", action="store_true", help="print the priced plan, no GET")
+    p.add_argument("--allow-missing", action="store_true",
+                   help="continue on named missing/failed slots (override only)")
+    p.add_argument("--max-bytes", dest="max_bytes", type=int, default=0,
+                   help="refuse (before any GET) when the plan exceeds this many bytes")
+    p.add_argument("--attempts", type=int, default=3,
+                   help="fixed fetch attempts per chunk/archive (default 3)")
+    p.set_defaults(fn=cmd_files)
 
     p = sub.add_parser("self-test")
     p.set_defaults(fn=lambda a: self_test())
