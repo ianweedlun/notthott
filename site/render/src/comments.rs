@@ -970,11 +970,12 @@ pub fn block(
         }
         let minutes = AGES[(index as usize) % AGES.len()]
             + seed_u32(&[kind, page_id, "jitter", &index.to_string()], 41);
+        let initial = member.name.chars().next().map(|c| c.to_ascii_uppercase()).unwrap_or('?');
         comments.push(Comment {
             id: member.id.clone(),
-            avatar: avatars::markup(&member.id, initial, &member.colour, member.has_look),
+            avatar: crate::avatars::markup(&member.id, initial, &member.colour, member.has_look),
             name: member.name.clone(),
-            initial: member.name.chars().next().map(|c| c.to_ascii_uppercase()).unwrap_or('?').to_string(),
+            initial: initial.to_string(),
             race: member.race.clone(),
             class: member.class.clone(),
             level: member.level,
@@ -1147,7 +1148,7 @@ pub fn section(block: &Block) -> String {
         let _ = write!(
             out,
             "<li class=\"comment\">\n\
-             <p class=\"comment-head\">{avatar} <span class=\"comment-name\" style=\"color:{}\">{}</span> \
+             <p class=\"comment-head\">{} <span class=\"comment-name\" style=\"color:{}\">{}</span> \
              <span class=\"comment-meta\">Level {}, {} · {}, {}, {} — {}</span></p>\n\
              <p class=\"comment-body\">{}</p>\n\
              <p class=\"comment-age\">{}</p>\n\
