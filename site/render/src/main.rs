@@ -420,22 +420,34 @@ fn main() {
                 std::process::exit(1);
             }
         };
-        // The name-match quest join (the roster's documented precedent):
-        // a quest whose start/end npc names this npc's name. Names are
-        // not ids — when several roster rows carry this name, the page
-        // says the join may name another npc's quests.
+        // The quest join (the roster's documented precedent): a quest
+        // whose start/end npc names this roster row — by name (the
+        // column is TEXT and the real KB may carry names) or by the id
+        // as the KB recorded it. When a NAME did the matching and
+        // several NPCs share that name, the page says the join may
+        // name another npc's quests; id matches are unambiguous.
+        let id_str = npc.id.to_string();
         let name_matches = npcs
             .iter()
             .filter(|other| other.name.answered() == Some(npc_name))
             .count();
         let mut npc_quests: Vec<(i64, String, String)> = Vec::new();
+        let mut joined_by_name = false;
         for quest in &quests {
             let mut roles: Vec<&str> = Vec::new();
-            if quest.start_npc.answered() == Some(&npc_name.to_string()) {
-                roles.push("starts with");
-            }
-            if quest.end_npc.answered() == Some(&npc_name.to_string()) {
-                roles.push("ends with");
+            for (field, role) in (
+                (&quest.start_npc, "starts with"),
+                (&quest.end_npc, "ends with"),
+            ) {
+                let Some(value) = field.answered() else {
+                    continue;
+                };
+                if value == npc_name {
+                    roles.push(role);
+                    joined_by_name = true;
+                } else if value == &id_str {
+                    roles.push(role);
+                }
             }
             if roles.is_empty() {
                 continue;
@@ -458,7 +470,7 @@ fn main() {
             &drops,
             &vendor,
             &npc_quests,
-            name_matches > 1,
+            joined_by_name && name_matches > 1,
         );
         std::fs::write(dir.join("index.html"), html).expect("write npc page");
         npc_pages += 1;

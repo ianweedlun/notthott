@@ -128,6 +128,8 @@ def expected_from_model(model: Path):
             "select id from r_spells union select spell_id from r_recipes")})
         quest_ids = [r[0] for r in conn.execute(
             "select id from r_quests where name is not null and name != '' order by id")]
+        npc_ids = [r[0] for r in conn.execute(
+            "select id from r_npcs where name is not null and name != '' order by id")]
         suggest = {}
         for kind, fts, table in (
             ("item", "items_fts", "r_items"),
@@ -148,18 +150,20 @@ def expected_from_model(model: Path):
     # render set), never a literal: a kind is in the suggest index only if
     # the renderer emits pages for it AND this model names at least one.
     # The renderer's page surfaces today: items (named rows), quests
-    # (named rows) and spells (named rows + recipe teaching spells); the
-    # NPC kind has no page surface, so it rides the index nowhere.
+    # (named rows), npcs (named roster rows — CAPABILITIES row 4) and
+    # spells (named rows + recipe teaching spells).
     linkable = []
     if item_ids:
         linkable.append("item")
     if quest_ids:
         linkable.append("quest")
+    if npc_ids:
+        linkable.append("npc")
     if spell_ids:
         linkable.append("spell")
     suggest = {k: v for k, v in suggest.items() if k in linkable}
     return {"item_ids": item_ids, "skipped": skipped, "spell_ids": spell_ids,
-            "quest_ids": quest_ids,
+            "quest_ids": quest_ids, "npc_ids": npc_ids,
             "suggest": suggest, "built_at": built_at, "build": build}
 
 
@@ -1946,6 +1950,12 @@ def self_test(dist: Path):
     (ghost / "index.html").write_text("<main>must not exist</main>")
     refuse("quest-page-count", "quest-page-count")
     shutil.rmtree(ghost)
+    # npc-page-count: a page the model's named roster rows do not include.
+    ghost = dist / "npc" / "999"
+    ghost.mkdir(parents=True)
+    (ghost / "index.html").write_text("<main>must not exist</main>")
+    refuse("npc-page-count", "npc-page-count")
+    shutil.rmtree(ghost)
     # escaping, spell flavour: the same rule catches the hostile spell name.
     escaping_spell.write_text(plant(pristine[escaping_spell], "escaping"))
     refuse("escaping", "escaping (spell 505)")
@@ -1962,17 +1972,15 @@ def self_test(dist: Path):
     search_path.write_text(json.dumps(json.loads(pristine_search)[1:]))
     refuse("search-suggest", "search-suggest (dropped row)")
 
-    # search-suggest #2: an NPC row rides the index — a kind whose pages
-    # this render never emitted has no page to link, so the row is either
-    # a stranded click (null url) or a link to a 404. The pristine index
-    # carries no npc rows (that is the fix), so the plant INJECTS one.
+    # search-suggest #2: an NPC row whose page this render never emitted —
+    # since row 4 the npc kind is legal on the index, so the lie is no
+    # longer "an npc row at all" but one linking a page that does not
+    # exist. The row sits in its CORRECT kind slot (between the quests
+    # and the spells) and names /npc/999/, which no render of this model
+    # wrote: the no-such-page rule must catch it, not the kind clause.
     planted = json.loads(pristine_search)
     npc_row = dict(planted[0])
-    npc_row.update({"kind": "npc", "id": 1, "name": "Injected NPC", "url": "/npc/1/"})
-    # The row must sit in its CORRECT kind slot (between the quests and the
-    # spells): an appended row dies at the kind-order check before the
-    # no-page-surface clause can speak — fry's live proof (t_ee044337):
-    # with the row appended, a merge that dropped the clause went green.
+    npc_row.update({"kind": "npc", "id": 999, "name": "Injected NPC", "url": "/npc/999/"})
     first_spell = next(i for i, r in enumerate(planted)
                        if r["kind"] == "spell")
     planted.insert(first_spell, npc_row)

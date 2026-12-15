@@ -444,6 +444,24 @@ def main():
     # An object-name authority row: the overlay's object sources resolve
     # their names here (the KB has no object rows).
     pinned_write(forever / "object.jsonl", json.dumps({"id": 7, "name": "Fixture Barrel"}) + "\n")
+    # The NPC surfaces' two fixture inputs (CAPABILITIES row 4): the roster
+    # (npc 1, the KB's own fixture row, answered by the dataset) and one
+    # spawn point for it. The dataset's own manifest must declare both, the
+    # same way it declares item_source.jsonl.
+    npc_rows = [
+        {
+            "id": 1, "name": "NPC 1", "subname": "Fixture Vendor",
+            "level_min": 10, "level_max": 20, "rank": 0,
+            "faction_template": 7,
+        },
+    ]
+    npc_text = "".join(json.dumps(row, sort_keys=True) + "\n" for row in npc_rows)
+    pinned_write(forever / "npc.jsonl", npc_text)
+    spawn_rows = [
+        {"kind": "npc", "id": 1, "n": 1, "map": 1, "x": 100.0, "y": 200.0, "z": -50.0},
+    ]
+    spawn_text = "".join(json.dumps(row, sort_keys=True) + "\n" for row in spawn_rows)
+    pinned_write(forever / "spawn.jsonl", spawn_text)
     # The dataset's own manifest: the version the pages must print, and the
     # hash the builder verifies before a single row is imported.
     pinned_write(
@@ -455,8 +473,46 @@ def main():
                     {
                         "path": "forever-db/data/item_source.jsonl",
                         "hash": "sha256:" + sha256(forever / "item_source.jsonl"),
-                    }
+                    },
+                    {
+                        "path": "forever-db/data/npc.jsonl",
+                        "hash": "sha256:" + sha256(forever / "npc.jsonl"),
+                    },
+                    {
+                        "path": "forever-db/data/spawn.jsonl",
+                        "hash": "sha256:" + sha256(forever / "spawn.jsonl"),
+                    },
                 ],
+            },
+            sort_keys=True,
+        ) + "\n",
+    )
+
+    # The reduced EG vendor stock: one vendor (npc 1) with two entries, one
+    # priced in gold and one with no cost recorded (the snapshot's own
+    # absence). The manifest declares the produced sha256, licence and
+    # upstream — the builder refuses the file whose bytes disagree.
+    vendors_doc = {
+        "build": "1.60.1.70170",
+        "vendors": {
+            "1": [
+                {"item": 868, "cost": 12345, "stack": 5},
+                {"item": 869, "cost": None, "stack": 1},
+            ],
+        },
+    }
+    vendors_path = polestar / "data" / "forever" / "npc-vendors.json"
+    pinned_write(
+        vendors_path,
+        json.dumps(vendors_doc, sort_keys=True, indent=1) + "\n",
+    )
+    pinned_write(
+        vendors_path.parent / "npc-vendors.source.json",
+        json.dumps(
+            {
+                "sha256": sha256(vendors_path),
+                "licence": "CC BY 4.0",
+                "upstream": "https://github.com/JIVESCORP/eg-link-output-wowf",
             },
             sort_keys=True,
         ) + "\n",
