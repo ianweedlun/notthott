@@ -23,6 +23,13 @@
   renders against a pinned avatar cache root (`block_in`), cold and warm, so
   which PNGs a bake has left on disk never decides the verdict — a golden
   that flips after a bake is not a verification.
+- **The cast has hair.** Block 0 of the HD models is the hair-style
+  alternatives (id 0 is the bald cap), but the render job always named 0,
+  and the renderer's one-variant-per-group rule kept the lowest id — so
+  every haircut lost to the bald cap and all hundred busts rendered bald.
+  `0` is now only the default when no customisation choice names a hair
+  section; the owner's re-bake shows purple night-elf styles, human hair
+  with beards, and horn-and-fur tauren unchanged.
 
 Deterministic from the live build's tables: `looks.py --check` exits 0 against
 the committed record, and the producer's 18 rule/refusal tests pass. The

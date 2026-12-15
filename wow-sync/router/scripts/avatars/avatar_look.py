@@ -533,13 +533,21 @@ def resolve(client: Client, tables: Tables, member: dict, out: Path, size: int,
 
     # Geometry: every axis contributes the sections its choice names, and the
     # head shell defaults to 3202 only when no Face Shape choice owns it.
-    geosets = [0]
+    # Block 0 (ids 0..26) is the hair-style alternatives — id 0 is the bald
+    # cap — so 0 is only a default when no choice named a hair section; the
+    # renderer keeps one variant per group, and 0 always in the job would
+    # beat every real haircut (the whole cast rendered bald that way).
+    geosets = []
+    named_hair = False
     picked_face = False
     for name in sorted(axes):
         choice = tables.choice(axes[name]["choice"])
         ids = tables.geoset_ids(int(choice["ID"]))
         picked_face = picked_face or any(3200 <= gid < 3300 for gid in ids)
+        named_hair = named_hair or any(0 <= gid < 100 for gid in ids)
         geosets += ids
+    if not named_hair:
+        geosets.append(0)
     if not picked_face:
         geosets.append(GEOMETRY_HEAD)
 
