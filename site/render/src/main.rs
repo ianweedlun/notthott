@@ -1506,6 +1506,7 @@ fn render_spell_page(
 <head>
 <meta charset="utf-8">
 <title>{title} — notthott</title>
+<link rel="icon" href="data:,">
 </head>
 <body>
 <nav><a href="/">notthott</a></nav>
