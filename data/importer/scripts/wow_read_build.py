@@ -109,6 +109,63 @@ DURABILITY_DIR = (REPO_ROOT / 'wow-sync/databases/polestar/data/sources'
 DURABILITY_CSV = DURABILITY_DIR / 'item_template_durability.csv'
 DURABILITY_MANIFEST = DURABILITY_DIR / 'source.json'
 
+# The replacement registry (docs/durability-source-registry.json): the
+# active source's standing, data-driven. A build reads the row for
+# DURABILITY_DIR.name() and records it, so the renderer can tell a visitor
+# that the recorded value is the stale 1.12.1 extract and the authoritative
+# data is being replaced — or, once a current extract is registered, render
+# that source's claim instead. A source the registry does not list, or marks
+# superseded, refuses the build by name rather than being read blind.
+DURABILITY_REGISTRY = REPO_ROOT / 'docs' / 'durability-source-registry.json'
+DURABILITY_SOURCE_NAME = Path(DURABILITY_DIR).name
+DURABILITY_STATUSES = frozenset({'current', 'stale-pending-replacement',
+                                 'superseded'})
+
+
+def _durability_replacement_meta():
+    """The active source's registry row, as read-model meta.
+
+    Data, not a page special case: the registry names the standing of the
+    source the build is reading, and the build records it so the renderer
+    can (a) attach the replacement-pending note to the known value while no
+    current extract has landed, or (b) render the current source's claim.
+    An unlisted or superseded source refuses here, by name, instead of being
+    read as if it were authoritative.
+    """
+    try:
+        registry = json.loads(DURABILITY_REGISTRY.read_text(encoding='utf-8'))
+    except OSError:
+        raise SystemExit(
+            f'WOW_READ_BUILD refusal: no durability source registry at '
+            f'{DURABILITY_REGISTRY}; the active source {DURABILITY_SOURCE_NAME} '
+            f'cannot be recorded as current or stale')
+    except ValueError as exc:
+        raise SystemExit(f'WOW_READ_BUILD refusal: {DURABILITY_REGISTRY} is not JSON: {exc}')
+    entry = (registry.get('sources') or {}).get(DURABILITY_SOURCE_NAME)
+    if entry is None:
+        raise SystemExit(
+            f'WOW_READ_BUILD refusal: durability source {DURABILITY_SOURCE_NAME} '
+            f'is not listed in {DURABILITY_REGISTRY}; a tier-2 source must be '
+            f'registered current or stale-pending-replacement before a build '
+            f'reads it')
+    status = entry.get('status')
+    if status not in DURABILITY_STATUSES:
+        raise SystemExit(
+            f'WOW_READ_BUILD refusal: {DURABILITY_SOURCE_NAME} has unknown '
+            f'registry status {status!r}')
+    if status == 'superseded':
+        raise SystemExit(
+            f'WOW_READ_BUILD refusal: {DURABILITY_SOURCE_NAME} is superseded by '
+            f"{entry.get('replacement')!r}; the build must read the replacement, "
+            f'not the superseded extract')
+    return {
+        'durability_replacement_status': status,
+        'durability_replacement_note': '' if status == 'current'
+        else str(entry.get('note') or ''),
+        'durability_replacement_claim': '' if status == 'stale-pending-replacement'
+        else str(entry.get('claim') or ''),
+    }
+
 # The reads and writes of the durability answer this build carries. `kb_items`
 # is a source read: more KB items means more `r_items` rows. The extract and
 # its manifest are source reads too: a different extract joins different
@@ -132,8 +189,11 @@ BINDINGS = {
                     "starts_quest", "wowhead", "source_db", "source_table",
                     "source_id", "built_at", "max_durability"],
         "read_model_meta_keys": ["durability_extract", "durability_sha256",
-                                 "durability_rows", "durability_absent",
-                                 "durability_licence", "durability_upstream"],
+                                         "durability_rows", "durability_absent",
+                                         "durability_licence", "durability_upstream",
+                                         "durability_replacement_status",
+                                         "durability_replacement_note",
+                                         "durability_replacement_claim"],
     },
 }
 
@@ -1951,6 +2011,10 @@ def main():
     durability_meta = {}
     if 'items' in groups:
       durability, durability_meta = _load_durability()
+      # The registry standing of the source just read (stale-pending-
+      # replacement with its note, or current with its claim). Refuses by
+      # name if the source is unlisted or superseded.
+      durability_meta.update(_durability_replacement_meta())
       # `quality` in r_items is the KB's quality DESIGNATION. The staged KB
       # carries it in `quality_name` (TEXT) beside the numeric `quality` id
       # (gblaku 2026-12); the older KB shape held only the text column. Both
@@ -2146,6 +2210,12 @@ def main():
         ('durability_absent', durability_meta['durability_absent']),
         ('durability_licence', durability_meta['durability_licence']),
         ('durability_upstream', durability_meta['durability_upstream']),
+        ('durability_replacement_status',
+         durability_meta.get('durability_replacement_status', '')),
+        ('durability_replacement_note',
+         durability_meta.get('durability_replacement_note', '')),
+        ('durability_replacement_claim',
+         durability_meta.get('durability_replacement_claim', '')),
         ]
     for key, value in pairs:
         dst.execute('insert or replace into read_model_meta values (?,?)', (key, value))

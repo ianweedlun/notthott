@@ -758,6 +758,7 @@ fn item_field_row(
                 claim: Some(&claim),
                 capability: "items",
                 full: false,
+                age: None,
             });
             format!(
                 r#"<tr id="claim-{field_name}"><th scope="row">{label}</th><td {attrs}>{value} {receipt} <small class="src">source: {source}</small></td></tr>"#,
@@ -773,6 +774,12 @@ fn item_field_row(
 }
 
 /// The item page's integer row, with the receipt.
+///
+/// `note`/`claim` are the durability source's replacement-registry standing:
+/// a note travels with a known value that no current extract backs, a claim
+/// is the landed wording a current source renders. Both are data from the
+/// build (read_model_meta), not a page special case; every other row passes
+/// `None, None`.
 #[allow(clippy::too_many_arguments)]
 fn item_int_field_row(
     label: &str,
@@ -781,6 +788,8 @@ fn item_int_field_row(
     render: fn(i64) -> String,
     item_id: i64,
     page_built_at: &str,
+    note: Option<&str>,
+    claim: Option<&str>,
 ) -> String {
     match field {
         Field::Answered {
@@ -791,21 +800,43 @@ fn item_int_field_row(
         } => {
             let attrs = data_attrs(field_name, stamp, &built_at.0, *tier, &value.to_string());
             let source = crate::visible_source(stamp);
-            let claim = format!("item/{item_id}/{field_name}");
+            let claim_text = format!("item/{item_id}/{field_name}");
+            let stale = note.is_some();
             let receipt = design::receipt(&design::Receipt {
-                verb: design::verb_for_tier(*tier),
+                verb: if stale {
+                    design::Verb::StaleExtract
+                } else {
+                    design::verb_for_tier(*tier)
+                },
                 built_at: &built_at.0,
                 page_built_at,
                 source: "",
-                claim: Some(&claim),
+                claim: Some(&claim_text),
                 capability: "items",
                 full: false,
+                age: if stale { Some("replacement pending") } else { None },
             });
+            let mut source_note = String::new();
+            if let Some(note) = note {
+                let _ = write!(
+                    source_note,
+                    r#"<p class="src-note">{}</p>"#,
+                    crate::esc(note)
+                );
+            }
+            if let Some(claim) = claim {
+                let _ = write!(
+                    source_note,
+                    r#"<p class="src-note">{}</p>"#,
+                    crate::esc(&claim.replace("{value}", &render(*value)))
+                );
+            }
             format!(
-                r#"<tr id="claim-{field_name}"><th scope="row">{label}</th><td {attrs}>{shown} {receipt} <small class="src">source: {source}</small></td></tr>"#,
+                r#"<tr id="claim-{field_name}"><th scope="row">{label}</th><td {attrs}>{shown} {receipt} <small class="src">source: {source}</small>{source_note}</td></tr>"#,
                 shown = esc(&render(*value)),
                 receipt = receipt,
                 source = esc(&source),
+                source_note = source_note,
             )
         }
         Field::Absent { reason, .. } => format!(
@@ -945,6 +976,7 @@ fn source_cell(drop: &ItemDrop, page_built_at: &str) -> String {
                 claim: Some(&claim),
                 capability: "items",
                 full: false,
+                age: None,
             });
             format!(
                 r#"<td {attrs}>{value} <span class="smallprint">{target}</span> {receipt}</td>"#,
@@ -1112,6 +1144,20 @@ fn render_item_page(
         .cloned()
         .unwrap_or_else(|| format!("Item {}", item.id));
     let page_built_at = model.built_at();
+    // The durability source's registry standing (docs/durability-source-
+    // registry.json), recorded by the build. A stale-pending-replacement
+    // source carries the note that travels with the known value; a current
+    // source carries the landed claim. Data, not a page special case — a
+    // model built before the registry has neither.
+    let replacement = model.durability_replacement().unwrap_or(None);
+    let (replacement_note, replacement_claim) = match replacement.as_ref() {
+        Some(r) if r.status == "stale-pending-replacement" => (
+            (!r.note.is_empty()).then_some(r.note.as_str()),
+            None,
+        ),
+        Some(r) => (None, (!r.claim.is_empty()).then_some(r.claim.as_str())),
+        None => (None, None),
+    };
     let mut rows = String::new();
     rows.push_str(&item_int_field_row(
         "Sell price",
@@ -1120,6 +1166,8 @@ fn render_item_page(
         money,
         item.id,
         page_built_at,
+        None,
+        None,
     ));
     rows.push_str(&item_field_row(
         "Item class",
@@ -1142,6 +1190,8 @@ fn render_item_page(
         |v| v.to_string(),
         item.id,
         page_built_at,
+        None,
+        None,
     ));
     // The Wowhead citation row is gone outright (owner ruling §2,
     // docs/decisions/2026-12-14-owner-directives-late.md): no item page
@@ -1155,6 +1205,8 @@ fn render_item_page(
         |v| v.to_string(),
         item.id,
         page_built_at,
+        replacement_note,
+        replacement_claim,
     ));
 
     // The client's own icon (tier `client`), when this render carries an

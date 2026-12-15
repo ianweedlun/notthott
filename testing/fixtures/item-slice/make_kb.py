@@ -389,6 +389,16 @@ def main():
     os.utime(durability_csv, (FIXTURE_EPOCH, FIXTURE_EPOCH))
     os.utime(source_json, (FIXTURE_EPOCH, FIXTURE_EPOCH))
 
+    # The replacement registry the build reads (docs/durability-source-registry.json),
+    # staged into the fixture tree so the fixture build records the same
+    # standing as the real tree: this source is the stale 1.12.1 extract, and
+    # its row carries the replacement-pending note into the fixture goldens.
+    registry_src = (Path(__file__).resolve().parents[3]
+                    / 'docs' / 'durability-source-registry.json')
+    registry_dst = out_dir / 'docs' / 'durability-source-registry.json'
+    registry_dst.parent.mkdir(parents=True, exist_ok=True)
+    registry_dst.write_text(registry_src.read_text(encoding='utf-8'), encoding='utf-8')
+
     # The Wowhead Forever citation-coverage input died with the citations
     # (owner ruling §2, docs/decisions/2026-12-14-owner-directives-late.md;
     # card t_0f5749e6). The fixture writes none; the item pages cite

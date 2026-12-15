@@ -25,6 +25,11 @@ pub enum Verb {
     Players,
     /// We computed: a join or arithmetic over the tiers above.
     Computed,
+    /// The extract is stale: the value is recorded from a superseded source,
+    /// and the receipt does not attest the build it is read against. Still
+    /// server-tier — the data is server data — but it does not claim the
+    /// current build (owner ruling 2026-12-15, "What this means").
+    StaleExtract,
 }
 
 impl Verb {
@@ -34,6 +39,7 @@ impl Verb {
             Verb::Server => "The server says",
             Verb::Players => "Players report",
             Verb::Computed => "We computed",
+            Verb::StaleExtract => "The extract is stale",
         }
     }
 
@@ -45,6 +51,7 @@ impl Verb {
             Verb::Server => "server",
             Verb::Players => "kb",
             Verb::Computed => "computed",
+            Verb::StaleExtract => "server",
         }
     }
 }
@@ -147,9 +154,17 @@ pub struct Receipt<'a> {
     /// The capability the claim lives under (`items`, `spells`, ...).
     pub capability: &'a str,
     pub full: bool,
+    /// A fixed age instead of the built-at/page age: the stale-extract
+    /// receipt states its standing ("replacement pending") rather than
+    /// measuring a gap that would say "same build" for a 2024 extract.
+    pub age: Option<&'a str>,
 }
 
 pub fn receipt(r: &Receipt<'_>) -> String {
+    let age = r
+        .age
+        .map(|age| age.to_string())
+        .unwrap_or_else(|| age_label(r.built_at, r.page_built_at));
     let mut out = String::new();
     let _ = write!(
         out,
@@ -158,7 +173,7 @@ pub fn receipt(r: &Receipt<'_>) -> String {
         r.verb.label().replace(' ', "-"),
         r.verb.tier_class(),
         crate::esc(r.built_at),
-        crate::esc(&age_label(r.built_at, r.page_built_at)),
+        crate::esc(&age),
     );
     if let Some(claim) = r.claim {
         let _ = write!(out, " data-claim=\"{}\"", crate::esc(claim));
@@ -168,7 +183,7 @@ pub fn receipt(r: &Receipt<'_>) -> String {
         out,
         r#" <span class="receipt-dot" aria-hidden="true"></span> <span class="receipt-verb">{}</span> <span class="receipt-age">{}</span>"#,
         crate::esc(r.verb.label()),
-        crate::esc(&age_label(r.built_at, r.page_built_at)),
+        crate::esc(&age),
     );
     if r.full && !r.source.is_empty() {
         let _ = write!(out, r#" <span class="receipt-source">{}</span>"#, crate::esc(r.source));

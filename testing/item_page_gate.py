@@ -50,7 +50,7 @@ import sys
 import tempfile
 import typing
 from html.parser import HTMLParser
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 REPO = Path(__file__).resolve().parents[1]
 # The committed baseline is the FIXTURE build (the same tree the gate builds
@@ -289,9 +289,122 @@ def model_stamps(model: Path):
     return meta["built_at"], meta["build"]
 
 
-def check_pages(dist: Path, stamps: tuple):
+DURABILITY_REGISTRY = REPO / "docs" / "durability-source-registry.json"
+DURABILITY_REGISTRY_ENV = "NOTTHOTT_DURABILITY_REGISTRY"
+
+
+def durability_registry() -> dict:
+    """The replacement registry (docs/durability-source-registry.json),
+    or a refusal by name when it is missing or malformed. The switch is
+    this file, not a page special case."""
+    path = Path(os.environ.get(DURABILITY_REGISTRY_ENV) or DURABILITY_REGISTRY)
+    try:
+        registry = json.loads(path.read_text(encoding="utf-8"))
+    except OSError:
+        fail("durability-registry", f"the replacement registry {path} is unreadable")
+    except ValueError as exc:
+        fail("durability-registry", f"{path} is not JSON: {exc}")
+    sources = registry.get("sources")
+    if not isinstance(sources, dict):
+        fail("durability-registry", f"{path} carries no sources object")
+    return sources
+
+
+def _cell_html(raw: str, field: str) -> str:
+    """The inner HTML of the first td carrying data-field=field ('' if absent)."""
+    match = re.search(
+        rf'<td\b[^>]*data-field="{re.escape(field)}"[^>]*>(.*?)</td>', raw, re.DOTALL
+    )
+    return match.group(1) if match else ""
+
+
+def check_durability_replacement(dist: Path, model: Path):
+    """The replacement-pending receipt (owner ruling 2026-12-15).
+
+    The build records the active durability source's registry standing in
+    read_model_meta; this rule makes the page honour it. When the source is
+    stale-pending-replacement, every max_durability cell from that extract
+    must carry the recorded note and must not claim the current build; when
+    it is current, the note must yield and the source's claim must be
+    rendered with the value. A build whose recorded standing disagrees with
+    the registry is refused, so the note cannot be hardcoded or stale.
+    """
+    sources = durability_registry()
+    conn = sqlite3.connect(f"file:{model}?mode=ro", uri=True)
+    try:
+        meta = dict(conn.execute("select key, value from read_model_meta").fetchall())
+    finally:
+        conn.close()
+    extract = meta.get("durability_extract", "")
+    source_dir = PurePosixPath(extract).parent.name if extract else ""
+    entry = sources.get(source_dir)
+    if entry is None:
+        fail("durability-registry",
+             f"the model reads {source_dir!r}, which the registry does not list")
+    status = entry.get("status")
+    recorded = meta.get("durability_replacement_status", "")
+    if recorded and recorded != status:
+        fail("durability-registry-agreement",
+             f"the build recorded {recorded!r} for {source_dir} but the "
+             f"registry says {status!r}")
+    note = entry.get("note") or ""
+    claim = entry.get("claim") or ""
+    expected_sha = meta.get("durability_sha256", "")
+    for id_ in sorted(int(p.name) for p in (dist / "item").iterdir()):
+        page = Page(dist / "item" / str(id_) / "index.html")
+        for attrs in page.attrs:
+            if attrs.get("data-field") != "max_durability":
+                continue
+            if attrs.get("data-absent") == "1":
+                # An item the extract does not name: a named absence, not a
+                # served value, so it carries no receipt and no note.
+                continue
+            if attrs.get("data-tier") != "server":
+                fail("durability-source-pin",
+                     f"item {id_}: max_durability is not server-tier")
+            if attrs.get("data-sha256") != expected_sha:
+                fail("durability-source-pin",
+                     f"item {id_}: max_durability carries sha "
+                     f"{attrs.get('data-sha256')!r}, the model's extract is "
+                     f"{expected_sha!r}")
+            cell = _cell_html(page.raw, "max_durability")
+            lowered = cell.lower()
+            if status == "stale-pending-replacement":
+                if note and note not in cell:
+                    fail("durability-replacement-pending",
+                         f"item {id_}: the stale 1.12.1 extract is served "
+                         f"without the replacement-pending note")
+                if "client data" in lowered:
+                    fail("durability-replacement-wording",
+                         f"item {id_}: the receipt says 'client data' for a "
+                         f"stale extract")
+                if "the server says" in lowered:
+                    fail("durability-replacement-wording",
+                         f"item {id_}: the receipt says 'the server says' for "
+                         f"a stale extract instead of naming it stale")
+            elif status == "current":
+                notes = re.findall(r'<p class="src-note">(.*?)</p>', cell, re.DOTALL)
+                expected = claim.replace("{value}", attrs.get("data-value", "")) if claim else ""
+                if claim:
+                    if len(notes) != 1 or notes[0].strip() != expected.strip():
+                        fail("durability-stale-note-on-current",
+                             f"item {id_}: a current extract carries a source note "
+                             f"that is not the recorded claim {expected!r}")
+                    wanted = expected
+                    if wanted not in cell:
+                        fail("durability-claim-missing",
+                             f"item {id_}: the current extract's claim is not "
+                             f"rendered with the value")
+                elif notes:
+                    fail("durability-stale-note-on-current",
+                         f"item {id_}: a current extract carries a source note "
+                         f"but no recorded claim")
+
+
+def check_pages(dist: Path, stamps: tuple, model: Path | None = None):
     """B5/B6/B7/B8/B10/B11/B15 over the fresh render, plus the
-    no-wowhead-citations rule (t_0f5749e6)."""
+    no-wowhead-citations rule (t_0f5749e6) and the durability replacement
+    receipt (this card)."""
     built_at, kb_build = stamps
     for id_ in sorted(int(p.name) for p in (dist / "item").iterdir()):
         page = Page(dist / "item" / str(id_) / "index.html")
@@ -395,6 +508,12 @@ def check_pages(dist: Path, stamps: tuple):
     check_external_resources((dist / "index.html").read_text(), "the landing")
     check_external_resources(
         (dist / "search" / "index.html").read_text(), "the search shell")
+
+    # The replacement-pending receipt runs last, so a plant that strips an
+    # extract pin dies by the rule that owns the pin (server-tier-pins), not
+    # by this one; a page that is otherwise clean still owes its note.
+    if model is not None:
+        check_durability_replacement(dist, model)
 
 
 def check_golden_manifest(model: Path, golden: Path):
@@ -680,7 +799,7 @@ def from_self_test():
     golden = Path(os.environ[GOLDEN_ENV]) if GOLDEN_ENV in os.environ else root / "golden"
     expected_rows, _skipped = expected_from_model(model)
     check_page_set(dist, [row[0] for row in expected_rows])
-    check_pages(dist, model_stamps(model))
+    check_pages(dist, model_stamps(model), model)
     check_icons(dist)
     check_drop_sources(dist, model)
     check_search_index(dist, expected_rows)
@@ -789,6 +908,38 @@ def self_test(dist: Path, expected_rows: list, expected_skipped: int):
         print(baseline.stdout + baseline.stderr)
         sys.exit(1)
 
+    # --- the replacement-pending receipt (this card) -------------------
+    # The fixture serves the stale 1.12.1 extract, so the baseline page
+    # carries the note. Two plants on that side: the note stripped (the
+    # build serving the stale extract without it) and the old
+    # "The server says / same build" receipt restored (the wording the
+    # ruling forbids). Both must refuse by name. They are appended BEFORE
+    # the scenario loop below, so the run actually exercises them.
+    stale_note = json.loads(
+        (REPO / "docs/durability-source-registry.json").read_text()
+    )["sources"]["cmangos-item-durability-1.12.1"]["note"]
+
+    def strip_src_note(page_html: str) -> str:
+        return re.sub(r'<p class="src-note">.*?</p>\n?', "", page_html,
+                      count=1, flags=re.DOTALL)
+
+    def restore_server_receipt(page_html: str) -> str:
+        return (page_html
+                .replace('data-verb="The-extract-is-stale"',
+                         'data-verb="The-server-says"')
+                .replace('data-age="replacement pending"',
+                         'data-age="same build"')
+                .replace('>The extract is stale</span>',
+                         '>The server says</span>')
+                .replace('>replacement pending</span>',
+                         '>same build</span>'))
+
+    scenarios.append(("durability-replacement-pending", "item/872/index.html",
+                      lambda: strip_src_note(pristine_pages["item/872/index.html"])))
+    scenarios.append(("durability-replacement-wording", "item/872/index.html",
+                      lambda: restore_server_receipt(
+                          pristine_pages["item/872/index.html"])))
+
     def read_pristine(rel: str) -> str:
         return pristine_pages[rel]
 
@@ -801,6 +952,82 @@ def self_test(dist: Path, expected_rows: list, expected_skipped: int):
             (dist / rel).write_text(plant())
             expect_red(rule, run_gate())
             (dist / rel).write_text(pristine_pages[rel])
+
+        # Current-extract build: the same fixture, re-built with the registry
+        # saying current and a fresh sha, so the note yields and the claim
+        # renders with the value. The gate must pass it — and must refuse the
+        # same page once the stale note is put back.
+        root = fixture_root()
+        claim = "current tier-2 extract (replacing stale 1.12.1) says {value}"
+        current_registry = root / "registry-current.json"
+        document = json.loads(
+            (REPO / "docs/durability-source-registry.json").read_text()
+        )
+        document["sources"]["cmangos-item-durability-1.12.1"]["status"] = "current"
+        document["sources"]["cmangos-item-durability-1.12.1"]["claim"] = claim
+        document["sources"]["cmangos-item-durability-1.12.1"].pop("note", None)
+        current_registry.write_text(json.dumps(document, indent=2) + "\n",
+                                   encoding="utf-8")
+        new_sha = "f" * 64
+        model_path = root / "kbroot/wow-sync/databases/recipes/wow-forever-db/wow_read.db"
+        connection = sqlite3.connect(model_path)
+        backup = {}
+        try:
+            for key, value in (
+                ("durability_replacement_status", "current"),
+                ("durability_replacement_note", ""),
+                ("durability_replacement_claim", claim),
+                ("durability_sha256", new_sha),
+            ):
+                row = connection.execute(
+                    "select value from read_model_meta where key=?", (key,)
+                ).fetchone()
+                backup[key] = row[0] if row else ""
+                connection.execute("update read_model_meta set value=? where key=?",
+                                   (value, key))
+            connection.commit()
+        finally:
+            connection.close()
+        dist_current = root / "dist-current"
+        render(model_path, dist_current)
+        golden_current = root / "golden-current"
+        shutil.copytree(GOLDEN, golden_current)
+        shutil.copy2(dist_current / "item/872/index.html",
+                     golden_current / "item/872/index.html")
+        os.environ[DIST_ENV] = str(dist_current)
+        os.environ[GOLDEN_ENV] = str(golden_current)
+        os.environ[DURABILITY_REGISTRY_ENV] = str(current_registry)
+        try:
+            baseline = run_gate()
+            if baseline.returncode != 0:
+                print("ITEM_PAGE_GATE SELF-TEST FAIL: the current-extract build "
+                      "is refused with the note yielded — the switch does not "
+                      "work. Verdict:")
+                print(baseline.stdout + baseline.stderr)
+                sys.exit(1)
+            current_page = (dist_current / "item/872/index.html").read_text()
+            planted_note = re.sub(
+                r'(<tr id="claim-max_durability".*?</td>)',
+                lambda m: m.group(1)[:-len("</td>")]
+                + f'<p class="src-note">{stale_note}</p></td>',
+                current_page, count=1, flags=re.DOTALL,
+            )
+            (dist_current / "item/872/index.html").write_text(planted_note)
+            expect_red("durability-stale-note-on-current", run_gate())
+        finally:
+            # Put the main fixture back to its stale standing so the plain
+            # gate that follows sees the same build it started with.
+            connection = sqlite3.connect(model_path)
+            try:
+                for key, value in backup.items():
+                    connection.execute(
+                        "update read_model_meta set value=? where key=?", (value, key))
+                connection.commit()
+            finally:
+                connection.close()
+            os.environ.pop(DIST_ENV, None)
+            os.environ.pop(GOLDEN_ENV, None)
+            os.environ.pop(DURABILITY_REGISTRY_ENV, None)
 
         # Whole-tree plants: a ghost page, a truncated index, a tampered
         # golden (the scratch copy — never the committed one).
@@ -982,7 +1209,7 @@ def main():
         golden = Path(argv[argv.index("--golden") + 1]) if "--golden" in argv else None
         expected_rows, _skipped = expected_from_model(model)
         check_page_set(dist, [row[0] for row in expected_rows])
-        check_pages(dist, model_stamps(model))
+        check_pages(dist, model_stamps(model), model)
         check_icons(dist)
         check_drop_sources(dist, model)
         check_search_index(dist, expected_rows)
@@ -1016,7 +1243,7 @@ def main():
 
         check_counts(stdout, expected_rows, expected_skipped)
         check_page_set(dist, [row[0] for row in expected_rows])
-        check_pages(dist, model_stamps(model))
+        check_pages(dist, model_stamps(model), model)
         check_icons(dist)
         check_drop_sources(dist, model)
         check_search_index(dist, expected_rows)

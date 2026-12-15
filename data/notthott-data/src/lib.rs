@@ -1315,6 +1315,16 @@ impl ReadModel {
         &self.quests_json_sha256
     }
 
+    /// The durability source's replacement-registry standing, when the build
+    /// recorded one (`docs/durability-source-registry.json`). `None` on a
+    /// model built before the registry existed: the page shows neither a
+    /// note nor a claim, which is the honest old behaviour.
+    pub fn durability_replacement(
+        &self,
+    ) -> Result<Option<DurabilityReplacement>, ReadError> {
+        durability_replacement_from(&self.conn)
+    }
+
     /// Every quest row, ascending by id. `GroupAbsent` when the model never
     /// built the quests group — an empty `r_quests` is `Ok(vec![])`.
     pub fn quests(&self) -> Result<Vec<Quest>, ReadError> {
@@ -2003,6 +2013,43 @@ fn meta_or(conn: &Connection, key: &'static str) -> Result<String, ReadError> {
     .map_err(|_| ReadError::MetaMissing { key })
 }
 
+/// The durability source's replacement-registry standing, when the build
+/// recorded one. `Ok(None)` on a model built before the registry existed —
+/// the page then shows neither a note nor a claim.
+pub fn durability_replacement_from(
+    conn: &Connection,
+) -> Result<Option<DurabilityReplacement>, ReadError> {
+    let status: Option<String> = conn
+        .query_row(
+            "SELECT value FROM read_model_meta WHERE key = ?1",
+            ["durability_replacement_status"],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| ReadError::QueryFailed { cause: e.to_string() })?;
+    let status = status.unwrap_or_default();
+    if status.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(DurabilityReplacement {
+        status,
+        note: meta_optional_string(conn, "durability_replacement_note")?,
+        claim: meta_optional_string(conn, "durability_replacement_claim")?,
+    }))
+}
+
+fn meta_optional_string(conn: &Connection, key: &str) -> Result<String, ReadError> {
+    Ok(conn
+        .query_row(
+            "SELECT value FROM read_model_meta WHERE key = ?1",
+            [key],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()
+        .map_err(|e| ReadError::QueryFailed { cause: e.to_string() })?
+        .unwrap_or_default())
+}
+
 /// The durability extract's pins, read once at open — from meta, never a
 /// host path.
 #[derive(Debug, Clone)]
@@ -2010,6 +2057,20 @@ struct ExtractPins {
     sha256: String,
     licence: String,
     upstream: String,
+}
+
+/// The durability source's standing in the replacement registry
+/// (docs/durability-source-registry.json), recorded by the build into
+/// `read_model_meta`. `status` is `current` or `stale-pending-replacement`;
+/// `note` travels with a known value that no current extract backs, and
+/// `claim` is the landed wording a current source renders with `{value}`.
+/// An empty status means the model predates the registry: no note and no
+/// claim, which is the honest old behaviour, never a silent upgrade.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DurabilityReplacement {
+    pub status: String,
+    pub note: String,
+    pub claim: String,
 }
 
 /// The overlay row's answered fields: Tier::Server (a pinned external

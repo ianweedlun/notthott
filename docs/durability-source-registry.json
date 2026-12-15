@@ -1,0 +1,16 @@
+{
+  "about": "Which tier-2 server extract is authoritative for max durability today, and what is replacing it. The build reads the active source's row and stamps it into the read model; the renderer appends the recorded note when the status is stale-pending-replacement, and the recorded claim when it is current. A build that reads a source this registry marks superseded refuses by name, and a source it does not list refuses too, so a tier-2 source cannot enter the build unrecorded.",
+  "key": "the source directory name under wow-sync/databases/polestar/data/sources/",
+  "statuses": {
+    "current": "the active tier-2 extract is authoritative; the receipt names its build/sha and carries the recorded claim, with no replacement note",
+    "stale-pending-replacement": "the extract is stale and no current replacement has landed; the known value is recorded with the note below, and the receipt does not attest the build it is read against",
+    "superseded": "a build reading this source is refused by name; `replacement` names the source that is active now"
+  },
+  "sources": {
+    "cmangos-item-durability-1.12.1": {
+      "status": "stale-pending-replacement",
+      "replacement": null,
+      "note": "This is the stale 1.12.1 CMaNGOS classic-db extract. A current tier-2 extract (replacing stale 1.12.1) has not landed; the authoritative data is being replaced. The value recorded above is the 1.12.1 value, and this receipt does not attest the build it is read against."
+    }
+  }
+}
