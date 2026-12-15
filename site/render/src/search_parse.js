@@ -167,7 +167,12 @@
           words.push(c.value);
         }
       });
+      // The id chips survive the retry: an id miss through the
+      // fallback is an honest zero, not a loose text match
+      // ("spell id 99" must not answer the name that merely
+      // contains "spell"). Same rule as the main filter above.
       return retryPool.filter(function (entry) {
+        if (ids.length && !ids.some(function (id) { return entryMatchesId(entry, id); })) return false;
         return entryMatchesText(entry, words.join(' '));
       });
     }

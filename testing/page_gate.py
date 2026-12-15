@@ -937,6 +937,25 @@ KIND_WORD_PROBES = (
     "frost spells",
 )
 
+# amy's three-entry fixture (t_7c96db34): the fallback's id defect lives
+# here, not in the corpus above — 'spell id 99' must be an honest zero,
+# but the pre-fix fallback answered it with the item whose name merely
+# contains "spell".
+KIND_WORD_ID_CORPUS = [
+    {"kind": "item", "id": 1, "name": "Increase Spell Dam 14",
+     "url": "/item/1/"},
+    {"kind": "spell", "id": 2, "name": "Fireball", "url": "/spell/2/"},
+    {"kind": "spell", "id": 3, "name": "Frost Bolt", "url": "/spell/3/"},
+]
+KIND_WORD_ID_PROBES = (
+    # The lie amy caught: an id the index does not hold must return
+    # EMPTY, not the name that happens to carry the kind word.
+    "spell id 99",
+    # The control: an id the index DOES hold answers through the chips,
+    # untouched by the fallback.
+    "spell id 2",
+)
+
 KIND_WORD_HARNESS = """
 const payload = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
 eval(payload.core);
@@ -964,15 +983,18 @@ KIND_WORD_RE = re.compile(r"\b(item|items|spell|spells|quest|quests)\b", re.I)
 def expected_kind_words(corpus: list, probes: tuple) -> list:
     """The documented parse-and-filter rule, derived independently of the
     page's JS (the same relation expected_rank holds to nttRank): strip a
-    stop-prefix, pull standalone kind words into kind chips, build the
-    pool with nttFind's own semantics (the whole text half as one
-    case-insensitive substring — splitting the kind word out can break
-    the substring, which is half the defect), rank by the documented
-    rule, apply the kind chips — and on a TOTAL chip miss, retry the
-    query as pure text over the full index (every word, kind words
-    included, present in the name), in rank order. This is the fix
-    t_6b713127 shipped; the gate pins it so a parser that zero-states a
-    name again dies by name."""
+    stop-prefix, pull standalone kind words into kind chips, parse the
+    `id N` / range forms into id chips, build the pool with nttFind's own
+    semantics (the whole text half as one case-insensitive substring —
+    splitting the kind word out can break the substring, which is half
+    the defect), rank by the documented rule, apply the kind AND id chips
+    — and on a TOTAL chip miss, retry the query as pure text over the
+    full index (every word, kind words included, present in the name),
+    the id chips reapplied exactly as the main filter applies them: an
+    id-chip miss through the fallback is an honest zero, not a loose
+    match. This is the fix t_6b713127 shipped (grown by t_7c96db34 for
+    the id path); the gate pins it so a parser that zero-states a name
+    — or answers an id the index does not hold — dies by name."""
     ordered = sorted(corpus, key=lambda e: (len(e["name"]),
                                             SUGGEST_KIND_ORDER.index(e["kind"]),
                                             e["id"]))
@@ -987,8 +1009,37 @@ def expected_kind_words(corpus: list, probes: tuple) -> list:
             return " "
 
         work = KIND_WORD_RE.sub(grab, work)
+        # The id forms, same order and shapes as parseQuery: `id 100-200`
+        # / `id 100` first, then a query that is nothing but an id/range.
+        ids: list = []
+        m_id = re.search(r"\bid\s+(\d+)(?:\s*(?:[-–]|to)\s*(\d+))?", work,
+                         re.I)
+        if m_id:
+            ids.append(m_id.group(1) + ("-" + m_id.group(2)
+                                        if m_id.group(2) else ""))
+            work = work.replace(m_id.group(0), " ")
+        else:
+            whole = work.strip()
+            if re.fullmatch(r"\d+\s*(?:[-–]|to)\s*\d+", whole, re.I):
+                ids.append(re.sub(r"\s+", "", whole))
+                work = " "
+            elif re.fullmatch(r"\d+", whole):
+                ids.append(whole)
+                work = " "
         text = " ".join(work.split())
         tokens = [t for t in text.lower().split() if t]
+
+        def id_ok(e) -> bool:
+            if not ids:
+                return True
+            for v in ids:
+                bits = v.split("-")
+                lo, hi = int(bits[0]), int(bits[1]) if len(bits) > 1 \
+                    else int(bits[0])
+                if lo <= e["id"] <= hi:
+                    return True
+            return False
+
         # nttFind's semantics: the whole text half is ONE substring probe.
         if text:
             t = text.lower()
@@ -997,11 +1048,13 @@ def expected_kind_words(corpus: list, probes: tuple) -> list:
                     or t in e["name"].lower()]
         else:
             pool = list(ordered)
-        res = [e for e in pool if not kinds or e["kind"] in set(kinds)]
+        res = [e for e in pool
+               if (not kinds or e["kind"] in set(kinds)) and id_ok(e)]
         if not res and kinds:
             words = set(tokens) | set(kinds)
             res = [e for e in ordered
-                   if all(w in e["name"].lower() for w in words)]
+                   if id_ok(e)
+                   and all(w in e["name"].lower() for w in words)]
         out.append([[e["kind"], e["id"]] for e in res])
     return out
 
@@ -1013,7 +1066,10 @@ def check_search_kind_words(raw: str, rel: str):
     over a fixed corpus (KIND_WORD_CORPUS): the tender's repros
     ("Increase Spell Dam 14", "spell dam", "Increase Spell Dam") must
     return the item whose name carries the kind word, and "frost spells"
-    must keep its chip-filtered answer. The expected rankings are derived
+    must keep its chip-filtered answer. The id chips survive the fallback
+    too (t_7c96db34): over amy's three-entry fixture, 'spell id 99' must
+    return EMPTY and 'spell id 2' its chip answer. The expected rankings
+    are derived
     here, independently of the JS; the comparison is byte-comparable
     JSON, so a parser change that flips one row flips the gate."""
     scripts = re.findall(r"<script>(.*?)</script>", raw, re.DOTALL)
@@ -1041,6 +1097,22 @@ def check_search_kind_words(raw: str, rel: str):
                  f"{rel}: query {probe!r} returns {g} — the documented "
                  f"rule (kind chips, retried as pure text on a total "
                  f"chip miss, ranked by the named rule) returns {w}")
+    # The id path through the fallback (t_7c96db34): over amy's
+    # three-entry fixture, 'spell id 99' must return EMPTY — the pre-fix
+    # retry answered it with the item whose name merely contains
+    # 'spell' — and the control 'spell id 2' must keep its chip answer.
+    want_ids = expected_kind_words(KIND_WORD_ID_CORPUS, KIND_WORD_ID_PROBES)
+    got_ids = json.loads(run_node_harness(
+        KIND_WORD_HARNESS,
+        {"core": core, "parser": parser, "corpus": KIND_WORD_ID_CORPUS,
+         "probes": list(KIND_WORD_ID_PROBES)},
+        "search-kind-words-id-chips"))
+    for probe, g, w in zip(KIND_WORD_ID_PROBES, got_ids, want_ids):
+        if g != w:
+            fail("search-kind-words-id-chips",
+                 f"{rel}: query {probe!r} returns {g} — the documented "
+                 f"rule (id chips reapplied through the zero-result "
+                 f"fallback: an id miss is an honest zero) returns {w}")
 
 
 def read_inline_index(raw: str, rel: str) -> dict:
@@ -2041,6 +2113,19 @@ def self_test(dist: Path):
         "if (!out.length && kinds.size && retryPool) {",
         "if (false && kinds.size && retryPool) {", 1))
     refuse("search-kind-words", "search-kind-words (zero-result fallback removed)")
+    shell.write_text(pristine_shell)
+
+    # search-kind-words-id-chips (t_7c96db34): the fallback retry drops
+    # the id chips — 'spell id 99' answers the item whose name merely
+    # contains 'spell' instead of an honest zero. The plant restores the
+    # pre-fix retry exactly (text only, no id reapplication); the id
+    # fixture's miss probe must die by name.
+    shell.write_text(pristine_shell.replace(
+        "        if (ids.length && !ids.some(function (id) { return entryMatchesId(entry, id); })) return false;\n"
+        "        return entryMatchesText(entry, words.join(' '));",
+        "        return entryMatchesText(entry, words.join(' '));", 1))
+    refuse("search-kind-words-id-chips",
+           "search-kind-words-id-chips (id chips dropped in fallback)")
     shell.write_text(pristine_shell)
 
     for page_path, text in pristine.items():
