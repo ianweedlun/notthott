@@ -26,7 +26,12 @@ Three modes:
                                      recording. The census is the oracle's
                                      tier-1 measurement; a pin whose census
                                      is missing or disagrees is a refusal,
-                                     not a pass.
+                                     not a pass. When the ledger exists
+                                     (below), it must parse and its newest
+                                     observed build must not be ahead of
+                                     the pin — a bump a --watch saw but the
+                                     pin never answered is `pin-stale`, red
+                                     offline, no network needed.
   --watch --fixture F                  live: re-fetch the version service
                                        (3 retries) and compare the build rows
                                        against the recording. Equal: green.
@@ -36,7 +41,16 @@ Three modes:
                                        `family-gone`, exit 10, named. The
                                        service unreachable after the retries:
                                        exit 3, loud — an unverifiable oracle
-                                       is a finding, not a shrug.
+                                       is a finding, not a shrug. Every live
+                                       verdict is appended, one JSONL line,
+                                       to the ledger
+                                       (testing/fixtures/client-build/
+                                       versions-wowf-ledger.jsonl):
+                                       append-only, no-bump included — the
+                                       chronology a re-pin card reads. A
+                                       ledger write that fails is exit 3:
+                                       an unrecorded observation is a
+                                       finding, not a shrug.
   --self-test                          plants each lie offline (a doctored
                                        live bump, a doctored family-gone, a
                                        tampered recording) and requires each
@@ -52,6 +66,7 @@ import json
 import sys
 import time
 import urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -68,6 +83,14 @@ VERSIONS_URL = "https://us.version.battle.net/v2/products/wowf/versions"
 PIN_BUILD = 71427
 PIN_FAMILY = "1.60.1."
 RETRIES = 3
+# The t_8db675c5 ledger: every live watch appends what it saw, no-bump
+# included, so the product's movement is a chronology a re-pin card reads
+# and CI's offline --check can flag a pin the live world has left behind.
+LEDGER_PATH = Path("testing") / "fixtures" / "client-build" / \
+    "versions-wowf-ledger.jsonl"
+LEDGER_KEYS = ("observed_at", "product", "build", "versions_name",
+               "outcome", "recording")
+LEDGER_OUTCOMES = ("no-bump", "build-bump", "family-gone")
 
 
 class WatchError(Exception):
@@ -177,8 +200,98 @@ def check_census(census: Path | None, recorded: dict) -> int:
     return 0
 
 
+def make_observation(recorded: dict, live: dict, verdict: str) -> dict:
+    """One ledger line: what a live watch saw, and when.
+
+    `observed_at` is evidence recording — the coverage.jsonl `verified_at`
+    status. The clock lives here and nowhere else: no verify path reads it,
+    and the ledger's checks are shape and build comparisons, never time.
+    """
+    return {
+        "observed_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "product": "wowf",
+        "build": live["build_id"],
+        "versions_name": live["versions_name"],
+        "outcome": verdict,
+        "recording": recorded["versions_name"],
+    }
+
+
+def append_observation(path: Path, entry: dict) -> None:
+    """Append one observation, a single JSON line. Append-only: the ledger
+    is a chronology, never rewritten — a wrong line is corrected by the
+    next observation, not by editing history."""
+    line = json.dumps(entry, sort_keys=True, separators=(",", ":"))
+    with open(path, "a", encoding="utf-8") as fh:
+        fh.write(line + "\n")
+
+
+def check_ledger(path: Path | None, recorded: dict) -> int:
+    """Offline: the ledger (when it exists) parses, and the newest build it
+    observed is not ahead of the recording's build. A bump a --watch saw
+    but the pin never answered is `pin-stale` — red without any network,
+    which is the point: CI runs --check offline."""
+    if path is None or not path.exists():
+        return 0
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        print(f"CLIENT_BUILD_WATCH FAIL inputs: cannot read the ledger "
+              f"{path}: {exc}")
+        return 3
+    newest = None
+    count = 0
+    for no, line in enumerate(text.splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            entry = json.loads(line)
+        except ValueError as exc:
+            print(f"CLIENT_BUILD_WATCH FAIL ledger-format: line {no} of "
+                  f"{path.name} does not parse: {exc}")
+            return 1
+        if not isinstance(entry, dict):
+            print(f"CLIENT_BUILD_WATCH FAIL ledger-format: line {no} of "
+                  f"{path.name} is {type(entry).__name__}, not an object")
+            return 1
+        missing = [key for key in LEDGER_KEYS if key not in entry]
+        if missing:
+            print(f"CLIENT_BUILD_WATCH FAIL ledger-format: line {no} of "
+                  f"{path.name} is missing {', '.join(missing)}")
+            return 1
+        if entry["product"] != "wowf":
+            print(f"CLIENT_BUILD_WATCH FAIL ledger-format: line {no} of "
+                  f"{path.name} names product {entry['product']!r}, "
+                  "not wowf")
+            return 1
+        if entry["outcome"] not in LEDGER_OUTCOMES:
+            print(f"CLIENT_BUILD_WATCH FAIL ledger-format: line {no} of "
+                  f"{path.name} names outcome {entry['outcome']!r} — one "
+                  f"of {', '.join(LEDGER_OUTCOMES)}")
+            return 1
+        if not isinstance(entry["build"], int):
+            print(f"CLIENT_BUILD_WATCH FAIL ledger-format: line {no} of "
+                  f"{path.name} carries build {entry['build']!r}, not an int")
+            return 1
+        newest = entry["build"] if newest is None else max(newest,
+                                                           entry["build"])
+        count += 1
+    if newest is not None and newest > recorded["build_id"]:
+        print(f"CLIENT_BUILD_WATCH FAIL pin-stale: the ledger's newest "
+              f"observed build is {newest}, the recording pins "
+              f"{recorded['versions_name']} ({recorded['build_id']}) — a "
+              "watch saw the product move and the pin never answered; "
+              "the re-pin is a card")
+        return 10
+    print(f"CLIENT_BUILD_WATCH ledger OK: {count} observation(s), newest "
+          f"observed build {newest}, the recording pins "
+          f"{recorded['versions_name']}")
+    return 0
+
+
 def check_fixture(fixture: Path, manifest: Path | None,
-                  census: Path | None = None) -> int:
+                  census: Path | None = None,
+                  ledger: Path | None = None) -> int:
     """Offline: the recording is parseable, self-consistent, pinned."""
     try:
         text = fixture.read_text(encoding="utf-8")
@@ -208,6 +321,9 @@ def check_fixture(fixture: Path, manifest: Path | None,
     rc = check_census(census, parsed)
     if rc:
         return rc
+    rc = check_ledger(ledger, parsed)
+    if rc:
+        return rc
     lag = parsed["build_id"] - PIN_BUILD
     state = ("at the pin" if lag == 0 else
              f"{lag} build(s) above the pin — triaged, see the manifest")
@@ -217,8 +333,8 @@ def check_fixture(fixture: Path, manifest: Path | None,
     return 0
 
 
-def watch(fixture: Path) -> int:
-    """Live: flag any movement past the recording."""
+def watch(fixture: Path, ledger: Path | None = None) -> int:
+    """Live: flag any movement past the recording; append what was seen."""
     try:
         recorded = parse_versions(fixture.read_text(encoding="utf-8"))
     except (OSError, WatchError) as exc:
@@ -231,6 +347,16 @@ def watch(fixture: Path) -> int:
         return 3
     verdict, detail = compare(recorded, live)
     print(f"CLIENT_BUILD_WATCH {verdict}: {detail}")
+    if ledger is None:
+        ledger = REPO / LEDGER_PATH
+    try:
+        append_observation(ledger, make_observation(recorded, live, verdict))
+    except OSError as exc:
+        print(f"CLIENT_BUILD_WATCH FAIL ledger-write: cannot append to "
+              f"{ledger}: {exc} — an unrecorded observation is a finding, "
+              "not a shrug")
+        return 3
+    print(f"CLIENT_BUILD_WATCH ledger: appended to {ledger}")
     if verdict == "no-bump":
         return 0
     return 10
@@ -296,8 +422,54 @@ def self_test() -> int:
             print(f"SELF-TEST FAIL: a disagreeing census answered rc={rc}")
             return 1
 
+    # 6-9. the ledger (t_8db675c5): shape lies die by name, pin-stale is
+    # exit 10 offline, and an agreeing ledger is green.
+    def ledger_line(**overrides):
+        good = {"observed_at": "2026-12-15T15:00:00Z", "product": "wowf",
+                "build": recorded["build_id"],
+                "versions_name": recorded["versions_name"],
+                "outcome": "no-bump", "recording": recorded["versions_name"]}
+        good.update(overrides)
+        return good
+
+    with tempfile.TemporaryDirectory() as td:
+        # 6. an agreeing ledger is green (rc 0).
+        good = Path(td) / "good.jsonl"
+        good.write_text(json.dumps(ledger_line()) + "\n", encoding="utf-8")
+        rc = check_fixture(fixture, None, ledger=good)
+        if rc != 0:
+            print(f"SELF-TEST FAIL: an agreeing ledger answered rc={rc}")
+            return 1
+        # 7. a line that does not parse dies by name.
+        bad = Path(td) / "bad.jsonl"
+        bad.write_text("{not json}\n", encoding="utf-8")
+        rc = check_fixture(fixture, None, ledger=bad)
+        if rc != 1:
+            print(f"SELF-TEST FAIL: a malformed ledger answered rc={rc}")
+            return 1
+        # 8. a keyless line dies by name.
+        keyless = Path(td) / "keyless.jsonl"
+        keyless.write_text(json.dumps({"build": recorded["build_id"]}) + "\n",
+                           encoding="utf-8")
+        rc = check_fixture(fixture, None, ledger=keyless)
+        if rc != 1:
+            print(f"SELF-TEST FAIL: a keyless ledger line answered rc={rc}")
+            return 1
+        # 9. a ledger one build ahead of the pin is pin-stale, exit 10.
+        stale = Path(td) / "stale.jsonl"
+        ahead = recorded["build_id"] + 1
+        stale.write_text(json.dumps(ledger_line(
+            build=ahead, versions_name=f"{PIN_FAMILY}{ahead}",
+            outcome="build-bump")) + "\n", encoding="utf-8")
+        rc = check_fixture(fixture, None, ledger=stale)
+        if rc != 10:
+            print(f"SELF-TEST FAIL: a pin-stale ledger answered rc={rc}")
+            return 1
+
     print("SELF-TEST OK: no-bump green; build-bump, family-gone, "
-          "recording-format and census-pin each die by name")
+          "recording-format and census-pin each die by name; the ledger "
+          "round-trips green and malformed, keyless and pin-stale ledgers "
+          "die by name")
     return 0
 
 
@@ -312,10 +484,12 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     if args.self_test:
         return self_test()
+    ledger = REPO / LEDGER_PATH
     if args.check:
         return check_fixture(args.fixture,
-                             args.manifest or (REPO / DEFAULT_MANIFEST))
-    return watch(args.fixture)
+                             args.manifest or (REPO / DEFAULT_MANIFEST),
+                             ledger=ledger)
+    return watch(args.fixture, ledger)
 
 
 if __name__ == "__main__":

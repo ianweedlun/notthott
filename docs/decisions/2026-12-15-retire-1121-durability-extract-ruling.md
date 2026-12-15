@@ -14,7 +14,9 @@ The CMaNGOS classic-db 1.12.1 `item_template_durability.csv` is retired as a
 upstream tracks the 1.12 era — so "current" for this tier-2 field means one
 thing: an extract of `item_template.MaxDurability` from the **server world DB
 at build 1.60.1.71427** (CMaNGOS-schema), after the owner re-stages that world
-DB. Upstream CMaNGOS classic-db is demoted to cross-check tier for this field.
+DB *(superseded 2026-12-15: no re-stage exists — the world DB is ours, derived
+from the client-data oracle; `2026-12-15-retire-cmangos-world-db-ruling.md`)*.
+Upstream CMaNGOS classic-db is demoted to cross-check tier for this field.
 
 ## What does NOT happen while the replacement is not yet extracted
 
@@ -46,10 +48,17 @@ binary:
   extract when it can. Both paths replace the retired 1.12.1 CSV; neither is
   a third-party claim.
 
-## The landing sequence (pump action once the owner's restage is done)
+## The landing sequence (pump action once the replacement DB exists)
 
-1. Owner re-stages the server world DB to 71427 — the same action that gates
-   the live deploy (`t_7f06ed32`).
+> **Superseded in part, 2026-12-15** (`2026-12-15-retire-cmangos-world-db-ruling.md`):
+> step 1's owner re-stage no longer exists — CMaNGOS data is retired as a
+> source entirely, and the world DB is ours, derived from the client-data
+> oracle.
+
+1. ~~Owner re-stages the server world DB to 71427 — the same action that
+   gates the live deploy (`t_7f06ed32`).~~ Build our own 71427 world DB
+   from the client-data oracle — the same work that gates the live deploy
+   (`t_7f06ed32`).
 2. Pump extracts `item_template.MaxDurability` from the restaged world DB,
    commits the CSV with full provenance pins (build, sha256, licence,
    upstream), and rebuilds the read model from clean main.

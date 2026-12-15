@@ -1,5 +1,11 @@
 # STATE — the execution snapshot (the tender's need-to-knows)
 
+> **2026-12-15, owner ruling `2026-12-15-retire-cmangos-world-db-ruling.md`:**
+> CMaNGOS data is retired as a source for our world data. There is no owner
+> re-stage of the server world DB — that ask does not exist and must not be
+> raised. The world DB is ours, derived from the client-data oracle; build
+> bumps are routine (note the version, update the DB).
+
 **This file is the live state; the manual (the cron prompt) is not.** Whoever
 lands work updates the matching lines here *in the same change* — a merged PR
 updates its lane, a cut card adds itself, a wave opening flips the wave line.
@@ -7,18 +13,28 @@ The tender corrects drift when it verifies (claims are claims). CAPABILITIES.md
 owns which capabilities exist; `docs/roadmap-2026-12-14.md` owns the order;
 this file owns *right now*.
 
-**As of:** 2026-12-15 05:16 EST — Wave 2 implementation MERGED: #561
-(squash 8e27351358), #564 (squash e072ace7e0), #570 (squash
-4645a91ea3), #571 (squash 36846fc9fa), #569 (squash 16808298a6), #568
-(squash 7007c80b5d), #567 (squash cda529b893), #575 (squash 8be4d63b53, 04:36 EST). The acceptance residual
-t_e78915d4 is CLOSED (2026-12-15, ~09:50 EST): the owner's say-it-out-loud
-PASS is recorded on the card, retargeted by owner ruling to the stable
-tier-1 receipt (item 25 sell price) — the trust-surface batch card
-t_8710b7b5 closed with it as superseded. Live deploy (t_7f06ed32) still
-blocked on the owner re-staging the server world DB to 71427; do not
-deploy 71346. Owner ruling `2026-12-15-retire-1121-durability-extract-ruling.md`
-(retiring the 1.12.1 durability extract as a value source) lands in the
-same change; the 71427 restage is also its trigger.
+**As of:** 2026-12-15 12:55 EST — tender drift correction after verifying
+main's advance. Wave 3's opener is **MERGED**: #584 (squash 73db8e0af0)
+landed the 71427 oracle-derived world DB (t_dd6d2d18, amy-verified
+t_c3d5fdf4 PASS); #582 (squash be2159059a) merged the unpack round-2
+documented negative with fry's five audit-prose corrections (t_8d1e1b41,
+t_5856c5ba); #583 (squash 4bc13f6f0a) merged the client-build ledger.
+The live-deploy implementation precondition is met — t_7f06ed32 executes
+after the in-flight chain (see its lane). Avatars: amy's six-gate GREEN
+content 765381f215 was pushed append-only and PR #585 opened
+(t_49e3025d); CI caught the red contract (NOTTHOTT_AVATARS reader
+override documented but unimplemented + stale fixture goldens) and fix
+card t_f5381cb3 is appending normal commits on the branch (00c07ec80d,
+06e04636c at last verify; no force-push — the verified sha stays an
+ancestor); fry's merge bless t_1140de6b is queued, scope amended to the
+fix commits. Search-parser fix t_6b713127 queued; t_7c96db34 (amy)
+verifies it; t_7f06ed32 rebuild + swap follows that chain. Standing,
+still true: acceptance residual t_e78915d4 CLOSED (~09:50 EST, owner
+say-it-out-loud PASS on the item-25 tier-1 receipt; t_8710b7b5 closed
+superseded); addon-repo pin MERGED (#579); the 1.12.1 durability extract
+is retired as a value source
+(`2026-12-15-retire-1121-durability-extract-ruling.md`), its replacement
+coming from the oracle-derived world DB.
 
 **Authority order (avoid double-entry):** the board is authoritative for
 card status — this file's lane table is *narrative*, corrected when the
@@ -30,7 +46,9 @@ edited in a second place; the second place cites this one.
 
 ## Current wave
 
-**Wave 2 — the trust surface.** Wave 0 and Wave 1 closed 2026-12-14:
+**Wave 3 — world DB + deployment (opened 2026-12-15 per
+`2026-12-15-retire-cmangos-world-db-ruling.md`; opener #584 MERGED). Wave
+2 — the trust surface — CLOSED, exit met (see As-of).** Wave 0 and Wave 1 closed 2026-12-14:
 Wave 0's exits (#550 oracle spike 6566636015, addon v1 #542, /ask/ #546+
 #549) and Wave 1's (assembler promotion #559 squash b8ab3eea10, client-
 tables re-pin #560 squash 0e3c94bc04). Wave 1 = the corpus is our own
@@ -62,11 +80,22 @@ the stale 1.12.1 tier-2 extract. Live deploy of #561/#564 is gated on the
 | Addon v1 | t_1c717f17 / PR #542 | **MERGED** (squash 535b0a4a, 17:18 EST) after rework t_c17e99b5 — fry re-verify t_f013ff35 GREEN (57/57 captures, 63 gate plants die, schema-99 refuses by name) + dwight browser proof t_9fde4015 GREEN. Deployed to :8765 17:28 EST (model of record `518744a2…`, double render byte-identical, all gates green, `/character/` 200 with `data-origin="visitor"` stamps). A redundant second re-verify (t_8b14b6ce, spawned by a parallel run) was still in flight at merge; its verdict is moot but its evidence lands on the card. |
 | Ask engine | t_4a8213a7 (card 4) **MERGED** — PR #549 (squash b234b763a4, 18:25 EST): question gate + no-model gate + CI wiring + CAPABILITIES flip (6/10 shipped); fry verify t_4ff57f03 GREEN. Ask cards 1–4 all merged (#538/#540/#546/#549); t_2f163c7d (card 3) **MERGED** (#546, squash 802ee2afbe, 18:03 EST) — fry verify t_d6970ebd GREEN (10/10); branch was BEHIND main so main was merged via throwaway worktree and the merged tree re-verified locally (all gates + cargo + smoke) before push; deployed to :8765 18:04 EST (double render byte-identical, model of record `518744a2…`, serve unit restarted for the new route) | cards 1–3 merged (#538, #540, #546) |
 | Market | PR #545 merged | first snapshot pinned (104,290 entries); next cards wait for Wave 2 freshness display |
-| Live deploy | t_7f06ed32 | **BLOCKED on owner** — read model build 1.60.1.71346 (meta built_at 2026-12-14T15:30:03Z, source sha 152a0987…); no 71427 world DB in-tree; live :8765 serves the 71346 read model with 71427 client icons and zero #561 markers (/prove-it/ 404). Do not rebuild from 71346 (drops the 71427 client chips). Owner action: re-stage server world DB to 71427, then rebuild/restart. |
-| Avatars | t_f48de72b | **BLOCKED on environment** — full client install/listfile missing (wow-client is an install-only stub). Producer/embedder/read-side committed as 5af73d9b60 on a stale branch (parent 1e59de7b03); rebased prep on `avatars/rebased` @ 4782f60ef (cargo 14/14, make_cast --check 100, looks --check 100/0 with the local Item.csv export, producer 18/18) — merge-ready for the bake, not before. |
-| Addon repo | t_94a1e758 | **BLOCKED on owner remote writes** — local repo fdd213907 / tag v0.25.0 (240 checks, 0 failures) + notthott pin dac67751ae ready; owner must create `ianweedlun/notthott-addon`, push, and merge dac67751ae; t_a8b5a937 waits for the import proof |
+| Live deploy | t_7f06ed32 | **UNBLOCKED, queued behind the in-flight chain** — #584 (73db8e0af0)
+landed the 71427 oracle-derived world DB (amy t_c3d5fdf4); ordering:
+t_6b713127 (search-parser fix) lands → t_7c96db34 amy PASS → merge →
+rebuild + swap from the 71427 read model (SkillLine re-point per the
+deploy-recipe note). Was: 71346 read model (meta built_at
+2026-12-14T15:30:03Z, source sha 152a0987…), no 71427 world DB; live :8765 serves the 71346 read model with 71427 client icons and zero #561 markers (/prove-it/ 404). Do not rebuild from 71346 (drops the 71427 client chips). Owner ruling `2026-12-15-retire-cmangos-world-db-ruling.md`: CMaNGOS data retired — no re-stage exists or will be requested; the world DB is ours, derived from the client-data oracle (build bumps are routine: note the version, update the DB). Unblock path: carded as **t_dd6d2d18** (bender-seek, cut 2026-12-15 ~10:30 EST) — build the 71427 oracle-derived world DB, rebuild the read model; the deploy itself stays this card's work. |
+| Avatars | t_f48de72b → PR #585 | **IN REVIEW** — amy six-gate GREEN at
+765381f215 (t_3aab477b: archive --verify PASS, producer 18 OK, cdn
+self-test 21/21, cargo 14/14, render self-test 7/7, looks 100/100/0);
+pushed + PR opened (t_49e3025d, append-only verified). CI red contract
+being fixed on-branch by t_f5381cb3 (reader override + re-baked
+goldens; normal commits on top, no history rewrite); fry bless
+t_1140de6b queued, scope amended to the fix commits. |
+| Addon repo | t_94a1e758 | **PIN MERGED** — remote `ianweedlun/notthott-addon` live: `main` = fdd213907, tag `v0.25.0` (4e1ac0af → fdd2139), ls-remote hash-verified 2026-12-15 ~10:30 EST from the owner's folder `~/projects/notthott-addon` (the earlier "pushed" claim was false — repo was empty until the tender re-pushed; see the card comment). Pin PR #579 squash-merged → **main 09960b9f06**, CI green on the squash. Sole open item: apply `addon/AGENTS.md.amendment` → `addon/AGENTS.md` (protected write, owner-present session). t_a8b5a937 dispatchable. |
 | Max durability | t_b4fbeeb2 / t_2379a6a7 | **MERGED** — #568 (7007c80b5d) fit/validate + #569 (16808298a6) 263-key committed base, amy verified t_848822b5. t_2379a6a7 resolved by owner call (a) 2026-12-15 (server-received accepted; binary tiebreaker closed by the ratified ruling + the unpack lane). Card archived — the platform refuses `complete` on triage, so it was archived (restorable) after owner call (a) resolved it. |
-| Tier-2 extract replacement | t_b2c44c01 | **DONE — finding** (fry, 02:52 EST): no current public tier-2 `item_template.MaxDurability` extract exists. ForeverCore datapackage (producerCommit 4e1cd841c94d41348635d7c67a7280c8ad9960c5) lists no item_template resource; the only full DB with it is cmangos 1.12.1 z2815 (commit 28ef6259c782928b08a8dc9cacf6bc02e64f2b29, 2024-01-17, GPL-3.0, 17,718 rows). No rebrand, no tier move, no repo change (scratch workspace; verified by the tender). Blocked on the owner staging the server item_template — or a current full DB including it — for the ruling's replacement to land. Receipt note MERGED — t_eb1c8247 (#575, squash 8be4d63b53, 04:36 EST); amy verify t_044e6cef PASS (29/29 item plants, 63/63 page plants, real model 8159/8159 answered cells noted, old model refused by name; superseded/unlisted/missing registry refused by name). The extract replacement itself remains owner-blocked (t_b2c44c01 finding). |
+| Tier-2 extract replacement | t_b2c44c01 | **DONE — finding** (fry, 02:52 EST): no current public tier-2 `item_template.MaxDurability` extract exists. ForeverCore datapackage (producerCommit 4e1cd841c94d41348635d7c67a7280c8ad9960c5) lists no item_template resource; the only full DB with it is cmangos 1.12.1 z2815 (commit 28ef6259c782928b08a8dc9cacf6bc02e64f2b29, 2024-01-17, GPL-3.0, 17,718 rows). No rebrand, no tier move, no repo change (scratch workspace; verified by the tender). Blocked on the owner staging the server item_template — or a current full DB including it — for the ruling's replacement to land. Receipt note MERGED — t_eb1c8247 (#575, squash 8be4d63b53, 04:36 EST); amy verify t_044e6cef PASS (29/29 item plants, 63/63 page plants, real model 8159/8159 answered cells noted, old model refused by name; superseded/unlisted/missing registry refused by name). Owner ruling `2026-12-15-retire-cmangos-world-db-ruling.md` retires CMaNGOS as a source — the replacement comes from our own world DB derived from the client-data oracle (computed/derived-tier receipts); t_b2c44c01's gate is implementation, no longer owner staging. |
 
 ## Next cardable (in wave order — cut only when the wave opens)
 
@@ -77,8 +106,9 @@ the stale 1.12.1 tier-2 extract. Live deploy of #561/#564 is gated on the
 1. **Wave 2 acceptance:** t_e78915d4 — **CLOSED** (see As-of).
 2. **Wave 3 (opens when wave 2 exits):** market pages (freshness first);
    character & professions view (addon + armory); NPC & vendor pages —
-   **owner input: server world DB re-stage**. Quest pages shipped (#540,
-   verified t_406baba0).
+   **world DB: our own 71427 DB derived from the client-data oracle**
+   (owner ruling `2026-12-15-retire-cmangos-world-db-ruling.md`; no owner
+   action). Quest pages shipped (#540, verified t_406baba0).
 3. **Wave 4:** DE yield dataset from addon loot logs BEFORE any AH
    calculator (no Disenchant table in the client — measured Dec 8);
    timeline (needs two censuses); Moonbrook/avatars (needs forge models;
@@ -112,9 +142,16 @@ the stale 1.12.1 tier-2 extract. Live deploy of #561/#564 is gated on the
   durability-source-registry.json) is NOT in the PR and is not merged —
   clear before any in-tree gate; it is not the merged content.
 - Deploy recipe note: the SkillLine path above is the pinned 71346 one;
-  after the owner's 71427 re-stage, re-point to
-  `.../1.60.1.71427/SkillLine.csv` (not in-tree yet — the re-stage
-  supplies it).
+  after the 71427 read model lands, re-point to
+  `.../1.60.1.71427/SkillLine.csv` (supplied by the client-data oracle
+  store — no re-stage; `2026-12-15-retire-cmangos-world-db-ruling.md`).
+- Client-build ledger (t_8db675c5): every live `--watch` appends the
+  observation (no-bump included) to
+  `testing/fixtures/client-build/versions-wowf-ledger.jsonl`;
+  offline `--check` validates it and flags `pin-stale` (exit 10) when
+  the newest observed build is ahead of the recording — a WoW-side bump
+  is red by name in CI without network, and the re-pin card reads the
+  chronology for the spot-regression range.
 - Notthott CDN facts (live-probed 2026-12-14): versions endpoint
   `us.version.battle.net/v2/products/wowf/versions` (unauthenticated);
   BuildConfig for 71427 carries `patch` + `patch-index`, **no `hotfix`
