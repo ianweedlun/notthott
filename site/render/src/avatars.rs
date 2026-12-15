@@ -21,7 +21,17 @@ const CACHE_REL: &str = "../../wow-sync/databases/comment-avatars";
 /// The copy a bake leaves inside the served root (`site/dist`).
 const SERVED_REL: &str = "avatars";
 
+/// The override `archive_avatars.py` documents: a gate points the READER at a
+/// throwaway directory so a warm bake store cannot leak busts into a render
+/// that must byte-match a bare tree. The writer never honours this — a bake
+/// always writes the default cache. An empty value is not a directory; it
+/// falls back to the default.
 pub fn cache_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os("NOTTHOTT_AVATARS") {
+        if !dir.is_empty() {
+            return PathBuf::from(dir);
+        }
+    }
     Path::new(env!("CARGO_MANIFEST_DIR")).join(CACHE_REL)
 }
 
@@ -117,6 +127,20 @@ mod tests {
         let dir = temp_dir("bad");
         std::fs::write(dir.join("../evil.png"), b"png").unwrap();
         assert!(!has_png_in(&dir, "../evil"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_override_repoints_the_reader() {
+        // One test, not two: the process env is shared across cargo's test
+        // threads, and a second env test here would race this one.
+        let dir = temp_dir("override");
+        std::env::set_var("NOTTHOTT_AVATARS", &dir);
+        assert_eq!(cache_dir(), dir);
+        std::env::set_var("NOTTHOTT_AVATARS", "");
+        assert_eq!(cache_dir(), Path::new(env!("CARGO_MANIFEST_DIR")).join(CACHE_REL));
+        std::env::remove_var("NOTTHOTT_AVATARS");
+        assert_eq!(cache_dir(), Path::new(env!("CARGO_MANIFEST_DIR")).join(CACHE_REL));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
