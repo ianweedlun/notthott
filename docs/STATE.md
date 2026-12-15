@@ -13,12 +13,21 @@ The tender corrects drift when it verifies (claims are claims). CAPABILITIES.md
 owns which capabilities exist; `docs/roadmap-2026-12-14.md` owns the order;
 this file owns *right now*.
 
-**As of:** 2026-12-15 10:40 EST — addon-repo pin MERGED (#579, squash
-09960b9f06): `ianweedlun/notthott-addon` live at fdd2139/v0.25.0
-(ls-remote hash-verified); sole residual is the owner-present
-`addon/AGENTS.md.amendment` application (t_94a1e758). Wave 3 opened per
-the retire-CMaNGOS ruling: world-DB card **t_dd6d2d18** cut to
-bender-seek; unpack round 2 (t_8d1e1b41) assigned bender-seek. Wave 2
+**As of:** 2026-12-15 ~11:55 EST — Wave 3 implementation is PR **#584**
+(open, CI green at 38f82781c1): `wow_world_db_build.py` derives
+`wow_forever.db` from the client-data oracle at 1.60.1.71427 (items 19,377,
+spells 32,184, skill_lines 154, item_sets 545, recipes 2,307, reagents
+7,956; npcs/quests/item_sources are empty named absences; db sha256
+78d4587656717d324e3fedd8ecf2e7d2d19234a1094afa5bfe6f898b74c1d12d, tender-
+verified against the build's claim). Independent verify card t_c3d5fdf4
+(amy) in flight; the t_7f06ed32 live deploy gates on its verdict — do not
+deploy 71346. The red `search-zero-state` on the rebuilt model is a
+renderer-shell defect surfaced by correct data, NOT a world-DB blocker.
+Unpack round 2 (t_8d1e1b41) closed as a documented negative on both paths;
+PR #582 (open) records it — fry's verification reproduced the negative and
+demanded five audit-prose corrections, applied at cf46cef8fd (re-verify
+t_5856c5ba). Avatars (t_f48de72b) claim done at `avatars/rebased` head
+1f940fbb49; amy verify t_17b0e354 in flight, no PR yet. Wave 2
 implementation MERGED: #561
 (squash 8e27351358), #564 (squash e072ace7e0), #570 (squash
 4645a91ea3), #571 (squash 36846fc9fa), #569 (squash 16808298a6), #568
@@ -131,6 +140,13 @@ the stale 1.12.1 tier-2 extract. Live deploy of #561/#564 is gated on the
   after the 71427 read model lands, re-point to
   `.../1.60.1.71427/SkillLine.csv` (supplied by the client-data oracle
   store — no re-stage; `2026-12-15-retire-cmangos-world-db-ruling.md`).
+- Client-build ledger (t_8db675c5): every live `--watch` appends the
+  observation (no-bump included) to
+  `testing/fixtures/client-build/versions-wowf-ledger.jsonl`;
+  offline `--check` validates it and flags `pin-stale` (exit 10) when
+  the newest observed build is ahead of the recording — a WoW-side bump
+  is red by name in CI without network, and the re-pin card reads the
+  chronology for the spot-regression range.
 - Notthott CDN facts (live-probed 2026-12-14): versions endpoint
   `us.version.battle.net/v2/products/wowf/versions` (unauthenticated);
   BuildConfig for 71427 carries `patch` + `patch-index`, **no `hotfix`
