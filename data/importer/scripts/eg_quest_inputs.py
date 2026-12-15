@@ -30,6 +30,12 @@ What each input is reduced to:
   older one of the same cache, and the loser of a disagreement is kept in
   `stale`, never merged or dropped (the predecessor ladder's shape, with the
   EG snapshots as the only cache tier this rebuild has).
+- `npc-vendors.json` (`--vendors`) — the vendor stock the game's own caches
+  recorded: which NPC sold which item, at what copper cost, in what stack
+  size (`vendors` dataset, newest build wins per NPC). This is the only
+  vendor-stock source left after the CMaNGOS retirement — the client tables
+  carry no vendor list (`docs/data-precedence.md`, the census paragraph) and
+  the read model joins it for the NPC pages' "what do they sell" section.
 
 Determinism: input iteration is sorted by client build ascending, winners
 are the newest non-empty value, ties are impossible (one file per build),
@@ -46,6 +52,10 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[3]
 VENDOR_MANIFEST = REPO_ROOT / 'vendor/MANIFEST.json'
 PRODUCT = 'wow_classic_beta'
+# The vendors dataset is published for the live Forever product, whose build
+# directories live under `data/wowf/` — not the classic-beta product the
+# quest caches read. A build number is only comparable within its product.
+VENDOR_PRODUCT = 'wowf'
 LOCALE = 'enUS'
 CLONE_NAME = 'eg-link-output-wowf'
 
@@ -59,6 +69,11 @@ QUEST_FIELDS = (
 
 ATTRIBUTION = ('Data from Efficient Games (https://efficient.games), '
                'licensed under CC BY 4.0.')
+
+# Module flag: emit() writes npc-vendors.json only when a --vendors run set
+# it. Default-off keeps the historical two-file emit byte-stable for the
+# callers that pin it (importer_suite, byte_equality).
+VENDORS_MODE = False
 
 
 def sha(path):
@@ -298,6 +313,70 @@ def build_facts(root):
     return document, facts
 
 
+def build_vendors(root):
+    """(document, facts) for npc-vendors.json from the pinned clone.
+
+    The `vendors` dataset is keyed per client build under the product's own
+    directory (`data/wowf/` — the Forever product, not the classic-beta one
+    the quest caches read); the newest build's record for an NPC is the
+    whole answer (a newer cache replaces the older observation, it does not
+    merge with it — the stock the server answered with last time is the
+    stock). Currency `6` is copper in the dataset's own cost map; a record
+    with no copper cost is counted and skipped, never guessed into one.
+    """
+    vendors = {}
+    collected = []
+    build = ''
+    skipped_no_copper = 0
+    base = root / 'data' / VENDOR_PRODUCT
+    if not base.is_dir():
+        raise SystemExit(
+            f'eg_quest_inputs FAIL: no data/{VENDOR_PRODUCT} in the clone')
+    for build_dir in sorted((p for p in base.iterdir() if p.is_dir()),
+                            key=lambda p: tuple(
+                                int(part) for part in p.name.split('.'))):
+        path = build_dir / 'vendors.json'
+        if not path.is_file():
+            continue
+        doc = load(path)
+        meta = doc.get('meta') or {}
+        collected.append(('vendors', build_dir.name,
+                          (meta.get('collectedOn') or {}).get('last', '')))
+        build = build_dir.name
+        for npc_id, record in sorted((doc.get('vendors') or {}).items(),
+                                     key=lambda kv: int(kv[0])):
+            entries = []
+            for key, entry in sorted((record.get('entries') or {}).items()):
+                item_id = entry.get('itemId')
+                if item_id is None:
+                    continue
+                cost = (entry.get('costs') or {}).get('6')
+                if cost is None:
+                    skipped_no_copper += 1
+                    continue
+                entries.append({'item': int(item_id), 'cost': int(cost),
+                                'stack': entry.get('stack')})
+            vendors[str(int(npc_id))] = entries
+    vendors = {npc: entries for npc, entries in vendors.items() if entries}
+    document = {
+        'about': 'Vendor stock as the game client cached it, reduced from '
+                 f'the pinned public {CLONE_NAME} clone; the read model '
+                 'refuses these bytes when the manifest\'s declared sha256 '
+                 'disagrees with the file.',
+        'attribution': ATTRIBUTION,
+        'producer': 'data/importer/scripts/eg_quest_inputs.py --vendors',
+        'product': PRODUCT,
+        'build': build,
+        'sources': collected,
+        'scope': {'vendors': len(vendors),
+                  'entries': sum(len(e) for e in vendors.values()),
+                  'skipped_no_copper': skipped_no_copper},
+        'vendors': vendors,
+    }
+    facts = {'collected': collected, 'rows': len(vendors), 'build': build}
+    return document, facts
+
+
 def write_json(path, document):
     """Sorted-key, one-space-indent UTF-8 JSON + newline; returns the sha256."""
     text = json.dumps(document, indent=1, sort_keys=True,
@@ -311,8 +390,11 @@ def emit(root, out_dir):
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     summary = {}
-    for name, builder in (('quest-entities.json', build_entities),
-                          ('quest-facts.json', build_facts)):
+    builders = (('quest-entities.json', build_entities),
+                ('quest-facts.json', build_facts))
+    if VENDORS_MODE:
+        builders += (('npc-vendors.json', build_vendors),)
+    for name, builder in builders:
         document, facts = builder(root)
         data_path = out_dir / name
         data_sha = write_json(data_path, document)
@@ -336,6 +418,10 @@ def emit(root, out_dir):
             manifest['rows'] = sum(facts['counts'].values()) + facts['links']
             manifest['counts'] = facts['counts']
             manifest['quest_links'] = facts['links']
+        elif name == 'npc-vendors.json':
+            manifest['rows'] = facts['rows']
+            manifest['client_build'] = facts['build']
+            manifest['scope'] = document['scope']
         else:
             manifest['rows'] = facts['rows']
         manifest['sha256'] = data_sha
@@ -433,6 +519,33 @@ def _self_test_mode() -> int:
         assert edoc['links']['7']['start'] == [['npc', 265], ['object', 398]]
         assert edoc['links']['9']['end'] == [['npc', 265]]
         checks += 1
+        # Vendor reduction: newest build wins per NPC, a record with no
+        # copper cost is skipped (counted, never guessed), entries sort by
+        # item id. The vendors dataset lives under the wowf product.
+        w1 = root / 'data' / VENDOR_PRODUCT / '1.60.1.70001'
+        w2 = root / 'data' / VENDOR_PRODUCT / '1.60.1.70002'
+        w1.mkdir(parents=True)
+        w2.mkdir(parents=True)
+        (w2 / 'vendors.json').write_text(json.dumps({
+            'meta': {'collectedOn': {'last': '2026-02-01'}},
+            'vendors': {'265': {'entries': {
+                'item:159': {'itemId': 159, 'costs': {'6': 23}, 'stack': 5},
+                'item:2512': {'itemId': 2512, 'costs': {'6': 9}},
+                'item:7': {'itemId': 7, 'costs': {'9': 100}},
+            }}}}, indent=1, sort_keys=True) + '\n', encoding='utf-8')
+        (w1 / 'vendors.json').write_text(json.dumps({
+            'meta': {'collectedOn': {'last': '2026-01-01'}},
+            'vendors': {'265': {'entries': {
+                'item:159': {'itemId': 159, 'costs': {'6': 99}, 'stack': 5},
+            }}}}, indent=1, sort_keys=True) + '\n', encoding='utf-8')
+        vdoc, _ = build_vendors(root)
+        assert vdoc['build'] == '1.60.1.70002', vdoc['build']
+        assert vdoc['vendors']['265'] == [
+            {'item': 159, 'cost': 23, 'stack': 5},
+            {'item': 2512, 'cost': 9, 'stack': None},
+        ], vdoc['vendors']['265']
+        assert vdoc['scope']['skipped_no_copper'] == 1
+        checks += 1
         # determinism: two emits over the same clone are byte-identical
         out1, out2 = root / 'out1', root / 'out2'
         first = emit(root, out1)
@@ -464,7 +577,9 @@ def main(argv=None):
         return _self_test_mode()
     override = None
     out_dir = REPO_ROOT / ('wow-sync/databases/polestar/data/forever')
-    modes = [arg for arg in argv if arg in ('--entities', '--facts')]
+    modes = [arg for arg in argv if arg in ('--entities', '--facts', '--vendors')]
+    global VENDORS_MODE
+    VENDORS_MODE = '--vendors' in modes
     if not modes:
         modes = ['--entities', '--facts']
     index = 0
@@ -492,6 +607,14 @@ def main(argv=None):
         out.mkdir(parents=True, exist_ok=True)
         data_sha = write_json(out / 'quest-facts.json', document)
         print(f'quest-facts.json sha256 {data_sha} ({facts["rows"]} rows)')
+        return 0
+    if modes == ['--vendors']:
+        document, facts = build_vendors(root)
+        out = Path(out_dir)
+        out.mkdir(parents=True, exist_ok=True)
+        data_sha = write_json(out / 'npc-vendors.json', document)
+        print(f'npc-vendors.json sha256 {data_sha} '
+              f'({facts["rows"]} vendors at build {facts["build"]})')
         return 0
     summary = emit(root, out_dir)
     for name, info in sorted(summary.items()):
