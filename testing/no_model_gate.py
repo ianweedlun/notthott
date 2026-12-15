@@ -59,7 +59,8 @@ ALLOWED_ROOTS = frozenset((
     "hassil", "yaml",
     # first-party modules
     "armory_parse", "character_render", "client_items", "db_paths",
-    "memory",
+    "item_page_gate", "memory",
+    "real_model_gate",
 ))
 
 MODEL_URL_RE = re.compile(
