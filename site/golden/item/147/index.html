@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
 <title>Filler Item 147 — notthott</title>
 <style>
 :root {
@@ -179,6 +180,11 @@ li { margin: 0.2rem 0; }
 
 /* Tables: rules, not boxes; tabular numbers. */
 .table-wrap { overflow-x: auto; margin: 1rem 0; }
+/* Comment names carry a simulated class colour (cast.json). On the paper
+   background those light class colours fall under 4.5:1; the name is the
+   link to the commenter, so it prints in ink and the colour stays
+   decorative, never the only signal. */
+.comment-name { color: #2b2822 !important; }
 table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
 caption { text-align: left; font-weight: 600; padding-bottom: 0.4rem; }
 th, td { text-align: left; vertical-align: top; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--line); }
