@@ -41,6 +41,7 @@ import sys
 import urllib.request
 import zlib
 from pathlib import Path
+from typing import NoReturn, Protocol
 
 CDN_HOST = "us.cdn.blizzard.com"
 CDN_BASE = f"https://{CDN_HOST}/tpr/wow"
@@ -57,7 +58,7 @@ class NamedError(Exception):
     """A named refusal. The tool dies by name; it never guesses."""
 
 
-def die(what: str) -> None:
+def die(what: str) -> NoReturn:
     raise NamedError(what)
 
 
@@ -216,7 +217,7 @@ def verify_decoded(decoded: bytes, content_key: bytes, what: str) -> None:
         die(f"{what}: decoded md5 != content key {content_key.hex()}")
 
 
-def encoding_lookup(enc: bytes, ckey: bytes):
+def encoding_lookup(enc: bytes, ckey: bytes) -> bytes | None:
     page_kb = int.from_bytes(enc[5:7], "big")
     page_count = int.from_bytes(enc[9:13], "big")
     espec = int.from_bytes(enc[18:22], "big")
@@ -481,22 +482,39 @@ class Cdn:
             conn.close()
 
 
-def fetch_slot(cdn: Cdn, archives, loc) -> bytes:
+class _RangeSource(Protocol):
+    def get_range(self, key: bytes, off: int, size: int) -> bytes: ...
+
+
+def fetch_slot(cdn: _RangeSource, archives, loc) -> bytes:
     return cdn.get_range(archives[loc[0]].encode(), loc[1], loc[2])
 
 
-def fetch_loose(cdn: Cdn, key: bytes, size: int, chunk: int = 8 << 20) -> bytes:
-    """Deterministic: fixed chunks, no retry sleep, no jitter. Dies by name."""
+def fetch_loose(cdn: _RangeSource, key: bytes, size: int, chunk: int = 8 << 20,
+                attempts: int = 1) -> bytes:
+    """Deterministic: fixed chunks, fixed retries (no sleep, no jitter), dies by name."""
     buf = bytearray(size)
     k = key.hex()
     for start in range(0, size, chunk):
         end = min(start + chunk, size) - 1
-        blob = cdn.get_range(key, start, end - start + 1)
-        buf[start:end + 1] = blob
+        want = end - start + 1
+        last = None
+        for attempt in range(max(1, attempts)):
+            try:
+                blob = cdn.get_range(key, start, want)
+                if len(blob) != want:
+                    raise NamedError(f"GET {k} range {start}-{end}: short {len(blob)} != {want}")
+                buf[start:end + 1] = blob
+                last = None
+                break
+            except NamedError as e:
+                last = e
+        if last is not None:
+            die(f"GET {k} range {start}-{end} after {attempts} attempt(s): {last}")
     return bytes(buf)
 
 
-def fetch_any(cdn: Cdn, archives, loose, parsed, key: bytes) -> bytes:
+def fetch_any(cdn: _RangeSource, archives, loose, parsed, key: bytes) -> bytes:
     loc = locate(key, loose, parsed)
     if loc is None:
         die(f"ekey {key.hex()} in neither loose index nor base archives")
@@ -871,6 +889,7 @@ def cmd_all(args) -> int:
 
 def self_test() -> int:
     """Hermetic plants: each lie must die by name, no network, no clock."""
+    global encoding_lookup
     checks = 0
 
     # 1. unpriced/missing slot: the planner refuses before any GET.
@@ -921,7 +940,274 @@ def self_test() -> int:
         checks += 1
         print(f"  plant 3 (decoded md5) died by name: {e}")
 
+    # 4. ambiguous Wow.exe (two matching variants) refuses without --variant.
+    amb = [
+        {"name": "Wow.exe", "content_key": "11" * 16, "disk_size": 100, "size": 200,
+         "tags": ["Windows", "x86_64", "enUS", "US"]},
+        {"name": "Wow.exe", "content_key": "22" * 16, "disk_size": 200, "size": 300,
+         "tags": ["Windows", "x86_64", "enUS", "US"]},
+    ]
+    try:
+        select_wow_exe(amb)
+        print("SELF-TEST FAIL: ambiguous Wow.exe did not refuse")
+        return 1
+    except NamedError as e:
+        if "ambiguous" not in str(e):
+            print(f"SELF-TEST FAIL: wrong refusal: {e}")
+            return 1
+        checks += 1
+        print(f"  plant 4 (ambiguous Wow.exe) died by name: {e}")
+
+    # 5. wrong tag set dies by name.
+    try:
+        select_wow_exe([{"name": "Wow.exe", "content_key": "33" * 16,
+                         "disk_size": 1, "size": 2, "tags": ["Windows"]}])
+        print("SELF-TEST FAIL: wrong Wow.exe tags did not refuse")
+        return 1
+    except NamedError as e:
+        if "required tags" not in str(e):
+            print(f"SELF-TEST FAIL: wrong refusal: {e}")
+            return 1
+        checks += 1
+        print(f"  plant 5 (wrong Wow.exe tags) died by name: {e}")
+
+    # 6. --variant big/small picks deterministically, never the smaller by default.
+    big, big_label = select_wow_exe(amb, "big")
+    small, small_label = select_wow_exe(amb, "small")
+    if (big["content_key"], big_label) != ("22" * 16, "big"):
+        print("SELF-TEST FAIL: --variant big did not pick the larger blob")
+        return 1
+    if (small["content_key"], small_label) != ("11" * 16, "small"):
+        print("SELF-TEST FAIL: --variant small did not pick the smaller blob")
+        return 1
+    checks += 1
+    print("  plant 6 (--variant big/small) picks deterministically")
+
+    # 7. a fetched blob whose md5 is not the content key dies by name.
+    class _BadCdn:
+        def get_range(self, key, off, size):
+            payload = b"not the content"
+            return b"BLTE" + struct.pack(">I", 8) + b"N" + payload
+
+    bad_cdn = _BadCdn()
+    bad_blob = bad_cdn.get_range(b"", 0, 0)
+    bad_encoded = bytes.fromhex("cd" * 16)
+    real_lookup = encoding_lookup
+
+    def bad_lookup(enc: bytes, ck: bytes) -> bytes:
+        return bad_encoded
+
+    encoding_lookup = bad_lookup
+    try:
+        decode_wow_exe({"name": "Wow.exe",
+                        "content_key": hashlib.md5(b"other").hexdigest(),
+                        "disk_size": 0, "size": len(bad_blob) - 9},
+                       b"", {bad_encoded: len(bad_blob)}, {}, bad_cdn, [], attempts=1)
+        print("SELF-TEST FAIL: md5 mismatch did not die")
+        return 1
+    except NamedError as e:
+        if "md5 != content key" not in str(e):
+            print(f"SELF-TEST FAIL: wrong refusal: {e}")
+            return 1
+        checks += 1
+        print(f"  plant 7 (decoded md5) died by name: {e}")
+    finally:
+        encoding_lookup = real_lookup
+
+    # 8. a decoded length that disagrees with the manifest size dies by name.
+    class _ShortCdn:
+        def get_range(self, key, off, size):
+            payload = b"12345"
+            return b"BLTE" + struct.pack(">I", 8) + b"N" + payload
+
+    short_cdn = _ShortCdn()
+    short_blob = short_cdn.get_range(b"", 0, 0)
+    short_encoded = bytes.fromhex("ef" * 16)
+
+    def short_lookup(enc: bytes, ck: bytes) -> bytes:
+        return short_encoded
+
+    encoding_lookup = short_lookup
+    try:
+        decode_wow_exe({"name": "Wow.exe",
+                        "content_key": hashlib.md5(b"12345").hexdigest(),
+                        "disk_size": 0, "size": 6},
+                       b"", {short_encoded: len(short_blob)}, {}, short_cdn, [], attempts=1)
+        print("SELF-TEST FAIL: decoded size mismatch did not die")
+        return 1
+    except NamedError as e:
+        if "decoded size" not in str(e):
+            print(f"SELF-TEST FAIL: wrong refusal: {e}")
+            return 1
+        checks += 1
+        print(f"  plant 8 (decoded size) died by name: {e}")
+    finally:
+        encoding_lookup = real_lookup
+
+    # 9. the fetch uses the ENCODING key, not the content key.
+    class _KeyCdn:
+        def __init__(self):
+            self.seen = []
+
+        def get_range(self, key, off, size):
+            self.seen.append(key)
+            payload = b"PE\x00\x00payload"
+            return b"BLTE" + struct.pack(">I", 8) + b"N" + payload
+
+    key_cdn = _KeyCdn()
+    payload9 = b"PE\x00\x00payload"
+    blob9 = b"BLTE" + struct.pack(">I", 8) + b"N" + payload9
+    encoded9 = bytes.fromhex("ab" * 16)
+
+    def exe_lookup(enc: bytes, ck: bytes) -> bytes:
+        return encoded9
+
+    encoding_lookup = exe_lookup
+    try:
+        out9 = decode_wow_exe({"name": "Wow.exe",
+                               "content_key": hashlib.md5(payload9).hexdigest(),
+                               "disk_size": 0, "size": len(payload9)},
+                              b"", {encoded9: len(blob9)}, {}, key_cdn, [], attempts=1)
+    finally:
+        encoding_lookup = real_lookup
+    if not key_cdn.seen or key_cdn.seen[0] != encoded9:
+        print("SELF-TEST FAIL: fetched the content key, not the encoding key")
+        return 1
+    if out9 != payload9:
+        print("SELF-TEST FAIL: decoded payload wrong")
+        return 1
+    checks += 1
+    print("  plant 9 (encoding key, not content key) is used for the fetch")
+
     print(f"self-test: all {checks} planted lies died by name")
+    return 0
+
+
+WOW_EXE_REQUIRED_TAGS = {"Windows", "x86_64", "enUS", "US"}
+
+
+def select_wow_exe(entries: list, variant: str | None = None) -> tuple[dict, str]:
+    """Pick the Wow.exe install entry by name + the fixed tag rule.
+
+    Two variants can ship under one name; with more than one match the tool
+    refuses until --variant names the choice (big/small by on-disk size, or a
+    content key). It never silently takes the smaller one.
+    """
+    wow = [e for e in entries if str(e.get("name", "")).lower() == "wow.exe"]
+    if not wow:
+        die("wow-exe: no Wow.exe install entry in the manifest")
+    for e in wow:
+        for f in ("content_key", "disk_size", "size"):
+            if f not in e:
+                die(f"wow-exe: malformed Wow.exe entry missing {f}")
+    matches = [e for e in wow if WOW_EXE_REQUIRED_TAGS <= set(e.get("tags") or [])]
+    if not matches:
+        tags = sorted({t for e in wow for t in (e.get("tags") or [])})
+        die(f"wow-exe: no Wow.exe carries the required tags {sorted(WOW_EXE_REQUIRED_TAGS)} "
+            f"(present: {', '.join(tags) or 'none'})")
+    if len(matches) == 1:
+        return matches[0], "single"
+    if not variant:
+        opts = "; ".join(f"{e['content_key']} disk={int(e['disk_size']):,}" for e in matches)
+        die(f"wow-exe: ambiguous Wow.exe variants ({opts}); "
+            f"pass --variant big|small|<content key>")
+    v = variant.strip().lower()
+    opts = "; ".join(f"{e['content_key']} disk={int(e['disk_size']):,}" for e in matches)
+    if v in ("big", "larger"):
+        ordered = sorted(matches, key=lambda e: int(e["disk_size"]))
+        if len(ordered) > 1 and ordered[-1]["disk_size"] == ordered[-2]["disk_size"]:
+            die(f"wow-exe: --variant big is ambiguous (equal disk sizes): {opts}")
+        pick = ordered[-1]
+        return pick, "big"
+    if v in ("small", "smaller"):
+        ordered = sorted(matches, key=lambda e: int(e["disk_size"]))
+        if len(ordered) > 1 and ordered[0]["disk_size"] == ordered[1]["disk_size"]:
+            die(f"wow-exe: --variant small is ambiguous (equal disk sizes): {opts}")
+        pick = ordered[0]
+        return pick, "small"
+    if len(v) == 64 and all(c in "0123456789abcdef" for c in v):
+        for e in matches:
+            if e["content_key"] == v:
+                return e, "content-key"
+        die(f"wow-exe: --variant {variant!r} is not one of the matching variants ({opts})")
+    die(f"wow-exe: --variant must be big|small|<content key>, got {variant!r}")
+
+
+def decode_wow_exe(entry: dict, enc_dec: bytes, loose: dict, parsed: dict,
+                   cdn: _RangeSource, archives: list, attempts: int = 3) -> bytes:
+    """Resolve content key -> encoding key -> CDN slot, fetch, decode, verify."""
+    content_key = bytes.fromhex(entry["content_key"])
+    ekey = encoding_lookup(enc_dec, content_key)
+    if ekey is None:
+        die(f"wow-exe: no encoding key for content key {entry['content_key']}")
+    loc = locate(ekey, loose, parsed)
+    if loc is None:
+        die(f"wow-exe: encoded key {ekey.hex()} in neither loose index nor base "
+            f"archives (patch layer needed?)")
+    blob = fetch_any(cdn, archives, loose, parsed, ekey)
+    decoded, encrypted = blte_decode(blob)
+    if encrypted:
+        die("wow-exe: BLTE contains encrypted chunk(s); refusing (md5 cannot be checked)")
+    verify_decoded(decoded, content_key, "Wow.exe")
+    expected = int(entry["size"])
+    if len(decoded) != expected:
+        die(f"wow-exe: decoded size {len(decoded):,} != manifest size {expected:,}")
+    return decoded
+
+
+def fetch_wow_exe(entry: dict, raw: Path, cdn: _RangeSource,
+                  attempts: int = 3) -> bytes:
+    build, cdn_cfg, parsed, loose, enc_blob, enc_dec, root_ekey, root_blob, root_dec, defs = \
+        load_raw(raw)
+    return decode_wow_exe(entry, enc_dec, loose, parsed, cdn,
+                          cdn_cfg["archives"].split(), attempts=attempts)
+
+
+def cmd_wow_exe(args) -> int:
+    manifest_path = (Path(args.install_manifest) if args.install_manifest
+                     else Path("data/importer/client-oracle") / f"files-{args.build}.json")
+    if not manifest_path.exists():
+        die(f"wow-exe: no install manifest for build {args.build} at {manifest_path}")
+    doc = json.loads(manifest_path.read_text())
+    entries = doc.get("install", {}).get("entries")
+    if not isinstance(entries, list):
+        die(f"wow-exe: {manifest_path} has no install.entries list")
+    entry, variant_label = select_wow_exe(entries, args.variant)
+    raw = Path(args.raw) if args.raw else Path(f"wow-sync/client-oracle/raw-{args.build}")
+    for name in ("build-config.txt", "cdn-config.txt", "base-indices.bin"):
+        if not (raw / name).exists():
+            die(f"wow-exe: --raw {raw} is not priced (missing {name}); run "
+                f"'cdn_assembler.py manifest --raw {raw}' then "
+                f"'cdn_assembler.py indices --raw {raw}' first")
+    decoded = fetch_wow_exe(entry, raw, Cdn(CDN_HOST), attempts=args.attempts)
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    dest = out / "Wow.exe"
+    dest.write_bytes(decoded)
+    pin = {
+        "build": args.build,
+        "content_key": entry["content_key"],
+        "disk_size": int(entry["disk_size"]),
+        "manifest": str(manifest_path),
+        "manifest_sha256": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
+        "name": entry["name"],
+        "sha256": hashlib.sha256(decoded).hexdigest(),
+        "size": int(entry["size"]),
+        "tags": sorted(entry["tags"]),
+        "tool": "cdn_assembler.py wow-exe",
+        "variant": variant_label,
+    }
+    print(f"wow-exe: {dest}")
+    print(f"  content key {entry['content_key']}  disk {int(entry['disk_size']):,}  "
+          f"decoded {len(decoded):,}")
+    print(f"  sha256 {pin['sha256']}")
+    print(f"  build {args.build}  variant {variant_label}")
+    print(f"  tags {', '.join(pin['tags'])}")
+    if args.pin:
+        pin_path = Path(args.pin)
+        pin_path.parent.mkdir(parents=True, exist_ok=True)
+        pin_path.write_text(json.dumps(pin, indent=1, sort_keys=True) + "\n")
+        print(f"  pin {pin_path}")
     return 0
 
 
@@ -958,6 +1244,23 @@ def main() -> int:
     p = sub.add_parser("all")
     common(p)
     p.set_defaults(fn=cmd_all)
+
+    p = sub.add_parser("wow-exe")
+    p.add_argument("--out", required=True,
+                   help="directory to write the decoded Wow.exe into (gitignored local store)")
+    p.add_argument("--raw", default=None,
+                   help="priced raw dir (build-config.txt, cdn-config.txt, "
+                        "base-indices.bin); default wow-sync/client-oracle/raw-<build>")
+    p.add_argument("--build", default="71427",
+                   help="build whose files-<build>.json install manifest to read (default 71427)")
+    p.add_argument("--install-manifest",
+                   help="explicit install manifest JSON (overrides --build)")
+    p.add_argument("--variant",
+                   help="big|small|<content key> when multiple Wow.exe entries match")
+    p.add_argument("--pin", help="write a deterministic pin JSON here")
+    p.add_argument("--attempts", type=int, default=3,
+                   help="fixed fetch attempts per chunk (default 3)")
+    p.set_defaults(fn=cmd_wow_exe)
 
     p = sub.add_parser("self-test")
     p.set_defaults(fn=lambda a: self_test())
