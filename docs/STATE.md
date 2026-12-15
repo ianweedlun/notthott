@@ -7,20 +7,14 @@ The tender corrects drift when it verifies (claims are claims). CAPABILITIES.md
 owns which capabilities exist; `docs/roadmap-2026-12-14.md` owns the order;
 this file owns *right now*.
 
-**As of:** 2026-12-14 23:25 EST — Wave 0 exit met (#550, 6566636015; ask
-card 4 #549, b234b763a4). Wave 1 closed: #554 armory census (squash
-7b24028f) and #555 source register (squash 45413bd35d) merged; assembler
-promotion #559 (squash b8ab3eea10, 20:51 EST) + client-tables re-pin
-#560 (squash 0e3c94bc04, 21:14 EST) merged. Wave 2 in flight: trust
-surface #561 merged (squash 8e27351358, 21:40 EST) with its acceptance
-exit split — t_e78915d4 blocked on the owner's say-it-out-loud record +
-dwight's browser proof, and t_d7b36279 the implementation lane (running
-since 23:14, run #240) with PR #564 increment 1 open (head 3471eaeac,
-contract+importer green) covering the /search/ script order and Prove-It
-ladder focus only; axe contrast, design_gate, ask_eval filter probes and
-the committed two-render check remain open. #562 merged (squash b4c4487d,
-22:32 EST; CI green on the exact head). Live deploy of #561 blocked on
-the 71427 read model (owner re-stage; current build 1.60.1.71346).
+**As of:** 2026-12-15 02:55 EST — Wave 2 implementation MERGED: #561
+(squash 8e27351358), #564 (squash e072ace7e0), #570 (squash
+4645a91ea3), #571 (squash 36846fc9fa), #569 (squash 16808298a6), #568
+(squash 7007c80b5d), #567 (squash cda529b893). The acceptance residual
+t_e78915d4 is blocked on the owner's say-it-out-loud record only — every
+technical item it carried is in main. Live deploy (t_7f06ed32) still
+blocked on the owner re-staging the server world DB to 71427; do not
+deploy 71346.
 
 **Authority order (avoid double-entry):** the board is authoritative for
 card status — this file's lane table is *narrative*, corrected when the
@@ -38,30 +32,41 @@ Wave 0's exits (#550 oracle spike 6566636015, addon v1 #542, /ask/ #546+
 tables re-pin #560 squash 0e3c94bc04). Wave 1 = the corpus is our own
 extraction at 1.60.1.71427; `docs/source-register.md` MERGED (#555,
 squash 45413bd35d, 20:05 EST) with the precedence-gate register check.
-Wave 2 = trust surface batch, implementation merged as #561 (squash
-8e27351358, 21:40 EST); its exit is the acceptance residual
-t_e78915d4 (design_gate ship bar, say-it-out-loud record, ask_eval
-filter sentences, determinism), fry running since 22:36. #562
-(b4c4487d) lands the item-gate fixture baseline + contract allowlist
-fix; page/item gates 63/22 plants green. Live deploy of #561 is gated
-on the 71427 read model — see t_7f06ed32.
+Wave 2 = trust surface batch; implementation fully merged: #561 (squash
+8e27351358, 21:40 EST) + residual #564 (squash e072ace7e0: /search/ script
+order, Prove-It ladder focus, ask filter support in `site/ask/engine.py`,
+design_gate/two-render/ci wiring) + t_d7b36279. Its exit is the acceptance
+residual t_e78915d4 — the only unmet item is the owner's say-it-out-loud
+record on one receipt (item 100 Max durability 25); every technical item
+(design_gate ship bar, axe/table-wrap fixes, ask_eval filter probes,
+committed two-render check) is in main. #562 (b4c4487d) landed the
+item-gate fixture baseline + contract allowlist fix; page/item gates
+63/22 plants green. #570 (4645a91ea3) merged the reproducible wow-exe
+fetch + pins (self-test 15/15 incl. plants 13–15); #571 (36846fc9fa)
+recorded the unpack blocker. #568/#569 merged (7007c80b5d / 16808298a6):
+the max-durability fit and the 263-key committed base, amy-verified
+(t_848822b5). t_b2c44c01 is running (fry) on the ruling's replacement of
+the stale 1.12.1 tier-2 extract. Live deploy of #561/#564 is gated on the
+71427 read model — see t_7f06ed32.
 
 ## Live lanes
 
 | lane | card(s) | state |
 |---|---|---|
-| Client oracle | t_d2c8a3db | **DONE** — PR #550 merged (squash 6566636015); ruling recorded at `docs/decisions/2026-12-14-client-oracle-cdn-extraction-ruling.md`. Follow-ups MERGED: re-pin t_5a93f6c6 (#560, squash 0e3c94bc04, 21:14 EST) + assembler promotion t_ba433b23 (#559, squash b8ab3eea10, 20:51 EST). |
-| Oracle children (promoted) | t_d051900b icons MERGED — PR #552; t_285e5ffe census 0–1 MERGED — PR #553; t_8167cd8b armory MERGED — PR #554; t_57153d52 source register MERGED — PR #555; t_11d9a75a Moonbrook MERGED — #561/#562; t_8710b7b5 trust surface IMPLEMENTATION MERGED — #561; acceptance residual split: t_e78915d4 blocked (owner say-it-out-loud + dwight proof), t_d7b36279 running (PR #564 increment 1 open, CI green; axe/design_gate/ask_eval/two-render open); t_f48de72b avatars PREPARED — rebased branch 4782f60ef, still blocked on the client install | auto-promoted when t_d2c8a3db completed; the dispatcher admits them as the seat frees |
+| Client oracle | t_d2c8a3db | **DONE** — PR #550 merged (squash 6566636015); ruling recorded at `docs/decisions/2026-12-14-client-oracle-cdn-extraction-ruling.md`. Follow-ups MERGED: re-pin t_5a93f6c6 (#560, squash 0e3c94bc04, 21:14 EST) + assembler promotion t_ba433b23 (#559, squash b8ab3eea10, 20:51 EST). Reproducible wow-exe fetch + pins MERGED — t_a67e4186 (#570, squash 4645a91ea3, self-test 15/15 incl. plants 13–15). Unpack-blocker record MERGED — t_19b800d7 (#571, squash 36846fc9fa). |
+| Oracle children (promoted) | t_d051900b icons MERGED — PR #552; t_285e5ffe census 0–1 MERGED — PR #553; t_8167cd8b armory MERGED — PR #554; t_57153d52 source register MERGED — PR #555; t_11d9a75a Moonbrook MERGED — #561/#562; t_8710b7b5 trust surface IMPLEMENTATION MERGED — #561; acceptance residual split: t_e78915d4 blocked (owner say-it-out-loud + dwight proof), t_d7b36279 MERGED — #564 (squash e072ace7e0: design_gate, two_render, ask filter support, /search/ order, Prove-It focus); t_f48de72b avatars PREPARED — rebased branch 4782f60ef, still blocked on the client install | auto-promoted when t_d2c8a3db completed; the dispatcher admits them as the seat frees |
 | Addon v1 | t_1c717f17 / PR #542 | **MERGED** (squash 535b0a4a, 17:18 EST) after rework t_c17e99b5 — fry re-verify t_f013ff35 GREEN (57/57 captures, 63 gate plants die, schema-99 refuses by name) + dwight browser proof t_9fde4015 GREEN. Deployed to :8765 17:28 EST (model of record `518744a2…`, double render byte-identical, all gates green, `/character/` 200 with `data-origin="visitor"` stamps). A redundant second re-verify (t_8b14b6ce, spawned by a parallel run) was still in flight at merge; its verdict is moot but its evidence lands on the card. |
 | Ask engine | t_4a8213a7 (card 4) **MERGED** — PR #549 (squash b234b763a4, 18:25 EST): question gate + no-model gate + CI wiring + CAPABILITIES flip (6/10 shipped); fry verify t_4ff57f03 GREEN. Ask cards 1–4 all merged (#538/#540/#546/#549); t_2f163c7d (card 3) **MERGED** (#546, squash 802ee2afbe, 18:03 EST) — fry verify t_d6970ebd GREEN (10/10); branch was BEHIND main so main was merged via throwaway worktree and the merged tree re-verified locally (all gates + cargo + smoke) before push; deployed to :8765 18:04 EST (double render byte-identical, model of record `518744a2…`, serve unit restarted for the new route) | cards 1–3 merged (#538, #540, #546) |
 | Market | PR #545 merged | first snapshot pinned (104,290 entries); next cards wait for Wave 2 freshness display |
 | Live deploy | t_7f06ed32 | **BLOCKED on owner** — read model build 1.60.1.71346 (meta built_at 2026-12-14T15:30:03Z, source sha 152a0987…); no 71427 world DB in-tree; live :8765 serves the 71346 read model with 71427 client icons and zero #561 markers (/prove-it/ 404). Do not rebuild from 71346 (drops the 71427 client chips). Owner action: re-stage server world DB to 71427, then rebuild/restart. |
 | Avatars | t_f48de72b | **BLOCKED on environment** — full client install/listfile missing (wow-client is an install-only stub). Producer/embedder/read-side committed as 5af73d9b60 on a stale branch (parent 1e59de7b03); rebased prep on `avatars/rebased` @ 4782f60ef (cargo 14/14, make_cast --check 100, looks --check 100/0 with the local Item.csv export, producer 18/18) — merge-ready for the bake, not before. |
 | Addon repo | t_94a1e758 | **BLOCKED on owner remote writes** — local repo fdd213907 / tag v0.25.0 (240 checks, 0 failures) + notthott pin dac67751ae ready; owner must create `ianweedlun/notthott-addon`, push, and merge dac67751ae; t_a8b5a937 waits for the import proof |
+| Max durability | t_b4fbeeb2 / t_2379a6a7 | **MERGED** — #568 (7007c80b5d) fit/validate + #569 (16808298a6) 263-key committed base, amy verified t_848822b5. t_2379a6a7 resolved by owner call (a) 2026-12-15 (server-received accepted; binary tiebreaker closed by the ratified ruling + the unpack lane). Card still `triage` — the platform refuses `complete` on triage; next lane or owner closes it. |
+| Tier-2 extract replacement | t_b2c44c01 | **RUNNING** (fry) — replace the stale 1.12.1 `item_template_durability.csv` with a current CMaNGOS-classic-db extract, re-pin/rebuild/re-fit/receipt per the 2026-12-15 ruling. Discovery-only if no lawful extract exists; no spend beyond free tiers. |
 
 ## Next cardable (in wave order — cut only when the wave opens)
 
-1. **Wave 2 acceptance:** t_d7b36279 (in flight) — axe contrast, design_gate ship bar, ask_eval filter probes, committed two-render check; t_e78915d4 (blocked) — owner's say-it-out-loud record + dwight's browser proof.
+1. **Wave 2 acceptance:** t_e78915d4 (blocked) — the owner's say-it-out-loud record on one receipt only. Every technical item it carried is merged in #564. No agent work remains until Ian records it.
 2. **Wave 3 (opens when wave 2 exits):** market pages (freshness first);
    character & professions view (addon + armory); NPC & vendor pages —
    **owner input: server world DB re-stage**. Quest pages shipped (#540,
