@@ -1,0 +1,388 @@
+{
+ "description": "Hand-checked max-durability slice for the fit gate. MaxDurability is the server extract (tier 2); class/subclass/InventoryType/ItemLevel/OverallQualityID come from the 1.60.1.71427 client tables. This is a 33-row sample, not the full extract: the extract stays local (wow-sync/, gitignored).",
+ "build_client": "1.60.1.71427",
+ "model": {
+  "ramps": {
+   "4": [
+    0.45,
+    0.5
+   ],
+   "2": [
+    0.25,
+    0.7
+   ]
+  },
+  "full_data": {
+   "joined": 3918,
+   "scored": 3848,
+   "exact": 2708,
+   "within5": 3787,
+   "gt5": 61,
+   "mae": 0.719
+  },
+  "documented": {
+   "n": 3918,
+   "exact": 387,
+   "within5": 808,
+   "mae": 22.5
+  }
+ },
+ "base": {
+  "2:21:4:4": 105,
+  "2:13:7:2": 75,
+  "2:21:7:0": 75,
+  "2:17:8:0": 85,
+  "2:17:10:0": 85,
+  "2:21:0:2": 75,
+  "4:14:6:1": 85,
+  "2:17:8:1": 85,
+  "2:17:1:1": 85,
+  "2:17:5:1": 85,
+  "2:13:15:1": 55,
+  "2:17:10:1": 85,
+  "2:15:2:0": 65,
+  "4:7:1:0": 55,
+  "2:13:0:2": 75,
+  "2:13:4:2": 70,
+  "2:17:20:1": 55,
+  "2:17:6:3": 100,
+  "2:13:4:1": 75,
+  "2:15:2:1": 65,
+  "2:17:6:0": 85,
+  "2:17:17:0": 85,
+  "2:13:7:1": 75,
+  "2:21:10:4": 120
+ },
+ "rows": [
+  {
+   "entry": 4825,
+   "cls": 2,
+   "inv": 13,
+   "sub": 0,
+   "q": 2,
+   "ilvl": 29,
+   "max": 75,
+   "kind": "base"
+  },
+  {
+   "entry": 5541,
+   "cls": 2,
+   "inv": 13,
+   "sub": 4,
+   "q": 2,
+   "ilvl": 28,
+   "max": 70,
+   "kind": "base"
+  },
+  {
+   "entry": 864,
+   "cls": 2,
+   "inv": 13,
+   "sub": 7,
+   "q": 2,
+   "ilvl": 38,
+   "max": 75,
+   "kind": "base"
+  },
+  {
+   "entry": 2526,
+   "cls": 2,
+   "inv": 13,
+   "sub": 15,
+   "q": 1,
+   "ilvl": 34,
+   "max": 55,
+   "kind": "base"
+  },
+  {
+   "entry": 2785,
+   "cls": 2,
+   "inv": 15,
+   "sub": 2,
+   "q": 0,
+   "ilvl": 28,
+   "max": 60,
+   "kind": "base"
+  },
+  {
+   "entry": 2523,
+   "cls": 2,
+   "inv": 17,
+   "sub": 1,
+   "q": 1,
+   "ilvl": 35,
+   "max": 85,
+   "kind": "base"
+  },
+  {
+   "entry": 2525,
+   "cls": 2,
+   "inv": 17,
+   "sub": 5,
+   "q": 1,
+   "ilvl": 35,
+   "max": 85,
+   "kind": "base"
+  },
+  {
+   "entry": 7959,
+   "cls": 2,
+   "inv": 17,
+   "sub": 6,
+   "q": 3,
+   "ilvl": 50,
+   "max": 100,
+   "kind": "base"
+  },
+  {
+   "entry": 1830,
+   "cls": 2,
+   "inv": 17,
+   "sub": 8,
+   "q": 0,
+   "ilvl": 28,
+   "max": 80,
+   "kind": "base"
+  },
+  {
+   "entry": 1831,
+   "cls": 2,
+   "inv": 17,
+   "sub": 10,
+   "q": 0,
+   "ilvl": 28,
+   "max": 80,
+   "kind": "base"
+  },
+  {
+   "entry": 5557,
+   "cls": 2,
+   "inv": 17,
+   "sub": 17,
+   "q": 0,
+   "ilvl": 45,
+   "max": 85,
+   "kind": "base"
+  },
+  {
+   "entry": 6367,
+   "cls": 2,
+   "inv": 17,
+   "sub": 20,
+   "q": 1,
+   "ilvl": 30,
+   "max": 55,
+   "kind": "base"
+  },
+  {
+   "entry": 2044,
+   "cls": 2,
+   "inv": 21,
+   "sub": 0,
+   "q": 2,
+   "ilvl": 35,
+   "max": 75,
+   "kind": "base"
+  },
+  {
+   "entry": 810,
+   "cls": 2,
+   "inv": 21,
+   "sub": 4,
+   "q": 4,
+   "ilvl": 54,
+   "max": 105,
+   "kind": "base"
+  },
+  {
+   "entry": 1829,
+   "cls": 2,
+   "inv": 21,
+   "sub": 7,
+   "q": 0,
+   "ilvl": 29,
+   "max": 75,
+   "kind": "base"
+  },
+  {
+   "entry": 18801,
+   "cls": 2,
+   "inv": 21,
+   "sub": 10,
+   "q": 4,
+   "ilvl": 75,
+   "max": 120,
+   "kind": "base"
+  },
+  {
+   "entry": 4568,
+   "cls": 2,
+   "inv": 13,
+   "sub": 0,
+   "q": 2,
+   "ilvl": 21,
+   "max": 60,
+   "kind": "low-ilvl"
+  },
+  {
+   "entry": 852,
+   "cls": 2,
+   "inv": 13,
+   "sub": 4,
+   "q": 1,
+   "ilvl": 14,
+   "max": 45,
+   "kind": "low-ilvl"
+  },
+  {
+   "entry": 851,
+   "cls": 2,
+   "inv": 13,
+   "sub": 7,
+   "q": 1,
+   "ilvl": 15,
+   "max": 50,
+   "kind": "low-ilvl"
+  },
+  {
+   "entry": 2092,
+   "cls": 2,
+   "inv": 13,
+   "sub": 15,
+   "q": 1,
+   "ilvl": 2,
+   "max": 16,
+   "kind": "low-ilvl"
+  },
+  {
+   "entry": 2504,
+   "cls": 2,
+   "inv": 15,
+   "sub": 2,
+   "q": 1,
+   "ilvl": 2,
+   "max": 20,
+   "kind": "low-ilvl"
+  },
+  {
+   "entry": 926,
+   "cls": 2,
+   "inv": 17,
+   "sub": 1,
+   "q": 1,
+   "ilvl": 25,
+   "max": 75,
+   "kind": "low-ilvl"
+  },
+  {
+   "entry": 924,
+   "cls": 2,
+   "inv": 17,
+   "sub": 5,
+   "q": 1,
+   "ilvl": 26,
+   "max": 80,
+   "kind": "low-ilvl"
+  },
+  {
+   "entry": 1485,
+   "cls": 2,
+   "inv": 17,
+   "sub": 6,
+   "q": 0,
+   "ilvl": 25,
+   "max": 75,
+   "kind": "low-ilvl"
+  },
+  {
+   "entry": 922,
+   "cls": 2,
+   "inv": 17,
+   "sub": 8,
+   "q": 1,
+   "ilvl": 26,
+   "max": 80,
+   "kind": "low-ilvl"
+  },
+  {
+   "entry": 35,
+   "cls": 2,
+   "inv": 17,
+   "sub": 10,
+   "q": 1,
+   "ilvl": 2,
+   "max": 25,
+   "kind": "low-ilvl"
+  },
+  {
+   "entry": 39,
+   "cls": 4,
+   "inv": 7,
+   "sub": 1,
+   "q": 0,
+   "ilvl": 1,
+   "max": 25,
+   "kind": "documented-formula-wrong"
+  },
+  {
+   "entry": 44,
+   "cls": 4,
+   "inv": 7,
+   "sub": 1,
+   "q": 0,
+   "ilvl": 1,
+   "max": 25,
+   "kind": "documented-formula-wrong"
+  },
+  {
+   "entry": 48,
+   "cls": 4,
+   "inv": 7,
+   "sub": 1,
+   "q": 0,
+   "ilvl": 1,
+   "max": 25,
+   "kind": "documented-formula-wrong"
+  },
+  {
+   "entry": 52,
+   "cls": 4,
+   "inv": 7,
+   "sub": 1,
+   "q": 0,
+   "ilvl": 1,
+   "max": 25,
+   "kind": "documented-formula-wrong"
+  },
+  {
+   "entry": 2362,
+   "cls": 4,
+   "inv": 14,
+   "sub": 6,
+   "q": 1,
+   "ilvl": 1,
+   "max": 20,
+   "kind": "known-exception"
+  },
+  {
+   "entry": 876,
+   "cls": 4,
+   "inv": 14,
+   "sub": 6,
+   "q": 1,
+   "ilvl": 1,
+   "max": 20,
+   "kind": "known-exception"
+  },
+  {
+   "entry": 11199,
+   "cls": 4,
+   "inv": 14,
+   "sub": 6,
+   "q": 1,
+   "ilvl": 1,
+   "max": 20,
+   "kind": "known-exception"
+  }
+ ]
+}
