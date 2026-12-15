@@ -23,6 +23,11 @@ preference.
 | 4 | **computed** — joins and arithmetic over tiers 1–3, reproducible from the recipe | DPS from delay and damage, armor and stat curves, difficulty bands, classifications, eligibility arithmetic, source summaries | anything whose input is missing; an estimate carries `dps_approx`-style evidence or it is not a computed value |
 | 5 | **unverified / void** — an explicit value | a field the site has decided not to draw, and every field a disagreement left unresolved | silence. A page prints the absence by name; it never omits the row and lets the reader assume zero |
 
+The source inventory that feeds this ladder — five first-party surfaces, one
+probe each, a committed verdict per row — lives in
+[`docs/source-register.md`](source-register.md); the ladder stays the
+field-ownership authority.
+
 ### The oracle pin (t_1c332ad4, 2026-12-14)
 
 The client tier is wired at the type level (`Tier::Client`, `Stamp::ClientTable`

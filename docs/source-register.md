@@ -1,0 +1,45 @@
+# Source register
+
+The standing inventory of first-party sources this product may read: five
+surfaces, one probe each, a committed verdict per row. This document is the
+source inventory; `docs/data-precedence.md` stays the authority on which tier
+owns which field. A register row without a committed probe verdict is
+`not-yet`, never assumed.
+
+| # | Surface | Authority in the ladder | Probe | Cadence | Verdict |
+|---|---|---|---|---|---|
+| 1 | Blizzard CDN/TACT (unauthenticated) | tier 1 (client build) | the census: manifest keys → files → tables (levels 0–2) | build watcher fires the diff per build | **SHIPPED** via #553 / 9304176907: `manifest-keys-71427.json` — 1,187 BuildConfig + 10 CDNConfig keys (seqn 4194385, build 71427); `files-71427.json` — 1,250,209 file data ids / 2,201,969 content keys / 231,049 named entries / 275 loose install files; `census-1.60.1.71427.json` — 1,161 tables, 26 oracle tables (19 unchanged, 7 changed). Committed: the three JSONs under `data/importer/client-oracle/` |
+| 2 | Game Data API (OAuth; creds in host env, never printed) | additional source, not a general authority tier (`docs/data-precedence.md` line 26) | api-census probe (market lane brief) | re-run with each market capture | **not-yet** until the market lane lands a committed `api-census.json` |
+| 3 | Forever armory (Blizzard web, unauthenticated) | feeds the character-state path (`armory_parse.py`, proven) | armory-surface census: character proven; probe guild, realm, search and the SPA's JSON endpoints; named refusal per 404 | per build | **LANDED** via #554 / 7b24028f: 18 fixed paths; character page + 4 SSR sub-pages (`/character/saint-durgen`, `/achievements`, `/pvp`, `/collections`, `/reputation`) = 200 + SSR payload via the `characterProfileInitialState` marker; guild = 200 shell (SPA-only, roster behind `/graphql` persisted queries, unpersisted POST 400); realm list / search / roster tab / gear tab / character index = named refusals (404 absent or 500 shell, no payload). No quest log anywhere — that is the addon's dump. Committed: `data/importer/armory-census.json` + 18 captures |
+| 4 | Forever server world DB (owner-staged) | tier 2 authority (drops, vendor stock, spawns — what the client cannot answer) | the KB/dump refresh | kb-refresh tick | **not-yet** — owner-staged input not present |
+| 5 | The addon (volunteer, opt-in) | tier 3 | the dump import pipeline | in flight (R6) | **in flight** — addon v1 #542 merged; import proof pending t_a8b5a937 (planted `NotthottAddonDB` dump + all 57 `HermesAddonDB` captures) |
+
+Rules from comment 135, verbatim in force:
+
+- "A register row without a committed probe verdict is `not-yet`, never assumed."
+- "A source cited in a rendered answer must appear in the register; the
+  precedence gate (rule 5, shipped in #545's gate work) already forces every
+  answer to print its tier — extending it to check the register is the
+  eventual enforcement, not a new gate."
+- "New-surface discovery is a census *diff*, not a human memory task: level-0
+  key diffs (CDN), endpoint re-runs (API), and the armory probe catching new
+  paths are the alarms."
+- "The bright line stays: Wowhead is citation-only; the register records it as
+  tier 4 with `never-pull`."
+
+## How the register stays true
+
+- Every row names the artifact that carries its verdict: a committed JSON, a
+  capture, a PR, or a named refusal. A number without a source and an age is
+  a finding, not a pass.
+- The CDN row is a diff, not a snapshot: `testing/client_build_watch.py`
+  flags build movement, and a new key (e.g. `hotfix`) is a first-class census
+  diff surfaced by `manifests --check <previous>`.
+- The armory probe re-runs per build and reports named refusals, not
+  assumptions; the guild roster's absence at the probed paths is bounded to
+  those paths.
+- The addon row moves only when t_a8b5a937 lands its import proof; #542's
+  merge is the v1 surface, not the import verdict.
+
+This is an internal document: no new gate, no crawler, no Wowhead pull. The
+precedence gate stays as shipped.
