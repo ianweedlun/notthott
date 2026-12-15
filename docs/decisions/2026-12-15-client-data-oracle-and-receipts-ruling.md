@@ -237,9 +237,12 @@ Ratified by the owner; this ruling and the tooling/data split are locked in.
 - **Reproducible work (law):** work must be reproduceable — tooling (scripts,
   harness, gates, helpers) committed to the repo; data local but PINNED
   (census/manifest sha256 + build key `wowf 1.60.1.71427` /
-  `9de11845924efd4f559b27ac6b7d807b`), not in git; procedure documented
+  BuildConfig `8ef148828ac83e009f604e5db1c4eddb`), not in git; procedure documented
   (decision doc + skill) so anyone can re-run from repo tooling + local pinned
-  data.
+  data. (Corrected 2026-12-15, t_c01d9399/t_fe88c335: this line previously
+  quoted `9de11845924efd4f559b27ac6b7d807b` as the build key — that is the
+  encoding EKey, the encoding blob's address, an assembler conflation bug;
+  the Build Key is the BuildConfig's MD5.)
 - **Tooling in repo / data out:** tooling committed; client data (CSVs/DB2/CASC/
   exe, exported UI contents) local-only, gitignored/untracked (`.gitignore`:
   `wow-sync/`, `*.db2`, `*.casc`, `wow-client/`). The exported UI ZIP lives in
@@ -269,7 +272,9 @@ Ratified by the owner; this ruling and the tooling/data split are locked in.
     (`item_template.MaxDurability`) remains authoritative for the stored value, overrides, and exceptions.
 
     Determinism: the extraction is sha256-pinned (census/manifest) and keyed to build
-    `wowf 1.60.1.71427` / `9de11845924efd4f559b27ac6b7d807b`, so re-runs are reproducible.
+    `wowf 1.60.1.71427` / BuildConfig `8ef148828ac83e009f604e5db1c4eddb`, so re-runs are
+    reproducible. (Corrected 2026-12-15, t_c01d9399/t_fe88c335: this pin previously
+    quoted `9de11845924efd4f559b27ac6b7d807b`, the encoding EKey, as the build key.)
 
 ## Addendum 2026-12-15 — unpacking attempts, the loader dependency, and the precise blocker
 

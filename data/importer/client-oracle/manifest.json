@@ -374,7 +374,7 @@
    "verdict": "26 tables compared: 17 byte-identical; 9 differ only by rows wago holds that the store's encrypted sections hide (forge skips them with the named TACT key), 0 changed rows, 0 rows only ours"
   },
   "source": "Blizzard CDN/TACT, unauthenticated (owner ruling 2026-12-14)",
-  "store": "/home/ian/notthott/wow-client \u2014 the CDN-assembled CASC store: encoding + root + the fetched slots in one data.000 with forge-layout .idx files; .build.info names wowf 1.60.1.71427 (build key 9de11845924efd4f559b27ac6b7d807b). Host-local, ~175 MB at this build; grown slot by slot, each slot priced before its GET."
+  "store": "/home/ian/notthott/wow-client — the CDN-assembled CASC store: encoding + root + the fetched slots in one data.000 with forge-layout .idx files; .build.info names wowf 1.60.1.71427 (Build Key = BuildConfig MD5 8ef148828ac83e009f604e5db1c4eddb; the encoding EKey 9de11845924efd4f559b27ac6b7d807b addresses the encoding blob and is never the Build Key — corrected 2026-12-15, t_c01d9399/t_fe88c335). Host-local, ~175 MB at this build; grown slot by slot, each slot priced before its GET."
  },
  "product": {
   "live_build_at_recording": 71427,

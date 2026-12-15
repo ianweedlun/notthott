@@ -958,6 +958,34 @@ def args_manifest_def() -> str:
                           "wow-sync/clones/polestar/data/sources/wowdbdefs/manifest.json")
 
 
+def build_key_of(build_config_bytes: bytes, versions_text: str, enc_ekey: str) -> str:
+    """The .build.info Build Key is the MD5 of the BuildConfig bytes, cross-checked
+    against the versions endpoint's recorded row. The encoding EKey (second token of
+    the BuildConfig's `encoding` line) is a different key — the encoding blob's
+    address. Conflating them filed Blizzard's genuine BuildConfig under the wrong
+    config shard and advertised the wrong Build Key (t_c01d9399); both failure
+    modes die by name here, before any store bytes are written."""
+    build_config_md5 = hashlib.md5(build_config_bytes).hexdigest()
+    us = None
+    for line in versions_text.splitlines():
+        parts = line.split("|")
+        if parts and parts[0] == "us":
+            us = parts
+            break
+    if not us:
+        die("named refusal: versions.txt has no 'us' row — the BuildConfig md5 "
+            "cannot be cross-checked against the versions observation")
+    if build_config_md5 != us[1]:
+        die(f"named refusal: build-config.txt md5 {build_config_md5} != versions "
+            f"row BuildConfig {us[1]} — the cached build config does not match "
+            "the recorded versions observation")
+    if build_config_md5 == enc_ekey:
+        die("named refusal: BuildConfig md5 equals the encoding EKey — the "
+            "assembler conflation regression (t_c01d9399); refusing to write a "
+            "wrong-provenance Build Key")
+    return build_config_md5
+
+
 def cmd_store(args) -> int:
     raw = Path(args.raw)
     store = Path(args.store)
@@ -977,16 +1005,18 @@ def cmd_store(args) -> int:
         print(f"AreaTable: {len(at_enc)} encrypted chunk(s) zero-filled; md5 check skipped by design")
     else:
         verify_decoded(at_dec, at_ckey, "AreaTable")
-    BC = build["encoding"].split()[1]
+    enc_ekey = build["encoding"].split()[1]
+    build_config_bytes = (raw / "build-config.txt").read_bytes()
+    BC = build_key_of(build_config_bytes, (raw / "versions.txt").read_text(), enc_ekey)
     store.mkdir(parents=True, exist_ok=True)
     (store / "Data" / "data").mkdir(parents=True, exist_ok=True)
     cfg_dir = store / "Data" / "config" / BC[0:2] / BC[2:4]
     cfg_dir.mkdir(parents=True, exist_ok=True)
-    (cfg_dir / BC).write_bytes((raw / "build-config.txt").read_bytes())
+    (cfg_dir / BC).write_bytes(build_config_bytes)
     (store / ".build.info").write_text(
         "Product!STRING:0|Version!STRING:0|Build Key!STRING:0|Branch!STRING:0|Active!32:0\n"
         f"wowf|1.60.1.71427|{BC}|wowf|1\n")
-    slots = [("encoding", bytes.fromhex(BC), enc_blob),
+    slots = [("encoding", bytes.fromhex(enc_ekey), enc_blob),
              ("root", root_ekey, root_blob),
              ("AreaTable", at_ekey, at_blob)]
     entries = {}
@@ -1002,7 +1032,8 @@ def cmd_store(args) -> int:
         die("store: synthetic archive exceeds 1<<30")
     write_idx(store, entries)
     print(f"store ready at {store}: 16 idx files, data.000 = {off:,} bytes")
-    json.dump({"encoding": {"key": BC, "bytes": len(enc_blob)},
+    json.dump({"encoding": {"key": enc_ekey, "bytes": len(enc_blob)},
+               "build_config": {"md5": BC, "bytes": len(build_config_bytes)},
                "root": {"ekey": root_ekey.hex(), "bytes": len(root_blob)},
                "areatable": {"ekey": at_ekey.hex(), "bytes": len(at_blob)},
                "data.000": off},
@@ -1770,6 +1801,49 @@ def self_test() -> int:
         return 1
     checks += 1
     print("  plant 20 (root map, all entries) keeps both ckeys of a multi-entry fdid")
+
+    # 21. the .build.info Build Key is MD5(build-config.txt), never the encoding
+    # EKey. The t_c01d9399 bug set BC = encoding.split()[1] and filed Blizzard's
+    # BuildConfig under the encoding key's shard; build_key_of must (a) refuse a
+    # cached build config that contradicts the versions row, (b) refuse a Build
+    # Key equal to the encoding EKey, and (c) return the md5 for correct input.
+    cfg21 = b"build config bytes"
+    md521 = hashlib.md5(cfg21).hexdigest()
+    ver21 = ("Region!STRING:0|BuildConfig!HEX:16|CDNConfig!HEX:16\n"
+             f"us|{md521}|c9ae0981e9b868fa78c8a0fa991afe3e||71427|1.60.1.71427\n")
+    try:
+        build_key_of(cfg21, ver21.replace(md521, "00" * 16), "11" * 16)
+        print("SELF-TEST FAIL: versions-row mismatch did not die")
+        return 1
+    except NamedError as e:
+        if "!= versions" not in str(e):
+            print(f"SELF-TEST FAIL: wrong refusal: {e}")
+            return 1
+        print(f"  plant 21a (BuildConfig md5 vs versions row) died by name: {e}")
+    try:
+        build_key_of(cfg21, ver21, md521)  # enc_ekey == the md5: the conflation
+        print("SELF-TEST FAIL: Build Key == encoding EKey did not die")
+        return 1
+    except NamedError as e:
+        if "equals the encoding EKey" not in str(e):
+            print(f"SELF-TEST FAIL: wrong refusal: {e}")
+            return 1
+        print(f"  plant 21b (Build Key == encoding EKey) died by name: {e}")
+    try:
+        build_key_of(cfg21, "no us row here\n", "11" * 16)
+        print("SELF-TEST FAIL: missing versions row did not die")
+        return 1
+    except NamedError as e:
+        if "no 'us' row" not in str(e):
+            print(f"SELF-TEST FAIL: wrong refusal: {e}")
+            return 1
+        print(f"  plant 21c (versions row absent) died by name: {e}")
+    bk21 = build_key_of(cfg21, ver21, "11" * 16)
+    if bk21 != md521 or bk21 == "11" * 16:
+        print("SELF-TEST FAIL: build_key_of did not return MD5(build-config.txt)")
+        return 1
+    checks += 1
+    print("  plant 21 (build key) is MD5(build-config.txt), differs from the encoding EKey")
 
     print(f"self-test: all {checks} planted lies died by name")
     return 0
