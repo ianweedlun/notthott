@@ -193,3 +193,22 @@ rebuild + swap. |
   CI contract pending / importer green at last check.
   fry = discovery + verification; amy = verification; dwight = visitor
   proofs. Verification is never the implementer.
+- Bootable store, offline wall measured (t_8fca9135, 2026-12-15 ~14:30 EST):
+  the ERROR #134 retail-schema crash is the client resolving its product
+  ONLINE as retail; with every :443 connect blackholed (LD_PRELOAD connect()
+  hook, sources in the t_8fca9135 workspace `evidence/`), Wow.exe 71427 boots
+  OFFLINE against the CDN-assembled wowf store — UI renders, language dialog
+  up — but CAS init then refuses: "The CAS system was unable to initialize:
+  Unable to retrieve CAS from build info file. No active install info found",
+  alongside the failed versions fetch (`us.version.battle.net/v2/products/
+  versions`, HTTP 406 on the non-hooked retry); OK = clean exit, no dump.
+  Both .build.info shapes (minimal 6-col Battle.net-style and full 14-col
+  with Install Key/IM Size/CDN Path/Hosts/Servers/Tags) hit the same wall,
+  so the missing piece is service-side install info, not the build-info file.
+  Named successor lever (owner-approved in chat): Battle.net lab install as
+  the known-good reference/diff source — lab scaffolding only, CDN-only
+  ruling stands. 16 client minidumps + .txt companions (sha256 manifest)
+  handed to the unpack lane (t_8d1e1b41) in the t_8fca9135 workspace
+  `dumps/`; hook sources, boot scripts, and dialog screenshots pinned in
+  `evidence/`. Game data from our CDN assembly only; attribution
+  © Blizzard + Forever modifications.
