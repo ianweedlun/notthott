@@ -36,7 +36,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+import gates_common
+from gates_common import REPO_ROOT as REPO
 FIXTURE = REPO / "testing/fixtures/question-corpus/questions.json"
 ENGINE_PATH = REPO / "site/ask/engine.py"
 PROVENANCE_FIELDS = (
@@ -50,8 +51,7 @@ EXPECTED_FIELDS = (
 
 
 def fail(rule, detail):
-    print(f"ASK_EVAL FAIL {rule}: {detail}")
-    sys.exit(1)
+    gates_common.fail("ASK_EVAL", rule, detail)
 
 
 def load_engine():

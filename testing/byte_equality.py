@@ -40,7 +40,7 @@ import tempfile
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+from gates_common import REPO_ROOT as ROOT, sha256_file
 # The archive commit the move was cut from. If the tag ever moves off this
 # commit, the comparison target changed and this script must be updated
 # deliberately, not silently.
@@ -55,14 +55,6 @@ FIXTURE_REL = "testing/fixtures/dumps/Notthott-fixture.lua"
 def die(code, message):
     print(f"byte_equality: {message}", file=sys.stderr)
     return code
-
-
-def sha256_file(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def git(*args):

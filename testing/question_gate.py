@@ -28,14 +28,14 @@ import sys
 import tempfile
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+import gates_common
+from gates_common import REPO_ROOT as REPO
 EVAL_PATH = REPO / "testing/ask_eval.py"
 ENGINE_PATH = REPO / "site/ask/engine.py"
 
 
 def fail(rule, detail):
-    print(f"QUESTION_GATE FAIL {rule}: {detail}")
-    sys.exit(1)
+    gates_common.fail("QUESTION_GATE", rule, detail)
 
 
 def load_eval():

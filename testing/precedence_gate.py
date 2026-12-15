@@ -71,7 +71,7 @@ import tempfile
 from html.parser import HTMLParser
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+from gates_common import REPO_ROOT as REPO
 DOC = Path("docs") / "data-precedence.md"
 GOLDEN = (Path(os.environ["NOTTHOTT_PRECEDENCE_GOLDEN"])
           if "NOTTHOTT_PRECEDENCE_GOLDEN" in os.environ

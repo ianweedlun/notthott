@@ -21,9 +21,8 @@ Exits 0 green; non-zero names what broke.
 
 import os
 import sys
-from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+from gates_common import REPO_ROOT as REPO
 sys.path.insert(0, str(REPO / "vendor"))
 
 import hassil  # noqa: E402

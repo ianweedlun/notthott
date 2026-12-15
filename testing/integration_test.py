@@ -10,12 +10,12 @@ import tempfile
 import shutil
 from pathlib import Path
 
+from gates_common import REPO_ROOT
+
+
 def test_end_to_end():
     """Test that all A1-A12 criterions are met."""
     print("=== Testing end-to-end read model pipeline ===")
-
-    # The repo root is where this file lives, two levels up from testing/.
-    repo_root = Path(__file__).resolve().parents[1]
 
     # Scratch output goes to a temp dir — never into the repo tree.
     test_dir = Path(tempfile.mkdtemp(prefix="notthott-integration-"))
@@ -26,7 +26,7 @@ def test_end_to_end():
         sys.executable,
         "testing/fixtures/item-slice/make_kb.py",
         "--out", str(test_dir)
-    ], capture_output=True, text=True, cwd=str(repo_root))
+    ], capture_output=True, text=True, cwd=str(REPO_ROOT))
     
     if make_kb_process.returncode != 0:
         print("FAILED: make_kb.py failed")
@@ -43,7 +43,7 @@ def test_end_to_end():
     # Directly calling with proper repo PYTHONPATH
     env = os.environ.copy()
     env['NOTTHOTT_HOME'] = str(test_dir.resolve())
-    env['PYTHONPATH'] = str(repo_root)
+    env['PYTHONPATH'] = str(REPO_ROOT)
 
     # We'll simulate A4 fix by using a proper environment for the producer
     proc = subprocess.run([
@@ -55,7 +55,7 @@ def test_end_to_end():
     env=env,
     capture_output=True,
     text=True,
-    cwd=str(repo_root))
+    cwd=str(REPO_ROOT))
     
     if proc.returncode != 0:
         print("FAILED: wow_read_build failed")
@@ -76,8 +76,8 @@ def test_end_to_end():
     # Try to build the Rust part to see if it compiles successfully  
     rust_result = subprocess.run([
         "cargo", "test", "--manifest-path",
-        str(repo_root / "data" / "notthott-data" / "Cargo.toml")
-    ], cwd=str(repo_root / "data" / "notthott-data"), capture_output=True, text=True)
+        str(REPO_ROOT / "data" / "notthott-data" / "Cargo.toml")
+    ], cwd=str(REPO_ROOT / "data" / "notthott-data"), capture_output=True, text=True)
     
     if rust_result.returncode != 0:
         print("FAILED: Rust tests failed")

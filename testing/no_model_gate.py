@@ -26,7 +26,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+import gates_common
+from gates_common import REPO_ROOT as REPO
 
 # Known model/LLM SDK import roots. Anything on this list dies by name even
 # if the allowlist ever grew to include it by mistake.
@@ -65,7 +66,7 @@ ALLOWED_ROOTS = frozenset((
     "playwright",
     # first-party modules
     "armory_parse", "avatar_armour", "avatar_look", "character_render",
-    "client_items", "db_paths", "item_page_gate", "looks",
+    "client_items", "db_paths", "gates_common", "item_page_gate", "looks",
     "max_durability_fit", "max_durability_wago_gate",
     "memory", "real_model_gate",
     # the WDB parser, imported by its gate for the record constants the
@@ -82,8 +83,7 @@ MODEL_URL_RE = re.compile(
 
 
 def fail(rule, detail):
-    print(f"NO_MODEL_GATE FAIL {rule}: {detail}")
-    sys.exit(1)
+    gates_common.fail("NO_MODEL_GATE", rule, detail)
 
 
 def py_files():

@@ -20,13 +20,13 @@ import sys
 import tempfile
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+import gates_common
+from gates_common import REPO_ROOT as REPO
 PROFESSIONS = REPO / "testing/fixtures/professions/SkillLine-fixture.csv"
 
 
 def fail(rule, detail):
-    print(f"TWO_RENDER FAIL {rule}: {detail}")
-    sys.exit(1)
+    gates_common.fail("TWO_RENDER", rule, detail)
 
 
 def build_model(root):
