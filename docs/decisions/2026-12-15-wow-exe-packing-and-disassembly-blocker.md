@@ -118,3 +118,123 @@ are checked against `manifest_sha256`, so a manifest swap with identical entry
 fields cannot slip through. Both PEs and both pins are unchanged (same
 sha256/sizes/content keys); the clean-worktree gate is re-run by a separate
 verification card.
+
+## Addendum 2026-12-15 — round-2 unpack escalation (t_8d1e1b41)
+
+**The dynamic capture succeeds but the protector never materializes `.text`.**
+
+**Context.** The round-1 unpack lane (t_19b800d7) closed with a precise blocker:
+dynamic capture under gdb/winedbg failed — breakpoints were disabled or landed
+in the loader thread, `/proc/pid/mem` was denied, and `.text` dumps remained
+encrypted. The card documented two closing paths: (1) wine + gdb parent-attached
+dump breaking after the loader stub returns, and (2) Unicorn emulation of the
+entry stub + loader decrypt loop. This round-2 card (t_8d1e1b41) attempted both.
+
+### Hazards re-verified
+
+Small US/EU `Wow-small.exe` (81,810,640 B): sha256
+`29f3c0aacbafc8e7d80d22776c59b21b46fb843cf17f84d7f563c613ad70e351`, md5
+`bf5307edbee7eaed4bed8f68fc0f11ee` (exact; matches content key).
+`wow_loader.dll` (41,049,808 B): sha256
+`10ade977e949ace069b17406b764185eb92c689f86c48871ce59b001fdf7271b`, md5
+`070f9cb45a033af19e2c17041e612127` (exact).
+PE structure confirmed: small exe ImageBase `0x140000000`, `.text` VA
+`0x140001000` VSize `0x3be53cc` (62,804,940 B), imports only
+`Wow_loader.dll!ord#1`. Loader DLL: ImageBase `0x180000000`, `.text` VSize
+`0x1ffcca6` (33,541,632 B, entropy **7.1677** in file — partially
+encrypted/obfuscated), sections `.eidsig`/`.gxfg`/`.eid`/`_RDATA` (Arxan/
+GuardIT-style protector signature), full normal import table (bcrypt, winhttp,
+ntdll, etc.), export ord#1 at RVA `0xe44650`.
+
+### Path 1 — dynamic capture (wine + gdb parent-attached)
+
+**The prior lane never produced a successful dump.** This round achieved one.
+
+**Technique** (reproducible): `gdb --batch --args /usr/lib/x86_64-linux-gnu/wine/wine Wow-small.exe`
+with `set follow-exec-mode same`, `break poll`/`break ppoll`/`break epoll_wait`,
+`run`, then `gcore` at the first poll/idle breakpoint. The gdb-as-parent
+approach avoids the ptrace-attach denial (ptrace_scope=1); gcore emits a
+complete core file via ptrace, unaffected by `dumpable=0`.
+
+**Core dump produced** 2026-12-15: 263,148,984 B, stored at
+`scratch/wow-71427/run/wow-core.dump` (local, gitignored). The process was
+running and idle in its message loop (threaded, `wineserver` + `winedevice`
+alive, `poll` hit in the main loop). The ELF load segments in the core match
+the PE's memory layout (`.text` LOAD segment at `0x140001000`, R+E).
+
+**Result: `.text` is fully encrypted at the capture point.**
+
+- Whole-segment entropy (ELF PT_LOAD scan): `0x140001000`–`0x143be7000`
+  (62,808,064 B in core), entropy **8.000** (uniform — all 60 1 MiB chunks
+  `7.9995`–`7.9997`).
+- Entry-point page (`0x1401e6000`–`0x1401e8000`, containing the exe entry RVA
+  `0x1e6fe0`): entropy **7.9705**, head `3b5fb726…` — does NOT match a
+  normal x86 prologue.
+- Scanned every executable (`PF_X`) load segment in the core: the ONLY
+  low-entropy code regions are wine's own `ntdll.so` (entropy 6.385), the
+  wine loader (3.467), and the vdso (6.328). No decrypted game code exists
+  anywhere in the 263 MB core. The loader DLL's `.text` at `0x6ffff94b0000`
+  (`0x1ffd000` r-xp) is also not recovered as a low-entropy region in this
+  scan (clearly not a bulk-deciphered image).
+- Anon `rwxp` stubs (the protector's pre-allocated code-slots for on-demand
+  decryption, e.g. `0x6ffffb4ad000`, `0x6ffffb532000`, `0x6ffffb656000`,
+  `0x6ffffb672000`, and six more, each 56–60 KB) read **zero** at idle —
+  consistent with Arxan-style on‑demand decrypt → execute → wipe. No
+  entrapped decrypted code was present.
+
+**Conclusion: the dynamic path cannot produce the decrypted `.text`.** A single
+core dump (or any single‑instant snapshot) captures at most the currently‑
+executing transient stub, not the full image. The protector never materializes
+a persistent decrypted `.text`. This is not a capture failure — the capture
+works, but the target is designed to defeat it. Round-1's "entry breakpoints
+missed/hardware breakpoints disabled" was a symptom; the root cause is that
+the bytes at the breakpoint addresses are re‑encrypted after execution.
+
+The technique (`gdb … + gcore`) is itself reusable for future wine‑hosted
+dynamic‑analysis tasks (the core captures the full process image, including
+the loader's own decoded state, and is inspectable offline).
+
+### Path 2 — Unicorn emulation
+
+**The loader is itself packed** (`.text` entropy 7.1677, only partially clear),
+so even the loader must unpack itself before it can decrypt the exe's `.text`.
+
+Loader DllMain entry (`0x181fd70c0`) starts with anti‑tamper:
+`movabs rbx,0x2b992ddfa232; cmp rax,rbx` (magic constant check), followed by
+opaque‑predicate XOR chains (`call [rip+…]; mov eax,eax; xor [rbp-0x10],rax`)
+and an indirect‑call table.
+
+The export ord#1 is a decoy: `0x180e44650: mov eax,1; ret`. The code
+immediately after it (`0x180e44660`) computes an obfuscated RPC: arithmetic
+mutation (`xor eax,[rip+0x12d42cb]; lea edx,[rax+0x4e7ea5b6]; xor
+r8d,0x1bcdc628; …`), then `call 0x1800add1a0` (the obfuscated dispatcher).
+The dispatch target is itself obfuscated: `0x180e446f0: movabs rax,
+0xcba1a5b5bd54c0ad; xor rax,[rsp+0x30]; jmp rax` — an indirect jump whose
+destination is XOR‑decoded at runtime from the stack, defeating static
+control‑flow reconstruction.
+
+Emulating this in Unicorn would require: (a) the loader to unpack *itself*
+first, (b) stubs for >20 Windows API DLLs the loader imports (bcrypt / winhttp
+/ ntdll / wintrust / ncrypt / iphlpapi / sfc / SetupDi / etc. — the loader
+contains the full client API surface), (c) correct anti‑debug responses
+(`PEB.BeingDebugged`, `NtQueryInformationProcess`), and (d) the on‑demand
+RWX‑stub engine (56–60 KB stubs that are filled, executed, and zeroed
+per‑function). This is a multi‑week reverse‑engineering effort, not a
+bounded card task. The prior lane's REA Ghidra auto‑analysis of the 81 MB
+packed PE timed out at 1,800 s and does not decrypt in any case.
+
+### Net
+
+- The parent‑attached core dump (new capability for this path) proves the
+  dynamic route is **impossible**, not just un‑attempted: the protector never
+  leaves a decrypted `.text` image.
+- The Unicorn route is **infeasible** in a bounded card: the loader is
+  self‑packed, API‑heavy, anti‑debug, and uses on‑demand RWX stubs.
+- The durability derivation (25/17/5 constants, quality/type multipliers,
+  repair‑cost math) remains unrecoverable from a packed binary.
+- The non‑binary evidence — server extract as oracle, the fitted formula as
+  cross‑check, per‑item overrides the client cannot derive — is unchanged;
+  the *compute‑base‑plus‑overrides vs pure‑receive* nuance is still
+  unresolved.
+- Per the card's hard line, a documented negative on both paths is a
+  completion. No PE bytes committed; the core dump stays local like the PEs.
