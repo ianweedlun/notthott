@@ -109,7 +109,7 @@
  "members": [
   {
    "id": "marlow",
-   "state": "cached",
+   "state": "rendered",
    "files": [
     "marlow.png",
     "marlow@2x.png"
@@ -150,7 +150,7 @@
   },
   {
    "id": "tusk",
-   "state": "cached",
+   "state": "rendered",
    "files": [
     "tusk.png",
     "tusk@2x.png"
@@ -190,7 +190,7 @@
   },
   {
    "id": "alenya",
-   "state": "cached",
+   "state": "rendered",
    "files": [
     "alenya.png",
     "alenya@2x.png"
