@@ -459,6 +459,9 @@ pub struct Member {
     pub played_since: String,
     pub gear: String,
     pub seed: String,
+    /// The producer's record is present and is not null.
+    pub has_look: bool,
+    pub look_reason: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -659,6 +662,8 @@ fn fill(text: &str, facts: &BTreeMap<String, String>) -> Result<String, String> 
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Comment {
+    pub id: String,
+    pub avatar: String,
     pub name: String,
     pub initial: String,
     pub race: String,
@@ -759,6 +764,13 @@ pub fn cast() -> Result<Vec<Member>, String> {
                 .and_then(Json::as_str)
                 .ok_or_else(|| format!("cast[{index}]: missing seed"))?
                 .to_string(),
+            // The embedder copies the producer's record as `look`; a null or
+            // absent record means the tables did not resolve an appearance.
+            has_look: entry.get("look").and_then(Json::as_object).is_some(),
+            look_reason: entry
+                .get("look_reason")
+                .and_then(Json::as_str)
+                .map(str::to_string),
         };
         if !is_colour(&member.colour) {
             return Err(format!("cast[{index}]: bad colour {:?}", member.colour));
@@ -959,6 +971,8 @@ pub fn block(
         let minutes = AGES[(index as usize) % AGES.len()]
             + seed_u32(&[kind, page_id, "jitter", &index.to_string()], 41);
         comments.push(Comment {
+            id: member.id.clone(),
+            avatar: avatars::markup(&member.id, initial, &member.colour, member.has_look),
             name: member.name.clone(),
             initial: member.name.chars().next().map(|c| c.to_ascii_uppercase()).unwrap_or('?').to_string(),
             race: member.race.clone(),
@@ -1133,11 +1147,12 @@ pub fn section(block: &Block) -> String {
         let _ = write!(
             out,
             "<li class=\"comment\">\n\
-             <p class=\"comment-head\"><span class=\"comment-name\" style=\"color:{}\">{}</span> \
+             <p class=\"comment-head\">{avatar} <span class=\"comment-name\" style=\"color:{}\">{}</span> \
              <span class=\"comment-meta\">Level {}, {} · {}, {}, {} — {}</span></p>\n\
              <p class=\"comment-body\">{}</p>\n\
              <p class=\"comment-age\">{}</p>\n\
              </li>\n",
+            &comment.avatar,
             esc(&comment.colour),
             esc(&comment.name),
             comment.level,
