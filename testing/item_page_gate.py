@@ -190,11 +190,22 @@ def check_external_resources(raw: str, where: str):
     references — a page is self-contained bytes. An inline <style> in a
     single deterministic page is NOT an SSG choice and stays (the owner's
     recorded demand: the site must feel like a website); anything that
-    reaches off-page for rendering is a defect. Amended t_d051900b: an
-    <img> the render carries into its own tree (the client's icon,
-    /icon/<fdid>.png) is in-tree bytes, not an external resource — an <img>
-    that points anywhere else still dies here, and icon-check names it."""
-    for tag in ("<link", "<script src=", "<iframe"):
+    reaches off-page for rendering is a defect. Amended 2026-12-15: a
+    <link> whose href is an inline data: URI is self-contained bytes, not
+    off-page — the favicon is the legitimate case (owner ruling). Amended
+    t_d051900b: an <img> the render carries into its own tree (the client's
+    icon, /icon/<fdid>.png) is in-tree bytes, not an external resource — an
+    <img> that points anywhere else still dies here, and icon-check names
+    it."""
+    # Amended 2026-12-15 (owner ruling): a <link> whose href is an inline
+    # data: URI is self-contained bytes, not an off-page reference — a favicon
+    # is the legitimate case. Anything else that reaches off-page still dies.
+    for m in re.finditer(r"<link\b[^>]*>", raw, re.I):
+        href = re.search(r'href="([^"]*)"', m.group(0), re.I)
+        if href is None or href.group(1).lower().startswith("data:"):
+            continue
+        fail("external-resources", f"{where}: <link> reaches off-page for rendering")
+    for tag in ("<script src=", "<iframe"):
         if tag in raw.lower():
             fail("external-resources", f"{where}: {tag} reaches off-page for rendering")
     for m in re.finditer(r"<img\s+[^>]*src=\"([^\"]+)\"", raw):
