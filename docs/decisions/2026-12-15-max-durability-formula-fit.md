@@ -2,7 +2,9 @@
 
 **Date:** 2026-12-15
 **Status:** validated on the 1.12.1 CMaNGOS extract + the 1.60.1.71427 client tables,
-cross-checked against live play observations (433 items). See "What ships" below.
+cross-checked against live play observations (433 items) and the wago.tools/db2
+1.60.1.71346 export (attribute layer; see the cross-check section below). See
+"What ships" below.
 **Relates to:** `2026-12-15-client-data-oracle-and-receipts-ruling.md` (max durability is a
 tier-2/server field), `docs/data-precedence.md` (`item.max_durability`).
 
