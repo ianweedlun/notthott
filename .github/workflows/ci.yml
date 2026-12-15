@@ -95,6 +95,11 @@ jobs:
         run: |
           python3 testing/no_model_gate.py
           python3 testing/no_model_gate.py --self-test
+      - name: max-durability formula + wago cross-check gate
+        # Offline fixture gate: 33 hand-checked rows + the wago 1.60.1.71346
+        # cross-check register (94 export gaps, 61 server/9 live >5). The full-data
+        # recompute is local/deploy via max_durability_wago_gate.py --full.
+        run: python3 testing/max_durability_gate.py
       - name: spell & recipe pages pass the page gate (provenance, absence, lineage, routes, goldens)
         # The plain gate is what executes the goldens rules; --self-test
         # alone never ran them (same defect class the item gate caught).

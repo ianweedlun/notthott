@@ -2,12 +2,15 @@
 """Gate for the max-durability model.
 
 Runs the committed 33-row fixture against the fitted model and checks the recorded
-full-data summary (3,918 joined / 3,848 scored). Fails on:
+full-data summary (3,918 joined / 3,848 scored). Also runs the wago.tools/db2
+cross-check fixture (94 export gaps, 61 server >5, 9 live >5 register) against the
+fitted base; see max_durability_wago_gate.py. Fails on:
   - a regression in the recorded full-data numbers (mae > 2, gt5 rate > 2%),
   - any non-exception fixture row with |predicted - server max| > 5,
-  - the documented formula not being clearly worse than the fitted model.
+  - the documented formula not being clearly worse than the fitted model,
+  - any wago-fixture drift/unexplained row (count/ID/prediction/gap classification).
 
-The full extract stays local (wow-sync/, gitignored); this gate runs on the fixture.
+The full extract stays local (wow-sync/, gitignored); this gate runs on the fixtures.
 """
 import json
 import os
@@ -15,12 +18,19 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import max_durability_fit as m
+import max_durability_wago_gate as wago_gate
 
 FIX = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                    'fixtures', 'max-durability', 'fixtures.json')
 
 
 def main():
+    # The wago.tools/db2 cross-check fixture is part of this gate: it re-runs the
+    # committed disagreement register (94 export gaps, 61 server >5, 9 live >5)
+    # against the fitted model and fails on any unexplained row.
+    if wago_gate.check_offline() != 0:
+        sys.exit(1)
+
     d = json.load(open(FIX))
     model = d['model']
     base = {tuple(int(x) for x in k.split(':')): v for k, v in d['base'].items()}

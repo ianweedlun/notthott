@@ -88,12 +88,85 @@ implicitly, which is why the model needs no separate material term.
 Independent live cross-check (433 observed, 421 scored): 201 exact (47.7%), 412 within 5
 (97.9%), 9 > 5, MAE 1.128.
 
-**Exception set:** 61 rows (1.6%) miss by > 5; the largest are ilvl 1 items whose key has
-no ilvl≥28 member (e.g. entries 2362/876/11199/11200/11201, class 4 inv 14 sub 6 q1,
-server 20 vs fitted 40). They are enumerated in full by
-`testing/max_durability_fit.py --out report.json` and classified per item: mostly
-low-ilvl/no-base-key and per-item overrides, not a systematic formula error. The gate
-treats > 5 as unexplained and fails unless the row is a listed known exception.
+**Exception set:** 61 rows (1.6%) miss by > 5, all one-sided (server lower than the
+fit; no row is > +5). All 61 have an ilvl≥28 base key; the misses are low-ilvl
+behavior/overrides, not missing keys. Split: 55 low-level shields (class 4 inv 14
+sub 6, ilvl 1–16: server 20–55 vs fitted 40–63), 3 crafted ilvl-54 armor pieces
+(entries 12018/12021/12041, −10 each), and 3 weapon/item overrides (Cragwood Maul
+−15, Staff of Soran'ruk −13, Blackfang −7). The separate 70 scored rows with no
+ilvl≥28 base for their key are unscored, not exceptions. Enumerated in full by
+`testing/max_durability_fit.py --out report.json`; the gate's committed register
+(`testing/fixtures/max-durability/wago-crosscheck.json`) fails on any >5 row not
+listed. The 9,555 `MaxDurability == 0` rows are undurable by schema/default and are
+excluded from scoring, not residuals.
+
+## Cross-check against wago.tools/db2 (1.60.1.71346)
+
+The ruling's independent-validation step: compare the derivation against the
+wago.tools CSV export for 1.60.1.71346 (Forever), enumerate/classify every
+disagreement (formula exception vs our bug vs export quirk), and gate it.
+
+**What the export can and cannot answer.** wago.tools/db2 is client DB2. It has
+class/subclass/material/inventory type/item level/quality — the formula's inputs —
+but **no `MaxDurability` column** (server-side `item_template`). So the export
+cross-checks the attribute layer and the fit's inputs; the value cross-check is the
+independent live 1.60.1.71346 observation set (Efficient Games, 804 items, 433 that
+join to client attributes). This is not a gap in the check: the value oracle is the
+server extract/live observations, and the client export cannot carry the column.
+
+**Attribute agreement (1.60.1.71346 wago vs our 1.60.1.71427 client tables).**
+
+| table | common rows | field diffs | wago-only | ours-only |
+|---|---|---|---|---|
+| Item | 31,984 | 0 | 27 | 0 |
+| ItemSparse | 19,377 | 0 | 26 | 0 |
+
+All common rows agree on every compared field (class/subclass/material/inventory type;
+item level/quality/inventory type/material). The 27/26 wago-only IDs are the same
+encrypted-section export gaps as the same-build control: our 71427 reader skips
+TACT-encrypted sections (source.json records 77 Item / 88 Sparse skipped), and all
+27/26 are present in wago 1.60.1.71427, so they are export quirks, not build
+differences. The same-build control (our 71427 vs wago 71427) is 31,984/0/94 and
+19,377/0/89 — the 94/89 gaps, all in encrypted sections, **0 of them in the 8,163
+durable server rows or the 804 live observations**. So the scored durability
+population is 100% covered by both sides.
+
+**Refit vs the export.** Re-fitting the base table with the wago 1.60.1.71346
+attributes (instead of the 71427 client tables) reproduces the fit exactly: 3,918
+joined, 263 base keys, 3,848 scored, 61 >5, MAE 0.719, and the same 61
+(entry,pred,err) tuples. The independent export does not move a single prediction.
+
+**Exception register (the disagreements, classified).**
+
+| register | n | classification | detail |
+|---|---|---|---|
+| server >5 | 61 | formula exception, all lower | 55 low-ilvl shields (inv14/sub6, ilvl 1–16; −6…−20), 3 crafted ilvl-54 armor (−10), 3 weapon/item overrides (−15/−13/−7) |
+| live >5 | 9 | formula exception, all lower | all low-ilvl inv14/sub6 shields; 7 are in the server 61, 2 are live-only unnamed low-ilvl shields (246265 ilvl14 q2, 263305 ilvl10 q2) |
+| export gaps | 94 Item / 89 Sparse | export quirk | encrypted-section IDs absent from our 71427 read; 0 in server/live; not formula exceptions |
+| our bug | 0 | — | no unexplained >5 row; no gap in a durability set; no attribute diff |
+
+The 7 live/server overlap entries match on pred/err; the 2 live-only are the same
+low-ilvl shield pattern. The live score is 433 observed / 421 scored / 412 within 5
+(97.9%) / 9 >5 / MAE 1.128; the server fit is 3,918 joined / 3,848 scored /
+3,787 within 5 (98.4%) / 61 >5 / MAE 0.719.
+
+**Epic 2H/shield −5 — corrected.** The "epic 2H/shield −5" is not a clean uniform
+residual. The fitted base carries the quality offsets implicitly: for inv 17 and
+inv 14, the q4 base is **120**, which equals the documented
+`5*round(17*1.43)=120` — no separate −5 at q4. The −5 appears at **q5** for 2H:
+inv 17 q5 base **145** vs documented `5*round(17*1.76)=150`. So the documented
+"epic two-handers and shields are 5 low" note is not a q4 rule in the stored data;
+the base table handles it, and the 61 residuals are low-ilvl shields/crafted armor/
+weapon overrides, not the epic carve-out. This corrects the earlier doc phrasing.
+
+**Gate.** `testing/max_durability_wago_gate.py` re-runs the register offline from
+the committed fixture (base table + 94 gaps + 61/9 exceptions) and fails on count/ID
+drift, stale predictions, a gap in server/live, a 1346-only ID outside the 1427 gaps,
+an unexplained classification, or a moved epic-carve-out value.
+`--full` re-runs everything from the local wago 1346/1427 CSVs, client tables,
+CMaNGOS extract and live json and diffs it against the fixture. `max_durability_gate.py`
+runs the wago check first, so the single gate command covers both. CI runs the offline
+gate; `--full` is the local/deploy re-validation.
 
 ## Does the client compute it or receive it?
 
@@ -122,17 +195,28 @@ Trigger: a new client build or a new extract (`testing/client_build_watch.py --c
 the census pin, manifest pins). Then: re-extract → re-run
 `python3 testing/max_durability_fit.py --cmangos <new csv> --client <new tables> --live <new json>`
 → re-fit the base table/ramps if they drift → cross-check the live set → refresh
-`testing/fixtures/max-durability/fixtures.json` (full_data block) → `python3
-testing/max_durability_gate.py` → commit. The gate fails if MAE > 2 or >2% of rows miss by
-> 5, so a silent formula drift is red by name.
+`testing/fixtures/max-durability/fixtures.json` (full_data block) and
+`testing/fixtures/max-durability/wago-crosscheck.json` (regenerate from the new wago
+1.60.1.71346/1.60.1.71427 exports and the new exception register) → `python3
+testing/max_durability_wago_gate.py --full --cmangos … --client … --live … --wago1346-*
+--wago1427-*` → `python3 testing/max_durability_gate.py` → commit. The gate fails if
+MAE > 2 or >2% of rows miss by > 5, so a silent formula drift is red by name; the wago
+gate fails on any unexplained >5 row, any export gap in a durability set, or any
+count/ID/prediction drift.
 
 ## What ships
 
 - `testing/max_durability_fit.py` — fit/validate/report (local, study-only inputs; JSON out).
-- `testing/max_durability_gate.py` — fixture gate + full-data regression guard.
+- `testing/max_durability_gate.py` — fixture gate + full-data regression guard; runs the
+  wago cross-check fixture first, so one command covers both.
+- `testing/max_durability_wago_gate.py` — wago.tools/db2 cross-check gate: offline
+  fixture re-run and `--full` recompute vs the local 1.60.1.71346/1.60.1.71427 exports.
 - `testing/fixtures/max-durability/fixtures.json` — 33 hand-checked rows (16 base, 10
   low-ilvl, 4 where the documented formula is wrong, 3 known exceptions) + the 24 base keys
   they need + the recorded full-data summary.
+- `testing/fixtures/max-durability/wago-crosscheck.json` — the 263-key fitted base, the
+  94 export gaps (0 in server/live), the 61 server / 9 live >5 register with classifications,
+  and the recorded totals. This is the offline gate fixture.
 - This decision note.
 
 Raw extracts and client tables stay in `wow-sync/` (gitignored) and
