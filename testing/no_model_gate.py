@@ -62,8 +62,8 @@ ALLOWED_ROOTS = frozenset((
     "playwright",
     # first-party modules
     "armory_parse", "character_render", "client_items", "db_paths",
-    "item_page_gate", "memory",
-    "real_model_gate",
+    "item_page_gate", "max_durability_fit", "max_durability_wago_gate",
+    "memory", "real_model_gate",
 ))
 
 MODEL_URL_RE = re.compile(
