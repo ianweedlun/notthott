@@ -104,3 +104,17 @@ distinction is not resolved by this card because the PE is packed.
 - PEs (local, gitignored): `scratch/wow-71427/Wow.exe` (large), `Wow-small.exe` (small),
   plus their `.blte` blobs.
 - This note is the analysis record; the repo commits pins/records, never the PE.
+
+## Packaging fix (2026-12-15, same PR, follow-up)
+
+The `wow-exe` target was not self-contained: `fetch_wow_exe` called `load_raw`,
+which read the gitignored `wowdbdefs` manifest that only `store`/`tables`
+consume, so a clean checkout died with an uncaught `FileNotFoundError` before
+any fetch. Fix: `load_raw(need_defs=False)` for `wow-exe`; a missing defs
+manifest for `store`/`tables` is now a named refusal (exit 2), checked before
+any network work. The default output carries the variant
+(`Wow-big.exe` / `Wow-small.exe`, or `Wow.exe` for a single match), and pins
+are checked against `manifest_sha256`, so a manifest swap with identical entry
+fields cannot slip through. Both PEs and both pins are unchanged (same
+sha256/sizes/content keys); the clean-worktree gate is re-run by a separate
+verification card.

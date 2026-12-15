@@ -761,7 +761,28 @@ def cdn_head_len(url: str) -> int:
     die(f"HEAD {url} failed after 3 attempt(s): {last}")
 
 
-def load_raw(raw: Path):
+def load_raw(raw: Path, need_defs: bool = True):
+    """Load the priced raw dir.
+
+    need_defs=False skips the wowdbdefs manifest, which only 'store'/'tables'
+    consume; 'wow-exe' must run without it so the target is self-contained.
+    A missing defs manifest for the commands that need it is a named refusal,
+    checked before any network work.
+    """
+    if need_defs:
+        defs_path = Path(args_manifest_def())
+        if not defs_path.exists():
+            die(f"defs manifest not found at {defs_path} (needed by 'store'/'tables'; "
+                f"set CDN_ASSEMBLER_DEFS to another manifest — wow-exe does not read it)")
+        try:
+            rows = json.loads(defs_path.read_text())
+        except (OSError, ValueError) as e:
+            die(f"defs manifest {defs_path} cannot be read: {e}")
+        defs = {r["tableName"]: r["db2FileDataID"]
+                for r in rows
+                if r.get("db2FileDataID")}
+    else:
+        defs = {}
     build = parse_kv((raw / "build-config.txt").read_text())
     cdn = parse_kv((raw / "cdn-config.txt").read_text())
     hashes = cdn["archives"].split()
@@ -811,9 +832,6 @@ def load_raw(raw: Path):
         print(f"root: fetched ({len(root_blob):,} bytes)")
     root_dec = blte_decode(root_blob[30:] if root_blob[:4] != b"BLTE" and root_blob[30:34] == b"BLTE" else root_blob)[0]
     verify_decoded(root_dec, bytes.fromhex(build["root"]), "root")
-    defs = {r["tableName"]: r["db2FileDataID"]
-            for r in json.loads(Path(args_manifest_def()).read_text())
-            if r.get("db2FileDataID")}
     return build, cdn, parsed, loose, enc_blob, enc_dec, root_ekey, root_blob, root_dec, defs
 
 
@@ -1166,6 +1184,17 @@ def self_test() -> int:
     checks += 1
     print("  plant 12 (pin sha256 mismatch) is detected")
 
+    # 13. a manifest swap with identical entry fields must not slip through:
+    # the pin carries manifest_sha256 and the check compares it.
+    manifest_pin = dict(full_pin, manifest_sha256="00" * 32)
+    problems = pin_problems(manifest_pin, big, "11" * 32, "71427", "big",
+                           manifest_sha256="ee" * 32)
+    if not any(p.startswith("manifest_sha256:") for p in problems):
+        print("SELF-TEST FAIL: pin manifest_sha256 mismatch not detected")
+        return 1
+    checks += 1
+    print("  plant 13 (pin manifest_sha256 mismatch) is detected")
+
     print(f"self-test: all {checks} planted lies died by name")
     return 0
 
@@ -1262,8 +1291,9 @@ def decode_wow_exe(entry: dict, enc_dec: bytes, loose: dict, parsed: dict,
 
 def fetch_wow_exe(entry: dict, raw: Path, cdn: _RangeSource,
                   attempts: int = 3) -> tuple[bytes, bytes]:
-    build, cdn_cfg, parsed, loose, enc_blob, enc_dec, root_ekey, root_blob, root_dec, defs = \
-        load_raw(raw)
+    # wow-exe is self-contained: the defs manifest is a store/tables input only.
+    build, cdn_cfg, parsed, loose, enc_blob, enc_dec, root_ekey, root_blob, root_dec, _defs = \
+        load_raw(raw, need_defs=False)
     content_key = bytes.fromhex(entry["content_key"])
     ekey = encoding_lookup(enc_dec, content_key)
     if ekey is None:
@@ -1273,8 +1303,14 @@ def fetch_wow_exe(entry: dict, raw: Path, cdn: _RangeSource,
 
 
 def pin_problems(pin: dict, entry: dict, sha256: str, build: str, variant: str,
-                include_sha: bool = True) -> list[str]:
-    """Every pinned field that disagrees with the selected entry/fetched bytes."""
+                include_sha: bool = True,
+                manifest_sha256: str | None = None) -> list[str]:
+    """Every pinned field that disagrees with the selected entry/fetched bytes.
+
+    manifest_sha256 is checked when supplied: a pin must also be bound to the
+    install manifest it came from, so a manifest swap with identical entry
+    fields cannot slip through.
+    """
     expected = {
         "build": build,
         "content_key": entry["content_key"],
@@ -1286,8 +1322,26 @@ def pin_problems(pin: dict, entry: dict, sha256: str, build: str, variant: str,
     }
     if include_sha:
         expected["sha256"] = sha256
+    if manifest_sha256 is not None:
+        expected["manifest_sha256"] = manifest_sha256
     return [f"{k}: pin {pin.get(k)!r} != expected {v!r}"
             for k, v in expected.items() if pin.get(k) != v]
+
+
+def wow_exe_dest(out: Path, entry: dict, variant_label: str) -> Path:
+    """Destination filename carries the variant so both PEs can coexist.
+
+    Deterministic for a given (build, entry, variant): the fixed big/small
+    labels, 'Wow.exe' only when the manifest has a single match, and the
+    content key when the user named the entry explicitly.
+    """
+    if variant_label in ("big", "small"):
+        name = f"Wow-{variant_label}.exe"
+    elif variant_label == "single":
+        name = "Wow.exe"
+    else:
+        name = f"Wow-{entry['content_key']}.exe"
+    return out / name
 
 
 def cmd_wow_exe(args) -> int:
@@ -1299,6 +1353,9 @@ def cmd_wow_exe(args) -> int:
     entries = doc.get("install", {}).get("entries")
     if not isinstance(entries, list):
         die(f"wow-exe: {manifest_path} has no install.entries list")
+    # The pin is bound to the exact manifest bytes; a swapped manifest with
+    # identical entries must be caught before any bytes are trusted.
+    manifest_sha256 = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
     entry, variant_label = select_wow_exe(entries, args.variant)
     raw = Path(args.raw) if args.raw else Path(f"wow-sync/client-oracle/raw-{args.build}")
     for name in ("build-config.txt", "cdn-config.txt", "base-indices.bin"):
@@ -1317,7 +1374,8 @@ def cmd_wow_exe(args) -> int:
         if not isinstance(pin, dict):
             die(f"wow-exe: pin {pin_path} is not a JSON object")
         problems = pin_problems(pin, entry, "", args.build, variant_label,
-                                include_sha=False)
+                                include_sha=False,
+                                manifest_sha256=manifest_sha256)
         if problems:
             die("wow-exe: pin mismatch at " + str(pin_path) + ": "
                 + "; ".join(problems) + " (pass a new --pin or remove it to regenerate)")
@@ -1328,7 +1386,8 @@ def cmd_wow_exe(args) -> int:
             pin = json.loads(pin_path.read_text())
         except (OSError, ValueError) as e:
             die(f"wow-exe: cannot read pin {pin_path}: {e}")
-        problems = pin_problems(pin, entry, sha256, args.build, variant_label)
+        problems = pin_problems(pin, entry, sha256, args.build, variant_label,
+                                manifest_sha256=manifest_sha256)
         if problems:
             die("wow-exe: pin mismatch at " + str(pin_path) + ": "
                 + "; ".join(problems) + " (pass a new --pin or remove it to regenerate)")
@@ -1339,7 +1398,7 @@ def cmd_wow_exe(args) -> int:
             "content_key": entry["content_key"],
             "disk_size": int(entry["disk_size"]),
             "manifest": manifest_path.name,
-            "manifest_sha256": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
+            "manifest_sha256": manifest_sha256,
             "name": entry["name"],
             "sha256": sha256,
             "size": int(entry["size"]),
@@ -1354,12 +1413,12 @@ def cmd_wow_exe(args) -> int:
             die(f"wow-exe: cannot write pin {pin_path}: {e}")
         print(f"  pin {pin_path} (candidate — review before commit)")
     out = Path(args.out) if args.out else Path("wow-sync/client") / args.build
+    dest = wow_exe_dest(out, entry, variant_label)
     try:
         out.mkdir(parents=True, exist_ok=True)
-        dest = out / "Wow.exe"
         dest.write_bytes(decoded)
     except OSError as e:
-        die(f"wow-exe: cannot write {out / 'Wow.exe'}: {e}")
+        die(f"wow-exe: cannot write {dest}: {e}")
     print(f"wow-exe: {dest}")
     print(f"  content key {entry['content_key']}")
     print(f"  CDN bytes (BLTE on-disk) {len(blob):,}")
@@ -1407,7 +1466,9 @@ def main() -> int:
     p = sub.add_parser("wow-exe")
     p.add_argument("--out", default=None,
                    help="directory to write the decoded Wow.exe into "
-                        "(default wow-sync/client/<build>; gitignored local store)")
+                        "(default wow-sync/client/<build>; the filename carries "
+                        "the variant — Wow-big.exe / Wow-small.exe, or Wow.exe "
+                        "when the manifest has a single match; gitignored store)")
     p.add_argument("--raw", default=None,
                    help="priced raw dir (build-config.txt, cdn-config.txt, "
                         "base-indices.bin); default wow-sync/client-oracle/raw-<build>")
