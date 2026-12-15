@@ -57,6 +57,9 @@ ALLOWED_ROOTS = frozenset((
     "lz4",
     # vendored hassil dependencies
     "hassil", "yaml",
+    # browser automation for the design gate (test-only, not a model);
+    # added by t_d7b36279's residual PR, whose scope includes design_gate
+    "playwright",
     # first-party modules
     "armory_parse", "character_render", "client_items", "db_paths",
     "item_page_gate", "memory",
