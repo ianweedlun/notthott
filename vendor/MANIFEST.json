@@ -44,6 +44,17 @@
       "tag": "",
       "licence": "CC BY 4.0",
       "about": "Efficient Games' EG Link output for World of Warcraft: Forever \u2014 the public upstream the lost wow-leveling producers (quest_entities.py, quest_client_facts.py) read. The quest-entities and quest-facts inputs are reduced from this clone by `data/importer/scripts/eg_quest_inputs.py`; its data README credits it as 'Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0.' The repo commits daily without tags, so the pin is a commit: a newer main is a re-pin decision, not a silent upgrade."
+    },
+    {
+      "name": "notthott-addon",
+      "path": "wow-sync/clones/notthott-addon",
+      "commit": "fdd213907152804337b966adf13299e6f6880e8a",
+      "upstream": "https://github.com/ianweedlun/notthott-addon.git",
+      "upstream_ref": "v0.25.0",
+      "upstream_commit": "612ed6d6823120014cec01064e3865b062041f49",
+      "tag": "v0.25.0",
+      "licence": "GPL-3.0-or-later",
+      "about": "The standalone Notthott.bot Addon repo (NotthottAddon), born renamed 2026-12-14 from the predecessor collector fork: folder NotthottAddon, TOC title Notthott.bot Addon, SavedVariables root NotthottAddonDB, dump NotthottAddon.lua, copy-migration from HermesAddonDB with the old file untouched. Seeded from predecessor public snapshot commit 612ed6d (fork 0.25.0), not a GitHub fork; lineage in NOTICE. Fork of wow-mcp by Piekasz (Piekario), GPL-3.0-or-later; upstream attribution retained. The old roots HermesAddonDB/NotthottDB stay permanent accepted reader history; the importer must keep all 57 captures importing."
     }
   ],
   "vendored": [
