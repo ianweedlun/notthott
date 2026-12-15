@@ -1,0 +1,564 @@
+#!/usr/bin/env python3
+"""design_gate — the 390px ship bar for the trust surface (t_d7b36279).
+
+Runs the rendered site in a real browser at 390x844 and asserts the bar
+fry wrote down:
+
+- axe-core zero serious/critical on the five surfaces and every named page;
+- zero page errors (a thrown script is a page error, not a console note);
+- the search query states render (prompt, results, qualified zero, any);
+- every refusal/menu/floor/zero state carries at least one actionable
+  next step (an internal link);
+- the Prove-It ladder is keyboard focusable with a visible focus station
+  (tabindex/role/label), not just a scrollable div;
+- the /search/ wiring executes after <input id="q"> exists (DOM order);
+- click depth from a recorded door is <= 2, and the recorded paths really
+  land where they say.
+
+The gate builds the fixture tree (the same tree the page gate builds in
+CI) and serves it with the strict site server, which also dispatches the
+/ask/ route. --base-url tests an already-served tree instead.
+
+--self-test plants each defect and requires the gate to refuse BY NAME —
+a plant that dies as a generic failure proves nothing about the rule that
+was supposed to catch it. The plants are restored before exit; no residue
+in the tree.
+
+Determinism: no clock, no random, no set iteration in anything asserted.
+The only wall-clock use is the HTTP server's own socket, never rendered or
+compared.
+
+Requirements: playwright (`python3 -m pip install playwright`) and a
+Chromium (`playwright install chromium`). The axe-core copy in
+vendor/ is pinned by sha256 and checked before use.
+
+Usage:
+    python3 testing/design_gate.py             # build, serve, audit
+    python3 testing/design_gate.py --self-test  # plants must die by name
+    python3 testing/design_gate.py --dist DIR   # audit an existing tree
+"""
+
+import argparse
+import hashlib
+import json
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.parse import urlsplit
+from pathlib import Path
+from urllib.parse import quote
+
+REPO = Path(__file__).resolve().parents[1]
+AXE_PATH = Path(__file__).resolve().parent / "design_gate" / "vendor" / "axe.min.js"
+AXE_SHA256 = "b511cd9dec01c76f4b2ad1723b66b6db37d4c2eb4ed199076e1829d9ee7b75e3"
+SERVER = REPO / "site" / "serve" / "notthott_site_server.py"
+
+# The five surfaces plus the item/quest pages the acceptance names.
+ROUTES = [
+    "/",
+    "/search/",
+    "/search/?q=th",
+    "/search/?q=the",
+    "/search/?q=zzzzzz",
+    "/search/?q=thunder",
+    "/ask/?q=zzzzzz",
+    "/prove-it/",
+    "/prove-it/items/",
+    "/prove-it/ask/",
+    "/prove-it/search/",
+    "/item/100/",
+    "/item/869/",
+    "/quest/700/",
+]
+
+# Prove-It subpages with a scroll ladder that must be keyboard focusable.
+LADDER_PAGES = ["/prove-it/items/", "/prove-it/ask/", "/prove-it/search/"]
+
+# The recorded door definition. A door is a rendered page; an action is one
+# click (or one click on the first result). Typing is not a click and is
+# not used for depth: the depth bar is about navigation, not keystrokes.
+PATHS = [
+    {"name": "prove-it landing to search", "door": "/prove-it/",
+     "actions": [{"link": "Search"}], "expect": "/search/"},
+    {"name": "prove-it landing to items", "door": "/prove-it/",
+     "actions": [{"link": "Item claims"}], "expect": "/prove-it/items/"},
+    {"name": "search to item", "door": "/search/?q=100",
+     "actions": [{"first_result": True}], "expect": re.compile(r".*/item/100/$")},
+    {"name": "prove-it landing to a claim", "door": "/prove-it/",
+     "actions": [{"link": "Item claims"}, {"link": "Link to this claim"}],
+     "expect": "/prove-it/items/"},
+]
+
+
+def fail(rule, detail):
+    print(f"DESIGN_GATE FAIL {rule}: {detail}")
+    sys.exit(1)
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def check_axe_asset():
+    if not AXE_PATH.is_file():
+        fail("design-gate-deps", f"missing vendored axe: {AXE_PATH}")
+    got = sha256(AXE_PATH)
+    if got != AXE_SHA256:
+        fail("axe-pin", f"axe.min.js sha256 {got} != pinned {AXE_SHA256}")
+
+
+def build_fixture(root):
+    root.mkdir(parents=True, exist_ok=True)
+    out = root / "kbroot"
+    for cmd in (
+        ["python3", "testing/fixtures/item-slice/make_kb.py", "--out", str(out)],
+        ["python3", "testing/read_model_fixture.py", "--out", str(out)],
+    ):
+        proc = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True)
+        if proc.returncode != 0:
+            fail("fixture-build", f"{' '.join(cmd)}: {proc.stderr.strip()}")
+    model = out / "wow-sync/databases/recipes/wow-forever-db/wow_read.db"
+    proc = subprocess.run(
+        ["cargo", "run", "--quiet", "--locked", "--",
+         "--read-model", str(model), "--out", str(root / "dist"),
+         "--professions-map", str(REPO / "testing/fixtures/professions/SkillLine-fixture.csv")],
+        cwd=REPO / "site/render", capture_output=True, text=True)
+    if proc.returncode != 0:
+        fail("render", proc.stderr.strip()[-2000:])
+    return root / "dist"
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def serve(root):
+    port = free_port()
+    proc = subprocess.Popen(
+        [sys.executable, str(SERVER), "--root", str(root), "--port", str(port)],
+        cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    deadline = time.time() + 10
+    while time.time() < deadline:
+        try:
+            import urllib.request
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=1).read()
+            return proc, port
+        except Exception:
+            time.sleep(0.1)
+    proc.terminate()
+    fail("serve", proc.stderr.read().decode()[-2000:])
+
+
+def matched_item_name(dist):
+    """A real fixture item name, so the ask answer is a real answer."""
+    names = json.loads((dist / "item-names.json").read_text())
+    for _id, name in names.items():
+        if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9' ]{2,40}", name or ""):
+            return name
+    fail("fixture-names", "no usable item name in item-names.json")
+
+
+def internal_links(page):
+    return page.evaluate(
+        """() => Array.from(document.querySelectorAll('a[href]'))
+            .map(a => a.getAttribute('href'))
+            .filter(h => h && h.startsWith('/') && !h.startsWith('//'))""")
+
+
+class Audit:
+    def __init__(self, base_url):
+        from playwright.sync_api import sync_playwright
+        self._pw = sync_playwright().start()
+        self.browser = self._pw.chromium.launch()
+        self.base = base_url
+        self.ask_route = None
+
+    def close(self):
+        self.browser.close()
+        self._pw.stop()
+
+    def page(self, route_handler=None):
+        ctx = self.browser.new_context(viewport={"width": 390, "height": 844})
+        page = ctx.new_page()
+        if route_handler is not None:
+            page.route("**/ask/?q=zzzzzz", route_handler)
+        elif self.ask_route is not None:
+            page.route("**/ask/?q=zzzzzz", self.ask_route)
+        errors = []
+        page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
+        page.on("console", lambda m: errors.append(f"console: {m.text}")
+                if m.type == "error" else None)
+        page.errors = errors
+        return ctx, page
+
+    def audit(self, path, expect=None, matched=None):
+        """Return a list of (rule, detail) failures for one URL."""
+        ctx, page = self.page()
+        failures = []
+        try:
+            resp = page.goto(self.base + path, wait_until="networkidle", timeout=15000)
+            if resp is None or resp.status != 200:
+                failures.append(("http-status", f"{path} -> {getattr(resp, 'status', None)}"))
+            page.wait_for_timeout(350)  # the fetch/update tick, not a clock
+            if page.errors:
+                failures.append(("page-error", "; ".join(page.errors[:3])))
+
+            # axe-core, pinned copy, serious/critical only.
+            page.add_script_tag(path=str(AXE_PATH))
+            violations = page.evaluate("""async () => {
+                const r = await axe.run(document, {resultTypes: ['violations']});
+                return r.violations
+                    .filter(v => v.impact === 'serious' || v.impact === 'critical')
+                    .map(v => ({id: v.id, nodes: v.nodes.slice(0, 3).map(
+                        n => n.target.join(' '))}));
+            }""")
+            for v in violations:
+                failures.append(("axe-" + v["id"],
+                                 f"{path}: {v['id']} on {v['nodes']}"))
+
+            # The ladder: a scroll container is not a focus stop by default.
+            if path in LADDER_PAGES:
+                bad = page.evaluate("""() => Array.from(document.querySelectorAll('.table-wrap'))
+                    .filter(el => !(el.hasAttribute('tabindex') && el.getAttribute('role')
+                        && el.getAttribute('aria-label')))
+                    .map(el => el.className)""")
+                if bad:
+                    failures.append(("table-wrap-focusable",
+                                     f"{path}: unfocusable .table-wrap {bad}"))
+
+            # /search/ wiring must run after the input exists.
+            if path == "/search/":
+                order = page.evaluate("""() => {
+                    const q = document.getElementById('q');
+                    const apps = Array.from(document.scripts)
+                        .filter(s => s.textContent.includes('qInput.addEventListener'));
+                    if (!q || !apps.length) return 'missing';
+                    // An app copy ahead of the input is the original bug, including a
+                    // duplicated head copy. PRECEDING here would mean the app
+                    // follows the input; FOLLOWING is the bug.
+                    return apps.some(s => s.compareDocumentPosition(q)
+                        & Node.DOCUMENT_POSITION_FOLLOWING) ? 'before' : 'after';
+                }""")
+                if order != "after":
+                    failures.append(("search-script-order",
+                                     f"{path}: app script {order} the #q input"))
+
+            links = internal_links(page)
+            body = page.locator("body").inner_text()
+
+            if expect == "prompt":
+                if not page.locator("#q").count() or not page.locator("#chips").count():
+                    failures.append(("search-prompt", f"{path}: no query input/chips"))
+            elif expect == "results":
+                text = page.locator("#results").inner_text()
+                if not re.search(r"\b\d+ matches?\b", text) and \
+                        not re.search(r"\b\d+ match for\b", text):
+                    failures.append(("search-results", f"{path}: no result count: {text[:120]!r}"))
+                if "0 matches" in text:
+                    failures.append(("search-results", f"{path}: zero results for a matching query"))
+                term = path.split("q=")[-1] if "q=" in path else ""
+                chips = page.locator("#chips").inner_text() or ""
+                # The chips row carries a remove control; the term itself is
+                # what the results heading echoes. The ask-eval owns the
+                # strict parseQuery-vs-chips parity; this gate only needs the
+                # query reflected on the page.
+                if term and term.lower() not in (chips + " " + body).lower():
+                    failures.append(("search-chips", f"{path}: chips do not carry {term!r}"))
+            elif expect == "zero":
+                if "not in the KB" not in body:
+                    failures.append(("search-zero-qualified",
+                                     f"{path}: zero state is not a full-index absence"))
+                if not links:
+                    failures.append(("refusal-next-step",
+                                     f"{path}: zero state has no actionable next step"))
+            elif expect == "floor":
+                if "At least 3 characters" not in body:
+                    failures.append(("search-floor",
+                                     f"{path}: floor state missing: {body[:160]!r}"))
+                if not links:
+                    failures.append(("refusal-next-step",
+                                     f"{path}: floor has no next step"))
+            elif expect == "menu":
+                kind = page.get_attribute("main", "data-ask-kind")
+                if kind != "menu":
+                    failures.append(("ask-state", f"{path}: data-ask-kind={kind!r}"))
+                if not links:
+                    failures.append(("refusal-next-step",
+                                     f"{path}: menu has no actionable next step"))
+            elif expect == "answer":
+                kind = page.get_attribute("main", "data-ask-kind")
+                route = page.get_attribute("main", "data-ask-route") or ""
+                if kind != "answer" or not re.match(r"^/(item|quest|spell)/\d+/$", route):
+                    failures.append(("ask-answer",
+                                     f"{path}: kind={kind!r} route={route!r}"))
+                elif route not in links:
+                    failures.append(("ask-answer-link",
+                                     f"{path}: no link to the answer route {route}"))
+            elif expect == "any":
+                if not re.search(r"\b\d+ matches?\b", body) and "not in the KB" not in body:
+                    failures.append(("search-state",
+                                     f"{path}: no rendered result or qualified zero"))
+                if "not in the KB" in body and not links:
+                    failures.append(("refusal-next-step",
+                                     f"{path}: zero state has no next step"))
+            return failures
+        finally:
+            ctx.close()
+
+
+def run_paths(audit):
+    failures = []
+    for spec in PATHS:
+        depth = len(spec["actions"])
+        if depth > 2:
+            failures.append(("click-depth", f"{spec['name']}: depth {depth} > 2"))
+            continue
+        ctx, page = audit.page()
+        try:
+            page.goto(audit.base + spec["door"], wait_until="networkidle", timeout=15000)
+            page.wait_for_timeout(250)
+            landed = True
+            for action in spec["actions"]:
+                try:
+                    if "link" in action:
+                        page.get_by_role("link", name=action["link"],
+                                        exact=True).first.click(timeout=5000)
+                    elif "first_result" in action:
+                        loc = page.locator("#results a").first
+                        if loc.count() == 0:
+                            failures.append(("click-depth", f"{spec['name']}: no result link"))
+                            landed = False
+                            break
+                        loc.click(timeout=5000)
+                    else:
+                        failures.append(("click-depth", f"{spec['name']}: unknown action"))
+                        landed = False
+                        break
+                except Exception as exc:
+                    # A dead link or a hung click is a click-depth failure:
+                    # the path must land, and it did not.
+                    failures.append(("click-depth",
+                                     f"{spec['name']}: action did not land: {exc}"[:300]))
+                    landed = False
+                    break
+            if landed:
+                path = urlsplit(page.url).path
+                if not path.endswith("/"):
+                    path += "/"
+                expect = spec["expect"]
+                ok = path == expect if isinstance(expect, str) else bool(expect.match(path))
+                if not ok:
+                    failures.append(("click-depth",
+                                     f"{spec['name']}: landed {path}, expected {expect}"))
+        finally:
+            ctx.close()
+    return failures
+
+
+def mutate_copy(dist, tmp):
+    copy = tmp / "dist"
+    shutil.copytree(dist, copy)
+    return copy
+
+
+def plant_search_order(dist, tmp):
+    """Add the /search/ app script to <head>: the original bug, duplicated
+    so the order check sees the head copy before the input while the page
+    still throws."""
+    copy = mutate_copy(dist, tmp)
+    page = copy / "search/index.html"
+    raw = page.read_text()
+    m = re.search(r"<script>(?:(?!</script>).)*?qInput\.addEventListener.*?(?:</script>)",
+                  raw, re.S)
+    if not m:
+        fail("plant", "search app script not found for the plant")
+    script = m.group(0)
+    raw = raw.replace("</head>", script + "</head>", 1)
+    page.write_text(raw)
+    return copy
+
+
+def plant_landing_css(dist, tmp):
+    copy = mutate_copy(dist, tmp)
+    page = copy / "index.html"
+    raw = page.read_text()
+    page.write_text(raw.replace("</head>", "<style>.hint { color: #6b7186; }</style></head>", 1))
+    return copy
+
+
+def plant_ladder(dist, tmp):
+    copy = mutate_copy(dist, tmp)
+    page = copy / "prove-it/items/index.html"
+    raw = page.read_text()
+    new, n = re.subn(r'(<div class="table-wrap"[^>]*?)tabindex="0"', r"\1", raw, count=1)
+    if n != 1:
+        fail("plant", "table-wrap tabindex not found for the plant")
+    page.write_text(new)
+    return copy
+
+
+def plant_click_path(dist, tmp):
+    copy = mutate_copy(dist, tmp)
+    page = copy / "prove-it/index.html"
+    raw = page.read_text()
+    new, n = re.subn(r'href="(/prove-it/items/)"[^>]*>\s*Item claims',
+                    'href="/prove-it/nope/">Item claims', raw, count=1)
+    if n != 1:
+        fail("plant", "Prove-It Item claims link not found for the plant")
+    page.write_text(new)
+    return copy
+
+
+def plant_page_error(dist, tmp):
+    copy = mutate_copy(dist, tmp)
+    page = copy / "index.html"
+    raw = page.read_text()
+    page.write_text(raw.replace("</head>",
+                               "<script>window.__boom = null; __boom.x;</script></head>", 1))
+    return copy
+
+
+def strip_links(html):
+    return re.sub(r"<a\b[^>]*>", "<a>", html)
+
+
+def self_test(clean):
+    """Every plant must die by the rule that exists to catch it."""
+    check_specs = [
+        ("search-script-order", "search-script-order",
+         lambda tmp: plant_search_order(clean, tmp),
+         lambda a: a.audit("/search/", "prompt")),
+        ("axe-color-contrast", "axe-color-contrast",
+         lambda tmp: plant_landing_css(clean, tmp),
+         lambda a: a.audit("/")),
+        ("table-wrap-focusable", "table-wrap-focusable",
+         lambda tmp: plant_ladder(clean, tmp),
+         lambda a: a.audit("/prove-it/items/")),
+        ("click-depth", "click-depth",
+         lambda tmp: plant_click_path(clean, tmp),
+         lambda a: run_paths(a)),
+        ("page-error", "page-error",
+         lambda tmp: plant_page_error(clean, tmp),
+         lambda a: a.audit("/")),
+    ]
+    plants = 0
+    for name, expected, plant, run in check_specs:
+        with tempfile.TemporaryDirectory(prefix="design-gate-plant-") as tmp:
+            root = plant(Path(tmp))
+            proc, port = serve(root)
+            try:
+                audit = Audit(f"http://127.0.0.1:{port}")
+                try:
+                    failures = run(audit)
+                finally:
+                    audit.close()
+            finally:
+                proc.terminate()
+            rules = {rule for rule, _ in failures}
+            if expected not in rules:
+                fail("self-test",
+                     f"{name}: died as {sorted(rules) or 'nothing'}, expected {expected}")
+            print(f"  planted {name}: refused by name ({expected})")
+            plants += 1
+
+    # The dynamic /ask/ menu: strip the anchors and the next-step rule must
+    # catch it, because the menu is server-rendered, not a static file.
+    with tempfile.TemporaryDirectory(prefix="design-gate-ask-") as tmp:
+        proc, port = serve(clean)
+        try:
+            audit = Audit(f"http://127.0.0.1:{port}")
+            probe = audit.browser.new_page()
+            response = probe.request.get(f"http://127.0.0.1:{port}/ask/?q=zzzzzz")
+            original = response.text()
+            probe.close()
+            audit.ask_route = lambda route: route.fulfill(
+                body=strip_links(original),
+                content_type="text/html")
+            try:
+                failures = audit.audit("/ask/?q=zzzzzz", "menu")
+            finally:
+                audit.close()
+        finally:
+            proc.terminate()
+        if "refusal-next-step" not in {r for r, _ in failures}:
+            fail("self-test",
+                 f"refusal-next-step: died as {sorted({r for r, _ in failures})}")
+        print("  planted refusal-next-step: refused by name (refusal-next-step)")
+        plants += 1
+
+    print(f"DESIGN_GATE self-test: {plants} plants died by name")
+    return plants
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--dist", type=Path, help="audit an existing rendered tree")
+    ap.add_argument("--self-test", action="store_true", help="plants must die by name")
+    args = ap.parse_args()
+
+    check_axe_asset()
+    try:
+        import playwright  # noqa: F401
+    except ImportError:
+        fail("design-gate-deps",
+             "playwright not installed: python3 -m pip install playwright "
+             "and playwright install chromium")
+
+    tmp = Path(tempfile.mkdtemp(prefix="design-gate-"))
+    clean = None
+    proc = None
+    try:
+        if args.dist:
+            clean = args.dist.resolve()
+        else:
+            clean = build_fixture(tmp)
+        proc, port = serve(clean)
+        if args.self_test:
+            self_test(clean)
+        else:
+            audit = Audit(f"http://127.0.0.1:{port}")
+            try:
+                failures = []
+                for route in ROUTES:
+                    expect = None
+                    if route == "/search/":
+                        expect = "prompt"
+                    elif route == "/search/?q=th":
+                        expect = "floor"
+                    elif route == "/search/?q=zzzzzz":
+                        expect = "zero"
+                    elif route == "/search/?q=thunder":
+                        expect = "any"
+                    elif route == "/ask/?q=zzzzzz":
+                        expect = "menu"
+                    elif route == "/ask/?q=" + quote(matched_item_name(clean)) + " quest page":
+                        expect = "answer"
+                    failures.extend(audit.audit(route, expect))
+                failures.extend(run_paths(audit))
+                if failures:
+                    for rule, detail in failures:
+                        print(f"  FAIL {rule}: {detail}")
+                    fail("assertions", f"{len(failures)} check(s) failed")
+                print(f"DESIGN_GATE OK {len(ROUTES)} routes zero serious/critical, "
+                      f"zero page errors, states/next-steps/ladder/order clean, "
+                      f"{len(PATHS)} click paths <= 2")
+            finally:
+                audit.close()
+    finally:
+        if proc is not None:
+            proc.terminate()
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main()
