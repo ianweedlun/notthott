@@ -13,7 +13,12 @@ The tender corrects drift when it verifies (claims are claims). CAPABILITIES.md
 owns which capabilities exist; `docs/roadmap-2026-12-14.md` owns the order;
 this file owns *right now*.
 
-**As of:** 2026-12-15 14:05 EST — search-parser fix MERGED (#587, squash
+**As of:** 2026-12-15 14:55 EST — WDB miner parser scope MERGED (#591, squash
+85fe129a54, 14:45 EST): tender-verified at the exact head 7a3b2995bd before
+merge (plant gate 15/15 die-by-name on self-test AND plain run, no_model_gate
+green at 95 files, CI contract+importer success on update-merge head
+6a3df0981b22) and squash-pinned there; amy's verify card t_67496074 is queued.
+Search-parser fix MERGED earlier (#587, squash
 1714aa0b03); tender verified
 main's advance to 5f475018ff. Wave 3's opener is **MERGED**: #584 (squash 73db8e0af0)
 landed the 71427 oracle-derived world DB (t_dd6d2d18, amy-verified
@@ -41,7 +46,8 @@ stamper **moved** live cache files (not copied) and `--out`'s help lied
 about the layout. Repaired by t_71e4dd28 (in review): `shutil.copy2`,
 truthful `--out` help, and the missing stamper gate
 (`testing/wdb_harvest_gate.py`, 4 cases — `stamp-moves-source` fails on
-85fe129a54, passes on the fix). The deterministic Cache/WDB parser
+85fe129a54, passes on the fix). amy's verify card t_67496074 is queued.
+The deterministic Cache/WDB parser
 (`data/importer/scripts/wdb_parse.py`, quest v12 / creature v4 /
 gameobject v4 ported from the pinned polestar clone), its plant gate
 (`testing/wdb_parse_gate.py`, 15 cases, every planted defect dies by
