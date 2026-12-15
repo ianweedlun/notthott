@@ -48,6 +48,11 @@ note the new version and update our database." A new client build (71346 →
 2. **Update our database** — re-extract from the CDN oracle for the new build,
    re-derive what we derive, rebuild our world DB and the read model.
 3. **Redeploy when green** — the usual gates decide, not alarm.
+4. **Ledger the diff** — keep a build-to-build ledger of what changed between
+   versions (new/changed/removed rows and fields, extraction-vs-extraction).
+   That is what the site's **/timeline** is for: the ledger is the data
+   behind it. Two censuses make a diff, which is why /timeline waits on two
+   (`STATE.md` Wave 4); every completed bump from here on extends it.
 
 A build mismatch between the served read model and the client oracle is a
 normal transient during the update, not a deployment emergency and never an
