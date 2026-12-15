@@ -172,19 +172,20 @@ the PE's memory layout (`.text` LOAD segment at `0x140001000`, R+E).
   normal x86 prologue.
 - Scanned every executable (`PF_X`) load segment in the core. Every row
   below the 7.5 scan threshold is wine/loader plumbing and **none is game
-  code**: wine's own `ntdll.so` (entropy 6.385), the wine loader (3.467), the
-  vdso (6.328), the loader DLL's `.text` at `0x6ffff94b0000` (7.168, see
-  below), a mapped region
-  at `0x6ffffe121000` (6.276), one at `0x7ffff7fb9000` (3.999), plus 11
-  zero-filled rows (the 10 anon RWX stubs below, and the loader image header
-  page `0x6ffff94a1000`). No decrypted game code exists anywhere in the
-  263 MB core. The loader DLL's `.text` at `0x6ffff94b0000`
+  code**: `libc.so.6`'s r-x mapping at `0x7ffff7c28000` (6.385), a page of
+  the wine binary at `0x555555555000` (3.467), `ld-linux-x86-64.so.2` at
+  `0x7ffff7fbd000` (6.328), the vdso at `0x7ffff7fb9000` (3.999), a mapped
+  region at `0x6ffffe121000` (6.276), the loader DLL's `.text` at
+  `0x6ffff94b0000` (7.168, see below), plus 12 zero-filled rows (the 10 anon
+  RWX stubs below, the loader image header page `0x6ffff94a1000`, and the
+  4 KB vsyscall page `0xffffffffff600000`). No decrypted game code exists
+  anywhere in the 263 MB core. The loader DLL's `.text` at `0x6ffff94b0000`
   (`0x1ffd000` r-xp) is flagged by the same scan at entropy **7.168** —
   identical to its packed file entropy 7.1677, i.e. present but not
   decrypted (clearly not a bulk-deciphered image).
 - Anon `rwxp` stubs (the protector's pre-allocated code-slots for on-demand
   decryption — ten stubs from `0x6ffffb4ad000` to `0x6ffffb6d2000`, 12–60 KB
-  each, five of them 56–60 KB) read **zero** at idle —
+  each, seven of them 56–60 KB) read **zero** at idle —
   consistent with Arxan-style on‑demand decrypt → execute → wipe. No
   entrapped decrypted code was present.
 
