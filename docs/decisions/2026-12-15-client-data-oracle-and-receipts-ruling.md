@@ -269,4 +269,56 @@ Ratified by the owner; this ruling and the tooling/data split are locked in.
     (`item_template.MaxDurability`) remains authoritative for the stored value, overrides, and exceptions.
 
     Determinism: the extraction is sha256-pinned (census/manifest) and keyed to build
-    `wowf 1.60.1.71427` / `9de11845924efd4f559b27ac6b7d807b`, so re-runs are reproducible.
+    `wowf 1.60.1.71427` / `9de11845924efd4f559b27ac6b7d807b`, so re-runs are reproducible.## Addendum 2026-12-15 — unpacking attempts, the loader dependency, and the precise blocker
+
+**New fact: the US/EU small variant needs a second PE.** `Wow-small.exe`
+(81,810,640, sha256 `29f3c0aacbafc8e7d80d22776c59b21b46fb843cf17f84d7f563c613ad70e351`)
+imports `Wow_loader.dll` ordinal 1. That DLL is in the 71427 install manifest:
+content key `070f9cb45a033af19e2c17041e612127`, 41,049,808 decoded /
+30,675,719 BLTE. It was fetched through the t_a67e4186 assembler path, BLTE-decoded,
+and MD5-verified against the content key (local only, not committed; sha256
+`10ade977e949ace069b17406b764185eb92c689f86c48871ce59b001fdf7271b`). With the
+loader beside it, the small starts under wine/Xvfb and reaches the UI/log files;
+without it, `module:import_dll Library Wow_loader.dll ... not found`
+(`c0000135`). So the small's `.text` is decrypted by the loader at process start,
+not by a stub inside the exe alone.
+
+**The loader is itself packed/obfuscated.** `wow_loader.dll`: `.text` ~33 MB at
+entropy 7.168 (not 8.0, but not clean), `.data` 7.905, an `.eid` section 7.494,
+and an obfuscated dispatcher at `0x1800add1a0` (hash/compare/jump-table, no
+plaintext loop). Its export 1 at RVA `0xe44650` is `mov eax,1; ret`, while the
+code after it (`0xe44660`) calls that dispatcher. The unpacker is not a simple
+readable routine; it is the same protector family.
+
+**Dynamic capture attempts (all failed to yield a decrypted `.text`):**
+- Small under wine + gdb/winedbg: `/proc/<pid>/mem` is denied (`ptrace_scope=1`,
+  `dumpable=0`) even for the parent; gdb proxies via `winedbg --gdb` rebase the PE
+  and the software/hardware breakpoint at the entry either lands in the loader
+  thread (reported at `0x6ffff7cd8ef1`) or is disabled ("Invalid address ...
+  disabling it") because the packed `.text` page is read-only; winedbg's own
+  `break` at `0x1401e6fe0` is disabled the same way. Dumps at `0x140001000` are
+  7.9998 entropy / head `c7bb44c3…` — still the encrypted blob.
+- Large China variant: same story; the clear stub at `0x1400b18b0` did not produce
+  a decrypted dump in the timebox. Dumps are 8.0000 entropy / head `78a59ded…`.
+- Ghidra via REA on the small timed out (`provider_timeout`, 1800 s) and does not
+  decrypt regardless.
+
+**Precise remaining blocker:** the protector/loader materializes `.text` only in
+memory at runtime, and the Linux/Wine debugging path available here cannot capture
+that image — anti-debug/entry-thread scheduling, ASLR/rebasing, read-only packed
+pages, and ptrace/`/proc/pid/mem` restrictions. The static tiebreaker is therefore
+still blocked by packing, not by fetch.
+
+**What would close it:** (a) a native Windows VM/debugger (x64dbg/WinDbg) with the
+real `Wow_loader.dll`, breaking after the loader's unpack and dumping the decoded
+image; (b) offline reversal of `wow_loader.dll`'s unpacker (same protector family,
+obfuscated dispatcher at `0x1800add1a0`) to extract the key/algorithm and decrypt
+the small `.text` statically; or (c) a licensed native analysis provider with an
+unpacking engine. Until then the binary answer is not available.
+
+**Effect on the tiebreaker:** the non-binary evidence is unchanged and still points
+to server-authored values (no MaxDurability column in the 1,161 client tables; the
+server extract has per-item overrides the type×quality formula cannot produce; the
+addon live oracle observes per-item `maxDurability`). What remains unresolved is
+only "pure receive" vs "compute base + consume per-item overrides" — and the binary
+was the tiebreaker for that.
