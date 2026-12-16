@@ -128,14 +128,17 @@ fn main() {
     let mut out_dir: Option<PathBuf> = None;
     let mut professions_map: Option<PathBuf> = None;
     let mut icons_dir: Option<PathBuf> = None;
+    let mut market_dir: Option<PathBuf> = None;
     let usage = "usage: notthott-site --read-model <path> --out <dir> \
-                 [--professions-map <SkillLine.csv>] [--icons <dir>]";
+                 [--professions-map <SkillLine.csv>] [--icons <dir>] \
+                 [--market <snapshot-dir>]";
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--read-model" => model_path = args.next().map(PathBuf::from),
             "--out" => out_dir = args.next().map(PathBuf::from),
             "--professions-map" => professions_map = args.next().map(PathBuf::from),
             "--icons" => icons_dir = args.next().map(PathBuf::from),
+            "--market" => market_dir = args.next().map(PathBuf::from),
             _ => {
                 eprintln!(r#"{usage}: unknown argument "{arg}""#);
                 std::process::exit(2);
@@ -176,6 +179,20 @@ fn main() {
             );
             std::process::exit(1);
         }
+    };
+    // The pinned commodity book, when the build is given one. Without it
+    // the craft index carries `"market": null` and every price renders a
+    // named gap — never a zero or a silent "no data" that looks like a
+    // price.
+    let market = match market_dir.as_deref() {
+        Some(dir) => match MarketBook::load(dir) {
+            Ok(book) => Some(book),
+            Err(e) => {
+                eprintln!("NOTTHOTT-SITE FAIL: {e}");
+                std::process::exit(1);
+            }
+        },
+        None => None,
     };
 
     // The comment path is provenance-gated before a single page is written:
@@ -529,6 +546,21 @@ fn main() {
     std::fs::write(staging.join("item-names.json"), names).expect("write item-names.json");
     let prof_json = render_professions_json(professions_map.as_deref());
     std::fs::write(staging.join("professions.json"), prof_json).expect("write professions.json");
+
+    // The visitor page's recipe/price join: /craft-index.json plus the
+    // external client logic (linked, never inlined — the size gate's
+    // 4 KB rule is why this is a file, not a script block).
+    std::fs::write(
+        staging.join("craft-index.json"),
+        render_craft_index(&model, market.as_ref()),
+    )
+    .expect("write craft-index.json");
+    std::fs::create_dir_all(staging.join("js")).expect("create js dir");
+    std::fs::write(
+        staging.join("js").join("character-craft.js"),
+        include_str!("character-craft.js"),
+    )
+    .expect("write character-craft.js");
 
     // The visitor surface at /character/: a static shell whose runtime JS
     // parses the visitor's own addon dump client-side, stores a normalized
@@ -2631,6 +2663,304 @@ fn render_professions_json(path: Option<&Path>) -> String {
     out
 }
 
+/// The pinned market snapshot, parsed once at render time. The commodity
+/// book is a listing book, not a price per item: the index keeps the
+/// listing count and the lowest ask per item, both verbatim from the
+/// snapshot, and the page shows them with the snapshot's own stamps.
+/// Never an average, never a value the snapshot did not say.
+struct MarketBook {
+    meta: serde_json::Value,
+    lowest_ask: BTreeMap<i64, (usize, i64)>, // item id -> (listings, lowest unit price)
+}
+
+impl MarketBook {
+    fn load(dir: &Path) -> Result<MarketBook, String> {
+        let meta_path = dir.join("meta.json");
+        let book_path = dir.join("commodities.json");
+        let meta_text = std::fs::read_to_string(&meta_path)
+            .map_err(|e| format!("market: cannot read {}: {e}", meta_path.display()))?;
+        let book_text = std::fs::read_to_string(&book_path)
+            .map_err(|e| format!("market: cannot read {}: {e}", book_path.display()))?;
+        let meta: serde_json::Value = serde_json::from_str(&meta_text)
+            .map_err(|e| format!("market: meta.json is not JSON: {e}"))?;
+        let book: serde_json::Value = serde_json::from_str(&book_text)
+            .map_err(|e| format!("market: commodities.json is not JSON: {e}"))?;
+        if meta.get("schema").and_then(|v| v.as_str()) != Some("market-capture/1") {
+            return Err("market: meta.json schema is not market-capture/1".to_string());
+        }
+        let auctions = book
+            .get("auctions")
+            .and_then(|v| v.as_array())
+            .ok_or("market: commodities.json has no auctions array")?;
+        let entry_count = meta
+            .get("entry_count")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as usize;
+        if entry_count != auctions.len() {
+            return Err(format!(
+                "market: meta.json entry_count {entry_count} != {} auction rows",
+                auctions.len()
+            ));
+        }
+        let mut per: BTreeMap<i64, (usize, i64)> = BTreeMap::new();
+        for auction in auctions {
+            let id = auction
+                .get("item")
+                .and_then(|i| i.get("id"))
+                .and_then(|v| v.as_i64())
+                .ok_or("market: an auction row has no item.id")?;
+            let price = auction
+                .get("unit_price")
+                .and_then(|v| v.as_i64())
+                .ok_or("market: an auction row has no unit_price")?;
+            let entry = per.entry(id).or_insert((0, price));
+            entry.0 += 1;
+            if price < entry.1 {
+                entry.1 = price;
+            }
+        }
+        let distinct = meta
+            .get("distinct_item_ids")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as usize;
+        if distinct != per.len() {
+            return Err(format!(
+                "market: meta.json distinct_item_ids {distinct} != {} distinct items",
+                per.len()
+            ));
+        }
+        Ok(MarketBook {
+            meta,
+            lowest_ask: per,
+        })
+    }
+
+    fn price(&self, item_id: i64) -> Option<(usize, i64)> {
+        self.lowest_ask.get(&item_id).copied()
+    }
+}
+
+/// One row of the craft index: a KB recipe with its reagent rows, plus
+/// every item it touches with the vendor sell price the KB carries and
+/// the pinned commodity lowest ask (if the snapshot lists it).
+struct CraftItem {
+    name: Option<String>,
+    name_absence: Option<String>,
+    sell_price_copper: Option<i64>,
+    market: Option<(usize, i64)>,
+}
+
+struct CraftReagent {
+    item_id: Option<i64>,
+    name: Option<String>,
+    count: Option<i64>,
+}
+
+struct CraftRecipe {
+    spell_id: i64,
+    name: Option<String>,
+    name_absence: Option<String>,
+    profession: String,
+    required_skill: Option<i64>,
+    output_item_id: Option<i64>,
+    output_count: Option<i64>,
+    reagents: Vec<CraftReagent>,
+}
+
+fn opt_json_str(out: &mut String, value: &Option<String>) {
+    match value {
+        Some(s) => out.push_str(&json_str(s)),
+        None => out.push_str("null"),
+    }
+}
+
+/// `/craft-index.json` — the recipe half the visitor page joins against.
+///
+/// Built from the read model and the pinned snapshot, never from the
+/// visitor: every recipe row is a KB row by construction, every price
+/// carries the source it came from (KB build, or the snapshot's own
+/// fetched_at), and an absent value is `null`, never zero. Recipes sort
+/// by spell id, items by id, so two builds over the same inputs are
+/// byte-identical.
+fn render_craft_index(model: &ReadModel, market: Option<&MarketBook>) -> String {
+    let recipes = match model.recipes() {
+        Ok(recipes) => recipes,
+        Err(e) => {
+            eprintln!("NOTTHOTT-SITE FAIL: craft index: {e}");
+            std::process::exit(1);
+        }
+    };
+    // KB item names/sell prices, for every id the recipes touch.
+    let mut names: BTreeMap<i64, Option<String>> = BTreeMap::new();
+    let mut sells: BTreeMap<i64, Option<i64>> = BTreeMap::new();
+    if let Ok(items) = model.items() {
+        for item in items {
+            // The KB name, or NULL — never a synthesized "item 868". An
+            // unnamed item is a named absence in the index and on the page,
+            // not a name the KB did not give us.
+            names.insert(item.id, item.name.answered().cloned());
+            sells.insert(item.id, item.sell_price_copper.answered().copied());
+        }
+    }
+    let mut referenced: BTreeMap<i64, Option<String>> = BTreeMap::new();
+    let mut out_recipes: Vec<CraftRecipe> = Vec::new();
+    for recipe in &recipes {
+        let mut reagents = Vec::new();
+        if let Ok(rows) = model.recipe_reagents(recipe.spell_id) {
+            for reagent in &rows {
+                let id = reagent.item_id.answered().copied();
+                let name = reagent.item_name.answered().cloned();
+                if let Some(id) = id {
+                    referenced.entry(id).or_insert(name.clone());
+                }
+                reagents.push(CraftReagent {
+                    item_id: id,
+                    name,
+                    count: reagent.count.answered().copied(),
+                });
+            }
+        }
+        let output_id = recipe.output_item_id.answered().copied();
+        if let Some(id) = output_id {
+            let name = recipe.output_item_name.answered().cloned();
+            referenced.entry(id).or_insert(name);
+        }
+        out_recipes.push(CraftRecipe {
+            spell_id: recipe.spell_id,
+            name: recipe.name.answered().cloned(),
+            // A row with no name is a named absence, not a blank name: the
+            // page and the gate both have to be able to tell "the KB does not
+            // name this spell" from "the join dropped the name".
+            name_absence: if recipe.name.answered().is_none() {
+                Some("the KB names no recipe with this spell id".to_string())
+            } else {
+                None
+            },
+            profession: recipe.profession.answered().map(|s| s.to_string()).unwrap_or_default(),
+            required_skill: recipe.required_skill.answered().copied(),
+            output_item_id: output_id,
+            output_count: recipe.output_count.answered().copied(),
+            reagents,
+        });
+    }
+    let mut items: BTreeMap<i64, CraftItem> = BTreeMap::new();
+    for (id, fallback) in &referenced {
+        let name = names.get(id).cloned().flatten().or_else(|| fallback.clone());
+        items.insert(
+            *id,
+            CraftItem {
+                name_absence: if name.is_some() {
+                    None
+                } else {
+                    Some("the KB names no item with this id".to_string())
+                },
+                name: name.clone(),
+                sell_price_copper: sells.get(id).copied().flatten(),
+                market: market.and_then(|m| m.price(*id)),
+            },
+        );
+    }
+    let mut out = String::new();
+    out.push_str("{\"schema\":1,\"built_at\":");
+    out.push_str(&json_str(model.built_at()));
+    out.push_str(",\"build\":");
+    out.push_str(&json_str(model.build()));
+    out.push_str(",\"market\":");
+    match market {
+        Some(book) => out.push_str(&book.meta.to_string()),
+        None => out.push_str("null"),
+    }
+    out.push_str(",\"items\":{");
+    for (i, (id, item)) in items.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        out.push_str(&json_str(&id.to_string()));
+        out.push_str(":{\"name\":");
+        opt_json_str(&mut out, &item.name);
+        match &item.name_absence {
+            Some(absence) => {
+                out.push_str(",\"name_absence\":");
+                out.push_str(&json_str(absence));
+            }
+            None => {}
+        }
+        out.push_str(",\"sell_price_copper\":");
+        match item.sell_price_copper {
+            Some(value) => out.push_str(&value.to_string()),
+            None => out.push_str("null"),
+        }
+        out.push_str(",\"market\":");
+        match item.market {
+            Some((listings, lowest)) => {
+                out.push_str("{\"listings\":");
+                out.push_str(&listings.to_string());
+                out.push_str(",\"lowest_ask\":");
+                out.push_str(&lowest.to_string());
+                out.push('}');
+            }
+            None => out.push_str("null"),
+        }
+        out.push('}');
+    }
+    out.push_str("},\"recipes\":[");
+    for (i, recipe) in out_recipes.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        out.push_str("{\"spell_id\":");
+        out.push_str(&recipe.spell_id.to_string());
+        out.push_str(",\"name\":");
+        opt_json_str(&mut out, &recipe.name);
+        match &recipe.name_absence {
+            Some(absence) => {
+                out.push_str(",\"name_absence\":");
+                out.push_str(&json_str(absence));
+            }
+            None => {}
+        }
+        out.push_str(",\"profession\":");
+        out.push_str(&json_str(&recipe.profession));
+        out.push_str(",\"required_skill\":");
+        match recipe.required_skill {
+            Some(value) => out.push_str(&value.to_string()),
+            None => out.push_str("null"),
+        }
+        out.push_str(",\"output_item_id\":");
+        match recipe.output_item_id {
+            Some(value) => out.push_str(&value.to_string()),
+            None => out.push_str("null"),
+        }
+        out.push_str(",\"output_count\":");
+        match recipe.output_count {
+            Some(value) => out.push_str(&value.to_string()),
+            None => out.push_str("null"),
+        }
+        out.push_str(",\"reagents\":[");
+        for (j, reagent) in recipe.reagents.iter().enumerate() {
+            if j > 0 {
+                out.push(',');
+            }
+            out.push_str("{\"item_id\":");
+            match reagent.item_id {
+                Some(value) => out.push_str(&value.to_string()),
+                None => out.push_str("null"),
+            }
+            out.push_str(",\"name\":");
+            opt_json_str(&mut out, &reagent.name);
+            out.push_str(",\"count\":");
+            match reagent.count {
+                Some(value) => out.push_str(&value.to_string()),
+                None => out.push_str("null"),
+            }
+            out.push('}');
+        }
+        out.push_str("]}");
+    }
+    out.push_str("]}\n");
+    out
+}
+
 /// The Prove-It pages: one per shipped capability, claims built from the
 /// same read model the pages render (never a literal list), plus the
 /// surface claims for the search index and the ask engine. Every claim
@@ -3120,8 +3450,9 @@ nttWatch("__FULL_URL__", function (j) { fullPending = false; current = j; loaded
 /// JS: the visitor brings their own addon dump, the page parses it with a
 /// bounded Lua-table reader (no eval, the same cap table and named
 /// refusal codes as `data/importer/scripts/wow_character_sync.py:128-153`,
-/// plus `dump_unknown_root` — the root global must be `HermesAddonDB`, or
-/// `NotthottDB`, the reboot fixture's name), stores a normalized
+/// plus `dump_unknown_root` — the root global must be `NotthottAddonDB`
+/// (the current addon), `HermesAddonDB` (pre-v0.25.0), or
+/// `NotthottDB` (the reboot fixture's name), stores a normalized
 /// `notthott.character.v1` projection in localStorage, and renders it.
 /// Zero user data server-side is the hard rule: the page performs no
 /// network write, sets no cookie, and stamps nothing as game data —
@@ -3153,12 +3484,14 @@ const CHARACTER_PAGE: &str = r#"<!DOCTYPE html>
  aria-label="Paste the addon dump text"></textarea>
 <p id="ntt-status" role="status"></p>
 <div id="ntt-surface"></div>
+<div id="ntt-crafts" aria-label="What your character can make"></div>
 <select id="ntt-picker" aria-label="Stored character" hidden></select>
 <button id="ntt-clear" type="button">Clear my character data</button>
 <p class="hint" style="text-align:center">Item and profession names join against the KB
 (built at %BUILT_AT%, KB build %BUILD%). Your character values are never sent anywhere —
 the static server has no write path, and nothing here leaves your browser.</p>
 </main>
+<script src="/js/character-craft.js"></script>
 <script>
 var NTT_CHAR = (function () {
   'use strict';
@@ -3173,8 +3506,8 @@ var NTT_CHAR = (function () {
     maxEntries: 500000,
     maxCharacters: 200,
     wallMs: 30000,
-    maxCharBytes: 262144,
-    maxTotalBytes: 1048576
+    maxCharBytes: 512 * 1024,
+    maxTotalBytes: 2 * 1024 * 1024
   };
   function refuse(code, detail) {
     var e = new Error(code + ': ' + detail);
@@ -3358,6 +3691,56 @@ var NTT_CHAR = (function () {
     if (!Array.isArray(list)) return 'unreadable'; // captured, unrenderable shape
     return list.map(map);
   }
+  // The addon's recipes window section, keyed by profession name. The lean
+  // export (schema 3) does not carry it — the addon's Export.lua projects a
+  // fixed field list — so the full character block is the only source. A
+  // dump with no recipes block yields null; the page renders that as a
+  // named gap, not as "no recipes".
+  function projectRecipes(ex, full) {
+    var raw = (ex && ex.recipes !== undefined) ? ex.recipes
+      : (full ? full.recipes : undefined);
+    if (raw === undefined || raw === null) return null;
+    if (typeof raw !== 'object' || Array.isArray(raw)) return 'unreadable';
+    var out = {};
+    for (var key in raw) {
+      if (!Object.prototype.hasOwnProperty.call(raw, key)) continue;
+      var prof = raw[key];
+      if (!prof || typeof prof !== 'object' || Array.isArray(prof)) {
+        out[key] = 'unreadable';
+        continue;
+      }
+      var list = toList(prof.recipes);
+      out[key] = {
+        name: txt(prof.name) || key,
+        rank: num(prof.rank),
+        maxRank: num(prof.maxRank),
+        capturedAt: num(prof.capturedAt),
+        recipes: Array.isArray(list) ? list.map(function (r) {
+          if (!r || typeof r !== 'object') return 'unreadable';
+          var reagents = toList(r.reagents);
+          return {
+            name: txt(r.name),
+            id: num(r.id),
+            itemId: num(r.itemId),
+            canCraft: num(r.canCraft),
+            rank: num(r.rank),
+            levelRequired: num(r.levelRequired),
+            cooldownSeconds: num(r.cooldownSeconds),
+            reagents: Array.isArray(reagents) ? reagents.map(function (rg) {
+              if (!rg || typeof rg !== 'object') return 'unreadable';
+              return {
+                id: num(rg.id !== undefined ? rg.id : rg.itemId),
+                name: txt(rg.name),
+                need: num(rg.need),
+                have: num(rg.have)
+              };
+            }) : (reagents === null ? null : 'unreadable')
+          };
+        }) : 'unreadable'
+      };
+    }
+    return out;
+  }
   function projectCharacter(key, full, ex) {
     var src = ex || full;
     var c = {};
@@ -3397,6 +3780,7 @@ var NTT_CHAR = (function () {
     c.reputation = section(ex, full, 'reputation', function (r) {
       return { name: r && txt(r.name), standing: r && txt(r.standing), value: num(r && r.value) };
     });
+    c.recipes = projectRecipes(ex, full);
     if (ex && ex.questsCompleted !== undefined) {
       c.questsCompleted = typeof ex.questsCompleted === 'string'
         ? decodeCompleted(ex.questsCompleted) : 'unreadable';
@@ -3430,9 +3814,10 @@ var NTT_CHAR = (function () {
   function project(text, filename) {
     var parsed = parseLua(text);
     var root = parsed.root, db = parsed.value;
-    if (root !== 'HermesAddonDB' && root !== 'NotthottDB') {
+    if (root !== 'NotthottAddonDB' && root !== 'HermesAddonDB' && root !== 'NotthottDB') {
       refuse('dump_unknown_root', 'the dump opens ' + root +
-        ' — this site reads HermesAddonDB (or the fixture name NotthottDB)');
+        ' — this site reads NotthottAddonDB (the current addon), HermesAddonDB ' +
+        '(pre-v0.25.0) or the fixture name NotthottDB');
     }
     if (!db || typeof db !== 'object' || Array.isArray(db)) {
       refuse('dump_not_a_table', 'the top-level value is not a table');
@@ -3718,10 +4103,14 @@ var NTT_CHAR = (function () {
             : esc(String(c.questsOpen.length)) + ' quests open'))) +
       '</td></tr>';
     out += '</tbody></table>';
-    out += '<p class="origin-note">Learned recipes are deferred: the addon captures them ' +
-      'only while the profession window is open, so an export alone cannot answer ' +
-      '“do I know this recipe”.</p>';
+    out += '<p class="origin-note">“What can I make” below reads the full dump’s ' +
+      'recipes window section when the dump has one — the lean export does ' +
+      'not carry learned recipes, so an export-only block shows a named gap ' +
+      'with the next step, never an empty list.</p>';
     surface.innerHTML = out;
+    if (window.NotthottCraft && window.NotthottCraft.refresh) {
+      window.NotthottCraft.refresh();
+    }
   }
   function setStatus(msg) {
     var s = document.getElementById('ntt-status');
@@ -3788,7 +4177,7 @@ var NTT_CHAR = (function () {
     if (j) { PROFS = j; PROFS_LOADED = true; }
     renderSurface();
   });
-  return {
+  var api = {
     importText: importText,
     clear: clearAll,
     state: function () { return state; },
@@ -3798,6 +4187,8 @@ var NTT_CHAR = (function () {
     decodeCompleted: decodeCompleted,
     CAPS: CAPS
   };
+  if (typeof window !== 'undefined') window.NotthottCharacter = api;
+  return api;
 })();
 </script>
 </body>
