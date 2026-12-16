@@ -38,8 +38,9 @@ Rules from comment 135, verbatim in force:
 - The armory probe re-runs per build and reports named refusals, not
   assumptions; the guild roster's absence at the probed paths is bounded to
   those paths.
-- The addon row moves only when t_b023a35b lands its import proof; #542's
-  merge is the v1 surface, not the import verdict.
+- The addon row moved when t_b023a35b landed its import proof (PR #620,
+  squash 04508b1031, merged 2026-12-16T17:39:56Z); #542's merge was only
+  the v1 surface, not the import verdict.
 
 This is an internal document: no new gate, no crawler, no Wowhead pull. The
 precedence gate stays as shipped.
