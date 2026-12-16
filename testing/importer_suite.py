@@ -137,8 +137,11 @@ def main() -> int:
                  stderr_starts="ERROR dump_unknown_root")
 
         # A planted v0.25.0 dump: the fixture's content opening with the renamed
-        # root. It must import, and its report must name the root it came from.
-        planted = sb / "NotthottAddon.lua"
+        # root. It must import, and its report must name the root it came from —
+        # NOT the file name it was read under. The file gets a name that is not
+        # the canonical NotthottAddon.lua, so a filename-derived label can't
+        # satisfy this check and a filename-keying mutation trips it.
+        planted = sb / "export-copy.lua"
         planted.write_text(FIXTURE_DUMP.read_text(encoding="utf-8").replace(
             "NotthottDB = {", "NotthottAddonDB = {", 1), encoding="utf-8")
         planted_root = sb / "planted"
@@ -149,9 +152,13 @@ def main() -> int:
                                               "planted import not ok"))
         planted_report = (planted_root / "wow-character/douglas-falcon/"
                           "DOUGLAS-FALCON-STATE-REPORT.md")
-        check("planted report names NotthottAddonDB root",
+        check("planted report names NotthottAddonDB root, not the filename",
               planted_report.is_file()
               and "`NotthottAddon.lua` / `NotthottAddonDB`"
+              in planted_report.read_text(encoding="utf-8"))
+        check("planted report names the file it read",
+              planted_report.is_file()
+              and "export-copy.lua"
               in planted_report.read_text(encoding="utf-8"))
 
         # A pre-v0.25.0 dump opens with HermesAddonDB: its report must be
