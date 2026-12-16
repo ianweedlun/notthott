@@ -2,14 +2,15 @@
 
 > **2026-12-15, owner ruling
 > `2026-12-15-cubert-owner-proxy-ruling.md`:** decision points that do not
-> require the owner route to **Cubert (owner-proxy)** — verify routing,
+> require the owner route to the **standing owner-proxy** — verify routing,
 > merge bless/hold, in-lane sequencing, in-card scope cuts, registered
 > failures. Recorded per ruling in the card thread; precedent-setting ones
-> land in `docs/decisions/`. Non-delegable: founding intent, crew/model
-> experiments, credentials, serving infra, matters of taste and design.
-> Owner amendment same day: **a Cubert bless IS the merge authorization** —
-> the main agent squashes under standing authority (the #595 precedent);
-> the owner is asked only for matters of taste and design.
+> land in `docs/decisions/`. Non-delegable: founding intent, credentials,
+> serving infra, crew/model budget, matters of taste and design.
+> Owner amendment same day: **a proxy validation IS the merge
+> authorization** — validated changes squash-merge under the repo's normal
+> discipline; owner decisions are for taste and design. Mechanics (seats,
+> dispatch, merge plumbing) are out of tree: `~/hermes-setup/decisions/`.
 
 > **2026-12-15 (~18:20–18:30 EST), owner ruling
 > `2026-12-15-determinism-artifact-boundary-ruling.md`:** determinism binds at
