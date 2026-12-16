@@ -28,8 +28,8 @@ reach login/char-select for harness work — never a query farm.
 
 The client writes `Cache/WDB/<locale>/` under its **install root** —
 the folder containing `Wow.exe` (`DBCache_GetLocalizedWdbDir` builds
-`WDB\%s` under it; recon `references/wdb-runtime-caches.md` in skill
-`wow-data-mining`). `<locale>` is the client locale, e.g. `enUS`.
+(locale; recon ported to `docs/lab-boot.md`). `<locale>` is the client
+locale, e.g. `enUS`.
 
 - **Supervised sessions:** the machine the owner plays on, under that
   install's root. Same rule everywhere; the path follows the install.
@@ -37,7 +37,8 @@ the folder containing `Wow.exe` (`DBCache_GetLocalizedWdbDir` builds
   the Wine prefix maps. Today's lab store is host-local at
   `/home/ian/notthott/wow-client` (`.build.info` + `Data/`; the game
   install itself is the successor card's lever — the bootable-store
-  lane stopped at the CAS wall, t_8fca9135). **Verification step
+  lane stopped at the CAS wall, t_8fca9135; the harness itself is
+`docs/lab-boot.md`). **Verification step
   before the first parse, never an assumption:** after the first run
   that reaches a server, confirm where the files landed —
 
