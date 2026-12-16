@@ -313,7 +313,8 @@ def self_test():
             fail("self-test", "missing scope/world name did not fire npc-drops-scope")
         # 5. a page that satisfies scope but still renders 'key 2'
         good = "<html><body>" + " ".join([
-            "not the full loot template", "36,838", "4,186", "25,272",
+            "not the full loot template", "not the item page's quest-only scope",
+            "36,838", "4,186", "25,272",
             "11,566", "1,067 of 1,422", "not sourced", "the world DB calls this Real Name",
             "rank 2 → Friendly 9", "Known Item", "/item/100/",
         ]) + "</body></html>"
