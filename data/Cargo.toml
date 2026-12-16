@@ -4,7 +4,7 @@ members = ["notthott-data"]
 
 [workspace.package]
 edition = "2021"
-license = "MIT"
+license = "AGPL-3.0-or-later"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

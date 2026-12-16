@@ -1,0 +1,95 @@
+# Prior art is screened by licence before anything is built
+
+**Date:** 2026-12-16
+**Ruling by:** the owner (Ian), in conversation this date:
+*"I want to make sure prior art that is compatible with our licensing is
+considered and weighed before inventing our own wheels."*
+**Status:** recorded owner decision. Extends the vendoring doctrine in
+`CONSTITUTION.md` ("never build what exists") with a licence step.
+
+## R1 — Screen before build
+
+Before any new code, data source, asset, or component is written, the
+author records a candidate table in the card or PR:
+
+| column | what it records |
+|---|---|
+| candidate | name, upstream URL, pinned commit or version |
+| licence | from the upstream `LICENSE` file, not from memory or the README |
+| activity | last push; archived or not |
+| size | measured, not estimated |
+| fit | measured against our need; named gaps |
+| verdict | `adopt`, `adapt`, `reference-only`, or `reject`, with a named reason |
+
+A build is allowed only when no candidate passes the screen. The record
+says which candidates were rejected and why.
+
+## R2 — The licence screen
+
+A candidate passes only if its licence is compatible with the module it lands
+in, or it runs in the run lane (`docs/decisions/2026-12-16-cookbooks-over-vendoring.md`).
+
+| candidate licence | link into an MIT-declared crate (`data/`, `site/render/`) | run lane | notes |
+|---|---|---|---|
+| MIT, BSD-2/3-Clause, ISC | yes | yes | keep the notice |
+| Apache-2.0 | yes | yes | keep NOTICE and the patent grant text |
+| GPL-3.0, GPL-3.0-or-later, AGPL-3.0 | yes, into the AGPL tree | yes | the repo is AGPL-3.0; the ask-engine and client-oracle rulings already say GPL-3.0 carries |
+| CC BY 4.0 | data only | yes | attribution required |
+| CC BY-SA 4.0 | **no, pending owner decision** | pending owner decision | share-alike reaches derived data |
+| CC0, W3C document licence | refused by the vendor gate | refused by the vendor gate | policy; amending the gate is an owner decision |
+
+The repository itself is AGPL-3.0, and the rulings
+`2026-12-14-ask-engine-vendoring-ruling.md` (vendor gate: "GPL-3.0 carries")
+and `2026-12-14-client-oracle-cdn-extraction-ruling.md` (forge-gamedata is
+"AGPLv3-compatible") already say copyleft code carries in this tree. The
+MIT declarations on `data/` and `site/render/` were never ruled. They came
+with the initial commit. The bar is therefore the crate declaration, not the
+licence of the candidate: a crate that links GPL code has to be AGPL-3.0.
+**Resolved 2026-12-16 (owner):** `data/` and `site/render/` now declare
+`AGPL-3.0-or-later`, matching `LICENSE`. The MIT declarations are gone.
+
+## R3 — Clean-room rule for copyleft prior art
+
+Reading a copyleft project to learn a format is allowed. Copying its
+expression is not. For a GPL candidate we do not link:
+
+- implement from the format documentation or the spec where one exists;
+- where we read the source, record that in the card, and write our code from
+  the behaviour observed (or the spec), not by transcribing the source.
+
+## R4 — Named reject reasons
+
+- `archived upstream`: no maintainer; reference-only, never a link dependency.
+- `licence incompatible with target`: the R2 table says no.
+- `share-alike reaches our data`: pending owner decision before any copy.
+- `no measured fit`: the candidate was measured and does not meet the need.
+- `dwarfs the need`: the vendoring rule's own reason, unchanged.
+
+## What this ruling makes concrete
+
+These findings from the screen are open:
+
+1. **Retracted: the vendor gate is consistent.** `testing/vendor_gate.py`
+   admits GPL-3.0, which the AGPL tree carries per the ask-engine ruling. The
+   MIT declarations on `data/` and `site/render/` are corrected to
+   `AGPL-3.0-or-later` (owner decision, 2026-12-16). Follow-up: the gate's
+   `ALLOWED_LICENCES` should also admit `GPL-3.0-or-later` and
+   `AGPL-3.0-or-later`, which the tree now carries.
+2. **WoWDBDefs is CC BY-SA 4.0** (`vendor/MANIFEST.json`, clone entry). Its
+   definitions feed the DB2 path. Before any copy into the tree, the owner
+   decides whether share-alike reaches our derived data.
+3. **Prior art for the DB2 reader:** wowdev/DBCD (MIT, C#, WDC5 reader) is
+   permissive; forge-gamedata (GPL-3.0-or-later, Rust) is a crate that can be
+   linked once the declaration is AGPL. Its licence exceptions (guide packs,
+   skin addons) do not cover its own code.
+
+## Candidate record — rayon (render parallelism, PR #609 rework)
+
+Screened 2026-12-16 for the render-perf rework (one `par_iter().map_init`
+helper replacing the hand-rolled `std::thread::scope` loops). `LICENSE-MIT`
+and `LICENSE-APACHE` both ship in the crate (read from the crate, not
+memory); the crate declares `MIT OR Apache-2.0`.
+
+| candidate | licence | activity | size | fit | verdict |
+|---|---|---|---|---|---|
+| `rayon` — https://github.com/rayon-rs/rayon (crates.io), pinned `1.12.0` (git `c9ced185`) | MIT OR Apache-2.0 (dual; both license files present) | active, not archived | `rayon` 1.2 MB source; transitive `rayon-core` 1.13.0, `crossbeam-deque` 0.8.8, `crossbeam-epoch` 0.9.21, `crossbeam-utils` 0.8.23, `either` 1.19.0 — all `MIT OR Apache-2.0` | `par_iter().map_init()` renders independent pages with one `ReadModel` connection per worker, results back in input order — exact fit for the item/spell/quest loops; no gap | **adopt** — MIT and Apache-2.0 both pass R2 into the AGPL tree; keep the notices |

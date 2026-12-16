@@ -14,7 +14,7 @@ this document is then amended by PR.
 
 ## R1 — Data sourcing and the KB rebuild
 
-The data-sourcing ladder (`2026-12-14-idea-inventory.md`) runs top-down
+The data-sourcing ladder (`archive/2026-12-14-idea-inventory.md`) runs top-down
 **without per-rung owner asks**:
 
 - Rung 1 (client files / CDN client build dump): pre-approved. This is
