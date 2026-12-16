@@ -29,6 +29,12 @@ builds consume.
 - `market/` — pinned market snapshots from the capture job
   (`Stamp::Api` + `Tier::Api`), one directory per house.
 
+## What the oracle can answer
+
+`docs/client-data-index.md` is the durable map of what the pinned client
+data can and cannot populate — check it (or the store's own `source.json`,
+which outranks it) before asking whether the client holds a fact.
+
 A real read-model build needs host-local staged data under `wow-sync/`
 (gitignored; declared, not hidden — see `importer/README.md`), except for
 the deliberately tracked files noted in `.gitignore`.

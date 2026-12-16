@@ -54,6 +54,15 @@ jobs:
         run: |
           python3 testing/precedence_gate.py
           python3 testing/precedence_gate.py --self-test
+      - name: size and duplication budgets hold (the artifact boundary)
+        # Ruling 2026-12-15: gates catch what is measured. One external
+        # /css/site.css, one content-hashed <link> per page, zero inline
+        # <style> blocks, per-kind page-size budgets, no contiguous block
+        # >4 KB repeating across pages, and the strict server answering
+        # text/css for the asset.
+        run: |
+          python3 testing/size_gate.py
+          python3 testing/size_gate.py --self-test
       - name: the client oracle is pinned and the build watcher holds
         # Offline pieces (self-tests, the recording check) are deterministic;
         # --watch re-fetches the live wowf version service and exits 10 by
@@ -67,6 +76,16 @@ jobs:
           python3 data/importer/scripts/client_oracle_fetch.py --self-test
           python3 testing/client_build_watch.py --self-test
           python3 testing/client_build_watch.py --check
+      - name: the data-sync drift gate (one client build, every reference moving with it)
+        # The store's source.json is host-local (wow-sync/ is gitignored);
+        # CI checks the committed pin record (data/importer/client-oracle/
+        # manifest.json). On a host with the staged store the gate also
+        # verifies the record mirrors source.json. The build-bump recipe
+        # is docs/data-sync.md; docs/client-data-index.md counts are
+        # enforced from the change that lands that doc.
+        run: |
+          python3 testing/data_sync_gate.py --self-test
+          python3 testing/data_sync_gate.py
       - name: data policy gate (no wowhead fetchers)
         run: |
           python3 testing/data_policy_gate.py --self-test

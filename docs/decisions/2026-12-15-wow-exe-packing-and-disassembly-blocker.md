@@ -254,3 +254,73 @@ packed PE timed out at 1,800 s and does not decrypt in any case.
   unresolved.
 - Per the card's hard line, a documented negative on both paths is a
   completion. No PE bytes committed; the core dump stays local like the PEs.
+
+## Addendum 2026-12-15 — registered negative: dynamic unpack is measured-impossible (t_20e3c620, fry recon t_99f671e0)
+
+**Verdict: NO — Wow.exe 1.60.1.71427 never self-decrypts `.text` in any
+dumpable form.** Both dynamic levers named in "Next step to close the
+tiebreaker" above — (1) attach/dump after the loader decrypts and (2) any
+runtime snapshot — are now **measured** dead ends, not just attempted ones.
+
+### The receipt
+
+A timeboxed lab recon (t_99f671e0, ~50 min wall) byte-compared **every** 4 KiB
+page of the image `.text` in the retained 263,148,984 B core against the packed
+PE's raw `.text`:
+
+- **15,334 / 15,334 pages compared, 0 differing bytes** (`.text` at
+  `0x140001000`, 62,804,940 B). Per-1 MiB core entropy **7.9994–7.9997**,
+  identical to the packed file.
+- Core: `~/notthott-lab/wowf/1.60.1.71427/dumps/wow-core.dump`, sha256
+  `1bcefb6a34384774b6682cbccb6d66d8d6177871b8de788fb88fa925a9e27e61`
+  (matches `pins.json`); PE `Wow-small.exe` sha256
+  `29f3c0aacbafc8e7d80d22776c59b21b46fb843cf17f84d7f563c613ad70e351`.
+- The core is **post-init, not a pre-boot snapshot**: the client had already
+  run its entry stub, loaded `wow_loader.dll`, parsed config, and painted the
+  CAS dialog (`The CAS system was unable to initialize` and
+  `No active install info` present in the image). Zero decrypted bytes were
+  written back into the image at any point.
+- All 11 transient `rwxp` decrypt slots in the core (12,288–61,440 B) read
+  **zero** at idle — consistent with the Arxan-style decrypt → execute → wipe
+  cycle already documented in the round-2 addendum above.
+- Harness: `core-vs-file-text-diff.py` (the decisive page-level diff, ~3 s,
+  reproducible against any core) plus `livesample.py`, a parent-attached
+  `PTRACE_SEIZE` + `process_vm_readv` sampler (ptrace-legal at
+  `yama/ptrace_scope=1`). Both attached to the recon card; the core and PEs
+  stay local per the repo's data split.
+
+This extends the round-2 fold ("decryption is transient-slot-based; no
+single-instant snapshot can hold the full `.text`") from one capture point to
+**every** boot state: no `.text` page is ever rewritten, so no core, minidump,
+or periodic sampler at any cadence can collect the full image.
+
+Separately, the recon confirmed the lab boot ladder still ends at CAS init
+(umu/Proton + oracle store + stubs: `TACT instance creation failed. Error
+{7}: No available TACT instance`), so game code never runs in the lab either.
+
+### The consequence
+
+The **disassembly lane is CLOSED as measured-impossible** at both dynamic
+levers (start-time dump; runtime attach/dump). The durability tiebreaker
+stands on the formula fit — max_durability_fit **98.4% within ±5 on 3,918
+strict rows** (MAE 0.719) — plus the cross-check gates (433-item live-play
+cross-check 97.9% within ±5, MAE 1.128; the db2 export cross-check), as
+recorded in `2026-12-15-max-durability-formula-fit.md`. The
+compute-base-plus-overrides vs pure-receive nuance stays unresolved and is
+accepted as such.
+
+### Revisit policy
+
+Any future revisit of this lane must name a **NEW lever** — e.g.
+hardware-level tracing, emulation of the loader, or an
+`mprotect`/`NtProtectVirtualMemory` hook trapped at the instant of slot fill.
+Re-running the two levers above (a dump or attach at any cadence) is a
+measured impossibility on this build, not an untried idea.
+
+### Boundary
+
+Per the lab-only ruling (`2026-12-15-lab-only-rea-and-reproducible-sources-ruling.md`):
+the recon was **lab-only** — the owner's installed client was untouched, no
+retail authentication, no mass queries, egress stubs only. The skill-side
+reference update (host-side `wow-data-mining/`) was handled separately; this
+addendum is the repo record.
