@@ -11,10 +11,11 @@
 > gates gain size/duplication budgets; design iterates on the fixture, the
 > corpus render is a ship event. The in-flight deploy renders were KILLED by
 > owner order (~18:30 EST) — they rendered the superseded implementation.
-> All site/design cards are PAUSED and recut under this ruling; NPC/vendor
+> All site/design cards were paused and recut under this ruling; NPC/vendor
 > data-layer WIP (six commits, `wave3-npc-vendor-pages`) is preserved and
-> resumes under the recut. The tender cron is paused; it resumes with the
-> recut.
+> resumes under the recut. **The recut has landed its head (below) — the
+> tender cron is RESUMED** (resumed 2026-12-15 ~19:10 EST with the
+> `site-css-externalize` branch staged).
 >
 > **2026-12-15 (~19:30 EST), recut head STAGED (t_1c9fba8c, branch
 > `site-css-externalize`):** the design

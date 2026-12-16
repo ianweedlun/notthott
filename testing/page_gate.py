@@ -13,6 +13,7 @@ Exits 0 green; non-zero names the first failing rule on stderr.
 """
 
 import ast
+import hashlib
 import json
 import os
 import re
@@ -2213,8 +2214,12 @@ def main():
         save_expected(root, expected)
 
         # The renderer's own count line must agree with the model (B9).
+        # The artifact-boundary ruling adds an optional ` css_sha256=<hex>`
+        # suffix naming the external stylesheet's content hash; the count
+        # line may also predate externalization (fixtures render both ways).
         m = re.fullmatch(
-            r"pages=(\d+) spell_pages=(\d+) quest_pages=(\d+) suggest=(\d+) skipped_no_name=(\d+)",
+            r"pages=(\d+) spell_pages=(\d+) quest_pages=(\d+) suggest=(\d+)"
+            r" skipped_no_name=(\d+)(?: css_sha256=([0-9a-f]{64}))?",
             stdout)
         if not m:
             fail("page-count", f"renderer printed no count line: {stdout!r}")
@@ -2234,6 +2239,19 @@ def main():
                 f"{len(expected['quest_ids'])} quest pages / "
                 f"{want_suggest} suggest rows / {expected['skipped']} skipped",
             )
+
+        # A printed css_sha256 must name the asset's actual bytes.
+        css_hash = m.group(6)
+        if css_hash is not None:
+            actual = hashlib.sha256(
+                (dist / "css" / "site.css").read_bytes()).hexdigest()
+            if actual != css_hash:
+                fail(
+                    "page-count",
+                    f"renderer's count line names css_sha256={css_hash}, "
+                    f"css/site.css hashes to {actual} — the count line "
+                    f"must name real bytes",
+                )
 
         if "--self-test" in sys.argv:
             self_test(dist)

@@ -33,7 +33,10 @@
 - The item gate's external-resources rule and count-line reader follow the
   ruling: the in-tree, hash-pinned stylesheet link is in-tree bytes like
   the render's own icons (anything reaching off-page still dies), and the
-  count line tolerates the appended `css_sha256=`.
+  count line tolerates the appended `css_sha256=`. The page gate's
+  count-line reader gains the same tolerance — and when the suffix is
+  present it must name the actual bytes of `css/site.css`, or the gate
+  refuses.
 - Committed fixture goldens (`site/golden`) regenerated with intent: the
   design-version input changed, so every page's bytes change — the style
   block is replaced by the link, and the golden tree gains
