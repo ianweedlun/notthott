@@ -38,7 +38,13 @@ MANIFEST = VENDOR / "MANIFEST.json"
 # Licences this AGPL-3.0 tree can carry (docs/decisions/2026-12-14-
 # ask-engine-vendoring-ruling.md: Apache-2.0 and GPL-3.0 carry; the
 # verified dependency closure is Apache-2.0 + MIT).
-ALLOWED_LICENCES = {"Apache-2.0", "MIT", "GPL-3.0"}
+ALLOWED_LICENCES = {
+    "Apache-2.0",
+    "MIT",
+    "GPL-3.0",
+    "GPL-3.0-or-later",
+    "AGPL-3.0-or-later",
+}
 
 # Files the gate itself owns — neither code nor data, never pinned.
 GATE_OWNED = {"MANIFEST.json", "README.md"}

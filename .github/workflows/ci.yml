@@ -17,8 +17,8 @@ jobs:
           test -f docs/decisions/2026-12-13-read-model-seam-contract.md
       - name: documentation governance audit (vendored docs-governance, MIT, see NOTICE)
         run: |
-          python3 testing/vendor/docs-governance/audit-docs.py --root . --scope spine
-          python3 testing/vendor/docs-governance/markdown_links.py --root .
+          python3 vendor/docs-governance/audit-docs.py --root . --scope spine
+          python3 vendor/docs-governance/markdown_links.py --root .
       - name: module table parses and covers the tree
         run: python3 testing/check_modules.py
       - name: capabilities manifest parses
