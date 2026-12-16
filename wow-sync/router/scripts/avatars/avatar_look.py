@@ -652,18 +652,32 @@ def resolve_all(client: Client, tables: Tables, members: list, renders: Path,
     return jobs, refused, skipped
 
 
+def blp_decode() -> str:
+    """The Rust `blp-decode` bin the renderer shells out to for every BLP
+    texture, resolved FORGE-style (never a tree-relative path):
+    NOTTHOTT_BLP_DECODE > `blp-decode` on PATH."""
+    for candidate in (os.environ.get("NOTTHOTT_BLP_DECODE"), shutil.which("blp-decode")):
+        if candidate and Path(candidate).is_file():
+            return candidate
+    raise LookError(
+        "blp-decode not found: set NOTTHOTT_BLP_DECODE or put blp-decode on "
+        "PATH (build it with `cargo build --release -p blp-decode` in data/)")
+
+
 def render(jobs: list) -> dict:
     """Draw the jobs in one node process and return its summary."""
     if not RENDER.is_file() or not BATCH.is_file():
         raise LookError(f"no renderer at {RENDER}")
     if shutil.which("node") is None:
         raise LookError("node is not on PATH")
+    env = os.environ.copy()
+    env["NOTTHOTT_BLP_DECODE"] = blp_decode()
     handle, name = tempfile.mkstemp(prefix="look-", suffix=".json")
     with os.fdopen(handle, "w", encoding="utf-8") as fh:
         json.dump(jobs, fh)
     try:
         done = subprocess.run(["node", str(BATCH), "--manifest", name],
-                              capture_output=True, text=True, timeout=1800)
+                              capture_output=True, text=True, timeout=1800, env=env)
     finally:
         Path(name).unlink(missing_ok=True)
     if done.returncode != 0:

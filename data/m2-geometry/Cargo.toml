@@ -1,0 +1,13 @@
+[package]
+name = "m2-geometry"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Parse an avatar M2 + SKIN into the renderer's geometry JSON via the vendored warcraft-rs wow-m2 crate (MD20 path)."
+
+[dependencies]
+wow-m2 = { path = "../../wow-sync/clones/warcraft-rs/file-formats/graphics/wow-m2" }
+serde_json = "1"
+
+[lints]
+workspace = true

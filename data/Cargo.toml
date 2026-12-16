@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["notthott-data"]
+members = ["notthott-data", "blp-decode", "m2-geometry"]
 
 [workspace.package]
 edition = "2021"
