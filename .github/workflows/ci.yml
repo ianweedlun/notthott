@@ -14,6 +14,9 @@ jobs:
         run: |
           test -f CONSTITUTION.md
           test -f docs/decisions/2026-12-13-reboot-founding-intent.md
+          test -f docs/decisions/archive/2026-12-13-pipeline-language-bakeoff.md
+          test -f docs/decisions/archive/2026-12-13-pipeline-language-bakeoff-addendum.md
+          test -f docs/decisions/archive/2026-12-13-rust-spike-verdict.md
           test -f docs/decisions/2026-12-13-read-model-seam-contract.md
       - name: documentation governance audit (vendored docs-governance, MIT, see NOTICE)
         run: |
