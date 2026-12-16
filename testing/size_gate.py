@@ -754,10 +754,11 @@ def plant_duplication_tail(dist: Path, tmp: Path) -> Path:
     data span.
 
     The old rolling range stopped at end - WINDOW, so it never sampled a
-    window starting in the final WINDOW bytes: this plant passed. The fixed
-    range must refuse it by cross-page-duplication, and the small-page case
-    (two pages of ~4.3 KB + the block) is the skip-boundary case where the
-    old range yielded zero windows at all.
+    window starting in the final WINDOW bytes: this plant passed. The
+    fixed range must refuse it by cross-page-duplication. The pages are
+    ~4.3 KB, so the 4,097 B block sits past the old range's last window;
+    the zero-window boundary itself (pages under ~8,193 B) is asserted
+    separately by check_window_coverage at 8,192/8,193 B.
     """
     copy = mutate_copy(dist, tmp)
     items = sorted((copy / "item").glob("*/index.html"))
