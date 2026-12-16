@@ -55,8 +55,11 @@ When an upstream tool needs a fix or a tweak for our use:
 3. A receipt built from a patched tool names the pin and every patch hash.
    "Upstream" alone is no longer true and the receipt must not say it.
 4. Licence follows the code. A patch to an MIT or Apache tool stays MIT or
-   Apache with attribution. A patch to a GPL tool stays in the run lane.
-   Nothing GPL is copied into the MIT-declared `data/` crates.
+   Apache with attribution. A patch to a GPL tool stays GPL with its
+   attribution. Copyleft code lands only in a crate whose declared licence is
+   AGPL-3.0 (see `2026-12-16-prior-art-licence-screen.md`); until the
+   owner corrects the MIT declarations on `data/` and `site/render/`, GPL code
+   stays in the run lane.
 
 ## R4 — Receipts record what happened
 

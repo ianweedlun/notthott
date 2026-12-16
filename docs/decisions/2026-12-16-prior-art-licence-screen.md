@@ -33,14 +33,18 @@ in, or it runs in the run lane (`docs/decisions/2026-12-16-cookbooks-over-vendor
 |---|---|---|---|
 | MIT, BSD-2/3-Clause, ISC | yes | yes | keep the notice |
 | Apache-2.0 | yes | yes | keep NOTICE and the patent grant text |
-| GPL-3.0, GPL-3.0-or-later, AGPL-3.0 | **no** | yes | linking would force the crate to GPL |
+| GPL-3.0, GPL-3.0-or-later, AGPL-3.0 | yes, into the AGPL tree (`data/` and `site/render/` must declare AGPL-3.0 first; see below) | yes | the repo is AGPL-3.0; the ask-engine and client-oracle rulings already say GPL-3.0 carries |
 | CC BY 4.0 | data only | yes | attribution required |
 | CC BY-SA 4.0 | **no, pending owner decision** | pending owner decision | share-alike reaches derived data |
 | CC0, W3C document licence | refused by the vendor gate | refused by the vendor gate | policy; amending the gate is an owner decision |
 
-The repository itself is AGPL-3.0. A crate's own MIT declaration is a
-statement about its own code. Linking GPL code into it changes what the
-crate is, so the declaration would be false.
+The repository itself is AGPL-3.0, and the rulings
+`2026-12-14-ask-engine-vendoring-ruling.md` (vendor gate: "GPL-3.0 carries")
+and `2026-12-14-client-oracle-cdn-extraction-ruling.md` (forge-gamedata is
+"AGPLv3-compatible") already say copyleft code carries in this tree. The
+MIT declarations on `data/` and `site/render/` were never ruled. They came
+with the initial commit. The bar is therefore the crate declaration, not the
+licence of the candidate: a crate that links GPL code has to be AGPL-3.0.
 
 ## R3 — Clean-room rule for copyleft prior art
 
@@ -63,14 +67,15 @@ expression is not. For a GPL candidate we do not link:
 
 These findings from the screen are open:
 
-1. **The vendor gate allows GPL-3.0 into the link lane regardless of the
-   target crate.** `testing/vendor_gate.py` admits `GPL-3.0` in
-   `ALLOWED_LICENCES` and does not check the linking crate's declaration.
-   That contradicts `2026-12-16-cookbooks-over-vendoring.md`. Fix: the gate
-   checks the target crate's declared licence against R2.
+1. **Retracted: the vendor gate is consistent.** `testing/vendor_gate.py`
+   admits GPL-3.0, which the AGPL tree carries per the ask-engine ruling. The
+   open item is the MIT declaration on `data/` and `site/render/`. Owner
+   decision: declare AGPL-3.0 on those crates, which matches `LICENSE`. Until
+   then, GPL code is not linked into them.
 2. **WoWDBDefs is CC BY-SA 4.0** (`vendor/MANIFEST.json`, clone entry). Its
    definitions feed the DB2 path. Before any copy into the tree, the owner
    decides whether share-alike reaches our derived data.
 3. **Prior art for the DB2 reader:** wowdev/DBCD (MIT, C#, WDC5 reader) is
-   the permissive candidate; forge (GPL-3.0, Polestar) is the run-lane
-   candidate. Neither is linked into an MIT crate.
+   permissive; forge-gamedata (GPL-3.0-or-later, Rust) is a crate that can be
+   linked once the declaration is AGPL. Its licence exceptions (guide packs,
+   skin addons) do not cover its own code.
