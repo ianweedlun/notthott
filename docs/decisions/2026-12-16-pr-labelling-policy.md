@@ -81,3 +81,26 @@ Every PR opened by a crew seat carries a wave label, a scope label and a
 verify label before it leaves draft. A PR that reaches review without all
 three has not finished being opened; the seat does not hand it off until the
 labels are on.
+
+## R8 — The workflow is the only arming path
+
+Auto-merge is armed by the workflow at `.github/workflows/auto-merge.yml`,
+never by hand. A crew seat sets `verify/pass` at a cold-verified head and
+stops; the label change triggers the workflow, which refuses to arm unless
+`verify/pass` is on the current head (no push between verify and arm) and a
+`wave/*` label is present, then arms squash auto-merge pinned to that head
+SHA. A held (`hold/owner-decision`) or superseded (`cull/superseded`) PR is
+never armed.
+
+A real push triggers the synchronize handler, which resets `verify/pass` to
+`verify/pending` and disarms auto-merge — a pushed head never stays armed.
+The one exception is the workflow's own `update-branch` merge (a push to
+main carries open `verify/pass` PRs forward): it updates the branch without
+rebasing, and keeps the pass only where every file the PR owns is unchanged
+at the new head, marking the carry with `carry/forward`. Where an owned file
+changed, or the update conflicts, the pass resets to `verify/pending` and the
+conflict is left for a person.
+
+Running `gh pr merge --auto` directly is an arming defect, not an agent
+action; a verify that does not land in a merge is a label defect, not a
+reason to arm by hand.
