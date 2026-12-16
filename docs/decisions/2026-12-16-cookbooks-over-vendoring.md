@@ -57,9 +57,10 @@ When an upstream tool needs a fix or a tweak for our use:
 4. Licence follows the code. A patch to an MIT or Apache tool stays MIT or
    Apache with attribution. A patch to a GPL tool stays GPL with its
    attribution. Copyleft code lands only in a crate whose declared licence is
-   AGPL-3.0 (see `2026-12-16-prior-art-licence-screen.md`); until the
-   owner corrects the MIT declarations on `data/` and `site/render/`, GPL code
-   stays in the run lane.
+   AGPL-3.0 (see `2026-12-16-prior-art-licence-screen.md`). `data/` and
+   `site/render/` declare `AGPL-3.0-or-later` as of 2026-12-16, so GPL code
+   may be linked into them. The run lane stays the default for a tool that is
+   not a library, such as a program run as a subprocess.
 
 ## R4 — Receipts record what happened
 

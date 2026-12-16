@@ -33,7 +33,7 @@ in, or it runs in the run lane (`docs/decisions/2026-12-16-cookbooks-over-vendor
 |---|---|---|---|
 | MIT, BSD-2/3-Clause, ISC | yes | yes | keep the notice |
 | Apache-2.0 | yes | yes | keep NOTICE and the patent grant text |
-| GPL-3.0, GPL-3.0-or-later, AGPL-3.0 | yes, into the AGPL tree (`data/` and `site/render/` must declare AGPL-3.0 first; see below) | yes | the repo is AGPL-3.0; the ask-engine and client-oracle rulings already say GPL-3.0 carries |
+| GPL-3.0, GPL-3.0-or-later, AGPL-3.0 | yes, into the AGPL tree | yes | the repo is AGPL-3.0; the ask-engine and client-oracle rulings already say GPL-3.0 carries |
 | CC BY 4.0 | data only | yes | attribution required |
 | CC BY-SA 4.0 | **no, pending owner decision** | pending owner decision | share-alike reaches derived data |
 | CC0, W3C document licence | refused by the vendor gate | refused by the vendor gate | policy; amending the gate is an owner decision |
@@ -45,6 +45,8 @@ and `2026-12-14-client-oracle-cdn-extraction-ruling.md` (forge-gamedata is
 MIT declarations on `data/` and `site/render/` were never ruled. They came
 with the initial commit. The bar is therefore the crate declaration, not the
 licence of the candidate: a crate that links GPL code has to be AGPL-3.0.
+**Resolved 2026-12-16 (owner):** `data/` and `site/render/` now declare
+`AGPL-3.0-or-later`, matching `LICENSE`. The MIT declarations are gone.
 
 ## R3 — Clean-room rule for copyleft prior art
 
@@ -69,9 +71,10 @@ These findings from the screen are open:
 
 1. **Retracted: the vendor gate is consistent.** `testing/vendor_gate.py`
    admits GPL-3.0, which the AGPL tree carries per the ask-engine ruling. The
-   open item is the MIT declaration on `data/` and `site/render/`. Owner
-   decision: declare AGPL-3.0 on those crates, which matches `LICENSE`. Until
-   then, GPL code is not linked into them.
+   MIT declarations on `data/` and `site/render/` are corrected to
+   `AGPL-3.0-or-later` (owner decision, 2026-12-16). Follow-up: the gate's
+   `ALLOWED_LICENCES` should also admit `GPL-3.0-or-later` and
+   `AGPL-3.0-or-later`, which the tree now carries.
 2. **WoWDBDefs is CC BY-SA 4.0** (`vendor/MANIFEST.json`, clone entry). Its
    definitions feed the DB2 path. Before any copy into the tree, the owner
    decides whether share-alike reaches our derived data.
