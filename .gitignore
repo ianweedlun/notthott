@@ -8,6 +8,13 @@ node_modules/
 # The staged KB data home (NOTTHOTT_HOST data, downloaded artifact + built
 # read models). Procedure: wow_kb_refresh equivalent — download, integrity
 # check, stamp; see data/importer/scripts/wow_read_build.py header.
+#
+# DELIBERATE exceptions: a handful of files under wow-sync/ ARE tracked —
+# the polestar client-tables CSVs (databases/polestar/.../client-tables/
+# 1.60.1.71427/, pinned receipted provenance sources) and the avatar
+# router scripts/data (router/). Tracked files override ignore, so these
+# stay committed on purpose; do not "fix" the inconsistency by untracking
+# them, and do not treat their presence in git status as a leak.
 wow-sync/
 
 # The rendered corpus the serve unit puts on :8765 (render -> gate -> serve).

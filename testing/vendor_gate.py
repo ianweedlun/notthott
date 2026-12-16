@@ -26,12 +26,12 @@ Usage:
 Exits 0 green; non-zero names the first failing rule on stderr.
 """
 
-import hashlib
 import json
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+import gates_common
+from gates_common import REPO_ROOT as REPO, sha256_file
 VENDOR = REPO / "vendor"
 MANIFEST = VENDOR / "MANIFEST.json"
 
@@ -55,16 +55,7 @@ class VendorRefusal(Exception):
 
 
 def fail(rule: str, detail: str):
-    print(f"VENDOR_GATE FAIL {rule}: {detail}", file=sys.stderr)
-    sys.exit(1)
-
-
-def sha256_of(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 16), b""):
-            h.update(chunk)
-    return h.hexdigest()
+    gates_common.fail("VENDOR_GATE", rule, detail, err=True)
 
 
 def load_manifest():
@@ -150,7 +141,7 @@ def rule_file_hash(pinned, _):
         path = VENDOR / rel
         if not path.is_file():
             continue  # rule_file_present names this
-        got = sha256_of(path)
+        got = sha256_file(path)
         if got != want:
             return (
                 f"vendor/{rel} (pinned by {name}): sha256 {got} != pin {want}"

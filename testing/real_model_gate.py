@@ -30,7 +30,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+from gates_common import REPO_ROOT as REPO
 FIXTURE_BUILD = "1.60.1.71139"       # testing/fixtures/item-slice/make_kb.py
 MIN_REAL_ITEMS = 1000
 

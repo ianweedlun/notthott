@@ -33,13 +33,13 @@ import tempfile
 import time
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+import gates_common
+from gates_common import REPO_ROOT as REPO
 SERVER = REPO / "site/serve/notthott_site_server.py"
 
 
 def fail(rule, detail):
-    print(f"ASK_SERVE_SMOKE FAIL {rule}: {detail}")
-    sys.exit(1)
+    gates_common.fail("ASK_SERVE_SMOKE", rule, detail)
 
 
 def free_port():
