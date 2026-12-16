@@ -52,10 +52,21 @@ Mechanics (Cubert has no kanban profile or repo seat):
   models are Ian's experiments).
 - Credentials, serving infrastructure changes, and anything touching
   `~/backups`.
-- **The literal merge command.** Unattended `gh pr merge` is denied by the
-  host's permission layer; a Cubert bless ends with the main agent asking
-  Ian to type "merge it". Cubert decides *whether*; Ian is the hand.
 - Anything the standing-authority doc already reserves to the owner.
+- Matters of taste and design. (Owner, 2026-12-15: "My goal is to minimize
+  my decision making to matters of taste and design.")
+
+## Merge authority follows the bless (owner amendment, 2026-12-15)
+
+The owner amended this ruling the same day: **a Cubert bless IS the merge
+authorization.** When Cubert rules "merge" (amy PASS, CI green on the exact
+head, evidence complete), the main agent executes the squash-merge itself —
+the literal `gh pr merge` is no longer reserved to the owner's hand. The
+owner is asked only for matters of taste and design. This retires the
+"the merge command itself" line from the non-delegable list above and
+matches the already-precedented #595 merge under standing authority.
+Refusals, holds, and reworks route exactly as before — the bless gates the
+merge, not the owner's keyboard.
 
 ## Why
 

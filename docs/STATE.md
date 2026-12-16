@@ -6,8 +6,10 @@
 > merge bless/hold, in-lane sequencing, in-card scope cuts, registered
 > failures. Recorded per ruling in the card thread; precedent-setting ones
 > land in `docs/decisions/`. Non-delegable: founding intent, crew/model
-> experiments, credentials, serving infra, and the literal merge command
-> (a Cubert bless ends with asking Ian to type "merge it").
+> experiments, credentials, serving infra, matters of taste and design.
+> Owner amendment same day: **a Cubert bless IS the merge authorization** —
+> the main agent squashes under standing authority (the #595 precedent);
+> the owner is asked only for matters of taste and design.
 
 > **2026-12-15 (~18:20–18:30 EST), owner ruling
 > `2026-12-15-determinism-artifact-boundary-ruling.md`:** determinism binds at
