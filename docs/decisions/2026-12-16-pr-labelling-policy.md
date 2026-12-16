@@ -119,3 +119,27 @@ pass resets to `verify/pending` and the conflict is left for a person.
 Running `gh pr merge --auto` directly is an arming defect, not an agent
 action; a verify that does not land in a merge is a label defect, not a
 reason to arm by hand.
+
+## R9 — premises are named and re-checked by machine
+
+A PR that relies on a decision or receipt names it in a `## Premises` block
+in its body, one premise per line, as `docs/decisions/<file>.md@<blob sha at
+the time the PR was cut>` (`.github/PULL_REQUEST_TEMPLATE.md` carries the
+block; get the sha with `git rev-parse main:<path>`). The `premise-check`
+workflow (`.github/workflows/premise-check.yml`) runs on every pull_request
+and on every push to main:
+
+- A premise is **stale** when the cited file's blob no longer matches the
+  recorded sha, or when the cited decision's header declares itself
+  superseded. A stale premise sets `premise/stale` and removes the
+  auto-merge arm.
+- A PR that adds a Cargo dependency or a file under `vendor/` must screen
+  the candidate and record its row in
+  `docs/decisions/2026-12-16-prior-art-licence-screen.md` in the same PR.
+  A missing row sets `premise/review`.
+- A PR with no `## Premises` block gets `premise/review`.
+
+`premise/review` means the owner (or a proxy) judges whether the PR still
+fits the project; `premise/stale` means it cites something that has moved
+out from under it. Both block auto-merge. A PR that names premises and
+passes the prior-art screen carries neither.
