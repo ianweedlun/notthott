@@ -47,7 +47,17 @@ The tender corrects drift when it verifies (claims are claims). CAPABILITIES.md
 owns which capabilities exist; `docs/roadmap-2026-12-14.md` owns the order;
 this file owns *right now*.
 
-**As of:** 2026-12-15 17:25 EST — client-source rulings + CAS-wall close-out
+**As of:** 2026-12-15 19:51 EST — the Boot-Key discrepancy is RESOLVED and
+LANDED (#596, squash `f62f142f59`, 17:39 EST): fry's reconciliation
+(t_c01d9399) named `9de118…` as the encoding EKey the assembler's column
+bug (`BC = build["encoding"]…`) wrote into the `.build.info` Build Key
+slot; t_fe88c335's fix gives `cdn_assembler.py` `build_key_of()` (Build
+Key = MD5 of `build-config.txt`, cross-checked against the versions row,
+named refusals + self-test plant 21), corrects the committed
+wrong-provenance prose, and repaired the host stores in place
+(forge/census/watcher gates green, quoted in the PR).
+
+**Earlier — 17:25 EST:** client-source rulings + CAS-wall close-out
 LANDED (docs PR): client data is **Blizzard source only** — the CDN assembly
 AND the Battle.net installed client both qualify, mechanism by least
 resistance (`docs/decisions/2026-12-15-blizzard-source-ruling.md`, amending
@@ -299,6 +309,7 @@ rebuild + swap. |
   (`wowf-syn/Data-retail-contam-boot28`). If the lane ever revives, Install
   Key provenance (`8ba5205b…`, synthesized) is the top suspect; the Boot Key
   discrepancy (`9de118…` assembled store vs `8ef148…` CDN + owner install)
-  is carded separately for reconciliation. Full evidence pinned in the
+  is RESOLVED — the assembler column bug, fixed by #596 (fold at the top of
+  this file). Full evidence pinned in the
   t_ef694a83 workspace `evidence/` and `~/notthott-lab/` — referenced, not
   duplicated.

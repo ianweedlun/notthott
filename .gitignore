@@ -27,3 +27,4 @@ site/dist/
 *.db2
 *.casc
 wow-client/
+.worktrees/
