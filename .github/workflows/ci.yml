@@ -135,6 +135,8 @@ jobs:
         # Pure decision functions for .github/workflows/auto-merge.yml: arm
         # guards, the update-branch vs real-push split, and carry-forward.
         run: python3 testing/auto_merge.py --self-test
+      - name: a fork PR never arms (fixture)
+        run: bash testing/fixtures/fork_arm_refuse.sh
 
   importer:
     runs-on: ubuntu-latest

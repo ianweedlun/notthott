@@ -21,10 +21,17 @@ import time
 
 # --- pure decision functions (unit-tested) -------------------------------
 
-def arm_decision(*, labels, state, is_draft, event_head, current_head):
-    """Decide whether verify/pass may arm auto-merge. Returns (armed, reason)."""
+def arm_decision(*, labels, state, is_draft, event_head, current_head,
+                 is_cross_repository):
+    """Decide whether verify/pass may arm auto-merge. Returns (armed, reason).
+
+    `is_cross_repository` must come from the PR's live state; a fork PR never
+    arms, whatever labels it carries.
+    """
     if state != "OPEN":
         return False, f"PR is {state}, not OPEN"
+    if is_cross_repository:
+        return False, "PR is from a fork (cross-repository)"
     if is_draft:
         return False, "PR is a draft"
     if "verify/pass" not in labels:
@@ -65,6 +72,12 @@ def carry_decision(*, update_branch_ok, files, blobs_verified, blobs_new):
     return "forward"
 
 
+def carry_skips(pr):
+    """A fork PR is never carried: it can never be armed and must never be
+    merged with the main job's token."""
+    return bool(pr.get("isCrossRepository"))
+
+
 # --- gh / git plumbing ---------------------------------------------------
 
 def _run(argv):
@@ -91,7 +104,8 @@ def pr_json(number, *fields):
 def cmd_arm():
     number = os.environ["PR_NUMBER"]
     event_head = os.environ["EVENT_HEAD"]
-    pr = pr_json(number, "state", "isDraft", "headRefOid", "labels")
+    pr = pr_json(number, "state", "isDraft", "headRefOid", "labels",
+                 "isCrossRepository")
     labels = {label["name"] for label in pr["labels"]}
     armed, reason = arm_decision(
         labels=labels,
@@ -99,6 +113,7 @@ def cmd_arm():
         is_draft=pr["isDraft"],
         event_head=event_head,
         current_head=pr["headRefOid"],
+        is_cross_repository=pr["isCrossRepository"],
     )
     if not armed:
         print(f"REFUSE: {reason}")
@@ -161,9 +176,12 @@ def _compare_blobs(verified_head, new_head):
 
 def cmd_carry_forward():
     prs = json.loads(gh("pr", "list", "--state", "open", "--label", "verify/pass",
-                        "--json", "number,headRefOid"))
+                        "--json", "number,headRefOid,isCrossRepository"))
     for pr in prs:
         number = str(pr["number"])
+        if carry_skips(pr):
+            print(f"SKIP: PR #{number} is from a fork (cross-repository) — never carried")
+            continue
         verified_head = pr["headRefOid"]
         print(f"CARRY-FORWARD: PR #{number} (verified head {verified_head[:12]})")
         ok, resp = _update_branch(number)
@@ -229,38 +247,57 @@ def _self_test():
             failures.append(name)
 
     good = {"verify/pass", "wave/B", "scope/code"}
+    cross_repo = False
 
     armed, reason = arm_decision(labels=good, state="OPEN", is_draft=False,
-                                 event_head="abc", current_head="abc")
+                                 event_head="abc", current_head="abc",
+                                 is_cross_repository=cross_repo)
     check("arm happy path", armed and reason == "")
 
     _, r = arm_decision(labels=good, state="MERGED", is_draft=False,
-                        event_head="abc", current_head="abc")
+                        event_head="abc", current_head="abc",
+                        is_cross_repository=cross_repo)
     check("arm refuses non-open", r.startswith("PR is MERGED"))
 
     _, r = arm_decision(labels=good, state="OPEN", is_draft=True,
-                        event_head="abc", current_head="abc")
+                        event_head="abc", current_head="abc",
+                        is_cross_repository=cross_repo)
     check("arm refuses draft", r == "PR is a draft")
 
     _, r = arm_decision(labels={"wave/B", "scope/code"}, state="OPEN",
-                        is_draft=False, event_head="abc", current_head="abc")
+                        is_draft=False, event_head="abc", current_head="abc",
+                        is_cross_repository=cross_repo)
     check("arm refuses missing verify/pass", r == "verify/pass is not on the PR")
 
     _, r = arm_decision(labels={"verify/pass", "scope/code"}, state="OPEN",
-                        is_draft=False, event_head="abc", current_head="abc")
+                        is_draft=False, event_head="abc", current_head="abc",
+                        is_cross_repository=cross_repo)
     check("arm refuses missing wave", r == "no wave label on the PR")
 
     _, r = arm_decision(labels=good | {"hold/owner-decision"}, state="OPEN",
-                        is_draft=False, event_head="abc", current_head="abc")
+                        is_draft=False, event_head="abc", current_head="abc",
+                        is_cross_repository=cross_repo)
     check("arm refuses hold", r == "PR is held (hold/owner-decision)")
 
     _, r = arm_decision(labels=good | {"cull/superseded"}, state="OPEN",
-                        is_draft=False, event_head="abc", current_head="abc")
+                        is_draft=False, event_head="abc", current_head="abc",
+                        is_cross_repository=cross_repo)
     check("arm refuses cull", r == "PR is superseded (cull/superseded)")
 
     _, r = arm_decision(labels=good, state="OPEN", is_draft=False,
-                        event_head="abc", current_head="def")
+                        event_head="abc", current_head="def",
+                        is_cross_repository=cross_repo)
     check("arm refuses moved head", r == "verify/pass is stale: head moved")
+
+    _, r = arm_decision(labels=good, state="OPEN", is_draft=False,
+                        event_head="abc", current_head="abc",
+                        is_cross_repository=True)
+    check("arm refuses fork PR", r == "PR is from a fork (cross-repository)")
+
+    check("carry skips a fork PR",
+          carry_skips({"number": 1, "isCrossRepository": True}))
+    check("carry does not skip a same-repo PR",
+          not carry_skips({"number": 2, "isCrossRepository": False}))
 
     check("single-parent push is not update-branch",
           is_update_branch_merge(1) is False)

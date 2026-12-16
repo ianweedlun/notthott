@@ -6,6 +6,9 @@ name: auto-merge
 # actions, and this workflow runs outside the agent approval gate.
 # Policy: docs/decisions/2026-12-16-pr-labelling-policy.md (R8).
 # Logic: testing/auto_merge.py (unit-tested via --self-test in ci.yml).
+# Security: pull_request_target runs the base-branch code with a write token —
+# even for fork PRs. The arm job is guarded to same-repo PRs; a fork PR
+# labelled verify/pass never arms, and carry-forward skips forks.
 
 on:
   push:
@@ -25,8 +28,12 @@ jobs:
     # never check out the PR head — only read the event payload and PR state.
     # The workflow file must therefore be on main before this path is live,
     # so it is inert until this PR merges. Same-repo only: a fork PR never
-    # gets a write token, so it never arms.
-    if: github.event_name == 'pull_request_target' && github.event.action == 'labeled' && github.event.label.name == 'verify/pass'
+    # arms — pull_request_target's write token must never reach a fork.
+    if: >-
+      github.event_name == 'pull_request_target' &&
+      github.event.action == 'labeled' &&
+      github.event.label.name == 'verify/pass' &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -84,7 +91,8 @@ jobs:
   carry-forward-on-main:
     # When main advances, carry each open verify/pass PR forward: update-branch
     # (never rebase), and keep verify/pass only where the PR's own files are
-    # unchanged at the new head.
+    # unchanged at the new head. Fork PRs are skipped in the driver: they can
+    # never be armed and must never be merged with this job's token.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency:
