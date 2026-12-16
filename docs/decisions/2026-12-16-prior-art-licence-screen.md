@@ -82,3 +82,14 @@ These findings from the screen are open:
    permissive; forge-gamedata (GPL-3.0-or-later, Rust) is a crate that can be
    linked once the declaration is AGPL. Its licence exceptions (guide packs,
    skin addons) do not cover its own code.
+
+## Candidate record — rayon (render parallelism, PR #609 rework)
+
+Screened 2026-12-16 for the render-perf rework (one `par_iter().map_init`
+helper replacing the hand-rolled `std::thread::scope` loops). `LICENSE-MIT`
+and `LICENSE-APACHE` both ship in the crate (read from the crate, not
+memory); the crate declares `MIT OR Apache-2.0`.
+
+| candidate | licence | activity | size | fit | verdict |
+|---|---|---|---|---|---|
+| `rayon` — https://github.com/rayon-rs/rayon (crates.io), pinned `1.12.0` (git `c9ced185`) | MIT OR Apache-2.0 (dual; both license files present) | active, not archived | `rayon` 1.2 MB source; transitive `rayon-core` 1.13.0, `crossbeam-deque` 0.8.8, `crossbeam-epoch` 0.9.21, `crossbeam-utils` 0.8.23, `either` 1.19.0 — all `MIT OR Apache-2.0` | `par_iter().map_init()` renders independent pages with one `ReadModel` connection per worker, results back in input order — exact fit for the item/spell/quest loops; no gap | **adopt** — MIT and Apache-2.0 both pass R2 into the AGPL tree; keep the notices |
