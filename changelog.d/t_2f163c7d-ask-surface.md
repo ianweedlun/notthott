@@ -26,7 +26,7 @@ Added:
   3× byte-identical. (CI wiring is card 4's scope.)
 - `testing/ask_eval.py`: expectation plants now die by their own rule
   name (`intent-match`/`slots-match`, not generic pass-rate) and the
-  self-test asserts the named rule — fry's t_692f5d3c residual.
+  self-test asserts the named rule — the discovery seat's t_692f5d3c residual.
 
 Deterministic throughout; CAPABILITIES.md untouched — the ask & chat row
 flip is card 4's, on gate proof.
