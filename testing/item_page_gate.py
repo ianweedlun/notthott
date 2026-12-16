@@ -164,12 +164,12 @@ def check_counts(stdout: str, expected_rows: list, expected_skipped: int):
     # quest slice with quest_pages; the item gate ignores those segments
     # (the page gate asserts them against the model).
     m = re.fullmatch(
-        r"pages=(\d+)(?: spell_pages=(\d+))?(?: quest_pages=(\d+))?(?: suggest=(\d+))? skipped_no_name=(\d+)",
+        r"pages=(\d+)(?: spell_pages=(\d+))?(?: quest_pages=(\d+))?(?: npc_pages=(\d+))?(?: suggest=(\d+))? skipped_no_name=(\d+)",
         stdout.strip(),
     )
     if not m:
         fail("page-count", f"renderer printed no count line: {stdout!r}")
-    pages, skipped = int(m.group(1)), int(m.group(5))
+    pages, skipped = int(m.group(1)), int(m.group(6))
     if pages != len(expected_rows) or skipped != expected_skipped:
         fail(
             "page-count",
@@ -587,6 +587,10 @@ def check_search_index(dist: Path, expected_rows: list):
     page_kinds = {"item", "spell"}
     if (dist / "quest").is_dir():
         page_kinds.add("quest")
+    if (dist / "npc").is_dir():
+        # The NPC slice (CAPABILITIES row 4) ships /npc/<id>/ pages; the kind
+        # rides the index only when the tree carries its pages, per B9.
+        page_kinds.add("npc")
     for entry in index:
         if entry["kind"] not in page_kinds:
             fail("search-index", f"unknown kind {entry['kind']!r} — a kind without pages does not ride the index")

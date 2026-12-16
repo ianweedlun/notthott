@@ -6,6 +6,9 @@
   "source_sha256": "b7eff521d4b185a114f1b1c3a3559a3280644050b3e053e718f78546c350f9e7",
   "counts": {
     "items": 77,
+    "npc_drops": 1,
+    "npc_spawns": 1,
+    "npc_vendors": 2,
     "npcs": 1,
     "objectives": 10,
     "quests": 11,

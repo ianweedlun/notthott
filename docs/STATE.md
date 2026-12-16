@@ -13,7 +13,16 @@ The tender corrects drift when it verifies (claims are claims). CAPABILITIES.md
 owns which capabilities exist; `docs/roadmap-2026-12-14.md` owns the order;
 this file owns *right now*.
 
-**As of:** 2026-12-15 17:25 EST — client-source rulings + CAS-wall close-out
+**As of:** 2026-12-15 18:20 EST — Wave 3's NPC & vendor pages are in review
+(t_bbd088e5, branch `wave3-npc-vendor-pages`): `/npc/<id>/` renders identity,
+spawns, drops, vendor stock and quests from the oracle-derived world DB's own
+overlay (polestar `forever-db`, hash-verified) + the reduced EG Link vendor
+cache (declared sha); schema 3; CAPABILITIES row 4 flip, source-register row 4
+verdict, and the npc field-matrix rows land with it. The real-corpus render
+verification is deferred until the t_7f06ed32 deploy swap finishes (two A/B
+renders saturating the host); the PR lands on the fixture gates, which are the
+CI contract.
+Earlier — 2026-12-15 17:25 EST — client-source rulings + CAS-wall close-out
 LANDED (docs PR): client data is **Blizzard source only** — the CDN assembly
 AND the Battle.net installed client both qualify, mechanism by least
 resistance (`docs/decisions/2026-12-15-blizzard-source-ruling.md`, amending
@@ -141,6 +150,7 @@ rebuild + swap. |
 | Addon repo | t_94a1e758 | **PIN MERGED** — remote `ianweedlun/notthott-addon` live: `main` = fdd213907, tag `v0.25.0` (4e1ac0af → fdd2139), ls-remote hash-verified 2026-12-15 ~10:30 EST from the owner's folder `~/projects/notthott-addon` (the earlier "pushed" claim was false — repo was empty until the tender re-pushed; see the card comment). Pin PR #579 squash-merged → **main 09960b9f06**, CI green on the squash. Sole open item: apply `addon/AGENTS.md.amendment` → `addon/AGENTS.md` (protected write, owner-present session). t_a8b5a937 dispatchable. |
 | Max durability | t_b4fbeeb2 / t_2379a6a7 | **MERGED** — #568 (7007c80b5d) fit/validate + #569 (16808298a6) 263-key committed base, amy verified t_848822b5. t_2379a6a7 resolved by owner call (a) 2026-12-15 (server-received accepted; binary tiebreaker closed by the ratified ruling + the unpack lane). Card archived — the platform refuses `complete` on triage, so it was archived (restorable) after owner call (a) resolved it. |
 | Tier-2 extract replacement | t_b2c44c01 | **DONE — finding** (fry, 02:52 EST): no current public tier-2 `item_template.MaxDurability` extract exists. ForeverCore datapackage (producerCommit 4e1cd841c94d41348635d7c67a7280c8ad9960c5) lists no item_template resource; the only full DB with it is cmangos 1.12.1 z2815 (commit 28ef6259c782928b08a8dc9cacf6bc02e64f2b29, 2024-01-17, GPL-3.0, 17,718 rows). No rebrand, no tier move, no repo change (scratch workspace; verified by the tender). Blocked on the owner staging the server item_template — or a current full DB including it — for the ruling's replacement to land. Receipt note MERGED — t_eb1c8247 (#575, squash 8be4d63b53, 04:36 EST); amy verify t_044e6cef PASS (29/29 item plants, 63/63 page plants, real model 8159/8159 answered cells noted, old model refused by name; superseded/unlisted/missing registry refused by name). Owner ruling `2026-12-15-retire-cmangos-world-db-ruling.md` retires CMaNGOS as a source — the replacement comes from our own world DB derived from the client-data oracle (computed/derived-tier receipts); t_b2c44c01's gate is implementation, no longer owner staging. |
+| NPC & vendor pages | t_bbd088e5 / branch `wave3-npc-vendor-pages` | **IN REVIEW** — schema 3 (`npcs` group: roster/spawns/drops from the hash-verified polestar `forever-db` overlay, vendor stock from the reduced EG Link cache with declared-sha refusal), `/npc/<id>/` pages (Identity/Spawns/Drops/Vendor stock/Quests, four-verbs receipts, named absences), suggest/search rejoin. Fixture gates green (precedence gate + self-test, item/page gates, goldens re-baked). Real-corpus render verify DEFERRED until the t_7f06ed32 swap finishes — the host is saturated by two A/B deploy renders; the fixture is the CI contract. |
 
 ## Next cardable (in wave order — cut only when the wave opens)
 
