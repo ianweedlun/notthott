@@ -27,12 +27,19 @@
   distinct pages unless registered with a reason; and the strict server
   answers `/css/site.css` with `200` and `text/css` (the server's suffix
   map gained `.css` — served as `application/octet-stream` it would be a
-  refusal wearing a 200). Eight planted defects die by name — including a
-  shared block of exactly 4,097 bytes planted at offset 1, the review
-  repro: the duplication scan runs 4 KB windows at stride 1, so any block
-  over the threshold is caught whatever its offset (a coarse stride only
-  guarantees blocks > WINDOW + STRIDE and was shown to pass a 4,097-byte
-  plant). The escape hatch registers a shared block CLASS by byte-span
+  refusal wearing a 200). Ten planted defects die by name — including
+  shared blocks of exactly 4,097 and 4,098 bytes planted at offsets 1 and
+  2222, the review repros — and the threshold's allowed edge is asserted
+  too: a shared block of exactly 4,096 bytes must PASS at two offsets. The
+  duplication scan rolls THRESHOLD+1-byte windows at stride 1, which is
+  exact at BOTH edges of the ruling's >4 KB rule: any block over the
+  threshold necessarily contains a sampled window, whatever its offset (a
+  coarse stride only guarantees blocks > WINDOW + STRIDE and was shown to
+  pass a 4,097-byte plant), while a block of exactly the threshold
+  contains no such window and is correctly allowed (refusing
+  THRESHOLD-byte windows over-refused the permitted edge and was also
+  shown in review). The escape hatch registers a shared block CLASS by
+  byte-span
   pattern with the reason and its owning card — not by digest, which
   stride-1 windows would explode into hundreds; the first registration is
   the landing/search inline `var INDEX = …` search-index JSON (first-paint

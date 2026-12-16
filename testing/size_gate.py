@@ -47,16 +47,22 @@ _CSS_LINK_RE = re.compile(r'<link\s+rel="stylesheet"\s+href="/css/site\.css\?v=(
                           re.I)
 _ANY_STYLE_RE = re.compile(r"<style\b", re.I)
 
-# Contiguous-block repetition: windows of this many bytes, scanned at stride
-# 1, must not repeat across two distinct pages. 4 KB is the ruling's
-# threshold ("no contiguous block >4 KB repeats across pages unless
-# externalized or registered with a reason"). Stride 1 is what makes the
-# threshold exact: any repeated block of length >= WINDOW + 1 (>4 KB)
-# necessarily contains a whole sampled window, whatever its offset. A
-# coarser stride weakens the guarantee (a 4,097-byte block can slip between
-# windows at stride 1024 — reproduced in review), so the scan stays linear
-# and honest even though it hashes more.
-WINDOW = 4096
+# Contiguous-block repetition: the ruling's threshold is 4 KB — no
+# contiguous block >4,096 bytes repeats across two distinct pages unless
+# externalized or registered with a reason. The scan rolls windows of
+# WINDOW = THRESHOLD+1 bytes at stride 1, which makes the refusal exact at
+# BOTH edges of the threshold:
+#   - any shared block >= THRESHOLD+1 contains a full sampled window,
+#     whatever its offset (stride 1 is what buys this — a coarse stride
+#     lets a just-over-threshold block slip between sampled windows;
+#     reproduced in review round 2);
+#   - a shared block of exactly THRESHOLD bytes contains no WINDOW-byte
+#     window, so it is correctly allowed (the round-2 finding: refusing
+#     THRESHOLD-byte windows over-refused the permitted edge).
+# The boundary plants in --self-test assert both edges, at more than one
+# offset each — the threshold edges are where this class of bug lives.
+THRESHOLD = 4096
+WINDOW = THRESHOLD + 1
 STRIDE = 1
 
 # Registered reasons (the ruling's escape hatch): byte-span patterns a page
@@ -190,9 +196,11 @@ def check_budgets(dist: Path) -> dict[str, int]:
 
 
 def check_duplication(dist: Path) -> int:
-    """No contiguous block > WINDOW bytes repeats across two distinct pages
-    (4 KB windows, stride 1 — exact: any block >4 KB contains a sampled
-    window), unless the overlapping span is registered with a reason."""
+    """No contiguous block > THRESHOLD bytes repeats across two distinct
+    pages (WINDOW = THRESHOLD+1-byte windows at stride 1 — exact at both
+    edges: a block over the threshold must contain a sampled window, a
+    block of exactly the threshold contains none), unless the overlapping
+    span is registered with a reason."""
     seen: dict[str, tuple[Path, int]] = {}
     offenders: dict[tuple[str, str], int] = {}
     registered_hits: set[str] = set()
@@ -223,7 +231,7 @@ def check_duplication(dist: Path) -> int:
     if offenders:
         (a, b), off = next(iter(offenders.items()))
         fail("cross-page-duplication",
-             f"{a} and {b} share a contiguous block >{WINDOW} bytes "
+             f"{a} and {b} share a contiguous block >{THRESHOLD} bytes "
              f"(first at offset {off}; {len(offenders)} page pair(s) "
              f"affected) — externalize it or register the block in "
              f"REGISTERED_SPANS with a reason")
@@ -357,21 +365,40 @@ def plant_duplication(dist: Path, tmp: Path) -> Path:
     return copy
 
 
-def plant_duplication_boundary(dist: Path, tmp: Path) -> Path:
-    """The review repro: a shared block of exactly WINDOW+1 bytes (just over
-    the 4 KB threshold), planted at offset 1 so it sits between coarse
-    sample grids. A stride >1 lets this slip through; the exact scan must
-    refuse it by the same rule as the 8 KB plant."""
+def plant_shared_block(dist: Path, tmp: Path, length: int, offset: int) -> Path:
+    """Both of the first two item pages carry the SAME contiguous
+    `length`-byte block, planted at `offset`, fenced with per-page unique
+    sentinels so the maximal shared contiguous block is exactly `length`
+    bytes — no accidental extension into surrounding page bytes. The
+    boundary plants assert the threshold edges, so the fence matters: a
+    shared prefix around the block would extend the shared run and turn a
+    THRESHOLD-exact allowed plant into an over-threshold refusal that
+    proves nothing."""
     copy = mutate_copy(dist, tmp)
     items = sorted((copy / "item").glob("*/index.html"))
     if len(items) < 2:
         fail("plant", "fewer than two item pages for the plant")
-    block = "<!-- " + ("Q" * (WINDOW + 1 - 9)) + " -->"  # exactly WINDOW+1 bytes
-    assert len(block) == WINDOW + 1
-    for item in items[:2]:
+    block = "<!-- " + ("Q" * (length - 9)) + " -->"  # exactly `length` bytes
+    assert len(block) == length
+    # Fences carry the page index on the block-adjacent byte: the LAST byte
+    # of the left fence and the FIRST byte of the right fence are the digit
+    # itself, so a byte-identical run cannot cross the fence in either
+    # direction (a shared fence byte would extend the maximal shared block
+    # by one and turn the THRESHOLD-exact allowed plant into a real
+    # over-threshold block — reproduced here once already).
+    for i, item in enumerate(items[:2]):
         raw = item.read_bytes()
-        item.write_bytes(raw[:1] + block.encode() + raw[1:])
+        fenced = f"x{i}".encode() + block.encode() + f"{i}x".encode()
+        item.write_bytes(raw[:offset] + fenced + raw[offset:])
     return copy
+
+
+def plant_duplication_boundary(dist: Path, tmp: Path) -> Path:
+    """The review repro: a shared block of exactly THRESHOLD+1 bytes (just
+    over the 4 KB threshold), planted at offset 1 so it sits between any
+    coarse sample grid. A stride >1 lets this slip through; the exact scan
+    must refuse it by the same rule as the 8 KB plant."""
+    return plant_shared_block(dist, tmp, THRESHOLD + 1, 1)
 
 
 def plant_mime(dist: Path, tmp: Path) -> tuple[Path, Path]:
@@ -389,6 +416,17 @@ def plant_mime(dist: Path, tmp: Path) -> tuple[Path, Path]:
         f"REPO_ROOT = Path({str(REPO)!r})", 1)
     server_copy.write_text(new)
     return copy, server_copy
+
+
+def _duplication_refused(dist: Path) -> bool:
+    """True iff check_duplication refuses this tree."""
+    global LAST_RULE
+    LAST_RULE = ""
+    try:
+        check_duplication(dist)
+    except SystemExit:
+        return True
+    return False
 
 
 def self_test(dist: Path, sha256_hex: str, render_out: str) -> None:
@@ -412,6 +450,10 @@ def self_test(dist: Path, sha256_hex: str, render_out: str) -> None:
         ("page-size-budget", lambda tmp: plant_over_budget(clean, tmp)),
         ("cross-page-duplication", lambda tmp: plant_duplication(clean, tmp)),
         ("cross-page-duplication", lambda tmp: plant_duplication_boundary(clean, tmp)),
+        ("cross-page-duplication",
+         lambda tmp: plant_shared_block(clean, tmp, THRESHOLD + 1, 2222)),
+        ("cross-page-duplication",
+         lambda tmp: plant_shared_block(clean, tmp, THRESHOLD + 2, 1)),
     ]
     for name, plant in specs:
         with tempfile.TemporaryDirectory(prefix="size-gate-plant-") as tmp:
@@ -421,6 +463,21 @@ def self_test(dist: Path, sha256_hex: str, render_out: str) -> None:
                 fail("self-test",
                      f"{name}: died as {died_as or 'nothing'}, expected {name}")
         print(f"planted {name}: refused by name")
+
+    # The threshold's ALLOWED edge, asserted in both directions: a shared
+    # block of exactly THRESHOLD bytes is legal — the scan must let it
+    # pass. Boundary plants here are the proof the refusal is exact, not
+    # just an over-eager net.
+    for offset in (1, 2222):
+        with tempfile.TemporaryDirectory(prefix="size-gate-plant-") as tmp:
+            copy = plant_shared_block(clean, Path(tmp), THRESHOLD, offset)
+            if _duplication_refused(copy):
+                fail("self-test",
+                     f"cross-page-duplication: a shared block of exactly "
+                     f"{THRESHOLD} bytes at offset {offset} was refused — "
+                     f"the scan over-refuses the threshold's allowed edge")
+        print(f"allowed cross-page-duplication: shared block of exactly "
+              f"{THRESHOLD} bytes at offset {offset} passed")
 
     # The mime plant swaps the server script too, so it runs its own rig.
     with tempfile.TemporaryDirectory(prefix="size-gate-plant-") as tmp:
