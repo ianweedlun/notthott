@@ -107,6 +107,8 @@ The tests did not change — only the name. "Provenance," "receipts," and
    candidates are screened by licence before anything is built.
 9. Process law: [`2026-12-15-owner-proxy-ruling.md`](docs/decisions/2026-12-15-owner-proxy-ruling.md) —
    the owner-proxy adjudication boundary.
+10. Licence declarations: [`2026-12-16-agpl-crate-declarations.md`](docs/decisions/2026-12-16-agpl-crate-declarations.md) —
+   `data/` and `site/render/` are AGPL-3.0-or-later (owner choice, 2026-12-16).
 
 Everything else in `docs/decisions/archive/` is history: the bake-off and
 its addendum (decided by the Rust spike verdict), the spike verdict itself
