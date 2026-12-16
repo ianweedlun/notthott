@@ -27,6 +27,7 @@ Usage: notthott_site_server.py --root <dir> [--bind 0.0.0.0] [--port 8765]
 """
 
 import argparse
+import hashlib
 import html
 import importlib.util
 import json
@@ -64,6 +65,15 @@ class AskSurface:
             url_ids[entry["url"]] = entry["id"]
         self._by_name = by_name
         self._url_ids = url_ids
+        # The /ask/ sheet ships beside site.css in the served tree (the
+        # renderer writes both). The link pins the served bytes' own hash,
+        # the same discipline as site.css: a request that names no real
+        # bytes is a stale promise.
+        ask_bytes = (root / "css" / "ask.css").read_bytes()
+        self.ask_css_link = (
+            '<link rel="stylesheet" href="/css/ask.css?v=%s">'
+            % hashlib.sha256(ask_bytes).hexdigest()[:16]
+        )
 
     def resolver(self, name: str):
         """The engine's contract: name -> page id (never a URL)."""
@@ -88,26 +98,12 @@ class AskSurface:
         return rows
 
 
-ASK_STYLE = (
-    "body{font-family:system-ui,sans-serif;background:#12141f;color:#e8e8ee;"
-    "margin:0;padding:2rem 1rem;}header,main{width:min(680px,92vw);"
-    "margin:0 auto;}h1 a{color:#e8e8ee;text-decoration:none;}"
-    "#omnibar{width:100%;height:2.6rem;font-size:1.05rem;padding:0 .8rem;"
-    "background:#1a1d2e;color:#e8e8ee;border:1px solid #232839;"
-    "border-radius:4px;box-sizing:border-box;}"
-    "#omnibar:focus{outline:2px solid #7c8cf8;}"
-    "code{color:#9aa0b4;}a{color:#7c8cf8;}"
-    ".absent{color:#d08770;}.note{color:#9aa0b4;font-size:.9rem;}"
-    "ul{padding-left:1.2rem;}li{margin:.3rem 0;}"
-)
-
-
 def _href(route: str) -> str:
     """A URL-safe href for a route that may embed captured visitor text."""
     return html.escape(quote(route, safe="/?&=:._-()[]"), quote=True)
 
 
-def render_ask(outcome, q: str | None) -> bytes:
+def render_ask(outcome, q: str | None, css_link: str) -> bytes:
     """The /ask/ page bytes: deterministic in (q, overrides) alone.
 
     The three outcome kinds render honestly: an answer links the shipped
@@ -121,7 +117,7 @@ def render_ask(outcome, q: str | None) -> bytes:
     parts = [
         "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<link rel=\"icon\" href=\"data:,\">\n"
         "<title>notthott — ask</title>\n",
-        f"<style>{ASK_STYLE}</style>\n</head>\n<body>\n",
+        css_link + "\n</head>\n<body>\n",
         "<header><h1><a href=\"/\">notthott</a></h1>",
         "<form id=\"f\" method=\"get\" action=\"/ask/\">",
         "<input id=\"omnibar\" type=\"text\" name=\"q\" autocomplete=\"off\" ",
@@ -226,7 +222,7 @@ class _AskHandlerMixin:
                 "route": "/",
                 "menu": self.ask.menu_rows({"menu": None}),
             }
-        body = render_ask(outcome, q)
+        body = render_ask(outcome, q, self.ask.ask_css_link)
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
