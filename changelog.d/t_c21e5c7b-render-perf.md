@@ -32,6 +32,8 @@
 - Byte-identity evidence: committed fixture goldens unchanged (zero
   diffs); serial-fix vs parallel renders byte-identical; full-corpus
   double render byte-identical (`diff -rq`); old-binary vs new-binary
-  A/B on a pruned real-corpus slice (9,901 pages) byte-identical; the
-  real-model gate (supplied tree, full corpus), page, design, precedence,
-  and integration gates all green on this tree.
+  A/Bs byte-identical on the fixture both without and with an icon
+  fixture (the icon path carries the render's only cross-worker state,
+  the stamped-icon set); the real-model gate (supplied tree, full
+  corpus), page, design, precedence, and integration gates all green on
+  this tree.

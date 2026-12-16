@@ -1,7 +1,7 @@
 ### Fixed
 
 - **The /character/ Lua reader matches the reference semantics — all 57
-  real captures import.** Fry's verify (t_a8f97447, PR #542 at d1e8ae7)
+  real captures import.** The discovery seat's verify (t_a8f97447, PR #542 at d1e8ae7)
   refused 4 of the 57 real captures (8 of 175 characters, including the
   addon-0.23.0 `HermesAddon-34.lua`): the reader's bare-identifier branch
   consumed the word and then parsed the value *after* it, so
@@ -35,9 +35,9 @@
 - **The stored projection no longer generates a clock value.**
   `savedAt` (`Date.now()` into localStorage on every import) is removed —
   nothing read it, and a runtime clock generating a stored value is the
-  determinism rule's literal violation (fry's F3). The empty-state
+  determinism rule's literal violation (the discovery seat's F3). The empty-state
   sentence is now asserted by execution in the behaviour harness, not
-  only as source bytes (fry's F4).
+  only as source bytes (the discovery seat's F4).
 
 ### Verified
 

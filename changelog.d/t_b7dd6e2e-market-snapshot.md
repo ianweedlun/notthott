@@ -3,7 +3,7 @@
 - **The first market snapshot is pinned: `us:house:111` commodities from the
   Battle.net Game Data API (t_b7dd6e2e).** The ruling
   (`docs/decisions/2026-12-14-market-data-blizzard-api-ruling.md`, PR #537)
-  named the API the source for auction/market data; fry's discovery brief
+  named the API the source for auction/market data; the discovery seat's brief
   (t_893851f6) live-verified the undocumented `*-forever-{region}` namespaces.
   The pin lives at `data/market/us-house-111/` — the response's verbatim
   bytes (9,114,974 B, 104,290 commodity entries, 1,399 distinct item ids) plus
