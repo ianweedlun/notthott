@@ -12,6 +12,7 @@ path = "src/main.rs"
 [dependencies]
 notthott-data = { path = "../../data/notthott-data" }
 rayon = "1.12"
+serde_json = "1.0.157"
 
 [lints.rust]
 unsafe_code = "forbid"
