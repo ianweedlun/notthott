@@ -818,25 +818,35 @@ function run(mode, probe) {
       const m = /[?&]q=([^&]*)/.exec(s);
       return {get: function (k) { return k === 'q' && m ? decodeURIComponent(m[1]) : null; }};
     };
-    globalThis.fetch = (mode === 'blocked')
-      ? function () { return Promise.reject(new Error('blocked')); }
-      : function () {
-          return Promise.resolve({ok: true, json: function () {
-            return Promise.resolve(payload.full); }});
-        };
+    globalThis.fetch = function (url) {
+      const isBootstrap = /search-index[.]json/.test(url);
+      if (mode === 'blocked') return Promise.reject(new Error('blocked'));
+      // 'slice' delivers the bounded asset and refuses the full index:
+      // the pane the old lease existed for — a subset loaded, the whole
+      // not. 'ok' delivers both, in the order the page registers them.
+      if (mode === 'slice' && !isBootstrap)
+        return Promise.reject(new Error('no full index'));
+      return Promise.resolve({ok: true, json: function () {
+        return Promise.resolve(isBootstrap ? payload.bootstrap : payload.full);
+      }});
+    };
     (function () { eval(payload.shell); })();
     setTimeout(function () { resolve(els); }, 20);
   });
 }
 (async function () {
   const degraded = await run('blocked', payload.probe);
+  const sliced = await run('slice', payload.probe);
   const loaded = await run('ok', payload.probe);
   const hitDegraded = await run('blocked', payload.hit);
+  const hitSliced = await run('slice', payload.hit);
   const hitLoaded = await run('ok', payload.hit);
   console.log(JSON.stringify({
     degraded: degraded.results ? degraded.results.innerHTML : null,
+    sliced: sliced.results ? sliced.results.innerHTML : null,
     loaded: loaded.results ? loaded.results.innerHTML : null,
     hitDegraded: hitDegraded.results ? hitDegraded.results.innerHTML : null,
+    hitSliced: hitSliced.results ? hitSliced.results.innerHTML : null,
     hitLoaded: hitLoaded.results ? hitLoaded.results.innerHTML : null,
     noteHiddenLoaded: loaded['index-note'] ? loaded['index-note'].hidden : null,
   }));
@@ -1116,17 +1126,129 @@ def check_search_kind_words(raw: str, rel: str):
                  f"fallback: an id miss is an honest zero) returns {w}")
 
 
-def read_inline_index(raw: str, rel: str) -> dict:
-    """The inline bootstrap's `var INDEX = {...};`, parsed as JSON."""
-    marker = "var INDEX = "
-    i = raw.find(marker)
-    if i < 0:
-        fail("search-inline", f"{rel} carries no inline index bootstrap")
-    try:
-        obj, _ = json.JSONDecoder().raw_decode(raw[i + len(marker):])
-    except ValueError:
-        fail("search-inline", f"{rel}: the inline index is not valid JSON")
-    return obj
+INLINE_INDEX_DATA_RE = re.compile(r"var\s+INDEX\s*=\s*\{\"total\"\s*:")
+
+
+def check_search_index_asset(dist: Path, full: list) -> str:
+    """The bounded first-paint slice the pages fetch, and the hash their
+    URLs pin. The renderer writes the asset once; the pages must carry
+    none of the index inline — the shared `var INDEX` block was the >4 KB
+    span the size gate leased (t_9176b0b0, lease closed)."""
+    asset = dist / "js" / "search-index.json"
+    if not asset.is_file():
+        fail("search-inline",
+             "/js/search-index.json is missing — the pages fetch the "
+             "bounded slice as an asset, so a render without it is a "
+             "search page wearing a 200")
+    boot = json.loads(asset.read_text())
+    want_top = min(SUGGEST_INLINE_TOP, len(full))
+    if boot.get("total") != len(full):
+        fail("search-inline",
+             f"/js/search-index.json claims total {boot.get('total')!r}, "
+             f"the shipped index holds {len(full)} — a lying total makes "
+             "the degradation note lie")
+    if boot.get("top") != full[:want_top]:
+        fail("search-inline",
+             f"/js/search-index.json carries {len(boot.get('top', []))} rows, "
+             f"the bounded top is {want_top} of {len(full)} — the asset is "
+             "not the bounded prefix the pages promise")
+    return hashlib.sha256(asset.read_bytes()).hexdigest()[:16]
+
+
+LANDING_HARNESS = """
+const fs = require('fs');
+const payload = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+const els = {};
+function el(id) {
+  return els[id] || (els[id] = {
+    listeners: {}, hidden: true, value: '', innerHTML: '', textContent: '', style: {},
+    addEventListener(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); },
+    dispatch(ev, arg) { (this.listeners[ev] || []).forEach(f => f(arg)); },
+  });
+}
+global.document = { getElementById: el, createElement: () => el() };
+global.window = globalThis;
+global.fetch = (url) => {
+  const isBootstrap = /search-index[.]json/.test(url);
+  if (payload.mode === 'blocked') return Promise.reject(new Error('blocked'));
+  // 'slice' delivers the bounded asset and refuses the full index: the
+  // pane the landing's first paint exists for.
+  if (payload.mode === 'slice' && !isBootstrap)
+    return Promise.reject(new Error('no full index'));
+  return Promise.resolve({ ok: true, json: () =>
+    Promise.resolve(isBootstrap ? payload.bootstrap : payload.full) });
+};
+payload.scripts.forEach((s) => eval(s));
+setTimeout(() => {
+  const bar = els['omnibar'];
+  bar.value = payload.query;
+  bar.dispatch('input', {});
+  setTimeout(() => {
+    console.log(JSON.stringify({
+      links: Array.from(els['suggest'].innerHTML.matchAll(/href="([^"]+)"/g))
+        .map((m) => m[1]),
+      noteHidden: els['index-note'].hidden,
+      note: els['index-note'].textContent,
+    }));
+  }, 30);
+}, 30);
+"""
+
+
+def check_landing_index(dist: Path, full: list, bootstrap: dict):
+    """The landing's fetch shim, behaviourally: the bounded slice answers
+    immediately, the full index upgrades it (a name outside the slice must
+    answer once the full asset lands), the slice-only pane names what it
+    is missing, and a pane with neither index says so instead of searching
+    an empty index. The landing is the other consumer of the asset; a
+    rule that only checks the search page would let the landing regress
+    silently."""
+    raw = (dist / "index.html").read_text()
+    scripts = re.findall(r"<script>(.*?)</script>", raw, re.DOTALL)
+    want_top = min(SUGGEST_INLINE_TOP, len(full))
+    inside = full[0]
+    outside = full[want_top] if len(full) > want_top else None
+    base = {"scripts": scripts, "bootstrap": bootstrap, "full": full}
+
+    def run(mode, query):
+        return json.loads(run_node_harness(
+            LANDING_HARNESS, dict(base, mode=mode, query=query), "search-landing"))
+
+    if outside is not None:
+        ok = run("ok", outside["name"])
+        if outside["url"] not in ok["links"]:
+            fail("search-landing",
+                 f"the landing does not find {outside['name']!r} after the "
+                 "full index loaded — a name outside the first "
+                 f"{want_top} must answer once the full asset lands, or "
+                 "the upgrade is a no-op wearing a loaded flag")
+        if not ok["noteHidden"]:
+            fail("search-landing",
+                 "the landing shows a degradation note while the full "
+                 "index loaded — the pane lies about its own state")
+    sliced = run("slice", inside["name"])
+    if inside["url"] not in sliced["links"]:
+        fail("search-landing",
+             f"the landing does not find {inside['name']!r} from the "
+             "bounded slice alone — first paint has no index to suggest from")
+    if outside is not None:
+        missed = run("slice", outside["name"])
+        if outside["url"] in missed["links"]:
+            fail("search-landing",
+                 f"the landing answers {outside['name']!r} from the bounded "
+                 "slice alone — the slice must not vouch for rows it does "
+                 "not carry")
+        if "showing the first" not in missed["note"]:
+            fail("search-landing",
+                 "the slice-only pane does not name the bounded slice in "
+                 "its degradation note")
+    blocked = run("blocked", inside["name"])
+    if blocked["links"]:
+        fail("search-landing",
+             "the landing answers from an index that did not load")
+    if "unavailable" not in blocked["note"]:
+        fail("search-landing",
+             "the fully-blocked pane does not say the index is unavailable")
 
 
 def check_search_pages(dist: Path):
@@ -1134,31 +1256,48 @@ def check_search_pages(dist: Path):
     the floor (R8 — a term under 3 characters is refused because the flood
     of partial hits is not useful — the refusal never claims the term
     cannot match, which would be false: the client is a substring scan);
-    the bounded inline top, behaviourally (the bootstrap carries the true
-    total and exactly the bounded slice — inlining everything is the
-    theater the capability removed); the qualified zero state (a degraded
-    pane must not answer absence for a name the full index holds); and
-    the ranking, executed (check_search_ranking)."""
+    the index as an asset, never page data (the bounded slice at
+    /js/search-index.json, hash-pinned in the pages' fetches — inlining
+    it was the shared >4 KB block the size gate leased); the qualified
+    zero state (a degraded pane must not answer absence for a name the
+    full index holds); and the ranking, executed (check_search_ranking)."""
     full = json.loads((dist / "search.json").read_text())
+    boot_hash = check_search_index_asset(dist, full)
+    bootstrap = json.loads((dist / "js" / "search-index.json").read_text())
+    full_hash = hashlib.sha256((dist / "search.json").read_bytes()).hexdigest()[:16]
     for rel in ("index.html", "search/index.html"):
         raw = (dist / rel).read_text()
         if "MIN_TERM = 3" not in raw:
             fail("search-floor", f"{rel} no longer refuses terms under 3 characters")
-        if f'data-inline-top="{SUGGEST_INLINE_TOP}"' not in raw:
-            fail("search-inline", f"{rel} does not declare the bounded inline top")
         if "index-note" not in raw:
             fail("search-inline", f"{rel} carries no visible degradation note")
-        inline = read_inline_index(raw, rel)
-        if inline.get("total") != len(full):
-            fail("search-inline", f"{rel} claims total {inline.get('total')!r}, "
-                 f"the shipped index holds {len(full)} — a lying total makes "
-                 "the degradation note lie")
-        want_top = min(SUGGEST_INLINE_TOP, len(full))
-        if inline.get("top") != full[:want_top]:
-            fail("search-inline", f"{rel} inlines {len(inline.get('top', []))} rows, "
-                 f"the bounded top is {want_top} of {len(full)} — inlining "
-                 "everything is the theater this capability removed")
+        if INLINE_INDEX_DATA_RE.search(raw):
+            fail("search-inline",
+                 f"{rel} carries the index inline — the index is an asset "
+                 "now, and a page that repeats it is the shared block the "
+                 "size gate used to lease")
+        boot_urls = re.findall(r"/js/search-index\.json\?v=([0-9a-f]{16})", raw)
+        if len(boot_urls) != 1:
+            fail("search-inline",
+                 f"{rel} fetches /js/search-index.json {len(boot_urls)} times, "
+                 "expected exactly one hash-pinned URL — the bootstrap is "
+                 "an asset, not a page literal")
+        if boot_urls[0] != boot_hash:
+            fail("search-inline",
+                 f"{rel} fetches the bootstrap pinned to {boot_urls[0]}, "
+                 f"the asset hashes to {boot_hash} — a stale promise")
+        full_urls = re.findall(r"/search\.json\?v=([0-9a-f]{16})", raw)
+        if len(full_urls) != 1:
+            fail("search-inline",
+                 f"{rel} fetches /search.json {len(full_urls)} times, "
+                 "expected exactly one hash-pinned URL")
+        if full_urls[0] != full_hash:
+            fail("search-inline",
+                 f"{rel} fetches the full index pinned to {full_urls[0]}, "
+                 f"it hashes to {full_hash} — a stale promise")
         check_search_ranking(raw, rel, full)
+
+    check_landing_index(dist, full, bootstrap)
 
     # The shell is where the states render, so the sentence-level rules
     # live there: the floor refusal states the honest reason (usefulness,
@@ -1183,10 +1322,12 @@ def check_search_pages(dist: Path):
     # parses chips.
     check_search_kind_words(
         (dist / "search" / "index.html").read_text(), "search/index.html")
-    check_search_zero_state(raw, full)
+    check_search_zero_state(
+        raw, full,
+        json.loads((dist / "js" / "search-index.json").read_text()))
 
 
-def check_search_zero_state(raw: str, full: list):
+def check_search_zero_state(raw: str, full: list, bootstrap: list):
     """The qualified zero state is BEHAVIOUR, not a sentence to grep: the
     shipped shell runs in node twice — fetch blocked, fetch delivering the
     full index — over a probe that hits nothing. The qualification must
@@ -1232,23 +1373,34 @@ def check_search_zero_state(raw: str, full: list):
         # The probe goes in UPPERCASED (t_166da9cd): matching is
         # case-insensitive, so a capitalized query must still find the
         # row — the zero path proves the case rule, not just the hit.
-        {"shell": shell, "full": full, "probe": probe,
-         "hit": hit["name"].upper()},
+        {"shell": shell, "full": full, "bootstrap": bootstrap,
+         "probe": probe, "hit": hit["name"].upper()},
         "search-zero-state"))
     want_qualified = len(full) > min(SUGGEST_INLINE_TOP, len(full))
-    degraded, loaded = out["degraded"] or "", out["loaded"] or ""
+    degraded = out["degraded"] or ""
+    sliced = out["sliced"] or ""
+    loaded = out["loaded"] or ""
     if want_qualified:
-        if "not a full answer" not in degraded or \
-                "did not load here" not in degraded:
+        # Two distinct un-loaded panes: nothing fetched at all, and the
+        # bounded slice fetched with the full index refused. Both must
+        # stay qualified — the second is the lease's old tenant, and the
+        # plant below swaps its qualified sentence for an absence claim.
+        for label, text in (("nothing loaded", degraded),
+                            ("only the bounded slice", sliced)):
+            if "not a full answer" not in text or \
+                    "did not load here" not in text:
+                fail("search-zero-state",
+                     f"with the full index un-loaded ({label}), a zero "
+                     "state must stay qualified — a bounded slice that "
+                     "answers absence lies about the rows it did not load")
+    else:
+        # The slice alone carries the whole index: the slice run is a
+        # full answer; the blocked run is not (nothing loaded).
+        if "not in the KB" not in sliced or "not a full answer" in sliced:
             fail("search-zero-state",
-                 "with the full index un-loaded, a zero state must stay "
-                 "qualified — a bounded slice that answers absence lies "
-                 "about the rows it did not load")
-    elif "not in the KB" not in degraded:
-        fail("search-zero-state",
-             "the bootstrap already carries the whole index, yet the "
-             "zero state claims the answer is incomplete — a false "
-             "degradation")
+                 "the bounded slice carries the whole index, yet the "
+                 "slice state claims the answer is incomplete — a false "
+                 "degradation")
     if "not in the KB" not in loaded:
         fail("search-zero-state",
              "the full index loaded and the probe hits nothing, yet the "
@@ -1271,12 +1423,11 @@ def check_search_zero_state(raw: str, full: list):
              f"not track a usable index passes every miss probe and "
              f"then answers a real name with 'not in the KB'")
     if len(full) > SUGGEST_INLINE_TOP and \
-            "not a full answer" not in (out["hitDegraded"] or ""):
+            "not a full answer" not in (out["hitSliced"] or ""):
         fail("search-zero-state",
              f"the name {hit['name']!r} sits outside the bounded slice, "
-             f"yet the un-loaded pane answers it without qualification — "
-             f"the bootstrap window cannot vouch for rows it does not "
-             f"carry")
+             f"yet the slice-only pane answers it without qualification — "
+             f"the bounded asset cannot vouch for rows it does not carry")
 
 
 def check_pages(dist: Path, expected: dict):
@@ -2037,7 +2188,7 @@ def self_test(dist: Path):
     # "the full index did not load here". Both states carry honest-
     # looking words, so only the executed shell can catch it.
     shell.write_text(pristine_shell.replace(
-        "var whole = loaded || INDEX.total <= INDEX.top.length;",
+        "var whole = loaded || (INDEX.total > 0 && INDEX.top.length >= INDEX.total);",
         "var whole = INDEX.total <= INDEX.top.length;", 1))
     refuse("search-zero-state", "search-zero-state (window-keyed)")
     shell.write_text(pristine_shell)
@@ -2052,31 +2203,41 @@ def self_test(dist: Path):
     refuse("search-zero-state", "search-zero-state (discarded index)")
     shell.write_text(pristine_shell)
 
-    # search-inline: the bounded top inflates toward inline-everything —
-    # the exact theater the search capability replaced.
+    # search-inline: the index is an asset, never page data — a page that
+    # carries the inline `var INDEX` object (the shared block the size
+    # gate used to lease) must die.
     landing = dist / "index.html"
     pristine_landing = landing.read_text()
-    landing.write_text(
-        pristine_landing.replace('data-inline-top="64"', 'data-inline-top="999999999"', 1))
-    refuse("search-inline", "search-inline")
+    landing.write_text(pristine_landing.replace(
+        "var INDEX = {total: 0, top: []};",
+        'var INDEX = {"total": 91, "top": []};', 1))
+    refuse("search-inline", "search-inline (inline index data)")
     landing.write_text(pristine_landing)
 
-    # search-inline #2: the attribute still says 64 but the bootstrap's
-    # top is NOT the bounded prefix the renderer emits — duplicated-row
-    # inflation, the same lie with one row instead of the whole index
-    # (the fixture's index is smaller than the bound, so replacing top
-    # with the full index would be a no-op here; the contract is "top is
-    # exactly the bounded prefix", and the rule parses the bootstrap, so
-    # the literal check cannot be papered over either way).
-    marker = "var INDEX = "
-    i = pristine_landing.index(marker)
-    decoded, end = json.JSONDecoder().raw_decode(pristine_landing[i + len(marker):])
-    decoded["top"] = decoded["top"] + [decoded["top"][0]]
-    landing.write_text(
-        pristine_landing[:i + len(marker)]
-        + json.dumps(decoded)
-        + pristine_landing[i + len(marker) + end:])
-    refuse("search-inline", "search-inline (inline-everything)")
+    # search-inline #2: the bootstrap fetch loses its cache-busting hash —
+    # a URL that does not name its bytes is a stale promise wearing a 200.
+    landing.write_text(pristine_landing.replace(
+        "/js/search-index.json?v=", "/js/search-index.json?x=", 1))
+    refuse("search-inline", "search-inline (unstamped asset URL)")
+    landing.write_text(pristine_landing)
+
+    # search-inline #3: the asset itself is tampered — the page promises
+    # the bounded prefix, the asset carries an inflated one. The rule
+    # reads the asset, so a literal page check cannot paper over it.
+    asset = dist / "js" / "search-index.json"
+    pristine_asset = asset.read_text()
+    planted_boot = json.loads(pristine_asset)
+    planted_boot["top"] = planted_boot["top"] + [planted_boot["top"][0]]
+    asset.write_text(json.dumps(planted_boot))
+    refuse("search-inline", "search-inline (tampered asset)")
+    asset.write_text(pristine_asset)
+
+    # search-landing: the full-index upgrade is discarded — the landing
+    # answers only from the bounded slice while claiming the full loaded.
+    landing.write_text(pristine_landing.replace(
+        "    current = j;\n    loaded = true;\n    search(bar.value);",
+        "    current = [];\n    loaded = true;\n    search(bar.value);", 1))
+    refuse("search-landing", "search-landing (discarded full index)")
     landing.write_text(pristine_landing)
 
     # search-ranking #1: the length tier is gone — a score-like sort by

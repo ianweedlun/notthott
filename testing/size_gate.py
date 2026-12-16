@@ -77,17 +77,10 @@ STRIDE = 1
 # may share without refusing, each with its recorded reason. A registration
 # is a deliberate, reviewed decision — it names the block CLASS (not a
 # digest, which stride-1 sliding windows would explode into hundreds) and
-# is honest about who owns the fix.
-REGISTERED_SPANS: tuple[tuple[re.Pattern[bytes], str], ...] = (
-    # The search-index JSON is inlined on the landing and the search page
-    # for first-paint search with no second request. It is a data payload,
-    # not design system: externalizing it to a cacheable asset is the
-    # search lane's card, not this CSS card. Registered 2026-12-15;
-    # the follow-up card tracks the externalization.
-    (re.compile(rb'^var INDEX = \{.*\};$', re.M),
-     "landing/search inline search-index JSON (first-paint search; "
-     "externalization owned by the search-lane card)"),
-)
+# is honest about who owns the fix. The search-index lease is CLOSED:
+# t_9176b0b0 externalized the inline `var INDEX` to /js/search-index.json,
+# so the scan must refuse it if it ever returns — nothing is registered.
+REGISTERED_SPANS: tuple[tuple[re.Pattern[bytes], str], ...] = ()
 
 # Per-kind page-size budgets, bytes (the kind is the page's directory under
 # the render root; "root" is the landing). Derived 2026-12-15 from the
