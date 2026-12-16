@@ -79,9 +79,13 @@ function nttWatch(fetchUrl, onLoad, onFail) {
   var loaded = false;
   var bootLoaded = false;
   var fullFailed = false;
+  var fullPending = false;
   function refreshNote() {
     var n = document.getElementById('index-note');
-    if (loaded || (!bootLoaded && !fullFailed)) { n.hidden = true; n.textContent = ''; return; }
+    // The full is in flight, not failed: the slice is live and there is no
+    // failure to report. A pending full must never paint the slice-only
+    // failure note (t_cee8e178 — a false banner for the whole 4.5 MB fetch).
+    if (loaded || fullPending || (!bootLoaded && !fullFailed)) { n.hidden = true; n.textContent = ''; return; }
     if (bootLoaded) {
       n.hidden = false;
       n.textContent = 'The full search index did not load in this pane — showing the first ' +
@@ -123,12 +127,15 @@ function nttWatch(fetchUrl, onLoad, onFail) {
     bootLoaded = false;
     refreshNote();
   });
+  fullPending = true;
   nttWatch("/search.json?v=cfa36011c4e03bc0", function (j) {
+    fullPending = false;
     current = j;
     loaded = true;
     search(bar.value);
     refreshNote();
   }, function () {
+    fullPending = false;
     fullFailed = true;
     refreshNote();
   });

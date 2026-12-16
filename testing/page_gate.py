@@ -40,6 +40,10 @@ RELATIVE_AGE = re.compile(r"\b\d+\s+(seconds?|minutes?|hours?|days?|weeks?|month
 # guard scans the page around such cells, never the source values themselves.
 STAMPED_CELL = re.compile(r'<td\b[^>]*\bdata-value="[^"]*"[^>]*>.*?</td>', re.DOTALL)
 HOST_PATH = "/home/"
+# The pending window the page gate must sample (t_cee8e178): the full
+# index is in flight, not failed, for the whole duration of its fetch.
+PENDING_DELAY_MS = 1500
+PENDING_CHECK_AT_MS = 300
 
 
 def relative_age_outside_values(raw: str) -> bool:
@@ -1155,6 +1159,201 @@ def check_search_index_asset(dist: Path, full: list) -> str:
     return hashlib.sha256(asset.read_bytes()).hexdigest()[:16]
 
 
+PENDING_HARNESS = """
+// The pending window (t_cee8e178): /search.json is in flight, not failed.
+// Each scenario runs the real page scripts in a fresh vm context with the
+// bootstrap immediate and the full delayed 1500ms, samples the note at
+// 300ms (no user input on the landing; the shell's query is in the URL),
+// and again 200ms after the full settles. Four scenarios, concurrent.
+const fs = require('fs');
+const vm = require('vm');
+const payload = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+const FULL_DELAY = payload.delayMs || 1500;
+const CHECK_AT = payload.checkAtMs || 300;
+
+function scenario(scripts, mode, query) {
+  return new Promise(function (resolve) {
+    const els = {};
+    function el() {
+      return {
+        listeners: {}, hidden: true, value: '', innerHTML: '', textContent: '',
+        style: {},
+        addEventListener(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); },
+        dispatch(ev, arg) { (this.listeners[ev] || []).forEach(f => f(arg)); },
+        appendChild() {}, setAttribute() {}, removeAttribute() {},
+        querySelector() { return null; }, querySelectorAll() { return []; },
+        children: [],
+      };
+    }
+    const sandbox = {
+      console: console,
+      setTimeout: setTimeout,
+      clearTimeout: clearTimeout,
+      Promise: Promise,
+      URLSearchParams: function (s) {
+        const m = /[?&]q=([^&]*)/.exec(s);
+        return { get: function (k) {
+          return k === 'q' && m ? decodeURIComponent(m[1]) : null;
+        } };
+      },
+      location: { search: '?q=' + encodeURIComponent(query) },
+      document: {
+        getElementById: function (id) { return els[id] || (els[id] = el()); },
+        createElement: function () { return el(); },
+      },
+      fetch: function (url) {
+        const isBootstrap = /search-index[.]json/.test(url);
+        if (mode === 'blocked') return Promise.reject(new Error('blocked'));
+        if (!isBootstrap) {
+          // The full asset: still in flight at 300ms, settled at 1500ms.
+          return new Promise(function (resolve, reject) {
+            setTimeout(function () {
+              if (mode === 'full-fail') reject(new Error('no full index'));
+              else resolve({ ok: true, json: function () {
+                return Promise.resolve(payload.full);
+              } });
+            }, FULL_DELAY);
+          });
+        }
+        return Promise.resolve({ ok: true, json: function () {
+          return Promise.resolve(payload.bootstrap);
+        } });
+      },
+    };
+    sandbox.window = sandbox;
+    vm.createContext(sandbox);
+    vm.runInContext(scripts, sandbox, { filename: 'page.js' });
+    setTimeout(function () {
+      const bar = els['omnibar'] || els['q'];
+      if (bar) { bar.value = query; bar.dispatch('input', {}); }
+      const note = function () {
+        const n = els['index-note'];
+        return n ? { hidden: n.hidden, text: n.textContent } : null;
+      };
+      const early = note();
+      const earlyResults = els['results'] ? els['results'].innerHTML : null;
+      setTimeout(function () {
+        resolve({ early: early, earlyResults: earlyResults, later: note() });
+      }, FULL_DELAY + 200);
+    }, CHECK_AT);
+  });
+}
+
+(async function () {
+  const out = { landing: {}, shell: {} };
+  const jobs = [];
+  for (const page of ["landing", "shell"]) {
+    const scripts = page === "landing"
+      ? payload.landingScripts : payload.shellScripts;
+    for (const mode of ["full-ok", "full-fail"]) {
+      jobs.push(scenario(scripts, mode, payload.query).then(function (r) {
+        out[page][mode] = r;
+      }));
+    }
+  }
+  await Promise.all(jobs);
+  console.log(JSON.stringify(out));
+})();
+"""
+
+
+def check_search_pending(dist: Path, full: list, bootstrap: dict):
+    """The pending window is not the failure state (t_cee8e178).
+
+    With /search.json delayed 1.5s and no user input on the landing, at
+    300ms the bootstrap has landed and the full is still in flight. Neither
+    page may paint the slice-only 'did not load' note then; after the full
+    lands the note is hidden; when the full rejects, the slice-only note
+    appears. The search shell's zero state must say 'still loading' while
+    the full is pending, never 'did not load' — the same lie in a result
+    sentence. The existing harnesses resolve both assets instantly, so
+    they never sample this window.
+    """
+    landing = (dist / "index.html").read_text()
+    shell = (dist / "search" / "index.html").read_text()
+    landing_scripts = "\n".join(
+        re.findall(r"<script>(.*?)</script>", landing, re.DOTALL))
+    shell_scripts = "\n".join(
+        re.findall(r"<script>(.*?)</script>", shell, re.DOTALL))
+    want_top = min(SUGGEST_INLINE_TOP, len(full))
+    # A full row outside the bounded slice, absent from the slice, to probe
+    # the shell's zero state while the full is still in flight. The query
+    # must stay a plain text query: a standalone kind word would become a
+    # chip and skip the zero state, hiding the sentence the check reads.
+    slice_text = " ".join(e["name"].lower() for e in full[:want_top])
+    kind_word = re.compile(
+        r"\b(?:item|items|spell|spells|quest|quests|npc|npcs)\b", re.I)
+    outside = next(
+        (e for e in full[want_top:]
+         if len(e["name"]) >= 3
+         and e["name"].lower() not in slice_text
+         and not kind_word.search(e["name"])
+         and not e["name"].strip().isdigit()),
+        None)
+    if outside is None:
+        fail("search-pending-banner",
+             "the index holds no row outside the bounded slice that is "
+             "absent from the slice — the pending zero-state probe cannot "
+             "be built")
+    base = {
+        "bootstrap": bootstrap,
+        "full": full,
+        "landingScripts": landing_scripts,
+        "shellScripts": shell_scripts,
+        "query": outside["name"],
+        "delayMs": PENDING_DELAY_MS,
+        "checkAtMs": PENDING_CHECK_AT_MS,
+    }
+    pages = (("landing", "index.html"), ("shell", "search/index.html"))
+
+    def early_banner(page_out, label):
+        early = page_out["early"]
+        if (early is not None and not early["hidden"]
+                and "did not load" in early["text"]):
+            fail("search-pending-banner",
+                 f"{label} shows the slice-only 'did not load' note 300ms "
+                 f"after load while /search.json is still in flight "
+                 f"(delayed {PENDING_DELAY_MS}ms): {early['text']!r} — a "
+                 f"full asset that has not failed is not a failure")
+
+    def later_note(page_out, label, want_slice_only):
+        later = page_out["later"]
+        if want_slice_only:
+            if (later is None or later["hidden"]
+                    or "showing the first" not in later["text"]):
+                fail("search-pending-banner",
+                     f"{label} does not show the slice-only note after the "
+                     f"full index rejected: "
+                     f"{None if later is None else later['text']!r}")
+        else:
+            if later is not None and not later["hidden"]:
+                fail("search-pending-banner",
+                     f"{label} still shows the note after the full index "
+                     f"loaded: {later['text']!r}")
+
+    # Full success and full rejection in one harness run: no banner while
+    # pending, hidden after the full lands, slice-only after it rejects.
+    out = json.loads(run_node_harness(
+        PENDING_HARNESS, base, "search-pending-banner"))
+    for page, label in pages:
+        early_banner(out[page]["full-ok"], label)
+        later_note(out[page]["full-ok"], label, want_slice_only=False)
+        early_banner(out[page]["full-fail"], label)
+        later_note(out[page]["full-fail"], label, want_slice_only=True)
+
+    # The shell's zero state while pending: "still loading", never
+    # "did not load" (the same false claim in a result sentence).
+    early_results = out["shell"]["full-ok"]["earlyResults"] or ""
+    if "did not load" in early_results:
+        fail("search-pending-zero",
+             "search/index.html's zero state says the full index 'did not "
+             f"load' while it is still in flight: {early_results!r}")
+    if "still loading" not in early_results:
+        fail("search-pending-zero",
+             "search/index.html's zero state while the full is in flight "
+             f"does not say 'still loading': {early_results!r}")
+
+
 LANDING_HARNESS = """
 const fs = require('fs');
 const payload = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
@@ -1298,6 +1497,7 @@ def check_search_pages(dist: Path):
         check_search_ranking(raw, rel, full)
 
     check_landing_index(dist, full, bootstrap)
+    check_search_pending(dist, full, bootstrap)
 
     # The shell is where the states render, so the sentence-level rules
     # live there: the floor refusal states the honest reason (usefulness,
@@ -1855,6 +2055,19 @@ def plant(page_html: str, rule: str) -> str:
             'data-field="quest_xp" data-absent="0"', 1)
     if rule == "quest-escaping":
         return page_html.replace("&lt;v2&gt;", "<v2>")
+    if rule == "search-pending-banner":
+        # The exact t_cee8e178 regression: the slice-only note renders the
+        # moment the slice lands while /search.json is still in flight.
+        # The pending harness must refuse on both pages.
+        return page_html.replace(
+            "if (loaded || fullPending || (!bootLoaded && !fullFailed)) { n.hidden = true;",
+            "if (loaded || (!bootLoaded && !fullFailed)) { n.hidden = true;", 1)
+    if rule == "search-pending-zero":
+        # The same false claim in the shell's zero-state sentence while the
+        # full is still in flight.
+        return page_html.replace(
+            "'the full index is still loading here'",
+            "'the full index did not load here'", 1)
     raise AssertionError(rule)
 
 
@@ -2239,6 +2452,32 @@ def self_test(dist: Path):
         "    current = [];\n    loaded = true;\n    search(bar.value);", 1))
     refuse("search-landing", "search-landing (discarded full index)")
     landing.write_text(pristine_landing)
+
+    # search-pending-banner (t_cee8e178): the false banner returns — the
+    # slice-only note renders the moment the slice lands while /search.json
+    # is still in flight. The pending harness must refuse on both pages.
+    banner_landing = plant(pristine_landing, "search-pending-banner")
+    banner_shell = plant(pristine_shell, "search-pending-banner")
+    assert banner_landing != pristine_landing, \
+        "search-pending-banner plant did not apply to index.html"
+    assert banner_shell != pristine_shell, \
+        "search-pending-banner plant did not apply to search/index.html"
+    landing.write_text(banner_landing)
+    shell.write_text(banner_shell)
+    refuse("search-pending-banner",
+           "search-pending-banner (banner while full pending)")
+    landing.write_text(pristine_landing)
+    shell.write_text(pristine_shell)
+
+    # search-pending-zero: the zero state says "did not load" while the
+    # full is still in flight (the same lie in a result sentence).
+    zero_shell = plant(pristine_shell, "search-pending-zero")
+    assert zero_shell != pristine_shell, \
+        "search-pending-zero plant did not apply to search/index.html"
+    shell.write_text(zero_shell)
+    refuse("search-pending-zero",
+           "search-pending-zero ('did not load' while full pending)")
+    shell.write_text(pristine_shell)
 
     # search-ranking #1: the length tier is gone — a score-like sort by
     # kind and id alone, which orders 'item' by id instead of name length.

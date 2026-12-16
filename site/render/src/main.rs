@@ -2462,9 +2462,13 @@ Playing yourself? <a href="/character/">Bring your exported character</a>.</p>
   var loaded = false;
   var bootLoaded = false;
   var fullFailed = false;
+  var fullPending = false;
   function refreshNote() {{
     var n = document.getElementById('index-note');
-    if (loaded || (!bootLoaded && !fullFailed)) {{ n.hidden = true; n.textContent = ''; return; }}
+    // The full is in flight, not failed: the slice is live and there is no
+    // failure to report. A pending full must never paint the slice-only
+    // failure note (t_cee8e178 — a false banner for the whole 4.5 MB fetch).
+    if (loaded || fullPending || (!bootLoaded && !fullFailed)) {{ n.hidden = true; n.textContent = ''; return; }}
     if (bootLoaded) {{
       n.hidden = false;
       n.textContent = 'The full search index did not load in this pane — showing the first ' +
@@ -2506,12 +2510,15 @@ Playing yourself? <a href="/character/">Bring your exported character</a>.</p>
     bootLoaded = false;
     refreshNote();
   }});
+  fullPending = true;
   nttWatch("{full_url}", function (j) {{
+    fullPending = false;
     current = j;
     loaded = true;
     search(bar.value);
     refreshNote();
   }}, function () {{
+    fullPending = false;
     fullFailed = true;
     refreshNote();
   }});
@@ -2912,13 +2919,17 @@ var current = [];
 var loaded = false;
 var bootLoaded = false;
 var fullFailed = false;
+var fullPending = false;
 var lastChips = [];
 
 function refresh() { if (!loaded) update(lastChips); }
 
 function refreshNote() {
   var n = document.getElementById('index-note');
-  if (loaded || (!bootLoaded && !fullFailed)) { n.hidden = true; n.textContent = ''; return; }
+  // The full is in flight, not failed: the slice is live and there is no
+  // failure to report. A pending full must never paint the slice-only
+  // failure note (t_cee8e178 — a false banner for the whole 4.5 MB fetch).
+  if (loaded || fullPending || (!bootLoaded && !fullFailed)) { n.hidden = true; n.textContent = ''; return; }
   if (bootLoaded) {
     n.hidden = false;
     n.textContent = 'The full search index did not load in this pane — showing the first ' + INDEX.top.length + ' of ' + INDEX.total + ' named rows only.';
@@ -3025,7 +3036,12 @@ function update(chips) {
         out.innerHTML = '<p class="state">The search index did not load here — this is not a full answer.</p>';
         return;
       }
-      out.innerHTML = '<p class="state">No entry in the loaded slice matches the current chips. Only the first ' + INDEX.top.length + ' of ' + INDEX.total + ' rows are in this pane — the full index did not load here — so this is not a full answer.</p>';
+      // The full is in flight, not failed: say "still loading", never
+      // "did not load", until the fetch settles (t_cee8e178).
+      var why = fullPending
+        ? 'the full index is still loading here'
+        : 'the full index did not load here';
+      out.innerHTML = '<p class="state">No entry in the loaded slice matches the current chips. Only the first ' + INDEX.top.length + ' of ' + INDEX.total + ' rows are in this pane — ' + why + ' — so this is not a full answer.</p>';
       return;
     }
     // A name miss with no filters can answer absence from the whole index;
@@ -3035,7 +3051,7 @@ function update(chips) {
       ? (nameOnly
         ? '<p class="state">No entry in the index matches “' + nttEsc(parsed.text) + '”. The index covers every named item, quest and spell — this name is not in the KB.</p><p class="smallprint">Try fewer words, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="/ask/">ask the site</a>.</p>'
         : '<p class="state">No entry in the index matches the current chips. The index covers every named item, quest and spell — the filters exclude everything.</p><p class="smallprint">Try fewer words, remove a filter, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="/ask/">ask the site</a>.</p>')
-      : '<p class="state">No entry in the loaded slice matches the current chips. Only the first ' + INDEX.top.length + ' of ' + INDEX.total + ' rows are in this pane — the full index did not load here — so this is not a full answer.</p>';
+      : '<p class="state">No entry in the loaded slice matches the current chips. Only the first ' + INDEX.top.length + ' of ' + INDEX.total + ' rows are in this pane — ' + why + ' — so this is not a full answer.</p>';
     return;
   }
   var html = '<p class="count">' + entries.length + (entries.length === 1 ? ' match' : ' matches') + (parsed.text ? ' for \u201c' + nttEsc(parsed.text) + '\u201d' : '') + '</p><ul class="results">';
@@ -3061,7 +3077,9 @@ nttWatch("__BOOTSTRAP_URL__", function (j) {
   bootLoaded = false;
   refreshNote();
 });
-nttWatch("__FULL_URL__", function (j) { current = j; loaded = true; update(lastChips); refreshNote(); }, function () {
+fullPending = true;
+nttWatch("__FULL_URL__", function (j) { fullPending = false; current = j; loaded = true; update(lastChips); refreshNote(); }, function () {
+  fullPending = false;
   fullFailed = true;
   refreshNote();
 });
