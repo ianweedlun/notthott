@@ -82,6 +82,10 @@ pub enum Verb {
     GameFiles,
     /// The server says: the world dump, or the server-side market book.
     Server,
+    /// The snapshot says: a dated snapshot of the server's own lists (the
+    /// EG Link vendor cache), not the client build and not the live world
+    /// dump. Its receipt names the snapshot build, never "the game files".
+    Snapshot,
     /// Players report: the staged knowledge base, including the
     /// pfQuest/Questie community merge.
     Players,
@@ -99,6 +103,7 @@ impl Verb {
         match self {
             Verb::GameFiles => "The game files say",
             Verb::Server => "The server says",
+            Verb::Snapshot => "The snapshot says",
             Verb::Players => "Players report",
             Verb::Computed => "We computed",
             Verb::StaleExtract => "The extract is stale",
@@ -111,6 +116,7 @@ impl Verb {
         match self {
             Verb::GameFiles => "client",
             Verb::Server => "server",
+            Verb::Snapshot => "snapshot",
             Verb::Players => "kb",
             Verb::Computed => "computed",
             Verb::StaleExtract => "server",
@@ -122,7 +128,8 @@ impl Verb {
 /// replacement for the source: the full receipt prints the source too.
 pub fn verb_for_tier(tier: Tier) -> Verb {
     match tier {
-        Tier::Client | Tier::Snapshot => Verb::GameFiles,
+        Tier::Client => Verb::GameFiles,
+        Tier::Snapshot => Verb::Snapshot,
         Tier::Server | Tier::Api => Verb::Server,
         Tier::Kb => Verb::Players,
     }

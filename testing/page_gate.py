@@ -710,12 +710,16 @@ def check_npc_pages(dist: Path, expected: dict, fixture_traps: bool = True):
                 source = attrs.get("data-source", "")
                 if tier == "server":
                     # The roster/spawns/drops come from the hash-verified
-                    # polestar overlay — the world DB of record (tier 2).
-                    if not source.startswith("polestar"):
+                    # polestar overlay; the four world-DB-only NPCs' identity
+                    # comes from the ruling-compliant world DB
+                    # (wow_forever.db/npcs/<id>) — also server tier, also
+                    # sha-pinned, and the only dataset that holds those ids.
+                    if not (source.startswith("polestar")
+                            or source.startswith("wow_forever.db/")):
                         fail(
                             "npc-server-source",
                             f"npc {id_}: a server cell's data-source is {source!r}, "
-                            "not the polestar overlay",
+                            "not the polestar overlay or the world DB of record",
                         )
                     if "data-sha256" not in attrs:
                         fail(
@@ -770,6 +774,30 @@ def check_npc_pages(dist: Path, expected: dict, fixture_traps: bool = True):
                 f"npc {id_}: a wowhead.com reference renders — the owner "
                 "ruling removed the citations outright",
             )
+
+        # The receipt verb must name the row's own tier: overlay rows read
+        # the server, vendor rows read the EG snapshot. A client/game-files
+        # receipt on either is the exact lie the gate exists to catch.
+        for m in re.finditer(r'<p class="receipt"([^>]*)>', page.raw):
+            attrs = m.group(1)
+            claim = re.search(r'data-claim="([^"]*)"', attrs)
+            if not claim:
+                continue
+            claim = claim.group(1)
+            lie = ('data-verb="The-game-files-say"' in attrs
+                   or 'data-tier="client"' in attrs)
+            if "vendor_item_" in claim and lie:
+                fail(
+                    "npc-vendor-receipt",
+                    f"npc {id_}: vendor receipt reads the client build; "
+                    "EG snapshot rows must read the snapshot",
+                )
+            if ("drop_item_" in claim or "spawn_" in claim) and lie:
+                fail(
+                    "npc-overlay-receipt",
+                    f"npc {id_}: overlay receipt reads the client build; "
+                    "polestar rows must read the server",
+                )
 
         # B6: the page names the model's own stamps in visible text.
         joined = " ".join(page.texts)
@@ -1718,6 +1746,17 @@ def plant(page_html: str, rule: str) -> str:
                'https://www.wowhead.com/item=869 <small class="src">'
                'source: wow_forever.db/items/869</small></td></tr>')
         return page_html.replace("</table>", row + "</table>", 1)
+    if rule == "npc-vendor-receipt":
+        # The exact lie: a vendor row's receipt back to the client build.
+        return re.sub(
+            r'(<p class="receipt"[^>]*data-verb="The-snapshot-says"'
+            r'[^>]*data-tier="snapshot")',
+            lambda m: (m.group(1)
+                      .replace("The-snapshot-says", "The-game-files-say")
+                      .replace('data-tier="snapshot"', 'data-tier="client"')),
+            page_html,
+            count=1,
+        )
     if rule == "visible-source":
         return re.sub(r"KB build [\w.]+", "KB build", page_html)
     if rule == "goldens":
@@ -1867,6 +1906,7 @@ def self_test(dist: Path):
     item_dir = dist / "item"
     spell_dir = dist / "spell"
     quest_dir = dist / "quest"
+    npc_dir = dist / "npc"
 
     # Clean-room rule: the baseline must be green BEFORE any plant. If the
     # freshly rendered tree is already red, whatever is being read is
@@ -1934,6 +1974,9 @@ def self_test(dist: Path):
         "quest-zero-is-answer": quest_dir / "703/index.html",
         "quest-no-detail-absent": quest_dir / "704/index.html",
         "quest-escaping": quest_dir / "704/index.html",
+        # The NPC slice's receipt rule: the fixture NPC 1 carries vendor
+        # entries, so its snapshot receipt can be planted back to client.
+        "npc-vendor-receipt": npc_dir / "1/index.html",
     }
     # escaping plants on the hostile SPELL page too — one rule, both shapes.
     escaping_spell = spell_dir / "505/index.html"

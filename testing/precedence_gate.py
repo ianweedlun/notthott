@@ -211,6 +211,7 @@ FIELD_OF = {
     "vendor_item": ("npc.vendor_item",),
     "vendor_cost": ("npc.vendor_cost",),
     "vendor_stack": ("npc.vendor_stack",),
+    "vendor_special": ("npc.vendor_special",),
     # The spell & recipe slice (CAPABILITIES row 2): KB by construction
     # (seam contract §4.2) — the fields flip to the client tier per field,
     # each with its own measured diff (the oracle is pinned; a flip without

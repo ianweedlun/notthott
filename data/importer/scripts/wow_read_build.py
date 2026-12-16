@@ -325,14 +325,14 @@ NPC_DDL = '''
     CREATE TABLE r_npc_vendor_bartered(npc_id INTEGER NOT NULL,
       item_id INTEGER NOT NULL, ordinal INTEGER NOT NULL, key TEXT NOT NULL,
       standing INTEGER NOT NULL, amount INTEGER NOT NULL, built_at TEXT NOT NULL,
-      PRIMARY KEY(npc_id, item_id, ordinal));
+      PRIMARY KEY(npc_id, item_id, ordinal, key, standing));
     -- The entry's non-copper cost items: itemId trades and currencyId
     -- trades (Honor Points and friends), each with its amount.
     CREATE TABLE r_npc_vendor_cost_item(npc_id INTEGER NOT NULL,
       vendor_item_id INTEGER NOT NULL, ordinal INTEGER NOT NULL,
       amount INTEGER NOT NULL, item_id INTEGER, currency_id INTEGER,
       name TEXT, built_at TEXT NOT NULL,
-      PRIMARY KEY(vendor_item_id, ordinal));
+      PRIMARY KEY(npc_id, vendor_item_id, ordinal));
     -- The per-NPC named absences for sections the file records as absent:
     -- the reason text the page prints, carrying the searched dataset and
     -- its coverage, never a blank or an invented empty value.
@@ -1650,6 +1650,10 @@ def _load_npcs(dst, src, built_npcs, overlay):
             'npc_overlay_npc_sha256': '', 'npc_overlay_spawn_sha256': '',
             'npc_overlay_item_sha256': '', 'npc_overlay_version': '',
             'npc_overlay_release': '', 'npc_overlay_commit': '',
+            # Always present: the Rust reader reads this key unconditionally
+            # for the WorldDb stamp, so a model built without the data file
+            # must still carry it (empty) or the build would not open.
+            'npc_world_db_sha256': '',
             'npc_overlay_npcs': '0', 'npc_overlay_spawns': '0',
             'npc_overlay_drops': '0', 'npc_overlay_absent': '',
             'npc_vendors': '', 'npc_vendors_sha256': '',
@@ -1703,6 +1707,7 @@ def _load_npcs(dst, src, built_npcs, overlay):
                 npc_overlay_version=version,
                 npc_overlay_release=release,
                 npc_overlay_commit=commit,
+                npc_world_db_sha256=str((sources.get('world_db') or {}).get('sha256') or ''),
                 npc_vendors=str(NPC_VENDOR_JSON),
                 npc_vendors_sha256=actual,
                 npc_vendors_source_sha256=eg_sha,
@@ -1735,7 +1740,7 @@ def _load_npcs(dst, src, built_npcs, overlay):
         source_db = ('polestar-overlay'
                      if npc.get('source') == 'overlay' else 'wow_forever.db')
         source_table = ('forever-db/data/npc.jsonl'
-                        if source_db == 'polestar-overlay' else 'wow_forever.db:npcs')
+                       if source_db == 'polestar-overlay' else 'npcs')
         dst.execute('insert into r_npcs values (?,?,?,?,?,?,?,?,?,?,?,?,?)',
                     (npc_id, name, None, None, source_db, source_table, npc_id,
                      built_npcs, npc.get('subname'),
@@ -1752,12 +1757,11 @@ def _load_npcs(dst, src, built_npcs, overlay):
 
         spawns = npc.get('spawns')
         if isinstance(spawns, list):
-            seen = set()
-            for index, row in enumerate(spawns, start=1):
-                ordinal = _num(row.get('n')) or index
-                if (npc_id, ordinal) in seen:
-                    continue
-                seen.add((npc_id, ordinal))
+            # The file's `n` is the source's own per-map label, not a
+            # per-NPC ordinal: one NPC can carry two points with the same n
+            # (different maps/coords). The ordinal is the row's position, so
+            # every spawn point is stored and none is silently deduped away.
+            for ordinal, row in enumerate(spawns, start=1):
                 dst.execute(
                     'insert into r_npc_spawns values '
                     '(?,?,?,?,?,?,?,?,?,?,?,?,?)',
@@ -1885,7 +1889,11 @@ TABLE_OF_GROUP = {
 # 2: the recipes group (r_recipes, r_recipe_reagents) joined the model.
 # 3: the NPC surfaces joined (r_npcs overlay columns, r_npc_spawns,
 #    r_npc_drops, r_npc_vendor) — CAPABILITIES row 4.
-SCHEMA_VERSION = '3'
+# 4: the per-standing vendor tables (r_npc_vendor_price, r_npc_vendor_bartered,
+#    r_npc_vendor_cost_item), r_npc_absence, the WorldDb stamp and the
+#    r_npc_vendor PK (npc_id, item_id) — the combined Wave 3 data file carries
+#    per-standing costs maps and absence objects the v3 shape could not hold.
+SCHEMA_VERSION = '4'
 
 # Per-group declared inputs (docs/decisions/2026-12-13-importer-built-at-ruling.md
 # Ruling 1): a group's rows are stamped with the max mtime over these paths —
@@ -2656,6 +2664,7 @@ def main():
         ('npc_overlay_version', npc_meta['npc_overlay_version']),
         ('npc_overlay_release', npc_meta['npc_overlay_release']),
         ('npc_overlay_commit', npc_meta['npc_overlay_commit']),
+        ('npc_world_db_sha256', npc_meta['npc_world_db_sha256']),
         ('npc_overlay_npcs', npc_meta['npc_overlay_npcs']),
         ('npc_overlay_spawns', npc_meta['npc_overlay_spawns']),
         ('npc_overlay_drops', npc_meta['npc_overlay_drops']),

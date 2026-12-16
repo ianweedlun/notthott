@@ -748,6 +748,22 @@ fn data_attrs(
             value_holder = esc(raw_value),
             built_at = esc(built_at),
         ),
+        // A row of the ruling-compliant world DB: the db/table/id triple
+        // plus the database file's sha256, server tier.
+        Stamp::WorldDb {
+            db,
+            table,
+            id,
+            sha256,
+        } => format!(
+            r#"data-field="{field_name}" data-value="{value_holder}" data-source="{db}/{table}/{id}" data-sha256="{sha256}" data-built-at="{built_at}" data-tier="{tier_name}" "#,
+            value_holder = esc(raw_value),
+            db = esc(db),
+            table = esc(table),
+            sha256 = esc(sha256),
+            built_at = esc(built_at),
+            tier_name = tier_name,
+        ),
         Stamp::Extract {
             name,
             sha256,
@@ -868,6 +884,12 @@ fn visible_source(stamp: &Stamp) -> String {
             // page's build chip names read_model_meta.build.
             format!("{table} (KB by construction)")
         }
+        Stamp::WorldDb {
+            db,
+            table,
+            id,
+            sha256,
+        } => format!("{db}/{table}/{id} (sha256 {sha256})"),
         Stamp::Extract {
             name,
             sha256,
@@ -2895,6 +2917,7 @@ fn render_npc_page(
 <meta charset="utf-8">
 <title>{title} — notthott</title>
 <link rel="icon" href="data:,">
+{style}
 </head>
 <body>
 <nav><a href="/">notthott</a></nav>
@@ -2921,6 +2944,7 @@ fn render_npc_page(
 "#,
         title = esc(&title),
         id = npc.id,
+        style = design::css_links(),
         built_at = esc(model.built_at()),
         build = esc(model.build()),
         notes = notes,

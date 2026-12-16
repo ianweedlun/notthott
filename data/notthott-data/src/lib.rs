@@ -436,6 +436,16 @@ pub enum Stamp {
         table: String,
         id: i64,
     },
+    /// A row of the ruling-compliant world DB (`wow_forever.db`): the database
+    /// and row identify it, and the file's sha256 pins it. Server tier — the
+    /// DB is the ruling's 71427 oracle-derived read model, not KB construction
+    /// and not a client export.
+    WorldDb {
+        db: String,
+        table: String,
+        id: i64,
+        sha256: String,
+    },
     /// A pinned external extract: the file's name, its declared sha256,
     /// licence and upstream — from `read_model_meta`, never a host path.
     Extract {
@@ -1125,6 +1135,7 @@ pub struct ReadModel {
     /// from the dataset then cannot be stamped, and the reader says so
     /// rather than emitting an unattributed value.
     npc_overlay_pins: Option<NpcOverlayPins>,
+    world_db_sha256: String,
 }
 
 impl fmt::Debug for ReadModel {
@@ -1356,6 +1367,7 @@ impl ReadModel {
                 sha256: npc_pins_sha,
             })
         };
+        let world_db_sha256 = meta_optional("npc_world_db_sha256")?;
 
         // `rebuilt_tables` is the "0 recipes" discriminator (R15c class):
         // an empty `r_recipes` can mean the KB holds none OR the group was
@@ -1398,6 +1410,7 @@ impl ReadModel {
             has_npc_drops,
             has_npc_vendor,
             npc_overlay_pins,
+            world_db_sha256,
         })
     }
 
@@ -2042,22 +2055,24 @@ impl ReadModel {
     }
 
     /// Builds one `Npc` from a raw `r_npcs` row. The row's own
-    /// source columns decide the family: the dataset's rows stamp
-    /// `Stamp::Overlay` with `pins`; a KB row stamps `Stamp::Kb`.
-    /// The callers refuse a model that carries overlay rows without
-    /// pins BEFORE this runs — an overlay row is never rendered
+    /// source columns decide the family: the polestar overlay's rows stamp
+    /// `Stamp::Overlay` with `pins`; the world DB's rows stamp
+    /// `Stamp::WorldDb` with the DB file's sha256; a KB row stamps
+    /// `Stamp::Kb`. The callers refuse a model that carries overlay rows
+    /// without pins BEFORE this runs — an overlay row is never rendered
     /// unattributed.
     fn row_to_npc(&self, row: &rusqlite::Row<'_>) -> rusqlite::Result<Npc> {
         let source_db: String = row.get(4)?;
         let built_at = Age(row.get(7)?);
         let (stamp, is_kb): (Stamp, bool) = if source_db == "wow_forever.db" {
             (
-                Stamp::Kb {
+                Stamp::WorldDb {
                     db: source_db,
                     table: row.get::<_, String>(5)?,
                     id: row.get::<_, i64>(6)?,
+                    sha256: self.world_db_sha256.clone(),
                 },
-                true,
+                false,
             )
         } else {
             // Unwrap safe: npc()/npcs() refuse overlay rows without pins.
