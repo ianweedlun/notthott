@@ -14,6 +14,13 @@ use notthott_data::Tier;
 
 pub const DESIGN_CSS: &str = include_str!("design.css");
 
+/// The /ask/ surface's own stylesheet (externalized from an inline
+/// `<style>` in the serve layer, same seam as #601's design.css split).
+/// A second asset because the ask form is a bare dark surface, not a page
+/// of the paper theme; it ships beside site.css and is hash-pinned the
+/// same way.
+pub const ASK_CSS: &str = include_str!("ask.css");
+
 /// The frontend base layer: `modern-normalize` 3.0.1, vendored byte-exact at
 /// `vendor/css/modern-normalize/modern-normalize.css`. It normalizes the
 /// cross-browser UA defaults the 2006 theme leans on (form margins, `hidden`,

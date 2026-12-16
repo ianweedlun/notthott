@@ -465,6 +465,11 @@ fn main() {
         .expect("write css/base.css");
     std::fs::write(css_dir.join("site.css"), design::DESIGN_CSS)
         .expect("write css/site.css");
+    // The /ask/ surface's own sheet ships beside site.css (a second
+    // hash-pinned asset, same discipline as #601: the ask form is a bare
+    // dark surface, not a paper-theme page).
+    std::fs::write(css_dir.join("ask.css"), design::ASK_CSS)
+        .expect("write css/ask.css");
 
     // The Prove-It pages: one per shipped capability, claims first, with
     // deep links that land on the exact claim card.
@@ -3140,7 +3145,7 @@ const CHARACTER_PAGE: &str = r#"<!DOCTYPE html>
 </header>
 <main>
 <div id="import-row">
-  <label for="ntt-file">Bring your addon dump (HermesAddon.lua):</label>
+  <label for="ntt-file">Bring your addon dump (NotthottAddon.lua; older HermesAddon.lua dumps still accepted — addon/DUMP-FORMAT.md):</label>
   <input id="ntt-file" type="file" aria-label="Addon dump file">
   <button id="ntt-import" type="button">Import pasted text</button>
 </div>
