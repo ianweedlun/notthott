@@ -152,29 +152,33 @@ is a recorded tier-2 override inside the tier-1 field, and the row's note must s
 so. `AGENTS.md` states the same order from the other side: a hotfix first, then the
 installed game file.
 
-### The runtime-cache capture tier (t_79ba32fe, 2026-12-15)
+### The runtime-cache capture tier — validation only (t_79ba32fe, 2026-12-15; owner ruling 2026-12-15)
 
-The client's own `Cache/WDB` flushes are a new provenance tier: **the
-client captured from the server at build 71427** — what the running
-Forever server actually answered to an owner-consented session, written
-to disk by the client itself (`Cache/WDB/<locale>/*.wdb`; harvest
-procedure `docs/wdb-harvest.md`, parser
-`data/importer/scripts/wdb_parse.py`, gate `testing/wdb_parse_gate.py`).
-It is a field-scoped tier like the market pin: it answers only the
-fields a named, sha256-pinned capture actually holds, only for the ids
-that capture's records carry (what a session encountered — never a
-census), and it ranks above the tier-2 server dump and the KB for those
-fields: the same cache family the proven tie-break already ranks over
-`quest_template`, but captured at the live build instead of one earlier.
-A runtime capture that disagrees with the static client build's row for
-the same field is a recorded finding (the server's word outranking the
-shipped table — the hotfix-overlay shape), never a silent flip; until
-the decode-validation gate has compared the first real flush against the
-oracle-derived world DB (t_dd6d2d18), nothing answers from this tier at
-all: the parser ships first, the decoders are provisional, and no field
-row in the matrix names a capture yet. The matrix and
-`testing/precedence_gate.py` grow the tier's stamp rules in the same
-change that first renders from a capture.
+The client's own `Cache/WDB` flushes are not a publishable source. Owner
+ruling 2026-12-15
+(`docs/decisions/2026-12-15-lab-only-rea-and-reproducible-sources-ruling.md`,
+decision 2): another person's cache holds whatever they happened to
+encounter, so an artifact built on it is not reproducible. **Captures
+validate, they do not publish.** A capture — what the running Forever
+server actually answered to an owner-consented session, written to disk
+by the client itself (`Cache/WDB/<locale>/*.wdb`; harvest procedure
+`docs/wdb-harvest.md`, parser `data/importer/scripts/wdb_parse.py`, gate
+`testing/wdb_parse_gate.py`) — is a *private validation tier*: it checks
+the oracle-derived data against live server answers, and it feeds
+nothing to the public site unless the value is independently
+re-derivable. It therefore never ranks above the tier-2 server dump or
+the KB, and it answers no field those reproducible tiers answer for the
+same ids. A capture that disagrees with the pinned client build's row
+for the same field is a recorded finding (the server's live word set
+against the shipped table), never a silent flip of the published row;
+until the decode-validation gate has compared the first real flush
+against the oracle-derived world DB (t_dd6d2d18), nothing is validated
+by this tier at all: the parser ships first, the decoders are
+provisional, and no field row in the matrix names a capture yet. The
+matrix and `testing/precedence_gate.py` grow the tier's stamp rules in
+the same change that first renders from a capture — and that change
+must show the captured value is independently re-derivable from a
+publishable source before the capture can appear on a page.
 
 ### Replacing the stale 1.12 classicdb extract (2026-12-15)
 
