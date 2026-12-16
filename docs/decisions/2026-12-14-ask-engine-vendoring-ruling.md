@@ -59,7 +59,7 @@ predecessor's vendor discipline, which this ruling adopts:
 | What | Licence | Role | State |
 |---|---|---|---|
 | **hassil 3.13.1** | Apache-2.0 | the ask engine (R1) | proven; re-vendor byte-exact |
-| **Bootstrap 5.3.3** | MIT | the one shipped stylesheet, behaviour layer under the 2006 skin ruling (Pico 2.1.1 the recorded CSS fallback, mockup-only) | ruling recorded; lands with the first styled surface |
+| **modern-normalize 3.0.1** | MIT | the frontend CSS base layer, served at `/css/base.css` before the 2006 theme (`site.css`) | vendor byte-exact; landed t_a032e7be |
 | **the addon fork** (upstream Piekario/wow-mcp v0.20.0) | GPL-3.0 | the base of `addon/` when it starts (standing authority R6) | consult source in the snapshot |
 | **pywowlib** | (verify at vendor time) | preferred mature solution for client-data parsing over hand-rolled DB2 readers | owner preference recorded; vendor when the importer needs it |
 | **question corpus** | — | 63-probe acceptance bar for the ask engine | consult source, re-derived in-tree |
