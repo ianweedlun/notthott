@@ -84,22 +84,37 @@ labels are on.
 
 ## R8 — The workflow is the only arming path
 
-Auto-merge is armed by the workflow at `.github/workflows/auto-merge.yml`,
-never by hand. A crew seat sets `verify/pass` at a cold-verified head and
-stops; the label change triggers the workflow, which refuses to arm unless
-`verify/pass` is on the current head (no push between verify and arm) and a
+Auto-merge is armed by the workflow, never by hand. A crew seat sets
+`verify/pass` at a cold-verified head and stops; the label change triggers
+`.github/workflows/auto-merge-trigger.yml` (read-only, PR merge commit), which
+hands off to `.github/workflows/auto-merge-arm.yml`. That arm job runs
+default-branch code with a write token via `workflow_run` and refuses to arm
+unless `verify/pass` is on the current head (no push between verify and arm) and a
 `wave/*` label is present, then arms squash auto-merge pinned to that head
-SHA. A held (`hold/owner-decision`) or superseded (`cull/superseded`) PR is
-never armed.
+SHA. `disarm-on-push` and `carry-forward-on-main` remain in
+`.github/workflows/auto-merge.yml`. A held (`hold/owner-decision`) or superseded
+(`cull/superseded`) PR is never armed.
+
+Why two workflows: GitHub blocks `pull_request_target` by default on public
+repositories, so the old arm job was `startup_failure` with zero jobs. The
+`pull_request` label event is not blocked; `workflow_run` then runs the arm job
+from the default branch with a write token. The arm job never checks out or
+executes PR code, and the trigger runs with a read-only token. If the repository
+later enables the `pull_request_target` Actions policy, the direct event can be
+restored, but the trigger/arm pair is the default-policy-safe path and keeps the
+write token off PR code.
 
 A real push triggers the synchronize handler, which resets `verify/pass` to
 `verify/pending` and disarms auto-merge — a pushed head never stays armed.
 The one exception is the workflow's own `update-branch` merge (a push to
 main carries open `verify/pass` PRs forward): it updates the branch without
 rebasing, and keeps the pass only where every file the PR owns is unchanged
-at the new head, marking the carry with `carry/forward`. Where an owned file
-changed, or the update conflicts, the pass resets to `verify/pending` and the
-conflict is left for a person.
+at the new head, marking the carry with `carry/forward`. The carried head
+must still be that update-branch merge — two parents, first the verified
+head, second an ancestor of main; a post-verify commit, a new file, an
+unrelated edit, or a merge with a non-mainline second parent resets to
+`verify/pending`. Where an owned file changed, or the update conflicts, the
+pass resets to `verify/pending` and the conflict is left for a person.
 
 Running `gh pr merge --auto` directly is an arming defect, not an agent
 action; a verify that does not land in a merge is a label defect, not a
