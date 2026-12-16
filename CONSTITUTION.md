@@ -61,6 +61,10 @@ The tests did not change — only the name. "Provenance," "receipts," and
   import what dwarfs the need. Research candidates by reading their code,
   not their README. Partial coverage scopes which layer to vendor; it does
   not disqualify.
+- **Prior art before build (owner directive 2026-12-16).** Screen candidates
+  for a licence that fits the module they land in before writing anything.
+  The candidate table, the licence table and the reject reasons are in
+  [`2026-12-16-prior-art-licence-screen.md`](docs/decisions/2026-12-16-prior-art-licence-screen.md).
 - **Cookbooks, not pipelines (owner directive 2026-12-16).** The oracle is
   built by cookbooks that drive pre-existing upstream tools. A library we
   compile into our code is vendored here; a tool we run is cloned at a
@@ -99,7 +103,9 @@ The tests did not change — only the name. "Provenance," "receipts," and
    [`2026-12-15-wow-exe-packing-and-disassembly-blocker.md`](docs/decisions/2026-12-15-wow-exe-packing-and-disassembly-blocker.md).
 7. Upstream tools: [`2026-12-16-cookbooks-over-vendoring.md`](docs/decisions/2026-12-16-cookbooks-over-vendoring.md) —
    the oracle is built by cookbooks over pinned upstream tools; link or run lane.
-8. Process law: [`2026-12-15-owner-proxy-ruling.md`](docs/decisions/2026-12-15-owner-proxy-ruling.md) —
+8. Prior art screen: [`2026-12-16-prior-art-licence-screen.md`](docs/decisions/2026-12-16-prior-art-licence-screen.md) —
+   candidates are screened by licence before anything is built.
+9. Process law: [`2026-12-15-owner-proxy-ruling.md`](docs/decisions/2026-12-15-owner-proxy-ruling.md) —
    the owner-proxy adjudication boundary.
 
 Everything else in `docs/decisions/archive/` is history: the bake-off and
