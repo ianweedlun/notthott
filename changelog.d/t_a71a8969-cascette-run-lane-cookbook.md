@@ -1,6 +1,4 @@
-# Run-lane cookbook: ItemSparse CASC half (cascette-rs)
-
-Added:
+### Added
 
 - `docs/cookbooks/itemsparse-casc-half.md` — the run-lane cookbook for the
   ItemSparse CASC half at cascette-rs pin `2d1294b9d8eba0c0d0ffc6387f0777f36ecae671`

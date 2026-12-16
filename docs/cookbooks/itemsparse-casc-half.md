@@ -76,12 +76,12 @@ PROBE_CLIENT_DIR="$STORE" PROBE_OUT_DIR="$OUT" \
   cargo +1.98 run --release --manifest-path "$DRIVER/Cargo.toml"
 
 # 4. compare to the reference producer (polestar @ 07a8b86b…)
-forge gamedata file --fdid 1572924          # writes the table bytes; note the path it prints
+forge gamedata file --fdid 1572924 --out "$OUT/forge-itemsparse.db2"   # write the table bytes to a file
 sha256sum "$OUT/cascette-itemsparse.db2"     # must equal 42ccd049d01c4f4fdbd245355b463be801a18b72f34d02b111ca0719a4d2fca7
-cmp "$OUT/cascette-itemsparse.db2" <forge-output>
+cmp "$OUT/cascette-itemsparse.db2" "$OUT/forge-itemsparse.db2"
 ```
 
-A stable CLI for the driver is a follow-up, not this card; until then the env-var interface above is the pinned interface. The Forge line is the spike's exact invocation: capture the output path the CLI prints and substitute it on the `cmp` line.
+A stable CLI for the driver is a follow-up, not this card; until then the env-var interface above is the pinned interface. The Forge line is the spike's exact invocation: with `--out` the pinned CLI writes the file and prints only a byte count on stderr, so the artifact is the path passed to `--out` and `cmp` compares the two files.
 
 ## Receipt
 
