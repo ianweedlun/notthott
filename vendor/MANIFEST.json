@@ -66,6 +66,17 @@
       "tag": "v0.25.0",
       "licence": "GPL-3.0-or-later",
       "about": "The standalone Notthott.bot Addon repo (NotthottAddon), born renamed 2026-12-14 from the predecessor collector fork: folder NotthottAddon, TOC title Notthott.bot Addon, SavedVariables root NotthottAddonDB, dump NotthottAddon.lua, copy-migration from HermesAddonDB with the old file untouched. Seeded from predecessor public snapshot commit 612ed6d (fork 0.25.0), not a GitHub fork; lineage in NOTICE. Fork of wow-mcp by Piekasz (Piekario), GPL-3.0-or-later; upstream attribution retained. The old roots HermesAddonDB/NotthottDB stay permanent accepted reader history; the importer must keep all 57 captures importing."
+    },
+    {
+      "name": "warcraft-rs",
+      "path": "wow-sync/clones/warcraft-rs",
+      "commit": "8b73333eae1d5ec568ea9d6d5c20e4c1edfc3588",
+      "upstream": "https://github.com/wowemulation-dev/warcraft-rs.git",
+      "upstream_ref": "origin/main",
+      "upstream_commit": "8b73333eae1d5ec568ea9d6d5c20e4c1edfc3588",
+      "tag": "",
+      "licence": "MIT OR Apache-2.0",
+      "about": "The BLP decoder's code home (owner directive t_6c7bd1e3, 2026-12-15 vendor sweep): data/blp-decode builds against the wow-blp crate (0.7.0) at file-formats/graphics/wow-blp via a path dependency, replacing the Node @wowserhq/format decoder. Pinned at 8b73333e (2026-11-16) rather than main's d1b1a692 because the commits after it bump the workspace MSRV to rustc 1.98, above both this host's 1.97.1 and the CI runner toolchain; the DXT1/DXT5 decode path blp-decode exercises is byte-identical between the two (verified by diff; the later changes are palette/raw1 fixes and mip-bounds hardening, formats this pipeline never reads). The byte-equality swap gate (old Node decoder vs blp-decode over the full pinned icon set, every PNG cmp'd) is recorded in the t_6c7bd1e3 PR body. A newer upstream main is a re-pin decision like any clone, and rust-version must be re-checked at re-pin time. Upstream licence is dual MIT OR Apache-2.0 (both carry for this AGPL tree); attribution in data/blp-decode/NOTICE."
     }
   ],
   "vendored": [

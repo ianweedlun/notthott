@@ -12,7 +12,8 @@ owns which field. A register row without a committed probe verdict is
 | 2 | Game Data API (OAuth; creds in host env, never printed) | additional source, not a general authority tier (`docs/data-precedence.md` line 26) | api-census probe (market lane brief) | re-run with each market capture | **not-yet** until the market lane lands a committed `api-census.json` |
 | 3 | Forever armory (Blizzard web, unauthenticated) | feeds the character-state path (`armory_parse.py`, proven) | armory-surface census: character proven; probe guild, realm, search and the SPA's JSON endpoints; named refusal per 404 | per build | **LANDED** via #554 / 7b24028f: 18 fixed paths; character page + 4 SSR sub-pages (`/character/saint-durgen`, `/achievements`, `/pvp`, `/collections`, `/reputation`) = 200 + SSR payload via the `characterProfileInitialState` marker; guild = 200 shell (SPA-only, roster behind `/graphql` persisted queries, unpersisted POST 400); realm list / search / roster tab / gear tab / character index = named refusals (404 absent or 500 shell, no payload). No quest log anywhere — that is the addon's dump. Committed: `data/importer/armory-census.json` + 18 captures |
 | 4 | Our server world DB — derived from the client-data oracle (was: owner-staged) | tier 2 authority (drops, vendor stock, spawns — what the client cannot answer) | the oracle derivation build + the pinned overlay's hash-verified reads | re-derive on each build bump (routine, never panic — the 2026-12-15 ruling) | **SHIPPED** via #584 / 73db8e0af0: `wow_world_db_build.py` derives `wow_forever.db` from the pinned forge extraction at `1.60.1.71427`, per-table sha256-verified against `source.json` — items 19,377, spells 32,184, skill lines 154, item sets 545, recipes 2,307, reagents 7,956, all stamped `source=client-oracle@1.60.1.71427`. The world DB itself carries 179 `npcs` (the client identity band only — all `classification` 0, level/faction/zone NULL), 0 `quests` and 0 `item_sources`, and no spawn/vendor tables; the NPC pages join the pinned polestar `forever-db` overlay hash-verified against its `datapackage.json` declarations (npc 15,310 / spawn 63,784 npc points / npc-kind drops 36,838 at `2026.11.2`) and the reduced EG Link vendor cache from the newest build (177 vendors / 176 with entries / 2,731 entries, declared sha). The owner-staged framing is retired: CMaNGOS data of any vintage is dead as a source (`docs/decisions/2026-12-15-retire-cmangos-world-db-ruling.md`) |
-| 5 | The addon (volunteer, opt-in) | tier 3 | the dump import pipeline | in flight (R6) | **in flight** — addon v1 #542 merged; import proof pending t_a8b5a937 (planted `NotthottAddonDB` dump + all 57 `HermesAddonDB` captures) |
+| 5 | The addon (volunteer, opt-in) | tier 3 | the dump import pipeline | in flight (R6) | **LANDED** via t_b023a35b / PR #620 (squash 04508b1031, merged 2026-12-16T17:39:56Z): addon v1 #542 merged; the Lua addon is live in `notthott-addon` v0.25.0; planted `NotthottAddonDB` dump + all 57 `HermesAddonDB` captures import clean (175 characters); unknown root refused by name |
+
 
 Rules from comment 135, verbatim in force:
 
@@ -38,8 +39,9 @@ Rules from comment 135, verbatim in force:
 - The armory probe re-runs per build and reports named refusals, not
   assumptions; the guild roster's absence at the probed paths is bounded to
   those paths.
-- The addon row moves only when t_a8b5a937 lands its import proof; #542's
-  merge is the v1 surface, not the import verdict.
+- The addon row moved when t_b023a35b landed its import proof (PR #620,
+  squash 04508b1031, merged 2026-12-16T17:39:56Z); #542's merge was only
+  the v1 surface, not the import verdict.
 
 This is an internal document: no new gate, no crawler, no Wowhead pull. The
 precedence gate stays as shipped.

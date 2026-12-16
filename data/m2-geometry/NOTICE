@@ -1,0 +1,39 @@
+# m2-geometry — third-party provenance
+
+This crate is the project's own code; the M2/SKIN reading underneath it is
+vendored third-party code, credited here (founding intent: attribution is a
+deliverable).
+
+## warcraft-rs / wow-m2
+
+- Upstream: https://github.com/wowemulation-dev/warcraft-rs
+  (crate `wow-m2` at `file-formats/graphics/wow-m2`, version 0.7.0)
+- Pinned commit: `8b73333eae1d5ec568ea9d6d5c20e4c1edfc3588` (2026-11-16),
+  recorded in `vendor/MANIFEST.json` under the `warcraft-rs` clone entry.
+  The checkout lives host-local at `wow-sync/clones/warcraft-rs` (gitignored,
+  like every clone home); this crate reaches it by path dependency. CI
+  materializes the clone at the pinned commit before the data workspace
+  builds (`.github/workflows/ci.yml`).
+- Licence: MIT OR Apache-2.0 (upstream ships both `LICENSE-MIT` and
+  `LICENSE-APACHE` at that commit). Both licences carry for this
+  AGPL-3.0 tree.
+- Declared MSRV: `rust-version = 1.92`, which the host's rustc 1.100.1 and
+  the CI toolchain meet.
+- What we use: the crate's legacy (`MD20`) header parser (`M2Header::parse`),
+  its `M2Vertex` / `M2Material` readers and `read_array`, over the legacy
+  header an avatar `MD21` chunk wraps. Nothing else in the vendored tree is
+  linked in. The crate's `MD21` (chunked) parser is a stub (`parse_chunked`
+  fills an empty model and leaves a `TODO`), which is why the parse routes
+  through the `MD20` path; this is recorded in the prior-art screen
+  (`docs/decisions/2026-12-16-prior-art-licence-screen.md`).
+
+## The geometry
+
+The vertices, normals and UVs this crate emits are **Blizzard's model data**,
+extracted from the game client the host has installed. Display-only: the
+rendered busts land in the gitignored client-tables cache and `site/dist`,
+are never committed, and are never redistributed. `testing/vendor_gate.py`
+and `testing/client_art_gate.py` fail the build if client art ever becomes
+tracked.
+
+Nothing here runs at serve time: the site is pre-generated static pages.

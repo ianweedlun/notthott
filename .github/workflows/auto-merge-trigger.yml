@@ -1,0 +1,27 @@
+name: auto-merge-trigger
+
+# Label-only handoff for the auto-merge arm. This workflow runs the PR merge
+# commit with a read-only token and no secrets; it does not arm anything.
+# The arm job lives in auto-merge-arm.yml and runs default-branch code with a
+# write token through workflow_run.
+#
+# Why not pull_request_target: GitHub blocks that event by default on public
+# repositories (the arm runs were startup_failure with zero jobs). The
+# pull_request -> workflow_run handoff works under the default policy and keeps
+# the write token off PR code.
+
+on:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    steps:
+      - name: note the label event
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: echo "label event on PR $PR_NUMBER"
