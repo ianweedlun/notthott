@@ -10,9 +10,11 @@ externalized (link/file/icon) or carry a recorded reason." The old corpus
 carried ~11.8 KB of byte-identical CSS inlined into every page (~60% of an
 item page) and every gate called it healthy, because no gate measured size
 or cross-page duplication. This gate is the consequence, plus the
-externalization contract itself: one `/css/site.css`, one content-hashed
-`<link>` per page, zero inline `<style>` blocks, and the strict server
-serving the stylesheet as `text/css`.
+externalization contract itself: three assets — `/css/base.css` (the vendored
+base layer) linked before `/css/site.css` (the theme) on every page, plus
+`/css/ask.css` on the `/ask/` route — one content-hashed `<link>` per asset
+per page where linked, zero inline `<style>` blocks, and the strict server
+serving all three stylesheets as `text/css`.
 
 Usage:
   size_gate.py                 # build the fixture, render, check (CI)
@@ -41,10 +43,18 @@ import item_page_gate as fixture_gate  # noqa: E402
 
 SERVER = REPO / "site" / "serve" / "notthott_site_server.py"
 
-# The stylesheet contract: one asset, one link, hash pinned in the query.
-CSS_PATH = Path("css") / "site.css"
-_CSS_LINK_RE = re.compile(r'<link\s+rel="stylesheet"\s+href="/css/site\.css\?v=([0-9a-f]{16})"\s*/?>',
-                          re.I)
+# The stylesheet contract: three assets — /css/base.css (the vendored base
+# layer) linked before /css/site.css (the theme) on every page, plus
+# /css/ask.css on the /ask/ route — each content-hash pinned in the query.
+BASE_CSS_PATH = Path("css") / "base.css"
+THEME_CSS_PATH = Path("css") / "site.css"
+ASK_CSS_PATH = Path("css") / "ask.css"
+_BASE_LINK_RE = re.compile(
+    r'<link\s+rel="stylesheet"\s+href="/css/base\.css\?v=([0-9a-f]{16})"\s*/?>',
+    re.I)
+_THEME_LINK_RE = re.compile(
+    r'<link\s+rel="stylesheet"\s+href="/css/site\.css\?v=([0-9a-f]{16})"\s*/?>',
+    re.I)
 _ANY_STYLE_RE = re.compile(r"<style\b", re.I)
 
 # Contiguous-block repetition: the ruling's threshold is 4 KB — no
@@ -116,37 +126,40 @@ def pages(dist: Path) -> list[Path]:
     return sorted(dist.rglob("*.html"))
 
 
-def check_css_asset(dist: Path) -> str:
-    """The stylesheets exist and return site.css's sha256 hex.
-
-    Two assets: site.css (every page) and ask.css (the /ask/ surface).
-    A stray beside the two is a defect — no silent third sheet."""
-    css = dist / CSS_PATH
-    if not css.is_file():
-        fail("css-asset-exists",
-             f"{CSS_PATH} is missing — every page links it, so the link is "
-             f"a 404 wearing a <link> tag")
-    allow = {"site.css", "ask.css"}
-    strays = [p.relative_to(dist) for p in dist.glob("css/*") if p.name not in allow]
+def check_css_assets(dist: Path) -> dict[str, str]:
+    """All three assets exist and return their sha256 hex, keyed base/theme/ask."""
+    hashes: dict[str, str] = {}
+    for key, path in (
+        ("base", BASE_CSS_PATH),
+        ("theme", THEME_CSS_PATH),
+        ("ask", ASK_CSS_PATH),
+    ):
+        css = dist / path
+        if not css.is_file():
+            why = ("every page links it, so the link is a 404 wearing a <link> tag"
+                   if key != "ask"
+                   else "the /ask/ route links it, so the route is a 404 wearing a <link> tag")
+            fail("css-asset-exists", f"{path} is missing — {why}")
+        data = css.read_bytes()
+        if not data:
+            fail("css-asset-exists", f"{path} is empty")
+        hashes[key] = hashlib.sha256(data).hexdigest()
+    allowed = {"base.css", "site.css", "ask.css"}
+    strays = [p.relative_to(dist) for p in dist.glob("css/*")
+              if p.name not in allowed]
     if strays:
         fail("css-asset-exists",
              f"unexpected file(s) beside the stylesheets: "
-             f"{', '.join(map(str, strays))} — css/site.css and css/ask.css, "
-             f"nothing else")
-    ask = dist / "css" / "ask.css"
-    if not ask.is_file():
-        fail("css-asset-exists", "css/ask.css is missing — the /ask/ page links it")
-    data = css.read_bytes()
-    if not data:
-        fail("css-asset-exists", f"{CSS_PATH} is empty")
-    if not ask.read_bytes():
-        fail("css-asset-exists", "css/ask.css is empty")
-    return hashlib.sha256(data).hexdigest()
+             f"{', '.join(map(str, strays))} — /css/base.css + /css/site.css "
+             f"+ /css/ask.css, nothing else")
+    return hashes
 
 
-def check_links(dist: Path, sha256_hex: str) -> int:
-    """Every page: exactly one stylesheet link, hash pinned, no inline style."""
-    want = sha256_hex[:16]
+def check_links(dist: Path, hashes: dict[str, str]) -> int:
+    """Every page: one base link then one theme link, each hash pinned,
+    order enforced, no inline style."""
+    base_want = hashes["base"][:16]
+    theme_want = hashes["theme"][:16]
     checked = 0
     for page in pages(dist):
         rel = page.relative_to(dist)
@@ -154,34 +167,52 @@ def check_links(dist: Path, sha256_hex: str) -> int:
         if _ANY_STYLE_RE.search(raw):
             fail("no-inline-style",
                  f"{rel}: an inline <style> block — the design lives in "
-                 f"{CSS_PATH}, not in the page (artifact-boundary ruling)")
-        links = _CSS_LINK_RE.findall(raw)
-        if len(links) != 1:
+                 f"external assets, not in the page (artifact-boundary ruling)")
+        base_m = _BASE_LINK_RE.search(raw)
+        theme_m = _THEME_LINK_RE.search(raw)
+        if base_m is None:
             fail("css-link",
-                 f"{rel}: expected exactly one /css/site.css link, found "
-                 f"{len(links)} — one link per page, hash-pinned")
-        if links[0] != want:
+                 f"{rel}: no /css/base.css link — one per page, hash-pinned")
+        if theme_m is None:
+            fail("css-link",
+                 f"{rel}: no /css/site.css link — one per page, hash-pinned")
+        if base_m.start() > theme_m.start():
+            fail("css-link-order",
+                 f"{rel}: /css/site.css link precedes /css/base.css — the "
+                 f"base layer must load before the theme")
+        if base_m.group(1) != base_want:
             fail("css-hash-pin",
-                 f"{rel}: link pins {links[0]}, the asset hashes to {want} "
-                 f"— a link that does not name its bytes is a stale promise")
+                 f"{rel}: base link pins {base_m.group(1)}, the asset hashes "
+                 f"to {base_want} — a link that does not name its bytes is a "
+                 f"stale promise")
+        if theme_m.group(1) != theme_want:
+            fail("css-hash-pin",
+                 f"{rel}: theme link pins {theme_m.group(1)}, the asset hashes "
+                 f"to {theme_want} — a link that does not name its bytes is a "
+                 f"stale promise")
         checked += 1
     if checked == 0:
         fail("css-link", "the tree carries no HTML pages — nothing to check")
     return checked
 
 
-def check_count_line(render_out: str, sha256_hex: str) -> None:
-    """The render's count line carries the asset hash (fixture mode only:
+def check_count_line(render_out: str, hashes: dict[str, str]) -> None:
+    """The render's count line carries both asset hashes (fixture mode only:
     the render receipt names the bytes it shipped)."""
-    m = re.search(r"css_sha256=([0-9a-f]{64})", render_out)
+    m = re.search(r"base_sha256=([0-9a-f]{64})\s+css_sha256=([0-9a-f]{64})",
+                  render_out)
     if m is None:
         fail("css-count-line",
-             "the render's count line carries no css_sha256= — the receipt "
-             "must name the design asset it rendered")
-    if m.group(1) != sha256_hex:
+             "the render's count line carries no base_sha256= / css_sha256= "
+             "— the receipt must name the design assets it rendered")
+    if m.group(1) != hashes["base"]:
         fail("css-count-line",
-             f"count line says css_sha256={m.group(1)}, the asset hashes to "
-             f"{sha256_hex}")
+             f"count line says base_sha256={m.group(1)}, the asset hashes to "
+             f"{hashes['base']}")
+    if m.group(2) != hashes["theme"]:
+        fail("css-count-line",
+             f"count line says css_sha256={m.group(2)}, the asset hashes to "
+             f"{hashes['theme']}")
 
 
 def check_budgets(dist: Path) -> dict[str, int]:
@@ -279,29 +310,34 @@ def serve_tree(dist: Path, server_script: Path | None = None):
     fail("serve-css-mime", "the strict server never came up")
 
 
-def check_serve_mime(dist: Path, sha256_hex: str,
+def check_serve_mime(dist: Path, hashes: dict[str, str],
                      server_script: Path | None = None) -> None:
-    """The strict server answers /css/site.css with 200 and text/css."""
+    """The strict server answers /css/base.css, /css/site.css and /css/ask.css
+    with 200 and text/css, each byte-matching its pinned hash."""
     proc, port = serve_tree(dist, server_script)
     try:
-        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
-        conn.request("GET", "/css/site.css")
-        resp = conn.getresponse()
-        body = resp.read()
-        ctype = resp.getheader("Content-Type", "")
-        if resp.status != 200:
-            fail("serve-css-mime",
-                 f"GET /css/site.css answered {resp.status}, expected 200")
-        if not ctype.startswith("text/css"):
-            fail("serve-css-mime",
-                 f"GET /css/site.css answered Content-Type {ctype!r}, "
-                 f"expected text/css — a stylesheet served as "
-                 f"application/octet-stream is a refusal wearing a 200")
-        if hashlib.sha256(body).hexdigest() != sha256_hex:
-            fail("serve-css-mime",
-                 "the served stylesheet bytes do not hash to the pinned "
-                 "sha256 — the server is not serving the rendered tree")
-        conn.close()
+        for url, want in (("/css/base.css", hashes["base"]),
+                          ("/css/site.css", hashes["theme"]),
+                          ("/css/ask.css", hashes["ask"])):
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            conn.request("GET", url)
+            resp = conn.getresponse()
+            body = resp.read()
+            ctype = resp.getheader("Content-Type", "")
+            if resp.status != 200:
+                fail("serve-css-mime",
+                     f"GET {url} answered {resp.status}, expected 200")
+            if not ctype.startswith("text/css"):
+                fail("serve-css-mime",
+                     f"GET {url} answered Content-Type {ctype!r}, "
+                     f"expected text/css — a stylesheet served as "
+                     f"application/octet-stream is a refusal wearing a 200")
+            if hashlib.sha256(body).hexdigest() != want:
+                fail("serve-css-mime",
+                     f"the served stylesheet bytes at {url} do not hash to "
+                     f"the pinned sha256 — the server is not serving the "
+                     f"rendered tree")
+            conn.close()
     finally:
         proc.terminate()
         proc.wait(timeout=5)
@@ -328,13 +364,19 @@ def plant_inline_style(dist: Path, tmp: Path) -> Path:
 
 def plant_missing_css(dist: Path, tmp: Path) -> Path:
     copy = mutate_copy(dist, tmp)
-    (copy / CSS_PATH).unlink()
+    (copy / BASE_CSS_PATH).unlink()
+    return copy
+
+
+def plant_missing_ask_css(dist: Path, tmp: Path) -> Path:
+    copy = mutate_copy(dist, tmp)
+    (copy / ASK_CSS_PATH).unlink()
     return copy
 
 
 def plant_stale_hash(dist: Path, tmp: Path) -> Path:
     copy = mutate_copy(dist, tmp)
-    css = copy / CSS_PATH
+    css = copy / BASE_CSS_PATH
     css.write_text(css.read_text() + "\n/* a design edit that nobody re-pinned */\n")
     return copy
 
@@ -343,10 +385,30 @@ def plant_missing_link(dist: Path, tmp: Path) -> Path:
     copy = mutate_copy(dist, tmp)
     item = sorted((copy / "item").glob("*/index.html"))[0]
     raw = item.read_text()
-    new, n = _CSS_LINK_RE.subn("", raw, count=1)
+    new, n = _BASE_LINK_RE.subn("", raw, count=1)
     if n != 1:
-        fail("plant", "stylesheet link not found for the plant")
+        fail("plant", "base stylesheet link not found for the plant")
     item.write_text(new)
+    return copy
+
+
+def plant_link_order(dist: Path, tmp: Path) -> Path:
+    """Swap base and theme so the theme link precedes the base link."""
+    copy = mutate_copy(dist, tmp)
+    item = sorted((copy / "item").glob("*/index.html"))[0]
+    raw = item.read_text()
+    base = _BASE_LINK_RE.search(raw)
+    theme = _THEME_LINK_RE.search(raw)
+    if base is None or theme is None:
+        fail("plant", "both stylesheet links not found for the plant")
+    assert base is not None and theme is not None
+    assert base.start() < theme.start()
+    # Rebuild the head as: between-text, then theme, then base, then the
+    # rest — the base link now sits after the theme link.
+    head = raw[:base.start()]
+    between = raw[base.end():theme.start()]
+    tail = raw[theme.end():]
+    item.write_text(head + between + theme.group(0) + "\n" + base.group(0) + "\n" + tail)
     return copy
 
 
@@ -439,24 +501,26 @@ def _duplication_refused(dist: Path) -> bool:
     return False
 
 
-def self_test(dist: Path, sha256_hex: str, render_out: str) -> None:
+def self_test(dist: Path, hashes: dict[str, str], render_out: str) -> None:
     """Every plant must die by the rule that exists to catch it."""
     clean = Path(tempfile.mkdtemp(prefix="size-gate-clean-")) / "clean"
     shutil.copytree(dist, clean)
 
     # The positive checks first: the clean tree must pass everything.
-    check_css_asset(clean)
-    check_links(clean, sha256_hex)
-    check_count_line(render_out, sha256_hex)
+    check_css_assets(clean)
+    check_links(clean, hashes)
+    check_count_line(render_out, hashes)
     check_budgets(clean)
     check_duplication(clean)
-    check_serve_mime(clean, sha256_hex)
+    check_serve_mime(clean, hashes)
 
     specs = [
         ("no-inline-style", lambda tmp: plant_inline_style(clean, tmp)),
         ("css-asset-exists", lambda tmp: plant_missing_css(clean, tmp)),
+        ("css-asset-exists", lambda tmp: plant_missing_ask_css(clean, tmp)),
         ("css-hash-pin", lambda tmp: plant_stale_hash(clean, tmp)),
         ("css-link", lambda tmp: plant_missing_link(clean, tmp)),
+        ("css-link-order", lambda tmp: plant_link_order(clean, tmp)),
         ("page-size-budget", lambda tmp: plant_over_budget(clean, tmp)),
         ("cross-page-duplication", lambda tmp: plant_duplication(clean, tmp)),
         ("cross-page-duplication", lambda tmp: plant_duplication_boundary(clean, tmp)),
@@ -508,11 +572,11 @@ def _first_refusal(dist: Path,
     global LAST_RULE
     LAST_RULE = ""
     try:
-        sha = check_css_asset(dist)
-        check_links(dist, sha)
+        hashes = check_css_assets(dist)
+        check_links(dist, hashes)
         check_budgets(dist)
         check_duplication(dist)
-        check_serve_mime(dist, sha, server_script)
+        check_serve_mime(dist, hashes, server_script)
     except SystemExit:
         return LAST_RULE
     return ""
@@ -532,8 +596,8 @@ def main() -> int:
             model = fixture_gate.build_fixture(root)
             dist = root / "dist"
             render_out = fixture_gate.render(model, dist)
-            sha = check_css_asset(dist)
-            self_test(dist, sha, render_out)
+            hashes = check_css_assets(dist)
+            self_test(dist, hashes, render_out)
         finally:
             shutil.rmtree(root, ignore_errors=True)
         print("SIZE_GATE OK self-test green")
@@ -554,17 +618,18 @@ def main() -> int:
             shutil.rmtree(root, ignore_errors=True)
             raise
 
-    sha = check_css_asset(dist)
-    checked = check_links(dist, sha)
+    hashes = check_css_assets(dist)
+    checked = check_links(dist, hashes)
     if render_out:
-        check_count_line(render_out, sha)
+        check_count_line(render_out, hashes)
     maxes = check_budgets(dist)
     check_duplication(dist)
-    check_serve_mime(dist, sha)
+    check_serve_mime(dist, hashes)
 
     where = f"supplied tree {dist}" if args.dist else "fixture build"
-    print(f"SIZE_GATE OK {where}: {checked} pages, one hashed link each, "
-          f"zero inline styles; css/site.css sha256 {sha}; "
+    print(f"SIZE_GATE OK {where}: {checked} pages, base-then-theme hashed "
+          f"links each, zero inline styles; base.css sha256 {hashes['base']}, "
+          f"site.css sha256 {hashes['theme']}; "
           f"per-kind max bytes {maxes}; no cross-page block repeats")
     if not args.dist:
         shutil.rmtree(root, ignore_errors=True)

@@ -167,7 +167,7 @@ def check_counts(stdout: str, expected_rows: list, expected_skipped: int):
     # gate pins against the bytes.
     m = re.fullmatch(
         r"pages=(\d+)(?: spell_pages=(\d+))?(?: quest_pages=(\d+))?(?: suggest=(\d+))?"
-        r" skipped_no_name=(\d+)(?: css_sha256=[0-9a-f]{64})?",
+        r" skipped_no_name=(\d+)(?: base_sha256=[0-9a-f]{64})?(?: css_sha256=[0-9a-f]{64})?",
         stdout.strip(),
     )
     if not m:
@@ -188,9 +188,9 @@ def check_page_set(dist: Path, expected_ids: list):
         fail("page-count", f"rendered {ids}, the model names {expected_ids} (nameless rows must be skipped)")
 
 
-# The one stylesheet reference a page may carry: in-tree, content-hashed
-# in the query (artifact-boundary ruling). Sixteen lowercase hex chars.
-_CSS_LINK_RE = re.compile(r"/css/site\.css\?v=[0-9a-f]{16}", re.I)
+# The stylesheet references a page may carry: in-tree, content-hashed
+# in the query (artifact-boundary ruling). Sixteen lowercase hex chars each.
+_CSS_LINK_RE = re.compile(r"/css/(?:base|site)\.css\?v=[0-9a-f]{16}", re.I)
 
 _ATTR_VALUE_RE = re.compile(
     r"""([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))""",
