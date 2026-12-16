@@ -43,12 +43,20 @@ STALE_LABEL = "premise/stale"
 REVIEW_LABEL = "premise/review"
 
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
-# A Cargo.toml diff line that adds (or re-keys) a dependency. Coarse on
-# purpose: a false positive only routes a PR to premise/review (a human
-# glances), while a false negative would let a dependency land unscreened.
-_DEP_RE = re.compile(r"^\+[A-Za-z0-9_.-]+\s*=\s*(?:\"|\{)", re.MULTILINE)
-# An added table row in the prior-art screen's candidate register.
-_RE_ROW_ADDED = re.compile(r"^\+\s*\|", re.MULTILINE)
+# Cargo.toml dependency tables. Only a key added inside one of these is a new
+# dependency: `version = "0.25.0"` under `[package]` is a release bump and
+# must not route a PR to premise/review (D1). A pin inside an existing
+# `[dependencies.foo]` subtable is a patch/overwrite of a known dep, not a
+# new one.
+_DEP_TABLE_RE = re.compile(r"^\[([^\]]+)\]\s*$")
+_DEP_SUBTABLE_RE = re.compile(r"^dependencies\.[A-Za-z0-9_.-]+$")
+_DEP_KEY_RE = re.compile(r"^([A-Za-z0-9_.-]+)\s*=")
+_DEPENDENCY_TABLES = frozenset((
+    "dependencies",
+    "dev-dependencies",
+    "build-dependencies",
+    "workspace.dependencies",
+))
 
 
 def is_superseded(text: str) -> bool:
@@ -121,15 +129,87 @@ def premise_state(recorded_sha: str, current_sha: str, header_text: str) -> str:
     return "ok"
 
 
+def _is_dependency_table(table: str) -> bool:
+    """True when ``table`` is a Cargo.toml dependency table."""
+    if table in _DEPENDENCY_TABLES:
+        return True
+    # [target.<triple|cfg>.{dependencies,dev-dependencies,build-dependencies}]
+    return table.startswith("target.") and (
+        table.endswith(".dependencies")
+        or table.endswith(".dev-dependencies")
+        or table.endswith(".build-dependencies")
+    )
+
+
+def _cargo_added_dependencies(block: str) -> list[str]:
+    """Dependency names added by one Cargo.toml diff, in diff order.
+
+    Tracks the TOML table across context and addition lines, so a version
+    bump under `[package]` (D1) and a pin inside an existing
+    `[dependencies.foo]` subtable are not mistaken for new dependencies.
+    Only a new `[dependencies.foo]` subtable or a new key in a top-level
+    dependency table counts.
+    """
+    table = None
+    added: list[str] = []
+    for raw in block.splitlines():
+        if raw[:1] not in ("+", " ", "-"):
+            continue
+        if raw.startswith("+++") or raw.startswith("---"):
+            continue
+        line = raw[1:]
+        stripped = line.strip()
+        header = _DEP_TABLE_RE.match(stripped)
+        if header:
+            table = header.group(1).strip()
+            if raw[:1] == "+" and _DEP_SUBTABLE_RE.match(table):
+                added.append(table.split(".", 1)[1])
+            continue
+        if raw[:1] != "+" or not _is_dependency_table(table or ""):
+            continue
+        key = _DEP_KEY_RE.match(stripped)
+        if key:
+            added.append(key.group(1))
+    return added
+
+
+def _names_token(text: str, name: str) -> bool:
+    """True when ``name`` appears in ``text`` as a whole token."""
+    return re.search(
+        r"(?<![A-Za-z0-9_.-])" + re.escape(name) + r"(?![A-Za-z0-9_.-])",
+        text,
+    ) is not None
+
+
+def _row_names_path(row: str, path: str) -> bool:
+    """True when a prior-art row names the added dependency/vendor path.
+
+    A row clears the gate only by naming the thing being added: a bare row,
+    or a row for an unrelated candidate, must not (D2). Candidates are
+    recorded by package name, so a vendor path's leaf (`hassil` inside
+    `vendor/hassil`) counts as well as the full path.
+    """
+    if "/" in path:
+        if path in row:
+            return True
+        return _names_token(row, path.split("/")[-1])
+    return _names_token(row, path)
+
+
 def parse_pr_diff(patch: str) -> dict:
     """Parse a ``gh pr diff --patch`` into the prior-art gate's signals.
 
     Returns ``vendor_added`` (a new file under ``vendor/``), ``cargo_dep``
-    (an added dependency line in any Cargo.toml), ``prior_art_row_added`` (an
-    added ``| … |`` row in the prior-art screen), and ``requires_prior_art``
-    (either of the first two — so this PR must also add its row).
+    (an added dependency in any Cargo.toml), ``prior_art_row_added`` (every
+    added dependency/vendor path is named by an added row in the prior-art
+    screen), and ``requires_prior_art`` (either of the first two — so this
+    PR must also add its rows). ``added_paths`` lists what must be named and
+    ``unnamed_paths`` lists the ones no added row names; a non-empty
+    ``unnamed_paths`` is the D2 case (an unrelated row must not clear it).
     """
-    vendor_added = cargo_dep = prior_art_row_added = False
+    vendor_added = cargo_dep = False
+    added_paths: list[str] = []
+    prior_rows: list[str] = []
     for block in patch.split("\ndiff --git "):
         lines = block.splitlines()
         if not lines:
@@ -147,15 +227,30 @@ def parse_pr_diff(patch: str) -> dict:
         a_path = m.group(1).strip('"')
         if any("new file mode" in ln for ln in lines) and a_path.startswith("vendor/"):
             vendor_added = True
-        if a_path.rstrip("/").endswith("Cargo.toml") and _DEP_RE.search("\n".join(lines)):
-            cargo_dep = True
-        if a_path == PRIOR_ART_DOC and _RE_ROW_ADDED.search("\n".join(lines)):
-            prior_art_row_added = True
+            # The row names the vendored package, not each file inside it, so
+            # the required name is the vendor directory (D2).
+            parts = a_path.split("/")
+            pkg = f"vendor/{parts[1]}" if len(parts) > 1 else a_path
+            if pkg not in added_paths:
+                added_paths.append(pkg)
+        if a_path.rstrip("/").endswith("Cargo.toml"):
+            names = _cargo_added_dependencies("\n".join(lines))
+            if names:
+                cargo_dep = True
+                added_paths.extend(names)
+        if a_path == PRIOR_ART_DOC:
+            prior_rows.extend(
+                ln[1:].strip() for ln in lines
+                if ln[:1] == "+" and ln[1:].lstrip().startswith("|")
+            )
+    unnamed = [p for p in added_paths if not any(_row_names_path(r, p) for r in prior_rows)]
     return {
         "vendor_added": vendor_added,
         "cargo_dep": cargo_dep,
-        "prior_art_row_added": prior_art_row_added,
-        "requires_prior_art": vendor_added or cargo_dep,
+        "prior_art_row_added": bool(added_paths) and not unnamed,
+        "requires_prior_art": bool(added_paths),
+        "added_paths": added_paths,
+        "unnamed_paths": unnamed,
     }
 
 
@@ -313,7 +408,15 @@ def check_pr(repo: str, pr: str) -> str:
     return verdict
 
 
-def rescan(repo: str) -> None:
+def rescan(repo: str) -> list[tuple[str, str]]:
+    """Re-check every open PR's premises against the new main.
+
+    Returns ``(pr, verdict)`` for each open PR. A stale PR is a regression
+    the sweep exists to catch (the author must re-cut the premise), so the
+    caller exits non-zero when one is found. A review-only PR is a normal
+    human queue, not a failure of the sweep — the per-PR check is what blocks.
+    """
+    findings: list[tuple[str, str]] = []
     numbers = _gh(repo, "pr", "list", "--state", "open",
                   "--json", "number", "--jq", ".[].number").stdout.split()
     for pr in numbers:
@@ -322,14 +425,18 @@ def rescan(repo: str) -> None:
             continue
         body = _gh(repo, "pr", "view", pr, "--json", "body", "--jq", ".body").stdout
         verdict, stale_paths = check_body(body)
+        findings.append((pr, verdict))
         if verdict == "stale":
             _label(repo, pr, STALE_LABEL, add=True)
             _disarm(repo, pr)
             print(f"premise_check PR {pr}: STALE — {', '.join(stale_paths)}")
+        elif verdict == "review":
+            print(f"premise_check PR {pr}: REVIEW — no premises (human queue)")
+    return findings
 
 
 def _self_test() -> None:
-    global _run, _label, _disarm
+    global _run, _label, _disarm, check_pr
     # Premise comparison: one stale, one not (plus the superseded branch).
     ok_header = "**Status:** recorded owner decision.\n"
     sup_header = "**Status:** superseded by docs/decisions/later.md\n"
@@ -512,10 +619,129 @@ def _self_test() -> None:
     finally:
         _run = real_run
 
+    # D1: a [package] version bump is not a dependency; a real addition in a
+    # dependency table is, including a target-specific one.
+    version_bump = (
+        "diff --git a/site/render/Cargo.toml b/site/render/Cargo.toml\n"
+        "--- a/site/render/Cargo.toml\n+++ b/site/render/Cargo.toml\n"
+        "@@ -1,6 +1,6 @@\n [package]\n name = \"render\"\n-version = \"0.24.0\"\n+version = \"0.25.0\"\n \n [dependencies]\n rayon = \"1.12.0\"\n"
+    )
+    bumped = parse_pr_diff(version_bump)
+    if bumped["cargo_dep"] or bumped["requires_prior_art"]:
+        fail("premise_check", "d1-version-bump",
+             f"a [package] version bump triggered the prior-art gate: {bumped}")
+
+    target_dep = (
+        "diff --git a/data/Cargo.toml b/data/Cargo.toml\n"
+        "--- a/data/Cargo.toml\n+++ b/data/Cargo.toml\n"
+        "@@ -1,3 +1,4 @@\n [dependencies]\n serde = \"1.0\"\n"
+        "[target.'cfg(unix)'.dependencies]\n+libz = \"0.13\"\n"
+    )
+    if not parse_pr_diff(target_dep)["cargo_dep"]:
+        fail("premise_check", "d1-target-dep", "a target-specific dependency was missed")
+
+    # D2: a row must name the added path; an unrelated row must not clear it,
+    # and a partial set of rows must not clear a multi-add PR.
+    def row_for(name: str) -> str:
+        return (f"diff --git a/{PRIOR_ART_DOC} b/{PRIOR_ART_DOC}\n"
+                f"--- a/{PRIOR_ART_DOC}\n+++ b/{PRIOR_ART_DOC}\n"
+                f"@@ -1 +1 @@\n"
+                f"+| `{name}` — https://example.com/{name} | MIT | active | 1 MiB | fits | adopt |\n")
+
+    unrelated = parse_pr_diff(vendor + "\n" + row_for("rayon"))
+    if not unrelated["requires_prior_art"] or unrelated["prior_art_row_added"]:
+        fail("premise_check", "d2-unrelated-row",
+             f"an unrelated rayon row cleared an unscreened vendor file: {unrelated}")
+    if unrelated["unnamed_paths"] != ["vendor/foo"]:
+        fail("premise_check", "d2-unnamed", f"unnamed_paths={unrelated['unnamed_paths']!r}")
+
+    named = parse_pr_diff(vendor + "\n" + row_for("foo"))
+    if not named["prior_art_row_added"]:
+        fail("premise_check", "d2-named-row",
+             "a row naming the vendor path did not clear the gate")
+
+    two_deps = (
+        "diff --git a/data/Cargo.toml b/data/Cargo.toml\n"
+        "--- a/data/Cargo.toml\n+++ b/data/Cargo.toml\n"
+        "@@ -1,4 +1,6 @@\n [dependencies]\n+serde = \"1.0\"\n+tokio = \"1\"\n"
+        "\n" + row_for("serde")
+    )
+    partial = parse_pr_diff(two_deps)
+    if partial["prior_art_row_added"]:
+        fail("premise_check", "d2-partial-row",
+             f"one row cleared two unscreened deps: {partial}")
+    if partial["unnamed_paths"] != ["tokio"]:
+        fail("premise_check", "d2-partial-unnamed",
+             f"unnamed_paths={partial['unnamed_paths']!r}")
+
+    # D4: a blocked verdict must not exit 0. The workflow step fails with it,
+    # so the check conclusion is failure, not success.
+    if (_exit_code("ok"), _exit_code("stale"), _exit_code("review")) != (0, 1, 1):
+        fail("premise_check", "d4-exit-codes",
+             "_exit_code mapping wrong: "
+             f"ok/stale/review -> {_exit_code('ok')}/{_exit_code('stale')}/{_exit_code('review')}")
+    real_check_pr = check_pr
+
+    def _stale_pr(repo: str, pr: str) -> str:
+        return "stale"
+
+    def _review_pr(repo: str, pr: str) -> str:
+        return "review"
+
+    def _ok_pr(repo: str, pr: str) -> str:
+        return "ok"
+
+    try:
+        check_pr = _stale_pr
+        if main(["--repo", "O/R", "--check-pr", "1"]) != 1:
+            fail("premise_check", "d4-check-pr-exit",
+                 "--check-pr on a stale PR exited 0, want 1")
+        check_pr = _review_pr
+        if main(["--repo", "O/R", "--check-pr", "1"]) != 1:
+            fail("premise_check", "d4-review-exit",
+                 "--check-pr on a review PR exited 0, want 1")
+        check_pr = _ok_pr
+        if main(["--repo", "O/R", "--check-pr", "1"]) != 0:
+            fail("premise_check", "d4-ok-exit",
+                 "--check-pr on an ok PR exited non-zero")
+    finally:
+        check_pr = real_check_pr
+
+    # D4 (rescan): a sweep that leaves a PR stale exits non-zero; a
+    # review-only sweep is complete, not a failure.
+    if (_rescan_exit_code([("1", "ok"), ("2", "review")]),
+            _rescan_exit_code([("1", "ok"), ("2", "stale")])) != (0, 1):
+        fail("premise_check", "d4-rescan-exit",
+             "_rescan_exit_code mapping wrong: ok/review/stale -> "
+             f"{_rescan_exit_code([('1', 'ok'), ('2', 'review')])}/"
+             f"{_rescan_exit_code([('1', 'ok'), ('2', 'stale')])}")
+
     print("premise_check OK: 2 stale/ok fixtures + superseded + parse + prior-art "
-          "+ 3 planted verdicts (stale->premise/stale, prior-art->premise/review, "
-          "missing-block->premise/review) + disarm-cmd + fail-loud + "
+          "+ D1 (version bump not a dep, target dep is) + D2 (unrelated/partial "
+          "rows do not clear, named row does) + 3 planted verdicts "
+          "(stale->premise/stale, prior-art->premise/review, "
+          "missing-block->premise/review) + D4 (blocked exits 1, ok exits 0) "
+          "+ disarm-cmd + fail-loud + "
           "404-DELETE-tolerated/500-DELETE-loud agree")
+
+
+def _exit_code(verdict: str) -> int:
+    """``ok`` → 0; ``stale``/``review`` → 1.
+
+    A blocked PR must not report success: a green check while the PR is
+    blocked is worse than no check (D4). The workflow step fails with this
+    code, so the check conclusion is failure, not success.
+    """
+    return 0 if verdict == "ok" else 1
+
+
+def _rescan_exit_code(findings: list[tuple[str, str]]) -> int:
+    """Non-zero when the sweep leaves a PR stale; a review-only sweep is complete."""
+    stale = [pr for pr, verdict in findings if verdict == "stale"]
+    if stale:
+        print(f"premise_check: {len(stale)} stale PR(s) — {', '.join(stale)}")
+        return 1
+    return 0
 
 
 def main(argv: list[str]) -> int:
@@ -543,12 +769,11 @@ def main(argv: list[str]) -> int:
         return 0
 
     if args.check_pr:
-        check_pr(repo, args.check_pr)
-        return 0
+        verdict = check_pr(repo, args.check_pr)
+        return _exit_code(verdict)
 
     if args.rescan:
-        rescan(repo)
-        return 0
+        return _rescan_exit_code(rescan(repo))
 
     ap.error("one of --self-test, --check-body, --check-pr, --rescan is required")
     return 2
