@@ -1,7 +1,7 @@
 # Wow.exe 1.60.1.71427 — fetched, packed, and what that means for the durability tiebreaker
 
 **Date:** 2026-12-15
-**Relates to:** `2026-12-15-max-durability-formula-fit.md` (the formula fit and its
+**Relates to:** `archive/2026-12-15-max-durability-formula-fit.md` (the formula fit and its
 "disassembly was not run" note), `2026-12-14-client-oracle-cdn-extraction-ruling.md`.
 **Card:** `t_2379a6a7` (disassembly tiebreaker). Follow-up: unpack/dynamic disassembly card.
 
