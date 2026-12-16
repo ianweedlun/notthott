@@ -1,5 +1,17 @@
 # STATE — the execution snapshot (the tender's need-to-knows)
 
+> **2026-12-15, owner ruling
+> `2026-12-15-owner-proxy-ruling.md`:** decision points that do not
+> require the owner route to the **standing owner-proxy** — verify routing,
+> merge bless/hold, in-lane sequencing, in-card scope cuts, registered
+> failures. Recorded per ruling in the card thread; precedent-setting ones
+> land in `docs/decisions/`. Non-delegable: founding intent, credentials,
+> serving infra, crew/model budget, matters of taste and design.
+> Owner amendment same day: **a proxy validation IS the merge
+> authorization** — validated changes squash-merge under the repo's normal
+> discipline; owner decisions are for taste and design. Mechanics (seats,
+> dispatch, merge plumbing) are out of tree: `~/hermes-setup/decisions/`.
+
 > **2026-12-15 (~18:20–18:30 EST), owner ruling
 > `2026-12-15-determinism-artifact-boundary-ruling.md`:** determinism binds at
 > the artifact boundary — render output is a pure function of (data, design
@@ -48,7 +60,7 @@ owns which capabilities exist; `docs/roadmap-2026-12-14.md` owns the order;
 this file owns *right now*.
 
 **As of:** 2026-12-15 19:51 EST — the Boot-Key discrepancy is RESOLVED and
-LANDED (#596, squash `f62f142f59`, 17:39 EST): fry's reconciliation
+LANDED (#596, squash `f62f142f59`, 17:39 EST): the discovery seat's reconciliation
 (t_c01d9399) named `9de118…` as the encoding EKey the assembler's column
 bug (`BC = build["encoding"]…`) wrote into the `.build.info` Build Key
 slot; t_fe88c335's fix gives `cdn_assembler.py` `build_key_of()` (Build
@@ -80,20 +92,20 @@ green at 95 files, CI contract+importer success on update-merge head
 Search-parser fix MERGED earlier (#587, squash
 1714aa0b03); tender verified
 main's advance to 5f475018ff. Wave 3's opener is **MERGED**: #584 (squash 73db8e0af0)
-landed the 71427 oracle-derived world DB (t_dd6d2d18, amy-verified
+landed the 71427 oracle-derived world DB (t_dd6d2d18, verifier-verified
 t_c3d5fdf4 PASS); #582 (squash be2159059a) merged the unpack round-2
-documented negative with fry's five audit-prose corrections (t_8d1e1b41,
+documented negative with the discovery seat's five audit-prose corrections (t_8d1e1b41,
 t_5856c5ba); #583 (squash 4bc13f6f0a) merged the client-build ledger.
 The live-deploy implementation precondition is met — t_7f06ed32 executes
 after the in-flight chain (see its lane). Avatars **MERGED**: PR #585 squash
-5f475018ff landed 13:12 EST (merge card t_ff1d80ff) — amy-verified
+5f475018ff landed 13:12 EST (merge card t_ff1d80ff) — verifier-verified
 765381f215 + the two t_f5381cb3 fix commits (00c07ec80d reader override +
-re-baked goldens, 06e04636c no-model allowlist), fry bless t_1140de6b
+re-baked goldens, 06e04636c no-model allowlist), the discovery seat's bless t_1140de6b
 GREEN. The branch was BEHIND and the ruleset enforces strict up-to-date,
 so it was updated (fc4ab41a, both checks green on the new head) per the
 merge recipe, then squashed. Busts ship live with the t_7f06ed32
 rebuild + swap. The search-parser zero-state chain is CLOSED: t_6b713127
-fixed (t_47c353c8, id chips survive the fallback); amy's re-verify
+fixed (t_47c353c8, id chips survive the fallback); the verifier's re-verify
 t_f1378616 FAILed the PR only on merge-conflict + missing exact-head CI —
 the tender updated the branch onto main (merge 150da14b5b, both local
 gates green on the merged tree), CI contract+importer went SUCCESS on
@@ -155,8 +167,8 @@ item-gate fixture baseline + contract allowlist fix; page/item gates
 63/22 plants green. #570 (4645a91ea3) merged the reproducible wow-exe
 fetch + pins (self-test 15/15 incl. plants 13–15); #571 (36846fc9fa)
 recorded the unpack blocker. #568/#569 merged (7007c80b5d / 16808298a6):
-the max-durability fit and the 263-key committed base, amy-verified
-(t_848822b5). t_b2c44c01 is running (fry) on the ruling's replacement of
+the max-durability fit and the 263-key committed base, verifier-verified
+(t_848822b5). t_b2c44c01 is running (discovery) on the ruling's replacement of
 the stale 1.12.1 tier-2 extract. Live deploy of #561/#564 is gated on the
 71427 read model — see t_7f06ed32.
 
@@ -165,26 +177,26 @@ the stale 1.12.1 tier-2 extract. Live deploy of #561/#564 is gated on the
 | lane | card(s) | state |
 |---|---|---|
 | Client oracle | t_d2c8a3db | **DONE** — PR #550 merged (squash 6566636015); ruling recorded at `docs/decisions/2026-12-14-client-oracle-cdn-extraction-ruling.md`. Follow-ups MERGED: re-pin t_5a93f6c6 (#560, squash 0e3c94bc04, 21:14 EST) + assembler promotion t_ba433b23 (#559, squash b8ab3eea10, 20:51 EST). Reproducible wow-exe fetch + pins MERGED — t_a67e4186 (#570, squash 4645a91ea3, self-test 15/15 incl. plants 13–15). Unpack-blocker record MERGED — t_19b800d7 (#571, squash 36846fc9fa). |
-| Oracle children (promoted) | t_d051900b icons MERGED — PR #552; t_285e5ffe census 0–1 MERGED — PR #553; t_8167cd8b armory MERGED — PR #554; t_57153d52 source register MERGED — PR #555; t_11d9a75a Moonbrook MERGED — #561/#562; t_8710b7b5 trust surface IMPLEMENTATION MERGED — #561; acceptance residual split: t_e78915d4 blocked (owner say-it-out-loud + dwight proof), t_d7b36279 MERGED — #564 (squash e072ace7e0: design_gate, two_render, ask filter support, /search/ order, Prove-It focus); t_f48de72b avatars MERGED — PR #585 (squash 5f475018ff, 13:12 EST) | auto-promoted when t_d2c8a3db completed; the dispatcher admits them as the seat frees |
-| Addon v1 | t_1c717f17 / PR #542 | **MERGED** (squash 535b0a4a, 17:18 EST) after rework t_c17e99b5 — fry re-verify t_f013ff35 GREEN (57/57 captures, 63 gate plants die, schema-99 refuses by name) + dwight browser proof t_9fde4015 GREEN. Deployed to :8765 17:28 EST (model of record `518744a2…`, double render byte-identical, all gates green, `/character/` 200 with `data-origin="visitor"` stamps). A redundant second re-verify (t_8b14b6ce, spawned by a parallel run) was still in flight at merge; its verdict is moot but its evidence lands on the card. |
-| Ask engine | t_4a8213a7 (card 4) **MERGED** — PR #549 (squash b234b763a4, 18:25 EST): question gate + no-model gate + CI wiring + CAPABILITIES flip (6/10 shipped); fry verify t_4ff57f03 GREEN. Ask cards 1–4 all merged (#538/#540/#546/#549); t_2f163c7d (card 3) **MERGED** (#546, squash 802ee2afbe, 18:03 EST) — fry verify t_d6970ebd GREEN (10/10); branch was BEHIND main so main was merged via throwaway worktree and the merged tree re-verified locally (all gates + cargo + smoke) before push; deployed to :8765 18:04 EST (double render byte-identical, model of record `518744a2…`, serve unit restarted for the new route) | cards 1–3 merged (#538, #540, #546) |
+| Oracle children (promoted) | t_d051900b icons MERGED — PR #552; t_285e5ffe census 0–1 MERGED — PR #553; t_8167cd8b armory MERGED — PR #554; t_57153d52 source register MERGED — PR #555; t_11d9a75a Moonbrook MERGED — #561/#562; t_8710b7b5 trust surface IMPLEMENTATION MERGED — #561; acceptance residual split: t_e78915d4 blocked (owner say-it-out-loud + QA proof), t_d7b36279 MERGED — #564 (squash e072ace7e0: design_gate, two_render, ask filter support, /search/ order, Prove-It focus); t_f48de72b avatars MERGED — PR #585 (squash 5f475018ff, 13:12 EST) | auto-promoted when t_d2c8a3db completed |
+| Addon v1 | t_1c717f17 / PR #542 | **MERGED** (squash 535b0a4a, 17:18 EST) after rework t_c17e99b5 — discovery re-verify t_f013ff35 GREEN (57/57 captures, 63 gate plants die, schema-99 refuses by name) + QA browser proof t_9fde4015 GREEN. Deployed to :8765 17:28 EST (model of record `518744a2…`, double render byte-identical, all gates green, `/character/` 200 with `data-origin="visitor"` stamps). A redundant second re-verify (t_8b14b6ce, spawned by a parallel run) was still in flight at merge; its verdict is moot but its evidence lands on the card. |
+| Ask engine | t_4a8213a7 (card 4) **MERGED** — PR #549 (squash b234b763a4, 18:25 EST): question gate + no-model gate + CI wiring + CAPABILITIES flip (6/10 shipped); discovery verify t_4ff57f03 GREEN. Ask cards 1–4 all merged (#538/#540/#546/#549); t_2f163c7d (card 3) **MERGED** (#546, squash 802ee2afbe, 18:03 EST) — discovery verify t_d6970ebd GREEN (10/10); branch was BEHIND main so main was merged via throwaway worktree and the merged tree re-verified locally (all gates + cargo + smoke) before push; deployed to :8765 18:04 EST (double render byte-identical, model of record `518744a2…`, serve unit restarted for the new route) | cards 1–3 merged (#538, #540, #546) |
 | Market | PR #545 merged | first snapshot pinned (104,290 entries); next cards wait for Wave 2 freshness display |
 | Live deploy | t_7f06ed32 | **UNBLOCKED — all prerequisites merged** — #584 (73db8e0af0)
-landed the 71427 oracle-derived world DB (amy t_c3d5fdf4); ordering: search fix MERGED (#587, squash 1714aa0b03, amy
+landed the 71427 oracle-derived world DB (verifier t_c3d5fdf4); ordering: search fix MERGED (#587, squash 1714aa0b03, verifier
 t_f1378616 verdict remediated by the update-branch recipe) →
 rebuild + swap from the 71427 read model (SkillLine re-point per the
 deploy-recipe note). Was: 71346 read model (meta built_at
-2026-12-14T15:30:03Z, source sha 152a0987…), no 71427 world DB; live :8765 serves the 71346 read model with 71427 client icons and zero #561 markers (/prove-it/ 404). Do not rebuild from 71346 (drops the 71427 client chips). Owner ruling `2026-12-15-retire-cmangos-world-db-ruling.md`: CMaNGOS data retired — no re-stage exists or will be requested; the world DB is ours, derived from the client-data oracle (build bumps are routine: note the version, update the DB). Unblock path: carded as **t_dd6d2d18** (bender-seek, cut 2026-12-15 ~10:30 EST) — build the 71427 oracle-derived world DB, rebuild the read model; the deploy itself stays this card's work. |
+2026-12-14T15:30:03Z, source sha 152a0987…), no 71427 world DB; live :8765 serves the 71346 read model with 71427 client icons and zero #561 markers (/prove-it/ 404). Do not rebuild from 71346 (drops the 71427 client chips). Owner ruling `2026-12-15-retire-cmangos-world-db-ruling.md`: CMaNGOS data retired — no re-stage exists or will be requested; the world DB is ours, derived from the client-data oracle (build bumps are routine: note the version, update the DB). Unblock path: carded as **t_dd6d2d18** (the then-discovery seat, cut 2026-12-15 ~10:30 EST) — build the 71427 oracle-derived world DB, rebuild the read model; the deploy itself stays this card's work. |
 | Avatars | t_f48de72b → PR #585 | **MERGED** — squash 5f475018ff,
-13:12 EST (t_ff1d80ff). amy six-gate GREEN at 765381f215 (t_3aab477b);
+13:12 EST (t_ff1d80ff). the verifier's six-gate GREEN at 765381f215 (t_3aab477b);
 fix commits t_f5381cb3 (reader override + re-baked goldens + no-model
-allowlist); fry bless t_1140de6b GREEN. Branch updated to fc4ab41a
+allowlist); the discovery seat's bless t_1140de6b GREEN. Branch updated to fc4ab41a
 (CI green on the new head) before the squash — BEHIND is semantic
 under the strict-up-to-date ruleset. Goes live at the t_7f06ed32
 rebuild + swap. |
 | Addon repo | t_94a1e758 | **PIN MERGED** — remote `ianweedlun/notthott-addon` live: `main` = fdd213907, tag `v0.25.0` (4e1ac0af → fdd2139), ls-remote hash-verified 2026-12-15 ~10:30 EST from the owner's folder `~/projects/notthott-addon` (the earlier "pushed" claim was false — repo was empty until the tender re-pushed; see the card comment). Pin PR #579 squash-merged → **main 09960b9f06**, CI green on the squash. Sole open item: apply `addon/AGENTS.md.amendment` → `addon/AGENTS.md` (protected write, owner-present session). t_a8b5a937 dispatchable. |
-| Max durability | t_b4fbeeb2 / t_2379a6a7 | **MERGED** — #568 (7007c80b5d) fit/validate + #569 (16808298a6) 263-key committed base, amy verified t_848822b5. t_2379a6a7 resolved by owner call (a) 2026-12-15 (server-received accepted; binary tiebreaker closed by the ratified ruling + the unpack lane). Card archived — the platform refuses `complete` on triage, so it was archived (restorable) after owner call (a) resolved it. |
-| Tier-2 extract replacement | t_b2c44c01 | **DONE — finding** (fry, 02:52 EST): no current public tier-2 `item_template.MaxDurability` extract exists. ForeverCore datapackage (producerCommit 4e1cd841c94d41348635d7c67a7280c8ad9960c5) lists no item_template resource; the only full DB with it is cmangos 1.12.1 z2815 (commit 28ef6259c782928b08a8dc9cacf6bc02e64f2b29, 2024-01-17, GPL-3.0, 17,718 rows). No rebrand, no tier move, no repo change (scratch workspace; verified by the tender). Blocked on the owner staging the server item_template — or a current full DB including it — for the ruling's replacement to land. Receipt note MERGED — t_eb1c8247 (#575, squash 8be4d63b53, 04:36 EST); amy verify t_044e6cef PASS (29/29 item plants, 63/63 page plants, real model 8159/8159 answered cells noted, old model refused by name; superseded/unlisted/missing registry refused by name). Owner ruling `2026-12-15-retire-cmangos-world-db-ruling.md` retires CMaNGOS as a source — the replacement comes from our own world DB derived from the client-data oracle (computed/derived-tier receipts); t_b2c44c01's gate is implementation, no longer owner staging. |
+| Max durability | t_b4fbeeb2 / t_2379a6a7 | **MERGED** — #568 (7007c80b5d) fit/validate + #569 (16808298a6) 263-key committed base, verifier verified t_848822b5. t_2379a6a7 resolved by owner call (a) 2026-12-15 (server-received accepted; binary tiebreaker closed by the ratified ruling + the unpack lane). Card archived — the platform refuses `complete` on triage, so it was archived (restorable) after owner call (a) resolved it. |
+| Tier-2 extract replacement | t_b2c44c01 | **DONE — finding** (discovery, 02:52 EST): no current public tier-2 `item_template.MaxDurability` extract exists. ForeverCore datapackage (producerCommit 4e1cd841c94d41348635d7c67a7280c8ad9960c5) lists no item_template resource; the only full DB with it is cmangos 1.12.1 z2815 (commit 28ef6259c782928b08a8dc9cacf6bc02e64f2b29, 2024-01-17, GPL-3.0, 17,718 rows). No rebrand, no tier move, no repo change (scratch workspace; verified by the tender). Blocked on the owner staging the server item_template — or a current full DB including it — for the ruling's replacement to land. Receipt note MERGED — t_eb1c8247 (#575, squash 8be4d63b53, 04:36 EST); verifier verify t_044e6cef PASS (29/29 item plants, 63/63 page plants, real model 8159/8159 answered cells noted, old model refused by name; superseded/unlisted/missing registry refused by name). Owner ruling `2026-12-15-retire-cmangos-world-db-ruling.md` retires CMaNGOS as a source — the replacement comes from our own world DB derived from the client-data oracle (computed/derived-tier receipts); t_b2c44c01's gate is implementation, no longer owner staging. |
 
 ## Next cardable (in wave order — cut only when the wave opens)
 
@@ -225,7 +237,7 @@ rebuild + swap. |
   importer green on it, and the serve battery passes (root 200, `/item/`
   404, `/item/25/` 200, search 63,210 entries / 0 null urls).
 - #575 merge gate closed: squash 8be4d63b53 on main (2026-12-15 04:36
-  EST), CI contract+importer green on head 2bda9a7e7c, amy verify
+  EST), CI contract+importer green on head 2bda9a7e7c, verifier verify
   t_044e6cef PASS. The shared main tree's uncommitted partial
   (testing/item_page_gate.py:1013 SyntaxError, no
   durability-source-registry.json) is NOT in the PR and is not merged —
@@ -255,7 +267,7 @@ rebuild + swap. |
   replaced — do not insist on a server/same-build attestation the brief does not
   require; receipts name the actual oracle
   (`docs/decisions/2026-12-15-client-data-oracle-and-receipts-ruling.md`).
-- bender seat: not for implementation (three refuted completions).
+- Implementation routes to the implementer seat; refuted completions are recorded as experiment data.
 - external-resources gate: `data:` favicons are inline, not off-page — allow
   non-network `data:` URIs; B15's invariant is "nothing reaches off-page," and
   the gate over-enforced by flagging `data:` (see
@@ -264,9 +276,9 @@ rebuild + swap. |
   (889cdaa027), fixture baseline regenerated for 5c19ed8357 (a3ac0bb9e4),
   item gate allows inline data: favicons (c6e559bdc9), no-model allowlist
   for the design gate's test-only playwright (d726d2813a). Item gate plain
-  and self-test green (22 plants). Verify card t_8ad45bd9 running for amy;
+  and self-test green (22 plants). Verify card t_8ad45bd9 running for the verifier;
   CI contract pending / importer green at last check.
-  fry = discovery + verification; amy = verification; dwight = visitor
+  the discovery seat = discovery + verification; the verifier seat = verification; the QA seat = visitor
   proofs. Verification is never the implementer.
 - Bootable store, offline wall measured (t_8fca9135, 2026-12-15 ~14:30 EST):
   the ERROR #134 retail-schema crash is the client resolving its product

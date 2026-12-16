@@ -1,5 +1,9 @@
 # data/importer — the dump importer, moved
 
+The end-to-end derivation quickstart (clone → CDN oracle → read model
+→ render → gates) lives in `docs/CONTRIBUTING-DATA.md`; this file is
+the importer's move provenance and its declared staged dependencies.
+
 The two Python producers from the predecessor tree
 (`ianweedlun/notthott` @ `archive/poc-final`, commit `d3710dcc`), moved in
 **as a move, not a rewrite** (owner absorption ruling, 2026-12-13). The

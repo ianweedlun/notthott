@@ -4,7 +4,7 @@
   their own addon dump, the browser parses it, stores it in localStorage,
   and renders it. Zero user data server-side** (`t_1c717f17`, per the
   owner directive in `docs/decisions/2026-12-14-owner-directives-late.md`
-  §3 and fry's discovery brief in `t_08285491`). The page (`site/render`,
+  §3 and the discovery seat's brief in `t_08285491`). The page (`site/render`,
   inline runtime JS over deterministic static bytes) reads
   `HermesAddonDB`/`NotthottDB` dumps with a bounded Lua-table reader — no
   eval, the same cap table and named refusal codes as
