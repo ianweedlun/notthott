@@ -2385,8 +2385,12 @@ def self_test(dist: Path):
     # visitor-refusals: the root-global check is dropped — any dump opens,
     # and the named refusal dies with it. The behavioural harness must
     # notice (a sentence check would not: the rest of the reader is honest).
+    # The shipped reader accepts three roots (NotthottAddonDB, HermesAddonDB,
+    # NotthottDB); the plant must name the check that is actually there, or
+    # the plant is a no-op and the gate would pass a dropped check.
     visitor.write_text(pristine_visitor.replace(
-        "if (root !== 'HermesAddonDB' && root !== 'NotthottDB') {",
+        "if (root !== 'NotthottAddonDB' && root !== 'HermesAddonDB' && "
+        "root !== 'NotthottDB') {",
         "if (false) {", 1))
     refuse("visitor-refusals", "visitor-refusals (root check dropped)")
     visitor.write_text(pristine_visitor)
