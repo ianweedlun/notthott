@@ -1,1 +1,0 @@
-The roadmap: waves from the recovered ideas (Dec 8 AH session, Dec 9 design chat, Dec 14 owner rulings). Sequences the CAPABILITIES rows; every item cites its source; carries the rejected/deferred list. Consumed by document-to-action-items into board cards.
