@@ -737,6 +737,26 @@ def self_test(dist: Path, hashes: dict[str, str], render_out: str) -> None:
     check_duplication(clean)
     check_serve_mime(clean, hashes)
 
+    # The count-line rule: a receipt naming a different asset hash must die
+    # by css-count-line. The receipt exists only in fixture mode (--dist has
+    # no render receipt), so the plant mutates the hashes the receipt is
+    # checked against rather than the tree.
+    global LAST_RULE
+    wrong = dict(hashes)
+    wrong["theme"] = "0" * 64
+    LAST_RULE = ""
+    try:
+        check_count_line(render_out, wrong)
+    except SystemExit:
+        if LAST_RULE != "css-count-line":
+            fail("self-test",
+                 f"css-count-line: died as {LAST_RULE or 'nothing'}, "
+                 f"expected css-count-line")
+    else:
+        fail("self-test",
+             "css-count-line: a receipt naming a wrong asset hash passed")
+    print("planted css-count-line: refused by name")
+
     specs = [
         ("no-inline-style", lambda tmp: plant_inline_style(clean, tmp)),
         ("css-asset-exists", lambda tmp: plant_missing_css(clean, tmp)),
