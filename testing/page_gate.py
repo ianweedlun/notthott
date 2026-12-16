@@ -129,8 +129,11 @@ def expected_from_model(model: Path):
             "select id from r_spells union select spell_id from r_recipes")})
         quest_ids = [r[0] for r in conn.execute(
             "select id from r_quests where name is not null and name != '' order by id")]
+        # Every roster row gets a page, including the rows the dataset
+        # records with an empty name (they carry a name absence — the
+        # renderer must not skip them, and the gate must expect them).
         npc_ids = [r[0] for r in conn.execute(
-            "select id from r_npcs where name is not null and name != '' order by id")]
+            "select id from r_npcs order by id")]
         suggest = {}
         for kind, fts, table in (
             ("item", "items_fts", "r_items"),
@@ -687,7 +690,7 @@ def check_npc_pages(dist: Path, expected: dict, fixture_traps: bool = True):
         fail(
             "npc-page-count",
             f"rendered npc pages {ids}, the model names "
-            f"{expected['npc_ids']} (named rows only)",
+            f"{expected['npc_ids']} (every roster row, including nameless)",
         )
 
     for id_ in ids:

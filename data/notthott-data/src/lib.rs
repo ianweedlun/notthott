@@ -112,7 +112,7 @@ const R_QUEST_REWARDS_COLUMNS: [&str; 5] =
 
 /// Schema versions this reader accepts. A new version is a schema change,
 /// not a string comparison.
-const SUPPORTED_SCHEMA_VERSIONS: [&str; 3] = ["1", "2", "3"];
+const SUPPORTED_SCHEMA_VERSIONS: [&str; 4] = ["1", "2", "3", "4"];
 
 /// A named refusal. Every way this module can say no is a variant here —
 /// no panics, no stringly-typed errors.
@@ -653,13 +653,17 @@ const R_NPC_DROPS_COLUMNS: [&str; 10] = [
     "built_at",
 ];
 
-/// The nine columns every `r_npc_vendor` row must carry (the reduced EG
-/// vendor stock; the snapshot family's provenance, per row).
-const R_NPC_VENDOR_COLUMNS: [&str; 9] = [
+/// The eleven columns every `r_npc_vendor` row must carry (the EG Link
+/// vendor stock; the snapshot family's provenance, per row). The
+/// per-standing prices, barter trades and cost items are separate tables,
+/// probed with their parents.
+const R_NPC_VENDOR_COLUMNS: [&str; 11] = [
     "npc_id",
     "item_id",
-    "cost_copper",
     "stack",
+    "sources",
+    "limited",
+    "stock_max",
     "source",
     "sha256",
     "licence",
@@ -970,6 +974,14 @@ pub struct Npc {
     pub level_max: Field<i64>,
     pub rank: Field<i64>,
     pub faction_template: Field<i64>,
+    /// The data file's own absence reason for each section, when it
+    /// records one. `None` means the section has rows (or the dataset
+    /// simply carries no reason); the page prints these sentences instead
+    /// of inventing a blank.
+    pub name_absent: Option<String>,
+    pub spawn_absent: Option<String>,
+    pub drop_absent: Option<String>,
+    pub vendor_absent: Option<String>,
 }
 
 /// One spawn point (`r_npc_spawns`): the pinned dataset's where, in world
@@ -1001,18 +1013,54 @@ pub struct NpcDrop {
     pub item_route: ItemRoute,
 }
 
-/// One vendor-stock entry (`r_npc_vendor`): what the npc sells and at what
-/// price, from the reduced EG Link vendor snapshot. Snapshot tier — the
-/// client caches are a dated capture, ranked below the oracle build — and
-/// the row's own source/sha256/licence/upstream are the stamp verbatim.
+/// One per-standing copper price on a vendor entry: the standing id
+/// (4 Neutral, 5 Friendly, 6 Honored, 7 Revered, 8 Exalted) and the
+/// snapshot's copper price for it. A standing with no row is a named
+/// absence for that standing, never 0c.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VendorPrice {
+    pub standing: i64,
+    pub copper: i64,
+}
+
+/// One barter trade exactly as the snapshot recorded it —
+/// `{"<key>": {"<standing>": <amount>}}` flattened to its key, standing
+/// and amount. Rendered in its own form; never converted to copper.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BarteredCost {
+    pub key: String,
+    pub standing: i64,
+    pub amount: i64,
+}
+
+/// One non-copper cost item: an itemId trade, a currencyId trade, or
+/// both (Honor Points and the like), with the snapshot's amount.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VendorCostItem {
+    pub amount: i64,
+    pub item_id: Option<i64>,
+    pub currency_id: Option<i64>,
+    pub name: Option<String>,
+}
+
+/// One vendor-stock entry (`r_npc_vendor`): what the npc sells, in what
+/// stack, at what per-standing prices, and with what barter, cost-item
+/// and limited-stock forms. Snapshot tier — the EG Link caches are a
+/// dated capture, ranked below the oracle build — and the row's own
+/// source/sha256/licence/upstream are the stamp verbatim.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NpcVendorEntry {
     pub npc_id: i64,
     pub item_id: i64,
     pub built_at: Age,
     pub stamp: Stamp,
-    pub cost_copper: Field<i64>,
     pub stack: Field<i64>,
+    pub sources: Field<i64>,
+    pub prices: Vec<VendorPrice>,
+    pub bartered: Vec<BarteredCost>,
+    pub cost_items: Vec<VendorCostItem>,
+    pub limited: Field<bool>,
+    pub stock_max: Field<i64>,
     pub item_route: ItemRoute,
 }
 
@@ -1723,10 +1771,14 @@ impl ReadModel {
             return Ok(None);
         }
         self.refuse_unpinned_roster()?;
-        let sql = "SELECT id, name, zone, faction, source_db, source_table, \
-                   source_id, built_at, subname, level_min, level_max, rank, \
-                   faction_template \
-                   FROM r_npcs WHERE id = ?1";
+        let sql = "SELECT r_npcs.id, r_npcs.name, r_npcs.zone, r_npcs.faction, \
+                   r_npcs.source_db, r_npcs.source_table, r_npcs.source_id, \
+                   r_npcs.built_at, r_npcs.subname, r_npcs.level_min, \
+                   r_npcs.level_max, r_npcs.rank, r_npcs.faction_template, \
+                   absence.name, absence.spawns, absence.drops, absence.vendor \
+                   FROM r_npcs \
+                   LEFT JOIN r_npc_absence absence ON absence.npc_id = r_npcs.id \
+                   WHERE r_npcs.id = ?1";
         let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
         let found = stmt.query_row([id], |row| self.row_to_npc(row));
         match found {
@@ -1738,18 +1790,23 @@ impl ReadModel {
         }
     }
 
-    /// Every named npc, ascending by id — the roster the renderer's
-    /// `/npc/<id>/` loop walks. A nameless row is not a page.
+    /// Every roster row, ascending by id — the roster the renderer's
+    /// `/npc/<id>/` loop walks. A nameless row still gets a page: it
+    /// carries the data file's name absence, and the page must not skip
+    /// it (the eight overlay rows with an empty name are roster rows).
     pub fn npcs(&self) -> Result<Vec<Npc>, ReadError> {
         if !self.has_npc_roster {
             return Ok(Vec::new());
         }
         self.refuse_unpinned_roster()?;
-        let sql = "SELECT id, name, zone, faction, source_db, source_table, \
-                   source_id, built_at, subname, level_min, level_max, rank, \
-                   faction_template \
+        let sql = "SELECT r_npcs.id, r_npcs.name, r_npcs.zone, r_npcs.faction, \
+                   r_npcs.source_db, r_npcs.source_table, r_npcs.source_id, \
+                   r_npcs.built_at, r_npcs.subname, r_npcs.level_min, \
+                   r_npcs.level_max, r_npcs.rank, r_npcs.faction_template, \
+                   absence.name, absence.spawns, absence.drops, absence.vendor \
                    FROM r_npcs \
-                   WHERE name IS NOT NULL AND name != '' ORDER BY id ASC";
+                   LEFT JOIN r_npc_absence absence ON absence.npc_id = r_npcs.id \
+                   ORDER BY r_npcs.id ASC";
         let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
         let rows = stmt.query_map([], |row| self.row_to_npc(row)).map_err(query_failed)?;
         let mut npcs = Vec::new();
@@ -1850,51 +1907,136 @@ impl ReadModel {
         Ok(drops)
     }
 
-    /// The npc's vendor stock, ordered by item id — the what and the price.
-    /// Snapshot tier throughout (the EG Link caches), stamped per row.
+    /// The entry's detail rows for one item, or an empty list when the
+    /// snapshot records none for that section (a barter-only entry has no
+    /// price rows; a copper-only entry has no barter rows).
+    fn find_entry<T: Clone>(list: &[(i64, Vec<T>)], item_id: i64) -> Vec<T> {
+        list.iter()
+            .find(|(id, _)| *id == item_id)
+            .map(|(_, values)| values.clone())
+            .unwrap_or_default()
+    }
+
+    /// The npc's vendor stock, ordered by item id — what it sells, in
+    /// what stack, at which per-standing prices, and with what barter,
+    /// cost-item and limited-stock forms. Snapshot tier throughout (the
+    /// EG Link caches), stamped per row. A price table row is the only
+    /// price; a standing with no row is an absence for that standing, and
+    /// an entry with no price row at all is a barter/cost-item trade,
+    /// never 0c.
     pub fn npc_vendor(&self, npc_id: i64) -> Result<Vec<NpcVendorEntry>, ReadError> {
         if !self.has_npc_vendor {
             return Ok(Vec::new());
         }
-        let sql = "SELECT item_id, cost_copper, stack, source, sha256, licence, \
-                   upstream, built_at \
-                   FROM r_npc_vendor WHERE npc_id = ?1 ORDER BY item_id ASC";
-        let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+        let base_sql = "SELECT item_id, stack, sources, limited, stock_max, \
+                        source, sha256, licence, upstream, built_at \
+                        FROM r_npc_vendor WHERE npc_id = ?1 ORDER BY item_id ASC";
+        let mut stmt = self.conn.prepare(base_sql).map_err(query_failed)?;
         let rows = stmt.query_map([npc_id], |row| {
             let stamp = Stamp::Snapshot {
-                source: row.get(3)?,
-                sha256: row.get(4)?,
-                licence: row.get(5)?,
-                upstream: row.get(6)?,
+                source: row.get(5)?,
+                sha256: row.get(6)?,
+                licence: row.get(7)?,
+                upstream: row.get(8)?,
             };
-            let built_at = Age(row.get(7)?);
-            Ok(NpcVendorEntry {
+            let built_at = Age(row.get(9)?);
+            Ok((row.get::<_, i64>(0)?, built_at, stamp,
+                row.get::<_, Option<i64>>(1)?, row.get::<_, Option<i64>>(2)?,
+                row.get::<_, Option<bool>>(3)?, row.get::<_, Option<i64>>(4)?))
+        }).map_err(query_failed)?;
+        let mut bases: Vec<(i64, Age, Stamp, Option<i64>, Option<i64>, Option<bool>, Option<i64>)> =
+            Vec::new();
+        for row in rows {
+            bases.push(row.map_err(query_failed)?);
+        }
+
+        let mut prices: Vec<(i64, Vec<VendorPrice>)> = Vec::new();
+        {
+            let sql = "SELECT item_id, standing, cost_copper FROM r_npc_vendor_price \
+                       WHERE npc_id = ?1 ORDER BY item_id ASC, standing ASC";
+            let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+            let rows = stmt.query_map([npc_id], |row| {
+                Ok((row.get::<_, i64>(0)?, VendorPrice {
+                    standing: row.get(1)?,
+                    copper: row.get(2)?,
+                }))
+            }).map_err(query_failed)?;
+            for row in rows {
+                let (item_id, price) = row.map_err(query_failed)?;
+                match prices.iter_mut().find(|(id, _)| *id == item_id) {
+                    Some((_, list)) => list.push(price),
+                    None => prices.push((item_id, vec![price])),
+                }
+            }
+        }
+
+        let mut bartered: Vec<(i64, Vec<BarteredCost>)> = Vec::new();
+        {
+            let sql = "SELECT item_id, ordinal, key, standing, amount \
+                       FROM r_npc_vendor_bartered WHERE npc_id = ?1 \
+                       ORDER BY item_id ASC, ordinal ASC";
+            let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+            let rows = stmt.query_map([npc_id], |row| {
+                Ok((row.get::<_, i64>(0)?, BarteredCost {
+                    key: row.get(2)?,
+                    standing: row.get(3)?,
+                    amount: row.get(4)?,
+                }))
+            }).map_err(query_failed)?;
+            for row in rows {
+                let (item_id, cost) = row.map_err(query_failed)?;
+                match bartered.iter_mut().find(|(id, _)| *id == item_id) {
+                    Some((_, list)) => list.push(cost),
+                    None => bartered.push((item_id, vec![cost])),
+                }
+            }
+        }
+
+        let mut cost_items: Vec<(i64, Vec<VendorCostItem>)> = Vec::new();
+        {
+            let sql = "SELECT vendor_item_id, ordinal, amount, item_id, currency_id, name \
+                       FROM r_npc_vendor_cost_item WHERE npc_id = ?1 \
+                       ORDER BY vendor_item_id ASC, ordinal ASC";
+            let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+            let rows = stmt.query_map([npc_id], |row| {
+                Ok((row.get::<_, i64>(0)?, VendorCostItem {
+                    amount: row.get(2)?,
+                    item_id: row.get(3)?,
+                    currency_id: row.get(4)?,
+                    name: row.get(5)?,
+                }))
+            }).map_err(query_failed)?;
+            for row in rows {
+                let (item_id, cost) = row.map_err(query_failed)?;
+                match cost_items.iter_mut().find(|(id, _)| *id == item_id) {
+                    Some((_, list)) => list.push(cost),
+                    None => cost_items.push((item_id, vec![cost])),
+                }
+            }
+        }
+
+        let mut entries = Vec::new();
+        for (item_id, built_at, stamp, stack, sources, limited, stock_max) in bases {
+            let prices = Self::find_entry(&prices, item_id);
+            let bartered = Self::find_entry(&bartered, item_id);
+            let cost_items = Self::find_entry(&cost_items, item_id);
+            entries.push(NpcVendorEntry {
                 npc_id,
-                item_id: row.get(0)?,
+                item_id,
                 built_at: built_at.clone(),
                 stamp: stamp.clone(),
-                cost_copper: vendor_field!(
-                    "cost_copper",
-                    row.get::<_, Option<i64>>(1)?,
-                    &stamp,
-                    &built_at,
-                    snapshot_int
-                ),
-                stack: vendor_field!(
-                    "stack",
-                    row.get::<_, Option<i64>>(2)?,
-                    &stamp,
-                    &built_at,
-                    snapshot_int
-                ),
+                stack: vendor_field!("stack", stack, &stamp, &built_at, snapshot_int),
+                sources: vendor_field!("sources", sources, &stamp, &built_at, snapshot_int),
+                prices,
+                bartered,
+                cost_items,
+                limited: vendor_field!("limited", limited, &stamp, &built_at, snapshot_bool),
+                stock_max: vendor_field!("stock_max", stock_max, &stamp, &built_at, snapshot_int),
                 item_route: ItemRoute::Page,
-            })
-        }).map_err(query_failed)?;
-        let mut entries = Vec::new();
-        for row in rows {
-            let mut entry = row.map_err(query_failed)?;
+            });
+        }
+        for entry in &mut entries {
             entry.item_route = self.item_route(Some(entry.item_id))?;
-            entries.push(entry);
         }
         Ok(entries)
     }
@@ -1996,6 +2138,10 @@ impl ReadModel {
             level_max: npc_field!("level_max", row.get::<_, Option<i64>>(10)?, &stamp, &built_at, overlay_int),
             rank: npc_field!("rank", row.get::<_, Option<i64>>(11)?, &stamp, &built_at, overlay_int),
             faction_template: npc_field!("faction_template", row.get::<_, Option<i64>>(12)?, &stamp, &built_at, overlay_int),
+            name_absent: row.get(13)?,
+            spawn_absent: row.get(14)?,
+            drop_absent: row.get(15)?,
+            vendor_absent: row.get(16)?,
         })
     }
 
@@ -2654,6 +2800,15 @@ fn overlay_float(value: f64, stamp: &Stamp, built_at: &Age) -> Field<f64> {
 
 /// Snapshot-tier answered fields (the vendor stock's family): same shape
 /// as the overlay helpers, different rung of the ladder.
+fn snapshot_bool(value: bool, stamp: &Stamp, built_at: &Age) -> Field<bool> {
+    Field::Answered {
+        value,
+        stamp: stamp.clone(),
+        built_at: built_at.clone(),
+        tier: Tier::Snapshot,
+    }
+}
+
 fn snapshot_int(value: i64, stamp: &Stamp, built_at: &Age) -> Field<i64> {
     Field::Answered {
         value,

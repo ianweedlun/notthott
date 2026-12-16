@@ -415,8 +415,10 @@ fn main() {
         }
     }
 
-    // NPC pages (CAPABILITIES row 4): every named roster row gets
-    // `/npc/<id>/`. The page joins the row's spawns, drops and vendor
+    // NPC pages (CAPABILITIES row 4): every roster row gets
+    // `/npc/<id>/`, including the rows the dataset records with an empty
+    // name — they carry a name absence and must not be skipped. The page
+    // joins the row's spawns, drops and vendor
     // stock from the surfaces the read model carries; quests join by
     // name (documented precedent — several NPCs share a name, and the
     // page says so when this one's does). A group the model never built
@@ -430,9 +432,7 @@ fn main() {
     };
     let mut npc_pages = 0usize;
     for npc in &npcs {
-        let Some(npc_name) = npc.name.answered() else {
-            continue;
-        };
+        let npc_name = npc.name.answered().cloned();
         let spawns = match model.npc_spawns(npc.id) {
             Ok(spawns) => spawns,
             Err(e) => {
@@ -461,10 +461,13 @@ fn main() {
         // several NPCs share that name, the page says the join may
         // name another npc's quests; id matches are unambiguous.
         let id_str = npc.id.to_string();
-        let name_matches = npcs
-            .iter()
-            .filter(|other| other.name.answered() == Some(npc_name))
-            .count();
+        let name_matches = match &npc_name {
+            Some(name) => npcs
+                .iter()
+                .filter(|other| other.name.answered() == Some(name))
+                .count(),
+            None => 0,
+        };
         let mut npc_quests: Vec<(i64, String, String)> = Vec::new();
         let mut joined_by_name = false;
         for quest in &quests {
@@ -473,10 +476,14 @@ fn main() {
                 let Some(value) = field.answered() else {
                     continue;
                 };
-                if value == npc_name {
-                    roles.push(role);
-                    joined_by_name = true;
-                } else if value == &id_str {
+                if let Some(name) = &npc_name {
+                    if value == name {
+                        roles.push(role);
+                        joined_by_name = true;
+                        continue;
+                    }
+                }
+                if value == &id_str {
                     roles.push(role);
                 }
             }
@@ -2470,19 +2477,27 @@ fn render_npc_page(
     };
 
     let mut identity = String::new();
-    if let Field::Answered {
-        value,
-        stamp,
-        built_at,
-        tier,
-    } = &npc.name
-    {
-        let attrs = data_attrs("npc_name", stamp, &built_at.0, *tier, value);
-        identity.push_str(&format!(
-            r#"<tr><th scope="row">Name</th><td {attrs}>{} <small class="src">source: {}</small></td></tr>"#,
-            esc(value),
-            esc(&visible_source(stamp))
-        ));
+    match &npc.name {
+        Field::Absent { reason, .. } => {
+            let reason = npc.name_absent.as_deref().unwrap_or(reason);
+            identity.push_str(&format!(
+                r#"<tr><th scope="row">Name</th><td class="absent" data-field="npc_name" data-absent="1">{}</td></tr>"#,
+                esc(reason)
+            ));
+        }
+        Field::Answered {
+            value,
+            stamp,
+            built_at,
+            tier,
+        } => {
+            let attrs = data_attrs("npc_name", stamp, &built_at.0, *tier, value);
+            identity.push_str(&format!(
+                r#"<tr><th scope="row">Name</th><td {attrs}>{} <small class="src">source: {}</small></td></tr>"#,
+                esc(value),
+                esc(&visible_source(stamp))
+            ));
+        }
     }
     match &npc.subname {
         Field::Answered {
@@ -2586,9 +2601,12 @@ fn render_npc_page(
     // the spawn row's own stamp; an npc with no spawn rows says so.
     let mut spawns_html = String::new();
     if spawns.is_empty() {
-        spawns_html.push_str(
-            "<p class=\"absent\" data-absent=\"1\">the overlay dataset records no spawn points for this npc</p>",
-        );
+        let reason = npc.spawn_absent.as_deref()
+            .unwrap_or("the overlay dataset records no spawn points for this npc");
+        spawns_html.push_str(&format!(
+            "<p class=\"absent\" data-absent=\"1\">{}</p>",
+            esc(reason)
+        ));
     } else {
         spawns_html.push_str("<table><thead><tr><th>#</th><th>Map</th><th>X</th><th>Y</th><th>Z</th><th>Receipt</th></tr></thead><tbody>");
         for spawn in spawns {
@@ -2634,9 +2652,12 @@ fn render_npc_page(
     // reverse of the item page's quest-only scope, and the page says so.
     let mut drops_html = String::new();
     if drops.is_empty() {
-        drops_html.push_str(
-            "<p class=\"absent\" data-absent=\"1\">the overlay dataset records no drops for this npc</p>",
-        );
+        let reason = npc.drop_absent.as_deref()
+            .unwrap_or("the overlay dataset records no drops for this npc");
+        drops_html.push_str(&format!(
+            "<p class=\"absent\" data-absent=\"1\">{}</p>",
+            esc(reason)
+        ));
     } else {
         drops_html.push_str("<table><thead><tr><th>Item</th><th>Chance</th><th>Receipt</th></tr></thead><tbody>");
         for drop in drops {
@@ -2672,8 +2693,10 @@ fn render_npc_page(
         drops_html.push_str("</tbody></table>");
     }
 
-    // Vendor stock: the reduced EG Link snapshot. Price in copper shown
-    // as the player reads money (g/s/c), raw copper in the attribute.
+    // Vendor stock: the EG Link snapshot. Prices are per standing; the
+    // entry's barter, cost-item and limited-stock forms render in their
+    // own columns. A standing with no recorded price is not printed as
+    // 0c — it is simply not a price the snapshot carries.
     let money = |copper: i64| -> String {
         let (g, s, c) = (copper / 10_000, (copper % 10_000) / 100, copper % 100);
         let mut out = String::new();
@@ -2688,13 +2711,26 @@ fn render_npc_page(
         }
         out.trim_end().to_string()
     };
+    let standing_name = |standing: i64| -> String {
+        match standing {
+            4 => "Neutral".to_string(),
+            5 => "Friendly".to_string(),
+            6 => "Honored".to_string(),
+            7 => "Revered".to_string(),
+            8 => "Exalted".to_string(),
+            other => format!("standing {other}"),
+        }
+    };
     let mut vendor_html = String::new();
     if vendor.is_empty() {
-        vendor_html.push_str(
-            "<p class=\"absent\" data-absent=\"1\">the vendor snapshot records no stock for this npc</p>",
-        );
+        let reason = npc.vendor_absent.as_deref()
+            .unwrap_or("the vendor snapshot records no stock for this npc");
+        vendor_html.push_str(&format!(
+            "<p class=\"absent\" data-absent=\"1\">{}</p>",
+            esc(reason)
+        ));
     } else {
-        vendor_html.push_str("<table><thead><tr><th>Item</th><th>Cost</th><th>Stack</th><th>Receipt</th></tr></thead><tbody>");
+        vendor_html.push_str("<table><thead><tr><th>Item</th><th>Stack</th><th>Price</th><th>Special</th><th>Receipt</th></tr></thead><tbody>");
         for entry in vendor {
             let item_name = model.item_name(entry.item_id).ok().flatten();
             let item_cell = match (&entry.item_route, item_name) {
@@ -2709,48 +2745,117 @@ fn render_npc_page(
                     entry.item_id
                 ),
             };
-            let cost_cell = match &entry.cost_copper {
-                Field::Answered {
-                    value,
-                    stamp,
-                    built_at,
-                    tier,
-                } => {
+            let stack_cell = match &entry.stack {
+                Field::Answered { value, stamp, built_at, tier } => {
                     let attrs = data_attrs(
-                        "vendor_cost",
+                        "vendor_stack",
                         stamp,
                         &built_at.0,
                         *tier,
-                        &value.to_string(),
-                    );
-                    format!(
-                        r#"<td {attrs}>{} <small class="src">source: {}</small></td>"#,
-                        esc(&money(*value)),
-                        esc(&visible_source(stamp))
-                    )
-                }
-                Field::Absent { reason, .. } => absent_cell("vendor_cost", reason),
-            };
-            let stack_cell = match &entry.stack {
-                Field::Answered { value, .. } => {
-                    let attrs = data_attrs(
-                        "vendor_stack",
-                        &entry.stamp,
-                        &entry.built_at.0,
-                        Tier::Snapshot,
                         &value.to_string(),
                     );
                     format!(r#"<td {attrs}>{}</td>"#, value)
                 }
                 Field::Absent { reason, .. } => absent_cell("vendor_stack", reason),
             };
+            let price_cell = if entry.prices.is_empty() {
+                absent_cell(
+                    "vendor_cost",
+                    "the vendor snapshot records no copper price for this entry — it is a barter or cost-item trade, not 0c",
+                )
+            } else {
+                let shown = entry
+                    .prices
+                    .iter()
+                    .map(|price| {
+                        format!(
+                            "{} {}",
+                            standing_name(price.standing),
+                            money(price.copper)
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" · ");
+                let raw = entry
+                    .prices
+                    .iter()
+                    .map(|price| format!("{}={}", price.standing, price.copper))
+                    .collect::<Vec<_>>()
+                    .join(";");
+                let attrs = data_attrs(
+                    "vendor_cost",
+                    &entry.stamp,
+                    &entry.built_at.0,
+                    Tier::Snapshot,
+                    &raw,
+                );
+                format!("<td {attrs}>{}</td>", esc(&shown))
+            };
+            let mut specials: Vec<String> = Vec::new();
+            if !entry.bartered.is_empty() {
+                let trades = entry
+                    .bartered
+                    .iter()
+                    .map(|trade| {
+                        format!(
+                            "key {} → {} {}",
+                            trade.key,
+                            standing_name(trade.standing),
+                            trade.amount
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join("; ");
+                specials.push(format!("bartered: {trades}"));
+            }
+            if !entry.cost_items.is_empty() {
+                let costs = entry
+                    .cost_items
+                    .iter()
+                    .map(|cost| match (cost.item_id, cost.currency_id) {
+                        (Some(item_id), _) => format!("{}×item {item_id}", cost.amount),
+                        (None, Some(currency_id)) => {
+                            format!("{}×currency {currency_id}", cost.amount)
+                        }
+                        (None, None) => format!("{}×?", cost.amount),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                specials.push(format!("costItems: {costs}"));
+            }
+            if matches!(entry.limited.answered(), Some(true)) || entry.stock_max.answered().is_some() {
+                let max = entry
+                    .stock_max
+                    .answered()
+                    .map(|value| value.to_string())
+                    .unwrap_or_else(|| "?".to_string());
+                specials.push(format!("limited (stockMax {max})"));
+            }
+            let special_cell = if specials.is_empty() {
+                absent_cell(
+                    "vendor_special",
+                    "the vendor snapshot records no barter, cost-item or limited-stock form for this entry",
+                )
+            } else {
+                let shown = specials.join("; ");
+                let raw = specials.join("|");
+                let attrs = data_attrs(
+                    "vendor_special",
+                    &entry.stamp,
+                    &entry.built_at.0,
+                    Tier::Snapshot,
+                    &raw,
+                );
+                format!("<td {attrs}>{}</td>", esc(&shown))
+            };
             let claim = format!("npc/{}/vendor_item_{}", npc.id, entry.item_id);
             vendor_html.push_str(&format!(
-                "<tr>{item_cell}{cost_cell}{stack_cell}<td>{}</td></tr>",
+                "<tr>{item_cell}{stack_cell}{price_cell}{special_cell}<td>{}</td></tr>",
                 snapshot_receipt(&entry.built_at.0, claim)
             ));
         }
         vendor_html.push_str("</tbody></table>");
+        vendor_html.push_str("<p class=\"src-note\">Prices are per standing; the snapshot records only the standings it observed. A standing with no recorded price is not printed as 0c — it is simply not a price this entry carries.</p>");
     }
 
     // Quests: the name-match join's answer, always stated as a join.

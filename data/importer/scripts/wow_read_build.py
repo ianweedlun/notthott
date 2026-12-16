@@ -282,8 +282,13 @@ OVERLAY_DDL = '''
 # pinned dataset's provenance columns verbatim — the same NOT NULL shape the
 # drop overlay enforces. `r_npc_drops` is the reverse index of the dataset's
 # npc-kind `item_source` rows (the whole npc kind, NOT the item page's
-# quest-only scope); `r_npc_vendor` is the reduced EG vendor stock, whose
-# stamp is the snapshot family's (source/sha256/licence/upstream).
+# quest-only scope). The roster/spawns/drops/vendor rows come from the planned
+# Wave 3 combined data file (`npc-vendors.json`, sha-pinned by its manifest):
+# the roster/spawn/drop rows carry the polestar overlay stamp, vendor rows the
+# EG Link snapshot stamp (source/sha256/licence/upstream), and `r_npc_absence`
+# carries each NPC's named absence reasons verbatim. Per-standing vendor
+# prices, barter trades and cost items are their own tables — a missing
+# standing is a named absence, never 0c.
 NPC_DDL = '''
     CREATE TABLE r_npc_spawns(npc_id INTEGER NOT NULL, ordinal INTEGER NOT NULL,
       map INTEGER, x REAL, y REAL, z REAL,
@@ -300,11 +305,39 @@ NPC_DDL = '''
       built_at TEXT NOT NULL, PRIMARY KEY(npc_id, item_id));
     CREATE INDEX ix_r_npc_drops_npc ON r_npc_drops(npc_id);
     CREATE TABLE r_npc_vendor(npc_id INTEGER NOT NULL, item_id INTEGER NOT NULL,
-      cost_copper INTEGER, stack INTEGER,
+      stack INTEGER, sources INTEGER, limited INTEGER, stock_max INTEGER,
       source TEXT NOT NULL, sha256 TEXT NOT NULL, licence TEXT NOT NULL,
       upstream TEXT NOT NULL, built_at TEXT NOT NULL,
       PRIMARY KEY(npc_id, item_id));
     CREATE INDEX ix_r_npc_vendor_npc ON r_npc_vendor(npc_id);
+    -- The entry's per-standing copper prices (4 Neutral, 5 Friendly,
+    -- 6 Honored, 7 Revered, 8 Exalted). A standing with no row is a
+    -- named absence for that standing, never 0c. The EG snapshot records
+    -- only the standings it observed, so the row set is the truth.
+    CREATE TABLE r_npc_vendor_price(npc_id INTEGER NOT NULL,
+      item_id INTEGER NOT NULL, standing INTEGER NOT NULL,
+      cost_copper INTEGER NOT NULL, built_at TEXT NOT NULL,
+      PRIMARY KEY(npc_id, item_id, standing));
+    CREATE INDEX ix_r_npc_vendor_price_item ON r_npc_vendor_price(item_id);
+    -- The entry's barter trades as the snapshot recorded them:
+    -- {"<key>": {"<standing>": <amount>}} flattened to one row per
+    -- (entry, key, standing). Rendered in their own form, never as copper.
+    CREATE TABLE r_npc_vendor_bartered(npc_id INTEGER NOT NULL,
+      item_id INTEGER NOT NULL, ordinal INTEGER NOT NULL, key TEXT NOT NULL,
+      standing INTEGER NOT NULL, amount INTEGER NOT NULL, built_at TEXT NOT NULL,
+      PRIMARY KEY(npc_id, item_id, ordinal));
+    -- The entry's non-copper cost items: itemId trades and currencyId
+    -- trades (Honor Points and friends), each with its amount.
+    CREATE TABLE r_npc_vendor_cost_item(npc_id INTEGER NOT NULL,
+      vendor_item_id INTEGER NOT NULL, ordinal INTEGER NOT NULL,
+      amount INTEGER NOT NULL, item_id INTEGER, currency_id INTEGER,
+      name TEXT, built_at TEXT NOT NULL,
+      PRIMARY KEY(vendor_item_id, ordinal));
+    -- The per-NPC named absences for sections the file records as absent:
+    -- the reason text the page prints, carrying the searched dataset and
+    -- its coverage, never a blank or an invented empty value.
+    CREATE TABLE r_npc_absence(npc_id INTEGER PRIMARY KEY,
+      name TEXT, spawns TEXT, drops TEXT, vendor TEXT);
 '''
 
 # The search index's two KB-only row tables. Spells and sets live in
@@ -1597,195 +1630,228 @@ def _declared_overlay_sha(stamp, name, actual, meta, absent_key):
 
 
 def _load_npcs(dst, src, built_npcs, overlay):
-    """Fill the NPC surfaces: roster, spawns, drops.
+    """Fill the NPC surfaces from the planned Wave 3 data file.
 
-    The KB's `npcs` table is an empty named absence at the oracle build
-    (#584 — the client holds no NPC roster), so the roster answers from the
-    pinned polestar dataset's `npc.jsonl` (15,310 rows), stamped with the
-    dataset's version/commit/sha per row. A KB row the dataset does not name
-    still joins (tier 3 answers where tier 2 is silent); a row both name is
-    the dataset's, and the KB's is not rendered as an alternative. Spawns
-    and npc-kind drops come from the same dataset's `spawn.jsonl` /
-    `item_source.jsonl`; the drops are the WHOLE npc kind — not the item
-    page's quest-only scope, which stays that scope. An absent clone or a
-    file the datapackage does not declare is a named absence per surface;
-    a file whose declared hash disagrees is corruption and refuses the
-    build. Every insert is ordered by id — no set iteration, no clock.
+    One input — `wow-sync/databases/polestar/data/forever/npc-vendors.json`,
+    the combined file (roster 15,314 = 15,310 polestar overlay + 4
+    world-DB-only; 63,784 spawn points across 9,475 NPCs; 36,838 npc-kind
+    drops across 4,186 NPCs; 2,731 vendor entries across 176 records plus
+    214954's no-entries record) — sha-pinned by its own manifest. The
+    roster/spawn/drop rows carry the polestar overlay stamp (dataset/version/
+    release/commit + the per-resource sha the file records); vendor rows
+    carry the EG Link snapshot stamp (`snapshot/eg-link/<build>` plus the
+    vendors.json sha/licence/upstream). A section the file records as an
+    absence is stored as its reason in `r_npc_absence`, never as a blank or
+    an invented empty value. A file whose bytes disagree with the manifest
+    refuses the build; a missing file is a named absence per surface, not a
+    fallback.
     """
     meta = {'npc_overlay': '', 'npc_overlay_sha256': '',
             'npc_overlay_npc_sha256': '', 'npc_overlay_spawn_sha256': '',
-            'npc_overlay_version': '', 'npc_overlay_release': '',
-            'npc_overlay_commit': '', 'npc_overlay_npcs': '0',
-            'npc_overlay_spawns': '0', 'npc_overlay_drops': '0',
-            'npc_overlay_absent': ''}
-    if overlay['absent']:
-        meta['npc_overlay_absent'] = overlay['absent']
-        return meta
-    if not overlay.get('npc_asset'):
-        meta['npc_overlay_absent'] = (
-            f'pinned {OVERLAY_CLONE} clone has no {OVERLAY_NPC_FILE}')
-        return meta
-    try:
-        version, _item_declared, npc_declared, _spawn = _overlay_package(overlay)
-    except (OSError, ValueError):
-        meta['npc_overlay_absent'] = f'{OVERLAY_PACKAGE_FILE} is unreadable'
-        return meta
-    npc_declared = _declared_overlay_sha(
-        overlay, OVERLAY_NPC_FILE, overlay['npc_sha256'], meta,
-        'npc_overlay_absent')
-    if not npc_declared:
-        return meta
-    meta.update(npc_overlay=str(overlay['npc_asset']),
-                npc_overlay_sha256=overlay['sha256'],
-                npc_overlay_npc_sha256=overlay['npc_sha256'],
-                npc_overlay_spawn_sha256=overlay.get('spawn_sha256', ''),
-                npc_overlay_version=version,
-                npc_overlay_release=overlay['release'],
-                npc_overlay_commit=overlay['commit'])
-
-    roster = {}
-    for row in _jsonl(overlay['npc_asset']):
-        npc_id = row.get('id')
-        if npc_id is None or not row.get('name'):
-            continue
-        roster[int(npc_id)] = (
-            row.get('name'), row.get('subname'),
-            _int_or_none(row.get('level_min')),
-            _int_or_none(row.get('level_max')),
-            _int_or_none(row.get('rank')),
-            _int_or_none(row.get('faction_template')))
-
-    # Tier 3 answers where tier 2 is silent: KB npc rows the dataset does
-    # not name keep their page (the KB table is empty at this build, but
-    # the shape is the contract, not today's counts).
-    for row in src.execute('select id, name, zone, faction from npcs '
-                           'order by cast(id as integer), id'):
-        npc_id = _int_or_none(row['id'])
-        if npc_id is None or npc_id in roster:
-            continue
-        roster[npc_id] = (row['name'], None, None, None, None, None)
-
-    for npc_id in sorted(roster):
-        name, subname, low, high, rank, faction = roster[npc_id]
-        dst.execute('insert into r_npcs values (?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                    (npc_id, name, None, None, 'polestar-overlay',
-                     'forever-db/data/npc.jsonl', npc_id, built_npcs,
-                     subname, low, high, rank, faction))
-        dst.execute('insert into npcs_fts(rowid,name) values (?,?)',
-                    (npc_id, name))
-    meta['npc_overlay_npcs'] = str(len(roster))
-
-    # Spawns: the dataset's points in world yards on the client map id, in
-    # file order per npc (the ordinal is the row's own `n` where it carries
-    # one, else the read order — both deterministic).
-    if not overlay.get('spawn_asset'):
-        meta['npc_overlay_absent'] = (
-            f'pinned {OVERLAY_CLONE} clone has no {OVERLAY_SPAWN_FILE}')
-        return meta
-    spawn_declared = _declared_overlay_sha(
-        overlay, OVERLAY_SPAWN_FILE, overlay['spawn_sha256'], meta,
-        'npc_overlay_absent')
-    if not spawn_declared:
-        return meta
-    spawn_rows = 0
-    seen = set()
-    for row in _jsonl(overlay['spawn_asset']):
-        if row.get('kind') != 'npc':
-            continue
-        npc_id = row.get('id')
-        if npc_id is None or int(npc_id) not in roster:
-            continue
-        ordinal = _int_or_none(row.get('n'))
-        if ordinal is None:
-            ordinal = spawn_rows + 1
-        key = (int(npc_id), ordinal)
-        if key in seen:
-            continue
-        seen.add(key)
-        dst.execute('insert or replace into r_npc_spawns values '
-                    '(?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                    (int(npc_id), ordinal, _int_or_none(row.get('map')),
-                     row.get('x'), row.get('y'), row.get('z'),
-                     OVERLAY_DATASET, version, overlay['release'],
-                     overlay['commit'], OVERLAY_SPAWN_FILE,
-                     overlay['spawn_sha256'], built_npcs))
-        spawn_rows += 1
-    meta['npc_overlay_spawns'] = str(spawn_rows)
-
-    # Drops: every npc-kind item_source row, keyed (npc, item) — the
-    # reverse of the item page's overlay join, full kind, no scope.
-    drops = 0
-    for row in _jsonl(overlay['asset']):
-        if row.get('kind') != 'npc':
-            continue
-        npc_id = row.get('id')
-        item_id = row.get('item')
-        if npc_id is None or item_id is None:
-            continue
-        if int(npc_id) not in roster:
-            continue
-        dst.execute('insert or replace into r_npc_drops values '
-                    '(?,?,?,?,?,?,?,?,?,?)',
-                    (int(npc_id), int(item_id), row.get('chance'),
-                     OVERLAY_DATASET, version, overlay['release'],
-                     overlay['commit'], OVERLAY_SOURCE_FILE,
-                     overlay['sha256'], built_npcs))
-        drops += 1
-    meta['npc_overlay_drops'] = str(drops)
-    return meta
-
-
-def _load_npc_vendors(dst, built_npcs):
-    """Fill `r_npc_vendor` from the reduced EG vendor stock.
-
-    A missing reduced file or manifest is a named absence (CI has no EG
-    clone); a manifest whose declared sha256 disagrees with the file is
-    corruption and refuses the build. The stamp is the snapshot family's —
-    the game's own caches, one build behind the pinned oracle.
-    """
-    meta = {'npc_vendors': '', 'npc_vendors_sha256': '',
-            'npc_vendors_build': '', 'npc_vendors_licence': '',
-            'npc_vendors_upstream': '', 'npc_vendors_rows': '0',
-            'npc_vendors_npcs': '0', 'npc_vendors_absent': ''}
+            'npc_overlay_item_sha256': '', 'npc_overlay_version': '',
+            'npc_overlay_release': '', 'npc_overlay_commit': '',
+            'npc_overlay_npcs': '0', 'npc_overlay_spawns': '0',
+            'npc_overlay_drops': '0', 'npc_overlay_absent': '',
+            'npc_vendors': '', 'npc_vendors_sha256': '',
+            'npc_vendors_source_sha256': '', 'npc_vendors_build': '',
+            'npc_vendors_licence': '', 'npc_vendors_upstream': '',
+            'npc_vendors_rows': '0', 'npc_vendors_npcs': '0',
+            'npc_vendors_records_without_entries': '0',
+            'npc_vendors_absent': ''}
     if not NPC_VENDOR_JSON.is_file():
-        meta['npc_vendors_absent'] = (
-            f'no reduced vendor stock at {NPC_VENDOR_JSON.name} '
-            '(run eg_quest_inputs.py --vendors; named absence, not a fallback)')
+        meta['npc_overlay_absent'] = (
+            f'no NPC/vendor data file at {NPC_VENDOR_JSON.name} '
+            '(named absence, not a fallback)')
+        meta['npc_vendors_absent'] = meta['npc_overlay_absent']
         return meta
     try:
         document = json.loads(NPC_VENDOR_JSON.read_text(encoding='utf-8'))
         manifest = json.loads(NPC_VENDOR_MANIFEST.read_text(encoding='utf-8'))
     except (OSError, ValueError) as exc:
-        meta['npc_vendors_absent'] = f'reduced vendor stock unreadable: {exc}'
+        meta['npc_overlay_absent'] = f'NPC/vendor data file unreadable: {exc}'
+        meta['npc_vendors_absent'] = meta['npc_overlay_absent']
         return meta
     actual = sha(NPC_VENDOR_JSON)
     _refuse_bad_input(NPC_VENDOR_JSON, NPC_VENDOR_MANIFEST, actual,
-                      'reduced vendor stock')
-    build = str(document.get('build') or '')
-    source = f'snapshot/eg-link/{build}' if build else 'snapshot/eg-link'
-    vendors = document.get('vendors') or {}
-    rows = 0
-    for npc_id in sorted(vendors, key=int):
-        entries = vendors[npc_id] or []
-        for entry in sorted(entries, key=lambda e: e.get('item') or 0):
-            item_id = entry.get('item')
-            if item_id is None:
-                continue
-            dst.execute('insert or replace into r_npc_vendor values '
-                        '(?,?,?,?,?,?,?,?,?)',
-                        (int(npc_id), int(item_id), entry.get('cost'),
-                         entry.get('stack'), source,
-                         manifest.get('sha256') or actual,
-                         manifest.get('licence') or '',
-                         manifest.get('upstream') or '', built_npcs))
-            rows += 1
-    meta.update(npc_vendors=str(NPC_VENDOR_JSON),
-                npc_vendors_sha256=manifest.get('sha256') or actual,
+                      'NPC/vendor data file')
+    npcs = document.get('npcs')
+    if not isinstance(npcs, list):
+        meta['npc_overlay_absent'] = 'the data file has no npcs array'
+        meta['npc_vendors_absent'] = meta['npc_overlay_absent']
+        return meta
+    sources = document.get('sources') or {}
+    overlay_src = sources.get('polestar_overlay') or {}
+    eg_src = sources.get('eg_snapshot') or {}
+    resources = overlay_src.get('resources') or {}
+    version = str(overlay_src.get('version') or overlay.get('version') or '')
+    release = str(overlay_src.get('build') or overlay.get('release') or '')
+    commit = str(overlay.get('commit') or '')
+    npc_sha = str((resources.get('npc.jsonl') or {}).get('sha256')
+                  or overlay.get('npc_sha256') or '')
+    spawn_sha = str((resources.get('spawn.jsonl') or {}).get('sha256')
+                   or overlay.get('spawn_sha256') or '')
+    item_sha = str((resources.get('item_source.jsonl') or {}).get('sha256') or '')
+    build = str(eg_src.get('build') or '')
+    eg_sha = str(eg_src.get('sha256') or '')
+    licence = 'CC BY 4.0'
+    upstream = 'https://github.com/JIVESCORP/eg-link-output-wowf'
+    meta.update(npc_overlay=str(NPC_VENDOR_JSON),
+                npc_overlay_sha256=actual,
+                npc_overlay_npc_sha256=npc_sha,
+                npc_overlay_spawn_sha256=spawn_sha,
+                npc_overlay_item_sha256=item_sha,
+                npc_overlay_version=version,
+                npc_overlay_release=release,
+                npc_overlay_commit=commit,
+                npc_vendors=str(NPC_VENDOR_JSON),
+                npc_vendors_sha256=actual,
+                npc_vendors_source_sha256=eg_sha,
                 npc_vendors_build=build,
-                npc_vendors_licence=manifest.get('licence') or '',
-                npc_vendors_upstream=manifest.get('upstream') or '',
-                npc_vendors_rows=str(rows),
-                npc_vendors_npcs=str(len(vendors)))
+                npc_vendors_licence=licence,
+                npc_vendors_upstream=upstream)
+
+    def _num(value):
+        return None if value is None else int(value)
+
+    def _float(value):
+        return None if value is None else float(value)
+
+    roster = 0
+    spawn_rows = 0
+    drop_rows = 0
+    vendor_rows = 0
+    vendor_records = 0
+    without_entries = 0
+    for npc in sorted(npcs, key=lambda row: int(row['id'])):
+        npc_id = int(npc['id'])
+        name = npc.get('name')
+        name_absent = None
+        if isinstance(name, dict):
+            name_absent = str(name.get('absent') or 'the dataset records no name')
+            name = None
+        elif name == '':
+            name_absent = 'the dataset records an empty name'
+            name = None
+        source_db = ('polestar-overlay'
+                     if npc.get('source') == 'overlay' else 'wow_forever.db')
+        source_table = ('forever-db/data/npc.jsonl'
+                        if source_db == 'polestar-overlay' else 'wow_forever.db:npcs')
+        dst.execute('insert into r_npcs values (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                    (npc_id, name, None, None, source_db, source_table, npc_id,
+                     built_npcs, npc.get('subname'),
+                     _num(npc.get('level_min')), _num(npc.get('level_max')),
+                     _num(npc.get('rank')), _num(npc.get('faction_template'))))
+        # The FTS mirror carries every roster row (rowid == id, so the
+        # search's rowid join stays sound); a nameless row indexes as an
+        # empty string and is simply not a search hit.
+        dst.execute('insert into npcs_fts(rowid,name) values (?,?)',
+                    (npc_id, name or ''))
+        roster += 1
+        absence = {'name': name_absent, 'spawns': None, 'drops': None,
+                   'vendor': None}
+
+        spawns = npc.get('spawns')
+        if isinstance(spawns, list):
+            seen = set()
+            for index, row in enumerate(spawns, start=1):
+                ordinal = _num(row.get('n')) or index
+                if (npc_id, ordinal) in seen:
+                    continue
+                seen.add((npc_id, ordinal))
+                dst.execute(
+                    'insert into r_npc_spawns values '
+                    '(?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                    (npc_id, ordinal, _num(row.get('map')), row.get('x'),
+                     row.get('y'), _float(row.get('z')),
+                     OVERLAY_DATASET, version, release, commit,
+                     'forever-db/data/spawn.jsonl', spawn_sha, built_npcs))
+                spawn_rows += 1
+        elif isinstance(spawns, dict) and spawns.get('absent'):
+            absence['spawns'] = str(spawns['absent'])
+
+        drops = npc.get('drops')
+        if isinstance(drops, list):
+            for row in drops:
+                item_id = _num(row.get('item'))
+                if item_id is None:
+                    continue
+                dst.execute(
+                    'insert into r_npc_drops values (?,?,?,?,?,?,?,?,?,?)',
+                    (npc_id, item_id, _float(row.get('chance')),
+                     OVERLAY_DATASET, version, release, commit,
+                     'forever-db/data/item_source.jsonl', item_sha, built_npcs))
+                drop_rows += 1
+        elif isinstance(drops, dict) and drops.get('absent'):
+            absence['drops'] = str(drops['absent'])
+
+        vendor = npc.get('vendor')
+        if isinstance(vendor, dict) and 'entries' in vendor:
+            vendor_records += 1
+            entries = vendor.get('entries') or []
+            for ordinal, entry in enumerate(entries, start=1):
+                item_id = _num(entry.get('item'))
+                if item_id is None:
+                    continue
+                dst.execute(
+                    'insert into r_npc_vendor values '
+                    '(?,?,?,?,?,?,?,?,?,?,?)',
+                    (npc_id, item_id, _num(entry.get('stack')),
+                     _num(entry.get('sources')),
+                     1 if entry.get('limited') else 0,
+                     _num(entry.get('stockMax')),
+                     f'snapshot/eg-link/{build}', eg_sha, licence, upstream,
+                     built_npcs))
+                vendor_rows += 1
+                for standing, copper in (entry.get('costs') or {}).items():
+                    standing_id = _num(standing)
+                    copper_value = _num(copper)
+                    if standing_id is None or copper_value is None:
+                        continue
+                    dst.execute(
+                        'insert into r_npc_vendor_price values (?,?,?,?,?)',
+                        (npc_id, item_id, standing_id, copper_value, built_npcs))
+                for key, inner in (entry.get('bartered') or {}).items():
+                    if not isinstance(inner, dict):
+                        continue
+                    for standing, amount in inner.items():
+                        standing_id = _num(standing)
+                        amount_value = _num(amount)
+                        if standing_id is None or amount_value is None:
+                            continue
+                        dst.execute(
+                            'insert into r_npc_vendor_bartered values '
+                            '(?,?,?,?,?,?,?)',
+                            (npc_id, item_id, ordinal, str(key), standing_id,
+                             amount_value, built_npcs))
+                for index, cost in enumerate(entry.get('costItems') or [], start=1):
+                    dst.execute(
+                        'insert into r_npc_vendor_cost_item values '
+                        '(?,?,?,?,?,?,?,?)',
+                        (npc_id, item_id, index, _num(cost.get('amount')),
+                         _num(cost.get('itemId')), _num(cost.get('currencyId')),
+                         cost.get('name'), built_npcs))
+        elif isinstance(vendor, dict) and vendor.get('absent'):
+            reason = str(vendor['absent'])
+            if 'no entries key' in reason:
+                without_entries += 1
+            absence['vendor'] = reason
+        else:
+            absence['vendor'] = (
+                f'no vendor record for NPC {npc_id} in the EG Link vendors '
+                f'snapshot (build {build}); 177 vendor NPCs are in that '
+                'snapshot and this NPC is not one of them')
+
+        if any(absence.values()):
+            dst.execute('insert into r_npc_absence values (?,?,?,?,?)',
+                        (npc_id, absence['name'], absence['spawns'],
+                         absence['drops'], absence['vendor']))
+
+    meta.update(npc_overlay_npcs=str(roster),
+                npc_overlay_spawns=str(spawn_rows),
+                npc_overlay_drops=str(drop_rows),
+                npc_vendors_rows=str(vendor_rows),
+                npc_vendors_npcs=str(vendor_records),
+                npc_vendors_records_without_entries=str(without_entries))
     return meta
 
 
@@ -1806,7 +1872,8 @@ TABLE_OF_GROUP = {
                'r_quest_detail', 'quests_fts'),
     'items': ('r_items', 'items_fts', 'item_source_overlay'),
     'npcs': ('r_npcs', 'npcs_fts', 'r_npc_spawns', 'r_npc_drops',
-             'r_npc_vendor'),
+             'r_npc_vendor', 'r_npc_vendor_price', 'r_npc_vendor_bartered',
+             'r_npc_vendor_cost_item', 'r_npc_absence'),
     'spells': ('r_spells', 'spells_fts'),
     'sets': ('r_sets', 'sets_fts'),
     'recipes': ('r_recipes', 'r_recipe_reagents'),
@@ -1939,7 +2006,9 @@ def clear_group(dst, group):
             dst.execute('DROP TABLE IF EXISTS item_source_overlay')
             dst.executescript(OVERLAY_DDL)
             continue
-        if table in ('r_npc_spawns', 'r_npc_drops', 'r_npc_vendor'):
+        if table in ('r_npc_spawns', 'r_npc_drops', 'r_npc_vendor',
+                     'r_npc_vendor_price', 'r_npc_vendor_bartered',
+                     'r_npc_vendor_cost_item', 'r_npc_absence'):
             # The NPC surfaces' shape belongs to this file, and a model built
             # before the group gained them has none (CAPABILITIES row 4). Drop
             # and recreate rather than assume — the same rule as the overlay.
@@ -2389,7 +2458,6 @@ def main():
         dst.execute('insert into items_fts(rowid,name) values (?,?)', (row['id'], row['name']))
     if 'npcs' in groups:
       npc_meta = _load_npcs(dst, src, built_npcs, overlay)
-      vendor_meta = _load_npc_vendors(dst, built_npcs)
 
     # Spells and sets are KB-only tables, so their names are mirrored into the
     # read model and indexed here rather than joined from another database at
@@ -2592,14 +2660,17 @@ def main():
         ('npc_overlay_spawns', npc_meta['npc_overlay_spawns']),
         ('npc_overlay_drops', npc_meta['npc_overlay_drops']),
         ('npc_overlay_absent', npc_meta['npc_overlay_absent']),
-        ('npc_vendors', vendor_meta['npc_vendors']),
-        ('npc_vendors_sha256', vendor_meta['npc_vendors_sha256']),
-        ('npc_vendors_build', vendor_meta['npc_vendors_build']),
-        ('npc_vendors_licence', vendor_meta['npc_vendors_licence']),
-        ('npc_vendors_upstream', vendor_meta['npc_vendors_upstream']),
-        ('npc_vendors_rows', vendor_meta['npc_vendors_rows']),
-        ('npc_vendors_npcs', vendor_meta['npc_vendors_npcs']),
-        ('npc_vendors_absent', vendor_meta['npc_vendors_absent']),
+        ('npc_vendors', npc_meta['npc_vendors']),
+        ('npc_vendors_sha256', npc_meta['npc_vendors_sha256']),
+        ('npc_vendors_source_sha256', npc_meta['npc_vendors_source_sha256']),
+        ('npc_vendors_build', npc_meta['npc_vendors_build']),
+        ('npc_vendors_licence', npc_meta['npc_vendors_licence']),
+        ('npc_vendors_upstream', npc_meta['npc_vendors_upstream']),
+        ('npc_vendors_rows', npc_meta['npc_vendors_rows']),
+        ('npc_vendors_npcs', npc_meta['npc_vendors_npcs']),
+        ('npc_vendors_records_without_entries',
+         npc_meta['npc_vendors_records_without_entries']),
+        ('npc_vendors_absent', npc_meta['npc_vendors_absent']),
         ]
     for key, value in pairs:
         dst.execute('insert or replace into read_model_meta values (?,?)', (key, value))
@@ -2638,14 +2709,15 @@ def main():
                   f"version={npc_meta['npc_overlay_version']} "
                   f"commit={npc_meta['npc_overlay_commit']} "
                   f"sha256={npc_meta['npc_overlay_sha256']}")
-        if vendor_meta.get('npc_vendors_absent'):
+        if npc_meta.get('npc_vendors_absent'):
             print(f"WOW_READ_NPC_VENDORS absent: "
-                  f"{vendor_meta['npc_vendors_absent']}")
+                  f"{npc_meta['npc_vendors_absent']}")
         else:
-            print(f"WOW_READ_NPC_VENDORS rows={vendor_meta['npc_vendors_rows']} "
-                  f"npcs={vendor_meta['npc_vendors_npcs']} "
-                  f"build={vendor_meta['npc_vendors_build']} "
-                  f"sha256={vendor_meta['npc_vendors_sha256']}")
+            print(f"WOW_READ_NPC_VENDORS rows={npc_meta['npc_vendors_rows']} "
+                  f"npcs={npc_meta['npc_vendors_npcs']} "
+                  f"without_entries={npc_meta['npc_vendors_records_without_entries']} "
+                  f"build={npc_meta['npc_vendors_build']} "
+                  f"sha256={npc_meta['npc_vendors_sha256']}")
     return 0
 
 

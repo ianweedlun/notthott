@@ -488,18 +488,74 @@ def main():
         ) + "\n",
     )
 
-    # The reduced EG vendor stock: one vendor (npc 1) with two entries, one
-    # priced in gold and one with no cost recorded (the snapshot's own
-    # absence). The manifest declares the produced sha256, licence and
-    # upstream — the builder refuses the file whose bytes disagree.
+    # The planned Wave 3 NPC/vendor data file — the same shape the pages
+    # consume: a roster of npc rows (each with spawns, drops and a vendor
+    # section that is either entries or an explicit absence), the polestar
+    # overlay pins and the EG snapshot stamp. The builder reads this file
+    # directly, so the fixture exercises the per-standing prices, the
+    # barter/cost-item/limited forms and the named absences — not the old
+    # reduced {item, cost, stack} shape.
     vendors_doc = {
-        "build": "1.60.1.70170",
-        "vendors": {
-            "1": [
-                {"item": 868, "cost": 12345, "stack": 5},
-                {"item": 869, "cost": None, "stack": 1},
-            ],
+        "schema": "notthott.npc-vendors/1",
+        "sources": {
+            "polestar_overlay": {
+                "path": "forever-db",
+                "build": "1.60.1.70888",
+                "version": "0.0.1-fixture",
+                "datapackage_sha256": sha256(polestar / "forever-db" / "datapackage.json"),
+                "resources": {
+                    "npc.jsonl": {"sha256": sha256(forever / "npc.jsonl"), "rows": 1},
+                    "spawn.jsonl": {"sha256": sha256(forever / "spawn.jsonl"), "rows": 1},
+                    "item_source.jsonl": {"sha256": sha256(forever / "item_source.jsonl"), "rows": 4},
+                },
+            },
+            "eg_snapshot": {
+                "path": "vendors.json",
+                "build": "1.60.1.70170",
+                "sha256": "0" * 64,
+                "counts": {"vendor_records": 3, "entries": 4},
+            },
         },
+        "npcs": [
+            {
+                "id": 1, "source": "overlay", "name": "NPC 1",
+                "subname": "Fixture Vendor", "level_min": 10, "level_max": 20,
+                "rank": 0, "faction_template": 7,
+                "spawns": [{"map": 1, "x": 100.0, "y": 200.0, "z": -50.0, "n": 1}],
+                "drops": [{"item": 868, "chance": 35.0}],
+                "vendor": {"entries": [
+                    {"item": 868, "name": "Fixture Item", "stack": 5, "sources": 1,
+                     "costs": {"6": 12345}},
+                    {"item": 869, "name": "Fixture Barter", "stack": 1, "sources": 1,
+                     "bartered": {"2": {"6": 100}}},
+                    {"item": 870, "name": "Fixture Cost Items", "stack": 1, "sources": 1,
+                     "costItems": [{"amount": 15, "itemId": 20558},
+                                   {"amount": 9000, "currencyId": 1792,
+                                    "name": "Honor Points"}]},
+                    {"item": 871, "name": "Fixture Limited", "stack": 1, "sources": 1,
+                     "costs": {"5": 9, "6": 23}, "limited": True, "stockMax": 2},
+                ]},
+            },
+            {
+                "id": 2, "source": "overlay", "name": "NPC 2",
+                "spawns": {"absent": "no spawn point for NPC 2 in polestar spawn.jsonl (npc kind); 1 of 2 fixture NPCs have points"},
+                "drops": {"absent": "no npc-kind item_source row for NPC 2 in polestar item_source.jsonl; 1 of 2 fixture NPCs have drops"},
+                "vendor": {"absent": "no vendor stock for NPC 2 in the EG Link vendors snapshot (build 1.60.1.70170); 2 vendor NPCs are in that snapshot and this NPC is not one of them"},
+            },
+            {
+                "id": 214954, "source": "overlay", "name": "Rix Xizzix",
+                "spawns": [{"map": 1, "x": 1.0, "y": 2.0, "n": 1}],
+                "drops": {"absent": "no npc-kind item_source row for NPC 214954 in polestar item_source.jsonl"},
+                "vendor": {"absent": "EG Link vendor record for NPC 214954 has no entries key (lastSeen 2026-12-13, repairs true, 1 source, 1 visit); there is no stock to render"},
+            },
+            {
+                "id": 6110000, "source": "overlay",
+                "name": {"absent": "polestar npc.jsonl row 6110000 carries an empty name; no substitute name is invented"},
+                "spawns": [],
+                "drops": [],
+                "vendor": {"absent": "no vendor stock for NPC 6110000 in the EG Link vendors snapshot (build 1.60.1.70170)"},
+            },
+        ],
     }
     vendors_path = polestar / "data" / "forever" / "npc-vendors.json"
     pinned_write(
@@ -511,6 +567,7 @@ def main():
         json.dumps(
             {
                 "sha256": sha256(vendors_path),
+                "build": "1.60.1.70170",
                 "licence": "CC BY 4.0",
                 "upstream": "https://github.com/JIVESCORP/eg-link-output-wowf",
             },
