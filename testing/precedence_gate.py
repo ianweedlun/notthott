@@ -757,7 +757,7 @@ def plant_doc(text, rule):
 def _oracle_pin(table, forge=False):
     """(build, sha256) from the committed oracle manifest.
 
-    `forge` swaps in 64 × 'd' — the exact forged pin fry's t_e7d5d192
+    `forge` swaps in 64 × 'd' — the exact forged pin the discovery seat's t_e7d5d192
     verify slipped past the gate. Everything else about the plant stays
     manifest-true, so the sha is the only lie in the cell.
     """
