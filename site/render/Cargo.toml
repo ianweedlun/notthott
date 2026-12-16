@@ -11,6 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 notthott-data = { path = "../../data/notthott-data" }
+rayon = "1.12"
 
 [lints.rust]
 unsafe_code = "forbid"

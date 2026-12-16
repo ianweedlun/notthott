@@ -222,90 +222,61 @@ fn main() {
             }
         };
     // Page rendering is embarrassingly parallel: a page's bytes depend only
-    // on the model and the page's own inputs, so workers split each page
-    // list and write disjoint files into the same staging tree. Writes may
-    // interleave; the bytes cannot (determinism contract). Counters and the
-    // stamped-icon set merge deterministically after the join.
-    let workers = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(1);
+    // on the model and the page's own inputs, so workers write disjoint files
+    // into the same staging tree. Writes may interleave; the bytes cannot
+    // (determinism contract). Counters and the stamped-icon set fold over the
+    // returned results in input order after the join.
     let mut pages = 0usize;
     let mut skipped_no_name = 0usize;
     // The fdids this render actually stamped into a page with bytes on
     // disk: exactly these get copied into the tree (ascending, no dupes).
     let mut stamped_pngs: BTreeSet<i64> = BTreeSet::new();
-    // rusqlite connections are not Sync, so every worker reads the model of
-    // record through its own connection; open() probes shape and stamps
-    // first, and a failed open fails the worker by name.
-    let item_results: Vec<Result<(usize, usize, BTreeSet<i64>), String>> =
-        std::thread::scope(|scope| {
-            let chunk = (items.len() + workers - 1) / workers;
-            items
-                .chunks(chunk.max(1))
-                .map(|slice| {
-                    let model_path = model_path.clone();
-                    let staging = &staging;
-                    let icons = icons.as_ref();
-                    let drops_by_item = &drops_by_item;
-                    let objective_items = &objective_items;
-                    scope.spawn(move || {
-                        let model = ReadModel::open(&model_path).map_err(|e| {
-                            format!("NOTTHOTT-SITE FAIL: {e} (model at {})", model_path.display())
-                        })?;
-                        let mut pages = 0usize;
-                        let mut skipped_no_name = 0usize;
-                        let mut stamped: BTreeSet<i64> = BTreeSet::new();
-                        for item in slice {
-                            if matches!(&item.name, Field::Absent { .. }) {
-                                skipped_no_name += 1;
-                                continue;
-                            }
-                            let dir = staging.join("item").join(item.id.to_string());
-                            std::fs::create_dir_all(&dir).expect("create item dir");
-                            let empty: Vec<ItemDrop> = Vec::new();
-                            let drops = drops_by_item.get(&item.id).unwrap_or(&empty);
-                            let stamp = icons.map(|ix| ix.stamp(item.id));
-                            if let Some((fdid, true)) = stamp.as_ref().map(|s| (s.fdid, s.png)) {
-                                stamped.insert(fdid);
-                            }
-                            let comments = comments_section(
-                                "item",
-                                &item.id.to_string(),
-                                &comments::item_facts(&model, item, drops),
-                                None,
-                            );
-                            let html = render_item_page(
-                                &model,
-                                item,
-                                drops,
-                                objective_items.contains(&item.id),
-                                stamp.as_ref(),
-                                &comments,
-                            );
-                            std::fs::write(dir.join("index.html"), html)
-                                .expect("write item page");
-                            pages += 1;
-                        }
-                        Ok((pages, skipped_no_name, stamped))
-                    })
-                })
-                .collect::<Vec<_>>()
-                .into_iter()
-                .map(|handle| handle.join().expect("item page worker panicked"))
-                .collect()
-        });
-    for result in &item_results {
-        if let Err(error) = result {
-            eprintln!("{error}");
-            std::process::exit(1);
+    // rusqlite connections are not Sync, so each rayon worker reads the
+    // model of record through its own connection (render_parallel opens one
+    // per worker); open() probes shape and stamps first, and a failed open
+    // fails that worker's pages by name.
+    let item_results = render_parallel(&model_path, &items, |model, item| {
+        if matches!(&item.name, Field::Absent { .. }) {
+            return Ok((0usize, 1usize, BTreeSet::new()));
         }
-    }
-    for (count, skipped, stamped) in
-        item_results.into_iter().map(|r| r.expect("checked above"))
-    {
-        pages += count;
-        skipped_no_name += skipped;
-        stamped_pngs.extend(stamped);
+        let dir = staging.join("item").join(item.id.to_string());
+        std::fs::create_dir_all(&dir).expect("create item dir");
+        let empty: Vec<ItemDrop> = Vec::new();
+        let drops = drops_by_item.get(&item.id).unwrap_or(&empty);
+        let stamp = icons.as_ref().map(|ix| ix.stamp(item.id));
+        let mut stamped = BTreeSet::new();
+        if let Some((fdid, true)) = stamp.as_ref().map(|s| (s.fdid, s.png)) {
+            stamped.insert(fdid);
+        }
+        let comments = comments_section(
+            "item",
+            &item.id.to_string(),
+            &comments::item_facts(model, item, drops),
+            None,
+        );
+        let html = render_item_page(
+            model,
+            item,
+            drops,
+            objective_items.contains(&item.id),
+            stamp.as_ref(),
+            &comments,
+        );
+        std::fs::write(dir.join("index.html"), html).expect("write item page");
+        Ok((1usize, 0usize, stamped))
+    });
+    for result in item_results {
+        match result {
+            Ok((count, skipped, stamped)) => {
+                pages += count;
+                skipped_no_name += skipped;
+                stamped_pngs.extend(stamped);
+            }
+            Err(error) => {
+                eprintln!("{error}");
+                std::process::exit(1);
+            }
+        }
     }
 
     // The stamped icons themselves: the cache holds the client's art, the
@@ -351,43 +322,22 @@ fn main() {
     }
     let mut spell_pages = 0usize;
     let spell_ids: Vec<i64> = page_ids.into_iter().collect();
-    let spell_results: Vec<Result<usize, String>> = std::thread::scope(|scope| {
-        let chunk = (spell_ids.len() + workers - 1) / workers;
-        spell_ids
-            .chunks(chunk.max(1))
-            .map(|slice| {
-                let model_path = model_path.clone();
-                let staging = &staging;
-                let spell_by_id = &spell_by_id;
-                scope.spawn(move || {
-                    let model = ReadModel::open(&model_path).map_err(|e| {
-                        format!("NOTTHOTT-SITE FAIL: {e} (model at {})", model_path.display())
-                    })?;
-                    let mut spell_pages = 0usize;
-                    for id in slice {
-                        let dir = staging.join("spell").join(id.to_string());
-                        std::fs::create_dir_all(&dir).expect("create spell dir");
-                        let recipe_page = match model.recipe(*id) {
-                            Ok(page) => page,
-                            Err(ReadError::GroupAbsent { .. }) => None,
-                            Err(e) => return Err(format!("NOTTHOTT-SITE FAIL: {e}")),
-                        };
-                        let html = render_spell_page(
-                            &model,
-                            *id,
-                            spell_by_id.get(id).copied(),
-                            recipe_page.as_ref(),
-                        );
-                        std::fs::write(dir.join("index.html"), html).expect("write spell page");
-                        spell_pages += 1;
-                    }
-                    Ok(spell_pages)
-                })
-            })
-            .collect::<Vec<_>>()
-            .into_iter()
-            .map(|handle| handle.join().expect("spell page worker panicked"))
-            .collect()
+    let spell_results = render_parallel(&model_path, &spell_ids, |model, id| {
+        let dir = staging.join("spell").join(id.to_string());
+        std::fs::create_dir_all(&dir).expect("create spell dir");
+        let recipe_page = match model.recipe(*id) {
+            Ok(page) => page,
+            Err(ReadError::GroupAbsent { .. }) => None,
+            Err(e) => return Err(format!("NOTTHOTT-SITE FAIL: {e}")),
+        };
+        let html = render_spell_page(
+            model,
+            *id,
+            spell_by_id.get(id).copied(),
+            recipe_page.as_ref(),
+        );
+        std::fs::write(dir.join("index.html"), html).expect("write spell page");
+        Ok(1usize)
     });
     for result in spell_results {
         match result {
@@ -412,68 +362,48 @@ fn main() {
         }
     };
     let mut quest_pages = 0usize;
-    let quest_results: Vec<Result<usize, String>> = std::thread::scope(|scope| {
-        let chunk = (quests.len() + workers - 1) / workers;
-        quests
-            .chunks(chunk.max(1))
-            .map(|slice| {
-                let model_path = model_path.clone();
-                let staging = &staging;
-                scope.spawn(move || {
-                    let model = ReadModel::open(&model_path).map_err(|e| {
-                        format!("NOTTHOTT-SITE FAIL: {e} (model at {})", model_path.display())
-                    })?;
-                    let mut quest_pages = 0usize;
-                    for quest in slice {
-                        if matches!(&quest.name, Field::Absent { .. }) {
-                            continue;
-                        }
-                        let detail = match model.quest_detail(quest.id) {
-                            Ok(detail) => detail,
-                            Err(ReadError::GroupAbsent { .. }) => None,
-                            Err(e) => return Err(format!("NOTTHOTT-SITE FAIL: {e}")),
-                        };
-                        let objectives = match model.quest_objectives(quest.id) {
-                            Ok(objectives) => objectives,
-                            Err(ReadError::GroupAbsent { .. }) => Vec::new(),
-                            Err(e) => return Err(format!("NOTTHOTT-SITE FAIL: {e}")),
-                        };
-                        let rewards = match model.quest_rewards(quest.id) {
-                            Ok(rewards) => rewards,
-                            Err(ReadError::GroupAbsent { .. }) => Vec::new(),
-                            Err(e) => return Err(format!("NOTTHOTT-SITE FAIL: {e}")),
-                        };
-                        let dir = staging.join("quest").join(quest.id.to_string());
-                        std::fs::create_dir_all(&dir).expect("create quest dir");
-                        let comments = comments_section(
-                            "quest",
-                            &quest.id.to_string(),
-                            &comments::quest_facts(
-                                quest,
-                                detail.as_ref(),
-                                &objectives,
-                                &rewards,
-                            ),
-                            quest.required_level.answered().and_then(|value| u32::try_from(*value).ok()),
-                        );
-                        let html = render_quest_page(
-                            &model,
-                            quest,
-                            detail.as_ref(),
-                            &objectives,
-                            &rewards,
-                            &comments,
-                        );
-                        std::fs::write(dir.join("index.html"), html).expect("write quest page");
-                        quest_pages += 1;
-                    }
-                    Ok(quest_pages)
-                })
-            })
-            .collect::<Vec<_>>()
-            .into_iter()
-            .map(|handle| handle.join().expect("quest page worker panicked"))
-            .collect()
+    let quest_results = render_parallel(&model_path, &quests, |model, quest| {
+        if matches!(&quest.name, Field::Absent { .. }) {
+            return Ok(0usize);
+        }
+        let detail = match model.quest_detail(quest.id) {
+            Ok(detail) => detail,
+            Err(ReadError::GroupAbsent { .. }) => None,
+            Err(e) => return Err(format!("NOTTHOTT-SITE FAIL: {e}")),
+        };
+        let objectives = match model.quest_objectives(quest.id) {
+            Ok(objectives) => objectives,
+            Err(ReadError::GroupAbsent { .. }) => Vec::new(),
+            Err(e) => return Err(format!("NOTTHOTT-SITE FAIL: {e}")),
+        };
+        let rewards = match model.quest_rewards(quest.id) {
+            Ok(rewards) => rewards,
+            Err(ReadError::GroupAbsent { .. }) => Vec::new(),
+            Err(e) => return Err(format!("NOTTHOTT-SITE FAIL: {e}")),
+        };
+        let dir = staging.join("quest").join(quest.id.to_string());
+        std::fs::create_dir_all(&dir).expect("create quest dir");
+        let comments = comments_section(
+            "quest",
+            &quest.id.to_string(),
+            &comments::quest_facts(
+                quest,
+                detail.as_ref(),
+                &objectives,
+                &rewards,
+            ),
+            quest.required_level.answered().and_then(|value| u32::try_from(*value).ok()),
+        );
+        let html = render_quest_page(
+            model,
+            quest,
+            detail.as_ref(),
+            &objectives,
+            &rewards,
+            &comments,
+        );
+        std::fs::write(dir.join("index.html"), html).expect("write quest page");
+        Ok(1usize)
     });
     for result in quest_results {
         match result {
@@ -611,6 +541,45 @@ fn main() {
         suggest.len(),
         design::css_sha256()
     );
+}
+
+/// Render every item in `items` on the rayon thread pool, opening one model
+/// connection per worker (rusqlite connections are not Sync, so each worker
+/// reads the model of record through its own connection; `open` probes shape
+/// and stamps first, and a failed open fails that worker's items by name).
+/// `render` maps one item to its deterministic contribution; results come
+/// back in input order (`par_iter` is indexed), so the caller folds them in
+/// order — it never sorts. A page's bytes depend only on the model and the
+/// page's own inputs, so workers write disjoint files into the same staging
+/// tree: the writes may interleave, the bytes cannot.
+fn render_parallel<T, O, F>(
+    model_path: &Path,
+    items: &[T],
+    render: F,
+) -> Vec<Result<O, String>>
+where
+    T: Sync,
+    O: Send,
+    F: Fn(&ReadModel, &T) -> Result<O, String> + Sync,
+{
+    use rayon::prelude::*;
+    items
+        .par_iter()
+        .map_init(
+            || {
+                ReadModel::open(model_path).map_err(|e| {
+                    format!(
+                        "NOTTHOTT-SITE FAIL: {e} (model at {})",
+                        model_path.display()
+                    )
+                })
+            },
+            |model, item| match model {
+                Ok(model) => render(model, item),
+                Err(error) => Err(error.clone()),
+            },
+        )
+        .collect()
 }
 
 /// Money per the seam: 255355 copper renders as 25g 53s 55c, and a recorded

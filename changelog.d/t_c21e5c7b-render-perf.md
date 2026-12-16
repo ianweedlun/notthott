@@ -10,16 +10,18 @@
   deterministic over a constant, so a `OnceLock` cache returns the same
   value and the same errors on every call. Fixture A/B (93 pages): the
   render fell **42.18 s → 0.55 s** (~77×) with byte-identical output.
-- **The three page loops (item, spell, quest) render on worker threads**
-  (std scoped threads — no new dependency). A page's bytes depend only on
-  the model and the page's own inputs, so workers split each page list
-  and write disjoint files into the same staging tree; writes may
+- **The three page loops (item, spell, quest) render on worker threads via
+  rayon parallel iterators** (one `render_parallel` helper; `rayon` 1.12,
+  screened `MIT OR Apache-2.0` into the AGPL tree). A page's bytes depend
+  only on the model and the page's own inputs, so `par_iter().map_init`
+  opens one `ReadModel` connection per worker and each worker writes its
+  pages as disjoint files into the same staging tree; writes may
   interleave, the bytes cannot. rusqlite connections are not Sync, so
-  each worker opens its own connection to the model of record (open
-  probes shape and stamps first — a bad model still fails by name).
-  Counters and the stamped-icon set merge deterministically after the
-  join; the icon-copy phase, suggest index, landing, search, prove-it,
-  and professions JSON stay serial.
+  each worker reads the model of record through its own connection (open
+  probes shape and stamps first — a bad model still fails by name);
+  results return in input order, so counters and the stamped-icon set
+  fold deterministically after the join. The icon-copy phase, suggest
+  index, landing, search, prove-it, and professions JSON stay serial.
 - **Measured on the full real corpus** (model of record, build
   1.60.1.71427, 19,377 items + 32,184 spell + 6,090 quest pages, 57,651
   pages total): **~3 s wall** on 16 threads (15.2 CPU-s), twice, byte
