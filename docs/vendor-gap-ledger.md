@@ -1,7 +1,7 @@
 # Vendor gap ledger
 
 Per-vendored-tool gap assessment against the on-disk build 1.60.1.71427
-(`wowf`, NPM-hosted). Each section names what a tool covers, what it
+(`wowf`). Each section names what a tool covers, what it
 does not, and what stands between the current state and a clean owned
 extractor. Evidence is from two lab spikes:
 
@@ -11,7 +11,7 @@ extractor. Evidence is from two lab spikes:
   WDC5 rejection by wow-cdbc. Evidence: `verdict-t_c247efd1.md`,
   `cascette-itemsparse-receipt.json`, `probe2.rs` (all attached to
   the spike card).
-- **forge-gamedata / wdb coverage check** (`t_6992bf1f`, fry):
+- **forge-gamedata / wdb coverage check** (`t_6992bf1f`, discovery):
   layouts fully covered, four named gate gaps, no wdb swap.
 
 ## forge-gamedata / wdb
@@ -55,8 +55,8 @@ Named glue pieces:
 |---|---|---|
 | G1 — `.build.info` parse | cascette's BPSV parser rejects `Active!32:0` (only STRING/HEX/DEC); hand-parse the pipe-delimited file | ~15 |
 | G2 — raw slot read | no public pre-BLTE raw read or ekey→archive lookup; read the local v7 `.idx` directly (9-byte keys, 30 offset bits — same layout `cdn_assembler.py` parses) | ~20 |
-| G3 — TACT zero-fill | `decompress_with_keys` hard-fails on encrypted chunks; zero-fill `'E'` chunks to logical size and record key names. This is **forge-gamedata's own documented policy** (`blte.rs`: "Encrypted chunks need a TACT key this crate does not have: their bytes come back as zeros") — replicated, not invented. 31 of 439 chunks, 15 key names matching the oracle receipt | ~10 |
-| G4 — locale selection | 10 root copies for ItemSparse; pick the first encoding-resident ekey or define a locale preference (forge prefers enUS) | ~5 |
+| G3 — TACT zero-fill | `decompress_with_keys` hard-fails on encrypted chunks; zero-fill `'E'` chunks to logical size and record key names. This is **forge-gamedata's own documented policy** (`blte.rs`: "Encrypted chunks need a TACT key this crate does not have: their bytes come back as zeros") — replicated, not invented. 31 of 439 chunks, 15 key names matching the oracle receipt | — |
+| G4 — locale selection | 10 root copies for ItemSparse; pick the first encoding-resident ekey or define a locale preference (forge prefers enUS) | — |
 
 Not a gap: BLTE zlib decode, root parsing, encoding parsing, and
 BuildConfig parsing all worked first-try at scale (141 MB encoding,
