@@ -222,16 +222,35 @@ def _gh(repo: str, *args: str) -> subprocess.CompletedProcess:
     return _run_checked(["gh", "--repo", repo, *args])
 
 
+_HTTP_STATUS_RE = re.compile(r"^HTTP/[0-9.]+ (\d{3})", re.MULTILINE)
+
+
 def _label(repo: str, pr: str, label: str, add: bool) -> None:
     # REST (not `gh pr edit`) — the latter's GraphQL needs read:org /
     # read:discussion scopes a repo-scoped GITHUB_TOKEN does not carry.
     if add:
         _run_checked(["gh", "api", "--method", "POST",
                       f"repos/{repo}/issues/{pr}/labels", "-f", f"labels[]={label}"])
-    else:
-        encoded = urllib.parse.quote(label, safe="")
-        _run_checked(["gh", "api", "--method", "DELETE",
-                      f"repos/{repo}/issues/{pr}/labels/{encoded}"])
+        return
+    encoded = urllib.parse.quote(label, safe="")
+    cmd = ["gh", "api", "--include", "--method", "DELETE",
+           f"repos/{repo}/issues/{pr}/labels/{encoded}"]
+    p = _run(cmd)
+    if p.returncode == 0:
+        return
+    # A 404 means the label is not on the PR, so "removed" is already true:
+    # that is success, not an error. check_pr/rescan fetch the PR body and
+    # diff before touching any label, so a 404 here cannot mean "no such PR".
+    # Any other status (403/429/5xx) must stay loud — a silent pass would be
+    # worse than a visible failure.
+    m = _HTTP_STATUS_RE.search(p.stdout)
+    if m and m.group(1) == "404":
+        return
+    print(f"command failed (rc {p.returncode}): {' '.join(cmd)}",
+          file=sys.stderr)
+    if p.stderr.strip():
+        print(p.stderr.strip(), file=sys.stderr)
+    sys.exit(p.returncode or 1)
 
 
 def _disarm(repo: str, pr: str) -> None:
@@ -310,6 +329,7 @@ def rescan(repo: str) -> None:
 
 
 def _self_test() -> None:
+    global _run, _label, _disarm
     # Premise comparison: one stale, one not (plus the superseded branch).
     ok_header = "**Status:** recorded owner decision.\n"
     sup_header = "**Status:** superseded by docs/decisions/later.md\n"
@@ -456,9 +476,46 @@ def _self_test() -> None:
         fail("premise_check", "checked-no-exit",
              "_run_checked returned on rc 3 instead of exiting non-zero")
 
+    # The live 404 the old code crashed on: deleting a label that is not on
+    # the PR must be tolerated (it is already absent), while a real server
+    # or auth failure must still exit loudly. Exercises the real _label —
+    # the planted cases above stub _label, so the DELETE path was never
+    # covered and the live 404 went untested.
+    real_run = _run
+
+    def fake_run(status: str, stderr: str):
+        def _fake(cmd):
+            return subprocess.CompletedProcess(cmd, 1, status + "\n", stderr)
+        return _fake
+
+    _run = fake_run("HTTP/2.0 404 Not Found",
+                    "gh: Label does not exist (HTTP 404)")
+    try:
+        _label("O/R", "11", REVIEW_LABEL, add=False)   # must not exit
+    except SystemExit as e:
+        fail("premise_check", "delete-404",
+             f"_label exited {e.code} on a 404 DELETE; a missing label is not an error")
+    finally:
+        _run = real_run
+
+    _run = fake_run("HTTP/2.0 500 Internal Server Error",
+                    "gh: Server Error (HTTP 500)")
+    try:
+        _label("O/R", "12", REVIEW_LABEL, add=False)
+    except SystemExit as e:
+        if e.code != 1:
+            fail("premise_check", "delete-500",
+                 f"_label exited {e.code} on a 500 DELETE, want 1 (loud)")
+    else:
+        fail("premise_check", "delete-500-no-exit",
+             "_label returned on a 500 DELETE instead of exiting loudly")
+    finally:
+        _run = real_run
+
     print("premise_check OK: 2 stale/ok fixtures + superseded + parse + prior-art "
           "+ 3 planted verdicts (stale->premise/stale, prior-art->premise/review, "
-          "missing-block->premise/review) + disarm-cmd + fail-loud agree")
+          "missing-block->premise/review) + disarm-cmd + fail-loud + "
+          "404-DELETE-tolerated/500-DELETE-loud agree")
 
 
 def main(argv: list[str]) -> int:
