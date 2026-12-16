@@ -91,6 +91,13 @@ These findings from the screen are open:
    (legacy-header) path instead: the crate's `M2Header`/vertex/material
    readers, fed the legacy header the `MD21` chunk wraps.
 
+## R5 — The candidate register
+
+The screen's record of what was weighed and rejected is a table here, not a
+memory. The premise check (`.github/workflows/premise-check.yml`) requires
+that a PR which adds a Cargo dependency or a file under `vendor/` add its
+row in the same PR. The entries below are that register.
+
 ## Candidate record — rayon (render parallelism, PR #609 rework)
 
 Screened 2026-12-16 for the render-perf rework (one `par_iter().map_init`
