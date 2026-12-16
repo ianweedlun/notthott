@@ -45,7 +45,6 @@
 > ≈ −230 MB (~28% of ~810 MB), not half. The design layer now iterates on
 > the fixture; the corpus render is a ship event (deploy t_7f06ed32).
 > Sequence after this card: perf t_c21e5c7b → deploy v1 → the page cards.
->
 > **2026-12-15 (~21:15 EST), render perf STAGED (t_c21e5c7b, branch
 > `render-perf-parallel`):** the multi-hour render is dead. Profile-first
 > verdict: the cost was never I/O and never the serial loop — the renderer
