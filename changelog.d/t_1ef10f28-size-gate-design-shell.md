@@ -33,10 +33,13 @@
   green with the fixed gate: per-kind design-shell maxes character 28,762
   / item 5,596 / prove-it 4,272 / quest 6,159 / root 5,612 / search 20,550
   / spell 1,049, all within their budgets, no cross-page design
-  duplication. Every table on those pages carries a `data-field`
-  attribute (93,661 tables sampled, 0 without), so the per-table rule
-  classifies exactly the tables the old span did — the only behavioural
-  difference is that the gaps between them are no longer exempt. The run
+  duplication. All 93,661 data-bearing tables on those pages carry a
+  `data-field` attribute; the 12 table matches without it are 7 JS
+  template literals in `character/index.html` and 5 static
+  `<table class="ladder">` precedence tables on the prove-it pages, none
+  of them model-derived data, so the per-table rule classifies exactly
+  the tables the old span did — the only behavioural difference is that
+  the gaps between them are no longer exempt. The run
   takes ~100 s rather than the old 14 s because the fixed range scans
   every window, including the small pages the old range skipped entirely;
   the fixture and CI paths are unchanged (~2 s).
