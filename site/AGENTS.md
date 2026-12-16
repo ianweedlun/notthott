@@ -8,6 +8,29 @@ the URL structure. It does not own data truth — it renders what `data/`
 builds, and it never fills a gap from memory: a missing value renders as a
 named absence, with the reason.
 
-Currently empty on purpose. The first card here declares its tiers in the
-same change (which source owns each rendered field), per the surviving
+## What is here
+
+- `render/` — the Rust static renderer, crate `notthott-site`: the
+  pre-render pipeline over a `ReadModel` (`main.rs`, ~3.6k lines) plus the
+  `design`, `avatars`, and `comments` render modules. Its outputs are
+  committed byte-exact under `golden/` — the goldens are the CI fixture
+  baseline; regenerated output must match them.
+- `ask/` — the deterministic ask engine: free text -> (intent, slots) ->
+  answer or named refusal, on the vendored hassil matcher per the ruling
+  (`docs/decisions/2026-12-14-ask-engine-vendoring-ruling.md`). Loaded by
+  path, not as a package (the stdlib owns the name `site`); see the module
+  header before touching the import seam.
+- `comments/` — the comment voice corpus (`cast.json` and per-domain
+  voice JSON), `make_cast.py`, and committed goldens.
+- `serve/` — the serve unit: `notthott_site_server.py` plus the systemd
+  unit on :8765 (the owner's NPM fronts it). The corpus it serves is
+  generated: render -> gate -> serve, host-local under `dist/` (ignored).
+
+## Not yet
+
+Market pages (from the pinned snapshots in `data/market/`) are not
+rendered here yet.
+
+A first card touching rendered fields declares its tiers in the same
+change (which source owns each rendered field), per the surviving
 precedence discipline.
