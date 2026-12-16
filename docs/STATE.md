@@ -1,5 +1,14 @@
 # STATE — the execution snapshot (the tender's need-to-knows)
 
+> **2026-12-15, owner ruling
+> `2026-12-15-cubert-owner-proxy-ruling.md`:** decision points that do not
+> require the owner route to **Cubert (owner-proxy)** — verify routing,
+> merge bless/hold, in-lane sequencing, in-card scope cuts, registered
+> failures. Recorded per ruling in the card thread; precedent-setting ones
+> land in `docs/decisions/`. Non-delegable: founding intent, crew/model
+> experiments, credentials, serving infra, and the literal merge command
+> (a Cubert bless ends with asking Ian to type "merge it").
+
 > **2026-12-15 (~18:20–18:30 EST), owner ruling
 > `2026-12-15-determinism-artifact-boundary-ruling.md`:** determinism binds at
 > the artifact boundary — render output is a pure function of (data, design
