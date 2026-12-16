@@ -38,7 +38,7 @@
 lands work updates the matching lines here *in the same change* — a merged PR
 updates its lane, a cut card adds itself, a wave opening flips the wave line.
 The tender corrects drift when it verifies (claims are claims). CAPABILITIES.md
-owns which capabilities exist; `docs/roadmap-2026-12-14.md` owns the order;
+owns which capabilities exist; `docs/decisions/archive/roadmap-2026-12-14.md` owns the order;
 this file owns *right now*.
 
 **As of:** 2026-12-15 19:51 EST — the Boot-Key discrepancy is RESOLVED and

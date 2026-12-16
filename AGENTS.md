@@ -60,7 +60,7 @@ deterministic capabilities with hassil as the engine, and the vendoring
 doctrine (vendor/ + manifest + gate) is adopted
 (`docs/decisions/2026-12-14-ask-engine-vendoring-ruling.md`). A fourth:
 the full predecessor keep/cut sweep, with named return conditions for
-every cut (`docs/decisions/2026-12-14-predecessor-keepcut-ruling.md`).
+every cut (`docs/decisions/archive/2026-12-14-predecessor-keepcut-ruling.md`).
 
 ## Working rules
 
