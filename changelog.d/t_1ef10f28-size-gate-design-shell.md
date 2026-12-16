@@ -18,7 +18,7 @@
   carry no quest-only-drop overlay. On the real 71427 corpus the item
   design shell maxes at 5,596 B (5,649 B under the old first-to-last
   span — the 140 B difference is design the old span hid) while the
-  largest page is 1,645,866 B of data (1,550 drop sources); the 208 pages
+  largest page is 1,645,709 B of data (1,550 drop sources); the 209 pages
   over 24,000 B are data payload, not design bloat. Preserved 71346:
   37 pages over 24,000, max 160,136 — the budget was already exceeded
   before #623, and the same split explains it.
