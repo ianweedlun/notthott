@@ -1,0 +1,11 @@
+# modern-normalize 3.0.1
+
+Vendored from https://github.com/sindresorhus/modern-normalize, MIT License,
+pinned at commit 076c61bd806ba4770a8d766d8e63903e4fb0dfa6.
+
+File: modern-normalize.css (3,442 B), sha256
+a3af19dc9751230f9babca01ad939e45aff688379c0ae64cc07321e818c871e3.
+
+Shipped byte-identical and served at /css/base.css ahead of the theme.
+License text in ./LICENSE (Copyright (c) Sindre Sorhus, Jonathan Neal,
+Nicolas Gallagher).

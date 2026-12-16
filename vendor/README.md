@@ -18,6 +18,7 @@ here; they are cloned at a pinned commit and driven by a cookbook under
 | `hassil/` + `hassil-3.13.1.dist-info/` | hassil | 3.13.1 | Apache-2.0 |
 | `yaml/` | PyYAML | 6.0.3 | MIT |
 | `unicode_rbnf/` + `unicode_rbnf-2.4.1.dist-info/` | unicode-rbnf | 2.4.1 | MIT |
+| `css/modern-normalize/` | modern-normalize | 3.0.1 | MIT |
 
 `MANIFEST.json` pins every file's sha256, the upstream URL, and the source
 artifact hash. `testing/vendor_gate.py` enforces the pin: a missing file,
@@ -43,6 +44,10 @@ resolve their version through `importlib.metadata.version()` and die with
 - unicode-rbnf — Copyright the Rhasspy authors, MIT
   (https://github.com/rhasspy/unicode-rbnf, shipped in
   `unicode_rbnf-2.4.1.dist-info/licenses/LICENSE.md`).
+- modern-normalize — Copyright (c) Sindre Sorhus, Jonathan Neal,
+  Nicolas Gallagher, MIT (https://github.com/sindresorhus/modern-normalize,
+  shipped in `css/modern-normalize/LICENSE`; the CSS file itself carries the
+  MIT header). Served at /css/base.css as the frontend base layer.
 
 This project is AGPL-3.0; Apache-2.0 and MIT both carry.
 
