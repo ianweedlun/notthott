@@ -182,6 +182,11 @@ jobs:
         run: python3 testing/auto_merge.py --self-test
       - name: a fork PR never arms (fixture)
         run: bash testing/fixtures/fork_arm_refuse.sh
+      - name: the premise-staleness decisions hold (unit test)
+        # Pure decision functions + verdict->label/disarm mapping for
+        # .github/workflows/premise-check.yml: premise staleness, the
+        # prior-art gate, the disarm command, and the fail-loud contract.
+        run: python3 testing/premise_check.py --self-test
 
   importer:
     runs-on: ubuntu-latest
