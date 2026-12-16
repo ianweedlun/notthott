@@ -1417,7 +1417,7 @@ def build_armory_doc(key, block, full_name, slug, captured, resolver=None):
     }
 
 
-def build_state_report(key, block, full_name, slug, quest_doc, now, captured, resolver=None,
+def build_state_report(key, block, full_name, slug, quest_doc, captured, resolver=None,
                        root=None):
     ch = block.get("character") or {}
     st = block.get("stats") or {}
@@ -1482,13 +1482,19 @@ def build_state_report(key, block, full_name, slug, quest_doc, now, captured, re
     # parse_dump refused it by name. The actual file read stays in the line for
     # provenance (captured_from, below, names it too).
     canonical = ROOT_FILE_LABEL.get(root, dump_name)
+    # The report's "Retrieved" date is the capture date, not the import clock:
+    # the receipts contract requires a re-import of the same dump to reproduce
+    # the same bytes, and the only clock left in the report was this line's
+    # `now.strftime('%Y-%m-%d')`. `captured` is `dumpedAt`-derived, so the whole
+    # report is now byte-reproducible from the dump alone (a stamp-less block
+    # falls back to the import clock, as capture_datetime documents).
     realm = key.rsplit("-", 1)[-1]
     rep_file = (f"`{slug.split('-')[0]}-reputations.json`, " if rep_lines else "")
     obs_file = (f"`{slug.split('-')[0]}-observed.json`, " if isinstance(block.get("observed"), dict) else "")
 
     return f"""# {full_name} — character-state availability report
 
-Retrieved {now.strftime('%Y-%m-%d')} from `{canonical}` / `{root}` (the file read was `{dump_name}`; dump block `{key}`), captured {captured.strftime('%Y-%m-%d %H:%M:%SZ')}. All timestamps below are UTC; ET = UTC−5. Character slug: `{slug}`, US Forever, Normal ruleset.
+Retrieved {captured.strftime('%Y-%m-%d')} from `{canonical}` / `{root}` (the file read was `{dump_name}`; dump block `{key}`), captured {captured.strftime('%Y-%m-%d %H:%M:%SZ')}. All timestamps below are UTC; ET = UTC−5. Character slug: `{slug}`, US Forever, Normal ruleset.
 
 ## Available fields
 | Field | Value | Source | Retrieved (UTC) |
@@ -1615,7 +1621,7 @@ def write_character(key, block, quest_db, dump_path, dry_run, resolver=None,
     exploration_doc = build_exploration_doc(key, block, dump_path.name)
     captured = capture_datetime(block, now)
     armory_doc = build_armory_doc(key, block, full_name, slug, captured, resolver)
-    report = build_state_report(key, block, full_name, slug, quest_doc, now, captured,
+    report = build_state_report(key, block, full_name, slug, quest_doc, captured,
                                 resolver, root=root)
     ts = now.strftime("%Y-%m-%dT%H:%M:%SZ")
 
