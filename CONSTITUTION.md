@@ -26,7 +26,8 @@ file gets fixed.
    may be an LLM's judgment. Models may draft prose that is committed and
    reviewed like any other source; they never fill a data gap.
 5. **Attribution is a deliverable.** Every third-party artefact is credited
-   before it lands (`vendor/MANIFEST.json` + NOTICE discipline).
+   before it lands (`vendor/MANIFEST.json` + NOTICE discipline). Every upstream
+   tool a cookbook runs is credited in that cookbook.
 
 This is the moat: Wowhead can copy features overnight; it cannot cheaply
 copy reproducible, first-party-sourced, community-verifiable answers.
@@ -60,6 +61,14 @@ The tests did not change — only the name. "Provenance," "receipts," and
   import what dwarfs the need. Research candidates by reading their code,
   not their README. Partial coverage scopes which layer to vendor; it does
   not disqualify.
+- **Cookbooks, not pipelines (owner directive 2026-12-16).** The oracle is
+  built by cookbooks that drive pre-existing upstream tools. A library we
+  compile into our code is vendored here; a tool we run is cloned at a
+  pinned commit and its code never lands in this tree. Patches are a pinned
+  series applied at fetch time, sent upstream first. A receipt names the
+  pin and every patch. The rule and its lanes:
+  [`2026-12-16-cookbooks-over-vendoring.md`](docs/decisions/2026-12-16-cookbooks-over-vendoring.md);
+  the format: [`docs/cookbooks/`](docs/cookbooks/).
 - **Gates.** A gate exists where a visitor-facing claim needs enforcing, and
   only there — re-derived from product needs as capabilities ship. A gate
   names its unblock path. Gates catch what is measured; a recurring defect
@@ -88,7 +97,9 @@ The tests did not change — only the name. "Provenance," "receipts," and
    [`2026-12-14-owner-directives-late.md`](docs/decisions/2026-12-14-owner-directives-late.md),
    [`2026-12-15-item-gate-fixture-baseline-and-real-gate.md`](docs/decisions/2026-12-15-item-gate-fixture-baseline-and-real-gate.md),
    [`2026-12-15-wow-exe-packing-and-disassembly-blocker.md`](docs/decisions/2026-12-15-wow-exe-packing-and-disassembly-blocker.md).
-7. Process law: [`2026-12-15-owner-proxy-ruling.md`](docs/decisions/2026-12-15-owner-proxy-ruling.md) —
+7. Upstream tools: [`2026-12-16-cookbooks-over-vendoring.md`](docs/decisions/2026-12-16-cookbooks-over-vendoring.md) —
+   the oracle is built by cookbooks over pinned upstream tools; link or run lane.
+8. Process law: [`2026-12-15-owner-proxy-ruling.md`](docs/decisions/2026-12-15-owner-proxy-ruling.md) —
    the owner-proxy adjudication boundary.
 
 Everything else in `docs/decisions/archive/` is history: the bake-off and

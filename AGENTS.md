@@ -52,7 +52,10 @@ file does not duplicate it.
   dwarfs the need. This covers code, scripts, gates, *and skills* — search
   the installed skills and the hub (`hermes skills search`) before authoring
   any new skill or procedure. Vendored third-party artefacts land with
-  NOTICE + `vendor/MANIFEST.json` entry.
+  NOTICE + `vendor/MANIFEST.json` entry. Upstream tools we *run* (not link) are
+  not vendored: they are cloned at a pinned commit and driven by a cookbook
+  under `docs/cookbooks/`; patches are a series, never an in-place edit.
+  Ruling: `docs/decisions/2026-12-16-cookbooks-over-vendoring.md`.
 - **The docs gate runs in CI** (`.github/workflows/ci.yml`,
   documentation-governance step, vendored from the ECC docs-governance
   skill): spine paths must exist, markdown links must resolve, every

@@ -25,7 +25,7 @@ builds consume.
   the read-model and character builders (`scripts/wow_read_build.py`,
   `scripts/wow_character_sync.py`), the CDN assembler and WDB
   harvest/parse, the client oracle (census pinned at 1.60.1.71427 under
-  `importer/client-oracle/`), and the Node BLP icon decoder.
+  `importer/client-oracle/`), and the Rust BLP icon decoder.
 - `market/` — pinned market snapshots from the capture job
   (`Stamp::Api` + `Tier::Api`), one directory per house.
 
