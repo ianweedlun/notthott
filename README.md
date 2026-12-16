@@ -50,6 +50,6 @@ is a skip, not a pass. The importer's own capability modes are listed in
 Scaffold. Every capability is `not-yet` — see
 [`CAPABILITIES.md`](CAPABILITIES.md). The predecessor proof of concept is not a
 second repository: it is this one's pre-reboot history, preserved under the
-`archive/*` tags (`archive/poc-final`, `archive/poc-mirror`) — see the
+archive-namespaced git tags `poc-final` and `poc-mirror` — see the
 correction at the head of
 [`docs/decisions/2026-12-13-reboot-founding-intent.md`](docs/decisions/2026-12-13-reboot-founding-intent.md).
