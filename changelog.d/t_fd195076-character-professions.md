@@ -1,6 +1,6 @@
 ### Changed
 
-- **CAPABILITIES row 7's half that can be answered from a character
+- **CAPABILITIES row 8's half that can be answered from a character
   export: `/character/` now carries "What can I make?"** The page keeps its
   existing gear/bags/professions/reputation render and adds a craft section
   that joins the character's learned recipes (the addon's recipes window
@@ -39,14 +39,14 @@
   byte-comparable across renders; no clock or random enters it. The
   `/character/` page's inline parser keeps its caps and now accepts all
   three addon roots (`NotthottAddonDB`, `HermesAddonDB`, `NotthottDB`).
-- **Not touched:** `site/dist*` (deploy owns it), CAPABILITIES.md (row 7
+- **Not touched:** `site/dist*` (deploy owns it), CAPABILITIES.md (row 8
   flip is a separate PR conditioned on the split below), and the real
   corpus (the baseline is the fixture build, as the item-gate ruling
   requires).
 
 ### Split / flip
 
-Row 7 is one row but two questions: "what can I make" (this PR, answered
+Row 8 is one row but two questions: "what can I make" (this PR, answered
 from a character export that carries the recipes window) and "what does it
 pay" (the same join, but the pinned snapshot is a fixture-sized book in
 CI; a real snapshot is an ops input, not a code change). The row flip

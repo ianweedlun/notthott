@@ -332,6 +332,8 @@
       short: state.short,
       missing: state.missing,
       source: state.source,
+      kb_need: state.kb_need,
+      kb_have: state.kb_have,
       value_copper: valueOf(item, state.need),
       market: marketOf(item, state.need),
       known: state.need !== null && (valueOf(item, state.need) !== null || marketOf(item, state.need) !== null)
@@ -429,7 +431,8 @@
             ? 'not captured' : reagent.kb_have) + ')';
       }
       var mark = reagent.short ? ' class="short"' : '';
-      return '<span' + mark + ' data-field="reagent" data-item="' + esc(reagent.id) + '">' +
+      return '<span' + mark + ' data-origin="visitor" data-field="reagent" ' +
+        'data-item="' + esc(reagent.id) + '">' +
         esc(reagent.name || ('item ' + reagent.id)) + ': ' + esc(state) + '</span>';
     }).join('<br>');
   }

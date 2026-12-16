@@ -35,7 +35,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gates_common
-import page_gate
 
 REPO = Path(__file__).resolve().parent.parent
 FIXTURE_MARKET = REPO / "testing" / "fixtures" / "market-craft"

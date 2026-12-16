@@ -102,12 +102,24 @@ assert.strictEqual(ambiguousRow.ambiguous, true,
 assert.ok(ambiguousRow.gaps.some(function (gap) { return /ambiguous/.test(gap); }),
   'the ambiguity should be named');
 
-// 7. unknown reagent need: null, never zero.
+// 7. unknown reagent need: null, never zero — and the KB figures ride
+//    through so the page shows them as information, not a bare absence.
 const unknownNeed = JSON.parse(JSON.stringify(base));
 unknownNeed.recipes.Cooking.recipes[0].reagents[0].need = null;
 unknownNeed.recipes.Cooking.recipes[0].reagents[0].have = null;
 row = rowFor(unknownNeed);
 assert.strictEqual(row.canMake, null,
   'an uncaptured need/have must not be read as sufficient');
+assert.strictEqual(row.reagents[0].need, null, 'the dump need must stay null');
+assert.strictEqual(row.reagents[0].kb_need, 2,
+  'the KB need should ride through the reagent row');
+assert.strictEqual(row.reagents[0].kb_have, 5,
+  'the KB have should ride through the reagent row');
+const unknownNeedHtml = craft.renderHtml(
+  craft.compute(unknownNeed, index, professions), unknownNeed, index);
+assert.ok(unknownNeedHtml.indexOf('need not captured (KB needs 2; you have 5)') >= 0,
+  'the page should render the KB figures, not a bare “need not captured”');
+assert.ok(unknownNeedHtml.indexOf('data-origin="visitor" data-field="reagent"') >= 0,
+  'visitor reagent spans should carry data-origin="visitor"');
 
 console.log('CRAFT_JOIN_TEST OK: craftable, missing, skill, no-recipes, no-match, ambiguous, unknown-need');
