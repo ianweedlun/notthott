@@ -2336,7 +2336,7 @@ def _proof_header():
 
 def _synthetic_block():
     return {
-        "_source": "HermesAddon.lua",
+        "_source": "NotthottAddon.lua",
         "completedQuests": [7, "oops", 7, 999999],
         "quests": [
             {"id": 8, "title": "Held Quest", "level": 9, "zone": "Test Zone",
@@ -2367,7 +2367,17 @@ def proof_self_test():
     assert (doc["completed_count"], doc["ignored_values"], doc["resolved"],
             doc["unresolved_ids"]) == (2, 1, 1, [999999]), doc
     checks += 1
-    assert doc["captured_from"] == "HermesAddon.lua dump", doc
+    assert doc["captured_from"] == "NotthottAddon.lua dump", doc
+    checks += 1
+    # A pre-v0.25.0 dump keeps its own label: the fork-time HermesAddon.lua
+    # (root HermesAddonDB) reports as HermesAddon.lua, never the new name
+    # (addon/DUMP-FORMAT.md, "Roots and migration").
+    legacy_block = _synthetic_block()
+    legacy_block["_source"] = "HermesAddon.lua"
+    assert build_quest_doc("Douglas-6796", legacy_block,
+                           _synthetic_quest_db())["captured_from"] == \
+        "HermesAddon.lua dump", \
+        "a pre-v0.25.0 HermesAddon.lua dump did not keep its own label"
     checks += 1
     assert doc["quests"] == [{"id": 7, "name": "Done Quest", "level": 5,
                               "zone": "Home Zone", "route_note": ""}], doc
