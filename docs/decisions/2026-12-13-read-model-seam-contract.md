@@ -6,7 +6,7 @@ Status: binding on the new tree's data consumer. Written from the old tree at
 Card: `t_4c31f153`. Base intent:
 `docs/decisions/2026-12-13-reboot-founding-intent.md` §"What survives" (the data
 layer) and §"What the new thing is"; measurements and citations from
-`docs/decisions/2026-12-13-pipeline-language-bakeoff.md` §2 and §8.
+`docs/decisions/archive/2026-12-13-pipeline-language-bakeoff.md` §2 and §8.
 
 This document is the old tree's final gift: the interface the new tree consumes,
 written down, so that the new tree reads a contract instead of re-deriving one
@@ -218,7 +218,7 @@ and `r_npcs` assert, in order:
   with a `Z`: the max mtime over the build group's declared inputs
   (`GROUP_INPUTS` in `wow_read_build.py`), the input's own recorded time —
   inherited, never sampled from a build clock (the importer stamp ruling,
-  `docs/decisions/2026-12-13-importer-built-at-ruling.md`). A fact whose source
+  `docs/decisions/archive/2026-12-13-importer-built-at-ruling.md`). A fact whose source
   data was last produced a year ago carries that year's `built_at`, and two
   rebuilds over an unchanged tree stamp identically.
 
@@ -413,7 +413,7 @@ never as zero.
 **Historical finding, now answered.** The model this contract first measured
 had no schema version key: 40 keys, no `schema`, no `schema_version`, and this
 section called that "the single biggest gap in the seam". The importer stamp
-ruling (`docs/decisions/2026-12-13-importer-built-at-ruling.md`, Ruling 2)
+ruling (`docs/decisions/archive/2026-12-13-importer-built-at-ruling.md`, Ruling 2)
 answered it in the same PR that changed the stamps: the builder now writes
 `schema_version = "1"` into `read_model_meta`, and bumps it when a table or
 the FTS shape changes. The two probes below remain as the *backup* checks —

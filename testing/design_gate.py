@@ -2,7 +2,7 @@
 """design_gate — the 390px ship bar for the trust surface (t_d7b36279).
 
 Runs the rendered site in a real browser at 390x844 and asserts the bar
-fry wrote down:
+the discovery seat wrote down:
 
 - axe-core zero serious/critical on the five surfaces and every named page;
 - zero page errors (a thrown script is a page error, not a console note);

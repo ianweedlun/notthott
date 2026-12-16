@@ -1,0 +1,4 @@
+### Fixed
+
+- **vendoring:** the docs-governance entry no longer crashes the vendor gate. Its `files` was a list (`["testing/vendor/docs-governance/"]`) where the gate expects a `{path: sha256}` pin, and its files sat under `testing/vendor/` — outside the `vendor/` tree the gate scans. The vendored scripts (audit-docs.py, markdown_links.py, module_audit.py, artifact-role-contract.md, NOTICE) now live under `vendor/docs-governance/` and are pinned byte-exact in `vendor/MANIFEST.json` like every other vendored package, with the CI docs-gate paths (`.github/workflows/ci.yml`) pointing at the new location. `vendor_gate.py` and `--self-test` both green again (t_277ae178).
+- **vendoring:** `ALLOWED_LICENCES` now admits `GPL-3.0-or-later` and `AGPL-3.0-or-later`, matching the tree's own `AGPL-3.0-or-later` declaration (data/ and site/render, owner decision 2026-12-16) and the forge-gamedata crate (GPL-3.0-or-later).

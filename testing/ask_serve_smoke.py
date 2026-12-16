@@ -23,6 +23,7 @@ scope; this runs in the tender's serve battery and locally.
 """
 
 import html
+import hashlib
 import http.client
 import json
 import re
@@ -137,6 +138,24 @@ def run_probes(port, server):
     status, _h, body_bare = get(conn, "/ask")
     if status != 200 or attr(body_bare, "kind") != "landing":
         fail("landing", "bare /ask is not the same answer as /ask/")
+
+    # --- the ask surface has its own pinned sheet, no inline <style> ------
+    # Same discipline as site.css (size_gate): zero inline <style> and the
+    # link names the exact bytes served. The /ask/ page is server-rendered,
+    # so the static-tree scan can't see it — this asserts the dynamic route.
+    if re.search(r"<style\b", body.decode("utf-8"), re.I):
+        fail("ask-inline-style", "the /ask/ page carries an inline <style>")
+    status, ask_h, ask_body = get(conn, "/css/ask.css")
+    if status != 200:
+        fail("ask-css", f"GET /css/ask.css answered {status}")
+    if "text/css" not in ask_h.get("Content-Type", ""):
+        fail("ask-css", f"ask.css served as {ask_h.get('Content-Type')!r}")
+    want = hashlib.sha256(ask_body).hexdigest()[:16]
+    if f'/css/ask.css?v={want}' not in body.decode("utf-8"):
+        fail("ask-css-link",
+             "the /ask/ page links /css/ask.css but not with the pin that "
+             "names the served bytes — a hash-pinned link that names no "
+             "real bytes is a stale promise")
 
     # --- a shipped item probe resolves to its page ---------------------
     q = "Filler Item 100 quest page two versions"
