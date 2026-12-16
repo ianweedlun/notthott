@@ -109,6 +109,8 @@ The tests did not change — only the name. "Provenance," "receipts," and
    the owner-proxy adjudication boundary.
 10. Licence declarations: [`2026-12-16-agpl-crate-declarations.md`](docs/decisions/2026-12-16-agpl-crate-declarations.md) —
    `data/` and `site/render/` are AGPL-3.0-or-later (owner choice, 2026-12-16).
+11. PR labelling policy: [`2026-12-16-pr-labelling-policy.md`](docs/decisions/2026-12-16-pr-labelling-policy.md) —
+    wave, verify, scope, hold and cull labels gate every PR's merge.
 
 Everything else in `docs/decisions/archive/` is history: the bake-off and
 its addendum (decided by the Rust spike verdict), the spike verdict itself
