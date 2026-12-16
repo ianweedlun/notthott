@@ -2214,12 +2214,13 @@ def main():
         save_expected(root, expected)
 
         # The renderer's own count line must agree with the model (B9).
-        # The artifact-boundary ruling adds an optional ` css_sha256=<hex>`
-        # suffix naming the external stylesheet's content hash; the count
-        # line may also predate externalization (fixtures render both ways).
+        # The artifact-boundary ruling adds optional ` base_sha256=<hex>`
+        # and ` css_sha256=<hex>` suffixes naming the external stylesheets'
+        # content hashes; the count line may also predate externalization
+        # (fixtures render both ways).
         m = re.fullmatch(
             r"pages=(\d+) spell_pages=(\d+) quest_pages=(\d+) suggest=(\d+)"
-            r" skipped_no_name=(\d+)(?: css_sha256=([0-9a-f]{64}))?",
+            r" skipped_no_name=(\d+)(?: base_sha256=([0-9a-f]{64}))?(?: css_sha256=([0-9a-f]{64}))?",
             stdout)
         if not m:
             fail("page-count", f"renderer printed no count line: {stdout!r}")
@@ -2240,8 +2241,9 @@ def main():
                 f"{want_suggest} suggest rows / {expected['skipped']} skipped",
             )
 
-        # A printed css_sha256 must name the asset's actual bytes.
-        css_hash = m.group(6)
+        # A printed css_sha256 must name the asset's actual bytes. Same for
+        # base_sha256 when present (it names the vendored base layer).
+        css_hash = m.group(7)
         if css_hash is not None:
             actual = hashlib.sha256(
                 (dist / "css" / "site.css").read_bytes()).hexdigest()
@@ -2250,6 +2252,17 @@ def main():
                     "page-count",
                     f"renderer's count line names css_sha256={css_hash}, "
                     f"css/site.css hashes to {actual} — the count line "
+                    f"must name real bytes",
+                )
+        base_hash = m.group(6)
+        if base_hash is not None:
+            actual = hashlib.sha256(
+                (dist / "css" / "base.css").read_bytes()).hexdigest()
+            if actual != base_hash:
+                fail(
+                    "page-count",
+                    f"renderer's count line names base_sha256={base_hash}, "
+                    f"css/base.css hashes to {actual} — the count line "
                     f"must name real bytes",
                 )
 

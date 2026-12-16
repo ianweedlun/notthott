@@ -242,6 +242,21 @@
         "unicode_rbnf-2.4.1.dist-info/top_level.txt": "17c02d406887205ef85e092d733c2e0ffbcfc81f67e2cd9c2b81367e79eccbc5",
         "unicode_rbnf-2.4.1.dist-info/zip-safe": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
       }
+    },
+    {
+      "name": "modern-normalize",
+      "version": "3.0.1",
+      "licence": "MIT",
+      "upstream": "https://github.com/sindresorhus/modern-normalize",
+      "source_url": "https://github.com/sindresorhus/modern-normalize/blob/076c61bd806ba4770a8d766d8e63903e4fb0dfa6/modern-normalize.css",
+      "pin": "076c61bd806ba4770a8d766d8e63903e4fb0dfa6",
+      "python_module": null,
+      "about": "The frontend CSS base layer (owner brief t_dce65143 2026-12-16): modern-normalize normalizes cross-browser UA defaults (form margins, hidden attribute, monospace spacing, tab-size, summary/progress display) that the bespoke 2006 theme does not want to restate. One file, no build step; served at /css/base.css ahead of the theme (site.css) with its own content-hash link. Measured as a zero-delta no-op on all 22 probed computed properties under the theme. Its value is for the browsers CI cannot run.",
+      "files": {
+        "css/modern-normalize/modern-normalize.css": "a3af19dc9751230f9babca01ad939e45aff688379c0ae64cc07321e818c871e3",
+        "css/modern-normalize/LICENSE": "52390989c3437957416a692ac5fd2fbe08d8c7dcb725ef5f43d1c817640c04ae",
+        "css/modern-normalize/NOTICE": "dd15e7ed6cd2c80b38f1a3583745596ff65c114836e62bf10b2b74537473f4b6"
+      }
     }
   ]
 }
