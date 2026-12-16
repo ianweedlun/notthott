@@ -25,7 +25,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+import gates_common
+from gates_common import REPO_ROOT as REPO
 
 # An http-client call shape: a request idiom, never the bare site name —
 # the bare name is the PERMITTED citation (tier 4) and must not fire.
@@ -84,8 +85,7 @@ CONFIG_SUFFIXES = {
 
 
 def fail(rule: str, detail: str):
-    print(f"DATA_POLICY_GATE FAIL {rule}: {detail}", file=sys.stderr)
-    sys.exit(1)
+    gates_common.fail("DATA_POLICY_GATE", rule, detail, err=True)
 
 
 def tracked_files():

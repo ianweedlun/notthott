@@ -2,7 +2,7 @@
 """design_gate — the 390px ship bar for the trust surface (t_d7b36279).
 
 Runs the rendered site in a real browser at 390x844 and asserts the bar
-fry wrote down:
+the discovery seat wrote down:
 
 - axe-core zero serious/critical on the five surfaces and every named page;
 - zero page errors (a thrown script is a page error, not a console note);
@@ -39,7 +39,6 @@ Usage:
 """
 
 import argparse
-import hashlib
 import json
 import re
 import shutil
@@ -52,7 +51,8 @@ from urllib.parse import urlsplit
 from pathlib import Path
 from urllib.parse import quote
 
-REPO = Path(__file__).resolve().parents[1]
+import gates_common
+from gates_common import REPO_ROOT as REPO, sha256_file
 AXE_PATH = Path(__file__).resolve().parent / "design_gate" / "vendor" / "axe.min.js"
 AXE_SHA256 = "b511cd9dec01c76f4b2ad1723b66b6db37d4c2eb4ed199076e1829d9ee7b75e3"
 SERVER = REPO / "site" / "serve" / "notthott_site_server.py"
@@ -95,22 +95,13 @@ PATHS = [
 
 
 def fail(rule, detail):
-    print(f"DESIGN_GATE FAIL {rule}: {detail}")
-    sys.exit(1)
-
-
-def sha256(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
+    gates_common.fail("DESIGN_GATE", rule, detail)
 
 
 def check_axe_asset():
     if not AXE_PATH.is_file():
         fail("design-gate-deps", f"missing vendored axe: {AXE_PATH}")
-    got = sha256(AXE_PATH)
+    got = sha256_file(AXE_PATH)
     if got != AXE_SHA256:
         fail("axe-pin", f"axe.min.js sha256 {got} != pinned {AXE_SHA256}")
 

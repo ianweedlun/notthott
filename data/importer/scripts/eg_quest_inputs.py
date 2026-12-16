@@ -318,23 +318,26 @@ def build_vendors(root):
 
     The `vendors` dataset is keyed per client build under the product's own
     directory (`data/wowf/` — the Forever product, not the classic-beta one
-    the quest caches read); the newest build's record for an NPC is the
-    whole answer (a newer cache replaces the older observation, it does not
-    merge with it — the stock the server answered with last time is the
-    stock). Currency `6` is copper in the dataset's own cost map; a record
-    with no copper cost is counted and skipped, never guessed into one.
+    the quest caches read). The NEWEST build is the whole answer: an NPC's
+    stock in an older build is not merged into it (the entries carry no
+    per-row build, so mixing builds would stamp old prices as new — the
+    19-build union dropped 121 of the 177 current vendors and added 148
+    older-build-only ones). Every entry keeps its cost map's own currency
+    key: `6` is the dataset's primary price, and an entry recorded only
+    under another standing keeps that key so the page can say which one it
+    read. A record with no item id is counted and skipped, never guessed.
     """
     vendors = {}
     collected = []
-    build = ''
-    skipped_no_copper = 0
+    skipped_no_item = 0
     base = root / 'data' / VENDOR_PRODUCT
     if not base.is_dir():
         raise SystemExit(
             f'eg_quest_inputs FAIL: no data/{VENDOR_PRODUCT} in the clone')
-    for build_dir in sorted((p for p in base.iterdir() if p.is_dir()),
-                            key=lambda p: tuple(
-                                int(part) for part in p.name.split('.'))):
+    builds = sorted((p for p in base.iterdir() if p.is_dir()),
+                    key=lambda p: tuple(
+                        int(part) for part in p.name.split('.')))
+    for build_dir in builds:
         path = build_dir / 'vendors.json'
         if not path.is_file():
             continue
@@ -342,21 +345,32 @@ def build_vendors(root):
         meta = doc.get('meta') or {}
         collected.append(('vendors', build_dir.name,
                           (meta.get('collectedOn') or {}).get('last', '')))
-        build = build_dir.name
-        for npc_id, record in sorted((doc.get('vendors') or {}).items(),
-                                     key=lambda kv: int(kv[0])):
-            entries = []
-            for key, entry in sorted((record.get('entries') or {}).items()):
-                item_id = entry.get('itemId')
-                if item_id is None:
-                    continue
-                cost = (entry.get('costs') or {}).get('6')
-                if cost is None:
-                    skipped_no_copper += 1
-                    continue
-                entries.append({'item': int(item_id), 'cost': int(cost),
-                                'stack': entry.get('stack')})
-            vendors[str(int(npc_id))] = entries
+    if not builds:
+        raise SystemExit('eg_quest_inputs FAIL: no vendor build directories')
+    build_dir = builds[-1]
+    path = build_dir / 'vendors.json'
+    doc = load(path)
+    build = build_dir.name
+    for npc_id, record in sorted((doc.get('vendors') or {}).items(),
+                                 key=lambda kv: int(kv[0])):
+        entries = []
+        for key, entry in sorted((record.get('entries') or {}).items()):
+            item_id = entry.get('itemId')
+            if item_id is None:
+                skipped_no_item += 1
+                continue
+            costs = entry.get('costs') or {}
+            if '6' in costs:
+                cost, currency = int(costs['6']), '6'
+            elif costs:
+                first = sorted(costs)[0]
+                cost, currency = int(costs[first]), first
+            else:
+                cost, currency = None, None
+            entries.append({'item': int(item_id), 'cost': cost,
+                            'stack': entry.get('stack'),
+                            'cost_currency': currency})
+        vendors[str(int(npc_id))] = entries
     vendors = {npc: entries for npc, entries in vendors.items() if entries}
     document = {
         'about': 'Vendor stock as the game client cached it, reduced from '
@@ -370,7 +384,7 @@ def build_vendors(root):
         'sources': collected,
         'scope': {'vendors': len(vendors),
                   'entries': sum(len(e) for e in vendors.values()),
-                  'skipped_no_copper': skipped_no_copper},
+                  'skipped_no_item': skipped_no_item},
         'vendors': vendors,
     }
     facts = {'collected': collected, 'rows': len(vendors), 'build': build}
@@ -383,6 +397,34 @@ def write_json(path, document):
                       ensure_ascii=False) + '\n'
     path.write_text(text, encoding='utf-8')
     return sha(path)
+
+
+def vendor_manifest(document, facts, data_sha, upstream_commit):
+    """The `.source.json` for npc-vendors.json.
+
+    Shared by the full `emit` and the `--vendors` mode so a vendors-only
+    run can never leave the read model with data and no declared sha
+    (which would render every vendor cell as a named absence).
+    """
+    return {
+        'about': f'Reduced from the pinned public {CLONE_NAME} clone by '
+                 'eg_quest_inputs.py; the read model refuses these bytes '
+                 'when this declared sha256 disagrees with the file.',
+        'licence': 'CC BY 4.0',
+        'licence_url': 'https://creativecommons.org/licenses/by/4.0/',
+        'attribution': ATTRIBUTION,
+        'producer': document['producer'],
+        'upstream': f'https://github.com/JIVESCORP/{CLONE_NAME}',
+        'upstream_commit': upstream_commit,
+        'product': PRODUCT,
+        'locale': LOCALE,
+        'collected_last': max((date for _, _, date in facts['collected']),
+                              default=''),
+        'rows': facts['rows'],
+        'client_build': facts['build'],
+        'scope': document['scope'],
+        'sha256': data_sha,
+    }
 
 
 def emit(root, out_dir):
@@ -419,9 +461,7 @@ def emit(root, out_dir):
             manifest['counts'] = facts['counts']
             manifest['quest_links'] = facts['links']
         elif name == 'npc-vendors.json':
-            manifest['rows'] = facts['rows']
-            manifest['client_build'] = facts['build']
-            manifest['scope'] = document['scope']
+            manifest = vendor_manifest(document, facts, data_sha, upstream_commit)
         else:
             manifest['rows'] = facts['rows']
         manifest['sha256'] = data_sha
@@ -519,32 +559,60 @@ def _self_test_mode() -> int:
         assert edoc['links']['7']['start'] == [['npc', 265], ['object', 398]]
         assert edoc['links']['9']['end'] == [['npc', 265]]
         checks += 1
-        # Vendor reduction: newest build wins per NPC, a record with no
-        # copper cost is skipped (counted, never guessed), entries sort by
-        # item id. The vendors dataset lives under the wowf product.
+        # Vendor reduction: the NEWEST build is the whole answer — an NPC that
+        # exists only in an older build must not appear, and an older price
+        # must not replace a newer one. Entries keep their cost map's own
+        # currency key (6 is primary; another standing is kept, not dropped)
+        # and an entry with no cost is a named absence (null), never skipped
+        # or guessed. A record with no item id is counted and skipped.
         w1 = root / 'data' / VENDOR_PRODUCT / '1.60.1.70001'
         w2 = root / 'data' / VENDOR_PRODUCT / '1.60.1.70002'
         w1.mkdir(parents=True)
         w2.mkdir(parents=True)
-        (w2 / 'vendors.json').write_text(json.dumps({
-            'meta': {'collectedOn': {'last': '2026-02-01'}},
-            'vendors': {'265': {'entries': {
-                'item:159': {'itemId': 159, 'costs': {'6': 23}, 'stack': 5},
-                'item:2512': {'itemId': 2512, 'costs': {'6': 9}},
-                'item:7': {'itemId': 7, 'costs': {'9': 100}},
-            }}}}, indent=1, sort_keys=True) + '\n', encoding='utf-8')
-        (w1 / 'vendors.json').write_text(json.dumps({
-            'meta': {'collectedOn': {'last': '2026-01-01'}},
-            'vendors': {'265': {'entries': {
-                'item:159': {'itemId': 159, 'costs': {'6': 99}, 'stack': 5},
-            }}}}, indent=1, sort_keys=True) + '\n', encoding='utf-8')
+        (w2 / 'vendors.json').write_text(
+            json.dumps({
+                'meta': {'collectedOn': {'last': '2026-02-01'}},
+                'vendors': {'265': {'entries': {
+                    'item:159': {'itemId': 159, 'costs': {'6': 23}, 'stack': 5},
+                    'item:2512': {'itemId': 2512, 'costs': {'6': 9}},
+                    'item:7': {'itemId': 7, 'costs': {'9': 100}},
+                    'item:300': {'itemId': 300, 'costs': {}},
+                    'item:400': {'costs': {'6': 5}},
+                }}},
+            }, indent=1, sort_keys=True) + '\n', encoding='utf-8')
+        (w1 / 'vendors.json').write_text(
+            json.dumps({
+                'meta': {'collectedOn': {'last': '2026-01-01'}},
+                'vendors': {
+                    '265': {'entries': {
+                        'item:159': {'itemId': 159, 'costs': {'6': 99},
+                                     'stack': 5},
+                    }},
+                    '999': {'entries': {'item:159': {'itemId': 159,
+                                                     'costs': {'6': 1}}}},
+                },
+            }, indent=1, sort_keys=True) + '\n', encoding='utf-8')
         vdoc, _ = build_vendors(root)
         assert vdoc['build'] == '1.60.1.70002', vdoc['build']
         assert vdoc['vendors']['265'] == [
-            {'item': 159, 'cost': 23, 'stack': 5},
-            {'item': 2512, 'cost': 9, 'stack': None},
+            {'item': 159, 'cost': 23, 'stack': 5, 'cost_currency': '6'},
+            {'item': 2512, 'cost': 9, 'stack': None, 'cost_currency': '6'},
+            {'item': 300, 'cost': None, 'stack': None, 'cost_currency': None},
+            {'item': 7, 'cost': 100, 'stack': None, 'cost_currency': '9'},
         ], vdoc['vendors']['265']
-        assert vdoc['scope']['skipped_no_copper'] == 1
+        assert '999' not in vdoc['vendors'], 'an older-build-only NPC leaked in'
+        assert vdoc['scope']['skipped_no_item'] == 1, vdoc['scope']
+        checks += 1
+        # --vendors alone writes the manifest too (the reader refuses an
+        # unmanifested data file and would render every cell as absent).
+        out = root / 'out'
+        rc = main(['--eg-root', str(root), '--out-dir', str(out), '--vendors'])
+        assert rc == 0, rc
+        assert (out / 'npc-vendors.json').is_file()
+        manifest = json.loads((out / 'npc-vendors.source.json').read_text(
+            encoding='utf-8'))
+        assert manifest['sha256'] == sha(out / 'npc-vendors.json'), manifest
+        assert manifest['rows'] == 1, manifest
         checks += 1
         # determinism: two emits over the same clone are byte-identical
         out1, out2 = root / 'out1', root / 'out2'
@@ -613,6 +681,9 @@ def main(argv=None):
         out = Path(out_dir)
         out.mkdir(parents=True, exist_ok=True)
         data_sha = write_json(out / 'npc-vendors.json', document)
+        manifest = vendor_manifest(document, facts, data_sha,
+                                  _clone_commit(root))
+        write_json(out / 'npc-vendors.source.json', manifest)
         print(f'npc-vendors.json sha256 {data_sha} '
               f'({facts["rows"]} vendors at build {facts["build"]})')
         return 0

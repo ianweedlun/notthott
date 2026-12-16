@@ -47,7 +47,7 @@ def main():
     conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
     
-    # Create tables with corrected schema from fry's measurements
+    # Create tables with corrected schema from the discovery seat's measurements
     cursor.execute("""
         CREATE TABLE items (
             id INTEGER PRIMARY KEY,
@@ -259,7 +259,7 @@ def main():
     # Meta table with build version
     cursor.execute("INSERT INTO meta (key, value) VALUES ('build', ?)", (BUILD_VERSION,))
     
-    # --- Spell/recipe slice rows (fry's M4 discovery brief, §2) -------------
+    # --- Spell/recipe slice rows (the discovery seat's M4 discovery brief, §2) -------------
     # db2_spells: named spells only get into r_spells (the builder filters
     # NULL/empty names), so 506's empty name must vanish and 503's absent
     # row must leave the recipe join empty — the two absences are
@@ -345,7 +345,7 @@ def main():
     conn.commit()
     conn.close()
     
-    # Generate db_paths.py according to fry's measurements
+    # Generate db_paths.py according to the discovery seat's measurements
     # Key requirement: must define KB_DB and READ_DB as pathlib.Path, not DATABASE_PATH
     # READ_DB honours WOW_READ_DB: the byte-equality read-model harness
     # redirects the build's output to a scratch path through that env var,

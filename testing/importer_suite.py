@@ -20,11 +20,12 @@ import sys
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+from gates_common import REPO_ROOT as ROOT
 SCRIPTS = ROOT / "data/importer/scripts"
 READ_BUILD = SCRIPTS / "wow_read_build.py"
 CHAR_SYNC = SCRIPTS / "wow_character_sync.py"
 FIXTURE_DUMP = ROOT / "testing/fixtures/dumps/Notthott-fixture.lua"
+HERMES_FIXTURE = ROOT / "testing/fixtures/dumps/HermesAddon-boolean-array.lua"
 
 failures = []
 passed = 0
@@ -121,6 +122,65 @@ def main() -> int:
                              f"captures={d['vault_stamp']['captures']}, "
                              "want 6"),
                      assert_(d["roster"]["ok"] is True, "roster not ok")))
+
+        # -- the addon rename: accepted roots + named refusal (t_b023a35b) --
+        # A dump that opens with anything but the three accepted roots is
+        # refused by name, never silently imported on a filename guess.
+        bad_root = sb / "unknown-root.lua"
+        bad_root.write_text(
+            'EvilDB = {["characters"] = {["X-1"] = {'
+            '["character"] = {["name"] = "X", ["level"] = 1}}}}',
+            encoding="utf-8")
+        run_case("unknown root refused by name",
+                 [CHAR_SYNC, "--dump", bad_root, "--root", sb / "badroot",
+                  "--no-render"], 2, stdout_empty=True,
+                 stderr_starts="ERROR dump_unknown_root")
+
+        # A planted v0.25.0 dump: the fixture's content opening with the renamed
+        # root. It must import, and its report must name the root it came from —
+        # NOT the file name it was read under. The file gets a name that is not
+        # the canonical NotthottAddon.lua, so a filename-derived label can't
+        # satisfy this check and a filename-keying mutation trips it.
+        planted = sb / "export-copy.lua"
+        planted.write_text(FIXTURE_DUMP.read_text(encoding="utf-8").replace(
+            "NotthottDB = {", "NotthottAddonDB = {", 1), encoding="utf-8")
+        planted_root = sb / "planted"
+        run_case("NotthottAddonDB planted dump imports",
+                 [CHAR_SYNC, "--dump", planted, "--root", planted_root,
+                  "--no-render"], 0,
+                 json_check=lambda d: assert_(d["ok"] is True,
+                                              "planted import not ok"))
+        planted_report = (planted_root / "wow-character/douglas-falcon/"
+                          "DOUGLAS-FALCON-STATE-REPORT.md")
+        check("planted report names NotthottAddonDB root, not the filename",
+              planted_report.is_file()
+              and "`NotthottAddon.lua` / `NotthottAddonDB`"
+              in planted_report.read_text(encoding="utf-8"))
+        check("planted report names the file it read",
+              planted_report.is_file()
+              and "export-copy.lua"
+              in planted_report.read_text(encoding="utf-8"))
+
+        # A pre-v0.25.0 dump opens with HermesAddonDB: its report must be
+        # labelled HermesAddon.lua / HermesAddonDB (DUMP-FORMAT.md), even though
+        # the file was read under a derived name.
+        herm_root = sb / "herm"
+        run_case("pre-v0.25.0 HermesAddonDB dump imports",
+                 [CHAR_SYNC, "--dump", HERMES_FIXTURE, "--root", herm_root,
+                  "--no-render"], 0,
+                 json_check=lambda d: assert_(d["ok"] is True,
+                                              "hermesaddon import not ok"))
+        herm_report = (herm_root / "wow-character/douglas/"
+                       "DOUGLAS-STATE-REPORT.md")
+        check("pre-v0.25.0 report labelled HermesAddon.lua / HermesAddonDB",
+              herm_report.is_file()
+              and "`HermesAddon.lua` / `HermesAddonDB`"
+              in herm_report.read_text(encoding="utf-8"))
+        check("pre-v0.25.0 report names the file it read",
+              herm_report.is_file()
+              and "HermesAddon-boolean-array.lua"
+              in herm_report.read_text(encoding="utf-8"))
+
         run_case("vault stamp verifies over a fresh import",
                  [CHAR_SYNC, "--verify-vault-stamp",
                   "--vault", ok_root / "wow-character"], 0,
@@ -154,6 +214,16 @@ def main() -> int:
 def assert_(cond, message):
     if not cond:
         raise AssertionError(message)
+
+
+def check(label, cond):
+    global passed
+    if cond:
+        passed += 1
+        print(f"ok   {label}")
+    else:
+        failures.append((label, ["plain assertion failed"]))
+        print(f"FAIL {label}")
 
 
 if __name__ == "__main__":

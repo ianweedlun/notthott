@@ -13,6 +13,7 @@ Exits 0 green; non-zero names the first failing rule on stderr.
 """
 
 import ast
+import hashlib
 import json
 import os
 import re
@@ -25,7 +26,8 @@ import typing
 from html.parser import HTMLParser
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+import gates_common
+from gates_common import REPO_ROOT as REPO
 GOLDEN = REPO / "site" / "golden"
 # The parent self-test run names its own scratch root for the
 # --from-self-test subprocesses (never a shared fixed path — two runs on
@@ -101,8 +103,7 @@ def render(model: Path, out: Path) -> str:
 
 
 def fail(rule: str, detail: str) -> typing.NoReturn:
-    print(f"PAGE_GATE FAIL {rule}: {detail}")
-    sys.exit(1)
+    gates_common.fail("PAGE_GATE", rule, detail)
 
 
 def expected_from_model(model: Path):
@@ -810,7 +811,7 @@ def check_search_index(dist: Path, expected: dict):
     url — the kind's page exists in this render and the url names it.
     No stranded click — an entry the index cannot link is a stranded
     click, and a link to a page that does not exist is the same defect
-    by another name. The NAME is compared, not just the id: fry's live
+    by another name. The NAME is compared, not just the id: the discovery seat's live
     proof swapped the quest/npc source tables and every id and row
     count stayed honest while the page lied about what the visitor
     reads."""
@@ -1047,7 +1048,7 @@ KIND_WORD_PROBES = (
     "frost spells",
 )
 
-# amy's three-entry fixture (t_7c96db34): the fallback's id defect lives
+# the verifier's three-entry fixture (t_7c96db34): the fallback's id defect lives
 # here, not in the corpus above — 'spell id 99' must be an honest zero,
 # but the pre-fix fallback answered it with the item whose name merely
 # contains "spell".
@@ -1058,7 +1059,7 @@ KIND_WORD_ID_CORPUS = [
     {"kind": "spell", "id": 3, "name": "Frost Bolt", "url": "/spell/3/"},
 ]
 KIND_WORD_ID_PROBES = (
-    # The lie amy caught: an id the index does not hold must return
+    # The lie the verifier caught: an id the index does not hold must return
     # EMPTY, not the name that happens to carry the kind word.
     "spell id 99",
     # The control: an id the index DOES hold answers through the chips,
@@ -1177,7 +1178,7 @@ def check_search_kind_words(raw: str, rel: str):
     ("Increase Spell Dam 14", "spell dam", "Increase Spell Dam") must
     return the item whose name carries the kind word, and "frost spells"
     must keep its chip-filtered answer. The id chips survive the fallback
-    too (t_7c96db34): over amy's three-entry fixture, 'spell id 99' must
+    too (t_7c96db34): over the verifier's three-entry fixture, 'spell id 99' must
     return EMPTY and 'spell id 2' its chip answer. The expected rankings
     are derived
     here, independently of the JS; the comparison is byte-comparable
@@ -1207,7 +1208,7 @@ def check_search_kind_words(raw: str, rel: str):
                  f"{rel}: query {probe!r} returns {g} — the documented "
                  f"rule (kind chips, retried as pure text on a total "
                  f"chip miss, ranked by the named rule) returns {w}")
-    # The id path through the fallback (t_7c96db34): over amy's
+    # The id path through the fallback (t_7c96db34): over the verifier's
     # three-entry fixture, 'spell id 99' must return EMPTY — the pre-fix
     # retry answered it with the item whose name merely contains
     # 'spell' — and the control 'spell id 2' must keep its chip answer.
@@ -1500,7 +1501,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // A REAL capture whose arrays carry bare boolean/nil elements (addon
   // 0.20.0, legacy.discovery.readings = {0,{},false,}) must IMPORT — the
   // defect class that shipped green because the battery only exercised
-  // refusal paths (fry, t_a8f97447 F1). The element-position branch of
+  // refusal paths (the discovery seat, t_a8f97447 F1). The element-position branch of
   // the reader parses them like the reference: a bare word is a key only
   // when '=' follows, never consuming the word first.
   const envB = makeEnv({}, fetchLog, okJson);
@@ -1513,7 +1514,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   results.schemaLie = codeOf(() =>
     envB.ntt.importText(payload.schemaLieLua, null));
 
-  // The empty state, by execution not by source bytes (fry F4): a fresh
+  // The empty state, by execution not by source bytes (the discovery seat F4): a fresh
   // browser with no stored state renders the not-stored sentence.
   const envC = makeEnv({}, [], okJson);
   envC.ntt.renderSurface();
@@ -1618,7 +1619,7 @@ def check_visitor_behaviour(script: str, dist: Path):
         fail("visitor-refusals", "the committed NotthottDB fixture is missing")
     # The positive corpus, pinned as fixtures (t_c17e99b5): a REAL capture
     # whose arrays carry bare boolean/nil elements — the exact shape the
-    # shipped reader once refused (4 of 57 captures, fry's F1) — and the
+    # shipped reader once refused (4 of 57 captures, the discovery seat's F1) — and the
     # tampered-schema capture, an export block declaring schema 99 (F2).
     # Both are fixtures, not prose: the harness RUNS the reader over them.
     boolean_fixture = REPO / "testing" / "fixtures" / "dumps" / "HermesAddon-boolean-array.lua"
@@ -1830,7 +1831,7 @@ def declared_refuse_sites(targets_count: int) -> int:
     not execute — fails red instead of printing a lie over exit 0.
     Scope note: removing a plant keeps both sides equal and stays green
     (the printed line is still true); this assert protects the truth of
-    the count, not the breadth of coverage (fry, t_21f26b57 control E)."""
+    the count, not the breadth of coverage (the discovery seat, t_21f26b57 control E)."""
     tree = ast.parse(Path(__file__).read_text())
     fn = next(n for n in ast.walk(tree)
               if isinstance(n, ast.FunctionDef) and n.name == "self_test")
@@ -2088,12 +2089,27 @@ def self_test(dist: Path):
     # wrote: the no-such-page rule must catch it, not the kind clause.
     planted = json.loads(pristine_search)
     npc_row = dict(planted[0])
-    npc_row.update({"kind": "npc", "id": 999, "name": "Injected NPC", "url": "/npc/999/"})
-    first_spell = next(i for i, r in enumerate(planted)
-                       if r["kind"] == "spell")
+    npc_row.update({"kind": "npc", "id": 1, "name": "Injected NPC", "url": "/npc/1/"})
+    # The row must sit in its CORRECT kind slot (between the quests and the
+    # spells): an appended row dies at the kind-order check before the
+    # no-page-surface clause can speak — the discovery seat's live proof (t_ee044337):
+    # with the row appended, a merge that dropped the clause went green.
+    first_spell = next(i for i, r in enumerate(planted) if r["kind"] == "spell")
     planted.insert(first_spell, npc_row)
     search_path.write_text(json.dumps(planted))
     refuse("search-suggest", "search-suggest (npc url)")
+    search_path.write_text(pristine_search)
+
+    # Second lie: an npc row naming a page the model does not emit (999),
+    # in the same correct slot — the no-page-surface clause must catch it,
+    # not the kind clause.
+    planted = json.loads(pristine_search)
+    ghost = dict(planted[0])
+    ghost.update({"kind": "npc", "id": 999, "name": "Injected NPC", "url": "/npc/999/"})
+    first_spell = next(i for i, r in enumerate(planted) if r["kind"] == "spell")
+    planted.insert(first_spell, ghost)
+    search_path.write_text(json.dumps(planted))
+    refuse("search-suggest", "search-suggest (npc ghost url)")
     search_path.write_text(pristine_search)
 
     # search-suggest #3: an entry's url is nulled — the exact lie the
@@ -2160,7 +2176,7 @@ def self_test(dist: Path):
     # search-zero-state #2: the loaded flag is set but the fetched rows
     # are discarded — every miss probe still gets an honest-looking
     # 'not in the KB', while a real name the index holds gets a false
-    # absence (t_892ffcb1: the exact residual fry's real-scale run
+    # absence (t_892ffcb1: the exact residual the discovery seat's real-scale run
     # named). Only a hit probe after load can catch it.
     shell.write_text(pristine_shell.replace(
         "current = j; loaded = true;", "current = []; loaded = true;", 1))
@@ -2257,7 +2273,7 @@ def self_test(dist: Path):
                f"(the source declares {declared} refuse sites)")
     # The printed count is checked against the independently derived
     # figure: a hand-bumped literal inside the summary string fails this
-    # comparison instead of printing a lie over exit 0 (fry's t_9d94cddc
+    # comparison instead of printing a lie over exit 0 (the discovery seat's t_9d94cddc
     # negative control: a restored constant printed 32 over 31 executed).
     m = re.search(r"all (\d+) planted defects", summary)
     assert m is not None  # the format above guarantees the match; narrowing for the type checker
@@ -2331,10 +2347,8 @@ def main():
         save_expected(root, expected)
 
         # The renderer's own count line must agree with the model (B9).
-        # The npc slice (CAPABILITIES row 4) extends the line with
-        # npc_pages; the item gate's tolerant regex ignores it.
         m = re.fullmatch(
-            r"pages=(\d+) spell_pages=(\d+) quest_pages=(\d+)(?: npc_pages=(\d+))? suggest=(\d+) skipped_no_name=(\d+)",
+            r"pages=(\d+) spell_pages=(\d+) quest_pages=(\d+)(?: npc_pages=(\d+))? suggest=(\d+) skipped_no_name=(\d+)(?: base_sha256=([0-9a-f]{64}))?(?: css_sha256=([0-9a-f]{64}))?",
             stdout)
         if not m:
             fail("page-count", f"renderer printed no count line: {stdout!r}")
@@ -2356,6 +2370,31 @@ def main():
                 f"{len(expected['npc_ids'])} npc pages / "
                 f"{want_suggest} suggest rows / {expected['skipped']} skipped",
             )
+
+        # A printed css_sha256 must name the asset's actual bytes. Same for
+        # base_sha256 when present (it names the vendored base layer).
+        css_hash = m.group(8)
+        if css_hash is not None:
+            actual = hashlib.sha256(
+                (dist / "css" / "site.css").read_bytes()).hexdigest()
+            if actual != css_hash:
+                fail(
+                    "page-count",
+                    f"renderer's count line names css_sha256={css_hash}, "
+                    f"css/site.css hashes to {actual} — the count line "
+                    f"must name real bytes",
+                )
+        base_hash = m.group(7)
+        if base_hash is not None:
+            actual = hashlib.sha256(
+                (dist / "css" / "base.css").read_bytes()).hexdigest()
+            if actual != base_hash:
+                fail(
+                    "page-count",
+                    f"renderer's count line names base_sha256={base_hash}, "
+                    f"css/base.css hashes to {actual} — the count line "
+                    f"must name real bytes",
+                )
 
         if "--self-test" in sys.argv:
             self_test(dist)

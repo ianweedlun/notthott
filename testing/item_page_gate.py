@@ -52,7 +52,8 @@ import typing
 from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 
-REPO = Path(__file__).resolve().parents[1]
+import gates_common
+from gates_common import REPO_ROOT as REPO
 # The committed baseline is the FIXTURE build (the same tree the gate builds
 # in CI), not the real corpus: the full real render is ~569 MB and the old
 # 76-page "real" tree was a patchwork of two builds (23 ids exist only in
@@ -136,8 +137,7 @@ def render(model: Path, out: Path, icons: Path | None = None) -> str:
 
 
 def fail(rule: str, detail: str) -> typing.NoReturn:
-    print(f"ITEM_PAGE_GATE FAIL {rule}: {detail}")
-    sys.exit(1)
+    gates_common.fail("ITEM_PAGE_GATE", rule, detail)
 
 
 def expected_from_model(model: Path):
@@ -162,9 +162,11 @@ def check_counts(stdout: str, expected_rows: list, expected_skipped: int):
     """The renderer's own count line must agree with the model (B9)."""
     # The M4 renderer extends the count line with spell_pages and the
     # quest slice with quest_pages; the item gate ignores those segments
-    # (the page gate asserts them against the model).
+    # (the page gate asserts them against the model). The externalization
+    # appends css_sha256 — the design asset's receipt, which the size
+    # gate pins against the bytes.
     m = re.fullmatch(
-        r"pages=(\d+)(?: spell_pages=(\d+))?(?: quest_pages=(\d+))?(?: npc_pages=(\d+))?(?: suggest=(\d+))? skipped_no_name=(\d+)",
+r"pages=(\d+)(?: spell_pages=(\d+))?(?: quest_pages=(\d+))?(?: npc_pages=(\d+))?(?: suggest=(\d+))? skipped_no_name=(\d+)(?: base_sha256=[0-9a-f]{64})?(?: css_sha256=[0-9a-f]{64})?",
         stdout.strip(),
     )
     if not m:
@@ -184,6 +186,10 @@ def check_page_set(dist: Path, expected_ids: list):
     if ids != expected_ids:
         fail("page-count", f"rendered {ids}, the model names {expected_ids} (nameless rows must be skipped)")
 
+
+# The stylesheet references a page may carry: in-tree, content-hashed
+# in the query (artifact-boundary ruling). Sixteen lowercase hex chars each.
+_CSS_LINK_RE = re.compile(r"/css/(?:base|site)\.css\?v=[0-9a-f]{16}", re.I)
 
 _ATTR_VALUE_RE = re.compile(
     r"""([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))""",
@@ -208,22 +214,25 @@ def attr_value(tag: str, name: str):
 
 def check_external_resources(raw: str, where: str):
     """B15, the true invariant (amended 2026-12-14): no external resource
-    references — a page is self-contained bytes. An inline <style> in a
-    single deterministic page is NOT an SSG choice and stays (the owner's
-    recorded demand: the site must feel like a website); anything that
-    reaches off-page for rendering is a defect. Amended 2026-12-15: a
-    <link> whose href is an inline data: URI is self-contained bytes, not
-    off-page — the favicon is the legitimate case (owner ruling). Amended
-    t_d051900b: an <img> the render carries into its own tree (the client's
-    icon, /icon/<fdid>.png) is in-tree bytes, not an external resource — an
-    <img> that points anywhere else still dies here, and icon-check names
-    it."""
+    references that reach OFF-PAGE for rendering. Amended 2026-12-15 (twice,
+    both owner rulings): a <link> whose href is an inline data: URI is
+    self-contained bytes, not off-page — the favicon is the legitimate case;
+    and by `2026-12-15-determinism-artifact-boundary-ruling.md` the design
+    layer ships as in-tree, content-hashed assets, so
+    `<link rel="stylesheet" href="/css/site.css?v=<hex>">` is in-tree bytes
+    like the render's own `/icon/<fdid>.png` — the hash in the query is the
+    provenance pin. Anything that reaches beyond the rendered tree still
+    dies here."""
     # Amended 2026-12-15 (owner ruling): a <link> whose href is an inline
     # data: URI is self-contained bytes, not an off-page reference — a favicon
-    # is the legitimate case. Anything else that reaches off-page still dies.
+    # is the legitimate case. The externalized stylesheet is in-tree bytes
+    # with its content hash pinned in the query (artifact-boundary ruling).
+    # Anything else that reaches off-page still dies.
     for m in re.finditer(r"<link\b[^>]*>", raw, re.I):
         href = attr_value(m.group(0), "href")
         if href is None or href.lower().startswith("data:"):
+            continue
+        if _CSS_LINK_RE.fullmatch(href):
             continue
         fail("external-resources", f"{where}: <link> reaches off-page for rendering")
     for tag in ("<script src=", "<iframe"):
@@ -504,7 +513,7 @@ def check_pages(dist: Path, stamps: tuple, model: Path | None = None):
         check_external_resources(page.raw, f"item {id_}")
 
     # B15 over the landing too (refuted once: the rule looked at item/*
-    # only while the landing carries the site's inline <style>).
+    # only; the landing carries the stylesheet link as well).
     check_external_resources((dist / "index.html").read_text(), "the landing")
     check_external_resources(
         (dist / "search" / "index.html").read_text(), "the search shell")

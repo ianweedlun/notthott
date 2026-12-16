@@ -3,47 +3,10 @@
 <head>
 <meta charset="utf-8">
 <title>my character — notthott</title>
-<style>
-body { font-family: system-ui, sans-serif; margin: 0; background: #12141a; color: #e8e8ee; }
-header { padding: 4rem 1rem 1.5rem; text-align: center; }
-h1 { font-weight: 700; letter-spacing: -0.02em; margin: 0 0 0.25rem; font-size: 2rem; }
-h1 a { color: inherit; text-decoration: none; }
-.sub { color: #9aa0b4; margin: 0 0 2rem; }
-#omnibar { width: min(640px, 92vw); height: 3rem; font-size: 1.1rem; padding: 0 1rem;
-  border: 1px solid #2e3345; border-radius: 10px; background: #1b1f2a; color: #e8e8ee; }
-#omnibar:focus { outline: 2px solid #7c8cf8; }
-ul.results, #suggest { width: min(640px, 92vw); margin: 0.25rem auto 0; padding: 0; list-style: none;
-  border: 1px solid #2e3345; border-radius: 10px; background: #1b1f2a; overflow: hidden; text-align: left; }
-ul.results li + li, #suggest li + li { border-top: 1px solid #232839; }
-ul.results a, #suggest li a { display: block; padding: 0.6rem 1rem; color: #e8e8ee; text-decoration: none; }
-#suggest li mark, ul.results li mark { background: none; color: #7c8cf8; font-weight: 600; }
-#suggest li .id, ul.results li .id { color: #9aa0b4; margin-right: 0.75rem; }
-#suggest li .kind, ul.results li .kind { display: inline-block; min-width: 3.2rem; margin-right: 0.6rem;
-  color: #6b7186; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; }
-#suggest li.all a, ul.results li.all a { color: #7c8cf8; }
-#index-note { width: min(640px, 92vw); margin: 0.75rem auto 0; color: #d9a441; font-size: 0.9rem; }
-.state { color: #9aa0b4; text-align: center; margin: 1.5rem 0; }
-.count { color: #9aa0b4; text-align: center; font-size: 0.9rem; }
-.hint { color: #9aa0b4; font-size: 0.85rem; margin-top: 1.5rem; }
-a { color: #7c8cf8; }
-</style>
-<style>
-#import-row { width: min(720px, 94vw); margin: 1rem auto; display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center; }
-#import-row input[type=file], #import-row textarea, #import-row button, #ntt-picker { font: inherit; }
-#ntt-paste { width: min(720px, 94vw); margin: 0 auto; display: block; height: 6rem; }
-#ntt-status { width: min(720px, 94vw); margin: 0.75rem auto; color: #d9a441; font-size: 0.95rem; }
-#ntt-surface { width: min(860px, 96vw); margin: 1rem auto; }
-#ntt-surface h2 { margin: 1.5rem 0 0.4rem; font-size: 1.05rem; }
-#ntt-surface table { border-collapse: collapse; width: 100%; }
-#ntt-surface th, #ntt-surface td { text-align: left; padding: 0.2rem 0.6rem; border-bottom: 1px solid #23263a; vertical-align: top; }
-#ntt-surface th[scope=row] { color: #9aa0b4; font-weight: 500; width: 12rem; }
-#ntt-surface td.absent { color: #9aa0b4; font-style: italic; }
-.origin-note { color: #6b7186; font-size: 0.85rem; margin: 0.3rem 0 0.6rem; }
-.warn { color: #d9a441; font-size: 0.9rem; }
-#ntt-clear { margin: 1.5rem auto 0; display: block; }
-</style>
+<link rel="stylesheet" href="/css/base.css?v=a3af19dc9751230f">
+<link rel="stylesheet" href="/css/site.css?v=9aad6600dc5f4973">
 </head>
-<body>
+<body class="night">
 <header>
 <h1><a href="/">notthott</a></h1>
 <p class="sub">Your exported character state — read, stored and rendered entirely in this browser.</p>

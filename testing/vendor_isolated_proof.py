@@ -5,14 +5,14 @@ The ask-engine ruling's load-bearing claim: the vendored hassil closure
 runs with zero installed packages, no site-packages, and no network —
 `python3 -S -E` with ONLY `vendor/` on sys.path. This script IS that
 proof, committed so CI re-runs it on every PR instead of trusting the
-brief that vendored it (fry's t_3c40d816 ran this once; a proof that
+brief that vendored it (the discovery seat's t_3c40d816 ran this once; a proof that
 lives in a chat log is not a proof).
 
 Asserts, in order:
   1. hassil, yaml, unicode_rbnf all import — and their versions come
      from the vendored dist-info directories, not the host.
   2. A template probe with a number slot and a word slot recognizes
-     with the expected slot values (fry's A01-shaped probe).
+     with the expected slot values (the discovery seat's A01-shaped probe).
   3. Unknown text matches NOTHING — the engine's no-guess line.
 
 Usage: python3 -S -E testing/vendor_isolated_proof.py
@@ -21,9 +21,8 @@ Exits 0 green; non-zero names what broke.
 
 import os
 import sys
-from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+from gates_common import REPO_ROOT as REPO
 sys.path.insert(0, str(REPO / "vendor"))
 
 import hassil  # noqa: E402

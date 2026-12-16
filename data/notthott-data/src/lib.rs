@@ -813,7 +813,7 @@ pub struct RecipeLineage {
 /// One recipe: what it makes, who learns it (the `r_spells` join on the
 /// teaching spell's id), and the KB's own claim of what it costs.
 /// `reagent_count` is a KB claim — the reagent ROWS are the truth, and the
-/// two disagree in the wild (fry's M4 probe: 3 of 4 probe rows).
+/// two disagree in the wild (the discovery seat's M4 probe: 3 of 4 probe rows).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Recipe {
     /// The teaching spell's id — the page joins `r_spells` on it.

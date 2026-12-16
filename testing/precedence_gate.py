@@ -71,7 +71,7 @@ import tempfile
 from html.parser import HTMLParser
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+from gates_common import REPO_ROOT as REPO
 DOC = Path("docs") / "data-precedence.md"
 GOLDEN = (Path(os.environ["NOTTHOTT_PRECEDENCE_GOLDEN"])
           if "NOTTHOTT_PRECEDENCE_GOLDEN" in os.environ
@@ -777,7 +777,7 @@ def plant_doc(text, rule):
 def _oracle_pin(table, forge=False):
     """(build, sha256) from the committed oracle manifest.
 
-    `forge` swaps in 64 × 'd' — the exact forged pin fry's t_e7d5d192
+    `forge` swaps in 64 × 'd' — the exact forged pin the discovery seat's t_e7d5d192
     verify slipped past the gate. Everything else about the plant stays
     manifest-true, so the sha is the only lie in the cell.
     """

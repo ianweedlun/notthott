@@ -14,10 +14,14 @@ jobs:
         run: |
           test -f CONSTITUTION.md
           test -f docs/decisions/2026-12-13-reboot-founding-intent.md
-          test -f docs/decisions/2026-12-13-pipeline-language-bakeoff.md
-          test -f docs/decisions/2026-12-13-pipeline-language-bakeoff-addendum.md
-          test -f docs/decisions/2026-12-13-rust-spike-verdict.md
+          test -f docs/decisions/archive/2026-12-13-pipeline-language-bakeoff.md
+          test -f docs/decisions/archive/2026-12-13-pipeline-language-bakeoff-addendum.md
+          test -f docs/decisions/archive/2026-12-13-rust-spike-verdict.md
           test -f docs/decisions/2026-12-13-read-model-seam-contract.md
+      - name: documentation governance audit (vendored docs-governance, MIT, see NOTICE)
+        run: |
+          python3 vendor/docs-governance/audit-docs.py --root . --scope spine
+          python3 vendor/docs-governance/markdown_links.py --root .
       - name: module table parses and covers the tree
         run: python3 testing/check_modules.py
       - name: capabilities manifest parses
@@ -50,6 +54,15 @@ jobs:
         run: |
           python3 testing/precedence_gate.py
           python3 testing/precedence_gate.py --self-test
+      - name: size and duplication budgets hold (the artifact boundary)
+        # Ruling 2026-12-15: gates catch what is measured. One external
+        # /css/site.css, one content-hashed <link> per page, zero inline
+        # <style> blocks, per-kind page-size budgets, no contiguous block
+        # >4 KB repeating across pages, and the strict server answering
+        # text/css for the asset.
+        run: |
+          python3 testing/size_gate.py
+          python3 testing/size_gate.py --self-test
       - name: the client oracle is pinned and the build watcher holds
         # Offline pieces (self-tests, the recording check) are deterministic;
         # --watch re-fetches the live wowf version service and exits 10 by
@@ -63,6 +76,16 @@ jobs:
           python3 data/importer/scripts/client_oracle_fetch.py --self-test
           python3 testing/client_build_watch.py --self-test
           python3 testing/client_build_watch.py --check
+      - name: the data-sync drift gate (one client build, every reference moving with it)
+        # The store's source.json is host-local (wow-sync/ is gitignored);
+        # CI checks the committed pin record (data/importer/client-oracle/
+        # manifest.json). On a host with the staged store the gate also
+        # verifies the record mirrors source.json. The build-bump recipe
+        # is docs/data-sync.md; docs/client-data-index.md counts are
+        # enforced from the change that lands that doc.
+        run: |
+          python3 testing/data_sync_gate.py --self-test
+          python3 testing/data_sync_gate.py
       - name: data policy gate (no wowhead fetchers)
         run: |
           python3 testing/data_policy_gate.py --self-test
@@ -108,6 +131,12 @@ jobs:
         run: |
           python3 testing/page_gate.py --also-supplied
           python3 testing/page_gate.py --self-test
+      - name: the label-driven auto-merge decisions hold (unit test)
+        # Pure decision functions for .github/workflows/auto-merge.yml: arm
+        # guards, the update-branch vs real-push split, and carry-forward.
+        run: python3 testing/auto_merge.py --self-test
+      - name: a fork PR never arms (fixture)
+        run: bash testing/fixtures/fork_arm_refuse.sh
 
   importer:
     runs-on: ubuntu-latest

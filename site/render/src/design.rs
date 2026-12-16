@@ -8,10 +8,72 @@
 //! invented verb — because a missing answer is not a source.
 
 use std::fmt::Write as _;
+use std::sync::OnceLock;
 
 use notthott_data::Tier;
 
 pub const DESIGN_CSS: &str = include_str!("design.css");
+
+/// The frontend base layer: `modern-normalize` 3.0.1, vendored byte-exact at
+/// `vendor/css/modern-normalize/modern-normalize.css`. It normalizes the
+/// cross-browser UA defaults the 2006 theme leans on (form margins, `hidden`,
+/// monospace spacing, `sub`/`sup`, `summary`/`progress` display, tab-size).
+/// It is a measured no-op on all 22 probe properties under the Chromium the
+/// gates run; its value is the browsers CI cannot run.
+pub const BASE_CSS: &str = include_str!("../../../vendor/css/modern-normalize/modern-normalize.css");
+
+/// sha256 of the stylesheet bytes, lowercase hex. Deterministic: a pure
+/// function of `design.css`, so the same design version hashes the same on
+/// every render (the artifact boundary ruling — the corpus is a pure
+/// function of the data and the design version).
+pub fn css_sha256() -> &'static str {
+    static HASH: OnceLock<String> = OnceLock::new();
+    HASH.get_or_init(|| crate::sha256::sha256_hex(DESIGN_CSS.as_bytes()))
+}
+
+/// sha256 of the base-layer bytes, lowercase hex — the vendored file's own
+/// content hash, so `/css/base.css?v=<this[:16]>` pins the exact vendored
+/// bytes, independently of the theme's hash.
+pub fn base_css_sha256() -> &'static str {
+    static HASH: OnceLock<String> = OnceLock::new();
+    HASH.get_or_init(|| crate::sha256::sha256_hex(BASE_CSS.as_bytes()))
+}
+
+/// The one `<link>` every page carries for the theme. The href pins the
+/// content hash in the query: a design swap replaces `/css/site.css`, the
+/// bytes under the old hash go stale for no one, and no HTML byte is
+/// re-rendered (the ruling's asset-swap consequence). Sixteen hex is 64
+/// bits — no collision concern for a hash that changes only with an
+/// intentional design edit.
+pub fn css_link() -> &'static str {
+    static LINK: OnceLock<String> = OnceLock::new();
+    LINK.get_or_init(|| {
+        format!(
+            r#"<link rel="stylesheet" href="/css/site.css?v={}">"#,
+            &css_sha256()[..16]
+        )
+    })
+}
+
+/// The base-layer `<link>`, linked before the theme so the theme's rules
+/// win after the UA normalization. Same 16-hex content-hash discipline,
+/// its own field, its own asset — never concatenated into `site.css`,
+/// because the vendor gate pins the vendored file byte-exact.
+pub fn base_css_link() -> &'static str {
+    static LINK: OnceLock<String> = OnceLock::new();
+    LINK.get_or_init(|| {
+        format!(
+            r#"<link rel="stylesheet" href="/css/base.css?v={}">"#,
+            &base_css_sha256()[..16]
+        )
+    })
+}
+
+/// Both stylesheet links, base before theme — the one string a page head
+/// carries in place of the old single theme link.
+pub fn css_links() -> String {
+    format!("{}\n{}", base_css_link(), css_link())
+}
 
 /// The four verbs, in the owner's words (owner riff 2026-12-14).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -422,9 +484,7 @@ pub fn shell(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
 <title>{title} — notthott</title>
-<style>
-{css}
-</style>
+{css_links}
 {extra_head}
 </head>
 <body>
@@ -452,7 +512,7 @@ pub fn shell(
 "##,
         title = crate::esc(title),
         extra_head = extra_head,
-        css = DESIGN_CSS,
+        css_links = css_links(),
         current_home = current_home,
         current_search = current_search,
         current_ask = current_ask,

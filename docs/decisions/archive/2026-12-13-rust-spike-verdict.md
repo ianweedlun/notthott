@@ -2,7 +2,7 @@
 
 Date: 2026-12-13
 Status: recorded; the language decision is settled.
-Card: `t_22c7dc63` (bender-seek). Evidence: the card's attachments
+Card: `t_22c7dc63` (the then-discovery seat). Evidence: the card's attachments
 (`README.md`, `importer-slice-spike.tar.gz`, sha256 `a13327e1…`).
 
 ## The verdict

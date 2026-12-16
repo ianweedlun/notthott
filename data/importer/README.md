@@ -1,11 +1,16 @@
 # data/importer — the dump importer, moved
 
+The end-to-end derivation quickstart (clone → CDN oracle → read model
+→ render → gates) lives in `docs/CONTRIBUTING-DATA.md`; this file is
+the importer's move provenance and its declared staged dependencies.
+
 The two Python producers from the predecessor tree
 (`ianweedlun/notthott` @ `archive/poc-final`, commit `d3710dcc`), moved in
 **as a move, not a rewrite** (owner absorption ruling, 2026-12-13). The
-files are byte-identical to the archive; the proof is
-`testing/byte_equality.py`, which runs them against the archived producers
-over the same inputs and demands identical bytes.
+proof is `testing/byte_equality.py`, which runs the moved producers against
+the pinned golden (`archive/character-sync-golden`, a child of the move
+commit re-cut by PR #620 for the report-line change) over the same inputs
+and demands identical bytes.
 
 | script | writes |
 |---|---|

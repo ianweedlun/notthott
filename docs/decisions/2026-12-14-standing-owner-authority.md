@@ -14,7 +14,7 @@ this document is then amended by PR.
 
 ## R1 — Data sourcing and the KB rebuild
 
-The data-sourcing ladder (`2026-12-14-idea-inventory.md`) runs top-down
+The data-sourcing ladder (`archive/2026-12-14-idea-inventory.md`) runs top-down
 **without per-rung owner asks**:
 
 - Rung 1 (client files / CDN client build dump): pre-approved. This is
@@ -41,7 +41,7 @@ a precondition. The flip PR cites the gate output.
 
 ## R3 — Merge authority
 
-The merge gate is: fry's verified verdict (or equivalent independent
+The merge gate is: the discovery seat's verified verdict (or equivalent independent
 verification named in the PR), checks green on the exact head, evidence
 in the PR body, squash merge. When those hold, **merge without waiting
 for the owner**. This codifies existing practice so no future seat

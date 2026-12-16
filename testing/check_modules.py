@@ -7,9 +7,7 @@ row must name a directory that exists — a name that is merely a typo fails.
 """
 import re
 import sys
-from pathlib import Path
-
-ROOT = Path(__file__).resolve().parents[1]
+from gates_common import REPO_ROOT as ROOT
 table = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
 rows = re.findall(r"^\| `([^`]+/)` \|", table, flags=re.M)
 if not rows:

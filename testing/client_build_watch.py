@@ -69,7 +69,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+from gates_common import REPO_ROOT as REPO
 DEFAULT_FIXTURE = (Path("testing") / "fixtures" / "client-build"
                    / "versions-wowf-71427.txt")
 DEFAULT_MANIFEST = Path("data/importer/client-oracle/manifest.json")

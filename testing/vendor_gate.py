@@ -26,19 +26,25 @@ Usage:
 Exits 0 green; non-zero names the first failing rule on stderr.
 """
 
-import hashlib
 import json
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+import gates_common
+from gates_common import REPO_ROOT as REPO, sha256_file
 VENDOR = REPO / "vendor"
 MANIFEST = VENDOR / "MANIFEST.json"
 
 # Licences this AGPL-3.0 tree can carry (docs/decisions/2026-12-14-
 # ask-engine-vendoring-ruling.md: Apache-2.0 and GPL-3.0 carry; the
 # verified dependency closure is Apache-2.0 + MIT).
-ALLOWED_LICENCES = {"Apache-2.0", "MIT", "GPL-3.0"}
+ALLOWED_LICENCES = {
+    "Apache-2.0",
+    "MIT",
+    "GPL-3.0",
+    "GPL-3.0-or-later",
+    "AGPL-3.0-or-later",
+}
 
 # Files the gate itself owns — neither code nor data, never pinned.
 GATE_OWNED = {"MANIFEST.json", "README.md"}
@@ -55,16 +61,7 @@ class VendorRefusal(Exception):
 
 
 def fail(rule: str, detail: str):
-    print(f"VENDOR_GATE FAIL {rule}: {detail}", file=sys.stderr)
-    sys.exit(1)
-
-
-def sha256_of(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 16), b""):
-            h.update(chunk)
-    return h.hexdigest()
+    gates_common.fail("VENDOR_GATE", rule, detail, err=True)
 
 
 def load_manifest():
@@ -150,7 +147,7 @@ def rule_file_hash(pinned, _):
         path = VENDOR / rel
         if not path.is_file():
             continue  # rule_file_present names this
-        got = sha256_of(path)
+        got = sha256_file(path)
         if got != want:
             return (
                 f"vendor/{rel} (pinned by {name}): sha256 {got} != pin {want}"
