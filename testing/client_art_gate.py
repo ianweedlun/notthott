@@ -13,8 +13,11 @@ Rules (each refused BY NAME; a rule that cannot fail is not a gate):
   client-art-tracked      no .blp is tracked, and no PNG under any
                           client-tables directory is tracked
   icon-cache-ignored      the icons cache path is gitignored
-  icon-decoder-attributed the committed decoder names its dependency and
-                          its licence, and pins the dependency version
+  icon-decoder-attributed the committed decoder's attribution trail is
+                          complete: data/blp-decode/NOTICE names the
+                          vendored crate, its upstream, its pinned
+                          commit and its licence, and the icons README
+                          carries the trail plus the art posture
 
 Every rule has a planted defect in --self-test mode that must turn the
 gate red BY NAME, exercised over a scratch git repo — never the live
@@ -26,7 +29,6 @@ Usage:
 Exits 0 green; non-zero names the first failing rule on stderr.
 """
 
-import json
 import subprocess
 import sys
 import tempfile
@@ -85,21 +87,26 @@ def rule_cache_ignored(repo: Path) -> str | None:
 
 
 def rule_decoder_attributed(repo: Path) -> str | None:
-    icons = repo / "data/importer/icons"
+    # The vendored crate's pin lives in vendor/MANIFEST.json (the warcraft-rs
+    # clone entry); this rule demands the decoder's own files carry the
+    # same trail, so a re-pin that forgets the attribution is refused here.
+    pin = "8b73333eae1d5ec568ea9d6d5c20e4c1edfc3588"
     try:
-        package = json.loads((icons / "package.json").read_text())
-    except (OSError, ValueError) as exc:
-        return f"data/importer/icons/package.json unreadable: {exc}"
-    version = (package.get("dependencies") or {}).get("@wowserhq/format", "")
-    if version != "0.28.0":
-        return (f"@wowserhq/format pinned at {version!r}, not the measured "
-                f"'0.28.0'")
+        notice = (repo / "data/blp-decode/NOTICE").read_text()
+    except OSError as exc:
+        return f"data/blp-decode/NOTICE unreadable: {exc}"
+    for needed in ("wowemulation-dev/warcraft-rs", "wow-blp", pin,
+                  "MIT OR Apache-2.0", "vendor/MANIFEST.json"):
+        if needed not in notice:
+            return (f"data/blp-decode/NOTICE does not name {needed!r}; the "
+                    f"decoder's attribution trail is incomplete")
     try:
-        readme = (icons / "README.md").read_text()
+        readme = (repo / "data/importer/icons/README.md").read_text()
     except OSError as exc:
         return f"data/importer/icons/README.md unreadable: {exc}"
-    if "@wowserhq/format" not in readme or "MIT" not in readme:
-        return "the decoder README does not attribute @wowserhq/format (MIT)"
+    if "warcraft-rs" not in readme or "MIT OR Apache-2.0" not in readme:
+        return ("the decoder README does not attribute warcraft-rs "
+                "(MIT OR Apache-2.0)")
     if "Blizzard" not in readme or "never committed" not in readme:
         return ("the decoder README does not record Blizzard's art as "
                 "display-only, never committed")
@@ -120,12 +127,17 @@ def self_test() -> int:
     with tempfile.TemporaryDirectory() as tmp:
         repo = Path(tmp) / "repo"
         (repo / "wow-sync/databases/polestar/data/sources/client-tables/x/icons").mkdir(parents=True)
+        (repo / "data/blp-decode").mkdir(parents=True)
         (repo / "data/importer/icons").mkdir(parents=True)
-        (repo / "data/importer/icons/package.json").write_text(
-            json.dumps({"dependencies": {"@wowserhq/format": "0.28.0"}}))
+        (repo / "data/blp-decode/NOTICE").write_text(
+            "Upstream: https://github.com/wowemulation-dev/warcraft-rs "
+            "(crate wow-blp at file-formats/graphics/wow-blp, 0.7.0). "
+            "Pinned commit 8b73333eae1d5ec568ea9d6d5c20e4c1edfc3588, recorded "
+            "in vendor/MANIFEST.json. Licence: MIT OR Apache-2.0.\n")
         (repo / "data/importer/icons/README.md").write_text(
-            "@wowserhq/format 0.28.0 — MIT. Blizzard's art is display-only: "
-            "extracted from the client, never committed, never redistributed.\n")
+            "warcraft-rs / wow-blp 0.7.0, MIT OR Apache-2.0. "
+            "Blizzard's art is display-only: extracted from the client, "
+            "never committed, never redistributed.\n")
         (repo / ".gitignore").write_text("wow-sync/\nnode_modules/\n")
         for command in (
             ["init", "-q"],

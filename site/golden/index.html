@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="/css/base.css?v=a3af19dc9751230f">
 <link rel="stylesheet" href="/css/site.css?v=9aad6600dc5f4973">
 </head>
-<body class="night" data-inline-top="64">
+<body class="night">
 <header>
 <h1><a href="/">notthott</a></h1>
 <p class="sub">What is this item — stats, source, and where the number came from.</p>
@@ -54,25 +54,47 @@ function nttRow(e, t) {
   var body = '<span class="id">' + e.id + '</span>' + nttMark(e.name, t);
   return '<a href="' + e.url + '">' + tag + body + '</a>';
 }
-function nttWatch(fetchUrl, onLoad) {
+function nttWatch(fetchUrl, onLoad, onFail) {
   var note = document.getElementById('index-note');
   return fetch(fetchUrl).then(function (r) {
     if (!r.ok) throw new Error(r.status);
     return r.json();
   }).then(onLoad).catch(function () {
     // A sandboxed pane kills fetch() silently. The degradation is VISIBLE:
-    // the page says exactly what it is searching instead.
+    // the page says exactly what it is searching instead. A page that
+    // fetched an asset it can name passes onFail and owns the sentence.
+    if (onFail) { onFail(); return; }
     note.hidden = false;
     note.textContent = 'The full search index did not load in this pane — showing ' +
       'the first ' + INDEX.top.length + ' of ' + INDEX.total + ' named rows only.';
   });
 }
 
-var INDEX = {"total":91,"top":[{"kind":"item","id":100,"name":"Filler Item 100","url":"/item/100/"},{"kind":"item","id":101,"name":"Filler Item 101","url":"/item/101/"},{"kind":"item","id":102,"name":"Filler Item 102","url":"/item/102/"},{"kind":"item","id":103,"name":"Filler Item 103","url":"/item/103/"},{"kind":"item","id":104,"name":"Filler Item 104","url":"/item/104/"},{"kind":"item","id":105,"name":"Filler Item 105","url":"/item/105/"},{"kind":"item","id":106,"name":"Filler Item 106","url":"/item/106/"},{"kind":"item","id":107,"name":"Filler Item 107","url":"/item/107/"},{"kind":"item","id":108,"name":"Filler Item 108","url":"/item/108/"},{"kind":"item","id":109,"name":"Filler Item 109","url":"/item/109/"},{"kind":"item","id":110,"name":"Filler Item 110","url":"/item/110/"},{"kind":"item","id":111,"name":"Filler Item 111","url":"/item/111/"},{"kind":"item","id":112,"name":"Filler Item 112","url":"/item/112/"},{"kind":"item","id":113,"name":"Filler Item 113","url":"/item/113/"},{"kind":"item","id":114,"name":"Filler Item 114","url":"/item/114/"},{"kind":"item","id":115,"name":"Filler Item 115","url":"/item/115/"},{"kind":"item","id":116,"name":"Filler Item 116","url":"/item/116/"},{"kind":"item","id":117,"name":"Filler Item 117","url":"/item/117/"},{"kind":"item","id":118,"name":"Filler Item 118","url":"/item/118/"},{"kind":"item","id":119,"name":"Filler Item 119","url":"/item/119/"},{"kind":"item","id":120,"name":"Filler Item 120","url":"/item/120/"},{"kind":"item","id":121,"name":"Filler Item 121","url":"/item/121/"},{"kind":"item","id":122,"name":"Filler Item 122","url":"/item/122/"},{"kind":"item","id":123,"name":"Filler Item 123","url":"/item/123/"},{"kind":"item","id":124,"name":"Filler Item 124","url":"/item/124/"},{"kind":"item","id":125,"name":"Filler Item 125","url":"/item/125/"},{"kind":"item","id":126,"name":"Filler Item 126","url":"/item/126/"},{"kind":"item","id":127,"name":"Filler Item 127","url":"/item/127/"},{"kind":"item","id":128,"name":"Filler Item 128","url":"/item/128/"},{"kind":"item","id":129,"name":"Filler Item 129","url":"/item/129/"},{"kind":"item","id":130,"name":"Filler Item 130","url":"/item/130/"},{"kind":"item","id":131,"name":"Filler Item 131","url":"/item/131/"},{"kind":"item","id":132,"name":"Filler Item 132","url":"/item/132/"},{"kind":"item","id":133,"name":"Filler Item 133","url":"/item/133/"},{"kind":"item","id":134,"name":"Filler Item 134","url":"/item/134/"},{"kind":"item","id":135,"name":"Filler Item 135","url":"/item/135/"},{"kind":"item","id":136,"name":"Filler Item 136","url":"/item/136/"},{"kind":"item","id":137,"name":"Filler Item 137","url":"/item/137/"},{"kind":"item","id":138,"name":"Filler Item 138","url":"/item/138/"},{"kind":"item","id":139,"name":"Filler Item 139","url":"/item/139/"},{"kind":"item","id":140,"name":"Filler Item 140","url":"/item/140/"},{"kind":"item","id":141,"name":"Filler Item 141","url":"/item/141/"},{"kind":"item","id":142,"name":"Filler Item 142","url":"/item/142/"},{"kind":"item","id":143,"name":"Filler Item 143","url":"/item/143/"},{"kind":"item","id":144,"name":"Filler Item 144","url":"/item/144/"},{"kind":"item","id":145,"name":"Filler Item 145","url":"/item/145/"},{"kind":"item","id":146,"name":"Filler Item 146","url":"/item/146/"},{"kind":"item","id":147,"name":"Filler Item 147","url":"/item/147/"},{"kind":"item","id":148,"name":"Filler Item 148","url":"/item/148/"},{"kind":"item","id":149,"name":"Filler Item 149","url":"/item/149/"},{"kind":"item","id":150,"name":"Filler Item 150","url":"/item/150/"},{"kind":"item","id":151,"name":"Filler Item 151","url":"/item/151/"},{"kind":"item","id":152,"name":"Filler Item 152","url":"/item/152/"},{"kind":"item","id":153,"name":"Filler Item 153","url":"/item/153/"},{"kind":"item","id":154,"name":"Filler Item 154","url":"/item/154/"},{"kind":"item","id":155,"name":"Filler Item 155","url":"/item/155/"},{"kind":"item","id":156,"name":"Filler Item 156","url":"/item/156/"},{"kind":"item","id":157,"name":"Filler Item 157","url":"/item/157/"},{"kind":"item","id":158,"name":"Filler Item 158","url":"/item/158/"},{"kind":"item","id":159,"name":"Filler Item 159","url":"/item/159/"},{"kind":"item","id":160,"name":"Filler Item 160","url":"/item/160/"},{"kind":"item","id":161,"name":"Filler Item 161","url":"/item/161/"},{"kind":"item","id":162,"name":"Filler Item 162","url":"/item/162/"},{"kind":"item","id":163,"name":"Filler Item 163","url":"/item/163/"}]};
 (function () {
   var bar = document.getElementById('omnibar');
   var list = document.getElementById('suggest');
   var first = null;
+  var INDEX = {total: 0, top: []};
+  var current = [];
+  var loaded = false;
+  var bootLoaded = false;
+  var fullFailed = false;
+  var fullPending = false;
+  function refreshNote() {
+    var n = document.getElementById('index-note');
+    // The full is in flight, not failed: the slice is live and there is no
+    // failure to report. A pending full must never paint the slice-only
+    // failure note (t_cee8e178 — a false banner for the whole 4.5 MB fetch).
+    if (loaded || fullPending || (!bootLoaded && !fullFailed)) { n.hidden = true; n.textContent = ''; return; }
+    if (bootLoaded) {
+      n.hidden = false;
+      n.textContent = 'The full search index did not load in this pane — showing the first ' +
+        INDEX.top.length + ' of ' + INDEX.total + ' named rows only.';
+    } else {
+      n.hidden = false;
+      n.textContent = 'The search index did not load in this pane — search is unavailable.';
+    }
+  }
   function render(items, t) {
     var html = '';
     for (var i = 0; i < items.length && i < 8; i++) {
@@ -93,8 +115,30 @@ var INDEX = {"total":91,"top":[{"kind":"item","id":100,"name":"Filler Item 100",
     }
     render(nttFind(entries(), t), t);
   }
-  var current = INDEX.top;
-  nttWatch('search.json', function (j) { current = j; search(bar.value); });
+  function refresh() { if (!loaded) search(bar.value); }
+  nttWatch("/js/search-index.json?v=7287c5019ca12e26", function (j) {
+    if (loaded) return;
+    bootLoaded = true;
+    INDEX = j;
+    current = j.top;
+    refresh();
+    refreshNote();
+  }, function () {
+    bootLoaded = false;
+    refreshNote();
+  });
+  fullPending = true;
+  nttWatch("/search.json?v=cfa36011c4e03bc0", function (j) {
+    fullPending = false;
+    current = j;
+    loaded = true;
+    search(bar.value);
+    refreshNote();
+  }, function () {
+    fullPending = false;
+    fullFailed = true;
+    refreshNote();
+  });
   function entries() { return current; }
   bar.addEventListener('input', function () { search(bar.value); });
   document.getElementById('f').addEventListener('submit', function (ev) {

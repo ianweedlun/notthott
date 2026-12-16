@@ -3,11 +3,12 @@
 
 The client's own art is the icon an item page draws. The bytes live in the
 client's CASC storage; `forge gamedata file` writes one out exactly as
-stored (BLP2, 64x64, DXT1 or DXT5), and `decode_blp.js` re-encodes the
-pixels as PNG. The whole pipeline:
+stored (BLP2, 64x64, DXT1 or DXT5), and the `blp-decode` bin (data/blp-decode,
+built on the vendored warcraft-rs wow-blp crate) re-encodes the pixels as
+PNG. The whole pipeline:
 
     forge gamedata file --fdid <n> --out <n>.blp    one process per icon
-    node decode_blp.js --manifest <batch>.json      one process per batch
+    blp-decode --manifest <batch>.json              one process per batch
 
 The cache is the client-derived root that already holds the tables, keyed
 by build:
@@ -44,7 +45,7 @@ CLI:
 interrupted run costs only the icons it had not reached. It prints one JSON
 object; exit 0 when every attempted icon landed, 1 when some failed (listed
 by id), 2 when the tables cannot be read, 3 when a tool is missing (forge,
-node, the decoder's node_modules).
+blp-decode).
 
 Two facts are not errors and must never be treated as one:
 
@@ -80,17 +81,31 @@ TABLES_ROOT = client_items.TABLES_ROOT
 # install (this checkout carries no client); the module default keeps the
 # same answer client_items gives.
 CLIENT = Path(os.environ.get("NOTTHOTT_WOW_CLIENT") or client_items.CLIENT)
-DECODER_DIR = Path(__file__).resolve().parent.parent / "icons"
-DECODER = DECODER_DIR / "decode_blp.js"
-DECODER_MODULE = DECODER_DIR / "node_modules" / "@wowserhq" / "format"
-DECODER_VERSION = "@wowserhq/format 0.28.0"
+DECODER_VERSION = "wow-blp 0.7.0 (MIT OR Apache-2.0), via data/blp-decode"
+
+
+def decoder_binary(decoder=None) -> str:
+    """`blp-decode` from the argument, NOTTHOTT_BLP_DECODE, or PATH.
+
+    Never a tree-relative path: like `forge`, the decoder is a host tool
+    this script resolves by name, so a checkout cannot silently reach into
+    another checkout's build tree.
+    """
+    for candidate in (decoder, os.environ.get("NOTTHOTT_BLP_DECODE"),
+                      shutil.which("blp-decode")):
+        if candidate and Path(candidate).is_file():
+            return str(candidate)
+    raise ToolMissing(
+        "blp-decode not found: pass --decoder PATH, set NOTTHOTT_BLP_DECODE, "
+        "or put blp-decode on PATH (build it with `cargo build --release "
+        "-p blp-decode` in data/, on the vendored warcraft-rs clone)")
 
 # forge writes a BLP in ~0.36 s, almost all of it re-opening the client, so
 # parallelism pays less than the call count suggests: on the reference host
 # six at a time beat eight (the disk thrashes before the CPU saturates).
 DEFAULT_JOBS = 6
 MAX_JOBS = 32
-# One node process per batch, not per icon: Node startup is the cost.
+# One decoder process per batch, not per icon: process startup is the cost.
 DECODE_BATCH = 400
 
 
@@ -219,7 +234,7 @@ def forge_call(binary, defs, wow, fdid: int, blp: Path) -> tuple:
     return "", False, detail
 
 
-def decode(entries: list, node: str) -> list:
+def decode(entries: list, decoder: str) -> list:
     """Decode (blp, png) pairs in batches; return [(blp, error)] failures."""
     failures = []
     for start in range(0, len(entries), DECODE_BATCH):
@@ -229,7 +244,7 @@ def decode(entries: list, node: str) -> list:
             json.dump([{"blp": str(blp), "png": str(png)}
                        for blp, png in batch], fh)
         try:
-            done = subprocess.run([node, str(DECODER), "--manifest", name],
+            done = subprocess.run([decoder, "--manifest", name],
                                   capture_output=True, text=True, timeout=600)
         except subprocess.TimeoutExpired:
             failures.append((batch[0][0], "decoder ran longer than 600s"))
@@ -251,7 +266,8 @@ def decode(entries: list, node: str) -> list:
 
 
 def export_icons(resolver, icons_dir: Path, icons: dict, jobs: int = DEFAULT_JOBS,
-                 forge=None, defs=None, wow=None, fdids=None, limit=None) -> dict:
+                 forge=None, defs=None, wow=None, fdids=None, limit=None,
+                 decoder=None) -> dict:
     """Extract and decode every missing icon; resumable, parallel, atomic."""
     icons_dir = Path(icons_dir)
     icons_dir.mkdir(parents=True, exist_ok=True)
@@ -268,7 +284,7 @@ def export_icons(resolver, icons_dir: Path, icons: dict, jobs: int = DEFAULT_JOB
 
     # A complete cache needs no tools: --export on it is a successful no-op,
     # not a missing-forge error. Only work that must be extracted needs
-    # forge, node and the decoder.
+    # forge and the decoder.
     if not missing:
         record = summary(resolver, icons_dir, icons)
         record.update({"attempted": 0, "extracted": 0,
@@ -285,15 +301,7 @@ def export_icons(resolver, icons_dir: Path, icons: dict, jobs: int = DEFAULT_JOB
         # table (exit 2). forge_binary reports the missing tool as an
         # ItemTableError; this boundary is what makes the distinction hold.
         raise ToolMissing(str(exc)) from exc
-    node = shutil.which("node")
-    if not node:
-        raise ToolMissing("node not found: the BLP decoder needs it on PATH")
-    if not DECODER.is_file():
-        raise ToolMissing(f"no decoder at {DECODER}")
-    if not DECODER_MODULE.is_dir():
-        raise ToolMissing(
-            f"decoder dependency missing: run `npm install --omit=dev` in "
-            f"{DECODER_DIR} ({DECODER_VERSION})")
+    decoder_path = decoder_binary(decoder)
     wow = wow or CLIENT
     if not Path(wow).is_dir():
         raise ToolMissing(
@@ -324,7 +332,7 @@ def export_icons(resolver, icons_dir: Path, icons: dict, jobs: int = DEFAULT_JOB
 
         def flush(pairs):
             nonlocal extracted
-            for blp, error in decode(pairs, node):
+            for blp, error in decode(pairs, decoder_path):
                 failures.append({"fdid": _fdid_of(blp), "error": error})
             extracted += sum(1 for _, png in pairs if png.is_file())
             pairs.clear()
@@ -416,7 +424,7 @@ def write_artifacts(resolver, icons_dir: Path, icons: dict, record: dict) -> Non
         "build": resolver.build,
         "from": install,
         "tables": ["Item"],
-        "decoder": f"{DECODER_VERSION} (MIT), via data/importer/icons/decode_blp.js",
+        "decoder": DECODER_VERSION,
         "licence": "Blizzard art, display-only: extracted from the client, "
                    "never committed, never redistributed",
         "items_resolved": record.get("items_resolved"),
@@ -580,6 +588,8 @@ def main(argv=None) -> int:
     ap.add_argument("--fdid", type=int, action="append", default=[],
                     help="extract this icon only (repeatable)")
     ap.add_argument("--forge", help="path to the forge binary (else FORGE or PATH)")
+    ap.add_argument("--decoder", help="path to the blp-decode binary "
+                                      "(else NOTTHOTT_BLP_DECODE or PATH)")
     ap.add_argument("--defs", help="WoWDBDefs checkout for forge (else WOWDBDEFS)")
     ap.add_argument("--wow", help="the client install forge reads "
                                   "(else NOTTHOTT_WOW_CLIENT or the module default)")
@@ -604,7 +614,7 @@ def main(argv=None) -> int:
         try:
             record = export_icons(resolver, icons_dir, icons, args.jobs,
                                   args.forge, args.defs, args.wow,
-                                  args.fdid, args.limit)
+                                  args.fdid, args.limit, args.decoder)
         except ToolMissing as exc:
             print(f"ERROR: {exc}", file=sys.stderr)
             return 3

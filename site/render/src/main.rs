@@ -465,23 +465,45 @@ fn main() {
         .expect("write css/base.css");
     std::fs::write(css_dir.join("site.css"), design::DESIGN_CSS)
         .expect("write css/site.css");
+    // The /ask/ surface's own sheet ships beside site.css (a second
+    // hash-pinned asset, same discipline as #601: the ask form is a bare
+    // dark surface, not a paper-theme page).
+    std::fs::write(css_dir.join("ask.css"), design::ASK_CSS)
+        .expect("write css/ask.css");
 
     // The Prove-It pages: one per shipped capability, claims first, with
     // deep links that land on the exact claim card.
     write_prove_it_pages(&model, staging.join("prove-it"), suggest.len())
         .expect("write prove-it pages");
+    // The search index ships as assets, written once: the full index at
+    // /search.json and the bounded first-paint slice at
+    // /js/search-index.json. Both are content-hashed into the URLs the
+    // pages fetch, so a new index replaces one file and busts caches
+    // without re-rendering a byte of HTML (the artifact-boundary logic
+    // the CSS externalization established). The pages carry none of the
+    // index inline — the shared `var INDEX` block is gone (t_9176b0b0).
+    let index_json = render_search_json(&suggest);
+    std::fs::write(staging.join("search.json"), &index_json)
+        .expect("write suggest index");
+    let bootstrap = render_index_bootstrap(&suggest);
+    let js_dir = staging.join("js");
+    std::fs::create_dir_all(&js_dir).expect("create js dir");
+    std::fs::write(js_dir.join("search-index.json"), &bootstrap)
+        .expect("write /js/search-index.json");
+    let bootstrap_hash = crate::sha256::sha256_hex(bootstrap.as_bytes());
+    let full_hash = crate::sha256::sha256_hex(index_json.as_bytes());
+    let bootstrap_url = format!("/js/search-index.json?v={}", &bootstrap_hash[..16]);
+    let full_url = format!("/search.json?v={}", &full_hash[..16]);
     std::fs::write(
         staging.join("index.html"),
-        render_landing(&model, &suggest),
+        render_landing(&model, &suggest, &bootstrap_url, &full_url),
     )
     .expect("write landing page");
-    std::fs::write(staging.join("search.json"), render_search_json(&suggest))
-        .expect("write suggest index");
     let search_dir = staging.join("search");
     std::fs::create_dir_all(&search_dir).expect("create search dir");
     std::fs::write(
         search_dir.join("index.html"),
-        render_search_shell(&model, &suggest),
+        render_search_shell(&model, &suggest, &bootstrap_url, &full_url),
     )
     .expect("write search shell");
 
@@ -2299,14 +2321,16 @@ function nttRow(e, t) {
   var body = '<span class="id">' + e.id + '</span>' + nttMark(e.name, t);
   return '<a href="' + e.url + '">' + tag + body + '</a>';
 }
-function nttWatch(fetchUrl, onLoad) {
+function nttWatch(fetchUrl, onLoad, onFail) {
   var note = document.getElementById('index-note');
   return fetch(fetchUrl).then(function (r) {
     if (!r.ok) throw new Error(r.status);
     return r.json();
   }).then(onLoad).catch(function () {
     // A sandboxed pane kills fetch() silently. The degradation is VISIBLE:
-    // the page says exactly what it is searching instead.
+    // the page says exactly what it is searching instead. A page that
+    // fetched an asset it can name passes onFail and owns the sentence.
+    if (onFail) { onFail(); return; }
     note.hidden = false;
     note.textContent = 'The full search index did not load in this pane — showing ' +
       'the first ' + INDEX.top.length + ' of ' + INDEX.total + ' named rows only.';
@@ -2378,13 +2402,15 @@ fn render_search_json(entries: &[SuggestEntry]) -> String {
     out
 }
 
-/// The inline bootstrap: the bounded top slice of the index, plus the
-/// true total, as page bytes. The slice is the document'd degradation for
-/// panes where fetch() cannot run; the total is what makes the
-/// degradation honest (the note names exactly what was lost).
-fn render_inline_index(entries: &[SuggestEntry]) -> String {
+/// The bounded first-paint slice, as the asset's JSON object: the true
+/// total and exactly the first SUGGEST_INLINE_TOP rows. Written once by
+/// the renderer to `/js/search-index.json` and fetched by the landing and
+/// the search shell. The pages no longer carry this inline: the same
+/// `var INDEX` block on two pages was the shared >4 KB span the size gate
+/// leased (t_9176b0b0 — the registration is a lease, and this closes it).
+fn render_index_bootstrap(entries: &[SuggestEntry]) -> String {
     let top = &entries[..entries.len().min(SUGGEST_INLINE_TOP)];
-    let mut out = format!(r#"var INDEX = {{"total":{},"top":["#, entries.len());
+    let mut out = format!(r#"{{"total":{},"top":["#, entries.len());
     for (n, e) in top.iter().enumerate() {
         if n > 0 {
             out.push(',');
@@ -2398,12 +2424,16 @@ fn render_inline_index(entries: &[SuggestEntry]) -> String {
             url = suggest_url(e.kind, e.id),
         );
     }
-    out.push_str("]};");
+    out.push_str("]}");
     out
 }
 
-fn render_landing(model: &ReadModel, entries: &[SuggestEntry]) -> String {
-    let inline = render_inline_index(entries);
+fn render_landing(
+    model: &ReadModel,
+    entries: &[SuggestEntry],
+    bootstrap_url: &str,
+    full_url: &str,
+) -> String {
     format!(
         r#"<!DOCTYPE html>
 <html lang="en">
@@ -2412,7 +2442,7 @@ fn render_landing(model: &ReadModel, entries: &[SuggestEntry]) -> String {
 <title>notthott — the Forever answer</title>
 {style}
 </head>
-<body class="night" data-inline-top="{inline_top}">
+<body class="night">
 <header>
 <h1><a href="/">notthott</a></h1>
 <p class="sub">What is this item — stats, source, and where the number came from.</p>
@@ -2428,11 +2458,31 @@ Playing yourself? <a href="/character/">Bring your exported character</a>.</p>
 </header>
 <script>
 {core}
-{inline}
 (function () {{
   var bar = document.getElementById('omnibar');
   var list = document.getElementById('suggest');
   var first = null;
+  var INDEX = {{total: 0, top: []}};
+  var current = [];
+  var loaded = false;
+  var bootLoaded = false;
+  var fullFailed = false;
+  var fullPending = false;
+  function refreshNote() {{
+    var n = document.getElementById('index-note');
+    // The full is in flight, not failed: the slice is live and there is no
+    // failure to report. A pending full must never paint the slice-only
+    // failure note (t_cee8e178 — a false banner for the whole 4.5 MB fetch).
+    if (loaded || fullPending || (!bootLoaded && !fullFailed)) {{ n.hidden = true; n.textContent = ''; return; }}
+    if (bootLoaded) {{
+      n.hidden = false;
+      n.textContent = 'The full search index did not load in this pane — showing the first ' +
+        INDEX.top.length + ' of ' + INDEX.total + ' named rows only.';
+    }} else {{
+      n.hidden = false;
+      n.textContent = 'The search index did not load in this pane — search is unavailable.';
+    }}
+  }}
   function render(items, t) {{
     var html = '';
     for (var i = 0; i < items.length && i < 8; i++) {{
@@ -2453,8 +2503,30 @@ Playing yourself? <a href="/character/">Bring your exported character</a>.</p>
     }}
     render(nttFind(entries(), t), t);
   }}
-  var current = INDEX.top;
-  nttWatch('search.json', function (j) {{ current = j; search(bar.value); }});
+  function refresh() {{ if (!loaded) search(bar.value); }}
+  nttWatch("{bootstrap_url}", function (j) {{
+    if (loaded) return;
+    bootLoaded = true;
+    INDEX = j;
+    current = j.top;
+    refresh();
+    refreshNote();
+  }}, function () {{
+    bootLoaded = false;
+    refreshNote();
+  }});
+  fullPending = true;
+  nttWatch("{full_url}", function (j) {{
+    fullPending = false;
+    current = j;
+    loaded = true;
+    search(bar.value);
+    refreshNote();
+  }}, function () {{
+    fullPending = false;
+    fullFailed = true;
+    refreshNote();
+  }});
   function entries() {{ return current; }}
   bar.addEventListener('input', function () {{ search(bar.value); }});
   document.getElementById('f').addEventListener('submit', function (ev) {{
@@ -2469,9 +2541,9 @@ Playing yourself? <a href="/character/">Bring your exported character</a>.</p>
 </html>
 "#,
         style = design::css_links(),
-        inline_top = SUGGEST_INLINE_TOP,
         core = SEARCH_CORE,
-        inline = inline,
+        bootstrap_url = bootstrap_url,
+        full_url = full_url,
         built_at = esc(model.built_at()),
         build = esc(model.build()),
     )
@@ -2830,11 +2902,14 @@ fn write_prove_it_pages(
 ///                         the named rule; every row links its page.
 /// The server answers every one of these with the same pre-generated
 /// bytes; no query endpoint exists.
-fn render_search_shell(model: &ReadModel, entries: &[SuggestEntry]) -> String {
-    let inline = render_inline_index(entries);
+fn render_search_shell(
+    model: &ReadModel,
+    entries: &[SuggestEntry],
+    bootstrap_url: &str,
+    full_url: &str,
+) -> String {
     let script = String::from("<script>\n")
         + SEARCH_CORE
-        + &inline
         + "</script>\n"
         + "<script>\n"
         + include_str!("search_parse.js")
@@ -2844,9 +2919,30 @@ var out = document.getElementById('results');
 var chipsEl = document.getElementById('chips');
 var facetsEl = document.getElementById('facets');
 var qInput = document.getElementById('q');
-var current = INDEX.top;
+var INDEX = {total: 0, top: []};
+var current = [];
 var loaded = false;
+var bootLoaded = false;
+var fullFailed = false;
+var fullPending = false;
 var lastChips = [];
+
+function refresh() { if (!loaded) update(lastChips); }
+
+function refreshNote() {
+  var n = document.getElementById('index-note');
+  // The full is in flight, not failed: the slice is live and there is no
+  // failure to report. A pending full must never paint the slice-only
+  // failure note (t_cee8e178 — a false banner for the whole 4.5 MB fetch).
+  if (loaded || fullPending || (!bootLoaded && !fullFailed)) { n.hidden = true; n.textContent = ''; return; }
+  if (bootLoaded) {
+    n.hidden = false;
+    n.textContent = 'The full search index did not load in this pane — showing the first ' + INDEX.top.length + ' of ' + INDEX.total + ' named rows only.';
+  } else {
+    n.hidden = false;
+    n.textContent = 'The search index did not load in this pane — search is unavailable.';
+  }
+}
 
 function renderChips(parsed) {
   chipsEl.innerHTML = '';
@@ -2939,9 +3035,18 @@ function update(chips) {
   var entries = SearchParse.filterEntries(matches, chips, '', current);
   renderFacets(entries, chips);
   if (entries.length === 0) {
-    var whole = loaded || INDEX.total <= INDEX.top.length;
+    var whole = loaded || (INDEX.total > 0 && INDEX.top.length >= INDEX.total);
     if (!whole) {
-      out.innerHTML = '<p class="state">No entry in the loaded slice matches the current chips. Only the first ' + INDEX.top.length + ' of ' + INDEX.total + ' rows are in this pane — the full index did not load here — so this is not a full answer.</p>';
+      if (INDEX.total === 0) {
+        out.innerHTML = '<p class="state">The search index did not load here — this is not a full answer.</p>';
+        return;
+      }
+      // The full is in flight, not failed: say "still loading", never
+      // "did not load", until the fetch settles (t_cee8e178).
+      var why = fullPending
+        ? 'the full index is still loading here'
+        : 'the full index did not load here';
+      out.innerHTML = '<p class="state">No entry in the loaded slice matches the current chips. Only the first ' + INDEX.top.length + ' of ' + INDEX.total + ' rows are in this pane — ' + why + ' — so this is not a full answer.</p>';
       return;
     }
     // A name miss with no filters can answer absence from the whole index;
@@ -2951,7 +3056,7 @@ function update(chips) {
       ? (nameOnly
         ? '<p class="state">No entry in the index matches “' + nttEsc(parsed.text) + '”. The index covers every named item, quest and spell — this name is not in the KB.</p><p class="smallprint">Try fewer words, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="/ask/">ask the site</a>.</p>'
         : '<p class="state">No entry in the index matches the current chips. The index covers every named item, quest and spell — the filters exclude everything.</p><p class="smallprint">Try fewer words, remove a filter, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="/ask/">ask the site</a>.</p>')
-      : '<p class="state">No entry in the loaded slice matches the current chips. Only the first ' + INDEX.top.length + ' of ' + INDEX.total + ' rows are in this pane — the full index did not load here — so this is not a full answer.</p>';
+      : '<p class="state">No entry in the loaded slice matches the current chips. Only the first ' + INDEX.top.length + ' of ' + INDEX.total + ' rows are in this pane — ' + why + ' — so this is not a full answer.</p>';
     return;
   }
   var html = '<p class="count">' + entries.length + (entries.length === 1 ? ' match' : ' matches') + (parsed.text ? ' for \u201c' + nttEsc(parsed.text) + '\u201d' : '') + '</p><ul class="results">';
@@ -2966,8 +3071,27 @@ var params = new URLSearchParams(window.location.search);
 var q = params.get('q');
 qInput.value = q || '';
 update(SearchParse.parseQuery(q || '').chips);
-nttWatch('../search.json', function (j) { current = j; loaded = true; update(lastChips); });
+nttWatch("__BOOTSTRAP_URL__", function (j) {
+  if (loaded) return;
+  bootLoaded = true;
+  INDEX = j;
+  current = j.top;
+  refresh();
+  refreshNote();
+}, function () {
+  bootLoaded = false;
+  refreshNote();
+});
+fullPending = true;
+nttWatch("__FULL_URL__", function (j) { fullPending = false; current = j; loaded = true; update(lastChips); refreshNote(); }, function () {
+  fullPending = false;
+  fullFailed = true;
+  refreshNote();
+});
 </script>"#;
+    let script = script
+        .replace("__BOOTSTRAP_URL__", bootstrap_url)
+        .replace("__FULL_URL__", full_url);
     design::shell(
         "Search the KB",
         "search",
@@ -2980,7 +3104,7 @@ nttWatch('../search.json', function (j) { current = j; loaded = true; update(las
 <input id="q" name="q" type="search" placeholder="Search by name, kind, or id…" autocomplete="off" autofocus aria-label="Search the KB">
 </form>
 <p id="status" class="count" role="status"></p>
-<p id="index-note" data-inline-top="64" hidden></p>
+<p id="index-note" hidden></p>
 <ul id="chips" class="chips" aria-label="Parsed query"></ul>
 <div id="facets"></div>
 <div id="results"></div>
@@ -3021,7 +3145,7 @@ const CHARACTER_PAGE: &str = r#"<!DOCTYPE html>
 </header>
 <main>
 <div id="import-row">
-  <label for="ntt-file">Bring your addon dump (HermesAddon.lua):</label>
+  <label for="ntt-file">Bring your addon dump (NotthottAddon.lua; older HermesAddon.lua dumps still accepted — addon/DUMP-FORMAT.md):</label>
   <input id="ntt-file" type="file" aria-label="Addon dump file">
   <button id="ntt-import" type="button">Import pasted text</button>
 </div>

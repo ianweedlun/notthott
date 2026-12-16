@@ -10,6 +10,33 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: the vendored warcraft-rs clone is present at the pinned commit
+        # The data workspace's blp-decode crate builds against the wow-blp
+        # crate inside the host-local warcraft-rs clone (vendor/MANIFEST.json
+        # pins the commit; wow-sync/ is gitignored and absent in CI). CI
+        # materializes the clone at the manifest's pin and refuses if the
+        # checkout is not exactly that revision — a clone is a named pin,
+        # never a floating main.
+        run: |
+          python3 - <<'PY'
+          import json, subprocess, sys
+          from pathlib import Path
+          pin = next(c for c in json.loads(
+              Path("vendor/MANIFEST.json").read_text())["clones"]
+              if c["name"] == "warcraft-rs")
+          dest = Path(pin["path"])
+          subprocess.run(["git", "clone", "--quiet", pin["upstream"], str(dest)],
+                         check=True)
+          subprocess.run(["git", "-C", str(dest), "checkout", "--quiet",
+                          pin["commit"]], check=True)
+          head = subprocess.run(["git", "-C", str(dest), "rev-parse", "HEAD"],
+                                capture_output=True, text=True,
+                                check=True).stdout.strip()
+          if head != pin["commit"]:
+              sys.exit(f"warcraft-rs checkout is {head}, manifest pins "
+                       f"{pin['commit']}")
+          print(f"warcraft-rs at {head} (manifest pin)")
+          PY
       - name: founding documents exist
         run: |
           test -f CONSTITUTION.md
@@ -27,12 +54,30 @@ jobs:
       - name: capabilities manifest parses
         run: python3 testing/check_capabilities.py
       - name: rust workspace builds and tests
-        run: cargo test --workspace --locked
+        # cargo build first: cargo test does not leave the workspace bins
+        # (blp-decode, m2-geometry) in target/debug, and the avatar gate
+        # runs them by path below.
+        run: cargo build --workspace --locked && cargo test --workspace --locked
         working-directory: data
         # cargo test with zero tests must fail, not pass silently
       - name: the test run was not empty
         run: cargo test --workspace --locked -- --list | grep -q "test"
         working-directory: data
+      - name: the avatar bake is decoder-proof (npm-free; renderer + geometry self-tests)
+        # The avatar bake (archive_avatars -> avatar_look -> render_batch ->
+        # render_bust) used to source both BLP decode and M2/SKIN geometry from
+        # the npm @wowserhq/format decoder, which was deleted when the reads
+        # moved to the Rust blp-decode and m2-geometry bins. This gate refuses a
+        # re-added npm path by name (avatar-npm-free) and runs both self-tests;
+        # m2-geometry --self-test parses a synthetic M2/skin through the real
+        # binary above, so a future decoder deletion fails here instead of
+        # silently under the bake.
+        env:
+          NOTTHOTT_BLP_DECODE: data/target/debug/blp-decode
+          NOTTHOTT_M2_GEOMETRY: data/target/debug/m2-geometry
+        run: |
+          python3 testing/avatar_gate.py
+          python3 testing/avatar_gate.py --self-test
       - name: site renderer builds
         run: cargo build --locked
         working-directory: site/render

@@ -1,0 +1,40 @@
+# blp-decode — third-party provenance
+
+This crate is the project's own code; the BLP reading underneath it is
+vendored third-party code, credited here (founding intent: attribution is a
+deliverable).
+
+## warcraft-rs / wow-blp
+
+- Upstream: https://github.com/wowemulation-dev/warcraft-rs
+  (crate `wow-blp` at `file-formats/graphics/wow-blp`, version 0.7.0)
+- Pinned commit: `8b73333eae1d5ec568ea9d6d5c20e4c1edfc3588` (2026-11-16),
+  recorded in `vendor/MANIFEST.json` under the `warcraft-rs` clone entry.
+  The checkout lives host-local at `wow-sync/clones/warcraft-rs` (gitignored,
+  like every clone home); this crate reaches it by path dependency. CI
+  materializes the clone at the pinned commit before the data workspace
+  builds (`.github/workflows/ci.yml`).
+- Licence: MIT OR Apache-2.0 (upstream ships both `LICENSE-MIT` and
+  `LICENSE-APACHE` at that commit). Both licences carry for this
+  AGPL-3.0 tree.
+- What we use: the BLP2 parser and the DXT1/DXT5 (`texpresso`) decompress
+  path, `load_blp_from_buf` + `blp_to_image(.., 0)`. Nothing else in the
+  vendored tree is linked in.
+- Pin rationale: pinned at `8b73333e` rather than upstream main's
+  `d1b1a692` because the commits after it bump the workspace MSRV to
+  rustc 1.98, above this host's and the CI runner's toolchain. The DXT
+  decode path this pipeline exercises is byte-identical between the two
+  revisions (verified by diff; the later changes concern palette/raw1
+  images and mip-bounds hardening, formats this pipeline never reads).
+
+## The pixels
+
+The decoded pixels are **Blizzard's art**, extracted from the game client
+the host has installed. Display-only: the PNGs land in the gitignored
+client-tables cache and the rendered `site/dist`, are never committed, and
+are never redistributed. `testing/vendor_gate.py` and
+`testing/client_art_gate.py` fail the build if client art ever becomes
+tracked.
+
+Nothing here runs at serve time: the site is pre-generated static pages,
+and the icons are plain files in the rendered tree.

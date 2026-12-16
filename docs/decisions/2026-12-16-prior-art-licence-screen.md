@@ -83,6 +83,14 @@ These findings from the screen are open:
    linked once the declaration is AGPL. Its licence exceptions (guide packs,
    skin addons) do not cover its own code.
 
+4. **Prior art for the avatar M2/SKIN parse:** warcraft-rs `wow-m2` (MIT OR
+   Apache-2.0, `vendor/MANIFEST.json` clone entry, pinned `8b73333`) declares
+   `rust-version = 1.92`, which this host's rustc 1.100.1 satisfies. Its
+   `MD21` (chunked) parser is a stub — `parse_chunked` builds an empty model
+   and leaves a `TODO` — so the avatar parse routes through the `MD20`
+   (legacy-header) path instead: the crate's `M2Header`/vertex/material
+   readers, fed the legacy header the `MD21` chunk wraps.
+
 ## R5 — The candidate register
 
 The screen's record of what was weighed and rejected is a table here, not a

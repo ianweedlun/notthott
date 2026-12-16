@@ -54,8 +54,9 @@ install it owns:
     LISTFILE   community listfile csv
     DEFS       path to the wowdbdefs directory
     WOW_CLIENT the World of Warcraft install
-    WOWSER_FORMAT path to @wowserhq/format (the renderer's parser); the
-               worktree default is data/importer/icons/node_modules/@wowserhq/format
+    BLP_DECODE path to the Rust `blp-decode` bin (data/blp-decode); the renderer
+               shells out to it for every BLP texture, resolved as
+               NOTTHOTT_BLP_DECODE > `blp-decode` on PATH
 
     A full-bake acceptance needs host-local assets a clean checkout does not
     carry: the CDN-assembled client store (cdn_assembler.py, ~1.8 GB), the
