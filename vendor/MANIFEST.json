@@ -66,7 +66,7 @@
       "source_url": "https://files.pythonhosted.org/packages/34/27/d489cb29722fd39f9f87da3f0fd31c7b5735b9ba20136794a57e23326090/hassil-3.13.1.tar.gz",
       "source_sha256": "b9b8369dee961b44dabf2adec83064971875fe0dfc070459ac001a78bdc2a994",
       "python_module": "hassil",
-      "about": "The ask engine (owner ruling 2026-12-14-ask-engine-vendoring-ruling.md): a template-sentence intent matcher \u2014 free text to (intent, slots), zero inference, no model anywhere in the path. Dist-info directory shipped beside the package because hassil/_resources.py resolves its version through importlib.metadata (fry's verified brief t_3c40d816).",
+      "about": "The ask engine (owner ruling 2026-12-14-ask-engine-vendoring-ruling.md): a template-sentence intent matcher \u2014 free text to (intent, slots), zero inference, no model anywhere in the path. Dist-info directory shipped beside the package because hassil/_resources.py resolves its version through importlib.metadata (the discovery seat's verified brief t_3c40d816).",
       "files": {
         "hassil/__init__.py": "d8da4bec288d85e7d4e5727f1ec5848744d740e4052b909bd253e880ce8e1df6",
         "hassil/__main__.py": "ba8a1d4f054e9891540f1d87457a970ea7c9109fabb715765e860e2377ca895c",
