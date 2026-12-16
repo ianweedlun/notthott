@@ -8,6 +8,16 @@ wdb_parse.py` reads them with no unpack, no debugger, no hook. This
 document is the procedure: where the files land, how a capture is
 stamped, and what may never happen.
 
+**Tier line: captures validate, they do not publish.** A runtime cache
+is a private validation tier, not a publishable source (owner ruling
+2026-12-15,
+`docs/decisions/2026-12-15-lab-only-rea-and-reproducible-sources-ruling.md`,
+decision 2): another person's cache holds whatever they happened to
+encounter, so an artifact built on it is not reproducible. Decoded
+values are checked against the oracle-derived world DB to confirm the
+oracle is right — they feed nothing to the public site unless the value
+is independently re-derivable.
+
 ## The coverage rule (binding, from the card and the recon)
 
 We do NOT run the Forever server; it is Blizzard's live product
@@ -103,6 +113,6 @@ until the first real flush exists. When it does: decode WQST/WMOB
 payloads and validate the extracted ids and shared fields against the
 oracle-derived world DB (t_dd6d2d18) — every disagreement is named,
 never silently accepted, and the client-cached values enter
-`docs/data-precedence.md` as their own provenance tier (see the
+`docs/data-precedence.md` as a validation-only tier (see the
 runtime-cache capture section there). Until that gate passes, decoded
 values are provisional and answer nothing.
