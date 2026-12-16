@@ -7,9 +7,9 @@
   "counts": {
     "items": 77,
     "npc_drops": 1,
-    "npc_spawns": 1,
-    "npc_vendors": 2,
-    "npcs": 1,
+    "npc_spawns": 2,
+    "npc_vendors": 4,
+    "npcs": 4,
     "objectives": 10,
     "quests": 11,
     "recipe_reagents": 6,
