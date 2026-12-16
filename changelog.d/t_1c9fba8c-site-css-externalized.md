@@ -27,9 +27,19 @@
   distinct pages unless registered with a reason; and the strict server
   answers `/css/site.css` with `200` and `text/css` (the server's suffix
   map gained `.css` — served as `application/octet-stream` it would be a
-  refusal wearing a 200). Seven planted defects die by name; the plain
-  gate runs the fixture build in CI and accepts `--dist` for supplied
-  real-corpus trees (deploy).
+  refusal wearing a 200). Eight planted defects die by name — including a
+  shared block of exactly 4,097 bytes planted at offset 1, the review
+  repro: the duplication scan runs 4 KB windows at stride 1, so any block
+  over the threshold is caught whatever its offset (a coarse stride only
+  guarantees blocks > WINDOW + STRIDE and was shown to pass a 4,097-byte
+  plant). The escape hatch registers a shared block CLASS by byte-span
+  pattern with the reason and its owning card — not by digest, which
+  stride-1 windows would explode into hundreds; the first registration is
+  the landing/search inline `var INDEX = …` search-index JSON (first-paint
+  search; externalization owned by the search-lane card), and every
+  registered span is printed on each green run so it cannot rot silently.
+  The plain gate runs the fixture build in CI and accepts `--dist` for
+  supplied real-corpus trees (deploy).
 - The item gate's external-resources rule and count-line reader follow the
   ruling: the in-tree, hash-pinned stylesheet link is in-tree bytes like
   the render's own icons (anything reaching off-page still dies), and the

@@ -47,19 +47,33 @@ _CSS_LINK_RE = re.compile(r'<link\s+rel="stylesheet"\s+href="/css/site\.css\?v=(
                           re.I)
 _ANY_STYLE_RE = re.compile(r"<style\b", re.I)
 
-# Contiguous-block repetition: windows of this many bytes, scanned at this
-# stride, must not repeat across two distinct pages. 4 KB is the ruling's
+# Contiguous-block repetition: windows of this many bytes, scanned at stride
+# 1, must not repeat across two distinct pages. 4 KB is the ruling's
 # threshold ("no contiguous block >4 KB repeats across pages unless
-# externalized or registered with a reason"); the stride keeps the scan
-# linear enough for a full-corpus pass while making a shared block longer
-# than WINDOW + STRIDE certain to produce overlapping hits.
+# externalized or registered with a reason"). Stride 1 is what makes the
+# threshold exact: any repeated block of length >= WINDOW + 1 (>4 KB)
+# necessarily contains a whole sampled window, whatever its offset. A
+# coarser stride weakens the guarantee (a 4,097-byte block can slip between
+# windows at stride 1024 — reproduced in review), so the scan stays linear
+# and honest even though it hashes more.
 WINDOW = 4096
-STRIDE = 1024
+STRIDE = 1
 
-# Registered reasons (the ruling's escape hatch): a window hash that is a
-# known, argued shared block goes here with the reason. Empty by design —
-# the first green run found nothing worth registering.
-REPEATED_BLOCK_REASONS: dict[str, str] = {}
+# Registered reasons (the ruling's escape hatch): byte-span patterns a page
+# may share without refusing, each with its recorded reason. A registration
+# is a deliberate, reviewed decision — it names the block CLASS (not a
+# digest, which stride-1 sliding windows would explode into hundreds) and
+# is honest about who owns the fix.
+REGISTERED_SPANS: tuple[tuple[re.Pattern[bytes], str], ...] = (
+    # The search-index JSON is inlined on the landing and the search page
+    # for first-paint search with no second request. It is a data payload,
+    # not design system: externalizing it to a cacheable asset is the
+    # search lane's card, not this CSS card. Registered 2026-12-15;
+    # the follow-up card tracks the externalization.
+    (re.compile(rb'^var INDEX = \{.*\};$', re.M),
+     "landing/search inline search-index JSON (first-paint search; "
+     "externalization owned by the search-lane card)"),
+)
 
 # Per-kind page-size budgets, bytes (the kind is the page's directory under
 # the render root; "root" is the landing). Derived 2026-12-15 from the
@@ -177,21 +191,33 @@ def check_budgets(dist: Path) -> dict[str, int]:
 
 def check_duplication(dist: Path) -> int:
     """No contiguous block > WINDOW bytes repeats across two distinct pages
-    (4 KB windows, 1 KB stride). The stylesheet is externalized, so a hit
-    means real duplicated payload — register it with a reason or split it."""
+    (4 KB windows, stride 1 — exact: any block >4 KB contains a sampled
+    window), unless the overlapping span is registered with a reason."""
     seen: dict[str, tuple[Path, int]] = {}
     offenders: dict[tuple[str, str], int] = {}
+    registered_hits: set[str] = set()
     for page in pages(dist):
         rel = str(page.relative_to(dist))
         data = page.read_bytes()
-        for off in range(0, max(0, len(data) - WINDOW), STRIDE):
-            digest = hashlib.sha256(data[off:off + WINDOW]).hexdigest()
-            if REPEATED_BLOCK_REASONS.get(digest):
+        spans = [(m.start(), m.end(), reason)
+                 for pattern, reason in REGISTERED_SPANS
+                 for m in pattern.finditer(data)]
+        for off in range(0, max(0, len(data) - WINDOW) + 1, STRIDE):
+            window = data[off:off + WINDOW]
+            overlap = next((r for s, e, r in spans
+                            if s < off + WINDOW and e > off), None)
+            if overlap is not None:
+                registered_hits.add(overlap)
                 continue
+            digest = hashlib.sha256(window).hexdigest()
             first = seen.get(digest)
             if first is None:
                 seen[digest] = (page, off)
             elif first[0] != page:
+                # Hash collisions are astronomically unlikely; name bytes
+                # anyway, so a hit is never a digest accident.
+                if first[0].read_bytes()[first[1]:first[1] + WINDOW] != window:
+                    continue
                 pair = (str(first[0].relative_to(dist)), rel)
                 offenders.setdefault(pair, first[1])
     if offenders:
@@ -200,7 +226,9 @@ def check_duplication(dist: Path) -> int:
              f"{a} and {b} share a contiguous block >{WINDOW} bytes "
              f"(first at offset {off}; {len(offenders)} page pair(s) "
              f"affected) — externalize it or register the block in "
-             f"REPEATED_BLOCK_REASONS with a reason")
+             f"REGISTERED_SPANS with a reason")
+    for reason in sorted(registered_hits):
+        print(f"SIZE_GATE registered shared span: {reason}")
     return len(seen)
 
 
@@ -329,6 +357,23 @@ def plant_duplication(dist: Path, tmp: Path) -> Path:
     return copy
 
 
+def plant_duplication_boundary(dist: Path, tmp: Path) -> Path:
+    """The review repro: a shared block of exactly WINDOW+1 bytes (just over
+    the 4 KB threshold), planted at offset 1 so it sits between coarse
+    sample grids. A stride >1 lets this slip through; the exact scan must
+    refuse it by the same rule as the 8 KB plant."""
+    copy = mutate_copy(dist, tmp)
+    items = sorted((copy / "item").glob("*/index.html"))
+    if len(items) < 2:
+        fail("plant", "fewer than two item pages for the plant")
+    block = "<!-- " + ("Q" * (WINDOW + 1 - 9)) + " -->"  # exactly WINDOW+1 bytes
+    assert len(block) == WINDOW + 1
+    for item in items[:2]:
+        raw = item.read_bytes()
+        item.write_bytes(raw[:1] + block.encode() + raw[1:])
+    return copy
+
+
 def plant_mime(dist: Path, tmp: Path) -> tuple[Path, Path]:
     copy = mutate_copy(dist, tmp)
     server_copy = Path(tmp) / "server.py"
@@ -366,6 +411,7 @@ def self_test(dist: Path, sha256_hex: str, render_out: str) -> None:
         ("css-link", lambda tmp: plant_missing_link(clean, tmp)),
         ("page-size-budget", lambda tmp: plant_over_budget(clean, tmp)),
         ("cross-page-duplication", lambda tmp: plant_duplication(clean, tmp)),
+        ("cross-page-duplication", lambda tmp: plant_duplication_boundary(clean, tmp)),
     ]
     for name, plant in specs:
         with tempfile.TemporaryDirectory(prefix="size-gate-plant-") as tmp:
