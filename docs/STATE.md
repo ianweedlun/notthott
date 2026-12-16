@@ -1,7 +1,7 @@
 # STATE — the execution snapshot (the tender's need-to-knows)
 
 > **2026-12-15, owner ruling
-> `2026-12-15-cubert-owner-proxy-ruling.md`:** decision points that do not
+> `2026-12-15-owner-proxy-ruling.md`:** decision points that do not
 > require the owner route to the **standing owner-proxy** — verify routing,
 > merge bless/hold, in-lane sequencing, in-card scope cuts, registered
 > failures. Recorded per ruling in the card thread; precedent-setting ones
