@@ -1,7 +1,7 @@
 # data/
 
-The data engine. Rust, per the spike verdict
-(`docs/decisions/2026-12-13-rust-spike-verdict.md`): provenance is a
+The data engine. Rust, per the language decision (spike verdict, archived at
+`docs/decisions/archive/2026-12-13-rust-spike-verdict.md`): provenance is a
 newtype, not a convention — a value that cannot name its source and its age
 does not compile into an answer.
 
