@@ -13,6 +13,7 @@
 mod avatars;
 mod comments;
 mod design;
+mod sha256;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -417,11 +418,19 @@ fn main() {
     }
 
     // The design system and the search parser ship as page assets: one
-    // stylesheet inlined into every page (B15: self-contained bytes, no
-    // <link>), and one parser the search page and the eval share (no model
-    // in the loop, one source of truth for the chips). Both are embedded
-    // at build time; nothing is fetched at render time.
+    // external stylesheet written once as /css/site.css (every page links
+    // it; the bytes are content-hashed into the link and the count line —
+    // ruling `2026-12-15-determinism-artifact-boundary-ruling.md`, which
+    // names and refuses the old "deterministic = self-contained" conflation
+    // that inlined ~11.8 KB of identical CSS into every page), and one
+    // parser the search page and the eval share (no model in the loop, one
+    // source of truth for the chips). Both are embedded at build time;
+    // nothing is fetched at render time.
     std::fs::create_dir_all(&staging).expect("create staging root");
+    let css_dir = staging.join("css");
+    std::fs::create_dir_all(&css_dir).expect("create css dir");
+    std::fs::write(css_dir.join("site.css"), design::DESIGN_CSS)
+        .expect("write css/site.css");
 
     // The Prove-It pages: one per shipped capability, claims first, with
     // deep links that land on the exact claim card.
@@ -495,8 +504,9 @@ fn main() {
     }
 
     println!(
-        "pages={pages} spell_pages={spell_pages} quest_pages={quest_pages} suggest={} skipped_no_name={skipped_no_name}",
-        suggest.len()
+        "pages={pages} spell_pages={spell_pages} quest_pages={quest_pages} suggest={} skipped_no_name={skipped_no_name} css_sha256={}",
+        suggest.len(),
+        design::css_sha256()
     );
 }
 
@@ -1560,6 +1570,7 @@ fn render_spell_page(
 <meta charset="utf-8">
 <title>{title} — notthott</title>
 <link rel="icon" href="data:,">
+{style}
 </head>
 <body>
 <nav><a href="/">notthott</a></nav>
@@ -1580,6 +1591,7 @@ fn render_spell_page(
         title = esc(&title),
         built_at = esc(model.built_at()),
         build = esc(model.build()),
+        style = design::css_link(),
     )
 }
 
@@ -2128,7 +2140,7 @@ fn render_quest_page(
 <meta charset="utf-8">
 <title>{title} — notthott</title>
 <link rel="icon" href="data:,">
-<style>.comment-name {{ color: #2b2822 !important; }}</style>
+{style}
 </head>
 <body>
 <nav><a href="/">notthott</a></nav>
@@ -2159,6 +2171,7 @@ fn render_quest_page(
         built_at = esc(model.built_at()),
         build = esc(model.build()),
         comments = comments,
+        style = design::css_link(),
     )
 }
 
@@ -2315,31 +2328,6 @@ fn render_inline_index(entries: &[SuggestEntry]) -> String {
     out
 }
 
-const PAGE_STYLE: &str = r#"<style>
-body { font-family: system-ui, sans-serif; margin: 0; background: #12141a; color: #e8e8ee; }
-header { padding: 4rem 1rem 1.5rem; text-align: center; }
-h1 { font-weight: 700; letter-spacing: -0.02em; margin: 0 0 0.25rem; font-size: 2rem; }
-h1 a { color: inherit; text-decoration: none; }
-.sub { color: #9aa0b4; margin: 0 0 2rem; }
-#omnibar { width: min(640px, 92vw); height: 3rem; font-size: 1.1rem; padding: 0 1rem;
-  border: 1px solid #2e3345; border-radius: 10px; background: #1b1f2a; color: #e8e8ee; }
-#omnibar:focus { outline: 2px solid #7c8cf8; }
-ul.results, #suggest { width: min(640px, 92vw); margin: 0.25rem auto 0; padding: 0; list-style: none;
-  border: 1px solid #2e3345; border-radius: 10px; background: #1b1f2a; overflow: hidden; text-align: left; }
-ul.results li + li, #suggest li + li { border-top: 1px solid #232839; }
-ul.results a, #suggest li a { display: block; padding: 0.6rem 1rem; color: #e8e8ee; text-decoration: none; }
-#suggest li mark, ul.results li mark { background: none; color: #7c8cf8; font-weight: 600; }
-#suggest li .id, ul.results li .id { color: #9aa0b4; margin-right: 0.75rem; }
-#suggest li .kind, ul.results li .kind { display: inline-block; min-width: 3.2rem; margin-right: 0.6rem;
-  color: #6b7186; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; }
-#suggest li.all a, ul.results li.all a { color: #7c8cf8; }
-#index-note { width: min(640px, 92vw); margin: 0.75rem auto 0; color: #d9a441; font-size: 0.9rem; }
-.state { color: #9aa0b4; text-align: center; margin: 1.5rem 0; }
-.count { color: #9aa0b4; text-align: center; font-size: 0.9rem; }
-.hint { color: #9aa0b4; font-size: 0.85rem; margin-top: 1.5rem; }
-a { color: #7c8cf8; }
-</style>"#;
-
 fn render_landing(model: &ReadModel, entries: &[SuggestEntry]) -> String {
     let inline = render_inline_index(entries);
     format!(
@@ -2350,7 +2338,7 @@ fn render_landing(model: &ReadModel, entries: &[SuggestEntry]) -> String {
 <title>notthott — the Forever answer</title>
 {style}
 </head>
-<body data-inline-top="{inline_top}">
+<body class="night" data-inline-top="{inline_top}">
 <header>
 <h1><a href="/">notthott</a></h1>
 <p class="sub">What is this item — stats, source, and where the number came from.</p>
@@ -2406,7 +2394,7 @@ Playing yourself? <a href="/character/">Bring your exported character</a>.</p>
 </body>
 </html>
 "#,
-        style = PAGE_STYLE,
+        style = design::css_link(),
         inline_top = SUGGEST_INLINE_TOP,
         core = SEARCH_CORE,
         inline = inline,
@@ -2951,23 +2939,8 @@ const CHARACTER_PAGE: &str = r#"<!DOCTYPE html>
 <meta charset="utf-8">
 <title>my character — notthott</title>
 {style}
-<style>
-#import-row { width: min(720px, 94vw); margin: 1rem auto; display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center; }
-#import-row input[type=file], #import-row textarea, #import-row button, #ntt-picker { font: inherit; }
-#ntt-paste { width: min(720px, 94vw); margin: 0 auto; display: block; height: 6rem; }
-#ntt-status { width: min(720px, 94vw); margin: 0.75rem auto; color: #d9a441; font-size: 0.95rem; }
-#ntt-surface { width: min(860px, 96vw); margin: 1rem auto; }
-#ntt-surface h2 { margin: 1.5rem 0 0.4rem; font-size: 1.05rem; }
-#ntt-surface table { border-collapse: collapse; width: 100%; }
-#ntt-surface th, #ntt-surface td { text-align: left; padding: 0.2rem 0.6rem; border-bottom: 1px solid #23263a; vertical-align: top; }
-#ntt-surface th[scope=row] { color: #9aa0b4; font-weight: 500; width: 12rem; }
-#ntt-surface td.absent { color: #9aa0b4; font-style: italic; }
-.origin-note { color: #6b7186; font-size: 0.85rem; margin: 0.3rem 0 0.6rem; }
-.warn { color: #d9a441; font-size: 0.9rem; }
-#ntt-clear { margin: 1.5rem auto 0; display: block; }
-</style>
 </head>
-<body>
+<body class="night">
 <header>
 <h1><a href="/">notthott</a></h1>
 <p class="sub">Your exported character state — read, stored and rendered entirely in this browser.</p>
@@ -3635,7 +3608,7 @@ var NTT_CHAR = (function () {
 
 fn render_character_page(model: &ReadModel) -> String {
     CHARACTER_PAGE
-        .replace("{style}", PAGE_STYLE)
+        .replace("{style}", design::css_link())
         .replace("%BUILT_AT%", &esc(model.built_at()))
         .replace("%BUILD%", &esc(model.build()))
 }

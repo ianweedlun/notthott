@@ -24,13 +24,18 @@ This builder replaces both retired inputs in one deterministic producer:
                   EffectIndex=0) x SpellReagents x SpellCooldowns x
                   SpellFocusObject x SkillLine — the same derivation the old
                   wago corpus used, now against our own 71427 extraction.
-- `npcs`, `quests`, `item_sources` <- empty tables. The client holds no world
-                  NPC roster, no quest-template rows, no drop/vendor/spawn
-                  table; these are tier-2 fields the oracle cannot answer, so
-                  they render as named absences. Quests keep flowing from the
-                  separately-pinned polestar merge + client quest caches (neither
-                  CMaNGOS), and quest-only drops from the pinned polestar
-                  overlay — both join at read-model time, not here.
+- `npcs`       <- Creature — a small real client-side roster (pets, critters,
+                  specials; 179 rows at 71427): id, name, title,
+                  classification, creature type/family, display ids. The full
+                  world roster is NOT here — levels, elite rank, zone, faction
+                  stay NULL, honest absences — and `quests`, `item_sources`
+                  stay empty tables: no quest-template rows, no drop/vendor/
+                  spawn table; those are tier-2 fields the oracle cannot
+                  answer, so they render as named absences. Quests keep flowing
+                  from the separately-pinned polestar merge + client quest
+                  caches (neither CMaNGOS), and quest-only drops from the
+                  pinned polestar overlay — both join at read-model time,
+                  not here.
 - `meta`        <- build = 1.60.1.71427 (the oracle's actual build), plus
                   receipts naming the oracle pins (per-table sha256 read from
                   the export's own `source.json`).
@@ -145,6 +150,7 @@ def load_store(store: Path) -> dict:
         "SpellReagents": "SpellReagents.csv", "SpellEffect": "SpellEffect.csv",
         "SpellCooldowns": "SpellCooldowns.csv",
         "SpellFocusObject": "SpellFocusObject.csv", "ItemSet": "ItemSet.csv",
+        "Creature": "Creature.csv",
     }
     source = store / "source.json"
     if not source.is_file():
@@ -248,6 +254,33 @@ def build_item_sets(data: dict):
         out.append((r["ID"], r["Name_lang"], int_or_none(r.get("RequiredSkill")),
                     json.dumps(ids, separators=(",", ":"))))
     out.sort(key=lambda t: int(t[0]))
+    return out
+
+
+# ---- npcs -------------------------------------------------------------------
+
+def build_npcs(data: dict):
+    """`npcs` rows from Creature — the client's small real roster (179 at
+    71427: pets, critters, specials). Named only: an NPC page needs a name.
+    The KB's tier-2 columns (levels, elite, zone, faction) the client cannot
+    answer stay NULL; the display ids ride as a JSON list, positive slots
+    only, in slot order."""
+    out = []
+    for r in data["Creature"]:
+        name = (r.get("Name_lang") or "").strip()
+        if not name:
+            continue  # nameless -> no page -> no row
+        display_ids = [v for slot in range(4)
+                       if (v := int_or_none(r.get(f"DisplayID_{slot}")))]
+        out.append((
+            int_or_none(r["ID"]), name,
+            (r.get("Title_lang") or "").strip() or None,
+            int_or_none(r.get("Classification")),
+            int_or_none(r.get("CreatureType")),
+            int_or_none(r.get("CreatureFamily")),
+            json.dumps(display_ids, separators=(",", ":")),
+        ))
+    out.sort(key=lambda t: t[0])
     return out
 
 
@@ -385,13 +418,19 @@ CREATE TABLE recipe_reagents(spell_id TEXT, slot TEXT, item_id INTEGER,
   item_name TEXT, count INTEGER);
 '''
 
-# The three tier-2 tables the client cannot answer. They keep the retired KB's
-# exact column shape, empty, so the read-model builder and its joins resolve
-# them as honest absences rather than missing tables.
+# The tier-2 tables the client cannot answer in full. `npcs` keeps the retired
+# KB's column shape (id, name, title, min_level, max_level, elite, zone,
+# friendly_to, faction) plus the Creature-derived columns (classification,
+# creature type/family, display ids); the KB-shape columns stay NULL where the
+# client has no answer. `quests` and `item_sources` keep the retired KB's exact
+# shape, empty, so the read-model builder and its joins resolve them as honest
+# absences rather than missing tables.
 NPCS_DDL = '''
 CREATE TABLE npcs(id INTEGER PRIMARY KEY, name TEXT, title TEXT,
   min_level INTEGER, max_level INTEGER, elite INTEGER, zone TEXT,
-  friendly_to TEXT, faction TEXT);
+  friendly_to TEXT, faction TEXT,
+  classification INTEGER, creature_type INTEGER, creature_family INTEGER,
+  display_ids_json TEXT);
 '''
 QUESTS_DDL = '''
 CREATE TABLE quests(id INTEGER PRIMARY KEY, name TEXT, quest_level INTEGER,
@@ -421,7 +460,7 @@ def write_db(store: Path, out: Path, data: dict) -> None:
             for t in ("Item", "ItemSparse", "ItemClass", "ItemSubClass",
                       "Spell", "SpellName", "SkillLine", "SkillLineAbility",
                       "SpellReagents", "SpellEffect", "SpellCooldowns",
-                      "SpellFocusObject", "ItemSet")}
+                      "SpellFocusObject", "ItemSet", "Creature")}
 
     if out.exists():
         out.unlink()
@@ -463,6 +502,12 @@ def write_db(store: Path, out: Path, data: dict) -> None:
             "insert into recipe_reagents values (?,?,?,?,?)",
             [(sid, slot, item, item_names.get(item), count)
              for sid, slot, item, count in reagent_rows])
+        # KB-shape tier-2 columns (levels, elite, zone, friendly_to, faction)
+        # default to NULL — the client's Creature roster cannot answer them.
+        conn.executemany(
+            "insert into npcs(id,name,title,classification,creature_type,"
+            "creature_family,display_ids_json) values (?,?,?,?,?,?,?)",
+            build_npcs(data))
         meta = [
             ("build", BUILD),
             ("source", SOURCE),
@@ -481,7 +526,8 @@ def write_db(store: Path, out: Path, data: dict) -> None:
             sys.exit(f"FAIL integrity: {check}")
         counts = {t: conn.execute(f"select count(*) from {t}").fetchone()[0]
                   for t in ("items", "db2_spells", "db2_skill_lines",
-                            "db2_item_sets", "recipes", "recipe_reagents")}
+                            "db2_item_sets", "recipes", "recipe_reagents",
+                            "npcs")}
     finally:
         conn.close()
     os.replace(tmp, out)
@@ -490,7 +536,8 @@ def write_db(store: Path, out: Path, data: dict) -> None:
           f"db2_skill_lines={counts['db2_skill_lines']} "
           f"db2_item_sets={counts['db2_item_sets']}")
     print(f"  recipes={counts['recipes']} "
-          f"recipe_reagents={counts['recipe_reagents']}")
+          f"recipe_reagents={counts['recipe_reagents']} "
+          f"npcs={counts['npcs']}")
     print(f"  build={BUILD} source={SOURCE} generated_at={generated_at}")
     print(f"  sha256={sha256_file(out)}")
 

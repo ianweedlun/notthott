@@ -285,13 +285,16 @@ class Handler(_AskHandlerMixin, BaseHTTPRequestHandler):
             self.send_error(404, "notthott: no such page")
             return
         self.send_response(200)
-        # The rendered tree is pages, JSON indexes and the client's icon
-        # PNGs; the type follows the suffix, nothing is sniffed.
+        # The rendered tree is pages, JSON indexes, the client's icon PNGs
+        # and the external stylesheet; the type follows the suffix, nothing
+        # is sniffed. (.css joined with the externalization — a stylesheet
+        # served as application/octet-stream is a refusal wearing a 200.)
         content_type = {
             ".html": "text/html; charset=utf-8",
             "": "text/html; charset=utf-8",
             ".json": "application/json",
             ".png": "image/png",
+            ".css": "text/css; charset=utf-8",
         }.get(path.suffix, "application/octet-stream")
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
