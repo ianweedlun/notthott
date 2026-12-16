@@ -32,7 +32,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+import gates_common
+from gates_common import REPO_ROOT as REPO
 ICONS = REPO / "data/importer/icons"
 
 # The cache the exporter fills, under the gitignored wow-sync/ tree.
@@ -54,8 +55,7 @@ class Refusal(Exception):
 
 
 def fail(rule: str, detail: str):
-    print(f"CLIENT_ART_GATE FAIL {rule}: {detail}", file=sys.stderr)
-    sys.exit(1)
+    gates_common.fail("CLIENT_ART_GATE", rule, detail, err=True)
 
 
 def rule_art_tracked(repo: Path) -> str | None:

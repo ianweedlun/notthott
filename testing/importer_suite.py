@@ -20,7 +20,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+from gates_common import REPO_ROOT as ROOT
 SCRIPTS = ROOT / "data/importer/scripts"
 READ_BUILD = SCRIPTS / "wow_read_build.py"
 CHAR_SYNC = SCRIPTS / "wow_character_sync.py"

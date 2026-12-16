@@ -52,7 +52,8 @@ import typing
 from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 
-REPO = Path(__file__).resolve().parents[1]
+import gates_common
+from gates_common import REPO_ROOT as REPO
 # The committed baseline is the FIXTURE build (the same tree the gate builds
 # in CI), not the real corpus: the full real render is ~569 MB and the old
 # 76-page "real" tree was a patchwork of two builds (23 ids exist only in
@@ -136,8 +137,7 @@ def render(model: Path, out: Path, icons: Path | None = None) -> str:
 
 
 def fail(rule: str, detail: str) -> typing.NoReturn:
-    print(f"ITEM_PAGE_GATE FAIL {rule}: {detail}")
-    sys.exit(1)
+    gates_common.fail("ITEM_PAGE_GATE", rule, detail)
 
 
 def expected_from_model(model: Path):

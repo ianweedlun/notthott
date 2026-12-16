@@ -25,7 +25,8 @@ import typing
 from html.parser import HTMLParser
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[1]
+import gates_common
+from gates_common import REPO_ROOT as REPO
 GOLDEN = REPO / "site" / "golden"
 # The parent self-test run names its own scratch root for the
 # --from-self-test subprocesses (never a shared fixed path — two runs on
@@ -101,8 +102,7 @@ def render(model: Path, out: Path) -> str:
 
 
 def fail(rule: str, detail: str) -> typing.NoReturn:
-    print(f"PAGE_GATE FAIL {rule}: {detail}")
-    sys.exit(1)
+    gates_common.fail("PAGE_GATE", rule, detail)
 
 
 def expected_from_model(model: Path):
