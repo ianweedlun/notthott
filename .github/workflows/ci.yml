@@ -50,6 +50,15 @@ jobs:
         run: |
           python3 testing/precedence_gate.py
           python3 testing/precedence_gate.py --self-test
+      - name: size and duplication budgets hold (the artifact boundary)
+        # Ruling 2026-12-15: gates catch what is measured. One external
+        # /css/site.css, one content-hashed <link> per page, zero inline
+        # <style> blocks, per-kind page-size budgets, no contiguous block
+        # >4 KB repeating across pages, and the strict server answering
+        # text/css for the asset.
+        run: |
+          python3 testing/size_gate.py
+          python3 testing/size_gate.py --self-test
       - name: the client oracle is pinned and the build watcher holds
         # Offline pieces (self-tests, the recording check) are deterministic;
         # --watch re-fetches the live wowf version service and exits 10 by

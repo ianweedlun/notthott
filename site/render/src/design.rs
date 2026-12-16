@@ -8,10 +8,36 @@
 //! invented verb — because a missing answer is not a source.
 
 use std::fmt::Write as _;
+use std::sync::OnceLock;
 
 use notthott_data::Tier;
 
 pub const DESIGN_CSS: &str = include_str!("design.css");
+
+/// sha256 of the stylesheet bytes, lowercase hex. Deterministic: a pure
+/// function of `design.css`, so the same design version hashes the same on
+/// every render (the artifact boundary ruling — the corpus is a pure
+/// function of the data and the design version).
+pub fn css_sha256() -> &'static str {
+    static HASH: OnceLock<String> = OnceLock::new();
+    HASH.get_or_init(|| crate::sha256::sha256_hex(DESIGN_CSS.as_bytes()))
+}
+
+/// The one `<link>` every page carries. The href pins the content hash in
+/// the query: a design swap replaces `/css/site.css`, the bytes under the
+/// old hash go stale for no one, and no HTML byte is re-rendered (the
+/// ruling's asset-swap consequence). Sixteen hex is 64 bits — no
+/// collision concern for a hash that changes only with an intentional
+/// design edit.
+pub fn css_link() -> &'static str {
+    static LINK: OnceLock<String> = OnceLock::new();
+    LINK.get_or_init(|| {
+        format!(
+            r#"<link rel="stylesheet" href="/css/site.css?v={}">"#,
+            &css_sha256()[..16]
+        )
+    })
+}
 
 /// The four verbs, in the owner's words (owner riff 2026-12-14).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -422,9 +448,7 @@ pub fn shell(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
 <title>{title} — notthott</title>
-<style>
-{css}
-</style>
+{css_link}
 {extra_head}
 </head>
 <body>
@@ -452,7 +476,7 @@ pub fn shell(
 "##,
         title = crate::esc(title),
         extra_head = extra_head,
-        css = DESIGN_CSS,
+        css_link = css_link(),
         current_home = current_home,
         current_search = current_search,
         current_ask = current_ask,
