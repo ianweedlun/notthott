@@ -1,0 +1,93 @@
+name: auto-merge
+
+# Agents never arm auto-merge by hand. A crew seat only sets the verify
+# label; auto-merge-trigger.yml hands the label to auto-merge-arm.yml, which
+# arms on verify/pass, while this workflow carries the pass forward when main
+# advances and disarms on any real push. Label changes are not merge actions,
+# and the arm workflow runs outside the agent approval gate.
+# Policy: docs/decisions/2026-12-16-pr-labelling-policy.md (R8).
+# Logic: testing/auto_merge.py (unit-tested via --self-test in ci.yml).
+# Security: the arm job runs default-branch code with a write token through
+# workflow_run and never checks out or executes PR code. The label-only
+# trigger runs the PR merge commit with a read-only token. pull_request_target
+# is deliberately not used: GitHub blocks it by default on public repositories,
+# which is what made the arm runs startup_failure with zero jobs.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [synchronize]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  disarm-on-push:
+    # A real push to a PR resets verify/pass and disarms. The update-branch
+    # merge (two parents, first the verified head, second an ancestor of
+    # main) is the carry-forward's own push, so it is skipped; any other
+    # two-parent head is a crafted push and resets. This job runs from the
+    # PR head (pull_request event), not the base branch, so
+    # testing/auto_merge.py is present even before this PR merges. The full
+    # history is fetched so the second parent can be checked against
+    # origin/main. Same-repo only: a fork PR never gets a write token.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.action == 'synchronize' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: fail loudly if testing/auto_merge.py is missing
+        run: |
+          test -f testing/auto_merge.py || {
+            echo "::error::testing/auto_merge.py is missing from this checkout — the auto-merge workflow is not live yet"
+            exit 1
+          }
+      - name: reset verify/pass and disarm on push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 testing/auto_merge.py sync
+
+  carry-forward-on-main:
+    # When main advances, carry each open verify/pass PR forward: update-branch
+    # (never rebase), and keep verify/pass only where the PR's own files are
+    # unchanged at the new head AND the head is still that update-branch merge
+    # (two parents, first the verified head, second mainline). A post-verify
+    # commit, new file, unrelated edit, or non-mainline merge resets. Fork PRs
+    # are skipped in the driver: they can never be armed and must never be
+    # merged with this job's token.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: carry-forward
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: fail loudly if testing/auto_merge.py is missing
+        run: |
+          test -f testing/auto_merge.py || {
+            echo "::error::testing/auto_merge.py is missing from this checkout — the auto-merge workflow is not live yet"
+            exit 1
+          }
+      - name: carry verify/pass forward across the main advance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 testing/auto_merge.py carry-forward

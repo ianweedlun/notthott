@@ -41,10 +41,14 @@ jobs:
         run: |
           test -f CONSTITUTION.md
           test -f docs/decisions/2026-12-13-reboot-founding-intent.md
-          test -f docs/decisions/2026-12-13-pipeline-language-bakeoff.md
-          test -f docs/decisions/2026-12-13-pipeline-language-bakeoff-addendum.md
-          test -f docs/decisions/2026-12-13-rust-spike-verdict.md
+          test -f docs/decisions/archive/2026-12-13-pipeline-language-bakeoff.md
+          test -f docs/decisions/archive/2026-12-13-pipeline-language-bakeoff-addendum.md
+          test -f docs/decisions/archive/2026-12-13-rust-spike-verdict.md
           test -f docs/decisions/2026-12-13-read-model-seam-contract.md
+      - name: documentation governance audit (vendored docs-governance, MIT, see NOTICE)
+        run: |
+          python3 vendor/docs-governance/audit-docs.py --root . --scope spine
+          python3 vendor/docs-governance/markdown_links.py --root .
       - name: module table parses and covers the tree
         run: python3 testing/check_modules.py
       - name: capabilities manifest parses
@@ -169,6 +173,12 @@ jobs:
         run: |
           python3 testing/page_gate.py --also-supplied
           python3 testing/page_gate.py --self-test
+      - name: the label-driven auto-merge decisions hold (unit test)
+        # Pure decision functions for .github/workflows/auto-merge.yml: arm
+        # guards, the update-branch vs real-push split, and carry-forward.
+        run: python3 testing/auto_merge.py --self-test
+      - name: a fork PR never arms (fixture)
+        run: bash testing/fixtures/fork_arm_refuse.sh
 
   importer:
     runs-on: ubuntu-latest

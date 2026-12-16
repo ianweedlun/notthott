@@ -41,11 +41,14 @@ import time
 from pathlib import Path
 
 from gates_common import REPO_ROOT as ROOT, sha256_file
-# The archive commit the move was cut from. If the tag ever moves off this
-# commit, the comparison target changed and this script must be updated
-# deliberately, not silently.
-PINNED_ARCHIVE_COMMIT = "d3710dccfb9aa05a4beb37eb952f0beca8f4436e"
-ARCHIVE_TAG = "archive/poc-final"
+# The pinned golden the comparison is cut from. PR #620 changed the moved
+# importer's report line, so the golden was re-cut (archive/character-sync-golden,
+# a child of the original move commit d3710dcc) with the new report line and a
+# capture-derived Retrieved date. If the tag ever moves off this commit, the
+# comparison target changed and this script must be updated deliberately, not
+# silently.
+PINNED_ARCHIVE_COMMIT = "2bd0122aad713af5e8ee09ef78ebf508d1b11bec"
+ARCHIVE_TAG = "archive/character-sync-golden"
 MOVED_SCRIPTS = ROOT / "data/importer/scripts"
 PRODUCERS = ["wow_read_build.py", "wow_character_sync.py",
              "armory_parse.py", "character_render.py", "client_items.py"]

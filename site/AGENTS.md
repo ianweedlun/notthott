@@ -15,8 +15,8 @@ named absence, with the reason.
   `design`, `avatars`, and `comments` render modules. Its outputs are
   committed byte-exact under `golden/` — the goldens are the CI fixture
   baseline; regenerated output must match them.
-- `ask/` — the deterministic ask engine: free text -> (intent, slots) ->
-  answer or named refusal, on the vendored hassil matcher per the ruling
+- `ask/` — the ask engine: free text -> (intent, slots) -> answer or named
+  refusal, on the vendored hassil matcher per the ruling
   (`docs/decisions/2026-12-14-ask-engine-vendoring-ruling.md`). Loaded by
   path, not as a package (the stdlib owns the name `site`); see the module
   header before touching the import seam.

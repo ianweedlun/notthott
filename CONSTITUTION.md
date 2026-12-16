@@ -1,33 +1,125 @@
 # Constitution
 
-The reboot's founding intent and its owner rulings are not summarized here —
-they are kept verbatim in [`docs/decisions/`](docs/decisions/). This file
-names them and the three sentences that survive everything else.
+One page. The need-to-knows. Everything else is history in
+[`docs/decisions/`](docs/decisions/) (current law) or
+[`docs/decisions/archive/`](docs/decisions/archive/) (decided and executed —
+kept for the paper trail, consulted, never re-litigated).
 
-## The documents, in order
+When this file and an archived document disagree, this file wins. When this
+file and a current decision document disagree, the document wins and this
+file gets fixed.
+
+## The receipts contract (what we promise a visitor)
+
+1. **Every number carries its source and its age.** A value that cannot name
+   where it came from and when does not render. Provenance is a type in
+   `data/`, not a comment.
+2. **Every page can be recomputed by anyone.** A rendered corpus is a pure
+   function of two inputs — the data and the design version. Same inputs,
+   same bytes. Run the render twice and `cmp`: any diff is a bug, not a
+   flake. This is what makes our receipts worth something: they are
+   verifiable independent of the agent's say-so.
+3. **When we don't know, the page says so — by name, with the reason.**
+   Named refusals, never guesses. A missing value renders as a named
+   absence, never a blank dressed up as an answer.
+4. **No model in the loop.** Nothing between a source and a rendered answer
+   may be an LLM's judgment. Models may draft prose that is committed and
+   reviewed like any other source; they never fill a data gap.
+5. **Attribution is a deliverable.** Every third-party artefact is credited
+   before it lands (`vendor/MANIFEST.json` + NOTICE discipline). Every upstream
+   tool a cookbook runs is credited in that cookbook.
+
+This is the moat: Wowhead can copy features overnight; it cannot cheaply
+copy reproducible, first-party-sourced, community-verifiable answers.
+
+## Terminology (owner ruling 2026-12-15)
+
+The word "determinism" retires from crew vocabulary — it lost its meaning
+through misuse (see the boundary rule below). The contract above is **the
+receipts contract**. Old term → new term:
+
+| retired | current |
+|---|---|
+| the determinism contract | the receipts contract |
+| determinism check (render twice, cmp) | reproducibility check |
+| deterministic 404 | receipted 404 |
+| deterministic build/output | reproducible build/output |
+
+The tests did not change — only the name. "Provenance," "receipts," and
+"reproducible" are the working words.
+
+## Boundaries
+
+- **The artifact boundary (owner ruling 2026-12-15).** The receipts contract
+  binds outputs, not implementation styles. "Deterministic CSS" was the
+  named conflation: byte-comparable outputs never required monolithic pages.
+  The data layer and the design layer iterate independently; a design change
+  is a new design-version input, not a re-litigation of the contract. Never
+  invoke the receipts contract to argue against a framework, a template
+  engine, or a design asset — argue those on size, fit and build-step cost.
+- **Vendoring (owner directive 2026-12-15).** Never build what exists; never
+  import what dwarfs the need. Research candidates by reading their code,
+  not their README. Partial coverage scopes which layer to vendor; it does
+  not disqualify.
+- **Prior art before build (owner directive 2026-12-16).** Screen candidates
+  for a licence that fits the module they land in before writing anything.
+  The candidate table, the licence table and the reject reasons are in
+  [`2026-12-16-prior-art-licence-screen.md`](docs/decisions/2026-12-16-prior-art-licence-screen.md).
+- **Cookbooks, not pipelines (owner directive 2026-12-16).** The oracle is
+  built by cookbooks that drive pre-existing upstream tools. A library we
+  compile into our code is vendored here; a tool we run is cloned at a
+  pinned commit and its code never lands in this tree. Patches are a pinned
+  series applied at fetch time, sent upstream first. A receipt names the
+  pin and every patch. The rule and its lanes:
+  [`2026-12-16-cookbooks-over-vendoring.md`](docs/decisions/2026-12-16-cookbooks-over-vendoring.md);
+  the format: [`docs/cookbooks/`](docs/cookbooks/).
+- **Gates.** A gate exists where a visitor-facing claim needs enforcing, and
+  only there — re-derived from product needs as capabilities ship. A gate
+  names its unblock path. Gates catch what is measured; a recurring defect
+  class becomes a gate assertion with a budget.
+
+## Current law, in order
 
 1. [`2026-12-13-reboot-founding-intent.md`](docs/decisions/2026-12-13-reboot-founding-intent.md) —
-   the PoC goes to pasture: what survives (contracts, not code), what dies,
-   and what the new thing is.
-2. [`2026-12-13-pipeline-language-bakeoff.md`](docs/decisions/2026-12-13-pipeline-language-bakeoff.md)
-   and its [`addendum`](docs/decisions/2026-12-13-pipeline-language-bakeoff-addendum.md) —
-   the criteria sheet, fixed before the scores.
-3. [`2026-12-13-rust-spike-verdict.md`](docs/decisions/2026-12-13-rust-spike-verdict.md) —
-   Rust is the data engine's language; provenance is a type, not a convention.
-4. [`2026-12-13-read-model-seam-contract.md`](docs/decisions/2026-12-13-read-model-seam-contract.md) —
-   the old tree's final gift: how a consumer reads the databases without
-   lying about what it read.
+   what survives the reboot (contracts, not code).
+2. [`2026-12-13-read-model-seam-contract.md`](docs/decisions/2026-12-13-read-model-seam-contract.md) —
+   how any consumer reads the databases without lying about what it read.
+3. [`2026-12-14-standing-owner-authority.md`](docs/decisions/2026-12-14-standing-owner-authority.md) —
+   standing pre-approvals for recurring decision points.
+4. [`2026-12-14-strategy-enters-through-decisions.md`](docs/decisions/2026-12-14-strategy-enters-through-decisions.md) —
+   strategy enters only through `docs/decisions/`.
+5. [`2026-12-15-determinism-artifact-boundary-ruling.md`](docs/decisions/2026-12-15-determinism-artifact-boundary-ruling.md) —
+   the artifact boundary, owner's words verbatim.
+6. Source laws: [`2026-12-14-client-oracle-cdn-extraction-ruling.md`](docs/decisions/2026-12-14-client-oracle-cdn-extraction-ruling.md),
+   [`2026-12-15-client-data-oracle-and-receipts-ruling.md`](docs/decisions/2026-12-15-client-data-oracle-and-receipts-ruling.md),
+   [`2026-12-15-blizzard-source-ruling.md`](docs/decisions/2026-12-15-blizzard-source-ruling.md),
+   [`2026-12-15-lab-only-rea-and-reproducible-sources-ruling.md`](docs/decisions/2026-12-15-lab-only-rea-and-reproducible-sources-ruling.md),
+   [`2026-12-14-market-data-blizzard-api-ruling.md`](docs/decisions/2026-12-14-market-data-blizzard-api-ruling.md),
+   [`2026-12-14-ask-engine-vendoring-ruling.md`](docs/decisions/2026-12-14-ask-engine-vendoring-ruling.md),
+   [`2026-12-14-b15-external-resources-ruling.md`](docs/decisions/2026-12-14-b15-external-resources-ruling.md),
+   [`2026-12-14-predecessor-snapshot-reference-ruling.md`](docs/decisions/2026-12-14-predecessor-snapshot-reference-ruling.md),
+   [`2026-12-14-owner-directives-late.md`](docs/decisions/2026-12-14-owner-directives-late.md),
+   [`2026-12-15-item-gate-fixture-baseline-and-real-gate.md`](docs/decisions/2026-12-15-item-gate-fixture-baseline-and-real-gate.md),
+   [`2026-12-15-wow-exe-packing-and-disassembly-blocker.md`](docs/decisions/2026-12-15-wow-exe-packing-and-disassembly-blocker.md).
+7. Upstream tools: [`2026-12-16-cookbooks-over-vendoring.md`](docs/decisions/2026-12-16-cookbooks-over-vendoring.md) —
+   the oracle is built by cookbooks over pinned upstream tools; link or run lane.
+8. Prior art screen: [`2026-12-16-prior-art-licence-screen.md`](docs/decisions/2026-12-16-prior-art-licence-screen.md) —
+   candidates are screened by licence before anything is built.
+9. Process law: [`2026-12-15-owner-proxy-ruling.md`](docs/decisions/2026-12-15-owner-proxy-ruling.md) —
+   the owner-proxy adjudication boundary.
+10. Licence declarations: [`2026-12-16-agpl-crate-declarations.md`](docs/decisions/2026-12-16-agpl-crate-declarations.md) —
+   `data/` and `site/render/` are AGPL-3.0-or-later (owner choice, 2026-12-16).
+11. PR labelling policy: [`2026-12-16-pr-labelling-policy.md`](docs/decisions/2026-12-16-pr-labelling-policy.md) —
+    wave, verify, scope, hold and cull labels gate every PR's merge.
 
-## The three sentences
+Everything else in `docs/decisions/archive/` is history: the bake-off and
+its addendum (decided by the Rust spike verdict), the spike verdict itself
+(executed), the keep/cut and importer-built-at rulings (executed), the
+durability rulings (executed), the idea inventory and the roadmap (stale).
 
-- **Determinism everywhere.** No clock, no random, no set iteration; a page
-  is reproducible from its inputs or it is not a page.
-- **No model in the loop.** Nothing between a source and a rendered answer
-  may be an LLM's judgment.
-- **Every number carries a source and an age.** A value that cannot name
-  where it came from and when does not render.
+## Amending this file
 
-## What this file is not
-
-It is not a substitute for the documents. When this file and a founding
-document disagree, the document wins and this file gets fixed.
+Owner edits only. A rule change edits this file and, where precedent-setting,
+records the owner's words in a decision document (which then gets archived
+when its content is fully folded here). New ruling documents only for
+genuinely new decisions — never as amendments that shadow an old document.
