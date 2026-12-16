@@ -2,7 +2,7 @@
 
 This document records the owner's decided lines, not the author's inventions.
 Transcribed from the Douglas session (Dec 11) idea inventory
-(`docs/decisions/2026-12-14-idea-inventory.md`, lines 39-54).
+(`docs/decisions/archive/2026-12-14-idea-inventory.md`, lines 39-54).
 
 ## The four-tier sourcing ladder
 

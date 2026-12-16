@@ -139,7 +139,20 @@ MAX_DUMP_CHARACTERS = 200
 DUMP_WALL_SECONDS = 30.0
 DUMP_CODES = ("dump_too_large", "dump_too_many_characters", "dump_too_deep",
               "dump_too_slow", "dump_unparseable", "dump_not_a_table",
-              "dump_no_characters")
+              "dump_no_characters", "dump_unknown_root")
+
+# A dump's identity is its content, not its root name — yet an unknown root is
+# still refused by name, never guessed at (DUMP-FORMAT.md "Roots and migration").
+# These three are the permanent accepted reader roots: the renamed root, the
+# fork-time root, and the reboot fixture's root.
+ACCEPTED_ROOTS = ("NotthottAddonDB", "HermesAddonDB", "NotthottDB")
+# The canonical file each accepted root is reported under. The boundary is the
+# root the file opens with, never a guess from the (possibly derived) file name.
+ROOT_FILE_LABEL = {
+    "NotthottAddonDB": "NotthottAddon.lua",
+    "HermesAddonDB": "HermesAddon.lua",
+    "NotthottDB": "Notthott.lua",
+}
 
 
 class DumpRefusal(Exception):
@@ -212,6 +225,7 @@ class LuaParser:
 
     def parse_file(self):
         self.skip_ws()
+        root_name = None
         m = re.match(r"[A-Za-z_][A-Za-z0-9_]*", self.text[self.i:])
         if m:
             save = self.i
@@ -220,13 +234,14 @@ class LuaParser:
             if self.i < self.n and self.text[self.i] == "=":
                 self.i += 1
                 self.skip_ws()
+                root_name = m.group(0)
             else:
                 self.i = save
         val = self.parse_value()
         self.skip_ws()
         if self.i != self.n:
             self.err("trailing content after top-level value")
-        return val
+        return root_name, val
 
     def parse_value(self):
         self.skip_ws()
@@ -402,7 +417,7 @@ def parse_dump(path):
     if text.startswith("\ufeff"):
         text = text[1:]
     try:
-        db = normalize(LuaParser(text).parse_file())
+        root_name, raw = LuaParser(text).parse_file()
     except DumpRefusal:
         raise
     except LuaParseError as exc:
@@ -410,6 +425,12 @@ def parse_dump(path):
     except (ValueError, IndexError, OverflowError) as exc:
         raise DumpRefusal("dump_unparseable",
                           f"{path}: {type(exc).__name__}: {exc}")
+    if root_name not in ACCEPTED_ROOTS:
+        seen = root_name if root_name else "no root global"
+        raise DumpRefusal("dump_unknown_root",
+                          f"{path}: the dump opens with {seen!r}; this importer "
+                          f"reads NotthottAddonDB, HermesAddonDB or NotthottDB")
+    db = normalize(raw)
     if not isinstance(db, dict):
         raise DumpRefusal("dump_not_a_table",
                           f"{path}: the top-level value is "
@@ -428,7 +449,7 @@ def parse_dump(path):
         raise DumpRefusal("dump_too_many_characters",
                           f"{path}: {len(chars):,} characters, over the "
                           f"{MAX_DUMP_CHARACTERS} this importer takes")
-    return db, chars
+    return db, chars, root_name
 
 
 # ------------------------------------------------------------ installation id
@@ -1396,7 +1417,8 @@ def build_armory_doc(key, block, full_name, slug, captured, resolver=None):
     }
 
 
-def build_state_report(key, block, full_name, slug, quest_doc, now, captured, resolver=None):
+def build_state_report(key, block, full_name, slug, quest_doc, captured, resolver=None,
+                       root=None):
     ch = block.get("character") or {}
     st = block.get("stats") or {}
     guild = block.get("guild") or {}
@@ -1454,13 +1476,25 @@ def build_state_report(key, block, full_name, slug, quest_doc, now, captured, re
     log_ready = sum(1 for row in log_rows if isinstance(row, dict) and row.get("complete"))
     talents = block.get("talents") or {}
     dump_name = Path(block.get("_source", "Notthott.lua")).name
+    # The canonical file this dump is reported under, keyed by its root. A pre-
+    # v0.25.0 dump opens with HermesAddonDB and must be reported as HermesAddon.lua
+    # / HermesAddonDB (DUMP-FORMAT.md); an unknown root never reaches here because
+    # parse_dump refused it by name. The actual file read stays in the line for
+    # provenance (captured_from, below, names it too).
+    canonical = ROOT_FILE_LABEL.get(root, dump_name)
+    # The report's "Retrieved" date is the capture date, not the import clock:
+    # the receipts contract requires a re-import of the same dump to reproduce
+    # the same bytes, and the only clock left in the report was this line's
+    # `now.strftime('%Y-%m-%d')`. `captured` is `dumpedAt`-derived, so the whole
+    # report is now byte-reproducible from the dump alone (a stamp-less block
+    # falls back to the import clock, as capture_datetime documents).
     realm = key.rsplit("-", 1)[-1]
     rep_file = (f"`{slug.split('-')[0]}-reputations.json`, " if rep_lines else "")
     obs_file = (f"`{slug.split('-')[0]}-observed.json`, " if isinstance(block.get("observed"), dict) else "")
 
     return f"""# {full_name} — character-state availability report
 
-Retrieved {now.strftime('%Y-%m-%d')} from `{dump_name}` (dump block `{key}`), captured {captured.strftime('%Y-%m-%d %H:%M:%SZ')}. All timestamps below are UTC; ET = UTC−5. Character slug: `{slug}`, US Forever, Normal ruleset.
+Retrieved {captured.strftime('%Y-%m-%d')} from `{canonical}` / `{root}` (the file read was `{dump_name}`; dump block `{key}`), captured {captured.strftime('%Y-%m-%d %H:%M:%SZ')}. All timestamps below are UTC; ET = UTC−5. Character slug: `{slug}`, US Forever, Normal ruleset.
 
 ## Available fields
 | Field | Value | Source | Retrieved (UTC) |
@@ -1559,7 +1593,7 @@ def adopt_short_slug(key, folder, dry_run=False):
 
 
 def write_character(key, block, quest_db, dump_path, dry_run, resolver=None,
-                    install_id=None):
+                    install_id=None, root=None):
     """Write one character folder. `install_id` is the dump's install id, or None.
 
     It lands in `.install-id` and nowhere else: it must not reach the manifest,
@@ -1587,8 +1621,8 @@ def write_character(key, block, quest_db, dump_path, dry_run, resolver=None,
     exploration_doc = build_exploration_doc(key, block, dump_path.name)
     captured = capture_datetime(block, now)
     armory_doc = build_armory_doc(key, block, full_name, slug, captured, resolver)
-    report = build_state_report(key, block, full_name, slug, quest_doc, now, captured,
-                                resolver)
+    report = build_state_report(key, block, full_name, slug, quest_doc, captured,
+                                resolver, root=root)
     ts = now.strftime("%Y-%m-%dT%H:%M:%SZ")
 
     quest_path = folder / f"{slug.split('-')[0]}-completed-quests.json"
@@ -2523,7 +2557,7 @@ def main():
     hash_file = STATE / "hermesaddon-last-hash"
 
     try:
-        db, chars = parse_dump(dump_path)
+        db, chars, root_name = parse_dump(dump_path)
     except DumpRefusal as exc:
         print(f"ERROR {exc.code}: {exc.detail}", file=sys.stderr)
         return 2
@@ -2609,7 +2643,7 @@ def main():
             continue
         try:
             entry, checks = write_character(key, block, quest_db, dump_path, args.dry_run,
-                                            item_resolver, install_id)
+                                            item_resolver, install_id, root=root_name)
         except Exception as exc:  # one bad character must not abort the whole dump
             entries.append({"character": key, "slug": slug, "mode": "failed",
                             "error": f"{type(exc).__name__}: {exc}",

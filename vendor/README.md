@@ -6,6 +6,11 @@ byte-exact, and committed here. Nothing is installed at run time: a clone
 runs with no package manager and no network. Copies are re-fetched from
 upstream — never from the predecessor snapshot.
 
+This directory holds libraries we compile into our code (the *link* lane).
+Upstream tools we execute as programs (the *run* lane) are not committed
+here; they are cloned at a pinned commit and driven by a cookbook under
+`docs/cookbooks/`. Ruling: `docs/decisions/2026-12-16-cookbooks-over-vendoring.md`.
+
 ## What lives here
 
 | directory | package | version | licence |

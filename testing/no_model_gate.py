@@ -72,6 +72,11 @@ ALLOWED_ROOTS = frozenset((
     # the WDB parser, imported by its gate for the record constants the
     # encoders must mirror; added by t_79ba32fe
     "wdb_parse",
+    # the vendored docs-governance audit's sibling modules (affaan-m/ecc,
+    # MIT) — audit-docs.py imports them from the same directory; the CI docs
+    # gate and the vendored skill ship them side by side. Added by
+    # t_d3498417 (PR #613 unblock).
+    "markdown_links", "module_audit",
 ))
 
 MODEL_URL_RE = re.compile(

@@ -1,0 +1,6 @@
+# docs-governance audit scripts
+# Vendored from https://github.com/affaan-m/ecc (ECC), MIT License.
+# Source path: skills docs-governance/scripts/ — audit-docs.py, markdown_links.py, module_audit.py
+# plus references/artifact-role-contract.md. Vendored unchanged 2026-12-15 for the
+# CI documentation-integrity gate (.github/workflows/ci.yml, job docs-governance).
+# Upstream installs: https://skills.sh/affaan-m/ecc/docs-governance

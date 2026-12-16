@@ -21,7 +21,7 @@
       "upstream_commit": "07a8b86bafd0228eccc40b2df7a8fd85062d4adc",
       "tag": "",
       "licence": "GPL-3.0",
-      "about": "The full polestar source clone (owner directive t_d2c8a3db, 2026-12-14: the ultimate oracle is the game data itself, read with polestar's forge). This is the forge-gamedata home the client oracle runs from: `forge gamedata list` (the census), `export --table T` (the pinned extraction under wow-sync/databases/polestar/data/sources/client-tables/<build>/), and `hotfix` (the DBCache overlay rows) all run from this checkout at the pinned commit. It was previously only in ~/.hermes scratch (pruned on a 24h idle policy) — card t_d2c8a3db moved it here so the oracle's producer is durable. The `polestar` entry above stays the staged data home; this entry is the code home. Read-only against the client: forge never writes to the install."
+      "about": "The full polestar source clone (owner directive t_d2c8a3db, 2026-12-14: the ultimate oracle is the game data itself, read with polestar's forge). This is the forge-gamedata home the client oracle runs from: `forge gamedata list` (the census), `export --table T` (the pinned extraction under wow-sync/databases/polestar/data/sources/client-tables/<build>/), and `hotfix` (the DBCache overlay rows) all run from this checkout at the pinned commit. It was previously only in ~/.hermes scratch (pruned on a 24h idle policy) \u2014 card t_d2c8a3db moved it here so the oracle's producer is durable. The `polestar` entry above stays the staged data home; this entry is the code home. Read-only against the client: forge never writes to the install."
     },
     {
       "name": "wowdbdefs",
@@ -32,7 +32,7 @@
       "upstream_commit": "3408a807c8e0f7256f3cfbdd5de6b4826efe2369",
       "tag": "",
       "licence": "CC BY-SA 4.0 (definitions, analytics, schlumpf), BSD-3-Clause (code, exedumper)",
-      "about": "WoWDBDefs — the table definitions forge reads the installed client's DB2 files with (column names, kinds and layouts per build; forge-gamedata's dbd.rs consumes manifest.json + definitions/). Checked out at the polestar clone's canonical `data/sources/wowdbdefs` location — forge resolves it there by default (crates/forge/src/cli/gamedata.rs) — and credited, never copied. A newer upstream master is a re-pin decision like any clone: the census and every extracted CSV name the defs revision they were read with."
+      "about": "WoWDBDefs \u2014 the table definitions forge reads the installed client's DB2 files with (column names, kinds and layouts per build; forge-gamedata's dbd.rs consumes manifest.json + definitions/). Checked out at the polestar clone's canonical `data/sources/wowdbdefs` location \u2014 forge resolves it there by default (crates/forge/src/cli/gamedata.rs) \u2014 and credited, never copied. A newer upstream master is a re-pin decision like any clone: the census and every extracted CSV name the defs revision they were read with."
     },
     {
       "name": "eg-link-output-wowf",
@@ -66,7 +66,7 @@
       "source_url": "https://files.pythonhosted.org/packages/34/27/d489cb29722fd39f9f87da3f0fd31c7b5735b9ba20136794a57e23326090/hassil-3.13.1.tar.gz",
       "source_sha256": "b9b8369dee961b44dabf2adec83064971875fe0dfc070459ac001a78bdc2a994",
       "python_module": "hassil",
-      "about": "The ask engine (owner ruling 2026-12-14-ask-engine-vendoring-ruling.md): a template-sentence intent matcher \u2014 free text to (intent, slots), zero inference, no model anywhere in the path. Dist-info directory shipped beside the package because hassil/_resources.py resolves its version through importlib.metadata (fry's verified brief t_3c40d816).",
+      "about": "The ask engine (owner ruling 2026-12-14-ask-engine-vendoring-ruling.md): a template-sentence intent matcher \u2014 free text to (intent, slots), zero inference, no model anywhere in the path. Dist-info directory shipped beside the package because hassil/_resources.py resolves its version through importlib.metadata (the discovery seat's verified brief t_3c40d816).",
       "files": {
         "hassil/__init__.py": "d8da4bec288d85e7d4e5727f1ec5848744d740e4052b909bd253e880ce8e1df6",
         "hassil/__main__.py": "ba8a1d4f054e9891540f1d87457a970ea7c9109fabb715765e860e2377ca895c",
@@ -241,6 +241,23 @@
         "unicode_rbnf-2.4.1.dist-info/licenses/LICENSE.md": "13746d509d74e55ea2265fbef204bb7cdbf84a8315b0207e988326cb54387028",
         "unicode_rbnf-2.4.1.dist-info/top_level.txt": "17c02d406887205ef85e092d733c2e0ffbcfc81f67e2cd9c2b81367e79eccbc5",
         "unicode_rbnf-2.4.1.dist-info/zip-safe": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
+      }
+    },
+    {
+      "name": "docs-governance",
+      "version": "ecc skills snapshot 2026-12-15",
+      "licence": "MIT",
+      "upstream": "https://github.com/affaan-m/ecc",
+      "source_url": "https://skills.sh/affaan-m/ecc/docs-governance",
+      "source_sha256": "bf100d562a6643406a67a0ec3c63a6b68058112f",
+      "python_module": null,
+      "about": "The documentation-governance audit the CI docs gate runs (vendor/docs-governance/): deterministic spine/ADR/link integrity audit from the ECC docs-governance skill, vendored unchanged with NOTICE. Configured to this repo's spine via .governance/docs-map.json (constitution=CONSTITUTION.md, status=docs/STATE.md, adr_dir=docs/decisions). Owner directive 2026-12-15: use battle-tested pre-existing skills instead of rolling our own.",
+      "files": {
+        "docs-governance/NOTICE": "54ddbb66c433bbdef6ec97eff2492eb5ddada086a6ac0dc74ffa53520925e758",
+        "docs-governance/artifact-role-contract.md": "ea861b28882416f6028382f663a98bf4e9faa3588080eaf50a94f95c3198ae43",
+        "docs-governance/audit-docs.py": "d2b61d11d2576f377e79defaf41dce4cde43b816d78f1e36bed8ae5c57026375",
+        "docs-governance/markdown_links.py": "34c5be8e703b076dc58d98bda7f05e4fb8d04ac71af7faf87af465fdef53da34",
+        "docs-governance/module_audit.py": "9404f0740bb1d320626d03cc06bec0a8e9ada96f659c239ba87204e5dcb3ee47"
       }
     }
   ]
