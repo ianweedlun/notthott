@@ -450,18 +450,19 @@ fn main() {
         }
     }
 
-    // The design system and the search parser ship as page assets: one
-    // external stylesheet written once as /css/site.css (every page links
-    // it; the bytes are content-hashed into the link and the count line —
-    // ruling `2026-12-15-determinism-artifact-boundary-ruling.md`, which
-    // names and refuses the old "deterministic = self-contained" conflation
-    // that inlined ~11.8 KB of identical CSS into every page), and one
-    // parser the search page and the eval share (no model in the loop, one
-    // source of truth for the chips). Both are embedded at build time;
-    // nothing is fetched at render time.
+    // The design system, the frontend base layer, and the search parser ship
+    // as page assets: two external stylesheets written once — /css/base.css
+    // (the vendored modern-normalize base layer, byte-identical to the pinned
+    // file) and /css/site.css (the 2006 theme) — every page links both, base
+    // before theme, each content-hashed into its link and the count line,
+    // and one parser the search page and the eval share (no model in the
+    // loop, one source of truth for the chips). All of it is embedded at
+    // build time; nothing is fetched at render time.
     std::fs::create_dir_all(&staging).expect("create staging root");
     let css_dir = staging.join("css");
     std::fs::create_dir_all(&css_dir).expect("create css dir");
+    std::fs::write(css_dir.join("base.css"), design::BASE_CSS)
+        .expect("write css/base.css");
     std::fs::write(css_dir.join("site.css"), design::DESIGN_CSS)
         .expect("write css/site.css");
 
@@ -537,8 +538,9 @@ fn main() {
     }
 
     println!(
-        "pages={pages} spell_pages={spell_pages} quest_pages={quest_pages} suggest={} skipped_no_name={skipped_no_name} css_sha256={}",
+        "pages={pages} spell_pages={spell_pages} quest_pages={quest_pages} suggest={} skipped_no_name={skipped_no_name} base_sha256={} css_sha256={}",
         suggest.len(),
+        design::base_css_sha256(),
         design::css_sha256()
     );
 }
@@ -1663,7 +1665,7 @@ fn render_spell_page(
         title = esc(&title),
         built_at = esc(model.built_at()),
         build = esc(model.build()),
-        style = design::css_link(),
+        style = design::css_links(),
     )
 }
 
@@ -2243,7 +2245,7 @@ fn render_quest_page(
         built_at = esc(model.built_at()),
         build = esc(model.build()),
         comments = comments,
-        style = design::css_link(),
+        style = design::css_links(),
     )
 }
 
@@ -2466,7 +2468,7 @@ Playing yourself? <a href="/character/">Bring your exported character</a>.</p>
 </body>
 </html>
 "#,
-        style = design::css_link(),
+        style = design::css_links(),
         inline_top = SUGGEST_INLINE_TOP,
         core = SEARCH_CORE,
         inline = inline,
@@ -3680,7 +3682,7 @@ var NTT_CHAR = (function () {
 
 fn render_character_page(model: &ReadModel) -> String {
     CHARACTER_PAGE
-        .replace("{style}", design::css_link())
+        .replace("{style}", &design::css_links())
         .replace("%BUILT_AT%", &esc(model.built_at()))
         .replace("%BUILD%", &esc(model.build()))
 }
