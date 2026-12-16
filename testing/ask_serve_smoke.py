@@ -104,6 +104,21 @@ def main():
 
 
 def run_probes(port, server):
+    # --- the strict register loads before the socket does -------------------
+    # The boot path is the finding: the server loads the engine at startup
+    # and aborts on cap-drift, so a head where CAPABILITIES.md says a
+    # capability is shipped but the engine register says not-yet never
+    # comes up. Check it by name, not by hoping the first probe notices.
+    boot = subprocess.run(
+        [sys.executable, "-c",
+         "import sys; sys.path.insert(0, 'site/ask'); "
+         "import engine; engine.load_engine(); print('engine ok')"],
+        cwd=REPO, capture_output=True, text=True)
+    if boot.returncode != 0:
+        fail("cap-drift",
+             f"the ask engine did not load (CAPABILITIES.md vs the register): "
+             f"{boot.stderr.strip()[:400]}")
+
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
     for _ in range(50):
         try:

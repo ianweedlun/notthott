@@ -338,6 +338,17 @@ NPC_DDL = '''
     -- its coverage, never a blank or an invented empty value.
     CREATE TABLE r_npc_absence(npc_id INTEGER PRIMARY KEY,
       name TEXT, spawns TEXT, drops TEXT, vendor TEXT);
+    -- The world DB's own NPC row for the ids it holds (179), joined by
+    -- npc_id. The overlay's roster columns and the world DB's
+    -- classification/creature_type/creature_family/display_ids are
+    -- different facts from different datasets; the page shows both and
+    -- never lets one stand in for the other. present=0 means the world DB
+    -- has no row for this npc (the roster of record is the overlay).
+    CREATE TABLE r_npc_world_db(npc_id INTEGER PRIMARY KEY,
+      present INTEGER NOT NULL, in_overlay INTEGER NOT NULL,
+      world_db_only INTEGER NOT NULL, classification INTEGER,
+      creature_type INTEGER, creature_family INTEGER, display_ids TEXT,
+      name_matches_overlay INTEGER, world_db_name TEXT);
 '''
 
 # The search index's two KB-only row tables. Spells and sets live in
@@ -1724,6 +1735,8 @@ def _load_npcs(dst, src, built_npcs, overlay):
     roster = 0
     spawn_rows = 0
     drop_rows = 0
+    drop_npcs = set()
+    drop_with_chance = 0
     vendor_rows = 0
     vendor_records = 0
     without_entries = 0
@@ -1746,6 +1759,18 @@ def _load_npcs(dst, src, built_npcs, overlay):
                      built_npcs, npc.get('subname'),
                      _num(npc.get('level_min')), _num(npc.get('level_max')),
                      _num(npc.get('rank')), _num(npc.get('faction_template'))))
+        world_db = npc.get('world_db') or {}
+        dst.execute('insert into r_npc_world_db values (?,?,?,?,?,?,?,?,?,?)',
+                    (npc_id,
+                     1 if world_db.get('present') else 0,
+                     1 if world_db.get('in_overlay') else 0,
+                     1 if world_db.get('world_db_only') else 0,
+                     _num(world_db.get('classification')),
+                     _num(world_db.get('creature_type')),
+                     _num(world_db.get('creature_family')),
+                     json.dumps(world_db.get('display_ids') or []),
+                     1 if world_db.get('name_matches_overlay') else 0,
+                     world_db.get('world_db_name')))
         # The FTS mirror carries every roster row (rowid == id, so the
         # search's rowid join stays sound); a nameless row indexes as an
         # empty string and is simply not a search hit.
@@ -1785,6 +1810,9 @@ def _load_npcs(dst, src, built_npcs, overlay):
                      OVERLAY_DATASET, version, release, commit,
                      'forever-db/data/item_source.jsonl', item_sha, built_npcs))
                 drop_rows += 1
+                if row.get('chance') is not None:
+                    drop_with_chance += 1
+            drop_npcs.add(npc_id)
         elif isinstance(drops, dict) and drops.get('absent'):
             absence['drops'] = str(drops['absent'])
 
@@ -1853,6 +1881,15 @@ def _load_npcs(dst, src, built_npcs, overlay):
     meta.update(npc_overlay_npcs=str(roster),
                 npc_overlay_spawns=str(spawn_rows),
                 npc_overlay_drops=str(drop_rows),
+                npc_drops_rows=str(drop_rows),
+                npc_drops_npcs=str(len(drop_npcs)),
+                npc_drops_with_chance=str(drop_with_chance),
+                npc_drops_without_chance=str(drop_rows - drop_with_chance),
+                npc_drops_quest_flagged='',
+                npc_drops_quest_flag_note=(
+                    'the data file carries no quest flag and the world DB '
+                    "quests table has 0 rows, so the brief's 1,067 of 1,422 "
+                    'quest-flagged count is not sourced here'),
                 npc_vendors_rows=str(vendor_rows),
                 npc_vendors_npcs=str(vendor_records),
                 npc_vendors_records_without_entries=str(without_entries))
@@ -1866,6 +1903,7 @@ GROUP_OF = {
     'r_items': 'items', 'items_fts': 'items', 'item_source_overlay': 'items',
     'r_npcs': 'npcs', 'npcs_fts': 'npcs', 'r_npc_spawns': 'npcs',
     'r_npc_drops': 'npcs', 'r_npc_vendor': 'npcs',
+    'r_npc_world_db': 'npcs',
     'r_spells': 'spells', 'spells_fts': 'spells',
     'r_sets': 'sets', 'sets_fts': 'sets',
     'r_recipes': 'recipes', 'r_recipe_reagents': 'recipes',
@@ -1877,7 +1915,7 @@ TABLE_OF_GROUP = {
     'items': ('r_items', 'items_fts', 'item_source_overlay'),
     'npcs': ('r_npcs', 'npcs_fts', 'r_npc_spawns', 'r_npc_drops',
              'r_npc_vendor', 'r_npc_vendor_price', 'r_npc_vendor_bartered',
-             'r_npc_vendor_cost_item', 'r_npc_absence'),
+             'r_npc_vendor_cost_item', 'r_npc_absence', 'r_npc_world_db'),
     'spells': ('r_spells', 'spells_fts'),
     'sets': ('r_sets', 'sets_fts'),
     'recipes': ('r_recipes', 'r_recipe_reagents'),
@@ -2669,6 +2707,12 @@ def main():
         ('npc_overlay_spawns', npc_meta['npc_overlay_spawns']),
         ('npc_overlay_drops', npc_meta['npc_overlay_drops']),
         ('npc_overlay_absent', npc_meta['npc_overlay_absent']),
+        ('npc_drops_rows', npc_meta.get('npc_drops_rows', '')),
+        ('npc_drops_npcs', npc_meta.get('npc_drops_npcs', '')),
+        ('npc_drops_with_chance', npc_meta.get('npc_drops_with_chance', '')),
+        ('npc_drops_without_chance', npc_meta.get('npc_drops_without_chance', '')),
+        ('npc_drops_quest_flagged', npc_meta.get('npc_drops_quest_flagged', '')),
+        ('npc_drops_quest_flag_note', npc_meta.get('npc_drops_quest_flag_note', '')),
         ('npc_vendors', npc_meta['npc_vendors']),
         ('npc_vendors_sha256', npc_meta['npc_vendors_sha256']),
         ('npc_vendors_source_sha256', npc_meta['npc_vendors_source_sha256']),

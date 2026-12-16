@@ -229,6 +229,11 @@ pub struct Receipt<'a> {
     pub claim: Option<&'a str>,
     /// The capability the claim lives under (`items`, `spells`, ...).
     pub capability: &'a str,
+    /// When set, the receipt links to the source page's own claim anchor
+    /// instead of the Prove-It page: the row and its receipt live on the
+    /// same page, so the link cannot dangle on a sampled hub. The anchor id
+    /// is always emitted on the receipt, so the link has a target.
+    pub page: Option<&'a str>,
     pub full: bool,
     /// A fixed age instead of the built-at/page age: the stale-extract
     /// receipt states its standing ("replacement pending") rather than
@@ -253,6 +258,9 @@ pub fn receipt(r: &Receipt<'_>) -> String {
     );
     if let Some(claim) = r.claim {
         let _ = write!(out, " data-claim=\"{}\"", crate::esc(claim));
+        // The anchor is the receipt's own id, so a self-link (r.page) and
+        // a deep link to the claim both have a target on this page.
+        let _ = write!(out, " id=\"{}\"", crate::esc(&claim_anchor(claim)));
     }
     out.push('>');
     let _ = write!(
@@ -265,13 +273,20 @@ pub fn receipt(r: &Receipt<'_>) -> String {
         let _ = write!(out, r#" <span class="receipt-source">{}</span>"#, crate::esc(r.source));
     }
     if let Some(claim) = r.claim {
-        let _ = write!(
-            out,
-            r#" <a class="receipt-prove" href="/prove-it/{}/#{}">Prove it</a>"#,
-            r.capability,
-            crate::esc(&claim_anchor(claim)),
-        );
-    }
+            let href = match r.page {
+                Some(page) => page.to_string(),
+                None => format!(
+                    "/prove-it/{}/#{}",
+                    r.capability,
+                    claim_anchor(claim)
+                ),
+            };
+            let _ = write!(
+                out,
+                r#" <a class="receipt-prove" href="{}">Prove it</a>"#,
+                crate::esc(&href),
+            );
+        }
     out.push_str("</p>");
     out
 }

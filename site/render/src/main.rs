@@ -981,6 +981,7 @@ fn item_field_row(
             let attrs = data_attrs(field_name, stamp, &built_at.0, *tier, value);
             let source = crate::visible_source(stamp);
             let claim = format!("item/{item_id}/{field_name}");
+            let page = format!("/item/{}/#{}", item_id, design::claim_anchor(&claim));
             let receipt = design::receipt(&design::Receipt {
                 verb: design::verb_for_tier(*tier),
                 built_at: &built_at.0,
@@ -988,6 +989,7 @@ fn item_field_row(
                 source: "",
                 claim: Some(&claim),
                 capability: "items",
+                page: Some(&page),
                 full: false,
                 age: None,
             });
@@ -1033,6 +1035,7 @@ fn item_int_field_row(
             let source = crate::visible_source(stamp);
             let claim_text = format!("item/{item_id}/{field_name}");
             let stale = note.is_some();
+            let page = format!("/item/{}/#{}", item_id, design::claim_anchor(&claim_text));
             let receipt = design::receipt(&design::Receipt {
                 verb: if stale {
                     design::Verb::StaleExtract
@@ -1044,6 +1047,7 @@ fn item_int_field_row(
                 source: "",
                 claim: Some(&claim_text),
                 capability: "items",
+                page: Some(&page),
                 full: false,
                 age: if stale { Some("replacement pending") } else { None },
             });
@@ -1199,6 +1203,7 @@ fn source_cell(drop: &ItemDrop, page_built_at: &str) -> String {
                 "item/{}/drop_{}_{}",
                 drop.item_id, drop.source_kind, drop.source_id
             );
+            let page = format!("/item/{}/#{}", drop.item_id, design::claim_anchor(&claim));
             let receipt = design::receipt(&design::Receipt {
                 verb: design::verb_for_tier(*tier),
                 built_at: &built_at.0,
@@ -1206,6 +1211,7 @@ fn source_cell(drop: &ItemDrop, page_built_at: &str) -> String {
                 source: "",
                 claim: Some(&claim),
                 capability: "items",
+                page: Some(&page),
                 full: false,
                 age: None,
             });
@@ -2467,6 +2473,40 @@ function nttWatch(fetchUrl, onLoad, onFail) {
 /// cell carries the row's own stamp — the roster/spawn/drop rows the
 /// overlay's (server tier), the vendor rows the snapshot's — so the page
 /// answers "where from, how old" per value, never per page.
+/// A usize with thousands separators, for the scope note's counts.
+fn comma(n: usize) -> String {
+    let digits = n.to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (index, ch) in digits.chars().rev().enumerate() {
+        if index > 0 && index % 3 == 0 {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out.chars().rev().collect()
+}
+
+/// The absence wording for an overlay-sourced identity field. A world-DB-only
+/// npc is not in the polestar overlay at all, so the overlay cannot be the
+/// thing that "records no" the field — the page names the source that was
+/// searched (the overlay has no roster row) instead of blaming it for a
+/// row it never carried. Overlay rows keep the importer's sentence.
+fn overlay_reason(npc: &notthott_data::Npc, field: &str, reason: &str) -> String {
+    let world_only = npc
+        .world_db
+        .as_ref()
+        .map(|w| w.world_db_only)
+        .unwrap_or(false);
+    if world_only {
+        format!(
+            "not in the polestar overlay (world DB only), so the overlay has no \
+             {field} row for this npc"
+        )
+    } else {
+        reason.to_string()
+    }
+}
+
 fn render_npc_page(
     model: &ReadModel,
     npc: &notthott_data::Npc,
@@ -2476,16 +2516,27 @@ fn render_npc_page(
     quests: &[(i64, String, String)],
     shared_name: bool,
 ) -> String {
-    let title = npc
-        .name
-        .answered()
-        .cloned()
+    let overlay_name = npc.name.answered().cloned();
+    let world_db_name = npc
+        .world_db
+        .as_ref()
+        .filter(|w| w.in_overlay)
+        .and_then(|w| w.world_db_name.clone());
+    // The roster name is the page's name; when the roster carries no
+    // usable name ("Unknown"/empty) the world DB's name is the title, and
+    // the Name row still shows the roster value with the world DB's name
+    // beside it. Neither invents a name.
+    let title = overlay_name
+        .clone()
+        .filter(|name| !name.is_empty() && name != "Unknown")
+        .or(world_db_name.clone())
         .unwrap_or_else(|| format!("NPC {}", npc.id));
     let page_built_at = model.built_at();
 
     // The receipt for one server-tier overlay cell (the roster/spawn/drop
     // family) and one snapshot-tier vendor cell.
     let overlay_receipt = |claim: String| {
+        let page = format!("/npc/{}/#{}", npc.id, design::claim_anchor(&claim));
         design::receipt(&design::Receipt {
             verb: design::verb_for_tier(Tier::Server),
             built_at: &npc.built_at.0,
@@ -2493,11 +2544,13 @@ fn render_npc_page(
             source: "",
             claim: Some(&claim),
             capability: "npcs",
+            page: Some(&page),
             full: false,
             age: None,
         })
     };
     let snapshot_receipt = |built_at: &str, claim: String| {
+        let page = format!("/npc/{}/#{}", npc.id, design::claim_anchor(&claim));
         design::receipt(&design::Receipt {
             verb: design::verb_for_tier(Tier::Snapshot),
             built_at,
@@ -2505,6 +2558,7 @@ fn render_npc_page(
             source: "",
             claim: Some(&claim),
             capability: "npcs",
+            page: Some(&page),
             full: false,
             age: None,
         })
@@ -2538,10 +2592,25 @@ fn render_npc_page(
             tier,
         } => {
             let attrs = data_attrs("npc_name", stamp, &built_at.0, *tier, value);
-            identity.push_str(&format!(
-                r#"<tr><th scope="row">Name</th><td {attrs}>{} <small class="src">source: {}</small></td></tr>"#,
+            let mut cell = format!(
+                "{} <small class=\"src\">source: {}</small>",
                 esc(value),
                 esc(&visible_source(stamp))
+            );
+            if let Some(world) = &npc.world_db {
+                if world.in_overlay && !world.name_matches_overlay {
+                    if let Some(db_name) = &world.world_db_name {
+                        if db_name != value {
+                            cell.push_str(&format!(
+                                " <span class=\"src\">the world DB calls this {}</span>",
+                                esc(db_name)
+                            ));
+                        }
+                    }
+                }
+            }
+            identity.push_str(&format!(
+                r#"<tr><th scope="row">Name</th><td {attrs}>{cell}</td></tr>"#
             ));
         }
     }
@@ -2561,7 +2630,7 @@ fn render_npc_page(
         }
         Field::Absent { reason, .. } => identity.push_str(&format!(
             r#"<tr><th scope="row">Title</th><td class="absent" data-field="npc_subname" data-absent="1">{}</td></tr>"#,
-            esc(reason)
+            esc(&overlay_reason(npc, "subname", reason))
         )),
     }
     match (&npc.level_min, &npc.level_max) {
@@ -2592,9 +2661,14 @@ fn render_npc_page(
                 esc(&visible_source(stamp))
             ));
         }
-        _ => identity.push_str(
-            r#"<tr><th scope="row">Level</th><td class="absent" data-field="npc_level" data-absent="1">the overlay dataset records no level band for this npc</td></tr>"#,
-        ),
+        _ => identity.push_str(&format!(
+            r#"<tr><th scope="row">Level</th><td class="absent" data-field="npc_level" data-absent="1">{}</td></tr>"#,
+            esc(&overlay_reason(
+                npc,
+                "level band",
+                "the overlay dataset records no level band for this npc",
+            ))
+        )),
     }
     match &npc.rank {
         Field::Answered {
@@ -2612,7 +2686,7 @@ fn render_npc_page(
         }
         Field::Absent { reason, .. } => identity.push_str(&format!(
             r#"<tr><th scope="row">Rank</th><td class="absent" data-field="npc_rank" data-absent="1">{}</td></tr>"#,
-            esc(reason)
+            esc(&overlay_reason(npc, "rank", reason))
         )),
     }
     identity.push_str(&field_row("Zone", "zone", &npc.zone));
@@ -2639,7 +2713,7 @@ fn render_npc_page(
         }
         Field::Absent { reason, .. } => identity.push_str(&format!(
             r#"<tr><th scope="row">Faction template</th><td class="absent" data-field="npc_faction_template" data-absent="1">{}</td></tr>"#,
-            esc(reason)
+            esc(&overlay_reason(npc, "faction_template", reason))
         )),
     }
 
@@ -2838,36 +2912,81 @@ fn render_npc_page(
                 format!("<td {attrs}>{}</td>", esc(&shown))
             };
             let mut specials: Vec<String> = Vec::new();
+            let mut special_html: Vec<String> = Vec::new();
             if !entry.bartered.is_empty() {
+                // bartered is the snapshot's rank -> standing -> amount
+                // form (EG DATASETS.md: bartered[rank][standing], rank "?"
+                // when the game would not say it). The outer key is the
+                // rank, not a standing and not an item, so the label says
+                // rank; a "?" key stays "?" rather than becoming a number.
                 let trades = entry
                     .bartered
                     .iter()
                     .map(|trade| {
-                        format!(
-                            "key {} → {} {}",
-                            trade.key,
-                            standing_name(trade.standing),
-                            trade.amount
-                        )
+                        let rank = if trade.key == "?" || trade.key.parse::<i64>().is_err() {
+                            "?"
+                        } else {
+                            trade.key.as_str()
+                        };
+                        format!("rank {rank} → {} {}", standing_name(trade.standing), trade.amount)
                     })
                     .collect::<Vec<_>>()
                     .join("; ");
                 specials.push(format!("bartered: {trades}"));
+                special_html.push(format!("bartered: {trades}"));
             }
             if !entry.cost_items.is_empty() {
-                let costs = entry
-                    .cost_items
-                    .iter()
-                    .map(|cost| match (cost.item_id, cost.currency_id) {
-                        (Some(item_id), _) => format!("{}×item {item_id}", cost.amount),
-                        (None, Some(currency_id)) => {
-                            format!("{}×currency {currency_id}", cost.amount)
+                // Resolve item trades to the KB name and link it when the
+                // item has a page; print the source's currency name when
+                // it recorded one (Honor Points), never a bare currency id
+                // the player cannot interpret. The data attribute keeps
+                // the plain form; the cell shows the links.
+                let mut costs = String::new();
+                let mut cost_html = String::new();
+                for (index, cost) in entry.cost_items.iter().enumerate() {
+                    if index > 0 {
+                        costs.push_str(", ");
+                        cost_html.push_str(", ");
+                    }
+                    let mut parts = Vec::new();
+                    let mut parts_html = Vec::new();
+                    if let Some(item_id) = cost.item_id {
+                        let name = model.item_name(item_id).ok().flatten();
+                        let link = model.item_link_route(item_id).ok();
+                        match (name, link) {
+                            (Some(name), Some(notthott_data::ItemRoute::Page)) => {
+                                parts.push(format!("{name} (id {item_id})"));
+                                parts_html.push(format!(
+                                    "<a href=\"/item/{item_id}/\">{}</a> (id {item_id})",
+                                    esc(&name)
+                                ));
+                            }
+                            (Some(name), _) => parts.push(format!("{name} (id {item_id})")),
+                            (None, _) => parts.push(format!("item {item_id}")),
                         }
-                        (None, None) => format!("{}×?", cost.amount),
-                    })
-                    .collect::<Vec<_>>()
-                    .join(", ");
+                    }
+                    if let Some(currency_id) = cost.currency_id {
+                        let name = cost
+                            .name
+                            .clone()
+                            .or_else(|| model.item_name(currency_id).ok().flatten());
+                        match name {
+                            Some(name) => parts.push(format!("{name} (currency {currency_id})")),
+                            None => parts.push(format!("currency {currency_id}")),
+                        }
+                    }
+                    if parts.is_empty() {
+                        parts.push("?".to_string());
+                    }
+                    costs.push_str(&format!("{}×{}", cost.amount, parts.join(" + ")));
+                    cost_html.push_str(&format!(
+                        "{}×{}",
+                        cost.amount,
+                        parts_html.join(" + ")
+                    ));
+                }
                 specials.push(format!("costItems: {costs}"));
+                special_html.push(format!("costItems: {cost_html}"));
             }
             if matches!(entry.limited.answered(), Some(true)) || entry.stock_max.answered().is_some() {
                 let max = entry
@@ -2883,7 +3002,7 @@ fn render_npc_page(
                     "the vendor snapshot records no barter, cost-item or limited-stock form for this entry",
                 )
             } else {
-                let shown = specials.join("; ");
+                let shown = special_html.join("; ");
                 let raw = specials.join("|");
                 let attrs = data_attrs(
                     "vendor_special",
@@ -2902,6 +3021,7 @@ fn render_npc_page(
         }
         vendor_html.push_str("</tbody></table>");
         vendor_html.push_str("<p class=\"src-note\">Prices are per standing; the snapshot records only the standings it observed. A standing with no recorded price is not printed as 0c — it is simply not a price this entry carries.</p>");
+        vendor_html.push_str("<p class=\"src-note\">Barter is the snapshot's bartered[rank][standing] form (EG DATASETS.md): the key is the rank, and \"?\" means the game would not say the rank. Cost items are non-copper trades — an item trade, a currency trade, or both; item trades resolve to the KB name and link to its page, and the source's currency name is printed when it recorded one.</p>");
     }
 
     // Quests: the name-match join's answer, always stated as a join.
@@ -2929,10 +3049,90 @@ fn render_npc_page(
     };
 
     let mut notes = String::new();
-    notes.push_str(&format!(
-        "<p class=\"src-note\">Drops are the overlay dataset's whole npc kind for this creature — not the item page's quest-only scope.</p>"
-    ));
+    let scope_note = match (
+        model.meta_string("npc_drops_rows").and_then(|v| v.parse::<usize>().ok()),
+        model.meta_string("npc_drops_npcs").and_then(|v| v.parse::<usize>().ok()),
+        model.meta_string("npc_drops_with_chance").and_then(|v| v.parse::<usize>().ok()),
+        model.meta_string("npc_drops_without_chance").and_then(|v| v.parse::<usize>().ok()),
+    ) {
+        (Some(rows), Some(npcs), Some(with), Some(without)) => format!(
+            "Drops are the overlay dataset's whole npc kind for this creature — \
+             not the full loot template, and not the item page's quest-only \
+             scope. Across the dataset: {} npc-kind drop rows for {} NPCs — \
+             {} with a chance and {} without; a row without chance is not 0. \
+             The brief's quest-flagged count (1,067 of 1,422) is not sourced \
+             here: the data file carries no quest flag and the world DB's \
+             quests table has 0 rows.",
+            comma(rows),
+            comma(npcs),
+            comma(with),
+            comma(without)
+        ),
+        _ => "Drops are the overlay dataset's whole npc kind for this creature — \
+             not the full loot template and not the item page's quest-only scope."
+            .to_string(),
+    };
+    notes.push_str(&format!("<p class=\"src-note\">{scope_note}</p>"));
     notes.push_str(shared_note);
+
+    // The world DB's own row, when the dataset carries one. It is a
+    // different fact from the overlay roster (classification, creature
+    // type/family and display ids describe the world DB's creature row);
+    // the page shows it instead of letting one stand in for the other.
+    let world_db_html = match &npc.world_db {
+        Some(world) if world.present => {
+            let opt = |value: Option<i64>| match value {
+                Some(value) => value.to_string(),
+                None => "not recorded".to_string(),
+            };
+            let ids = if world.display_ids.is_empty() {
+                "none".to_string()
+            } else {
+                world
+                    .display_ids
+                    .iter()
+                    .map(|id| id.to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            let name_row = if world.in_overlay && !world.name_matches_overlay {
+                let name = world.world_db_name.as_deref().unwrap_or("");
+                format!(
+                    "<tr><th scope=\"row\">World DB name</th><td>{}</td></tr>",
+                    esc(name)
+                )
+            } else {
+                String::new()
+            };
+            let source_row = format!(
+                "<tr><th scope=\"row\">Source</th><td>wow_forever.db/npcs/{npc_id}</td></tr>",
+                npc_id = npc.id
+            );
+            format!(
+                r#"<h2>World DB row</h2>
+<table>
+<tbody>
+{source_row}
+<tr><th scope="row">Classification</th><td>{}</td></tr>
+<tr><th scope="row">Creature type</th><td>{}</td></tr>
+<tr><th scope="row">Creature family</th><td>{}</td></tr>
+<tr><th scope="row">Display ids</th><td>{ids}</td></tr>
+<tr><th scope="row">In the polestar overlay</th><td>{}</td></tr>
+<tr><th scope="row">World DB only</th><td>{}</td></tr>
+<tr><th scope="row">Name matches the overlay</th><td>{}</td></tr>
+{name_row}
+</tbody>
+</table>"#,
+                opt(world.classification),
+                opt(world.creature_type),
+                opt(world.creature_family),
+                if world.in_overlay { "yes" } else { "no" },
+                if world.world_db_only { "yes" } else { "no" },
+                if world.name_matches_overlay { "yes" } else { "no" },
+            )
+        }
+        _ => String::new(),
+    };
 
     format!(
         r#"<!DOCTYPE html>
@@ -2954,6 +3154,7 @@ fn render_npc_page(
 <tbody>
 {identity}</tbody>
 </table>
+{world_db_html}
 <h2>Spawns</h2>
 {spawns_html}
 <h2>Drops</h2>
@@ -2973,6 +3174,7 @@ fn render_npc_page(
         build = esc(model.build()),
         notes = notes,
         identity = identity,
+        world_db_html = world_db_html,
         spawns_html = spawns_html,
         drops_html = drops_html,
         vendor_html = vendor_html,
@@ -3282,7 +3484,7 @@ fn write_prove_it_pages(
 ) -> Result<(), String> {
     let built_at = model.built_at().to_string();
     let build = model.build().to_string();
-    for capability in ["items", "spells", "quests", "search", "ask"] {
+    for capability in ["items", "spells", "quests", "npcs", "search", "ask"] {
         std::fs::create_dir_all(root.join(capability))
             .map_err(|e| format!("prove-it/{capability}: {e}"))?;
     }
@@ -3366,7 +3568,10 @@ fn write_prove_it_pages(
             source: crate::visible_source(stamp),
             capability: "spells",
             page_url: format!("/spell/{}/", spell.id),
-            page_anchor: Some("claim-name".to_string()),
+            // The spell page renders the name as its heading, not as a
+            // receipt row, so the hub links the page itself; a fragment
+            // would target an id the page does not emit.
+            page_anchor: None,
             gap: None,
         });
     }
@@ -3419,7 +3624,10 @@ fn write_prove_it_pages(
             source: crate::visible_source(stamp),
             capability: "quests",
             page_url: format!("/quest/{}/", quest.id),
-            page_anchor: Some("claim-name".to_string()),
+            // The quest page renders the name as its heading, not as a
+            // receipt row, so the hub links the page itself; a fragment
+            // would target an id the page does not emit.
+            page_anchor: None,
             gap: None,
         });
     }
@@ -3446,6 +3654,135 @@ fn write_prove_it_pages(
         ),
     )
     .map_err(|e| format!("write prove-it/quests: {e}"))?;
+
+    // NPC claims: the capability the NPC pages' receipts used to point at.
+    // The hub carries a deterministic sample (the first rows in roster
+    // order) with the same claim ids and anchors the pages emit; every
+    // row's own receipt also anchors on its page, so no link depends on
+    // this sample. A sample is labelled as one.
+    let mut npc_claims: Vec<design::Claim> = Vec::new();
+    let npcs = model.npcs().map_err(|e| format!("prove-it npcs: {e}"))?;
+    'npcs: for npc in &npcs {
+        for spawn in model.npc_spawns(npc.id).map_err(|e| format!("prove-it npc spawns: {e}"))? {
+            if npc_claims.len() >= 40 {
+                break 'npcs;
+            }
+            let map = spawn
+                .map
+                .answered()
+                .map(|value| value.to_string())
+                .unwrap_or_else(|| "?".to_string());
+            let detail = format!(
+                "map {map} x {} y {} z {}",
+                spawn.x.answered().map(|v| format!("{v:.1}")).unwrap_or_else(|| "?".into()),
+                spawn.y.answered().map(|v| format!("{v:.1}")).unwrap_or_else(|| "?".into()),
+                spawn.z.answered().map(|v| format!("{v:.1}")).unwrap_or_else(|| "?".into()),
+            );
+            let claim_id = format!("npc/{}/spawn_{}_{}", npc.id, map, spawn.ordinal);
+            npc_claims.push(design::Claim {
+                id: claim_id.clone(),
+                title: "Spawn".to_string(),
+                detail,
+                verb: Some(design::verb_for_tier(Tier::Server)),
+                built_at: Some(spawn.built_at.0.clone()),
+                page_built_at: model.built_at().to_string(),
+                source: crate::visible_source(&spawn.stamp),
+                capability: "npcs",
+                page_url: format!("/npc/{}/", npc.id),
+                page_anchor: Some(design::claim_anchor(&claim_id)),
+                gap: None,
+            });
+        }
+        for drop in model.npc_drops(npc.id).map_err(|e| format!("prove-it npc drops: {e}"))? {
+            if npc_claims.len() >= 40 {
+                break 'npcs;
+            }
+            let name = model.item_name(drop.item_id).ok().flatten();
+            let detail = match &drop.chance {
+                notthott_data::Field::Answered { value, .. } => match &name {
+                    Some(name) => format!(
+                        "item {name} (id {}), chance {value}%",
+                        drop.item_id
+                    ),
+                    None => format!(
+                        "item {} (id {}), chance {value}%",
+                        drop.item_id, drop.item_id
+                    ),
+                },
+                notthott_data::Field::Absent { .. } => match &name {
+                    Some(name) => format!(
+                        "item {name} (id {}), no chance recorded",
+                        drop.item_id
+                    ),
+                    None => format!(
+                        "item {} (id {}), no chance recorded",
+                        drop.item_id, drop.item_id
+                    ),
+                },
+            };
+            let claim_id = format!("npc/{}/drop_item_{}", npc.id, drop.item_id);
+            npc_claims.push(design::Claim {
+                id: claim_id.clone(),
+                title: "Drop".to_string(),
+                detail,
+                verb: Some(design::verb_for_tier(Tier::Server)),
+                built_at: Some(drop.built_at.0.clone()),
+                page_built_at: model.built_at().to_string(),
+                source: crate::visible_source(&drop.stamp),
+                capability: "npcs",
+                page_url: format!("/npc/{}/", npc.id),
+                page_anchor: Some(design::claim_anchor(&claim_id)),
+                gap: None,
+            });
+        }
+        for entry in model.npc_vendor(npc.id).map_err(|e| format!("prove-it npc vendor: {e}"))? {
+            if npc_claims.len() >= 40 {
+                break 'npcs;
+            }
+            let name = model.item_name(entry.item_id).ok().flatten();
+            let detail = match name {
+                Some(name) => format!("item {name} (id {}), stack {}", entry.item_id, entry.stack.answered().copied().unwrap_or(0)),
+                None => format!("item {} (id {}), stack {}", entry.item_id, entry.item_id, entry.stack.answered().copied().unwrap_or(0)),
+            };
+            let claim_id = format!("npc/{}/vendor_item_{}", npc.id, entry.item_id);
+            npc_claims.push(design::Claim {
+                id: claim_id.clone(),
+                title: "Vendor item".to_string(),
+                detail,
+                verb: Some(design::verb_for_tier(Tier::Snapshot)),
+                built_at: Some(entry.built_at.0.clone()),
+                page_built_at: model.built_at().to_string(),
+                source: crate::visible_source(&entry.stamp),
+                capability: "npcs",
+                page_url: format!("/npc/{}/", npc.id),
+                page_anchor: Some(design::claim_anchor(&claim_id)),
+                gap: None,
+            });
+        }
+    }
+    let npc_cards: String = npc_claims
+        .iter()
+        .map(design::claim_card)
+        .collect::<Vec<_>>()
+        .join("");
+    std::fs::write(
+        root.join("npcs/index.html"),
+        design::prove_it_page(
+            "npcs",
+            "NPC claims",
+            "Who this is, what it spawns, drops and sells — with the source and age behind every number. This page carries a deterministic sample; every NPC row also carries its own claim anchor, and that row's Prove it link opens it.",
+            &npc_cards,
+            &built_at,
+            &build,
+        ),
+    )
+    .map_err(|e| format!("write prove-it/npcs: {e}"))?;
+    links.push_str(&design::landing_link(
+        "npcs",
+        "NPC claims",
+        npc_claims.len(),
+        "Spawn, drop and vendor claims from the same read model the NPC pages render. A sample here; every row carries its own anchor.",
+    ));
 
     // Surface claims: the search index and the ask engine are computed
     // surfaces, so their receipt is "We computed" with the count as the

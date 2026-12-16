@@ -628,6 +628,21 @@ const R_NPCS_NPC_COLUMNS: [&str; 5] = [
     "faction_template",
 ];
 
+/// The world-DB identity columns the npc page surfaces (schema 5). The
+/// table is optional at open: a schema-4 model has no r_npc_world_db and
+/// the roster reader answers world_db None rather than refusing.
+const R_NPC_WORLD_DB_COLUMNS: [&str; 9] = [
+    "present",
+    "in_overlay",
+    "world_db_only",
+    "classification",
+    "creature_type",
+    "creature_family",
+    "display_ids",
+    "name_matches_overlay",
+    "world_db_name",
+];
+
 /// The thirteen columns every `r_npc_spawns` row must carry (the pinned
 /// dataset's spawn points; the reader needs `map`/`x`/`y`/`z` plus the
 /// row's own stamp columns).
@@ -966,6 +981,24 @@ pub struct Spell {
     pub category_name: Field<String>,
 }
 
+/// The world DB's own NPC row (wow_forever.db/npcs/<id>), when the
+/// dataset holds one. This is a different fact from the overlay roster:
+/// classification/creature_type/creature_family/display_ids describe the
+/// world DB's creature row, and world_db_name is its name when it differs
+/// from the roster name. `present` false means the world DB has no row.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NpcWorldDb {
+    pub present: bool,
+    pub in_overlay: bool,
+    pub world_db_only: bool,
+    pub classification: Option<i64>,
+    pub creature_type: Option<i64>,
+    pub creature_family: Option<i64>,
+    pub display_ids: Vec<i64>,
+    pub name_matches_overlay: bool,
+    pub world_db_name: Option<String>,
+}
+
 /// One npc (`r_npcs`): the who of CAPABILITIES row 4. A roster row is the
 /// pinned overlay dataset's (schema 3's additive columns, stamped
 /// `Stamp::Overlay` with the meta pins) or, where the dataset is silent,
@@ -992,6 +1025,9 @@ pub struct Npc {
     pub spawn_absent: Option<String>,
     pub drop_absent: Option<String>,
     pub vendor_absent: Option<String>,
+    /// The world DB's own row, when it has one (schema 5). None on a
+    /// schema-4 model or an npc the world DB does not carry.
+    pub world_db: Option<NpcWorldDb>,
 }
 
 /// One spawn point (`r_npc_spawns`): the pinned dataset's where, in world
@@ -1130,6 +1166,7 @@ pub struct ReadModel {
     has_npc_spawns: bool,
     has_npc_drops: bool,
     has_npc_vendor: bool,
+    has_npc_world_db: bool,
     /// The pinned overlay's roster pins from meta — the roster stamp's
     /// evidence. `None` when the model never saw the dataset: roster rows
     /// from the dataset then cannot be stamped, and the reader says so
@@ -1331,6 +1368,10 @@ impl ReadModel {
         if has_npc_vendor {
             probe_columns("r_npc_vendor", &R_NPC_VENDOR_COLUMNS)?;
         }
+        let has_npc_world_db = table_present("r_npc_world_db")?;
+        if has_npc_world_db {
+            probe_columns("r_npc_world_db", &R_NPC_WORLD_DB_COLUMNS)?;
+        }
         let meta_optional = |key: &'static str| -> Result<String, ReadError> {
             Ok(conn
                 .query_row(
@@ -1409,6 +1450,7 @@ impl ReadModel {
             has_npc_spawns,
             has_npc_drops,
             has_npc_vendor,
+            has_npc_world_db,
             npc_overlay_pins,
             world_db_sha256,
         })
@@ -1422,6 +1464,19 @@ impl ReadModel {
     /// The model's `built_at` stamp, verbatim from meta.
     pub fn built_at(&self) -> &str {
         &self.built_at
+    }
+
+    /// One read-model meta value by key, or None when the key is absent.
+    /// The NPC Drops scope is read through this so the page states the
+    /// dataset counts the build actually counted, not a literal.
+    pub fn meta_string(&self, key: &str) -> Option<String> {
+        self.conn
+            .query_row(
+                "SELECT value FROM read_model_meta WHERE key = ?1",
+                [key],
+                |row| row.get(0),
+            )
+            .ok()
     }
 
     /// The KB build the model was built from, verbatim from meta.
@@ -1826,6 +1881,44 @@ impl ReadModel {
         for row in rows {
             npcs.push(row.map_err(query_failed)?);
         }
+        if self.has_npc_world_db {
+            let mut stmt = self.conn.prepare(
+                "SELECT npc_id, present, in_overlay, world_db_only, classification, \
+                 creature_type, creature_family, display_ids, name_matches_overlay, \
+                 world_db_name FROM r_npc_world_db",
+            )
+            .map_err(query_failed)?;
+            let rows = stmt
+                .query_map([], |row| {
+                    let display_ids: String = row.get(7)?;
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        NpcWorldDb {
+                            present: row.get::<_, i64>(1)? != 0,
+                            in_overlay: row.get::<_, i64>(2)? != 0,
+                            world_db_only: row.get::<_, i64>(3)? != 0,
+                            classification: row.get(4)?,
+                            creature_type: row.get(5)?,
+                            creature_family: row.get(6)?,
+                            display_ids: display_ids
+                                .trim_start_matches('[')
+                                .trim_end_matches(']')
+                                .split(',')
+                                .filter_map(|token| token.trim().parse::<i64>().ok())
+                                .collect(),
+                            name_matches_overlay: row.get::<_, i64>(8)? != 0,
+                            world_db_name: row.get(9)?,
+                        },
+                    ))
+                })
+                .map_err(query_failed)?;
+            for row in rows {
+                let (id, world_db) = row.map_err(query_failed)?;
+                if let Some(npc) = npcs.iter_mut().find(|npc| npc.id == id) {
+                    npc.world_db = Some(world_db);
+                }
+            }
+        }
         Ok(npcs)
     }
 
@@ -2157,6 +2250,7 @@ impl ReadModel {
             spawn_absent: row.get(14)?,
             drop_absent: row.get(15)?,
             vendor_absent: row.get(16)?,
+            world_db: None,
         })
     }
 
