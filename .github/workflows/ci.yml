@@ -54,7 +54,10 @@ jobs:
       - name: capabilities manifest parses
         run: python3 testing/check_capabilities.py
       - name: rust workspace builds and tests
-        run: cargo test --workspace --locked
+        # cargo build first: cargo test does not leave the workspace bins
+        # (blp-decode, m2-geometry) in target/debug, and the avatar gate
+        # runs them by path below.
+        run: cargo build --workspace --locked && cargo test --workspace --locked
         working-directory: data
         # cargo test with zero tests must fail, not pass silently
       - name: the test run was not empty
