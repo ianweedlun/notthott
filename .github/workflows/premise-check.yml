@@ -20,6 +20,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: fetch main for the blob comparison
         run: git fetch --depth=1 origin main:refs/remotes/origin/main
+      - name: the planted verdicts hold (self-test)
+        # Drives the stale/clean/review/missing-block paths and asserts the
+        # disarm argv (`gh pr merge N --disable-auto`, no REST auto_merge
+        # endpoint) plus the 404-tolerated/500-loud label-delete paths.
+        run: python3 testing/premise_check.py --self-test
       - name: check this PR's premises and prior-art gate
         run: python3 testing/premise_check.py --check-pr "${{ github.event.pull_request.number }}"
 
@@ -32,5 +37,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: fetch main (this push is already checked out)
         run: git fetch --depth=1 origin main:refs/remotes/origin/main
+      - name: the planted verdicts hold (self-test)
+        # Same planted fixtures as the PR job; the rescan re-runs every open
+        # PR's premises against the new main.
+        run: python3 testing/premise_check.py --self-test
       - name: re-check every open PR's premises against the new main
         run: python3 testing/premise_check.py --rescan
