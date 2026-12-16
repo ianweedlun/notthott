@@ -44,7 +44,7 @@ Who occupies the proxy seat and how adjudications are convened, recorded,
 and executed are **agent-platform mechanics, deliberately not part of this
 repository** — this project is meant to be runnable by anyone; its innards
 are not its product. Those mechanics are recorded in the owner's local
-platform repo (`~/hermes-setup/decisions/2026-12-15-cubert-owner-proxy-ruling.md`)
+platform repo (`~/hermes-setup/decisions/`)
 and the operator's private runbook. This document records the project-facing
 governance decision only: what the proxy may decide, and that a
 validation merges.

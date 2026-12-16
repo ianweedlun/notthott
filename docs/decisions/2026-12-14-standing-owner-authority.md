@@ -41,7 +41,7 @@ a precondition. The flip PR cites the gate output.
 
 ## R3 — Merge authority
 
-The merge gate is: fry's verified verdict (or equivalent independent
+The merge gate is: the discovery seat's verified verdict (or equivalent independent
 verification named in the PR), checks green on the exact head, evidence
 in the PR body, squash merge. When those hold, **merge without waiting
 for the owner**. This codifies existing practice so no future seat

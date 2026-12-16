@@ -1,7 +1,7 @@
 ### Fixed
 
 - **The search gate checks NAMES (D1).** `check_search_index` compared
-  ids, kind order and URLs but never `entry["name"]` — fry's live proof
+  ids, kind order and URLs but never `entry["name"]` — the discovery seat's live proof
   swapped the `SuggestKind::Quest`/`Npc` source tables in the renderer
   (row counts and ids unchanged) and the gate stayed green, catchable
   only through the goldens byte diff (which dies the moment someone
