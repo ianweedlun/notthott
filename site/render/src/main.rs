@@ -465,6 +465,11 @@ fn main() {
         .expect("write css/base.css");
     std::fs::write(css_dir.join("site.css"), design::DESIGN_CSS)
         .expect("write css/site.css");
+    // The /ask/ surface's own sheet ships beside site.css (a second
+    // hash-pinned asset, same discipline as #601: the ask form is a bare
+    // dark surface, not a paper-theme page).
+    std::fs::write(css_dir.join("ask.css"), design::ASK_CSS)
+        .expect("write css/ask.css");
 
     // The Prove-It pages: one per shipped capability, claims first, with
     // deep links that land on the exact claim card.

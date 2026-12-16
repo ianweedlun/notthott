@@ -10,10 +10,11 @@ externalized (link/file/icon) or carry a recorded reason." The old corpus
 carried ~11.8 KB of byte-identical CSS inlined into every page (~60% of an
 item page) and every gate called it healthy, because no gate measured size
 or cross-page duplication. This gate is the consequence, plus the
-externalization contract itself: two assets — `/css/base.css` (the vendored
-base layer) linked before `/css/site.css` (the theme) — one content-hashed
-`<link>` per asset per page, zero inline `<style>` blocks, and the strict
-server serving both stylesheets as `text/css`.
+externalization contract itself: three assets — `/css/base.css` (the vendored
+base layer) linked before `/css/site.css` (the theme) on every page, plus
+`/css/ask.css` on the `/ask/` route — one content-hashed `<link>` per asset
+per page where linked, zero inline `<style>` blocks, and the strict server
+serving all three stylesheets as `text/css`.
 
 Usage:
   size_gate.py                 # build the fixture, render, check (CI)
@@ -42,11 +43,12 @@ import item_page_gate as fixture_gate  # noqa: E402
 
 SERVER = REPO / "site" / "serve" / "notthott_site_server.py"
 
-# The stylesheet contract: two assets — /css/base.css (the vendored base
-# layer) and /css/site.css (the theme) — each linked once per page, base
-# before theme, each content-hash pinned in the query.
+# The stylesheet contract: three assets — /css/base.css (the vendored base
+# layer) linked before /css/site.css (the theme) on every page, plus
+# /css/ask.css on the /ask/ route — each content-hash pinned in the query.
 BASE_CSS_PATH = Path("css") / "base.css"
 THEME_CSS_PATH = Path("css") / "site.css"
+ASK_CSS_PATH = Path("css") / "ask.css"
 _BASE_LINK_RE = re.compile(
     r'<link\s+rel="stylesheet"\s+href="/css/base\.css\?v=([0-9a-f]{16})"\s*/?>',
     re.I)
@@ -125,26 +127,31 @@ def pages(dist: Path) -> list[Path]:
 
 
 def check_css_assets(dist: Path) -> dict[str, str]:
-    """Both assets exist and return their sha256 hex, keyed base/theme."""
+    """All three assets exist and return their sha256 hex, keyed base/theme/ask."""
     hashes: dict[str, str] = {}
-    for key, path in (("base", BASE_CSS_PATH), ("theme", THEME_CSS_PATH)):
+    for key, path in (
+        ("base", BASE_CSS_PATH),
+        ("theme", THEME_CSS_PATH),
+        ("ask", ASK_CSS_PATH),
+    ):
         css = dist / path
         if not css.is_file():
-            fail("css-asset-exists",
-                 f"{path} is missing — every page links it, so the link is "
-                 f"a 404 wearing a <link> tag")
+            why = ("every page links it, so the link is a 404 wearing a <link> tag"
+                   if key != "ask"
+                   else "the /ask/ route links it, so the route is a 404 wearing a <link> tag")
+            fail("css-asset-exists", f"{path} is missing — {why}")
         data = css.read_bytes()
         if not data:
             fail("css-asset-exists", f"{path} is empty")
         hashes[key] = hashlib.sha256(data).hexdigest()
-    allowed = {"base.css", "site.css"}
+    allowed = {"base.css", "site.css", "ask.css"}
     strays = [p.relative_to(dist) for p in dist.glob("css/*")
               if p.name not in allowed]
     if strays:
         fail("css-asset-exists",
              f"unexpected file(s) beside the stylesheets: "
-             f"{', '.join(map(str, strays))} — /css/base.css + /css/site.css, "
-             f"nothing else")
+             f"{', '.join(map(str, strays))} — /css/base.css + /css/site.css "
+             f"+ /css/ask.css, nothing else")
     return hashes
 
 
@@ -305,12 +312,13 @@ def serve_tree(dist: Path, server_script: Path | None = None):
 
 def check_serve_mime(dist: Path, hashes: dict[str, str],
                      server_script: Path | None = None) -> None:
-    """The strict server answers /css/base.css and /css/site.css with 200
-    and text/css, each byte-matching its pinned hash."""
+    """The strict server answers /css/base.css, /css/site.css and /css/ask.css
+    with 200 and text/css, each byte-matching its pinned hash."""
     proc, port = serve_tree(dist, server_script)
     try:
         for url, want in (("/css/base.css", hashes["base"]),
-                          ("/css/site.css", hashes["theme"])):
+                          ("/css/site.css", hashes["theme"]),
+                          ("/css/ask.css", hashes["ask"])):
             conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
             conn.request("GET", url)
             resp = conn.getresponse()
@@ -357,6 +365,12 @@ def plant_inline_style(dist: Path, tmp: Path) -> Path:
 def plant_missing_css(dist: Path, tmp: Path) -> Path:
     copy = mutate_copy(dist, tmp)
     (copy / BASE_CSS_PATH).unlink()
+    return copy
+
+
+def plant_missing_ask_css(dist: Path, tmp: Path) -> Path:
+    copy = mutate_copy(dist, tmp)
+    (copy / ASK_CSS_PATH).unlink()
     return copy
 
 
@@ -503,6 +517,7 @@ def self_test(dist: Path, hashes: dict[str, str], render_out: str) -> None:
     specs = [
         ("no-inline-style", lambda tmp: plant_inline_style(clean, tmp)),
         ("css-asset-exists", lambda tmp: plant_missing_css(clean, tmp)),
+        ("css-asset-exists", lambda tmp: plant_missing_ask_css(clean, tmp)),
         ("css-hash-pin", lambda tmp: plant_stale_hash(clean, tmp)),
         ("css-link", lambda tmp: plant_missing_link(clean, tmp)),
         ("css-link-order", lambda tmp: plant_link_order(clean, tmp)),
