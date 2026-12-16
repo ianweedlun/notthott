@@ -38,6 +38,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
+use std::sync::OnceLock;
 
 use notthott_data::{
     Item, ItemDrop, Quest, QuestDetail, QuestObjective, QuestReward, ReadModel,
@@ -699,8 +700,20 @@ pub const CAST_JSON: &str = include_str!("../../comments/cast.json");
 pub const ITEM_TEMPLATES: &str = include_str!("../../comments/item.json");
 pub const QUEST_TEMPLATES: &str = include_str!("../../comments/quest.json");
 
-pub fn cast() -> Result<Vec<Member>, String> {
-    let root = parse_json(CAST_JSON).map_err(|e| format!("cast.json: {e}"))?;
+/// The parsed cast, computed once per process. `CAST_JSON` is a
+/// compile-time constant and the parse is deterministic, so this returns
+/// the same value on every call — the cache changes no byte and no error,
+/// it only stops a 331 KB re-parse per page (profiled 2026-12-15: every
+/// sampled page spent its time inside `parse_json`).
+fn cast_cached() -> &'static Result<Vec<Member>, String> {
+    static CAST: OnceLock<Result<Vec<Member>, String>> = OnceLock::new();
+    CAST.get_or_init(|| {
+        let root = parse_json(CAST_JSON).map_err(|e| format!("cast.json: {e}"));
+        root.and_then(build_cast)
+    })
+}
+
+fn build_cast(root: Json) -> Result<Vec<Member>, String> {
     let entries = root
         .get("members")
         .and_then(Json::as_array)
@@ -792,6 +805,12 @@ pub fn cast() -> Result<Vec<Member>, String> {
     Ok(members)
 }
 
+/// Public cast accessor: a fresh owned copy of the once-parsed cast. The
+/// clone is per call and tiny (100 members); the parse happens once.
+pub fn cast() -> Result<Vec<Member>, String> {
+    cast_cached().clone()
+}
+
 fn is_colour(value: &str) -> bool {
     let bytes = value.as_bytes();
     bytes.len() == 7
@@ -872,6 +891,20 @@ pub fn block(
     block_in(kind, page_id, facts, floor, None)
 }
 
+/// The parsed template set for one page kind, computed once per process —
+/// same reasoning as `cast_cached`: the JSON is a compile-time constant and
+/// the parse is deterministic; re-parsing it per page was the render's
+/// whole wall time. Kind is validated by the caller before this runs.
+fn templates_cached(kind: &str) -> &'static Result<Vec<Template>, String> {
+    static ITEM: OnceLock<Result<Vec<Template>, String>> = OnceLock::new();
+    static QUEST: OnceLock<Result<Vec<Template>, String>> = OnceLock::new();
+    match kind {
+        "item" => ITEM.get_or_init(|| parse_templates(ITEM_TEMPLATES, "item")),
+        "quest" => QUEST.get_or_init(|| parse_templates(QUEST_TEMPLATES, "quest")),
+        _ => unreachable!("block_in validates the kind before parsing"),
+    }
+}
+
 /// `block` with the avatar cache root pinned: `None` reads the repo's live
 /// cache (the render path, warm after a bake); `Some(root)` pins the cache
 /// state so goldens and tests stay byte-stable regardless of which PNGs a
@@ -883,10 +916,14 @@ pub fn block_in(
     floor: Option<u32>,
     avatar_root: Option<&std::path::Path>,
 ) -> Result<Option<Block>, String> {
-    let templates = match kind {
-        "item" => parse_templates(ITEM_TEMPLATES, kind)?,
-        "quest" => parse_templates(QUEST_TEMPLATES, kind)?,
+    let parsed = match kind {
+        "item" => templates_cached("item"),
+        "quest" => templates_cached("quest"),
         other => return Err(format!("comments: unknown page kind {other:?}")),
+    };
+    let templates = match parsed {
+        Ok(templates) => templates,
+        Err(error) => return Err(error.clone()),
     };
     let eligible: Vec<&Template> = templates
         .iter()
@@ -895,11 +932,12 @@ pub fn block_in(
     if eligible.is_empty() {
         return Ok(None);
     }
-    let members = cast()?;
-    let roster: Vec<Member> = members
-        .into_iter()
+    let cast = cast_cached().as_ref().map_err(Clone::clone)?;
+    let roster: Vec<Member> = cast
+        .iter()
         .filter(|member| floor.map(|floor| member.level >= floor).unwrap_or(true))
         .filter(|member| eligible.iter().any(|entry| voice_matches(entry, member)))
+        .cloned()
         .collect();
     if roster.is_empty() {
         return Ok(None);

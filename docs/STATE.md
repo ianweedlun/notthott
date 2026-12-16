@@ -33,6 +33,24 @@
 > ≈ −230 MB (~28% of ~810 MB), not half. The design layer now iterates on
 > the fixture; the corpus render is a ship event (deploy t_7f06ed32).
 > Sequence after this card: perf t_c21e5c7b → deploy v1 → the page cards.
+>
+> **2026-12-15 (~21:15 EST), render perf STAGED (t_c21e5c7b, branch
+> `render-perf-parallel`):** the multi-hour render is dead. Profile-first
+> verdict: the cost was never I/O and never the serial loop — the renderer
+> re-parsed the compile-time comment JSON (templates + the 331 KB cast)
+> through the hand-rolled parser on EVERY page (gdb sampling: 10/10
+> samples inside `comments::Parser`; sys ≈ 0.04% of wall). Fix one: the
+> constant parse is cached once per process (`OnceLock`, same values and
+> errors) — fixture A/B 42.18 s → 0.55 s, byte-identical. Fix two: the
+> item/spell/quest page loops render on std scoped threads (no new
+> dependency; per-worker read connections since rusqlite is not Sync;
+> deterministic counter/icon-set merge). Full real corpus (build
+> 1.60.1.71427, 57,651 pages): ~3 s wall, twice, byte-identical between
+> runs — against ~7.3 h extrapolated for the old serial binary (measured
+> 0.454 s/page on the same path). Gates: fixture goldens zero-diff,
+> double-render `diff -rq` clean, real-model gate green on the full
+> corpus, page/design/precedence/integration green.
+> Sequence from here unchanged: deploy v1 → the page cards.
 
 > **2026-12-15, owner ruling `2026-12-15-retire-cmangos-world-db-ruling.md`:**
 > CMaNGOS data is retired as a source for our world data. There is no owner
