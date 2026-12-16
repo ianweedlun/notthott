@@ -27,10 +27,17 @@
   the threshold contains none — asserted by the self-test's boundary plants,
   and it skips each page's data spans plus the registered search-index
   JSON, so data tables no longer produce false duplication hits.
-- `size_gate.py --dist site/dist` is green on the real 71427 corpus:
+- `size_gate.py --dist site/dist` is green on the live 71427 corpus:
   57,660 pages, per-kind design-shell maxes character 28,691 / item 5,649 /
   prove-it 4,272 / quest 6,159 / root 8,862 / search 23,532 / spell 1,049,
   all within their budgets, no cross-page design duplication; the full run
-  completes in ~25 s (the old stride-1 scan could not finish the 290 MB
-  corpus inside the tool/CI window). `--self-test` is green with every
-  plant dying by name and the data-rich positives passing.
+  completes in 14-47 s depending on page cache (the scan is O(bytes), not
+  O(bytes × window)). `--self-test` is green with every plant dying by name
+  and the data-rich positives passing, and the default fixture run is green.
+- Rebased onto current main (8be76a97f8) so #619's three-asset contract
+  (`/css/base.css` + `/css/site.css` + `/css/ask.css`) is preserved rather
+  than reverted; the design-shell logic is unchanged by the rebase. The
+  live `site/dist` was rebuilt from current main with the same read model
+  and icon cache: `diff -rq` against the deployed tree shows exactly one
+  addition, `css/ask.css` — every other byte is identical — so the deploy
+  now carries #619 and the gate's three-asset contract.
