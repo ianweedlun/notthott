@@ -77,6 +77,15 @@ The tests did not change — only the name. "Provenance," "receipts," and
   only there — re-derived from product needs as capabilities ship. A gate
   names its unblock path. Gates catch what is measured; a recurring defect
   class becomes a gate assertion with a budget.
+- **Premises before merge (owner directive 2026-12-16).** Every crew PR
+  names the decisions and receipts it relies on in its Premises block. The
+  premise-check workflow re-checks them against main: a cited doc that
+  changed or was superseded pulls the PR's auto-merge arm and marks it
+  premise/stale; a PR that names no premise, or that adds a Cargo dependency
+  or a vendored file without recording its prior-art row, gets
+  premise/review. A verified PR that still matches the new head carries its
+  verify forward as carry/forward. The rule:
+  [`2026-12-16-pr-labelling-policy.md`](docs/decisions/2026-12-16-pr-labelling-policy.md).
 
 ## Current law, in order
 
@@ -110,7 +119,9 @@ The tests did not change — only the name. "Provenance," "receipts," and
 10. Licence declarations: [`2026-12-16-agpl-crate-declarations.md`](docs/decisions/2026-12-16-agpl-crate-declarations.md) —
    `data/` and `site/render/` are AGPL-3.0-or-later (owner choice, 2026-12-16).
 11. PR labelling policy: [`2026-12-16-pr-labelling-policy.md`](docs/decisions/2026-12-16-pr-labelling-policy.md) —
-    wave, verify, scope, hold and cull labels gate every PR's merge.
+    wave, verify, scope, hold, cull, carry/forward and premise labels gate
+    every PR's merge; premises are named in the PR body and re-checked by
+    machine.
 
 Everything else in `docs/decisions/archive/` is history: the bake-off and
 its addendum (decided by the Rust spike verdict), the spike verdict itself
