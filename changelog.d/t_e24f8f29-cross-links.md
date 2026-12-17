@@ -3,12 +3,19 @@
 - **Cross-links between entity pages (`site/render/src/linkify.rs`).** One
   index built from the read model at render start (items, NPCs, quests,
   zones), shared by every page. Prose fields — quest description,
-  completion text, objective text and objective rows — link the first
-  mention of a known entity name; matching is longest-name-first,
-  case-insensitive for multi-word names (a one-word name must be
-  capitalised in the prose — the zone `Ruins` and the NPC `Here!` exist in
-  the model and must not claim "the ruins of Zoram" or "here!"), never
-  touches text inside an existing anchor, `code`/`pre` block or heading,
+  completion text, objective text and objective rows, plus the zone and
+  NPC identity fields — link the first mention of a named entity under
+  three rules a hand-labelled 200-link sample measured at 97%
+  (`testing/linkify_precision_sample.json`, reproduced from a rendered
+  tree by `testing/linkify_prose_links.py`): the name must be proper-noun
+  shaped and at least two words (`LinkPolicy::prose_min_words` — a bare
+  `Stormwind`, `City`, `Hammer`, `Lady` or `Maul` is a noun or a fragment
+  of a longer name far more often than it is the indexed row), a name the
+  data writes in lower case (`new life`, `the good stuff`) never links, and
+  a match that opens a longer title (`Craftsman's Writ - Dense
+  Weightstone`, `Cauldron Lord`, `the stone watcher Fozruk`) stays text.
+  Matching is longest-name-first, case-insensitive for multi-word names,
+  never touches text inside an existing anchor, `code`/`pre` block or heading,
   never links the page to itself, and never links a name that resolves to
   more than one row (875 NPC and 472 item names are shared — an ambiguous
   name stays text).

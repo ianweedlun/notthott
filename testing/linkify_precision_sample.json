@@ -1,0 +1,2034 @@
+{
+ "what": "Hand-labelled precision sample of the prose cross-link pass (site/render/src/linkify.rs).",
+ "method": {
+  "render": "cargo run --locked -- --read-model wow_read.db --out dist --professions-map SkillGuide/SkillLine.csv",
+  "model": {
+   "built_at": "2026-12-17T21:51:05Z",
+   "counts": {
+    "items": 19377,
+    "quests": 6090,
+    "npcs": 15314,
+    "zones": 1375
+   }
+  },
+  "extractor": "testing/linkify_prose_links.py",
+  "command": "python3 testing/linkify_prose_links.py <out> --sample 200 --seed 7",
+  "sample": "uniform random over every prose-pass link, random.seed(7)",
+  "label_rule": "correct when the linked page is the entity the sentence means; wrong when the phrase is a different referent of the same spelling (a place phrase, a quest title used as prose, an object) or a title fragment"
+ },
+ "totals": {
+  "prose_links": 16819,
+  "sample": 200,
+  "wrong": 7
+ },
+ "precision": 0.965,
+ "entries": [
+  {
+   "n": 1,
+   "page": "8659",
+   "field": "objective_row_text",
+   "target": "/item/20865/",
+   "target_name": "Ivory Scarab",
+   "mention": "Ivory Scarab",
+   "context": "<<Ivory Scarab>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 2,
+   "page": "1739",
+   "field": "description",
+   "target": "/item/6913/",
+   "target_name": "Heartswood Core",
+   "mention": "heartswood core",
+   "context": "Using the <<heartswood core>>, you will be able to cast a spell at the summoning circle in the cryp",
+   "verdict": "correct"
+  },
+  {
+   "n": 3,
+   "page": "92169",
+   "field": "objective_text",
+   "target": "/quest/90647/",
+   "target_name": "The Staff of the Mountain",
+   "mention": "the Staff of the Mountain",
+   "context": "Use <<the Staff of the Mountain>> on 10  members of the Blackthorne Pact on the Summit of Eternity to r",
+   "verdict": "wrong",
+   "note": "prose means the quest item 'Staff of the Mountain'; the row is the quest of that name"
+  },
+  {
+   "n": 4,
+   "page": "447",
+   "field": "objective_row_text",
+   "target": "/item/3254/",
+   "target_name": "Skittering Blood",
+   "mention": "Skittering Blood",
+   "context": "<<Skittering Blood>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 5,
+   "page": "690",
+   "field": "description",
+   "target": "/zone/45/",
+   "target_name": "Arathi Highlands",
+   "mention": "Arathi Highlands",
+   "context": "g to.$B$BArchmage Trelane, my original master, fled Stromgarde in the <<Arathi Highlands>> not too long ago, and he's asked me to help him in recovering some of",
+   "verdict": "correct"
+  },
+  {
+   "n": 6,
+   "page": "868",
+   "field": "objective_text",
+   "target": "/zone/380/",
+   "target_name": "The Crossroads",
+   "mention": "the Crossroads",
+   "context": "Bring 12 Silithid Eggs and the Digging Claw to Korran at <<the Crossroads>>.",
+   "verdict": "correct"
+  },
+  {
+   "n": 7,
+   "page": "9245",
+   "field": "objective_row_text",
+   "target": "/item/7080/",
+   "target_name": "Essence of Water",
+   "mention": "Essence of Water",
+   "context": "<<Essence of Water>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 8,
+   "page": "532",
+   "field": "objective_row_text",
+   "target": "/item/3657/",
+   "target_name": "Hillsbrad Town Registry",
+   "mention": "Hillsbrad Town Registry",
+   "context": "<<Hillsbrad Town Registry>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 9,
+   "page": "99052",
+   "field": "start_npc",
+   "target": "/npc/3142/",
+   "target_name": "Orgnil Soulscar",
+   "mention": "Orgnil Soulscar",
+   "context": "<<Orgnil Soulscar>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 10,
+   "page": "5062",
+   "field": "objective_text",
+   "target": "/item/12732/",
+   "target_name": "Incendia Agave",
+   "mention": "Incendia Agave",
+   "context": "Gather 10 bushels of <<Incendia Agave>>, and then consult Magatha Grimtotem on Elder Rise in Thunderbluff.",
+   "verdict": "correct"
+  },
+  {
+   "n": 11,
+   "page": "374",
+   "field": "description",
+   "target": "/zone/85/",
+   "target_name": "Tirisfal Glades",
+   "mention": "Tirisfal Glades",
+   "context": "Executor Zygand tells me you've been out killing Scarlet Crusaders. <<Tirisfal Glades>> is crawling with them.$b$bVarimathras, lieutenant to The Dark Lady, i",
+   "verdict": "correct"
+  },
+  {
+   "n": 12,
+   "page": "794",
+   "field": "start_npc",
+   "target": "/npc/3145/",
+   "target_name": "Zureetha Fargaze",
+   "mention": "Zureetha Fargaze",
+   "context": "<<Zureetha Fargaze>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 13,
+   "page": "94345",
+   "field": "objective_row_text",
+   "target": "/item/15053/",
+   "target_name": "Volcanic Breastplate",
+   "mention": "Volcanic Breastplate",
+   "context": "Craftsman's Writ: <<Volcanic Breastplate>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 14,
+   "page": "93963",
+   "field": "objective_text",
+   "target": "/npc/2784/",
+   "target_name": "King Magni Bronzebeard",
+   "mention": "King Magni Bronzebeard",
+   "context": "instructions. Use the instructions received to locate and speak with <<King Magni Bronzebeard>>, High Tinker Mekkatorque, and Tyrande Whisperwind.",
+   "verdict": "correct"
+  },
+  {
+   "n": 15,
+   "page": "662",
+   "field": "objective_row_text",
+   "target": "/item/4488/",
+   "target_name": "Spirit of Silverpine Charts",
+   "mention": "Spirit of Silverpine Charts",
+   "context": "<<Spirit of Silverpine Charts>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 16,
+   "page": "5927",
+   "field": "objective_text",
+   "target": "/npc/3033/",
+   "target_name": "Turak Runetotem",
+   "mention": "Turak Runetotem",
+   "context": "Speak with <<Turak Runetotem>> on the Elder Rise of Thunder Bluff.",
+   "verdict": "correct"
+  },
+  {
+   "n": 17,
+   "page": "842",
+   "field": "start_npc",
+   "target": "/npc/3337/",
+   "target_name": "Kargal Battlescar",
+   "mention": "Kargal Battlescar",
+   "context": "<<Kargal Battlescar>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 18,
+   "page": "94258",
+   "field": "objective_row_text",
+   "target": "/item/4623/",
+   "target_name": "Lesser Stoneshield Potion",
+   "mention": "Lesser Stoneshield Potion",
+   "context": "<<Lesser Stoneshield Potion>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 19,
+   "page": "543",
+   "field": "objective_row_text",
+   "target": "/item/3684/",
+   "target_name": "Perenolde Tiara",
+   "mention": "Perenolde Tiara",
+   "context": "<<Perenolde Tiara>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 20,
+   "page": "1164",
+   "field": "objective_text",
+   "target": "/npc/4481/",
+   "target_name": "Marcel Dabyrie",
+   "mention": "Marcel Dabyrie",
+   "context": "Bring Kenata, Fardel, and <<Marcel Dabyrie>>'s Heads to Genavie Callow in Undercity.",
+   "verdict": "correct"
+  },
+  {
+   "n": 21,
+   "page": "5223",
+   "field": "objective_text",
+   "target": "/npc/11053/",
+   "target_name": "High Priestess MacDonnell",
+   "mention": "High Priestess MacDonnell",
+   "context": "Bring the Filled Writhing Haunt Bottle to <<High Priestess MacDonnell>> at Chillwind Camp, Western Plaguelands.",
+   "verdict": "correct"
+  },
+  {
+   "n": 22,
+   "page": "567",
+   "field": "objective_text",
+   "target": "/npc/2451/",
+   "target_name": "Farmer Kalaba",
+   "mention": "Farmer Kalaba",
+   "context": "bounty on Clerk Horrace Whitesteed, Citizen Wilkes, Miner Hackett and <<Farmer Kalaba>>.",
+   "verdict": "correct"
+  },
+  {
+   "n": 23,
+   "page": "92458",
+   "field": "end_npc",
+   "target": "/npc/269127/",
+   "target_name": "Image of Archmage Modera",
+   "mention": "Image of Archmage Modera",
+   "context": "<<Image of Archmage Modera>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 24,
+   "page": "452",
+   "field": "objective_text",
+   "target": "/npc/2058/",
+   "target_name": "Deathstalker Faerleia",
+   "mention": "Deathstalker Faerleia",
+   "context": "Help <<Deathstalker Faerleia>> kill the Pyrewood Council.",
+   "verdict": "correct"
+  },
+  {
+   "n": 25,
+   "page": "5166",
+   "field": "objective_row_text",
+   "target": "/item/12607/",
+   "target_name": "Brilliant Chromatic Scale",
+   "mention": "Brilliant Chromatic Scale",
+   "context": "<<Brilliant Chromatic Scale>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 26,
+   "page": "438",
+   "field": "start_npc",
+   "target": "/npc/1952/",
+   "target_name": "High Executor Hadrec",
+   "mention": "High Executor Hadrec",
+   "context": "<<High Executor Hadrec>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 27,
+   "page": "1380",
+   "field": "objective_row_text",
+   "target": "/item/6077/",
+   "target_name": "Maraudine Key Fragment",
+   "mention": "Maraudine Key Fragment",
+   "context": "<<Maraudine Key Fragment>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 28,
+   "page": "8161",
+   "field": "objective_text",
+   "target": "/item/19725/",
+   "target_name": "Arathi Resource Crate",
+   "mention": "Arathi Resource Crate",
+   "context": "Win the battle for Arathi Basin, get an <<Arathi Resource Crate>>, and return it to Deathstalker Mortis at Hammerfall.",
+   "verdict": "correct"
+  },
+  {
+   "n": 29,
+   "page": "94050",
+   "field": "objective_text",
+   "target": "/npc/254411/",
+   "target_name": "Quel'dora Quickgale",
+   "mention": "Quel'dora Quickgale",
+   "context": "Speak to <<Quel'dora Quickgale>> in Valanaar.",
+   "verdict": "correct"
+  },
+  {
+   "n": 30,
+   "page": "1531",
+   "field": "description",
+   "target": "/zone/400/",
+   "target_name": "Thousand Needles",
+   "mention": "Thousand Needles",
+   "context": "f worthy of the air totem, but first, ya must fin' Prate Cloudseer in <<Thousand Needles>>. She be willin' ta tell ya how to get yer air totem if ya treat her w",
+   "verdict": "correct"
+  },
+  {
+   "n": 31,
+   "page": "1104",
+   "field": "objective_text",
+   "target": "/zone/439/",
+   "target_name": "The Shimmering Flats",
+   "mention": "the Shimmering Flats",
+   "context": "Bring 6 Salty Scorpid Venoms to Fizzle Brassbolts in <<the Shimmering Flats>>.",
+   "verdict": "correct"
+  },
+  {
+   "n": 32,
+   "page": "8501",
+   "field": "objective_row_text",
+   "target": "/npc/11698/",
+   "target_name": "Hive'Ashi Stinger",
+   "mention": "Hive'Ashi Stinger",
+   "context": "<<Hive'Ashi Stinger>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 33,
+   "page": "3106",
+   "field": "objective_text",
+   "target": "/zone/132/",
+   "target_name": "Coldridge Valley",
+   "mention": "Coldridge Valley",
+   "context": "Read the Simple Rune and speak to Thran Khorman in <<Coldridge Valley>>.",
+   "verdict": "correct"
+  },
+  {
+   "n": 34,
+   "page": "950",
+   "field": "description",
+   "target": "/item/5272/",
+   "target_name": "Insane Scribbles",
+   "mention": "insane scribbles",
+   "context": "scrollwork twists into grotesque shapes.$B$BTearing away one page of <<insane scribbles>> is all that is possible before a swoon overtakes you.",
+   "verdict": "correct"
+  },
+  {
+   "n": 35,
+   "page": "3528",
+   "field": "objective_row_text",
+   "target": "/item/10662/",
+   "target_name": "Filled Egg of Hakkar",
+   "mention": "Filled Egg of Hakkar",
+   "context": "<<Filled Egg of Hakkar>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 36,
+   "page": "78676",
+   "field": "objective_text",
+   "target": "/zone/204/",
+   "target_name": "Pyrewood Village",
+   "mention": "Pyrewood Village",
+   "context": "nside of the Scarlet Monastery. Then, return it to C's dead drop near <<Pyrewood Village>>. You must complete the job alone.",
+   "verdict": "correct"
+  },
+  {
+   "n": 37,
+   "page": "891",
+   "field": "objective_row_text",
+   "target": "/item/5078/",
+   "target_name": "Theramore Medal",
+   "mention": "Theramore Medal",
+   "context": "<<Theramore Medal>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 38,
+   "page": "574",
+   "field": "objective_row_text",
+   "target": "/npc/938/",
+   "target_name": "Kurzen Commando",
+   "mention": "Kurzen Commando",
+   "context": "<<Kurzen Commando>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 39,
+   "page": "547",
+   "field": "start_npc",
+   "target": "/npc/2419/",
+   "target_name": "Deathguard Humbert",
+   "mention": "Deathguard Humbert",
+   "context": "<<Deathguard Humbert>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 40,
+   "page": "4723",
+   "field": "objective_text",
+   "target": "/npc/10219/",
+   "target_name": "Gwennyth Bly'Leggonde",
+   "mention": "Gwennyth Bly'Leggonde",
+   "context": "Take the Sea Creature Bones to <<Gwennyth Bly'Leggonde>> in Auberdine.",
+   "verdict": "correct"
+  },
+  {
+   "n": 41,
+   "page": "98297",
+   "field": "objective_text",
+   "target": "/zone/1038/",
+   "target_name": "Dragonmaw Gates",
+   "mention": "Dragonmaw Gates",
+   "context": "Kill the Subdued Dragonspawn at the <<Dragonmaw Gates>> for Howin Kindfeather.",
+   "verdict": "correct"
+  },
+  {
+   "n": 42,
+   "page": "94287",
+   "field": "description",
+   "target": "/item/10500/",
+   "target_name": "Fire Goggles",
+   "mention": "Fire Goggles",
+   "context": "<Penned in faded ink, the note is requesting $2oa <<Fire Goggles>>, along with information about delivery location and payment. At the b",
+   "verdict": "correct"
+  },
+  {
+   "n": 43,
+   "page": "8560",
+   "field": "objective_text",
+   "target": "/item/20927/",
+   "target_name": "Ouro's Intact Hide",
+   "mention": "Ouro's Intact Hide",
+   "context": "Bring <<Ouro's Intact Hide>>, 2 Idols of Death, 5 Bronze Scarabs and 5 Ivory Scarabs to Kandrostra",
+   "verdict": "correct"
+  },
+  {
+   "n": 44,
+   "page": "96252",
+   "field": "objective_text",
+   "target": "/npc/249220/",
+   "target_name": "Wormwing Harpy",
+   "mention": "Wormwing Harpy",
+   "context": "Collect 8 Tarnished Highfeather Bangles from <<Wormwing Harpy>> nests.",
+   "verdict": "correct"
+  },
+  {
+   "n": 45,
+   "page": "95378",
+   "field": "objective_row_text",
+   "target": "/item/273291/",
+   "target_name": "Bones of Tyaeha Darkoath",
+   "mention": "Bones of Tyaeha Darkoath",
+   "context": "<<Bones of Tyaeha Darkoath>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 46,
+   "page": "9201",
+   "field": "objective_text",
+   "target": "/item/13461/",
+   "target_name": "Greater Arcane Protection Potion",
+   "mention": "Greater Arcane Protection Potion",
+   "context": "Deliver 15 <<Greater Arcane Protection Potion>>s and the Craftsman's Writ - Greater Arcane Protection Potion - to Pac",
+   "verdict": "correct"
+  },
+  {
+   "n": 47,
+   "page": "8360",
+   "field": "objective_row_text",
+   "target": "/npc/6746/",
+   "target_name": "Innkeeper Pala",
+   "mention": "Innkeeper Pala",
+   "context": "<<Innkeeper Pala>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 48,
+   "page": "6133",
+   "field": "objective_text",
+   "target": "/zone/2276/",
+   "target_name": "Quel'Lithien Lodge",
+   "mention": "Quel'Lithien lodge",
+   "context": "ds and recover the Quel'Thalas Registry. The item is somewhere in the <<Quel'Lithien lodge>>.$B$BYou must also slay 8 Rangers, 8 Pathstriders, and 8 Woodsmen.",
+   "verdict": "correct"
+  },
+  {
+   "n": 49,
+   "page": "3093",
+   "field": "objective_text",
+   "target": "/zone/221/",
+   "target_name": "Camp Narache",
+   "mention": "Camp Narache",
+   "context": "Read the Rune-Inscribed Note and speak to Meela Dawnstrider in <<Camp Narache>>.",
+   "verdict": "correct"
+  },
+  {
+   "n": 50,
+   "page": "6063",
+   "field": "objective_text",
+   "target": "/npc/1998/",
+   "target_name": "Webwood Lurker",
+   "mention": "Webwood Lurker",
+   "context": "Use the Taming Rod to tame a <<Webwood Lurker>>. Practice your skills, then return the Taming Rod to Dazalar in Dolan",
+   "verdict": "correct"
+  },
+  {
+   "n": 51,
+   "page": "765",
+   "field": "description",
+   "target": "/zone/224/",
+   "target_name": "Ravaged Caravan",
+   "mention": "ravaged caravan",
+   "context": "or Fizsprocket, you will find him at the Venture Co. mine east of the <<ravaged caravan>>. Bring me his clipboard, we shall see if we find out anything useful.",
+   "verdict": "correct"
+  },
+  {
+   "n": 52,
+   "page": "8366",
+   "field": "objective_row_text",
+   "target": "/npc/7858/",
+   "target_name": "Southsea Swashbuckler",
+   "mention": "Southsea Swashbuckler",
+   "context": "<<Southsea Swashbuckler>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 53,
+   "page": "98252",
+   "field": "start_npc",
+   "target": "/npc/267214/",
+   "target_name": "Va'xug Firefure",
+   "mention": "Va'xug Firefure",
+   "context": "<<Va'xug Firefure>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 54,
+   "page": "8979",
+   "field": "objective_row_text",
+   "target": "/item/21833/",
+   "target_name": "Cologne Bottle",
+   "mention": "Cologne Bottle",
+   "context": "<<Cologne Bottle>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 55,
+   "page": "95107",
+   "field": "objective_row_text",
+   "target": "/item/268507/",
+   "target_name": "Broken Staff",
+   "mention": "Broken Staff",
+   "context": "<<Broken Staff>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 56,
+   "page": "8123",
+   "field": "objective_text",
+   "target": "/item/19725/",
+   "target_name": "Arathi Resource Crate",
+   "mention": "Arathi Resource Crate",
+   "context": "Win the battle for Arathi Basin, get an <<Arathi Resource Crate>>, and return it to Deathstalker Mortis at Hammerfall.",
+   "verdict": "correct"
+  },
+  {
+   "n": 57,
+   "page": "694",
+   "field": "description",
+   "target": "/zone/325/",
+   "target_name": "The Tower of Arathor",
+   "mention": "the Tower of Arathor",
+   "context": "All rested?$B$BHere's our next step: there're ogres all around <<the Tower of Arathor>> in Stromgarde. We're gonna need to activate the tower's defenses if y",
+   "verdict": "correct"
+  },
+  {
+   "n": 58,
+   "page": "1107",
+   "field": "description",
+   "target": "/zone/439/",
+   "target_name": "The Shimmering Flats",
+   "mention": "the Shimmering Flats",
+   "context": "ot brittle, and must be resistant to salt corrosion, or time spent on <<the Shimmering Flats>> will eat it away.$B$BHave you heard of the Vile Reef, $n?  It's off t",
+   "verdict": "correct"
+  },
+  {
+   "n": 59,
+   "page": "99203",
+   "field": "objective_text",
+   "target": "/npc/265756/",
+   "target_name": "Genn Fairweather",
+   "mention": "Genn Fairweather",
+   "context": "Learn the Journeyman Riding skill from <<Genn Fairweather>>.",
+   "verdict": "correct"
+  },
+  {
+   "n": 60,
+   "page": "93963",
+   "field": "objective_text",
+   "target": "/npc/275491/",
+   "target_name": "Randal Emerson",
+   "mention": "Randal Emerson",
+   "context": "Speak with <<Randal Emerson>> in Stormwind Keep to receive further instructions. Use the instructio",
+   "verdict": "correct"
+  },
+  {
+   "n": 61,
+   "page": "2518",
+   "field": "objective_row_text",
+   "target": "/item/8344/",
+   "target_name": "Silvery Spinnerets",
+   "mention": "Silvery Spinnerets",
+   "context": "<<Silvery Spinnerets>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 62,
+   "page": "8962",
+   "field": "objective_text",
+   "target": "/item/22226/",
+   "target_name": "Druidical Remains",
+   "mention": "Druidical Remains",
+   "context": "Acquire <<Druidical Remains>> and return them to Bodley inside Blackrock Mountain.",
+   "verdict": "correct"
+  },
+  {
+   "n": 63,
+   "page": "1791",
+   "field": "description",
+   "target": "/zone/36/",
+   "target_name": "Alterac Mountains",
+   "mention": "Alterac Mountains",
+   "context": "alk to Bath'rah the Windwatcher, a troll hermit who lives between the <<Alterac Mountains>> and the Western Plaguelands.  He is a skilled weapon maker and a powe",
+   "verdict": "correct"
+  },
+  {
+   "n": 64,
+   "page": "97958",
+   "field": "end_npc",
+   "target": "/npc/3549/",
+   "target_name": "Shelene Rhobart",
+   "mention": "Shelene Rhobart",
+   "context": "<<Shelene Rhobart>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 65,
+   "page": "94235",
+   "field": "description",
+   "target": "/item/7506/",
+   "target_name": "Gnomish Universal Remote",
+   "mention": "Gnomish Universal Remote",
+   "context": "<Penned in faded ink, the note is requesting $2oa <<Gnomish Universal Remote>>, along with information about delivery location and payment. At the b",
+   "verdict": "correct"
+  },
+  {
+   "n": 66,
+   "page": "384",
+   "field": "description",
+   "target": "/npc/1125/",
+   "target_name": "Crag Boar",
+   "mention": "crag boar",
+   "context": "e Alliance front. $b$bMaybe you can help me out?  If you bring me six <<crag boar>> ribs and a Rhapsody Malt from the tavern here, I'll give you the fami",
+   "verdict": "correct"
+  },
+  {
+   "n": 67,
+   "page": "745",
+   "field": "objective_text",
+   "target": "/npc/2993/",
+   "target_name": "Baine Bloodhoof",
+   "mention": "Baine Bloodhoof",
+   "context": "Tanners, 8 Palemane Skinners, and 5 Palemane Poachers, then return to <<Baine Bloodhoof>> in Bloodhoof Village.",
+   "verdict": "correct"
+  },
+  {
+   "n": 68,
+   "page": "8557",
+   "field": "objective_row_text",
+   "target": "/item/20860/",
+   "target_name": "Silver Scarab",
+   "mention": "Silver Scarab",
+   "context": "<<Silver Scarab>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 69,
+   "page": "8903",
+   "field": "objective_text",
+   "target": "/npc/16105/",
+   "target_name": "Aristan Mottar",
+   "mention": "Aristan Mottar",
+   "context": "Get a Stormwind Guard's Card and return it to <<Aristan Mottar>> in Stormwind.",
+   "verdict": "correct"
+  },
+  {
+   "n": 70,
+   "page": "9061",
+   "field": "objective_text",
+   "target": "/item/12360/",
+   "target_name": "Arcanite Bar",
+   "mention": "Arcanite Bar",
+   "context": "im the following: 1 Desecrated Wristguards, 6 Wartorn Chain Scraps, 1 <<Arcanite Bar>> and 2 Cured Rugged Hides.",
+   "verdict": "correct"
+  },
+  {
+   "n": 71,
+   "page": "98298",
+   "field": "description",
+   "target": "/zone/230/",
+   "target_name": "The Greymane Wall",
+   "mention": "the Greymane Wall",
+   "context": "clearly spread their curse a different way. I would know how.  Go to <<the Greymane Wall>> to the south. The worgen seem to be spreading to the humans nearby. T",
+   "verdict": "correct"
+  },
+  {
+   "n": 72,
+   "page": "95786",
+   "field": "objective_text",
+   "target": "/npc/2277/",
+   "target_name": "Loremaster Dibbs",
+   "mention": "Loremaster Dibbs",
+   "context": "Find <<Loremaster Dibbs>> in Southshore and bring him the Savage Coast Report Bundle.",
+   "verdict": "correct"
+  },
+  {
+   "n": 73,
+   "page": "649",
+   "field": "objective_text",
+   "target": "/npc/6987/",
+   "target_name": "Malton Droffers",
+   "mention": "Malton Droffers",
+   "context": "Talk to <<Malton Droffers>> in Orgrimmar.",
+   "verdict": "correct"
+  },
+  {
+   "n": 74,
+   "page": "865",
+   "field": "end_npc",
+   "target": "/npc/3446/",
+   "target_name": "Mebok Mizzyrix",
+   "mention": "Mebok Mizzyrix",
+   "context": "<<Mebok Mizzyrix>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 75,
+   "page": "7480",
+   "field": "objective_text",
+   "target": "/npc/14368/",
+   "target_name": "Lorekeeper Lydros",
+   "mention": "Lorekeeper Lydros",
+   "context": "mond, 2 Large Brilliant Shards, and 1 Frayed Abomination Stitching to <<Lorekeeper Lydros>> in Dire Maul to receive an Arcanum of Protection.",
+   "verdict": "correct"
+  },
+  {
+   "n": 76,
+   "page": "96991",
+   "field": "objective_text",
+   "target": "/item/275998/",
+   "target_name": "Galvinquam's Belongings",
+   "mention": "Galvinquam's Belongings",
+   "context": "Deliver <<Galvinquam's Belongings>> to Marn Euhron in the Summit.",
+   "verdict": "correct"
+  },
+  {
+   "n": 77,
+   "page": "596",
+   "field": "objective_row_text",
+   "target": "/item/3915/",
+   "target_name": "Bloody Bone Necklace",
+   "mention": "Bloody Bone Necklace",
+   "context": "<<Bloody Bone Necklace>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 78,
+   "page": "557",
+   "field": "end_npc",
+   "target": "/npc/2437/",
+   "target_name": "Keeper Bel'varil",
+   "mention": "Keeper Bel'varil",
+   "context": "<<Keeper Bel'varil>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 79,
+   "page": "8514",
+   "field": "objective_row_text",
+   "target": "/item/2319/",
+   "target_name": "Medium Leather",
+   "mention": "Medium Leather",
+   "context": "<<Medium Leather>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 80,
+   "page": "94914",
+   "field": "end_npc",
+   "target": "/npc/11802/",
+   "target_name": "Dendrite Starblaze",
+   "mention": "Dendrite Starblaze",
+   "context": "<<Dendrite Starblaze>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 81,
+   "page": "8058",
+   "field": "objective_text",
+   "target": "/zone/3357/",
+   "target_name": "Yojamba Isle",
+   "mention": "Yojamba Isle",
+   "context": "iendly with the Zandalar Tribe.$B$BJin'rokh the Breaker is located on <<Yojamba Isle>>, Stranglethorn Vale.",
+   "verdict": "correct"
+  },
+  {
+   "n": 82,
+   "page": "86814",
+   "field": "objective_row_text",
+   "target": "/npc/235892/",
+   "target_name": "Prince Halanox",
+   "mention": "Prince Halanox",
+   "context": "<<Prince Halanox>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 83,
+   "page": "9043",
+   "field": "objective_text",
+   "target": "/item/22350/",
+   "target_name": "Desecrated Tunic",
+   "mention": "Desecrated Tunic",
+   "context": "elands will make a Redemption Tunic if you bring him the following: 1 <<Desecrated Tunic>>, 25 Wartorn Plate Scraps, 4 Arcanite Bars and 3 Cured Rugged Hides.",
+   "verdict": "correct"
+  },
+  {
+   "n": 84,
+   "page": "245",
+   "field": "objective_text",
+   "target": "/npc/888/",
+   "target_name": "Watcher Dodds",
+   "mention": "Watcher Dodds",
+   "context": "Kill 15 Pygmy Venom Web Spiders, and then report back to <<Watcher Dodds>> in Duskwood.",
+   "verdict": "correct"
+  },
+  {
+   "n": 85,
+   "page": "96050",
+   "field": "objective_text",
+   "target": "/npc/1700/",
+   "target_name": "Paxton Ganter",
+   "mention": "Paxton Ganter",
+   "context": "Speak with <<Paxton Ganter>> near Iceflow Lake in Dun Morogh to learn to craft a camping item for",
+   "verdict": "correct"
+  },
+  {
+   "n": 86,
+   "page": "9099",
+   "field": "objective_row_text",
+   "target": "/item/22376/",
+   "target_name": "Wartorn Cloth Scrap",
+   "mention": "Wartorn Cloth Scrap",
+   "context": "<<Wartorn Cloth Scrap>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 87,
+   "page": "2702",
+   "field": "objective_text",
+   "target": "/npc/7750/",
+   "target_name": "Corporal Thund Splithoof",
+   "mention": "Corporal Thund Splithoof",
+   "context": "Speak to <<Corporal Thund Splithoof>>.",
+   "verdict": "correct"
+  },
+  {
+   "n": 88,
+   "page": "1100",
+   "field": "start_npc",
+   "target": "/item/5791/",
+   "target_name": "Henrig Lonebrow's Journal",
+   "mention": "Henrig Lonebrow's Journal",
+   "context": "<<Henrig Lonebrow's Journal>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 89,
+   "page": "98208",
+   "field": "description",
+   "target": "/zone/150/",
+   "target_name": "Menethil Harbor",
+   "mention": "Menethil Harbor",
+   "context": "I came to <<Menethil Harbor>> from Auberdine, from the great tree Teldrassil, to recover a bloom of",
+   "verdict": "correct"
+  },
+  {
+   "n": 90,
+   "page": "542",
+   "field": "objective_text",
+   "target": "/item/3660/",
+   "target_name": "Tomes of Alterac",
+   "mention": "Tomes of Alterac",
+   "context": "Bring the <<Tomes of Alterac>> to Milton Sheaf in Stormwind.",
+   "verdict": "correct"
+  },
+  {
+   "n": 91,
+   "page": "5098",
+   "field": "objective_row_text",
+   "target": "/npc/10904/",
+   "target_name": "Andorhal Tower Three",
+   "mention": "Andorhal Tower Three",
+   "context": "<<Andorhal Tower Three>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 92,
+   "page": "8105",
+   "field": "objective_text",
+   "target": "/npc/14983/",
+   "target_name": "Field Marshal Oslight",
+   "mention": "Field Marshal Oslight",
+   "context": "he mine, the lumber mill, the blacksmith and the farm, then return to <<Field Marshal Oslight>> in Refuge Pointe.",
+   "verdict": "correct"
+  },
+  {
+   "n": 93,
+   "page": "1262",
+   "field": "objective_text",
+   "target": "/npc/4047/",
+   "target_name": "Zor Lonetree",
+   "mention": "Zor Lonetree",
+   "context": "Bring the Jeweled Pendant to <<Zor Lonetree>> in Orgrimmar.",
+   "verdict": "correct"
+  },
+  {
+   "n": 94,
+   "page": "6128",
+   "field": "start_npc",
+   "target": "/npc/3448/",
+   "target_name": "Tonga Runetotem",
+   "mention": "Tonga Runetotem",
+   "context": "<<Tonga Runetotem>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 95,
+   "page": "92466",
+   "field": "end_npc",
+   "target": "/npc/251374/",
+   "target_name": "Windshaper Boro",
+   "mention": "Windshaper Boro",
+   "context": "<<Windshaper Boro>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 96,
+   "page": "91732",
+   "field": "objective_text",
+   "target": "/npc/248266/",
+   "target_name": "Hagar Lowe",
+   "mention": "Hagar Lowe",
+   "context": "Collect 4 Mining Tools from Jasperlode Mine, then return to <<Hagar Lowe>> in Eastvale Logging Camp.",
+   "verdict": "correct"
+  },
+  {
+   "n": 97,
+   "page": "98298",
+   "field": "start_npc",
+   "target": "/npc/1938/",
+   "target_name": "Dalar Dawnweaver",
+   "mention": "Dalar Dawnweaver",
+   "context": "<<Dalar Dawnweaver>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 98,
+   "page": "759",
+   "field": "description",
+   "target": "/npc/2960/",
+   "target_name": "Prairie Wolf Alpha",
+   "mention": "prairie wolf alpha",
+   "context": "l to be pure, the land must offer the teeth of a fierce predator, the <<prairie wolf alpha>>. Find the alphas to the north, then return to me when your hunt is fi",
+   "verdict": "correct"
+  },
+  {
+   "n": 99,
+   "page": "2585",
+   "field": "objective_text",
+   "target": "/item/8392/",
+   "target_name": "Blasted Boar Lung",
+   "mention": "Blasted Boar Lung",
+   "context": "Bring three Scorpok Pincers, two Vulture Gizzards, and one <<Blasted Boar Lung>> to Bloodmage Drazial.",
+   "verdict": "correct"
+  },
+  {
+   "n": 100,
+   "page": "95122",
+   "field": "objective_text",
+   "target": "/npc/259961/",
+   "target_name": "Wharfmaster Whizzbuzz",
+   "mention": "Wharfmaster Whizzbuzz",
+   "context": "Kill 8 Eastsea Raiders and 8 Eastsea Bombardiers for <<Wharfmaster Whizzbuzz>>.",
+   "verdict": "correct"
+  },
+  {
+   "n": 101,
+   "page": "92551",
+   "field": "objective_row_text",
+   "target": "/item/252760/",
+   "target_name": "Stolen Shen'dar Supplies",
+   "mention": "Stolen Shen'dar Supplies",
+   "context": "<<Stolen Shen'dar Supplies>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 102,
+   "page": "7794",
+   "field": "start_npc",
+   "target": "/npc/14722/",
+   "target_name": "Clavicus Knavingham",
+   "mention": "Clavicus Knavingham",
+   "context": "<<Clavicus Knavingham>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 103,
+   "page": "1458",
+   "field": "objective_row_text",
+   "target": "/item/6246/",
+   "target_name": "Hatefury Claw",
+   "mention": "Hatefury Claw",
+   "context": "<<Hatefury Claw>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 104,
+   "page": "94314",
+   "field": "objective_row_text",
+   "target": "/item/10042/",
+   "target_name": "Cindercloth Robe",
+   "mention": "Cindercloth Robe",
+   "context": "<<Cindercloth Robe>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 105,
+   "page": "7811",
+   "field": "objective_text",
+   "target": "/npc/14724/",
+   "target_name": "Bubulo Acerbus",
+   "mention": "Bubulo Acerbus",
+   "context": "Deliver 60 runecloth to <<Bubulo Acerbus>>.",
+   "verdict": "correct"
+  },
+  {
+   "n": 106,
+   "page": "93738",
+   "field": "start_npc",
+   "target": "/npc/256083/",
+   "target_name": "Riaani Nightwind",
+   "mention": "Riaani Nightwind",
+   "context": "<<Riaani Nightwind>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 107,
+   "page": "9121",
+   "field": "objective_row_text",
+   "target": "/item/12811/",
+   "target_name": "Righteous Orb",
+   "mention": "Righteous Orb",
+   "context": "<<Righteous Orb>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 108,
+   "page": "81856",
+   "field": "objective_row_text",
+   "target": "/npc/221371/",
+   "target_name": "Dreamspring Stormcaller",
+   "mention": "Dreamspring Stormcaller",
+   "context": "<<Dreamspring Stormcaller>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 109,
+   "page": "5524",
+   "field": "objective_row_text",
+   "target": "/item/12844/",
+   "target_name": "Argent Dawn Valor Token",
+   "mention": "Argent Dawn Valor Token",
+   "context": "<<Argent Dawn Valor Token>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 110,
+   "page": "1740",
+   "field": "objective_text",
+   "target": "/item/6915/",
+   "target_name": "Large Soran'ruk Fragment",
+   "mention": "Large Soran'ruk Fragment",
+   "context": "Find 3 Soran'ruk Fragments and 1 <<Large Soran'ruk Fragment>> and return them to Doan Karhan in the Barrens.",
+   "verdict": "correct"
+  },
+  {
+   "n": 111,
+   "page": "771",
+   "field": "start_npc",
+   "target": "/npc/3054/",
+   "target_name": "Zarlman Two-Moons",
+   "mention": "Zarlman Two-Moons",
+   "context": "<<Zarlman Two-Moons>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 112,
+   "page": "2963",
+   "field": "objective_text",
+   "target": "/npc/2916/",
+   "target_name": "Historian Karnik",
+   "mention": "Historian Karnik",
+   "context": "Speak with <<Historian Karnik>> in the Hall of Explorers within Ironforge.",
+   "verdict": "correct"
+  },
+  {
+   "n": 113,
+   "page": "1781",
+   "field": "objective_text",
+   "target": "/item/6866/",
+   "target_name": "Symbol of Life",
+   "mention": "Symbol of Life",
+   "context": "Take the <<Symbol of Life>> to Gazin Tenorm in Stormwind.",
+   "verdict": "correct"
+  },
+  {
+   "n": 114,
+   "page": "5561",
+   "field": "objective_text",
+   "target": "/zone/2617/",
+   "target_name": "Scrabblescrew's Camp",
+   "mention": "Scrabblescrew's Camp",
+   "context": "Tamed Kodos and the Kodo Kombobulator back to Smeed Scrabblescrew at <<Scrabblescrew's Camp>>.",
+   "verdict": "correct"
+  },
+  {
+   "n": 115,
+   "page": "5636",
+   "field": "objective_text",
+   "target": "/npc/11406/",
+   "target_name": "High Priest Rohan",
+   "mention": "High Priest Rohan",
+   "context": "Speak to <<High Priest Rohan>> in Ironforge.",
+   "verdict": "correct"
+  },
+  {
+   "n": 116,
+   "page": "126",
+   "field": "objective_text",
+   "target": "/npc/415/",
+   "target_name": "Verner Osgood",
+   "mention": "Verner Osgood",
+   "context": "Bring Yowler's Paw to <<Verner Osgood>> in Lakeshire.",
+   "verdict": "correct"
+  },
+  {
+   "n": 117,
+   "page": "97884",
+   "field": "start_npc",
+   "target": "/npc/5819/",
+   "target_name": "Mirelle Tremayne",
+   "mention": "Mirelle Tremayne",
+   "context": "<<Mirelle Tremayne>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 118,
+   "page": "3201",
+   "field": "objective_text",
+   "target": "/npc/3836/",
+   "target_name": "Mountaineer Pebblebitty",
+   "mention": "Mountaineer Pebblebitty",
+   "context": "Take the Proof of Deed back to <<Mountaineer Pebblebitty>>.",
+   "verdict": "correct"
+  },
+  {
+   "n": 119,
+   "page": "6981",
+   "field": "start_npc",
+   "target": "/item/10441/",
+   "target_name": "Glowing Shard",
+   "mention": "Glowing Shard",
+   "context": "<<Glowing Shard>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 120,
+   "page": "7872",
+   "field": "objective_text",
+   "target": "/item/20558/",
+   "target_name": "Warsong Gulch Mark of Honor",
+   "mention": "Warsong Gulch Mark of Honor",
+   "context": "Enter Warsong Gulch and defeat the Horde, obtain a <<Warsong Gulch Mark of Honor>>, and return to Sentinel Farsong at the Silverwing Grove.",
+   "verdict": "correct"
+  },
+  {
+   "n": 121,
+   "page": "34",
+   "field": "description",
+   "target": "/npc/382/",
+   "target_name": "Marshal Marris",
+   "mention": "Marshal Marris",
+   "context": "d I know the brute who is doing it.  It's that forsaken boar, the one <<Marshal Marris>> has taken to calling Bellygrub.$b$bI won't be able to re-plant the da",
+   "verdict": "correct"
+  },
+  {
+   "n": 122,
+   "page": "1618",
+   "field": "objective_row_text",
+   "target": "/item/2857/",
+   "target_name": "Runed Copper Belt",
+   "mention": "Runed Copper Belt",
+   "context": "<<Runed Copper Belt>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 123,
+   "page": "94013",
+   "field": "objective_text",
+   "target": "/npc/252389/",
+   "target_name": "Quel'ana Quickgale",
+   "mention": "Quel'ana Quickgale",
+   "context": "stberry Lowlands. Practice your skills, then return the Taming Rod to <<Quel'ana Quickgale>> in Valanaar.",
+   "verdict": "correct"
+  },
+  {
+   "n": 124,
+   "page": "9556",
+   "field": "objective_text",
+   "target": "/npc/17415/",
+   "target_name": "Lordaeron Mage",
+   "mention": "Lordaeron Mage",
+   "context": "e Holy Water from within the city of Stratholme and deliver it to the <<Lordaeron Mage>> within the Mage Quarter of Stormwind or the Undercity when your side",
+   "verdict": "correct"
+  },
+  {
+   "n": 125,
+   "page": "8609",
+   "field": "objective_row_text",
+   "target": "/item/14529/",
+   "target_name": "Runecloth Bandage",
+   "mention": "Runecloth Bandage",
+   "context": "<<Runecloth Bandage>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 126,
+   "page": "1186",
+   "field": "objective_text",
+   "target": "/zone/439/",
+   "target_name": "The Shimmering Flats",
+   "mention": "the Shimmering Flats",
+   "context": "Speak with Razzeric on <<the Shimmering Flats>>.",
+   "verdict": "correct"
+  },
+  {
+   "n": 127,
+   "page": "493",
+   "field": "start_npc",
+   "target": "/npc/1937/",
+   "target_name": "Apothecary Renferrel",
+   "mention": "Apothecary Renferrel",
+   "context": "<<Apothecary Renferrel>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 128,
+   "page": "95791",
+   "field": "objective_text",
+   "target": "/quest/95775/",
+   "target_name": "The Drowned City",
+   "mention": "the Drowned City",
+   "context": "Slay 3 Saltseer Coroners and Captain Dreadrise in <<the Drowned City>>.",
+   "verdict": "wrong",
+   "note": "'the Drowned City' is a place here; the row is a quest of that name"
+  },
+  {
+   "n": 129,
+   "page": "91777",
+   "field": "description",
+   "target": "/item/248004/",
+   "target_name": "Arcane Explainer: Magical Stuff in Simple Words",
+   "mention": "Arcane Explainer: Magical Stuff in Simple Words",
+   "context": "g on Brother Paxton's list: \"Geomancy for Curious Young Wizards\" and \"<<Arcane Explainer: Magical Stuff in Simple Words>>\".  The kobolds must have taken them to the Jasperlode Mine. Please tr",
+   "verdict": "correct"
+  },
+  {
+   "n": 130,
+   "page": "92467",
+   "field": "objective_text",
+   "target": "/zone/16988/",
+   "target_name": "Rise of Spirits",
+   "mention": "Rise of Spirits",
+   "context": "Find the <<Rise of Spirits>> and drink the Earth Sapta.",
+   "verdict": "correct"
+  },
+  {
+   "n": 131,
+   "page": "92474",
+   "field": "description",
+   "target": "/npc/251361/",
+   "target_name": "Rorian the Dayseeker",
+   "mention": "Rorian the Dayseeker",
+   "context": "'t matter, but you get bonus points if you can land right in front of <<Rorian the Dayseeker>> and startle him! He won't like it but I'll certainly get a good laugh",
+   "verdict": "correct"
+  },
+  {
+   "n": 132,
+   "page": "92064",
+   "field": "objective_row_text",
+   "target": "/npc/254501/",
+   "target_name": "Tree Branch",
+   "mention": "Tree Branch",
+   "context": "<<Tree Branch>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 133,
+   "page": "959",
+   "field": "start_npc",
+   "target": "/npc/3665/",
+   "target_name": "Crane Operator Bigglefuzz",
+   "mention": "Crane Operator Bigglefuzz",
+   "context": "<<Crane Operator Bigglefuzz>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 134,
+   "page": "97290",
+   "field": "objective_text",
+   "target": "/npc/2055/",
+   "target_name": "Master Apothecary Faranell",
+   "mention": "Master Apothecary Faranell",
+   "context": "Report your findings to <<Master Apothecary Faranell>> in Undercity.",
+   "verdict": "correct"
+  },
+  {
+   "n": 135,
+   "page": "92516",
+   "field": "description",
+   "target": "/zone/16624/",
+   "target_name": "Shen'dar Village",
+   "mention": "Shen'dar Village",
+   "context": "of Hippogryph have recently established nesting grounds southeast of <<Shen'dar Village>> and they've been wreaking havoc on travelers on the road. I need some",
+   "verdict": "correct"
+  },
+  {
+   "n": 136,
+   "page": "569",
+   "field": "objective_row_text",
+   "target": "/npc/1144/",
+   "target_name": "Mosh'Ogg Witch Doctor",
+   "mention": "Mosh'Ogg Witch Doctor",
+   "context": "<<Mosh'Ogg Witch Doctor>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 137,
+   "page": "3643",
+   "field": "objective_text",
+   "target": "/item/4407/",
+   "target_name": "Accurate Scope",
+   "mention": "Accurate Scope",
+   "context": "Bring 6 Mithril Tubes, an <<Accurate Scope>>, and a 2 Advanced Target Dummies to Oglethorpe Obnoticus in Booty Bay",
+   "verdict": "correct"
+  },
+  {
+   "n": 138,
+   "page": "622",
+   "field": "objective_text",
+   "target": "/npc/770/",
+   "target_name": "Corporal Kaleb",
+   "mention": "Corporal Kaleb",
+   "context": "Bring Krazek's Fixed Pot to <<Corporal Kaleb>> at the Rebel Camp.",
+   "verdict": "correct"
+  },
+  {
+   "n": 139,
+   "page": "4770",
+   "field": "description",
+   "target": "/zone/2237/",
+   "target_name": "Whitereach Post",
+   "mention": "Whitereach Post",
+   "context": "hased away from one of the nests I got lost.$B$BI need to get back to <<Whitereach Post>>! Motega does not know that I am missing and will be furious to know t",
+   "verdict": "correct"
+  },
+  {
+   "n": 140,
+   "page": "94505",
+   "field": "objective_text",
+   "target": "/npc/258043/",
+   "target_name": "Norric Lochthane",
+   "mention": "Norric Lochthane",
+   "context": "Bring the Shard of Water to <<Norric Lochthane>> in Loch Modan.",
+   "verdict": "correct"
+  },
+  {
+   "n": 141,
+   "page": "2342",
+   "field": "objective_text",
+   "target": "/npc/5651/",
+   "target_name": "Patrick Garrett",
+   "mention": "Patrick Garrett",
+   "context": "Get <<Patrick Garrett>>'s family treasure from their family chest in the South Common Hall of",
+   "verdict": "correct"
+  },
+  {
+   "n": 142,
+   "page": "1041",
+   "field": "end_npc",
+   "target": "/npc/267/",
+   "target_name": "Clerk Daltry",
+   "mention": "Clerk Daltry",
+   "context": "<<Clerk Daltry>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 143,
+   "page": "8902",
+   "field": "objective_text",
+   "target": "/item/22265/",
+   "target_name": "Lovingly Composed Letter",
+   "mention": "Lovingly Composed Letter",
+   "context": "Deliver the <<Lovingly Composed Letter>> to Elenia Haydon near the bank in the Undercity.",
+   "verdict": "correct"
+  },
+  {
+   "n": 144,
+   "page": "482",
+   "field": "end_npc",
+   "target": "/npc/2121/",
+   "target_name": "Shadow Priest Allister",
+   "mention": "Shadow Priest Allister",
+   "context": "<<Shadow Priest Allister>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 145,
+   "page": "942",
+   "field": "objective_text",
+   "target": "/zone/150/",
+   "target_name": "Menethil Harbor",
+   "mention": "Menethil Harbor",
+   "context": "Take the mysterious fossil to Archaeologist Flagongut in <<Menethil Harbor>>.",
+   "verdict": "correct"
+  },
+  {
+   "n": 146,
+   "page": "6",
+   "field": "objective_text",
+   "target": "/npc/103/",
+   "target_name": "Garrick Padfoot",
+   "mention": "Garrick Padfoot",
+   "context": "Kill <<Garrick Padfoot>> and bring his head to Deputy Willem at Northshire Abbey.",
+   "verdict": "correct"
+  },
+  {
+   "n": 147,
+   "page": "1780",
+   "field": "objective_text",
+   "target": "/npc/6171/",
+   "target_name": "Duthorian Rall",
+   "mention": "Duthorian Rall",
+   "context": "Speak to <<Duthorian Rall>> in Stormwind.",
+   "verdict": "correct"
+  },
+  {
+   "n": 148,
+   "page": "933",
+   "field": "description",
+   "target": "/quest/98397/",
+   "target_name": "To Darnassus",
+   "mention": "to Darnassus",
+   "context": "There is another moonwell southeast of the entrance <<to Darnassus>>, on the shores of the Pools of Arlithrien. The Sentinels are having p",
+   "verdict": "wrong",
+   "note": "'the entrance to Darnassus' is a place phrase; the row is a quest named 'To Darnassus'"
+  },
+  {
+   "n": 149,
+   "page": "9232",
+   "field": "objective_row_text",
+   "target": "/item/12361/",
+   "target_name": "Blue Sapphire",
+   "mention": "Blue Sapphire",
+   "context": "<<Blue Sapphire>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 150,
+   "page": "274",
+   "field": "description",
+   "target": "/item/2939/",
+   "target_name": "Crocolisk Tear",
+   "mention": "crocolisk tear",
+   "context": "by mixing four components:  lurker venom, crushed Mo'Grosh crystal, a <<crocolisk tear>> and this disarming colloid.  Now tell Hinderweir before it's too late",
+   "verdict": "correct"
+  },
+  {
+   "n": 151,
+   "page": "667",
+   "field": "objective_row_text",
+   "target": "/npc/2610/",
+   "target_name": "Shakes O'Breen",
+   "mention": "Shakes O'Breen",
+   "context": "Defend <<Shakes O'Breen>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 152,
+   "page": "4742",
+   "field": "objective_row_text",
+   "target": "/item/12219/",
+   "target_name": "Unadorned Seal of Ascension",
+   "mention": "Unadorned Seal of Ascension",
+   "context": "<<Unadorned Seal of Ascension>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 153,
+   "page": "79953",
+   "field": "start_npc",
+   "target": "/npc/211022/",
+   "target_name": "Owen Thadd",
+   "mention": "Owen Thadd",
+   "context": "<<Owen Thadd>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 154,
+   "page": "1701",
+   "field": "objective_row_text",
+   "target": "/item/6838/",
+   "target_name": "Scorched Spider Fang",
+   "mention": "Scorched Spider Fang",
+   "context": "<<Scorched Spider Fang>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 155,
+   "page": "6344",
+   "field": "description",
+   "target": "/zone/1661/",
+   "target_name": "The Temple Gardens",
+   "mention": "the Temple Gardens",
+   "context": "in Darnassus to Rut'theran Village.  You will find the portal west of <<the Temple Gardens>>.",
+   "verdict": "correct"
+  },
+  {
+   "n": 156,
+   "page": "9045",
+   "field": "objective_row_text",
+   "target": "/item/22360/",
+   "target_name": "Desecrated Headpiece",
+   "mention": "Desecrated Headpiece",
+   "context": "<<Desecrated Headpiece>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 157,
+   "page": "9236",
+   "field": "objective_row_text",
+   "target": "/item/7080/",
+   "target_name": "Essence of Water",
+   "mention": "Essence of Water",
+   "context": "<<Essence of Water>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 158,
+   "page": "96992",
+   "field": "objective_text",
+   "target": "/zone/17145/",
+   "target_name": "Cradle of Tranquility",
+   "mention": "Cradle of Tranquility",
+   "context": "Look through the burned buildings in the <<Cradle of Tranquility>> for 6 Metal Brackets and 30 Nails and return to Johun \"Punchy\" Dillas",
+   "verdict": "correct"
+  },
+  {
+   "n": 159,
+   "page": "1151",
+   "field": "objective_text",
+   "target": "/item/5844/",
+   "target_name": "Fragments of Rok'Alim",
+   "mention": "Fragments of Rok'Alim",
+   "context": "Bring <<Fragments of Rok'Alim>> to Dorn Plainstalker in Thousand Needles.",
+   "verdict": "correct"
+  },
+  {
+   "n": 160,
+   "page": "1081",
+   "field": "objective_text",
+   "target": "/npc/7999/",
+   "target_name": "Tyrande Whisperwind",
+   "mention": "Tyrande Whisperwind",
+   "context": "Find <<Tyrande Whisperwind>> in Darnassus.",
+   "verdict": "correct"
+  },
+  {
+   "n": 161,
+   "page": "97946",
+   "field": "objective_text",
+   "target": "/quest/487/",
+   "target_name": "The Road to Darnassus",
+   "mention": "the road to Darnassus",
+   "context": "Speak with Nadyia Maneweaver on <<the road to Darnassus>> from Dolanaar to learn to craft a camping item for your profession on",
+   "verdict": "wrong",
+   "note": "'the road to Darnassus' is a route phrase; the row is a quest of that name"
+  },
+  {
+   "n": 162,
+   "page": "96264",
+   "field": "completion_text",
+   "target": "/npc/259023/",
+   "target_name": "Veyric Thunderhame",
+   "mention": "Veyric Thunderhame",
+   "context": "Bring the Tattered Note to <<Veyric Thunderhame>> in Arathi Highlands.",
+   "verdict": "correct"
+  },
+  {
+   "n": 163,
+   "page": "97265",
+   "field": "objective_row_text",
+   "target": "/npc/4670/",
+   "target_name": "Hatefury Rogue",
+   "mention": "Hatefury Rogue",
+   "context": "<<Hatefury Rogue>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 164,
+   "page": "97534",
+   "field": "objective_text",
+   "target": "/item/278191/",
+   "target_name": "Desert Debris",
+   "mention": "Desert Debris",
+   "context": "Quinn wants you to recover 7  pieces of <<Desert Debris>> and return to her in Gadgetzan.",
+   "verdict": "correct"
+  },
+  {
+   "n": 165,
+   "page": "8538",
+   "field": "objective_text",
+   "target": "/npc/15207/",
+   "target_name": "The Duke of Fathoms",
+   "mention": "the Duke of Fathoms",
+   "context": "Find a way to summon and slay the Duke of Cynders, <<the Duke of Fathoms>>, the Duke of Zephyrs and the Duke of Shards and report back to Comman",
+   "verdict": "correct"
+  },
+  {
+   "n": 166,
+   "page": "793",
+   "field": "objective_row_text",
+   "target": "/item/4615/",
+   "target_name": "Blacklash's Bindings",
+   "mention": "Blacklash's Bindings",
+   "context": "<<Blacklash's Bindings>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 167,
+   "page": "1531",
+   "field": "objective_text",
+   "target": "/npc/5905/",
+   "target_name": "Prate Cloudseer",
+   "mention": "Prate Cloudseer",
+   "context": "Find <<Prate Cloudseer>> in Thousand Needles.",
+   "verdict": "correct"
+  },
+  {
+   "n": 168,
+   "page": "939",
+   "field": "objective_row_text",
+   "target": "/item/11674/",
+   "target_name": "Jadefire Felbind",
+   "mention": "Jadefire Felbind",
+   "context": "<<Jadefire Felbind>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 169,
+   "page": "8969",
+   "field": "objective_text",
+   "target": "/quest/8996/",
+   "target_name": "Return to Bodley",
+   "mention": "Return to Bodley",
+   "context": "azier of Beckoning to summon forth the spirit of Kormok and slay him. <<Return to Bodley>> inside Blackrock Mountain with the Left Piece of Lord Valthalak's Amu",
+   "verdict": "wrong",
+   "note": "'Return to Bodley' is an instruction; the row is the next quest of that name"
+  },
+  {
+   "n": 170,
+   "page": "7061",
+   "field": "objective_text",
+   "target": "/zone/1638/",
+   "target_name": "Thunder Bluff",
+   "mention": "Thunder Bluff",
+   "context": "hen you are finished with the book, deliver it to Cairne Bloodhoof in <<Thunder Bluff>>.",
+   "verdict": "correct"
+  },
+  {
+   "n": 171,
+   "page": "97237",
+   "field": "start_npc",
+   "target": "/npc/2504/",
+   "target_name": "Donyal Tovald",
+   "mention": "Donyal Tovald",
+   "context": "<<Donyal Tovald>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 172,
+   "page": "2242",
+   "field": "objective_row_text",
+   "target": "/item/7737/",
+   "target_name": "Sethir's Journal",
+   "mention": "Sethir's Journal",
+   "context": "<<Sethir's Journal>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 173,
+   "page": "249",
+   "field": "description",
+   "target": "/item/3617/",
+   "target_name": "Pendant of Shadow",
+   "mention": "Pendant of Shadow",
+   "context": "e Tower of Ilgalar and face Morganth.$B$BDefeat him, and bring me his <<Pendant of Shadow>>.  Do this, and the kingdom will owe you much.",
+   "verdict": "correct"
+  },
+  {
+   "n": 174,
+   "page": "4602",
+   "field": "objective_row_text",
+   "target": "/item/9308/",
+   "target_name": "Grime-Encrusted Object",
+   "mention": "Grime-Encrusted Object",
+   "context": "<<Grime-Encrusted Object>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 175,
+   "page": "9202",
+   "field": "objective_text",
+   "target": "/npc/16283/",
+   "target_name": "Packmaster Stonebruiser",
+   "mention": "Packmaster Stonebruiser",
+   "context": "Healing Potions and the Craftsman's Writ - Major Healing Potion - to <<Packmaster Stonebruiser>> at Light's Hope Chapel in the Eastern Plaguelands.",
+   "verdict": "correct"
+  },
+  {
+   "n": 176,
+   "page": "1655",
+   "field": "objective_text",
+   "target": "/item/6992/",
+   "target_name": "Jordan's Ore Shipment",
+   "mention": "Jordan's Ore Shipment",
+   "context": "Bring <<Jordan's Ore Shipment>> to Bailor Stonehand in Loch Modan.",
+   "verdict": "correct"
+  },
+  {
+   "n": 177,
+   "page": "290",
+   "field": "description",
+   "target": "/npc/1217/",
+   "target_name": "Glorin Steelbrow",
+   "mention": "Glorin Steelbrow",
+   "context": "box.$B$BThen, after you have the cursed thing, bring it to the priest <<Glorin Steelbrow>> in town.",
+   "verdict": "correct"
+  },
+  {
+   "n": 178,
+   "page": "8323",
+   "field": "objective_text",
+   "target": "/quest/8319/",
+   "target_name": "Encrypted Twilight Texts",
+   "mention": "Encrypted Twilight Texts",
+   "context": "Hermit Ortell wants you to bring him 10 <<Encrypted Twilight Texts>>",
+   "verdict": "wrong",
+   "note": "prose counts the items 'Encrypted Twilight Texts'; the row is a quest of that name"
+  },
+  {
+   "n": 179,
+   "page": "843",
+   "field": "description",
+   "target": "/npc/3392/",
+   "target_name": "Prospector Khazgorm",
+   "mention": "Prospector Khazgorm",
+   "context": "odan excavation by force and bring to me the journal of their leader, <<Prospector Khazgorm>>.",
+   "verdict": "correct"
+  },
+  {
+   "n": 180,
+   "page": "6761",
+   "field": "objective_text",
+   "target": "/npc/4217/",
+   "target_name": "Mathrengyl Bearwalker",
+   "mention": "Mathrengyl Bearwalker",
+   "context": "Speak with <<Mathrengyl Bearwalker>> at the Cenarion Enclave of Darnassus.",
+   "verdict": "correct"
+  },
+  {
+   "n": 181,
+   "page": "9295",
+   "field": "start_npc",
+   "target": "/item/216956/",
+   "target_name": "Torn Letter",
+   "mention": "Torn Letter",
+   "context": "A <<Torn Letter>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 182,
+   "page": "2604",
+   "field": "objective_row_text",
+   "target": "/item/8396/",
+   "target_name": "Vulture Gizzard",
+   "mention": "Vulture Gizzard",
+   "context": "<<Vulture Gizzard>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 183,
+   "page": "9101",
+   "field": "objective_row_text",
+   "target": "/item/22370/",
+   "target_name": "Desecrated Belt",
+   "mention": "Desecrated Belt",
+   "context": "<<Desecrated Belt>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 184,
+   "page": "5219",
+   "field": "objective_text",
+   "target": "/zone/246/",
+   "target_name": "The Cauldron",
+   "mention": "the cauldron",
+   "context": "at the Cauldron Lord present there, and use its key to gain access to <<the cauldron>>.  You must have the Empty Dalson's Tears Bottle with you to secure a",
+   "verdict": "wrong",
+   "note": "'the cauldron' is the object whose key is used; the zone of that name is the region"
+  },
+  {
+   "n": 185,
+   "page": "98517",
+   "field": "objective_text",
+   "target": "/npc/254082/",
+   "target_name": "Aarnor Galestrike",
+   "mention": "Aarnor Galestrike",
+   "context": "Report to Sessaria Skystride or <<Aarnor Galestrike>> on Zephras Isle to continue your training as a Shaman.   You can retu",
+   "verdict": "correct"
+  },
+  {
+   "n": 186,
+   "page": "8709",
+   "field": "objective_row_text",
+   "target": "/item/20863/",
+   "target_name": "Clay Scarab",
+   "mention": "Clay Scarab",
+   "context": "<<Clay Scarab>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 187,
+   "page": "5221",
+   "field": "objective_row_text",
+   "target": "/item/13356/",
+   "target_name": "Somatic Intensifier",
+   "mention": "Somatic Intensifier",
+   "context": "<<Somatic Intensifier>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 188,
+   "page": "4022",
+   "field": "objective_text",
+   "target": "/npc/9459/",
+   "target_name": "Cyrus Therepentous",
+   "mention": "Cyrus Therepentous",
+   "context": "Show <<Cyrus Therepentous>> the Black Dragonflight Molt you received from Velarok Windblade.",
+   "verdict": "correct"
+  },
+  {
+   "n": 189,
+   "page": "5903",
+   "field": "objective_text",
+   "target": "/zone/3197/",
+   "target_name": "Chillwind Camp",
+   "mention": "Chillwind Camp",
+   "context": "you've gathered 100 Plagueland Termites, return to Nathaniel Dumah at <<Chillwind Camp>> in Western Plaguelands.",
+   "verdict": "correct"
+  },
+  {
+   "n": 190,
+   "page": "92519",
+   "field": "description",
+   "target": "/zone/314/",
+   "target_name": "Go'Shek Farm",
+   "mention": "Go'shek farm",
+   "context": "d be a far more reliable individual for this job.  Follow the road to <<Go'shek farm>>, south and a bit west of here. You'll likely find it packed and ready",
+   "verdict": "correct"
+  },
+  {
+   "n": 191,
+   "page": "5307",
+   "field": "objective_text",
+   "target": "/item/13350/",
+   "target_name": "Insignia of the Black Guard",
+   "mention": "Insignia of the Black Guard",
+   "context": "the Black Guard Swordsmith in Stratholme and destroy him. Recover the <<Insignia of the Black Guard>> and return to Seril Scourgebane.",
+   "verdict": "correct"
+  },
+  {
+   "n": 192,
+   "page": "4284",
+   "field": "objective_row_text",
+   "target": "/item/11188/",
+   "target_name": "Yellow Power Crystal",
+   "mention": "Yellow Power Crystal",
+   "context": "<<Yellow Power Crystal>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 193,
+   "page": "98095",
+   "field": "objective_text",
+   "target": "/item/279395/",
+   "target_name": "Apothecary Vials",
+   "mention": "Apothecary Vials",
+   "context": "Deathstalker Masoj needs you to place the three <<Apothecary Vials>> on peaks around Hillsbrad Foothills and return to him.",
+   "verdict": "correct"
+  },
+  {
+   "n": 194,
+   "page": "9100",
+   "field": "objective_row_text",
+   "target": "/item/22371/",
+   "target_name": "Desecrated Gloves",
+   "mention": "Desecrated Gloves",
+   "context": "<<Desecrated Gloves>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 195,
+   "page": "307",
+   "field": "objective_row_text",
+   "target": "/item/2640/",
+   "target_name": "Miners' Gear",
+   "mention": "Miners' Gear",
+   "context": "<<Miners' Gear>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 196,
+   "page": "298",
+   "field": "description",
+   "target": "/npc/1105/",
+   "target_name": "Jern Hornhelm",
+   "mention": "Jern Hornhelm",
+   "context": "t of my request for more blastpowder!  Here's the report.  Take it to <<Jern Hornhelm>>.  He's our local contact in Thelsamar.$B$BIt's not a difficult task,",
+   "verdict": "correct"
+  },
+  {
+   "n": 197,
+   "page": "7823",
+   "field": "start_npc",
+   "target": "/npc/14728/",
+   "target_name": "Rumstag Proudstrider",
+   "mention": "Rumstag Proudstrider",
+   "context": "<<Rumstag Proudstrider>>",
+   "verdict": "correct"
+  },
+  {
+   "n": 198,
+   "page": "96825",
+   "field": "objective_text",
+   "target": "/zone/362/",
+   "target_name": "Razor Hill",
+   "mention": "Razor Hill",
+   "context": "Cook Torka in <<Razor Hill>> wants you to collect 8 Prickly Pear Fruit from the Razormane Grounds",
+   "verdict": "correct"
+  },
+  {
+   "n": 199,
+   "page": "6607",
+   "field": "objective_text",
+   "target": "/zone/2521/",
+   "target_name": "Verdantis River",
+   "mention": "Verdantis River",
+   "context": "riker from the Sar'theris Strand in Desolace.$B$BFeralas Ahi from the <<Verdantis River>> of Feralas.$B$BSavage Coast Blue Sailfin from the Savage Coast of Str",
+   "verdict": "correct"
+  },
+  {
+   "n": 200,
+   "page": "3907",
+   "field": "objective_row_text",
+   "target": "/npc/9017/",
+   "target_name": "Lord Incendius",
+   "mention": "Lord Incendius",
+   "context": "<<Lord Incendius>>",
+   "verdict": "correct"
+  }
+ ]
+}

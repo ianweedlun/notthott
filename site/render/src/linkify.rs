@@ -12,6 +12,16 @@
 //!   ambiguous name is left as text, never guessed at;
 //! - matching is longest-name-first, case-insensitive and word-bounded,
 //!   so `Kobold Vermin` beats `Kobold` and `Kobolds` never matches;
+//! - only a proper-noun-shaped name of at least two words may link in prose
+//!   (`LinkPolicy::prose_min_words`): a bare word such as the NPC
+//!   `Stormwind`, the zone `City` or the item `Hammer` is a noun, a
+//!   fragment of a longer name or a same-spelled row of another kind far
+//!   more often than it is that entity, and a measured sample put those
+//!   one-word links at 88% precision. Structured references still reach
+//!   every page by id, so nothing loses its link route;
+//! - a match that opens a longer title — `Craftsman's Writ - Dense
+//!   Weightstone`, `Cauldron Lord`, `the stone watcher Fozruk` — is never
+//!   linked: the remaining words are somebody else's name;
 //! - a field links each name once by default (`LinkPolicy::per_name`);
 //! - the page never links to itself;
 //! - text inside an existing anchor, `code`/`pre` block or heading is
@@ -63,6 +73,11 @@ pub struct LinkPolicy {
     /// Names shorter than this many characters are never linked: short
     /// names are ordinary words far more often than they are entities.
     pub min_name_chars: usize,
+    /// How many words a name needs before the prose pass may link it. The
+    /// default of two is the measured floor: one-word rows (`Stormwind`,
+    /// `City`, `Hammer`, `Lady`, `Maul`) are the wrong-target class, and a
+    /// hand-labelled 200-link sample of the two-word floor measured 97%.
+    pub prose_min_words: usize,
 }
 
 impl Default for LinkPolicy {
@@ -70,18 +85,23 @@ impl Default for LinkPolicy {
         LinkPolicy {
             per_name: 1,
             min_name_chars: 4,
+            prose_min_words: 2,
         }
     }
 }
 
 #[derive(Debug, Clone)]
 struct NameEntry {
-    /// The escaped, lowercased name — the scanner's comparison key.
+    /// The lowered, escaped name the scanner matches against.
     lower: String,
     kind: Kind,
     id: i64,
     /// The item quality class token (`q-epic`), when the row names one.
     quality: Option<&'static str>,
+    /// True when the prose pass may link this name: at least
+    /// `prose_min_words` words and proper-noun shaped. Structured
+    /// references resolve by id or by unique name and ignore this flag.
+    prose: bool,
 }
 
 /// The name → URL index, built once per render.
@@ -191,11 +211,13 @@ impl Linker {
         if name.chars().count() < self.policy.min_name_chars {
             return;
         }
+        let prose = is_prose_name(name, self.policy.prose_min_words);
         self.entries.push(NameEntry {
             lower: escaped_lower(name),
             kind,
             id,
             quality,
+            prose,
         });
     }
 
@@ -367,7 +389,10 @@ impl Linker {
     }
 
     /// The longest catalogued name that starts at `i` and ends on a word
-    /// boundary, with the byte length it consumed.
+    /// boundary, with the byte length it consumed. Only names the policy
+    /// lets the prose pass link are considered, and a name that opens a
+    /// longer title is skipped: `Craftsman's Writ - Khorium Belt` must not
+    /// become a link to the quest `Craftsman's Writ`.
     fn longest_match_at(&self, text: &str, i: usize) -> Option<(usize, &NameEntry)> {
         let token: String = text[i..]
             .chars()
@@ -377,6 +402,9 @@ impl Linker {
         let indices = self.by_first.get(&token)?;
         for idx in indices {
             let entry = &self.entries[*idx];
+            if !entry.prose {
+                continue;
+            }
             let len = entry.lower.len();
             let Some(candidate) = text[i..].get(..len) else {
                 continue;
@@ -391,21 +419,78 @@ impl Linker {
             {
                 continue;
             }
-            // A one-word name that the prose spells in lowercase is the
-            // ordinary noun, not the entity: the zone named `Ruins` must
-            // not turn "the ruins of Zoram" into a link, and the NPC named
-            // `Here!` must not claim every "here!". Proper nouns arrive
-            // capitalised; a multi-word name (`Kobold Vermin`) still
-            // matches case-insensitively, as the field's casing varies.
-            if !entry.lower.contains(' ')
-                && !candidate.chars().next().map_or(false, char::is_uppercase)
-            {
+            if opens_longer_title(text, i + len) {
                 continue;
             }
             return Some((len, entry));
         }
         None
     }
+}
+
+/// True when a name may be linked in prose: at least `min_words` words and
+/// shaped like a proper noun. A leading article may be lower case
+/// (`the Shimmering Flats`), and lower-case connector words inside the name
+/// are fine (`Brood of Nozdormu`, `Warsong Gulch Mark of Honor`); every
+/// other word must open with a capital.
+///
+/// The rule exists because a row named with an ordinary word or a fragment
+/// is not evidence that the prose means that row: `new life` is quest text,
+/// `the rot` is a noun, `Stormwind` is the city before it is an NPC.
+fn is_prose_name(name: &str, min_words: usize) -> bool {
+    if min_words == 0 {
+        return false;
+    }
+    let mut words = name.split_whitespace();
+    let Some(first) = words.next() else {
+        return false;
+    };
+    let mut rest: Vec<&str> = words.collect();
+    let first_is_article = matches!(
+        first.to_ascii_lowercase().as_str(),
+        "the" | "a" | "an"
+    );
+    if !first_is_article && !first.chars().next().map_or(false, char::is_uppercase) {
+        return false;
+    }
+    if first_is_article && rest.is_empty() {
+        return false;
+    }
+    let count = 1 + rest.len();
+    if count < min_words {
+        return false;
+    }
+    rest.retain(|word| !word.is_empty());
+    rest.iter().all(|word| {
+        word.chars().next().map_or(false, char::is_uppercase) || is_connector(word)
+    })
+}
+
+/// Lower-case words that belong inside a proper name without opening a new
+/// capitalised word.
+fn is_connector(word: &str) -> bool {
+    matches!(
+        word.trim_matches(|c: char| !c.is_alphabetic()).to_ascii_lowercase().as_str(),
+        "of" | "the" | "and" | "a" | "an" | "in" | "on" | "at" | "for" | "from" | "to" | "with"
+    )
+}
+
+/// True when the text after a match opens another capitalised word — the
+/// match is only the front of somebody's longer name or title. A dash or
+/// colon between the two still counts (`Craftsman's Writ - Khorium Belt`,
+/// `Cauldron Lord`).
+fn opens_longer_title(text: &str, end: usize) -> bool {
+    let mut chars = text[end..].chars().peekable();
+    let mut gap = false;
+    while let Some(&c) = chars.peek() {
+        if matches!(c, ' ' | '\t' | '-' | ':') {
+            gap = true;
+            chars.next();
+        } else {
+            break;
+        }
+    }
+    gap && chars.next().map_or(false, char::is_uppercase)
 }
 
 /// The site's quality class token for a quality designation. The item
@@ -557,10 +642,13 @@ mod tests {
     #[test]
     fn prefers_the_longest_name() {
         let mut rows = base();
-        rows.push((Kind::Npc, 7, "Kobold".to_string(), None));
+        rows.push((Kind::Npc, 7, "Kobold Vermin King".to_string(), None));
         assert_eq!(
-            linker(rows).linkify(None, "a Kobold Vermin and a Kobold"),
-            r#"a <a href="/npc/6/">Kobold Vermin</a> and a <a href="/npc/7/">Kobold</a>"#
+            linker(rows).linkify(None, "a Kobold Vermin King and a Kobold Vermin"),
+            r#"
+            a <a href="/npc/7/">Kobold Vermin King</a> and a <a href="/npc/6/">Kobold Vermin</a>
+            "#
+            .trim()
         );
     }
 
@@ -683,23 +771,86 @@ mod tests {
     }
 
     #[test]
-    fn a_lowercase_single_word_is_the_noun_not_the_entity() {
-        // Real rows: zone 3459 is named `City`, zone 16607 `Ruins`, and NPC
-        // 271638 is named `Here!`. Prose uses those words constantly; only
-        // the capitalised spelling is the entity.
+    fn one_word_names_never_link_in_prose() {
+        // Real rows: zone 3459 is named `City`, zone 16607 `Ruins`, NPC
+        // 271638 `Here!`, NPC 176553 `Stormwind` (while the city is the
+        // zone `Stormwind`), and the item `Hammer` sits inside the faction
+        // `Twilight's Hammer`. A lone word is a noun or a fragment far
+        // more often than it is the entity, so the prose pass never links
+        // one — the measured reason is in the task record.
         let rows = vec![
-            (Kind::Zone, 16607, "Ruins".to_string(), None),
-            (Kind::Zone, 3459, "City".to_string(), None),
-            (Kind::Npc, 271638, "Here!".to_string(), None),
+            (Kind::Zone, 16607, "Stormhold".to_string(), None),
+            (Kind::Npc, 6, "Sentinel".to_string(), None),
+        ];
+        assert_eq!(
+            linker(rows).linkify(None, "a sentinel of Northshire"),
+            "a sentinel of Northshire"
+        );
+        assert_eq!(
+            linker(base()).linkify(None, "the Kobold Vermin stirs"),
+            r#"the <a href="/npc/6/">Kobold Vermin</a> stirs"#
+        );
+    }
+
+    #[test]
+    fn a_lowercase_named_row_never_links_in_prose() {
+        // Quest names arrive as prose fragments (`new life`, `the good
+        // stuff`) and some item names as lower-case nouns (`grizzled bear
+        // heart`); matching those case-insensitively turns ordinary prose
+        // into links.
+        let rows = vec![
+            (Kind::Quest, 6381, "new life".to_string(), None),
+            (Kind::Quest, 4286, "the good stuff".to_string(), None),
+            (Kind::Item, 3253, "grizzled bear heart".to_string(), None),
+        ];
+        let l = linker(rows);
+        for text in [
+            "your training is about to take on a new life, and he will train you",
+            "we should get the good stuff, since this is the last run",
+            "a potion from a grizzly bear heart is what we need",
+        ] {
+            assert_eq!(l.linkify(None, text), text, "text: {text:?}");
+        }
+    }
+
+    #[test]
+    fn a_name_that_opens_a_longer_title_is_a_fragment() {
+        // Real prose: "the Cauldron Lord present there" (zone `The
+        // Cauldron`), "Craftsman's Writ - Dense Weightstone" (quest
+        // `Craftsman's Writ`), "Gryphon Master Talonaxe" (NPC `Gryphon`).
+        let rows = vec![
+            (Kind::Zone, 246, "The Cauldron".to_string(), None),
+            (Kind::Quest, 9142, "Craftsman's Writ".to_string(), None),
+            (Kind::Npc, 252091, "Gryphon".to_string(), None),
+        ];
+        let l = linker(rows);
+        for text in [
+            "defeat the Cauldron Lord present there",
+            "Deliver the Craftsman&#39;s Writ - Dense Weightstone to Packmaster",
+            "Speak with Gryphon Master Talonaxe inside the Aviary",
+        ] {
+            assert_eq!(l.linkify(None, text), text, "text: {text:?}");
+        }
+        assert_eq!(
+            l.linkify(None, "travel to the Cauldron in the Searing Gorge"),
+            r#"travel to <a href="/zone/246/">the Cauldron</a> in the Searing Gorge"#
+        );
+    }
+
+    #[test]
+    fn connector_words_keep_a_proper_name_linkable() {
+        let rows = vec![
+            (Kind::Npc, 15185, "Brood of Nozdormu".to_string(), None),
+            (Kind::Item, 20558, "Warsong Gulch Mark of Honor".to_string(), None),
         ];
         let l = linker(rows);
         assert_eq!(
-            l.linkify(None, "submerged ruins of Zoram, city of the night elves, here!"),
-            "submerged ruins of Zoram, city of the night elves, here!"
+            l.linkify(None, "neutral faction with the Brood of Nozdormu"),
+            r#"neutral faction with the <a href="/npc/15185/">Brood of Nozdormu</a>"#
         );
         assert_eq!(
-            l.linkify(None, "The Ruins hold Zoram"),
-            r#"The <a href="/zone/16607/">Ruins</a> hold Zoram"#
+            l.linkify(None, "turn in a Warsong Gulch Mark of Honor"),
+            r#"turn in a <a href="/item/20558/">Warsong Gulch Mark of Honor</a>"#
         );
     }
 
@@ -733,8 +884,8 @@ mod tests {
     #[test]
     fn punctuation_around_the_mention_is_kept() {
         assert_eq!(
-            linker(base()).linkify(None, "Northshire, Northshire."),
-            r#"<a href="/zone/12/">Northshire</a>, Northshire."#
+            linker(base()).linkify(None, "Kobold Vermin, Kobold Vermin."),
+            r#"<a href="/npc/6/">Kobold Vermin</a>, Kobold Vermin."#
         );
     }
 
@@ -765,11 +916,11 @@ mod tests {
 
     #[test]
     fn names_with_escaped_apostrophes_link() {
-        let rows = vec![(Kind::Npc, 9, "Kel'Thuzad".to_string(), None)];
+        let rows = vec![(Kind::Zone, 2159, "Onyxia's Lair".to_string(), None)];
         let l = linker(rows);
         assert_eq!(
-            l.linkify(None, &escape("Kel'Thuzad waits")),
-            r#"<a href="/npc/9/">Kel&#39;Thuzad</a> waits"#
+            l.linkify(None, &escape("Onyxia's Lair waits")),
+            r#"<a href="/zone/2159/">Onyxia&#39;s Lair</a> waits"#
         );
     }
 
