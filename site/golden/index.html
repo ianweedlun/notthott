@@ -22,7 +22,7 @@ Playing yourself? <a href="/character/">Bring your exported character</a>.</p>
 </header>
 <script>
 var NTT_META = {built_at: "2026-11-18T11:06:40Z", build: "1.60.1.71139"};
-var KINDS = {item: 0, quest: 1, npc: 2, spell: 3};
+var KINDS = {item: 0, quest: 1, npc: 2, spell: 3, zone: 4};
 var MIN_TERM = 3;
 // One quality lookup, keyed by the client's OverallQualityID. The palette is
 // Wowhead's; a missing or unknown id gets no class and therefore the default
@@ -149,7 +149,7 @@ function nttWatch(fetchUrl, onLoad, onFail) {
     render(nttFind(entries(), t), t);
   }
   function refresh() { if (!loaded) search(bar.value); }
-  nttWatch("/js/search-index.json?v=bfbcf4f27f6469d4", function (j) {
+  nttWatch("/js/search-index.json?v=00bc764983f0ac0d", function (j) {
     if (loaded) return;
     bootLoaded = true;
     INDEX = j;
@@ -161,7 +161,7 @@ function nttWatch(fetchUrl, onLoad, onFail) {
     refreshNote();
   });
   fullPending = true;
-  nttWatch("/search.json?v=2a0958999ee80bb2", function (j) {
+  nttWatch("/search.json?v=86caed4d346ed578", function (j) {
     fullPending = false;
     current = j;
     loaded = true;
