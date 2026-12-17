@@ -696,7 +696,7 @@ def check_pages(dist: Path, stamps: tuple, model: Path | None = None):
 
         # B11: hostile characters parse as text (checked concretely on 874).
         if id_ == 874:
-            hostile = "Salt & Pepper 'Cursed' \"Beta\" <v2>"
+            hostile = "Salt & Pepper, 'Cursed' \"Beta\" <v2>"
             texts = " ".join(page.texts)
             if hostile not in texts:
                 fail("escaping", "item 874: the hostile name did not round-trip as text")

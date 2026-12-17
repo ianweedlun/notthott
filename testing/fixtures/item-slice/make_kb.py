@@ -224,7 +224,7 @@ def main():
     cursor.execute("""
         INSERT INTO items (id, name, item_class, quality, sell_price_copper, starts_quest, wowhead, effects, zone, faction, min_level, max_level) 
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, (874, "Salt & Pepper 'Cursed' \"Beta\" <v2>", "Trade Goods", "Uncommon", 755, 0, "https://www.wowhead.com/item=874", '{}', 'Orgrimmar', 'Horde', 1, 60))
+    """, (874, "Salt & Pepper, 'Cursed' \"Beta\" <v2>", "Trade Goods", "Uncommon", 755, 0, "https://www.wowhead.com/item=874", '{}', 'Orgrimmar', 'Horde', 1, 60))
     
     # Insert NPCs and Quests to satisfy A2. The quest id is deliberately
     # distinct from the npc id (both were 1, so a cross-kind source-table
@@ -314,7 +314,7 @@ def main():
         ("502", "Ghost Recipe", "Teaches: an item the KB never held", "Profession"),
         ("504", "Lone Spell", "A spell with no recipe at all", "Profession"),
         # 505: every HTML-hostile character a name can carry (B11 analog).
-        ("505", "Salt & Pepper 'Cursed' \"Beta\" <v2>", "Hostile <sub> & text", "Profession"),
+        ("505", "Salt & Pepper, 'Cursed' \"Beta\" <v2>", "Hostile <sub> & text", "Profession"),
         # 506: a spell row whose name is empty — filtered out of r_spells.
         ("506", "", "Named never", "Profession"),
     ]

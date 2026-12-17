@@ -264,7 +264,7 @@ def check_item_pages(dist: Path, expected: dict, fixture_traps: bool = True):
         # B11: hostile characters parse as text (checked concretely on 874,
         # a fixture trap row).
         if id_ == 874 and fixture_traps:
-            hostile = "Salt & Pepper 'Cursed' \"Beta\" <v2>"
+            hostile = "Salt & Pepper, 'Cursed' \"Beta\" <v2>"
             texts = " ".join(page.texts)
             if hostile not in texts:
                 fail("escaping", "item 874: the hostile name did not round-trip as text")
@@ -415,7 +415,7 @@ def check_spell_pages(dist: Path, expected: dict, fixture_traps: bool = True):
 
     # escaping, spell flavour: the hostile spell name round-trips as text.
     page505 = Page(spell_dir / "505" / "index.html")
-    hostile = "Salt & Pepper 'Cursed' \"Beta\" <v2>"
+    hostile = "Salt & Pepper, 'Cursed' \"Beta\" <v2>"
     if hostile not in " ".join(page505.texts):
         fail("escaping", "spell 505: the hostile name did not round-trip as text")
     if "<v2>" in page505.raw:
@@ -1969,6 +1969,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   results.noTier = surf1.indexOf('data-tier') < 0 && surf1.indexOf('data-source') < 0;
   results.profJoined = surf1.indexOf('Alchemy') >= 0;
   results.knownItemLinked = surf1.indexOf('href="/item/270099/"') >= 0;
+  // The mention itself, as the shared component renders it: the anchor's
+  // class and tooltip facts, the tier class on the inner span, the name in
+  // brackets. Exact bytes — a bare anchor beside these ids is the defect.
+  const mention = '<a class="item-link" data-item-id="270099" data-item-name="Magister Cowl"' +
+    ' data-quality="2" data-quality-class="q-uncommon" data-quality-name="Uncommon"' +
+    ' href="/item/270099/"><span class="q-uncommon">[Magister Cowl]</span></a>';
+  results.knownItemMention = surf1.indexOf(mention) >= 0;
   results.unknownItemNamed = /the KB records no name for item \\d+/.test(surf1);
   results.absentSection = surf1.indexOf('Not captured — your dump holds no bags block') >= 0;
   // the other fixture character: empty tables render "none", not "not captured"
@@ -2139,10 +2146,13 @@ def check_visitor_behaviour(script: str, dist: Path):
     if not names_path.is_file() or not profs_path.is_file():
         fail("visitor-refusals", "the KB join assets (item-names.json/professions.json) are missing")
     names = json.loads(names_path.read_text())
-    # The fixture's own item ids are not in the fixture KB, so the LINK
-    # path would never execute; inject one joined name to exercise it.
+    # The fixture's item ids are not in its KB, so the join path would never
+    # run for them; inject one entry in the shape the renderer emits (name,
+    # quality id, quality class, tier word), so the page's mention builder
+    # takes the same branch a real joined item takes.
     names = dict(names)
-    names["270099"] = "Magister Cowl"
+    names["270099"] = {"name": "Magister Cowl", "quality": 2,
+                       "class": "q-uncommon", "tier": "Uncommon"}
     want = {
         "imported": ["Douglas-6796", "Elan-6796"],
         "storedKey": True,
@@ -2151,6 +2161,7 @@ def check_visitor_behaviour(script: str, dist: Path):
         "noTier": True,
         "profJoined": True,
         "knownItemLinked": True,
+        "knownItemMention": True,
         "unknownItemNamed": True,
         "absentSection": True,
         "emptySection": True,
@@ -2247,10 +2258,12 @@ def plant(page_html: str, rule: str) -> str:
         return page_html.replace(">limited (stockMax 2)</td>", "</td>", 1)
     if rule == "npc-markup-escaped":
         # The other half of D2: a cost-item link escaped into visible text.
-        return page_html.replace(
-            '<a href="/item/868/">Example Item</a>',
+        # The anchor is the shared mention now, so match it by its href, not
+        # by the pre-component attribute order (which no longer exists).
+        return re.sub(
+            r'<a\b[^>]*\bhref="/item/868/"[^>]*>.*?</a>',
             "&lt;a href=&quot;/item/868/&quot;&gt;Example Item&lt;/a&gt;",
-            1,
+            page_html, count=1, flags=re.DOTALL,
         )
     if rule == "goldens":
         return page_html.replace("</h1>", "tampered</h1>", 1)
