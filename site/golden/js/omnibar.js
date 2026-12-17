@@ -15,7 +15,9 @@
  *          exactly as the form says
  *
  * The landing (`/`) has its own bar and its own handoff; it does not load
- * this file. `/ask/` is server-rendered and ships no script either.
+ * this file. `/ask/` is server-rendered but serves this same asset, so its
+ * bar takes the same binding — the route builds the script tag from the
+ * bytes it ships, and there is no second copy of this contract.
  */
 (function () {
   'use strict';

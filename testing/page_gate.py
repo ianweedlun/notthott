@@ -1923,13 +1923,11 @@ OMNIBAR_INPUT_RE = re.compile(r'<input\b[^>]*\btype="search"[^>]*>')
 OMNIBAR_SCRIPT_RE = re.compile(r'<script src="/js/omnibar\.js\?v=([0-9a-f]{16})"></script>')
 HEADER_ANCHOR_RE = re.compile(r"<a\b[^>]*>(.*?)</a>", re.S)
 # Pages that carry no masthead at all. The landing predates the shell and
-# keeps its own omnibar; quest/spell are the pre-shell templates the shell
-# rollout has not reached (they render `<nav><a href="/">notthott</a></nav>`,
-# no viewport meta). Both are NAMED exemptions: a new page kind that ships
-# without a masthead fails this rule instead of quietly joining the set.
-# The quest+spell shell rollout is the prerequisite for a literal "every
-# page"; this card does not claim it.
-NO_MASTHEAD_KINDS = {"quest", "spell"}
+# keeps its own hand-written bar (asserted below). Every other page carries
+# the masthead — quest and spell included since t_8ffb64fe rolled them onto
+# `design::shell`, which is what makes the owner's "every page" literal:
+# the exemption set these two kinds sat in is gone, so a new page kind that
+# ships without a masthead fails this rule instead of quietly joining one.
 NO_MASTHEAD_PAGES = {"index.html"}
 # Pages outside the shell that still carry the bar in their own <header> and
 # are asserted separately below (the visitor surface).
@@ -2029,9 +2027,9 @@ def check_shell_omnibar(dist: Path):
         the same discipline the tooltip asset follows;
     (c) no masthead anchor is named exactly `Search` or `Ask`: those two
         doors live in the footer, and the bar is the control;
-    (d) every page without a masthead is one of the named exemptions (the
-        landing, whose own omnibar is asserted here, and the pre-shell
-        quest/spell templates).
+    (d) every page without a masthead is the landing, whose own bar is
+        asserted here — a page kind with no masthead is a page with no
+        bar, and that is a failure, not an exemption.
     """
     asset = dist / "js" / "omnibar.js"
     if not asset.is_file():
@@ -2053,12 +2051,12 @@ def check_shell_omnibar(dist: Path):
         if header is None:
             if posix in NIGHT_BAR_PAGES:
                 continue
-            if posix not in NO_MASTHEAD_PAGES and kind not in NO_MASTHEAD_KINDS:
+            if posix not in NO_MASTHEAD_PAGES:
                 fail("shell-omnibar-coverage",
                      f"{posix}: the page carries no masthead — the omnibar "
-                     "lives in the masthead, so this page has no bar. A page "
-                     "kind joins NO_MASTHEAD_KINDS only with a recorded "
-                     "reason (quest/spell are waiting on the shell rollout)")
+                     "lives in the masthead, so this page has no bar. Every "
+                     "rendered page kind carries the shell; only the landing "
+                     "(index.html) keeps its own hand-written bar")
             # The landing keeps its own hand-written bar (it predates the
             # shell); it must still be one #omnibar and no #q second box.
             if posix == "index.html":
@@ -2507,7 +2505,11 @@ def plant(page_html: str, rule: str) -> str:
     if rule == "recipe-lineage-verbatim":
         return page_html.replace('data-lineage-build="1.60.1.70000"', 'data-lineage-build="1.60.1.99999"', 1)
     if rule == "meta-build-not-lineage":
-        return re.sub(r"\(KB build [\w.]+\)", "(KB build)", page_html, count=1)
+        # Every visible copy: the page's own "Read model built at" line and
+        # the shell footer both name the model's build, so a plant that
+        # strips one leaves the other vouching — the lie is the build
+        # absent from the page entirely while the lineage build stays.
+        return re.sub(r"\(KB build [\w.]+\)", "(KB build)", page_html)
     if rule == "kb-by-construction-source":
         # A kb cell whose source is NEITHER a db/table/id row nor a
         # kb-by-construction/<table> name — an invented stamp.
@@ -2549,9 +2551,12 @@ def plant(page_html: str, rule: str) -> str:
             'data-absent="1">the KB records no quest_level for this quest</td>',
             'data-absent="1"></td>', 1)
     if rule == "quest-no-wowhead":
+        # The shell owns the `<main>` tag now, so anchor on the page's own
+        # `<h1>` — a plant keyed to a template string that moved no-ops and
+        # reports green over an unplanted tree.
         return page_html.replace(
-            "<main>",
-            '<main><a href="https://www.wowhead.com/quest=704">w</a>', 1)
+            "<h1>",
+            '<h1><a href="https://www.wowhead.com/quest=704">w</a>', 1)
     if rule == "quest-visible-source":
         return re.sub(r"KB build [\w.]+", "KB build", page_html)
     if rule == "quest-no-host-paths":
@@ -2628,6 +2633,12 @@ def plant(page_html: str, rule: str) -> str:
             + '<input id="omnibar" name="q" type="search" '
               'placeholder="Search or ask" autocomplete="off" '
               'aria-label="Search or ask"></form>', 1)
+    if rule == "shell-omnibar-coverage":
+        # The pre-shell template, exactly: a spell/quest page rendered with
+        # content and no masthead (no nav, no bar, no viewport meta). The
+        # bare template the owner found on 38,274 pages must die by name —
+        # these kinds carry the shell now, so "no masthead" is a defect.
+        return MASTHEAD_HEADER_RE.sub("", page_html, count=1)
     raise AssertionError(rule)
 
 
@@ -2762,6 +2773,10 @@ def self_test(dist: Path):
         "shell-omnibar": item_dir / "872/index.html",
         "shell-nav-links": item_dir / "872/index.html",
         "shell-omnibar-double": dist / "search" / "index.html",
+        # The quest+spell shell rollout (t_8ffb64fe): both kinds left the
+        # exemption set, so the pre-shell bare template — content, no
+        # masthead, no bar — must die by name on a spell page.
+        "shell-omnibar-coverage": spell_dir / "500/index.html",
     }
     # escaping plants on the hostile SPELL page too — one rule, both shapes.
     escaping_spell = spell_dir / "505/index.html"
@@ -2775,6 +2790,15 @@ def self_test(dist: Path):
         page_path.write_text(plant(pristine[page_path], rule))
         refuse(rule, rule)
         page_path.write_text(pristine[page_path])
+
+    # The same rollout on a quest page (t_8ffb64fe): the masthead is there
+    # and the bar is gone — the per-page input rule must reach the kinds
+    # that shipped without a shell, not just the ones that always had one.
+    quest_shell = quest_dir / "700" / "index.html"
+    quest_shell_pristine = quest_shell.read_text()
+    quest_shell.write_text(plant(quest_shell_pristine, "shell-omnibar"))
+    refuse("shell-omnibar", "shell-omnibar (quest page masthead bar removed)")
+    quest_shell.write_text(quest_shell_pristine)
 
     # ---- the visitor surface rules ----
     visitor = dist / "character" / "index.html"

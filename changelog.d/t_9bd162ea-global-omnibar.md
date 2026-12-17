@@ -22,11 +22,11 @@
   carries exactly one search input in the masthead and it is the shared
   form; the script asset is linked once, pinned to its bytes; no masthead
   anchor is named exactly `Search` or `Ask`; no page carries both
-  `#omnibar` and `#q`; and the only pages without a masthead are the
-  named exemptions (the landing, and the pre-shell quest/spell templates
-  that are waiting on their own shell rollout). Three plants
-  (`shell-omnibar`, `shell-nav-links`, `shell-omnibar-double`) must die by
-  name in `--self-test`.
+  `#omnibar` and `#q`; and the only page without a masthead is the landing
+  (t_8ffb64fe rolled quest/spell onto the shell and deleted the
+  `NO_MASTHEAD_KINDS` exemption, so the rule is now literally every page).
+  Three plants (`shell-omnibar`, `shell-nav-links`,
+  `shell-omnibar-double`) must die by name in `--self-test`.
 
 ### Changed
 
