@@ -14,6 +14,21 @@ use notthott_data::Tier;
 
 pub const DESIGN_CSS: &str = include_str!("design.css");
 
+/// The one tooltip behaviour, shipped as one external asset and hash-pinned
+/// in the URL like the stylesheets. Embedding it in every page duplicated a
+/// multi-KB block across the corpus and the size gate caught it (237 page
+/// pairs) — repeated blocks are externalized, not inlined. The script reads
+/// only attributes the renderer wrote; it fetches nothing and names nothing
+/// the page does not carry.
+pub const TOOLTIP_JS: &str = include_str!("tooltip.js");
+
+/// The shell's tooltip script tag, emitted once per page, pointing at the
+/// external asset with its content hash.
+pub fn tooltip_script() -> String {
+    let hash = crate::sha256::sha256_hex(TOOLTIP_JS.as_bytes());
+    format!("<script src=\"/js/tooltip.js?v={}\"></script>", &hash[..16])
+}
+
 /// The /ask/ surface's own stylesheet (externalized from an inline
 /// `<style>` in the serve layer, same seam as #601's design.css split).
 /// A second asset because the ask form is a bare dark surface, not a page
@@ -631,12 +646,15 @@ pub fn shell(
   <p>Data built at {built_at} (KB build {build}). Every receipt names a source and an age; a gap is named, never filled.</p>
   <p><a href="/prove-it/">Read how to trust a number</a> · <a href="/search/">Search the KB</a> · <a href="/ask/">Ask the site</a></p>
 </footer>
+{script}
 </body>
 </html>
+
 "##,
         title = crate::esc(title),
         extra_head = extra_head,
         css_links = css_links(),
+        script = tooltip_script(),
         current_home = current_home,
         current_search = current_search,
         current_ask = current_ask,

@@ -6,7 +6,7 @@
 <link rel="icon" href="data:,">
 <title>Search the KB — notthott</title>
 <link rel="stylesheet" href="/css/base.css?v=a3af19dc9751230f">
-<link rel="stylesheet" href="/css/site.css?v=f852f585c1975070">
+<link rel="stylesheet" href="/css/site.css?v=087d834dec477684">
 
 </head>
 <body>
@@ -38,8 +38,29 @@
 <div id="facets"></div>
 <div id="results"></div>
 </div><script>
+var NTT_META = {built_at: "2026-11-18T11:06:40Z", build: "1.60.1.71139"};
 var KINDS = {item: 0, quest: 1, npc: 2, spell: 3};
 var MIN_TERM = 3;
+// One quality lookup, keyed by the client's OverallQualityID. The palette is
+// Wowhead's; a missing or unknown id gets no class and therefore the default
+// colour — a named absence, never a guessed quality.
+var QUALITY_CLASS = {
+  0: 'q-poor', 1: 'q-common', 2: 'q-uncommon', 3: 'q-rare',
+  4: 'q-epic', 5: 'q-legendary'
+};
+function nttQualityClass(e) {
+  var q = e && e.quality;
+  if (q === null || q === undefined || !Object.prototype.hasOwnProperty.call(QUALITY_CLASS, q)) return '';
+  return QUALITY_CLASS[q];
+}
+// 6 Artifact / 7 Heirloom are real ids the requested palette has no slot
+// for; they stay default and are marked unmapped, not guessed into a colour.
+function nttQualityState(e) {
+  var q = e && e.quality;
+  if (q === null || q === undefined) return 'absent';
+  if (!Object.prototype.hasOwnProperty.call(QUALITY_CLASS, q)) return 'unmapped';
+  return '';
+}
 function nttEsc(s) {
   return s.replace(/[&<>"']/g, function (c) {
     return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
@@ -68,8 +89,20 @@ function nttMark(name, t) {
 }
 function nttRow(e, t) {
   var tag = '<span class="kind">' + e.kind + '</span>';
-  var body = '<span class="id">' + e.id + '</span>' + nttMark(e.name, t);
-  return '<a href="' + e.url + '">' + tag + body + '</a>';
+  var q = nttQualityClass(e);
+  // The name carries the colour; the id and kind stay neutral so a row is
+  // readable at a glance. No quality (or an unknown id) is the default
+  // colour, and the absent marker makes the named absence greppable.
+  var nameClass = 'name' + (q ? ' ' + q : '');
+  var state = nttQualityState(e);
+  var absent = state ? ' data-quality="' + state + '"' : '';
+  var meta = window.NTT_META || {};
+  var bits = [e.name, 'id ' + e.id, e.kind];
+  if (e.quality !== null && e.quality !== undefined) bits.push('quality ' + e.quality);
+  if (meta.built_at) bits.push('read model built ' + meta.built_at + (meta.build ? ' (KB ' + meta.build + ')' : ''));
+  var body = '<span class="id">' + e.id + '</span>' +
+    '<span class="' + nameClass + '">' + nttMark(e.name, t) + '</span>';
+  return '<a href="' + e.url + '"' + absent + ' data-tip="' + nttEsc(bits.join('\n')) + '">' + tag + body + '</a>';
 }
 function nttWatch(fetchUrl, onLoad, onFail) {
   var note = document.getElementById('index-note');
@@ -447,7 +480,7 @@ var params = new URLSearchParams(window.location.search);
 var q = params.get('q');
 qInput.value = q || '';
 update(SearchParse.parseQuery(q || '').chips);
-nttWatch("/js/search-index.json?v=06e46795941d0769", function (j) {
+nttWatch("/js/search-index.json?v=bfbcf4f27f6469d4", function (j) {
   if (loaded) return;
   bootLoaded = true;
   INDEX = j;
@@ -459,7 +492,7 @@ nttWatch("/js/search-index.json?v=06e46795941d0769", function (j) {
   refreshNote();
 });
 fullPending = true;
-nttWatch("/search.json?v=066a60533e441fa0", function (j) { fullPending = false; current = j; loaded = true; update(lastChips); refreshNote(); }, function () {
+nttWatch("/search.json?v=2a0958999ee80bb2", function (j) { fullPending = false; current = j; loaded = true; update(lastChips); refreshNote(); }, function () {
   fullPending = false;
   fullFailed = true;
   refreshNote();
@@ -470,5 +503,7 @@ nttWatch("/search.json?v=066a60533e441fa0", function (j) { fullPending = false; 
   <p>Data built at 2026-11-18T11:06:40Z (KB build 1.60.1.71139). Every receipt names a source and an age; a gap is named, never filled.</p>
   <p><a href="/prove-it/">Read how to trust a number</a> · <a href="/search/">Search the KB</a> · <a href="/ask/">Ask the site</a></p>
 </footer>
+<script src="/js/tooltip.js?v=72ecfe6a0f92a8ef"></script>
 </body>
 </html>
+
