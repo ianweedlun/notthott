@@ -11,6 +11,7 @@
 //! keeps the comment path away from real player data.
 
 mod avatars;
+mod about;
 mod comments;
 mod design;
 mod sha256;
@@ -129,9 +130,11 @@ fn main() {
     let mut professions_map: Option<PathBuf> = None;
     let mut icons_dir: Option<PathBuf> = None;
     let mut market_dir: Option<PathBuf> = None;
+    let mut content_path: Option<PathBuf> = None;
+    let mut portrait_path: Option<PathBuf> = None;
     let usage = "usage: notthott-site --read-model <path> --out <dir> \
                  [--professions-map <SkillLine.csv>] [--icons <dir>] \
-                 [--market <snapshot-dir>]";
+                 [--market <snapshot-dir>] [--content <about.toml>] [--portrait <png>]";
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--read-model" => model_path = args.next().map(PathBuf::from),
@@ -139,6 +142,8 @@ fn main() {
             "--professions-map" => professions_map = args.next().map(PathBuf::from),
             "--icons" => icons_dir = args.next().map(PathBuf::from),
             "--market" => market_dir = args.next().map(PathBuf::from),
+            "--content" => content_path = args.next().map(PathBuf::from),
+            "--portrait" => portrait_path = args.next().map(PathBuf::from),
             _ => {
                 eprintln!(r#"{usage}: unknown argument "{arg}""#);
                 std::process::exit(2);
@@ -676,6 +681,82 @@ fn main() {
         render_character_page(&model),
     )
     .expect("write character page");
+
+    // The about page: its prose is content/about.toml, read once and never
+    // remembered, and its portrait is the asset this build copied into the
+    // output tree. Both ship with the page — it links /content/about.toml
+    // and /assets/douglas-about-portrait.png, so the content file is served,
+    // not merely referenced. No portrait in this build is a named absence on
+    // the page, never a broken image.
+    let cwd = std::env::current_dir().expect("current dir");
+    let repo_root = find_repo_root(&cwd).unwrap_or_else(|| {
+        eprintln!(
+            "NOTTHOTT-SITE FAIL: no content/about.toml above {} — the about page needs the content file",
+            cwd.display()
+        );
+        std::process::exit(1);
+    });
+    let content_path = content_path.unwrap_or_else(|| repo_root.join("content/about.toml"));
+    let content_text = std::fs::read_to_string(&content_path).unwrap_or_else(|e| {
+        eprintln!(
+            "NOTTHOTT-SITE FAIL: cannot read about content {}: {e}",
+            content_path.display()
+        );
+        std::process::exit(1);
+    });
+    let content = about::AboutContent::parse(&content_text, &content_path)
+        .unwrap_or_else(|e| {
+            eprintln!("NOTTHOTT-SITE FAIL: {e}");
+            std::process::exit(1);
+        });
+    let portrait = match portrait_path.or_else(|| {
+        let candidate = repo_root.join("content/assets/douglas-about-portrait.png");
+        candidate.is_file().then_some(candidate)
+    }) {
+        Some(path) => {
+            let (width, height) = png_dimensions(&path).unwrap_or_else(|| {
+                eprintln!(
+                    "NOTTHOTT-SITE FAIL: about portrait {} is not a PNG with a readable header",
+                    path.display()
+                );
+                std::process::exit(1);
+            });
+            std::fs::create_dir_all(staging.join("assets")).expect("create assets dir");
+            std::fs::copy(&path, staging.join("assets/douglas-about-portrait.png"))
+                .unwrap_or_else(|e| {
+                    eprintln!(
+                        "NOTTHOTT-SITE FAIL: cannot copy about portrait {}: {e}",
+                        path.display()
+                    );
+                    std::process::exit(1);
+                });
+            Some(design::PortraitSpec {
+                src: "/assets/douglas-about-portrait.png",
+                width,
+                height,
+            })
+        }
+        None => None,
+    };
+    std::fs::create_dir_all(staging.join("content")).expect("create content dir");
+    std::fs::copy(&content_path, staging.join("content/about.toml"))
+        .expect("copy content/about.toml into the build");
+    std::fs::create_dir_all(staging.join("about")).expect("create about dir");
+    std::fs::write(
+        staging.join("about/index.html"),
+        design::about_page(
+            &content.heading,
+            &content.intro,
+            &content.paragraphs,
+            &content.closing,
+            &content.photo_alt,
+            &content.photo_caption,
+            portrait.as_ref(),
+            model.built_at(),
+            model.build(),
+        ),
+    )
+    .expect("write about page");
 
     // Swap the staging tree into place.
     if out_dir.exists() {
@@ -5176,4 +5257,33 @@ fn render_character_page(model: &ReadModel) -> String {
         .replace("{style}", &design::css_links())
         .replace("%BUILT_AT%", &esc(model.built_at()))
         .replace("%BUILD%", &esc(model.build()))
+}
+
+/// The repository root: the nearest directory above `start` that carries the
+/// about content file. The renderer runs from the repo root or from
+/// site/render (the gates), and both resolve here; a build that cannot find
+/// the content file fails by name instead of rendering an empty page.
+fn find_repo_root(start: &Path) -> Option<PathBuf> {
+    let mut dir = Some(start);
+    while let Some(current) = dir {
+        if current.join("content").join("about.toml").is_file() {
+            return Some(current.to_path_buf());
+        }
+        dir = current.parent();
+    }
+    None
+}
+
+/// The PNG header's width and height (IHDR at bytes 16..24). The about page
+/// carries them as attributes so the image reserves its box before it loads;
+/// they are read from the file, not hardcoded, so a re-export cannot
+/// desynchronise the attributes from the asset.
+fn png_dimensions(path: &Path) -> Option<(u32, u32)> {
+    let bytes = std::fs::read(path).ok()?;
+    if bytes.len() < 24 || &bytes[0..8] != b"\x89PNG\r\n\x1a\n" {
+        return None;
+    }
+    let width = u32::from_be_bytes(bytes.get(16..20)?.try_into().ok()?);
+    let height = u32::from_be_bytes(bytes.get(20..24)?.try_into().ok()?);
+    Some((width, height))
 }

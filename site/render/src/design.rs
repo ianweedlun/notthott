@@ -384,6 +384,96 @@ pub fn claim_card(claim: &Claim) -> String {
     out
 }
 
+/// The portrait the about page draws, when the build copied one in. The
+/// path is the build output's own asset — the page never fetches a portrait
+/// at render time — and `None` is the named absence, not a broken image.
+pub struct PortraitSpec {
+    pub src: &'static str,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// The about page: the operator's bust on the left, the prose from
+/// content/about.toml on the right, both on the site's paper.
+///
+/// The portrait carries its own transparent background and its baked bottom
+/// fade, so the CSS only places it. A mask here would fade the face, not the
+/// chest: the art is already faded where it ends.
+pub fn about_page(
+    heading: &str,
+    intro: &str,
+    paragraphs: &[String],
+    closing: &str,
+    photo_alt: &str,
+    photo_caption: &str,
+    portrait: Option<&PortraitSpec>,
+    built_at: &str,
+    build: &str,
+) -> String {
+    let mut main = String::new();
+    main.push_str("<section class=\"about\">\n");
+    main.push_str("  <div class=\"about__left\">\n");
+    main.push_str("    <figure class=\"about__frame\">\n");
+    match portrait {
+        Some(p) => {
+            main.push_str("      <div class=\"about__art\">\n");
+            main.push_str(&format!(
+                "        <img class=\"about__render\" src=\"{}\" alt=\"{}\" width=\"{}\" height=\"{}\" loading=\"eager\" decoding=\"async\">\n",
+                crate::esc(p.src),
+                crate::esc(photo_alt),
+                p.width,
+                p.height
+            ));
+            main.push_str("      </div>\n");
+        }
+        None => {
+            main.push_str("      <div class=\"about__art about__art--missing\">\n");
+            main.push_str("        <p class=\"about__missing\">The portrait has not been built on this host. Build the about asset, then rebuild the site.</p>\n");
+            main.push_str("      </div>\n");
+        }
+    }
+    main.push_str("      <figcaption class=\"about__plate\">\n");
+    main.push_str("        <span class=\"about__name\">Douglas Falcon</span>\n");
+    main.push_str("        <span class=\"about__detail\">US-Forever · Human mage</span>\n");
+    main.push_str("        <span class=\"about__photo-caption\">");
+    main.push_str(&crate::esc(photo_caption));
+    main.push_str("</span>\n");
+    main.push_str("      </figcaption>\n");
+    main.push_str("    </figure>\n");
+    main.push_str("  </div>\n");
+    main.push_str("  <div class=\"about__copy\">\n");
+    main.push_str("    <p class=\"about__kicker\">About</p>\n");
+    main.push_str(&format!(
+        "    <h1 class=\"about__headline\">{}</h1>\n",
+        crate::esc(heading)
+    ));
+    main.push_str(&format!(
+        "    <p class=\"about__intro\">{}</p>\n",
+        crate::esc(intro)
+    ));
+    main.push_str("    <div class=\"about__prose\">\n");
+    for paragraph in paragraphs {
+        main.push_str(&format!("      <p>{}</p>\n", crate::esc(paragraph)));
+    }
+    main.push_str("    </div>\n");
+    main.push_str(&format!(
+        "    <p class=\"about__closing\">{}</p>\n",
+        crate::esc(closing)
+    ));
+    main.push_str("    <p class=\"about__content\">This page is generated from <a href=\"/content/about.toml\">content/about.toml</a>.</p>\n");
+    main.push_str("  </div>\n");
+    main.push_str("</section>\n");
+
+    crate::design::shell(
+        "About",
+        "about",
+        &main,
+        built_at,
+        build,
+        "",
+    )
+}
+
 /// The Prove-It page frame: the source ladder (why one source outranks
 /// another), the plain-language reading key, and the claim list.
 /// `claims_html` is one `<li class="claim">` per claim, already rendered.
@@ -505,6 +595,7 @@ pub fn shell(
     let current_search = if nav == "search" { " aria-current=\"page\"" } else { "" };
     let current_ask = if nav == "ask" { " aria-current=\"page\"" } else { "" };
     let current_prove = if nav == "prove-it" { " aria-current=\"page\"" } else { "" };
+    let current_about = if nav == "about" { " aria-current=\"page\"" } else { "" };
     format!(
         r##"<!DOCTYPE html>
 <html lang="en">
@@ -526,6 +617,7 @@ pub fn shell(
       <a href="/search/"{current_search}>Search</a>
       <a href="/ask/"{current_ask}>Ask</a>
       <a href="/prove-it/"{current_prove}>Prove it</a>
+      <a href="/about/"{current_about}>About</a>
     </nav>
   </div>
 </header>
