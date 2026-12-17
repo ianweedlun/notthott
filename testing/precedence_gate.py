@@ -20,6 +20,8 @@ Nine page rules and one stamp-truth rule, each with a planted lie that
   tier-stamp-agreement  the tier agrees with the stamp the element carries:
                         a KB row (`db/table/id`) is `kb`, a pinned extract
                         (`data-sha256`/`data-licence`/`data-upstream`) is
+                        `server`, a world DB row (`wow_forever.db/table/id`
+                        + the DB file sha256 pinned to the model) is
                         `server` — and never the other way round
   client-stamp-agreement client evidence is client: an element whose source
                         names the pinned client extraction (`client-tables/…`)
@@ -115,6 +117,23 @@ SNAPSHOT_SOURCE = re.compile(r"^snapshot/[^/\s]+/[^/\s]+$")
 API_SOURCE = re.compile(r"^battle-net-api/([a-z]+):house:(\d+)$")
 MARKET_DIR = Path("data") / "market"
 EXTRACT_PINS = ("data-sha256", "data-licence", "data-upstream")
+# The world DB's own stamp shape (Stamp::WorldDb): the db/table/id triple
+# plus the database file's sha256 — no extract licence/upstream pair, because
+# the DB is the model of record, not an external extract. The sha is the
+# only pin this shape carries, so the gate verifies it against the model's
+# npc_world_db_sha256 (real_model_gate passes it); presence alone is not
+# truth, and a forged sha still fails (t_6498f77d's lesson, world-DB edition).
+WORLD_DB_SOURCE = re.compile(r"^wow_forever\.db/[^/]+/[0-9]+$")
+
+
+def world_db_sha() -> str:
+    """The model's npc_world_db_sha256, read live so the self-test can pin it."""
+    return os.environ.get("NOTTHOTT_WORLD_DB_SHA256", "").strip().lower()
+# Self-test pins for the world-DB shape: the accept plant carries this sha
+# (and the gate is given it as the model pin), the mismatch plant a different
+# one under the same expected pin.
+WORLD_DB_ACCEPT_SHA = "a1" * 32
+WORLD_DB_WRONG_SHA = "b1" * 32
 # The client oracle's committed pin (t_1c332ad4, re-pinned by t_ddf52eff):
 # every table's sha256 at the pinned build. A rendered client stamp must
 # quote this manifest's bytes, not just name it (t_6498f77d): the manifest
@@ -482,8 +501,31 @@ def check_answers(violations, answers, matrix, oracle, market_pins):
                     "evidence is data-tier=client, never a downgrade"
                 )
             overlay_pins = "data-version" in attributes or "data-commit" in attributes
-            required = ("data-sha256", "data-version", "data-commit") if overlay_pins \
-                else EXTRACT_PINS
+            if overlay_pins:
+                required = ("data-sha256", "data-version", "data-commit")
+            elif WORLD_DB_SOURCE.match(source):
+                # The world DB row (Stamp::WorldDb): db/table/id + the DB
+                # file's sha256, verified against the model's
+                # npc_world_db_sha256. No extract licence/upstream pair is
+                # expected — the DB is the model of record, not an extract.
+                if not world_db_sha():
+                    violations.append(
+                        f"tier-stamp-agreement: {where} is a world DB row but "
+                        "the gate has no model pin to verify its sha256 "
+                        "against (expected NOTTHOTT_WORLD_DB_SHA256)"
+                    )
+                    continue
+                if attributes.get("data-sha256", "").lower() != world_db_sha():
+                    violations.append(
+                        f"tier-stamp-agreement: {where} is a world DB row but "
+                        f"its data-sha256 is not the model's "
+                        f"npc_world_db_sha256"
+                    )
+                    continue
+                required = ()
+            else:
+                required = ("data-sha256", "data-version", "data-commit") if overlay_pins \
+                    else EXTRACT_PINS
             missing = [name for name in required if name not in attributes]
             if missing:
                 violations.append(
@@ -804,7 +846,23 @@ def plant_page(root, rule):
     """The page-side lie each page rule exists to catch."""
     target = root / GOLDEN / "item" / "872" / "index.html"
     html = target.read_text(encoding="utf-8")
-    if rule == "tier-required":
+    if rule in ("world-db-stamp-accept", "world-db-stamp-sha-mismatch"):
+        # The world DB shape on an npc page: same row, db/table/id + the
+        # DB file sha, no extract licence/upstream pair. The accept plant
+        # matches the model pin; the mismatch plant does not.
+        target = root / GOLDEN / "npc" / "1" / "index.html"
+        html = target.read_text(encoding="utf-8")
+        match = re.search(r'<td[^>]*data-field="npc_name"[^>]*>', html)
+        if match is None:
+            raise AssertionError("world-db plant: npc/1 npc_name cell is gone — the plant cannot fire")
+        cell = match.group(0)
+        sha = WORLD_DB_ACCEPT_SHA if rule == "world-db-stamp-accept" else WORLD_DB_WRONG_SHA
+        new_cell = re.sub(r'data-source="[^"]*"', 'data-source="wow_forever.db/npcs/1"', cell, count=1)
+        new_cell = re.sub(r'data-sha256="[0-9a-f]{64}"', f'data-sha256="{sha}"', new_cell, count=1)
+        new_cell = re.sub(r'\sdata-version="[^"]*"', '', new_cell, count=1)
+        new_cell = re.sub(r'\sdata-commit="[^"]*"', '', new_cell, count=1)
+        planted = html.replace(cell, new_cell, 1)
+    elif rule == "tier-required":
         planted = html.replace(' data-tier="kb"', "", 1)
     elif rule == "tier-stamp-agreement":
         # The durability cell keeps its pins and is relabelled kb. The first
@@ -896,6 +954,53 @@ def self_test():
                  "client-stamp-agreement", "client-stamp-sha-mismatch",
                  "api-stamp-agreement", "api-stamp-sha-mismatch",
                  "field-coverage", "ladder-order", "silent-override")
+
+        # The world DB stamp shape, on its own: the same npc row with the
+        # world DB pins (db/table/id + the DB file sha, no extract pair) must
+        # pass under the model's npc_world_db_sha256, and a forged sha under
+        # that same pin must be refused by name.
+        saved_sha = os.environ.get("NOTTHOTT_WORLD_DB_SHA256")
+        os.environ["NOTTHOTT_WORLD_DB_SHA256"] = WORLD_DB_ACCEPT_SHA
+        try:
+            world_ok = base / "world-db-ok"
+            (world_ok / DOC).parent.mkdir(parents=True)
+            shutil.copytree(REPO / GOLDEN, world_ok / GOLDEN)
+            (world_ok / DOC).write_text(
+                (REPO / DOC).read_text(encoding="utf-8"), encoding="utf-8"
+            )
+            plant_page(world_ok, "world-db-stamp-accept")
+            accepted = run_checks(world_ok)
+            if accepted:
+                print("PRECEDENCE_GATE SELF-TEST FAIL a world DB stamp carrying "
+                      "the model sha was refused:")
+                for line in accepted:
+                    print(f"  {line}")
+                return 1
+            print("planted world-db-stamp-accept: accepted with the model sha")
+
+            world_bad = base / "world-db-bad"
+            (world_bad / DOC).parent.mkdir(parents=True)
+            shutil.copytree(REPO / GOLDEN, world_bad / GOLDEN)
+            (world_bad / DOC).write_text(
+                (REPO / DOC).read_text(encoding="utf-8"), encoding="utf-8"
+            )
+            plant_page(world_bad, "world-db-stamp-sha-mismatch")
+            refused = [line for line in run_checks(world_bad)
+                       if line.startswith("tier-stamp-agreement:")
+                       and "not the model's npc_world_db_sha256" in line]
+            if not refused:
+                print("PRECEDENCE_GATE SELF-TEST FAIL a forged world DB sha was "
+                      "not refused by name:")
+                for line in run_checks(world_bad):
+                    print(f"  {line}")
+                return 1
+            print("planted world-db-stamp-sha-mismatch: refused by name")
+        finally:
+            if saved_sha is None:
+                os.environ.pop("NOTTHOTT_WORLD_DB_SHA256", None)
+            else:
+                os.environ["NOTTHOTT_WORLD_DB_SHA256"] = saved_sha
+
         for rule in cases:
             root = base / rule
             (root / DOC).parent.mkdir(parents=True)
@@ -924,7 +1029,7 @@ def self_test():
                     print(f"  {line}")
                 return 1
             print(f"planted {rule}: refused by name")
-        print(f"self-test: all {len(cases)} planted lies died by name")
+        print(f"self-test: all {len(cases) + 2} planted lies died by name")
     return 0
 
 
