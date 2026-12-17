@@ -73,6 +73,13 @@ The tests did not change — only the name. "Provenance," "receipts," and
   pin and every patch. The rule and its lanes:
   [`2026-12-16-cookbooks-over-vendoring.md`](docs/decisions/2026-12-16-cookbooks-over-vendoring.md);
   the format: [`docs/cookbooks/`](docs/cookbooks/).
+- **Release stage names (owner directive 2026-12-17).** Alpha means features
+  are unfinished; beta means feature complete and still discovering bugs.
+  Nothing is presented to the owner labelled beta until the in-scope feature
+  set is complete, a QA coverage sweep has passed at the exact candidate
+  head, and the owner's own test has passed. An unfinished build is named an
+  alpha, never dressed up as a beta. The rule:
+  [`2026-12-17-beta-means-feature-complete.md`](docs/decisions/2026-12-17-beta-means-feature-complete.md).
 - **Gates.** A gate exists where a visitor-facing claim needs enforcing, and
   only there — re-derived from product needs as capabilities ship. A gate
   names its unblock path. Gates catch what is measured; a recurring defect
@@ -122,6 +129,9 @@ The tests did not change — only the name. "Provenance," "receipts," and
     machine.
 11. NPC/vendor data licence screen: [`2026-12-16-npc-vendor-data-licence-screen.md`](docs/decisions/2026-12-16-npc-vendor-data-licence-screen.md) —
     R1-R4 screen of the candidate sources before the Wave 3 data file lands.
+12. Release stage names: [`2026-12-17-beta-means-feature-complete.md`](docs/decisions/2026-12-17-beta-means-feature-complete.md) —
+    beta = feature complete and still discovering bugs; alpha = features
+    unfinished (owner directive, 2026-12-17).
 
 Everything else in `docs/decisions/archive/` is history: the bake-off and
 its addendum (decided by the Rust spike verdict), the spike verdict itself

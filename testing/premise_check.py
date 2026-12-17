@@ -6,9 +6,12 @@ that relies on a decision or receipt names it in a ``## Premises`` block in
 its body, one premise per line, as ``docs/decisions/<file>.md@<blob sha at the
 time the PR was cut>``. A premise is **stale** when the cited file's blob no
 longer matches the recorded sha, or when the cited decision's header declares
-itself superseded. A PR with no premises, or one that adds a Cargo dependency
-/ vendored file without recording its prior-art row in the same PR, is
-``premise/review``.
+itself superseded. A PR that adds a Cargo dependency / vendored file without
+recording its prior-art row in the same PR is ``premise/review``. A PR with
+no ``## Premises`` block relies on nothing named and is ``ok`` (owner
+amendment 2026-12-17: the blanket no-block → review rule forced every PR to
+cite something and parked premise-clean work; the block is required only
+when premises exist).
 
 This module holds the pure comparison and prior-art detection with no git and
 no GitHub, so it unit-tests offline. The workflow drives it in three modes:
@@ -295,12 +298,14 @@ def _resolve(path: str, ref: str = "origin/main") -> tuple[str, str] | None:
 def check_body(body: str, resolve=_resolve) -> tuple[str, list[str]]:
     """Return ``("stale"|"review"|"ok", [stale_paths])`` for a PR body.
 
-    ``review`` means no premises (nothing to stand on). A path that no longer
-    exists on main is stale, not review.
+    A body with no ``## Premises`` block is ``ok``: it relies on nothing
+    named, so there is nothing to re-check (owner amendment 2026-12-17).
+    ``review`` is reached through the prior-art gate in ``decide``, not
+    here. A path that no longer exists on main is stale, not review.
     """
     premises = parse_premises(body)
     if not premises:
-        return "review", []
+        return "ok", []
     stale: list[str] = []
     for path, recorded in premises:
         res = resolve(path)
@@ -402,7 +407,7 @@ def check_pr(repo: str, pr: str) -> str:
     if verdict == "stale":
         print(f"premise_check PR {pr}: STALE — {', '.join(stale_paths)}")
     elif verdict == "review":
-        print(f"premise_check PR {pr}: REVIEW — no premises or missing prior-art row")
+        print(f"premise_check PR {pr}: REVIEW — missing prior-art row")
     else:
         print(f"premise_check PR {pr}: OK")
     return verdict
@@ -531,14 +536,16 @@ def _self_test() -> None:
             fail("premise_check", "plant-prior-art",
                  f"cargo-no-row should set {REVIEW_LABEL}, got verdict={verdict} labels={applied}")
 
-        # missing Premises block -> premise/review
+        # no Premises block -> ok: nothing relied on, nothing to re-check
+        # (owner amendment 2026-12-17); review is only reached via the
+        # prior-art gate
         applied.clear()
         disarms.clear()
         verdict, _ = decide("# Title\n\n## Body\n", "", resolve=ok_resolve)
         _apply_verdict("O/R", "9", verdict)
-        if verdict != "review" or (REVIEW_LABEL, True) not in applied:
+        if verdict != "ok" or any(add for _, add in applied) or disarms:
             fail("premise_check", "plant-missing-block",
-                 f"no premises should set {REVIEW_LABEL}, got verdict={verdict} labels={applied}")
+                 f"no premises should be ok with no labels added, got verdict={verdict} labels={applied} disarm={disarms}")
 
         # clean: ok premises, no prior-art signal -> no label added, no disarm
         # (the ok path still *clears* both labels, add=False)
@@ -720,7 +727,7 @@ def _self_test() -> None:
           "+ D1 (version bump not a dep, target dep is) + D2 (unrelated/partial "
           "rows do not clear, named row does) + 3 planted verdicts "
           "(stale->premise/stale, prior-art->premise/review, "
-          "missing-block->premise/review) + D4 (blocked exits 1, ok exits 0) "
+          "missing-block->ok) + D4 (blocked exits 1, ok exits 0) "
           "+ disarm-cmd + fail-loud + "
           "404-DELETE-tolerated/500-DELETE-loud agree")
 
