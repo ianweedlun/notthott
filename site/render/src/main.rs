@@ -21,7 +21,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use linkify::{Kind, Linker, LinkPolicy};
+use linkify::{Kind, Linker};
 use notthott_data::{
     Field, ItemDrop, ItemRoute, ReadError, ReadModel, Stamp, SuggestEntry, SuggestKind, Tier, Zone,
 };
@@ -192,7 +192,7 @@ fn main() {
     // and the structured references both read it, so neither re-queries
     // the model per page. An empty inventory links nothing and breaks
     // nothing — the named-absence rule, not a guess.
-    let linker = match Linker::build(&model, LinkPolicy::default()) {
+    let linker = match Linker::build(&model) {
         Ok(linker) => linker,
         Err(error) => {
             eprintln!("NOTTHOTT-SITE FAIL: {error}");
@@ -1240,22 +1240,8 @@ fn field_row(label: &str, field_name: &'static str, field: &Field<String>) -> St
     field_row_with(label, field_name, field, esc)
 }
 
-/// The same row for a prose field that may mention an entity: the value is
-/// linkified in place and the row's receipt attributes are untouched.
-fn field_row_linked(
-    linker: &Linker,
-    self_page: Option<(Kind, i64)>,
-    label: &str,
-    field_name: &'static str,
-    field: &Field<String>,
-) -> String {
-    field_row_with(label, field_name, field, |value| {
-        linker.linkify(self_page, &esc(value))
-    })
-}
-
 /// One string field as a table row; `show` shapes the visible value (plain
-/// escaping, or escaping plus the cross-link pass).
+/// escaping, or escaping plus an anchor the caller authored).
 fn field_row_with(
     label: &str,
     field_name: &'static str,
@@ -2114,18 +2100,6 @@ fn obj_str_cell(field_name: &str, field: &Field<String>) -> String {
     obj_str_cell_with(field_name, field, esc)
 }
 
-/// The same cell for the row's prose (`text`): entity mentions link.
-fn obj_str_cell_linked(
-    linker: &Linker,
-    self_page: Option<(Kind, i64)>,
-    field_name: &str,
-    field: &Field<String>,
-) -> String {
-    obj_str_cell_with(field_name, field, |value| {
-        linker.linkify(self_page, &esc(value))
-    })
-}
-
 fn obj_str_cell_with(
     field_name: &str,
     field: &Field<String>,
@@ -2174,7 +2148,6 @@ fn obj_int_cell(field_name: &str, field: &Field<i64>) -> String {
 /// sentence.
 fn objectives_table(
     linker: &Linker,
-    self_page: Option<(Kind, i64)>,
     objectives: &[notthott_data::QuestObjective],
 ) -> String {
     if objectives.is_empty() {
@@ -2232,7 +2205,7 @@ fn objectives_table(
             ),
         };
         let count_cell = obj_int_cell("objective_count", &obj.count);
-        let text_cell = obj_str_cell_linked(linker, self_page, "objective_row_text", &obj.text);
+        let text_cell = obj_str_cell("objective_row_text", &obj.text);
         let _ = write!(
             rows,
             "<tr>{kind_cell}{target_cell}{count_cell}{text_cell}</tr>"
@@ -2512,8 +2485,6 @@ fn render_quest_page(
         .cloned()
         .unwrap_or_else(|| format!("Quest {}", quest.id));
     let no_detail = "the KB records no quest detail row for this quest";
-    // The cross-link pass never links this page to itself.
-    let self_page = Some((Kind::Quest, quest.id));
 
     let mut identity = String::new();
     identity.push_str(&int_field_row(
@@ -2529,32 +2500,14 @@ fn render_quest_page(
         |v| v.to_string(),
     ));
     identity.push_str(&field_row("Faction", "faction", &quest.faction));
-    identity.push_str(&field_row_linked(
-        linker,
-        self_page,
-        "Zone",
-        "zone",
-        &quest.zone,
-    ));
-    identity.push_str(&field_row_linked(
-        linker,
-        self_page,
-        "Starts with",
-        "start_npc",
-        &quest.start_npc,
-    ));
+    identity.push_str(&field_row("Zone", "zone", &quest.zone));
+    identity.push_str(&field_row("Starts with", "start_npc", &quest.start_npc));
     identity.push_str(&field_row(
         "Start location",
         "start_where",
         &quest.start_where,
     ));
-    identity.push_str(&field_row_linked(
-        linker,
-        self_page,
-        "Ends with",
-        "end_npc",
-        &quest.end_npc,
-    ));
+    identity.push_str(&field_row("Ends with", "end_npc", &quest.end_npc));
     identity.push_str(&field_row("End location", "end_where", &quest.end_where));
 
     let mut wants = String::new();
@@ -2566,16 +2519,14 @@ fn render_quest_page(
     match detail {
         Some(d) => {
             wants.push_str("<table><tbody>");
-            wants.push_str(&field_row_linked(
-                linker,
-                self_page,
+            wants.push_str(&field_row(
                 "Objective text",
                 "objective_text",
                 &d.objective_text,
             ));
             wants.push_str("</tbody></table>");
             wants.push_str("<h3>Objectives</h3>");
-            wants.push_str(&objectives_table(linker, self_page, objectives));
+            wants.push_str(&objectives_table(linker, objectives));
             wants.push_str(&required_items_section(model, d));
 
             let mut core = String::new();
@@ -2611,16 +2562,8 @@ fn render_quest_page(
             ));
 
             let mut rows = String::new();
-            rows.push_str(&field_row_linked(
-                linker,
-                self_page,
-                "Description",
-                "description",
-                &d.description,
-            ));
-            rows.push_str(&field_row_linked(
-                linker,
-                self_page,
+            rows.push_str(&field_row("Description", "description", &d.description));
+            rows.push_str(&field_row(
                 "Completion text",
                 "completion_text",
                 &d.completion_text,
@@ -2671,7 +2614,7 @@ fn render_quest_page(
             wants.push_str(&absent_row("Objective text", "objective_text", no_detail));
             wants.push_str("</tbody></table>");
             wants.push_str("<h3>Objectives</h3>");
-            wants.push_str(&objectives_table(linker, self_page, objectives));
+            wants.push_str(&objectives_table(linker, objectives));
             wants.push_str(
                 "<h3>Required items</h3><p class=\"absent\" data-absent=\"1\">the quest merge lists no required items for this quest</p>",
             );
@@ -3662,24 +3605,32 @@ fn render_npc_page(
 fn render_zone_page(model: &ReadModel, zone: &Zone, linker: &Linker) -> String {
     let built_at = model.built_at();
     let build = model.build();
-    let (zone_type, parent) = match zone.parent_area_id {
-        None => (
-            "Zone".to_string(),
-            "not recorded — the client row carries no parent id".to_string(),
-        ),
-        Some(0) => (
-            "Zone".to_string(),
-            "none — this is a top-level area (parent id 0)".to_string(),
-        ),
+    let (zone_type, parent, parent_html) = match zone.parent_area_id {
+        None => {
+            let text = "not recorded — the client row carries no parent id".to_string();
+            ("Zone".to_string(), text.clone(), text)
+        }
+        Some(0) => {
+            let text = "none — this is a top-level area (parent id 0)".to_string();
+            ("Zone".to_string(), text.clone(), text)
+        }
         Some(id) => {
-            let label = match &zone.parent_name {
-                Some(name) => match linker.anchor_for(Kind::Zone, id, &esc(name)) {
-                    Some(anchor) => format!("{anchor} (area {id})"),
-                    None => format!("{} (area {id})", esc(name)),
-                },
+            let text = match &zone.parent_name {
+                Some(name) => format!("{name} (area {id})"),
                 None => format!("area {id} — no row in this build names it"),
             };
-            ("Subzone".to_string(), label)
+            // The id is the structured reference; the anchor only exists
+            // when this render emits the parent's page. The cell prints
+            // the anchor as HTML — escaping the joined markup would show
+            // the player `&lt;a href…` as text (t_26ad391c D1).
+            let html = match &zone.parent_name {
+                Some(name) => match linker.anchor_for(Kind::Zone, id, &esc(name)) {
+                    Some(anchor) => format!("{anchor} (area {id})"),
+                    None => esc(&text),
+                },
+                None => esc(&text),
+            };
+            ("Subzone".to_string(), text, html)
         }
     };
     let continent = match (zone.continent_id, &zone.continent_name) {
@@ -3719,7 +3670,7 @@ fn render_zone_page(model: &ReadModel, zone: &Zone, linker: &Linker) -> String {
 <tr><th scope="row">Area id</th><td data-field="zone_area_id" data-value="{id}" data-source="{area_source}" data-tier="kb" data-built-at="{built_at}">{id}</td></tr>
 <tr><th scope="row">Name</th><td data-field="zone_name" data-value="{name}" data-source="{area_source}" data-tier="kb" data-built-at="{built_at}">{name}</td></tr>
 <tr><th scope="row">Type</th><td data-field="zone_type" data-value="{zone_type}" data-source="{area_source}" data-tier="kb" data-built-at="{built_at}">{zone_type}</td></tr>
-<tr><th scope="row">Parent area</th><td data-field="zone_parent" data-value="{parent}" data-source="{area_source}" data-tier="kb" data-built-at="{built_at}">{parent}</td></tr>
+<tr><th scope="row">Parent area</th><td data-field="zone_parent" data-value="{parent}" data-source="{area_source}" data-tier="kb" data-built-at="{built_at}">{parent_html}</td></tr>
 <tr><th scope="row">Continent</th><td data-field="zone_continent" data-value="{continent}" data-source="{continent_source}" data-tier="kb" data-built-at="{built_at}">{continent}</td></tr>
 <tr><th scope="row">Content level</th><td data-field="zone_level_range" data-value="{content_level}" data-source="kb-by-construction/r_zones" data-tier="kb" data-built-at="{built_at}">{content_level}</td></tr>
 <tr><th scope="row">Quests in area</th><td data-field="zone_quests" data-value="{quests}" data-source="kb-by-construction/r_zones" data-tier="kb" data-built-at="{built_at}">{quests}</td></tr>
@@ -3737,6 +3688,7 @@ fn render_zone_page(model: &ReadModel, zone: &Zone, linker: &Linker) -> String {
         continent_source = esc(&continent_source),
         zone_type = esc(&zone_type),
         parent = esc(&parent),
+        parent_html = parent_html,
         continent = esc(&continent),
         content_level = esc(&content_level),
         exploration = esc(&exploration),
