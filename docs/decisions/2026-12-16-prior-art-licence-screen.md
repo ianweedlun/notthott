@@ -98,6 +98,40 @@ memory. The premise check (`.github/workflows/premise-check.yml`) requires
 that a PR which adds a Cargo dependency or a file under `vendor/` add its
 row in the same PR. The entries below are that register.
 
+The R1 table is the screen; this is the row for the M2 candidate that landed
+with this PR, recorded with the implementation:
+
+| candidate | licence | pin / activity | size | fit | verdict |
+|---|---|---|---|---|---|
+| warcraft-rs `wow-m2` (`file-formats/graphics/wow-m2`, crate 0.7.0) | MIT OR Apache-2.0 (both `LICENSE-MIT` and `LICENSE-APACHE` at the pin; both carry for this AGPL tree) | commit `8b73333eae1d5ec568ea9d6d5c20e4c1edfc3588` (2026-11-16); upstream main is `d1b1a692`, whose later commits bump the workspace MSRV to rustc 1.98; declared MSRV 1.92 is met by rustc 1.100.1 and the CI toolchain | host-local clone at `wow-sync/clones/warcraft-rs` (gitignored, like every clone home), path dependency from `data/m2-geometry`; `data/m2-geometry/NOTICE` and the `warcraft-rs` clone entry in `vendor/MANIFEST.json` | The legacy (`MD20`) header/vertex/material/array readers are functional and version-aware. The `MD21` (chunked) path is a stub: `parse_chunked` calls `parse_md21_simple` (empty model, placeholder `M2Header::new(Legion)`) and never calls `_parse_md21_chunk` ("full implementation - TODO"). Avatar models are MD21, so the crate alone cannot produce geometry | **adopt, MD20 path** — the crate supplies the header/vertices/materials/arrays the renderer needs, fed the legacy header the MD21 chunk wraps; the stub gap is recorded here and in the NOTICE. Not a full adoption: the crate does no render batch/shader selection, which stays a port in `data/m2-geometry/src/main.rs`. Fork follow-up for the MD21 stub, below. |
+
+### Fork assessment (owner question, 2026-12-16)
+
+Ian asked whether forking warcraft-rs to fix the MD21 stub had been explored.
+It was read-only; the answer is that the fix is real but not a one-line fork,
+so this card does not carry it.
+
+- Upstream `origin/main` (`d1b1a692`) still has the stub: `parse_chunked`
+  (:2478) calls `parse_md21_simple` (:2528), and `_parse_md21_chunk`
+  (:3044) is the TODO that returns an empty model. No upstream commit
+  implements it.
+- The MD21 payload is an MD20 structure, but the crate's monolithic
+  `parse_legacy` cannot consume it: probing a real avatar
+  (`1000764.m2`, 27,727,360-byte payload) makes the legacy parser read to
+  offset 94,836,224 and fail with `failed to fill whole buffer`, even with
+  the payload zero-padded by 64 MiB. A fork needs a dedicated chunk parser
+  or offset remapping/partial parse, not a one-line swap.
+- The crate's `M2TextureType` is lossy for character components: it maps
+  6→Environment and 7→Hair and drops 19→Unknown, while the renderer needs
+  6=hair and 19=eye. The current `data/m2-geometry` bin therefore reads the
+  raw 16-byte texture record's component u32 and scans the TXID chunk; that
+  is why the MD20 path is correct but not a pure crate call.
+- Verdict: keep the pinned upstream crate + MD20 path for this PR (verified
+  byte-identical bake, 200/200), and file the fork as a separate upstream
+  follow-up if the owner wants the MD21 parser fixed for everyone. A fork
+  would also fix the texture enum; it would not remove the render batch port
+  (the crate has no batching).
+
 ## Candidate record — rayon (render parallelism, PR #609 rework)
 
 Screened 2026-12-16 for the render-perf rework (one `par_iter().map_init`
