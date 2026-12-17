@@ -101,6 +101,12 @@ PAGE_BUDGETS = {
     "search": 40_000,
     "character": 64_000,
     "prove-it": 16_000,
+    "npc": 8_000,
+    # npc 8_000: npc pages are data-derived — their identity/spawn/drop/
+    # vendor/quest tables carry data-field and are excluded — so this
+    # bounds the design shell. Calibrated 2026-12-16 on the wave3 dist-3
+    # npc build (max design shell 3,448 B across 4,674 pages); 8,000 is
+    # ~2.3x that max for one honest page-growth round.
 }
 
 # Model-derived data tables/lists: bytes generated from the read model per
@@ -109,8 +115,9 @@ PAGE_BUDGETS = {
 # the item budget was calibrated to a fixture whose item pages carry no
 # quest-only-drop overlay, and the real corpus carries the overlay as data
 # (up to 1,550 rows on one page); the prove-it pages carry up to 40
-# model-derived claim cards; quest/spell pages carry their field tables.
-# The renderer's shapes are what make a span data, not its size: the
+# model-derived claim cards; quest/spell pages carry their field tables;
+# npc pages carry the same stamp on their identity/spawn/drop/vendor/quest
+# tables. The renderer's shapes are what make a span data, not its size: the
 # claims table, the quest-only-drop table, and the quest/spell field
 # tables all carry a data-field attribute on their cells — the renderer's
 # per-cell provenance stamp — while design markup carries none. So a table
@@ -132,9 +139,11 @@ def data_spans(kind: str, data: bytes) -> list[tuple[int, int]]:
     span, so design markup between data tables — or before the first one
     — is not exempt. Empty for the kinds whose whole page is design (the
     landing, character, and the search shell, whose index is registered
-    separately).
+    separately). npc pages are data-derived like item: their
+    identity/spawn/drop/vendor/quest tables carry the stamp, so the budget
+    bounds the design shell around them.
     """
-    if kind in ("item", "quest", "spell"):
+    if kind in ("item", "quest", "spell", "npc"):
         return [
             (m.start(), m.end())
             for m in TABLE_RE.finditer(data)
@@ -565,6 +574,126 @@ def plant_over_budget(dist: Path, tmp: Path) -> Path:
     return copy
 
 
+def _npc_page(dist: Path, hashes: dict[str, str], npc_id: int,
+              nonce: str) -> Path:
+    """A synthetic npc page: a data-field-stamped identity table (model
+    data, excluded from the budget) around a small design shell.
+
+    The fixture on main has no npc pages, so the self-test needs one to
+    exercise the npc budget and the npc data exemption without rendering
+    the corpus. The page is shaped like the renderer's npc page: the data
+    table carries data-field on every cell, and the design text carries a
+    per-page nonce so the duplication scan cannot mistake it for a shared
+    design block.
+    """
+    base = hashes["base"][:16]
+    theme = hashes["theme"][:16]
+    rows = []
+    for i in range(40):
+        rows.append(
+            f'<tr><th scope="row">Field {i}</th>'
+            f'<td data-field="npc_field_{i}" data-value="value-{i}" '
+            f'data-source="polestar-overlay/forever-db/data/npc.jsonl" '
+            f'data-sha256="{"0" * 64}" data-version="2026.11.2" '
+            f'data-commit="{"1" * 40}" '
+            f'data-built-at="2026-12-16T00:00:00Z" data-tier="server">'
+            f'value-{i} <small class="src">source: polestar-overlay '
+            f'forever-db data/npc.jsonl (version 2026.11.2, commit '
+            f'{"1" * 40}, sha256 {"0" * 64})</small></td></tr>'
+        )
+    table = "<table>\n<tbody>\n" + "".join(rows) + "\n</tbody>\n</table>"
+    page = dist / "npc" / str(npc_id) / "index.html"
+    page.parent.mkdir(parents=True, exist_ok=True)
+    page.write_text(
+        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n"
+        '<meta charset="utf-8">\n'
+        f"<title>NPC {npc_id} — notthott</title>\n"
+        '<link rel="icon" href="data:,">\n'
+        f'<link rel="stylesheet" href="/css/base.css?v={base}">\n'
+        f'<link rel="stylesheet" href="/css/site.css?v={theme}">\n'
+        "</head>\n<body>\n<nav><a href=\"/\">notthott</a></nav>\n<main>\n"
+        f"<h1>NPC {npc_id}</h1>\n"
+        "<p>Synthetic npc page for the size gate's npc budget calibration.</p>\n"
+        f"{table}\n"
+        f"<p>Design text {nonce} — the shell around the data table must "
+        "stay small.</p>\n"
+        "</main>\n</body>\n</html>\n"
+    )
+    return page
+
+
+def plant_npc_shell_over_budget(dist: Path, tmp: Path) -> Path:
+    """Design growth on an npc page: an overlay outside the data table.
+    The npc budget must refuse it by name, not just count total bytes."""
+    copy = mutate_copy(dist, tmp)
+    page = copy / "npc" / "808080" / "index.html"
+    if not page.is_file():
+        fail("plant", "the self-test has no synthetic npc page")
+    raw = page.read_text()
+    measured = design_shell_size("npc", raw.encode())
+    budget = PAGE_BUDGETS["npc"]
+    pad = ('<div class="npc-design-overlay">'
+           + "D" * (budget - measured + 1000) + "</div>")
+    if "</body>" not in raw:
+        fail("plant", "synthetic npc page has no </body>")
+    page.write_text(raw.replace("</body>", pad + "</body>", 1))
+    if design_shell_size("npc", page.read_bytes()) <= budget:
+        fail("plant", "npc overlay did not push the design shell over budget")
+    return copy
+
+
+def plant_npc_duplication(dist: Path, tmp: Path) -> Path:
+    """Two npc pages share a >4KB design block; each page's design shell
+    stays under the npc budget, so the refusal must come from the
+    duplication rule, not the budget."""
+    copy = mutate_copy(dist, tmp)
+    first = copy / "npc" / "808080" / "index.html"
+    second = copy / "npc" / "808081" / "index.html"
+    if not first.is_file() or not second.is_file():
+        fail("plant", "the self-test has no synthetic npc pair")
+    block = "<!-- " + ("S" * (THRESHOLD + 1 - 9)) + " -->"
+    assert len(block) == THRESHOLD + 1
+    for i, page in enumerate((first, second)):
+        raw = page.read_bytes()
+        idx = raw.rfind(b"</body>")
+        if idx < 0:
+            fail("plant", "synthetic npc page has no </body>")
+        # Per-page fence: the maximal shared run is exactly the block, so
+        # the refusal is the planted block and not a shared page skeleton.
+        fence = f"x{i}".encode() + block.encode() + f"{i}x".encode()
+        page.write_bytes(raw[:idx] + fence + raw[idx:])
+    for page in (first, second):
+        if design_shell_size("npc", page.read_bytes()) > PAGE_BUDGETS["npc"]:
+            fail("plant", "npc duplication plant exceeded the npc budget, "
+                 "so it would not prove the duplication rule")
+    return copy
+
+
+def plant_npc_data_rich_allowed(dist: Path, tmp: Path) -> tuple[Path, Path]:
+    """A large npc data table with a small design shell: the budget must
+    let the model payload through and still measure the shell."""
+    copy = mutate_copy(dist, tmp)
+    page = copy / "npc" / "808080" / "index.html"
+    if not page.is_file():
+        fail("plant", "the self-test has no synthetic npc page")
+    raw = page.read_text()
+    rows = "".join(
+        f'<tr><th scope="row">Row {i}</th>'
+        f'<td data-field="npc_extra_{i}" data-value="v{i}" '
+        f'data-source="polestar-overlay/forever-db/data/npc.jsonl" '
+        f'data-sha256="{"2" * 64}" data-version="2026.11.2" '
+        f'data-commit="{"3" * 40}" '
+        f'data-built-at="2026-12-16T00:00:00Z" data-tier="server">'
+        f'v{i}</td></tr>'
+        for i in range(200)
+    )
+    table = "<table>\n<tbody>\n" + rows + "\n</tbody>\n</table>"
+    if "</body>" not in raw:
+        fail("plant", "synthetic npc page has no </body>")
+    page.write_text(raw.replace("</body>", table + "</body>", 1))
+    return copy, page
+
+
 def _overlay_section(dist: Path) -> str:
     """The fixture's renderer overlay section, used as the plant template."""
     for page in sorted((dist / "item").glob("*/index.html")):
@@ -867,6 +996,11 @@ def self_test(dist: Path, hashes: dict[str, str], render_out: str) -> None:
     """Every plant must die by the rule that exists to catch it."""
     clean = Path(tempfile.mkdtemp(prefix="size-gate-clean-")) / "clean"
     shutil.copytree(dist, clean)
+    # The fixture on main has no npc pages; add synthetic ones so the npc
+    # budget, the npc data exemption and the npc duplication rule are all
+    # exercised by the self-test.
+    _npc_page(clean, hashes, 808080, "synthetic-npc-808080")
+    _npc_page(clean, hashes, 808081, "synthetic-npc-808081")
 
     # The positive checks first: the clean tree must pass everything.
     check_css_assets(clean)
@@ -907,7 +1041,9 @@ def self_test(dist: Path, hashes: dict[str, str], render_out: str) -> None:
         ("page-size-budget", lambda tmp: plant_over_budget(clean, tmp)),
         ("page-size-budget", lambda tmp: plant_item_shell_over_budget(clean, tmp)),
         ("page-size-budget", lambda tmp: plant_prove_it_shell_over_budget(clean, tmp)),
+        ("page-size-budget", lambda tmp: plant_npc_shell_over_budget(clean, tmp)),
         ("cross-page-duplication", lambda tmp: plant_duplication(clean, tmp)),
+        ("cross-page-duplication", lambda tmp: plant_npc_duplication(clean, tmp)),
         ("cross-page-duplication", lambda tmp: plant_duplication_boundary(clean, tmp)),
         ("cross-page-duplication",
          lambda tmp: plant_shared_block(clean, tmp, THRESHOLD + 1, 1)),
@@ -961,6 +1097,8 @@ def self_test(dist: Path, hashes: dict[str, str], render_out: str) -> None:
          PAGE_BUDGETS["item"]),
         ("prove-it data-rich", plant_prove_it_data_rich_allowed, "prove-it",
          PAGE_BUDGETS["prove-it"]),
+        ("npc data-rich", plant_npc_data_rich_allowed, "npc",
+         PAGE_BUDGETS["npc"]),
     ):
         with tempfile.TemporaryDirectory(prefix="size-gate-plant-") as tmp:
             root, page = plant(clean, Path(tmp))
@@ -974,6 +1112,11 @@ def self_test(dist: Path, hashes: dict[str, str], render_out: str) -> None:
                 fail("self-test",
                      f"{label}: the page is {len(data)} B, not over the "
                      f"{budget} B budget — the plant does not test the exemption")
+            if kind == "npc" and _first_refusal(root) != "":
+                fail("self-test",
+                     f"{label}: the tree refused although the data listing "
+                     f"is model-derived and the design shell is under "
+                     f"budget ({measured}B)")
         print(f"allowed {label}: design shell {measured} B, "
               f"{len(data) - measured} B listing excluded, budget {budget} B")
 
