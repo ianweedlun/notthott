@@ -23,8 +23,9 @@
 ### Changed
 
 - **The stylesheet carries one palette per theme.** `:root` holds the paper
-  hexes, `body.night` and `#ntt-tooltip` the dark ones, as `--q-*` custom
-  properties; `.q-*` rules are no longer container-scoped (`body.night
+  hexes, `body.night`, the item card and `#ntt-tooltip` the dark ones, as
+  `--q-*` custom properties; `.q-*` rules are no longer container-scoped
+  (`body.night
   #suggest li .name.q-*`, `.item-card.q-* h1`), so a class on a new surface
   actually colours. The item card marks its tier on the card and publishes
   it to the heading only, so the fact rows stay ink.
