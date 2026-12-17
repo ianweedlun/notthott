@@ -1063,6 +1063,31 @@ impl ReadModel {
         }
         Ok(zones)
     }
+
+    /// The quests whose own client `area` id is this zone, ordered by name
+    /// then id (a fixed, deterministic order — never a map iteration). These
+    /// are the same rows the zone's `quests` count aggregates over, so the
+    /// Identity row and the Quests table cannot disagree: one source, two
+    /// views. Each row is a full `Quest`, so the name and level cells carry
+    /// the same stamps the quest page renders.
+    pub fn zone_quests(&self, area_id: i64) -> Result<Vec<Quest>, ReadError> {
+        if !self.has_quests_group {
+            return Err(self.group_absent("quests"));
+        }
+        let sql = "SELECT id, name, quest_level, required_level, faction, zone, \
+                   start_npc, end_npc, source_db, source_table, source_id, \
+                   built_at, start_where, end_where \
+                   FROM r_quests WHERE area_id = ?1 ORDER BY name ASC, id ASC";
+        let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+        let rows = stmt
+            .query_map([area_id], map_quest_row)
+            .map_err(query_failed)?;
+        let mut quests = Vec::new();
+        for row in rows {
+            quests.push(row.map_err(query_failed)?);
+        }
+        Ok(quests)
+    }
 }
 
 /// One named spell, as `r_spells` carries it. It carries only
