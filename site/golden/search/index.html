@@ -27,7 +27,7 @@
 <div class="prose">
 <p class="kicker">Search</p>
 <h1>Search the KB</h1>
-<p class="smallprint">Every named item, quest, npc and spell in the KB, ranked shortest name first. The parse shows as editable chips; the facets grow from the result set, not a fixed panel.</p>
+<p class="smallprint">Every named item, quest, npc, spell and zone in the KB, ranked shortest name first. The parse shows as editable chips; the facets grow from the result set, not a fixed panel.</p>
 <form id="f" role="search" onsubmit="return false">
 <label for="q" class="smallprint">Query</label>
 <input id="q" name="q" type="search" placeholder="Search by name, kind, or id…" autocomplete="off" autofocus aria-label="Search the KB">
@@ -131,7 +131,11 @@ function nttWatch(fetchUrl, onLoad, onFail) {
  * second opinion.
  *
  * Supported filters (the index carries these fields):
- *   kind   item | spell | quest       (words: item/items, spell/spells, quest/quests)
+ *   kind   item | quest | npc | spell | zone
+ *          (words: item/items, quest/quests, npc/npcs, spell/spells,
+ *          zone/zones — every kind the index ships, never a shorter list:
+ *          a kind word the parser does not know stays in the text half and
+ *          zero-states a query the index can answer)
  *   id     one id, or a range 100-200 (also "id 100-200")
  * Everything else is the text half of the query, matched against names.
  * A filter the index cannot carry is not silently applied: there is no
@@ -147,7 +151,11 @@ function nttWatch(fetchUrl, onLoad, onFail) {
     spell: 'spell',
     spells: 'spell',
     quest: 'quest',
-    quests: 'quest'
+    quests: 'quest',
+    npc: 'npc',
+    npcs: 'npc',
+    zone: 'zone',
+    zones: 'zone'
   };
 
   var STOP_PREFIX = /^(?:show me|show me the|find|search for|i want|give me)\s+/i;
@@ -166,12 +174,12 @@ function nttWatch(fetchUrl, onLoad, onFail) {
     var ids = [];
     var m;
 
-    // Kind words as standalone words. The pilot's index has three kinds;
-    // a name that happens to contain the word is the accepted ambiguity
+    // Kind words as standalone words. The index ships five kinds; a name
+    // that happens to contain one of the words is the accepted ambiguity
     // of a name search: the word still parses as a kind chip, and when
     // that chip excludes every text match, filterEntries retries the
     // query as pure text (the zero-result fallback there).
-    work = work.replace(/\b(item|items|spell|spells|quest|quests)\b/gi, function (word) {
+    work = work.replace(/\b(item|items|spell|spells|quest|quests|npc|npcs|zone|zones)\b/gi, function (word) {
       kinds.push(KIND_WORDS[word.toLowerCase()]);
       return ' ';
     });
@@ -220,11 +228,13 @@ function nttWatch(fetchUrl, onLoad, onFail) {
 
   /// Rebuild a query string from chips (canonical order: text, kind,
   /// id). Used for history/links; the page renders chips as the source.
+  var KIND_PLURAL = { item: 'items', quest: 'quests', npc: 'npcs',
+                      spell: 'spells', zone: 'zones' };
   function chipsQuery(chips) {
     var parts = [];
     chips.forEach(function (c) {
       if (c.kind === 'text') parts.push(c.value);
-      else if (c.kind === 'kind') parts.push(c.value === 'item' ? 'items' : c.value === 'spell' ? 'spells' : 'quests');
+      else if (c.kind === 'kind') parts.push(KIND_PLURAL[c.value] || c.value);
       else if (c.kind === 'id') parts.push(c.value);
     });
     return trim(parts.join(' '));
@@ -304,8 +314,10 @@ function nttWatch(fetchUrl, onLoad, onFail) {
 
   /// Facets from the result set: kind counts and the id span. No
   /// fixed panel of 40 checkboxes; these numbers are the result set.
+  /// The kind keys are every kind the index ships, in the index's own
+  /// order — a kind missing here is a kind the panel silently hides.
   function facetsFor(entries) {
-    var kinds = { item: 0, spell: 0, quest: 0 };
+    var kinds = { item: 0, quest: 0, npc: 0, spell: 0, zone: 0 };
     var min = null;
     var max = null;
     entries.forEach(function (entry) {
@@ -393,7 +405,10 @@ function renderFacets(entries, chips) {
   chips.forEach(function (c) { if (c.kind === 'kind') active[c.value] = true; });
   var html = '<fieldset class="facets"><legend>Refine these results</legend>';
   html += '<div class="facet-row"><button type="button" class="facet-clear"' + (Object.keys(active).length ? '' : ' disabled') + '>All kinds: ' + facets.total + '</button></div>';
-  ['item', 'spell', 'quest'].forEach(function (kind) {
+  // Every kind the facets counted, in the index's own order — the panel
+  // grows from the result set (facetsFor's keys), never from a shorter
+  // literal list that would hide a kind the index ships.
+  Object.keys(facets.kinds).forEach(function (kind) {
     html += '<div class="facet-row"><button type="button" class="facet-clear" data-kind="' + kind + '" aria-pressed="' + (active[kind] ? 'true' : 'false') + '">' + kind + ': ' + facets.kinds[kind] + '</button></div>';
   });
   if (facets.idMin !== null) {
@@ -463,8 +478,8 @@ function update(chips) {
     var nameOnly = !lastChips.some(function (c) { return c.kind !== 'text'; });
     out.innerHTML = whole
       ? (nameOnly
-        ? '<p class="state">No entry in the index matches “' + nttEsc(parsed.text) + '”. The index covers every named item, quest and spell — this name is not in the KB.</p><p class="smallprint">Try fewer words, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="/ask/">ask the site</a>.</p>'
-        : '<p class="state">No entry in the index matches the current chips. The index covers every named item, quest and spell — the filters exclude everything.</p><p class="smallprint">Try fewer words, remove a filter, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="/ask/">ask the site</a>.</p>')
+        ? '<p class="state">No entry in the index matches “' + nttEsc(parsed.text) + '”. The index covers every named item, quest, npc, spell and zone — this name is not in the KB.</p><p class="smallprint">Try fewer words, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="/ask/">ask the site</a>.</p>'
+        : '<p class="state">No entry in the index matches the current chips. The index covers every named item, quest, npc, spell and zone — the filters exclude everything.</p><p class="smallprint">Try fewer words, remove a filter, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="/ask/">ask the site</a>.</p>')
       : '<p class="state">No entry in the loaded slice matches the current chips. Only the first ' + INDEX.top.length + ' of ' + INDEX.total + ' rows are in this pane — ' + why + ' — so this is not a full answer.</p>';
     return;
   }
