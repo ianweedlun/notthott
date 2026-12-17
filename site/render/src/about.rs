@@ -599,7 +599,11 @@ caption = "A photo of Douglas."
         );
         assert!(!html.contains("<img"), "no portrait must not render an img");
         assert!(html.contains("about__art--missing"));
-        assert!(html.contains("The portrait has not been built on this host"));
+        assert!(html.contains("The portrait is being prepared."));
+        assert!(
+            !html.contains("Build the about asset"),
+            "build instructions must not reach a visitor"
+        );
         assert!(html.contains(r#"href="/content/about.toml""#));
     }
 }

@@ -709,6 +709,12 @@ fn main() {
             eprintln!("NOTTHOTT-SITE FAIL: {e}");
             std::process::exit(1);
         });
+    if portrait_path.is_none() && !repo_root.join("content/assets/douglas-about-portrait.png").is_file() {
+        // Build log, not visitor copy: a build without the bust says so here
+        // and renders the named placeholder on the page. The deploy passes
+        // --portrait so the shipped /about/ carries the image.
+        eprintln!("notthott-site: no about portrait supplied; /about/ renders the named placeholder (pass --portrait <png> to ship the bust)");
+    }
     let portrait = match portrait_path.or_else(|| {
         let candidate = repo_root.join("content/assets/douglas-about-portrait.png");
         candidate.is_file().then_some(candidate)

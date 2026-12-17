@@ -428,7 +428,10 @@ pub fn about_page(
         }
         None => {
             main.push_str("      <div class=\"about__art about__art--missing\">\n");
-            main.push_str("        <p class=\"about__missing\">The portrait has not been built on this host. Build the about asset, then rebuild the site.</p>\n");
+            // Visitor copy only. Why the portrait is absent, and what to do
+            // about it, is a build/log concern — never a line shown to a
+            // visitor who just wants to read about Douglas.
+            main.push_str("        <p class=\"about__missing\">The portrait is being prepared.</p>\n");
             main.push_str("      </div>\n");
         }
     }

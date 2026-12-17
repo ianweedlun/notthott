@@ -445,12 +445,16 @@ thead th { border-bottom: 2px solid var(--line-strong); font-size: 0.78rem; lett
 
 /* The build may not carry the portrait: it is a host-local asset, not
    committed. A named placeholder, not a broken image and not a blank
-   column — the page says what is missing and why. */
+   column — the page says what is missing and why. Its box keeps the
+   portrait's 2:3 frame so adding the asset later does not shift the
+   layout; the text is vertically centered in it. */
 .about__art--missing {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 240px;
+  width: 100%;
+  max-width: 380px;
+  aspect-ratio: 2 / 3;
   padding: 1rem;
   border: 1px dashed var(--line-strong);
   background: var(--paper-2);
