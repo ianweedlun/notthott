@@ -51,6 +51,30 @@
   }
   var current = null;
 
+  // The page's data-field names are the model's column names. The tooltip
+  // speaks player words: a row header wins (the ordinary fact row), then
+  // this map (bare table cells whose column header is not a row label),
+  // then the name spaced out — never an identifier echoed at the visitor.
+  var LABELS = {
+    quest_drop_kind: 'Kind',
+    quest_drop_name: 'Source',
+    quest_drop_zone: 'Zone',
+    quest_drop_levels: 'Levels',
+    quest_drop_chance: 'Chance',
+    drop_chance: 'Drop chance'
+  };
+
+  function labelFor(row) {
+    var tr = row.closest ? row.closest('tr') : null;
+    var th = tr ? tr.querySelector('th[scope="row"]') : null;
+    if (th && th.textContent.trim()) return th.textContent.trim();
+    var name = row.getAttribute('data-field') || '';
+    if (LABELS[name]) return LABELS[name];
+    return name.replace(/_/g, ' ').replace(/(^|\s)\S/g, function (c) {
+      return c.toUpperCase();
+    });
+  }
+
   function entity() {
     var h1 = document.querySelector('h1[data-entity-id]');
     if (!h1) return null;
@@ -61,13 +85,9 @@
     var lines = [];
     var ent = entity();
     if (ent) lines.push(ent.name + ' — id ' + ent.id);
-    var label = row.getAttribute('data-field') || '';
-    var tr = row.closest ? row.closest('tr') : null;
-    var th = tr ? tr.querySelector('th[scope="row"]') : null;
-    if (th && th.textContent.trim()) label = th.textContent.trim();
+    var label = labelFor(row);
     if (row.hasAttribute('data-absent')) {
-      lines.push((label ? label + ': ' : '') +
-        'not recorded — ' + (row.textContent.trim() || 'the page names no value'));
+      lines.push((label ? label + ': ' : '') + 'not recorded');
       return lines.join('\n');
     }
     if (row.getAttribute('data-value') !== null) {

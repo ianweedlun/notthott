@@ -450,10 +450,10 @@ body.night #suggest li mark, body.night ul.results li mark { background: none; c
    slot and render default with data-quality="unmapped". */
 body.night #suggest li .name.q-common, body.night ul.results li .name.q-common { color: #b6bcc9; }
 body.night #suggest li .name.q-poor, body.night ul.results li .name.q-poor { color: #9aa0b4; }
-body.night #suggest li .name.q-uncommon, body.night ul.results li .name.q-uncommon { color: #4fd07a; }
-body.night #suggest li .name.q-rare, body.night ul.results li .name.q-rare { color: #5aa9ff; }
-body.night #suggest li .name.q-epic, body.night ul.results li .name.q-epic { color: #c07cff; }
-body.night #suggest li .name.q-legendary, body.night ul.results li .name.q-legendary { color: #ff9a45; }
+body.night #suggest li .name.q-uncommon, body.night ul.results li .name.q-uncommon { color: #1eff00; }
+body.night #suggest li .name.q-rare, body.night ul.results li .name.q-rare { color: #0070dd; }
+body.night #suggest li .name.q-epic, body.night ul.results li .name.q-epic { color: #a335ee; }
+body.night #suggest li .name.q-legendary, body.night ul.results li .name.q-legendary { color: #ff8000; }
 /* The one tooltip: fixed, pre-line, pointer-events none (it never steals hover). */
 #ntt-tooltip { position: fixed; z-index: 1000; max-width: min(36rem, 92vw); padding: 0.6rem 0.75rem;
   border: 1px solid #3a3f55; border-radius: 8px; background: #171a23; color: #e8e8ee;

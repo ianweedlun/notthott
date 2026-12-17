@@ -464,7 +464,9 @@ def serve_tree(dist: Path, server_script: Path | None = None):
 def check_serve_mime(dist: Path, hashes: dict[str, str],
                      server_script: Path | None = None) -> None:
     """The strict server answers /css/base.css, /css/site.css and /css/ask.css
-    with 200 and text/css, each byte-matching its pinned hash."""
+    with 200 and text/css, each byte-matching its pinned hash, and the
+    tooltip script at /js/tooltip.js with 200 and text/javascript — with
+    `nosniff` a script answered as application/octet-stream never runs."""
     proc, port = serve_tree(dist, server_script)
     try:
         for url, want in (("/css/base.css", hashes["base"]),
@@ -489,6 +491,27 @@ def check_serve_mime(dist: Path, hashes: dict[str, str],
                      f"the pinned sha256 — the server is not serving the "
                      f"rendered tree")
             conn.close()
+        # The one script the pages load: the tooltip asset must arrive as
+        # JavaScript. `X-Content-Type-Options: nosniff` turns any other type
+        # into a script the browser refuses to execute.
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        conn.request("GET", "/js/tooltip.js")
+        resp = conn.getresponse()
+        body = resp.read()
+        ctype = resp.getheader("Content-Type", "")
+        conn.close()
+        if resp.status != 200:
+            fail("serve-js-mime",
+                 f"GET /js/tooltip.js answered {resp.status}, expected 200")
+        if not ctype.startswith("text/javascript"):
+            fail("serve-js-mime",
+                 f"GET /js/tooltip.js answered Content-Type {ctype!r}, "
+                 f"expected text/javascript — with nosniff the tooltip "
+                 f"asset answered as application/octet-stream never runs")
+        if body != (dist / "js" / "tooltip.js").read_bytes():
+            fail("serve-js-mime",
+                 "the served tooltip.js bytes do not match the rendered "
+                 "tree — the server is not serving this build")
     finally:
         proc.terminate()
         proc.wait(timeout=5)
