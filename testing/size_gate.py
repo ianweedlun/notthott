@@ -137,6 +137,11 @@ PAGE_BUDGETS = {
 # design shell where the budget can see it.
 TABLE_RE = re.compile(rb"<table\b.*?</table>", re.S)
 DATA_FIELD_RE = re.compile(rb"data-field=")
+# The bottom relation tables are model-derived rows (one link per store
+# row), not design: their bytes scale with the corpus, and the section is
+# the renderer's own shape (`<section class="relation-table"
+# data-relation="...">`). Each section is one span.
+RELATION_RE = re.compile(rb'<section class="relation-table".*?</section>', re.S)
 PROVE_IT_CLAIMS_RE = re.compile(rb'<ul class="claims">.*?</ul>', re.S)
 PROVE_IT_CARD = b'<li class="claim '
 
@@ -154,11 +159,16 @@ def data_spans(kind: str, data: bytes) -> list[tuple[int, int]]:
     bounds the design shell around them.
     """
     if kind in ("item", "quest", "spell", "npc"):
-        return [
+        spans = [
             (m.start(), m.end())
             for m in TABLE_RE.finditer(data)
             if DATA_FIELD_RE.search(data[m.start():m.end()])
         ]
+        spans.extend(
+            (m.start(), m.end()) for m in RELATION_RE.finditer(data)
+            if not any(start <= m.start() < end for start, end in spans)
+        )
+        return spans
     if kind == "prove-it":
         spans: list[tuple[int, int]] = []
         for m in PROVE_IT_CLAIMS_RE.finditer(data):

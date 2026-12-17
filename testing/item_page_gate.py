@@ -718,24 +718,43 @@ _RELATION_SECTION = re.compile(
 )
 
 
-def reward_table_counts(model: Path) -> dict:
-    """item id -> rows the item's "Reward from" table must show.
+def relation_row_counts(model: Path) -> dict:
+    """item id -> {marker: rows the store gives that relation table}.
 
-    The renderer's own join (a reward row whose quest is a known quest), so
-    the page is checked against the persisted store at render time — never
-    against a literal. A model without `r_quest_rewards` answers {}: every
-    page then owes no table at all.
+    Each query mirrors the renderer's own join exactly, so a page is checked
+    against the persisted store at render time — never against a literal.
+    The store is the only source: a reward row whose quest the model lacks
+    never enters the count, an orphan reagent row (no recipe) never becomes
+    a recipe, and an objective row is one row per quest. A model without a
+    group's table answers no rows for that marker, and the page then owes no
+    table at all.
     """
+    queries = {
+        "reward-from": "select r.item_id, count(*) from r_quest_rewards r "
+                       "join r_quests q on q.id = r.quest_id group by r.item_id",
+        "sold-by": "select item_id, count(*) from r_npc_vendor group by item_id",
+        "created-by": "select output_item_id, count(*) from r_recipes "
+                      "where output_item_id is not null group by output_item_id",
+        "reagent-for": "select rr.item_id, count(distinct rr.spell_id) "
+                       "from r_recipe_reagents rr "
+                       "join r_recipes r on r.spell_id = rr.spell_id "
+                       "where rr.item_id is not null group by rr.item_id",
+        "objective-of": "select target_id, count(distinct quest_id) "
+                        "from r_quest_objectives where kind = 'item' "
+                        "and target_id is not null group by target_id",
+    }
     conn = sqlite3.connect(f"file:{model}?mode=ro", uri=True)
     try:
-        exists = conn.execute(
-            "select count(*) from sqlite_master where type='table' and name='r_quest_rewards'"
-        ).fetchone()[0]
-        if not exists:
-            return {}
-        return dict(conn.execute(
-            "select r.item_id, count(*) from r_quest_rewards r "
-            "join r_quests q on q.id = r.quest_id group by r.item_id"))
+        present = {row[0] for row in conn.execute(
+            "select name from sqlite_master where type='table'")}
+        out: dict = {}
+        for marker, sql in queries.items():
+            table = sql.split("from ", 1)[1].split()[0]
+            if table not in present:
+                continue
+            for item_id, rows in conn.execute(sql):
+                out.setdefault(item_id, {})[marker] = rows
+        return out
     finally:
         conn.close()
 
@@ -756,13 +775,15 @@ def check_relation_tables(dist: Path, model: Path, fixture_traps: bool = True):
       number of rows, and an item the store gives no reward row must render
       no section (a table the store cannot fill is the phantom this kills).
     """
-    expected = reward_table_counts(model)
+    expected = relation_row_counts(model)
     for id_ in sorted(int(p.name) for p in (dist / "item").iterdir()):
         raw = (dist / "item" / str(id_) / "index.html").read_text()
         markers = []
+        declared_by_marker = {}
         for match in _RELATION_SECTION.finditer(raw):
             marker, _label, declared = match.group(1), match.group(2), int(match.group(3))
             markers.append(marker)
+            declared_by_marker[marker] = declared
             section = match.group(0)
             tbody = re.search(r"<tbody>(.*?)</tbody>", section, re.S)
             body = tbody.group(1) if tbody else ""
@@ -796,19 +817,32 @@ def check_relation_tables(dist: Path, model: Path, fixture_traps: bool = True):
                     )
         if len(set(markers)) != len(markers):
             fail("relation-table-count", f"item {id_}: a relation marker renders more than once")
-        want = expected.get(id_, 0)
-        if want and "reward-from" not in markers:
-            fail(
-                "reward-table-missing",
-                f"item {id_}: the store names {want} reward quest(s) but the "
-                "page renders no Reward from table",
-            )
-        if not want and "reward-from" in markers:
-            fail(
-                "reward-table-invented",
-                f"item {id_}: Reward from renders for an item the store gives "
-                "no reward quest",
-            )
+        want = expected.get(id_, {})
+        for marker, rows_wanted in want.items():
+            rule = ("reward-table-missing" if marker == "reward-from"
+                    else "relation-table-missing")
+            if marker not in declared_by_marker:
+                fail(
+                    rule,
+                    f"item {id_}: the store names {rows_wanted} row(s) for the "
+                    f"{marker} relation but the page renders no such table",
+                )
+            if declared_by_marker[marker] != rows_wanted:
+                fail(
+                    "relation-table-count",
+                    f"item {id_}: the {marker} table renders "
+                    f"{declared_by_marker[marker]} row(s) but the store gives "
+                    f"{rows_wanted}",
+                )
+        for marker in declared_by_marker:
+            if marker not in want:
+                rule = ("reward-table-invented" if marker == "reward-from"
+                        else "relation-table-invented")
+                fail(
+                    rule,
+                    f"item {id_}: the page renders a {marker} table for an "
+                    "item the store gives no such relation",
+                )
 
     if not fixture_traps:
         return
@@ -829,13 +863,63 @@ def check_relation_tables(dist: Path, model: Path, fixture_traps: bool = True):
             "reward-table-missing",
             "item 870: the choice-slot reward (quest 700) must link its quest page",
         )
-    for id_ in (874, 100):
+    for id_ in (100,):
         if "relation-table" in (dist / "item" / str(id_) / "index.html").read_text():
             fail(
                 "relation-table-empty",
-                f"item {id_}: the store gives it no reward quest — it must "
+                f"item {id_}: the store gives it no relation row — it must "
                 "render no section at all",
             )
+    # The four non-quest relations answer to the store's own joins: the
+    # vendor stock row, the recipe that outputs the item, the recipes that
+    # consume it, and the quest objective that counts it. Each table must
+    # be present where the store has rows, and each row must link the
+    # entity's own page.
+    page868 = (dist / "item" / "868" / "index.html").read_text()
+    if ('data-relation="sold-by"' not in page868
+            or 'href="/npc/1/"' not in page868):
+        fail(
+            "relation-table-missing",
+            "item 868: the fixture's vendor stock row (npc 1) must render a "
+            "Sold by table linking /npc/1/",
+        )
+    if ('data-relation="created-by"' not in page868
+            or 'href="/spell/500/"' not in page868):
+        fail(
+            "relation-table-missing",
+            "item 868: the fixture recipe 500 outputs this item; the page must "
+            "render Created by linking /spell/500/",
+        )
+    if ('data-relation="reagent-for"' not in page868
+            or 'href="/spell/500/"' not in page868
+            or 'href="/spell/501/"' in page868):
+        fail(
+            "relation-table-missing",
+            "item 868: Reagent for must render the recipes that consume it "
+            "(500), and recipe 501 has no spell page to link",
+        )
+    if 'href="/spell/600/"' in page868:
+        fail(
+            "relation-table-invented",
+            "item 868: the orphan reagent cost row (spell 600, no recipe) is "
+            "not a recipe and must not appear",
+        )
+    if ('data-relation="objective-of"' not in page868
+            or 'href="/quest/11/"' not in page868):
+        fail(
+            "relation-table-missing",
+            "item 868: quest 11's objective names this item; the page must "
+            "render Objective of linking /quest/11/",
+        )
+    page869 = (dist / "item" / "869" / "index.html").read_text()
+    if ('data-relation="created-by"' not in page869
+            or 'href="/spell/503/"' in page869
+            or 'data-absent="1"' not in page869):
+        fail(
+            "relation-table-absence",
+            "item 869: recipe 503 has no spell page in the fixture; Created "
+            "by must keep the name with a named absence, never a dead link",
+        )
     conn = sqlite3.connect(f"file:{model}?mode=ro", uri=True)
     try:
         rep_rows = conn.execute(
@@ -963,6 +1047,20 @@ def plant_page(rule: str, page_html: str) -> str:
                    '<h2>Reward from (1)</h2><div class="table-wrap">'
                    '<table><thead><tr><th scope="col">Quest</th></tr></thead>'
                    '<tbody><tr><td><a href="/quest/700/">The Example Bounty</a></td></tr></tbody>'
+                   '</table></div></section>')
+        return page_html.replace("</main>", section + "</main>", 1)
+    if rule == "relation-table-missing":
+        # The store names a vendor stock row; the page renders no Sold by
+        # table at all.
+        return re.sub(
+            r'<section class="relation-table" data-relation="sold-by">.*?</section>\n?',
+            "", page_html, count=1, flags=re.DOTALL)
+    if rule == "relation-table-invented":
+        # A filled Sold by table for an item the store never stocks.
+        section = ('<section class="relation-table" data-relation="sold-by">'
+                   '<h2>Sold by (1)</h2><div class="table-wrap">'
+                   '<table><thead><tr><th scope="col">Vendor</th></tr></thead>'
+                   '<tbody><tr><td><a href="/npc/1/">NPC 1</a></td></tr></tbody>'
                    '</table></div></section>')
         return page_html.replace("</main>", section + "</main>", 1)
     raise AssertionError(rule)
@@ -1106,6 +1204,12 @@ def self_test(dist: Path, expected_rows: list, expected_skipped: int):
          lambda: plant_page("reward-table-missing", read_pristine("item/868/index.html"))),
         ("reward-table-invented", "item/874/index.html",
          lambda: plant_page("reward-table-invented", read_pristine("item/874/index.html"))),
+        # The same pair for the four non-quest relations: a table the store
+        # fills but the page omits, and a table the store cannot fill.
+        ("relation-table-missing", "item/868/index.html",
+         lambda: plant_page("relation-table-missing", read_pristine("item/868/index.html"))),
+        ("relation-table-invented", "item/100/index.html",
+         lambda: plant_page("relation-table-invented", read_pristine("item/100/index.html"))),
     ]
     pristine_pages = {rel: (dist / rel).read_text() for _, rel, _ in scenarios}
     pristine_search = (dist / "search.json").read_text()
