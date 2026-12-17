@@ -13,7 +13,10 @@ the discovery seat wrote down:
   (tabindex/role/label), not just a scrollable div;
 - the /search/ wiring executes after <input id="q"> exists (DOM order);
 - click depth from a recorded door is <= 2, and the recorded paths really
-  land where they say.
+  land where they say;
+- a 390px phone renders every page at 390 with no document-level sideways
+  scroll, and no `.table-wrap` scrolls inside itself (a table wider than
+  the wrap leaves the document at 390 and clips its own rows).
 
 The gate builds the fixture tree (the same tree the page gate builds in
 CI) and serves it with the strict site server, which also dispatches the
@@ -241,6 +244,23 @@ class Audit:
                     f"{path}: the page scrolls sideways on a 390px phone "
                     f"(scrollWidth {scroll} > clientWidth {width}) — a table "
                     f"is not inside a .table-wrap scroll container"))
+            # The container bar, not the document bar. A `.table-wrap` is
+            # `overflow-x: auto`, so a table wider than the phone scrolls
+            # INSIDE the wrap and the document still measures 390 — the
+            # document check above cannot see it. That is exactly how the
+            # NPC identity table shipped 524px wide inside a 366px shell on
+            # three of four pages while this gate was green (t_d376bd8b D3).
+            overflowing = page.evaluate(
+                "() => Array.from(document.querySelectorAll('.table-wrap'))"
+                ".filter(el => el.scrollWidth > el.clientWidth)"
+                ".map(el => [el.getAttribute('aria-label') || '(no label)',"
+                " el.clientWidth, el.scrollWidth])")
+            if overflowing:
+                failures.append((
+                    "table-wrap-overflow",
+                    f"{path}: a .table-wrap scrolls inside itself on a "
+                    f"390px phone — [label, clientWidth, scrollWidth] "
+                    f"{overflowing}"))
         finally:
             ctx.close()
         return failures
@@ -501,6 +521,20 @@ def plant_npc_table_overflow(dist, tmp):
     return copy
 
 
+def plant_npc_table_wrap_overflow(dist, tmp):
+    """A table wider than the .table-wrap it sits in — the pre-fix NPC
+    markup. The document stays 390 (the wrap absorbs the width with its own
+    scrollbar), so only the container-level rule can see it."""
+    copy = mutate_copy(dist, tmp)
+    page = copy / "npc/1/index.html"
+    raw = page.read_text()
+    new, n = re.subn(r'<tbody style="overflow-wrap:anywhere">', "<tbody>", raw)
+    if n < 1:
+        fail("plant", "npc/1 carries no overflow-wrapped tbody to strip")
+    page.write_text(new)
+    return copy
+
+
 def strip_links(html):
     return re.sub(r"<a\b[^>]*>", "<a>", html)
 
@@ -531,6 +565,12 @@ def self_test(clean):
          lambda a: a.mobile("/npc/1/")),
         ("mobile-no-overflow", "mobile-no-overflow",
          lambda tmp: plant_npc_table_overflow(clean, tmp),
+         lambda a: a.mobile("/npc/1/")),
+        # The container bar: a table that overflows its own .table-wrap
+        # without widening the document. The plant is the pre-fix markup —
+        # the same bytes that shipped on three of four NPC pages.
+        ("table-wrap-overflow", "table-wrap-overflow",
+         lambda tmp: plant_npc_table_wrap_overflow(clean, tmp),
          lambda a: a.mobile("/npc/1/")),
     ]
     plants = 0

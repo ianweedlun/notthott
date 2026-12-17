@@ -803,6 +803,34 @@ def check_npc_pages(dist: Path, expected: dict, fixture_traps: bool = True):
                         "does not name its subject",
                     )
 
+        # A value cell must SHOW its value (t_d376bd8b D1). The vendor
+        # "Special" cell shipped blank while data-value carried
+        # "limited (stockMax 2)": the renderer pushed the string into the
+        # plain join and not the HTML one, so the page held an answer no
+        # player could read, and nothing asserted the two agreed. The
+        # receipt and the source clause are provenance, not the value —
+        # strip them, then the cell's own text must not be empty.
+        for m in re.finditer(
+            r"<td ([^>]*data-value=\"[^\"]*\"[^>]*)>(.*?)</td>", page.raw, re.DOTALL
+        ):
+            tag_attrs, inner = m.groups()
+            if 'data-absent="1"' in tag_attrs:
+                continue
+            value = re.sub(r'<p class="receipt".*?</p>', "", inner, flags=re.DOTALL)
+            value = re.sub(
+                r'<span class="smallprint">.*?</span>', "", value, flags=re.DOTALL
+            )
+            value = re.sub(r"<[^>]+>", "", value)
+            if not value.strip():
+                field = re.search(r'data-field="([^"]+)"', tag_attrs)
+                field_name = field.group(1) if field else "?"
+                fail(
+                    "npc-value-visible",
+                    f"npc {id_}: the {field_name} cell carries a data-value "
+                    "but renders no text — the page holds an answer the "
+                    "player cannot read",
+                )
+
         # The owner ruling removed Wowhead citations outright — npc pages too.
         if "wowhead.com" in page.raw:
             fail(
@@ -2149,6 +2177,10 @@ def plant(page_html: str, rule: str) -> str:
             '<meta name="viewport" content="width=device-width, initial-scale=1">\n',
             "", 1,
         ).replace('<main id="main" class="shell-main">', "<main>", 1)
+    if rule == "npc-value-visible":
+        # The exact shipped bug (t_d376bd8b D1): data-value carries the
+        # limited-stock answer, the cell itself renders nothing.
+        return page_html.replace(">limited (stockMax 2)</td>", "></td>", 1)
     if rule == "goldens":
         return page_html.replace("</h1>", "tampered</h1>", 1)
     if rule == "spell-provenance-completeness":
@@ -2383,6 +2415,9 @@ def self_test(dist: Path):
         # The shell rule (t_aae33b29): the bare-head template the NPC pages
         # shipped on must die by name.
         "npc-shell": npc_dir / "1/index.html",
+        # The value-visible rule (t_d376bd8b D1): npc 1's vendor table is
+        # where the blank "Special" cell shipped.
+        "npc-value-visible": npc_dir / "1/index.html",
     }
     # escaping plants on the hostile SPELL page too — one rule, both shapes.
     escaping_spell = spell_dir / "505/index.html"

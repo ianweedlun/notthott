@@ -2968,8 +2968,16 @@ fn render_npc_page(
             esc(reason)
         ));
     } else {
+        // The phone-vs-desktop wrapping split, on the table's own two
+        // groups: `overflow-wrap: anywhere` on the tbody lets a cell's
+        // unbreakable token break, so the five columns fit a 366px phone
+        // (their min-content sum was 378px — a 12px sideways scroll inside
+        // `.table-wrap`); `white-space: nowrap` on the head row keeps
+        // "Stack"/"Receipt" on one line, because the header is the shortest
+        // max-content in its column and auto layout would otherwise squeeze
+        // it to the widest cell token.
         let mut table = String::from(
-            "<table><thead><tr><th scope=\"col\">Item</th><th scope=\"col\">Stack</th><th scope=\"col\">Price</th><th scope=\"col\">Special</th><th scope=\"col\">Receipt</th></tr></thead><tbody>",
+            "<table><thead><tr style=\"white-space:nowrap\"><th scope=\"col\">Item</th><th scope=\"col\">Stack</th><th scope=\"col\">Price</th><th scope=\"col\">Special</th><th scope=\"col\">Receipt</th></tr></thead><tbody style=\"overflow-wrap:anywhere\">",
         );
         for entry in vendor {
             let item_name = model.item_name(entry.item_id).ok().flatten();
@@ -3081,8 +3089,22 @@ fn render_npc_page(
                                     esc(&name)
                                 ));
                             }
-                            (Some(name), _) => parts.push(format!("{name} (id {item_id})")),
-                            (None, _) => parts.push(format!("item {item_id}")),
+                            // No page to link to, or no KB name: the cell
+                            // still prints what it knows. Only the linked
+                            // branch used to reach `parts_html`, so these
+                            // rows rendered "15×" with the name dropped
+                            // (t_d376bd8b D2).
+                            (Some(name), _) => {
+                                parts.push(format!("{name} (id {item_id})"));
+                                parts_html.push(format!(
+                                    "{} (id {item_id})",
+                                    esc(&name)
+                                ));
+                            }
+                            (None, _) => {
+                                parts.push(format!("item {item_id}"));
+                                parts_html.push(format!("item {item_id}"));
+                            }
                         }
                     }
                     if let Some(currency_id) = cost.currency_id {
@@ -3091,12 +3113,22 @@ fn render_npc_page(
                             .clone()
                             .or_else(|| model.item_name(currency_id).ok().flatten());
                         match name {
-                            Some(name) => parts.push(format!("{name} (currency {currency_id})")),
-                            None => parts.push(format!("currency {currency_id}")),
+                            Some(name) => {
+                                parts.push(format!("{name} (currency {currency_id})"));
+                                parts_html.push(format!(
+                                    "{} (currency {currency_id})",
+                                    esc(&name)
+                                ));
+                            }
+                            None => {
+                                parts.push(format!("currency {currency_id}"));
+                                parts_html.push(format!("currency {currency_id}"));
+                            }
                         }
                     }
                     if parts.is_empty() {
                         parts.push("?".to_string());
+                        parts_html.push("?".to_string());
                     }
                     costs.push_str(&format!("{}×{}", cost.amount, parts.join(" + ")));
                     cost_html.push_str(&format!(
@@ -3115,6 +3147,11 @@ fn render_npc_page(
                     .map(|value| value.to_string())
                     .unwrap_or_else(|| "?".to_string());
                 specials.push(format!("limited (stockMax {max})"));
+                // The plain string and the rendered variant must move
+                // together: `shown` is what the player reads, and a push
+                // into `specials` alone shipped an empty "Special" cell
+                // while data-value carried the answer (t_d376bd8b D1).
+                special_html.push(format!("limited (stockMax {max})"));
             }
             let special_cell = if specials.is_empty() {
                 absent_cell(
@@ -3267,11 +3304,20 @@ fn render_npc_page(
     // item page passes — no nav entry is "current" for a data page.
     let identity_html = table_wrap(
         "Identity",
-        &format!("<table>\n<tbody>\n{identity}</tbody>\n</table>"),
+        // `overflow-wrap: anywhere` on the table, inherited by every cell:
+        // the source clause's 64-char sha256 and a single-token npc name
+        // have no break point, so the identity table's min-content was 524px
+        // inside a 366px container on a 390px phone — the rows clipped and
+        // scrolled sideways while the document itself stayed 390 (t_d376bd8b
+        // D3/D4). `design.css` is untouched; the rule belongs to this table
+        // because the item page's identity rows carry no long sha in a cell.
+        &format!(
+            "<table style=\"overflow-wrap:anywhere\">\n<tbody>\n{identity}</tbody>\n</table>"
+        ),
     );
     let main = format!(
         r#"<div class="prose">
-<h1>{title}</h1>
+<h1 style="overflow-wrap:anywhere">{title}</h1>
 <p>NPC {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
 {notes}
 <h2>Identity</h2>
