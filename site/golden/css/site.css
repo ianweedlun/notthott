@@ -417,6 +417,77 @@ thead th { border-bottom: 2px solid var(--line-strong); font-size: 0.78rem; lett
   }
 }
 
+/* The item card: the item page's subject, presented the way the game
+   presents it — the 2006 tooltip (square corners, a hard offset shadow, a
+   1px gold rule on navy), the client's icon at the top right, the name in
+   its quality colour, and the receipt-bearing fact rows inside the card.
+   The rows are the same claims the gate already checks; the card is a skin
+   over them, so a value prints once, with its receipt. One palette: the
+   quality colours are the six the search preview prints (the night block
+   below carries the same six), so an epic is one purple everywhere. A
+   quality with no slot renders in the card's own ink — never a guess. */
+.item-card {
+  box-sizing: border-box;
+  max-width: 30rem;
+  margin: 0 0 1.25rem;
+  padding: 0.85rem 0.95rem 0.95rem;
+  border: 1px solid #d2a025;
+  background: #080e28;
+  color: #e6eafb;
+  box-shadow: 3px 3px 0 0 rgba(27, 26, 23, 0.35);
+}
+.item-card h1 {
+  margin: 0 0 0.3rem;
+  font-size: 1.45rem;
+  line-height: 1.2;
+  color: inherit;
+}
+/* The icon floats top-right so the name wraps beside it. 64px is the
+   client's own tile size: no scaling, no blur. */
+.item-card .icon { float: right; margin: 0 0 0.5rem 0.9rem; line-height: 0; }
+.item-card .icon img {
+  display: block;
+  width: 64px;
+  height: 64px;
+  border: 1px solid #37479f;
+  background: #0b1030;
+  image-rendering: pixelated;
+}
+.item-card .icon-none, .item-card .icon-missing {
+  float: none;
+  max-width: 18rem;
+  margin: 0 0 0.5rem;
+  color: #8f9bc9;
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+.item-card table { margin: 0.35rem 0 0; font-size: 0.9rem; }
+.item-card th, .item-card td { padding: 0.22rem 0; border-bottom: 0; }
+.item-card th[scope="row"] { padding-right: 0.9rem; color: #a8b6ec; font-weight: 400; }
+.item-card .absent { color: #d9a441; font-style: italic; }
+.item-card .receipt { margin: 0.1rem 0 0.35rem; color: #a8b6ec; }
+.item-card .receipt-verb { color: #e6eafb; }
+.item-card .receipt-age, .item-card .receipt-source, .item-card .receipt-prove { color: #8f9bc9; }
+.item-card .src, .item-card .smallprint { color: #8f9bc9; }
+/* The card is narrower than the prose column (30rem), so a provenance
+   token wider than it — `wow_forever.db/items/19019` is one unbreakable
+   run — used to push the receipt column past the gold rule: the Prove-It
+   link printed outside the card on a desktop. Breaking the source token
+   keeps every row inside the frame; the value itself is unchanged. */
+.item-card .src, .item-card .smallprint { overflow-wrap: anywhere; }
+.item-card a { color: #e0b64a; }
+.item-card a:hover { color: #fdf3b0; }
+
+/* The quality colours (client OverallQualityID 0-5). 6 Artifact and 7
+   Heirloom have no slot and therefore no class: their names render in the
+   card's own ink. */
+.item-card.q-poor h1 { color: #9aa0b4; }
+.item-card.q-common h1 { color: #b6bcc9; }
+.item-card.q-uncommon h1 { color: #4fd07a; }
+.item-card.q-rare h1 { color: #5aa9ff; }
+.item-card.q-epic h1 { color: #c07cff; }
+.item-card.q-legendary h1 { color: #ff9a45; }
+
 /* ---------------------------------------------------------------- about */
 
 /* The operator's page: a bust on the left, the words from content/about.toml
