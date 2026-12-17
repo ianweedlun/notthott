@@ -114,14 +114,14 @@ The tests did not change — only the name. "Provenance," "receipts," and
    the oracle is built by cookbooks over pinned upstream tools; link or run lane.
 8. Prior art screen: [`2026-12-16-prior-art-licence-screen.md`](docs/decisions/2026-12-16-prior-art-licence-screen.md) —
    candidates are screened by licence before anything is built.
-9. Process law: [`2026-12-15-owner-proxy-ruling.md`](docs/decisions/2026-12-15-owner-proxy-ruling.md) —
-   the owner-proxy adjudication boundary.
-10. Licence declarations: [`2026-12-16-agpl-crate-declarations.md`](docs/decisions/2026-12-16-agpl-crate-declarations.md) —
+9. Licence declarations: [`2026-12-16-agpl-crate-declarations.md`](docs/decisions/2026-12-16-agpl-crate-declarations.md) —
    `data/` and `site/render/` are AGPL-3.0-or-later (owner choice, 2026-12-16).
-11. PR labelling policy: [`2026-12-16-pr-labelling-policy.md`](docs/decisions/2026-12-16-pr-labelling-policy.md) —
+10. PR labelling policy: [`2026-12-16-pr-labelling-policy.md`](docs/decisions/2026-12-16-pr-labelling-policy.md) —
     wave, verify, scope, hold, cull, carry/forward and premise labels gate
     every PR's merge; premises are named in the PR body and re-checked by
     machine.
+11. NPC/vendor data licence screen: [`2026-12-16-npc-vendor-data-licence-screen.md`](docs/decisions/2026-12-16-npc-vendor-data-licence-screen.md) —
+    R1-R4 screen of the candidate sources before the Wave 3 data file lands.
 
 Everything else in `docs/decisions/archive/` is history: the bake-off and
 its addendum (decided by the Rust spike verdict), the spike verdict itself

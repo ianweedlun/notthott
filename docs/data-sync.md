@@ -34,8 +34,7 @@ them is red, by name:
   ItemSparse/Item pins)
 - `docs/client-data-index.md` counts (regenerated from `source.json`,
   per that doc's own rule)
-- the build strings in `data/AGENTS.md`, `docs/STATE.md` live-state
-  lines, and `docs/wdb-harvest.md`
+- the build strings in `data/AGENTS.md` and `docs/wdb-harvest.md`
 
 ## 1. Fetch and assemble the new build [STAGED]
 
@@ -131,9 +130,7 @@ python3 testing/real_model_gate.py               # the real corpus, supplied mod
 ```
 
 The fixture goldens only regenerate if the fixture itself changed (it
-does not in a build bump). Where the real corpus changed, the render is
-re-verified with the double render → `diff -rq` recipe in
-`docs/STATE.md`'s deploy notes.
+does not in a build bump). Where the real corpus changed, the render is re-verified with the double render → `diff -rq` recipe in the PR/CI deploy notes.
 
 ## 7. Run the drift gate and fix what it names
 
@@ -146,8 +143,7 @@ It names each stale spot — the constant, the census files, the count
 pins, the docs. Fix everything it names **in the same change**:
 regenerate `docs/client-data-index.md` counts from the new
 `source.json` (that doc's own rule — it is the map, the store is the
-territory), update the live-state lines in `docs/STATE.md`, the
-`docs/wdb-harvest.md` commands, `data/AGENTS.md`, and the wago
+territory), update the release notes/board, the `docs/wdb-harvest.md` commands, `data/AGENTS.md`, and the wago
 cross-check fixture + pins in `testing/max_durability_wago_gate.py`
 whenever Item/ItemSparse rows moved.
 

@@ -38,7 +38,7 @@ file does not duplicate it.
   consulted, never re-litigated). When they drift, fix the drift; a rule
   change edits the constitution, and where precedent-setting records the
   owner's words in a decision document.
-- Live state lives in `docs/STATE.md`. Capability truth is
+- Live state lives on the board. Capability truth is
   `CAPABILITIES.md` — the row is the verdict. Neither is restated here.
 - Never import code, databases or gate scripts from the predecessor tree
   except by explicit owner decision; the contracts survive, the code does
