@@ -15,6 +15,7 @@ or the other:
 
 Usage:
   about_page_gate.py [--expect portrait|placeholder]   # default: both
+  about_page_gate.py --asset PATH   # grade the real portrait and build it
   about_page_gate.py --self-test
 
 Every rule has a planted defect in --self-test mode that must fail it by name.
@@ -64,6 +65,147 @@ class ImgCounter(HTMLParser):
 
 def sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def decode_png_rgba(path: Path) -> tuple[int, int, bytes]:
+    """Decode an 8-bit non-interlaced RGBA PNG with the stdlib.
+
+    The real-art check runs in CI, so it must not require Pillow. The
+    about portrait is a simple 8-bit RGBA raster; anything else is refused
+    by name rather than silently graded as if it were the expected format.
+    """
+    data = path.read_bytes()
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError(f"{path} is not a PNG")
+    pos = 8
+    idat = bytearray()
+    w = h = bit_depth = color_type = interlace = None
+    while pos < len(data):
+        ln = struct.unpack(">I", data[pos:pos + 4])[0]
+        tag = data[pos + 4:pos + 8]
+        body = data[pos + 8:pos + 8 + ln]
+        if tag == b"IHDR":
+            w, h, bit_depth, color_type, _comp, _fil, interlace = struct.unpack(
+                ">IIBBBBB", body)
+        elif tag == b"IDAT":
+            idat += body
+        elif tag == b"IEND":
+            break
+        pos += 12 + ln
+    if (w, h, bit_depth, color_type, interlace) != (1200, 1800, 8, 6, 0):
+        raise ValueError(
+            f"{path} is not a 1200x1800 8-bit RGBA non-interlaced PNG: "
+            f"{w}x{h} bit={bit_depth} type={color_type} interlace={interlace}")
+    assert w is not None and h is not None and bit_depth is not None
+    assert color_type is not None and interlace is not None
+    raw = zlib.decompress(bytes(idat))
+    stride = w * 4
+    out = bytearray()
+    prev = bytearray(stride)
+    i = 0
+    for _ in range(h):
+        f = raw[i]
+        i += 1
+        line = bytearray(raw[i:i + stride])
+        i += stride
+        if f == 0:
+            pass
+        elif f == 1:
+            for x in range(4, stride):
+                line[x] = (line[x] + line[x - 4]) & 255
+        elif f == 2:
+            for x in range(stride):
+                line[x] = (line[x] + prev[x]) & 255
+        elif f == 3:
+            for x in range(stride):
+                a = line[x - 4] if x >= 4 else 0
+                line[x] = (line[x] + ((a + prev[x]) // 2)) & 255
+        elif f == 4:
+            for x in range(stride):
+                a = line[x - 4] if x >= 4 else 0
+                b = prev[x]
+                c = prev[x - 4] if x >= 4 else 0
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                line[x] = (line[x] + pr) & 255
+        else:
+            raise ValueError(f"{path} uses unsupported PNG filter {f}")
+        out += line
+        prev = line
+    return w, h, bytes(out)
+
+
+def check_asset(path: Path) -> list[tuple[str, str]]:
+    """The D2 grade guard on the real portrait: no clipped channel, no
+    yellow cast, a real bust, and the baked bottom fade. Sampling every
+    opaque pixel is cheap at this size and proves the whole raster, not a
+    preview."""
+    try:
+        w, h, data = decode_png_rgba(path)
+    except (ValueError, zlib.error) as e:
+        return [("asset", str(e))]
+
+    stride = w * 4
+    opaque = clipped = yellow = max_channel = 0
+    min_x, min_y, max_x, max_y = w, h, -1, -1
+    for y in range(h):
+        base = y * stride
+        for x in range(w):
+            o = base + x * 4
+            a = data[o + 3]
+            if a == 0:
+                continue
+            r, g, b = data[o], data[o + 1], data[o + 2]
+            opaque += 1
+            if r == 255 or g == 255 or b == 255:
+                clipped += 1
+            if r > 240 and g > 220 and b < 150:
+                yellow += 1
+            if r > max_channel:
+                max_channel = r
+            if g > max_channel:
+                max_channel = g
+            if b > max_channel:
+                max_channel = b
+            if a > 8:
+                if x < min_x:
+                    min_x = x
+                if y < min_y:
+                    min_y = y
+                if x > max_x:
+                    max_x = x
+                if y > max_y:
+                    max_y = y
+
+    failures: list[tuple[str, str]] = []
+    if opaque < 100_000:
+        failures.append(("asset", f"only {opaque} opaque pixels — no bust"))
+    if clipped:
+        failures.append(("asset-clipped",
+                         f"{clipped} opaque pixels carry a 255 channel"))
+    if max_channel > 250:
+        failures.append(("asset-cap", f"max channel {max_channel} exceeds the 250 cap"))
+    if opaque and yellow / opaque > 0.02:
+        failures.append(("asset-yellow-cast",
+                         f"{yellow}/{opaque} ({100 * yellow / opaque:.2f}%) yellow-cast"))
+    if max_x < 0:
+        failures.append(("asset", "no opaque subject"))
+        return failures
+    if min_x <= 0 or min_y <= 0 or max_x >= w - 1 or max_y >= h - 1:
+        failures.append(("asset-bbox",
+                         f"subject bbox touches the canvas edge: "
+                         f"({min_x},{min_y})-({max_x},{max_y})"))
+    # The baked fade: opaque at the 72% line, gone below the 92.5% tail.
+    def alpha(x: int, y: int) -> int:
+        return data[(y * w + x) * 4 + 3]
+
+    if alpha(w // 2, int(h * 0.72)) != 255:
+        failures.append(("asset-fade",
+                         f"alpha at the 72% line is {alpha(w // 2, int(h * 0.72))}, expected 255"))
+    if alpha(w // 2, h - 1) != 0:
+        failures.append(("asset-fade", f"bottom-row alpha is {alpha(w // 2, h - 1)}, expected 0"))
+    return failures
 
 
 def write_png(path: Path, w: int, h: int, rgba=(200, 120, 60, 255)) -> None:
@@ -268,13 +410,36 @@ def self_test() -> None:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--expect", choices=("portrait", "placeholder"), default=None)
+    ap.add_argument("--asset", type=Path, default=None,
+                    help="grade and build with the real portrait (1200x1800) "
+                         "instead of a synthetic fixture; asserts the D2 "
+                         "treatment: no clipped channel, no yellow cast, "
+                         "baked fade")
     ap.add_argument("--self-test", action="store_true")
     args = ap.parse_args()
+    global PORTRAIT_SHA
     if args.self_test:
         self_test()
         return 0
 
-    global PORTRAIT_SHA
+    if args.asset is not None:
+        portrait = args.asset.resolve()
+        failures = check_asset(portrait)
+        if failures:
+            for rule, detail in failures:
+                fail(rule, detail)
+            fail("about-asset", f"unexpected failures: {failures[:3]}")
+        root = Path(tempfile.mkdtemp(prefix="notthott-about-"))
+        try:
+            PORTRAIT_SHA = sha(portrait)
+            check(build(root / "p", portrait), "portrait")
+            print(f"ABOUT_GATE OK asset: real portrait sha256 {PORTRAIT_SHA[:12]}… "
+                  f"grade clean (0 clipped, max channel 250, fade intact), "
+                  f"one render, asset byte-identical, content served")
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+        return 0
+
     root = Path(tempfile.mkdtemp(prefix="notthott-about-"))
     try:
         if args.expect == "portrait":

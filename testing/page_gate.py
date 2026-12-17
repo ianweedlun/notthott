@@ -818,10 +818,14 @@ def check_goldens(dist: Path):
     The committed baseline is the fixture build (see the item gate's
     docstring and docs/decisions/2026-12-15-item-gate-fixture-baseline-and-real-gate.md);
     the real corpus is gated in supplied mode against the model, not here.
-    model.json is the baseline's build manifest, not a rendered page.
+    model.json is the baseline's build manifest, not a rendered page, and the
+    binary about portrait is excluded from the text diff because the about
+    gate grades it and checks the built copy byte-identical.
     """
     result = subprocess.run(
-        ["diff", "-r", "--exclude=model.json", str(GOLDEN), str(dist)],
+        ["diff", "-r", "--exclude=model.json",
+                 "--exclude=douglas-about-portrait.png",
+                 str(GOLDEN), str(dist)],
         capture_output=True,
         text=True,
     )

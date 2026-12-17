@@ -188,6 +188,11 @@ jobs:
         run: |
           python3 testing/about_page_gate.py
           python3 testing/about_page_gate.py --self-test
+      - name: the real portrait passes the grade and ships byte-identical
+        # t_8867c4ba D2: the committed art is graded, not assumed. The same
+        # build the deploy ships must carry it byte-identical and show one
+        # render with no missing marker.
+        run: python3 testing/about_page_gate.py --asset content/assets/douglas-about-portrait.png
       - name: the label-driven auto-merge decisions hold (unit test)
         # Pure decision functions for .github/workflows/auto-merge.yml: arm
         # guards, the update-branch vs real-push split, and carry-forward.

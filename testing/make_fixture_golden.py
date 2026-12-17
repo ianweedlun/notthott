@@ -69,7 +69,9 @@ def main() -> int:
                 print(f"FIXTURE_GOLDEN CHECK FAIL: {args.out} is missing")
                 return 1
             result = subprocess.run(
-                ["diff", "-r", "--exclude=model.json", str(args.out), str(dist)],
+                ["diff", "-r", "--exclude=model.json",
+                 "--exclude=douglas-about-portrait.png",
+                 str(args.out), str(dist)],
                 capture_output=True, text=True)
             result = result.stdout + result.stderr
             if result:
@@ -92,6 +94,12 @@ def main() -> int:
         if args.out.exists():
             shutil.rmtree(args.out)
         shutil.copytree(dist, args.out)
+        # The portrait is a binary page asset, not markup: the about gate
+        # builds with it, grades it and checks the built copy byte-identical,
+        # so the committed baseline stays reviewable text.
+        portrait_out = args.out / "assets" / "douglas-about-portrait.png"
+        if portrait_out.is_file():
+            portrait_out.unlink()
         (args.out / "model.json").write_text(json.dumps(manifest, indent=2) + "\n")
         print(f"FIXTURE_GOLDEN: wrote {args.out} "
               f"({manifest['build']}, {manifest['built_at']}, "
