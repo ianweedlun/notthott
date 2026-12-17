@@ -700,6 +700,38 @@ def check_npc_pages(dist: Path, expected: dict, fixture_traps: bool = True):
     for id_ in ids:
         page = Page(npc_dir / str(id_) / "index.html")
 
+        # The page shell (t_aae33b29). An npc page is a page of this site:
+        # it returns through `design::shell` like the item page, so it
+        # carries the viewport meta (a phone lays it out at 390px, not 980),
+        # the masthead nav (a visitor arriving from search can still reach
+        # Search/Ask/Prove it), the skip link, the `.prose` measure and the
+        # footer build stamp. No structural rule existed for any page kind,
+        # and axe cannot see a missing meta or a missing landmark — that
+        # blindness is how the bare-head template shipped.
+        shell = [
+            ('<meta name="viewport" content="width=device-width, initial-scale=1">',
+             "the viewport meta"),
+            ('<a class="skip-link" href="#main">', "the skip link"),
+            ('<header class="masthead">', "the masthead header"),
+            ('<nav class="nav" aria-label="Main">', "the masthead nav"),
+            ('<main id="main" class="shell-main">', "the shell main landmark"),
+            ('<div class="prose">', "the prose measure"),
+            ('<footer class="shell-footer smallprint">', "the footer build stamp"),
+        ]
+        for needle, what in shell:
+            if needle not in page.raw:
+                fail(
+                    "npc-shell",
+                    f"npc {id_}: the page is missing {what} — it does not "
+                    "return through design::shell",
+                )
+        for href in ("/", "/search/", "/ask/", "/prove-it/"):
+            if f'<a href="{href}"' not in page.raw:
+                fail(
+                    "npc-shell",
+                    f"npc {id_}: the masthead nav carries no {href} link",
+                )
+
         # B5: every value-carrying td is fully provenance-stamped.
         for attrs in page.attrs:
             if "data-value" in attrs:
@@ -770,6 +802,46 @@ def check_npc_pages(dist: Path, expected: dict, fixture_traps: bool = True):
                         f"npc {id_}: the {field} absence sentence {sentence!r} "
                         "does not name its subject",
                     )
+
+        # A value cell must SHOW its value (t_d376bd8b D1). The vendor
+        # "Special" cell shipped blank while data-value carried
+        # "limited (stockMax 2)": the renderer pushed the string into the
+        # plain join and not the HTML one, so the page held an answer no
+        # player could read, and nothing asserted the two agreed. The
+        # receipt and the source clause are provenance, not the value —
+        # strip them, then the cell's own text must not be empty.
+        for m in re.finditer(
+            r"<td ([^>]*data-value=\"[^\"]*\"[^>]*)>(.*?)</td>", page.raw, re.DOTALL
+        ):
+            tag_attrs, inner = m.groups()
+            if 'data-absent="1"' in tag_attrs:
+                continue
+            value = re.sub(r'<p class="receipt".*?</p>', "", inner, flags=re.DOTALL)
+            value = re.sub(
+                r'<span class="smallprint">.*?</span>', "", value, flags=re.DOTALL
+            )
+            value = re.sub(r"<[^>]+>", "", value)
+            if not value.strip():
+                field = re.search(r'data-field="([^"]+)"', tag_attrs)
+                field_name = field.group(1) if field else "?"
+                fail(
+                    "npc-value-visible",
+                    f"npc {id_}: the {field_name} cell carries a data-value "
+                    "but renders no text — the page holds an answer the "
+                    "player cannot read",
+                )
+
+        # Markup escaped into visible text is the other half of "the cell
+        # shows what it holds": the linked cost-item branch shipped a
+        # literal `&lt;a href=…&gt;` because the joined HTML was escaped a
+        # second time, so the name was there but the link was dead
+        # (t_d376bd8b D2). No rendered page may carry an escaped anchor.
+        if "&lt;a href=" in page.raw:
+            fail(
+                "npc-markup-escaped",
+                f"npc {id_}: an anchor was escaped into visible text — a "
+                "cell prints markup the player cannot click",
+            )
 
         # The owner ruling removed Wowhead citations outright — npc pages too.
         if "wowhead.com" in page.raw:
@@ -2114,6 +2186,24 @@ def plant(page_html: str, rule: str) -> str:
         )
     if rule == "visible-source":
         return re.sub(r"KB build [\w.]+", "KB build", page_html)
+    if rule == "npc-shell":
+        # The bug exactly as it shipped: the pre-shell head. No viewport
+        # meta, and a bare `<main>` with no landmark id or class.
+        return page_html.replace(
+            '<meta name="viewport" content="width=device-width, initial-scale=1">\n',
+            "", 1,
+        ).replace('<main id="main" class="shell-main">', "<main>", 1)
+    if rule == "npc-value-visible":
+        # The exact shipped bug (t_d376bd8b D1): data-value carries the
+        # limited-stock answer, the cell itself renders nothing.
+        return page_html.replace(">limited (stockMax 2)</td>", "</td>", 1)
+    if rule == "npc-markup-escaped":
+        # The other half of D2: a cost-item link escaped into visible text.
+        return page_html.replace(
+            '<a href="/item/868/">Example Item</a>',
+            "&lt;a href=&quot;/item/868/&quot;&gt;Example Item&lt;/a&gt;",
+            1,
+        )
     if rule == "goldens":
         return page_html.replace("</h1>", "tampered</h1>", 1)
     if rule == "spell-provenance-completeness":
@@ -2345,6 +2435,15 @@ def self_test(dist: Path):
         # The NPC slice's receipt rule: the fixture NPC 1 carries vendor
         # entries, so its snapshot receipt can be planted back to client.
         "npc-vendor-receipt": npc_dir / "1/index.html",
+        # The shell rule (t_aae33b29): the bare-head template the NPC pages
+        # shipped on must die by name.
+        "npc-shell": npc_dir / "1/index.html",
+        # The value-visible rule (t_d376bd8b D1): npc 1's vendor table is
+        # where the blank "Special" cell shipped.
+        "npc-value-visible": npc_dir / "1/index.html",
+        # The escaped-markup rule (t_d376bd8b D2): npc 1 carries the only
+        # links a vendor/identity cell prints.
+        "npc-markup-escaped": npc_dir / "1/index.html",
     }
     # escaping plants on the hostile SPELL page too — one rule, both shapes.
     escaping_spell = spell_dir / "505/index.html"
