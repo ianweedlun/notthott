@@ -45,7 +45,9 @@ def model_meta(model: Path) -> dict:
     finally:
         conn.close()
     return {"build": meta.get("build"), "built_at": meta.get("built_at"),
-            "source_sha256": meta.get("source_sha256"), "items": items}
+            "source_sha256": meta.get("source_sha256"),
+            "npc_world_db_sha256": meta.get("npc_world_db_sha256"),
+            "items": items}
 
 
 def guard(model: Path) -> dict:
@@ -113,7 +115,15 @@ def main() -> int:
     proc = subprocess.run(
         [sys.executable, str(REPO / "testing/precedence_gate.py")],
         capture_output=True, text=True,
-        env=dict(os.environ, NOTTHOTT_PRECEDENCE_GOLDEN=str(dist)))
+        env=dict(os.environ, NOTTHOTT_PRECEDENCE_GOLDEN=str(dist),
+                 # The world DB rows carry the DB file sha as their only pin;
+                 # the gate verifies it against the model's own value so a
+                 # forged sha still fails (precedence_gate.py).
+                 NOTTHOTT_WORLD_DB_SHA256=(
+                     meta.get("npc_world_db_sha256")
+                     or meta.get("source_sha256")
+                     or ""
+                 )))
     print(proc.stdout.strip())
     if proc.returncode != 0:
         failures += 1
