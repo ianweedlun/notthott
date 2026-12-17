@@ -179,6 +179,20 @@ jobs:
         run: |
           python3 testing/page_gate.py --also-supplied
           python3 testing/page_gate.py --self-test
+      - name: the about page is in a named state (portrait or placeholder, never silent)
+        # t_8867c4ba: the built /about/ must assert one of its two named
+        # states — portrait (one render, asset byte-identical, content served)
+        # or placeholder (no img, named absence, no build instructions shown
+        # to visitors, 2:3 frame kept) — and --self-test must fail each
+        # planted defect by name.
+        run: |
+          python3 testing/about_page_gate.py
+          python3 testing/about_page_gate.py --self-test
+      - name: the real portrait passes the grade and ships byte-identical
+        # t_8867c4ba D2: the committed art is graded, not assumed. The same
+        # build the deploy ships must carry it byte-identical and show one
+        # render with no missing marker.
+        run: python3 testing/about_page_gate.py --asset content/assets/douglas-about-portrait.png
       - name: the label-driven auto-merge decisions hold (unit test)
         # Pure decision functions for .github/workflows/auto-merge.yml: arm
         # guards, the update-branch vs real-push split, and carry-forward.

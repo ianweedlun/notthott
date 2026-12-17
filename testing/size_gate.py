@@ -102,6 +102,10 @@ PAGE_BUDGETS = {
     "character": 64_000,
     "prove-it": 16_000,
     "npc": 8_000,
+    "about": 8_000,
+    # about 8_000: the about page is design-led (bust + prose), about 3.7 KB
+    # on the fixture build; 8,000 leaves headroom for real copy, which grows
+    # the prose, not the shell. Added 2026-12-17 with the page (t_66027a2c).
     # npc 8_000: npc pages are data-derived — their identity/spawn/drop/
     # vendor/quest tables carry data-field and are excluded — so this
     # bounds the design shell. Calibrated 2026-12-16 on the wave3 dist-3

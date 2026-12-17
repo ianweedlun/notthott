@@ -51,6 +51,7 @@ def main() -> int:
             fail(f"baseline pins {manifest.get('build')}/{manifest.get('built_at')}, "
                  f"the fixture build is {build}/{built_at}")
         diff = subprocess.run(["diff", "-r", "--exclude=model.json",
+                               "--exclude=assets",
                                str(BASELINE), str(dist)],
                               capture_output=True, text=True)
         if diff.returncode != 0:

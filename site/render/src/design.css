@@ -417,6 +417,121 @@ thead th { border-bottom: 2px solid var(--line-strong); font-size: 0.78rem; lett
   }
 }
 
+/* ---------------------------------------------------------------- about */
+
+/* The operator's page: a bust on the left, the words from content/about.toml
+   on the right, both on the site's paper. The portrait is a transparent PNG
+   with its own baked bottom fade, so this block only places it — a CSS mask
+   here would fade the face, not the chest. */
+.about {
+  display: grid;
+  grid-template-columns: minmax(0, 44%) minmax(0, 1fr);
+  gap: 52px;
+  align-items: start;
+  padding: 28px 0 8px;
+}
+
+.about__left, .about__copy { min-width: 0; }
+
+.about__frame { margin: 0; text-align: center; }
+
+.about__art { max-width: 380px; margin: 0 auto; }
+
+.about__render {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* The build may not carry the portrait: it is a host-local asset, not
+   committed. A named placeholder, not a broken image and not a blank
+   column — the page says what is missing and why. Its box keeps the
+   portrait's 2:3 frame so adding the asset later does not shift the
+   layout; the text is vertically centered in it. */
+.about__art--missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 380px;
+  aspect-ratio: 2 / 3;
+  padding: 1rem;
+  border: 1px dashed var(--line-strong);
+  background: var(--paper-2);
+  color: var(--ink-2);
+  font-size: 0.9rem;
+  text-align: left;
+}
+
+.about__plate {
+  display: block;
+  margin-top: 12px;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.about__detail {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.72rem;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.about__photo-caption {
+  display: block;
+  margin-top: 8px;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+.about__kicker {
+  margin: 0 0 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.about__headline { margin: 0 0 1rem; }
+
+.about__intro {
+  font-size: 1.05rem;
+  color: var(--ink-2);
+}
+
+.about__prose p { margin: 0 0 1rem; max-width: 56ch; }
+
+.about__closing { margin-top: 1.25rem; }
+
+.about__content {
+  margin: 2rem 0 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.85rem;
+  color: var(--ink-3);
+}
+
+@media (max-width: 900px) {
+  .about {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    padding: 20px 0 4px;
+  }
+  .about__art { max-width: 300px; }
+}
+
+@media (max-width: 560px) {
+  .about__art { max-width: 260px; }
+}
+
 /* The night pages: the landing and /character/ stand outside the shell
    (no masthead, centered column, dark theme). Externalized 2026-12-15
    (ruling `2026-12-15-determinism-artifact-boundary-ruling.md`): these
