@@ -29,6 +29,50 @@ pub fn tooltip_script() -> String {
     format!("<script src=\"/js/tooltip.js?v={}\"></script>", &hash[..16])
 }
 
+/// One item mention, rendered the way the game renders a link: the full
+/// name in brackets, the mention in its quality colour, pointing at the
+/// item page.
+///
+/// This is the only producer of an `<a href="/item/…">` on the site. Before
+/// it nine `format!` sites each wrote their own anchor, so a mention had no
+/// class and no colour — measured on the built tree, 30k pages and zero
+/// quality classes on a cross-page item link.
+///
+/// The tier rides an inner `<span>` rather than the anchor's own class: a
+/// span's own colour beats any inherited anchor colour, while a tier class
+/// on the anchor would lose to every page-scoped anchor rule (`.item-card
+/// a`, `body.night a`). The colour itself still comes from the one palette
+/// in [`crate::quality`] — this function only names the class.
+///
+/// The anchor also carries the facts the item tooltip speaks: the name, the
+/// id and, when the model carries one, the tier. `tooltip.js` builds the
+/// bubble out of text nodes and one classed span — never `innerHTML` — so a
+/// name holding `<` or `&` stays inert.
+pub fn item_link(id: i64, name: &str, quality_id: Option<i64>) -> String {
+    let quality = crate::quality::tier(quality_id);
+    let name = crate::esc(name);
+    let mut tier_attrs = String::new();
+    let mention = match quality {
+        Some(q) => {
+            let _ = write!(
+                tier_attrs,
+                r#" data-quality="{id}" data-quality-name="{tier}" data-quality-class="{class}""#,
+                id = q.id,
+                tier = q.name,
+                class = q.class.trim(),
+            );
+            format!(r#"<span class="{class}">[{name}]</span>"#, class = q.class.trim())
+        }
+        // No tier the model can name: the mention keeps every other
+        // property of a link and prints in the surrounding ink — the
+        // named absence, never a guessed colour.
+        None => format!("[{name}]"),
+    };
+    format!(
+        r#"<a class="item-link" href="/item/{id}/" data-item-id="{id}" data-item-name="{name}"{tier_attrs}>{mention}</a>"#
+    )
+}
+
 /// The /ask/ surface's own stylesheet (externalized from an inline
 /// `<style>` in the serve layer, same seam as #601's design.css split).
 /// A second asset because the ask form is a bare dark surface, not a page
@@ -663,4 +707,68 @@ pub fn shell(
         build = crate::esc(build),
         main = main,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_item_mention_is_the_full_bracketed_name_in_its_tier_colour() {
+        // The card's example, end to end: a comma in the name, Legendary's
+        // class, the brackets the client uses, and every fact the tooltip
+        // reads. Asserted as bytes because this function is the one
+        // producer — a second `format!` site would not look like this.
+        let link = item_link(
+            19019,
+            "Thunderfury, Blessed Blade of the Windseeker",
+            Some(5),
+        );
+        assert_eq!(
+            link,
+            concat!(
+                r#"<a class="item-link" href="/item/19019/" data-item-id="19019" "#,
+                r#"data-item-name="Thunderfury, Blessed Blade of the Windseeker" "#,
+                r#"data-quality="5" data-quality-name="Legendary" data-quality-class="q-legendary">"#,
+                r#"<span class="q-legendary">[Thunderfury, Blessed Blade of the Windseeker]</span></a>"#,
+            )
+        );
+    }
+
+    #[test]
+    fn an_apostrophe_and_hostile_characters_stay_text_in_mention_and_tooltip() {
+        // Punctuation the model actually carries (`Gordok's …`) and the
+        // fixture's hostile row: both the visible mention and the tooltip
+        // attribute must escape, or the anchor breaks and the tooltip reads
+        // markup. The tooltip builds text nodes, so escaped text is the
+        // whole safety story here.
+        let name = "Salt, Pepper & 'Cursed' \"Beta\" <v2>";
+        let link = item_link(874, name, Some(2));
+        assert!(
+            link.contains(r#"<span class="q-uncommon">[Salt, Pepper &amp; &#39;Cursed&#39; &quot;Beta&quot; &lt;v2&gt;]</span>"#),
+            "{link}"
+        );
+        assert!(
+            link.contains(r#"data-item-name="Salt, Pepper &amp; &#39;Cursed&#39; &quot;Beta&quot; &lt;v2&gt;""#),
+            "{link}"
+        );
+        // No unescaped `<` survives outside the anchor's own markup.
+        assert!(!link.contains("<v2>"), "{link}");
+        // Two opening tags, two closing, and nothing the name smuggled in.
+        assert_eq!(link.matches('<').count(), 4, "only <a> and <span> are tags: {link}");
+    }
+
+    #[test]
+    fn a_mention_without_a_named_tier_keeps_the_link_and_drops_the_colour() {
+        // Named absence, not a guess: the item still links and still shows
+        // its full bracketed name, but no tier class or tier fact is
+        // invented for an id the client does not define.
+        for id in [None, Some(-1), Some(8), Some(99)] {
+            let link = item_link(42, "Plain Item", id);
+            assert!(link.contains(r#"class="item-link""#), "{link}");
+            assert!(link.contains(">[Plain Item]<"), "{link}");
+            assert!(!link.contains("data-quality"), "{id:?}: {link}");
+            assert!(!link.contains("<span"), "{id:?}: {link}");
+        }
+    }
 }

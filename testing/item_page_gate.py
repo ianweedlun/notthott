@@ -40,6 +40,7 @@ Exits 0 green; non-zero names the first failing rule on stderr.
 """
 
 import ast
+import html
 import json
 import os
 import re
@@ -236,6 +237,115 @@ def check_page_set(dist: Path, expected_ids: list):
     ids = sorted(int(p.name) for p in (dist / "item").iterdir())
     if ids != expected_ids:
         fail("page-count", f"rendered {ids}, the model names {expected_ids} (nameless rows must be skipped)")
+
+
+def item_mentions(model: Path) -> dict:
+    """id -> (name, quality_id) for every item the model can link to.
+
+    Both facts come from the model, never from a literal: the gate compares
+    the rendered mention's TEXT and TIER against `r_items`, so a swapped name
+    or a colour one tier off is refused by this rule rather than eyeballed.
+    """
+    qualities = item_qualities(model)
+    conn = sqlite3.connect(f"file:{model}?mode=ro", uri=True)
+    try:
+        rows = conn.execute(
+            "select id, name from r_items where name is not null").fetchall()
+    finally:
+        conn.close()
+    return {item_id: (name, qualities[item_id]) for item_id, name in rows}
+
+
+# Every anchor that points at an item page, in any attribute order.
+_ITEM_ANCHOR_RE = re.compile(
+    r'<a\b[^>]*?\bhref="(/item/(\d+)/)"[^>]*>(.*?)</a>', re.DOTALL)
+# The shared mention shape: one tier-classed span holding the bracketed name.
+_ITEM_MENTION_RE = re.compile(
+    r'<span class="(q-[a-z]+)">\[(.*)\]</span>', re.DOTALL)
+
+
+def check_item_links(dist: Path, model: Path):
+    """Every item mention on every page is the one shared component.
+
+    Count equality, not a sample: EVERY `<a href="/item/<id>/">` in the tree
+    is walked, so a lone ad-hoc `format!` anchor left behind on one page
+    cannot hide. A mention must carry `class="item-link"`, one span whose
+    class is the model's tier for that id, the full name in brackets, and the
+    tooltip's facts (`data-item-id`, `data-item-name`, `data-quality`). The
+    text is compared after entity-unescaping, so a comma or an apostrophe in
+    the model's own name is the expected bytes rather than an excuse.
+    """
+    mentions = item_mentions(model)
+    total = 0
+    for path in sorted(dist.rglob("index.html")):
+        raw = path.read_text()
+        where = path.relative_to(dist).as_posix()
+        for match in _ITEM_ANCHOR_RE.finditer(raw):
+            total += 1
+            tag = match.group(0)[: match.group(0).index(">") + 1]
+            item_id = int(match.group(2))
+            inner = match.group(3)
+            classes = (attr_value(tag, "class") or "").split()
+            if "item-link" not in classes:
+                fail(
+                    "item-link-styled",
+                    f"{where}: <a href=\"/item/{item_id}/\"> carries classes "
+                    f"{classes!r}, not the shared 'item-link' component",
+                )
+            if item_id not in mentions:
+                fail(
+                    "item-link-tier",
+                    f"{where}: item {item_id} is linked but the model names no "
+                    "quality/name for it",
+                )
+            name, quality_id = mentions[item_id]
+            expected_class = TIER_CLASS[quality_id]
+            mention = _ITEM_MENTION_RE.fullmatch(inner)
+            if mention is None:
+                fail(
+                    "item-link-bracket",
+                    f"{where}: item {item_id} renders as {inner!r}, not one "
+                    "tier-classed span holding the full bracketed name",
+                )
+            span_class, text = mention.group(1), html.unescape(mention.group(2))
+            if span_class != expected_class:
+                fail(
+                    "item-link-tier",
+                    f"{where}: item {item_id} renders in {span_class!r}, the "
+                    f"model's quality {quality_id} is {expected_class}",
+                )
+            if text != html.unescape(name):
+                fail(
+                    "item-link-bracket",
+                    f"{where}: item {item_id} renders {text!r}, the item's "
+                    f"name is {name!r}",
+                )
+            if attr_unescaped(tag, "data-item-name") != html.unescape(name):
+                fail(
+                    "item-link-styled",
+                    f"{where}: item {item_id} carries data-item-name "
+                    f"{attr_value(tag, 'data-item-name')!r}, the model's name "
+                    f"is {name!r} (the tooltip would speak a different item)",
+                )
+            if attr_value(tag, "data-quality") != str(quality_id):
+                fail(
+                    "item-link-tier",
+                    f"{where}: item {item_id} carries data-quality "
+                    f"{attr_value(tag, 'data-quality')!r}, the model says "
+                    f"{quality_id}",
+                )
+    if total == 0:
+        fail(
+            "item-link-styled",
+            "the rendered tree carries no item mention at all — the rule "
+            "would pass vacuously (the model names items, pages mention them)",
+        )
+
+
+def attr_unescaped(tag: str, name: str):
+    """An attribute value with its entities resolved, `None` when absent."""
+    value = attr_value(tag, name)
+    return None if value is None else html.unescape(value)
 
 
 # The stylesheet references a page may carry: in-tree, content-hashed
@@ -845,6 +955,23 @@ def plant_page(rule: str, page_html: str) -> str:
         return re.sub(
             r'<td colspan="5" class="absent" data-field="quest_drop_sources"[^>]*>.*?</td>',
             "", page_html, count=1, flags=re.DOTALL)
+    if rule == "item-link-styled":
+        # The exact anchor the shared component replaced: no class, no tier,
+        # no brackets — what nine ad-hoc `format!` sites emitted.
+        return re.sub(
+            r'<a class="item-link" href="(/item/\d+/)"[^>]*><span class="[^"]*">\[([^\]]*)\]</span></a>',
+            lambda m: '<a href="%s">%s</a>' % (m.group(1), m.group(2)),
+            page_html, count=1)
+    if rule == "item-link-tier":
+        # One tier off: the mention claims a colour the model does not give
+        # that item.
+        return re.sub(r'<span class="q-(?!legendary)[a-z]+">',
+                      '<span class="q-legendary">', page_html, count=1)
+    if rule == "item-link-bracket":
+        # The brackets dropped: coloured still, but no longer the client's
+        # mention the card asks for.
+        return re.sub(r'(<span class="q-[a-z]+">)\[([^\]]*)\]',
+                      r'\1\2', page_html, count=1)
     if rule == "quality-coloured":
         # The exact defect: the card loses its tier class and the name
         # renders as ordinary ink.
@@ -910,6 +1037,7 @@ def from_self_test():
     expected_rows, _skipped = expected_from_model(model)
     check_page_set(dist, [row[0] for row in expected_rows])
     check_pages(dist, model_stamps(model), model)
+    check_item_links(dist, model)
     check_icons(dist)
     check_drop_sources(dist, model)
     check_search_index(dist, expected_rows)
@@ -965,6 +1093,15 @@ def self_test(dist: Path, expected_rows: list, expected_skipped: int):
          lambda: plant_page("drop-sources", read_pristine("item/868/index.html"))),
         ("drop-sources", "item/869/index.html",
          lambda: plant_page("drop-sources", read_pristine("item/869/index.html"))),
+        # The shared item mention (this card): a cross-page mention that
+        # loses the component's class, its tier or its brackets must die by
+        # name. The npc page carries mentions of several tiers.
+        ("item-link-styled", "npc/1/index.html",
+         lambda: plant_page("item-link-styled", read_pristine("npc/1/index.html"))),
+        ("item-link-tier", "npc/1/index.html",
+         lambda: plant_page("item-link-tier", read_pristine("npc/1/index.html"))),
+        ("item-link-bracket", "npc/1/index.html",
+         lambda: plant_page("item-link-bracket", read_pristine("npc/1/index.html"))),
         # The citation removal (t_0f5749e6): a page that grows a Wowhead
         # citation again — the exact pre-removal render — must die by name.
         # The quality class (this card): an item page whose card loses its
@@ -1324,6 +1461,7 @@ def main():
         expected_rows, _skipped = expected_from_model(model)
         check_page_set(dist, [row[0] for row in expected_rows])
         check_pages(dist, model_stamps(model), model)
+        check_item_links(dist, model)
         check_icons(dist)
         check_drop_sources(dist, model)
         check_search_index(dist, expected_rows)
@@ -1358,6 +1496,7 @@ def main():
         check_counts(stdout, expected_rows, expected_skipped)
         check_page_set(dist, [row[0] for row in expected_rows])
         check_pages(dist, model_stamps(model), model)
+        check_item_links(dist, model)
         check_icons(dist)
         check_drop_sources(dist, model)
         check_search_index(dist, expected_rows)

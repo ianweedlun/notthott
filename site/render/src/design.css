@@ -467,6 +467,15 @@ body.night,
 .q-artifact { color: var(--q-artifact); }
 .q-heirloom { color: var(--q-heirloom); }
 
+/* An item mention: the client's chat link — bracketed, coloured, no
+   underline. The underline is suppressed on the anchor because a
+   decoration takes the colour of the element that draws it (the anchor's
+   accent), never the tier span's; hover puts the line back on the span,
+   where it is the mention's own colour. The tier class rides the span
+   (`design::item_link`), so a page-scoped anchor rule cannot outrank it. */
+a.item-link { text-decoration: none; }
+a.item-link:hover span, a.item-link:focus span { text-decoration: underline; }
+
 /* The item card: the item page's subject, presented the way the game
    presents it — the 2006 tooltip (square corners, a hard offset shadow, a
    1px gold rule on navy), the client's icon at the top right, the name in
@@ -695,6 +704,11 @@ body.night #suggest li mark, body.night ul.results li mark { background: none; c
   font-size: 0.85rem; line-height: 1.35; white-space: pre-line; pointer-events: none;
   box-shadow: 0 8px 24px rgba(0,0,0,0.45); }
 #ntt-tooltip[hidden] { display: none; }
+/* An item mention's tooltip: the name in its tier colour (the tier class
+   and the dark palette both reach it — #ntt-tooltip is in the dark-set
+   selector above), the tier word and id as a quieter second line. */
+#ntt-tooltip .item-tip-name { display: block; font-weight: 600; }
+#ntt-tooltip .item-tip-meta { color: #9aa0b4; }
 body.night #suggest li .id, body.night ul.results li .id { color: #9aa0b4; margin-right: 0.75rem; }
 body.night #suggest li .kind, body.night ul.results li .kind { display: inline-block; min-width: 3.2rem; margin-right: 0.6rem;
   color: #6b7186; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; }

@@ -660,13 +660,15 @@ fn main() {
     )
     .expect("write search shell");
 
-    // The visitor surface's KB joins: item names (id -> name for every
-    // named r_items row — exactly the rows with pages, so a joined name
-    // always links a page that exists) and profession names (id -> name
-    // from the pinned SkillLine export, passed as --professions-map; the
-    // committed fixture CSV backs the CI render, the host-local pinned
-    // CSV backs the real one). Both are static game data, deterministic
-    // bytes, never visitor state. Ascending id, one line of JSON.
+    // The character page's item mentions are built client-side from this
+    // join, so it has to carry everything a mention needs: the name, the
+    // client quality id and the class the one palette names for it. A
+    // name-only map (the shape this file had before) could only ever render
+    // a bare, uncoloured link — the character page was the surface with no
+    // way to colour a mention at all. The profession join beside it (id ->
+    // name from the pinned SkillLine export, `--professions-map`) is
+    // unchanged. Both are static game data, deterministic bytes, never
+    // visitor state. Ascending id, one line of JSON.
     let mut names = String::from("{");
     let mut first = true;
     for item in &items {
@@ -675,7 +677,19 @@ fn main() {
                 names.push(',');
             }
             first = false;
-            let _ = write!(names, "\"{}\":{}", item.id, json_str(name));
+            let quality_id = item.quality_id.answered().copied();
+            let tier = crate::quality::tier(quality_id);
+            let _ = write!(
+                names,
+                "\"{}\":{{\"name\":{},\"quality\":{},\"class\":{},\"tier\":{}}}",
+                item.id,
+                json_str(name),
+                quality_id
+                    .map(|id| id.to_string())
+                    .unwrap_or_else(|| "null".to_string()),
+                json_str(tier.map(|t| t.class.trim()).unwrap_or("")),
+                json_str(tier.map(|t| t.name).unwrap_or("")),
+            );
         }
     }
     names.push_str("}\n");
@@ -885,6 +899,22 @@ fn esc(s: &str) -> String {
         }
     }
     out
+}
+
+/// Every item mention on any page goes through here: the id resolves to the
+/// model's client quality id, and [`design::item_link`] renders the bracketed
+/// mention in that tier's colour (the tooltip's facts ride along).
+///
+/// The lookup result is `Option<i64>` — an item the model cannot name a
+/// quality for is uncoloured, never guessed — while a *read failure* panics:
+/// the renderer already refuses to page a broken model silently, and a
+/// swallowed error here would print an ordinary-looking link with no colour
+/// and no way to tell it apart from an absent tier.
+fn item_link(model: &ReadModel, id: i64, name: &str) -> String {
+    let quality = model
+        .item_quality(id)
+        .unwrap_or_else(|err| panic!("item_quality({id}) failed rendering a mention: {err}"));
+    design::item_link(id, name, quality)
 }
 
 /// The `data-*` provenance attributes for an answered field (B5): value,
@@ -1746,7 +1776,7 @@ fn lineage_span(lineage: &notthott_data::RecipeLineage) -> String {
 /// The Produces row: a link only when the item page exists; otherwise the
 /// id as text plus the route's own absence sentence. Never a link to a
 /// page that would 404.
-fn produces_row(recipe: &notthott_data::Recipe) -> String {
+fn produces_row(model: &ReadModel, recipe: &notthott_data::Recipe) -> String {
     let (text, attrs) = match (&recipe.output_item_name, &recipe.output_item_id) {
         (Field::Answered { value, stamp, built_at, tier }, _) => (
             value.clone(),
@@ -1772,8 +1802,8 @@ fn produces_row(recipe: &notthott_data::Recipe) -> String {
                 .copied()
                 .expect("a Page route implies an item id");
             format!(
-                r#"<tr><th scope="row">Produces</th><td {attrs}><a href="/item/{id}/">{text}</a></td></tr>"#,
-                text = esc(&text),
+                r#"<tr><th scope="row">Produces</th><td {attrs}>{}</td></tr>"#,
+                item_link(model, id, &text)
             )
         }
         ItemRoute::NoRow => {
@@ -1797,7 +1827,7 @@ fn produces_row(recipe: &notthott_data::Recipe) -> String {
 /// One reagent row's name cell: a link only when the item page exists;
 /// otherwise text plus the route's absence sentence. A link to a nameless
 /// item is a 404, never a link.
-fn reagent_name_cell(reagent: &notthott_data::Reagent) -> String {
+fn reagent_name_cell(model: &ReadModel, reagent: &notthott_data::Reagent) -> String {
     let id = reagent.item_id.answered().copied();
     let (text, attrs) = match (&reagent.item_name, &reagent.item_id) {
         (Field::Answered { value, stamp, built_at, tier }, _) => (
@@ -1812,7 +1842,7 @@ fn reagent_name_cell(reagent: &notthott_data::Reagent) -> String {
     };
     let link = |text: &str| {
         let id = id.expect("a Page route implies an item id");
-        format!(r#"<a href="/item/{id}/">{}</a>"#, esc(text))
+        item_link(model, id, text)
     };
     match reagent.item_route {
         ItemRoute::Page => format!(r#"<td {attrs}>{}</td>"#, link(&text)),
@@ -1839,7 +1869,7 @@ fn reagent_name_cell(reagent: &notthott_data::Reagent) -> String {
 /// The reagents table: the list IS the truth about the cost. The KB's
 /// `reagent_count` claim renders separately, labelled as a claim — the two
 /// disagree in the wild, and the claim never becomes the list's length.
-fn reagents_table(reagents: &[notthott_data::Reagent]) -> String {
+fn reagents_table(model: &ReadModel, reagents: &[notthott_data::Reagent]) -> String {
     let mut rows = String::new();
     if reagents.is_empty() {
         rows.push_str(
@@ -1866,7 +1896,7 @@ fn reagents_table(reagents: &[notthott_data::Reagent]) -> String {
             r#"<tr><td data-field="slot" data-value="{slot}" data-source="kb-by-construction/recipe_reagents" data-built-at="{built_at}" data-tier="kb">{slot}</td>{name_cell}{count_cell}</tr>"#,
             slot = reagent.slot,
             built_at = esc(&reagent.built_at.0),
-            name_cell = reagent_name_cell(reagent),
+            name_cell = reagent_name_cell(model, reagent),
         );
     }
     format!(
@@ -1949,7 +1979,7 @@ fn render_spell_page(
                 }
             };
             rows.push_str(&cooldown_row);
-            rows.push_str(&produces_row(recipe));
+            rows.push_str(&produces_row(model, recipe));
             rows.push_str(&int_field_row(
                 "Output count",
                 "output_count",
@@ -1981,7 +2011,7 @@ fn render_spell_page(
                 "teaching_spell",
                 &recipe.teaching_spell,
             ));
-            let reagents = reagents_table(&page.reagents);
+            let reagents = reagents_table(model, &page.reagents);
             format!(
                 r#"<h2>Recipe</h2>
 {lineage}
@@ -2082,7 +2112,7 @@ fn obj_int_cell(field_name: &str, field: &Field<i64>) -> String {
 /// The objectives table "what does it want": one row per objective, with
 /// the item target linked only where its page exists, and every absence a
 /// named sentence.
-fn objectives_table(objectives: &[notthott_data::QuestObjective]) -> String {
+fn objectives_table(model: &ReadModel, objectives: &[notthott_data::QuestObjective]) -> String {
     if objectives.is_empty() {
         return "<p class=\"absent\" data-absent=\"1\">the KB records no objective rows for this quest</p>"
             .to_string();
@@ -2102,7 +2132,7 @@ fn objectives_table(objectives: &[notthott_data::QuestObjective]) -> String {
                 let shown = match obj.target_route {
                     ItemRoute::Page => {
                         let id = id.expect("a Page route implies an item id");
-                        format!(r#"<a href="/item/{id}/">{}</a>"#, esc(value))
+                        item_link(model, id, value)
                     }
                     ItemRoute::NoRow => {
                         let sentence = match id {
@@ -2168,7 +2198,7 @@ fn required_items_section(model: &ReadModel, detail: &notthott_data::QuestDetail
         );
         let id = reference.id;
         let shown = match reference.route {
-            ItemRoute::Page => format!(r#"<a href="/item/{id}/">{}</a>"#, esc(&text)),
+            ItemRoute::Page => item_link(model, id, &text),
             ItemRoute::NoRow => format!(
                 r#"{} <span class="absent" data-absent="1">the KB records no item with id {id}</span>"#,
                 esc(&text)
@@ -2272,7 +2302,7 @@ fn chain_refs(
 
 /// The rewards table: what the KB says the quest hands out (`item_sources`
 /// kind='quest'), links only where the item page exists.
-fn rewards_section(rewards: &[notthott_data::QuestReward]) -> String {
+fn rewards_section(model: &ReadModel, rewards: &[notthott_data::QuestReward]) -> String {
     let mut out = String::from("<h3>Rewards</h3>");
     if rewards.is_empty() {
         out.push_str(
@@ -2298,7 +2328,7 @@ fn rewards_section(rewards: &[notthott_data::QuestReward]) -> String {
                 let shown = match reward.item_route {
                     ItemRoute::Page => {
                         let id = id.expect("a Page route implies an item id");
-                        format!(r#"<a href="/item/{id}/">{}</a>"#, esc(value))
+                        item_link(model, id, value)
                     }
                     ItemRoute::NoRow => format!(
                         r#"{} <span class="absent" data-absent="1">the KB records no item with id {}</span>"#,
@@ -2373,7 +2403,7 @@ fn provided_items_section(model: &ReadModel, detail: &notthott_data::QuestDetail
         let text = name.clone().unwrap_or_else(|| format!("item {id}"));
         let attrs = data_attrs("provided_item_name", stamp, &detail.built_at.0, Tier::Snapshot, &text);
         let shown = match route {
-            ItemRoute::Page => format!(r#"<a href="/item/{id}/">{}</a>"#, esc(&text)),
+            ItemRoute::Page => item_link(model, id, &text),
             ItemRoute::NoRow => format!(
                 r#"{} <span class="absent" data-absent="1">the KB records no item with id {id}</span>"#,
                 esc(&text)
@@ -2449,7 +2479,7 @@ fn render_quest_page(
             ));
             wants.push_str("</tbody></table>");
             wants.push_str("<h3>Objectives</h3>");
-            wants.push_str(&objectives_table(objectives));
+            wants.push_str(&objectives_table(model, objectives));
             wants.push_str(&required_items_section(model, d));
 
             let mut core = String::new();
@@ -2467,7 +2497,7 @@ fn render_quest_page(
             ));
             pays.push_str(&format!("<table><tbody>{core}</tbody></table>"));
             pays.push_str(&reputation_section(d));
-            pays.push_str(&rewards_section(rewards));
+            pays.push_str(&rewards_section(model, rewards));
 
             chain.push_str("<h3>Requires first</h3>");
             chain.push_str(&chain_refs(
@@ -2537,7 +2567,7 @@ fn render_quest_page(
             wants.push_str(&absent_row("Objective text", "objective_text", no_detail));
             wants.push_str("</tbody></table>");
             wants.push_str("<h3>Objectives</h3>");
-            wants.push_str(&objectives_table(objectives));
+            wants.push_str(&objectives_table(model, objectives));
             wants.push_str(
                 "<h3>Required items</h3><p class=\"absent\" data-absent=\"1\">the quest merge lists no required items for this quest</p>",
             );
@@ -2549,7 +2579,7 @@ fn render_quest_page(
             pays.push_str(
                 "<p class=\"absent\" data-absent=\"1\">the quest merge lists no reputation for this quest</p>",
             );
-            pays.push_str(&rewards_section(rewards));
+            pays.push_str(&rewards_section(model, rewards));
 
             chain.push_str(
                 "<h3>Requires first</h3><p class=\"absent\" data-absent=\"1\">the quest merge lists no prerequisite quest for this quest</p>",
@@ -3080,11 +3110,9 @@ fn render_npc_page(
         for drop in drops {
             let item_name = model.item_name(drop.item_id).ok().flatten();
             let item_cell = match (&drop.item_route, item_name) {
-                (ItemRoute::Page, Some(name)) => format!(
-                    r#"<td><a href="/item/{}/">{}</a></td>"#,
-                    drop.item_id,
-                    esc(&name)
-                ),
+                (ItemRoute::Page, Some(name)) => {
+                    format!(r#"<td>{}</td>"#, item_link(model, drop.item_id, &name))
+                }
                 (_, Some(name)) => format!(r#"<td>{}</td>"#, esc(&name)),
                 (_, None) => format!(
                     r#"<td class="absent" data-field="drop_item" data-absent="1">item {} is not a named row of the KB</td>"#,
@@ -3162,11 +3190,9 @@ fn render_npc_page(
         for entry in vendor {
             let item_name = model.item_name(entry.item_id).ok().flatten();
             let item_cell = match (&entry.item_route, item_name) {
-                (ItemRoute::Page, Some(name)) => format!(
-                    r#"<td><a href="/item/{}/">{}</a></td>"#,
-                    entry.item_id,
-                    esc(&name)
-                ),
+                (ItemRoute::Page, Some(name)) => {
+                    format!(r#"<td>{}</td>"#, item_link(model, entry.item_id, &name))
+                }
                 (_, Some(name)) => format!(r#"<td>{}</td>"#, esc(&name)),
                 (_, None) => format!(
                     r#"<td class="absent" data-field="vendor_item" data-absent="1">item {} is not a named row of the KB</td>"#,
@@ -3265,8 +3291,8 @@ fn render_npc_page(
                             (Some(name), Some(notthott_data::ItemRoute::Page)) => {
                                 parts.push(format!("{name} (id {item_id})"));
                                 parts_html.push(format!(
-                                    "<a href=\"/item/{item_id}/\">{}</a> (id {item_id})",
-                                    esc(&name)
+                                    "{} (id {item_id})",
+                                    item_link(model, item_id, &name)
                                 ));
                             }
                             // No page to link to, or no KB name: the cell
@@ -5329,9 +5355,25 @@ var NTT_CHAR = (function () {
       }).then(function (j) { cb(j); }).catch(function () { cb(null); });
     } catch (e) { cb(null); }
   }
+  // The one item-mention builder on this page, mirroring design::item_link:
+  // the anchor carries the tooltip's facts and the tier class rides the
+  // inner span, so no page-scoped anchor rule can outrank the colour. The
+  // join (/item-names.json) carries the name, the client quality id, the
+  // palette's class and the tier word — this script spells no colour and no
+  // tier name itself, and never builds markup from innerHTML.
   function itemName(id) {
-    if (NAMES_LOADED && NAMES && NAMES[String(id)] !== undefined) {
-      return '<a href="/item/' + id + '/">' + esc(NAMES[String(id)]) + '</a>';
+    var entry = (NAMES_LOADED && NAMES) ? NAMES[String(id)] : undefined;
+    if (entry !== undefined && entry !== null) {
+      var name = esc(entry.name);
+      var cls = entry['class'] || '';
+      var tier = entry.tier || '';
+      var attrs = (entry.quality === null || entry.quality === undefined) ? '' :
+        ' data-quality="' + entry.quality + '"' +
+        (cls ? ' data-quality-class="' + cls + '"' : '') +
+        (tier ? ' data-quality-name="' + esc(tier) + '"' : '');
+      var mention = cls ? '<span class="' + cls + '">[' + name + ']</span>' : '[' + name + ']';
+      return '<a class="item-link" data-item-id="' + id + '" data-item-name="' + name + '"' +
+        attrs + ' href="/item/' + id + '/">' + mention + '</a>';
     }
     if (!NAMES_LOADED) {
       return '<span class="absent">the KB name join did not load here — item ' +
