@@ -11,13 +11,16 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, OptionalExtension};
 
-/// The twelve columns every `r_items` row must carry (shape is the authority;
-/// `schema_version` alone is not). From `wow_read_build.py`, the items group.
-const R_ITEMS_COLUMNS: [&str; 12] = [
+/// The thirteen columns every `r_items` row must carry (shape is the
+/// authority; `schema_version` alone is not). From `wow_read_build.py`, the
+/// items group. `quality_id` is additive: a model built before it lacks the
+/// column and is stale by shape, never silently read as a default quality.
+const R_ITEMS_COLUMNS: [&str; 13] = [
     "id",
     "name",
     "item_class",
     "quality",
+    "quality_id",
     "sell_price_copper",
     "starts_quest",
     "wowhead",
@@ -557,6 +560,10 @@ pub struct Item {
     pub name: Field<String>,
     pub item_class: Field<String>,
     pub quality: Field<String>,
+    /// The client's OverallQualityID (0 Poor … 7 Heirloom), NULL when the
+    /// model names no quality. The renderer keys its colour lookup on this,
+    /// never on the text designation.
+    pub quality_id: Field<i64>,
     pub sell_price_copper: Field<i64>,
     pub starts_quest: Field<i64>,
     pub wowhead: Field<String>,
@@ -960,13 +967,15 @@ impl SuggestKind {
     ];
 }
 
-/// One suggest index entry: a kind, an id, and the name the KB carries.
-/// No score, no rank — order is decided by the renderer's documented rule.
+/// One suggest index entry: a kind, an id, the name the KB carries, and —
+/// for items — the client's quality id the preview colours by. Every other
+/// kind has no quality; `None` is the named absence, not a default colour.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SuggestEntry {
     pub kind: SuggestKind,
     pub id: i64,
     pub name: String,
+    pub quality: Option<i64>,
 }
 
 /// One named spell, as `r_spells` carries it. It carries only
@@ -1492,7 +1501,7 @@ impl ReadModel {
 
     /// One item by id, `Ok(None)` when the model holds no such id.
     pub fn item(&self, id: i64) -> Result<Option<Item>, ReadError> {
-        let sql = "SELECT id, name, item_class, quality, sell_price_copper, \
+        let sql = "SELECT id, name, item_class, quality, quality_id, sell_price_copper, \
                    starts_quest, wowhead, source_db, source_table, source_id, \
                    built_at, max_durability \
                    FROM r_items WHERE id = ?1";
@@ -1507,12 +1516,13 @@ impl ReadModel {
                     row.get::<_, Option<String>>(3)?,
                     row.get::<_, Option<i64>>(4)?,
                     row.get::<_, Option<i64>>(5)?,
-                    row.get::<_, Option<String>>(6)?,
-                    row.get::<_, String>(7)?,
+                    row.get::<_, Option<i64>>(6)?,
+                    row.get::<_, Option<String>>(7)?,
                     row.get::<_, String>(8)?,
-                    row.get::<_, i64>(9)?,
-                    row.get::<_, String>(10)?,
-                    row.get::<_, Option<i64>>(11)?,
+                    row.get::<_, String>(9)?,
+                    row.get::<_, i64>(10)?,
+                    row.get::<_, String>(11)?,
+                    row.get::<_, Option<i64>>(12)?,
                 ))
             })
             .map_err(|e| match e {
@@ -1530,7 +1540,7 @@ impl ReadModel {
 
     /// Every item, ascending by id — deterministic order, no set iteration.
     pub fn items(&self) -> Result<Vec<Item>, ReadError> {
-        let sql = "SELECT id, name, item_class, quality, sell_price_copper, \
+        let sql = "SELECT id, name, item_class, quality, quality_id, sell_price_copper, \
                    starts_quest, wowhead, source_db, source_table, source_id, \
                    built_at, max_durability \
                    FROM r_items ORDER BY id ASC";
@@ -1545,12 +1555,13 @@ impl ReadModel {
                     row.get::<_, Option<String>>(3)?,
                     row.get::<_, Option<i64>>(4)?,
                     row.get::<_, Option<i64>>(5)?,
-                    row.get::<_, Option<String>>(6)?,
-                    row.get::<_, String>(7)?,
+                    row.get::<_, Option<i64>>(6)?,
+                    row.get::<_, Option<String>>(7)?,
                     row.get::<_, String>(8)?,
-                    row.get::<_, i64>(9)?,
-                    row.get::<_, String>(10)?,
-                    row.get::<_, Option<i64>>(11)?,
+                    row.get::<_, String>(9)?,
+                    row.get::<_, i64>(10)?,
+                    row.get::<_, String>(11)?,
+                    row.get::<_, Option<i64>>(12)?,
                 ))
             })
             .map_err(query_failed)?;
@@ -2753,8 +2764,13 @@ impl ReadModel {
         if drift != 0 {
             return Err(ReadError::FtsRowidDrift { table: fts });
         }
+        let quality_expr = if matches!(kind, SuggestKind::Item) {
+            "x.quality_id"
+        } else {
+            "NULL"
+        };
         let sql = format!(
-            "SELECT x.id, x.name FROM {fts} f JOIN {table} x ON x.id = f.rowid \
+            "SELECT x.id, x.name, {quality_expr} FROM {fts} f JOIN {table} x ON x.id = f.rowid \
              WHERE x.name IS NOT NULL AND x.name != '' ORDER BY x.id ASC"
         );
         let mut stmt = self.conn.prepare(&sql).map_err(query_failed)?;
@@ -2764,6 +2780,7 @@ impl ReadModel {
                     kind,
                     id: row.get(0)?,
                     name: row.get(1)?,
+                    quality: row.get(2)?,
                 })
             })
             .map_err(query_failed)?;
@@ -2953,6 +2970,7 @@ fn row_to_item(
     name: Option<String>,
     item_class: Option<String>,
     quality: Option<String>,
+    quality_id: Option<i64>,
     sell_price_copper: Option<i64>,
     starts_quest: Option<i64>,
     wowhead: Option<String>,
@@ -3016,6 +3034,7 @@ fn row_to_item(
         name: kb_field!("name", name, kb_str),
         item_class: kb_field!("item_class", item_class, kb_str),
         quality: kb_field!("quality", quality, kb_str),
+        quality_id: kb_field!("quality_id", quality_id, kb_int_val),
         sell_price_copper: kb_field!("sell_price_copper", sell_price_copper, kb_int_val),
         starts_quest: kb_field!("starts_quest", starts_quest, kb_int_val),
         wowhead,

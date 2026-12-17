@@ -291,6 +291,8 @@ class Handler(_AskHandlerMixin, BaseHTTPRequestHandler):
             ".json": "application/json",
             ".png": "image/png",
             ".css": "text/css; charset=utf-8",
+            ".js": "text/javascript; charset=utf-8",
+            ".mjs": "text/javascript; charset=utf-8",
         }.get(path.suffix, "application/octet-stream")
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))

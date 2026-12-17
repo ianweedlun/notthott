@@ -614,6 +614,10 @@ fn main() {
     std::fs::create_dir_all(&js_dir).expect("create js dir");
     std::fs::write(js_dir.join("search-index.json"), &bootstrap)
         .expect("write /js/search-index.json");
+    // The one tooltip asset, externalized and hash-pinned in the page URL
+    // (design::tooltip_script). Written once, beside the index it siblings.
+    std::fs::write(js_dir.join("tooltip.js"), design::TOOLTIP_JS)
+        .expect("write /js/tooltip.js");
     let bootstrap_hash = crate::sha256::sha256_hex(bootstrap.as_bytes());
     let full_hash = crate::sha256::sha256_hex(index_json.as_bytes());
     let bootstrap_url = format!("/js/search-index.json?v={}", &bootstrap_hash[..16]);
@@ -1597,7 +1601,7 @@ fn render_item_page(
     let drops_html = drops_section(drops, is_objective, page_built_at);
     let main = format!(
         r#"<div class="prose">
-<h1>{title}</h1>
+<h1 data-entity-id="{id}">{title}</h1>
 <p>Item {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
 {icon_block}<table>
 <tbody>
@@ -1930,6 +1934,7 @@ fn render_spell_page(
 </table>
 {recipe_html}
 </main>
+{script}
 </body>
 </html>
 "#,
@@ -1937,6 +1942,7 @@ fn render_spell_page(
         built_at = esc(model.built_at()),
         build = esc(model.build()),
         style = design::css_links(),
+        script = design::tooltip_script(),
     )
 }
 
@@ -2508,6 +2514,7 @@ fn render_quest_page(
 {client}
 {comments}
 </main>
+{script}
 </body>
 </html>
 "#,
@@ -2517,6 +2524,7 @@ fn render_quest_page(
         build = esc(model.build()),
         comments = comments,
         style = design::css_links(),
+        script = design::tooltip_script(),
     )
 }
 
@@ -2539,6 +2547,26 @@ fn render_quest_page(
 ///   zero state exists to kill.
 const SEARCH_CORE: &str = r#"var KINDS = {item: 0, quest: 1, npc: 2, spell: 3};
 var MIN_TERM = 3;
+// One quality lookup, keyed by the client's OverallQualityID. The palette is
+// Wowhead's; a missing or unknown id gets no class and therefore the default
+// colour — a named absence, never a guessed quality.
+var QUALITY_CLASS = {
+  0: 'q-poor', 1: 'q-common', 2: 'q-uncommon', 3: 'q-rare',
+  4: 'q-epic', 5: 'q-legendary'
+};
+function nttQualityClass(e) {
+  var q = e && e.quality;
+  if (q === null || q === undefined || !Object.prototype.hasOwnProperty.call(QUALITY_CLASS, q)) return '';
+  return QUALITY_CLASS[q];
+}
+// 6 Artifact / 7 Heirloom are real ids the requested palette has no slot
+// for; they stay default and are marked unmapped, not guessed into a colour.
+function nttQualityState(e) {
+  var q = e && e.quality;
+  if (q === null || q === undefined) return 'absent';
+  if (!Object.prototype.hasOwnProperty.call(QUALITY_CLASS, q)) return 'unmapped';
+  return '';
+}
 function nttEsc(s) {
   return s.replace(/[&<>"']/g, function (c) {
     return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
@@ -2567,8 +2595,20 @@ function nttMark(name, t) {
 }
 function nttRow(e, t) {
   var tag = '<span class="kind">' + e.kind + '</span>';
-  var body = '<span class="id">' + e.id + '</span>' + nttMark(e.name, t);
-  return '<a href="' + e.url + '">' + tag + body + '</a>';
+  var q = nttQualityClass(e);
+  // The name carries the colour; the id and kind stay neutral so a row is
+  // readable at a glance. No quality (or an unknown id) is the default
+  // colour, and the absent marker makes the named absence greppable.
+  var nameClass = 'name' + (q ? ' ' + q : '');
+  var state = nttQualityState(e);
+  var absent = state ? ' data-quality="' + state + '"' : '';
+  var meta = window.NTT_META || {};
+  var bits = [e.name, 'id ' + e.id, e.kind];
+  if (e.quality !== null && e.quality !== undefined) bits.push('quality ' + e.quality);
+  if (meta.built_at) bits.push('read model built ' + meta.built_at + (meta.build ? ' (KB ' + meta.build + ')' : ''));
+  var body = '<span class="id">' + e.id + '</span>' +
+    '<span class="' + nameClass + '">' + nttMark(e.name, t) + '</span>';
+  return '<a href="' + e.url + '"' + absent + ' data-tip="' + nttEsc(bits.join('\n')) + '">' + tag + body + '</a>';
 }
 function nttWatch(fetchUrl, onLoad, onFail) {
   var note = document.getElementById('index-note');
@@ -3283,6 +3323,7 @@ fn render_npc_page(
 <h2>Quests</h2>
 {quests_html}
 </main>
+{script}
 </body>
 </html>
 "#,
@@ -3298,6 +3339,7 @@ fn render_npc_page(
         drops_html = drops_html,
         vendor_html = vendor_html,
         quests_html = quests_html,
+        script = design::tooltip_script(),
     )
 }
 
@@ -3351,11 +3393,15 @@ fn render_search_json(entries: &[SuggestEntry]) -> String {
         }
         let _ = write!(
             out,
-            r#"{{"kind":"{kind}","id":{id},"name":{name},"url":{url}}}"#,
+            r#"{{"kind":"{kind}","id":{id},"name":{name},"url":{url},"quality":{quality}}}"#,
             kind = e.kind.as_str(),
             id = e.id,
             name = json_str(&e.name),
             url = suggest_url(e.kind, e.id),
+            // Additive: a row without a quality still parses; the client
+            // treats a missing or null quality as the named absence (default
+            // colour), never a guessed one.
+            quality = e.quality.map(|q| q.to_string()).unwrap_or_else(|| "null".to_string()),
         );
     }
     out.push_str("]\n");
@@ -3368,6 +3414,15 @@ fn render_search_json(entries: &[SuggestEntry]) -> String {
 /// the search shell. The pages no longer carry this inline: the same
 /// `var INDEX` block on two pages was the shared >4 KB span the size gate
 /// leased (t_9176b0b0 — the registration is a lease, and this closes it).
+///
+/// The slice is a bounded first-paint prefix, not the result set: its
+/// composition is a prefix by construction, so it cannot be reordered to
+/// lead with quality-colored rows (and testing/page_gate.py pins exactly
+/// that prefix). The full `/search.json` is authoritative and carries
+/// `quality`; the pages upgrade to it and render the full set, and a pane
+/// that only has the slice says it is not a full answer. The preview
+/// therefore shows quality colour once the full index lands — the normal
+/// path — and never claims a colour the slice cannot back.
 fn render_index_bootstrap(entries: &[SuggestEntry]) -> String {
     let top = &entries[..entries.len().min(SUGGEST_INLINE_TOP)];
     let mut out = format!(r#"{{"total":{},"top":["#, entries.len());
@@ -3377,11 +3432,15 @@ fn render_index_bootstrap(entries: &[SuggestEntry]) -> String {
         }
         let _ = write!(
             out,
-            r#"{{"kind":"{kind}","id":{id},"name":{name},"url":{url}}}"#,
+            r#"{{"kind":"{kind}","id":{id},"name":{name},"url":{url},"quality":{quality}}}"#,
             kind = e.kind.as_str(),
             id = e.id,
             name = json_str(&e.name),
             url = suggest_url(e.kind, e.id),
+            // Additive: a row without a quality still parses; the client
+            // treats a missing or null quality as the named absence (default
+            // colour), never a guessed one.
+            quality = e.quality.map(|q| q.to_string()).unwrap_or_else(|| "null".to_string()),
         );
     }
     out.push_str("]}");
@@ -3417,6 +3476,7 @@ quest and spell — the kinds whose pages exist; a kind joins the index the day 
 Playing yourself? <a href="/character/">Bring your exported character</a>.</p>
 </header>
 <script>
+var NTT_META = {{built_at: "{built_at}", build: "{build}"}};
 {core}
 (function () {{
   var bar = document.getElementById('omnibar');
@@ -3497,6 +3557,7 @@ Playing yourself? <a href="/character/">Bring your exported character</a>.</p>
   }});
 }})();
 </script>
+{script}
 </body>
 </html>
 "#,
@@ -3506,6 +3567,7 @@ Playing yourself? <a href="/character/">Bring your exported character</a>.</p>
         full_url = full_url,
         built_at = esc(model.built_at()),
         build = esc(model.build()),
+        script = design::tooltip_script(),
     )
 }
 
@@ -4302,6 +4364,8 @@ fn render_search_shell(
     full_url: &str,
 ) -> String {
     let script = String::from("<script>\n")
+        + &format!("var NTT_META = {{built_at: \"{}\", build: \"{}\"}};\n",
+                  crate::esc(model.built_at()), crate::esc(model.build()))
         + SEARCH_CORE
         + "</script>\n"
         + "<script>\n"
@@ -5254,6 +5318,7 @@ var NTT_CHAR = (function () {
   return api;
 })();
 </script>
+{script}
 </body>
 </html>
 "#;
@@ -5261,6 +5326,7 @@ var NTT_CHAR = (function () {
 fn render_character_page(model: &ReadModel) -> String {
     CHARACTER_PAGE
         .replace("{style}", &design::css_links())
+        .replace("{script}", &design::tooltip_script())
         .replace("%BUILT_AT%", &esc(model.built_at()))
         .replace("%BUILD%", &esc(model.build()))
 }
