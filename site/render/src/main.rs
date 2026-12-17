@@ -2020,20 +2020,12 @@ fn render_spell_page(
         None => r#"<p class="absent-note" data-absent="1">the KB records no recipe that teaches this spell</p>"#.to_string(),
     };
 
-    // B6: the page names the model's own stamps in visible text.
-    format!(
-        r#"<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>{title} — notthott</title>
-<link rel="icon" href="data:,">
-{style}
-</head>
-<body>
-<nav><a href="/">notthott</a></nav>
-<main>
-<h1>{title}</h1>
+    // B6: the page names the model's own stamps in visible text. The body is
+    // the shell's `<main>`: the masthead (nav + the one omnibar), the
+    // viewport meta, the tooltip/omnibar scripts and the footer come from
+    // `design::shell`, so this template carries content only.
+    let main = format!(
+        r#"<h1>{title}</h1>
 <p>Spell {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
 <p class="absent-note">The KB carries no spell description or effects — what this spell does is not in the read model.</p>
 <h2>Identity</h2>
@@ -2042,17 +2034,13 @@ fn render_spell_page(
 {identity_rows}</tbody>
 </table>
 {recipe_html}
-</main>
-{script}
-</body>
-</html>
 "#,
         title = esc(&title),
+        id = id,
         built_at = esc(model.built_at()),
         build = esc(model.build()),
-        style = design::css_links(),
-        script = design::tooltip_script(),
-    )
+    );
+    design::shell(&title, "", &main, model.built_at(), model.build(), "")
 }
 
 
@@ -2593,19 +2581,12 @@ fn render_quest_page(
         }
     }
 
-    format!(
-        r#"<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>{title} — notthott</title>
-<link rel="icon" href="data:,">
-{style}
-</head>
-<body>
-<nav><a href="/">notthott</a></nav>
-<main>
-<h1>{title}</h1>
+    // The body is the shell's `<main>`: the masthead (nav + the one
+    // omnibar), the viewport meta, the tooltip/omnibar scripts and the
+    // footer come from `design::shell`, so this template carries content
+    // only.
+    let main = format!(
+        r#"<h1>{title}</h1>
 <p>Quest {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
 {notes}
 <h2>Identity</h2>
@@ -2622,19 +2603,14 @@ fn render_quest_page(
 <h2>Client record</h2>
 {client}
 {comments}
-</main>
-{script}
-</body>
-</html>
 "#,
         title = esc(&title),
         id = quest.id,
         built_at = esc(model.built_at()),
         build = esc(model.build()),
         comments = comments,
-        style = design::css_links(),
-        script = design::tooltip_script(),
-    )
+    );
+    design::shell(&title, "", &main, model.built_at(), model.build(), "")
 }
 
 /// The search JS core, shared byte-for-byte by the landing page and the
