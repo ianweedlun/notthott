@@ -5,10 +5,13 @@
   zones), shared by every page. Prose fields — quest description,
   completion text, objective text and objective rows — link the first
   mention of a known entity name; matching is longest-name-first,
-  case-insensitive and word-bounded, never touches text inside an
-  existing anchor, `code`/`pre` block or heading, never links the page to
-  itself, and never links a name that resolves to more than one row
-  (875 NPC and 472 item names are shared — an ambiguous name stays text).
+  case-insensitive for multi-word names (a one-word name must be
+  capitalised in the prose — the zone `Ruins` and the NPC `Here!` exist in
+  the model and must not claim "the ruins of Zoram" or "here!"), never
+  touches text inside an existing anchor, `code`/`pre` block or heading,
+  never links the page to itself, and never links a name that resolves to
+  more than one row (875 NPC and 472 item names are shared — an ambiguous
+  name stays text).
   Structured references from the Wowhead pattern brief now link in
   place: a kill/talk/object objective target to `/npc/<id>/` (name-checked
   against the id), an item's drop-source NPC to `/npc/<id>/`, its
