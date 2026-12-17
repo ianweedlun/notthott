@@ -235,9 +235,21 @@ def check_external_resources(raw: str, where: str):
         if _CSS_LINK_RE.fullmatch(href):
             continue
         fail("external-resources", f"{where}: <link> reaches off-page for rendering")
-    for tag in ("<script src=", "<iframe"):
-        if tag in raw.lower():
-            fail("external-resources", f"{where}: {tag} reaches off-page for rendering")
+    # In-tree, content-hashed scripts (the design layer's /js assets, hash
+    # pinned in the query) are self-contained bytes like the hashed stylesheet;
+    # anything else that reaches off-page dies. Amended 2026-12-17: the tooltip
+    # ships as one /js/tooltip.js asset, so the rule must not treat an in-tree
+    # hash-pinned script src as off-page.
+    _JS_SRC_RE = re.compile(r"/js/[A-Za-z0-9_.-]+\.js\?v=[0-9a-f]{16}", re.I)
+    for m in re.finditer(r"<script\b[^>]*>", raw, re.I):
+        src = attr_value(m.group(0), "src")
+        if src is None:
+            continue
+        if _JS_SRC_RE.fullmatch(src):
+            continue
+        fail("external-resources", f"{where}: <script src=\"{src}\"> reaches off-page for rendering")
+    if "<iframe" in raw.lower():
+        fail("external-resources", f"{where}: <iframe reaches off-page for rendering")
     for m in re.finditer(r"<img\b[^>]*>", raw, re.I):
         src = attr_value(m.group(0), "src")
         if src is None:
