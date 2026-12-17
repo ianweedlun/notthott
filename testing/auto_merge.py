@@ -40,6 +40,10 @@ def arm_decision(*, labels, state, is_draft, event_head, current_head,
         return False, "verify/pass is not on the PR"
     if not any(label.startswith("wave/") for label in labels):
         return False, "no wave label on the PR"
+    if "premise/stale" in labels:
+        return False, "PR is stale (premise/stale)"
+    if "premise/review" in labels:
+        return False, "PR needs premise review (premise/review)"
     if "hold/owner-decision" in labels:
         return False, "PR is held (hold/owner-decision)"
     if "cull/superseded" in labels:
@@ -460,6 +464,18 @@ def _self_test():
                         is_draft=False, event_head="abc", current_head="abc",
                         is_cross_repository=cross_repo)
     check("arm refuses cull", r == "PR is superseded (cull/superseded)")
+
+    # premise/stale and premise/review both block auto-merge per the label
+    # descriptions; arm_decision must honor them even with verify/pass set.
+    _, r = arm_decision(labels=good | {"premise/stale"}, state="OPEN",
+                        is_draft=False, event_head="abc", current_head="abc",
+                        is_cross_repository=cross_repo)
+    check("arm refuses premise/stale", r == "PR is stale (premise/stale)")
+    _, r = arm_decision(labels=good | {"premise/review"}, state="OPEN",
+                        is_draft=False, event_head="abc", current_head="abc",
+                        is_cross_repository=cross_repo)
+    check("arm refuses premise/review",
+          r == "PR needs premise review (premise/review)")
 
     _, r = arm_decision(labels=good, state="OPEN", is_draft=False,
                         event_head="abc", current_head="def",

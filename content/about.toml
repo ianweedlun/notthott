@@ -1,0 +1,34 @@
+# content/about.toml
+#
+# About-page prose for notthott. The page builder reads this file and renders
+# the about page; every string below is a Lorem Ipsum placeholder so the page
+# can be built and gated before Ian writes the real copy.
+#
+# Schema (keys the about page reads):
+#   about.heading        string   heading above the portrait (placeholder, not copy)
+#   about.intro          string   lead paragraph under the heading
+#   about.paragraphs     array    body paragraphs, rendered in order, one string each
+#   about.closing        string   closing paragraph after the body
+#   about.photo.alt      string   alt text for the portrait
+#   about.photo.caption  string   caption under the portrait
+#
+# The portrait's file path is deliberately not here: the asset card (t_be25842c)
+# owns the image and supplies the path to the page builder, so the image and
+# its prose cannot drift apart.
+#
+# Replace every string with Ian's copy; until then this file must not carry
+# real claims about anyone.
+
+[about]
+heading = "Lorem ipsum dolor sit amet, consectetur adipiscing elit."
+intro = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat."
+paragraphs = [
+  "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit anim id est laborum.",
+  "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium, totam rem aperiam, eaque ipsa quae ab illo inventore veritatis et quasi architecto beatae vitae dicta sunt explicabo.",
+  "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nemo enim ipsam voluptatem quia voluptas sit aspernatur aut odit aut fugit, sed quia consequuntur magni dolores eos qui ratione voluptatem sequi nesciunt.",
+]
+closing = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Neque porro quisquam est, qui dolorem ipsum quia dolor sit amet, consectetur, adipisci velit, sed quia non numquam eius modi tempora incidunt ut labore et dolore magnam aliquam quaerat voluptatem."
+
+[about.photo]
+alt = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Placeholder alt text for the about portrait."
+caption = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium, totam rem aperiam, eaque ipsa quae ab illo inventore veritatis."

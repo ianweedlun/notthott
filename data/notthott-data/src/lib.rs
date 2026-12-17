@@ -112,7 +112,7 @@ const R_QUEST_REWARDS_COLUMNS: [&str; 5] =
 
 /// Schema versions this reader accepts. A new version is a schema change,
 /// not a string comparison.
-const SUPPORTED_SCHEMA_VERSIONS: [&str; 2] = ["1", "2"];
+const SUPPORTED_SCHEMA_VERSIONS: [&str; 4] = ["1", "2", "3", "4"];
 
 /// A named refusal. Every way this module can say no is a variant here —
 /// no panics, no stringly-typed errors.
@@ -335,6 +335,50 @@ macro_rules! overlay_field {
         }
     };
 }
+/// NULL in an NPC-surface row is the dataset's own absence — the sentence
+/// names the npc, so a page can never pass the gap off as the KB's.
+macro_rules! npc_absent {
+    ($field:literal) => {
+        Field::Absent {
+            field: $field,
+            reason: concat!("the overlay dataset records no ", $field, " for this npc"),
+        }
+    };
+}
+macro_rules! npc_field {
+    ($field:literal, $value:expr, $stamp:expr, $built_at:expr, $answered:path) => {
+        match $value {
+            Some(v) => $answered(v, $stamp, $built_at),
+            None => npc_absent!($field),
+        }
+    };
+}
+/// NULL in a vendor-stock row is the snapshot's own absence.
+macro_rules! vendor_absent {
+    ($field:literal) => {
+        Field::Absent {
+            field: $field,
+            reason: concat!("the vendor snapshot records no ", $field, " for this entry"),
+        }
+    };
+}
+macro_rules! vendor_field {
+    ($field:literal, $value:expr, $stamp:expr, $built_at:expr, $answered:path) => {
+        match $value {
+            Some(v) => $answered(v, $stamp, $built_at),
+            None => vendor_absent!($field),
+        }
+    };
+}
+/// NULL in a KB npc row (roster rows the dataset does not name).
+macro_rules! kb_npc_absent {
+    ($field:literal) => {
+        Field::Absent {
+            field: $field,
+            reason: concat!("the KB records no ", $field, " for this npc"),
+        }
+    };
+}
 macro_rules! recipe_field {
     ($field:literal, $value:expr, $answered:expr) => {
         match $value {
@@ -391,6 +435,16 @@ pub enum Stamp {
         db: String,
         table: String,
         id: i64,
+    },
+    /// A row of the ruling-compliant world DB (`wow_forever.db`): the database
+    /// and row identify it, and the file's sha256 pins it. Server tier — the
+    /// DB is the ruling's 71427 oracle-derived read model, not KB construction
+    /// and not a client export.
+    WorldDb {
+        db: String,
+        table: String,
+        id: i64,
+        sha256: String,
     },
     /// A pinned external extract: the file's name, its declared sha256,
     /// licence and upstream — from `read_model_meta`, never a host path.
@@ -559,6 +613,86 @@ const R_QUEST_OBJECTIVES_COLUMNS: [&str; 8] = [
     "target_name",
     "count",
     "text",
+    "built_at",
+];
+
+/// The five additive columns `r_npcs` gains with schema 3 — the pinned
+/// overlay's roster fields (CAPABILITIES row 4). `zone`/`faction` stay the
+/// KB's own: the dataset does not carry them, and their absence is the
+/// dataset's named absence, never a blank.
+const R_NPCS_NPC_COLUMNS: [&str; 5] = [
+    "subname",
+    "level_min",
+    "level_max",
+    "rank",
+    "faction_template",
+];
+
+/// The world-DB identity columns the npc page surfaces (schema 5). The
+/// table is optional at open: a schema-4 model has no r_npc_world_db and
+/// the roster reader answers world_db None rather than refusing.
+const R_NPC_WORLD_DB_COLUMNS: [&str; 9] = [
+    "present",
+    "in_overlay",
+    "world_db_only",
+    "classification",
+    "creature_type",
+    "creature_family",
+    "display_ids",
+    "name_matches_overlay",
+    "world_db_name",
+];
+
+/// The thirteen columns every `r_npc_spawns` row must carry (the pinned
+/// dataset's spawn points; the reader needs `map`/`x`/`y`/`z` plus the
+/// row's own stamp columns).
+const R_NPC_SPAWNS_COLUMNS: [&str; 13] = [
+    "npc_id",
+    "ordinal",
+    "map",
+    "x",
+    "y",
+    "z",
+    "dataset",
+    "dataset_version",
+    "dataset_release",
+    "dataset_commit",
+    "source_file",
+    "source_sha256",
+    "built_at",
+];
+
+/// The ten columns every `r_npc_drops` row must carry (the whole npc kind
+/// of the dataset's `item_source`, the reverse of the item page's
+/// quest-only scope).
+const R_NPC_DROPS_COLUMNS: [&str; 10] = [
+    "npc_id",
+    "item_id",
+    "chance",
+    "dataset",
+    "dataset_version",
+    "dataset_release",
+    "dataset_commit",
+    "source_file",
+    "source_sha256",
+    "built_at",
+];
+
+/// The eleven columns every `r_npc_vendor` row must carry (the EG Link
+/// vendor stock; the snapshot family's provenance, per row). The
+/// per-standing prices, barter trades and cost items are separate tables,
+/// probed with their parents.
+const R_NPC_VENDOR_COLUMNS: [&str; 11] = [
+    "npc_id",
+    "item_id",
+    "stack",
+    "sources",
+    "limited",
+    "stock_max",
+    "source",
+    "sha256",
+    "licence",
+    "upstream",
     "built_at",
 ];
 
@@ -847,6 +981,146 @@ pub struct Spell {
     pub category_name: Field<String>,
 }
 
+/// The world DB's own NPC row (wow_forever.db/npcs/<id>), when the
+/// dataset holds one. This is a different fact from the overlay roster:
+/// classification/creature_type/creature_family/display_ids describe the
+/// world DB's creature row, and world_db_name is its name when it differs
+/// from the roster name. `present` false means the world DB has no row.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NpcWorldDb {
+    pub present: bool,
+    pub in_overlay: bool,
+    pub world_db_only: bool,
+    pub classification: Option<i64>,
+    pub creature_type: Option<i64>,
+    pub creature_family: Option<i64>,
+    pub display_ids: Vec<i64>,
+    pub name_matches_overlay: bool,
+    pub world_db_name: Option<String>,
+}
+
+/// One npc (`r_npcs`): the who of CAPABILITIES row 4. A roster row is the
+/// pinned overlay dataset's (schema 3's additive columns, stamped
+/// `Stamp::Overlay` with the meta pins) or, where the dataset is silent,
+/// the KB's own (`Stamp::Kb`, tier Kb). `zone`/`faction` stay KB columns
+/// the dataset does not carry — absent with a sentence naming which.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Npc {
+    pub id: i64,
+    pub built_at: Age,
+    pub stamp: Stamp,
+    pub name: Field<String>,
+    pub zone: Field<String>,
+    pub faction: Field<String>,
+    pub subname: Field<String>,
+    pub level_min: Field<i64>,
+    pub level_max: Field<i64>,
+    pub rank: Field<i64>,
+    pub faction_template: Field<i64>,
+    /// The data file's own absence reason for each section, when it
+    /// records one. `None` means the section has rows (or the dataset
+    /// simply carries no reason); the page prints these sentences instead
+    /// of inventing a blank.
+    pub name_absent: Option<String>,
+    pub spawn_absent: Option<String>,
+    pub drop_absent: Option<String>,
+    pub vendor_absent: Option<String>,
+    /// The world DB's own row, when it has one (schema 5). None on a
+    /// schema-4 model or an npc the world DB does not carry.
+    pub world_db: Option<NpcWorldDb>,
+}
+
+/// One spawn point (`r_npc_spawns`): the pinned dataset's where, in world
+/// yards on the client map id. Server tier (the client build carries no
+/// spawn positions), stamped with the row's own overlay columns.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NpcSpawn {
+    pub npc_id: i64,
+    pub ordinal: i64,
+    pub built_at: Age,
+    pub stamp: Stamp,
+    pub map: Field<i64>,
+    pub x: Field<f64>,
+    pub y: Field<f64>,
+    pub z: Field<f64>,
+}
+
+/// One npc drop (`r_npc_drops`): the dataset's whole npc kind of
+/// `item_source` — the reverse index of the item page's quest-only scope,
+/// not that scope. `item_route` is probed against `r_items`: a link to a
+/// nameless item is a 404, so the renderer only links `ItemRoute::Page`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NpcDrop {
+    pub npc_id: i64,
+    pub item_id: i64,
+    pub built_at: Age,
+    pub stamp: Stamp,
+    pub chance: Field<f64>,
+    pub item_route: ItemRoute,
+}
+
+/// One per-standing copper price on a vendor entry: the standing id
+/// (4 Neutral, 5 Friendly, 6 Honored, 7 Revered, 8 Exalted) and the
+/// snapshot's copper price for it. A standing with no row is a named
+/// absence for that standing, never 0c.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VendorPrice {
+    pub standing: i64,
+    pub copper: i64,
+}
+
+/// One barter trade exactly as the snapshot recorded it —
+/// `{"<key>": {"<standing>": <amount>}}` flattened to its key, standing
+/// and amount. Rendered in its own form; never converted to copper.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BarteredCost {
+    pub key: String,
+    pub standing: i64,
+    pub amount: i64,
+}
+
+/// One non-copper cost item: an itemId trade, a currencyId trade, or
+/// both (Honor Points and the like), with the snapshot's amount.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VendorCostItem {
+    pub amount: i64,
+    pub item_id: Option<i64>,
+    pub currency_id: Option<i64>,
+    pub name: Option<String>,
+}
+
+/// One vendor-stock entry (`r_npc_vendor`): what the npc sells, in what
+/// stack, at what per-standing prices, and with what barter, cost-item
+/// and limited-stock forms. Snapshot tier — the EG Link caches are a
+/// dated capture, ranked below the oracle build — and the row's own
+/// source/sha256/licence/upstream are the stamp verbatim.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NpcVendorEntry {
+    pub npc_id: i64,
+    pub item_id: i64,
+    pub built_at: Age,
+    pub stamp: Stamp,
+    pub stack: Field<i64>,
+    pub sources: Field<i64>,
+    pub prices: Vec<VendorPrice>,
+    pub bartered: Vec<BarteredCost>,
+    pub cost_items: Vec<VendorCostItem>,
+    pub limited: Field<bool>,
+    pub stock_max: Field<i64>,
+    pub item_route: ItemRoute,
+}
+
+/// The pinned polestar overlay's roster pins (`npc_overlay_version`,
+/// `npc_overlay_commit`, `npc_overlay_npc_sha256` in meta): a roster row's
+/// own columns name the dataset and the source file; these three make the
+/// stamp reproducible — from meta, never a host path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NpcOverlayPins {
+    pub version: String,
+    pub commit: String,
+    pub sha256: String,
+}
+
 /// A read-only view of one built read model.
 pub struct ReadModel {
     conn: Connection,
@@ -883,6 +1157,22 @@ pub struct ReadModel {
     /// The quest merge's declared sha256 (`quests_json_sha256`), shown in
     /// the page's merge attribution line; empty when the model predates it.
     quests_json_sha256: String,
+    /// The NPC surfaces (schema 3), shape-probed at open. `has_npc_roster`
+    /// covers `r_npcs`' additive overlay columns; the other three are the
+    /// surface tables. Absent is lawful — a model built before schema 3,
+    /// or a partial rebuild that skipped the group — and the readers
+    /// refuse by name (the quests group's rule).
+    has_npc_roster: bool,
+    has_npc_spawns: bool,
+    has_npc_drops: bool,
+    has_npc_vendor: bool,
+    has_npc_world_db: bool,
+    /// The pinned overlay's roster pins from meta — the roster stamp's
+    /// evidence. `None` when the model never saw the dataset: roster rows
+    /// from the dataset then cannot be stamped, and the reader says so
+    /// rather than emitting an unattributed value.
+    npc_overlay_pins: Option<NpcOverlayPins>,
+    world_db_sha256: String,
 }
 
 impl fmt::Debug for ReadModel {
@@ -1044,6 +1334,44 @@ impl ReadModel {
         if has_quest_rewards {
             probe_columns("r_quest_rewards", &R_QUEST_REWARDS_COLUMNS)?;
         }
+        // The NPC surfaces (schema 3): same probe discipline as the quests
+        // group. `r_npcs` exists in every model, but its five additive
+        // roster columns do not — a v1/v2 model is lawful to open, and the
+        // roster reader refuses by name instead of guessing a shape.
+        let has_column = |table: &'static str,
+                          column: &'static str|
+         -> Result<bool, ReadError> {
+            let has: i64 = conn
+                .query_row(
+                    "SELECT count(*) FROM pragma_table_info(?1) WHERE name = ?2",
+                    [table, column],
+                    |row| row.get(0),
+                )
+                .map_err(|e| ReadError::QueryFailed {
+                    cause: e.to_string(),
+                })?;
+            Ok(has > 0)
+        };
+        let has_npc_roster = table_present("r_npcs")?
+            && R_NPCS_NPC_COLUMNS
+                .iter()
+                .all(|column| has_column("r_npcs", column).unwrap_or(false));
+        let has_npc_spawns = table_present("r_npc_spawns")?;
+        if has_npc_spawns {
+            probe_columns("r_npc_spawns", &R_NPC_SPAWNS_COLUMNS)?;
+        }
+        let has_npc_drops = table_present("r_npc_drops")?;
+        if has_npc_drops {
+            probe_columns("r_npc_drops", &R_NPC_DROPS_COLUMNS)?;
+        }
+        let has_npc_vendor = table_present("r_npc_vendor")?;
+        if has_npc_vendor {
+            probe_columns("r_npc_vendor", &R_NPC_VENDOR_COLUMNS)?;
+        }
+        let has_npc_world_db = table_present("r_npc_world_db")?;
+        if has_npc_world_db {
+            probe_columns("r_npc_world_db", &R_NPC_WORLD_DB_COLUMNS)?;
+        }
         let meta_optional = |key: &'static str| -> Result<String, ReadError> {
             Ok(conn
                 .query_row(
@@ -1070,6 +1398,17 @@ impl ReadModel {
         } else {
             None
         };
+        let npc_pins_sha = meta_optional("npc_overlay_npc_sha256")?;
+        let npc_overlay_pins = if npc_pins_sha.is_empty() {
+            None
+        } else {
+            Some(NpcOverlayPins {
+                version: meta_optional("npc_overlay_version")?,
+                commit: meta_optional("npc_overlay_commit")?,
+                sha256: npc_pins_sha,
+            })
+        };
+        let world_db_sha256 = meta_optional("npc_world_db_sha256")?;
 
         // `rebuilt_tables` is the "0 recipes" discriminator (R15c class):
         // an empty `r_recipes` can mean the KB holds none OR the group was
@@ -1107,6 +1446,13 @@ impl ReadModel {
             has_quest_rewards,
             quest_facts_pins,
             quests_json_sha256,
+            has_npc_roster,
+            has_npc_spawns,
+            has_npc_drops,
+            has_npc_vendor,
+            has_npc_world_db,
+            npc_overlay_pins,
+            world_db_sha256,
         })
     }
 
@@ -1118,6 +1464,19 @@ impl ReadModel {
     /// The model's `built_at` stamp, verbatim from meta.
     pub fn built_at(&self) -> &str {
         &self.built_at
+    }
+
+    /// One read-model meta value by key, or None when the key is absent.
+    /// The NPC Drops scope is read through this so the page states the
+    /// dataset counts the build actually counted, not a literal.
+    pub fn meta_string(&self, key: &str) -> Option<String> {
+        self.conn
+            .query_row(
+                "SELECT value FROM read_model_meta WHERE key = ?1",
+                [key],
+                |row| row.get(0),
+            )
+            .ok()
     }
 
     /// The KB build the model was built from, verbatim from meta.
@@ -1447,6 +1806,452 @@ impl ReadModel {
     /// `item_route`, never a link to a 404.
     pub fn item_link_route(&self, id: i64) -> Result<ItemRoute, ReadError> {
         self.item_route(Some(id))
+    }
+
+    /// A model that carries overlay roster rows without the meta pins is a
+    /// corrupt model: refuse by name before any row is mapped.
+    fn refuse_unpinned_roster(&self) -> Result<(), ReadError> {
+        if !self.has_npc_roster || self.npc_overlay_pins.is_some() {
+            return Ok(());
+        }
+        let has_overlay_row: i64 = self
+            .conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM r_npcs WHERE source_db IS NOT NULL \
+                 AND source_db != 'wow_forever.db')",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(query_failed)?;
+        if has_overlay_row != 0 {
+            return Err(ReadError::MetaMissing {
+                key: "npc_overlay_npc_sha256",
+            });
+        }
+        Ok(())
+    }
+
+    /// The npc's roster row, `Ok(None)` when the model holds no such id —
+    /// or when the model predates schema 3 (no additive roster columns),
+    /// which is the lawful absence, not an error.
+    pub fn npc(&self, id: i64) -> Result<Option<Npc>, ReadError> {
+        if !self.has_npc_roster {
+            return Ok(None);
+        }
+        self.refuse_unpinned_roster()?;
+        let sql = "SELECT r_npcs.id, r_npcs.name, r_npcs.zone, r_npcs.faction, \
+                   r_npcs.source_db, r_npcs.source_table, r_npcs.source_id, \
+                   r_npcs.built_at, r_npcs.subname, r_npcs.level_min, \
+                   r_npcs.level_max, r_npcs.rank, r_npcs.faction_template, \
+                   absence.name, absence.spawns, absence.drops, absence.vendor \
+                   FROM r_npcs \
+                   LEFT JOIN r_npc_absence absence ON absence.npc_id = r_npcs.id \
+                   WHERE r_npcs.id = ?1";
+        let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+        let found = stmt.query_row([id], |row| self.row_to_npc(row));
+        match found {
+            Ok(npc) => Ok(Some(npc)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(e) => Err(ReadError::QueryFailed {
+                cause: e.to_string(),
+            }),
+        }
+    }
+
+    /// Every roster row, ascending by id — the roster the renderer's
+    /// `/npc/<id>/` loop walks. A nameless row still gets a page: it
+    /// carries the data file's name absence, and the page must not skip
+    /// it (the eight overlay rows with an empty name are roster rows).
+    pub fn npcs(&self) -> Result<Vec<Npc>, ReadError> {
+        if !self.has_npc_roster {
+            return Ok(Vec::new());
+        }
+        self.refuse_unpinned_roster()?;
+        let sql = "SELECT r_npcs.id, r_npcs.name, r_npcs.zone, r_npcs.faction, \
+                   r_npcs.source_db, r_npcs.source_table, r_npcs.source_id, \
+                   r_npcs.built_at, r_npcs.subname, r_npcs.level_min, \
+                   r_npcs.level_max, r_npcs.rank, r_npcs.faction_template, \
+                   absence.name, absence.spawns, absence.drops, absence.vendor \
+                   FROM r_npcs \
+                   LEFT JOIN r_npc_absence absence ON absence.npc_id = r_npcs.id \
+                   ORDER BY r_npcs.id ASC";
+        let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+        let rows = stmt.query_map([], |row| self.row_to_npc(row)).map_err(query_failed)?;
+        let mut npcs = Vec::new();
+        for row in rows {
+            npcs.push(row.map_err(query_failed)?);
+        }
+        if self.has_npc_world_db {
+            let mut stmt = self.conn.prepare(
+                "SELECT npc_id, present, in_overlay, world_db_only, classification, \
+                 creature_type, creature_family, display_ids, name_matches_overlay, \
+                 world_db_name FROM r_npc_world_db",
+            )
+            .map_err(query_failed)?;
+            let rows = stmt
+                .query_map([], |row| {
+                    let display_ids: String = row.get(7)?;
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        NpcWorldDb {
+                            present: row.get::<_, i64>(1)? != 0,
+                            in_overlay: row.get::<_, i64>(2)? != 0,
+                            world_db_only: row.get::<_, i64>(3)? != 0,
+                            classification: row.get(4)?,
+                            creature_type: row.get(5)?,
+                            creature_family: row.get(6)?,
+                            display_ids: display_ids
+                                .trim_start_matches('[')
+                                .trim_end_matches(']')
+                                .split(',')
+                                .filter_map(|token| token.trim().parse::<i64>().ok())
+                                .collect(),
+                            name_matches_overlay: row.get::<_, i64>(8)? != 0,
+                            world_db_name: row.get(9)?,
+                        },
+                    ))
+                })
+                .map_err(query_failed)?;
+            for row in rows {
+                let (id, world_db) = row.map_err(query_failed)?;
+                if let Some(npc) = npcs.iter_mut().find(|npc| npc.id == id) {
+                    npc.world_db = Some(world_db);
+                }
+            }
+        }
+        Ok(npcs)
+    }
+
+    /// How many named roster rows the model carries — the renderer's
+    /// "do npc pages exist" linkability answer, without walking them.
+    pub fn npc_named_count(&self) -> Result<i64, ReadError> {
+        if !self.has_npc_roster {
+            return Ok(0);
+        }
+        self.conn
+            .query_row(
+                "SELECT count(*) FROM r_npcs WHERE name IS NOT NULL AND name != ''",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(query_failed)
+    }
+
+    /// The npc's spawn points, ordered by ordinal — the where.
+    pub fn npc_spawns(&self, npc_id: i64) -> Result<Vec<NpcSpawn>, ReadError> {
+        if !self.has_npc_spawns {
+            return Ok(Vec::new());
+        }
+        let sql = "SELECT ordinal, map, x, y, z, dataset, dataset_version, \
+                   dataset_release, dataset_commit, source_file, source_sha256, \
+                   built_at \
+                   FROM r_npc_spawns WHERE npc_id = ?1 ORDER BY ordinal ASC";
+        let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+        let rows = stmt.query_map([npc_id], |row| {
+            let stamp = Stamp::Overlay {
+                dataset: row.get(5)?,
+                source_file: row.get(9)?,
+                sha256: row.get(10)?,
+                version: row.get(6)?,
+                commit: row.get(8)?,
+            };
+            let built_at = Age(row.get(11)?);
+            Ok(NpcSpawn {
+                npc_id,
+                ordinal: row.get(0)?,
+                built_at: built_at.clone(),
+                stamp: stamp.clone(),
+                map: npc_field!("map", row.get::<_, Option<i64>>(1)?, &stamp, &built_at, overlay_int),
+                x: npc_field!("x", row.get::<_, Option<f64>>(2)?, &stamp, &built_at, overlay_float),
+                y: npc_field!("y", row.get::<_, Option<f64>>(3)?, &stamp, &built_at, overlay_float),
+                z: npc_field!("z", row.get::<_, Option<f64>>(4)?, &stamp, &built_at, overlay_float),
+            })
+        }).map_err(query_failed)?;
+        let mut spawns = Vec::new();
+        for row in rows {
+            spawns.push(row.map_err(query_failed)?);
+        }
+        Ok(spawns)
+    }
+
+    /// The npc's drops, ordered by item id — the whole npc kind, not the
+    /// item page's quest-only scope. Route-probed against `r_items`.
+    pub fn npc_drops(&self, npc_id: i64) -> Result<Vec<NpcDrop>, ReadError> {
+        if !self.has_npc_drops {
+            return Ok(Vec::new());
+        }
+        let sql = "SELECT item_id, chance, dataset, dataset_version, \
+                   dataset_release, dataset_commit, source_file, source_sha256, \
+                   built_at \
+                   FROM r_npc_drops WHERE npc_id = ?1 ORDER BY item_id ASC";
+        let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+        let rows = stmt.query_map([npc_id], |row| {
+            let stamp = Stamp::Overlay {
+                dataset: row.get(2)?,
+                source_file: row.get(6)?,
+                sha256: row.get(7)?,
+                version: row.get(3)?,
+                commit: row.get(5)?,
+            };
+            let built_at = Age(row.get(8)?);
+            let item_id: i64 = row.get(0)?;
+            Ok(NpcDrop {
+                npc_id,
+                item_id,
+                built_at: built_at.clone(),
+                stamp: stamp.clone(),
+                chance: npc_field!("chance", row.get::<_, Option<f64>>(1)?, &stamp, &built_at, overlay_float),
+                item_route: ItemRoute::Page,
+            })
+        }).map_err(query_failed)?;
+        let mut drops = Vec::new();
+        for row in rows {
+            let mut drop = row.map_err(query_failed)?;
+            drop.item_route = self.item_route(Some(drop.item_id))?;
+            drops.push(drop);
+        }
+        Ok(drops)
+    }
+
+    /// The entry's detail rows for one item, or an empty list when the
+    /// snapshot records none for that section (a barter-only entry has no
+    /// price rows; a copper-only entry has no barter rows).
+    fn find_entry<T: Clone>(list: &[(i64, Vec<T>)], item_id: i64) -> Vec<T> {
+        list.iter()
+            .find(|(id, _)| *id == item_id)
+            .map(|(_, values)| values.clone())
+            .unwrap_or_default()
+    }
+
+    /// The npc's vendor stock, ordered by item id — what it sells, in
+    /// what stack, at which per-standing prices, and with what barter,
+    /// cost-item and limited-stock forms. Snapshot tier throughout (the
+    /// EG Link caches), stamped per row. A price table row is the only
+    /// price; a standing with no row is an absence for that standing, and
+    /// an entry with no price row at all is a barter/cost-item trade,
+    /// never 0c.
+    pub fn npc_vendor(&self, npc_id: i64) -> Result<Vec<NpcVendorEntry>, ReadError> {
+        if !self.has_npc_vendor {
+            return Ok(Vec::new());
+        }
+        let base_sql = "SELECT item_id, stack, sources, limited, stock_max, \
+                        source, sha256, licence, upstream, built_at \
+                        FROM r_npc_vendor WHERE npc_id = ?1 ORDER BY item_id ASC";
+        let mut stmt = self.conn.prepare(base_sql).map_err(query_failed)?;
+        let rows = stmt.query_map([npc_id], |row| {
+            let stamp = Stamp::Snapshot {
+                source: row.get(5)?,
+                sha256: row.get(6)?,
+                licence: row.get(7)?,
+                upstream: row.get(8)?,
+            };
+            let built_at = Age(row.get(9)?);
+            Ok((row.get::<_, i64>(0)?, built_at, stamp,
+                row.get::<_, Option<i64>>(1)?, row.get::<_, Option<i64>>(2)?,
+                row.get::<_, Option<bool>>(3)?, row.get::<_, Option<i64>>(4)?))
+        }).map_err(query_failed)?;
+        let mut bases: Vec<(i64, Age, Stamp, Option<i64>, Option<i64>, Option<bool>, Option<i64>)> =
+            Vec::new();
+        for row in rows {
+            bases.push(row.map_err(query_failed)?);
+        }
+
+        let mut prices: Vec<(i64, Vec<VendorPrice>)> = Vec::new();
+        {
+            let sql = "SELECT item_id, standing, cost_copper FROM r_npc_vendor_price \
+                       WHERE npc_id = ?1 ORDER BY item_id ASC, standing ASC";
+            let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+            let rows = stmt.query_map([npc_id], |row| {
+                Ok((row.get::<_, i64>(0)?, VendorPrice {
+                    standing: row.get(1)?,
+                    copper: row.get(2)?,
+                }))
+            }).map_err(query_failed)?;
+            for row in rows {
+                let (item_id, price) = row.map_err(query_failed)?;
+                match prices.iter_mut().find(|(id, _)| *id == item_id) {
+                    Some((_, list)) => list.push(price),
+                    None => prices.push((item_id, vec![price])),
+                }
+            }
+        }
+
+        let mut bartered: Vec<(i64, Vec<BarteredCost>)> = Vec::new();
+        {
+            let sql = "SELECT item_id, ordinal, key, standing, amount \
+                       FROM r_npc_vendor_bartered WHERE npc_id = ?1 \
+                       ORDER BY item_id ASC, ordinal ASC";
+            let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+            let rows = stmt.query_map([npc_id], |row| {
+                Ok((row.get::<_, i64>(0)?, BarteredCost {
+                    key: row.get(2)?,
+                    standing: row.get(3)?,
+                    amount: row.get(4)?,
+                }))
+            }).map_err(query_failed)?;
+            for row in rows {
+                let (item_id, cost) = row.map_err(query_failed)?;
+                match bartered.iter_mut().find(|(id, _)| *id == item_id) {
+                    Some((_, list)) => list.push(cost),
+                    None => bartered.push((item_id, vec![cost])),
+                }
+            }
+        }
+
+        let mut cost_items: Vec<(i64, Vec<VendorCostItem>)> = Vec::new();
+        {
+            let sql = "SELECT vendor_item_id, ordinal, amount, item_id, currency_id, name \
+                       FROM r_npc_vendor_cost_item WHERE npc_id = ?1 \
+                       ORDER BY vendor_item_id ASC, ordinal ASC";
+            let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+            let rows = stmt.query_map([npc_id], |row| {
+                Ok((row.get::<_, i64>(0)?, VendorCostItem {
+                    amount: row.get(2)?,
+                    item_id: row.get(3)?,
+                    currency_id: row.get(4)?,
+                    name: row.get(5)?,
+                }))
+            }).map_err(query_failed)?;
+            for row in rows {
+                let (item_id, cost) = row.map_err(query_failed)?;
+                match cost_items.iter_mut().find(|(id, _)| *id == item_id) {
+                    Some((_, list)) => list.push(cost),
+                    None => cost_items.push((item_id, vec![cost])),
+                }
+            }
+        }
+
+        let mut entries = Vec::new();
+        for (item_id, built_at, stamp, stack, sources, limited, stock_max) in bases {
+            let prices = Self::find_entry(&prices, item_id);
+            let bartered = Self::find_entry(&bartered, item_id);
+            let cost_items = Self::find_entry(&cost_items, item_id);
+            entries.push(NpcVendorEntry {
+                npc_id,
+                item_id,
+                built_at: built_at.clone(),
+                stamp: stamp.clone(),
+                stack: vendor_field!("stack", stack, &stamp, &built_at, snapshot_int),
+                sources: vendor_field!("sources", sources, &stamp, &built_at, snapshot_int),
+                prices,
+                bartered,
+                cost_items,
+                limited: vendor_field!("limited", limited, &stamp, &built_at, snapshot_bool),
+                stock_max: vendor_field!("stock_max", stock_max, &stamp, &built_at, snapshot_int),
+                item_route: ItemRoute::Page,
+            });
+        }
+        for entry in &mut entries {
+            entry.item_route = self.item_route(Some(entry.item_id))?;
+        }
+        Ok(entries)
+    }
+
+    /// Builds one `Npc` from a raw `r_npcs` row. The row's own
+    /// source columns decide the family: the polestar overlay's rows stamp
+    /// `Stamp::Overlay` with `pins`; the world DB's rows stamp
+    /// `Stamp::WorldDb` with the DB file's sha256; a KB row stamps
+    /// `Stamp::Kb`. The callers refuse a model that carries overlay rows
+    /// without pins BEFORE this runs — an overlay row is never rendered
+    /// unattributed.
+    fn row_to_npc(&self, row: &rusqlite::Row<'_>) -> rusqlite::Result<Npc> {
+        let source_db: String = row.get(4)?;
+        let built_at = Age(row.get(7)?);
+        let (stamp, is_kb): (Stamp, bool) = if source_db == "wow_forever.db" {
+            (
+                Stamp::WorldDb {
+                    db: source_db,
+                    table: row.get::<_, String>(5)?,
+                    id: row.get::<_, i64>(6)?,
+                    sha256: self.world_db_sha256.clone(),
+                },
+                false,
+            )
+        } else {
+            // Unwrap safe: npc()/npcs() refuse overlay rows without pins.
+            let pins = self.npc_overlay_pins.as_ref().expect(
+                "overlay roster row present but npc_overlay pins absent",
+            );
+            (
+                Stamp::Overlay {
+                    dataset: source_db,
+                    source_file: row.get::<_, String>(5)?,
+                    sha256: pins.sha256.clone(),
+                    version: pins.version.clone(),
+                    commit: pins.commit.clone(),
+                },
+                false,
+            )
+        };
+        let name = npc_field!("name", row.get::<_, Option<String>>(1)?, &stamp, &built_at, overlay_str);
+        let zone: Option<String> = row.get(2)?;
+        let faction: Option<String> = row.get(3)?;
+        let zone_field = if is_kb {
+            match zone {
+                Some(v) => Field::Answered {
+                    value: v,
+                    stamp: stamp.clone(),
+                    built_at: built_at.clone(),
+                    tier: Tier::Kb,
+                },
+                None => kb_npc_absent!("zone"),
+            }
+        } else {
+            match zone {
+                Some(v) => Field::Answered {
+                    value: v,
+                    stamp: stamp.clone(),
+                    built_at: built_at.clone(),
+                    tier: Tier::Kb,
+                },
+                None => Field::Absent {
+                    field: "zone",
+                    reason: "the KB's zone column is empty for this npc, and the overlay dataset carries no zone",
+                },
+            }
+        };
+        let faction_field = if is_kb {
+            match faction {
+                Some(v) => Field::Answered {
+                    value: v,
+                    stamp: stamp.clone(),
+                    built_at: built_at.clone(),
+                    tier: Tier::Kb,
+                },
+                None => kb_npc_absent!("faction"),
+            }
+        } else {
+            match faction {
+                Some(v) => Field::Answered {
+                    value: v,
+                    stamp: stamp.clone(),
+                    built_at: built_at.clone(),
+                    tier: Tier::Kb,
+                },
+                None => Field::Absent {
+                    field: "faction",
+                    reason: "the KB's faction column is empty for this npc, and the overlay dataset carries no faction",
+                },
+            }
+        };
+        Ok(Npc {
+            id: row.get(0)?,
+            built_at: built_at.clone(),
+            stamp: stamp.clone(),
+            name,
+            zone: zone_field,
+            faction: faction_field,
+            subname: npc_field!("subname", row.get::<_, Option<String>>(8)?, &stamp, &built_at, overlay_str),
+            level_min: npc_field!("level_min", row.get::<_, Option<i64>>(9)?, &stamp, &built_at, overlay_int),
+            level_max: npc_field!("level_max", row.get::<_, Option<i64>>(10)?, &stamp, &built_at, overlay_int),
+            rank: npc_field!("rank", row.get::<_, Option<i64>>(11)?, &stamp, &built_at, overlay_int),
+            faction_template: npc_field!("faction_template", row.get::<_, Option<i64>>(12)?, &stamp, &built_at, overlay_int),
+            name_absent: row.get(13)?,
+            spawn_absent: row.get(14)?,
+            drop_absent: row.get(15)?,
+            vendor_absent: row.get(16)?,
+            world_db: None,
+        })
     }
 
     /// The item's KB name for an id, `Ok(None)` when absent or nameless —
@@ -2099,6 +2904,26 @@ fn overlay_float(value: f64, stamp: &Stamp, built_at: &Age) -> Field<f64> {
         stamp: stamp.clone(),
         built_at: built_at.clone(),
         tier: Tier::Server,
+    }
+}
+
+/// Snapshot-tier answered fields (the vendor stock's family): same shape
+/// as the overlay helpers, different rung of the ladder.
+fn snapshot_bool(value: bool, stamp: &Stamp, built_at: &Age) -> Field<bool> {
+    Field::Answered {
+        value,
+        stamp: stamp.clone(),
+        built_at: built_at.clone(),
+        tier: Tier::Snapshot,
+    }
+}
+
+fn snapshot_int(value: i64, stamp: &Stamp, built_at: &Age) -> Field<i64> {
+    Field::Answered {
+        value,
+        stamp: stamp.clone(),
+        built_at: built_at.clone(),
+        tier: Tier::Snapshot,
     }
 }
 

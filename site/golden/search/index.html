@@ -26,7 +26,7 @@
 <div class="prose">
 <p class="kicker">Search</p>
 <h1>Search the KB</h1>
-<p class="smallprint">Every named item, quest and spell in the KB, ranked shortest name first. The parse shows as editable chips; the facets grow from the result set, not a fixed panel.</p>
+<p class="smallprint">Every named item, quest, npc and spell in the KB, ranked shortest name first. The parse shows as editable chips; the facets grow from the result set, not a fixed panel.</p>
 <form id="f" role="search" onsubmit="return false">
 <label for="q" class="smallprint">Query</label>
 <input id="q" name="q" type="search" placeholder="Search by name, kind, or id…" autocomplete="off" autofocus aria-label="Search the KB">
@@ -446,7 +446,7 @@ var params = new URLSearchParams(window.location.search);
 var q = params.get('q');
 qInput.value = q || '';
 update(SearchParse.parseQuery(q || '').chips);
-nttWatch("/js/search-index.json?v=7287c5019ca12e26", function (j) {
+nttWatch("/js/search-index.json?v=06e46795941d0769", function (j) {
   if (loaded) return;
   bootLoaded = true;
   INDEX = j;
@@ -458,7 +458,7 @@ nttWatch("/js/search-index.json?v=7287c5019ca12e26", function (j) {
   refreshNote();
 });
 fullPending = true;
-nttWatch("/search.json?v=cfa36011c4e03bc0", function (j) { fullPending = false; current = j; loaded = true; update(lastChips); refreshNote(); }, function () {
+nttWatch("/search.json?v=066a60533e441fa0", function (j) { fullPending = false; current = j; loaded = true; update(lastChips); refreshNote(); }, function () {
   fullPending = false;
   fullFailed = true;
   refreshNote();

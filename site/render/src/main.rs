@@ -128,14 +128,17 @@ fn main() {
     let mut out_dir: Option<PathBuf> = None;
     let mut professions_map: Option<PathBuf> = None;
     let mut icons_dir: Option<PathBuf> = None;
+    let mut market_dir: Option<PathBuf> = None;
     let usage = "usage: notthott-site --read-model <path> --out <dir> \
-                 [--professions-map <SkillLine.csv>] [--icons <dir>]";
+                 [--professions-map <SkillLine.csv>] [--icons <dir>] \
+                 [--market <snapshot-dir>]";
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--read-model" => model_path = args.next().map(PathBuf::from),
             "--out" => out_dir = args.next().map(PathBuf::from),
             "--professions-map" => professions_map = args.next().map(PathBuf::from),
             "--icons" => icons_dir = args.next().map(PathBuf::from),
+            "--market" => market_dir = args.next().map(PathBuf::from),
             _ => {
                 eprintln!(r#"{usage}: unknown argument "{arg}""#);
                 std::process::exit(2);
@@ -176,6 +179,20 @@ fn main() {
             );
             std::process::exit(1);
         }
+    };
+    // The pinned commodity book, when the build is given one. Without it
+    // the craft index carries `"market": null` and every price renders a
+    // named gap — never a zero or a silent "no data" that looks like a
+    // price.
+    let market = match market_dir.as_deref() {
+        Some(dir) => match MarketBook::load(dir) {
+            Ok(book) => Some(book),
+            Err(e) => {
+                eprintln!("NOTTHOTT-SITE FAIL: {e}");
+                std::process::exit(1);
+            }
+        },
+        None => None,
     };
 
     // The comment path is provenance-gated before a single page is written:
@@ -415,6 +432,105 @@ fn main() {
         }
     }
 
+    // NPC pages (CAPABILITIES row 4): every roster row gets
+    // `/npc/<id>/`, including the rows the dataset records with an empty
+    // name — they carry a name absence and must not be skipped. The page
+    // joins the row's spawns, drops and vendor
+    // stock from the surfaces the read model carries; quests join by
+    // name (documented precedent — several NPCs share a name, and the
+    // page says so when this one's does). A group the model never built
+    // contributes nothing.
+    let npcs = match model.npcs() {
+        Ok(npcs) => npcs,
+        Err(e) => {
+            eprintln!("NOTTHOTT-SITE FAIL: {e}");
+            std::process::exit(1);
+        }
+    };
+    let mut npc_pages = 0usize;
+    for npc in &npcs {
+        let npc_name = npc.name.answered().cloned();
+        let spawns = match model.npc_spawns(npc.id) {
+            Ok(spawns) => spawns,
+            Err(e) => {
+                eprintln!("NOTTHOTT-SITE FAIL: {e}");
+                std::process::exit(1);
+            }
+        };
+        let drops = match model.npc_drops(npc.id) {
+            Ok(drops) => drops,
+            Err(e) => {
+                eprintln!("NOTTHOTT-SITE FAIL: {e}");
+                std::process::exit(1);
+            }
+        };
+        let vendor = match model.npc_vendor(npc.id) {
+            Ok(vendor) => vendor,
+            Err(e) => {
+                eprintln!("NOTTHOTT-SITE FAIL: {e}");
+                std::process::exit(1);
+            }
+        };
+        // The quest join (the roster's documented precedent): a quest
+        // whose start/end npc names this roster row — by name (the
+        // column is TEXT and the real KB may carry names) or by the id
+        // as the KB recorded it. When a NAME did the matching and
+        // several NPCs share that name, the page says the join may
+        // name another npc's quests; id matches are unambiguous.
+        let id_str = npc.id.to_string();
+        let name_matches = match &npc_name {
+            Some(name) => npcs
+                .iter()
+                .filter(|other| other.name.answered() == Some(name))
+                .count(),
+            None => 0,
+        };
+        let mut npc_quests: Vec<(i64, String, String)> = Vec::new();
+        let mut joined_by_name = false;
+        for quest in &quests {
+            let mut roles: Vec<&str> = Vec::new();
+            for (field, role) in [(&quest.start_npc, "starts with"), (&quest.end_npc, "ends with")] {
+                let Some(value) = field.answered() else {
+                    continue;
+                };
+                if let Some(name) = &npc_name {
+                    if value == name {
+                        roles.push(role);
+                        joined_by_name = true;
+                        continue;
+                    }
+                }
+                if value == &id_str {
+                    roles.push(role);
+                }
+            }
+            if roles.is_empty() {
+                continue;
+            }
+            let Some(qname) = quest.name.answered() else {
+                continue;
+            };
+            npc_quests.push((
+                quest.id,
+                qname.clone(),
+                roles.join(", ").to_string(),
+            ));
+        }
+        let dir = staging.join("npc").join(npc.id.to_string());
+        std::fs::create_dir_all(&dir).expect("create npc dir");
+        let html = render_npc_page(
+            &model,
+            npc,
+            &spawns,
+            &drops,
+            &vendor,
+            &npc_quests,
+            joined_by_name && name_matches > 1,
+        );
+        std::fs::write(dir.join("index.html"), html).expect("write npc page");
+        npc_pages += 1;
+    }
+
     // The suggest index: every named row of the model's FTS groups, read
     // THROUGH the FTS tables themselves (seam §3 R5: the rowid join; R6:
     // never a bare FTS row). Kind order is fixed — item, quest, npc,
@@ -434,6 +550,9 @@ fn main() {
     }
     if quest_pages > 0 {
         linkable.push(SuggestKind::Quest);
+    }
+    if npc_pages > 0 {
+        linkable.push(SuggestKind::Npc);
     }
     if spell_pages > 0 {
         linkable.push(SuggestKind::Spell);
@@ -530,6 +649,21 @@ fn main() {
     let prof_json = render_professions_json(professions_map.as_deref());
     std::fs::write(staging.join("professions.json"), prof_json).expect("write professions.json");
 
+    // The visitor page's recipe/price join: /craft-index.json plus the
+    // external client logic (linked, never inlined — the size gate's
+    // 4 KB rule is why this is a file, not a script block).
+    std::fs::write(
+        staging.join("craft-index.json"),
+        render_craft_index(&model, market.as_ref()),
+    )
+    .expect("write craft-index.json");
+    std::fs::create_dir_all(staging.join("js")).expect("create js dir");
+    std::fs::write(
+        staging.join("js").join("character-craft.js"),
+        include_str!("character-craft.js"),
+    )
+    .expect("write character-craft.js");
+
     // The visitor surface at /character/: a static shell whose runtime JS
     // parses the visitor's own addon dump client-side, stores a normalized
     // projection in localStorage, and renders it — zero server-side user
@@ -560,7 +694,7 @@ fn main() {
     }
 
     println!(
-        "pages={pages} spell_pages={spell_pages} quest_pages={quest_pages} suggest={} skipped_no_name={skipped_no_name} base_sha256={} css_sha256={}",
+"pages={pages} spell_pages={spell_pages} quest_pages={quest_pages} npc_pages={npc_pages} suggest={} skipped_no_name={skipped_no_name} base_sha256={} css_sha256={}",
         suggest.len(),
         design::base_css_sha256(),
         design::css_sha256()
@@ -667,6 +801,22 @@ fn data_attrs(
             r#"data-field="{field_name}" data-value="{value_holder}" data-source="kb-by-construction/{table}" data-built-at="{built_at}" data-tier="{tier_name}" "#,
             value_holder = esc(raw_value),
             built_at = esc(built_at),
+        ),
+        // A row of the ruling-compliant world DB: the db/table/id triple
+        // plus the database file's sha256, server tier.
+        Stamp::WorldDb {
+            db,
+            table,
+            id,
+            sha256,
+        } => format!(
+            r#"data-field="{field_name}" data-value="{value_holder}" data-source="{db}/{table}/{id}" data-sha256="{sha256}" data-built-at="{built_at}" data-tier="{tier_name}" "#,
+            value_holder = esc(raw_value),
+            db = esc(db),
+            table = esc(table),
+            sha256 = esc(sha256),
+            built_at = esc(built_at),
+            tier_name = tier_name,
         ),
         Stamp::Extract {
             name,
@@ -788,6 +938,12 @@ fn visible_source(stamp: &Stamp) -> String {
             // page's build chip names read_model_meta.build.
             format!("{table} (KB by construction)")
         }
+        Stamp::WorldDb {
+            db,
+            table,
+            id,
+            sha256,
+        } => format!("{db}/{table}/{id} (sha256 {sha256})"),
         Stamp::Extract {
             name,
             sha256,
@@ -857,6 +1013,7 @@ fn item_field_row(
             let attrs = data_attrs(field_name, stamp, &built_at.0, *tier, value);
             let source = crate::visible_source(stamp);
             let claim = format!("item/{item_id}/{field_name}");
+            let page = format!("/item/{}/#{}", item_id, design::claim_anchor(&claim));
             let receipt = design::receipt(&design::Receipt {
                 verb: design::verb_for_tier(*tier),
                 built_at: &built_at.0,
@@ -864,6 +1021,7 @@ fn item_field_row(
                 source: "",
                 claim: Some(&claim),
                 capability: "items",
+                page: Some(&page),
                 full: false,
                 age: None,
             });
@@ -909,6 +1067,7 @@ fn item_int_field_row(
             let source = crate::visible_source(stamp);
             let claim_text = format!("item/{item_id}/{field_name}");
             let stale = note.is_some();
+            let page = format!("/item/{}/#{}", item_id, design::claim_anchor(&claim_text));
             let receipt = design::receipt(&design::Receipt {
                 verb: if stale {
                     design::Verb::StaleExtract
@@ -920,6 +1079,7 @@ fn item_int_field_row(
                 source: "",
                 claim: Some(&claim_text),
                 capability: "items",
+                page: Some(&page),
                 full: false,
                 age: if stale { Some("replacement pending") } else { None },
             });
@@ -1075,6 +1235,7 @@ fn source_cell(drop: &ItemDrop, page_built_at: &str) -> String {
                 "item/{}/drop_{}_{}",
                 drop.item_id, drop.source_kind, drop.source_id
             );
+            let page = format!("/item/{}/#{}", drop.item_id, design::claim_anchor(&claim));
             let receipt = design::receipt(&design::Receipt {
                 verb: design::verb_for_tier(*tier),
                 built_at: &built_at.0,
@@ -1082,6 +1243,7 @@ fn source_cell(drop: &ItemDrop, page_built_at: &str) -> String {
                 source: "",
                 claim: Some(&claim),
                 capability: "items",
+                page: Some(&page),
                 full: false,
                 age: None,
             });
@@ -2338,19 +2500,730 @@ function nttWatch(fetchUrl, onLoad, onFail) {
 }
 "#;
 
+/// The NPC page (CAPABILITIES row 4): who is this, where does it stand,
+/// what does it drop, what does it sell, and which quests name it. Every
+/// cell carries the row's own stamp — the roster/spawn/drop rows the
+/// overlay's (server tier), the vendor rows the snapshot's — so the page
+/// answers "where from, how old" per value, never per page.
+/// A usize with thousands separators, for the scope note's counts.
+fn comma(n: usize) -> String {
+    let digits = n.to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (index, ch) in digits.chars().rev().enumerate() {
+        if index > 0 && index % 3 == 0 {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out.chars().rev().collect()
+}
+
+/// The absence wording for an overlay-sourced identity field. A world-DB-only
+/// npc is not in the polestar overlay at all, so the overlay cannot be the
+/// thing that "records no" the field — the page names the source that was
+/// searched (the overlay has no roster row) instead of blaming it for a
+/// row it never carried. Overlay rows keep the importer's sentence.
+fn overlay_reason(npc: &notthott_data::Npc, field: &str, reason: &str) -> String {
+    let world_only = npc
+        .world_db
+        .as_ref()
+        .map(|w| w.world_db_only)
+        .unwrap_or(false);
+    if world_only {
+        format!(
+            "not in the polestar overlay (world DB only), so the overlay has no \
+             {field} row for this npc"
+        )
+    } else {
+        reason.to_string()
+    }
+}
+
+fn render_npc_page(
+    model: &ReadModel,
+    npc: &notthott_data::Npc,
+    spawns: &[notthott_data::NpcSpawn],
+    drops: &[notthott_data::NpcDrop],
+    vendor: &[notthott_data::NpcVendorEntry],
+    quests: &[(i64, String, String)],
+    shared_name: bool,
+) -> String {
+    let overlay_name = npc.name.answered().cloned();
+    let world_db_name = npc
+        .world_db
+        .as_ref()
+        .filter(|w| w.in_overlay)
+        .and_then(|w| w.world_db_name.clone());
+    // The roster name is the page's name; when the roster carries no
+    // usable name ("Unknown"/empty) the world DB's name is the title, and
+    // the Name row still shows the roster value with the world DB's name
+    // beside it. Neither invents a name.
+    let title = overlay_name
+        .clone()
+        .filter(|name| !name.is_empty() && name != "Unknown")
+        .or(world_db_name.clone())
+        .unwrap_or_else(|| format!("NPC {}", npc.id));
+    let page_built_at = model.built_at();
+
+    // The receipt for one server-tier overlay cell (the roster/spawn/drop
+    // family) and one snapshot-tier vendor cell.
+    let overlay_receipt = |claim: String| {
+        let page = format!("/npc/{}/#{}", npc.id, design::claim_anchor(&claim));
+        design::receipt(&design::Receipt {
+            verb: design::verb_for_tier(Tier::Server),
+            built_at: &npc.built_at.0,
+            page_built_at,
+            source: "",
+            claim: Some(&claim),
+            capability: "npcs",
+            page: Some(&page),
+            full: false,
+            age: None,
+        })
+    };
+    let snapshot_receipt = |built_at: &str, claim: String| {
+        let page = format!("/npc/{}/#{}", npc.id, design::claim_anchor(&claim));
+        design::receipt(&design::Receipt {
+            verb: design::verb_for_tier(Tier::Snapshot),
+            built_at,
+            page_built_at,
+            source: "",
+            claim: Some(&claim),
+            capability: "npcs",
+            page: Some(&page),
+            full: false,
+            age: None,
+        })
+    };
+
+    // One provenance-stamped cell for an overlay-family field.
+    let overlay_cell = |field_name: &str, shown: &str, raw: &str, stamp: &Stamp, built_at: &str| {
+        let attrs = data_attrs(field_name, stamp, built_at, Tier::Server, raw);
+        format!(r#"<td {attrs}>{}</td>"#, esc(shown))
+    };
+    let absent_cell = |field_name: &str, reason: &str| {
+        format!(
+            r#"<td class="absent" data-field="{field_name}" data-absent="1">{}</td>"#,
+            esc(reason)
+        )
+    };
+
+    let mut identity = String::new();
+    match &npc.name {
+        Field::Absent { reason, .. } => {
+            let reason = npc.name_absent.as_deref().unwrap_or(reason);
+            identity.push_str(&format!(
+                r#"<tr><th scope="row">Name</th><td class="absent" data-field="npc_name" data-absent="1">{}</td></tr>"#,
+                esc(reason)
+            ));
+        }
+        Field::Answered {
+            value,
+            stamp,
+            built_at,
+            tier,
+        } => {
+            let attrs = data_attrs("npc_name", stamp, &built_at.0, *tier, value);
+            let mut cell = format!(
+                "{} <small class=\"src\">source: {}</small>",
+                esc(value),
+                esc(&visible_source(stamp))
+            );
+            if let Some(world) = &npc.world_db {
+                if world.in_overlay && !world.name_matches_overlay {
+                    if let Some(db_name) = &world.world_db_name {
+                        if db_name != value {
+                            cell.push_str(&format!(
+                                " <span class=\"src\">the world DB calls this {}</span>",
+                                esc(db_name)
+                            ));
+                        }
+                    }
+                }
+            }
+            identity.push_str(&format!(
+                r#"<tr><th scope="row">Name</th><td {attrs}>{cell}</td></tr>"#
+            ));
+        }
+    }
+    match &npc.subname {
+        Field::Answered {
+            value,
+            stamp,
+            built_at,
+            tier,
+        } => {
+            let attrs = data_attrs("npc_subname", stamp, &built_at.0, *tier, value);
+            identity.push_str(&format!(
+                r#"<tr><th scope="row">Title</th><td {attrs}>{} <small class="src">source: {}</small></td></tr>"#,
+                esc(value),
+                esc(&visible_source(stamp))
+            ));
+        }
+        Field::Absent { reason, .. } => identity.push_str(&format!(
+            r#"<tr><th scope="row">Title</th><td class="absent" data-field="npc_subname" data-absent="1">{}</td></tr>"#,
+            esc(&overlay_reason(npc, "subname", reason))
+        )),
+    }
+    match (&npc.level_min, &npc.level_max) {
+        (
+            Field::Answered {
+                value: min,
+                stamp,
+                built_at,
+                tier,
+            },
+            Field::Answered {
+                value: max,
+                stamp: stamp2,
+                built_at: built_at2,
+                tier: tier2,
+            },
+        ) => {
+            let shown = if min == max {
+                min.to_string()
+            } else {
+                format!("{min}\u{2013}{max}")
+            };
+            let attrs = data_attrs("npc_level", stamp, &built_at.0, *tier, &shown);
+            let _ = (stamp2, built_at2, tier2);
+            identity.push_str(&format!(
+                r#"<tr><th scope="row">Level</th><td {attrs}>{} <small class="src">source: {}</small></td></tr>"#,
+                esc(&shown),
+                esc(&visible_source(stamp))
+            ));
+        }
+        _ => identity.push_str(&format!(
+            r#"<tr><th scope="row">Level</th><td class="absent" data-field="npc_level" data-absent="1">{}</td></tr>"#,
+            esc(&overlay_reason(
+                npc,
+                "level band",
+                "the overlay dataset records no level band for this npc",
+            ))
+        )),
+    }
+    match &npc.rank {
+        Field::Answered {
+            value,
+            stamp,
+            built_at,
+            tier,
+        } => {
+            let attrs = data_attrs("npc_rank", stamp, &built_at.0, *tier, &value.to_string());
+            identity.push_str(&format!(
+                r#"<tr><th scope="row">Rank</th><td {attrs}>{} <small class="src">source: {}</small></td></tr>"#,
+                value,
+                esc(&visible_source(stamp))
+            ));
+        }
+        Field::Absent { reason, .. } => identity.push_str(&format!(
+            r#"<tr><th scope="row">Rank</th><td class="absent" data-field="npc_rank" data-absent="1">{}</td></tr>"#,
+            esc(&overlay_reason(npc, "rank", reason))
+        )),
+    }
+    identity.push_str(&field_row("Zone", "zone", &npc.zone));
+    identity.push_str(&field_row("Faction", "faction", &npc.faction));
+    match &npc.faction_template {
+        Field::Answered {
+            value,
+            stamp,
+            built_at,
+            tier,
+        } => {
+            let attrs = data_attrs(
+                "npc_faction_template",
+                stamp,
+                &built_at.0,
+                *tier,
+                &value.to_string(),
+            );
+            identity.push_str(&format!(
+                r#"<tr><th scope="row">Faction template</th><td {attrs}>{} <small class="src">source: {}</small></td></tr>"#,
+                value,
+                esc(&visible_source(stamp))
+            ));
+        }
+        Field::Absent { reason, .. } => identity.push_str(&format!(
+            r#"<tr><th scope="row">Faction template</th><td class="absent" data-field="npc_faction_template" data-absent="1">{}</td></tr>"#,
+            esc(&overlay_reason(npc, "faction_template", reason))
+        )),
+    }
+
+    // Spawns: where the dataset says this npc stands. Each cell carries
+    // the spawn row's own stamp; an npc with no spawn rows says so.
+    let mut spawns_html = String::new();
+    if spawns.is_empty() {
+        let reason = npc.spawn_absent.as_deref()
+            .unwrap_or("the overlay dataset records no spawn points for this npc");
+        spawns_html.push_str(&format!(
+            "<p class=\"absent\" data-absent=\"1\">{}</p>",
+            esc(reason)
+        ));
+    } else {
+        spawns_html.push_str("<table><thead><tr><th>#</th><th>Map</th><th>X</th><th>Y</th><th>Z</th><th>Receipt</th></tr></thead><tbody>");
+        for spawn in spawns {
+            let stamp = &spawn.stamp;
+            let built = &spawn.built_at.0;
+            let cell = |field: &str, shown: String, raw: Option<String>, reason: Option<&String>| {
+                match reason {
+                    Some(reason) => absent_cell(field, reason),
+                    None => overlay_cell(field, &shown, &raw.unwrap_or_else(|| shown.clone()), stamp, built),
+                }
+            };
+            let axis = |field: &str, f: &Field<f64>| match f {
+                Field::Answered { value, .. } => {
+                    cell(field, format!("{value:.1}"), Some(format!("{value}")), None)
+                }
+                Field::Absent { reason, .. } => absent_cell(field, reason),
+            };
+            let map_cell = match (&spawn.map, &spawn.built_at) {
+                (Field::Answered { value, .. }, _) => {
+                    cell("spawn_map", value.to_string(), Some(value.to_string()), None)
+                }
+                (Field::Absent { reason, .. }, _) => absent_cell("spawn_map", reason),
+            };
+            let x_cell = axis("spawn_x", &spawn.x);
+            let y_cell = axis("spawn_y", &spawn.y);
+            let z_cell = axis("spawn_z", &spawn.z);
+            let claim = format!(
+                "npc/{}/spawn_{}_{}",
+                npc.id,
+                spawn.map.answered().map(|m| m.to_string()).unwrap_or_else(|| "?".to_string()),
+                spawn.ordinal
+            );
+            spawns_html.push_str(&format!(
+                "<tr><td>{}</td>{map_cell}{x_cell}{y_cell}{z_cell}<td>{}</td></tr>",
+                spawn.ordinal,
+                overlay_receipt(claim),
+            ));
+        }
+        spawns_html.push_str("</tbody></table>");
+    }
+
+    // Drops: the whole npc kind of the dataset's item_source — the
+    // reverse of the item page's quest-only scope, and the page says so.
+    let mut drops_html = String::new();
+    if drops.is_empty() {
+        let reason = npc.drop_absent.as_deref()
+            .unwrap_or("the overlay dataset records no drops for this npc");
+        drops_html.push_str(&format!(
+            "<p class=\"absent\" data-absent=\"1\">{}</p>",
+            esc(reason)
+        ));
+    } else {
+        drops_html.push_str("<table><thead><tr><th>Item</th><th>Chance</th><th>Receipt</th></tr></thead><tbody>");
+        for drop in drops {
+            let item_name = model.item_name(drop.item_id).ok().flatten();
+            let item_cell = match (&drop.item_route, item_name) {
+                (ItemRoute::Page, Some(name)) => format!(
+                    r#"<td><a href="/item/{}/">{}</a></td>"#,
+                    drop.item_id,
+                    esc(&name)
+                ),
+                (_, Some(name)) => format!(r#"<td>{}</td>"#, esc(&name)),
+                (_, None) => format!(
+                    r#"<td class="absent" data-field="drop_item" data-absent="1">item {} is not a named row of the KB</td>"#,
+                    drop.item_id
+                ),
+            };
+            let chance_cell = match &drop.chance {
+                Field::Answered { value, .. } => overlay_cell(
+                    "drop_chance",
+                    &chance_text(*value),
+                    &format!("{value}"),
+                    &drop.stamp,
+                    &drop.built_at.0,
+                ),
+                Field::Absent { reason, .. } => absent_cell("drop_chance", reason),
+            };
+            let claim = format!("npc/{}/drop_item_{}", npc.id, drop.item_id);
+            drops_html.push_str(&format!(
+                "<tr>{item_cell}{chance_cell}<td>{}</td></tr>",
+                overlay_receipt(claim)
+            ));
+        }
+        drops_html.push_str("</tbody></table>");
+    }
+
+    // Vendor stock: the EG Link snapshot. Prices are per standing; the
+    // entry's barter, cost-item and limited-stock forms render in their
+    // own columns. A standing with no recorded price is not printed as
+    // 0c — it is simply not a price the snapshot carries.
+    let money = |copper: i64| -> String {
+        let (g, s, c) = (copper / 10_000, (copper % 10_000) / 100, copper % 100);
+        let mut out = String::new();
+        if g > 0 {
+            out.push_str(&format!("{g}g "));
+        }
+        if s > 0 || (g > 0 && c > 0) {
+            out.push_str(&format!("{s}s "));
+        }
+        if c > 0 || out.is_empty() {
+            out.push_str(&format!("{c}c"));
+        }
+        out.trim_end().to_string()
+    };
+    let standing_name = |standing: i64| -> String {
+        match standing {
+            4 => "Neutral".to_string(),
+            5 => "Friendly".to_string(),
+            6 => "Honored".to_string(),
+            7 => "Revered".to_string(),
+            8 => "Exalted".to_string(),
+            other => format!("standing {other}"),
+        }
+    };
+    let mut vendor_html = String::new();
+    if vendor.is_empty() {
+        let reason = npc.vendor_absent.as_deref()
+            .unwrap_or("the vendor snapshot records no stock for this npc");
+        vendor_html.push_str(&format!(
+            "<p class=\"absent\" data-absent=\"1\">{}</p>",
+            esc(reason)
+        ));
+    } else {
+        vendor_html.push_str("<table><thead><tr><th>Item</th><th>Stack</th><th>Price</th><th>Special</th><th>Receipt</th></tr></thead><tbody>");
+        for entry in vendor {
+            let item_name = model.item_name(entry.item_id).ok().flatten();
+            let item_cell = match (&entry.item_route, item_name) {
+                (ItemRoute::Page, Some(name)) => format!(
+                    r#"<td><a href="/item/{}/">{}</a></td>"#,
+                    entry.item_id,
+                    esc(&name)
+                ),
+                (_, Some(name)) => format!(r#"<td>{}</td>"#, esc(&name)),
+                (_, None) => format!(
+                    r#"<td class="absent" data-field="vendor_item" data-absent="1">item {} is not a named row of the KB</td>"#,
+                    entry.item_id
+                ),
+            };
+            let stack_cell = match &entry.stack {
+                Field::Answered { value, stamp, built_at, tier } => {
+                    let attrs = data_attrs(
+                        "vendor_stack",
+                        stamp,
+                        &built_at.0,
+                        *tier,
+                        &value.to_string(),
+                    );
+                    format!(r#"<td {attrs}>{}</td>"#, value)
+                }
+                Field::Absent { reason, .. } => absent_cell("vendor_stack", reason),
+            };
+            let price_cell = if entry.prices.is_empty() {
+                absent_cell(
+                    "vendor_cost",
+                    "the vendor snapshot records no copper price for this entry — it is a barter or cost-item trade, not 0c",
+                )
+            } else {
+                let shown = entry
+                    .prices
+                    .iter()
+                    .map(|price| {
+                        format!(
+                            "{} {}",
+                            standing_name(price.standing),
+                            money(price.copper)
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" · ");
+                let raw = entry
+                    .prices
+                    .iter()
+                    .map(|price| format!("{}={}", price.standing, price.copper))
+                    .collect::<Vec<_>>()
+                    .join(";");
+                let attrs = data_attrs(
+                    "vendor_cost",
+                    &entry.stamp,
+                    &entry.built_at.0,
+                    Tier::Snapshot,
+                    &raw,
+                );
+                format!("<td {attrs}>{}</td>", esc(&shown))
+            };
+            let mut specials: Vec<String> = Vec::new();
+            let mut special_html: Vec<String> = Vec::new();
+            if !entry.bartered.is_empty() {
+                // bartered is the snapshot's rank -> standing -> amount
+                // form (EG DATASETS.md: bartered[rank][standing], rank "?"
+                // when the game would not say it). The outer key is the
+                // rank, not a standing and not an item, so the label says
+                // rank; a "?" key stays "?" rather than becoming a number.
+                let trades = entry
+                    .bartered
+                    .iter()
+                    .map(|trade| {
+                        let rank = if trade.key == "?" || trade.key.parse::<i64>().is_err() {
+                            "?"
+                        } else {
+                            trade.key.as_str()
+                        };
+                        format!("rank {rank} → {} {}", standing_name(trade.standing), trade.amount)
+                    })
+                    .collect::<Vec<_>>()
+                    .join("; ");
+                specials.push(format!("bartered: {trades}"));
+                special_html.push(format!("bartered: {trades}"));
+            }
+            if !entry.cost_items.is_empty() {
+                // Resolve item trades to the KB name and link it when the
+                // item has a page; print the source's currency name when
+                // it recorded one (Honor Points), never a bare currency id
+                // the player cannot interpret. The data attribute keeps
+                // the plain form; the cell shows the links.
+                let mut costs = String::new();
+                let mut cost_html = String::new();
+                for (index, cost) in entry.cost_items.iter().enumerate() {
+                    if index > 0 {
+                        costs.push_str(", ");
+                        cost_html.push_str(", ");
+                    }
+                    let mut parts = Vec::new();
+                    let mut parts_html = Vec::new();
+                    if let Some(item_id) = cost.item_id {
+                        let name = model.item_name(item_id).ok().flatten();
+                        let link = model.item_link_route(item_id).ok();
+                        match (name, link) {
+                            (Some(name), Some(notthott_data::ItemRoute::Page)) => {
+                                parts.push(format!("{name} (id {item_id})"));
+                                parts_html.push(format!(
+                                    "<a href=\"/item/{item_id}/\">{}</a> (id {item_id})",
+                                    esc(&name)
+                                ));
+                            }
+                            (Some(name), _) => parts.push(format!("{name} (id {item_id})")),
+                            (None, _) => parts.push(format!("item {item_id}")),
+                        }
+                    }
+                    if let Some(currency_id) = cost.currency_id {
+                        let name = cost
+                            .name
+                            .clone()
+                            .or_else(|| model.item_name(currency_id).ok().flatten());
+                        match name {
+                            Some(name) => parts.push(format!("{name} (currency {currency_id})")),
+                            None => parts.push(format!("currency {currency_id}")),
+                        }
+                    }
+                    if parts.is_empty() {
+                        parts.push("?".to_string());
+                    }
+                    costs.push_str(&format!("{}×{}", cost.amount, parts.join(" + ")));
+                    cost_html.push_str(&format!(
+                        "{}×{}",
+                        cost.amount,
+                        parts_html.join(" + ")
+                    ));
+                }
+                specials.push(format!("costItems: {costs}"));
+                special_html.push(format!("costItems: {cost_html}"));
+            }
+            if matches!(entry.limited.answered(), Some(true)) || entry.stock_max.answered().is_some() {
+                let max = entry
+                    .stock_max
+                    .answered()
+                    .map(|value| value.to_string())
+                    .unwrap_or_else(|| "?".to_string());
+                specials.push(format!("limited (stockMax {max})"));
+            }
+            let special_cell = if specials.is_empty() {
+                absent_cell(
+                    "vendor_special",
+                    "the vendor snapshot records no barter, cost-item or limited-stock form for this entry",
+                )
+            } else {
+                let shown = special_html.join("; ");
+                let raw = specials.join("|");
+                let attrs = data_attrs(
+                    "vendor_special",
+                    &entry.stamp,
+                    &entry.built_at.0,
+                    Tier::Snapshot,
+                    &raw,
+                );
+                format!("<td {attrs}>{}</td>", esc(&shown))
+            };
+            let claim = format!("npc/{}/vendor_item_{}", npc.id, entry.item_id);
+            vendor_html.push_str(&format!(
+                "<tr>{item_cell}{stack_cell}{price_cell}{special_cell}<td>{}</td></tr>",
+                snapshot_receipt(&entry.built_at.0, claim)
+            ));
+        }
+        vendor_html.push_str("</tbody></table>");
+        vendor_html.push_str("<p class=\"src-note\">Prices are per standing; the snapshot records only the standings it observed. A standing with no recorded price is not printed as 0c — it is simply not a price this entry carries.</p>");
+        vendor_html.push_str("<p class=\"src-note\">Barter is the snapshot's bartered[rank][standing] form (EG DATASETS.md): the key is the rank, and \"?\" means the game would not say the rank. Cost items are non-copper trades — an item trade, a currency trade, or both; item trades resolve to the KB name and link to its page, and the source's currency name is printed when it recorded one.</p>");
+    }
+
+    // Quests: the name-match join's answer, always stated as a join.
+    let quests_html = if quests.is_empty() {
+        "<p class=\"absent\" data-absent=\"1\">no quest in the KB names this npc as its start or end</p>".to_string()
+    } else {
+        let mut rows = String::new();
+        for (id, name, roles) in quests {
+            rows.push_str(&format!(
+                r#"<tr><td><a href="/quest/{}/">{}</a></td><td>{}</td><td>{}</td></tr>"#,
+                id,
+                esc(name),
+                esc(roles),
+                id
+            ));
+        }
+        format!(
+            "<table><thead><tr><th>Quest</th><th>Role (name match)</th><th>Id</th></tr></thead><tbody>{rows}</tbody></table>"
+        )
+    };
+    let shared_note = if shared_name {
+        "<p class=\"src-note\">Several NPCs share this name. The quest list below joins on the name, so it may name quests that belong to a different NPC with the same name; the spawn, drop and vendor rows are this id's own.</p>"
+    } else {
+        ""
+    };
+
+    let mut notes = String::new();
+    let scope_note = match (
+        model.meta_string("npc_drops_rows").and_then(|v| v.parse::<usize>().ok()),
+        model.meta_string("npc_drops_npcs").and_then(|v| v.parse::<usize>().ok()),
+        model.meta_string("npc_drops_with_chance").and_then(|v| v.parse::<usize>().ok()),
+        model.meta_string("npc_drops_without_chance").and_then(|v| v.parse::<usize>().ok()),
+    ) {
+        (Some(rows), Some(npcs), Some(with), Some(without)) => format!(
+            "Drops are the overlay dataset's whole npc kind for this creature — \
+             not the full loot template, and not the item page's quest-only \
+             scope. Across the dataset: {} npc-kind drop rows for {} NPCs — \
+             {} with a chance and {} without; a row without chance is not 0. \
+             The brief's quest-flagged count (1,067 of 1,422) is not sourced \
+             here: the data file carries no quest flag and the world DB's \
+             quests table has 0 rows.",
+            comma(rows),
+            comma(npcs),
+            comma(with),
+            comma(without)
+        ),
+        _ => "Drops are the overlay dataset's whole npc kind for this creature — \
+             not the full loot template and not the item page's quest-only scope."
+            .to_string(),
+    };
+    notes.push_str(&format!("<p class=\"src-note\">{scope_note}</p>"));
+    notes.push_str(shared_note);
+
+    // The world DB's own row, when the dataset carries one. It is a
+    // different fact from the overlay roster (classification, creature
+    // type/family and display ids describe the world DB's creature row);
+    // the page shows it instead of letting one stand in for the other.
+    let world_db_html = match &npc.world_db {
+        Some(world) if world.present => {
+            let opt = |value: Option<i64>| match value {
+                Some(value) => value.to_string(),
+                None => "not recorded".to_string(),
+            };
+            let ids = if world.display_ids.is_empty() {
+                "none".to_string()
+            } else {
+                world
+                    .display_ids
+                    .iter()
+                    .map(|id| id.to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            let name_row = if world.in_overlay && !world.name_matches_overlay {
+                let name = world.world_db_name.as_deref().unwrap_or("");
+                format!(
+                    "<tr><th scope=\"row\">World DB name</th><td>{}</td></tr>",
+                    esc(name)
+                )
+            } else {
+                String::new()
+            };
+            let source_row = format!(
+                "<tr><th scope=\"row\">Source</th><td>wow_forever.db/npcs/{npc_id}</td></tr>",
+                npc_id = npc.id
+            );
+            format!(
+                r#"<h2>World DB row</h2>
+<table>
+<tbody>
+{source_row}
+<tr><th scope="row">Classification</th><td>{}</td></tr>
+<tr><th scope="row">Creature type</th><td>{}</td></tr>
+<tr><th scope="row">Creature family</th><td>{}</td></tr>
+<tr><th scope="row">Display ids</th><td>{ids}</td></tr>
+<tr><th scope="row">In the polestar overlay</th><td>{}</td></tr>
+<tr><th scope="row">World DB only</th><td>{}</td></tr>
+<tr><th scope="row">Name matches the overlay</th><td>{}</td></tr>
+{name_row}
+</tbody>
+</table>"#,
+                opt(world.classification),
+                opt(world.creature_type),
+                opt(world.creature_family),
+                if world.in_overlay { "yes" } else { "no" },
+                if world.world_db_only { "yes" } else { "no" },
+                if world.name_matches_overlay { "yes" } else { "no" },
+            )
+        }
+        _ => String::new(),
+    };
+
+    format!(
+        r#"<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{title} — notthott</title>
+<link rel="icon" href="data:,">
+{style}
+</head>
+<body>
+<nav><a href="/">notthott</a></nav>
+<main>
+<h1>{title}</h1>
+<p>NPC {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
+{notes}
+<h2>Identity</h2>
+<table>
+<tbody>
+{identity}</tbody>
+</table>
+{world_db_html}
+<h2>Spawns</h2>
+{spawns_html}
+<h2>Drops</h2>
+{drops_html}
+<h2>Vendor stock</h2>
+{vendor_html}
+<h2>Quests</h2>
+{quests_html}
+</main>
+</body>
+</html>
+"#,
+        title = esc(&title),
+        id = npc.id,
+        style = design::css_links(),
+        built_at = esc(model.built_at()),
+        build = esc(model.build()),
+        notes = notes,
+        identity = identity,
+        world_db_html = world_db_html,
+        spawns_html = spawns_html,
+        drops_html = drops_html,
+        vendor_html = vendor_html,
+        quests_html = quests_html,
+    )
+}
+
 /// The URL for one suggest entry, as a JSON string. Every entry in the
 /// index is of a kind whose pages this render emitted (the linkable
 /// filter), so the URL always resolves — an entry the index cannot link
-/// is a stranded click, and the index carries none. The NPC kind never
-/// reaches here: no pages, no index rows.
+/// is a stranded click, and the index carries none.
 fn suggest_url(kind: SuggestKind, id: i64) -> String {
     match kind {
         SuggestKind::Item => format!("\"/item/{id}/\""),
         SuggestKind::Quest => format!("\"/quest/{id}/\""),
+        SuggestKind::Npc => format!("\"/npc/{id}/\""),
         SuggestKind::Spell => format!("\"/spell/{id}/\""),
-        SuggestKind::Npc => {
-            unreachable!("suggest entries are filtered to kinds with rendered pages")
-        }
     }
 }
 
@@ -2631,6 +3504,304 @@ fn render_professions_json(path: Option<&Path>) -> String {
     out
 }
 
+/// The pinned market snapshot, parsed once at render time. The commodity
+/// book is a listing book, not a price per item: the index keeps the
+/// listing count and the lowest ask per item, both verbatim from the
+/// snapshot, and the page shows them with the snapshot's own stamps.
+/// Never an average, never a value the snapshot did not say.
+struct MarketBook {
+    meta: serde_json::Value,
+    lowest_ask: BTreeMap<i64, (usize, i64)>, // item id -> (listings, lowest unit price)
+}
+
+impl MarketBook {
+    fn load(dir: &Path) -> Result<MarketBook, String> {
+        let meta_path = dir.join("meta.json");
+        let book_path = dir.join("commodities.json");
+        let meta_text = std::fs::read_to_string(&meta_path)
+            .map_err(|e| format!("market: cannot read {}: {e}", meta_path.display()))?;
+        let book_text = std::fs::read_to_string(&book_path)
+            .map_err(|e| format!("market: cannot read {}: {e}", book_path.display()))?;
+        let meta: serde_json::Value = serde_json::from_str(&meta_text)
+            .map_err(|e| format!("market: meta.json is not JSON: {e}"))?;
+        let book: serde_json::Value = serde_json::from_str(&book_text)
+            .map_err(|e| format!("market: commodities.json is not JSON: {e}"))?;
+        if meta.get("schema").and_then(|v| v.as_str()) != Some("market-capture/1") {
+            return Err("market: meta.json schema is not market-capture/1".to_string());
+        }
+        let auctions = book
+            .get("auctions")
+            .and_then(|v| v.as_array())
+            .ok_or("market: commodities.json has no auctions array")?;
+        let entry_count = meta
+            .get("entry_count")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as usize;
+        if entry_count != auctions.len() {
+            return Err(format!(
+                "market: meta.json entry_count {entry_count} != {} auction rows",
+                auctions.len()
+            ));
+        }
+        let mut per: BTreeMap<i64, (usize, i64)> = BTreeMap::new();
+        for auction in auctions {
+            let id = auction
+                .get("item")
+                .and_then(|i| i.get("id"))
+                .and_then(|v| v.as_i64())
+                .ok_or("market: an auction row has no item.id")?;
+            let price = auction
+                .get("unit_price")
+                .and_then(|v| v.as_i64())
+                .ok_or("market: an auction row has no unit_price")?;
+            let entry = per.entry(id).or_insert((0, price));
+            entry.0 += 1;
+            if price < entry.1 {
+                entry.1 = price;
+            }
+        }
+        let distinct = meta
+            .get("distinct_item_ids")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as usize;
+        if distinct != per.len() {
+            return Err(format!(
+                "market: meta.json distinct_item_ids {distinct} != {} distinct items",
+                per.len()
+            ));
+        }
+        Ok(MarketBook {
+            meta,
+            lowest_ask: per,
+        })
+    }
+
+    fn price(&self, item_id: i64) -> Option<(usize, i64)> {
+        self.lowest_ask.get(&item_id).copied()
+    }
+}
+
+/// One row of the craft index: a KB recipe with its reagent rows, plus
+/// every item it touches with the vendor sell price the KB carries and
+/// the pinned commodity lowest ask (if the snapshot lists it).
+struct CraftItem {
+    name: Option<String>,
+    name_absence: Option<String>,
+    sell_price_copper: Option<i64>,
+    market: Option<(usize, i64)>,
+}
+
+struct CraftReagent {
+    item_id: Option<i64>,
+    name: Option<String>,
+    count: Option<i64>,
+}
+
+struct CraftRecipe {
+    spell_id: i64,
+    name: Option<String>,
+    name_absence: Option<String>,
+    profession: String,
+    required_skill: Option<i64>,
+    output_item_id: Option<i64>,
+    output_count: Option<i64>,
+    reagents: Vec<CraftReagent>,
+}
+
+fn opt_json_str(out: &mut String, value: &Option<String>) {
+    match value {
+        Some(s) => out.push_str(&json_str(s)),
+        None => out.push_str("null"),
+    }
+}
+
+/// `/craft-index.json` — the recipe half the visitor page joins against.
+///
+/// Built from the read model and the pinned snapshot, never from the
+/// visitor: every recipe row is a KB row by construction, every price
+/// carries the source it came from (KB build, or the snapshot's own
+/// fetched_at), and an absent value is `null`, never zero. Recipes sort
+/// by spell id, items by id, so two builds over the same inputs are
+/// byte-identical.
+fn render_craft_index(model: &ReadModel, market: Option<&MarketBook>) -> String {
+    let recipes = match model.recipes() {
+        Ok(recipes) => recipes,
+        Err(e) => {
+            eprintln!("NOTTHOTT-SITE FAIL: craft index: {e}");
+            std::process::exit(1);
+        }
+    };
+    // KB item names/sell prices, for every id the recipes touch.
+    let mut names: BTreeMap<i64, Option<String>> = BTreeMap::new();
+    let mut sells: BTreeMap<i64, Option<i64>> = BTreeMap::new();
+    if let Ok(items) = model.items() {
+        for item in items {
+            // The KB name, or NULL — never a synthesized "item 868". An
+            // unnamed item is a named absence in the index and on the page,
+            // not a name the KB did not give us.
+            names.insert(item.id, item.name.answered().cloned());
+            sells.insert(item.id, item.sell_price_copper.answered().copied());
+        }
+    }
+    let mut referenced: BTreeMap<i64, Option<String>> = BTreeMap::new();
+    let mut out_recipes: Vec<CraftRecipe> = Vec::new();
+    for recipe in &recipes {
+        let mut reagents = Vec::new();
+        if let Ok(rows) = model.recipe_reagents(recipe.spell_id) {
+            for reagent in &rows {
+                let id = reagent.item_id.answered().copied();
+                let name = reagent.item_name.answered().cloned();
+                if let Some(id) = id {
+                    referenced.entry(id).or_insert(name.clone());
+                }
+                reagents.push(CraftReagent {
+                    item_id: id,
+                    name,
+                    count: reagent.count.answered().copied(),
+                });
+            }
+        }
+        let output_id = recipe.output_item_id.answered().copied();
+        if let Some(id) = output_id {
+            let name = recipe.output_item_name.answered().cloned();
+            referenced.entry(id).or_insert(name);
+        }
+        out_recipes.push(CraftRecipe {
+            spell_id: recipe.spell_id,
+            name: recipe.name.answered().cloned(),
+            // A row with no name is a named absence, not a blank name: the
+            // page and the gate both have to be able to tell "the KB does not
+            // name this spell" from "the join dropped the name".
+            name_absence: if recipe.name.answered().is_none() {
+                Some("the KB names no recipe with this spell id".to_string())
+            } else {
+                None
+            },
+            profession: recipe.profession.answered().map(|s| s.to_string()).unwrap_or_default(),
+            required_skill: recipe.required_skill.answered().copied(),
+            output_item_id: output_id,
+            output_count: recipe.output_count.answered().copied(),
+            reagents,
+        });
+    }
+    let mut items: BTreeMap<i64, CraftItem> = BTreeMap::new();
+    for (id, fallback) in &referenced {
+        let name = names.get(id).cloned().flatten().or_else(|| fallback.clone());
+        items.insert(
+            *id,
+            CraftItem {
+                name_absence: if name.is_some() {
+                    None
+                } else {
+                    Some("the KB names no item with this id".to_string())
+                },
+                name: name.clone(),
+                sell_price_copper: sells.get(id).copied().flatten(),
+                market: market.and_then(|m| m.price(*id)),
+            },
+        );
+    }
+    let mut out = String::new();
+    out.push_str("{\"schema\":1,\"built_at\":");
+    out.push_str(&json_str(model.built_at()));
+    out.push_str(",\"build\":");
+    out.push_str(&json_str(model.build()));
+    out.push_str(",\"market\":");
+    match market {
+        Some(book) => out.push_str(&book.meta.to_string()),
+        None => out.push_str("null"),
+    }
+    out.push_str(",\"items\":{");
+    for (i, (id, item)) in items.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        out.push_str(&json_str(&id.to_string()));
+        out.push_str(":{\"name\":");
+        opt_json_str(&mut out, &item.name);
+        match &item.name_absence {
+            Some(absence) => {
+                out.push_str(",\"name_absence\":");
+                out.push_str(&json_str(absence));
+            }
+            None => {}
+        }
+        out.push_str(",\"sell_price_copper\":");
+        match item.sell_price_copper {
+            Some(value) => out.push_str(&value.to_string()),
+            None => out.push_str("null"),
+        }
+        out.push_str(",\"market\":");
+        match item.market {
+            Some((listings, lowest)) => {
+                out.push_str("{\"listings\":");
+                out.push_str(&listings.to_string());
+                out.push_str(",\"lowest_ask\":");
+                out.push_str(&lowest.to_string());
+                out.push('}');
+            }
+            None => out.push_str("null"),
+        }
+        out.push('}');
+    }
+    out.push_str("},\"recipes\":[");
+    for (i, recipe) in out_recipes.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        out.push_str("{\"spell_id\":");
+        out.push_str(&recipe.spell_id.to_string());
+        out.push_str(",\"name\":");
+        opt_json_str(&mut out, &recipe.name);
+        match &recipe.name_absence {
+            Some(absence) => {
+                out.push_str(",\"name_absence\":");
+                out.push_str(&json_str(absence));
+            }
+            None => {}
+        }
+        out.push_str(",\"profession\":");
+        out.push_str(&json_str(&recipe.profession));
+        out.push_str(",\"required_skill\":");
+        match recipe.required_skill {
+            Some(value) => out.push_str(&value.to_string()),
+            None => out.push_str("null"),
+        }
+        out.push_str(",\"output_item_id\":");
+        match recipe.output_item_id {
+            Some(value) => out.push_str(&value.to_string()),
+            None => out.push_str("null"),
+        }
+        out.push_str(",\"output_count\":");
+        match recipe.output_count {
+            Some(value) => out.push_str(&value.to_string()),
+            None => out.push_str("null"),
+        }
+        out.push_str(",\"reagents\":[");
+        for (j, reagent) in recipe.reagents.iter().enumerate() {
+            if j > 0 {
+                out.push(',');
+            }
+            out.push_str("{\"item_id\":");
+            match reagent.item_id {
+                Some(value) => out.push_str(&value.to_string()),
+                None => out.push_str("null"),
+            }
+            out.push_str(",\"name\":");
+            opt_json_str(&mut out, &reagent.name);
+            out.push_str(",\"count\":");
+            match reagent.count {
+                Some(value) => out.push_str(&value.to_string()),
+                None => out.push_str("null"),
+            }
+            out.push('}');
+        }
+        out.push_str("]}");
+    }
+    out.push_str("]}\n");
+    out
+}
+
 /// The Prove-It pages: one per shipped capability, claims built from the
 /// same read model the pages render (never a literal list), plus the
 /// surface claims for the search index and the ask engine. Every claim
@@ -2643,7 +3814,7 @@ fn write_prove_it_pages(
 ) -> Result<(), String> {
     let built_at = model.built_at().to_string();
     let build = model.build().to_string();
-    for capability in ["items", "spells", "quests", "search", "ask"] {
+    for capability in ["items", "spells", "quests", "npcs", "search", "ask"] {
         std::fs::create_dir_all(root.join(capability))
             .map_err(|e| format!("prove-it/{capability}: {e}"))?;
     }
@@ -2727,7 +3898,10 @@ fn write_prove_it_pages(
             source: crate::visible_source(stamp),
             capability: "spells",
             page_url: format!("/spell/{}/", spell.id),
-            page_anchor: Some("claim-name".to_string()),
+            // The spell page renders the name as its heading, not as a
+            // receipt row, so the hub links the page itself; a fragment
+            // would target an id the page does not emit.
+            page_anchor: None,
             gap: None,
         });
     }
@@ -2780,7 +3954,10 @@ fn write_prove_it_pages(
             source: crate::visible_source(stamp),
             capability: "quests",
             page_url: format!("/quest/{}/", quest.id),
-            page_anchor: Some("claim-name".to_string()),
+            // The quest page renders the name as its heading, not as a
+            // receipt row, so the hub links the page itself; a fragment
+            // would target an id the page does not emit.
+            page_anchor: None,
             gap: None,
         });
     }
@@ -2808,6 +3985,135 @@ fn write_prove_it_pages(
     )
     .map_err(|e| format!("write prove-it/quests: {e}"))?;
 
+    // NPC claims: the capability the NPC pages' receipts used to point at.
+    // The hub carries a deterministic sample (the first rows in roster
+    // order) with the same claim ids and anchors the pages emit; every
+    // row's own receipt also anchors on its page, so no link depends on
+    // this sample. A sample is labelled as one.
+    let mut npc_claims: Vec<design::Claim> = Vec::new();
+    let npcs = model.npcs().map_err(|e| format!("prove-it npcs: {e}"))?;
+    'npcs: for npc in &npcs {
+        for spawn in model.npc_spawns(npc.id).map_err(|e| format!("prove-it npc spawns: {e}"))? {
+            if npc_claims.len() >= 40 {
+                break 'npcs;
+            }
+            let map = spawn
+                .map
+                .answered()
+                .map(|value| value.to_string())
+                .unwrap_or_else(|| "?".to_string());
+            let detail = format!(
+                "map {map} x {} y {} z {}",
+                spawn.x.answered().map(|v| format!("{v:.1}")).unwrap_or_else(|| "?".into()),
+                spawn.y.answered().map(|v| format!("{v:.1}")).unwrap_or_else(|| "?".into()),
+                spawn.z.answered().map(|v| format!("{v:.1}")).unwrap_or_else(|| "?".into()),
+            );
+            let claim_id = format!("npc/{}/spawn_{}_{}", npc.id, map, spawn.ordinal);
+            npc_claims.push(design::Claim {
+                id: claim_id.clone(),
+                title: "Spawn".to_string(),
+                detail,
+                verb: Some(design::verb_for_tier(Tier::Server)),
+                built_at: Some(spawn.built_at.0.clone()),
+                page_built_at: model.built_at().to_string(),
+                source: crate::visible_source(&spawn.stamp),
+                capability: "npcs",
+                page_url: format!("/npc/{}/", npc.id),
+                page_anchor: Some(design::claim_anchor(&claim_id)),
+                gap: None,
+            });
+        }
+        for drop in model.npc_drops(npc.id).map_err(|e| format!("prove-it npc drops: {e}"))? {
+            if npc_claims.len() >= 40 {
+                break 'npcs;
+            }
+            let name = model.item_name(drop.item_id).ok().flatten();
+            let detail = match &drop.chance {
+                notthott_data::Field::Answered { value, .. } => match &name {
+                    Some(name) => format!(
+                        "item {name} (id {}), chance {value}%",
+                        drop.item_id
+                    ),
+                    None => format!(
+                        "item {} (id {}), chance {value}%",
+                        drop.item_id, drop.item_id
+                    ),
+                },
+                notthott_data::Field::Absent { .. } => match &name {
+                    Some(name) => format!(
+                        "item {name} (id {}), no chance recorded",
+                        drop.item_id
+                    ),
+                    None => format!(
+                        "item {} (id {}), no chance recorded",
+                        drop.item_id, drop.item_id
+                    ),
+                },
+            };
+            let claim_id = format!("npc/{}/drop_item_{}", npc.id, drop.item_id);
+            npc_claims.push(design::Claim {
+                id: claim_id.clone(),
+                title: "Drop".to_string(),
+                detail,
+                verb: Some(design::verb_for_tier(Tier::Server)),
+                built_at: Some(drop.built_at.0.clone()),
+                page_built_at: model.built_at().to_string(),
+                source: crate::visible_source(&drop.stamp),
+                capability: "npcs",
+                page_url: format!("/npc/{}/", npc.id),
+                page_anchor: Some(design::claim_anchor(&claim_id)),
+                gap: None,
+            });
+        }
+        for entry in model.npc_vendor(npc.id).map_err(|e| format!("prove-it npc vendor: {e}"))? {
+            if npc_claims.len() >= 40 {
+                break 'npcs;
+            }
+            let name = model.item_name(entry.item_id).ok().flatten();
+            let detail = match name {
+                Some(name) => format!("item {name} (id {}), stack {}", entry.item_id, entry.stack.answered().copied().unwrap_or(0)),
+                None => format!("item {} (id {}), stack {}", entry.item_id, entry.item_id, entry.stack.answered().copied().unwrap_or(0)),
+            };
+            let claim_id = format!("npc/{}/vendor_item_{}", npc.id, entry.item_id);
+            npc_claims.push(design::Claim {
+                id: claim_id.clone(),
+                title: "Vendor item".to_string(),
+                detail,
+                verb: Some(design::verb_for_tier(Tier::Snapshot)),
+                built_at: Some(entry.built_at.0.clone()),
+                page_built_at: model.built_at().to_string(),
+                source: crate::visible_source(&entry.stamp),
+                capability: "npcs",
+                page_url: format!("/npc/{}/", npc.id),
+                page_anchor: Some(design::claim_anchor(&claim_id)),
+                gap: None,
+            });
+        }
+    }
+    let npc_cards: String = npc_claims
+        .iter()
+        .map(design::claim_card)
+        .collect::<Vec<_>>()
+        .join("");
+    std::fs::write(
+        root.join("npcs/index.html"),
+        design::prove_it_page(
+            "npcs",
+            "NPC claims",
+            "Who this is, what it spawns, drops and sells — with the source and age behind every number. This page carries a deterministic sample; every NPC row also carries its own claim anchor, and that row's Prove it link opens it.",
+            &npc_cards,
+            &built_at,
+            &build,
+        ),
+    )
+    .map_err(|e| format!("write prove-it/npcs: {e}"))?;
+    links.push_str(&design::landing_link(
+        "npcs",
+        "NPC claims",
+        npc_claims.len(),
+        "Spawn, drop and vendor claims from the same read model the NPC pages render. A sample here; every row carries its own anchor.",
+    ));
+
     // Surface claims: the search index and the ask engine are computed
     // surfaces, so their receipt is "We computed" with the count as the
     // claim. Neither is a guess about a page.
@@ -2816,7 +4122,7 @@ fn write_prove_it_pages(
 <h3 class="claim-title">Search index coverage</h3>
 <p class="claim-id">search/index</p>
 <p class="claim-verdict">We computed · {}</p>
-<p class="claim-source">The suggest index carries {suggest_count} named rows across the kinds with pages: item, quest and spell.</p>
+<p class="claim-source">The suggest index carries {suggest_count} named rows across the kinds with pages: item, quest, npc and spell.</p>
 <p class="claim-source">Source: the read model's suggest tables, read through the FTS rowid join.</p>
 <p><a href="/search/">Open the search surface</a></p>
 </li>"#,
@@ -3098,7 +4404,7 @@ nttWatch("__FULL_URL__", function (j) { fullPending = false; current = j; loaded
         &(format!(r#"<div class="prose">
 <p class="kicker">Search</p>
 <h1>Search the KB</h1>
-<p class="smallprint">Every named item, quest and spell in the KB, ranked shortest name first. The parse shows as editable chips; the facets grow from the result set, not a fixed panel.</p>
+<p class="smallprint">Every named item, quest, npc and spell in the KB, ranked shortest name first. The parse shows as editable chips; the facets grow from the result set, not a fixed panel.</p>
 <form id="f" role="search" onsubmit="return false">
 <label for="q" class="smallprint">Query</label>
 <input id="q" name="q" type="search" placeholder="Search by name, kind, or id…" autocomplete="off" autofocus aria-label="Search the KB">
@@ -3120,8 +4426,9 @@ nttWatch("__FULL_URL__", function (j) { fullPending = false; current = j; loaded
 /// JS: the visitor brings their own addon dump, the page parses it with a
 /// bounded Lua-table reader (no eval, the same cap table and named
 /// refusal codes as `data/importer/scripts/wow_character_sync.py:128-153`,
-/// plus `dump_unknown_root` — the root global must be `HermesAddonDB`, or
-/// `NotthottDB`, the reboot fixture's name), stores a normalized
+/// plus `dump_unknown_root` — the root global must be `NotthottAddonDB`
+/// (the current addon), `HermesAddonDB` (pre-v0.25.0), or
+/// `NotthottDB` (the reboot fixture's name), stores a normalized
 /// `notthott.character.v1` projection in localStorage, and renders it.
 /// Zero user data server-side is the hard rule: the page performs no
 /// network write, sets no cookie, and stamps nothing as game data —
@@ -3153,12 +4460,14 @@ const CHARACTER_PAGE: &str = r#"<!DOCTYPE html>
  aria-label="Paste the addon dump text"></textarea>
 <p id="ntt-status" role="status"></p>
 <div id="ntt-surface"></div>
+<div id="ntt-crafts" aria-label="What your character can make"></div>
 <select id="ntt-picker" aria-label="Stored character" hidden></select>
 <button id="ntt-clear" type="button">Clear my character data</button>
 <p class="hint" style="text-align:center">Item and profession names join against the KB
 (built at %BUILT_AT%, KB build %BUILD%). Your character values are never sent anywhere —
 the static server has no write path, and nothing here leaves your browser.</p>
 </main>
+<script src="/js/character-craft.js"></script>
 <script>
 var NTT_CHAR = (function () {
   'use strict';
@@ -3173,8 +4482,8 @@ var NTT_CHAR = (function () {
     maxEntries: 500000,
     maxCharacters: 200,
     wallMs: 30000,
-    maxCharBytes: 262144,
-    maxTotalBytes: 1048576
+    maxCharBytes: 512 * 1024,
+    maxTotalBytes: 2 * 1024 * 1024
   };
   function refuse(code, detail) {
     var e = new Error(code + ': ' + detail);
@@ -3358,6 +4667,56 @@ var NTT_CHAR = (function () {
     if (!Array.isArray(list)) return 'unreadable'; // captured, unrenderable shape
     return list.map(map);
   }
+  // The addon's recipes window section, keyed by profession name. The lean
+  // export (schema 3) does not carry it — the addon's Export.lua projects a
+  // fixed field list — so the full character block is the only source. A
+  // dump with no recipes block yields null; the page renders that as a
+  // named gap, not as "no recipes".
+  function projectRecipes(ex, full) {
+    var raw = (ex && ex.recipes !== undefined) ? ex.recipes
+      : (full ? full.recipes : undefined);
+    if (raw === undefined || raw === null) return null;
+    if (typeof raw !== 'object' || Array.isArray(raw)) return 'unreadable';
+    var out = {};
+    for (var key in raw) {
+      if (!Object.prototype.hasOwnProperty.call(raw, key)) continue;
+      var prof = raw[key];
+      if (!prof || typeof prof !== 'object' || Array.isArray(prof)) {
+        out[key] = 'unreadable';
+        continue;
+      }
+      var list = toList(prof.recipes);
+      out[key] = {
+        name: txt(prof.name) || key,
+        rank: num(prof.rank),
+        maxRank: num(prof.maxRank),
+        capturedAt: num(prof.capturedAt),
+        recipes: Array.isArray(list) ? list.map(function (r) {
+          if (!r || typeof r !== 'object') return 'unreadable';
+          var reagents = toList(r.reagents);
+          return {
+            name: txt(r.name),
+            id: num(r.id),
+            itemId: num(r.itemId),
+            canCraft: num(r.canCraft),
+            rank: num(r.rank),
+            levelRequired: num(r.levelRequired),
+            cooldownSeconds: num(r.cooldownSeconds),
+            reagents: Array.isArray(reagents) ? reagents.map(function (rg) {
+              if (!rg || typeof rg !== 'object') return 'unreadable';
+              return {
+                id: num(rg.id !== undefined ? rg.id : rg.itemId),
+                name: txt(rg.name),
+                need: num(rg.need),
+                have: num(rg.have)
+              };
+            }) : (reagents === null ? null : 'unreadable')
+          };
+        }) : 'unreadable'
+      };
+    }
+    return out;
+  }
   function projectCharacter(key, full, ex) {
     var src = ex || full;
     var c = {};
@@ -3397,6 +4756,7 @@ var NTT_CHAR = (function () {
     c.reputation = section(ex, full, 'reputation', function (r) {
       return { name: r && txt(r.name), standing: r && txt(r.standing), value: num(r && r.value) };
     });
+    c.recipes = projectRecipes(ex, full);
     if (ex && ex.questsCompleted !== undefined) {
       c.questsCompleted = typeof ex.questsCompleted === 'string'
         ? decodeCompleted(ex.questsCompleted) : 'unreadable';
@@ -3430,9 +4790,10 @@ var NTT_CHAR = (function () {
   function project(text, filename) {
     var parsed = parseLua(text);
     var root = parsed.root, db = parsed.value;
-    if (root !== 'HermesAddonDB' && root !== 'NotthottDB') {
+    if (root !== 'NotthottAddonDB' && root !== 'HermesAddonDB' && root !== 'NotthottDB') {
       refuse('dump_unknown_root', 'the dump opens ' + root +
-        ' — this site reads HermesAddonDB (or the fixture name NotthottDB)');
+        ' — this site reads NotthottAddonDB (the current addon), HermesAddonDB ' +
+        '(pre-v0.25.0) or the fixture name NotthottDB');
     }
     if (!db || typeof db !== 'object' || Array.isArray(db)) {
       refuse('dump_not_a_table', 'the top-level value is not a table');
@@ -3718,10 +5079,14 @@ var NTT_CHAR = (function () {
             : esc(String(c.questsOpen.length)) + ' quests open'))) +
       '</td></tr>';
     out += '</tbody></table>';
-    out += '<p class="origin-note">Learned recipes are deferred: the addon captures them ' +
-      'only while the profession window is open, so an export alone cannot answer ' +
-      '“do I know this recipe”.</p>';
+    out += '<p class="origin-note">“What can I make” below reads the full dump’s ' +
+      'recipes window section when the dump has one — the lean export does ' +
+      'not carry learned recipes, so an export-only block shows a named gap ' +
+      'with the next step, never an empty list.</p>';
     surface.innerHTML = out;
+    if (window.NotthottCraft && window.NotthottCraft.refresh) {
+      window.NotthottCraft.refresh();
+    }
   }
   function setStatus(msg) {
     var s = document.getElementById('ntt-status');
@@ -3788,7 +5153,7 @@ var NTT_CHAR = (function () {
     if (j) { PROFS = j; PROFS_LOADED = true; }
     renderSurface();
   });
-  return {
+  var api = {
     importText: importText,
     clear: clearAll,
     state: function () { return state; },
@@ -3798,6 +5163,8 @@ var NTT_CHAR = (function () {
     decodeCompleted: decodeCompleted,
     CAPS: CAPS
   };
+  if (typeof window !== 'undefined') window.NotthottCharacter = api;
+  return api;
 })();
 </script>
 </body>

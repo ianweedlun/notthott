@@ -61,8 +61,11 @@ jobs:
         working-directory: data
         # cargo test with zero tests must fail, not pass silently
       - name: the test run was not empty
-        run: cargo test --workspace --locked -- --list | grep -q "test"
-        working-directory: data
+        # The list is captured to a file and asserted on it. Piping cargo's
+        # stdout into `grep -q` lets grep exit on the first match, the writer
+        # gets SIGPIPE and cargo exits non-zero even though the tests exist
+        # (m2-geometry).
+        run: bash testing/test_list_gate.sh
       - name: the avatar bake is decoder-proof (npm-free; renderer + geometry self-tests)
         # The avatar bake (archive_avatars -> avatar_look -> render_batch ->
         # render_bust) used to source both BLP decode and M2/SKIN geometry from
@@ -182,6 +185,11 @@ jobs:
         run: python3 testing/auto_merge.py --self-test
       - name: a fork PR never arms (fixture)
         run: bash testing/fixtures/fork_arm_refuse.sh
+      - name: the premise-staleness decisions hold (unit test)
+        # Pure decision functions + verdict->label/disarm mapping for
+        # .github/workflows/premise-check.yml: premise staleness, the
+        # prior-art gate, the disarm command, and the fail-loud contract.
+        run: python3 testing/premise_check.py --self-test
 
   importer:
     runs-on: ubuntu-latest

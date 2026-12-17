@@ -10,7 +10,18 @@
       "upstream_commit": "07a8b86bafd0228eccc40b2df7a8fd85062d4adc",
       "tag": "",
       "licence": "GPL-3.0",
-      "about": "The quest merge (data/forever/quests.json, built with polestar's own `forge data build` at this commit) and the forever-db quest-only drop dataset (forever-db/data/item_source.jsonl, sha-verified against forever-db/datapackage.json). The producer pin is the revision the reboot's predecessor tree recorded for the same job (its vendor manifest, tag v0.4.3.1, upstream next at this commit); polestar is public, so the rebuild needs nothing from the lost tree."
+      "about": "The quest merge (data/forever/quests.json, built with polestar's own `forge data build` at this commit) and the forever-db quest-only drop dataset (forever-db/data/item_source.jsonl, sha-verified against forever-db/datapackage.json). The NPC roster, spawn points and npc-kind drops the Wave 3 pages read live in the forever-db data set under its own entry (`polestar-forever-db`), which carries the per-resource licences and the NOTICE credits. The producer pin is the revision the reboot's predecessor tree recorded for the same job (its vendor manifest, tag v0.4.3.1, upstream next at this commit); polestar is public, so the rebuild needs nothing from the lost tree."
+    },
+    {
+      "name": "polestar-forever-db",
+      "path": "wow-sync/databases/polestar/forever-db",
+      "commit": "4e1cd841c94d41348635d7c67a7280c8ad9960c5",
+      "upstream": "https://github.com/fitzforge/polestar.git",
+      "upstream_ref": "",
+      "upstream_commit": "4e1cd841c94d41348635d7c67a7280c8ad9960c5",
+      "tag": "",
+      "licence": "GPL-3.0",
+      "about": "The forever-db data set (version 2026.11.2, client build 1.60.1.70888, datapackage producerCommit 4e1cd841c94d41348635d7c67a7280c8ad9960c5) that carries the NPC roster, spawn points and npc-kind drops: data/npc.jsonl, data/spawn.jsonl and data/item_source.jsonl are GPL-3.0-only per the datapackage's per-resource licences; the dataset's own layer (mechanic/step/note, schemas, corrections, docs) is CC BY 4.0. Its NOTICE.md credits EG Link (CC BY 4.0), CMaNGOS classic-db (GPL-3.0), VMaNGOS/ForeverTDB, QuestieDB, pfQuest (MIT) and the client tables; the game's own words (names, titles, quest objective lines) are Blizzard's and neither licence covers them. The planned npc-vendors.json is a derived reduction of these three tables plus the EG Link snapshot, sha-pinned at build. Recorded under its own entry because the polestar entry above is the source clone forge runs from, not this data product."
     },
     {
       "name": "polestar-repo",
@@ -65,7 +76,8 @@
       "upstream_commit": "8b73333eae1d5ec568ea9d6d5c20e4c1edfc3588",
       "tag": "",
       "licence": "MIT OR Apache-2.0",
-      "about": "The BLP decoder's code home (owner directive t_6c7bd1e3, 2026-12-15 vendor sweep): data/blp-decode builds against the wow-blp crate (0.7.0) at file-formats/graphics/wow-blp via a path dependency, replacing the Node @wowserhq/format decoder. Pinned at 8b73333e (2026-11-16) rather than main's d1b1a692 because the commits after it bump the workspace MSRV to rustc 1.98, above both this host's 1.97.1 and the CI runner toolchain; the DXT1/DXT5 decode path blp-decode exercises is byte-identical between the two (verified by diff; the later changes are palette/raw1 fixes and mip-bounds hardening, formats this pipeline never reads). The byte-equality swap gate (old Node decoder vs blp-decode over the full pinned icon set, every PNG cmp'd) is recorded in the t_6c7bd1e3 PR body. A newer upstream main is a re-pin decision like any clone, and rust-version must be re-checked at re-pin time. Upstream licence is dual MIT OR Apache-2.0 (both carry for this AGPL tree); attribution in data/blp-decode/NOTICE."
+            "about": "Code home for two crates on this branch: data/blp-decode builds against the wow-blp crate (0.7.0) at file-formats/graphics/wow-blp via a path dependency, replacing the Node @wowserhq/format decoder, and data/m2-geometry builds against the wow-m2 crate (0.7.0) at file-formats/graphics/wow-m2, using the MD20 header/vertex/material/array readers over the legacy header an avatar MD21 chunk wraps (the crate's MD21 path is a stub; see data/m2-geometry/NOTICE and docs/decisions/2026-12-16-prior-art-licence-screen.md). Pinned at 8b73333e (2026-11-16) rather than main's d1b1a692 because the commits after it bump the workspace MSRV to rustc 1.98, above both this host's 1.97.1 and the CI runner toolchain; the DXT1/DXT5 decode path blp-decode exercises is byte-identical between the two (verified by diff; the later changes are palette/raw1 fixes and mip-bounds hardening, formats this pipeline never reads). The byte-equality swap gate (old Node decoder vs blp-decode over the full pinned icon set, every PNG cmp'd) is recorded in the t_6c7bd1e3 PR body. A newer upstream main is a re-pin decision like any clone, and rust-version must be re-checked at re-pin time. Upstream licence is dual MIT OR Apache-2.0 (both carry for this AGPL tree); attribution in data/blp-decode/NOTICE and data/m2-geometry/NOTICE."
+
     }
   ],
   "vendored": [

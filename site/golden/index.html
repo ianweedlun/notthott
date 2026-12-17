@@ -116,7 +116,7 @@ function nttWatch(fetchUrl, onLoad, onFail) {
     render(nttFind(entries(), t), t);
   }
   function refresh() { if (!loaded) search(bar.value); }
-  nttWatch("/js/search-index.json?v=7287c5019ca12e26", function (j) {
+  nttWatch("/js/search-index.json?v=06e46795941d0769", function (j) {
     if (loaded) return;
     bootLoaded = true;
     INDEX = j;
@@ -128,7 +128,7 @@ function nttWatch(fetchUrl, onLoad, onFail) {
     refreshNote();
   });
   fullPending = true;
-  nttWatch("/search.json?v=cfa36011c4e03bc0", function (j) {
+  nttWatch("/search.json?v=066a60533e441fa0", function (j) {
     fullPending = false;
     current = j;
     loaded = true;
