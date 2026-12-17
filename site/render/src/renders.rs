@@ -95,12 +95,34 @@ pub fn src_for(kind: Kind, id: &str) -> String {
     format!("/renders/{}/{id}.png", kind.dir())
 }
 
+/// Escape the characters that would end an HTML attribute.
+///
+/// The alt text is the entity's own name out of the read model, so it is data:
+/// a name with a quote or an ampersand in it must not close the attribute or
+/// open an entity. The id and the src path are digits by `is_entity_id`, and
+/// the absence sentence is a constant; only the name is unescaped data.
+fn escape_attr(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
 /// The render block for one entity, cache-first: the `<figure>` a detail page
 /// drops in, or the named absence. `alt` is the entity's own name, so the image
 /// reads as what it is to anyone who cannot see it.
 pub fn figure_in(root: &Path, kind: Kind, id: &str, alt: &str) -> String {
     if has_png_in(root, kind, id) {
         let src = src_for(kind, id);
+        let alt = escape_attr(alt);
         format!(
             r#"<figure class="render"><img class="render-img" src="{src}" alt="{alt} model" width="{SIZE}" height="{SIZE}" loading="lazy" decoding="async"></figure>"#
         )
@@ -139,6 +161,18 @@ mod tests {
         assert!(html.contains(r#"src="/renders/item/25.png""#), "{html}");
         assert!(html.contains(r#"alt="Worn Shortsword model""#), "{html}");
         assert!(!html.contains("render-none"), "{html}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_name_with_markup_cannot_leave_the_attribute() {
+        let dir = temp_dir("escape");
+        std::fs::create_dir_all(dir.join("item")).unwrap();
+        std::fs::write(dir.join("item/25.png"), b"png").unwrap();
+        let html = figure_in(&dir, Kind::Item, "25", r#"Sword "of" A&B <C>"#);
+        assert!(html.contains(r#"alt="Sword &quot;of&quot; A&amp;B &lt;C&gt; model""#),
+                "{html}");
+        assert!(!html.contains(r#"<C>"#), "{html}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
