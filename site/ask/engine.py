@@ -59,7 +59,7 @@ ROUTE_TABLE = {
     "item-filter": ("search & suggest", "/search/?q={q}", True, None),
     "recipe": ("spell & recipe page", "/spell/<id>/", True, None),
     "quest": ("quest page", "/quest/<id>/", True, None),
-    "npc": ("NPC & vendor page", "/npc/<id>/", False, "NPC & vendor pages"),
+    "npc": ("NPC & vendor page", "/npc/<id>/", True, None),
     "economy": ("market pages", "/market/", False, "market price data"),
     "profession": (
         "character & professions view",

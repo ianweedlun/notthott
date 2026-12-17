@@ -133,6 +133,11 @@ def expected_from_model(model: Path):
             "select id from r_spells union select spell_id from r_recipes")})
         quest_ids = [r[0] for r in conn.execute(
             "select id from r_quests where name is not null and name != '' order by id")]
+        # Every roster row gets a page, including the rows the dataset
+        # records with an empty name (they carry a name absence — the
+        # renderer must not skip them, and the gate must expect them).
+        npc_ids = [r[0] for r in conn.execute(
+            "select id from r_npcs order by id")]
         suggest = {}
         for kind, fts, table in (
             ("item", "items_fts", "r_items"),
@@ -153,18 +158,20 @@ def expected_from_model(model: Path):
     # render set), never a literal: a kind is in the suggest index only if
     # the renderer emits pages for it AND this model names at least one.
     # The renderer's page surfaces today: items (named rows), quests
-    # (named rows) and spells (named rows + recipe teaching spells); the
-    # NPC kind has no page surface, so it rides the index nowhere.
+    # (named rows), npcs (named roster rows — CAPABILITIES row 4) and
+    # spells (named rows + recipe teaching spells).
     linkable = []
     if item_ids:
         linkable.append("item")
     if quest_ids:
         linkable.append("quest")
+    if npc_ids:
+        linkable.append("npc")
     if spell_ids:
         linkable.append("spell")
     suggest = {k: v for k, v in suggest.items() if k in linkable}
     return {"item_ids": item_ids, "skipped": skipped, "spell_ids": spell_ids,
-            "quest_ids": quest_ids,
+            "quest_ids": quest_ids, "npc_ids": npc_ids,
             "suggest": suggest, "built_at": built_at, "build": build}
 
 
@@ -669,6 +676,140 @@ def check_quest_pages(dist: Path, expected: dict, fixture_traps: bool = True):
             "quest-chain-routes",
             "quest 705: prerequisite quest 702 must link its quest page",
         )
+
+
+def check_npc_pages(dist: Path, expected: dict, fixture_traps: bool = True):
+    """The NPC slice's rules (`CAPABILITIES.md` row 4).
+
+    Every value-carrying cell on a `/npc/<id>/` page names its tier and
+    its stamp shape — server (the hash-verified polestar overlay) or
+    snapshot (the reduced EG Link vendor cache, three pins); every
+    absence is a sentence that names its subject; no host paths, no
+    clock, no Wowhead citation. The page set is the model's named roster
+    rows, never a literal.
+    """
+    npc_dir = dist / "npc"
+    ids = sorted(int(p.name) for p in npc_dir.iterdir())
+    if ids != expected["npc_ids"]:
+        fail(
+            "npc-page-count",
+            f"rendered npc pages {ids}, the model names "
+            f"{expected['npc_ids']} (every roster row, including nameless)",
+        )
+
+    for id_ in ids:
+        page = Page(npc_dir / str(id_) / "index.html")
+
+        # B5: every value-carrying td is fully provenance-stamped.
+        for attrs in page.attrs:
+            if "data-value" in attrs:
+                for required in ("data-source", "data-built-at", "data-tier"):
+                    if required not in attrs:
+                        fail(
+                            "npc-provenance-completeness",
+                            f"npc {id_}: data-value without {required} "
+                            f"({attrs.get('data-field')})",
+                        )
+                tier = attrs.get("data-tier")
+                source = attrs.get("data-source", "")
+                if tier == "server":
+                    # The roster/spawns/drops come from the hash-verified
+                    # polestar overlay; the four world-DB-only NPCs' identity
+                    # comes from the ruling-compliant world DB
+                    # (wow_forever.db/npcs/<id>) — also server tier, also
+                    # sha-pinned, and the only dataset that holds those ids.
+                    if not (source.startswith("polestar")
+                            or source.startswith("wow_forever.db/")):
+                        fail(
+                            "npc-server-source",
+                            f"npc {id_}: a server cell's data-source is {source!r}, "
+                            "not the polestar overlay or the world DB of record",
+                        )
+                    if "data-sha256" not in attrs:
+                        fail(
+                            "npc-server-pins",
+                            f"npc {id_}: a server cell is missing its sha256 pin",
+                        )
+                elif tier == "snapshot":
+                    if not re.fullmatch(r"snapshot/[^/\s]+/[^/\s]+", source):
+                        fail(
+                            "npc-snapshot-source",
+                            f"npc {id_}: a snapshot cell's data-source is {source!r}, "
+                            "not snapshot/<clone>/<build>",
+                        )
+                    for pin in ("data-sha256", "data-licence", "data-upstream"):
+                        if pin not in attrs:
+                            fail(
+                                "npc-snapshot-pins",
+                                f"npc {id_}: a snapshot cell is missing {pin}",
+                            )
+                else:
+                    fail(
+                        "npc-tier-shapes",
+                        f"npc {id_}: a value cell carries tier {tier!r}, which "
+                        "has no stamp shape on an npc page",
+                    )
+
+        # An absence is a sentence that names the field it refuses (or the
+        # missing detail row that explains every field of it).
+        for m in re.finditer(
+            r'<td[^>]*data-absent="1"[^>]*>(.*?)</td>', page.raw, re.DOTALL
+        ):
+            tag, sentence = m.group(0), m.group(1).strip()
+            if not sentence:
+                fail("npc-absence-sentences", f"npc {id_}: an absence cell is empty")
+            fieldm = re.search(r'data-field="([a-z_]+)"', tag)
+            if fieldm:
+                field = fieldm.group(1)
+                subject = field.split("_")[-1]
+                owner = field.split("_")[0]
+                if (subject not in sentence and owner not in sentence
+                        and "row" not in sentence):
+                    fail(
+                        "npc-absence-sentences",
+                        f"npc {id_}: the {field} absence sentence {sentence!r} "
+                        "does not name its subject",
+                    )
+
+        # The owner ruling removed Wowhead citations outright — npc pages too.
+        if "wowhead.com" in page.raw:
+            fail(
+                "npc-no-wowhead",
+                f"npc {id_}: a wowhead.com reference renders — the owner "
+                "ruling removed the citations outright",
+            )
+
+        # The receipt verb must name the row's own tier: overlay rows read
+        # the server, vendor rows read the EG snapshot. A client/game-files
+        # receipt on either is the exact lie the gate exists to catch.
+        for m in re.finditer(r'<p class="receipt"([^>]*)>', page.raw):
+            attrs = m.group(1)
+            claim = re.search(r'data-claim="([^"]*)"', attrs)
+            if not claim:
+                continue
+            claim = claim.group(1)
+            lie = ('data-verb="The-game-files-say"' in attrs
+                   or 'data-tier="client"' in attrs)
+            if "vendor_item_" in claim and lie:
+                fail(
+                    "npc-vendor-receipt",
+                    f"npc {id_}: vendor receipt reads the client build; "
+                    "EG snapshot rows must read the snapshot",
+                )
+            if ("drop_item_" in claim or "spawn_" in claim) and lie:
+                fail(
+                    "npc-overlay-receipt",
+                    f"npc {id_}: overlay receipt reads the client build; "
+                    "polestar rows must read the server",
+                )
+
+        # B6: the page names the model's own stamps in visible text.
+        joined = " ".join(page.texts)
+        if expected["built_at"] not in joined or expected["build"] not in joined:
+            fail(
+                "npc-visible-source",
+                f"npc {id_}: page text must name the model's built_at and KB build",
+            )
 
 
 def check_goldens(dist: Path):
@@ -1635,6 +1776,8 @@ def check_pages(dist: Path, expected: dict):
     check_item_pages(dist, expected)
     check_spell_pages(dist, expected)
     check_quest_pages(dist, expected)
+    if expected["npc_ids"]:
+        check_npc_pages(dist, expected)
     check_search_index(dist, expected)
     check_search_pages(dist)
     check_visitor_pages(dist)
@@ -1954,6 +2097,17 @@ def plant(page_html: str, rule: str) -> str:
                'https://www.wowhead.com/item=869 <small class="src">'
                'source: wow_forever.db/items/869</small></td></tr>')
         return page_html.replace("</table>", row + "</table>", 1)
+    if rule == "npc-vendor-receipt":
+        # The exact lie: a vendor row's receipt back to the client build.
+        return re.sub(
+            r'(<p class="receipt"[^>]*data-verb="The-snapshot-says"'
+            r'[^>]*data-tier="snapshot")',
+            lambda m: (m.group(1)
+                      .replace("The-snapshot-says", "The-game-files-say")
+                      .replace('data-tier="snapshot"', 'data-tier="client"')),
+            page_html,
+            count=1,
+        )
     if rule == "visible-source":
         return re.sub(r"KB build [\w.]+", "KB build", page_html)
     if rule == "goldens":
@@ -2116,6 +2270,7 @@ def self_test(dist: Path):
     item_dir = dist / "item"
     spell_dir = dist / "spell"
     quest_dir = dist / "quest"
+    npc_dir = dist / "npc"
 
     # Clean-room rule: the baseline must be green BEFORE any plant. If the
     # freshly rendered tree is already red, whatever is being read is
@@ -2183,6 +2338,9 @@ def self_test(dist: Path):
         "quest-zero-is-answer": quest_dir / "703/index.html",
         "quest-no-detail-absent": quest_dir / "704/index.html",
         "quest-escaping": quest_dir / "704/index.html",
+        # The NPC slice's receipt rule: the fixture NPC 1 carries vendor
+        # entries, so its snapshot receipt can be planted back to client.
+        "npc-vendor-receipt": npc_dir / "1/index.html",
     }
     # escaping plants on the hostile SPELL page too — one rule, both shapes.
     escaping_spell = spell_dir / "505/index.html"
@@ -2315,6 +2473,12 @@ def self_test(dist: Path):
     (ghost / "index.html").write_text("<main>must not exist</main>")
     refuse("quest-page-count", "quest-page-count")
     shutil.rmtree(ghost)
+    # npc-page-count: a page the model's named roster rows do not include.
+    ghost = dist / "npc" / "999"
+    ghost.mkdir(parents=True)
+    (ghost / "index.html").write_text("<main>must not exist</main>")
+    refuse("npc-page-count", "npc-page-count")
+    shutil.rmtree(ghost)
     # escaping, spell flavour: the same rule catches the hostile spell name.
     escaping_spell.write_text(plant(pristine[escaping_spell], "escaping"))
     refuse("escaping", "escaping (spell 505)")
@@ -2331,10 +2495,12 @@ def self_test(dist: Path):
     search_path.write_text(json.dumps(json.loads(pristine_search)[1:]))
     refuse("search-suggest", "search-suggest (dropped row)")
 
-    # search-suggest #2: an NPC row rides the index — a kind whose pages
-    # this render never emitted has no page to link, so the row is either
-    # a stranded click (null url) or a link to a 404. The pristine index
-    # carries no npc rows (that is the fix), so the plant INJECTS one.
+    # search-suggest #2: an NPC row whose page this render never emitted —
+    # since row 4 the npc kind is legal on the index, so the lie is no
+    # longer "an npc row at all" but one linking a page that does not
+    # exist. The row sits in its CORRECT kind slot (between the quests
+    # and the spells) and names /npc/999/, which no render of this model
+    # wrote: the no-such-page rule must catch it, not the kind clause.
     planted = json.loads(pristine_search)
     npc_row = dict(planted[0])
     npc_row.update({"kind": "npc", "id": 1, "name": "Injected NPC", "url": "/npc/1/"})
@@ -2342,11 +2508,22 @@ def self_test(dist: Path):
     # spells): an appended row dies at the kind-order check before the
     # no-page-surface clause can speak — the discovery seat's live proof (t_ee044337):
     # with the row appended, a merge that dropped the clause went green.
-    first_spell = next(i for i, r in enumerate(planted)
-                       if r["kind"] == "spell")
+    first_spell = next(i for i, r in enumerate(planted) if r["kind"] == "spell")
     planted.insert(first_spell, npc_row)
     search_path.write_text(json.dumps(planted))
     refuse("search-suggest", "search-suggest (npc url)")
+    search_path.write_text(pristine_search)
+
+    # Second lie: an npc row naming a page the model does not emit (999),
+    # in the same correct slot — the no-page-surface clause must catch it,
+    # not the kind clause.
+    planted = json.loads(pristine_search)
+    ghost = dict(planted[0])
+    ghost.update({"kind": "npc", "id": 999, "name": "Injected NPC", "url": "/npc/999/"})
+    first_spell = next(i for i, r in enumerate(planted) if r["kind"] == "spell")
+    planted.insert(first_spell, ghost)
+    search_path.write_text(json.dumps(planted))
+    refuse("search-suggest", "search-suggest (npc ghost url)")
     search_path.write_text(pristine_search)
 
     # search-suggest #3: an entry's url is nulled — the exact lie the
@@ -2597,10 +2774,12 @@ def main():
         check_item_pages(dist, expected, fixture_traps=False)
         check_spell_pages(dist, expected, fixture_traps=False)
         check_quest_pages(dist, expected, fixture_traps=False)
+        if expected["npc_ids"]:
+            check_npc_pages(dist, expected)
         check_search_index(dist, expected)
         check_search_pages(dist)
         check_visitor_pages(dist)
-        print("PAGE_GATE OK supplied tree: item/spell/quest provenance, absence, "
+        print("PAGE_GATE OK supplied tree: item/spell/quest/npc provenance, absence, "
               "stamps, search index, search shell, visitor surface all green")
         return
 
@@ -2618,36 +2797,33 @@ def main():
         save_expected(root, expected)
 
         # The renderer's own count line must agree with the model (B9).
-        # The artifact-boundary ruling adds optional ` base_sha256=<hex>`
-        # and ` css_sha256=<hex>` suffixes naming the external stylesheets'
-        # content hashes; the count line may also predate externalization
-        # (fixtures render both ways).
         m = re.fullmatch(
-            r"pages=(\d+) spell_pages=(\d+) quest_pages=(\d+) suggest=(\d+)"
-            r" skipped_no_name=(\d+)(?: base_sha256=([0-9a-f]{64}))?(?: css_sha256=([0-9a-f]{64}))?",
+            r"pages=(\d+) spell_pages=(\d+) quest_pages=(\d+)(?: npc_pages=(\d+))? suggest=(\d+) skipped_no_name=(\d+)(?: base_sha256=([0-9a-f]{64}))?(?: css_sha256=([0-9a-f]{64}))?",
             stdout)
         if not m:
             fail("page-count", f"renderer printed no count line: {stdout!r}")
-        pages, spell_pages, quest_pages, suggest, skipped = (int(m.group(i)) for i in (1, 2, 3, 4, 5))
+        pages, spell_pages, quest_pages, npc_pages, suggest, skipped = (int(m.group(i)) for i in (1, 2, 3, 4, 5, 6))
         want_suggest = sum(len(v) for v in expected["suggest"].values())
         if (pages != len(expected["item_ids"])
                 or spell_pages != len(expected["spell_ids"])
                 or quest_pages != len(expected["quest_ids"])
+                or npc_pages != len(expected["npc_ids"])
                 or suggest != want_suggest
                 or skipped != expected["skipped"]):
             fail(
                 "page-count",
                 f"renderer claims pages={pages} spell_pages={spell_pages} "
-                f"quest_pages={quest_pages} suggest={suggest} skipped_no_name={skipped}, "
+                f"quest_pages={quest_pages} npc_pages={npc_pages} suggest={suggest} skipped_no_name={skipped}, "
                 f"the model names {len(expected['item_ids'])} pages / "
                 f"{len(expected['spell_ids'])} spell pages / "
                 f"{len(expected['quest_ids'])} quest pages / "
+                f"{len(expected['npc_ids'])} npc pages / "
                 f"{want_suggest} suggest rows / {expected['skipped']} skipped",
             )
 
         # A printed css_sha256 must name the asset's actual bytes. Same for
         # base_sha256 when present (it names the vendored base layer).
-        css_hash = m.group(7)
+        css_hash = m.group(8)
         if css_hash is not None:
             actual = hashlib.sha256(
                 (dist / "css" / "site.css").read_bytes()).hexdigest()
@@ -2658,7 +2834,7 @@ def main():
                     f"css/site.css hashes to {actual} — the count line "
                     f"must name real bytes",
                 )
-        base_hash = m.group(6)
+        base_hash = m.group(7)
         if base_hash is not None:
             actual = hashlib.sha256(
                 (dist / "css" / "base.css").read_bytes()).hexdigest()

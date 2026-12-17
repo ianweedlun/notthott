@@ -17,7 +17,7 @@ preference.
 
 | # | tier | owns | cannot answer |
 |---|---|---|---|
-| 1 | **client build** — this repository's own forge extraction of the client's CASC storage at build `1.60.1.71427` (`wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427/` with `source.json`; the pin and per-table sha256s live in `data/importer/client-oracle/manifest.json`), with the wago.tools cache at `wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/` as the hash-verified cross-check tier (manifest `cross_check.wago`), the spell-family nine by reference at the recipes corpus' own `wow-sync/databases/recipes/wago-cache/1.60.1.71346/`, plus the client quest caches the overlay datasets pin, and a dated client-cache snapshot of the same family (older build, ranked below the installed build) | item identity, quality, item level, required level, prices, icons, bind/enum ids, weapon delay, quest identity and level, objectives, prose, flags, provided items, XP curve, quest links, creature names, spell effects, profession reagents | drops, vendor stock, spawn positions, trainer lists, mail, instance resets, per-item durability caps; nothing that only the running server decides |
+| 1 | **client build** — this repository's own forge extraction of the client's CASC storage at build `1.60.1.71427` (`wow-sync/databases/polestar/data/sources/client-tables/1.60.1.71427/` with `source.json`; the pin and per-table sha256s live in `data/importer/client-oracle/manifest.json`), with the wago.tools cache at `wow-sync/databases/client-oracle/wago-cache/1.60.1.71427/` as the hash-verified cross-check tier (manifest `cross_check.wago`), the spell-family nine by reference at the recipes corpus' own `wow-sync/databases/recipes/wago-cache/1.60.1.71346/`, plus the client quest caches the overlay datasets pin, and a dated client-cache snapshot of the same family (older build, ranked below the installed build) | item identity, quality, item level, required level, prices, icons, bind/enum ids, weapon delay, quest identity and level, objectives, prose, flags, provided items, XP curve, quest links, creature names and levels, spell effects, profession reagents | drops, vendor stock, spawn positions, trainer lists, mail, instance resets, per-item durability caps; nothing that only the running server decides |
 | 2 | **server data** — the Forever world dump `TDB_full_world_forever_2026_10_14.sql` (TrinityCore TDB 1210.26091, sha256 `3357f624…76d341`) and the cmangos `classicdb` pin `22b51464` for the 1.12 table shapes and route facts | drops and drop chance, vendor stock, object and container loot, spawn positions, trainer lists, quest template columns | numbers that are client-only (item quality, icon, item level), quest cache prose, anything the running client computes |
 | 3 | **KB** — `wow-forever-db` (`items`, `item_sources`, `npcs`, `quests`) and the pfQuest/Questie campaign merge `data/forever/quests.json` | a field only where tiers 1 and 2 are silent, plus the joins that turn them into a page: source summaries, class and slot sentences, chain order, quest reward stubs | a field the client or the server already answers; it may copy that value, but the copy is not the authority |
 | 4 | **computed** — joins and arithmetic over tiers 1–3, reproducible from the recipe | DPS from delay and damage, armor and stat curves, difficulty bands, classifications, eligibility arithmetic, source summaries | anything whose input is missing; an estimate carries `dps_approx`-style evidence or it is not a computed value |
@@ -152,33 +152,29 @@ is a recorded tier-2 override inside the tier-1 field, and the row's note must s
 so. `AGENTS.md` states the same order from the other side: a hotfix first, then the
 installed game file.
 
-### The runtime-cache capture tier — validation only (t_79ba32fe, 2026-12-15; owner ruling 2026-12-15)
+### The runtime-cache capture tier (t_79ba32fe, 2026-12-15)
 
-The client's own `Cache/WDB` flushes are not a publishable source. Owner
-ruling 2026-12-15
-(`docs/decisions/2026-12-15-lab-only-rea-and-reproducible-sources-ruling.md`,
-decision 2): another person's cache holds whatever they happened to
-encounter, so an artifact built on it is not reproducible. **Captures
-validate, they do not publish.** A capture — what the running Forever
-server actually answered to an owner-consented session, written to disk
-by the client itself (`Cache/WDB/<locale>/*.wdb`; harvest procedure
-`docs/wdb-harvest.md`, parser `data/importer/scripts/wdb_parse.py`, gate
-`testing/wdb_parse_gate.py`) — is a *private validation tier*: it checks
-the oracle-derived data against live server answers, and it feeds
-nothing to the public site unless the value is independently
-re-derivable. It therefore never ranks above the tier-2 server dump or
-the KB, and it answers no field those reproducible tiers answer for the
-same ids. A capture that disagrees with the pinned client build's row
-for the same field is a recorded finding (the server's live word set
-against the shipped table), never a silent flip of the published row;
-until the decode-validation gate has compared the first real flush
-against the oracle-derived world DB (t_dd6d2d18), nothing is validated
-by this tier at all: the parser ships first, the decoders are
-provisional, and no field row in the matrix names a capture yet. The
-matrix and `testing/precedence_gate.py` grow the tier's stamp rules in
-the same change that first renders from a capture — and that change
-must show the captured value is independently re-derivable from a
-publishable source before the capture can appear on a page.
+The client's own `Cache/WDB` flushes are a new provenance tier: **the
+client captured from the server at build 71427** — what the running
+Forever server actually answered to an owner-consented session, written
+to disk by the client itself (`Cache/WDB/<locale>/*.wdb`; harvest
+procedure `docs/wdb-harvest.md`, parser
+`data/importer/scripts/wdb_parse.py`, gate `testing/wdb_parse_gate.py`).
+It is a field-scoped tier like the market pin: it answers only the
+fields a named, sha256-pinned capture actually holds, only for the ids
+that capture's records carry (what a session encountered — never a
+census), and it ranks above the tier-2 server dump and the KB for those
+fields: the same cache family the proven tie-break already ranks over
+`quest_template`, but captured at the live build instead of one earlier.
+A runtime capture that disagrees with the static client build's row for
+the same field is a recorded finding (the server's word outranking the
+shipped table — the hotfix-overlay shape), never a silent flip; until
+the decode-validation gate has compared the first real flush against the
+oracle-derived world DB (t_dd6d2d18), nothing answers from this tier at
+all: the parser ships first, the decoders are provisional, and no field
+row in the matrix names a capture yet. The matrix and
+`testing/precedence_gate.py` grow the tier's stamp rules in the same
+change that first renders from a capture.
 
 ### Replacing the stale 1.12 classicdb extract (2026-12-15)
 
@@ -319,7 +315,7 @@ this field's rank, highest first; **note** carries the measured evidence and any
 | `recipe_reagent.item_name` | spell-page | yes | no | yes | no | kb | client>kb>void | Joins r_items; a nameless reagent renders the absence sentence.  reason: the read model carries `Tier::Client` and the oracle is pinned (`data/importer/client-oracle/manifest.json`), but no builder reads the client cache for this field yet; flipping is a per-field migration card with its own measured diff. |
 | `item.sell_price` | item-page, item-tooltip | yes | no | yes | no | client+kb | client>kb>void | 0 differ over 19,377; both values are printed. A client zero means no vendor transaction and is dropped, never quoted as `0c`. reason: the reboot's static page prints the KB's column while the client can answer it — the client block is not wired on that page, and that migration is the flip. |
 | `item.repair_cost` | item-page | yes | yes | partial | yes | computed | computed>client>server>kb | floor(DurabilityCosts cost x max_durability x DurabilityQuality[2q+2]): 100 cost rows and 18 quality rows in client build 1.60.1.71139, the formula exact to the copper on five live Forever pages (868, 19019, 19972, 12414, 258882 hand-checked in `testing/fixtures/read-build-durability/expected.json`); max durability is the server extract's 8,163 rows joined onto the read model (#271), the multipliers and class/subclass are the client's, and item level/quality fall back to the KB when the client row lacks them. Every missing input is a named refusal beside the sell price, never `0c`. reason: no single tier holds the number — the bill is computed over client tables and a server extract, so the computed tier answers. |
-| `item.buy_price` | item-page, npc-page | yes | yes | yes | no | client+kb | client>server>kb | 0 differ over 19,377; NPC vendor tables print the KB's column. |
+| `item.buy_price` | item-page, npc-page | yes | yes | yes | no | client+kb | client>server>kb | 0 differ over 19,377; the item card prints the KB's column, and the npc page's vendor table names the snapshot's own sale price beside it (`npc.vendor_cost`) — the two answers are different questions (what the vendor charges vs. what the client cache records the item costing) and are never reconciled silently. |
 | `item.starts_quest` | item-page | yes | no | yes | no | kb | client>kb>void | reason: the read model has carried `Tier::Client` since the oracle was re-pinned (t_1c332ad4), but its item page still prints the KB's `starts_quest` column; the client measured 0 disagreements with the KB over the 19,377 ids both tiers name (the diff report below), so the flip is a migration card, not a numbers problem. No tier-2 extract in this tree names an item start-quest column, so server is `no` by the ladder's ownership list, not by a dump scan. |
 | `item.max_durability` | item-page | no | yes | no | no | server | server>void | the client has no `MaxDurability` column — it can derive the value via the
 type×quality formula for formula-following items, but not the authoritative
@@ -329,6 +325,18 @@ stored column/overrides — and the item-slice KB the model is built from carrie
 | `item.quest_drop_zone` | item-page | no | yes | no | no | server | server | The npc row's zone from the server dump, via the overlay's build; NULL stays an absence with a sentence (`the overlay dataset records no zone for this drop`). |
 | `item.quest_drop_levels` | item-page | no | yes | no | no | server | server | The npc row's min/max level, same provenance as the zone; both ends come from one row or neither does. |
 | `item.quest_drop_chance` | item-page | no | yes | no | no | server | server | The dataset's own `chance` value, sign already normalised upstream (`-80` quest-only → `80`); the page prints it verbatim, no invented precision. |
+| `npc.subname` | npc-page | no | yes | no | no | server | server>void | The overlay's own `subname` column (the old `npc.title` row's subject) — 3,318 of 15,310 rows carry one; a missing title is the absence sentence, never a blank. |
+| `npc.rank` | npc-page | no | yes | no | no | server | server>void | The overlay's `rank` value (10,955 of 15,310 rows carry it); the page prints the stored value, no rank-word invention. |
+| `npc.faction_template` | npc-page | no | yes | no | no | server | server>void | The overlay's `faction_template` (10,758 of 15,310 rows carry it); the raw template id, verbatim — no faction-name table exists in the tree to join. |
+| `npc.drop_item` | npc-page | no | yes | no | no | server | server>void | The overlay's `item_source.jsonl` npc kind — 36,838 drop pairs, the WHOLE npc kind (not the item page's quest-only scope, which stays that scope). The item name is the joined row's own `item.name` field; an id the KB cannot name stays a named absence (`item {id} is not a named row of the KB`). |
+| `npc.drop_chance` | npc-page | no | yes | no | no | server | server>void | The drop row's own `chance`, printed verbatim — same provenance class as `item.quest_drop_chance`. |
+| `npc.vendor_item` | npc-page | no | no | no | no | snapshot | snapshot>void | The EG Link 1.60.1.71346 vendor snapshot (`wow-sync/databases/eg-link-output-wowf/data/wowf/1.60.1.71346/vendors.json`, declared sha, build `1.60.1.71346`) — the vendor-stock source left after the CMaNGOS retirement; 177 vendor
+  NPCs (176 with entries) / 2,731 entries at the pinned build. The item
+  name is the joined row's own `item.name`; an id the KB cannot name
+  stays a named absence. |
+| `npc.vendor_cost` | npc-page | no | no | no | no | snapshot | snapshot>void | The entry's per-standing copper prices, read from `r_npc_vendor_price` (one row per standing the snapshot observed) and rendered g/s/c verbatim; a standing with no recorded price is the named absence for that standing, never `0c`. 2,113 price rows across 1,951 entries (789 entries carry a Honored(6) price; 1,942 entries carry none, and their other standings are what the page shows). The market snapshot (#545) names prices for some of the same vendor NPCs and stays a cross-check, never a source. |
+| `npc.vendor_stack` | npc-page | no | no | no | no | snapshot | snapshot>void | The entry's stack count from the same EG Link 1.60.1.71346 vendor snapshot row. |
+| `npc.vendor_special` | npc-page | no | no | no | no | snapshot | snapshot>void | The entry's barter, cost-item and limited-stock forms exactly as the EG Link snapshot recorded them (`bartered`, `costItems`, `limited`/`stockMax`), rendered in their own form — never converted to copper and never a missing form invented as `0c`. 769 entries carry barter (590 barter-only), 191 carry cost items, 53 carry a limited/stockMax cap; an entry with none of the three is the named absence "the vendor snapshot records no barter, cost-item or limited-stock form for this entry". |
 | `market.commodity_unit_price` | — | no | no | no | no | api | api>void | The lowest recorded fact is the pinned snapshot's own entry; no client table, world-dump table or KB table carries an auction book. The market is keyed `us:house:111` — the house id selects the book, never summed across rulesets or houses. Names for these items come from the client/KB; the API's item endpoint 404s for ~43% of auction-listed ids. reason: api is the field-scoped tier of the market pin (`data/market/us-house-111/`, the paragraph above); it answers only the market fields and ranks nowhere else in the general ladder. |
 | `market.commodity_quantity` | — | no | no | no | no | api | api>void | Units at the recorded price, verbatim from the pinned snapshot; the read model never collapses entries per item — a per-item "market value" formula is a product decision (the predecessor's cheapest-15% is recorded precedent), not something the reader may preempt. reason: the market pin's field-scoped tier, as above. |
 | `market.commodity_time_left` | — | no | no | no | no | api | api>void | The entry's expiry bucket, verbatim (SHORT/MEDIUM/LONG/VERY_LONG). reason: the market pin's field-scoped tier, as above. |
@@ -400,16 +408,15 @@ stored column/overrides — and the item-slice KB the model is built from carrie
 | `quest.required_items` | quest-page | partial | yes | yes | no | kb | server>kb>void | reason: the cache's item objectives answer for 614 records; `QuestTemplate.RequiredItem*` answers the set; the page reads the merge. |
 | `quest.eligibility` | — | yes | yes | partial | no | void | server>client>kb>void | reason: class and race requirements are in `AllowableClasses`/`AllowableRaces` and the merge, and no page draws them today. |
 | `quest.map_pin` | — | partial | yes | yes | no | void | server>kb>client>void | reason: `census:QuestPOI` is not a table in the census; its blobs and points are `QuestPOIBlob` (57 rows) and `QuestPOIPoint` (121), so the client is thin; the pfQuest store holds pins; no page draws a map. |
-| `npc.name` | npc-page, search-results | yes | yes | yes | no | kb | client>server>kb | reason: `Creature` carries names; the page reads `r_npcs`. No name diff has run. |
-| `npc.level` | npc-page, search-results | no | yes | yes | no | kb | server>kb | reason: the 1.60.1.71427 client's `Creature` table (179 rows) has no level column, so the client cannot answer this field. The server dump owns minlevel/maxlevel and the KB copies them; the page reads the KB's copy until the server extract is wired. Where no tier answers, the page prints the named absence, never a guess. |
+| `npc.name` | npc-page, search-results | yes | yes | partial | no | server | client>server>kb | The polestar overlay's `npc.jsonl` is the roster of record: 15,310 rows (dataset `2026.11.2`), per-row `sha256`/`version`/`commit` pins, read hash-verified against the datapackage's declaration (`wow_read_build.py`, `_load_npcs`). The KB's `npcs` table is an empty named absence at the oracle build (#584 — the client holds no NPC roster); a KB row the dataset does not name still joins (tier 3 where tier 2 is silent; none today). reason: the world DB is ours, derived from the pinned 71427 client oracle (the 2026-12-15 CMaNGOS-retirement ruling); the client's creature cache is pinned but no builder reads it for the roster — a flip is a migration card with its own measured diff (the `item.name` precedent, 0 differ over 19,377). |
+| `npc.level` | npc-page, search-results | yes | yes | partial | no | server | client>server>kb | The overlay's `level_min`/`level_max` band — 12,925 of 15,310 rows carry one; both ends come from one row or neither does. Same roster-of-record reasoning as `npc.name` (reason: the oracle-derived world DB answers; the client reader is a migration card). |
 | `npc.classification` | npc-page | yes | partial | partial | yes | computed | client>computed>kb | reason: computed from the KB's detail and the loot count; the client's creature cache carries rank. |
-| `npc.faction` | npc-page, search-results | no | yes | yes | no | kb | server>kb | reason: the 1.60.1.71427 client's `Creature` table (179 rows) has no faction column, so the client cannot answer this field; `FactionTemplate` sits in the census but nothing client-side maps a creature to its template. The server dump owns the faction and the KB copies it; the page reads the KB's copy until the server extract is wired. Where no tier answers, the page prints the named absence, never a guess. |
+| `npc.faction` | npc-page, search-results | yes | yes | yes | no | kb | client>server>kb | reason: not wired; KB detail answers. |
 | `npc.friendly_to` | npc-page | no | partial | yes | no | kb | server>kb>void | reason: the KB's own classification; server faction templates exist but are not extracted. |
-| `npc.zone` | npc-page | partial | yes | yes | no | kb | server>client>kb | reason: no spawn extraction on the site side; the KB's zone text answers. |
-| `npc.title` | npc-page | yes | yes | yes | no | kb | client>server>kb | reason: `Creature` subname; wired 2026-12-15 into `npcs.title` from the 179-row client roster (`wow_world_db_build.py`). |
+| `npc.zone` | npc-page | partial | yes | yes | no | void | server>client>kb>void | reason: nothing renders zone on an npc page today — the KB's `npcs` table is an empty named absence (#584) and the overlay's spawn rows carry no ui-map join yet; the join is a card, not a silent swap. |
 | `npc.quests` | npc-page | partial | yes | yes | no | kb | server>kb>void | reason: the giver join is a name match on the read model, and the page says so when several NPCs share a name; the listed role, level and zone are the merge's. |
-| `npc.spawn` | npc-page | no | yes | no | no | server | server>void | reason: the pinned Forever dump `TDB_full_world_forever_2026_10_14.sql` (sha256 `3357f624…76d341`) owns the spawn table — its `creature` table measures 79,422 rows over 7,950 creature ids and 39 maps, against 10,118 `npcs` rows — and the map surface (`t_0396ed2d`, `t_1a2c6248`) now renders it: `npc-page` draws the Map row from the host cache's pin state (the chart linked only when one was built for this creature, the not-built reason named otherwise), while positions themselves draw on the map page. The cmangos `classicdb` 1.12 pin (`22b51464`) feeds the leveling planner only and answers no Forever spawn question. |
-| `npc.repair` | npc-page | no | yes | no | no | server | server>void | reason: the pinned Forever dump `TDB_full_world_forever_2026_10_14.sql` (sha256 `3357f624…76d341`) owns `creature_template.npcflag` — the UNIT_NPC_FLAG bitmask (vendor 0x80, repairer 0x1000). The KB `npcs`/`db2_creatures` rows carry no npcflag column, so the page prints the repair answer only from dump evidence recorded against this pin (queried 2026-12-07: NPC 1287 Marda Weller, npcflag 4224 = 0x1080), and otherwise prints the explicit unknown naming the searched KB columns/tables. |
+| `npc.spawn` | npc-page | no | yes | no | no | server | server>void | The overlay's `spawn.jsonl` — 100,258 spawn rows, rendered as the spawn table's map/x/y/z cells, each carrying the spawn row's own `sha256`/`version`/`commit` pins. reason: the CMaNGOS retirement killed the old TDB-dump citation; the oracle-derived world DB's own overlay owns spawns now (the 2026-12-15 ruling), and the client cannot answer spawn positions (the ladder's ownership list). |
+| `npc.repair` | npc-page | no | no | no | no | void | snapshot>void | reason: the old TDB-dump citation died with the CMaNGOS retirement (the 2026-12-15 ruling); the pinned EG Link vendor caches carry a `repairs` key and wiring it through the `--vendors` reduction is a card — nothing renders repair today. |
 | `trainer.list` | — | no | yes | no | no | void | server>void | reason: no trainer tables in the client; `npc_trainer` on the server; not rendered. |
 | `recipe.recipe` | wow-auction-flips/1 | yes | no | yes | no | kb | client>kb>void | reason: `SkillLineAbility` maps spells to professions; the KB's 2,349 recipes answer the auction screens. No diff has run. |
 | `recipe.reagents` | wow-auction-flips/1 | yes | no | yes | no | kb | client>kb>void | reason: no reagent disagreement was found (2,349 recipes compared, 0 disagree); the page still reads the KB, so a flip is provenance and 172 reagent rows name an item the client cannot name. |
