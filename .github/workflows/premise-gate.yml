@@ -1,0 +1,59 @@
+name: premise-check
+
+# Read-only PR-leg handoff for the premise gate. Runs the PR merge commit
+# with no secrets and no write token; it does not grade anything itself.
+# The grading job lives in premise-arm.yml and runs default-branch code with
+# a write token through workflow_run, checking out the BASE branch so the PR
+# under review can never edit the gate or the self-test that grades it
+# (D3). The PR's body and diff are read through the API, never executed.
+#
+# pull_request_target is deliberately not used: GitHub blocks that event by
+# default on public repositories, which made every premise run
+# startup_failure with zero jobs from #635 until this handoff replaced it
+# (the same wall the auto-merge arm hit; see auto-merge-arm.yml).
+#
+# The push leg below is a direct trigger (no PR involved) and keeps the
+# full-rescan job here. The `labeled` type keeps D5: the verdict re-lands
+# when verify/pass is set, so the arm workflow cannot arm ahead of the
+# premise verdict. Making premise-check a required status check would be a
+# ruleset change (a platform action), not this file's.
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited, ready_for_review, labeled]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  handoff:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: note the PR event for premise-arm
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: echo "premise handoff for PR $PR_NUMBER"
+
+  rescan:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: fetch main (this push is already checked out)
+        run: git fetch --depth=1 origin main:refs/remotes/origin/main
+      - name: the planted verdicts hold (self-test)
+        # Drives the stale/clean/review/missing-block paths and asserts the
+        # disarm argv (`gh pr merge N --disable-auto`, no REST auto_merge
+        # endpoint) plus the 404-tolerated/500-loud label-delete paths,
+        # the D1 version-bump/false-positive and D2 unrelated-row cases,
+        # and the D4 blocked-exit-non-zero mapping.
+        run: python3 testing/premise_check.py --self-test
+      - name: re-check every open PR's premises against the new main
+        # Exits non-zero when it leaves a PR stale (the regression the sweep
+        # exists to catch); review-only PRs are a human queue, not a failure.
+        run: python3 testing/premise_check.py --rescan
