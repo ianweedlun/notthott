@@ -80,6 +80,48 @@ HOST_PATH = "/home/"
 # B7: a KB absence is a sentence that names the field it refuses.
 KB_ABSENCE = "the KB records no {field} for this item"
 
+# The model block (t_ae4bc509): the item card leads with exactly one of the
+# component's two shapes. The absence sentence is the component's own
+# constant, copied here on purpose — a page that paraphrases it is a page
+# drifting from `renders::Kind::Item.absence()`, and this copy is what makes
+# the drift a gate failure instead of a silent wording change.
+RENDER_ABSENCE = ("The client records no model for this item, so the page "
+                  "shows none.")
+# One model state per page, and only the component's two shapes: a warm
+# `<figure>` or the absence sentence. The alternation is what makes a page
+# carrying BOTH — or a third shape, a bare `<img>` placeholder — fail as
+# "no single model state" rather than slipping through the cached arm.
+# The warm arm captures the src and the alt: the src must name THIS page's
+# id under the item kind (digits alone are not enough — `npc/25` is another
+# entity), and the alt is the entity's own name, so a profile-picture alt
+# or another item's name is a defect, not a cosmetic slip.
+RENDER_FIGURE_RE = re.compile(
+    r'<figure class="render"><img class="render-img" '
+    r'src="(?P<src>[^"]*)" alt="(?P<alt>[^"]*)" width="(?P<w>\d+)" '
+    r'height="(?P<h>\d+)" loading="lazy" decoding="async"></figure>'
+)
+# The absence is a paragraph with the component's marker and its sentence
+# and nothing else — the marker is what lets this gate tell "the component
+# said no model" from "some other block happens to be a <p>".
+RENDER_NONE_RE = re.compile(
+    r'<p class="render render-none" data-render="absent">(.*?)</p>', re.S
+)
+# renders::SIZE — the bake's square. Copied, like the absence sentence, so a
+# renderer that stops matching the baked bytes fails here by name.
+RENDER_SIZE = "320"
+
+
+def escape_attr(text: str) -> str:
+    """The component's own attribute escaping (`renders::escape_attr`).
+
+    Mirrored here so the alt check compares against what the renderer must
+    have written: a name carrying `"` or `&` is data, and a page that puts
+    it in the attribute raw is the defect this copy catches.
+    """
+    return (text.replace("&", "&amp;").replace("<", "&lt;")
+            .replace(">", "&gt;").replace('"', "&quot;")
+            .replace("'", "&#39;"))
+
 
 class Page:
     """Parses one item page: attributes, visible text, absences."""
@@ -118,7 +160,8 @@ def build_fixture(root: Path):
     return out / "wow-sync/databases/recipes/wow-forever-db/wow_read.db"
 
 
-def render(model: Path, out: Path, icons: Path | None = None) -> str:
+def render(model: Path, out: Path, icons: Path | None = None,
+           env: dict[str, str] | None = None) -> str:
     command = ["cargo", "run", "--quiet", "--locked", "--", "--read-model", str(model),
                "--out", str(out),
                "--professions-map", str(REPO / "testing" / "fixtures" / "professions" / "SkillLine-fixture.csv")]
@@ -129,6 +172,7 @@ def render(model: Path, out: Path, icons: Path | None = None) -> str:
         cwd=REPO / "site/render",
         capture_output=True,
         text=True,
+        env={**os.environ, **(env or {})},
     )
     if proc.returncode != 0:
         print("ITEM_PAGE_GATE FAIL render:", proc.stderr.strip())
@@ -254,9 +298,15 @@ def check_external_resources(raw: str, where: str):
         src = attr_value(m.group(0), "src")
         if src is None:
             continue
-        if not re.fullmatch(r"/icon/\d+\.png", src):
+        # In-tree bytes, and only in-tree bytes: the client icon a build
+        # copies under /icon/, and the model render a bake writes under
+        # /renders/ (t_ae4bc509 — the render is the same artifact-boundary
+        # case as the icon: a path inside the rendered tree, never a host).
+        # The shape is anchored, so a scheme, a host or a traversal is still
+        # an off-page reference and dies here.
+        if not re.fullmatch(r"/(?:icon/\d+|renders/(?:item|npc)/\d+)\.png", src):
             fail("external-resources",
-                 f"{where}: <img src=\"{src}\"> is not an in-tree icon path")
+                 f"{where}: <img src=\"{src}\"> is not an in-tree icon or render path")
 
 
 def icon_stamps(dist: Path):
@@ -422,6 +472,97 @@ def check_durability_replacement(dist: Path, model: Path):
                          f"but no recorded claim")
 
 
+def model_item_names(model: Path) -> dict[int, str]:
+    """The item id -> name map the render's alt text is built from."""
+    conn = sqlite3.connect(f"file:{model}?mode=ro", uri=True)
+    try:
+        return {row[0]: row[1] for row in conn.execute(
+            "select id, name from r_items where name is not null")}
+    finally:
+        conn.close()
+
+
+def check_model_renders(dist: Path, model: Path) -> None:
+    """Every item page leads its card with exactly one model state.
+
+    Three rules, and each one has a plant in --self-test that kills it by
+    name:
+
+    * one state, never zero and never two — a page that silently drops the
+      block, or carries the figure AND the absence sentence, has no single
+      answer to "does this item have a model", and that is the defect;
+    * the state leads the card, before the name — a render buried under the
+      fact rows is not the prominent model shot this page exists to show;
+    * the warm state's src is THIS item's id under the item kind, its box
+      is the bake's square, and its alt is this item's own (escaped) name —
+      the three ways a figure can point at the wrong thing while looking
+      perfectly fine.
+    """
+    names = model_item_names(model)
+    for item_id in sorted(int(p.name) for p in (dist / "item").iterdir()):
+        html = (dist / "item" / str(item_id) / "index.html").read_text()
+        figures = list(RENDER_FIGURE_RE.finditer(html))
+        absences = list(RENDER_NONE_RE.finditer(html))
+        # A bare `render-img` that no figure carries is a third shape — a
+        # hand-placed image standing in for the component's answer.
+        if html.count('class="render-img"') != len(figures):
+            fail("model-render",
+                 f"item {item_id}: a render-img outside the component's figure")
+        if len(figures) + len(absences) != 1:
+            fail(
+                "model-render",
+                f"item {item_id}: {len(figures)} warm figure(s) and "
+                f"{len(absences)} absence sentence(s) — an item page carries "
+                "exactly one model state",
+            )
+        state = (figures + absences)[0]
+        card = html.find('<div class="item-card')
+        name_at = html.find("<h1 ", card) if card >= 0 else -1
+        if not 0 <= card < state.start() < name_at:
+            fail(
+                "model-render",
+                f"item {item_id}: the model state does not lead the item card "
+                "(it must sit inside the card, before the name)",
+            )
+        if figures:
+            src = state.group("src")
+            # The bytes the page names: a figure is only a render if the tree
+            # it ships in carries the file. The build copies the cache into
+            # `renders/<kind>/`, so a warm page whose image is missing is the
+            # 404 this rule exists to catch — not a cosmetic gap.
+            shipped = dist / "renders" / "item" / f"{item_id}.png"
+            if not shipped.is_file() or shipped.stat().st_size == 0:
+                fail("model-render",
+                     f"item {item_id}: the figure serves {src!r} but the tree "
+                     f"carries no such bytes (renders/item/{item_id}.png)")
+            if figures[0].group("w") != RENDER_SIZE or figures[0].group("h") != RENDER_SIZE:
+                fail("model-render",
+                     f"item {item_id}: the figure box is "
+                     f"{figures[0].group('w')}x{figures[0].group('h')}, "
+                     f"the bake writes {RENDER_SIZE}x{RENDER_SIZE}")
+            if src != f"/renders/item/{item_id}.png":
+                fail(
+                    "model-render",
+                    f"item {item_id}: the figure serves {src!r}, not this "
+                    f"item's own render (/renders/item/{item_id}.png)",
+                )
+            expected_alt = f"{escape_attr(names[item_id])} model"
+            if state.group("alt") != expected_alt:
+                fail(
+                    "model-render",
+                    f"item {item_id}: the alt is {state.group('alt')!r}, not "
+                    f"the item's own escaped name ({expected_alt!r})",
+                )
+        else:
+            sentence = state.group(1).strip()
+            if sentence != RENDER_ABSENCE:
+                fail(
+                    "model-render",
+                    f"item {item_id}: the absence reads {sentence!r}, not the "
+                    "component's own sentence",
+                )
+
+
 def check_pages(dist: Path, stamps: tuple, model: Path | None = None):
     """B5/B6/B7/B8/B10/B11/B15 over the fresh render, plus the
     no-wowhead-citations rule (t_0f5749e6) and the durability replacement
@@ -535,6 +676,7 @@ def check_pages(dist: Path, stamps: tuple, model: Path | None = None):
     # by this one; a page that is otherwise clean still owes its note.
     if model is not None:
         check_durability_replacement(dist, model)
+        check_model_renders(dist, model)
 
 
 def check_golden_manifest(model: Path, golden: Path):
@@ -789,6 +931,40 @@ def plant_page(rule: str, page_html: str) -> str:
     if rule == "external-resources":
         anchor = "</main>" if "</main>" in page_html else "</body>"
         return page_html.replace(anchor, f'<script src="https://cdn.example/x.js"></script>{anchor}', 1)
+    if rule == "model-render":
+        # The block dropped outright — the page that shows no answer at all
+        # (no render, no sentence): the silent gap the rule exists to stop.
+        return re.sub(
+            r'<figure class="render">.*?</figure>'
+            r'|<p class="render render-none" data-render="absent">.*?</p>',
+            "", page_html, count=1, flags=re.DOTALL)
+    if rule == "model-render-twice":
+        # Two answers on one page: whatever state the page carries, a second
+        # one is appended — a figure and its absence side by side is the
+        # shape a "fall back" regression would ship.
+        m = re.search(
+            r'(<figure class="render">.*?</figure>'
+            r'|<p class="render render-none" data-render="absent">.*?</p>)',
+            page_html, flags=re.DOTALL)
+        assert m is not None, "the page carries no model state to duplicate"
+        return page_html.replace(
+            m.group(1),
+            m.group(1) + '<p class="render render-none" data-render="absent">'
+            + RENDER_ABSENCE + "</p>", 1)
+    if rule == "model-render-kind":
+        # The same number is a different entity under the other kind.
+        return page_html.replace('src="/renders/item/', 'src="/renders/npc/', 1)
+    if rule == "model-render-other-id":
+        # A real warm file, the wrong item: the page looks correct and shows
+        # somebody else's model.
+        return re.sub(r'src="/renders/item/\d+\.png"',
+                      'src="/renders/item/999999.png"', page_html, count=1)
+    if rule == "model-render-buried":
+        # Inside the card, but under the fact rows instead of leading it.
+        m = re.search(r'(<figure class="render">.*?</figure>)', page_html, re.DOTALL)
+        assert m is not None, "the page carries no figure to move"
+        moved = page_html.replace(m.group(1), "", 1)
+        return moved.replace("</table>", "</table>" + m.group(1), 1)
     raise AssertionError(rule)
 
 
@@ -914,6 +1090,13 @@ def self_test(dist: Path, expected_rows: list, expected_skipped: int):
         ("external-resources", "item/869/index.html",
          lambda: plant_external_reference(
              read_pristine("item/869/index.html"), "img-single")),
+        # The model block (t_ae4bc509): a cold page that drops the block has
+        # no state at all, and a page carrying two states has no single
+        # answer to "does this item have a model".
+        ("model-render", "item/872/index.html",
+         lambda: plant_page("model-render", read_pristine("item/872/index.html"))),
+        ("model-render", "item/870/index.html",
+         lambda: plant_page("model-render-twice", read_pristine("item/870/index.html"))),
     ]
     pristine_pages = {rel: (dist / rel).read_text() for _, rel, _ in scenarios}
     pristine_search = (dist / "search.json").read_text()
@@ -1171,6 +1354,95 @@ def self_test(dist: Path, expected_rows: list, expected_skipped: int):
             os.environ.pop(DIST_ENV, None)
             os.environ.pop(GOLDEN_ENV, None)
             shutil.rmtree(root / "golden-icons", ignore_errors=True)
+
+        # The model block's warm arm (t_ae4bc509): a SECOND tree rendered
+        # with the component's cache override pointed at a scratch store, so
+        # the `<figure>` arm is exercised by the real renderer exactly as a
+        # host-local bake fills it — and a page in the SAME tree with no
+        # baked file still owes the absence. The committed goldens are never
+        # touched: this tree is compared against its own copy.
+        warm_cache = root / "renders-warm"
+        (warm_cache / "item").mkdir(parents=True, exist_ok=True)
+        for covered in ("868", "869", "872", "874"):
+            (warm_cache / "item" / f"{covered}.png").write_bytes(fixture_png())
+        dist_warm = root / "dist-renders"
+        render(model, dist_warm, env={"NOTTHOTT_RENDERS": str(warm_cache)})
+        warm869 = (dist_warm / "item/869/index.html").read_text()
+        warm868 = (dist_warm / "item/868/index.html").read_text()
+        warm874 = (dist_warm / "item/874/index.html").read_text()
+        cold870 = (dist_warm / "item/870/index.html").read_text()
+        if ('<figure class="render"><img class="render-img" '
+                'src="/renders/item/869.png"' not in warm869):
+            print("ITEM_PAGE_GATE SELF-TEST FAIL: the warm-cache render drew "
+                  "no figure for the baked item 869 — the component's warm "
+                  "arm never reached the page")
+            sys.exit(1)
+        # 868 is the fixture's only weapon (`item_class = 'Weapon'`), and it
+        # is the card's other half: weapons have no route of their own, so a
+        # weapon page is this same template and must draw its own render.
+        if "data-value=\"Weapon\"" not in warm868:
+            print("ITEM_PAGE_GATE SELF-TEST FAIL: fixture item 868 is no longer "
+                  "a weapon — the weapon sample this gate proves has moved")
+            sys.exit(1)
+        if ('<figure class="render"><img class="render-img" '
+                'src="/renders/item/868.png"' not in warm868):
+            print("ITEM_PAGE_GATE SELF-TEST FAIL: the baked weapon (item 868) "
+                  "drew no figure — the item template stopped covering weapons")
+            sys.exit(1)
+        # 874's name is hostile (quotes, an ampersand, angle brackets): the
+        # alt must carry it escaped, or the attribute closes early and the
+        # name leaks into the markup.
+        hostile_alt = ('alt="Salt &amp; Pepper &#39;Cursed&#39; '
+                       '&quot;Beta&quot; &lt;v2&gt; model"')
+        if hostile_alt not in warm874:
+            print("ITEM_PAGE_GATE SELF-TEST FAIL: the figure for the hostile "
+                  "name (874) does not carry the escaped name in its alt")
+            sys.exit(1)
+        if RENDER_ABSENCE not in cold870 or "<figure" in cold870:
+            print("ITEM_PAGE_GATE SELF-TEST FAIL: the warm-cache tree did not "
+                  "fall to the absence for the unbaked item 870 — the key is "
+                  "per entity, never per page class")
+            sys.exit(1)
+
+        os.environ[DIST_ENV] = str(dist_warm)
+        os.environ[GOLDEN_ENV] = str(root / "golden-renders")
+        shutil.copytree(dist_warm, root / "golden-renders")
+        shutil.copy2(GOLDEN / MANIFEST, root / "golden-renders" / MANIFEST)
+        try:
+            baseline = run_gate()
+            if baseline.returncode != 0:
+                print("ITEM_PAGE_GATE SELF-TEST FAIL: stale-plant-residue — "
+                      "the warm-cache tree is red before any plant:")
+                print(baseline.stdout + baseline.stderr)
+                sys.exit(1)
+            (dist_warm / "item/869/index.html").write_text(
+                plant_page("model-render-kind", warm869))
+            expect_red("model-render", run_gate())
+            (dist_warm / "item/869/index.html").write_text(warm869)
+            (dist_warm / "item/869/index.html").write_text(
+                plant_page("model-render-other-id", warm869))
+            expect_red("model-render", run_gate())
+            (dist_warm / "item/869/index.html").write_text(warm869)
+            (dist_warm / "item/869/index.html").write_text(
+                plant_page("model-render-buried", warm869))
+            expect_red("model-render", run_gate())
+            (dist_warm / "item/869/index.html").write_text(warm869)
+            # The page draws a figure whose bytes the tree does not ship —
+            # what a build that forgets the copy (or a swap that eats the
+            # bake's served dir) leaves behind. The baseline copy loses the
+            # same file so this arm, not the golden diff, is what fires.
+            warm_png = (dist_warm / "renders/item/868.png").read_bytes()
+            (dist_warm / "renders/item/868.png").unlink()
+            (root / "golden-renders/renders/item/868.png").unlink()
+            try:
+                expect_red("model-render", run_gate())
+            finally:
+                (dist_warm / "renders/item/868.png").write_bytes(warm_png)
+                (root / "golden-renders/renders/item/868.png").write_bytes(warm_png)
+        finally:
+            os.environ.pop(DIST_ENV, None)
+            os.environ.pop(GOLDEN_ENV, None)
+            shutil.rmtree(root / "golden-renders", ignore_errors=True)
     finally:
         # Leave no residue even on a failed run: every mutated surface is
         # restored byte for byte, and the scratch root itself is removed
