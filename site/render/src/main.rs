@@ -244,6 +244,23 @@ fn main() {
                 std::process::exit(1);
             }
         };
+    // The "Reward from" relation, grouped per item in one pass: the quests
+    // that give the item, read from the read model's persisted
+    // `r_quest_rewards` — never a live scrape. A model that never built the
+    // quests group answers with an empty list, and the page then renders no
+    // table at all (the hide-when-empty rule), never a stub.
+    let mut rewards_by_item: BTreeMap<i64, Vec<notthott_data::QuestRef>> = BTreeMap::new();
+    match model.item_reward_quests_all() {
+        Ok(pairs) => {
+            for (item_id, quest) in pairs {
+                rewards_by_item.entry(item_id).or_default().push(quest);
+            }
+        }
+        Err(e) => {
+            eprintln!("NOTTHOTT-SITE FAIL: {e}");
+            std::process::exit(1);
+        }
+    }
     // Page rendering is embarrassingly parallel: a page's bytes depend only
     // on the model and the page's own inputs, so workers write disjoint files
     // into the same staging tree. Writes may interleave; the bytes cannot
@@ -282,6 +299,7 @@ fn main() {
             item,
             drops,
             objective_items.contains(&item.id),
+            rewards_by_item.get(&item.id).map(Vec::as_slice).unwrap_or(&[]),
             stamp.as_ref(),
             &comments,
         );
@@ -1528,6 +1546,75 @@ fn drops_section(drops: &[ItemDrop], is_objective: bool, page_built_at: &str) ->
     out
 }
 
+/// One reusable bottom-of-page relation table — Wowhead's "Related" strip
+/// shape, without its scraped sources: the heading carries the count of the
+/// rows the table actually has (`Reward from (1)`), every row links to an
+/// entity page of our own, and a table with no rows is not emitted at all.
+/// The hide-when-empty rule is Wowhead's own (item 19019 shows 3 of ~19
+/// possible item tabs), and it is what keeps a page from advertising a
+/// section it cannot fill.
+///
+/// `marker` is the section's stable identity in the markup
+/// (`data-relation="reward-from"`); the gate counts rows per marker, never
+/// trusting the heading's number as the source of truth.
+fn relation_table(label: &str, marker: &str, columns: &[&str], rows: &[String]) -> String {
+    if rows.is_empty() {
+        return String::new();
+    }
+    let mut head = String::new();
+    for column in columns {
+        let _ = write!(head, r#"<th scope="col">{}</th>"#, esc(column));
+    }
+    let count = rows.len();
+    let table = format!(
+        "<table>\n<thead><tr>{head}</tr></thead>\n<tbody>{rows}</tbody>\n</table>",
+        rows = rows.concat(),
+    );
+    format!(
+        "<section class=\"relation-table\" data-relation=\"{marker}\">\n<h2>{label} ({count})</h2>\n{table}\n</section>\n",
+        marker = esc(marker),
+        label = esc(label),
+        table = table_wrap(&format!("{label} ({count})"), &table),
+    )
+}
+
+/// One "Reward from" row: the quest's own page when the model holds a name
+/// and a page for it, the merge's name plus the route's own sentence
+/// otherwise — never a link to a 404 (the `QuestRef` route contract).
+fn quest_relation_row(quest: &notthott_data::QuestRef) -> String {
+    match (quest.route, quest.name.as_deref()) {
+        (ItemRoute::Page, Some(name)) => format!(
+            r#"<tr><td><a href="/quest/{id}/">{name}</a></td></tr>"#,
+            id = quest.id,
+            name = esc(name),
+        ),
+        (ItemRoute::NoName, Some(name)) => format!(
+            r#"<tr><td>{name} <span class="absent" data-absent="1">the quest merge records no name for quest {id}, so it has no page to link to</span></td></tr>"#,
+            id = quest.id,
+            name = esc(name),
+        ),
+        (ItemRoute::NoId, _) => format!(
+            r#"<tr><td>quest {id} <span class="absent" data-absent="1">the reward row names no quest id</span></td></tr>"#,
+            id = quest.id,
+        ),
+        // No name at all (or no row): the id is the whole answer, and the
+        // sentence names why there is no page to link to.
+        (_, _) => format!(
+            r#"<tr><td>quest {id} <span class="absent" data-absent="1">the read model carries no named quest row for this reward's quest id</span></td></tr>"#,
+            id = quest.id,
+        ),
+    }
+}
+
+/// The item page's "Reward from" table: the quests that hand this item out,
+/// persisted in `r_quest_rewards` at build time (the KB's quest sources
+/// first, the pinned polestar reward rows for what it never carried — never
+/// a live scrape).
+fn reward_from_section(quests: &[notthott_data::QuestRef]) -> String {
+    let rows: Vec<String> = quests.iter().map(quest_relation_row).collect();
+    relation_table("Reward from", "reward-from", &["Quest"], &rows)
+}
+
 /// The repository root that holds the comment path, if the process was
 /// started inside one (the build and the test both are). Walk up from the
 /// working directory so a render from a subdirectory still gates the same
@@ -1573,6 +1660,7 @@ fn render_item_page(
     item: &notthott_data::Item,
     drops: &[ItemDrop],
     is_objective: bool,
+    rewards: &[notthott_data::QuestRef],
     icon: Option<&IconStamp>,
     comments: &str,
 ) -> String {
@@ -1677,6 +1765,9 @@ fn render_item_page(
 
     // B6: the page names the model's own stamps in visible text.
     let drops_html = drops_section(drops, is_objective, page_built_at);
+    // The bottom relation tables (Wowhead's placement, our sources). A table
+    // with no rows renders nothing at all — the hide-when-empty rule.
+    let relations_html = reward_from_section(rewards);
     // The item card (2026-12-17, owner note "item pages still lack tooltip
     // design a la Wowhead"): the page's subject is presented the way the
     // game presents it — one bordered card, the client's icon at the top
@@ -1696,7 +1787,7 @@ fn render_item_page(
 </table>
 </div>
 <p>Item {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
-{drops_html}
+{drops_html}{relations_html}
 {comments}
 </div>"#,
         quality_class = quality::class_suffix(item.quality_id.answered().copied()),
@@ -1707,6 +1798,7 @@ fn render_item_page(
         icon_block = icon_block,
         rows = rows,
         drops_html = drops_html,
+        relations_html = relations_html,
         comments = comments,
     );
     design::shell(&title, "", &main, page_built_at, model.build(), "")
