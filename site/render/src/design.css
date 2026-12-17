@@ -429,8 +429,9 @@ thead th { border-bottom: 2px solid var(--line-strong); font-size: 0.78rem; lett
    hue-preserving counterpart per tier, because three canonical values are
    unreadable on it (#ffffff common 1.15:1, #1eff00 uncommon 1.19:1, #e6cc80
    artifact 1.38:1 against #f5efe3); every paper value below measures at
-   least 4.9:1 there. The tooltip is a dark bubble on every page, so it
-   shares the dark set. */
+   least 4.9:1 there. The item card is navy and the tooltip is a dark
+   bubble on every page, so both share the dark set — a paper hex on the
+   card's `#080e28` would be the same mistake in the other direction. */
 :root {
   --q-poor: #6b6457;      /* 5.11:1 on paper */
   --q-common: #5b564c;    /* 6.37:1 */
@@ -442,6 +443,7 @@ thead th { border-bottom: 2px solid var(--line-strong); font-size: 0.78rem; lett
   --q-heirloom: #0a5f74;  /* 6.32:1 */
 }
 body.night,
+.item-card,
 #ntt-tooltip {
   --q-poor: #9d9d9d;
   --q-common: #ffffff;
@@ -471,9 +473,9 @@ body.night,
    its quality colour, and the receipt-bearing fact rows inside the card.
    The rows are the same claims the gate already checks; the card is a skin
    over them, so a value prints once, with its receipt. One palette: the
-   quality colours are the six the search preview prints (the night block
-   below carries the same six), so an epic is one purple everywhere. A
-   quality with no slot renders in the card's own ink — never a guess. */
+   card takes the shared `--q-*` dark set above (the same eight tiers the
+   search rows print), so an epic is one purple everywhere. A quality the
+   table does not define renders in the card's own ink — never a guess. */
 .item-card {
   box-sizing: border-box;
   max-width: 30rem;
