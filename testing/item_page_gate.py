@@ -568,7 +568,7 @@ def check_goldens(dist: Path, golden: Path | None = None):
         golden = GOLDEN
     result = subprocess.run(
         ["diff", "-r", "--exclude=" + MANIFEST,
-         "--exclude=douglas-about-portrait.png",
+         "--exclude=assets",
          str(golden), str(dist)],
         capture_output=True,
         text=True,

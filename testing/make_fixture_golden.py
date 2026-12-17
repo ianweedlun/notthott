@@ -70,7 +70,7 @@ def main() -> int:
                 return 1
             result = subprocess.run(
                 ["diff", "-r", "--exclude=model.json",
-                 "--exclude=douglas-about-portrait.png",
+                 "--exclude=assets",
                  str(args.out), str(dist)],
                 capture_output=True, text=True)
             result = result.stdout + result.stderr

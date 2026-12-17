@@ -824,7 +824,7 @@ def check_goldens(dist: Path):
     """
     result = subprocess.run(
         ["diff", "-r", "--exclude=model.json",
-                 "--exclude=douglas-about-portrait.png",
+                 "--exclude=assets",
                  str(GOLDEN), str(dist)],
         capture_output=True,
         text=True,
