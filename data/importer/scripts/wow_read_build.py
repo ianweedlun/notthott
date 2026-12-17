@@ -275,6 +275,11 @@ OVERLAY_PACKAGE_FILE = 'forever-db/datapackage.json'
 # these two files are what a visitor-facing NPC page can cite. Like the
 # drop overlay they are never written into the KB: the read model joins
 # them, the stamps travel with the rows.
+QUEST_REWARD_FILE = 'forever-db/data/quest_reward.jsonl'
+# The reward kinds the item page's "Reward from" table can cite: an item the
+# quest hands out, or an item in one of its choice slots. Reputation rows are
+# a different relation (the quest page's `r_quest_detail.reputation`).
+REWARD_KINDS = ('item', 'choice')
 OVERLAY_NPC_FILE = 'forever-db/data/npc.jsonl'
 OVERLAY_SPAWN_FILE = 'forever-db/data/spawn.jsonl'
 # The vendor stock the read model joins for "what do they sell": reduced by
@@ -1004,10 +1009,87 @@ def _self_test_mode() -> int:
         _refuse_bad_input(index_path, index_manifest, sha(index_path),
                           'The quest-entity index')
         checks += 1
-    print(f'self-test: {checks} checks passed; 5 planted defects died '
+        # Canary 8 (relation tables): a pinned reward file whose bytes
+        # disagree with the sha its own datapackage.json declares refuses by
+        # name before a single reward row lands — the same corruption class
+        # as canaries 1/6/7. The honest path then imports exactly the item
+        # and choice rows: the reputation row in the same file is a
+        # different relation and must never become an item relation.
+        reward_dir = root / 'reward'
+        (reward_dir / 'forever-db/data').mkdir(parents=True)
+        reward_path = reward_dir / 'forever-db/data/quest_reward.jsonl'
+        reward_path.write_text(
+            '\n'.join(json.dumps(row) for row in (
+                {'quest': 705, 'id': 868, 'kind': 'item', 'count': 1},
+                {'quest': 700, 'id': 870, 'kind': 'choice', 'count': 1},
+                {'quest': 705, 'id': 87, 'kind': 'rep', 'count': 250},
+            )) + '\n', encoding='utf-8')
+        package_path = reward_dir / 'forever-db/datapackage.json'
+
+        def _write_reward_package(declared):
+            package_path.write_text(json.dumps({
+                'version': 'test',
+                'resources': [{'path': 'forever-db/data/quest_reward.jsonl',
+                               'hash': 'sha256:' + declared}]}),
+                encoding='utf-8')
+
+        def _reward_dbs():
+            src_db = sqlite3.connect(':memory:')
+            src_db.row_factory = sqlite3.Row
+            src_db.execute('create table items(id integer primary key, '
+                           'name text, effects text)')
+            src_db.executemany('insert into items values (?,?,?)', [
+                (868, 'Thunderfury', 'x'), (870, 'Other', 'y'),
+                (87, 'Rep Figure', 'z')])
+            dst_db = sqlite3.connect(':memory:')
+            dst_db.execute(
+                'create table r_quest_rewards(quest_id integer, item_id integer, '
+                'name text, effect text, built_at text, '
+                'primary key(quest_id, item_id))')
+            return src_db, dst_db
+
+        stamp = {'root': reward_dir, 'reward_asset': reward_path,
+                 'reward_sha256': sha(reward_path), 'version': 'test',
+                 'release': '', 'commit': '', 'absent': ''}
+        _write_reward_package('0' * 64)
+        src_db, dst_db = _reward_dbs()
+        try:
+            _load_quest_rewards(dst_db, src_db, 'built', stamp)
+        except SystemExit as exc:
+            assert 'corrupt' in str(exc) and 'declares' in str(exc), \
+                f'reward corruption refused without naming the sha: {exc}'
+            print('canary corrupted-reward-sha: refused: '
+                  + str(exc).replace(str(reward_path), reward_path.name))
+        else:
+            raise AssertionError('corrupted reward file was imported silently')
+        checks += 1
+        _write_reward_package(sha(reward_path))
+        src_db, dst_db = _reward_dbs()
+        meta = _load_quest_rewards(dst_db, src_db, 'built', stamp)
+        landed = dst_db.execute(
+            'select quest_id, item_id from r_quest_rewards '
+            'order by 1, 2').fetchall()
+        assert landed == [(700, 870), (705, 868)], \
+            f'reward rows drifted from item+choice: {landed}'
+        assert meta['quest_reward_rows'] == '2' and not meta['quest_reward_absent'], \
+            f'reward meta drifted: {meta}'
+        checks += 1
+        # An absent file is a named absence, never a refusal: CI holds no
+        # polestar checkout and every other surface must still build.
+        src_db, dst_db = _reward_dbs()
+        absent = _load_quest_rewards(
+            dst_db, src_db, 'built', dict(stamp, reward_asset=None))
+        assert absent['quest_reward_rows'] == '0' and absent['quest_reward_absent'], \
+            f'absent reward file was not a named absence: {absent}'
+        assert dst_db.execute(
+            'select count(*) from r_quest_rewards').fetchone()[0] == 0, \
+            'absent reward file still imported rows'
+        checks += 1
+    print(f'self-test: {checks} checks passed; 7 planted defects died '
           '(corrupted-extract-sha refused, corrupted-merge-sha refused, '
-          'corrupted-quest-index-sha refused, unknown-item max_durability '
-          'refused, additive join kept every KB row)')
+          'corrupted-quest-index-sha refused, corrupted-reward-sha refused, '
+          'unknown-item max_durability refused, additive join kept every KB '
+          'row, reward import kept only item+choice)')
     return 0
 
 
@@ -1485,7 +1567,8 @@ def overlay_stamp():
     stamp = {'root': None, 'asset': None, 'sha256': '', 'version': '',
              'release': '', 'commit': '', 'absent': '',
              'npc_asset': None, 'npc_sha256': '',
-             'spawn_asset': None, 'spawn_sha256': ''}
+             'spawn_asset': None, 'spawn_sha256': '',
+             'reward_asset': None, 'reward_sha256': ''}
     # The pin is a manifest fact, so its release and commit are read from there
     # even when the root comes from an override: a row's provenance names the
     # revision the manifest pins, never "a checkout somewhere".
@@ -1523,7 +1606,8 @@ def overlay_stamp():
     # is a named absence for that surface only — the drop overlay keeps
     # serving from the files that are present.
     for key, name in (('npc_asset', OVERLAY_NPC_FILE),
-                      ('spawn_asset', OVERLAY_SPAWN_FILE)):
+                      ('spawn_asset', OVERLAY_SPAWN_FILE),
+                      ('reward_asset', QUEST_REWARD_FILE)):
         candidate = root / name
         if candidate.is_file():
             stamp[key] = candidate
@@ -1539,20 +1623,32 @@ def overlay_stamp():
     return stamp
 
 
+def _declared_resource_sha(stamp, name):
+    """The sha256 `datapackage.json` declares for one resource, '' if none.
+
+    The declaration is the dataset's own claim about the bytes it ships; a
+    file whose hash disagrees with it is corrupt, and a file it does not
+    declare cannot be cited by a row. Raises on an unreadable package so the
+    caller can name that absence instead of importing unattributed rows.
+    """
+    package = json.loads((stamp['root'] / OVERLAY_PACKAGE_FILE)
+                         .read_text(encoding='utf-8'))
+    resource = next((entry for entry in package.get('resources') or []
+                     if str(entry.get('path', '')).endswith(name)), None)
+    declared = str((resource or {}).get('hash') or '')
+    if declared.startswith('sha256:'):
+        declared = declared[len('sha256:'):]
+    return declared
+
+
 def _overlay_package(stamp):
     """(version, declared sha256) from the dataset's own datapackage.json."""
     package = json.loads((stamp['root'] / OVERLAY_PACKAGE_FILE)
                          .read_text(encoding='utf-8'))
-    def declared_for(name):
-        resource = next((entry for entry in package.get('resources') or []
-                         if entry.get('path', '').endswith(name)), None)
-        declared = str((resource or {}).get('hash') or '')
-        if declared.startswith('sha256:'):
-            declared = declared[len('sha256:'):]
-        return declared
-    return (str(package.get('version') or ''), declared_for('item_source.jsonl'),
-            declared_for(OVERLAY_NPC_FILE.split('/')[-1]),
-            declared_for(OVERLAY_SPAWN_FILE.split('/')[-1]))
+    return (str(package.get('version') or ''),
+            _declared_resource_sha(stamp, 'item_source.jsonl'),
+            _declared_resource_sha(stamp, OVERLAY_NPC_FILE.split('/')[-1]),
+            _declared_resource_sha(stamp, OVERLAY_SPAWN_FILE.split('/')[-1]))
 
 
 def _load_item_source_overlay(dst, src, built, stamp):
@@ -1687,6 +1783,71 @@ def _declared_overlay_sha(stamp, name, actual, meta, absent_key):
             f'The pinned dataset is corrupt; no {absent_key.replace("_absent", "")} '
             'row is imported from it.')
     return declared
+
+
+def _load_quest_rewards(dst, src, built, stamp):
+    """Fill `r_quest_rewards` from the pinned polestar `quest_reward.jsonl`.
+
+    The KB's `item_sources` is the higher tier and its `kind='quest'` rows are
+    imported by the caller first; the oracle KB ships none of them, so the
+    pinned dataset is the whole of "Reward from" today. A row is one item a
+    quest hands out (kind `item`) or offers in a choice slot (kind `choice`);
+    reputation rows are not items and are not imported here.
+
+    An absent clone or file is a named absence — CI holds no polestar
+    checkout, and the read model must still serve every other row. Bytes that
+    disagree with the hash the dataset's own `datapackage.json` declares are
+    corruption, and the build refuses rather than import rows it cannot
+    attribute.
+    """
+    meta = {'quest_reward_source': '', 'quest_reward_sha256': '',
+            'quest_reward_version': '', 'quest_reward_release': '',
+            'quest_reward_commit': '', 'quest_reward_rows': '0',
+            'quest_reward_absent': ''}
+    asset = stamp.get('reward_asset')
+    if asset is None:
+        meta['quest_reward_absent'] = (
+            stamp.get('absent')
+            or f'pinned {OVERLAY_CLONE} clone has no {QUEST_REWARD_FILE}')
+        return meta
+    try:
+        declared = _declared_resource_sha(stamp, QUEST_REWARD_FILE.split('/')[-1])
+    except (OSError, ValueError):
+        meta['quest_reward_absent'] = f'{OVERLAY_PACKAGE_FILE} is unreadable'
+        return meta
+    if not declared:
+        meta['quest_reward_absent'] = (
+            f'{OVERLAY_PACKAGE_FILE} declares no sha256 for {QUEST_REWARD_FILE}')
+        return meta
+    if declared != stamp['reward_sha256']:
+        raise SystemExit(
+            f'WOW_READ_BUILD FAIL: {asset} is sha256 '
+            f'{stamp["reward_sha256"]}, but {OVERLAY_PACKAGE_FILE} declares '
+            f'{declared}. The pinned dataset is corrupt; no reward row is '
+            'imported from it.')
+    meta.update(quest_reward_source=str(asset),
+                quest_reward_sha256=stamp['reward_sha256'],
+                quest_reward_version=stamp.get('version', ''),
+                quest_reward_release=stamp.get('release', ''),
+                quest_reward_commit=stamp.get('commit', ''))
+    items = {row['id']: (row['name'], row['effects']) for row in src.execute(
+        'select id, name, effects from items')}
+    rows = 0
+    for row in _jsonl(asset):
+        if row.get('kind') not in REWARD_KINDS:
+            continue
+        quest_id, item_id = row.get('quest'), row.get('id')
+        if quest_id is None or item_id is None:
+            continue
+        name, effect = items.get(int(item_id), (None, None))
+        # A pair the KB already carried is not counted twice; only rows this
+        # dataset actually wrote are attributed to it.
+        inserted = dst.execute(
+            'insert or ignore into r_quest_rewards values (?,?,?,?,?)',
+            (int(quest_id), int(item_id), name, effect, built))
+        rows += inserted.rowcount if inserted.rowcount > 0 else 0
+    meta['quest_reward_rows'] = str(rows)
+    return meta
 
 
 def _load_npcs(dst, src, built_npcs, overlay):
@@ -2468,6 +2629,8 @@ def main():
                   == overlay['sha256']
                   and stored.get('item_source_overlay_version', '')
                   == overlay['version']
+                  and stored.get('quest_reward_sha256', '')
+                  == (overlay.get('reward_sha256') or '')
                   and stored.get('npc_overlay_npc_sha256', '')
                   == overlay.get('npc_sha256', '')
                   and stored.get('npc_vendors_sha256', '') == vendors_sha
@@ -2488,6 +2651,8 @@ def main():
                    == overlay['sha256']
                    and stored.get('item_source_overlay_version', '')
                    == overlay['version']
+                   and stored.get('quest_reward_sha256', '')
+                   == (overlay.get('reward_sha256') or '')
                    and stored.get('npc_overlay_npc_sha256', '')
                    == overlay.get('npc_sha256', '')
                    and stored.get('npc_vendors_sha256', '') == vendors_sha)
@@ -2741,6 +2906,7 @@ def main():
     # Rewards: the KB already knows which quest hands out which item. The
     # join is on item_sources, where kind='quest' stores the quest id in
     # source_id and the quest name in name.
+    reward_meta = {}
     if 'quests' in groups:
       for row in src.execute(
             "select s.item_id as item_id, s.source_id as quest_id, i.name as name, "
@@ -2748,6 +2914,10 @@ def main():
             "where s.kind = 'quest' order by s.source_id, i.name collate nocase, s.item_id"):
         dst.execute('insert or ignore into r_quest_rewards values (?,?,?,?,?)',
                     (row['quest_id'], row['item_id'], row['name'], row['effect'], built_quests))
+      # The pinned polestar reward rows fill what the KB never carried (the
+      # oracle KB has no kind='quest' item_sources rows at all). The KB wins
+      # on a shared (quest, item) pair: insert-or-ignore above ran first.
+      reward_meta = _load_quest_rewards(dst, src, built_quests, overlay)
 
     quests_meta = _load_quests(dst, src, built_quests) if 'quests' in groups else {}
     if 'quests' in groups:
@@ -2812,6 +2982,13 @@ def main():
         ('client_attribution', quests_meta['client_attribution']),
         ('quests_by_source', json.dumps(by_source, sort_keys=True)),
         ('objectives_checked_at', quests_meta['objectives_checked_at']),
+        ('quest_reward_source', reward_meta['quest_reward_source']),
+        ('quest_reward_sha256', reward_meta['quest_reward_sha256']),
+        ('quest_reward_version', reward_meta['quest_reward_version']),
+        ('quest_reward_release', reward_meta['quest_reward_release']),
+        ('quest_reward_commit', reward_meta['quest_reward_commit']),
+        ('quest_reward_rows', reward_meta['quest_reward_rows']),
+        ('quest_reward_absent', reward_meta['quest_reward_absent']),
         ]
     if 'items' in groups:
         pairs += [

@@ -494,6 +494,23 @@ def main():
     ]
     spawn_text = "".join(json.dumps(row, sort_keys=True) + "\n" for row in spawn_rows)
     pinned_write(forever / "spawn.jsonl", spawn_text)
+    # The item page's "Reward from" table: the pinned polestar reward rows
+    # the read model ingests into `r_quest_rewards`. 705 hands out 868 (kind
+    # `item`); 700 offers 870 in a choice slot (kind `choice`, imported the
+    # same way); the `rep` row is not an item relation and must not land in
+    # the table. 874 and 100 are named by no reward row, so their pages emit
+    # no table at all (the hide-when-empty rule). 868 also has a KB
+    # `item_sources` kind='quest' row (quest 2), so its page proves the
+    # KB-first ordering survives the dataset import.
+    reward_rows = [
+        {"count": 1, "id": 868, "kind": "item", "quest": 705},
+        {"count": 1, "id": 870, "kind": "choice", "quest": 700},
+        {"count": 250, "id": 87, "kind": "rep", "quest": 705},
+    ]
+    pinned_write(
+        forever / "quest_reward.jsonl",
+        "".join(json.dumps(row, sort_keys=True) + "\n" for row in reward_rows),
+    )
     # The dataset's own manifest: the version the pages must print, and the
     # hash the builder verifies before a single row is imported.
     pinned_write(
@@ -513,6 +530,10 @@ def main():
                     {
                         "path": "forever-db/data/spawn.jsonl",
                         "hash": "sha256:" + sha256(forever / "spawn.jsonl"),
+                    },
+                    {
+                        "path": "forever-db/data/quest_reward.jsonl",
+                        "hash": "sha256:" + sha256(forever / "quest_reward.jsonl"),
                     },
                 ],
             },
