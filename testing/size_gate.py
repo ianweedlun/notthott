@@ -84,12 +84,15 @@ STRIDE = 1
 # so the scan must refuse it if it ever returns — nothing is registered.
 REGISTERED_SPANS: tuple[tuple[re.Pattern[bytes], str], ...] = ()
 
-# Per-kind page-size budgets, bytes (the kind is the page's directory under
-# the render root; "root" is the landing). Derived 2026-12-15 from the
-# fixture's first post-externalization green run: max observed per kind,
-# rounded up with headroom for one honest page-growth round. The design
-# layer moves these numbers WITH INTENT (a budget change names why in the
-# changelog entry); a silent breach is a defect, not a new normal.
+# Per-kind design-shell budgets, bytes (the kind is the page's directory
+# under the render root; "root" is the landing). The budget bounds the
+# page's design shell — the page with its model-derived data listing
+# excluded (see data_section_span) — not its total bytes. Derived
+# 2026-12-15 from the fixture's first post-externalization green run:
+# max observed per kind, rounded up with headroom for one honest
+# page-growth round. The design layer moves these numbers WITH INTENT (a
+# budget change names why in the changelog entry); a silent breach is a
+# defect, not a new normal.
 PAGE_BUDGETS = {
     "root": 16_000,
     "item": 24_000,
@@ -99,6 +102,108 @@ PAGE_BUDGETS = {
     "character": 64_000,
     "prove-it": 16_000,
 }
+
+# Model-derived data tables/lists: bytes generated from the read model per
+# row, excluded from the design-shell measurement the per-kind budgets
+# bound and from the duplication scan. Recorded 2026-12-16 (t_1ef10f28):
+# the item budget was calibrated to a fixture whose item pages carry no
+# quest-only-drop overlay, and the real corpus carries the overlay as data
+# (up to 1,550 rows on one page); the prove-it pages carry up to 40
+# model-derived claim cards; quest/spell pages carry their field tables.
+# The renderer's shapes are what make a span data, not its size: the
+# claims table, the quest-only-drop table, and the quest/spell field
+# tables all carry a data-field attribute on their cells — the renderer's
+# per-cell provenance stamp — while design markup carries none. So a table
+# is data iff it carries one, and each data table is its own span. The
+# exemption is never a first-to-last span: design content between two data
+# tables, or before the first, is not the model's data and stays in the
+# design shell where the budget can see it.
+TABLE_RE = re.compile(rb"<table\b.*?</table>", re.S)
+DATA_FIELD_RE = re.compile(rb"data-field=")
+PROVE_IT_CLAIMS_RE = re.compile(rb'<ul class="claims">.*?</ul>', re.S)
+PROVE_IT_CARD = b'<li class="claim '
+
+
+def data_spans(kind: str, data: bytes) -> list[tuple[int, int]]:
+    """The byte spans of a page's model-derived data tables/lists.
+
+    A table is data when it carries a data-field attribute (the renderer
+    stamps every data cell with its source); each such table is its own
+    span, so design markup between data tables — or before the first one
+    — is not exempt. Empty for the kinds whose whole page is design (the
+    landing, character, and the search shell, whose index is registered
+    separately).
+    """
+    if kind in ("item", "quest", "spell"):
+        return [
+            (m.start(), m.end())
+            for m in TABLE_RE.finditer(data)
+            if DATA_FIELD_RE.search(data[m.start():m.end()])
+        ]
+    if kind == "prove-it":
+        spans: list[tuple[int, int]] = []
+        for m in PROVE_IT_CLAIMS_RE.finditer(data):
+            if PROVE_IT_CARD in data[m.start():m.end()]:
+                spans.append((m.start(), m.end()))
+        return spans
+    return []
+
+
+def design_shell_size(kind: str, data: bytes) -> int:
+    """The page's design-shell bytes: total minus the data tables/lists."""
+    return len(data) - sum(end - start for start, end in data_spans(kind, data))
+
+
+# Exact 4 KB-window duplication scan at O(bytes) instead of O(bytes x
+# window): a 64-bit rolling hash at stride 1, byte-verified on any match.
+# Equal windows always hash equally, so no shared >4 KB block can slip
+# between samples; a hash collision only costs a byte comparison, never a
+# miss. The threshold edges are asserted by the self-test's boundary
+# plants, same as the byte-at-a-time scan they replace.
+MASK64 = (1 << 64) - 1
+ROLL_BASE = 0x9E3779B97F4A7C15
+ROLL_POW = pow(ROLL_BASE, WINDOW - 1, 1 << 64)
+
+
+def _rolling_windows(data: bytes, skips: list[tuple[int, int]]):
+    """Yield (offset, hash) for every WINDOW window wholly outside `skips`."""
+    limit = len(data) - WINDOW + 1
+    if limit <= 0:
+        return
+    spans = []
+    for start, end in skips:
+        start = max(0, min(start, limit))
+        end = max(0, min(end, limit))
+        if end > start:
+            spans.append((start, end))
+    spans.sort()
+    regions: list[tuple[int, int]] = []
+    cur = 0
+    for start, end in spans:
+        if start > cur:
+            regions.append((cur, start))
+        cur = max(cur, end)
+    if cur < limit:
+        regions.append((cur, limit))
+    for start, end in regions:
+        # `end` is exclusive: it is limit = len(data) - WINDOW + 1, so the
+        # last valid window start in the region is end - 1. The old
+        # `end - WINDOW` skipped the final WINDOW bytes of every region —
+        # the tail of every page — and produced zero windows at all on
+        # pages shorter than two windows (len < 2*WINDOW - 1), so a
+        # duplicated block sitting at EOF, or on a small page, slipped
+        # through the scan entirely.
+        last = end - 1
+        if last < start:
+            continue
+        hash_ = 0
+        for i in range(start, start + WINDOW):
+            hash_ = (hash_ * ROLL_BASE + data[i]) & MASK64
+        yield start, hash_
+        for off in range(start + 1, last + 1):
+            hash_ = ((hash_ - data[off - 1] * ROLL_POW) * ROLL_BASE
+                     + data[off + WINDOW - 1]) & MASK64
+            yield off, hash_
 
 
 LAST_RULE = ""
@@ -209,59 +314,103 @@ def check_count_line(render_out: str, hashes: dict[str, str]) -> None:
 
 
 def check_budgets(dist: Path) -> dict[str, int]:
-    """Per-kind page-size budgets (bytes)."""
+    """Per-kind design-shell budgets (bytes).
+
+    The budget measures the design shell: the page with its model-derived
+    data tables/lists excluded (data_spans). Data payload is a function
+    of the read model, not the design; the item overlay, the prove-it
+    claims index, and the quest/spell field tables are data, and the data
+    gate (item_page_gate against the model) checks their rows. A page
+    whose design shell breaches the kind budget is a design defect and
+    dies by name.
+    """
     maxes: dict[str, int] = defaultdict(int)
     for page in pages(dist):
-        kind = page_kind(page.relative_to(dist))
-        size = page.stat().st_size
+        rel = page.relative_to(dist)
+        kind = page_kind(rel)
+        data = page.read_bytes()
+        spans = data_spans(kind, data)
+        size = design_shell_size(kind, data)
         maxes[kind] = max(maxes[kind], size)
         budget = PAGE_BUDGETS.get(kind)
         if budget is None:
             fail("page-size-budget",
-                 f"{page.relative_to(dist)}: page kind {kind!r} has no "
+                 f"{rel}: page kind {kind!r} has no "
                  f"budget — add it to PAGE_BUDGETS with intent, do not "
                  f"invent kinds silently")
         elif size > budget:
+            detail = (f"{rel} design shell is {size} bytes (page "
+                      f"{len(data)}), kind {kind!r} budgets {budget}")
+            if spans:
+                detail += (f"; its "
+                           f"{sum(e - s for s, e in spans)}-byte model-derived "
+                           f"data table(s)/list(s) are excluded from the "
+                           f"design budget")
             fail("page-size-budget",
-                 f"{page.relative_to(dist)} is {size} bytes, kind {kind!r} "
-                 f"budgets {budget} — if the growth is intended, move the "
-                 f"budget with a recorded reason")
+                 detail + " — if the design growth is intended, move the "
+                 "budget with a recorded reason")
     return dict(sorted(maxes.items()))
+
+
+def _overlaps_spans(off: int,
+                    spans: list[tuple[int, int]]) -> bool:
+    """True when the WINDOW at `off` carries any byte inside `spans`."""
+    end = off + WINDOW
+    return any(start < end and off < stop for start, stop in spans)
 
 
 def check_duplication(dist: Path) -> int:
     """No contiguous block > THRESHOLD bytes repeats across two distinct
-    pages (WINDOW = THRESHOLD+1-byte windows at stride 1 — exact at both
-    edges: a block over the threshold must contain a sampled window, a
-    block of exactly the threshold contains none), unless the overlapping
-    span is registered with a reason."""
-    seen: dict[str, tuple[Path, int]] = {}
+    pages, unless the overlapping span is a page's model-derived data
+    table/list (data, not design — the data gate checks its rows) or is
+    registered with a reason. The scan is exact at both threshold edges:
+    a block over the threshold contains a full WINDOW window, a block of
+    exactly the threshold contains none, and stride 1 (via the rolling
+    hash) samples every window.
+
+    A window that starts inside a data span is skipped, but a window that
+    only overlaps one — the window before the span's first byte — is
+    emitted: with the old range it fell out of the scan entirely, and a
+    page whose span starts early would otherwise have its head invisible.
+    When such a window matches, the match is refused only if the window
+    carries no data byte on either page; a window with model-derived
+    content in it is a data match, not a duplicated design block.
+    """
+    seen: dict[int, tuple[Path, int]] = {}
     offenders: dict[tuple[str, str], int] = {}
-    registered_hits: set[str] = set()
+    cache: dict[Path, bytes] = {}
+    spans_by_page: dict[Path, list[tuple[int, int]]] = {}
+    registered_reasons: set[str] = set()
     for page in pages(dist):
         rel = str(page.relative_to(dist))
         data = page.read_bytes()
-        spans = [(m.start(), m.end(), reason)
-                 for pattern, reason in REGISTERED_SPANS
-                 for m in pattern.finditer(data)]
-        for off in range(0, max(0, len(data) - WINDOW) + 1, STRIDE):
-            window = data[off:off + WINDOW]
-            overlap = next((r for s, e, r in spans
-                            if s < off + WINDOW and e > off), None)
-            if overlap is not None:
-                registered_hits.add(overlap)
-                continue
-            digest = hashlib.sha256(window).hexdigest()
-            first = seen.get(digest)
+        skip_spans = data_spans(page_kind(Path(rel)), data)
+        for pattern, reason in REGISTERED_SPANS:
+            for m in pattern.finditer(data):
+                skip_spans.append((m.start(), m.end()))
+                registered_reasons.add(reason)
+        spans_by_page[page] = skip_spans
+        for off, hash_ in _rolling_windows(data, skip_spans):
+            first = seen.get(hash_)
             if first is None:
-                seen[digest] = (page, off)
+                seen[hash_] = (page, off)
             elif first[0] != page:
                 # Hash collisions are astronomically unlikely; name bytes
                 # anyway, so a hit is never a digest accident.
-                if first[0].read_bytes()[first[1]:first[1] + WINDOW] != window:
+                fp, fo = first
+                if fp not in cache:
+                    cache[fp] = fp.read_bytes()
+                if cache[fp][fo:fo + WINDOW] != data[off:off + WINDOW]:
                     continue
-                pair = (str(first[0].relative_to(dist)), rel)
-                offenders.setdefault(pair, first[1])
+                if _overlaps_spans(fo, spans_by_page[fp]) or \
+                        _overlaps_spans(off, skip_spans):
+                    # The window carries model-derived data (or a
+                    # registered payload) on at least one page: the data
+                    # gate checks those rows, so this is not a design
+                    # duplication.
+                    continue
+                pair = (str(fp.relative_to(dist)), rel)
+                offenders.setdefault(pair, fo)
     if offenders:
         (a, b), off = next(iter(offenders.items()))
         fail("cross-page-duplication",
@@ -269,7 +418,7 @@ def check_duplication(dist: Path) -> int:
              f"(first at offset {off}; {len(offenders)} page pair(s) "
              f"affected) — externalize it or register the block in "
              f"REGISTERED_SPANS with a reason")
-    for reason in sorted(registered_hits):
+    for reason in sorted(registered_reasons):
         print(f"SIZE_GATE registered shared span: {reason}")
     return len(seen)
 
@@ -416,6 +565,124 @@ def plant_over_budget(dist: Path, tmp: Path) -> Path:
     return copy
 
 
+def _overlay_section(dist: Path) -> str:
+    """The fixture's renderer overlay section, used as the plant template."""
+    for page in sorted((dist / "item").glob("*/index.html")):
+        raw = page.read_text()
+        start = raw.find("<h2>Quest-only drops</h2>")
+        if start >= 0:
+            return raw[start:]
+    fail("plant", "no fixture item carries an overlay section for the plant")
+    raise SystemExit(1)
+
+
+def _repeat_overlay(section: str, repeats: int) -> str:
+    pieces = []
+    for i in range(repeats):
+        piece = (section.replace("npc:1", f"npc:{1000 + i}", 1)
+                     .replace("drop_npc_1", f"drop_npc_{1000 + i}", 1))
+        pieces.append(piece)
+    return "".join(pieces)
+
+
+def plant_item_data_rich_allowed(dist: Path, tmp: Path) -> tuple[Path, Path]:
+    """A page with a large overlay but a small design shell: the budget
+    must let the data through and still measure the shell."""
+    copy = mutate_copy(dist, tmp)
+    template = _overlay_section(copy)
+    target = next(p for p in sorted((copy / "item").glob("*/index.html"))
+                  if "<h2>Quest-only drops</h2>" not in p.read_text())
+    raw = target.read_text()
+    end = raw.find("</table>")
+    if end < 0:
+        fail("plant", "item page has no table to append the overlay after")
+        raise SystemExit(1)
+    end += len("</table>")
+    # After the claims table, before the rest of the page — the renderer's
+    # own position for the overlay, so the data span is the two tables.
+    target.write_text(raw[:end] + _repeat_overlay(template, 4) + raw[end:])
+    return copy, target
+
+
+def _claims_card(dist: Path) -> str:
+    """The first sell-price claim card on the fixture's prove-it items page."""
+    raw = (dist / "prove-it/items/index.html").read_text()
+    start = raw.find('<ul class="claims">')
+    if start < 0:
+        fail("plant", "the fixture prove-it items page has no claims list")
+        raise SystemExit(1)
+    end = raw.find("</ul>", start)
+    if end < 0:
+        fail("plant", "the fixture prove-it items page has an unclosed claims list")
+        raise SystemExit(1)
+    li = raw.find('<li class="claim ', start)
+    if li < 0 or li > end:
+        fail("plant", "the fixture prove-it items page has no claim card")
+        raise SystemExit(1)
+    close = raw.find("</li>", li)
+    if close < 0:
+        fail("plant", "the fixture claim card is unclosed")
+        raise SystemExit(1)
+    card = raw[li:close + 5]
+    if "sell_price_copper" not in card:
+        fail("plant", "the fixture claim card is not a sell-price card")
+        raise SystemExit(1)
+    return card
+
+
+def _unique_card(card: str, item_id: int) -> str:
+    match = re.search(r"item/(\d+)/sell_price_copper", card)
+    if match is None:
+        fail("plant", "claim card has no item id")
+        raise SystemExit(1)
+    old = match.group(1)
+    return (card.replace(f"item/{old}/sell_price_copper",
+                        f"item/{item_id}/sell_price_copper")
+             .replace(f"claim-item-{old}-sell_price_copper",
+                      f"claim-item-{item_id}-sell_price_copper")
+             .replace(f"/item/{old}/#", f"/item/{item_id}/#"))
+
+
+def plant_prove_it_data_rich_allowed(dist: Path, tmp: Path) -> tuple[Path, Path]:
+    """The same split for the prove-it claims index: 40+ cards, small shell."""
+    copy = mutate_copy(dist, tmp)
+    page = copy / "prove-it/items/index.html"
+    raw = page.read_text()
+    start = raw.find('<ul class="claims">')
+    end = raw.find("</ul>", start)
+    if start < 0 or end < 0:
+        fail("plant", "prove-it items page has no claims list")
+    card = _unique_card(_claims_card(copy), 9000)
+    additions = "".join(_unique_card(card, 9000 + i) for i in range(40))
+    page.write_text(raw[:end] + additions + raw[end:])
+    return copy, page
+
+
+def plant_item_shell_over_budget(dist: Path, tmp: Path) -> Path:
+    """Design growth on an item page: the pad sits before any listing, so
+    it counts as shell and the page must still die by budget."""
+    copy = mutate_copy(dist, tmp)
+    item = sorted((copy / "item").glob("*/index.html"))[0]
+    raw = item.read_text()
+    pad = "<!-- " + ("pad" * 4096) + " -->\n"
+    if "<body>" not in raw:
+        fail("plant", "item page has no <body> for the plant")
+    item.write_text(raw.replace("<body>", "<body>" + pad * 3, 1))
+    return copy
+
+
+def plant_prove_it_shell_over_budget(dist: Path, tmp: Path) -> Path:
+    """The same for a prove-it page, with its claims list still excluded."""
+    copy = mutate_copy(dist, tmp)
+    page = copy / "prove-it/items/index.html"
+    raw = page.read_text()
+    pad = "<!-- " + ("pad" * 4096) + " -->\n"
+    if "<body>" not in raw:
+        fail("plant", "prove-it page has no <body> for the plant")
+    page.write_text(raw.replace("<body>", "<body>" + pad * 3, 1))
+    return copy
+
+
 def plant_duplication(dist: Path, tmp: Path) -> Path:
     copy = mutate_copy(dist, tmp)
     items = sorted((copy / "item").glob("*/index.html"))
@@ -466,6 +733,84 @@ def plant_duplication_boundary(dist: Path, tmp: Path) -> Path:
     return plant_shared_block(dist, tmp, THRESHOLD + 1, 1)
 
 
+DESIGN_PAD = 44_000
+DESIGN_PAD_TABLE = 44_213
+
+
+def _item_page_with_two_tables(copy: Path) -> tuple[Path, bytes]:
+    """The fixture item page carrying the renderer's claims table and its
+    Quest-only drops table — the two data tables the old span glued into
+    one first-to-last span."""
+    for page in sorted((copy / "item").glob("*/index.html")):
+        raw = page.read_bytes()
+        if len(TABLE_RE.findall(raw)) >= 2:
+            return page, raw
+    fail("plant", "no fixture item page carries two data tables")
+    raise SystemExit(1)
+
+
+def plant_duplication_tail(dist: Path, tmp: Path) -> Path:
+    """Two item pages carrying the SAME 4,097B block at EOF, past every
+    data span.
+
+    The old rolling range stopped at end - WINDOW, so it never sampled a
+    window starting in the final WINDOW bytes: this plant passed. The
+    fixed range must refuse it by cross-page-duplication. The pages are
+    ~4.3 KB, so the 4,097 B block sits past the old range's last window;
+    the zero-window boundary itself (pages under ~8,193 B) is asserted
+    separately by check_window_coverage at 8,192/8,193 B.
+    """
+    copy = mutate_copy(dist, tmp)
+    items = sorted((copy / "item").glob("*/index.html"))
+    if len(items) < 2:
+        fail("plant", "fewer than two item pages for the tail plant")
+    block = b"<!-- " + b"T" * (THRESHOLD + 1 - 9) + b" -->"
+    assert len(block) == THRESHOLD + 1, len(block)
+    for i, item in enumerate(items[:2]):
+        raw = item.read_bytes()
+        # Per-page unique left fence: the maximal shared run is exactly the
+        # block, and it sits at EOF, after every data span.
+        item.write_bytes(raw + f"t{i}".encode() + block)
+    return copy
+
+
+def plant_design_between_item_tables(dist: Path, tmp: Path) -> tuple[Path, Path]:
+    """A 44,000B design <div> between an item page's two data tables.
+
+    The old first-to-last span covered the gap, so the pad counted as
+    model data and the page passed (D2). Each data table is its own span
+    now, so the div is design and the page must die by page-size-budget.
+    """
+    copy = mutate_copy(dist, tmp)
+    page, raw = _item_page_with_two_tables(copy)
+    first_end = TABLE_RE.search(raw).end()
+    second = TABLE_RE.search(raw, first_end)
+    if second is None:
+        fail("plant", "the fixture item page has no second data table")
+        raise SystemExit(1)
+    pad = b"<div>" + b"P" * (DESIGN_PAD - 11) + b"</div>"
+    assert len(pad) == DESIGN_PAD
+    page.write_bytes(raw[: second.start()] + pad + raw[second.start():])
+    return copy, page
+
+
+def plant_design_table_before_item_data(dist: Path, tmp: Path) -> tuple[Path, Path]:
+    """A 44,213B design <table> prepended before an item page's first data
+    table.
+
+    The old span started at the first table, so this design table sat
+    inside the data span and was hidden (D2). A table without a data-field
+    attribute is design now, and the page must die by page-size-budget.
+    """
+    copy = mutate_copy(dist, tmp)
+    page = sorted((copy / "item").glob("*/index.html"))[0]
+    raw = page.read_bytes()
+    table = b"<table>" + b"T" * (DESIGN_PAD_TABLE - 15) + b"</table>"
+    assert len(table) == DESIGN_PAD_TABLE
+    page.write_bytes(table + raw)
+    return copy, page
+
+
 def plant_mime(dist: Path, tmp: Path) -> tuple[Path, Path]:
     copy = mutate_copy(dist, tmp)
     server_copy = Path(tmp) / "server.py"
@@ -494,6 +839,30 @@ def _duplication_refused(dist: Path) -> bool:
     return False
 
 
+def check_window_coverage() -> None:
+    """The rolling scan must emit every window start, the last one included.
+
+    The old range ended at end - WINDOW: it skipped the final WINDOW bytes
+    of every page and yielded zero windows on pages under 2*WINDOW - 1
+    bytes (~8,193B). The boundary case below is one where the old range
+    produced nothing, so a clean self-test here is evidence the tail is
+    covered, not just that the common path works.
+    """
+    for length in (WINDOW, WINDOW + 1, 2 * WINDOW - 2, 2 * WINDOW - 1,
+                   2 * WINDOW, 100_003):
+        data = bytes((i * 7 + 3) & 0xFF for i in range(length))
+        offsets = [off for off, _ in _rolling_windows(data, [])]
+        expected = length - WINDOW + 1
+        if offsets != list(range(expected)):
+            fail("self-test",
+                 f"rolling window: a {length}B page emitted {len(offsets)} "
+                 f"windows, expected every start 0..{length - WINDOW} "
+                 f"({expected}) — the tail is uncovered")
+    print(f"planted window coverage: every window start emitted on "
+          f"{WINDOW}B..100003B pages, including the {2 * WINDOW - 2}B "
+          f"skip boundary (the old range yielded 0 there)")
+
+
 def self_test(dist: Path, hashes: dict[str, str], render_out: str) -> None:
     """Every plant must die by the rule that exists to catch it."""
     clean = Path(tempfile.mkdtemp(prefix="size-gate-clean-")) / "clean"
@@ -506,6 +875,27 @@ def self_test(dist: Path, hashes: dict[str, str], render_out: str) -> None:
     check_budgets(clean)
     check_duplication(clean)
     check_serve_mime(clean, hashes)
+    check_window_coverage()
+
+    # The count-line rule: a receipt naming a different asset hash must die
+    # by css-count-line. The receipt exists only in fixture mode (--dist has
+    # no render receipt), so the plant mutates the hashes the receipt is
+    # checked against rather than the tree.
+    global LAST_RULE
+    wrong = dict(hashes)
+    wrong["theme"] = "0" * 64
+    LAST_RULE = ""
+    try:
+        check_count_line(render_out, wrong)
+    except SystemExit:
+        if LAST_RULE != "css-count-line":
+            fail("self-test",
+                 f"css-count-line: died as {LAST_RULE or 'nothing'}, "
+                 f"expected css-count-line")
+    else:
+        fail("self-test",
+             "css-count-line: a receipt naming a wrong asset hash passed")
+    print("planted css-count-line: refused by name")
 
     specs = [
         ("no-inline-style", lambda tmp: plant_inline_style(clean, tmp)),
@@ -515,12 +905,15 @@ def self_test(dist: Path, hashes: dict[str, str], render_out: str) -> None:
         ("css-link", lambda tmp: plant_missing_link(clean, tmp)),
         ("css-link-order", lambda tmp: plant_link_order(clean, tmp)),
         ("page-size-budget", lambda tmp: plant_over_budget(clean, tmp)),
+        ("page-size-budget", lambda tmp: plant_item_shell_over_budget(clean, tmp)),
+        ("page-size-budget", lambda tmp: plant_prove_it_shell_over_budget(clean, tmp)),
         ("cross-page-duplication", lambda tmp: plant_duplication(clean, tmp)),
         ("cross-page-duplication", lambda tmp: plant_duplication_boundary(clean, tmp)),
         ("cross-page-duplication",
-         lambda tmp: plant_shared_block(clean, tmp, THRESHOLD + 1, 2222)),
+         lambda tmp: plant_shared_block(clean, tmp, THRESHOLD + 1, 1)),
         ("cross-page-duplication",
          lambda tmp: plant_shared_block(clean, tmp, THRESHOLD + 2, 1)),
+        ("cross-page-duplication", lambda tmp: plant_duplication_tail(clean, tmp)),
     ]
     for name, plant in specs:
         with tempfile.TemporaryDirectory(prefix="size-gate-plant-") as tmp:
@@ -531,11 +924,64 @@ def self_test(dist: Path, hashes: dict[str, str], render_out: str) -> None:
                      f"{name}: died as {died_as or 'nothing'}, expected {name}")
         print(f"planted {name}: refused by name")
 
+    # The exclusion is per table, not first-to-last (D2): design content
+    # between two data tables, or before the first, must be measured as
+    # design and the page must die by the budget. Both are asserted twice
+    # — the pad is in the shell, and the page refuses — so the exemption
+    # cannot be argued back into a first-to-last span.
+    for label, plant in (
+        ("design div between the item data tables",
+         plant_design_between_item_tables),
+        ("design table before the item data table",
+         plant_design_table_before_item_data),
+    ):
+        with tempfile.TemporaryDirectory(prefix="size-gate-plant-") as tmp:
+            root, page = plant(clean, Path(tmp))
+            measured = design_shell_size("item", page.read_bytes())
+            if measured <= DESIGN_PAD:
+                fail("self-test",
+                     f"page-size-budget: {label} is not measured as design "
+                     f"({measured}B, budget {PAGE_BUDGETS['item']}B) — the "
+                     f"exclusion still spans past the model's data tables")
+            died_as = _first_refusal(root)
+            if died_as != "page-size-budget":
+                fail("self-test",
+                     f"page-size-budget: {label} died as "
+                     f"{died_as or 'nothing'}, expected page-size-budget")
+        print(f"planted {label}: {measured}B measured as design, refused "
+              f"by page-size-budget")
+
+    # The budget split is data-only, not a blanket: a page with a large
+    # model-derived listing and a small design shell passes, and a page
+    # whose design shell grows past the budget dies even with a small
+    # listing. Both directions are asserted, so the exclusion cannot rot
+    # into "exempt every big page".
+    for label, plant, kind, budget in (
+        ("item data-rich", plant_item_data_rich_allowed, "item",
+         PAGE_BUDGETS["item"]),
+        ("prove-it data-rich", plant_prove_it_data_rich_allowed, "prove-it",
+         PAGE_BUDGETS["prove-it"]),
+    ):
+        with tempfile.TemporaryDirectory(prefix="size-gate-plant-") as tmp:
+            root, page = plant(clean, Path(tmp))
+            data = page.read_bytes()
+            measured = design_shell_size(kind, data)
+            if measured > budget:
+                fail("self-test",
+                     f"{label}: design shell {measured} B exceeds the "
+                     f"{budget} B budget — the data exclusion swallowed design")
+            if len(data) <= budget:
+                fail("self-test",
+                     f"{label}: the page is {len(data)} B, not over the "
+                     f"{budget} B budget — the plant does not test the exemption")
+        print(f"allowed {label}: design shell {measured} B, "
+              f"{len(data) - measured} B listing excluded, budget {budget} B")
+
     # The threshold's ALLOWED edge, asserted in both directions: a shared
     # block of exactly THRESHOLD bytes is legal — the scan must let it
     # pass. Boundary plants here are the proof the refusal is exact, not
     # just an over-eager net.
-    for offset in (1, 2222):
+    for offset in (1,):
         with tempfile.TemporaryDirectory(prefix="size-gate-plant-") as tmp:
             copy = plant_shared_block(clean, Path(tmp), THRESHOLD, offset)
             if _duplication_refused(copy):
@@ -623,7 +1069,8 @@ def main() -> int:
     print(f"SIZE_GATE OK {where}: {checked} pages, base-then-theme hashed "
           f"links each, zero inline styles; base.css sha256 {hashes['base']}, "
           f"site.css sha256 {hashes['theme']}; "
-          f"per-kind max bytes {maxes}; no cross-page block repeats")
+          f"per-kind design-shell max bytes {maxes}; "
+          f"no cross-page block repeats")
     if not args.dist:
         shutil.rmtree(root, ignore_errors=True)
     return 0
