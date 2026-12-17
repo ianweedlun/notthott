@@ -21,7 +21,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use notthott_data::{
-    Field, ItemDrop, ItemRoute, ReadError, ReadModel, Stamp, SuggestEntry, SuggestKind, Tier,
+    Field, ItemDrop, ItemRoute, ReadError, ReadModel, Stamp, SuggestEntry, SuggestKind, Tier, Zone,
 };
 
 /// The bounded inline top: how many index entries the landing page and the
@@ -536,6 +536,27 @@ fn main() {
         npc_pages += 1;
     }
 
+    // Zone pages (`/zone/<id>/`): one per AreaTable row the read model copied.
+    // The table is real data now — the world DB builds `db2_areas` from the
+    // pinned AreaTable export and the read model copies it — so a page with no
+    // rows would be the named absence, not a guessed surface. A build that
+    // names no zones writes none and the index carries no zone kind.
+    let zones = match model.zones() {
+        Ok(zones) => zones,
+        Err(e) => {
+            eprintln!("NOTTHOTT-SITE FAIL: {e}");
+            std::process::exit(1);
+        }
+    };
+    let mut zone_pages = 0usize;
+    for zone in &zones {
+        let dir = staging.join("zone").join(zone.id.to_string());
+        std::fs::create_dir_all(&dir).expect("create zone dir");
+        let html = render_zone_page(&model, zone);
+        std::fs::write(dir.join("index.html"), html).expect("write zone page");
+        zone_pages += 1;
+    }
+
     // The suggest index: every named row of the model's FTS groups, read
     // THROUGH the FTS tables themselves (seam §3 R5: the rowid join; R6:
     // never a bare FTS row). Kind order is fixed — item, quest, npc,
@@ -561,6 +582,9 @@ fn main() {
     }
     if spell_pages > 0 {
         linkable.push(SuggestKind::Spell);
+    }
+    if zone_pages > 0 {
+        linkable.push(SuggestKind::Zone);
     }
     let mut suggest: Vec<SuggestEntry> = Vec::new();
     for kind in linkable {
@@ -2626,7 +2650,7 @@ fn render_quest_page(
 ///   "Liadrin" gets the same rows as "liadrin". A raw-term comparison
 ///   answers a capitalized name with a false absence — the lie class the
 ///   zero state exists to kill.
-const SEARCH_CORE: &str = r#"var KINDS = {item: 0, quest: 1, npc: 2, spell: 3};
+const SEARCH_CORE: &str = r#"var KINDS = {item: 0, quest: 1, npc: 2, spell: 3, zone: 4};
 var MIN_TERM = 3;
 // One quality lookup, keyed by the client's OverallQualityID. The palette is
 // Wowhead's; a missing or unknown id gets no class and therefore the default
@@ -3512,6 +3536,97 @@ fn render_npc_page(
     design::shell(&title, "", &main, page_built_at, model.build(), "")
 }
 
+/// The zone page, `/zone/<id>/`: the AreaTable row the read model copied —
+/// the client's own name, parent id, continent id and exploration level —
+/// plus the content level range and quest count the build aggregated over
+/// the quests whose own `area` resolved to this id. The type is structural:
+/// a parent id of 0 is a top-level area, any other parent is a subzone, and
+/// no id is a named absence. The map image is absent for a stated reason: the
+/// pinned corpus carries Map.csv (the map directory's name) but no
+/// WorldMapArea table and no world-map texture, so no image can be drawn.
+fn render_zone_page(model: &ReadModel, zone: &Zone) -> String {
+    let built_at = model.built_at();
+    let build = model.build();
+    let (zone_type, parent) = match zone.parent_area_id {
+        None => (
+            "Zone".to_string(),
+            "not recorded — the client row carries no parent id".to_string(),
+        ),
+        Some(0) => (
+            "Zone".to_string(),
+            "none — this is a top-level area (parent id 0)".to_string(),
+        ),
+        Some(id) => {
+            let label = match &zone.parent_name {
+                Some(name) => format!("{} (area {id})", esc(name)),
+                None => format!("area {id} — no row in this build names it"),
+            };
+            ("Subzone".to_string(), label)
+        }
+    };
+    let continent = match (zone.continent_id, &zone.continent_name) {
+        (Some(id), Some(name)) => format!("{} (map {id})", esc(name)),
+        (Some(id), None) => format!(
+            "not recorded — continent id {id} names no Map row in this build"
+        ),
+        (None, _) => "not recorded — the client row carries no continent id".to_string(),
+    };
+    let content_level = match (zone.quest_level_min, zone.quest_level_max) {
+        (Some(low), Some(high)) if low == high => format!("{low}"),
+        (Some(low), Some(high)) => format!("{low}–{high}"),
+        _ if zone.quests > 0 => format!(
+            "not recorded — the {} quests in this area carry no level",
+            zone.quests
+        ),
+        _ => "not recorded — no quest in this build's corpus resolves to this area".to_string(),
+    };
+    let exploration = match zone.exploration_level {
+        Some(level) if level >= 0 => level.to_string(),
+        Some(level) => format!("not recorded — the client row carries {level}"),
+        None => "not recorded — the client row carries no exploration level".to_string(),
+    };
+    let area_source = format!("wow_forever.db/db2_areas/{}", zone.id);
+    // The continent NAME is the Map row's, so a named continent stamps the map
+    // row it came from; an unnamed one stamps the area row that carries the id.
+    let continent_source = match (zone.continent_id, &zone.continent_name) {
+        (Some(map_id), Some(_)) => format!("wow_forever.db/db2_maps/{map_id}"),
+        _ => area_source.clone(),
+    };
+    let main = format!(
+        r#"<div class="prose">
+<h1 data-entity-id="{id}">{name}</h1>
+<p>Zone {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
+<table>
+<tbody>
+<tr><th scope="row">Area id</th><td data-field="zone_area_id" data-value="{id}" data-source="{area_source}" data-tier="kb" data-built-at="{built_at}">{id}</td></tr>
+<tr><th scope="row">Name</th><td data-field="zone_name" data-value="{name}" data-source="{area_source}" data-tier="kb" data-built-at="{built_at}">{name}</td></tr>
+<tr><th scope="row">Type</th><td data-field="zone_type" data-value="{zone_type}" data-source="{area_source}" data-tier="kb" data-built-at="{built_at}">{zone_type}</td></tr>
+<tr><th scope="row">Parent area</th><td data-field="zone_parent" data-value="{parent}" data-source="{area_source}" data-tier="kb" data-built-at="{built_at}">{parent}</td></tr>
+<tr><th scope="row">Continent</th><td data-field="zone_continent" data-value="{continent}" data-source="{continent_source}" data-tier="kb" data-built-at="{built_at}">{continent}</td></tr>
+<tr><th scope="row">Content level</th><td data-field="zone_level_range" data-value="{content_level}" data-source="kb-by-construction/r_zones" data-tier="kb" data-built-at="{built_at}">{content_level}</td></tr>
+<tr><th scope="row">Quests in area</th><td data-field="zone_quests" data-value="{quests}" data-source="kb-by-construction/r_zones" data-tier="kb" data-built-at="{built_at}">{quests}</td></tr>
+<tr><th scope="row">Exploration level</th><td data-field="zone_exploration_level" data-value="{exploration}" data-source="{area_source}" data-tier="kb" data-built-at="{built_at}">{exploration}</td></tr>
+<tr><th scope="row">Map image</th><td data-field="zone_map_image" class="absent">none — the pinned corpus carries the map's own name (Map.csv) but no WorldMapArea table and no world-map texture, so no image can be drawn</td></tr>
+</tbody>
+</table>
+<p>The level range is the minimum and maximum quest level among the corpus's quests whose own client area id resolves to this area; the count is those quests. Where the build carries no such quests, the range is a named absence, not a zero.</p>
+</div>"#,
+        id = zone.id,
+        name = esc(&zone.name),
+        built_at = esc(built_at),
+        build = esc(build),
+        area_source = esc(&area_source),
+        continent_source = esc(&continent_source),
+        zone_type = esc(&zone_type),
+        parent = esc(&parent),
+        continent = esc(&continent),
+        content_level = esc(&content_level),
+        exploration = esc(&exploration),
+        quests = zone.quests,
+    );
+    design::shell(&zone.name, "", &main, built_at, model.build(), "")
+}
+
 /// The URL for one suggest entry, as a JSON string. Every entry in the
 /// index is of a kind whose pages this render emitted (the linkable
 /// filter), so the URL always resolves — an entry the index cannot link
@@ -3522,6 +3637,7 @@ fn suggest_url(kind: SuggestKind, id: i64) -> String {
         SuggestKind::Quest => format!("\"/quest/{id}/\""),
         SuggestKind::Npc => format!("\"/npc/{id}/\""),
         SuggestKind::Spell => format!("\"/spell/{id}/\""),
+        SuggestKind::Zone => format!("\"/zone/{id}/\""),
     }
 }
 

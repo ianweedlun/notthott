@@ -20,6 +20,15 @@ This builder replaces both retired inputs in one deterministic producer:
                   SpellCategory table at this build).
 - `db2_skill_lines` <- SkillLine.
 - `db2_item_sets`   <- ItemSet (name, required skill, item ids).
+- `db2_areas`  <- AreaTable: the zone vocabulary (display name, parent area,
+                  continent id, exploration level). The read model's `r_zones`
+                  copies it and the site renders `/zone/<id>/` from that copy;
+                  before this table existed the surface was empty in every
+                  build, which is why a zone route with no rows was removed.
+- `db2_maps`   <- Map: the continent/instance maps (name, map type, instance
+                  type, the map's own AreaTable id, the client directory). The
+                  read model resolves a zone's continent through it; a
+                  continent id no Map row names renders as a named absence.
 - `recipes` + `recipe_reagents` <- SkillLineAbility x SpellEffect (Effect=24,
                   EffectIndex=0) x SpellReagents x SpellCooldowns x
                   SpellFocusObject x SkillLine — the same derivation the old
@@ -150,7 +159,8 @@ def load_store(store: Path) -> dict:
         "SpellReagents": "SpellReagents.csv", "SpellEffect": "SpellEffect.csv",
         "SpellCooldowns": "SpellCooldowns.csv",
         "SpellFocusObject": "SpellFocusObject.csv", "ItemSet": "ItemSet.csv",
-        "Creature": "Creature.csv",
+        "Creature": "Creature.csv", "AreaTable": "AreaTable.csv",
+        "Map": "Map.csv",
     }
     source = store / "source.json"
     if not source.is_file():
@@ -254,6 +264,52 @@ def build_item_sets(data: dict):
         out.append((r["ID"], r["Name_lang"], int_or_none(r.get("RequiredSkill")),
                     json.dumps(ids, separators=(",", ":"))))
     out.sort(key=lambda t: int(t[0]))
+    return out
+
+
+# ---- areas / maps -----------------------------------------------------------
+
+def build_areas(data: dict):
+    """`db2_areas` rows from AreaTable: the zone vocabulary the read model
+    copies and the site renders.
+
+    `name` is the client's display name (`AreaName_lang`), with the
+    unlocalized `ZoneName` as the fallback; a row with neither is not a page
+    and not a row. `parent_area_id` and `continent_id` are the client's own
+    integers — 0 means top-level area / first continent, so a 0 here is a
+    value, never an absence.
+    """
+    out = []
+    for r in data["AreaTable"]:
+        name = (r.get("AreaName_lang") or r.get("ZoneName") or "").strip()
+        if not name:
+            continue  # nameless -> no page -> no row
+        out.append((
+            int_or_none(r["ID"]), name,
+            int_or_none(r.get("ParentAreaID")),
+            int_or_none(r.get("ContinentID")),
+            int_or_none(r.get("ExplorationLevel")),
+        ))
+    out.sort(key=lambda t: t[0])
+    return out
+
+
+def build_maps(data: dict):
+    """`db2_maps` rows from Map: the continent/instance map rows the client
+    ships. `area_table_id` is the map's own pointer at an area row (0 = none);
+    the read model resolves a zone's continent by `map_id`, never by a
+    constant."""
+    out = []
+    for r in data["Map"]:
+        out.append((
+            int_or_none(r["ID"]),
+            (r.get("MapName_lang") or "").strip() or None,
+            int_or_none(r.get("MapType")),
+            int_or_none(r.get("InstanceType")),
+            int_or_none(r.get("AreaTableID")),
+            (r.get("Directory") or "").strip() or None,
+        ))
+    out.sort(key=lambda t: t[0])
     return out
 
 
@@ -405,6 +461,14 @@ ITEM_SETS_DDL = '''
 CREATE TABLE db2_item_sets(set_id INTEGER PRIMARY KEY, name TEXT,
   required_skill INTEGER, item_ids_json TEXT);
 '''
+AREAS_DDL = '''
+CREATE TABLE db2_areas(area_id INTEGER PRIMARY KEY, name TEXT,
+  parent_area_id INTEGER, continent_id INTEGER, exploration_level INTEGER);
+'''
+MAPS_DDL = '''
+CREATE TABLE db2_maps(map_id INTEGER PRIMARY KEY, name TEXT, map_type INTEGER,
+  instance_type INTEGER, area_table_id INTEGER, directory TEXT);
+'''
 RECIPES_DDL = '''
 CREATE TABLE recipes(spell_id TEXT PRIMARY KEY, name TEXT, profession TEXT,
   skill_tier INTEGER, required_skill INTEGER, skill_source TEXT, tool TEXT,
@@ -460,7 +524,8 @@ def write_db(store: Path, out: Path, data: dict) -> None:
             for t in ("Item", "ItemSparse", "ItemClass", "ItemSubClass",
                       "Spell", "SpellName", "SkillLine", "SkillLineAbility",
                       "SpellReagents", "SpellEffect", "SpellCooldowns",
-                      "SpellFocusObject", "ItemSet", "Creature")}
+                      "SpellFocusObject", "ItemSet", "Creature",
+                      "AreaTable", "Map")}
 
     if out.exists():
         out.unlink()
@@ -470,7 +535,8 @@ def write_db(store: Path, out: Path, data: dict) -> None:
     conn = sqlite3.connect(tmp)
     try:
         conn.executescript(ITEMS_DDL + SPELLS_DDL + SKILL_LINES_DDL
-                           + ITEM_SETS_DDL + RECIPES_DDL + REAGENTS_DDL
+                           + ITEM_SETS_DDL + AREAS_DDL + MAPS_DDL
+                           + RECIPES_DDL + REAGENTS_DDL
                            + NPCS_DDL + QUESTS_DDL + ITEM_SOURCES_DDL)
         conn.executemany(
             "insert into items values "
@@ -484,6 +550,10 @@ def write_db(store: Path, out: Path, data: dict) -> None:
                          skill_lines)
         conn.executemany("insert or replace into db2_item_sets values (?,?,?,?)",
                          item_sets)
+        conn.executemany("insert or replace into db2_areas values (?,?,?,?,?)",
+                         build_areas(data))
+        conn.executemany("insert or replace into db2_maps values (?,?,?,?,?,?)",
+                         build_maps(data))
         recipe_insert = (
             "insert or replace into recipes values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
         conn.executemany(
@@ -526,8 +596,8 @@ def write_db(store: Path, out: Path, data: dict) -> None:
             sys.exit(f"FAIL integrity: {check}")
         counts = {t: conn.execute(f"select count(*) from {t}").fetchone()[0]
                   for t in ("items", "db2_spells", "db2_skill_lines",
-                            "db2_item_sets", "recipes", "recipe_reagents",
-                            "npcs")}
+                            "db2_item_sets", "db2_areas", "db2_maps",
+                            "recipes", "recipe_reagents", "npcs")}
     finally:
         conn.close()
     os.replace(tmp, out)
@@ -535,6 +605,7 @@ def write_db(store: Path, out: Path, data: dict) -> None:
     print(f"  items={counts['items']} db2_spells={counts['db2_spells']} "
           f"db2_skill_lines={counts['db2_skill_lines']} "
           f"db2_item_sets={counts['db2_item_sets']}")
+    print(f"  db2_areas={counts['db2_areas']} db2_maps={counts['db2_maps']}")
     print(f"  recipes={counts['recipes']} "
           f"recipe_reagents={counts['recipe_reagents']} "
           f"npcs={counts['npcs']}")

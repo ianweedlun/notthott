@@ -138,16 +138,22 @@ def expected_from_model(model: Path):
         # renderer must not skip them, and the gate must expect them).
         npc_ids = [r[0] for r in conn.execute(
             "select id from r_npcs order by id")]
+        # The zone surface: every named AreaTable row the build copied. The
+        # index keys zones on `area_id`, the one kind whose primary key is
+        # not `id`.
+        zone_ids = [r[0] for r in conn.execute(
+            "select area_id from r_zones order by area_id")]
         suggest = {}
-        for kind, fts, table in (
-            ("item", "items_fts", "r_items"),
-            ("quest", "quests_fts", "r_quests"),
-            ("npc", "npcs_fts", "r_npcs"),
-            ("spell", "spells_fts", "r_spells"),
+        for kind, fts, table, id_col in (
+            ("item", "items_fts", "r_items", "id"),
+            ("quest", "quests_fts", "r_quests", "id"),
+            ("npc", "npcs_fts", "r_npcs", "id"),
+            ("spell", "spells_fts", "r_spells", "id"),
+            ("zone", "r_zones_fts", "r_zones", "area_id"),
         ):
             suggest[kind] = [[r[0], r[1]] for r in conn.execute(
-                f"select x.id, x.name from {fts} f join {table} x on x.id = f.rowid "
-                "where x.name is not null and x.name != '' order by x.id")]
+                f"select x.{id_col}, x.name from {fts} f join {table} x on x.{id_col} = f.rowid "
+                f"where x.name is not null and x.name != '' order by x.{id_col}")]
         built_at, build = (
             conn.execute("select value from read_model_meta where key = ?",
                          (key,)).fetchone()[0]
@@ -169,9 +175,11 @@ def expected_from_model(model: Path):
         linkable.append("npc")
     if spell_ids:
         linkable.append("spell")
+    if zone_ids:
+        linkable.append("zone")
     suggest = {k: v for k, v in suggest.items() if k in linkable}
     return {"item_ids": item_ids, "skipped": skipped, "spell_ids": spell_ids,
-            "quest_ids": quest_ids, "npc_ids": npc_ids,
+            "quest_ids": quest_ids, "npc_ids": npc_ids, "zone_ids": zone_ids,
             "suggest": suggest, "built_at": built_at, "build": build}
 
 
@@ -905,13 +913,51 @@ def check_goldens(dist: Path):
         fail("goldens", f"fresh render differs from committed goldens:\n{result.stdout[:500]}{result.stderr[:500]}")
 
 
-SUGGEST_KIND_ORDER = ("item", "quest", "npc", "spell")
+SUGGEST_KIND_ORDER = ("item", "quest", "npc", "spell", "zone")
 SUGGEST_INLINE_TOP = 64
 # Probe terms for the ranking rule: "item" spans five lengths in one kind
 # (the length tier), "salt" hits two rows with the same name in two kinds
 # (the kind tier), "filler" hits 70 same-length rows in one kind (the id
 # tier), "868" is the digits-are-an-id exemption.
 RANK_PROBES = ("item", "salt", "filler", "868")
+
+
+def check_zone_pages(dist: Path, expected: dict):
+    """The zone surface's rules (`t_1c9aa4bc`).
+
+    Every named AreaTable row the read model copied gets `/zone/<id>/`; each
+    page carries the core fields (name, type, content level, map image), every
+    value-carrying cell names its tier and stamp, and no host path leaks. The
+    page set is the model's own rows, never a literal.
+    """
+    zone_dir = dist / "zone"
+    ids = sorted(int(p.name) for p in zone_dir.iterdir())
+    if ids != expected["zone_ids"]:
+        fail(
+            "zone-page-count",
+            f"rendered zone pages {ids}, the model names {expected['zone_ids']} "
+            "(every named area row)",
+        )
+    for id_ in ids:
+        page = Page(zone_dir / str(id_) / "index.html")
+        fields = {attrs.get("data-field") for attrs in page.attrs}
+        # The machine field names are the contract the precedence matrix
+        # covers (`zone.name`, `zone.type`, ...); a display label alone is
+        # not one. A zone page missing any of these is missing a core fact.
+        for core in ("zone_name", "zone_type", "zone_level_range", "zone_map_image"):
+            if core not in fields:
+                fail("zone-core-fields", f"zone {id_}: no {core} row")
+        for attrs in page.attrs:
+            if "data-value" in attrs:
+                for required in ("data-source", "data-built-at", "data-tier"):
+                    if required not in attrs:
+                        fail(
+                            "zone-provenance-completeness",
+                            f"zone {id_}: data-value without {required} "
+                            f"({attrs.get('data-field')})",
+                        )
+        if "/home/" in page.raw:
+            fail("no-host-paths", f"zone {id_}: a host path leaked into the page")
 
 
 def check_search_index(dist: Path, expected: dict):
@@ -1854,6 +1900,8 @@ def check_pages(dist: Path, expected: dict):
     check_quest_pages(dist, expected)
     if expected["npc_ids"]:
         check_npc_pages(dist, expected)
+    if expected["zone_ids"]:
+        check_zone_pages(dist, expected)
     check_search_index(dist, expected)
     check_search_pages(dist)
     check_visitor_pages(dist)

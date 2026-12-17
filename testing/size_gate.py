@@ -103,6 +103,12 @@ PAGE_BUDGETS = {
     "prove-it": 16_000,
     "npc": 8_000,
     "about": 8_000,
+    "zone": 12_000,
+    # zone 12_000 (t_1c9aa4bc): zone pages are data-derived — the identity/
+    # aggregate table carries data-field and is excluded — so this bounds the
+    # design shell. Calibrated 2026-12-17 on the real render (1,375 pages, max
+    # total page 3,911 B, table excluded); 12,000 leaves ~3x headroom for one
+    # honest page-growth round.
     # about 8_000: the about page is design-led (bust + prose), about 3.7 KB
     # on the fixture build; 8,000 leaves headroom for real copy, which grows
     # the prose, not the shell. Added 2026-12-17 with the page (t_66027a2c).
