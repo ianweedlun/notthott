@@ -14,14 +14,19 @@ use notthott_data::Tier;
 
 pub const DESIGN_CSS: &str = include_str!("design.css");
 
-/// The one tooltip behaviour, embedded in every shell page. The script reads
+/// The one tooltip behaviour, shipped as one external asset and hash-pinned
+/// in the URL like the stylesheets. Embedding it in every page duplicated a
+/// multi-KB block across the corpus and the size gate caught it (237 page
+/// pairs) — repeated blocks are externalized, not inlined. The script reads
 /// only attributes the renderer wrote; it fetches nothing and names nothing
 /// the page does not carry.
 pub const TOOLTIP_JS: &str = include_str!("tooltip.js");
 
-/// The shell's tooltip script tag, emitted once per page.
+/// The shell's tooltip script tag, emitted once per page, pointing at the
+/// external asset with its content hash.
 pub fn tooltip_script() -> String {
-    format!("<script>\n{TOOLTIP_JS}\n</script>")
+    let hash = crate::sha256::sha256_hex(TOOLTIP_JS.as_bytes());
+    format!("<script src=\"/js/tooltip.js?v={}\"></script>", &hash[..16])
 }
 
 /// The /ask/ surface's own stylesheet (externalized from an inline

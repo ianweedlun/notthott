@@ -20,7 +20,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use notthott_data::{
-    Field, ItemDrop, ItemRoute, ReadError, ReadModel, Stamp, SuggestEntry, SuggestKind, Tier, Zone,
+    Field, ItemDrop, ItemRoute, ReadError, ReadModel, Stamp, SuggestEntry, SuggestKind, Tier,
 };
 
 /// The bounded inline top: how many index entries the landing page and the
@@ -531,26 +531,6 @@ fn main() {
         npc_pages += 1;
     }
 
-    // Zone pages (the r_zones lookup): one per map row, `/zone/<id>/`, with
-    // the parent/continent the map row carries and the counts the model can
-    // actually support (NPCs and quests whose zone text names it). A build
-    // with no map tables writes none — the named absence, not a 404 page.
-    let zones = match model.zones() {
-        Ok(zones) => zones,
-        Err(e) => {
-            eprintln!("NOTTHOTT-SITE FAIL: {e}");
-            std::process::exit(1);
-        }
-    };
-    let mut zone_pages = 0usize;
-    for zone in &zones {
-        let dir = staging.join("zone").join(zone.id.to_string());
-        std::fs::create_dir_all(&dir).expect("create zone dir");
-        let html = render_zone_page(&model, zone);
-        std::fs::write(dir.join("index.html"), html).expect("write zone page");
-        zone_pages += 1;
-    }
-
     // The suggest index: every named row of the model's FTS groups, read
     // THROUGH the FTS tables themselves (seam §3 R5: the rowid join; R6:
     // never a bare FTS row). Kind order is fixed — item, quest, npc,
@@ -576,9 +556,6 @@ fn main() {
     }
     if spell_pages > 0 {
         linkable.push(SuggestKind::Spell);
-    }
-    if zone_pages > 0 {
-        linkable.push(SuggestKind::Zone);
     }
     let mut suggest: Vec<SuggestEntry> = Vec::new();
     for kind in linkable {
@@ -632,6 +609,10 @@ fn main() {
     std::fs::create_dir_all(&js_dir).expect("create js dir");
     std::fs::write(js_dir.join("search-index.json"), &bootstrap)
         .expect("write /js/search-index.json");
+    // The one tooltip asset, externalized and hash-pinned in the page URL
+    // (design::tooltip_script). Written once, beside the index it siblings.
+    std::fs::write(js_dir.join("tooltip.js"), design::TOOLTIP_JS)
+        .expect("write /js/tooltip.js");
     let bootstrap_hash = crate::sha256::sha256_hex(bootstrap.as_bytes());
     let full_hash = crate::sha256::sha256_hex(index_json.as_bytes());
     let bootstrap_url = format!("/js/search-index.json?v={}", &bootstrap_hash[..16]);
@@ -1552,51 +1533,6 @@ fn render_item_page(
         comments = comments,
     );
     design::shell(&title, "", &main, page_built_at, model.build(), "")
-}
-
-/// The zone page, `/zone/<id>/`: the map row's own fields — name, parent
-/// area, continent — plus the two counts the read model can actually support
-/// (NPCs and quests whose `zone` text names this zone). A NULL parent or
-/// continent is a named absence on the page, never a guessed number; a build
-/// with no map tables renders no page at all, and the search index carries
-/// no zone rows, so the absence is consistent across the surface.
-fn render_zone_page(model: &ReadModel, zone: &Zone) -> String {
-    let built_at = model.built_at();
-    let parent = match zone.parent_area_id {
-        Some(id) => format!("Area {id}"),
-        None => "not recorded — the map row names no parent".to_string(),
-    };
-    let continent = match zone.continent_id {
-        Some(id) => format!("Continent {id}"),
-        None => "not recorded — the map row names no continent".to_string(),
-    };
-    let main = format!(
-        r#"<div class="prose">
-<h1 data-entity-id="{id}">{name}</h1>
-<p>Zone {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
-<table>
-<tbody>
-<tr data-field="Area id" data-value="{id}" data-source="r_zones" data-tier="read model" data-built-at="{built_at}"><th scope="row">Area id</th><td>{id}</td></tr>
-<tr data-field="Name" data-value="{name}" data-source="r_zones" data-tier="read model" data-built-at="{built_at}"><th scope="row">Name</th><td>{name}</td></tr>
-<tr data-field="Parent area" data-value="{parent}" data-source="r_zones.parent_area_id" data-tier="read model" data-built-at="{built_at}"><th scope="row">Parent area</th><td>{parent}</td></tr>
-<tr data-field="Continent" data-value="{continent}" data-source="r_zones.continent_id" data-tier="read model" data-built-at="{built_at}"><th scope="row">Continent</th><td>{continent}</td></tr>
-<tr data-field="NPCs in zone" data-value="{npcs}" data-source="r_npcs.zone" data-tier="read model" data-built-at="{built_at}"><th scope="row">NPCs in zone</th><td>{npcs}</td></tr>
-<tr data-field="Quests in zone" data-value="{quests}" data-source="r_quests.zone" data-tier="read model" data-built-at="{built_at}"><th scope="row">Quests in zone</th><td>{quests}</td></tr>
-<tr data-field="Read model built" data-value="{built_at}" data-source="read_model_meta" data-tier="read model" data-built-at="{built_at}"><th scope="row">Read model built</th><td>{built_at}</td></tr>
-</tbody>
-</table>
-<p>Counts are rows whose zone text names this zone, read from the model's own columns. Where the build carries no zone assignments, both counts are zero — a named absence, not a guess.</p>
-</div>"#,
-        id = zone.id,
-        name = esc(&zone.name),
-        built_at = esc(built_at),
-        build = esc(model.build()),
-        parent = esc(&parent),
-        continent = esc(&continent),
-        npcs = zone.npcs,
-        quests = zone.quests,
-    );
-    design::shell(&zone.name, "", &main, built_at, model.build(), "")
 }
 
 /// The recipe row's own lineage, verbatim: the attributes are the page
