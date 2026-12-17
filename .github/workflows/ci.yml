@@ -10,6 +10,42 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # full history: the changed-paths step diffs against origin/main
+          fetch-depth: 0
+      - name: what changed (gate scoping)
+        # Every gate below is scoped to the paths it can police (owner order
+        # 2026-12-17: CI gates apply to what is being changed). The required
+        # job names never skip — only the steps inside them do. A push to
+        # main runs everything; a change under testing/ or .github/ (the
+        # gate machinery itself) also runs everything.
+        id: changes
+        run: |
+          set -eu
+          all=false; docs=false; data=false; site=false
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            all=true
+          else
+            changed=$(git diff --name-only origin/main...HEAD || true)
+            if printf '%s\n' "$changed" | grep -qE '^(testing/|\.github/)'; then
+              all=true
+            fi
+            if printf '%s\n' "$changed" | grep -qE '\.md$|^CONSTITUTION\.md$|^AGENTS\.md$'; then
+              docs=true
+            fi
+            if printf '%s\n' "$changed" | grep -q '^data/'; then
+              data=true
+            fi
+            if printf '%s\n' "$changed" | grep -q '^site/'; then
+              site=true
+            fi
+          fi
+          if [ "$all" = true ]; then docs=true; data=true; site=true; fi
+          echo "all=$all docs=$docs data=$data site=$site"
+          echo "all=$all" >> "$GITHUB_OUTPUT"
+          echo "docs=$docs" >> "$GITHUB_OUTPUT"
+          echo "data=$data" >> "$GITHUB_OUTPUT"
+          echo "site=$site" >> "$GITHUB_OUTPUT"
       - name: the vendored warcraft-rs clone is present at the pinned commit
         # The data workspace's blp-decode crate builds against the wow-blp
         # crate inside the host-local warcraft-rs clone (vendor/MANIFEST.json
@@ -46,6 +82,7 @@ jobs:
           test -f docs/decisions/archive/2026-12-13-rust-spike-verdict.md
           test -f docs/decisions/2026-12-13-read-model-seam-contract.md
       - name: documentation governance audit (vendored docs-governance, MIT, see NOTICE)
+        if: steps.changes.outputs.docs == 'true'
         run: |
           python3 vendor/docs-governance/audit-docs.py --root . --scope spine
           python3 vendor/docs-governance/markdown_links.py --root .
@@ -54,6 +91,7 @@ jobs:
       - name: capabilities manifest parses
         run: python3 testing/check_capabilities.py
       - name: rust workspace builds and tests
+        if: steps.changes.outputs.data == 'true'
         # cargo build first: cargo test does not leave the workspace bins
         # (blp-decode, m2-geometry) in target/debug, and the avatar gate
         # runs them by path below.
@@ -61,12 +99,14 @@ jobs:
         working-directory: data
         # cargo test with zero tests must fail, not pass silently
       - name: the test run was not empty
+        if: steps.changes.outputs.data == 'true'
         # The list is captured to a file and asserted on it. Piping cargo's
         # stdout into `grep -q` lets grep exit on the first match, the writer
         # gets SIGPIPE and cargo exits non-zero even though the tests exist
         # (m2-geometry).
         run: bash testing/test_list_gate.sh
       - name: the avatar bake is decoder-proof (npm-free; renderer + geometry self-tests)
+        if: steps.changes.outputs.data == 'true'
         # The avatar bake (archive_avatars -> avatar_look -> render_batch ->
         # render_bust) used to source both BLP decode and M2/SKIN geometry from
         # the npm @wowserhq/format decoder, which was deleted when the reads
@@ -82,9 +122,11 @@ jobs:
           python3 testing/avatar_gate.py
           python3 testing/avatar_gate.py --self-test
       - name: site renderer builds
+        if: steps.changes.outputs.site == 'true'
         run: cargo build --locked
         working-directory: site/render
       - name: item pages pass the gate (provenance, absence, escaping, goldens)
+        if: steps.changes.outputs.site == 'true'
         # The plain gate builds the FIXTURE model (CI has no real read model:
         # wow-sync/ is host-local) and checks it against the committed fixture
         # baseline, whose model.json pins that build. The real corpus is gated
@@ -99,10 +141,12 @@ jobs:
           python3 testing/item_page_gate.py --self-test
           python3 testing/golden_split_check.py
       - name: every rendered answer names its tier and the ladder holds
+        if: steps.changes.outputs.site == 'true'
         run: |
           python3 testing/precedence_gate.py
           python3 testing/precedence_gate.py --self-test
       - name: size and duplication budgets hold (the artifact boundary)
+        if: steps.changes.outputs.site == 'true'
         # Ruling 2026-12-15: gates catch what is measured. One external
         # /css/site.css, one content-hashed <link> per page, zero inline
         # <style> blocks, per-kind page-size budgets, no contiguous block
@@ -112,6 +156,7 @@ jobs:
           python3 testing/size_gate.py
           python3 testing/size_gate.py --self-test
       - name: the client oracle is pinned and the build watcher holds
+        if: steps.changes.outputs.data == 'true'
         # Offline pieces (self-tests, the recording check) are deterministic;
         # --watch re-fetches the live wowf version service and exits 10 by
         # name the day the product moves past the recording. That red is
@@ -125,6 +170,7 @@ jobs:
           python3 testing/client_build_watch.py --self-test
           python3 testing/client_build_watch.py --check
       - name: the data-sync drift gate (one client build, every reference moving with it)
+        if: steps.changes.outputs.data == 'true'
         # The store's source.json is host-local (wow-sync/ is gitignored);
         # CI checks the committed pin record (data/importer/client-oracle/
         # manifest.json). On a host with the staged store the gate also
@@ -143,10 +189,12 @@ jobs:
           python3 testing/vendor_gate.py
           python3 testing/vendor_gate.py --self-test
       - name: the client's art stays out of version control (client art gate)
+        if: steps.changes.outputs.data == 'true'
         run: |
           python3 testing/client_art_gate.py
           python3 testing/client_art_gate.py --self-test
       - name: the icon exporter's check, ledger and refusals hold offline
+        if: steps.changes.outputs.data == 'true'
         run: python3 data/importer/scripts/client_icons.py --self-test
       - name: the vendored engine runs isolated (no site-packages, no network)
         env:
@@ -154,8 +202,10 @@ jobs:
         # -S -E: no site-packages, no env vars — vendor/ is the only path.
         run: python3 -S -E testing/vendor_isolated_proof.py
       - name: the ask-engine corpus eval (pass=1.000, deterministic)
+        if: steps.changes.outputs.site == 'true'
         run: python3 testing/ask_eval.py --self-test
       - name: the question gate (pass=1.000, refusals shaped, no-guess, deterministic)
+        if: steps.changes.outputs.site == 'true'
         # The plain gate is what executes the no-guess and determinism
         # rules; --self-test alone never ran them (same defect class the
         # item gate caught).
@@ -167,11 +217,13 @@ jobs:
           python3 testing/no_model_gate.py
           python3 testing/no_model_gate.py --self-test
       - name: max-durability formula + wago cross-check gate
+        if: steps.changes.outputs.data == 'true'
         # Offline fixture gate: 33 hand-checked rows + the wago 1.60.1.71346
         # cross-check register (94 export gaps, 61 server/9 live >5). The full-data
         # recompute is local/deploy via max_durability_wago_gate.py --full.
         run: python3 testing/max_durability_gate.py
       - name: spell & recipe pages pass the page gate (provenance, absence, lineage, routes, goldens)
+        if: steps.changes.outputs.site == 'true'
         # The plain gate is what executes the goldens rules; --self-test
         # alone never ran them (same defect class the item gate caught).
         # --also-supplied exercises the supplied-tree mode's wiring over
@@ -180,6 +232,7 @@ jobs:
           python3 testing/page_gate.py --also-supplied
           python3 testing/page_gate.py --self-test
       - name: the about page is in a named state (portrait or placeholder, never silent)
+        if: steps.changes.outputs.site == 'true'
         # t_8867c4ba: the built /about/ must assert one of its two named
         # states — portrait (one render, asset byte-identical, content served)
         # or placeholder (no img, named absence, no build instructions shown
@@ -189,6 +242,7 @@ jobs:
           python3 testing/about_page_gate.py
           python3 testing/about_page_gate.py --self-test
       - name: the real portrait passes the grade and ships byte-identical
+        if: steps.changes.outputs.site == 'true'
         # t_8867c4ba D2: the committed art is graded, not assumed. The same
         # build the deploy ships must carry it byte-identical and show one
         # render with no missing marker.
@@ -209,15 +263,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: moved producers self-test and hold the seam contract's scenarios
-        run: python3 testing/importer_suite.py
-      - name: wdb parser gate (runtime-cache framing; every plant dies by name)
-        run: python3 testing/wdb_parse_gate.py
-      - name: wdb harvest stamper gate (copy contract, digests, overwrite refusal)
-        run: python3 testing/wdb_harvest_gate.py
-      - name: byte equality (fixture vs the archived producers; read-model determinism)
-        run: python3 testing/byte_equality.py
-      - name: armory census self-test (verdicts, determinism, planted defect)
-        run: python3 data/importer/scripts/armory_probe.py --self-test
-      - name: armory census re-render holds byte-identical
-        run: python3 data/importer/scripts/armory_probe.py --check
+        with:
+          fetch-depth: 0
+      - name: importer gates (path-scoped; only when data or testing moved)
+        run: |
+          set -eu
+          run_gates() {
+            python3 testing/importer_suite.py
+            python3 testing/wdb_parse_gate.py
+            python3 testing/wdb_harvest_gate.py
+            python3 testing/byte_equality.py
+            python3 data/importer/scripts/armory_probe.py --self-test
+            python3 data/importer/scripts/armory_probe.py --check
+          }
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            run_gates
+          elif git diff --name-only origin/main...HEAD | grep -qE '^(data/|testing/)'; then
+            run_gates
+          else
+            echo "importer: no data/ or testing/ changes; gate group skipped"
+          fi
