@@ -13,5 +13,5 @@
   never an absent run. Absence is tolerated only for heads that predate the
   handoff, and the tolerance is printed into the receipt with its reason.
   The receipt names the premise run id + event + conclusion instead of "CI
-  green". CI runs the 23 planted defects; the live read is part of the cold
+  green". CI runs the 25 planted defects; the live read is part of the cold
   verify (`python3 testing/premise_run_gate.py --head <sha>`).

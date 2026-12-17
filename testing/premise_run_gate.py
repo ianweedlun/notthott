@@ -42,6 +42,12 @@ punish every PR cut before #665. The tolerance is printed into the receipt,
 never silent — the receipt names the head and either the premise run id +
 conclusion or the reason there is none.
 
+A missing run is re-read twice, ten seconds apart, before it is called dead:
+the runs list index lags a fresh push by seconds (seen live on this card's
+own branch — the premise run was absent from the list endpoint while its
+check run was already visible in ``gh pr checks``), and a race must not be
+reported as a dead gate.
+
 The shape is read from the verified tree (``--root``, default this
 repository), the runs from the API at ``--head`` (default the tree's HEAD),
 so the two always describe the same commit.
@@ -59,6 +65,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import gates_common
@@ -71,6 +78,10 @@ PREMISE_PATHS = frozenset((GATE_REL, LEGACY_GATE_REL))
 PREMISE_NAME = "premise-check"
 PR_EVENTS = frozenset(("pull_request", "pull_request_target"))
 PAGE = 100
+# The runs list index lags a fresh push by seconds; a missing run is re-read
+# this many times, this many seconds apart, before it is called dead.
+MISSING_RETRIES = 2
+MISSING_RETRY_SECONDS = 10
 _ON_RE = re.compile(r"(?m)^on:[ \t]*(.*)$")
 _EVENT_KEY_RE = re.compile(r"^\s+([a-z_]+):")
 
@@ -191,6 +202,27 @@ def decide(runs: list[dict], shape: str, reason: str,
         f"premise run(s) {ids} at {head} completed without success — a "
         f"stale/review verdict is a red run (D4) and a cancelled run graded "
         f"nothing; neither is a verified head")
+
+
+def choose(repo: str, head: str, shape: str, reason: str,
+           fetch=None, sleep=None) -> tuple[bool, str, str]:
+    """``decide`` over the runs API, re-reading a missing run once.
+
+    The runs index lags a fresh push by seconds (seen live: the premise run
+    for a new head was absent from the list endpoint while its check run was
+    already visible), so a single "no run" read would refuse a head that is
+    graded. A missing run is re-read after a short wait before it is called
+    dead; every other verdict is taken as read.
+    """
+    fetch = fetch or fetch_runs
+    sleep = sleep or time.sleep
+    ok, rule, detail = decide(fetch(repo, head), shape, reason, head)
+    for _ in range(MISSING_RETRIES):
+        if rule != "premise-run-missing":
+            break
+        sleep(MISSING_RETRY_SECONDS)
+        ok, rule, detail = decide(fetch(repo, head), shape, reason, head)
+    return ok, rule, detail
 
 
 def head_sha(root: Path) -> str:
@@ -341,6 +373,36 @@ def _self_test() -> None:
            run(117, status="queued", conclusion=None)],
           "handoff", handoff, False, "premise-run-pending")
 
+    # The runs index lags a fresh push: a missing run is re-read before it is
+    # called dead, and the re-read that finds it is the receipt.
+    plants += 1
+    answers = [[], [run(118)]]
+    slept: list[float] = []
+
+    def lagging(_repo, _head):
+        return list(answers.pop(0) if len(answers) > 1 else answers[0])
+
+    ok, rule, _detail = choose("O/R", "h" * 12, "handoff", handoff,
+                               fetch=lagging, sleep=slept.append)
+    if not ok or rule:
+        fail(GATE, "plant-index-lag",
+             f"a run that appears on the re-read must pass, got ok={ok} "
+             f"rule={rule!r}")
+    if slept != [MISSING_RETRY_SECONDS]:
+        fail(GATE, "plant-index-lag-sleep",
+             f"the re-read slept {slept!r}, want [{MISSING_RETRY_SECONDS}]")
+    # A run that is really absent still refuses, after the bounded re-reads.
+    plants += 1
+    slept = []
+    ok, rule, _detail = choose("O/R", "h" * 12, "handoff", handoff,
+                               fetch=lambda _r, _h: [], sleep=slept.append)
+    if ok or rule != "premise-run-missing":
+        fail(GATE, "plant-missing-after-retries",
+             f"an absent run must still refuse, got ok={ok} rule={rule!r}")
+    if slept != [MISSING_RETRY_SECONDS] * MISSING_RETRIES:
+        fail(GATE, "plant-missing-retry-count",
+             f"slept {slept!r}, want {MISSING_RETRIES} re-reads")
+
     # The shape reader, on real files: both YAML forms, the blocked shape,
     # and absence.
     with tempfile.TemporaryDirectory() as td:
@@ -393,9 +455,10 @@ def _self_test() -> None:
           f"(startup_failure, target shape, missing run on the handoff, "
           f"tolerated absence pre-handoff, pending, failure, cancelled, "
           f"non-premise run, a success outranking a later re-check and an "
-          f"earlier red, a red with a re-check still running, both YAML "
-          f"trigger forms, the shipped handoff shape, and a failed runs "
-          f"API) + the receipt names the run id and conclusion")
+          f"earlier red, a red with a re-check still running, the runs-index "
+          f"lag re-read (and its bound), both YAML trigger forms, the shipped "
+          f"handoff shape, and a failed runs API) + the receipt names the run "
+          f"id and conclusion")
 
 
 _TREE_CASES = (
@@ -424,7 +487,7 @@ def main(argv: list[str]) -> int:
     head = args.head or head_sha(root)
     repo = args.repo or repo_slug(root)
     shape, reason = classify_tree(root)
-    ok, rule, detail = decide(fetch_runs(repo, head), shape, reason, head)
+    ok, rule, detail = choose(repo, head, shape, reason)
     if not ok:
         fail(GATE, rule, detail)
     print(f"premise_run_gate: head={head} {detail}")
