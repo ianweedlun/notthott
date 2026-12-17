@@ -4349,16 +4349,19 @@ mod tests {
         // once, here, and never derived from iteration over a collection
         // whose order could drift.
         let kinds = SuggestKind::ALL;
+        // The zone kind was added by t_1c9aa4bc: /zone/<area_id>/ pages ride
+        // the index only when the model copies area rows, and the kind sits
+        // last so every existing kind's byte offsets stay put.
         assert_eq!(
             kinds.map(|k| k.as_str()),
-            ["item", "quest", "npc", "spell"]
+            ["item", "quest", "npc", "spell", "zone"]
         );
         assert_eq!(kinds.map(|k| k.fts_table()),
-                   ["items_fts", "quests_fts", "npcs_fts", "spells_fts"]);
+                   ["items_fts", "quests_fts", "npcs_fts", "spells_fts", "r_zones_fts"]);
         assert_eq!(kinds.map(|k| k.r_table()),
-                   ["r_items", "r_quests", "r_npcs", "r_spells"]);
+                   ["r_items", "r_quests", "r_npcs", "r_spells", "r_zones"]);
         assert_eq!(kinds.map(|k| k.group()),
-                   ["items", "quests", "npcs", "spells"]);
+                   ["items", "quests", "npcs", "spells", "quests"]);
     }
 
     #[test]
