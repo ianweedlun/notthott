@@ -14,6 +14,7 @@ Exits 0 green; non-zero names the first failing rule on stderr.
 
 import ast
 import hashlib
+import html
 import json
 import os
 import re
@@ -110,6 +111,51 @@ def fail(rule: str, detail: str) -> typing.NoReturn:
     gates_common.fail("PAGE_GATE", rule, detail)
 
 
+def zone_display_names(rows) -> dict:
+    """The label each zone row shows, derived from the model's own columns.
+
+    Mirrors the renderer's rule (`t_26ca7b7a` D2): a name shared by more than
+    one AreaTable row gets a qualifier — parent area, else the map it sits on,
+    else its own area id — except one colliding row that alone carries quests,
+    which keeps the bare name. Qualified labels that still collide get the area
+    id appended. Derived here, from `r_zones`, not read from the render: a
+    renderer that stopped qualifying rows must disagree with this.
+    """
+    groups = {}
+    for row in rows:
+        groups.setdefault(row["name"].casefold(), []).append(row)
+    labels = {}
+    for group in groups.values():
+        if len(group) == 1:
+            labels[group[0]["id"]] = group[0]["name"]
+            continue
+        quested = [r for r in group if r["quests"] > 0]
+        plain = quested[0]["id"] if len(quested) == 1 else None
+        for row in group:
+            if row["id"] == plain:
+                labels[row["id"]] = row["name"]
+                continue
+            parent = row["parent_area_id"]
+            if parent is not None and parent != 0:
+                qualifier = row["parent_name"] or f"area {parent}"
+            else:
+                qualifier = row["continent_name"] or f"area {row['id']}"
+            labels[row["id"]] = f"{row['name']} ({qualifier})"
+    taken = set()
+    unique = {}
+    for id_ in sorted(labels):
+        label = labels[id_]
+        name = label
+        attempt = 1
+        while name.casefold() in taken:
+            attempt += 1
+            name = (f"{label} — area {id_}" if attempt == 2
+                    else f"{label} — area {id_} ({attempt})")
+        taken.add(name.casefold())
+        unique[id_] = name
+    return unique
+
+
 def expected_from_model(model: Path):
     """The page set the model itself names — never a literal list (B9).
 
@@ -143,6 +189,14 @@ def expected_from_model(model: Path):
         # not `id`.
         zone_ids = [r[0] for r in conn.execute(
             "select area_id from r_zones order by area_id")]
+        zone_labels = zone_display_names([
+            {"id": r[0], "name": r[1], "parent_area_id": r[2],
+             "parent_name": r[3], "continent_id": r[4],
+             "continent_name": r[5], "quests": r[6]}
+            for r in conn.execute(
+                "select area_id, name, parent_area_id, parent_name, "
+                "continent_id, continent_name, quests from r_zones "
+                "order by area_id")])
         suggest = {}
         for kind, fts, table, id_col in (
             ("item", "items_fts", "r_items", "id"),
@@ -151,9 +205,12 @@ def expected_from_model(model: Path):
             ("spell", "spells_fts", "r_spells", "id"),
             ("zone", "r_zones_fts", "r_zones", "area_id"),
         ):
-            suggest[kind] = [[r[0], r[1]] for r in conn.execute(
+            pairs = [[r[0], r[1]] for r in conn.execute(
                 f"select x.{id_col}, x.name from {fts} f join {table} x on x.{id_col} = f.rowid "
                 f"where x.name is not null and x.name != '' order by x.{id_col}")]
+            if kind == "zone":
+                pairs = [[id_, zone_labels[id_]] for id_, _ in pairs]
+            suggest[kind] = pairs
         built_at, build = (
             conn.execute("select value from read_model_meta where key = ?",
                          (key,)).fetchone()[0]
@@ -180,6 +237,7 @@ def expected_from_model(model: Path):
     suggest = {k: v for k, v in suggest.items() if k in linkable}
     return {"item_ids": item_ids, "skipped": skipped, "spell_ids": spell_ids,
             "quest_ids": quest_ids, "npc_ids": npc_ids, "zone_ids": zone_ids,
+            "zone_labels": zone_labels,
             "suggest": suggest, "built_at": built_at, "build": build}
 
 
@@ -992,6 +1050,60 @@ def check_zone_pages(dist: Path, expected: dict):
                     f"zone {id_}: quest link /quest/{quest_id}/ has no page "
                     "in this render",
                 )
+
+        # The disambiguated heading (`t_26ca7b7a` D2): a duplicated AreaTable
+        # name must carry its qualifier where the visitor reads it. The label
+        # is derived from the model above, never read out of the render.
+        heading = re.search(r'<h1 data-entity-id="(\d+)">([^<]*)</h1>', page.raw)
+        want_label = expected.get("zone_labels", {}).get(str(id_))
+        if want_label is None:
+            fail("zone-heading", f"zone {id_}: the model names no label for this row")
+        if heading is None:
+            fail("zone-heading", f"zone {id_}: no h1 heading")
+        got_label = html.unescape(heading.group(2))
+        if int(heading.group(1)) != id_ or got_label != want_label:
+            fail(
+                "zone-heading",
+                f"zone {id_}: heading {got_label!r} is not the model-derived "
+                f"label {want_label!r}",
+            )
+
+        # A page with no quests is a stub, and must say so (`t_26ca7b7a` D2);
+        # a page carrying quests must not claim to be one.
+        has_stub = 'data-field="zone_stub"' in page.raw
+        if claimed == 0 and not has_stub:
+            fail(
+                "zone-stub-label",
+                f"zone {id_}: no quest in this corpus resolves to the area and "
+                "the page is not labelled a stub",
+            )
+        if claimed > 0 and has_stub:
+            fail(
+                "zone-stub-label",
+                f"zone {id_}: carries {claimed} quests yet labels itself a stub",
+            )
+
+    # The zone search kind greets the visitor by name (`t_26ca7b7a` D2): two
+    # identical rows are a coin flip between a real page and a stub, and a raw
+    # AreaTable placeholder is not a place name at all.
+    index = json.loads((dist / "search.json").read_text())
+    seen: dict = {}
+    for entry in (e for e in index if e["kind"] == "zone"):
+        key = entry["name"].casefold()
+        if "***" in key or "unused" in key:
+            fail(
+                "zone-placeholder-name",
+                f"zone {entry['id']} carries the AreaTable placeholder "
+                f"{entry['name']!r} in the index",
+            )
+        if key in seen:
+            fail(
+                "zone-name-collision",
+                f"zones {seen[key]} and {entry['id']} both render as "
+                f"{entry['name']!r} — an identical zone row is a coin flip "
+                "between a real page and a stub",
+            )
+        seen[key] = entry["id"]
 
 
 def check_search_index(dist: Path, expected: dict):
@@ -2492,6 +2604,19 @@ def plant(page_html: str, rule: str) -> str:
         return page_html.replace(
             "'the full index is still loading here'",
             "'the full index did not load here'", 1)
+    if rule == "zone-heading":
+        # The D2 lie: the heading drops the qualifier its duplicated name
+        # needs, so the page greets the visitor with the same bare name as
+        # the real zone (`t_26ca7b7a`).
+        return re.sub(
+            r'(<h1 data-entity-id="1414">)[^<]*(</h1>)',
+            r"\1Durotar\2", page_html, count=1)
+    if rule == "zone-stub-label":
+        # The D2 lie: a page with no quests loses its stub sentence and reads
+        # like a populated zone.
+        return re.sub(
+            r'<p class="absent" data-field="zone_stub"[^>]*>.*?</p>\n',
+            "", page_html, count=1, flags=re.DOTALL)
     raise AssertionError(rule)
 
 
@@ -2627,6 +2752,11 @@ def self_test(dist: Path):
         # by name.
         "zone-quests-table": zone_dir / "14/index.html",
         "zone-quest-links": zone_dir / "14/index.html",
+        # The duplicate-name surface (`t_26ca7b7a` D2): fixture zone 1414
+        # repeats Durotar's name and carries no quests, so its heading must
+        # keep the qualifier and its page must keep the stub sentence.
+        "zone-heading": zone_dir / "1414/index.html",
+        "zone-stub-label": zone_dir / "1414/index.html",
     }
     # escaping plants on the hostile SPELL page too — one rule, both shapes.
     escaping_spell = spell_dir / "505/index.html"
@@ -2830,6 +2960,26 @@ def self_test(dist: Path):
     items[0]["name"], spells[0]["name"] = spells[0]["name"], items[0]["name"]
     search_path.write_text(json.dumps(planted))
     refuse("search-suggest", "search-suggest (cross-kind name swap)")
+    search_path.write_text(pristine_search)
+
+    # zone-name-collision: the D2 lie — a duplicated AreaTable name reaches
+    # the index unqualified, leaving the visitor a coin flip between the real
+    # zone and the stub.
+    planted = json.loads(pristine_search)
+    zone_rows = [e for e in planted if e["kind"] == "zone"]
+    assert len(zone_rows) >= 2, "the fixture index carries too few zone rows to plant a collision"
+    zone_rows[-1]["name"] = zone_rows[-2]["name"]
+    search_path.write_text(json.dumps(planted))
+    refuse("zone-name-collision", "zone-name-collision (two identical zone rows)")
+    search_path.write_text(pristine_search)
+
+    # zone-placeholder-name: the D2 lie — the client's own non-place sentinel
+    # rides the index as if it named a place.
+    planted = json.loads(pristine_search)
+    zone_rows = [e for e in planted if e["kind"] == "zone"]
+    zone_rows[-1]["name"] = "***On Map Dungeon***"
+    search_path.write_text(json.dumps(planted))
+    refuse("zone-placeholder-name", "zone-placeholder-name")
     search_path.write_text(pristine_search)
 
     # search-floor: the trigram floor quietly drops to 2 — a term the index

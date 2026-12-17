@@ -2256,6 +2256,23 @@ def _ensure_item_durability_column(dst):
         dst.execute('CREATE VIEW v_items AS SELECT id,name,item_class,quality,quality_id,sell_price_copper,starts_quest,wowhead,source_db,source_table,source_id,built_at,max_durability FROM r_items')
 
 
+# AreaTable rows that are not places. The client's own table carries
+# sentinels in the zone vocabulary: 40 rows mark a retired/unused name with
+# "UNUSED" (sometimes welded to the name, "Spirit RiseUNUSED") or the
+# "***On Map Dungeon***" placeholder, and 16941 is the client's
+# CraftingQuestNameOnly bucket (its 150 quests are crafting-quest names, not
+# a place). None of them belongs on a /zone/ page or in the zone search
+# kind; excluding them here keeps every reader (page, index, FTS join) on
+# the same vocabulary, and none of the 40 carries a quest.
+NON_PLACE_AREA_IDS = frozenset({16941})
+
+
+def _is_placeholder_area_name(name):
+    """True for an AreaTable name the client itself marks as not a place."""
+    folded = name.casefold()
+    return '***' in folded or 'unused' in folded
+
+
 def _load_zones(dst, src, built):
     """The zone vocabulary: the map tables' area names, copied once per build.
 
@@ -2271,6 +2288,12 @@ def _load_zones(dst, src, built):
     `quests`/`quest_level_min`/`quest_level_max` are filled after the quest
     group loads (`_annotate_zone_stats`), so the level range on a zone page is
     the corpus's own quest levels, not a guess.
+
+    Rows the client itself marks as non-places (`NON_PLACE_AREA_IDS` and
+    `_is_placeholder_area_name`) are dropped here, so the vocabulary, the zone
+    pages and the search kind share one row set: a retired `UNUSED` name or a
+    bucket area would otherwise get a page and a search row for something the
+    client says is not a place.
     """
     dst.execute('DROP TABLE IF EXISTS r_zones')
     dst.execute('CREATE TABLE r_zones(area_id INTEGER PRIMARY KEY, name TEXT NOT NULL, '
@@ -2308,6 +2331,8 @@ def _load_zones(dst, src, built):
     for row in area_rows:
         area_id = _int_or_none(row['area_id'])
         if area_id is None:
+            continue
+        if area_id in NON_PLACE_AREA_IDS or _is_placeholder_area_name(row['name']):
             continue
         parent = _int_or_none(row['parent_area_id'])
         continent = _int_or_none(row['continent_id'])

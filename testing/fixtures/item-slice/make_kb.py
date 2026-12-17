@@ -107,6 +107,11 @@ def main():
     # ids; the nameless row exercises the producer's skip rule. Quest rows 700
     # and 705 name Durotar, so the /zone/14/ page's level range is the
     # fixture's own quest levels (12 and 20).
+    #
+    # Row 1414 (t_26ca7b7a) reuses Durotar's name with no parent, no map and
+    # no quests: the one shape the renderer's duplicate-name rule and the
+    # page gate's heading/stub rules exist for (the real AreaTable carries
+    # 176 such collisions, four of them "Elwynn Forest").
     cursor.execute("""CREATE TABLE db2_areas (
         area_id INTEGER PRIMARY KEY,
         name TEXT,
@@ -124,6 +129,7 @@ def main():
     )""")
     cursor.execute("INSERT INTO db2_areas VALUES (14, 'Durotar', 0, 1, 0)")
     cursor.execute("INSERT INTO db2_areas VALUES (12, 'Elwynn Forest', 0, 0, 0)")
+    cursor.execute("INSERT INTO db2_areas VALUES (1414, 'Durotar', 0, NULL, 0)")
     cursor.execute("INSERT INTO db2_areas VALUES (9999, NULL, 0, 0, 0)")
     cursor.execute("INSERT INTO db2_maps VALUES (0, 'Eastern Kingdoms', 1, 0, 0, 'Azeroth')")
     cursor.execute("INSERT INTO db2_maps VALUES (1, 'Kalimdor', 1, 0, 0, 'Kalimdor')")
