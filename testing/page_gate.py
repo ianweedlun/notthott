@@ -959,6 +959,40 @@ def check_zone_pages(dist: Path, expected: dict):
         if "/home/" in page.raw:
             fail("no-host-paths", f"zone {id_}: a host path leaked into the page")
 
+        # The zone's quest table (t_267078f7): the identity row's
+        # count and the table rows come from one query, so a disagreement is
+        # the bug — not a rendering quirk. Every row links to a quest page
+        # this same render produced; a link with no page is a dead click.
+        claimed = next(
+            (int(attrs["data-value"]) for attrs in page.attrs
+             if attrs.get("data-field") == "zone_quests"
+             and "data-value" in attrs),
+            None,
+        )
+        if claimed is None:
+            fail("zone-quests-table", f"zone {id_}: no zone_quests count row")
+        rows = [attrs for attrs in page.attrs
+                if attrs.get("data-field") == "zone_quest_name"]
+        if len(rows) != claimed:
+            fail(
+                "zone-quests-table",
+                f"zone {id_}: the identity row claims {claimed} quests, the "
+                f"Quests table lists {len(rows)}",
+            )
+        if claimed == 0:
+            if 'data-absent="1">no quest in this build' not in page.raw:
+                fail(
+                    "zone-quests-table",
+                    f"zone {id_}: zero quests and no named-absence sentence",
+                )
+        for quest_id in re.findall(r'href="/quest/(\d+)/"', page.raw):
+            if not (dist / "quest" / quest_id / "index.html").is_file():
+                fail(
+                    "zone-quest-links",
+                    f"zone {id_}: quest link /quest/{quest_id}/ has no page "
+                    "in this render",
+                )
+
 
 def check_search_index(dist: Path, expected: dict):
     """The suggest index is the linkable kinds' FTS-joined suggest set,
@@ -2556,6 +2590,18 @@ def plant(page_html: str, rule: str) -> str:
         )
     if rule == "visible-source":
         return re.sub(r"KB build [\w.]+", "KB build", page_html)
+    if rule == "zone-quests-table":
+        # The lie the one-source rule exists to catch: the count row says a
+        # different number than the rows the table lists.
+        return page_html.replace(
+            'data-field="zone_quests" data-value="2"',
+            'data-field="zone_quests" data-value="3"',
+            1,
+        )
+    if rule == "zone-quest-links":
+        # A row pointing at a quest id this render never produced: a dead
+        # click the reader cannot see until they follow it.
+        return page_html.replace('href="/quest/705/"', 'href="/quest/999999/"', 1)
     if rule == "npc-shell":
         # The bug exactly as it shipped: the pre-shell head. No viewport
         # meta, and a bare `<main>` with no landmark id or class.
@@ -2770,6 +2816,7 @@ def self_test(dist: Path):
     spell_dir = dist / "spell"
     quest_dir = dist / "quest"
     npc_dir = dist / "npc"
+    zone_dir = dist / "zone"
 
     # Clean-room rule: the baseline must be green BEFORE any plant. If the
     # freshly rendered tree is already red, whatever is being read is
@@ -2849,6 +2896,12 @@ def self_test(dist: Path):
         # The escaped-markup rule (t_d376bd8b D2): npc 1 carries the only
         # links a vendor/identity cell prints.
         "npc-markup-escaped": npc_dir / "1/index.html",
+        # The zone quest table (t_267078f7): fixture zone 14 (Durotar) lists
+        # its two quests, so a count row that disagrees with the rows, or a
+        # row linking to a quest page this render does not have, must fail
+        # by name.
+        "zone-quests-table": zone_dir / "14/index.html",
+        "zone-quest-links": zone_dir / "14/index.html",
         # The shell's one omnibar (t_9bd162ea): the shipped defect (nav links
         # and no bar), the owner's two buttons back in the masthead, and a
         # second bar on the page that already carries one.
