@@ -158,6 +158,7 @@ def expected_from_model(model: Path):
             conn.execute("select value from read_model_meta where key = ?",
                          (key,)).fetchone()[0]
             for key in ("built_at", "build"))
+        relations = relation_expectations(conn)
     finally:
         conn.close()
     # The linkable kinds — derived from the page sets the model names (the
@@ -180,7 +181,155 @@ def expected_from_model(model: Path):
     suggest = {k: v for k, v in suggest.items() if k in linkable}
     return {"item_ids": item_ids, "skipped": skipped, "spell_ids": spell_ids,
             "quest_ids": quest_ids, "npc_ids": npc_ids, "zone_ids": zone_ids,
-            "suggest": suggest, "built_at": built_at, "build": build}
+            "suggest": suggest, "built_at": built_at, "build": build,
+            "relations": relations}
+
+
+# Wowhead's bottom-of-page relation tables on our own sources: one
+# `<section class="relation-table" data-relation="<marker>">` whose heading
+# carries the count of rows the table actually has (`Drops (1)`); the NPC
+# topics open an `<h2>` and a quest's nested `Rewards` an `<h3>`.
+RELATION_SECTION = re.compile(
+    r'<section class="relation-table" data-relation="([^"]+)">\s*'
+    r"<h([23])>(.*?) \((\d+)\)</h\2>(.*?)</section>",
+    re.S,
+)
+
+
+def relation_expectations(conn) -> dict:
+    """The rows each page's relation tables owe, read from its own store.
+
+    NPC: `drops` is `r_npc_drops`, `sells` is `r_npc_vendor`, and
+    `start-quests`/`end-quests` replay the renderer's join (a named quest
+    whose start/end column names this roster row by name or by id). Quest:
+    `rewards` is `r_quest_rewards`. A relation with no rows carries no
+    entry at all, so the gate can separate "the store cannot fill it"
+    (no table) from "the table is missing".
+    """
+    relations: dict = {}
+    tables = {row[0] for row in conn.execute(
+        "select name from sqlite_master where type = 'table'")}
+    for kind, table, marker in (
+        ("npc", "r_npc_drops", "drops"),
+        ("npc", "r_npc_vendor", "sells"),
+        ("quest", "r_quest_rewards", "rewards"),
+    ):
+        if table not in tables:
+            continue
+        id_column = "quest_id" if kind == "quest" else "npc_id"
+        for page_id, count in conn.execute(
+                f"select {id_column}, count(*) from {table} group by {id_column}"):
+            relations.setdefault(kind, {}).setdefault(str(page_id), {})[marker] = count
+
+    npc_names = dict(conn.execute("select id, name from r_npcs"))
+    start_rows: dict = {}
+    end_rows: dict = {}
+    for quest_id, name, start_npc, end_npc in conn.execute(
+            "select id, name, start_npc, end_npc from r_quests"):
+        if not name:
+            # The renderer skips a quest with no name: there is no page to
+            # link, so the row is not owed.
+            continue
+        for column, bucket in ((start_npc, start_rows), (end_npc, end_rows)):
+            if column:
+                bucket.setdefault(column, set()).add(quest_id)
+    for npc_id, npc_name in npc_names.items():
+        for marker, bucket in (("start-quests", start_rows),
+                               ("end-quests", end_rows)):
+            matched = set(bucket.get(str(npc_id), ()))
+            if npc_name:
+                matched |= bucket.get(npc_name, set())
+            if matched:
+                relations.setdefault("npc", {}).setdefault(str(npc_id), {})[marker] = len(matched)
+    return relations
+
+
+def check_relation_tables(kind: str, ids: list, page_root: Path, expected: dict):
+    """The relation component's rules over one page kind's rendered pages.
+
+    - every section's heading count equals the rows its tbody carries (the
+      number a visitor reads is the table they can count);
+    - a section with zero rows is not emitted at all (hide-when-empty);
+    - every row links an in-tree page (`/kind/id/`); a row with no link must
+      carry a named absence instead of a blank cell;
+    - the page set is cross-checked against the store: a table the store
+      fills must render (`relation-table-missing`), and a table the store
+      cannot fill must not (`relation-table-invented`).
+    """
+    want_all = expected.get("relations") or {}
+    want_kind = want_all.get(kind) or {}
+    # Mortar for "every click lands": the page sets this same build emitted.
+    # A relation href outside those sets is a dead click in a table that
+    # claims the item/quest is there.
+    pages_by_kind = {
+        "item": {int(i) for i in expected.get("item_ids", [])},
+        "quest": {int(i) for i in expected.get("quest_ids", [])},
+        "npc": {int(i) for i in expected.get("npc_ids", [])},
+        "zone": {int(i) for i in expected.get("zone_ids", [])},
+    }
+    for id_ in ids:
+        raw = (page_root / str(id_) / "index.html").read_text()
+        markers = []
+        for match in RELATION_SECTION.finditer(raw):
+            marker, declared, body_html = match.group(1), int(match.group(4)), match.group(5)
+            markers.append(marker)
+            body = re.search(r"<tbody[^>]*>(.*?)</tbody>", body_html, re.S)
+            body = body.group(1) if body else ""
+            rows = re.findall(r"<tr\b", body)
+            if not rows:
+                fail(
+                    "relation-table-empty",
+                    f"{kind} {id_}: the {marker} table renders with no rows — "
+                    "a table the store cannot fill must be omitted, not an "
+                    "empty box",
+                )
+            if declared != len(rows):
+                fail(
+                    "relation-table-count",
+                    f"{kind} {id_}: the {marker} heading claims ({declared}) "
+                    f"but the table carries {len(rows)} rows",
+                )
+            for row_html in re.findall(r"<tr\b.*?</tr>", body, re.S):
+                hrefs = re.findall(r'href="([^"]*)"', row_html)
+                for href in hrefs:
+                    if not href.startswith("/") or href.startswith("//"):
+                        fail(
+                            "relation-table-internal-links",
+                            f"{kind} {id_}: the {marker} table links {href!r}, "
+                            "not an in-tree page of ours",
+                        )
+                    target = re.fullmatch(r"/(item|quest|npc|zone)/(\d+)/", href)
+                    if target and int(target.group(2)) not in pages_by_kind[target.group(1)]:
+                        fail(
+                            "relation-table-dead-link",
+                            f"{kind} {id_}: the {marker} table links {href}, "
+                            "but this build renders no such page — a row that "
+                            "cannot be visited is not a relation",
+                        )
+                if not hrefs and 'data-absent="1"' not in row_html:
+                    fail(
+                        "relation-table-absence",
+                        f"{kind} {id_}: a {marker} row carries no link and no "
+                        "absence sentence — an empty cell is not an answer",
+                    )
+        if len(set(markers)) != len(markers):
+            fail("relation-table-count",
+                 f"{kind} {id_}: a relation marker renders more than once")
+        want = want_kind.get(str(id_), {})
+        for marker, count in want.items():
+            if marker not in markers:
+                fail(
+                    "relation-table-missing",
+                    f"{kind} {id_}: the store names {count} {marker} row(s) "
+                    f"but the page renders no {marker} table",
+                )
+        for marker in markers:
+            if marker not in want:
+                fail(
+                    "relation-table-invented",
+                    f"{kind} {id_}: the {marker} table renders for a page the "
+                    "store gives no such rows — a phantom table",
+                )
 
 
 def save_expected(root: Path, expected: dict):
@@ -448,6 +597,7 @@ def check_quest_pages(dist: Path, expected: dict, fixture_traps: bool = True):
             f"rendered quest pages {ids}, the model names "
             f"{expected['quest_ids']} (named rows only)",
         )
+    check_relation_tables("quest", ids, quest_dir, expected)
 
     for id_ in ids:
         page = Page(quest_dir / str(id_) / "index.html")
@@ -704,6 +854,7 @@ def check_npc_pages(dist: Path, expected: dict, fixture_traps: bool = True):
             f"rendered npc pages {ids}, the model names "
             f"{expected['npc_ids']} (every roster row, including nameless)",
         )
+    check_relation_tables("npc", ids, npc_dir, expected)
 
     for id_ in ids:
         page = Page(npc_dir / str(id_) / "index.html")
@@ -2252,6 +2403,41 @@ def plant(page_html: str, rule: str) -> str:
             "&lt;a href=&quot;/item/868/&quot;&gt;Example Item&lt;/a&gt;",
             1,
         )
+    if rule == "relation-table-count":
+        # A heading that claims a row count the table does not have.
+        return re.sub(r"<h2>Drops \(\d+\)</h2>", "<h2>Drops (99)</h2>",
+                      page_html, count=1)
+    if rule == "relation-table-internal-links":
+        # A relation row that leaves our tree for a host we may not scrape.
+        # (Not wowhead.com: the citation rule would claim this plant first.)
+        return re.sub(r'href="/item/\d+/"',
+                      'href="https://data.example.invalid/item/868"',
+                      page_html, count=1)
+    if rule == "relation-table-dead-link":
+        # A relation row that points at a page this build never rendered.
+        return re.sub(r'href="/item/\d+/"', 'href="/item/999999/"',
+                      page_html, count=1)
+    if rule == "relation-table-empty":
+        # A table the store cannot fill, emitted as an empty box.
+        return page_html.replace(
+            "</main>",
+            '<section class="relation-table" data-relation="drops">'
+            "<h2>Drops (0)</h2><div class=\"table-wrap\">"
+            "<table><thead><tr><th>Item</th></tr></thead><tbody></tbody></table>"
+            "</div></section></main>", 1)
+    if rule == "relation-table-missing":
+        # A relation the store fills, silently dropped from the page.
+        return re.sub(
+            r'<section class="relation-table" data-relation="rewards">.*?</section>\n?',
+            "", page_html, count=1, flags=re.S)
+    if rule == "relation-table-invented":
+        # A relation the store cannot fill, conjured onto the page.
+        return page_html.replace(
+            "</main>",
+            '<section class="relation-table" data-relation="rewards">'
+            '<h3>Rewards (1)</h3><div class="table-wrap"><table><tbody>'
+            '<tr><td><a href="/item/868/">Example Item</a></td></tr>'
+            "</tbody></table></div></section></main>", 1)
     if rule == "goldens":
         return page_html.replace("</h1>", "tampered</h1>", 1)
     if rule == "spell-provenance-completeness":
@@ -2334,11 +2520,13 @@ def plant(page_html: str, rule: str) -> str:
             r"<tr><th scope=\"row\">Description</th>.*?</tr>",
             "", page_html, count=1, flags=re.DOTALL)
     if rule == "quest-provided-links":
-        return page_html.replace('href="/item/870/"', 'href="/item/4242/"')
+        # Strip the trailing slash: still a dead in-page link to the exact
+        # row, but not a shape the relation gate's dead-link rule owns.
+        return page_html.replace('href="/item/870/"', 'href="/item/870"')
     if rule == "quest-reward-routes":
-        return page_html.replace('href="/item/869/"', 'href="/item/4242/"')
+        return page_html.replace('href="/item/869/"', 'href="/item/869"')
     if rule == "quest-objective-routes":
-        return page_html.replace('href="/item/868/"', 'href="/item/4242/"')
+        return page_html.replace('href="/item/868/"', 'href="/item/868"')
     if rule == "quest-chain-routes":
         return page_html.replace('href="/quest/701/"', 'href="/quest/9999/"')
     if rule == "quest-zero-is-answer":
@@ -2492,6 +2680,15 @@ def self_test(dist: Path):
         # The escaped-markup rule (t_d376bd8b D2): npc 1 carries the only
         # links a vendor/identity cell prints.
         "npc-markup-escaped": npc_dir / "1/index.html",
+        # The relation component's rules: npc 1 carries all four NPC
+        # relations, quest 705 a filled Rewards table and quest 703 the
+        # store's honest zero.
+        "relation-table-count": npc_dir / "1/index.html",
+        "relation-table-internal-links": npc_dir / "1/index.html",
+        "relation-table-dead-link": npc_dir / "1/index.html",
+        "relation-table-empty": npc_dir / "1/index.html",
+        "relation-table-missing": quest_dir / "705/index.html",
+        "relation-table-invented": quest_dir / "703/index.html",
     }
     # escaping plants on the hostile SPELL page too — one rule, both shapes.
     escaping_spell = spell_dir / "505/index.html"
