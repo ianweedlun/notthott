@@ -28,3 +28,8 @@ site/dist/
 *.casc
 wow-client/
 .worktrees/
+
+# Host-local about-art scratch (previews, intermediates). The generated
+# page portrait and its reproducible build are committed page art at
+# content/assets/ — CI and a fresh deploy ship the bust without a host path.
+content/assets/.host/
