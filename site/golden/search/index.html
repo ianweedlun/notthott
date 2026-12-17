@@ -6,7 +6,7 @@
 <link rel="icon" href="data:,">
 <title>Search the KB — notthott</title>
 <link rel="stylesheet" href="/css/base.css?v=a3af19dc9751230f">
-<link rel="stylesheet" href="/css/site.css?v=3a56cae5b5929b19">
+<link rel="stylesheet" href="/css/site.css?v=1fee09c41368869b">
 
 </head>
 <body>
@@ -36,20 +36,20 @@
 var NTT_META = {built_at: "2026-11-18T11:06:40Z", build: "1.60.1.71139"};
 var KINDS = {item: 0, quest: 1, npc: 2, spell: 3, zone: 4};
 var MIN_TERM = 3;
-// One quality lookup, keyed by the client's OverallQualityID. The palette is
-// Wowhead's; a missing or unknown id gets no class and therefore the default
-// colour — a named absence, never a guessed quality.
+// One quality lookup, keyed by the client's OverallQualityID, generated from
+// `site/render/src/quality.rs` — the only place a tier colour is chosen. An
+// id the table does not define gets no class and therefore the default
+// colour: a named absence, never a guessed quality.
 var QUALITY_CLASS = {
-  0: 'q-poor', 1: 'q-common', 2: 'q-uncommon', 3: 'q-rare',
-  4: 'q-epic', 5: 'q-legendary'
+  0: 'q-poor', 1: 'q-common', 2: 'q-uncommon', 3: 'q-rare', 4: 'q-epic', 5: 'q-legendary', 6: 'q-artifact', 7: 'q-heirloom'
 };
 function nttQualityClass(e) {
   var q = e && e.quality;
   if (q === null || q === undefined || !Object.prototype.hasOwnProperty.call(QUALITY_CLASS, q)) return '';
   return QUALITY_CLASS[q];
 }
-// 6 Artifact / 7 Heirloom are real ids the requested palette has no slot
-// for; they stay default and are marked unmapped, not guessed into a colour.
+// An id outside the table's eight — or a row with no quality at all — is the
+// named absence: default colour, and a marker the gates can grep.
 function nttQualityState(e) {
   var q = e && e.quality;
   if (q === null || q === undefined) return 'absent';
@@ -479,7 +479,7 @@ var params = new URLSearchParams(window.location.search);
 var q = params.get('q');
 qInput.value = q || '';
 update(SearchParse.parseQuery(q || '').chips);
-nttWatch("/js/search-index.json?v=00bc764983f0ac0d", function (j) {
+nttWatch("/js/search-index.json?v=5ba43e9814f46436", function (j) {
   if (loaded) return;
   bootLoaded = true;
   INDEX = j;
@@ -491,7 +491,7 @@ nttWatch("/js/search-index.json?v=00bc764983f0ac0d", function (j) {
   refreshNote();
 });
 fullPending = true;
-nttWatch("/search.json?v=86caed4d346ed578", function (j) { fullPending = false; current = j; loaded = true; update(lastChips); refreshNote(); }, function () {
+nttWatch("/search.json?v=453974dbce7bb0a4", function (j) { fullPending = false; current = j; loaded = true; update(lastChips); refreshNote(); }, function () {
   fullPending = false;
   fullFailed = true;
   refreshNote();
