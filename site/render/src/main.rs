@@ -640,7 +640,10 @@ fn main() {
 
     // The Prove-It pages: one per shipped capability, claims first, with
     // deep links that land on the exact claim card.
-    write_prove_it_pages(&model, staging.join("prove-it"), suggest.len())
+    // The index's kinds, derived from the index itself: the copy on the
+    // search surfaces names what the index carries.
+    let index_kinds = suggest_kinds(&suggest);
+    write_prove_it_pages(&model, staging.join("prove-it"), suggest.len(), &index_kinds)
         .expect("write prove-it pages");
     // The search index ships as assets, written once: the full index at
     // /search.json and the bounded first-paint slice at
@@ -3734,6 +3737,29 @@ fn json_str(s: &str) -> String {
     out
 }
 
+/// The distinct kinds an index carries, in the index's fixed order. The
+/// copy on the search surfaces names this set, never a literal list — a
+/// list drifts the day a kind's pages ship, and a page that undercounts
+/// the kinds it searches is a claim the index contradicts.
+fn suggest_kinds(entries: &[SuggestEntry]) -> Vec<SuggestKind> {
+    SuggestKind::ALL
+        .iter()
+        .copied()
+        .filter(|kind| entries.iter().any(|e| e.kind == *kind))
+        .collect()
+}
+
+/// One English phrase for a kind set, in the index's fixed order
+/// (`item, quest and npc`). Empty input names nothing.
+fn kinds_phrase(kinds: &[SuggestKind]) -> String {
+    let names: Vec<&str> = kinds.iter().map(|kind| kind.as_str()).collect();
+    match names.split_last() {
+        None => String::new(),
+        Some((last, [])) => (*last).to_string(),
+        Some((last, rest)) => format!("{} and {}", rest.join(", "), last),
+    }
+}
+
 /// The suggest index, `search.json`: every named row of the linkable
 /// kinds' FTS groups (the kinds this render emitted pages for), kind
 /// order fixed, ids ascending within a kind. Generated at build time
@@ -4315,6 +4341,7 @@ fn write_prove_it_pages(
     model: &ReadModel,
     root: PathBuf,
     suggest_count: usize,
+    suggest_kinds: &[SuggestKind],
 ) -> Result<(), String> {
     let built_at = model.built_at().to_string();
     let build = model.build().to_string();
@@ -4626,12 +4653,13 @@ fn write_prove_it_pages(
 <h3 class="claim-title">Search index coverage</h3>
 <p class="claim-id">search/index</p>
 <p class="claim-verdict">We computed · {}</p>
-<p class="claim-source">The suggest index carries {suggest_count} named rows across the kinds with pages: item, quest, npc and spell.</p>
+<p class="claim-source">The suggest index carries {suggest_count} named rows across the kinds with pages: {suggest_kinds}.</p>
 <p class="claim-source">Source: the read model's suggest tables, read through the FTS rowid join.</p>
 <p><a href="/search/">Open the search surface</a></p>
 </li>"#,
         design::claim_anchor("search/index"),
-        suggest_count,
+        suggest_count = suggest_count,
+        suggest_kinds = kinds_phrase(suggest_kinds),
     );
     let ask_claims = format!(
         r#"<li class="claim claim--computed" id="{}" data-claim="ask/engine">
@@ -4796,7 +4824,10 @@ function renderFacets(entries, chips) {
   chips.forEach(function (c) { if (c.kind === 'kind') active[c.value] = true; });
   var html = '<fieldset class="facets"><legend>Refine these results</legend>';
   html += '<div class="facet-row"><button type="button" class="facet-clear"' + (Object.keys(active).length ? '' : ' disabled') + '>All kinds: ' + facets.total + '</button></div>';
-  ['item', 'spell', 'quest'].forEach(function (kind) {
+  // Every kind the facets counted, in the index's own order — the panel
+  // grows from the result set (facetsFor's keys), never from a shorter
+  // literal list that would hide a kind the index ships.
+  Object.keys(facets.kinds).forEach(function (kind) {
     html += '<div class="facet-row"><button type="button" class="facet-clear" data-kind="' + kind + '" aria-pressed="' + (active[kind] ? 'true' : 'false') + '">' + kind + ': ' + facets.kinds[kind] + '</button></div>';
   });
   if (facets.idMin !== null) {
@@ -4870,8 +4901,8 @@ function update(chips) {
     var nameOnly = !lastChips.some(function (c) { return c.kind !== 'text'; });
     out.innerHTML = whole
       ? (nameOnly
-        ? '<p class="state">No entry in the index matches “' + nttEsc(parsed.text) + '”. The index covers every named item, quest and spell — this name is not in the KB.</p><p class="smallprint">Try fewer words, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="' + askHref + '">ask the site</a>.</p>'
-        : '<p class="state">No entry in the index matches the current chips. The index covers every named item, quest and spell — the filters exclude everything.</p><p class="smallprint">Try fewer words, remove a filter, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="' + askHref + '">ask the site</a>.</p>')
+        ? '<p class="state">No entry in the index matches “' + nttEsc(parsed.text) + '”. The index covers every named __KIND_LIST__ — this name is not in the KB.</p><p class="smallprint">Try fewer words, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="' + askHref + '">ask the site</a>.</p>'
+        : '<p class="state">No entry in the index matches the current chips. The index covers every named __KIND_LIST__ — the filters exclude everything.</p><p class="smallprint">Try fewer words, remove a filter, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="' + askHref + '">ask the site</a>.</p>')
       : '<p class="state">No entry in the loaded slice matches the current chips. Only the first ' + INDEX.top.length + ' of ' + INDEX.total + ' rows are in this pane — ' + why + ' — so this is not a full answer.</p>';
     return;
   }
@@ -4905,16 +4936,18 @@ nttWatch("__FULL_URL__", function (j) { fullPending = false; current = j; loaded
   refreshNote();
 });
 </script>"#;
+    let kinds_list = kinds_phrase(&suggest_kinds(entries));
     let script = script
         .replace("__BOOTSTRAP_URL__", bootstrap_url)
-        .replace("__FULL_URL__", full_url);
+        .replace("__FULL_URL__", full_url)
+        .replace("__KIND_LIST__", &kinds_list);
     design::shell(
         "Search the KB",
         "search",
         &(format!(r#"<div class="prose">
 <p class="kicker">Search</p>
 <h1>Search the KB</h1>
-<p class="smallprint">Every named item, quest, npc and spell in the KB, ranked shortest name first. The parse shows as editable chips; the facets grow from the result set, not a fixed panel.</p>
+<p class="smallprint">Every named {kinds_list} in the KB, ranked shortest name first. The parse shows as editable chips; the facets grow from the result set, not a fixed panel.</p>
 <p id="status" class="count" role="status"></p>
 <p id="index-note" hidden></p>
 <ul id="chips" class="chips" aria-label="Parsed query"></ul>

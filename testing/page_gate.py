@@ -1203,6 +1203,11 @@ KIND_WORD_CORPUS = [
     {"kind": "item", "id": 2, "name": "Damaged Diary", "url": "/item/2/"},
     {"kind": "quest", "id": 5, "name": "Spell Warding", "url": "/quest/5/"},
     {"kind": "item", "id": 1, "name": "Increase Spell Dam 14", "url": "/item/1/"},
+    # A zone row and an npc row: the index ships five kinds, and a kind
+    # word the parser does not know poisons the text half ("zone arathi"
+    # matched no name before the zone arm landed).
+    {"kind": "zone", "id": 45, "name": "Arathi Highlands", "url": "/zone/45/"},
+    {"kind": "npc", "id": 176553, "name": "Stormwind", "url": "/npc/176553/"},
 ]
 KIND_WORD_PROBES = (
     # The tender's three repros: a kind word inside a real indexed name
@@ -1213,6 +1218,13 @@ KIND_WORD_PROBES = (
     # The idiom the fallback must NOT change: the chips answer it, so no
     # retry fires and the answer is the chip-filtered set, ranked.
     "frost spells",
+    # The zone and npc arms (t_a0781ca0): the kind word narrows to its kind
+    # and the text half alone finds the row — "zone arathi" was the empty
+    # answer the owner saw, because "zone" stayed in the text half.
+    "zone arathi",
+    "zones arathi",
+    "arathi highlands",
+    "npc stormwind",
 )
 
 # the verifier's three-entry fixture (t_7c96db34): the fallback's id defect lives
@@ -1253,9 +1265,10 @@ console.log(JSON.stringify(out));
 
 
 KIND_WORD_JS = {"item": "item", "items": "item", "spell": "spell",
-                "spells": "spell", "quest": "quest", "quests": "quest"}
+                "spells": "spell", "quest": "quest", "quests": "quest",
+                "npc": "npc", "npcs": "npc", "zone": "zone", "zones": "zone"}
 KIND_WORD_STOP = re.compile(r"^(?:show me|show me the|find|search for|i want|give me)\s+", re.I)
-KIND_WORD_RE = re.compile(r"\b(item|items|spell|spells|quest|quests)\b", re.I)
+KIND_WORD_RE = re.compile(r"\b(item|items|spell|spells|quest|quests|npc|npcs|zone|zones)\b", re.I)
 
 
 def expected_kind_words(corpus: list, probes: tuple) -> list:
@@ -1337,6 +1350,24 @@ def expected_kind_words(corpus: list, probes: tuple) -> list:
     return out
 
 
+def lift_search_parser(raw: str, rel: str, gate: str) -> str:
+    """The shipped parser, lifted from a rendered page as one script.
+
+    The parser ships inline on the search shell (include_str!), so the
+    gate executes the page's own bytes — never a reimplementation."""
+    scripts = re.findall(r"<script>(.*?)</script>", raw, re.DOTALL)
+    parser_tag = next((s for s in scripts if "SearchParse" in s), None)
+    if parser_tag is None:
+        fail(gate, f"{rel} carries no search parser to execute")
+    marker = "})(typeof window !== 'undefined' ? window : globalThis);"
+    i = parser_tag.find(marker)
+    if i < 0:
+        fail(gate,
+             f"{rel}: the parser script no longer carries the parser "
+             "IIFE close — the parser cannot be lifted from the page")
+    return parser_tag[:i + len(marker)]
+
+
 def check_search_kind_words(raw: str, rel: str):
     """search-kind-words: a kind word inside a name is the accepted
     ambiguity of a name search — BEHAVIOUR, not a comment. The shipped
@@ -1352,17 +1383,10 @@ def check_search_kind_words(raw: str, rel: str):
     JSON, so a parser change that flips one row flips the gate."""
     scripts = re.findall(r"<script>(.*?)</script>", raw, re.DOTALL)
     core = next((s for s in scripts if "function nttRank" in s), None)
-    parser_tag = next((s for s in scripts if "SearchParse" in s), None)
-    if core is None or parser_tag is None:
+    if core is None:
         fail("search-kind-words",
-             f"{rel} carries no search core or parser to execute")
-    marker = "})(typeof window !== 'undefined' ? window : globalThis);"
-    i = parser_tag.find(marker)
-    if i < 0:
-        fail("search-kind-words",
-             f"{rel}: the parser script no longer carries the parser "
-             "IIFE close — the parser cannot be lifted from the page")
-    parser = parser_tag[:i + len(marker)]
+             f"{rel} carries no search core to execute")
+    parser = lift_search_parser(raw, rel, "search-kind-words")
     want = expected_kind_words(KIND_WORD_CORPUS, KIND_WORD_PROBES)
     got = json.loads(run_node_harness(
         KIND_WORD_HARNESS,
@@ -1797,9 +1821,67 @@ def check_search_pages(dist: Path):
     # parses chips.
     check_search_kind_words(
         (dist / "search" / "index.html").read_text(), "search/index.html")
+    check_search_facets(
+        (dist / "search" / "index.html").read_text(), dist,
+        "search/index.html")
     check_search_zero_state(
         raw, full,
         json.loads((dist / "js" / "search-index.json").read_text()))
+
+
+FACET_HARNESS = """
+const fs = require('fs');
+const payload = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+eval(payload.parser);
+// The panel's own source of rows: renderFacets iterates these keys.
+const f = SearchParse.facetsFor(payload.corpus);
+const counts = {};
+Object.keys(f.kinds).forEach(function (k) { counts[k] = f.kinds[k]; });
+console.log(JSON.stringify({kinds: Object.keys(f.kinds), counts: counts,
+                            total: f.total}));
+"""
+
+
+def check_search_facets(raw: str, dist: Path, rel: str):
+    """search-facets: the refine panel offers every kind the index ships.
+
+    BEHAVIOUR, not a source grep: the shipped parser runs in node over the
+    shipped /search.json, and the panel's row source (facetsFor's kind
+    keys, which renderFacets iterates) must name every kind present in the
+    index — with the index's own count — and no kind outside the
+    documented order. The pre-fix panel carried a three-kind literal
+    (item, spell, quest), so a zone row could ride the index and the panel
+    still hid its count: the visitor saw zone results with no way to
+    refine to them (t_a0781ca0).
+    """
+    import json
+
+    index = json.loads((dist / "search.json").read_text())
+    parser = lift_search_parser(raw, rel, "search-facets")
+    got = json.loads(run_node_harness(
+        FACET_HARNESS, {"parser": parser, "corpus": index}, "search-facets"))
+    present = {e["kind"] for e in index}
+    missing = sorted(present - set(got["kinds"]))
+    if missing:
+        fail("search-facets",
+             f"{rel}: the index ships {', '.join(missing)} rows but the "
+             f"facet panel offers only {got['kinds']} — a kind with rows "
+             "and no facet is a result the page cannot filter")
+    bonus = sorted(set(got["kinds"]) - set(SUGGEST_KIND_ORDER))
+    if bonus:
+        fail("search-facets",
+             f"{rel}: the facet panel offers {', '.join(bonus)}, which is "
+             "not a documented suggest kind")
+    if got["total"] != len(index):
+        fail("search-facets",
+             f"{rel}: facets count {got['total']} entries, the shipped "
+             f"index holds {len(index)}")
+    for kind in present:
+        want = sum(1 for e in index if e["kind"] == kind)
+        if got["counts"].get(kind) != want:
+            fail("search-facets",
+                 f"{rel}: facet {kind} counts {got['counts'].get(kind)}, "
+                 f"the index holds {want}")
 
 
 def check_search_zero_state(raw: str, full: list, bootstrap: list):
