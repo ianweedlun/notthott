@@ -831,6 +831,18 @@ def check_npc_pages(dist: Path, expected: dict, fixture_traps: bool = True):
                     "player cannot read",
                 )
 
+        # Markup escaped into visible text is the other half of "the cell
+        # shows what it holds": the linked cost-item branch shipped a
+        # literal `&lt;a href=…&gt;` because the joined HTML was escaped a
+        # second time, so the name was there but the link was dead
+        # (t_d376bd8b D2). No rendered page may carry an escaped anchor.
+        if "&lt;a href=" in page.raw:
+            fail(
+                "npc-markup-escaped",
+                f"npc {id_}: an anchor was escaped into visible text — a "
+                "cell prints markup the player cannot click",
+            )
+
         # The owner ruling removed Wowhead citations outright — npc pages too.
         if "wowhead.com" in page.raw:
             fail(
@@ -2180,7 +2192,14 @@ def plant(page_html: str, rule: str) -> str:
     if rule == "npc-value-visible":
         # The exact shipped bug (t_d376bd8b D1): data-value carries the
         # limited-stock answer, the cell itself renders nothing.
-        return page_html.replace(">limited (stockMax 2)</td>", "></td>", 1)
+        return page_html.replace(">limited (stockMax 2)</td>", "</td>", 1)
+    if rule == "npc-markup-escaped":
+        # The other half of D2: a cost-item link escaped into visible text.
+        return page_html.replace(
+            '<a href="/item/868/">Example Item</a>',
+            "&lt;a href=&quot;/item/868/&quot;&gt;Example Item&lt;/a&gt;",
+            1,
+        )
     if rule == "goldens":
         return page_html.replace("</h1>", "tampered</h1>", 1)
     if rule == "spell-provenance-completeness":
@@ -2418,6 +2437,9 @@ def self_test(dist: Path):
         # The value-visible rule (t_d376bd8b D1): npc 1's vendor table is
         # where the blank "Special" cell shipped.
         "npc-value-visible": npc_dir / "1/index.html",
+        # The escaped-markup rule (t_d376bd8b D2): npc 1 carries the only
+        # links a vendor/identity cell prints.
+        "npc-markup-escaped": npc_dir / "1/index.html",
     }
     # escaping plants on the hostile SPELL page too — one rule, both shapes.
     escaping_spell = spell_dir / "505/index.html"

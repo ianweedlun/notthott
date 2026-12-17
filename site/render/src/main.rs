@@ -3168,7 +3168,13 @@ fn render_npc_page(
                     Tier::Snapshot,
                     &raw,
                 );
-                format!("<td {attrs}>{}</td>", esc(&shown))
+                // `special_html` is assembled from already-escaped pieces
+                // (each KB/currency name goes through `esc` at its push
+                // site), and the linked cost item is real markup. Escaping
+                // the joined string printed a literal `&lt;a href=…&gt;` in
+                // the cell, so the link never reached the player even on
+                // the branch that was supposed to carry it (t_d376bd8b D2).
+                format!("<td {attrs}>{shown}</td>")
             };
             let claim = format!("npc/{}/vendor_item_{}", npc.id, entry.item_id);
             table.push_str(&format!(

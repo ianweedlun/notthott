@@ -87,7 +87,16 @@ ROUTES = [
 # at the requested width no matter what meta it carries — which is why a
 # missing viewport tag (the NPC page laid out at 980px on a 390px phone)
 # was invisible to every gate for months.
-MOBILE_ROUTES = ["/item/100/", "/npc/1/", "/npc/6110000/"]
+# Every fixture NPC shape, not just the two ROUTES names: the identity
+# table's min-content differs per page (receipts, vendor rows, spawns), and
+# the pre-fix 524px table shipped on three of these four (t_d376bd8b D3).
+MOBILE_ROUTES = [
+    "/item/100/",
+    "/npc/1/",
+    "/npc/2/",
+    "/npc/214954/",
+    "/npc/6110000/",
+]
 
 # Prove-It subpages with a scroll ladder that must be keyboard focusable.
 LADDER_PAGES = ["/prove-it/items/", "/prove-it/ask/", "/prove-it/search/"]
@@ -508,15 +517,21 @@ def plant_npc_viewport(dist, tmp):
 
 
 def plant_npc_table_overflow(dist, tmp):
-    """The wide table with no scroll container — the spawns table (and the
-    identity table's long source clauses) at their natural width, widening
-    the document on a phone."""
+    """The wide table with no scroll container — the pre-fix shape: the
+    `.table-wrap` wrappers gone AND the long-token rules gone, so the
+    identity table's 64-char sha256 puts its natural 524px width back into
+    the document on a phone. Unwrapping alone stopped widening the page
+    once the identity table learned to break its own tokens, so the plant
+    has to strip both halves of the old defect to stay a plant."""
     copy = mutate_copy(dist, tmp)
     page = copy / "npc/1/index.html"
     raw = page.read_text()
     new, n = re.subn(r'<div class="table-wrap"[^>]*>', "<div>", raw)
     if n < 1:
         fail("plant", "npc/1 carries no .table-wrap to unwrap")
+    new, n = re.subn(r' style="overflow-wrap:anywhere"', "", new)
+    if n < 1:
+        fail("plant", "npc/1 carries no overflow-wrap rule to strip")
     page.write_text(new)
     return copy
 
@@ -574,6 +589,7 @@ def self_test(clean):
          lambda a: a.mobile("/npc/1/")),
     ]
     plants = 0
+    wrong = []
     for name, expected, plant, run in check_specs:
         with tempfile.TemporaryDirectory(prefix="design-gate-plant-") as tmp:
             root = plant(Path(tmp))
@@ -588,8 +604,14 @@ def self_test(clean):
                 proc.terminate()
             rules = {rule for rule, _ in failures}
             if expected not in rules:
-                fail("self-test",
-                     f"{name}: died as {sorted(rules) or 'nothing'}, expected {expected}")
+                # Every plant runs even when one dies wrong: the pre-existing
+                # axe-color-contrast red sits third in this list, and an
+                # early exit on it hid every plant after it (including the
+                # table-wrap-overflow plant this rule exists to prove).
+                print(f"  FAIL planted {name}: died as "
+                      f"{sorted(rules) or 'nothing'}, expected {expected}")
+                wrong.append(name)
+                continue
             print(f"  planted {name}: refused by name ({expected})")
             plants += 1
 
@@ -613,11 +635,16 @@ def self_test(clean):
         finally:
             proc.terminate()
         if "refusal-next-step" not in {r for r, _ in failures}:
-            fail("self-test",
-                 f"refusal-next-step: died as {sorted({r for r, _ in failures})}")
-        print("  planted refusal-next-step: refused by name (refusal-next-step)")
-        plants += 1
+            print("  FAIL planted refusal-next-step: died as "
+                  f"{sorted({r for r, _ in failures})}")
+            wrong.append("refusal-next-step")
+        else:
+            print("  planted refusal-next-step: refused by name (refusal-next-step)")
+            plants += 1
 
+    if wrong:
+        fail("self-test",
+             f"{len(wrong)} plant(s) died as the wrong rule: {wrong}")
     print(f"DESIGN_GATE self-test: {plants} plants died by name")
     return plants
 
