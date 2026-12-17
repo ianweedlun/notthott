@@ -3,7 +3,7 @@
   "build": "1.60.1.71139",
   "built_at": "2026-11-18T11:06:40Z",
   "source": "testing/fixtures/item-slice/make_kb.py + testing/read_model_fixture.py",
-  "source_sha256": "b7eff521d4b185a114f1b1c3a3559a3280644050b3e053e718f78546c350f9e7",
+  "source_sha256": "533a956b1d61b72eb89c294fa484569a848f674712056e79a2c2722975e4ffda",
   "counts": {
     "items": 77,
     "npc_drops": 1,
@@ -17,7 +17,7 @@
     "rewards": 5,
     "sets": 0,
     "spells": 4,
-    "zones": 0
+    "zones": 2
   },
   "note": "CI fixture baseline, NOT the real corpus. The real model is gated in full by testing/real_model_gate.py (supplied tree, no golden). See docs/decisions/2026-12-15-item-gate-fixture-baseline-and-real-gate.md"
 }

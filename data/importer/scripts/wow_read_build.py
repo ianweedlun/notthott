@@ -1319,10 +1319,14 @@ def _load_quests(dst, src, built):
         if (start_npc and not any(start_block.get(kind)
                                   for kind in ('npc', 'object', 'item'))):
             from_db_links += 1
-        dst.execute('insert into r_quests values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        dst.execute('insert into r_quests(id,name,quest_level,required_level,'
+                    'faction,zone,start_npc,end_npc,wowhead,source_db,'
+                    'source_table,source_id,built_at,start_where,end_where,'
+                    'area_id) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                     (quest_id, title, row.get('level'), row.get('minLevel'),
                      None, zone_name(row), start_npc, end_npc, None,
-                     'quests.json', 'quests', quest_id, built, None, None))
+                     'quests.json', 'quests', quest_id, built, None, None,
+                     _int_or_none(row.get('area'))))
         dst.execute('insert into quests_fts(rowid,name) values (?,?)',
                     (quest_id, title))
         names[quest_id] = title
@@ -2188,6 +2192,11 @@ def _ensure_quest_place_columns(dst):
     for name in ('start_where', 'end_where'):
         if name not in columns:
             dst.execute(f'ALTER TABLE r_quests ADD COLUMN {name} TEXT')
+    # `area_id` rides here for the same reason (`t_1c9aa4bc`): a quests-only
+    # rebuild against a model built before the zone pages must be able to
+    # write the quest's area id, and the zone stats aggregate over it.
+    if 'area_id' not in columns:
+        dst.execute('ALTER TABLE r_quests ADD COLUMN area_id INTEGER')
 
 
 def _ensure_quest_detail_column(dst):
@@ -2255,10 +2264,26 @@ def _load_zones(dst, src, built):
     renderer cannot tell a place from a category without the list. It is copied
     rather than joined because the site reads the read model and nothing else,
     and it is the only copy: a renderer asks this table, never a constant.
+
+    Additive columns (`t_1c9aa4bc`): `parent_name` and `continent_name` resolve
+    the client's own ids through the same rows and `db2_maps` (never a constant
+    ladder); `exploration_level` is the client's own `ExplorationLevel`;
+    `quests`/`quest_level_min`/`quest_level_max` are filled after the quest
+    group loads (`_annotate_zone_stats`), so the level range on a zone page is
+    the corpus's own quest levels, not a guess.
     """
     dst.execute('DROP TABLE IF EXISTS r_zones')
     dst.execute('CREATE TABLE r_zones(area_id INTEGER PRIMARY KEY, name TEXT NOT NULL, '
-                'parent_area_id INTEGER, continent_id INTEGER, built_at TEXT)')
+                'parent_area_id INTEGER, continent_id INTEGER, built_at TEXT, '
+                'parent_name TEXT, continent_name TEXT, exploration_level INTEGER, '
+                'quests INTEGER NOT NULL DEFAULT 0, quest_level_min INTEGER, '
+                'quest_level_max INTEGER)')
+    # The search index reads this table through a trigram FTS, the same seam as
+    # the other kinds; without it a zone would be unsearchable while its page
+    # exists. Created empty even when the KB names no areas, so a reader never
+    # branches on the table's presence.
+    dst.execute('DROP TABLE IF EXISTS r_zones_fts')
+    dst.execute("CREATE VIRTUAL TABLE r_zones_fts USING fts5(name, tokenize='trigram', content='')")
     tables = {row[0] for row in src.execute(
         "SELECT name FROM sqlite_master WHERE type = 'table'")}
     if 'db2_areas' not in tables:
@@ -2268,15 +2293,57 @@ def _load_zones(dst, src, built):
         # group is otherwise buildable from a five-table KB.
         dst.execute('CREATE INDEX ix_r_zones_name ON r_zones(name)')
         return 0
-    rows = src.execute('select area_id, name, parent_area_id, continent_id from db2_areas '
-                       'where name is not null and name <> "" order by cast(area_id as integer), '
-                       'area_id').fetchall()
-    dst.executemany('insert into r_zones values (?,?,?,?,?)',
-                    [(int(row['area_id']), row['name'], _int_or_none(row['parent_area_id']),
-                      _int_or_none(row['continent_id']), built) for row in rows
-                     if _int_or_none(row['area_id']) is not None])
+    area_rows = src.execute(
+        'select area_id, name, parent_area_id, continent_id, exploration_level '
+        'from db2_areas where name is not null and name <> "" '
+        'order by cast(area_id as integer), area_id').fetchall()
+    names = {_int_or_none(row['area_id']): row['name'] for row in area_rows
+             if _int_or_none(row['area_id']) is not None}
+    continents = {}
+    if 'db2_maps' in tables:
+        continents = {row['map_id']: row['name'] for row in src.execute(
+            'select map_id, name from db2_maps '
+            'where name is not null and name <> ""')}
+    rows = []
+    for row in area_rows:
+        area_id = _int_or_none(row['area_id'])
+        if area_id is None:
+            continue
+        parent = _int_or_none(row['parent_area_id'])
+        continent = _int_or_none(row['continent_id'])
+        rows.append((
+            area_id, row['name'], parent, continent, built,
+            names.get(parent) if parent else None,
+            continents.get(continent),
+            _int_or_none(row['exploration_level']),
+            0, None, None,
+        ))
+    dst.executemany('insert into r_zones values (?,?,?,?,?,?,?,?,?,?,?)', rows)
     dst.execute('CREATE INDEX ix_r_zones_name ON r_zones(name)')
-    return dst.execute('select count(*) from r_zones').fetchone()[0]
+    dst.executemany('insert into r_zones_fts(rowid, name) values (?, ?)',
+                    [(row[0], row[1]) for row in rows])
+    return len(rows)
+
+
+def _annotate_zone_stats(dst):
+    """Fill each zone's quest count and level range from the corpus itself.
+
+    `r_quests.area_id` is the AreaTable id a quest's zone was resolved
+    through (the merge's own `area`, never the UiMap `zone`). A zone no quest
+    names keeps `quests = 0` and a NULL range — the page renders that as a
+    named absence, not as a zero level.
+    """
+    counts = dict(dst.execute(
+        'select area_id, count(*) from r_quests '
+        'where area_id is not null group by area_id'))
+    levels = {row[0]: (row[1], row[2]) for row in dst.execute(
+        'select area_id, min(quest_level), max(quest_level) from r_quests '
+        'where area_id is not null and quest_level is not null group by area_id')}
+    for area_id in sorted(counts):
+        low, high = levels.get(area_id, (None, None))
+        dst.execute(
+            'update r_zones set quests=?, quest_level_min=?, quest_level_max=? '
+            'where area_id=?', (counts[area_id], low, high, area_id))
 
 
 def _int_or_none(value):
@@ -2313,7 +2380,7 @@ def _has_search_tables(conn):
     names = {row[0] for row in conn.execute(
         "SELECT name FROM sqlite_master WHERE type = 'table'")}
     if not {'r_spells', 'r_sets', 'spells_fts', 'sets_fts', 'r_zones',
-            'r_recipes', 'r_recipe_reagents'} <= names:
+            'r_zones_fts', 'r_recipes', 'r_recipe_reagents'} <= names:
         return False
     # `r_items.max_durability` is here for the same reason: a model built
     # before the durability extract existed cannot answer a repair-cost
@@ -2456,12 +2523,21 @@ def main():
       -- The KB's own turn-in and pickup places. `zone` holds the quest's
       -- QuestSort: an area name for most quests, a category ("Legendary",
       -- "Warlock", "Seasonal") for 983 of 4,243 rows. The place is here.
-      start_where TEXT,end_where TEXT);
+      start_where TEXT,end_where TEXT,
+      -- The AreaTable id the quest's zone was resolved through (the merge's
+      -- own `area`), so a zone page's level range is a count over this
+      -- column, never a name match (1,375 area rows share 176 duplicate
+      -- names). NULL where the source named no area.
+      area_id INTEGER);
     -- The area names this build calls zones, copied from the map tables. A
     -- renderer asks this table before it labels a value a zone; nothing in the
     -- site holds a second list.
     CREATE TABLE r_zones(area_id INTEGER PRIMARY KEY,name TEXT NOT NULL,
-      parent_area_id INTEGER,continent_id INTEGER,built_at TEXT);
+      parent_area_id INTEGER,continent_id INTEGER,built_at TEXT,
+      parent_name TEXT,continent_name TEXT,exploration_level INTEGER,
+      quests INTEGER NOT NULL DEFAULT 0,quest_level_min INTEGER,
+      quest_level_max INTEGER);
+    CREATE VIRTUAL TABLE r_zones_fts USING fts5(name, tokenize='trigram', content='');
     CREATE TABLE r_items(id INTEGER PRIMARY KEY,name TEXT,item_class TEXT,quality INTEGER,
       quality_id INTEGER,
       sell_price_copper INTEGER,starts_quest INTEGER,wowhead TEXT,
@@ -2529,11 +2605,16 @@ def main():
     zones = _load_zones(dst, src, built_quests) if 'quests' in groups else None
     if 'quests' in groups:
       for row in src.execute('select * from quests'):
-        dst.execute('insert into r_quests values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                    (row['id'], row['name'], row['quest_level'], row['required_level'],
-                     row['faction'], row['zone'], row['start_npc'], row['end_npc'],
-                     row['wowhead'], 'wow_forever.db', 'quests', row['id'], built_quests,
-                     row['start_where'], row['end_where']))
+        dst.execute(
+            'insert into r_quests(id,name,quest_level,required_level,faction,'
+            'zone,start_npc,end_npc,wowhead,source_db,source_table,source_id,'
+            'built_at,start_where,end_where,area_id) '
+            'values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            (row['id'], row['name'], row['quest_level'], row['required_level'],
+             row['faction'], row['zone'], row['start_npc'], row['end_npc'],
+             row['wowhead'], 'wow_forever.db', 'quests', row['id'], built_quests,
+             row['start_where'], row['end_where'],
+             row['area_id'] if 'area_id' in row.keys() else None))
         dst.execute('insert into quests_fts(rowid,name) values (?,?)', (row['id'], row['name']))
     durability_meta = {}
     if 'items' in groups:
@@ -2669,6 +2750,11 @@ def main():
                     (row['quest_id'], row['item_id'], row['name'], row['effect'], built_quests))
 
     quests_meta = _load_quests(dst, src, built_quests) if 'quests' in groups else {}
+    if 'quests' in groups:
+        # The zone vocabulary is copied before the quests merge; the merge's
+        # own `area` ids are what the level range aggregates over, so the
+        # stats land after it.
+        _annotate_zone_stats(dst)
     # The overlay is item data, so it belongs to the items group: a hotfix that
     # rebuilds items rebuilds it, and a quests-only rebuild leaves it alone.
     overlay_meta = (_load_item_source_overlay(dst, src, built_items, overlay)

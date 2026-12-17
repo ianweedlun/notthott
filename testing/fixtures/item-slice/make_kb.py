@@ -85,7 +85,10 @@ def main():
         end_npc INTEGER,
         wowhead TEXT,
         start_where TEXT,
-        end_where TEXT
+        end_where TEXT,
+        -- The AreaTable id the quest's zone names (t_1c9aa4bc): the zone
+        -- pages' level ranges aggregate over it, never over the name.
+        area_id INTEGER
     )""")
     
     cursor.execute("""CREATE TABLE item_sources (
@@ -98,6 +101,32 @@ def main():
         key TEXT PRIMARY KEY,
         value TEXT
     )""")
+
+    # The zone vocabulary (t_1c9aa4bc): the same two tables the world DB now
+    # builds from AreaTable/Map. Durotar and Elwynn Forest are real 71427 area
+    # ids; the nameless row exercises the producer's skip rule. Quest rows 700
+    # and 705 name Durotar, so the /zone/14/ page's level range is the
+    # fixture's own quest levels (12 and 20).
+    cursor.execute("""CREATE TABLE db2_areas (
+        area_id INTEGER PRIMARY KEY,
+        name TEXT,
+        parent_area_id INTEGER,
+        continent_id INTEGER,
+        exploration_level INTEGER
+    )""")
+    cursor.execute("""CREATE TABLE db2_maps (
+        map_id INTEGER PRIMARY KEY,
+        name TEXT,
+        map_type INTEGER,
+        instance_type INTEGER,
+        area_table_id INTEGER,
+        directory TEXT
+    )""")
+    cursor.execute("INSERT INTO db2_areas VALUES (14, 'Durotar', 0, 1, 0)")
+    cursor.execute("INSERT INTO db2_areas VALUES (12, 'Elwynn Forest', 0, 0, 0)")
+    cursor.execute("INSERT INTO db2_areas VALUES (9999, NULL, 0, 0, 0)")
+    cursor.execute("INSERT INTO db2_maps VALUES (0, 'Eastern Kingdoms', 1, 0, 0, 'Azeroth')")
+    cursor.execute("INSERT INTO db2_maps VALUES (1, 'Kalimdor', 1, 0, 0, 'Kalimdor')")
     
     # Spell/recipe slice: the KB-side tables, mirroring the producer's own
     # SELECT lists (wow_read_build.py:1762, :1813, :1837). Ids are TEXT, as
@@ -223,6 +252,9 @@ def main():
         "INSERT INTO quests (id, name, quest_level, required_level, faction, zone, "
         "start_npc, end_npc, wowhead, start_where, end_where) VALUES "
         "(705, 'Link Trading Quest', 20, 15, 'Horde', 'Durotar', 1, 1, NULL, NULL, NULL)")
+    # The two Durotar quests carry their area id; the rest stay NULL (the
+    # producer must render that as the named absence).
+    cursor.execute("UPDATE quests SET area_id = 14 WHERE id IN (700, 705)")
     # Quest rewards come from the KB's item_sources (kind='quest'). 870/869
     # name their items and one carries an effect; 871 is nameless (NoName).
     cursor.execute("INSERT INTO item_sources (item_id, kind, source_id) VALUES (870, 'quest', 700)")

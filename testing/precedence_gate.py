@@ -295,6 +295,18 @@ FIELD_OF = {
     "flags": ("quest.flags",),
     "client_build": ("quest.client_build",),
     "provided_item_name": ("quest.provided_items",),
+    # The zone-page slice (t_1c9aa4bc): the vocabulary is the client
+    # AreaTable/Map export ingested into the KB's db2_areas/db2_maps, so the
+    # page reads the KB row (tier kb) exactly as the item page does; the
+    # quest aggregates are derived from the quest rows (kb-by-construction).
+    "zone_area_id": ("zone.area_id",),
+    "zone_name": ("zone.name",),
+    "zone_type": ("zone.type",),
+    "zone_parent": ("zone.parent",),
+    "zone_continent": ("zone.continent",),
+    "zone_level_range": ("zone.level_range",),
+    "zone_quests": ("zone.quests",),
+    "zone_exploration_level": ("zone.exploration_level",),
 }
 
 # Ladder-table prose -> tier id. The table names tiers in words; the gate needs

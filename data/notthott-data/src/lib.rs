@@ -915,6 +915,7 @@ pub enum SuggestKind {
     Quest,
     Npc,
     Spell,
+    Zone,
 }
 
 impl SuggestKind {
@@ -925,6 +926,7 @@ impl SuggestKind {
             SuggestKind::Quest => "r_quests",
             SuggestKind::Npc => "r_npcs",
             SuggestKind::Spell => "r_spells",
+            SuggestKind::Zone => "r_zones",
         }
     }
 
@@ -935,6 +937,7 @@ impl SuggestKind {
             SuggestKind::Quest => "quests_fts",
             SuggestKind::Npc => "npcs_fts",
             SuggestKind::Spell => "spells_fts",
+            SuggestKind::Zone => "r_zones_fts",
         }
     }
 
@@ -945,6 +948,7 @@ impl SuggestKind {
             SuggestKind::Quest => "quests",
             SuggestKind::Npc => "npcs",
             SuggestKind::Spell => "spells",
+            SuggestKind::Zone => "quests",
         }
     }
 
@@ -955,15 +959,27 @@ impl SuggestKind {
             SuggestKind::Quest => "quest",
             SuggestKind::Npc => "npc",
             SuggestKind::Spell => "spell",
+            SuggestKind::Zone => "zone",
+        }
+    }
+
+    /// The column that carries the row's identity in its table. Zones are the
+    /// one kind whose primary key is `area_id` rather than `id`; the FTS rowid
+    /// is that same number, so the join stays by construction.
+    pub fn id_column(self) -> &'static str {
+        match self {
+            SuggestKind::Zone => "area_id",
+            _ => "id",
         }
     }
 
     /// Every kind, in the index's fixed order.
-    pub const ALL: [SuggestKind; 4] = [
+    pub const ALL: [SuggestKind; 5] = [
         SuggestKind::Item,
         SuggestKind::Quest,
         SuggestKind::Npc,
         SuggestKind::Spell,
+        SuggestKind::Zone,
     ];
 }
 
@@ -976,6 +992,77 @@ pub struct SuggestEntry {
     pub id: i64,
     pub name: String,
     pub quality: Option<i64>,
+}
+
+/// One zone, as `/zone/<id>/` renders it: the AreaTable row the read model
+/// copied, plus the quest aggregate the build computed over the quests whose
+/// own `area` resolved to this id. A NULL parent, continent, exploration
+/// level or level range is a named absence on the page, never a guess.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Zone {
+    pub id: i64,
+    pub name: String,
+    pub parent_area_id: Option<i64>,
+    pub parent_name: Option<String>,
+    pub continent_id: Option<i64>,
+    pub continent_name: Option<String>,
+    pub exploration_level: Option<i64>,
+    pub quests: i64,
+    pub quest_level_min: Option<i64>,
+    pub quest_level_max: Option<i64>,
+    pub built_at: String,
+}
+
+impl ReadModel {
+    /// Every zone, ascending by area id — the renderer's `/zone/<id>/` loop
+    /// and the index's zone rows read this. A build that names no zones
+    /// returns an empty Vec, not an error: the absence is the answer.
+    pub fn zones(&self) -> Result<Vec<Zone>, ReadError> {
+        let present = |name: &str| -> Result<bool, ReadError> {
+            let has: i64 = self
+                .conn
+                .query_row(
+                    "SELECT count(*) FROM sqlite_master WHERE type='table' AND name = ?1",
+                    [name],
+                    |row| row.get(0),
+                )
+                .map_err(query_failed)?;
+            Ok(has > 0)
+        };
+        if !present("r_zones")? || !present("r_zones_fts")? {
+            return Ok(Vec::new());
+        }
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT area_id, name, parent_area_id, parent_name, continent_id, \
+                 continent_name, exploration_level, quests, quest_level_min, \
+                 quest_level_max, built_at FROM r_zones ORDER BY area_id ASC",
+            )
+            .map_err(query_failed)?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok(Zone {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    parent_area_id: row.get(2)?,
+                    parent_name: row.get(3)?,
+                    continent_id: row.get(4)?,
+                    continent_name: row.get(5)?,
+                    exploration_level: row.get(6)?,
+                    quests: row.get(7)?,
+                    quest_level_min: row.get(8)?,
+                    quest_level_max: row.get(9)?,
+                    built_at: row.get(10)?,
+                })
+            })
+            .map_err(query_failed)?;
+        let mut zones = Vec::new();
+        for row in rows {
+            zones.push(row.map_err(query_failed)?);
+        }
+        Ok(zones)
+    }
 }
 
 /// One named spell, as `r_spells` carries it. It carries only
@@ -2769,9 +2856,10 @@ impl ReadModel {
         } else {
             "NULL"
         };
+        let id_col = kind.id_column();
         let sql = format!(
-            "SELECT x.id, x.name, {quality_expr} FROM {fts} f JOIN {table} x ON x.id = f.rowid \
-             WHERE x.name IS NOT NULL AND x.name != '' ORDER BY x.id ASC"
+            "SELECT x.{id_col}, x.name, {quality_expr} FROM {fts} f JOIN {table} x ON x.{id_col} = f.rowid \
+             WHERE x.name IS NOT NULL AND x.name != '' ORDER BY x.{id_col} ASC"
         );
         let mut stmt = self.conn.prepare(&sql).map_err(query_failed)?;
         let rows = stmt
@@ -4261,16 +4349,19 @@ mod tests {
         // once, here, and never derived from iteration over a collection
         // whose order could drift.
         let kinds = SuggestKind::ALL;
+        // The zone kind was added by t_1c9aa4bc: /zone/<area_id>/ pages ride
+        // the index only when the model copies area rows, and the kind sits
+        // last so every existing kind's byte offsets stay put.
         assert_eq!(
             kinds.map(|k| k.as_str()),
-            ["item", "quest", "npc", "spell"]
+            ["item", "quest", "npc", "spell", "zone"]
         );
         assert_eq!(kinds.map(|k| k.fts_table()),
-                   ["items_fts", "quests_fts", "npcs_fts", "spells_fts"]);
+                   ["items_fts", "quests_fts", "npcs_fts", "spells_fts", "r_zones_fts"]);
         assert_eq!(kinds.map(|k| k.r_table()),
-                   ["r_items", "r_quests", "r_npcs", "r_spells"]);
+                   ["r_items", "r_quests", "r_npcs", "r_spells", "r_zones"]);
         assert_eq!(kinds.map(|k| k.group()),
-                   ["items", "quests", "npcs", "spells"]);
+                   ["items", "quests", "npcs", "spells", "quests"]);
     }
 
     #[test]
