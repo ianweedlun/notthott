@@ -139,6 +139,8 @@ gitignored. Wired into the `contract` job in `.github/workflows/ci.yml`.
 
 ## What is still owed
 
-The component is landed; **no page embeds it yet**. `render_item_page` (~line
-1638) and `render_npc_page` (~line 2718) get their `figure` call in the two
-follow-on cards, which is where the page goldens move.
+The NPC detail page embeds the component: `render_npc_page` calls `figure`
+with the page's roster id and puts the block under the intro, and
+`testing/page_gate.py`'s `npc-render` rule checks both shapes on every NPC
+page — cold, and against a one-id scratch cache so the id key is exercised.
+The item/weapon page is the other follow-on card.
