@@ -13,7 +13,10 @@ the discovery seat wrote down:
   (tabindex/role/label), not just a scrollable div;
 - the /search/ wiring executes after <input id="q"> exists (DOM order);
 - click depth from a recorded door is <= 2, and the recorded paths really
-  land where they say.
+  land where they say;
+- a 390px phone renders every page at 390 with no document-level sideways
+  scroll, and no `.table-wrap` scrolls inside itself (a table wider than
+  the wrap leaves the document at 390 and clips its own rows).
 
 The gate builds the fixture tree (the same tree the page gate builds in
 CI) and serves it with the strict site server, which also dispatches the
@@ -73,6 +76,26 @@ ROUTES = [
     "/item/100/",
     "/item/869/",
     "/quest/700/",
+    # The npc page's two shapes: the full page (a six-column spawns table,
+    # the widest thing the site renders) and the nameless, mostly-absent page.
+    "/npc/1/",
+    "/npc/6110000/",
+]
+
+# Pages that must also hold up on a phone. Checked in a separate
+# `is_mobile` context, because a viewport-only context plays back the page
+# at the requested width no matter what meta it carries — which is why a
+# missing viewport tag (the NPC page laid out at 980px on a 390px phone)
+# was invisible to every gate for months.
+# Every fixture NPC shape, not just the two ROUTES names: the identity
+# table's min-content differs per page (receipts, vendor rows, spawns), and
+# the pre-fix 524px table shipped on three of these four (t_d376bd8b D3).
+MOBILE_ROUTES = [
+    "/item/100/",
+    "/npc/1/",
+    "/npc/2/",
+    "/npc/214954/",
+    "/npc/6110000/",
 ]
 
 # Prove-It subpages with a scroll ladder that must be keyboard focusable.
@@ -191,6 +214,65 @@ class Audit:
                 if m.type == "error" else None)
         page.errors = errors
         return ctx, page
+
+    def mobile(self, path):
+        """The phone bar: does the page lay out at the device width?
+
+        A viewport-only context lays the page out at whatever width it was
+        given, whatever the page's meta says — it cannot tell a page that
+        declares `width=device-width` from one that declares nothing. The
+        emulated phone is the only context where the difference shows, and
+        the difference is the whole page zoomed out to a 980px desktop
+        canvas, which is how the NPC pages shipped before the shell.
+        """
+        ctx = self.browser.new_context(
+            viewport={"width": 390, "height": 844},
+            is_mobile=True,
+            has_touch=True,
+            device_scale_factor=3,
+        )
+        failures = []
+        try:
+            page = ctx.new_page()
+            resp = page.goto(self.base + path, wait_until="networkidle", timeout=15000)
+            if resp is None or resp.status != 200:
+                failures.append(("http-status", f"{path} -> {getattr(resp, 'status', None)}"))
+                return failures
+            width, scroll = page.evaluate(
+                "() => [document.documentElement.clientWidth,"
+                " document.documentElement.scrollWidth]")
+            if width != 390:
+                failures.append((
+                    "mobile-layout-viewport",
+                    f"{path}: an emulated 390px phone lays this page out at "
+                    f"{width}px — the page declares no width=device-width "
+                    f"viewport meta"))
+            if scroll > width:
+                failures.append((
+                    "mobile-no-overflow",
+                    f"{path}: the page scrolls sideways on a 390px phone "
+                    f"(scrollWidth {scroll} > clientWidth {width}) — a table "
+                    f"is not inside a .table-wrap scroll container"))
+            # The container bar, not the document bar. A `.table-wrap` is
+            # `overflow-x: auto`, so a table wider than the phone scrolls
+            # INSIDE the wrap and the document still measures 390 — the
+            # document check above cannot see it. That is exactly how the
+            # NPC identity table shipped 524px wide inside a 366px shell on
+            # three of four pages while this gate was green (t_d376bd8b D3).
+            overflowing = page.evaluate(
+                "() => Array.from(document.querySelectorAll('.table-wrap'))"
+                ".filter(el => el.scrollWidth > el.clientWidth)"
+                ".map(el => [el.getAttribute('aria-label') || '(no label)',"
+                " el.clientWidth, el.scrollWidth])")
+            if overflowing:
+                failures.append((
+                    "table-wrap-overflow",
+                    f"{path}: a .table-wrap scrolls inside itself on a "
+                    f"390px phone — [label, clientWidth, scrollWidth] "
+                    f"{overflowing}"))
+        finally:
+            ctx.close()
+        return failures
 
     def audit(self, path, expect=None, matched=None):
         """Return a list of (rule, detail) failures for one URL."""
@@ -419,6 +501,55 @@ def plant_page_error(dist, tmp):
     return copy
 
 
+def plant_npc_viewport(dist, tmp):
+    """The pre-shell head: no viewport meta. axe cannot see this — its
+    meta-viewport rule only fires on a *present* meta that blocks zoom, so
+    an absent one is silent; the emulated phone is the only context that
+    sees the 980px desktop canvas it produces."""
+    copy = mutate_copy(dist, tmp)
+    page = copy / "npc/1/index.html"
+    raw = page.read_text()
+    meta = '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+    if meta not in raw:
+        fail("plant", "npc/1 carries no viewport meta to strip")
+    page.write_text(raw.replace(meta, "", 1))
+    return copy
+
+
+def plant_npc_table_overflow(dist, tmp):
+    """The wide table with no scroll container — the pre-fix shape: the
+    `.table-wrap` wrappers gone AND the long-token rules gone, so the
+    identity table's 64-char sha256 puts its natural 524px width back into
+    the document on a phone. Unwrapping alone stopped widening the page
+    once the identity table learned to break its own tokens, so the plant
+    has to strip both halves of the old defect to stay a plant."""
+    copy = mutate_copy(dist, tmp)
+    page = copy / "npc/1/index.html"
+    raw = page.read_text()
+    new, n = re.subn(r'<div class="table-wrap"[^>]*>', "<div>", raw)
+    if n < 1:
+        fail("plant", "npc/1 carries no .table-wrap to unwrap")
+    new, n = re.subn(r' style="overflow-wrap:anywhere"', "", new)
+    if n < 1:
+        fail("plant", "npc/1 carries no overflow-wrap rule to strip")
+    page.write_text(new)
+    return copy
+
+
+def plant_npc_table_wrap_overflow(dist, tmp):
+    """A table wider than the .table-wrap it sits in — the pre-fix NPC
+    markup. The document stays 390 (the wrap absorbs the width with its own
+    scrollbar), so only the container-level rule can see it."""
+    copy = mutate_copy(dist, tmp)
+    page = copy / "npc/1/index.html"
+    raw = page.read_text()
+    new, n = re.subn(r'<tbody style="overflow-wrap:anywhere">', "<tbody>", raw)
+    if n < 1:
+        fail("plant", "npc/1 carries no overflow-wrapped tbody to strip")
+    page.write_text(new)
+    return copy
+
+
 def strip_links(html):
     return re.sub(r"<a\b[^>]*>", "<a>", html)
 
@@ -441,8 +572,24 @@ def self_test(clean):
         ("page-error", "page-error",
          lambda tmp: plant_page_error(clean, tmp),
          lambda a: a.audit("/")),
+        # The phone bar (t_aae33b29): the two ways a page stops laying out at
+        # the device width, neither of which the desktop-width audit or axe
+        # can see.
+        ("mobile-layout-viewport", "mobile-layout-viewport",
+         lambda tmp: plant_npc_viewport(clean, tmp),
+         lambda a: a.mobile("/npc/1/")),
+        ("mobile-no-overflow", "mobile-no-overflow",
+         lambda tmp: plant_npc_table_overflow(clean, tmp),
+         lambda a: a.mobile("/npc/1/")),
+        # The container bar: a table that overflows its own .table-wrap
+        # without widening the document. The plant is the pre-fix markup —
+        # the same bytes that shipped on three of four NPC pages.
+        ("table-wrap-overflow", "table-wrap-overflow",
+         lambda tmp: plant_npc_table_wrap_overflow(clean, tmp),
+         lambda a: a.mobile("/npc/1/")),
     ]
     plants = 0
+    wrong = []
     for name, expected, plant, run in check_specs:
         with tempfile.TemporaryDirectory(prefix="design-gate-plant-") as tmp:
             root = plant(Path(tmp))
@@ -457,8 +604,14 @@ def self_test(clean):
                 proc.terminate()
             rules = {rule for rule, _ in failures}
             if expected not in rules:
-                fail("self-test",
-                     f"{name}: died as {sorted(rules) or 'nothing'}, expected {expected}")
+                # Every plant runs even when one dies wrong: the pre-existing
+                # axe-color-contrast red sits third in this list, and an
+                # early exit on it hid every plant after it (including the
+                # table-wrap-overflow plant this rule exists to prove).
+                print(f"  FAIL planted {name}: died as "
+                      f"{sorted(rules) or 'nothing'}, expected {expected}")
+                wrong.append(name)
+                continue
             print(f"  planted {name}: refused by name ({expected})")
             plants += 1
 
@@ -482,11 +635,16 @@ def self_test(clean):
         finally:
             proc.terminate()
         if "refusal-next-step" not in {r for r, _ in failures}:
-            fail("self-test",
-                 f"refusal-next-step: died as {sorted({r for r, _ in failures})}")
-        print("  planted refusal-next-step: refused by name (refusal-next-step)")
-        plants += 1
+            print("  FAIL planted refusal-next-step: died as "
+                  f"{sorted({r for r, _ in failures})}")
+            wrong.append("refusal-next-step")
+        else:
+            print("  planted refusal-next-step: refused by name (refusal-next-step)")
+            plants += 1
 
+    if wrong:
+        fail("self-test",
+             f"{len(wrong)} plant(s) died as the wrong rule: {wrong}")
     print(f"DESIGN_GATE self-test: {plants} plants died by name")
     return plants
 
@@ -535,6 +693,8 @@ def main():
                     elif route == "/ask/?q=" + quote(matched_item_name(clean)) + " quest page":
                         expect = "answer"
                     failures.extend(audit.audit(route, expect))
+                for route in MOBILE_ROUTES:
+                    failures.extend(audit.mobile(route))
                 failures.extend(run_paths(audit))
                 if failures:
                     for rule, detail in failures:
@@ -542,6 +702,8 @@ def main():
                     fail("assertions", f"{len(failures)} check(s) failed")
                 print(f"DESIGN_GATE OK {len(ROUTES)} routes zero serious/critical, "
                       f"zero page errors, states/next-steps/ladder/order clean, "
+                      f"{len(MOBILE_ROUTES)} routes lay out at 390px on an "
+                      f"emulated phone, "
                       f"{len(PATHS)} click paths <= 2")
             finally:
                 audit.close()

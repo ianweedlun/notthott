@@ -11,6 +11,7 @@
 //! keeps the comment path away from real player data.
 
 mod avatars;
+mod about;
 mod comments;
 mod design;
 mod sha256;
@@ -129,9 +130,11 @@ fn main() {
     let mut professions_map: Option<PathBuf> = None;
     let mut icons_dir: Option<PathBuf> = None;
     let mut market_dir: Option<PathBuf> = None;
+    let mut content_path: Option<PathBuf> = None;
+    let mut portrait_path: Option<PathBuf> = None;
     let usage = "usage: notthott-site --read-model <path> --out <dir> \
                  [--professions-map <SkillLine.csv>] [--icons <dir>] \
-                 [--market <snapshot-dir>]";
+                 [--market <snapshot-dir>] [--content <about.toml>] [--portrait <png>]";
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--read-model" => model_path = args.next().map(PathBuf::from),
@@ -139,6 +142,8 @@ fn main() {
             "--professions-map" => professions_map = args.next().map(PathBuf::from),
             "--icons" => icons_dir = args.next().map(PathBuf::from),
             "--market" => market_dir = args.next().map(PathBuf::from),
+            "--content" => content_path = args.next().map(PathBuf::from),
+            "--portrait" => portrait_path = args.next().map(PathBuf::from),
             _ => {
                 eprintln!(r#"{usage}: unknown argument "{arg}""#);
                 std::process::exit(2);
@@ -609,6 +614,10 @@ fn main() {
     std::fs::create_dir_all(&js_dir).expect("create js dir");
     std::fs::write(js_dir.join("search-index.json"), &bootstrap)
         .expect("write /js/search-index.json");
+    // The one tooltip asset, externalized and hash-pinned in the page URL
+    // (design::tooltip_script). Written once, beside the index it siblings.
+    std::fs::write(js_dir.join("tooltip.js"), design::TOOLTIP_JS)
+        .expect("write /js/tooltip.js");
     let bootstrap_hash = crate::sha256::sha256_hex(bootstrap.as_bytes());
     let full_hash = crate::sha256::sha256_hex(index_json.as_bytes());
     let bootstrap_url = format!("/js/search-index.json?v={}", &bootstrap_hash[..16]);
@@ -676,6 +685,88 @@ fn main() {
         render_character_page(&model),
     )
     .expect("write character page");
+
+    // The about page: its prose is content/about.toml, read once and never
+    // remembered, and its portrait is the asset this build copied into the
+    // output tree. Both ship with the page — it links /content/about.toml
+    // and /assets/douglas-about-portrait.png, so the content file is served,
+    // not merely referenced. No portrait in this build is a named absence on
+    // the page, never a broken image.
+    let cwd = std::env::current_dir().expect("current dir");
+    let repo_root = find_repo_root(&cwd).unwrap_or_else(|| {
+        eprintln!(
+            "NOTTHOTT-SITE FAIL: no content/about.toml above {} — the about page needs the content file",
+            cwd.display()
+        );
+        std::process::exit(1);
+    });
+    let content_path = content_path.unwrap_or_else(|| repo_root.join("content/about.toml"));
+    let content_text = std::fs::read_to_string(&content_path).unwrap_or_else(|e| {
+        eprintln!(
+            "NOTTHOTT-SITE FAIL: cannot read about content {}: {e}",
+            content_path.display()
+        );
+        std::process::exit(1);
+    });
+    let content = about::AboutContent::parse(&content_text, &content_path)
+        .unwrap_or_else(|e| {
+            eprintln!("NOTTHOTT-SITE FAIL: {e}");
+            std::process::exit(1);
+        });
+    if portrait_path.is_none() && !repo_root.join("content/assets/douglas-about-portrait.png").is_file() {
+        // Build log, not visitor copy: a build without the bust says so here
+        // and renders the named placeholder on the page. The deploy passes
+        // --portrait so the shipped /about/ carries the image.
+        eprintln!("notthott-site: no about portrait supplied; /about/ renders the named placeholder (pass --portrait <png> to ship the bust)");
+    }
+    let portrait = match portrait_path.or_else(|| {
+        let candidate = repo_root.join("content/assets/douglas-about-portrait.png");
+        candidate.is_file().then_some(candidate)
+    }) {
+        Some(path) => {
+            let (width, height) = png_dimensions(&path).unwrap_or_else(|| {
+                eprintln!(
+                    "NOTTHOTT-SITE FAIL: about portrait {} is not a PNG with a readable header",
+                    path.display()
+                );
+                std::process::exit(1);
+            });
+            std::fs::create_dir_all(staging.join("assets")).expect("create assets dir");
+            std::fs::copy(&path, staging.join("assets/douglas-about-portrait.png"))
+                .unwrap_or_else(|e| {
+                    eprintln!(
+                        "NOTTHOTT-SITE FAIL: cannot copy about portrait {}: {e}",
+                        path.display()
+                    );
+                    std::process::exit(1);
+                });
+            Some(design::PortraitSpec {
+                src: "/assets/douglas-about-portrait.png",
+                width,
+                height,
+            })
+        }
+        None => None,
+    };
+    std::fs::create_dir_all(staging.join("content")).expect("create content dir");
+    std::fs::copy(&content_path, staging.join("content/about.toml"))
+        .expect("copy content/about.toml into the build");
+    std::fs::create_dir_all(staging.join("about")).expect("create about dir");
+    std::fs::write(
+        staging.join("about/index.html"),
+        design::about_page(
+            &content.heading,
+            &content.intro,
+            &content.paragraphs,
+            &content.closing,
+            &content.photo_alt,
+            &content.photo_caption,
+            portrait.as_ref(),
+            model.built_at(),
+            model.build(),
+        ),
+    )
+    .expect("write about page");
 
     // Swap the staging tree into place.
     if out_dir.exists() {
@@ -1163,6 +1254,55 @@ fn int_field_row(
     }
 }
 
+/// The NPC identity cell: the same body `item_field_row` renders — value,
+/// the four-verbs receipt and the source clause — with the claim scoped to
+/// the npc capability.
+///
+/// The clause prints in the design system's small-print component
+/// (`.smallprint`, `design.css:128`) rather than `small.src`: `.src` has no
+/// rule in `design.css`, and adding one would move the item pages that
+/// carry it (6 of 76), which the "item page unchanged" criterion forbids.
+/// `.smallprint` is the component that already exists for this tone.
+fn npc_claim_cell(
+    shown: &str,
+    stamp: &Stamp,
+    row_built_at: &str,
+    tier: Tier,
+    claim: &str,
+    page: &str,
+    page_built_at: &str,
+) -> String {
+    let receipt = design::receipt(&design::Receipt {
+        verb: design::verb_for_tier(tier),
+        built_at: row_built_at,
+        page_built_at,
+        source: "",
+        claim: Some(claim),
+        capability: "npcs",
+        page: Some(page),
+        full: false,
+        age: None,
+    });
+    format!(
+        r#"{shown} {receipt} <span class="smallprint">source: {source}</span>"#,
+        shown = esc(shown),
+        receipt = receipt,
+        source = esc(&visible_source(stamp)),
+    )
+}
+
+/// The design system's scroll container for a wide table (`design.css:174`),
+/// with the keyboard focus stop and landmark label prove-it's ladder uses.
+/// A table that is wider than the phone's content column scrolls inside this
+/// box instead of widening the document.
+fn table_wrap(label: &str, table: &str) -> String {
+    format!(
+        r#"<div class="table-wrap" tabindex="0" role="region" aria-label="{label}">{table}</div>"#,
+        label = esc(label),
+        table = table,
+    )
+}
+
 /// The chance as the dataset states it — the value verbatim, no invented
 /// precision (`80` renders `80%`, `12.5` renders `12.5%`).
 fn chance_text(chance: f64) -> String {
@@ -1540,7 +1680,7 @@ fn render_item_page(
     let main = format!(
         r#"<div class="prose">
 <div class="item-card{quality_class}">
-{icon_block}<h1>{title}</h1>
+{icon_block}<h1 data-entity-id="{id}">{title}</h1>
 <table>
 <tbody>
 {rows}</tbody>
@@ -1875,6 +2015,7 @@ fn render_spell_page(
 </table>
 {recipe_html}
 </main>
+{script}
 </body>
 </html>
 "#,
@@ -1882,6 +2023,7 @@ fn render_spell_page(
         built_at = esc(model.built_at()),
         build = esc(model.build()),
         style = design::css_links(),
+        script = design::tooltip_script(),
     )
 }
 
@@ -2453,6 +2595,7 @@ fn render_quest_page(
 {client}
 {comments}
 </main>
+{script}
 </body>
 </html>
 "#,
@@ -2462,6 +2605,7 @@ fn render_quest_page(
         build = esc(model.build()),
         comments = comments,
         style = design::css_links(),
+        script = design::tooltip_script(),
     )
 }
 
@@ -2484,6 +2628,26 @@ fn render_quest_page(
 ///   zero state exists to kill.
 const SEARCH_CORE: &str = r#"var KINDS = {item: 0, quest: 1, npc: 2, spell: 3};
 var MIN_TERM = 3;
+// One quality lookup, keyed by the client's OverallQualityID. The palette is
+// Wowhead's; a missing or unknown id gets no class and therefore the default
+// colour — a named absence, never a guessed quality.
+var QUALITY_CLASS = {
+  0: 'q-poor', 1: 'q-common', 2: 'q-uncommon', 3: 'q-rare',
+  4: 'q-epic', 5: 'q-legendary'
+};
+function nttQualityClass(e) {
+  var q = e && e.quality;
+  if (q === null || q === undefined || !Object.prototype.hasOwnProperty.call(QUALITY_CLASS, q)) return '';
+  return QUALITY_CLASS[q];
+}
+// 6 Artifact / 7 Heirloom are real ids the requested palette has no slot
+// for; they stay default and are marked unmapped, not guessed into a colour.
+function nttQualityState(e) {
+  var q = e && e.quality;
+  if (q === null || q === undefined) return 'absent';
+  if (!Object.prototype.hasOwnProperty.call(QUALITY_CLASS, q)) return 'unmapped';
+  return '';
+}
 function nttEsc(s) {
   return s.replace(/[&<>"']/g, function (c) {
     return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
@@ -2512,8 +2676,20 @@ function nttMark(name, t) {
 }
 function nttRow(e, t) {
   var tag = '<span class="kind">' + e.kind + '</span>';
-  var body = '<span class="id">' + e.id + '</span>' + nttMark(e.name, t);
-  return '<a href="' + e.url + '">' + tag + body + '</a>';
+  var q = nttQualityClass(e);
+  // The name carries the colour; the id and kind stay neutral so a row is
+  // readable at a glance. No quality (or an unknown id) is the default
+  // colour, and the absent marker makes the named absence greppable.
+  var nameClass = 'name' + (q ? ' ' + q : '');
+  var state = nttQualityState(e);
+  var absent = state ? ' data-quality="' + state + '"' : '';
+  var meta = window.NTT_META || {};
+  var bits = [e.name, 'id ' + e.id, e.kind];
+  if (e.quality !== null && e.quality !== undefined) bits.push('quality ' + e.quality);
+  if (meta.built_at) bits.push('read model built ' + meta.built_at + (meta.build ? ' (KB ' + meta.build + ')' : ''));
+  var body = '<span class="id">' + e.id + '</span>' +
+    '<span class="' + nameClass + '">' + nttMark(e.name, t) + '</span>';
+  return '<a href="' + e.url + '"' + absent + ' data-tip="' + nttEsc(bits.join('\n')) + '">' + tag + body + '</a>';
 }
 function nttWatch(fetchUrl, onLoad, onFail) {
   var note = document.getElementById('index-note');
@@ -2640,12 +2816,21 @@ fn render_npc_page(
         )
     };
 
+    // The claim and its on-page anchor for one identity field. The receipt
+    // emits the anchor id itself (`design::receipt`), so the "Prove it" link
+    // can never dangle — the same shape `item_field_row` uses.
+    let identity_claim = |field_name: &str| {
+        let claim = format!("npc/{}/{}", npc.id, field_name);
+        let page = format!("/npc/{}/#{}", npc.id, design::claim_anchor(&claim));
+        (claim, page)
+    };
+
     let mut identity = String::new();
     match &npc.name {
         Field::Absent { reason, .. } => {
             let reason = npc.name_absent.as_deref().unwrap_or(reason);
             identity.push_str(&format!(
-                r#"<tr><th scope="row">Name</th><td class="absent" data-field="npc_name" data-absent="1">{}</td></tr>"#,
+                r#"<tr id="claim-npc_name"><th scope="row">Name</th><td class="absent" data-field="npc_name" data-absent="1">{}</td></tr>"#,
                 esc(reason)
             ));
         }
@@ -2656,17 +2841,15 @@ fn render_npc_page(
             tier,
         } => {
             let attrs = data_attrs("npc_name", stamp, &built_at.0, *tier, value);
-            let mut cell = format!(
-                "{} <small class=\"src\">source: {}</small>",
-                esc(value),
-                esc(&visible_source(stamp))
-            );
+            let (claim, page) = identity_claim("npc_name");
+            let mut cell =
+                npc_claim_cell(value, stamp, &built_at.0, *tier, &claim, &page, page_built_at);
             if let Some(world) = &npc.world_db {
                 if world.in_overlay && !world.name_matches_overlay {
                     if let Some(db_name) = &world.world_db_name {
                         if db_name != value {
                             cell.push_str(&format!(
-                                " <span class=\"src\">the world DB calls this {}</span>",
+                                " <span class=\"smallprint\">the world DB calls this {}</span>",
                                 esc(db_name)
                             ));
                         }
@@ -2674,7 +2857,7 @@ fn render_npc_page(
                 }
             }
             identity.push_str(&format!(
-                r#"<tr><th scope="row">Name</th><td {attrs}>{cell}</td></tr>"#
+                r#"<tr id="claim-npc_name"><th scope="row">Name</th><td {attrs}>{cell}</td></tr>"#
             ));
         }
     }
@@ -2686,14 +2869,14 @@ fn render_npc_page(
             tier,
         } => {
             let attrs = data_attrs("npc_subname", stamp, &built_at.0, *tier, value);
+            let (claim, page) = identity_claim("npc_subname");
             identity.push_str(&format!(
-                r#"<tr><th scope="row">Title</th><td {attrs}>{} <small class="src">source: {}</small></td></tr>"#,
-                esc(value),
-                esc(&visible_source(stamp))
+                r#"<tr id="claim-npc_subname"><th scope="row">Title</th><td {attrs}>{}</td></tr>"#,
+                npc_claim_cell(value, stamp, &built_at.0, *tier, &claim, &page, page_built_at)
             ));
         }
         Field::Absent { reason, .. } => identity.push_str(&format!(
-            r#"<tr><th scope="row">Title</th><td class="absent" data-field="npc_subname" data-absent="1">{}</td></tr>"#,
+            r#"<tr id="claim-npc_subname"><th scope="row">Title</th><td class="absent" data-field="npc_subname" data-absent="1">{}</td></tr>"#,
             esc(&overlay_reason(npc, "subname", reason))
         )),
     }
@@ -2719,14 +2902,14 @@ fn render_npc_page(
             };
             let attrs = data_attrs("npc_level", stamp, &built_at.0, *tier, &shown);
             let _ = (stamp2, built_at2, tier2);
+            let (claim, page) = identity_claim("npc_level");
             identity.push_str(&format!(
-                r#"<tr><th scope="row">Level</th><td {attrs}>{} <small class="src">source: {}</small></td></tr>"#,
-                esc(&shown),
-                esc(&visible_source(stamp))
+                r#"<tr id="claim-npc_level"><th scope="row">Level</th><td {attrs}>{}</td></tr>"#,
+                npc_claim_cell(&shown, stamp, &built_at.0, *tier, &claim, &page, page_built_at)
             ));
         }
         _ => identity.push_str(&format!(
-            r#"<tr><th scope="row">Level</th><td class="absent" data-field="npc_level" data-absent="1">{}</td></tr>"#,
+            r#"<tr id="claim-npc_level"><th scope="row">Level</th><td class="absent" data-field="npc_level" data-absent="1">{}</td></tr>"#,
             esc(&overlay_reason(
                 npc,
                 "level band",
@@ -2741,20 +2924,43 @@ fn render_npc_page(
             built_at,
             tier,
         } => {
-            let attrs = data_attrs("npc_rank", stamp, &built_at.0, *tier, &value.to_string());
+            let shown = value.to_string();
+            let attrs = data_attrs("npc_rank", stamp, &built_at.0, *tier, &shown);
+            let (claim, page) = identity_claim("npc_rank");
             identity.push_str(&format!(
-                r#"<tr><th scope="row">Rank</th><td {attrs}>{} <small class="src">source: {}</small></td></tr>"#,
-                value,
-                esc(&visible_source(stamp))
+                r#"<tr id="claim-npc_rank"><th scope="row">Rank</th><td {attrs}>{}</td></tr>"#,
+                npc_claim_cell(&shown, stamp, &built_at.0, *tier, &claim, &page, page_built_at)
             ));
         }
         Field::Absent { reason, .. } => identity.push_str(&format!(
-            r#"<tr><th scope="row">Rank</th><td class="absent" data-field="npc_rank" data-absent="1">{}</td></tr>"#,
+            r#"<tr id="claim-npc_rank"><th scope="row">Rank</th><td class="absent" data-field="npc_rank" data-absent="1">{}</td></tr>"#,
             esc(&overlay_reason(npc, "rank", reason))
         )),
     }
-    identity.push_str(&field_row("Zone", "zone", &npc.zone));
-    identity.push_str(&field_row("Faction", "faction", &npc.faction));
+    for (label, field_name, field) in [
+        ("Zone", "zone", &npc.zone),
+        ("Faction", "faction", &npc.faction),
+    ] {
+        match field {
+            Field::Answered {
+                value,
+                stamp,
+                built_at,
+                tier,
+            } => {
+                let attrs = data_attrs(field_name, stamp, &built_at.0, *tier, value);
+                let (claim, page) = identity_claim(field_name);
+                identity.push_str(&format!(
+                    r#"<tr id="claim-{field_name}"><th scope="row">{label}</th><td {attrs}>{}</td></tr>"#,
+                    npc_claim_cell(value, stamp, &built_at.0, *tier, &claim, &page, page_built_at)
+                ));
+            }
+            Field::Absent { reason, .. } => identity.push_str(&format!(
+                r#"<tr id="claim-{field_name}"><th scope="row">{label}</th><td class="absent" data-field="{field_name}" data-absent="1">{}</td></tr>"#,
+                esc(reason)
+            )),
+        }
+    }
     match &npc.faction_template {
         Field::Answered {
             value,
@@ -2762,21 +2968,22 @@ fn render_npc_page(
             built_at,
             tier,
         } => {
+            let shown = value.to_string();
             let attrs = data_attrs(
                 "npc_faction_template",
                 stamp,
                 &built_at.0,
                 *tier,
-                &value.to_string(),
+                &shown,
             );
+            let (claim, page) = identity_claim("npc_faction_template");
             identity.push_str(&format!(
-                r#"<tr><th scope="row">Faction template</th><td {attrs}>{} <small class="src">source: {}</small></td></tr>"#,
-                value,
-                esc(&visible_source(stamp))
+                r#"<tr id="claim-npc_faction_template"><th scope="row">Faction template</th><td {attrs}>{}</td></tr>"#,
+                npc_claim_cell(&shown, stamp, &built_at.0, *tier, &claim, &page, page_built_at)
             ));
         }
         Field::Absent { reason, .. } => identity.push_str(&format!(
-            r#"<tr><th scope="row">Faction template</th><td class="absent" data-field="npc_faction_template" data-absent="1">{}</td></tr>"#,
+            r#"<tr id="claim-npc_faction_template"><th scope="row">Faction template</th><td class="absent" data-field="npc_faction_template" data-absent="1">{}</td></tr>"#,
             esc(&overlay_reason(npc, "faction_template", reason))
         )),
     }
@@ -2792,7 +2999,9 @@ fn render_npc_page(
             esc(reason)
         ));
     } else {
-        spawns_html.push_str("<table><thead><tr><th>#</th><th>Map</th><th>X</th><th>Y</th><th>Z</th><th>Receipt</th></tr></thead><tbody>");
+        let mut table = String::from(
+            "<table><thead><tr><th scope=\"col\">#</th><th scope=\"col\">Map</th><th scope=\"col\">X</th><th scope=\"col\">Y</th><th scope=\"col\">Z</th><th scope=\"col\">Receipt</th></tr></thead><tbody>",
+        );
         for spawn in spawns {
             let stamp = &spawn.stamp;
             let built = &spawn.built_at.0;
@@ -2823,13 +3032,14 @@ fn render_npc_page(
                 spawn.map.answered().map(|m| m.to_string()).unwrap_or_else(|| "?".to_string()),
                 spawn.ordinal
             );
-            spawns_html.push_str(&format!(
+            table.push_str(&format!(
                 "<tr><td>{}</td>{map_cell}{x_cell}{y_cell}{z_cell}<td>{}</td></tr>",
                 spawn.ordinal,
                 overlay_receipt(claim),
             ));
         }
-        spawns_html.push_str("</tbody></table>");
+        table.push_str("</tbody></table>");
+        spawns_html.push_str(&table_wrap("Spawn points", &table));
     }
 
     // Drops: the whole npc kind of the dataset's item_source — the
@@ -2843,7 +3053,9 @@ fn render_npc_page(
             esc(reason)
         ));
     } else {
-        drops_html.push_str("<table><thead><tr><th>Item</th><th>Chance</th><th>Receipt</th></tr></thead><tbody>");
+        let mut table = String::from(
+            "<table><thead><tr><th scope=\"col\">Item</th><th scope=\"col\">Chance</th><th scope=\"col\">Receipt</th></tr></thead><tbody>",
+        );
         for drop in drops {
             let item_name = model.item_name(drop.item_id).ok().flatten();
             let item_cell = match (&drop.item_route, item_name) {
@@ -2869,12 +3081,13 @@ fn render_npc_page(
                 Field::Absent { reason, .. } => absent_cell("drop_chance", reason),
             };
             let claim = format!("npc/{}/drop_item_{}", npc.id, drop.item_id);
-            drops_html.push_str(&format!(
+            table.push_str(&format!(
                 "<tr>{item_cell}{chance_cell}<td>{}</td></tr>",
                 overlay_receipt(claim)
             ));
         }
-        drops_html.push_str("</tbody></table>");
+        table.push_str("</tbody></table>");
+        drops_html.push_str(&table_wrap("Drops", &table));
     }
 
     // Vendor stock: the EG Link snapshot. Prices are per standing; the
@@ -2914,7 +3127,17 @@ fn render_npc_page(
             esc(reason)
         ));
     } else {
-        vendor_html.push_str("<table><thead><tr><th>Item</th><th>Stack</th><th>Price</th><th>Special</th><th>Receipt</th></tr></thead><tbody>");
+        // The phone-vs-desktop wrapping split, on the table's own two
+        // groups: `overflow-wrap: anywhere` on the tbody lets a cell's
+        // unbreakable token break, so the five columns fit a 366px phone
+        // (their min-content sum was 378px — a 12px sideways scroll inside
+        // `.table-wrap`); `white-space: nowrap` on the head row keeps
+        // "Stack"/"Receipt" on one line, because the header is the shortest
+        // max-content in its column and auto layout would otherwise squeeze
+        // it to the widest cell token.
+        let mut table = String::from(
+            "<table><thead><tr style=\"white-space:nowrap\"><th scope=\"col\">Item</th><th scope=\"col\">Stack</th><th scope=\"col\">Price</th><th scope=\"col\">Special</th><th scope=\"col\">Receipt</th></tr></thead><tbody style=\"overflow-wrap:anywhere\">",
+        );
         for entry in vendor {
             let item_name = model.item_name(entry.item_id).ok().flatten();
             let item_cell = match (&entry.item_route, item_name) {
@@ -3025,8 +3248,22 @@ fn render_npc_page(
                                     esc(&name)
                                 ));
                             }
-                            (Some(name), _) => parts.push(format!("{name} (id {item_id})")),
-                            (None, _) => parts.push(format!("item {item_id}")),
+                            // No page to link to, or no KB name: the cell
+                            // still prints what it knows. Only the linked
+                            // branch used to reach `parts_html`, so these
+                            // rows rendered "15×" with the name dropped
+                            // (t_d376bd8b D2).
+                            (Some(name), _) => {
+                                parts.push(format!("{name} (id {item_id})"));
+                                parts_html.push(format!(
+                                    "{} (id {item_id})",
+                                    esc(&name)
+                                ));
+                            }
+                            (None, _) => {
+                                parts.push(format!("item {item_id}"));
+                                parts_html.push(format!("item {item_id}"));
+                            }
                         }
                     }
                     if let Some(currency_id) = cost.currency_id {
@@ -3035,12 +3272,22 @@ fn render_npc_page(
                             .clone()
                             .or_else(|| model.item_name(currency_id).ok().flatten());
                         match name {
-                            Some(name) => parts.push(format!("{name} (currency {currency_id})")),
-                            None => parts.push(format!("currency {currency_id}")),
+                            Some(name) => {
+                                parts.push(format!("{name} (currency {currency_id})"));
+                                parts_html.push(format!(
+                                    "{} (currency {currency_id})",
+                                    esc(&name)
+                                ));
+                            }
+                            None => {
+                                parts.push(format!("currency {currency_id}"));
+                                parts_html.push(format!("currency {currency_id}"));
+                            }
                         }
                     }
                     if parts.is_empty() {
                         parts.push("?".to_string());
+                        parts_html.push("?".to_string());
                     }
                     costs.push_str(&format!("{}×{}", cost.amount, parts.join(" + ")));
                     cost_html.push_str(&format!(
@@ -3059,6 +3306,11 @@ fn render_npc_page(
                     .map(|value| value.to_string())
                     .unwrap_or_else(|| "?".to_string());
                 specials.push(format!("limited (stockMax {max})"));
+                // The plain string and the rendered variant must move
+                // together: `shown` is what the player reads, and a push
+                // into `specials` alone shipped an empty "Special" cell
+                // while data-value carried the answer (t_d376bd8b D1).
+                special_html.push(format!("limited (stockMax {max})"));
             }
             let special_cell = if specials.is_empty() {
                 absent_cell(
@@ -3075,15 +3327,22 @@ fn render_npc_page(
                     Tier::Snapshot,
                     &raw,
                 );
-                format!("<td {attrs}>{}</td>", esc(&shown))
+                // `special_html` is assembled from already-escaped pieces
+                // (each KB/currency name goes through `esc` at its push
+                // site), and the linked cost item is real markup. Escaping
+                // the joined string printed a literal `&lt;a href=…&gt;` in
+                // the cell, so the link never reached the player even on
+                // the branch that was supposed to carry it (t_d376bd8b D2).
+                format!("<td {attrs}>{shown}</td>")
             };
             let claim = format!("npc/{}/vendor_item_{}", npc.id, entry.item_id);
-            vendor_html.push_str(&format!(
+            table.push_str(&format!(
                 "<tr>{item_cell}{stack_cell}{price_cell}{special_cell}<td>{}</td></tr>",
                 snapshot_receipt(&entry.built_at.0, claim)
             ));
         }
-        vendor_html.push_str("</tbody></table>");
+        table.push_str("</tbody></table>");
+        vendor_html.push_str(&table_wrap("Vendor stock", &table));
         vendor_html.push_str("<p class=\"src-note\">Prices are per standing; the snapshot records only the standings it observed. A standing with no recorded price is not printed as 0c — it is simply not a price this entry carries.</p>");
         vendor_html.push_str("<p class=\"src-note\">Barter is the snapshot's bartered[rank][standing] form (EG DATASETS.md): the key is the rank, and \"?\" means the game would not say the rank. Cost items are non-copper trades — an item trade, a currency trade, or both; item trades resolve to the KB name and link to its page, and the source's currency name is printed when it recorded one.</p>");
     }
@@ -3102,8 +3361,11 @@ fn render_npc_page(
                 id
             ));
         }
-        format!(
-            "<table><thead><tr><th>Quest</th><th>Role (name match)</th><th>Id</th></tr></thead><tbody>{rows}</tbody></table>"
+        table_wrap(
+            "Quests",
+            &format!(
+                "<table><thead><tr><th scope=\"col\">Quest</th><th scope=\"col\">Role (name match)</th><th scope=\"col\">Id</th></tr></thead><tbody>{rows}</tbody></table>"
+            ),
         )
     };
     let shared_note = if shared_name {
@@ -3172,9 +3434,8 @@ fn render_npc_page(
                 "<tr><th scope=\"row\">Source</th><td>wow_forever.db/npcs/{npc_id}</td></tr>",
                 npc_id = npc.id
             );
-            format!(
-                r#"<h2>World DB row</h2>
-<table>
+            let table = format!(
+                r#"<table>
 <tbody>
 {source_row}
 <tr><th scope="row">Classification</th><td>{}</td></tr>
@@ -3193,31 +3454,39 @@ fn render_npc_page(
                 if world.in_overlay { "yes" } else { "no" },
                 if world.world_db_only { "yes" } else { "no" },
                 if world.name_matches_overlay { "yes" } else { "no" },
+            );
+            format!(
+                "<h2>World DB row</h2>\n{}",
+                table_wrap("World DB row", &table)
             )
         }
         _ => String::new(),
     };
 
-    format!(
-        r#"<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>{title} — notthott</title>
-<link rel="icon" href="data:,">
-{style}
-</head>
-<body>
-<nav><a href="/">notthott</a></nav>
-<main>
-<h1>{title}</h1>
+    // The item page's tail: a `.prose` body inside the shared shell, which
+    // is what gives the page its measure, its viewport meta, its masthead
+    // nav, its skip link and its footer build stamp. `nav=""` is what the
+    // item page passes — no nav entry is "current" for a data page.
+    let identity_html = table_wrap(
+        "Identity",
+        // `overflow-wrap: anywhere` on the table, inherited by every cell:
+        // the source clause's 64-char sha256 and a single-token npc name
+        // have no break point, so the identity table's min-content was 524px
+        // inside a 366px container on a 390px phone — the rows clipped and
+        // scrolled sideways while the document itself stayed 390 (t_d376bd8b
+        // D3/D4). `design.css` is untouched; the rule belongs to this table
+        // because the item page's identity rows carry no long sha in a cell.
+        &format!(
+            "<table style=\"overflow-wrap:anywhere\">\n<tbody>\n{identity}</tbody>\n</table>"
+        ),
+    );
+    let main = format!(
+        r#"<div class="prose">
+<h1 style="overflow-wrap:anywhere">{title}</h1>
 <p>NPC {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
 {notes}
 <h2>Identity</h2>
-<table>
-<tbody>
-{identity}</tbody>
-</table>
+{identity_html}
 {world_db_html}
 <h2>Spawns</h2>
 {spawns_html}
@@ -3227,23 +3496,20 @@ fn render_npc_page(
 {vendor_html}
 <h2>Quests</h2>
 {quests_html}
-</main>
-</body>
-</html>
-"#,
+</div>"#,
         title = esc(&title),
         id = npc.id,
-        style = design::css_links(),
         built_at = esc(model.built_at()),
         build = esc(model.build()),
         notes = notes,
-        identity = identity,
+        identity_html = identity_html,
         world_db_html = world_db_html,
         spawns_html = spawns_html,
         drops_html = drops_html,
         vendor_html = vendor_html,
         quests_html = quests_html,
-    )
+    );
+    design::shell(&title, "", &main, page_built_at, model.build(), "")
 }
 
 /// The URL for one suggest entry, as a JSON string. Every entry in the
@@ -3296,11 +3562,15 @@ fn render_search_json(entries: &[SuggestEntry]) -> String {
         }
         let _ = write!(
             out,
-            r#"{{"kind":"{kind}","id":{id},"name":{name},"url":{url}}}"#,
+            r#"{{"kind":"{kind}","id":{id},"name":{name},"url":{url},"quality":{quality}}}"#,
             kind = e.kind.as_str(),
             id = e.id,
             name = json_str(&e.name),
             url = suggest_url(e.kind, e.id),
+            // Additive: a row without a quality still parses; the client
+            // treats a missing or null quality as the named absence (default
+            // colour), never a guessed one.
+            quality = e.quality.map(|q| q.to_string()).unwrap_or_else(|| "null".to_string()),
         );
     }
     out.push_str("]\n");
@@ -3313,6 +3583,15 @@ fn render_search_json(entries: &[SuggestEntry]) -> String {
 /// the search shell. The pages no longer carry this inline: the same
 /// `var INDEX` block on two pages was the shared >4 KB span the size gate
 /// leased (t_9176b0b0 — the registration is a lease, and this closes it).
+///
+/// The slice is a bounded first-paint prefix, not the result set: its
+/// composition is a prefix by construction, so it cannot be reordered to
+/// lead with quality-colored rows (and testing/page_gate.py pins exactly
+/// that prefix). The full `/search.json` is authoritative and carries
+/// `quality`; the pages upgrade to it and render the full set, and a pane
+/// that only has the slice says it is not a full answer. The preview
+/// therefore shows quality colour once the full index lands — the normal
+/// path — and never claims a colour the slice cannot back.
 fn render_index_bootstrap(entries: &[SuggestEntry]) -> String {
     let top = &entries[..entries.len().min(SUGGEST_INLINE_TOP)];
     let mut out = format!(r#"{{"total":{},"top":["#, entries.len());
@@ -3322,11 +3601,15 @@ fn render_index_bootstrap(entries: &[SuggestEntry]) -> String {
         }
         let _ = write!(
             out,
-            r#"{{"kind":"{kind}","id":{id},"name":{name},"url":{url}}}"#,
+            r#"{{"kind":"{kind}","id":{id},"name":{name},"url":{url},"quality":{quality}}}"#,
             kind = e.kind.as_str(),
             id = e.id,
             name = json_str(&e.name),
             url = suggest_url(e.kind, e.id),
+            // Additive: a row without a quality still parses; the client
+            // treats a missing or null quality as the named absence (default
+            // colour), never a guessed one.
+            quality = e.quality.map(|q| q.to_string()).unwrap_or_else(|| "null".to_string()),
         );
     }
     out.push_str("]}");
@@ -3362,6 +3645,7 @@ quest and spell — the kinds whose pages exist; a kind joins the index the day 
 Playing yourself? <a href="/character/">Bring your exported character</a>.</p>
 </header>
 <script>
+var NTT_META = {{built_at: "{built_at}", build: "{build}"}};
 {core}
 (function () {{
   var bar = document.getElementById('omnibar');
@@ -3442,6 +3726,7 @@ Playing yourself? <a href="/character/">Bring your exported character</a>.</p>
   }});
 }})();
 </script>
+{script}
 </body>
 </html>
 "#,
@@ -3451,6 +3736,7 @@ Playing yourself? <a href="/character/">Bring your exported character</a>.</p>
         full_url = full_url,
         built_at = esc(model.built_at()),
         build = esc(model.build()),
+        script = design::tooltip_script(),
     )
 }
 
@@ -4247,6 +4533,8 @@ fn render_search_shell(
     full_url: &str,
 ) -> String {
     let script = String::from("<script>\n")
+        + &format!("var NTT_META = {{built_at: \"{}\", build: \"{}\"}};\n",
+                  crate::esc(model.built_at()), crate::esc(model.build()))
         + SEARCH_CORE
         + "</script>\n"
         + "<script>\n"
@@ -5199,6 +5487,7 @@ var NTT_CHAR = (function () {
   return api;
 })();
 </script>
+{script}
 </body>
 </html>
 "#;
@@ -5206,6 +5495,36 @@ var NTT_CHAR = (function () {
 fn render_character_page(model: &ReadModel) -> String {
     CHARACTER_PAGE
         .replace("{style}", &design::css_links())
+        .replace("{script}", &design::tooltip_script())
         .replace("%BUILT_AT%", &esc(model.built_at()))
         .replace("%BUILD%", &esc(model.build()))
+}
+
+/// The repository root: the nearest directory above `start` that carries the
+/// about content file. The renderer runs from the repo root or from
+/// site/render (the gates), and both resolve here; a build that cannot find
+/// the content file fails by name instead of rendering an empty page.
+fn find_repo_root(start: &Path) -> Option<PathBuf> {
+    let mut dir = Some(start);
+    while let Some(current) = dir {
+        if current.join("content").join("about.toml").is_file() {
+            return Some(current.to_path_buf());
+        }
+        dir = current.parent();
+    }
+    None
+}
+
+/// The PNG header's width and height (IHDR at bytes 16..24). The about page
+/// carries them as attributes so the image reserves its box before it loads;
+/// they are read from the file, not hardcoded, so a re-export cannot
+/// desynchronise the attributes from the asset.
+fn png_dimensions(path: &Path) -> Option<(u32, u32)> {
+    let bytes = std::fs::read(path).ok()?;
+    if bytes.len() < 24 || &bytes[0..8] != b"\x89PNG\r\n\x1a\n" {
+        return None;
+    }
+    let width = u32::from_be_bytes(bytes.get(16..20)?.try_into().ok()?);
+    let height = u32::from_be_bytes(bytes.get(20..24)?.try_into().ok()?);
+    Some((width, height))
 }

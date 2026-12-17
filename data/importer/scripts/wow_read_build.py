@@ -118,6 +118,47 @@ DURABILITY_MANIFEST = DURABILITY_DIR / 'source.json'
 # superseded, refuses the build by name rather than being read blind.
 DURABILITY_REGISTRY = REPO_ROOT / 'docs' / 'durability-source-registry.json'
 DURABILITY_SOURCE_NAME = Path(DURABILITY_DIR).name
+
+# Quality: the client's OverallQualityID and the KB's numeric `quality`
+# column are the same field (verified item-for-item on the pinned build
+# 1.60.1.71427: 0 mismatches over all 19,377 rows). The staged KB also
+# carries a text `quality_name` beside it; older KB shapes carried only the
+# text. `r_items.quality` keeps the KB's designation for the page, and
+# `r_items.quality_id` carries the id the colour lookup and the search index
+# key on. A text-only KB maps through the canonical names below; an unknown
+# or NULL designation leaves the id NULL, which the renderer shows as a
+# named absence (default colour), never a guessed quality.
+QUALITY_NAME_TO_ID = {
+    "Poor": 0,
+    "Common": 1,
+    "Uncommon": 2,
+    "Rare": 3,
+    "Epic": 4,
+    "Legendary": 5,
+    "Artifact": 6,
+    "Heirloom": 7,
+}
+
+
+def _quality_id(row, item_cols):
+    """The numeric quality id for one KB items row, or None when unnamed.
+
+    The real KB declares `quality` INTEGER (the client id) and `quality_name`
+    TEXT (the designation); the older shape declares only a TEXT `quality`
+    holding the designation. The declared type decides which column is the
+    id, so a numeric-looking text in the old shape is still read as the
+    designation it is.
+    """
+    declared = {}
+    pairs = item_cols.items() if isinstance(item_cols, dict) else item_cols
+    for name, kind in pairs:
+        declared[name] = (kind or "").upper()
+    if "quality" in declared and "INTEGER" in declared["quality"]:
+        return _int_or_none(row["quality"])
+    text = row["quality_name"] if "quality_name" in declared else row["quality"]
+    if text is None:
+        return None
+    return QUALITY_NAME_TO_ID.get(str(text).strip())
 DURABILITY_STATUSES = frozenset({'current', 'stale-pending-replacement',
                                  'superseded'})
 
@@ -182,12 +223,14 @@ BINDINGS = {
                                 "why": "source.json declares the extract's sha256, licence and upstream; a mismatch refuses the join"},
     },
     "writes": {
-        "r_items": ["id", "name", "item_class", "quality", "sell_price_copper",
-                    "starts_quest", "wowhead", "source_db", "source_table",
-                    "source_id", "built_at", "max_durability"],
-        "v_items": ["id", "name", "item_class", "quality", "sell_price_copper",
-                    "starts_quest", "wowhead", "source_db", "source_table",
-                    "source_id", "built_at", "max_durability"],
+        "r_items": ["id", "name", "item_class", "quality", "quality_id",
+                    "sell_price_copper", "starts_quest", "wowhead",
+                    "source_db", "source_table", "source_id", "built_at",
+                    "max_durability"],
+        "v_items": ["id", "name", "item_class", "quality", "quality_id",
+                    "sell_price_copper", "starts_quest", "wowhead",
+                    "source_db", "source_table", "source_id", "built_at",
+                    "max_durability"],
         "read_model_meta_keys": ["durability_extract", "durability_sha256",
                                          "durability_rows", "durability_absent",
                                          "durability_licence", "durability_upstream",
@@ -613,7 +656,8 @@ _R_ITEMS_COLUMNS = tuple(BINDINGS["writes"]["r_items"])
 _META_DURABILITY_KEYS = tuple(BINDINGS["writes"]["read_model_meta_keys"])
 _R_ITEMS_TYPES = {
     'id': 'INTEGER PRIMARY KEY', 'name': 'TEXT', 'item_class': 'TEXT',
-    'quality': 'INTEGER', 'sell_price_copper': 'INTEGER',
+    'quality': 'INTEGER', 'quality_id': 'INTEGER',
+        'sell_price_copper': 'INTEGER',
     'starts_quest': 'INTEGER', 'wowhead': 'TEXT', 'source_db': 'TEXT',
     'source_table': 'TEXT', 'source_id': 'INTEGER', 'built_at': 'TEXT',
     'max_durability': 'INTEGER',
@@ -626,7 +670,7 @@ _R_ITEMS_TYPES = {
 # the citation removal (t_0f5749e6) RETIRED it instead — models that carry
 # it get the column dropped by the same migration, never kept as dead
 # shape.)
-_ADDITIVE_COLUMNS = frozenset({'max_durability'})
+_ADDITIVE_COLUMNS = frozenset({'max_durability', 'quality_id'})
 
 
 def _rel(path):
@@ -707,6 +751,7 @@ def _fixture_read_db(root, item_ids, durability):
     for ident in item_ids:
         values: dict = {name: None for name in _R_ITEMS_COLUMNS}
         values.update(id=ident, name=f'fixture item {ident}', quality=2,
+                      quality_id=2,
                       source_db='wow_forever.db', source_table='items',
                       source_id=ident, built_at='fixture',
                       max_durability=durability.get(ident))
@@ -2184,12 +2229,22 @@ def _ensure_item_durability_column(dst):
     if 'max_durability' not in columns:
         dst.execute('ALTER TABLE r_items ADD COLUMN max_durability INTEGER')
         added = True
+    if 'quality_id' not in columns:
+        dst.execute('ALTER TABLE r_items ADD COLUMN quality_id INTEGER')
+        added = True
+        # Backfill the id from the designation the older model already
+        # carried; an unknown designation stays NULL (a named absence).
+        for ident, quality in dst.execute(
+                'SELECT id, quality FROM r_items WHERE quality_id IS NULL'):
+            if isinstance(quality, int):
+                ident_id = quality
+            else:
+                ident_id = QUALITY_NAME_TO_ID.get(str(quality).strip())
+            dst.execute('UPDATE r_items SET quality_id = ? WHERE id = ?',
+                        (ident_id, ident))
     if added or view_stale:
         dst.execute('DROP VIEW IF EXISTS v_items')
-        dst.execute('CREATE VIEW v_items AS SELECT id,name,item_class,quality,'
-                    'sell_price_copper,starts_quest,wowhead,source_db,'
-                    'source_table,source_id,built_at,max_durability '
-                    'FROM r_items')
+        dst.execute('CREATE VIEW v_items AS SELECT id,name,item_class,quality,quality_id,sell_price_copper,starts_quest,wowhead,source_db,source_table,source_id,built_at,max_durability FROM r_items')
 
 
 def _load_zones(dst, src, built):
@@ -2408,6 +2463,7 @@ def main():
     CREATE TABLE r_zones(area_id INTEGER PRIMARY KEY,name TEXT NOT NULL,
       parent_area_id INTEGER,continent_id INTEGER,built_at TEXT);
     CREATE TABLE r_items(id INTEGER PRIMARY KEY,name TEXT,item_class TEXT,quality INTEGER,
+      quality_id INTEGER,
       sell_price_copper INTEGER,starts_quest INTEGER,wowhead TEXT,
       source_db TEXT,source_table TEXT,source_id INTEGER,built_at TEXT,
       -- Per-item max durability from the CMaNGOS extract beside the neighbour
@@ -2452,7 +2508,7 @@ def main():
     CREATE VIEW v_quests AS SELECT id,name,quest_level,required_level,faction,zone,
       start_npc,end_npc,wowhead,source_db,source_table,source_id,built_at,
       start_where,end_where FROM r_quests;
-    CREATE VIEW v_items AS SELECT id,name,item_class,quality,sell_price_copper,
+    CREATE VIEW v_items AS SELECT id,name,item_class,quality,quality_id,sell_price_copper,
       starts_quest,wowhead,source_db,source_table,source_id,built_at,
       max_durability FROM r_items;
     CREATE VIEW v_npcs AS SELECT id,name,zone,faction,source_db,source_table,
@@ -2486,18 +2542,20 @@ def main():
       # replacement with its note, or current with its claim). Refuses by
       # name if the source is unlisted or superseded.
       durability_meta.update(_durability_replacement_meta())
-      # `quality` in r_items is the KB's quality DESIGNATION. The staged KB
-      # carries it in `quality_name` (TEXT) beside the numeric `quality` id
-      # (gblaku 2026-12); the older KB shape held only the text column. Both
-      # are the KB's own column, copied verbatim — the numeric id is used
-      # only when no name column exists.
-      item_cols = {r[1] for r in src.execute('PRAGMA table_info(items)')}
+      # `r_items.quality` is the KB's quality DESIGNATION, copied verbatim.
+      # `r_items.quality_id` is the client's OverallQualityID: the real KB
+      # declares `quality` INTEGER beside `quality_name` TEXT (gblaku 2026-12);
+      # the older KB shape held only the text column, which maps through the
+      # canonical names. An unnamed/unknown designation leaves the id NULL —
+      # a named absence at render, never a guessed colour.
+      item_cols = {r[1]: (r[2] or '') for r in
+                   src.execute('PRAGMA table_info(items)')}
       quality_expr = ('quality_name' if 'quality_name' in item_cols
                       else 'quality')
       for row in src.execute('select * from items'):
-        dst.execute('insert into r_items values (?,?,?,?,?,?,?,?,?,?,?,?)',
+        dst.execute('insert into r_items values (?,?,?,?,?,?,?,?,?,?,?,?,?)',
                     (row['id'], row['name'], row['item_class'],
-                     row[quality_expr],
+                     row[quality_expr], _quality_id(row, item_cols),
                      row['sell_price_copper'], row['starts_quest'], row['wowhead'],
                      'wow_forever.db', 'items', row['id'], built_items,
                      durability.get(_int_or_none(row['id']))))

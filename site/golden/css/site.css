@@ -488,6 +488,121 @@ thead th { border-bottom: 2px solid var(--line-strong); font-size: 0.78rem; lett
 .item-card.q-epic h1 { color: #c07cff; }
 .item-card.q-legendary h1 { color: #ff9a45; }
 
+/* ---------------------------------------------------------------- about */
+
+/* The operator's page: a bust on the left, the words from content/about.toml
+   on the right, both on the site's paper. The portrait is a transparent PNG
+   with its own baked bottom fade, so this block only places it — a CSS mask
+   here would fade the face, not the chest. */
+.about {
+  display: grid;
+  grid-template-columns: minmax(0, 44%) minmax(0, 1fr);
+  gap: 52px;
+  align-items: start;
+  padding: 28px 0 8px;
+}
+
+.about__left, .about__copy { min-width: 0; }
+
+.about__frame { margin: 0; text-align: center; }
+
+.about__art { max-width: 380px; margin: 0 auto; }
+
+.about__render {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* The build may not carry the portrait: it is a host-local asset, not
+   committed. A named placeholder, not a broken image and not a blank
+   column — the page says what is missing and why. Its box keeps the
+   portrait's 2:3 frame so adding the asset later does not shift the
+   layout; the text is vertically centered in it. */
+.about__art--missing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 380px;
+  aspect-ratio: 2 / 3;
+  padding: 1rem;
+  border: 1px dashed var(--line-strong);
+  background: var(--paper-2);
+  color: var(--ink-2);
+  font-size: 0.9rem;
+  text-align: left;
+}
+
+.about__plate {
+  display: block;
+  margin-top: 12px;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.about__detail {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.72rem;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.about__photo-caption {
+  display: block;
+  margin-top: 8px;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+.about__kicker {
+  margin: 0 0 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.about__headline { margin: 0 0 1rem; }
+
+.about__intro {
+  font-size: 1.05rem;
+  color: var(--ink-2);
+}
+
+.about__prose p { margin: 0 0 1rem; max-width: 56ch; }
+
+.about__closing { margin-top: 1.25rem; }
+
+.about__content {
+  margin: 2rem 0 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.85rem;
+  color: var(--ink-3);
+}
+
+@media (max-width: 900px) {
+  .about {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    padding: 20px 0 4px;
+  }
+  .about__art { max-width: 300px; }
+}
+
+@media (max-width: 560px) {
+  .about__art { max-width: 260px; }
+}
+
 /* The night pages: the landing and /character/ stand outside the shell
    (no masthead, centered column, dark theme). Externalized 2026-12-15
    (ruling `2026-12-15-determinism-artifact-boundary-ruling.md`): these
@@ -517,6 +632,20 @@ body.night ul.results, body.night #suggest { width: min(640px, 92vw); margin: 0.
 body.night ul.results li + li, body.night #suggest li + li { border-top: 1px solid #232839; }
 body.night ul.results a, body.night #suggest li a { display: block; padding: 0.6rem 1rem; color: #e8e8ee; text-decoration: none; }
 body.night #suggest li mark, body.night ul.results li mark { background: none; color: #7c8cf8; font-weight: 600; }
+/* Preview quality colours — one lookup, the Wowhead palette. 6/7 have no
+   slot and render default with data-quality="unmapped". */
+body.night #suggest li .name.q-common, body.night ul.results li .name.q-common { color: #b6bcc9; }
+body.night #suggest li .name.q-poor, body.night ul.results li .name.q-poor { color: #9aa0b4; }
+body.night #suggest li .name.q-uncommon, body.night ul.results li .name.q-uncommon { color: #1eff00; }
+body.night #suggest li .name.q-rare, body.night ul.results li .name.q-rare { color: #0070dd; }
+body.night #suggest li .name.q-epic, body.night ul.results li .name.q-epic { color: #a335ee; }
+body.night #suggest li .name.q-legendary, body.night ul.results li .name.q-legendary { color: #ff8000; }
+/* The one tooltip: fixed, pre-line, pointer-events none (it never steals hover). */
+#ntt-tooltip { position: fixed; z-index: 1000; max-width: min(36rem, 92vw); padding: 0.6rem 0.75rem;
+  border: 1px solid #3a3f55; border-radius: 8px; background: #171a23; color: #e8e8ee;
+  font-size: 0.85rem; line-height: 1.35; white-space: pre-line; pointer-events: none;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.45); }
+#ntt-tooltip[hidden] { display: none; }
 body.night #suggest li .id, body.night ul.results li .id { color: #9aa0b4; margin-right: 0.75rem; }
 body.night #suggest li .kind, body.night ul.results li .kind { display: inline-block; min-width: 3.2rem; margin-right: 0.6rem;
   color: #6b7186; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; }
@@ -526,6 +655,17 @@ body.night .state { color: #9aa0b4; text-align: center; margin: 1.5rem 0; }
 body.night .count { color: #9aa0b4; text-align: center; font-size: 0.9rem; }
 body.night .hint { color: #9aa0b4; font-size: 0.85rem; margin-top: 1.5rem; }
 body.night a { color: #7c8cf8; }
+
+/* The search page is a light shell page, not a night page: the quality
+   palette must show there too, not only on the night landing. The night
+   rules above stay as they are (the landing must not change); these are
+   the light counterparts, chosen for the paper background's contrast. */
+body:not(.night) .name.q-poor { color: #6b6457; }
+body:not(.night) .name.q-common { color: #5b564c; }
+body:not(.night) .name.q-uncommon { color: #1d6b3a; }
+body:not(.night) .name.q-rare { color: #1b5fb3; }
+body:not(.night) .name.q-epic { color: #6b2fa0; }
+body:not(.night) .name.q-legendary { color: #8a3a12; }
 
 /* The character surface's import/render controls (same externalization;
    IDs and classes exist only on /character/). */
