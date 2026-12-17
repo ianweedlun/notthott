@@ -1847,6 +1847,7 @@ fn render_spell_page(
 </table>
 {recipe_html}
 </main>
+{script}
 </body>
 </html>
 "#,
@@ -1854,6 +1855,7 @@ fn render_spell_page(
         built_at = esc(model.built_at()),
         build = esc(model.build()),
         style = design::css_links(),
+        script = design::tooltip_script(),
     )
 }
 
@@ -2425,6 +2427,7 @@ fn render_quest_page(
 {client}
 {comments}
 </main>
+{script}
 </body>
 </html>
 "#,
@@ -2434,6 +2437,7 @@ fn render_quest_page(
         build = esc(model.build()),
         comments = comments,
         style = design::css_links(),
+        script = design::tooltip_script(),
     )
 }
 
@@ -2454,7 +2458,7 @@ fn render_quest_page(
 ///   "Liadrin" gets the same rows as "liadrin". A raw-term comparison
 ///   answers a capitalized name with a false absence — the lie class the
 ///   zero state exists to kill.
-const SEARCH_CORE: &str = r#"var KINDS = {item: 0, quest: 1, npc: 2, spell: 3, zone: 4};
+const SEARCH_CORE: &str = r#"var KINDS = {item: 0, quest: 1, npc: 2, spell: 3};
 var MIN_TERM = 3;
 // One quality lookup, keyed by the client's OverallQualityID. The palette is
 // Wowhead's; a missing or unknown id gets no class and therefore the default
@@ -3232,6 +3236,7 @@ fn render_npc_page(
 <h2>Quests</h2>
 {quests_html}
 </main>
+{script}
 </body>
 </html>
 "#,
@@ -3247,6 +3252,7 @@ fn render_npc_page(
         drops_html = drops_html,
         vendor_html = vendor_html,
         quests_html = quests_html,
+        script = design::tooltip_script(),
     )
 }
 
@@ -3322,6 +3328,15 @@ fn render_search_json(entries: &[SuggestEntry]) -> String {
 /// the search shell. The pages no longer carry this inline: the same
 /// `var INDEX` block on two pages was the shared >4 KB span the size gate
 /// leased (t_9176b0b0 — the registration is a lease, and this closes it).
+///
+/// The slice is a bounded first-paint prefix, not the result set: its
+/// composition is a prefix by construction, so it cannot be reordered to
+/// lead with quality-colored rows (and testing/page_gate.py pins exactly
+/// that prefix). The full `/search.json` is authoritative and carries
+/// `quality`; the pages upgrade to it and render the full set, and a pane
+/// that only has the slice says it is not a full answer. The preview
+/// therefore shows quality colour once the full index lands — the normal
+/// path — and never claims a colour the slice cannot back.
 fn render_index_bootstrap(entries: &[SuggestEntry]) -> String {
     let top = &entries[..entries.len().min(SUGGEST_INLINE_TOP)];
     let mut out = format!(r#"{{"total":{},"top":["#, entries.len());
@@ -3371,7 +3386,7 @@ fn render_landing(
 <p class="hint">Type to search; Enter opens the first match — or asks the site a
 question. Every page names its sources.
 Data built at {built_at} (KB build {build}). The search index covers every named item,
-quest, spell and zone — the kinds whose pages exist; a kind joins the index the day its pages do.
+quest and spell — the kinds whose pages exist; a kind joins the index the day its pages do.
 Playing yourself? <a href="/character/">Bring your exported character</a>.</p>
 </header>
 <script>
@@ -3456,6 +3471,7 @@ var NTT_META = {{built_at: "{built_at}", build: "{build}"}};
   }});
 }})();
 </script>
+{script}
 </body>
 </html>
 "#,
@@ -3465,6 +3481,7 @@ var NTT_META = {{built_at: "{built_at}", build: "{build}"}};
         full_url = full_url,
         built_at = esc(model.built_at()),
         build = esc(model.build()),
+        script = design::tooltip_script(),
     )
 }
 
@@ -4408,8 +4425,8 @@ function update(chips) {
     var nameOnly = !lastChips.some(function (c) { return c.kind !== 'text'; });
     out.innerHTML = whole
       ? (nameOnly
-        ? '<p class="state">No entry in the index matches “' + nttEsc(parsed.text) + '”. The index covers every named item, quest, spell and zone — this name is not in the KB.</p><p class="smallprint">Try fewer words, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="/ask/">ask the site</a>.</p>'
-        : '<p class="state">No entry in the index matches the current chips. The index covers every named item, quest, spell and zone — the filters exclude everything.</p><p class="smallprint">Try fewer words, remove a filter, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="/ask/">ask the site</a>.</p>')
+        ? '<p class="state">No entry in the index matches “' + nttEsc(parsed.text) + '”. The index covers every named item, quest and spell — this name is not in the KB.</p><p class="smallprint">Try fewer words, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="/ask/">ask the site</a>.</p>'
+        : '<p class="state">No entry in the index matches the current chips. The index covers every named item, quest and spell — the filters exclude everything.</p><p class="smallprint">Try fewer words, remove a filter, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="/ask/">ask the site</a>.</p>')
       : '<p class="state">No entry in the loaded slice matches the current chips. Only the first ' + INDEX.top.length + ' of ' + INDEX.total + ' rows are in this pane — ' + why + ' — so this is not a full answer.</p>';
     return;
   }
@@ -5215,6 +5232,7 @@ var NTT_CHAR = (function () {
   return api;
 })();
 </script>
+{script}
 </body>
 </html>
 "#;
@@ -5222,6 +5240,7 @@ var NTT_CHAR = (function () {
 fn render_character_page(model: &ReadModel) -> String {
     CHARACTER_PAGE
         .replace("{style}", &design::css_links())
+        .replace("{script}", &design::tooltip_script())
         .replace("%BUILT_AT%", &esc(model.built_at()))
         .replace("%BUILD%", &esc(model.build()))
 }

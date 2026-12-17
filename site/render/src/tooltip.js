@@ -21,6 +21,24 @@
   if (window.__nttTooltip) return;
   window.__nttTooltip = true;
 
+  // Fact rows are plain table cells: not focusable by default, so a
+  // keyboard visitor could not reach the tooltip. Give the page's
+  // data-field / data-tip rows a tab stop (tabindex 0) unless they are
+  // natively focusable or already carry a real tab order — an anchor or
+  // button keeps its own stop and its action. Focus (Tab, or Enter/Space
+  // on a focused row) opens the tooltip through the focusin handler below;
+  // nothing else is added, so no row gains a second way to activate.
+  var NATIVE_FOCUSABLE = 'a[href],area,button,input,select,textarea,iframe,' +
+    '[contenteditable="true"]';
+  Array.prototype.forEach.call(
+    document.querySelectorAll('[data-field],[data-tip]'),
+    function (el) {
+      if (el.matches(NATIVE_FOCUSABLE)) return;
+      var tabindex = el.getAttribute('tabindex');
+      if (tabindex === null || tabindex === '-1') el.setAttribute('tabindex', '0');
+    }
+  );
+
   var tip = document.getElementById('ntt-tooltip');
   if (!tip) {
     tip = document.createElement('div');
@@ -104,8 +122,13 @@
 
   document.addEventListener('mouseout', function (e) {
     var row = rowFor(e.target);
-    if (!row || row === current) return;
-    if (e.relatedTarget && row.contains(e.relatedTarget)) return;
+    if (!row || row !== current) return;
+    var to = e.relatedTarget;
+    if (to && row.contains(to)) return; // still inside the row
+    if (to) {
+      var next = to.closest ? to.closest('[data-tip],[data-field]') : null;
+      if (next && next !== row) return; // moving to another row; its mouseover shows it
+    }
     hide();
   });
 

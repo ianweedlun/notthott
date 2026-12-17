@@ -470,6 +470,17 @@ body.night .count { color: #9aa0b4; text-align: center; font-size: 0.9rem; }
 body.night .hint { color: #9aa0b4; font-size: 0.85rem; margin-top: 1.5rem; }
 body.night a { color: #7c8cf8; }
 
+/* The search page is a light shell page, not a night page: the quality
+   palette must show there too, not only on the night landing. The night
+   rules above stay as they are (the landing must not change); these are
+   the light counterparts, chosen for the paper background's contrast. */
+body:not(.night) .name.q-poor { color: #6b6457; }
+body:not(.night) .name.q-common { color: #5b564c; }
+body:not(.night) .name.q-uncommon { color: #1d6b3a; }
+body:not(.night) .name.q-rare { color: #1b5fb3; }
+body:not(.night) .name.q-epic { color: #6b2fa0; }
+body:not(.night) .name.q-legendary { color: #8a3a12; }
+
 /* The character surface's import/render controls (same externalization;
    IDs and classes exist only on /character/). */
 body.night #import-row { width: min(720px, 94vw); margin: 1rem auto; display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center; }

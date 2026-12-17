@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>notthott — the Forever answer</title>
 <link rel="stylesheet" href="/css/base.css?v=a3af19dc9751230f">
-<link rel="stylesheet" href="/css/site.css?v=579fb7ae175f2552">
+<link rel="stylesheet" href="/css/site.css?v=1f9f7cf7e84839f2">
 </head>
 <body class="night">
 <header>
@@ -17,12 +17,12 @@
 <p class="hint">Type to search; Enter opens the first match — or asks the site a
 question. Every page names its sources.
 Data built at 2026-11-18T11:06:40Z (KB build 1.60.1.71139). The search index covers every named item,
-quest, spell and zone — the kinds whose pages exist; a kind joins the index the day its pages do.
+quest and spell — the kinds whose pages exist; a kind joins the index the day its pages do.
 Playing yourself? <a href="/character/">Bring your exported character</a>.</p>
 </header>
 <script>
 var NTT_META = {built_at: "2026-11-18T11:06:40Z", build: "1.60.1.71139"};
-var KINDS = {item: 0, quest: 1, npc: 2, spell: 3, zone: 4};
+var KINDS = {item: 0, quest: 1, npc: 2, spell: 3};
 var MIN_TERM = 3;
 // One quality lookup, keyed by the client's OverallQualityID. The palette is
 // Wowhead's; a missing or unknown id gets no class and therefore the default
@@ -182,5 +182,6 @@ function nttWatch(fetchUrl, onLoad, onFail) {
   });
 })();
 </script>
+<script src="/js/tooltip.js?v=aca6acda532345ac"></script>
 </body>
 </html>
