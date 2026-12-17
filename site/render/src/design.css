@@ -446,6 +446,20 @@ body.night ul.results, body.night #suggest { width: min(640px, 92vw); margin: 0.
 body.night ul.results li + li, body.night #suggest li + li { border-top: 1px solid #232839; }
 body.night ul.results a, body.night #suggest li a { display: block; padding: 0.6rem 1rem; color: #e8e8ee; text-decoration: none; }
 body.night #suggest li mark, body.night ul.results li mark { background: none; color: #7c8cf8; font-weight: 600; }
+/* Preview quality colours — one lookup, the Wowhead palette. 6/7 have no
+   slot and render default with data-quality="unmapped". */
+body.night #suggest li .name.q-common, body.night ul.results li .name.q-common { color: #b6bcc9; }
+body.night #suggest li .name.q-poor, body.night ul.results li .name.q-poor { color: #9aa0b4; }
+body.night #suggest li .name.q-uncommon, body.night ul.results li .name.q-uncommon { color: #4fd07a; }
+body.night #suggest li .name.q-rare, body.night ul.results li .name.q-rare { color: #5aa9ff; }
+body.night #suggest li .name.q-epic, body.night ul.results li .name.q-epic { color: #c07cff; }
+body.night #suggest li .name.q-legendary, body.night ul.results li .name.q-legendary { color: #ff9a45; }
+/* The one tooltip: fixed, pre-line, pointer-events none (it never steals hover). */
+#ntt-tooltip { position: fixed; z-index: 1000; max-width: min(36rem, 92vw); padding: 0.6rem 0.75rem;
+  border: 1px solid #3a3f55; border-radius: 8px; background: #171a23; color: #e8e8ee;
+  font-size: 0.85rem; line-height: 1.35; white-space: pre-line; pointer-events: none;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.45); }
+#ntt-tooltip[hidden] { display: none; }
 body.night #suggest li .id, body.night ul.results li .id { color: #9aa0b4; margin-right: 0.75rem; }
 body.night #suggest li .kind, body.night ul.results li .kind { display: inline-block; min-width: 3.2rem; margin-right: 0.6rem;
   color: #6b7186; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; }

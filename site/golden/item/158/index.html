@@ -6,7 +6,7 @@
 <link rel="icon" href="data:,">
 <title>Filler Item 158 — notthott</title>
 <link rel="stylesheet" href="/css/base.css?v=a3af19dc9751230f">
-<link rel="stylesheet" href="/css/site.css?v=9aad6600dc5f4973">
+<link rel="stylesheet" href="/css/site.css?v=579fb7ae175f2552">
 
 </head>
 <body>
@@ -24,7 +24,7 @@
 </header>
 <main id="main" class="shell-main">
 <div class="prose">
-<h1>Filler Item 158</h1>
+<h1 data-entity-id="158">Filler Item 158</h1>
 <p>Item 158. Every number on this page names where it came from and when that source was built. Read model built at 2026-11-18T11:06:40Z (KB build 1.60.1.71139).</p>
 <table>
 <tbody>
@@ -75,5 +75,147 @@
   <p>Data built at 2026-11-18T11:06:40Z (KB build 1.60.1.71139). Every receipt names a source and an age; a gap is named, never filled.</p>
   <p><a href="/prove-it/">Read how to trust a number</a> · <a href="/search/">Search the KB</a> · <a href="/ask/">Ask the site</a></p>
 </footer>
+<script>
+/*
+ * tooltip.js — the site's one tooltip behaviour.
+ *
+ * A field is any element carrying data-tip (pre-rendered text) or
+ * data-field (a page fact row: the row's th/label, data-value,
+ * data-source, data-tier, data-built-at and optional data-sha256 are the
+ * tooltip). The entity is the page's <h1 data-entity-id>: the tooltip
+ * opens with the page's name and id, then the field's own facts. Every
+ * string comes from the rendered page; nothing is fetched or invented.
+ *
+ * Hover and keyboard focus open it; Esc and focusout close it; touch gets
+ * tap-to-open (a tap on a link still follows the link — the tooltip is
+ * for fields, and a link's destination is the action).
+ */
+(function () {
+  'use strict';
+  // Inline in a headless vm or a sandboxed pane that has no DOM: there is
+  // nothing to bind to, and the page's own behaviour is unaffected.
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  if (!document.addEventListener || !document.body) return;
+  if (window.__nttTooltip) return;
+  window.__nttTooltip = true;
+
+  var tip = document.getElementById('ntt-tooltip');
+  if (!tip) {
+    tip = document.createElement('div');
+    tip.id = 'ntt-tooltip';
+    tip.setAttribute('role', 'tooltip');
+    tip.hidden = true;
+    document.body.appendChild(tip);
+  }
+  var current = null;
+
+  function entity() {
+    var h1 = document.querySelector('h1[data-entity-id]');
+    if (!h1) return null;
+    return { name: h1.textContent.trim(), id: h1.getAttribute('data-entity-id') };
+  }
+
+  function fieldText(row) {
+    var lines = [];
+    var ent = entity();
+    if (ent) lines.push(ent.name + ' — id ' + ent.id);
+    var label = row.getAttribute('data-field') || '';
+    var tr = row.closest ? row.closest('tr') : null;
+    var th = tr ? tr.querySelector('th[scope="row"]') : null;
+    if (th && th.textContent.trim()) label = th.textContent.trim();
+    if (row.hasAttribute('data-absent')) {
+      lines.push((label ? label + ': ' : '') +
+        'not recorded — ' + (row.textContent.trim() || 'the page names no value'));
+      return lines.join('\n');
+    }
+    if (row.getAttribute('data-value') !== null) {
+      lines.push((label ? label + ': ' : '') + row.getAttribute('data-value'));
+    }
+    if (row.getAttribute('data-source')) lines.push('Source: ' + row.getAttribute('data-source'));
+    if (row.getAttribute('data-tier')) lines.push('Tier: ' + row.getAttribute('data-tier'));
+    if (row.getAttribute('data-built-at')) lines.push('Built: ' + row.getAttribute('data-built-at'));
+    if (row.getAttribute('data-sha256')) lines.push('sha256: ' + row.getAttribute('data-sha256'));
+    if (lines.length === 1) lines.push('the page carries no separate fact for this field.');
+    return lines.join('\n');
+  }
+
+  function place(anchor) {
+    var r = anchor.getBoundingClientRect();
+    tip.hidden = false;
+    var w = tip.offsetWidth, h = tip.offsetHeight;
+    var left = r.left + r.width / 2 - w / 2;
+    left = Math.min(Math.max(8, left), window.innerWidth - w - 8);
+    var top = r.bottom + 8;
+    if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 8);
+    tip.style.left = left + 'px';
+    tip.style.top = top + 'px';
+  }
+
+  function show(text, anchor) {
+    tip.textContent = text;
+    current = anchor;
+    place(anchor);
+  }
+
+  function hide() {
+    current = null;
+    tip.hidden = true;
+  }
+
+  function rowFor(target) {
+    return target && target.closest ? target.closest('[data-tip],[data-field]') : null;
+  }
+
+  function showRow(row) {
+    if (!row) return false;
+    if (row.getAttribute('data-tip') !== null) show(row.getAttribute('data-tip'), row);
+    else show(fieldText(row), row);
+    return true;
+  }
+
+  document.addEventListener('mouseover', function (e) {
+    var row = rowFor(e.target);
+    if (!row) { hide(); return; }
+    if (row === current) return;
+    showRow(row);
+  });
+
+  document.addEventListener('mouseout', function (e) {
+    var row = rowFor(e.target);
+    if (!row || row === current) return;
+    if (e.relatedTarget && row.contains(e.relatedTarget)) return;
+    hide();
+  });
+
+  document.addEventListener('focusin', function (e) {
+    var row = rowFor(e.target);
+    if (row) showRow(row);
+  });
+
+  document.addEventListener('focusout', function (e) {
+    var row = rowFor(e.target);
+    if (!row) return;
+    if (row.contains(e.relatedTarget)) return;
+    hide();
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') hide();
+  });
+
+  document.addEventListener('click', function (e) {
+    var row = rowFor(e.target);
+    if (!row) { hide(); return; }
+    // Touch has no hover: a tap on a field toggles. A tap on a link keeps
+    // its navigation (the link is the action); only non-link fields toggle.
+    if (window.matchMedia && window.matchMedia('(hover: none)').matches &&
+        !e.target.closest('a')) {
+      if (current === row) hide();
+      else showRow(row);
+    }
+  });
+})();
+</script>
 </body>
 </html>
+

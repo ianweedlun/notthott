@@ -20,7 +20,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use notthott_data::{
-    Field, ItemDrop, ItemRoute, ReadError, ReadModel, Stamp, SuggestEntry, SuggestKind, Tier,
+    Field, ItemDrop, ItemRoute, ReadError, ReadModel, Stamp, SuggestEntry, SuggestKind, Tier, Zone,
 };
 
 /// The bounded inline top: how many index entries the landing page and the
@@ -531,6 +531,26 @@ fn main() {
         npc_pages += 1;
     }
 
+    // Zone pages (the r_zones lookup): one per map row, `/zone/<id>/`, with
+    // the parent/continent the map row carries and the counts the model can
+    // actually support (NPCs and quests whose zone text names it). A build
+    // with no map tables writes none — the named absence, not a 404 page.
+    let zones = match model.zones() {
+        Ok(zones) => zones,
+        Err(e) => {
+            eprintln!("NOTTHOTT-SITE FAIL: {e}");
+            std::process::exit(1);
+        }
+    };
+    let mut zone_pages = 0usize;
+    for zone in &zones {
+        let dir = staging.join("zone").join(zone.id.to_string());
+        std::fs::create_dir_all(&dir).expect("create zone dir");
+        let html = render_zone_page(&model, zone);
+        std::fs::write(dir.join("index.html"), html).expect("write zone page");
+        zone_pages += 1;
+    }
+
     // The suggest index: every named row of the model's FTS groups, read
     // THROUGH the FTS tables themselves (seam §3 R5: the rowid join; R6:
     // never a bare FTS row). Kind order is fixed — item, quest, npc,
@@ -556,6 +576,9 @@ fn main() {
     }
     if spell_pages > 0 {
         linkable.push(SuggestKind::Spell);
+    }
+    if zone_pages > 0 {
+        linkable.push(SuggestKind::Zone);
     }
     let mut suggest: Vec<SuggestEntry> = Vec::new();
     for kind in linkable {
@@ -1510,7 +1533,7 @@ fn render_item_page(
     let drops_html = drops_section(drops, is_objective, page_built_at);
     let main = format!(
         r#"<div class="prose">
-<h1>{title}</h1>
+<h1 data-entity-id="{id}">{title}</h1>
 <p>Item {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
 {icon_block}<table>
 <tbody>
@@ -1529,6 +1552,51 @@ fn render_item_page(
         comments = comments,
     );
     design::shell(&title, "", &main, page_built_at, model.build(), "")
+}
+
+/// The zone page, `/zone/<id>/`: the map row's own fields — name, parent
+/// area, continent — plus the two counts the read model can actually support
+/// (NPCs and quests whose `zone` text names this zone). A NULL parent or
+/// continent is a named absence on the page, never a guessed number; a build
+/// with no map tables renders no page at all, and the search index carries
+/// no zone rows, so the absence is consistent across the surface.
+fn render_zone_page(model: &ReadModel, zone: &Zone) -> String {
+    let built_at = model.built_at();
+    let parent = match zone.parent_area_id {
+        Some(id) => format!("Area {id}"),
+        None => "not recorded — the map row names no parent".to_string(),
+    };
+    let continent = match zone.continent_id {
+        Some(id) => format!("Continent {id}"),
+        None => "not recorded — the map row names no continent".to_string(),
+    };
+    let main = format!(
+        r#"<div class="prose">
+<h1 data-entity-id="{id}">{name}</h1>
+<p>Zone {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
+<table>
+<tbody>
+<tr data-field="Area id" data-value="{id}" data-source="r_zones" data-tier="read model" data-built-at="{built_at}"><th scope="row">Area id</th><td>{id}</td></tr>
+<tr data-field="Name" data-value="{name}" data-source="r_zones" data-tier="read model" data-built-at="{built_at}"><th scope="row">Name</th><td>{name}</td></tr>
+<tr data-field="Parent area" data-value="{parent}" data-source="r_zones.parent_area_id" data-tier="read model" data-built-at="{built_at}"><th scope="row">Parent area</th><td>{parent}</td></tr>
+<tr data-field="Continent" data-value="{continent}" data-source="r_zones.continent_id" data-tier="read model" data-built-at="{built_at}"><th scope="row">Continent</th><td>{continent}</td></tr>
+<tr data-field="NPCs in zone" data-value="{npcs}" data-source="r_npcs.zone" data-tier="read model" data-built-at="{built_at}"><th scope="row">NPCs in zone</th><td>{npcs}</td></tr>
+<tr data-field="Quests in zone" data-value="{quests}" data-source="r_quests.zone" data-tier="read model" data-built-at="{built_at}"><th scope="row">Quests in zone</th><td>{quests}</td></tr>
+<tr data-field="Read model built" data-value="{built_at}" data-source="read_model_meta" data-tier="read model" data-built-at="{built_at}"><th scope="row">Read model built</th><td>{built_at}</td></tr>
+</tbody>
+</table>
+<p>Counts are rows whose zone text names this zone, read from the model's own columns. Where the build carries no zone assignments, both counts are zero — a named absence, not a guess.</p>
+</div>"#,
+        id = zone.id,
+        name = esc(&zone.name),
+        built_at = esc(built_at),
+        build = esc(model.build()),
+        parent = esc(&parent),
+        continent = esc(&continent),
+        npcs = zone.npcs,
+        quests = zone.quests,
+    );
+    design::shell(&zone.name, "", &main, built_at, model.build(), "")
 }
 
 /// The recipe row's own lineage, verbatim: the attributes are the page
@@ -2450,8 +2518,28 @@ fn render_quest_page(
 ///   "Liadrin" gets the same rows as "liadrin". A raw-term comparison
 ///   answers a capitalized name with a false absence — the lie class the
 ///   zero state exists to kill.
-const SEARCH_CORE: &str = r#"var KINDS = {item: 0, quest: 1, npc: 2, spell: 3};
+const SEARCH_CORE: &str = r#"var KINDS = {item: 0, quest: 1, npc: 2, spell: 3, zone: 4};
 var MIN_TERM = 3;
+// One quality lookup, keyed by the client's OverallQualityID. The palette is
+// Wowhead's; a missing or unknown id gets no class and therefore the default
+// colour — a named absence, never a guessed quality.
+var QUALITY_CLASS = {
+  0: 'q-poor', 1: 'q-common', 2: 'q-uncommon', 3: 'q-rare',
+  4: 'q-epic', 5: 'q-legendary'
+};
+function nttQualityClass(e) {
+  var q = e && e.quality;
+  if (q === null || q === undefined || !Object.prototype.hasOwnProperty.call(QUALITY_CLASS, q)) return '';
+  return QUALITY_CLASS[q];
+}
+// 6 Artifact / 7 Heirloom are real ids the requested palette has no slot
+// for; they stay default and are marked unmapped, not guessed into a colour.
+function nttQualityState(e) {
+  var q = e && e.quality;
+  if (q === null || q === undefined) return 'absent';
+  if (!Object.prototype.hasOwnProperty.call(QUALITY_CLASS, q)) return 'unmapped';
+  return '';
+}
 function nttEsc(s) {
   return s.replace(/[&<>"']/g, function (c) {
     return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
@@ -2480,8 +2568,20 @@ function nttMark(name, t) {
 }
 function nttRow(e, t) {
   var tag = '<span class="kind">' + e.kind + '</span>';
-  var body = '<span class="id">' + e.id + '</span>' + nttMark(e.name, t);
-  return '<a href="' + e.url + '">' + tag + body + '</a>';
+  var q = nttQualityClass(e);
+  // The name carries the colour; the id and kind stay neutral so a row is
+  // readable at a glance. No quality (or an unknown id) is the default
+  // colour, and the absent marker makes the named absence greppable.
+  var nameClass = 'name' + (q ? ' ' + q : '');
+  var state = nttQualityState(e);
+  var absent = state ? ' data-quality="' + state + '"' : '';
+  var meta = window.NTT_META || {};
+  var bits = [e.name, 'id ' + e.id, e.kind];
+  if (e.quality !== null && e.quality !== undefined) bits.push('quality ' + e.quality);
+  if (meta.built_at) bits.push('read model built ' + meta.built_at + (meta.build ? ' (KB ' + meta.build + ')' : ''));
+  var body = '<span class="id">' + e.id + '</span>' +
+    '<span class="' + nameClass + '">' + nttMark(e.name, t) + '</span>';
+  return '<a href="' + e.url + '"' + absent + ' data-tip="' + nttEsc(bits.join('\n')) + '">' + tag + body + '</a>';
 }
 function nttWatch(fetchUrl, onLoad, onFail) {
   var note = document.getElementById('index-note');
@@ -3223,6 +3323,7 @@ fn suggest_url(kind: SuggestKind, id: i64) -> String {
         SuggestKind::Item => format!("\"/item/{id}/\""),
         SuggestKind::Quest => format!("\"/quest/{id}/\""),
         SuggestKind::Npc => format!("\"/npc/{id}/\""),
+        SuggestKind::Zone => format!("\"/zone/{id}/\""),
         SuggestKind::Spell => format!("\"/spell/{id}/\""),
     }
 }
@@ -3264,11 +3365,15 @@ fn render_search_json(entries: &[SuggestEntry]) -> String {
         }
         let _ = write!(
             out,
-            r#"{{"kind":"{kind}","id":{id},"name":{name},"url":{url}}}"#,
+            r#"{{"kind":"{kind}","id":{id},"name":{name},"url":{url},"quality":{quality}}}"#,
             kind = e.kind.as_str(),
             id = e.id,
             name = json_str(&e.name),
             url = suggest_url(e.kind, e.id),
+            // Additive: a row without a quality still parses; the client
+            // treats a missing or null quality as the named absence (default
+            // colour), never a guessed one.
+            quality = e.quality.map(|q| q.to_string()).unwrap_or_else(|| "null".to_string()),
         );
     }
     out.push_str("]\n");
@@ -3290,11 +3395,15 @@ fn render_index_bootstrap(entries: &[SuggestEntry]) -> String {
         }
         let _ = write!(
             out,
-            r#"{{"kind":"{kind}","id":{id},"name":{name},"url":{url}}}"#,
+            r#"{{"kind":"{kind}","id":{id},"name":{name},"url":{url},"quality":{quality}}}"#,
             kind = e.kind.as_str(),
             id = e.id,
             name = json_str(&e.name),
             url = suggest_url(e.kind, e.id),
+            // Additive: a row without a quality still parses; the client
+            // treats a missing or null quality as the named absence (default
+            // colour), never a guessed one.
+            quality = e.quality.map(|q| q.to_string()).unwrap_or_else(|| "null".to_string()),
         );
     }
     out.push_str("]}");
@@ -3326,10 +3435,11 @@ fn render_landing(
 <p class="hint">Type to search; Enter opens the first match — or asks the site a
 question. Every page names its sources.
 Data built at {built_at} (KB build {build}). The search index covers every named item,
-quest and spell — the kinds whose pages exist; a kind joins the index the day its pages do.
+quest, spell and zone — the kinds whose pages exist; a kind joins the index the day its pages do.
 Playing yourself? <a href="/character/">Bring your exported character</a>.</p>
 </header>
 <script>
+var NTT_META = {{built_at: "{built_at}", build: "{build}"}};
 {core}
 (function () {{
   var bar = document.getElementById('omnibar');
@@ -4215,6 +4325,8 @@ fn render_search_shell(
     full_url: &str,
 ) -> String {
     let script = String::from("<script>\n")
+        + &format!("var NTT_META = {{built_at: \"{}\", build: \"{}\"}};\n",
+                  crate::esc(model.built_at()), crate::esc(model.build()))
         + SEARCH_CORE
         + "</script>\n"
         + "<script>\n"
@@ -4360,8 +4472,8 @@ function update(chips) {
     var nameOnly = !lastChips.some(function (c) { return c.kind !== 'text'; });
     out.innerHTML = whole
       ? (nameOnly
-        ? '<p class="state">No entry in the index matches “' + nttEsc(parsed.text) + '”. The index covers every named item, quest and spell — this name is not in the KB.</p><p class="smallprint">Try fewer words, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="/ask/">ask the site</a>.</p>'
-        : '<p class="state">No entry in the index matches the current chips. The index covers every named item, quest and spell — the filters exclude everything.</p><p class="smallprint">Try fewer words, remove a filter, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="/ask/">ask the site</a>.</p>')
+        ? '<p class="state">No entry in the index matches “' + nttEsc(parsed.text) + '”. The index covers every named item, quest, spell and zone — this name is not in the KB.</p><p class="smallprint">Try fewer words, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="/ask/">ask the site</a>.</p>'
+        : '<p class="state">No entry in the index matches the current chips. The index covers every named item, quest, spell and zone — the filters exclude everything.</p><p class="smallprint">Try fewer words, remove a filter, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="/ask/">ask the site</a>.</p>')
       : '<p class="state">No entry in the loaded slice matches the current chips. Only the first ' + INDEX.top.length + ' of ' + INDEX.total + ' rows are in this pane — ' + why + ' — so this is not a full answer.</p>';
     return;
   }
