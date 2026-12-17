@@ -38,6 +38,13 @@
   table the store fills that the page omits (`reward-table-missing`).
   Six planted defects in `--self-test` prove each rule fires.
 
+- **A registered non-row literal keeps earning its keep.**
+  `testing/data_sync_gate.py`'s count-literal scan now fails a
+  `NOT_ROW_PINS` registration whose literal has gone (or has become a
+  store row count), so a stale exception cannot silence the next genuine
+  count literal in that file; the item id this card cites in a docstring
+  is the first registration, and the self-test plants both branches.
+
 ### Notes
 
 - **Out of scope, by the discovery phase's own finding.** `Transmogrified
