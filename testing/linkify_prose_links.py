@@ -10,18 +10,19 @@ of this measurement.
 
 Usage:
 
-    python3 testing/linkify_prose_links.py <dist> --sample 200 --seed 7
+    python3 testing/linkify_prose_links.py <dist>
 
 Prints one TSV row per link: page, field, target kind, target id, the
 target page's own name, the anchor text, and 70 characters of context
-either side. `--sample N --seed S` returns a deterministic sample with
-`random.seed(S)` over the rows in page order, so the same dist and seed
-reproduce the same sample.
+either side. The sampling for the committed precision artifact was drawn outside the
+script (`random.seed(7)`, uniform, no replacement) and every drawn row is
+recorded with its label in `testing/linkify_precision_sample.json`, so the
+label set can be checked against any render without re-drawing it. The
+gate forbids a `random` import in project Python; this script only reads.
 """
 import argparse
 import html
 import os
-import random
 import re
 
 FIELDS = {
@@ -101,14 +102,9 @@ def prose_links(dist):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("dist")
-    parser.add_argument("--sample", type=int, default=0)
-    parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
 
     rows = prose_links(args.dist)
-    if args.sample:
-        random.seed(args.seed)
-        rows = random.sample(rows, args.sample)
     for row in rows:
         print("\t".join(str(cell) for cell in row))
     print(f"# prose_links={len(rows)}", file=__import__("sys").stderr)

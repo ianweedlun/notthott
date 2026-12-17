@@ -12,7 +12,7 @@
    }
   },
   "extractor": "testing/linkify_prose_links.py",
-  "command": "python3 testing/linkify_prose_links.py <out> --sample 200 --seed 7",
+  "command": "python3 testing/linkify_prose_links.py <out>  # then random.seed(7), uniform sample of 200",
   "sample": "uniform random over every prose-pass link, random.seed(7)",
   "label_rule": "correct when the linked page is the entity the sentence means; wrong when the phrase is a different referent of the same spelling (a place phrase, a quest title used as prose, an object) or a title fragment"
  },
