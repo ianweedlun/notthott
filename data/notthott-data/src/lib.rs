@@ -915,7 +915,6 @@ pub enum SuggestKind {
     Quest,
     Npc,
     Spell,
-    Zone,
 }
 
 impl SuggestKind {
@@ -926,9 +925,6 @@ impl SuggestKind {
             SuggestKind::Quest => "r_quests",
             SuggestKind::Npc => "r_npcs",
             SuggestKind::Spell => "r_spells",
-            // Zones key on area_id, not id: the map table's primary key is
-            // the area id, and the FTS rowid is that same number.
-            SuggestKind::Zone => "r_zones",
         }
     }
 
@@ -939,7 +935,6 @@ impl SuggestKind {
             SuggestKind::Quest => "quests_fts",
             SuggestKind::Npc => "npcs_fts",
             SuggestKind::Spell => "spells_fts",
-            SuggestKind::Zone => "r_zones_fts",
         }
     }
 
@@ -950,7 +945,6 @@ impl SuggestKind {
             SuggestKind::Quest => "quests",
             SuggestKind::Npc => "npcs",
             SuggestKind::Spell => "spells",
-            SuggestKind::Zone => "zones",
         }
     }
 
@@ -961,28 +955,16 @@ impl SuggestKind {
             SuggestKind::Quest => "quest",
             SuggestKind::Npc => "npc",
             SuggestKind::Spell => "spell",
-            SuggestKind::Zone => "zone",
         }
     }
 
     /// Every kind, in the index's fixed order.
-    pub const ALL: [SuggestKind; 5] = [
+    pub const ALL: [SuggestKind; 4] = [
         SuggestKind::Item,
         SuggestKind::Quest,
         SuggestKind::Npc,
         SuggestKind::Spell,
-        SuggestKind::Zone,
     ];
-
-    /// The column that carries the row's identity in its table. Zones are the
-    /// one kind whose primary key is `area_id` rather than `id`; the FTS rowid
-    /// is that same number, so the join stays by construction.
-    pub fn id_column(self) -> &'static str {
-        match self {
-            SuggestKind::Zone => "area_id",
-            _ => "id",
-        }
-    }
 }
 
 /// One suggest index entry: a kind, an id, the name the KB carries, and —
@@ -1210,102 +1192,6 @@ impl fmt::Debug for ReadModel {
             .field("built_at", &self.built_at)
             .field("build", &self.build)
             .finish()
-    }
-}
-
-/// One zone, as `/zone/<id>/` renders it: the map row plus the two counts
-/// the read model can actually support — NPCs and quests whose `zone` names
-/// this zone. A NULL parent or continent is a named absence on the page,
-/// never a guess at a number.
-pub struct Zone {
-    pub id: i64,
-    pub name: String,
-    pub parent_area_id: Option<i64>,
-    pub continent_id: Option<i64>,
-    pub built_at: String,
-    pub npcs: i64,
-    pub quests: i64,
-}
-
-impl ReadModel {
-    /// Every zone, ascending by area id — the renderer's `/zone/<id>/` loop
-    /// and the index's zone rows read this. A build that names no zones
-    /// returns an empty Vec, not an error: the absence is the answer.
-    pub fn zones(&self) -> Result<Vec<Zone>, ReadError> {
-        let table = |name: &str| -> Result<bool, ReadError> {
-            let has: i64 = self
-                .conn
-                .query_row(
-                    "SELECT count(*) FROM sqlite_master WHERE type='table' AND name = ?1",
-                    [name],
-                    |row| row.get(0),
-                )
-                .map_err(query_failed)?;
-            Ok(has > 0)
-        };
-        if !table("r_zones")? || !table("r_zones_fts")? {
-            return Ok(Vec::new());
-        }
-        let mut stmt = self
-            .conn
-            .prepare(
-                "SELECT area_id, name, parent_area_id, continent_id, built_at \
-                 FROM r_zones ORDER BY area_id ASC",
-            )
-            .map_err(query_failed)?;
-        let rows = stmt
-            .query_map([], |row| {
-                Ok((
-                    row.get::<_, i64>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, Option<i64>>(2)?,
-                    row.get::<_, Option<i64>>(3)?,
-                    row.get::<_, String>(4)?,
-                ))
-            })
-            .map_err(query_failed)?;
-        let mut zones: Vec<Zone> = Vec::new();
-        for row in rows {
-            let (id, name, parent, continent, built_at) = row.map_err(query_failed)?;
-            zones.push(Zone { id, name, parent_area_id: parent, continent_id: continent, built_at, npcs: 0, quests: 0 });
-        }
-        // The counts are the model's own columns: an NPC or quest whose
-        // `zone` text equals this zone's name. Where the build carries no
-        // zone assignments the count is honestly zero, not a guess.
-        if table("r_npcs")? {
-            let mut stmt = self
-                .conn
-                .prepare("SELECT zone, count(*) FROM r_npcs WHERE zone IS NOT NULL AND zone != '' GROUP BY zone")
-                .map_err(query_failed)?;
-            let counts: std::collections::HashMap<String, i64> = stmt
-                .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)))
-                .map_err(query_failed)?
-                .filter_map(|r| r.ok())
-                .collect();
-            for zone in zones.iter_mut() {
-                zone.npcs = *counts.get(&zone.name).unwrap_or(&0);
-            }
-        }
-        if table("r_quests")? {
-            let mut stmt = self
-                .conn
-                .prepare("SELECT zone, count(*) FROM r_quests WHERE zone IS NOT NULL AND zone != '' GROUP BY zone")
-                .map_err(query_failed)?;
-            let counts: std::collections::HashMap<String, i64> = stmt
-                .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)))
-                .map_err(query_failed)?
-                .filter_map(|r| r.ok())
-                .collect();
-            for zone in zones.iter_mut() {
-                zone.quests = *counts.get(&zone.name).unwrap_or(&0);
-            }
-        }
-        Ok(zones)
-    }
-
-    /// One zone by area id, `Ok(None)` when the model holds no such id.
-    pub fn zone(&self, id: i64) -> Result<Option<Zone>, ReadError> {
-        Ok(self.zones()?.into_iter().find(|zone| zone.id == id))
     }
 }
 
@@ -2883,10 +2769,9 @@ impl ReadModel {
         } else {
             "NULL"
         };
-        let id_col = kind.id_column();
         let sql = format!(
-            "SELECT x.{id_col}, x.name, {quality_expr} FROM {fts} f JOIN {table} x ON x.{id_col} = f.rowid \
-             WHERE x.name IS NOT NULL AND x.name != '' ORDER BY x.{id_col} ASC"
+            "SELECT x.id, x.name, {quality_expr} FROM {fts} f JOIN {table} x ON x.id = f.rowid \
+             WHERE x.name IS NOT NULL AND x.name != '' ORDER BY x.id ASC"
         );
         let mut stmt = self.conn.prepare(&sql).map_err(query_failed)?;
         let rows = stmt
@@ -4378,18 +4263,14 @@ mod tests {
         let kinds = SuggestKind::ALL;
         assert_eq!(
             kinds.map(|k| k.as_str()),
-            ["item", "quest", "npc", "spell", "zone"]
+            ["item", "quest", "npc", "spell"]
         );
         assert_eq!(kinds.map(|k| k.fts_table()),
-                   ["items_fts", "quests_fts", "npcs_fts", "spells_fts", "r_zones_fts"]);
+                   ["items_fts", "quests_fts", "npcs_fts", "spells_fts"]);
         assert_eq!(kinds.map(|k| k.r_table()),
-                   ["r_items", "r_quests", "r_npcs", "r_spells", "r_zones"]);
+                   ["r_items", "r_quests", "r_npcs", "r_spells"]);
         assert_eq!(kinds.map(|k| k.group()),
-                   ["items", "quests", "npcs", "spells", "zones"]);
-        assert_eq!(kinds.map(|k| k.as_str()),
-                   ["item", "quest", "npc", "spell", "zone"]);
-        assert_eq!(kinds.map(|k| k.id_column()),
-                   ["id", "id", "id", "id", "area_id"]);
+                   ["items", "quests", "npcs", "spells"]);
     }
 
     #[test]

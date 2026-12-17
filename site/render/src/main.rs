@@ -3265,7 +3265,6 @@ fn suggest_url(kind: SuggestKind, id: i64) -> String {
         SuggestKind::Item => format!("\"/item/{id}/\""),
         SuggestKind::Quest => format!("\"/quest/{id}/\""),
         SuggestKind::Npc => format!("\"/npc/{id}/\""),
-        SuggestKind::Zone => format!("\"/zone/{id}/\""),
         SuggestKind::Spell => format!("\"/spell/{id}/\""),
     }
 }

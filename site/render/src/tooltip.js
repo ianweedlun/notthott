@@ -10,7 +10,9 @@
  *
  * Hover and keyboard focus open it; Esc and focusout close it; touch gets
  * tap-to-open (a tap on a link still follows the link — the tooltip is
- * for fields, and a link's destination is the action).
+ * for fields, and a link's destination is the action). One tap opens and
+ * the next closes: the synthetic mouseover/focus a tap emits never opens
+ * the row, so the tap's click is the only flip.
  */
 (function () {
   'use strict';
@@ -113,7 +115,33 @@
     return true;
   }
 
+  // Touch: one tap arrives as touchstart, touchend, then the synthetic
+  // mouseover, focusin and click. The hover and focus paths would open the
+  // row on that synthetic mouseover, and the tap's own click would then
+  // toggle it shut — the tap double-flips (tap 1 hides, tap 2 opens). While a
+  // tap is in flight the passive opens stand down and the click alone decides
+  // the state. The window is cleared by that click, and expires on its own
+  // for taps that emit none (a link's navigation, a long press). Nothing here
+  // fires for a mouse, so desktop hover, focus, Esc and focusout are
+  // unchanged.
+  var tapAt = 0;
+  function inTap() {
+    return tapAt !== 0 && Date.now() - tapAt < 1000;
+  }
+  function noteTouch() {
+    tapAt = Date.now();
+  }
+
+  document.addEventListener('touchstart', noteTouch, true);
+  document.addEventListener('touchend', noteTouch, true);
+  document.addEventListener('touchcancel', noteTouch, true);
+
   document.addEventListener('mouseover', function (e) {
+    // A tap on a touch screen emits a synthetic mouseover before its click;
+    // letting the hover path open here would make the same tap's click close
+    // it again (open-then-close reads as "nothing happened"). While a touch
+    // gesture is in flight the click owns the state.
+    if (inTap()) return;
     var row = rowFor(e.target);
     if (!row) { hide(); return; }
     if (row === current) return;
@@ -133,6 +161,10 @@
   });
 
   document.addEventListener('focusin', function (e) {
+    // A tap focuses the row it lands on; that focus is part of the tap, and
+    // the click decides the state (see inTap above). Keyboard focus never
+    // arrives with a touch event, so Tab still opens the tooltip.
+    if (inTap()) return;
     var row = rowFor(e.target);
     if (row) showRow(row);
   });
@@ -150,10 +182,14 @@
 
   document.addEventListener('click', function (e) {
     var row = rowFor(e.target);
+    var tapped = inTap();
+    if (tapped) tapAt = 0; // the click is the last event of the tap
     if (!row) { hide(); return; }
-    // Touch has no hover: a tap on a field toggles. A tap on a link keeps
-    // its navigation (the link is the action); only non-link fields toggle.
-    if (window.matchMedia && window.matchMedia('(hover: none)').matches &&
+    // Touch has no hover: a tap on a field toggles. A mouse click on a
+    // hovered row never toggles — the hover opened it already. A tap on a
+    // link keeps its navigation (the link is the action); only non-link
+    // fields toggle.
+    if ((tapped || (window.matchMedia && window.matchMedia('(hover: none)').matches)) &&
         !e.target.closest('a')) {
       if (current === row) hide();
       else showRow(row);

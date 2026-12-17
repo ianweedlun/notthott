@@ -829,7 +829,7 @@ def check_goldens(dist: Path):
         fail("goldens", f"fresh render differs from committed goldens:\n{result.stdout[:500]}{result.stderr[:500]}")
 
 
-SUGGEST_KIND_ORDER = ("item", "quest", "npc", "spell", "zone")
+SUGGEST_KIND_ORDER = ("item", "quest", "npc", "spell")
 SUGGEST_INLINE_TOP = 64
 # Probe terms for the ranking rule: "item" spans five lengths in one kind
 # (the length tier), "salt" hits two rows with the same name in two kinds

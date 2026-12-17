@@ -1,4 +1,4 @@
-# Search & lookup: quality-colored preview rows, tooltips, zones lookup
+# Search & lookup: quality-colored preview rows and field tooltips
 
 - `r_items.quality_id` carries the client's OverallQualityID beside the KB's
   designation; a text-only KB maps through the canonical names and an
@@ -10,7 +10,7 @@
 - `site/render/src/tooltip.js` is the site's one tooltip behaviour: hover
   and focus open it, Esc/focusout close it, tap toggles on touch. Every
   field traces to rendered attributes; nothing is fetched or invented.
-- `r_zones` carries a trigram FTS and the read model exposes the map rows;
-  the site renders no `/zone/<id>/` page and indexes no `zone` kind in this
-  change — the pinned corpus carries no zone rows, so that stays a named
-  absence until a source exists.
+- The read model carries no zone kind: no `SuggestKind::Zone`, no zone
+  search index, no `zone` suggest entry and no zone page. The site renders
+  no `/zone/<id>/` route in this change — the pinned corpus carries no zone
+  rows, so zones stay out of the site surface until a data source exists.

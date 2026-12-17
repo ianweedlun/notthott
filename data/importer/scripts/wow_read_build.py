@@ -2265,11 +2265,7 @@ def _load_zones(dst, src, built):
         # A KB fixture built without the map tables has no vocabulary to copy.
         # The model still carries the table, empty, so every reader sees "this
         # build names no zones" instead of a missing-table crash: the quests
-        # group is otherwise buildable from a five-table KB. The FTS is
-        # created here too, empty, so the schema is the same with or without
-        # zones and a reader never branches on its presence.
-        dst.execute('DROP TABLE IF EXISTS r_zones_fts')
-        dst.execute('CREATE VIRTUAL TABLE r_zones_fts USING fts5(name, tokenize=\'trigram\', content=\'\')')
+        # group is otherwise buildable from a five-table KB.
         dst.execute('CREATE INDEX ix_r_zones_name ON r_zones(name)')
         return 0
     rows = src.execute('select area_id, name, parent_area_id, continent_id from db2_areas '
@@ -2280,13 +2276,6 @@ def _load_zones(dst, src, built):
                       _int_or_none(row['continent_id']), built) for row in rows
                      if _int_or_none(row['area_id']) is not None])
     dst.execute('CREATE INDEX ix_r_zones_name ON r_zones(name)')
-    # The search index reads this table through a trigram FTS, the same seam
-    # as the other kinds; without it a zone would be unsearchable while its
-    # page exists.
-    dst.execute('DROP TABLE IF EXISTS r_zones_fts')
-    dst.execute("CREATE VIRTUAL TABLE r_zones_fts USING fts5(name, tokenize='trigram', content='')")
-    dst.executemany('insert into r_zones_fts(rowid, name) values (?, ?)',
-                    [(int(row[0]), row[1]) for row in rows])
     return dst.execute('select count(*) from r_zones').fetchone()[0]
 
 
@@ -2324,7 +2313,7 @@ def _has_search_tables(conn):
     names = {row[0] for row in conn.execute(
         "SELECT name FROM sqlite_master WHERE type = 'table'")}
     if not {'r_spells', 'r_sets', 'spells_fts', 'sets_fts', 'r_zones',
-            'r_zones_fts', 'r_recipes', 'r_recipe_reagents'} <= names:
+            'r_recipes', 'r_recipe_reagents'} <= names:
         return False
     # `r_items.max_durability` is here for the same reason: a model built
     # before the durability extract existed cannot answer a repair-cost
@@ -2473,7 +2462,6 @@ def main():
     -- site holds a second list.
     CREATE TABLE r_zones(area_id INTEGER PRIMARY KEY,name TEXT NOT NULL,
       parent_area_id INTEGER,continent_id INTEGER,built_at TEXT);
-    CREATE VIRTUAL TABLE r_zones_fts USING fts5(name, tokenize='trigram', content='');
     CREATE TABLE r_items(id INTEGER PRIMARY KEY,name TEXT,item_class TEXT,quality INTEGER,
       quality_id INTEGER,
       sell_price_copper INTEGER,starts_quest INTEGER,wowhead TEXT,
