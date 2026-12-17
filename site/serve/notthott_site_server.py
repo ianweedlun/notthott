@@ -74,6 +74,16 @@ class AskSurface:
             '<link rel="stylesheet" href="/css/ask.css?v=%s">'
             % hashlib.sha256(ask_bytes).hexdigest()[:16]
         )
+        # The keyboard contract is the same asset every shell page loads, so
+        # /ask/ binds '/' exactly like them. Its URL pins the served bytes'
+        # own hash, the same discipline as ask.css: the renderer writes
+        # /js/omnibar.js into the served tree, and a pin naming no real bytes
+        # is a stale promise.
+        omnibar_bytes = (root / "js" / "omnibar.js").read_bytes()
+        self.omnibar_script = (
+            '<script src="/js/omnibar.js?v=%s"></script>'
+            % hashlib.sha256(omnibar_bytes).hexdigest()[:16]
+        )
 
     def resolver(self, name: str):
         """The engine's contract: name -> page id (never a URL)."""
@@ -103,13 +113,17 @@ def _href(route: str) -> str:
     return html.escape(quote(route, safe="/?&=:._-()[]"), quote=True)
 
 
-def render_ask(outcome, q: str | None, css_link: str) -> bytes:
+def render_ask(outcome, q: str | None, css_link: str, script: str) -> bytes:
     """The /ask/ page bytes: deterministic in (q, overrides) alone.
 
     The three outcome kinds render honestly: an answer links the shipped
     page (or names the absence), a refusal names the missing input and the
     declared route (no link until shipped), and the menu lists the shipped
     rows. No clock, no random; iteration is list order throughout.
+
+    The page carries the shell's one keyboard asset (`script`), so '/' lands
+    in its bar exactly as it does on every other route. The pin comes from
+    the served bytes, never from a build id.
     """
     kind = outcome["kind"]
     intent = outcome.get("intent")
@@ -188,7 +202,9 @@ def render_ask(outcome, q: str | None, css_link: str) -> bytes:
                 f"<li>{html.escape(row['capability'])} — "
                 f"<code>{html.escape(row['route'])}</code></li>\n")
         parts.append("</ul>\n")
-    parts.append("</main>\n</body>\n</html>\n")
+    parts.append("</main>\n")
+    parts.append(script + "\n")
+    parts.append("</body>\n</html>\n")
     return "".join(parts).encode("utf-8")
 
 
@@ -224,7 +240,8 @@ class _AskHandlerMixin:
                 "route": "/",
                 "menu": self.ask.menu_rows({"menu": None}),
             }
-        body = render_ask(outcome, q, self.ask.ask_css_link)
+        body = render_ask(outcome, q, self.ask.ask_css_link,
+                          self.ask.omnibar_script)
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
