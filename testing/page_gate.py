@@ -115,11 +115,13 @@ def zone_display_names(rows) -> dict:
     """The label each zone row shows, derived from the model's own columns.
 
     Mirrors the renderer's rule (`t_26ca7b7a` D2): a name shared by more than
-    one AreaTable row gets a qualifier — parent area, else the map it sits on,
-    else its own area id — except one colliding row that alone carries quests,
-    which keeps the bare name. Qualified labels that still collide get the area
-    id appended. Derived here, from `r_zones`, not read from the render: a
-    renderer that stopped qualifying rows must disagree with this.
+    one AreaTable row gets a qualifier — the parent area's id, else the map it
+    sits on, else its own area id — except one colliding row that alone
+    carries quests, which keeps the bare name. The parent is qualified by id,
+    not name, so a sub-area never answers a search for its parent. Qualified
+    labels that still collide get the area id appended. Derived here, from
+    `r_zones`, not read from the render: a renderer that stopped qualifying
+    rows must disagree with this.
     """
     groups = {}
     for row in rows:
@@ -137,7 +139,10 @@ def zone_display_names(rows) -> dict:
                 continue
             parent = row["parent_area_id"]
             if parent is not None and parent != 0:
-                qualifier = row["parent_name"] or f"area {parent}"
+                # By id, not name: a parent's name in the label would make
+                # the child match a search for the parent (`arathi highlands`
+                # must name exactly one zone).
+                qualifier = f"area {parent}"
             else:
                 qualifier = row["continent_name"] or f"area {row['id']}"
             labels[row["id"]] = f"{row['name']} ({qualifier})"
@@ -153,7 +158,10 @@ def zone_display_names(rows) -> dict:
                     else f"{label} — area {id_} ({attempt})")
         taken.add(name.casefold())
         unique[id_] = name
-    return unique
+    # Keys are strings: this map is serialized into expected.json for the
+    # supplied build, and JSON object keys are always strings. The in-process
+    # fixture run must agree with the round-tripped supplied run.
+    return {str(k): v for k, v in unique.items()}
 
 
 def expected_from_model(model: Path):
@@ -209,7 +217,7 @@ def expected_from_model(model: Path):
                 f"select x.{id_col}, x.name from {fts} f join {table} x on x.{id_col} = f.rowid "
                 f"where x.name is not null and x.name != '' order by x.{id_col}")]
             if kind == "zone":
-                pairs = [[id_, zone_labels[id_]] for id_, _ in pairs]
+                pairs = [[id_, zone_labels[str(id_)]] for id_, _ in pairs]
             suggest[kind] = pairs
         built_at, build = (
             conn.execute("select value from read_model_meta where key = ?",

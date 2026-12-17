@@ -133,6 +133,12 @@ a complete one.
 
       python3 testing/item_page_gate.py --model "$READ_MODEL" --dist "$DIST"
 
+  after the swap and the serve unit restart (`notthott-site`), prove the
+  process a visitor reaches is the tree that was gated — the deploy smoke
+  asks the serving process, not the directory:
+
+      python3 testing/zone_live_smoke.py --base-url http://127.0.0.1:8765
+
 ## 5. Run the gate battery
 
 The battery of record is `.github/workflows/ci.yml` — it runs on your

@@ -3605,11 +3605,14 @@ fn render_npc_page(
 /// Forest` rows in 1.60.1.71427; two "Stormwind City"), and the index cannot
 /// ask the visitor to coin-flip between a real page and a stub. A name shared
 /// by more than one row gets a qualifier from the row's own fields — its
-/// parent area, else the map it sits on, else its own area id — except when
-/// exactly one of the colliding rows carries quests: that one keeps the bare
-/// name, because it is the place the name means. Qualified labels are then
-/// made unique against each other, deterministically, by appending the area id.
-/// The page's identity row still shows the unqualified AreaTable name.
+/// parent area (by id, not by name: a parent's name in the label would make
+/// the child answer a search for the parent, so "arathi highlands" would stop
+/// naming exactly one zone), else the map it sits on, else its own area id —
+/// except when exactly one of the colliding rows carries quests: that one
+/// keeps the bare name, because it is the place the name means. Qualified
+/// labels are then made unique against each other, deterministically, by
+/// appending the area id. The page's identity row still shows the
+/// unqualified AreaTable name.
 fn zone_display_names(zones: &[Zone]) -> BTreeMap<i64, String> {
     let mut groups: BTreeMap<String, Vec<&Zone>> = BTreeMap::new();
     for zone in zones {
@@ -3636,10 +3639,7 @@ fn zone_display_names(zones: &[Zone]) -> BTreeMap<i64, String> {
                 continue;
             }
             let qualifier = match zone.parent_area_id {
-                Some(parent) if parent != 0 => zone
-                    .parent_name
-                    .clone()
-                    .unwrap_or_else(|| format!("area {parent}")),
+                Some(parent) if parent != 0 => format!("area {parent}"),
                 _ => zone
                     .continent_name
                     .clone()
@@ -3722,7 +3722,7 @@ fn render_zone_page(model: &ReadModel, zone: &Zone, display_name: &str) -> Strin
     // that is a stub, and it says so (`t_26ca7b7a` D2: a zone row's page must
     // carry content or be labelled a stub).
     let stub = if zone.quests == 0 {
-        "<p class=\"absent\" data-field=\"zone_stub\" data-absent=\"1\">stub — this AreaTable row is a vocabulary entry: no quest in this build's corpus resolves to it, so every table below is a named absence.</p>\n"
+        "\n<p class=\"absent\" data-field=\"zone_stub\" data-absent=\"1\">stub — this AreaTable row is a vocabulary entry: no quest in this build's corpus resolves to it, so every table below is a named absence.</p>"
     } else {
         ""
     };
@@ -3735,8 +3735,7 @@ fn render_zone_page(model: &ReadModel, zone: &Zone, display_name: &str) -> Strin
     let main = format!(
         r#"<div class="prose">
 <h1 data-entity-id="{id}">{display}</h1>
-<p>Zone {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
-{stub}
+<p>Zone {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>{stub}
 <table>
 <tbody>
 <tr><th scope="row">Area id</th><td data-field="zone_area_id" data-value="{id}" data-source="{area_source}" data-tier="kb" data-built-at="{built_at}">{id}</td></tr>

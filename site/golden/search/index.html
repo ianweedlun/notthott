@@ -495,7 +495,7 @@ var params = new URLSearchParams(window.location.search);
 var q = params.get('q');
 qInput.value = q || '';
 update(SearchParse.parseQuery(q || '').chips);
-nttWatch("/js/search-index.json?v=00bc764983f0ac0d", function (j) {
+nttWatch("/js/search-index.json?v=feb017db1447d102", function (j) {
   if (loaded) return;
   bootLoaded = true;
   INDEX = j;
@@ -507,7 +507,7 @@ nttWatch("/js/search-index.json?v=00bc764983f0ac0d", function (j) {
   refreshNote();
 });
 fullPending = true;
-nttWatch("/search.json?v=86caed4d346ed578", function (j) { fullPending = false; current = j; loaded = true; update(lastChips); refreshNote(); }, function () {
+nttWatch("/search.json?v=780d2df4e7ff0a7b", function (j) { fullPending = false; current = j; loaded = true; update(lastChips); refreshNote(); }, function () {
   fullPending = false;
   fullFailed = true;
   refreshNote();

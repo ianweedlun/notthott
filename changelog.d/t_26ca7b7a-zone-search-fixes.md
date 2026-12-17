@@ -8,14 +8,16 @@ live process still answered 404 for every `/zone/` URL.
 ### Changed
 
 - A zone name shared by more than one AreaTable row now reaches the index and
-  the page heading with a qualifier taken from the row itself — its parent
-  area, else the map it sits on, else its area id. When exactly one colliding
-  row carries quests, that row keeps the bare name (it is the place the name
-  means) and the others are qualified; any remaining collision gets the area
-  id appended. The identity row still shows the unqualified AreaTable name,
-  stamped to `wow_forever.db/db2_areas/<id>`. In 1.60.1.71427 that is four
-  `Elwynn Forest` rows and two `Stormwind City` rows becoming distinguishable
-  labels instead of identical rows.
+  the page heading with a qualifier taken from the row itself — the parent
+  area's id, else the map it sits on, else its own area id. The parent is
+  qualified by id rather than name so a sub-area never answers a search for
+  its parent's name: `arathi highlands` still names exactly one zone. When
+  exactly one colliding row carries quests, that row keeps the bare name (it
+  is the place the name means) and the others are qualified; any remaining
+  collision gets the area id appended. The identity row still shows the
+  unqualified AreaTable name, stamped to `wow_forever.db/db2_areas/<id>`. In
+  1.60.1.71427 that is four `Elwynn Forest` rows and two `Stormwind City`
+  rows becoming distinguishable labels instead of identical rows.
 - A zone page with no quests says so in a stub sentence (`data-field=
   "zone_stub"`), so a vocabulary row is never presented as a populated zone.
 
@@ -49,3 +51,11 @@ live process still answered 404 for every `/zone/` URL.
   This card touches only which rows become zones and how they are labelled.
 - Map images and the NPCs/Fishing/Quest-rewards tables stay named absences:
   the pinned corpus carries no source for them.
+
+### Verified
+
+- Deployed: KB rebuilt (1,375 AreaTable rows → 1,334 zone rows), read model
+  rebuilt, site re-rendered (74,291 suggest rows), serving unit restarted.
+  `zone_live_smoke.py` on the live process: `/zone/45/` 200, `/zone/16941/`
+  404, 1,334 zone rows, `"arathi highlands"` → 1 row, 0 collisions, 0
+  placeholders.
