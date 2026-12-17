@@ -346,9 +346,16 @@ def bake_one(kind: str, entity_id: int, plan: dict, *, tables: Tables, forge: Pa
         surfaces[str(texture["slot"])] = {"blp": str(blp)}
     if not surfaces:
         raise BakeError(f"{key} resolves to a model with no texture — refusing to draw a silhouette")
+    # Draw into the extract dir, never at `out`: the reader's warm check looks
+    # at the CACHE first (`renders::has`), so a draw published before the
+    # receipt checks pass would serve an entity the bake refused. The file
+    # the page can see only appears once every check below has said yes
+    # (refuted on item 19019: the untextured refusal left its silhouette at
+    # `cache/item/19019.png`, where the page would have shown it).
+    draw = work / f"{kind}-{entity_id}.png"
     jobs = [{
         "m2": str(m2), "skin": str(skin), "surfaces": surfaces, "camera": "whole",
-        "yaw": WHOLE_YAW, "pitch": WHOLE_PITCH, "size": size, "out": str(out),
+        "yaw": WHOLE_YAW, "pitch": WHOLE_PITCH, "size": size, "out": str(draw),
     }]
     manifest = store.parent / f"job-{kind}-{entity_id}.json"
     manifest.parent.mkdir(parents=True, exist_ok=True)
@@ -362,13 +369,17 @@ def bake_one(kind: str, entity_id: int, plan: dict, *, tables: Tables, forge: Pa
         raise BakeError(f"renderer printed no summary: {exc}")
     if receipt.get("failed"):
         raise BakeError(f"{key} did not render: {receipt['failed']}")
-    untextured = (receipt.get("receipts", {}).get(str(out), {}) or {}).get("untextured") or []
+    untextured = (receipt.get("receipts", {}).get(str(draw), {}) or {}).get("untextured") or []
     if untextured:
+        draw.unlink(missing_ok=True)
         raise BakeError(
             f"{key} samples texture slot(s) {untextured} with no material bound — "
             "refusing to serve an untextured model")
-    if not out.is_file() or out.stat().st_size == 0:
+    if not draw.is_file() or draw.stat().st_size == 0:
+        draw.unlink(missing_ok=True)
         raise BakeError(f"{key} rendered no bytes")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    draw.replace(out)
     if serve:
         target = serve / kind / f"{entity_id}.png"
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -479,6 +490,73 @@ def self_test() -> int:
         except BakeError as exc:
             check("cannot read" in str(exc), f"missing-M2 refusal was {exc!r}")
 
+        # 6. A refusal publishes nothing. The reader's warm check looks at the
+        # cache first, so a render written before the receipt checks passed
+        # would put a refused entity on a page (refuted on item 19019,
+        # 2026-12-17: its untextured render stayed at cache/item/19019.png). The stub job is a
+        # real render_bust-shaped receipt with one unbound slot; the fetch and
+        # extract seams are stubbed because this runs offline, and everything
+        # between them — bake_one's ordering — is the code under test.
+        stub = root / "stub-render.js"
+        stub.write_text(
+            "const fs = require('fs');\n"
+            "const argv = process.argv;\n"
+            "const jobs = JSON.parse(fs.readFileSync(argv[argv.indexOf('--manifest') + 1], 'utf8'));\n"
+            "for (const job of jobs) fs.writeFileSync(job.out, Buffer.from('png'));\n"
+            "console.log(JSON.stringify({receipts: {[jobs[0].out]: {camera: 'whole', "
+            "surfaces: 1, tris: 1, untextured: ['1']}}, failed: 0}));\n",
+            encoding="utf-8")
+
+        def stub_extract(forge, defs, store, fdid, suffix, work_dir) -> Path:
+            work_dir.mkdir(parents=True, exist_ok=True)
+            path = work_dir / f"{fdid}{suffix}"
+            if suffix == ".m2":
+                path.write_bytes(b"MD21" + b"\0" * 8 + b"SFID" + b"\0" * 4
+                                 + struct.pack("<I", 490774) + b"\0" * 8)
+            else:
+                path.write_bytes(b"fixture-bytes")
+            return path
+
+        saved = {name: globals()[name] for name in ("fetch", "extract", "BATCH")}
+        try:
+            globals()["fetch"] = lambda *args, **kwargs: None
+            globals()["extract"] = stub_extract
+            globals()["BATCH"] = stub
+            publish_cache = root / "publish-cache"
+            bake_plan = {"display_id": 1, "m2_fdid": 2, "source": {},
+                         "textures": [{"slot": 0, "fdid": 3}]}
+            try:
+                bake_one("item", 5, bake_plan, tables=tables, forge=root / "forge",
+                         defs="", raw=root, store=root / "store",
+                         cache=publish_cache, serve=publish_cache / "served",
+                         size=64, force=False, plan_only=False)
+                failures.append("an untextured record was published, not refused")
+            except BakeError as exc:
+                check("untextured" in str(exc), f"untextured refusal was {exc!r}")
+            check(not (publish_cache / "item" / "5.png").exists(),
+                  "a refused bake left a PNG in the cache — the reader's warm "
+                  "check would serve it as this entity's render")
+            check(not (publish_cache / "served" / "item" / "5.png").exists(),
+                  "a refused bake left a PNG in the served root")
+        finally:
+            for name, value in saved.items():
+                globals()[name] = value
+
+        # 7. `--verify` refuses a cache holding bytes for a record the report
+        # calls refused: the leftover a pre-fix bake could leave behind.
+        report = root / "verify-report.json"
+        report.write_text(json.dumps({"entities": {
+            "item/5": {"state": "refused", "why": "untextured"},
+            "item/6": {"state": "rendered",
+                       "sha256": "8f8cbb7dcf46e0bc7d53265749a6c17d116093a6ba95e442764060c76fd4a86c"}}}),
+            encoding="utf-8")
+        cache6 = root / "verify-cache"
+        (cache6 / "item").mkdir(parents=True, exist_ok=True)
+        (cache6 / "item/5.png").write_bytes(b"png")
+        (cache6 / "item/6.png").write_bytes(b"png")
+        check(verify(report, cache6) == 1,
+              "verify accepted a refused entity's leftover PNG in the cache")
+
     for failure in failures:
         print(f"FAIL {failure}")
     if failures:
@@ -496,9 +574,15 @@ def verify(report: Path, cache: Path) -> int:
     document = json.loads(report.read_text(encoding="utf-8"))
     problems = []
     for entity, record in sorted(document.get("entities", {}).items()):
-        if record.get("state") != "rendered":
-            continue
         png = cache / f"{entity}.png"
+        if record.get("state") != "rendered":
+            # A refusal must leave the reader nothing to find: the warm check
+            # looks at the cache first, so bytes here would put a refused
+            # entity on a page as if it had a model.
+            if png.is_file():
+                problems.append(f"{entity}: refused ({record.get('why')}), but the "
+                                f"cache holds a PNG — the page would serve it")
+            continue
         if not png.is_file():
             problems.append(f"{entity}: no PNG in the cache")
         elif sha256_of(png) != record.get("sha256"):
