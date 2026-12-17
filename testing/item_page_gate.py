@@ -616,6 +616,11 @@ def check_search_index(dist: Path, expected_rows: list):
         # The NPC slice (CAPABILITIES row 4) ships /npc/<id>/ pages; the kind
         # rides the index only when the tree carries its pages, per B9.
         page_kinds.add("npc")
+    if (dist / "zone").is_dir():
+        # The zone slice (t_1c9aa4bc) ships /zone/<area_id>/ pages from the
+        # read model's r_zones rows; the kind rides the index only when the
+        # tree carries those pages.
+        page_kinds.add("zone")
     for entry in index:
         if entry["kind"] not in page_kinds:
             fail("search-index", f"unknown kind {entry['kind']!r} — a kind without pages does not ride the index")

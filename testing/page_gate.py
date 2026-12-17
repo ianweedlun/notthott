@@ -941,7 +941,10 @@ def check_zone_pages(dist: Path, expected: dict):
     for id_ in ids:
         page = Page(zone_dir / str(id_) / "index.html")
         fields = {attrs.get("data-field") for attrs in page.attrs}
-        for core in ("Name", "Type", "Content level", "Map image"):
+        # The machine field names are the contract the precedence matrix
+        # covers (`zone.name`, `zone.type`, ...); a display label alone is
+        # not one. A zone page missing any of these is missing a core fact.
+        for core in ("zone_name", "zone_type", "zone_level_range", "zone_map_image"):
             if core not in fields:
                 fail("zone-core-fields", f"zone {id_}: no {core} row")
         for attrs in page.attrs:

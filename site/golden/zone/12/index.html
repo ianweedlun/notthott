@@ -29,16 +29,15 @@
 <p>Zone 12. Every number on this page names where it came from and when that source was built. Read model built at 2026-11-18T11:06:40Z (KB build 1.60.1.71139).</p>
 <table>
 <tbody>
-<tr><th scope="row">Area id</th><td data-field="Area id" data-value="12" data-source="r_zones" data-tier="read model" data-built-at="2026-11-18T11:06:40Z">12</td></tr>
-<tr><th scope="row">Name</th><td data-field="Name" data-value="Elwynn Forest" data-source="r_zones" data-tier="read model" data-built-at="2026-11-18T11:06:40Z">Elwynn Forest</td></tr>
-<tr><th scope="row">Type</th><td data-field="Type" data-value="Zone" data-source="r_zones.parent_area_id" data-tier="read model" data-built-at="2026-11-18T11:06:40Z">Zone</td></tr>
-<tr><th scope="row">Parent area</th><td data-field="Parent area" data-value="none — this is a top-level area (parent id 0)" data-source="r_zones.parent_area_id" data-tier="read model" data-built-at="2026-11-18T11:06:40Z">none — this is a top-level area (parent id 0)</td></tr>
-<tr><th scope="row">Continent</th><td data-field="Continent" data-value="Eastern Kingdoms (map 0)" data-source="r_zones.continent_id" data-tier="read model" data-built-at="2026-11-18T11:06:40Z">Eastern Kingdoms (map 0)</td></tr>
-<tr><th scope="row">Content level</th><td data-field="Content level" data-value="not recorded — no quest in this build&#39;s corpus resolves to this area" data-source="r_quests.quest_level" data-tier="read model" data-built-at="2026-11-18T11:06:40Z">not recorded — no quest in this build&#39;s corpus resolves to this area</td></tr>
-<tr><th scope="row">Quests in area</th><td data-field="Quests in area" data-value="0" data-source="r_quests.area_id" data-tier="read model" data-built-at="2026-11-18T11:06:40Z">0</td></tr>
-<tr><th scope="row">Exploration level</th><td data-field="Exploration level" data-value="0" data-source="r_zones.exploration_level" data-tier="read model" data-built-at="2026-11-18T11:06:40Z">0</td></tr>
-<tr><th scope="row">Map image</th><td data-field="Map image" class="absent">none — the pinned corpus carries the map's own name (Map.csv) but no WorldMapArea table and no world-map texture, so no image can be drawn</td></tr>
-<tr><th scope="row">Read model built</th><td data-field="Read model built" data-value="2026-11-18T11:06:40Z" data-source="read_model_meta" data-tier="read model" data-built-at="2026-11-18T11:06:40Z">2026-11-18T11:06:40Z</td></tr>
+<tr><th scope="row">Area id</th><td data-field="zone_area_id" data-value="12" data-source="wow_forever.db/db2_areas/12" data-tier="kb" data-built-at="2026-11-18T11:06:40Z">12</td></tr>
+<tr><th scope="row">Name</th><td data-field="zone_name" data-value="Elwynn Forest" data-source="wow_forever.db/db2_areas/12" data-tier="kb" data-built-at="2026-11-18T11:06:40Z">Elwynn Forest</td></tr>
+<tr><th scope="row">Type</th><td data-field="zone_type" data-value="Zone" data-source="wow_forever.db/db2_areas/12" data-tier="kb" data-built-at="2026-11-18T11:06:40Z">Zone</td></tr>
+<tr><th scope="row">Parent area</th><td data-field="zone_parent" data-value="none — this is a top-level area (parent id 0)" data-source="wow_forever.db/db2_areas/12" data-tier="kb" data-built-at="2026-11-18T11:06:40Z">none — this is a top-level area (parent id 0)</td></tr>
+<tr><th scope="row">Continent</th><td data-field="zone_continent" data-value="Eastern Kingdoms (map 0)" data-source="wow_forever.db/db2_maps/0" data-tier="kb" data-built-at="2026-11-18T11:06:40Z">Eastern Kingdoms (map 0)</td></tr>
+<tr><th scope="row">Content level</th><td data-field="zone_level_range" data-value="not recorded — no quest in this build&#39;s corpus resolves to this area" data-source="kb-by-construction/r_zones" data-tier="kb" data-built-at="2026-11-18T11:06:40Z">not recorded — no quest in this build&#39;s corpus resolves to this area</td></tr>
+<tr><th scope="row">Quests in area</th><td data-field="zone_quests" data-value="0" data-source="kb-by-construction/r_zones" data-tier="kb" data-built-at="2026-11-18T11:06:40Z">0</td></tr>
+<tr><th scope="row">Exploration level</th><td data-field="zone_exploration_level" data-value="0" data-source="wow_forever.db/db2_areas/12" data-tier="kb" data-built-at="2026-11-18T11:06:40Z">0</td></tr>
+<tr><th scope="row">Map image</th><td data-field="zone_map_image" class="absent">none — the pinned corpus carries the map's own name (Map.csv) but no WorldMapArea table and no world-map texture, so no image can be drawn</td></tr>
 </tbody>
 </table>
 <p>The level range is the minimum and maximum quest level among the corpus's quests whose own client area id resolves to this area; the count is those quests. Where the build carries no such quests, the range is a named absence, not a zero.</p>

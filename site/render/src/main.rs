@@ -3553,22 +3553,28 @@ fn render_zone_page(model: &ReadModel, zone: &Zone) -> String {
         Some(level) => format!("not recorded — the client row carries {level}"),
         None => "not recorded — the client row carries no exploration level".to_string(),
     };
+    let area_source = format!("wow_forever.db/db2_areas/{}", zone.id);
+    // The continent NAME is the Map row's, so a named continent stamps the map
+    // row it came from; an unnamed one stamps the area row that carries the id.
+    let continent_source = match (zone.continent_id, &zone.continent_name) {
+        (Some(map_id), Some(_)) => format!("wow_forever.db/db2_maps/{map_id}"),
+        _ => area_source.clone(),
+    };
     let main = format!(
         r#"<div class="prose">
 <h1 data-entity-id="{id}">{name}</h1>
 <p>Zone {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
 <table>
 <tbody>
-<tr><th scope="row">Area id</th><td data-field="Area id" data-value="{id}" data-source="r_zones" data-tier="read model" data-built-at="{built_at}">{id}</td></tr>
-<tr><th scope="row">Name</th><td data-field="Name" data-value="{name}" data-source="r_zones" data-tier="read model" data-built-at="{built_at}">{name}</td></tr>
-<tr><th scope="row">Type</th><td data-field="Type" data-value="{zone_type}" data-source="r_zones.parent_area_id" data-tier="read model" data-built-at="{built_at}">{zone_type}</td></tr>
-<tr><th scope="row">Parent area</th><td data-field="Parent area" data-value="{parent}" data-source="r_zones.parent_area_id" data-tier="read model" data-built-at="{built_at}">{parent}</td></tr>
-<tr><th scope="row">Continent</th><td data-field="Continent" data-value="{continent}" data-source="r_zones.continent_id" data-tier="read model" data-built-at="{built_at}">{continent}</td></tr>
-<tr><th scope="row">Content level</th><td data-field="Content level" data-value="{content_level}" data-source="r_quests.quest_level" data-tier="read model" data-built-at="{built_at}">{content_level}</td></tr>
-<tr><th scope="row">Quests in area</th><td data-field="Quests in area" data-value="{quests}" data-source="r_quests.area_id" data-tier="read model" data-built-at="{built_at}">{quests}</td></tr>
-<tr><th scope="row">Exploration level</th><td data-field="Exploration level" data-value="{exploration}" data-source="r_zones.exploration_level" data-tier="read model" data-built-at="{built_at}">{exploration}</td></tr>
-<tr><th scope="row">Map image</th><td data-field="Map image" class="absent">none — the pinned corpus carries the map's own name (Map.csv) but no WorldMapArea table and no world-map texture, so no image can be drawn</td></tr>
-<tr><th scope="row">Read model built</th><td data-field="Read model built" data-value="{built_at}" data-source="read_model_meta" data-tier="read model" data-built-at="{built_at}">{built_at}</td></tr>
+<tr><th scope="row">Area id</th><td data-field="zone_area_id" data-value="{id}" data-source="{area_source}" data-tier="kb" data-built-at="{built_at}">{id}</td></tr>
+<tr><th scope="row">Name</th><td data-field="zone_name" data-value="{name}" data-source="{area_source}" data-tier="kb" data-built-at="{built_at}">{name}</td></tr>
+<tr><th scope="row">Type</th><td data-field="zone_type" data-value="{zone_type}" data-source="{area_source}" data-tier="kb" data-built-at="{built_at}">{zone_type}</td></tr>
+<tr><th scope="row">Parent area</th><td data-field="zone_parent" data-value="{parent}" data-source="{area_source}" data-tier="kb" data-built-at="{built_at}">{parent}</td></tr>
+<tr><th scope="row">Continent</th><td data-field="zone_continent" data-value="{continent}" data-source="{continent_source}" data-tier="kb" data-built-at="{built_at}">{continent}</td></tr>
+<tr><th scope="row">Content level</th><td data-field="zone_level_range" data-value="{content_level}" data-source="kb-by-construction/r_zones" data-tier="kb" data-built-at="{built_at}">{content_level}</td></tr>
+<tr><th scope="row">Quests in area</th><td data-field="zone_quests" data-value="{quests}" data-source="kb-by-construction/r_zones" data-tier="kb" data-built-at="{built_at}">{quests}</td></tr>
+<tr><th scope="row">Exploration level</th><td data-field="zone_exploration_level" data-value="{exploration}" data-source="{area_source}" data-tier="kb" data-built-at="{built_at}">{exploration}</td></tr>
+<tr><th scope="row">Map image</th><td data-field="zone_map_image" class="absent">none — the pinned corpus carries the map's own name (Map.csv) but no WorldMapArea table and no world-map texture, so no image can be drawn</td></tr>
 </tbody>
 </table>
 <p>The level range is the minimum and maximum quest level among the corpus's quests whose own client area id resolves to this area; the count is those quests. Where the build carries no such quests, the range is a named absence, not a zero.</p>
@@ -3577,6 +3583,8 @@ fn render_zone_page(model: &ReadModel, zone: &Zone) -> String {
         name = esc(&zone.name),
         built_at = esc(built_at),
         build = esc(build),
+        area_source = esc(&area_source),
+        continent_source = esc(&continent_source),
         zone_type = esc(&zone_type),
         parent = esc(&parent),
         continent = esc(&continent),
