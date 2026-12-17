@@ -469,6 +469,12 @@ thead th { border-bottom: 2px solid var(--line-strong); font-size: 0.78rem; lett
 .item-card .receipt-verb { color: #e6eafb; }
 .item-card .receipt-age, .item-card .receipt-source, .item-card .receipt-prove { color: #8f9bc9; }
 .item-card .src, .item-card .smallprint { color: #8f9bc9; }
+/* The card is narrower than the prose column (30rem), so a provenance
+   token wider than it — `wow_forever.db/items/19019` is one unbreakable
+   run — used to push the receipt column past the gold rule: the Prove-It
+   link printed outside the card on a desktop. Breaking the source token
+   keeps every row inside the frame; the value itself is unchanged. */
+.item-card .src, .item-card .smallprint { overflow-wrap: anywhere; }
 .item-card a { color: #e0b64a; }
 .item-card a:hover { color: #fdf3b0; }
 

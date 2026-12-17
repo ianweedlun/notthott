@@ -26,6 +26,18 @@
   `.item-card` in `site/render/src/design.css`, so no other page's
   markup or colour changes.
 
+### Fixed
+
+- **A provenance token no longer escapes the item card.** The card is
+  narrower than the prose column it replaced (30rem), and `source:
+  wow_forever.db/items/19019` is one unbreakable run: on a desktop the
+  receipt column grew past the gold rule and the Prove-It link printed
+  *outside* the frame. `.item-card .src` / `.smallprint` now wrap
+  (`overflow-wrap: anywhere`), so every row stays inside the card. Found
+  by looking at the real rendered page, not by a gate: no rule measured
+  it, and the fixture item pages do not carry a source token long enough
+  to trip it.
+
 ### Notes
 
 - The committed fixture baseline (`site/golden`) is regenerated: the
