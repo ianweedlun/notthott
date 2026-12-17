@@ -124,6 +124,36 @@ select:focus-visible,
 .nav a:hover { border-bottom-color: var(--accent); }
 .nav a[aria-current="page"] { border-bottom-color: var(--accent-2); font-weight: 600; }
 
+/* The omnibar: one search-or-ask box in the masthead of every page. Static,
+   not sticky, by decision: the masthead already wraps to two rows on
+   desktop and three at 390px, and a sticky third row would need z-index
+   work over the tooltip layer before it is safe. Form-first — the CSS only
+   places it; Enter works with the script blocked. Scoped to the masthead so
+   the night pages keep their own centered `#omnibar` block untouched. */
+.masthead .omnibar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1 1 16rem;
+  max-width: 28rem;
+  margin: 0;
+}
+.masthead .omnibar input {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  min-width: 0;
+  /* 16px floor: anything smaller makes iOS zoom the page on focus. */
+  font: inherit;
+  font-size: 1rem;
+  min-height: 2.75rem;
+  padding: 0 0.6rem;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+}
+.masthead .omnibar input::placeholder { color: var(--ink-3); }
+
 /* Small print: the 2006 footer, kept legible in 2026. */
 .smallprint {
   color: var(--ink-3);
@@ -392,6 +422,8 @@ thead th { border-bottom: 2px solid var(--line-strong); font-size: 0.78rem; lett
 @media (max-width: 40rem) {
   .shell-header, .shell-main, .shell-footer, .masthead-inner { width: calc(100% - 1.5rem); }
   .masthead-inner { align-items: flex-start; }
+  /* At 390px the omnibar takes its own full-width row: brand → nav → box. */
+  .masthead .omnibar { flex-basis: 100%; max-width: none; }
   .nav { font-size: 0.9rem; }
   .receipt-prove { margin-left: 0; }
   .chip-input { max-width: 60vw; }

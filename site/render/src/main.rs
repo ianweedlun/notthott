@@ -642,6 +642,10 @@ fn main() {
     // (design::tooltip_script). Written once, beside the index it siblings.
     std::fs::write(js_dir.join("tooltip.js"), design::TOOLTIP_JS)
         .expect("write /js/tooltip.js");
+    // The omnibar's keyboard asset (design::omnibar_script), externalized and
+    // hash-pinned the same way. It carries no index and fetches nothing.
+    std::fs::write(js_dir.join("omnibar.js"), design::OMNIBAR_JS)
+        .expect("write /js/omnibar.js");
     let bootstrap_hash = crate::sha256::sha256_hex(bootstrap.as_bytes());
     let full_hash = crate::sha256::sha256_hex(index_json.as_bytes());
     let bootstrap_url = format!("/js/search-index.json?v={}", &bootstrap_hash[..16]);
@@ -4841,10 +4845,6 @@ nttWatch("__FULL_URL__", function (j) { fullPending = false; current = j; loaded
 <p class="kicker">Search</p>
 <h1>Search the KB</h1>
 <p class="smallprint">Every named item, quest, npc and spell in the KB, ranked shortest name first. The parse shows as editable chips; the facets grow from the result set, not a fixed panel.</p>
-<form id="f" role="search" onsubmit="return false">
-<label for="q" class="smallprint">Query</label>
-<input id="q" name="q" type="search" placeholder="Search by name, kind, or id…" autocomplete="off" autofocus aria-label="Search the KB">
-</form>
 <p id="status" class="count" role="status"></p>
 <p id="index-note" hidden></p>
 <ul id="chips" class="chips" aria-label="Parsed query"></ul>
@@ -4878,6 +4878,7 @@ const CHARACTER_PAGE: &str = r#"<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>my character — notthott</title>
 {style}
 </head>
@@ -4885,6 +4886,7 @@ const CHARACTER_PAGE: &str = r#"<!DOCTYPE html>
 <header>
 <h1><a href="/">notthott</a></h1>
 <p class="sub">Your exported character state — read, stored and rendered entirely in this browser.</p>
+{omnibar}
 </header>
 <main>
 <div id="import-row">
@@ -5604,6 +5606,7 @@ var NTT_CHAR = (function () {
 })();
 </script>
 {script}
+{omnibar_script}
 </body>
 </html>
 "#;
@@ -5611,7 +5614,9 @@ var NTT_CHAR = (function () {
 fn render_character_page(model: &ReadModel) -> String {
     CHARACTER_PAGE
         .replace("{style}", &design::css_links())
+        .replace("{omnibar}", design::omnibar())
         .replace("{script}", &design::tooltip_script())
+        .replace("{omnibar_script}", &design::omnibar_script())
         .replace("%BUILT_AT%", &esc(model.built_at()))
         .replace("%BUILD%", &esc(model.build()))
 }

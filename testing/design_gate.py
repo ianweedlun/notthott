@@ -105,8 +105,13 @@ LADDER_PAGES = ["/prove-it/items/", "/prove-it/ask/", "/prove-it/search/"]
 # click (or one click on the first result). Typing is not a click and is
 # not used for depth: the depth bar is about navigation, not keystrokes.
 PATHS = [
+    # The masthead's Search/Ask anchors are gone — the omnibar owns search,
+    # and the footer keeps the two doors. The recorded path follows the
+    # surviving door (t_9bd162ea); an exact-name "Search" link no longer
+    # exists on any page, and one that reappears is refused by page_gate's
+    # shell-nav-links rule.
     {"name": "prove-it landing to search", "door": "/prove-it/",
-     "actions": [{"link": "Search"}], "expect": "/search/"},
+     "actions": [{"link": "Search the KB"}], "expect": "/search/"},
     {"name": "prove-it landing to items", "door": "/prove-it/",
      "actions": [{"link": "Item claims"}], "expect": "/prove-it/items/"},
     {"name": "search to item", "door": "/search/?q=100",

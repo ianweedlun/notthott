@@ -29,6 +29,36 @@ pub fn tooltip_script() -> String {
     format!("<script src=\"/js/tooltip.js?v={}\"></script>", &hash[..16])
 }
 
+/// The omnibar's keyboard contract (`/` focuses, `Esc` clears then leaves),
+/// shipped as one external asset and hash-pinned like the tooltip script.
+/// It fetches nothing: the bar is form-first, so with no script at all Enter
+/// is still a GET to /search/.
+pub const OMNIBAR_JS: &str = include_str!("omnibar.js");
+
+/// The omnibar script tag, once per page, with its content hash.
+pub fn omnibar_script() -> String {
+    let hash = crate::sha256::sha256_hex(OMNIBAR_JS.as_bytes());
+    format!("<script src=\"/js/omnibar.js?v={}\"></script>", &hash[..16])
+}
+
+/// The omnibar: the one search-or-ask affordance, in the masthead of every
+/// page (the landing and `/ask/` carry their own since before the masthead
+/// existed; a second control on those pages would be the duplication this
+/// replaces). It is a plain GET form to /search/, so it works with no
+/// script: the search page's zero state already hands an unmatched query to
+/// the ask engine. The id is `#omnibar` everywhere but /search/, which the
+/// shell swaps for that page's own `#q` field — one box per page, never two.
+pub fn omnibar() -> &'static str {
+    r#"<form class="omnibar" role="search" action="/search/" method="get"><input id="omnibar" name="q" type="search" placeholder="Search or ask" autocomplete="off" aria-label="Search or ask"></form>"#
+}
+
+/// The masthead's search-page form: the page's own `#q` input moved into the
+/// header (the app's chips/floor/zero states read it). Submitting re-enters
+/// /search/ with `?q=`, which is the same page's prompt path.
+fn search_omnibar() -> &'static str {
+    r#"<form class="omnibar" role="search" action="/search/" method="get"><input id="q" name="q" type="search" placeholder="Search by name, kind, or id" autocomplete="off" autofocus aria-label="Search the KB"></form>"#
+}
+
 /// The /ask/ surface's own stylesheet (externalized from an inline
 /// `<style>` in the serve layer, same seam as #601's design.css split).
 /// A second asset because the ask form is a bare dark surface, not a page
@@ -610,10 +640,12 @@ pub fn shell(
     extra_head: &str,
 ) -> String {
     let current_home = if nav == "home" { " aria-current=\"page\"" } else { "" };
-    let current_search = if nav == "search" { " aria-current=\"page\"" } else { "" };
-    let current_ask = if nav == "ask" { " aria-current=\"page\"" } else { "" };
     let current_prove = if nav == "prove-it" { " aria-current=\"page\"" } else { "" };
     let current_about = if nav == "about" { " aria-current=\"page\"" } else { "" };
+    // One box per page: on the search shell the masthead carries that page's
+    // own `#q` field, because two live search inputs on one page is the
+    // defect this replaces — not a second variant of it.
+    let omnibar_html = if nav == "search" { search_omnibar() } else { omnibar() };
     format!(
         r##"<!DOCTYPE html>
 <html lang="en">
@@ -632,11 +664,10 @@ pub fn shell(
     <a class="brand" href="/">notthott<span class="brand-thin">the Forever answer · every number names its source</span></a>
     <nav class="nav" aria-label="Main">
       <a href="/"{current_home}>Home</a>
-      <a href="/search/"{current_search}>Search</a>
-      <a href="/ask/"{current_ask}>Ask</a>
       <a href="/prove-it/"{current_prove}>Prove it</a>
       <a href="/about/"{current_about}>About</a>
     </nav>
+    {omnibar}
   </div>
 </header>
 <main id="main" class="shell-main">
@@ -647,6 +678,7 @@ pub fn shell(
   <p><a href="/prove-it/">Read how to trust a number</a> · <a href="/search/">Search the KB</a> · <a href="/ask/">Ask the site</a></p>
 </footer>
 {script}
+{omnibar_script}
 </body>
 </html>
 
@@ -655,10 +687,11 @@ pub fn shell(
         extra_head = extra_head,
         css_links = css_links(),
         script = tooltip_script(),
+        omnibar = omnibar_html,
+        omnibar_script = self::omnibar_script(),
         current_home = current_home,
-        current_search = current_search,
-        current_ask = current_ask,
         current_prove = current_prove,
+        current_about = current_about,
         built_at = crate::esc(built_at),
         build = crate::esc(build),
         main = main,

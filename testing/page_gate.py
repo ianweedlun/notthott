@@ -1893,6 +1893,145 @@ def check_search_zero_state(raw: str, full: list, bootstrap: list):
              f"the bounded asset cannot vouch for rows it does not carry")
 
 
+MASTHEAD_HEADER_RE = re.compile(r'<header class="masthead">(?P<block>.*?)</header>', re.S)
+PLAIN_HEADER_RE = re.compile(r"<header>(?P<block>.*?)</header>", re.S)
+OMNIBAR_FORM_OPEN = '<form class="omnibar" role="search" action="/search/" method="get">'
+OMNIBAR_INPUT_RE = re.compile(r'<input\b[^>]*\btype="search"[^>]*>')
+OMNIBAR_SCRIPT_RE = re.compile(r'<script src="/js/omnibar\.js\?v=([0-9a-f]{16})"></script>')
+HEADER_ANCHOR_RE = re.compile(r"<a\b[^>]*>(.*?)</a>", re.S)
+# Pages that carry no masthead at all. The landing predates the shell and
+# keeps its own omnibar; quest/spell are the pre-shell templates the shell
+# rollout has not reached (they render `<nav><a href="/">notthott</a></nav>`,
+# no viewport meta). Both are NAMED exemptions: a new page kind that ships
+# without a masthead fails this rule instead of quietly joining the set.
+# The quest+spell shell rollout is the prerequisite for a literal "every
+# page"; this card does not claim it.
+NO_MASTHEAD_KINDS = {"quest", "spell"}
+NO_MASTHEAD_PAGES = {"index.html"}
+# Pages outside the shell that still carry the bar in their own <header> and
+# are asserted separately below (the visitor surface).
+NIGHT_BAR_PAGES = {"character/index.html"}
+
+
+def check_shell_omnibar(dist: Path):
+    """The one omnibar, on every page that has a shell (t_9bd162ea).
+
+    The owner's complaint was a result page with two nav links named Search
+    and Ask and no search input anywhere: /item carried the masthead and no
+    bar. The fix is one component, `design::omnibar`, rendered inside the
+    masthead of every shell page — and the rules here are what make "one
+    component" mechanical instead of a promise:
+
+    (a) every page with a masthead carries exactly one search input inside
+        it, and the markup is the shared form-first component (GET to
+        /search/) — the id is `omnibar`, except /search/, where the
+        masthead IS that page's own `#q` field (two live boxes on one page
+        is the defect, not the fix);
+    (b) the bar's script asset is linked once, hash-pinned to its bytes —
+        the same discipline the tooltip asset follows;
+    (c) no masthead anchor is named exactly `Search` or `Ask`: those two
+        doors live in the footer, and the bar is the control;
+    (d) every page without a masthead is one of the named exemptions (the
+        landing, whose own omnibar is asserted here, and the pre-shell
+        quest/spell templates).
+    """
+    asset = dist / "js" / "omnibar.js"
+    if not asset.is_file():
+        fail("shell-omnibar",
+             "/js/omnibar.js is missing — every page links the omnibar's "
+             "keyboard asset, so a render without it is a shell wearing no bar")
+    want_script = hashlib.sha256(asset.read_bytes()).hexdigest()[:16]
+    covered = 0
+    for page in sorted(dist.rglob("index.html")):
+        rel = page.relative_to(dist)
+        posix = rel.as_posix()
+        kind = rel.parts[0] if len(rel.parts) > 1 else "root"
+        raw = page.read_text()
+        header = MASTHEAD_HEADER_RE.search(raw)
+        if header is None:
+            if posix in NIGHT_BAR_PAGES:
+                continue
+            if posix not in NO_MASTHEAD_PAGES and kind not in NO_MASTHEAD_KINDS:
+                fail("shell-omnibar-coverage",
+                     f"{posix}: the page carries no masthead — the omnibar "
+                     "lives in the masthead, so this page has no bar. A page "
+                     "kind joins NO_MASTHEAD_KINDS only with a recorded "
+                     "reason (quest/spell are waiting on the shell rollout)")
+            # The landing keeps its own hand-written bar (it predates the
+            # shell); it must still be one #omnibar and no #q second box.
+            if posix == "index.html":
+                if raw.count('id="omnibar"') != 1:
+                    fail("shell-omnibar",
+                         f"{posix}: the landing carries "
+                         f"{raw.count('id=\"omnibar\"')} #omnibar inputs, "
+                         "expected exactly one")
+            continue
+        block = header.group("block")
+        inputs = OMNIBAR_INPUT_RE.findall(block)
+        if len(inputs) != 1:
+            fail("shell-omnibar",
+                 f"{posix}: the masthead carries {len(inputs)} search "
+                 "inputs, expected exactly one — the omnibar is the one "
+                 "search-or-ask control on a page")
+        want_id = "q" if posix == "search/index.html" else "omnibar"
+        if f'id="{want_id}"' not in inputs[0]:
+            fail("shell-omnibar",
+                 f"{posix}: the masthead input is {inputs[0]!r}, not the "
+                 f"shared component's #{want_id} field")
+        if OMNIBAR_FORM_OPEN not in block:
+            fail("shell-omnibar",
+                 f"{posix}: the masthead bar is not the shared form-first "
+                 f"component ({OMNIBAR_FORM_OPEN!r}) — a bespoke bar per "
+                 "page is what the component exists to end")
+        if raw.count('class="omnibar"') != 1:
+            fail("shell-omnibar-double",
+                 f"{posix}: the page carries {raw.count('class=\"omnibar\"')} "
+                 "omnibar forms, expected exactly one — a page that already "
+                 "had a bar must not grow a second one")
+        if 'id="omnibar"' in raw and 'id="q"' in raw:
+            fail("shell-omnibar",
+                 f"{posix}: the page carries both #omnibar and #q — two "
+                 "live search boxes, the duplicate the search shell's "
+                 "masthead swap exists to avoid")
+        scripts = OMNIBAR_SCRIPT_RE.findall(raw)
+        if len(scripts) != 1:
+            fail("shell-omnibar",
+                 f"{posix}: links /js/omnibar.js {len(scripts)} times, "
+                 "expected exactly one hash-pinned URL")
+        if scripts[0] != want_script:
+            fail("shell-omnibar",
+                 f"{posix}: pins /js/omnibar.js to {scripts[0]}, the asset "
+                 f"hashes to {want_script} — a stale promise")
+        for anchor in HEADER_ANCHOR_RE.findall(block):
+            if " ".join(anchor.split()) in ("Search", "Ask"):
+                fail("shell-nav-links",
+                     f"{posix}: the masthead still carries an anchor named "
+                     f"{anchor.strip()!r} — the owner's two buttons. Search "
+                     "and ask are the omnibar's job; the footer keeps the "
+                     "doors")
+        covered += 1
+    # The night visitor surface is the page outside the shell that gains the
+    # same bar: /character/ renders the shared component in its own <header>.
+    visitor = dist / "character" / "index.html"
+    if visitor.is_file():
+        raw = visitor.read_text()
+        header = PLAIN_HEADER_RE.search(raw)
+        block = header.group("block") if header else ""
+        if len(OMNIBAR_INPUT_RE.findall(block)) != 1 or 'id="omnibar"' not in block:
+            fail("shell-omnibar",
+                 "/character/: the visitor page's header carries no "
+                 "single #omnibar — it is a page of this site and gets the "
+                 "same bar")
+        scripts = OMNIBAR_SCRIPT_RE.findall(raw)
+        if scripts != [want_script]:
+            fail("shell-omnibar",
+                 f"/character/: links /js/omnibar.js as {scripts!r}, "
+                 f"expected exactly one URL pinned to {want_script}")
+        covered += 1
+    if covered == 0:
+        fail("shell-omnibar", "no page in the tree carries the omnibar")
+
+
 def check_pages(dist: Path, expected: dict):
     """Every rendered-page rule; the mode --from-self-test re-runs."""
     check_item_pages(dist, expected)
@@ -1902,6 +2041,7 @@ def check_pages(dist: Path, expected: dict):
         check_npc_pages(dist, expected)
     if expected["zone_ids"]:
         check_zone_pages(dist, expected)
+    check_shell_omnibar(dist)
     check_search_index(dist, expected)
     check_search_pages(dist)
     check_visitor_pages(dist)
@@ -2364,6 +2504,28 @@ def plant(page_html: str, rule: str) -> str:
         return page_html.replace(
             "'the full index is still loading here'",
             "'the full index did not load here'", 1)
+    if rule == "shell-omnibar":
+        # The shipped defect, exactly: a masthead with nav links and no
+        # input — the result page the owner landed on.
+        return page_html.replace(OMNIBAR_FORM_OPEN
+                                 + '<input id="omnibar" name="q" type="search" '
+                                   'placeholder="Search or ask" autocomplete="off" '
+                                   'aria-label="Search or ask"></form>', "", 1)
+    if rule == "shell-nav-links":
+        # The owner's two buttons as they shipped: masthead anchors named
+        # exactly Search and Ask, competing with the bar.
+        return page_html.replace(
+            "</nav>",
+            '</nav><a href="/search/">Search</a> <a href="/ask/">Ask</a>', 1)
+    if rule == "shell-omnibar-double":
+        # A second bar on the page that already carries one — the duplicate
+        # the search shell's masthead swap exists to avoid.
+        return page_html.replace(
+            '<div id="results"></div>',
+            '<div id="results"></div>' + OMNIBAR_FORM_OPEN
+            + '<input id="omnibar" name="q" type="search" '
+              'placeholder="Search or ask" autocomplete="off" '
+              'aria-label="Search or ask"></form>', 1)
     raise AssertionError(rule)
 
 
@@ -2492,6 +2654,12 @@ def self_test(dist: Path):
         # The escaped-markup rule (t_d376bd8b D2): npc 1 carries the only
         # links a vendor/identity cell prints.
         "npc-markup-escaped": npc_dir / "1/index.html",
+        # The shell's one omnibar (t_9bd162ea): the shipped defect (nav links
+        # and no bar), the owner's two buttons back in the masthead, and a
+        # second bar on the page that already carries one.
+        "shell-omnibar": item_dir / "872/index.html",
+        "shell-nav-links": item_dir / "872/index.html",
+        "shell-omnibar-double": dist / "search" / "index.html",
     }
     # escaping plants on the hostile SPELL page too — one rule, both shapes.
     escaping_spell = spell_dir / "505/index.html"
@@ -2927,11 +3095,13 @@ def main():
         check_quest_pages(dist, expected, fixture_traps=False)
         if expected["npc_ids"]:
             check_npc_pages(dist, expected)
+        check_shell_omnibar(dist)
         check_search_index(dist, expected)
         check_search_pages(dist)
         check_visitor_pages(dist)
         print("PAGE_GATE OK supplied tree: item/spell/quest/npc provenance, absence, "
-              "stamps, search index, search shell, visitor surface all green")
+              "stamps, shell omnibar, search index, search shell, visitor "
+              "surface all green")
         return
 
     # A root unique to THIS run: two runs on one shared fixed path destroy

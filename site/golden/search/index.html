@@ -6,7 +6,7 @@
 <link rel="icon" href="data:,">
 <title>Search the KB — notthott</title>
 <link rel="stylesheet" href="/css/base.css?v=a3af19dc9751230f">
-<link rel="stylesheet" href="/css/site.css?v=d91d9c9cd8c582b2">
+<link rel="stylesheet" href="/css/site.css?v=947d3cd838e6c04f">
 
 </head>
 <body>
@@ -16,11 +16,10 @@
     <a class="brand" href="/">notthott<span class="brand-thin">the Forever answer · every number names its source</span></a>
     <nav class="nav" aria-label="Main">
       <a href="/">Home</a>
-      <a href="/search/" aria-current="page">Search</a>
-      <a href="/ask/">Ask</a>
       <a href="/prove-it/">Prove it</a>
       <a href="/about/">About</a>
     </nav>
+    <form class="omnibar" role="search" action="/search/" method="get"><input id="q" name="q" type="search" placeholder="Search by name, kind, or id" autocomplete="off" autofocus aria-label="Search the KB"></form>
   </div>
 </header>
 <main id="main" class="shell-main">
@@ -28,10 +27,6 @@
 <p class="kicker">Search</p>
 <h1>Search the KB</h1>
 <p class="smallprint">Every named item, quest, npc and spell in the KB, ranked shortest name first. The parse shows as editable chips; the facets grow from the result set, not a fixed panel.</p>
-<form id="f" role="search" onsubmit="return false">
-<label for="q" class="smallprint">Query</label>
-<input id="q" name="q" type="search" placeholder="Search by name, kind, or id…" autocomplete="off" autofocus aria-label="Search the KB">
-</form>
 <p id="status" class="count" role="status"></p>
 <p id="index-note" hidden></p>
 <ul id="chips" class="chips" aria-label="Parsed query"></ul>
@@ -504,6 +499,7 @@ nttWatch("/search.json?v=86caed4d346ed578", function (j) { fullPending = false; 
   <p><a href="/prove-it/">Read how to trust a number</a> · <a href="/search/">Search the KB</a> · <a href="/ask/">Ask the site</a></p>
 </footer>
 <script src="/js/tooltip.js?v=72ecfe6a0f92a8ef"></script>
+<script src="/js/omnibar.js?v=6d657e92794d0cc5"></script>
 </body>
 </html>
 
