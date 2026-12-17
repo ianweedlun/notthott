@@ -191,6 +191,27 @@ FIELD_OF = {
     "quest_drop_zone": ("item.quest_drop_zone",),
     "quest_drop_levels": ("item.quest_drop_levels",),
     "quest_drop_chance": ("item.quest_drop_chance",),
+    # The npc-page slice (CAPABILITIES row 4): the polestar overlay's
+    # roster/spawn/drop cells are server tier (the overlay is the world DB
+    # of record, derived from the pinned 71427 client oracle — the
+    # 2026-12-15 CMaNGOS-retirement ruling), and the reduced EG Link
+    # vendor cells are snapshot tier (`snapshot/eg-link/<build>`) —
+    # data-precedence.md, the npc rows.
+    "npc_name": ("npc.name",),
+    "npc_subname": ("npc.subname",),
+    "npc_level": ("npc.level",),
+    "npc_rank": ("npc.rank",),
+    "npc_faction_template": ("npc.faction_template",),
+    "spawn_map": ("npc.spawn",),
+    "spawn_x": ("npc.spawn",),
+    "spawn_y": ("npc.spawn",),
+    "spawn_z": ("npc.spawn",),
+    "drop_item": ("npc.drop_item",),
+    "drop_chance": ("npc.drop_chance",),
+    "vendor_item": ("npc.vendor_item",),
+    "vendor_cost": ("npc.vendor_cost",),
+    "vendor_stack": ("npc.vendor_stack",),
+    "vendor_special": ("npc.vendor_special",),
     # The spell & recipe slice (CAPABILITIES row 2): KB by construction
     # (seam contract §4.2) — the fields flip to the client tier per field,
     # each with its own measured diff (the oracle is pinned; a flip without
