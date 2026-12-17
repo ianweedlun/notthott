@@ -643,6 +643,10 @@ fn main() {
     // (design::tooltip_script). Written once, beside the index it siblings.
     std::fs::write(js_dir.join("tooltip.js"), design::TOOLTIP_JS)
         .expect("write /js/tooltip.js");
+    // The omnibar's keyboard asset (design::omnibar_script), externalized and
+    // hash-pinned the same way. It carries no index and fetches nothing.
+    std::fs::write(js_dir.join("omnibar.js"), design::OMNIBAR_JS)
+        .expect("write /js/omnibar.js");
     let bootstrap_hash = crate::sha256::sha256_hex(bootstrap.as_bytes());
     let full_hash = crate::sha256::sha256_hex(index_json.as_bytes());
     let bootstrap_url = format!("/js/search-index.json?v={}", &bootstrap_hash[..16]);
@@ -1997,20 +2001,12 @@ fn render_spell_page(
         None => r#"<p class="absent-note" data-absent="1">the KB records no recipe that teaches this spell</p>"#.to_string(),
     };
 
-    // B6: the page names the model's own stamps in visible text.
-    format!(
-        r#"<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>{title} — notthott</title>
-<link rel="icon" href="data:,">
-{style}
-</head>
-<body>
-<nav><a href="/">notthott</a></nav>
-<main>
-<h1>{title}</h1>
+    // B6: the page names the model's own stamps in visible text. The body is
+    // the shell's `<main>`: the masthead (nav + the one omnibar), the
+    // viewport meta, the tooltip/omnibar scripts and the footer come from
+    // `design::shell`, so this template carries content only.
+    let main = format!(
+        r#"<h1>{title}</h1>
 <p>Spell {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
 <p class="absent-note">The KB carries no spell description or effects — what this spell does is not in the read model.</p>
 <h2>Identity</h2>
@@ -2019,17 +2015,13 @@ fn render_spell_page(
 {identity_rows}</tbody>
 </table>
 {recipe_html}
-</main>
-{script}
-</body>
-</html>
 "#,
         title = esc(&title),
+        id = id,
         built_at = esc(model.built_at()),
         build = esc(model.build()),
-        style = design::css_links(),
-        script = design::tooltip_script(),
-    )
+    );
+    design::shell(&title, "", &main, model.built_at(), model.build(), "")
 }
 
 
@@ -2570,19 +2562,12 @@ fn render_quest_page(
         }
     }
 
-    format!(
-        r#"<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>{title} — notthott</title>
-<link rel="icon" href="data:,">
-{style}
-</head>
-<body>
-<nav><a href="/">notthott</a></nav>
-<main>
-<h1>{title}</h1>
+    // The body is the shell's `<main>`: the masthead (nav + the one
+    // omnibar), the viewport meta, the tooltip/omnibar scripts and the
+    // footer come from `design::shell`, so this template carries content
+    // only.
+    let main = format!(
+        r#"<h1>{title}</h1>
 <p>Quest {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
 {notes}
 <h2>Identity</h2>
@@ -2599,19 +2584,14 @@ fn render_quest_page(
 <h2>Client record</h2>
 {client}
 {comments}
-</main>
-{script}
-</body>
-</html>
 "#,
         title = esc(&title),
         id = quest.id,
         built_at = esc(model.built_at()),
         build = esc(model.build()),
         comments = comments,
-        style = design::css_links(),
-        script = design::tooltip_script(),
-    )
+    );
+    design::shell(&title, "", &main, model.built_at(), model.build(), "")
 }
 
 /// The search JS core, shared byte-for-byte by the landing page and the
@@ -3740,6 +3720,7 @@ fn render_landing(
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>notthott — the Forever answer</title>
 {style}
 </head>
@@ -4754,6 +4735,10 @@ function update(chips) {
   var q = SearchParse.chipsQuery(chips);
   if (qInput.value !== q) qInput.value = q;
   renderChips(parsed);
+  // The ask handoff carries the visitor's text (/ask/?q=<text>): the same
+  // promise the landing bar keeps, and the one the "Search or ask" label
+  // makes. A state with no text (chips only) links the bare surface.
+  var askHref = '/ask/' + (parsed.text ? '?q=' + encodeURIComponent(parsed.text) : '');
 
   if (!chips.length) {
     out.innerHTML = '<p class="state">Type a name, a kind, or an id. The front page suggests as you type.</p>';
@@ -4766,7 +4751,7 @@ function update(chips) {
     return;
   }
   if (parsed.text.length < MIN_TERM && !chips.some(function (c) { return c.kind === 'id'; })) {
-    out.innerHTML = '<p class="state state--error">At least ' + MIN_TERM + ' characters of a name — or an id. \u201c' + nttEsc(parsed.text) + '\u201d is too short to be useful.</p><p class="smallprint"><a href="/ask/">Ask the site a question</a> \u00b7 <a href="/search/?q=' + encodeURIComponent('100') + '">Try an id</a></p>';
+    out.innerHTML = '<p class="state state--error">At least ' + MIN_TERM + ' characters of a name — or an id. \u201c' + nttEsc(parsed.text) + '\u201d is too short to be useful.</p><p class="smallprint"><a href="' + askHref + '">Ask the site a question</a> \u00b7 <a href="/search/?q=' + encodeURIComponent('100') + '">Try an id</a></p>';
     facetsEl.innerHTML = '';
     return;
   }
@@ -4793,8 +4778,8 @@ function update(chips) {
     var nameOnly = !lastChips.some(function (c) { return c.kind !== 'text'; });
     out.innerHTML = whole
       ? (nameOnly
-        ? '<p class="state">No entry in the index matches “' + nttEsc(parsed.text) + '”. The index covers every named item, quest and spell — this name is not in the KB.</p><p class="smallprint">Try fewer words, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="/ask/">ask the site</a>.</p>'
-        : '<p class="state">No entry in the index matches the current chips. The index covers every named item, quest and spell — the filters exclude everything.</p><p class="smallprint">Try fewer words, remove a filter, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="/ask/">ask the site</a>.</p>')
+        ? '<p class="state">No entry in the index matches “' + nttEsc(parsed.text) + '”. The index covers every named item, quest and spell — this name is not in the KB.</p><p class="smallprint">Try fewer words, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="' + askHref + '">ask the site</a>.</p>'
+        : '<p class="state">No entry in the index matches the current chips. The index covers every named item, quest and spell — the filters exclude everything.</p><p class="smallprint">Try fewer words, remove a filter, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="' + askHref + '">ask the site</a>.</p>')
       : '<p class="state">No entry in the loaded slice matches the current chips. Only the first ' + INDEX.top.length + ' of ' + INDEX.total + ' rows are in this pane — ' + why + ' — so this is not a full answer.</p>';
     return;
   }
@@ -4838,10 +4823,6 @@ nttWatch("__FULL_URL__", function (j) { fullPending = false; current = j; loaded
 <p class="kicker">Search</p>
 <h1>Search the KB</h1>
 <p class="smallprint">Every named item, quest, npc and spell in the KB, ranked shortest name first. The parse shows as editable chips; the facets grow from the result set, not a fixed panel.</p>
-<form id="f" role="search" onsubmit="return false">
-<label for="q" class="smallprint">Query</label>
-<input id="q" name="q" type="search" placeholder="Search by name, kind, or id…" autocomplete="off" autofocus aria-label="Search the KB">
-</form>
 <p id="status" class="count" role="status"></p>
 <p id="index-note" hidden></p>
 <ul id="chips" class="chips" aria-label="Parsed query"></ul>
@@ -4875,6 +4856,7 @@ const CHARACTER_PAGE: &str = r#"<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>my character — notthott</title>
 {style}
 </head>
@@ -4882,6 +4864,7 @@ const CHARACTER_PAGE: &str = r#"<!DOCTYPE html>
 <header>
 <h1><a href="/">notthott</a></h1>
 <p class="sub">Your exported character state — read, stored and rendered entirely in this browser.</p>
+{omnibar}
 </header>
 <main>
 <div id="import-row">
@@ -5601,6 +5584,7 @@ var NTT_CHAR = (function () {
 })();
 </script>
 {script}
+{omnibar_script}
 </body>
 </html>
 "#;
@@ -5608,7 +5592,9 @@ var NTT_CHAR = (function () {
 fn render_character_page(model: &ReadModel) -> String {
     CHARACTER_PAGE
         .replace("{style}", &design::css_links())
+        .replace("{omnibar}", design::omnibar())
         .replace("{script}", &design::tooltip_script())
+        .replace("{omnibar_script}", &design::omnibar_script())
         .replace("%BUILT_AT%", &esc(model.built_at()))
         .replace("%BUILD%", &esc(model.build()))
 }

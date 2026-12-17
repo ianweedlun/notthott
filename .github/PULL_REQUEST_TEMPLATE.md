@@ -13,7 +13,7 @@
 
      The premise check re-checks these against main. If a cited doc changes
      or is superseded while this PR is open, the PR gets `premise/stale`.
-     Leave the list empty (or delete the block) when the PR names no premise
-     — it then gets `premise/review`. A PR that adds a Cargo dependency or a
+     Leave the list empty (or delete the block) when the PR names no premise.
+     A PR that adds a Cargo dependency or a
      file under `vendor/` must also record its prior-art row in
      `docs/decisions/2026-12-16-prior-art-licence-screen.md` in this PR. -->
