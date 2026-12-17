@@ -1399,6 +1399,26 @@ fn comments_section(
     }
 }
 
+/// The item card's quality class: the KB's quality name -> the palette the
+/// search preview already prints, one lookup, six names. A quality the
+/// palette has no slot for (Artifact, Heirloom — client ids 6/7 — or
+/// anything the KB spells differently) gets no class, so the name renders
+/// in the card's own ink: a default colour, never a guessed one. The same
+/// six ids live in the preview's `QUALITY_CLASS`; a seventh name here
+/// without a seventh rule there would be two palettes, which is the drift
+/// this comment exists to refuse.
+fn item_quality_class(quality: &Field<String>) -> &'static str {
+    match quality.answered().map(String::as_str) {
+        Some("Poor") => " q-poor",
+        Some("Common") => " q-common",
+        Some("Uncommon") => " q-uncommon",
+        Some("Rare") => " q-rare",
+        Some("Epic") => " q-epic",
+        Some("Legendary") => " q-legendary",
+        _ => "",
+    }
+}
+
 fn render_item_page(
     model: &ReadModel,
     item: &notthott_data::Item,
@@ -1508,17 +1528,29 @@ fn render_item_page(
 
     // B6: the page names the model's own stamps in visible text.
     let drops_html = drops_section(drops, is_objective, page_built_at);
+    // The item card (2026-12-17, owner note "item pages still lack tooltip
+    // design a la Wowhead"): the page's subject is presented the way the
+    // game presents it — one bordered card, the client's icon at the top
+    // right, the name in its quality colour, the receipt-bearing fact rows
+    // inside it. The rows do not move out of the card and nothing is
+    // re-stated: the card is a skin over the same claims the gate already
+    // checks, so a value can only ever be printed once, with its receipt.
+    // The intro sentence steps below the card, where it reads as the
+    // page's provenance footnote rather than a caption on the item.
     let main = format!(
         r#"<div class="prose">
-<h1>{title}</h1>
-<p>Item {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
-{icon_block}<table>
+<div class="item-card{quality_class}">
+{icon_block}<h1>{title}</h1>
+<table>
 <tbody>
 {rows}</tbody>
 </table>
+</div>
+<p>Item {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
 {drops_html}
 {comments}
 </div>"#,
+        quality_class = item_quality_class(&item.quality),
         title = esc(&title),
         id = item.id,
         built_at = esc(page_built_at),
