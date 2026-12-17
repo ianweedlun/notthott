@@ -14,6 +14,7 @@ mod avatars;
 mod about;
 mod comments;
 mod design;
+mod renders;
 mod sha256;
 
 use std::collections::{BTreeMap, BTreeSet};
