@@ -76,7 +76,7 @@ pub struct LinkPolicy {
     /// How many words a name needs before the prose pass may link it. The
     /// default of two is the measured floor: one-word rows (`Stormwind`,
     /// `City`, `Hammer`, `Lady`, `Maul`) are the wrong-target class, and a
-    /// hand-labelled 200-link sample of the two-word floor measured 97%.
+    /// hand-labelled 200-link sample of the two-word floor measured 96.5%.
     pub prose_min_words: usize,
 }
 

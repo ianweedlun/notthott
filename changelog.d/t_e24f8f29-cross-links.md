@@ -5,7 +5,7 @@
   zones), shared by every page. Prose fields — quest description,
   completion text, objective text and objective rows, plus the zone and
   NPC identity fields — link the first mention of a named entity under
-  three rules a hand-labelled 200-link sample measured at 97%
+  three rules a hand-labelled 200-link sample measured at 96.5%
   (`testing/linkify_precision_sample.json`, reproduced from a rendered
   tree by `testing/linkify_prose_links.py`): the name must be proper-noun
   shaped and at least two words (`LinkPolicy::prose_min_words` — a bare
