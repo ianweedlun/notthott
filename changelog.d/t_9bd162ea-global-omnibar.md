@@ -7,14 +7,17 @@
   result page like `/item/<id>/` now carries the search-or-ask box the
   landing always had instead of two masthead nav links. The bar is a
   plain GET form: with the script blocked, Enter still lands on
-  `/search/?q=`, whose zero state already hands unmatched text to the
-  ask engine. `/character/` renders the same component in its own header
+  `/search/?q=`, whose zero state prints the honest absence and carries
+  the text into its own `/ask/?q=` link (the handoff the follow-up card
+  t_a7b61943 made real; this branch's first cut shipped a bare
+  `<a href="/ask/">`). `/character/` renders the same component in its own header
   (and gains the viewport meta it never had); `/` and `/ask/` keep their
   own pre-masthead inputs.
-- **`/js/omnibar.js?v=<hash>`**, the external, hash-pinned keyboard asset:
-  `/` focuses the bar unless focus is already in a field, `Esc` clears it
-  and a second `Esc` leaves it. It fetches nothing — the index is not
-  loaded per page.
+- **`/js/omnibar.js?v=<hash>`**, the external, hash-pinned asset: `/`
+  focuses the box (`#omnibar`, or `/search/`'s `#q`), `Esc` clears it
+  and a second `Esc` leaves it, and a submit of question-shaped text goes
+  to `/ask/?q=` — a name still takes the form's GET. It fetches nothing —
+  the index is not loaded per page.
 - **A page-gate rule for it** (`check_shell_omnibar`): every masthead page
   carries exactly one search input in the masthead and it is the shared
   form; the script asset is linked once, pinned to its bytes; no masthead

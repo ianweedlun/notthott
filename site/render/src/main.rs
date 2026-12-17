@@ -3747,6 +3747,7 @@ fn render_landing(
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>notthott — the Forever answer</title>
 {style}
 </head>
@@ -4761,6 +4762,10 @@ function update(chips) {
   var q = SearchParse.chipsQuery(chips);
   if (qInput.value !== q) qInput.value = q;
   renderChips(parsed);
+  // The ask handoff carries the visitor's text (/ask/?q=<text>): the same
+  // promise the landing bar keeps, and the one the "Search or ask" label
+  // makes. A state with no text (chips only) links the bare surface.
+  var askHref = '/ask/' + (parsed.text ? '?q=' + encodeURIComponent(parsed.text) : '');
 
   if (!chips.length) {
     out.innerHTML = '<p class="state">Type a name, a kind, or an id. The front page suggests as you type.</p>';
@@ -4773,7 +4778,7 @@ function update(chips) {
     return;
   }
   if (parsed.text.length < MIN_TERM && !chips.some(function (c) { return c.kind === 'id'; })) {
-    out.innerHTML = '<p class="state state--error">At least ' + MIN_TERM + ' characters of a name — or an id. \u201c' + nttEsc(parsed.text) + '\u201d is too short to be useful.</p><p class="smallprint"><a href="/ask/">Ask the site a question</a> \u00b7 <a href="/search/?q=' + encodeURIComponent('100') + '">Try an id</a></p>';
+    out.innerHTML = '<p class="state state--error">At least ' + MIN_TERM + ' characters of a name — or an id. \u201c' + nttEsc(parsed.text) + '\u201d is too short to be useful.</p><p class="smallprint"><a href="' + askHref + '">Ask the site a question</a> \u00b7 <a href="/search/?q=' + encodeURIComponent('100') + '">Try an id</a></p>';
     facetsEl.innerHTML = '';
     return;
   }
@@ -4800,8 +4805,8 @@ function update(chips) {
     var nameOnly = !lastChips.some(function (c) { return c.kind !== 'text'; });
     out.innerHTML = whole
       ? (nameOnly
-        ? '<p class="state">No entry in the index matches “' + nttEsc(parsed.text) + '”. The index covers every named item, quest and spell — this name is not in the KB.</p><p class="smallprint">Try fewer words, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="/ask/">ask the site</a>.</p>'
-        : '<p class="state">No entry in the index matches the current chips. The index covers every named item, quest and spell — the filters exclude everything.</p><p class="smallprint">Try fewer words, remove a filter, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="/ask/">ask the site</a>.</p>')
+        ? '<p class="state">No entry in the index matches “' + nttEsc(parsed.text) + '”. The index covers every named item, quest and spell — this name is not in the KB.</p><p class="smallprint">Try fewer words, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="' + askHref + '">ask the site</a>.</p>'
+        : '<p class="state">No entry in the index matches the current chips. The index covers every named item, quest and spell — the filters exclude everything.</p><p class="smallprint">Try fewer words, remove a filter, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="' + askHref + '">ask the site</a>.</p>')
       : '<p class="state">No entry in the loaded slice matches the current chips. Only the first ' + INDEX.top.length + ' of ' + INDEX.total + ' rows are in this pane — ' + why + ' — so this is not a full answer.</p>';
     return;
   }

@@ -1762,6 +1762,18 @@ def check_search_pages(dist: Path):
     check_landing_index(dist, full, bootstrap)
     check_search_pending(dist, full, bootstrap)
 
+    # The landing's own header carries the viewport meta (t_a7b61943 D4).
+    # Without it a phone plays the front door back at 980px and the bar the
+    # visitor came for renders at ~7px effective text — a meta-tag absence
+    # axe cannot see (its rule fires only on a present, zoom-blocking meta).
+    landing_raw = (dist / "index.html").read_text()
+    if '<meta name="viewport" content="width=device-width, initial-scale=1">' \
+            not in landing_raw:
+        fail("landing-viewport",
+             "index.html carries no viewport meta — on a 390px phone the "
+             "landing lays out at 980px and its omnibar shrinks to a speck "
+             "the visitor cannot read or tap")
+
     # The shell is where the states render, so the sentence-level rules
     # live there: the floor refusal states the honest reason (usefulness,
     # never a false "cannot match"), and the zero state qualifies absence
@@ -1891,6 +1903,17 @@ def check_search_zero_state(raw: str, full: list, bootstrap: list):
              f"the name {hit['name']!r} sits outside the bounded slice, "
              f"yet the slice-only pane answers it without qualification — "
              f"the bounded asset cannot vouch for rows it does not carry")
+    # The ask handoff carries the typed text (t_a7b61943 D2). The bar says
+    # "Search or ask"; a zero state whose ask door forgets the text makes the
+    # visitor retype the question, which is exactly what shipped (a bare
+    # `<a href="/ask/">`). The probe is plain alphanumerics, so the literal
+    # href the page must render needs no escaping.
+    if f'href="/ask/?q={probe}"' not in loaded:
+        fail("search-ask-handoff",
+             f"the zero state for {probe!r} does not carry the question into "
+             f"an /ask/?q= link: {loaded!r} — the masthead box says 'search "
+             "or ask', and a miss must hand the words to the engine that "
+             "answers them")
 
 
 MASTHEAD_HEADER_RE = re.compile(r'<header class="masthead">(?P<block>.*?)</header>', re.S)
@@ -1911,6 +1934,81 @@ NO_MASTHEAD_PAGES = {"index.html"}
 # Pages outside the shell that still carry the bar in their own <header> and
 # are asserted separately below (the visitor surface).
 NIGHT_BAR_PAGES = {"character/index.html"}
+
+
+# The omnibar asset, executed over a stub page: the two ids the one box
+# carries (`#omnibar` on shell pages, `#q` on `/search/` after the masthead
+# swap) and the label's two outputs (a question to `/ask/?q=`, a name kept
+# on the form's own GET). A sentence check cannot see a bar that returns
+# early because its hard-coded id is absent — that is how `/` shipped dead
+# on the page keyboard-first visitors live on (t_a7b61943 D3).
+OMNIBAR_HARNESS = """
+const fs = require('fs');
+const payload = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+const docListeners = {};
+const nav = [];
+const bar = {
+  id: payload.id, value: '', tagName: 'INPUT', focused: false, selected: false,
+  form: null,
+  focus: function () { this.focused = true; },
+  select: function () { this.selected = true; },
+  blur: function () { this.focused = false; },
+  addEventListener: function (ev, fn) { this['on_' + ev] = fn; },
+  closest: function () { return this.form; },
+};
+const form = { listeners: {}, addEventListener: function (ev, fn) {
+  this.listeners[ev] = fn; } };
+bar.form = form;
+globalThis.document = {
+  getElementById: function (id) { return id === payload.id ? bar : null; },
+  addEventListener: function (ev, fn) { docListeners[ev] = fn; },
+};
+globalThis.window = globalThis;
+globalThis.location = { assign: function (u) { nav.push(u); } };
+eval(payload.asset);
+// '/' with the focus outside every field.
+if (docListeners.keydown) {
+  docListeners.keydown({ key: '/', target: { tagName: 'BODY' },
+    preventDefault: function () {} });
+}
+const slashFocused = bar.focused;
+// A question, submitted through the bar's own form.
+bar.value = 'what level is the barrens';
+form.listeners.submit({ preventDefault: function () {} });
+const questionNav = nav.length ? nav[nav.length - 1] : null;
+// A plain name: the form's GET must survive, never be swallowed.
+bar.value = 'thunderfury';
+const before = nav.length;
+form.listeners.submit({ preventDefault: function () {} });
+console.log(JSON.stringify({ slashFocused: slashFocused,
+  questionNav: questionNav, suppressed: nav.length !== before }));
+"""
+
+ASK_QUESTION = "/ask/?q=what%20level%20is%20the%20barrens"
+
+
+def check_omnibar_asset(asset_text: str):
+    """The bar's keyboard contract and ask handoff, executed for both ids."""
+    for bar_id in ("omnibar", "q"):
+        out = json.loads(run_node_harness(
+            OMNIBAR_HARNESS, {"asset": asset_text, "id": bar_id},
+            "shell-omnibar"))
+        if out["slashFocused"] is not True:
+            fail("shell-omnibar",
+                 f"/js/omnibar.js does not focus the bar on a page whose box "
+                 f"is #{bar_id} — pressing '/' is dead there. /search/ moved "
+                 "its field into the masthead as #q; the asset binds one id")
+        if out["questionNav"] != ASK_QUESTION:
+            fail("shell-omnibar",
+                 f"/js/omnibar.js does not hand a question to the ask engine: "
+                 f"'what level is the barrens' submitted to "
+                 f"{out['questionNav']!r}, expected {ASK_QUESTION!r} — the "
+                 "bar's label is 'Search or ask', and a question that lands "
+                 "on /search/ is told its name is not in the KB")
+        if out["suppressed"]:
+            fail("shell-omnibar",
+                 "/js/omnibar.js swallowed a plain name submit — a name keeps "
+                 "the form's own GET to /search/, where the index answers it")
 
 
 def check_shell_omnibar(dist: Path):
@@ -1941,6 +2039,10 @@ def check_shell_omnibar(dist: Path):
              "/js/omnibar.js is missing — every page links the omnibar's "
              "keyboard asset, so a render without it is a shell wearing no bar")
     want_script = hashlib.sha256(asset.read_bytes()).hexdigest()[:16]
+    # The asset's behaviour, executed: '/' focuses the one box whichever id
+    # the page carries, a question goes to the ask engine, a name keeps the
+    # form's GET. The pin below proves the bytes served, never what they do.
+    check_omnibar_asset(asset.read_text())
     covered = 0
     for page in sorted(dist.rglob("index.html")):
         rel = page.relative_to(dist)
@@ -2916,6 +3018,15 @@ def self_test(dist: Path):
     refuse("search-zero-state", "search-zero-state (discarded index)")
     shell.write_text(pristine_shell)
 
+    # search-ask-handoff (t_a7b61943 D2): the shipped dead end — the zero
+    # state's ask door drops what the visitor typed, so the question has to
+    # be retyped at the one surface that can answer it. The plant restores
+    # the bare href on every state that carries it.
+    shell.write_text(pristine_shell.replace(
+        "' + askHref + '", "' + '/ask/' + '"))
+    refuse("search-ask-handoff", "search-ask-handoff (bare ask link)")
+    shell.write_text(pristine_shell)
+
     # search-inline: the index is an asset, never page data — a page that
     # carries the inline `var INDEX` object (the shared block the size
     # gate used to lease) must die.
@@ -2944,6 +3055,15 @@ def self_test(dist: Path):
     asset.write_text(json.dumps(planted_boot))
     refuse("search-inline", "search-inline (tampered asset)")
     asset.write_text(pristine_asset)
+
+    # landing-viewport (t_a7b61943 D4): the pre-mobile front door exactly as
+    # it shipped — no viewport meta, so a 390px phone lays the landing out at
+    # 980px and the bar renders at ~7px. Stripped, not reworded.
+    landing.write_text(pristine_landing.replace(
+        '<meta name="viewport" content="width=device-width, initial-scale=1">\n',
+        "", 1))
+    refuse("landing-viewport", "landing-viewport (no viewport meta)")
+    landing.write_text(pristine_landing)
 
     # search-landing: the full-index upgrade is discarded — the landing
     # answers only from the bounded slice while claiming the full loaded.

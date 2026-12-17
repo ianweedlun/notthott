@@ -45,8 +45,11 @@ pub fn omnibar_script() -> String {
 /// page (the landing and `/ask/` carry their own since before the masthead
 /// existed; a second control on those pages would be the duplication this
 /// replaces). It is a plain GET form to /search/, so it works with no
-/// script: the search page's zero state already hands an unmatched query to
-/// the ask engine. The id is `#omnibar` everywhere but /search/, which the
+/// script at all. With the script (`omnibar.js`) the label is kept two
+/// ways: text shaped as a question goes to `/ask/?q=<text>` at submit, and
+/// everything else takes the form's GET to /search/, whose zero state
+/// prints the honest absence and carries the same text into its own
+/// `/ask/?q=` link. The id is `#omnibar` everywhere but /search/, which the
 /// shell swaps for that page's own `#q` field — one box per page, never two.
 pub fn omnibar() -> &'static str {
     r#"<form class="omnibar" role="search" action="/search/" method="get"><input id="omnibar" name="q" type="search" placeholder="Search or ask" autocomplete="off" aria-label="Search or ask"></form>"#
