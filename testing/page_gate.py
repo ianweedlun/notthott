@@ -700,6 +700,38 @@ def check_npc_pages(dist: Path, expected: dict, fixture_traps: bool = True):
     for id_ in ids:
         page = Page(npc_dir / str(id_) / "index.html")
 
+        # The page shell (t_aae33b29). An npc page is a page of this site:
+        # it returns through `design::shell` like the item page, so it
+        # carries the viewport meta (a phone lays it out at 390px, not 980),
+        # the masthead nav (a visitor arriving from search can still reach
+        # Search/Ask/Prove it), the skip link, the `.prose` measure and the
+        # footer build stamp. No structural rule existed for any page kind,
+        # and axe cannot see a missing meta or a missing landmark — that
+        # blindness is how the bare-head template shipped.
+        shell = [
+            ('<meta name="viewport" content="width=device-width, initial-scale=1">',
+             "the viewport meta"),
+            ('<a class="skip-link" href="#main">', "the skip link"),
+            ('<header class="masthead">', "the masthead header"),
+            ('<nav class="nav" aria-label="Main">', "the masthead nav"),
+            ('<main id="main" class="shell-main">', "the shell main landmark"),
+            ('<div class="prose">', "the prose measure"),
+            ('<footer class="shell-footer smallprint">', "the footer build stamp"),
+        ]
+        for needle, what in shell:
+            if needle not in page.raw:
+                fail(
+                    "npc-shell",
+                    f"npc {id_}: the page is missing {what} — it does not "
+                    "return through design::shell",
+                )
+        for href in ("/", "/search/", "/ask/", "/prove-it/"):
+            if f'<a href="{href}"' not in page.raw:
+                fail(
+                    "npc-shell",
+                    f"npc {id_}: the masthead nav carries no {href} link",
+                )
+
         # B5: every value-carrying td is fully provenance-stamped.
         for attrs in page.attrs:
             if "data-value" in attrs:
@@ -2110,6 +2142,13 @@ def plant(page_html: str, rule: str) -> str:
         )
     if rule == "visible-source":
         return re.sub(r"KB build [\w.]+", "KB build", page_html)
+    if rule == "npc-shell":
+        # The bug exactly as it shipped: the pre-shell head. No viewport
+        # meta, and a bare `<main>` with no landmark id or class.
+        return page_html.replace(
+            '<meta name="viewport" content="width=device-width, initial-scale=1">\n',
+            "", 1,
+        ).replace('<main id="main" class="shell-main">', "<main>", 1)
     if rule == "goldens":
         return page_html.replace("</h1>", "tampered</h1>", 1)
     if rule == "spell-provenance-completeness":
@@ -2341,6 +2380,9 @@ def self_test(dist: Path):
         # The NPC slice's receipt rule: the fixture NPC 1 carries vendor
         # entries, so its snapshot receipt can be planted back to client.
         "npc-vendor-receipt": npc_dir / "1/index.html",
+        # The shell rule (t_aae33b29): the bare-head template the NPC pages
+        # shipped on must die by name.
+        "npc-shell": npc_dir / "1/index.html",
     }
     # escaping plants on the hostile SPELL page too — one rule, both shapes.
     escaping_spell = spell_dir / "505/index.html"
