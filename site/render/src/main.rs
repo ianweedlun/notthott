@@ -14,6 +14,7 @@ mod avatars;
 mod about;
 mod comments;
 mod design;
+mod quality;
 mod sha256;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -1654,26 +1655,6 @@ fn comments_section(
     }
 }
 
-/// The item card's quality class: the KB's quality name -> the palette the
-/// search preview already prints, one lookup, six names. A quality the
-/// palette has no slot for (Artifact, Heirloom — client ids 6/7 — or
-/// anything the KB spells differently) gets no class, so the name renders
-/// in the card's own ink: a default colour, never a guessed one. The same
-/// six ids live in the preview's `QUALITY_CLASS`; a seventh name here
-/// without a seventh rule there would be two palettes, which is the drift
-/// this comment exists to refuse.
-fn item_quality_class(quality: &Field<String>) -> &'static str {
-    match quality.answered().map(String::as_str) {
-        Some("Poor") => " q-poor",
-        Some("Common") => " q-common",
-        Some("Uncommon") => " q-uncommon",
-        Some("Rare") => " q-rare",
-        Some("Epic") => " q-epic",
-        Some("Legendary") => " q-legendary",
-        _ => "",
-    }
-}
-
 fn render_item_page(
     model: &ReadModel,
     item: &notthott_data::Item,
@@ -1809,7 +1790,7 @@ fn render_item_page(
 {drops_html}{relations_html}
 {comments}
 </div>"#,
-        quality_class = item_quality_class(&item.quality),
+        quality_class = quality::class_suffix(item.quality_id.answered().copied()),
         title = esc(&title),
         id = item.id,
         built_at = esc(page_built_at),
@@ -2722,22 +2703,22 @@ fn render_quest_page(
 ///   "Liadrin" gets the same rows as "liadrin". A raw-term comparison
 ///   answers a capitalized name with a false absence — the lie class the
 ///   zero state exists to kill.
-const SEARCH_CORE: &str = r#"var KINDS = {item: 0, quest: 1, npc: 2, spell: 3, zone: 4};
+const SEARCH_CORE_HEAD: &str = r#"var KINDS = {item: 0, quest: 1, npc: 2, spell: 3, zone: 4};
 var MIN_TERM = 3;
-// One quality lookup, keyed by the client's OverallQualityID. The palette is
-// Wowhead's; a missing or unknown id gets no class and therefore the default
-// colour — a named absence, never a guessed quality.
-var QUALITY_CLASS = {
-  0: 'q-poor', 1: 'q-common', 2: 'q-uncommon', 3: 'q-rare',
-  4: 'q-epic', 5: 'q-legendary'
-};
+// One quality lookup, keyed by the client's OverallQualityID, generated from
+// `site/render/src/quality.rs` — the only place a tier colour is chosen. An
+// id the table does not define gets no class and therefore the default
+// colour: a named absence, never a guessed quality.
+"#;
+
+const SEARCH_CORE_TAIL: &str = r#"
 function nttQualityClass(e) {
   var q = e && e.quality;
   if (q === null || q === undefined || !Object.prototype.hasOwnProperty.call(QUALITY_CLASS, q)) return '';
   return QUALITY_CLASS[q];
 }
-// 6 Artifact / 7 Heirloom are real ids the requested palette has no slot
-// for; they stay default and are marked unmapped, not guessed into a colour.
+// An id outside the table's eight — or a row with no quality at all — is the
+// named absence: default colour, and a marker the gates can grep.
 function nttQualityState(e) {
   var q = e && e.quality;
   if (q === null || q === undefined) return 'absent';
@@ -2803,6 +2784,22 @@ function nttWatch(fetchUrl, onLoad, onFail) {
   });
 }
 "#;
+
+/// The shared search script: the fixed head and tail with the quality map
+/// spliced in between them, so the script's id map cannot drift from the
+/// table the item card and the stylesheet read. Two callers (the landing's
+/// bootstrap and the `/search/` shell) print the same bytes.
+fn search_core() -> &'static str {
+    static CORE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    CORE.get_or_init(|| {
+        format!(
+            "{}{}{}",
+            SEARCH_CORE_HEAD,
+            quality::js_class_map(),
+            SEARCH_CORE_TAIL
+        )
+    })
+}
 
 /// The NPC page (CAPABILITIES row 4): who is this, where does it stand,
 /// what does it drop, what does it sell, and which quests name it. Every
@@ -3920,7 +3917,7 @@ var NTT_META = {{built_at: "{built_at}", build: "{build}"}};
 </html>
 "#,
         style = design::css_links(),
-        core = SEARCH_CORE,
+        core = search_core(),
         bootstrap_url = bootstrap_url,
         full_url = full_url,
         built_at = esc(model.built_at()),
@@ -4724,7 +4721,7 @@ fn render_search_shell(
     let script = String::from("<script>\n")
         + &format!("var NTT_META = {{built_at: \"{}\", build: \"{}\"}};\n",
                   crate::esc(model.built_at()), crate::esc(model.build()))
-        + SEARCH_CORE
+        + search_core()
         + "</script>\n"
         + "<script>\n"
         + include_str!("search_parse.js")

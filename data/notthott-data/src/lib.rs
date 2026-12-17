@@ -2424,6 +2424,27 @@ impl ReadModel {
         })
     }
 
+    /// The item's client quality id (OverallQualityID: 0 Poor … 7 Heirloom)
+    /// for an id, `Ok(None)` when the model carries no quality for that item
+    /// or no such row. The renderer's colour lookup keys on this id, never
+    /// on the text designation; a cross-page item mention holds only an id,
+    /// so this is where it gets the tier to print. An id the quality table
+    /// does not define is `Ok(Some(..))` here and a named absence in the
+    /// renderer — this accessor reports what the model says, it does not
+    /// police the client's tier list.
+    pub fn item_quality(&self, id: i64) -> Result<Option<i64>, ReadError> {
+        let quality: Option<Option<i64>> = self
+            .conn
+            .query_row(
+                "SELECT quality_id FROM r_items WHERE id = ?1",
+                [id],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .optional()
+            .map_err(query_failed)?;
+        Ok(quality.flatten())
+    }
+
     /// Builds the provenance-typed quest detail from the raw row. The merge
     /// stamp names `quests.json/quests/<id>` — the campaign merge's entry
     /// that supplied the row; the client-record fields are `Tier::Snapshot`
@@ -4685,5 +4706,51 @@ mod tests {
             std::fs::remove_file(std::env::temp_dir().join(format!("notthott-market-{tag}-meta.json"))).ok();
             std::fs::remove_file(std::env::temp_dir().join(format!("notthott-market-{tag}-snapshot.json"))).ok();
         }
+    }
+
+    #[test]
+    fn item_quality_reports_the_models_tier_and_its_absence() {
+        // The accessor a cross-page mention calls when it holds only an id.
+        // Its two answers must stay distinct: the model's tier, and no tier.
+        // A NULL quality and a missing row both read as None — an absence is
+        // not a tier, and neither is a guess. The Artifact row is the tier
+        // the pre-existing six-value lookups could not colour at all.
+        let path = std::env::temp_dir().join("notthott-quality-model.db");
+        std::fs::remove_file(&path).ok();
+        {
+            let conn = Connection::open(&path).expect("create fixture model");
+            let columns: Vec<String> = R_ITEMS_COLUMNS
+                .iter()
+                .skip(1)
+                .map(|column| {
+                    // The one column the accessor reads as an integer: a
+                    // TEXT-affinity declaration would store `5` as text and
+                    // the typed read would refuse it.
+                    let affinity = if *column == "quality_id" { "INTEGER" } else { "TEXT" };
+                    format!("{column} {affinity}")
+                })
+                .collect();
+            conn.execute_batch(&format!(
+                "CREATE TABLE read_model_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                 CREATE TABLE r_items (id INTEGER PRIMARY KEY, {});
+                 INSERT INTO read_model_meta (key, value) VALUES
+                   ('schema_version', '3'), ('built_at', '2026-12-17T00:00:00Z'),
+                   ('durability_sha256', '{}'), ('durability_licence', 'fixture'),
+                   ('durability_upstream', 'fixture'), ('build', '1.60.1.71427');
+                 INSERT INTO r_items (id, name, quality, quality_id) VALUES
+                   (1, 'Thunderfury, Blessed Blade of the Windseeker', 'Legendary', 5),
+                   (2, 'Unqualified Item', NULL, NULL),
+                   (3, 'Sulfuras, Hand of Ragnaros', 'Artifact', 6);",
+                columns.join(", "),
+                "0".repeat(64),
+            ))
+            .expect("seed fixture model");
+        }
+        let model = ReadModel::open(&path).expect("the fixture model opens");
+        assert_eq!(model.item_quality(1).unwrap(), Some(5));
+        assert_eq!(model.item_quality(3).unwrap(), Some(6));
+        assert_eq!(model.item_quality(2).unwrap(), None);
+        assert_eq!(model.item_quality(404).unwrap(), None);
+        std::fs::remove_file(&path).ok();
     }
 }
