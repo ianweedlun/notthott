@@ -1281,6 +1281,45 @@ fn int_field_row(
     }
 }
 
+/// One integer table cell carrying the row's own provenance stamp — the
+/// zone tables' shape (the row helpers above build identity rows, not cells).
+fn int_cell(field_name: &'static str, field: &Field<i64>) -> String {
+    match field {
+        Field::Answered {
+            value,
+            stamp,
+            built_at,
+            tier,
+        } => {
+            let attrs = data_attrs(field_name, stamp, &built_at.0, *tier, &value.to_string());
+            format!(r#"<td {attrs}>{value}</td>"#)
+        }
+        Field::Absent { reason, .. } => format!(
+            r#"<td class="absent" data-field="{field_name}" data-absent="1">{}</td>"#,
+            esc(reason)
+        ),
+    }
+}
+
+/// One plain text table cell with the row's own provenance stamp.
+fn text_cell(field_name: &'static str, field: &Field<String>) -> String {
+    match field {
+        Field::Answered {
+            value,
+            stamp,
+            built_at,
+            tier,
+        } => {
+            let attrs = data_attrs(field_name, stamp, &built_at.0, *tier, value);
+            format!(r#"<td {attrs}>{}</td>"#, esc(value))
+        }
+        Field::Absent { reason, .. } => format!(
+            r#"<td class="absent" data-field="{field_name}" data-absent="1">{}</td>"#,
+            esc(reason)
+        ),
+    }
+}
+
 /// The NPC identity cell: the same body `item_field_row` renders — value,
 /// the four-verbs receipt and the source clause — with the claim scoped to
 /// the npc capability.
@@ -3612,6 +3651,14 @@ fn render_zone_page(model: &ReadModel, zone: &Zone) -> String {
 <tr><th scope="row">Map image</th><td data-field="zone_map_image" class="absent">none — the pinned corpus carries the map's own name (Map.csv) but no WorldMapArea table and no world-map texture, so no image can be drawn</td></tr>
 </tbody>
 </table>
+<h2>Quests</h2>
+{quests_section}
+<h2>NPCs</h2>
+<p class="absent" data-absent="1">none — this page has no NPCs table yet: the read model carries no quest-giver/turn-in id join, and the spawn-to-ui-map join that reaches near Wowhead's tab is a read-build card (both pinned data files are on disk and unread).</p>
+<h2>Fishing</h2>
+<p class="absent" data-absent="1">none — the pinned corpus carries no fishable-object type and no fishing loot table, so no fishing table can be drawn from it.</p>
+<h2>Quest rewards</h2>
+<p class="absent" data-absent="1">none — r_quest_rewards carries 0 rows and the quest merge records a reward block on 36 of 6,217 quests, so a rewards table would be a guess.</p>
 <p>The level range is the minimum and maximum quest level among the corpus's quests whose own client area id resolves to this area; the count is those quests. Where the build carries no such quests, the range is a named absence, not a zero.</p>
 </div>"#,
         id = zone.id,
@@ -3626,8 +3673,64 @@ fn render_zone_page(model: &ReadModel, zone: &Zone) -> String {
         content_level = esc(&content_level),
         exploration = esc(&exploration),
         quests = zone.quests,
+        quests_section = zone_quests_section(model, zone),
     );
     design::shell(&zone.name, "", &main, built_at, model.build(), "")
+}
+
+/// The zone page's Quests table: every row of the quest merge whose own
+/// client area id is this zone, listed by name then id with each row's own
+/// provenance stamp. The count in the Identity table and these rows read one
+/// source (`r_quests`), so they cannot disagree; a zone with no quests prints
+/// a named absence, never an empty `<tbody>`.
+fn zone_quests_section(model: &ReadModel, zone: &Zone) -> String {
+    let quests = match model.zone_quests(zone.id) {
+        Ok(quests) => quests,
+        Err(ReadError::GroupAbsent { .. }) => Vec::new(),
+        Err(e) => {
+            eprintln!("NOTTHOTT-SITE FAIL: {e}");
+            std::process::exit(1);
+        }
+    };
+    if quests.is_empty() {
+        return "<p class=\"absent\" data-absent=\"1\">no quest in this build's corpus resolves to this area — the Quests table has no rows here, and the count above is not a zero this page invented.</p>".to_string();
+    }
+    let mut rows = String::new();
+    for quest in &quests {
+        let name = match &quest.name {
+            Field::Answered {
+                value,
+                stamp,
+                built_at,
+                tier,
+            } => {
+                let attrs = data_attrs("zone_quest_name", stamp, &built_at.0, *tier, value);
+                format!(
+                    r#"<td {attrs}><a href="/quest/{}/">{}</a></td>"#,
+                    quest.id,
+                    esc(value)
+                )
+            }
+            Field::Absent { reason, .. } => format!(
+                r#"<td class="absent" data-field="zone_quest_name" data-absent="1">{}</td>"#,
+                esc(reason)
+            ),
+        };
+        rows.push_str(&format!(
+            "<tr>{name}{level}{required}</tr>",
+            name = name,
+            level = int_cell("zone_quest_level", &quest.quest_level),
+            required = int_cell("zone_quest_required_level", &quest.required_level),
+        ));
+    }
+    let table = format!(
+        "<table><thead><tr><th scope=\"col\">Quest</th><th scope=\"col\">Level</th><th scope=\"col\">Requires level</th></tr></thead><tbody>{rows}</tbody></table>"
+    );
+    format!(
+        "<p class=\"src-note\">Quests: every row of the quest merge whose own client area id is this area (quests.json sha256 {sha}), listed by name then id; the rows and the count above read one table, r_quests.</p>{table}",
+        sha = esc(model.quests_json_sha256()),
+        table = table_wrap("Quests in this zone", &table),
+    )
 }
 
 /// The URL for one suggest entry, as a JSON string. Every entry in the
