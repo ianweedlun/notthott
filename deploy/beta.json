@@ -4,7 +4,7 @@
   "version": "1.0.0-beta.1",
   "url": "https://notthott.weedlun.me",
   "build": "1.60.1.71427",
-  "source_sha": "6e3fbbdeaebbbfd2ba704616b7c48f45be747086d",
+  "source_sha": "395f4bd72bb4dbf5941622b1f2e9823631eca251",
   "artifact": "site/dist",
   "rollback": {
     "strategy": "restore the pre-deploy site/dist snapshot",
@@ -17,6 +17,10 @@
     { "path": "/prove-it/", "expect": 200 },
     { "path": "/item/100/", "expect": 200 },
     { "path": "/quest/2/", "expect": 200 },
-    { "path": "/spell/1/", "expect": 200 }
+    { "path": "/spell/1/", "expect": 200 },
+    { "path": "/npc/1/", "expect": 200 },
+    { "path": "/npc/2/", "expect": 200 },
+    { "path": "/character/", "expect": 200 },
+    { "path": "/craft-index.json", "expect": 200 }
   ]
 }
