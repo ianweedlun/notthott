@@ -24,6 +24,9 @@ Nothing is presented to the owner labelled beta unless:
 
 1. the beta's in-scope feature set is complete — each item shipped or
    explicitly accepted as out of scope in the release card's scope section;
+   the owner named the **ask feature** (the `/ask/` and `/chat` surfaces,
+   the hassil engine per the ask-engine & vendoring ruling) as in-scope for
+   the beta this date;
 2. a QA coverage sweep has passed at the exact candidate head (the pre-ship
    sweep gate in the crew runbook: like-for-like comparison against the
    reference site for every in-scope entity type, ranked gaps, comparative
