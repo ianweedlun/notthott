@@ -24,11 +24,13 @@ workflow at that head and refuses when
                                (``premise-gate.yml`` declares the
                                ``pull_request`` trigger) and a PR event
                                produced no premise run at all;
-- ``premise-run-pending``      the only premise run(s) are queued or
-                               running — the verdict does not exist yet;
-- ``premise-run-not-success``  the run finished without success (D4's red
-                               for a stale/review verdict included, and a
-                               cancelled run graded nothing);
+- ``premise-run-pending``      no premise run at the head has succeeded yet
+                               and at least one is queued or running — the
+                               verdict does not exist yet;
+- ``premise-run-not-success``  every completed run at the head ended
+                               without success (D4's red for a stale/review
+                               verdict included, and a cancelled run graded
+                               nothing);
 - ``runs-api-failed``          the runs API could not be read. An
                                unreadable API is a refusal, never an
                                absent run: tolerating it would print a
@@ -163,25 +165,32 @@ def decide(runs: list[dict], shape: str, reason: str,
             f"premise=none — tolerated: {reason}; no startup_failure run "
             f"exists at this head and no PR event could start one")
 
+    # A head is graded once any completed run at it succeeded. Later runs at
+    # the same sha (the `labeled` event when verify/pass is set) are re-checks
+    # of the same commit: a success already answers for the head, and an
+    # earlier red from a since-edited body is superseded by a later green.
+    succeeded = [r for r in evidence
+                 if r.get("status") == "completed"
+                 and r.get("conclusion") == "success"]
+    if succeeded:
+        best = max(succeeded, key=lambda r: r.get("id") or 0)
+        return True, "", (
+            f"premise_run={best.get('id')} event={best.get('event')} "
+            f"conclusion={best.get('conclusion')}")
+
     pending = [r for r in evidence if r.get("status") != "completed"]
     if pending:
         ids = ", ".join(f"{r.get('id')} ({r.get('status')})" for r in pending)
         return False, "premise-run-pending", (
-            f"premise run(s) {ids} at {head} have not finished: no verdict "
-            f"exists yet, so the head is not verified")
+            f"premise run(s) {ids} at {head} have not finished and none "
+            f"succeeded: no verdict exists yet, so the head is not verified")
 
     bad = [r for r in evidence if r.get("conclusion") != "success"]
-    if bad:
-        ids = ", ".join(f"{r.get('id')} ({r.get('conclusion')})" for r in bad)
-        return False, "premise-run-not-success", (
-            f"premise run(s) {ids} at {head} completed without success — a "
-            f"stale/review verdict is a red run (D4) and a cancelled run "
-            f"graded nothing; neither is a verified head")
-
-    best = max(evidence, key=lambda r: r.get("id") or 0)
-    return True, "", (
-        f"premise_run={best.get('id')} event={best.get('event')} "
-        f"conclusion={best.get('conclusion')}")
+    ids = ", ".join(f"{r.get('id')} ({r.get('conclusion')})" for r in bad)
+    return False, "premise-run-not-success", (
+        f"premise run(s) {ids} at {head} completed without success — a "
+        f"stale/review verdict is a red run (D4) and a cancelled run graded "
+        f"nothing; neither is a verified head")
 
 
 def head_sha(root: Path) -> str:
@@ -310,6 +319,28 @@ def _self_test() -> None:
           "premise-gate.yml declares pull_request_target at the head",
           False, "premise-target-blocked")
 
+    # A success at the head answers for it: the `labeled` re-check (which the
+    # verify/pass label starts) must not turn a graded head into a refusal.
+    detail = check("success-with-pending",
+                   [run(112), run(113, status="in_progress", conclusion=None)],
+                   "handoff", handoff, True, "")
+    if "premise_run=112" not in detail:
+        fail(GATE, "plant-success-with-pending",
+             f"the receipt must name the succeeded run; detail={detail!r}")
+    # A body edited after a red is re-graded at the same sha: the later green
+    # is the verdict.
+    detail = check("red-then-green",
+                   [run(114, conclusion="failure"), run(115)],
+                   "handoff", handoff, True, "")
+    if "premise_run=115" not in detail:
+        fail(GATE, "plant-red-then-green",
+             f"the later green must be the receipt; detail={detail!r}")
+    # A red with a re-check still running is pending, not a verdict.
+    check("red-then-pending",
+          [run(116, conclusion="failure"),
+           run(117, status="queued", conclusion=None)],
+          "handoff", handoff, False, "premise-run-pending")
+
     # The shape reader, on real files: both YAML forms, the blocked shape,
     # and absence.
     with tempfile.TemporaryDirectory() as td:
@@ -361,9 +392,10 @@ def _self_test() -> None:
     print(f"premise_run_gate OK: {plants} planted defects die by name "
           f"(startup_failure, target shape, missing run on the handoff, "
           f"tolerated absence pre-handoff, pending, failure, cancelled, "
-          f"non-premise run, both YAML trigger forms, the shipped handoff "
-          f"shape, and a failed runs API) + the receipt names the run id "
-          f"and conclusion")
+          f"non-premise run, a success outranking a later re-check and an "
+          f"earlier red, a red with a re-check still running, both YAML "
+          f"trigger forms, the shipped handoff shape, and a failed runs "
+          f"API) + the receipt names the run id and conclusion")
 
 
 _TREE_CASES = (
