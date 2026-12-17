@@ -21,12 +21,14 @@
  aria-label="Paste the addon dump text"></textarea>
 <p id="ntt-status" role="status"></p>
 <div id="ntt-surface"></div>
+<div id="ntt-crafts" aria-label="What your character can make"></div>
 <select id="ntt-picker" aria-label="Stored character" hidden></select>
 <button id="ntt-clear" type="button">Clear my character data</button>
 <p class="hint" style="text-align:center">Item and profession names join against the KB
 (built at 2026-11-18T11:06:40Z, KB build 1.60.1.71139). Your character values are never sent anywhere —
 the static server has no write path, and nothing here leaves your browser.</p>
 </main>
+<script src="/js/character-craft.js"></script>
 <script>
 var NTT_CHAR = (function () {
   'use strict';
@@ -41,8 +43,8 @@ var NTT_CHAR = (function () {
     maxEntries: 500000,
     maxCharacters: 200,
     wallMs: 30000,
-    maxCharBytes: 262144,
-    maxTotalBytes: 1048576
+    maxCharBytes: 512 * 1024,
+    maxTotalBytes: 2 * 1024 * 1024
   };
   function refuse(code, detail) {
     var e = new Error(code + ': ' + detail);
@@ -226,6 +228,56 @@ var NTT_CHAR = (function () {
     if (!Array.isArray(list)) return 'unreadable'; // captured, unrenderable shape
     return list.map(map);
   }
+  // The addon's recipes window section, keyed by profession name. The lean
+  // export (schema 3) does not carry it — the addon's Export.lua projects a
+  // fixed field list — so the full character block is the only source. A
+  // dump with no recipes block yields null; the page renders that as a
+  // named gap, not as "no recipes".
+  function projectRecipes(ex, full) {
+    var raw = (ex && ex.recipes !== undefined) ? ex.recipes
+      : (full ? full.recipes : undefined);
+    if (raw === undefined || raw === null) return null;
+    if (typeof raw !== 'object' || Array.isArray(raw)) return 'unreadable';
+    var out = {};
+    for (var key in raw) {
+      if (!Object.prototype.hasOwnProperty.call(raw, key)) continue;
+      var prof = raw[key];
+      if (!prof || typeof prof !== 'object' || Array.isArray(prof)) {
+        out[key] = 'unreadable';
+        continue;
+      }
+      var list = toList(prof.recipes);
+      out[key] = {
+        name: txt(prof.name) || key,
+        rank: num(prof.rank),
+        maxRank: num(prof.maxRank),
+        capturedAt: num(prof.capturedAt),
+        recipes: Array.isArray(list) ? list.map(function (r) {
+          if (!r || typeof r !== 'object') return 'unreadable';
+          var reagents = toList(r.reagents);
+          return {
+            name: txt(r.name),
+            id: num(r.id),
+            itemId: num(r.itemId),
+            canCraft: num(r.canCraft),
+            rank: num(r.rank),
+            levelRequired: num(r.levelRequired),
+            cooldownSeconds: num(r.cooldownSeconds),
+            reagents: Array.isArray(reagents) ? reagents.map(function (rg) {
+              if (!rg || typeof rg !== 'object') return 'unreadable';
+              return {
+                id: num(rg.id !== undefined ? rg.id : rg.itemId),
+                name: txt(rg.name),
+                need: num(rg.need),
+                have: num(rg.have)
+              };
+            }) : (reagents === null ? null : 'unreadable')
+          };
+        }) : 'unreadable'
+      };
+    }
+    return out;
+  }
   function projectCharacter(key, full, ex) {
     var src = ex || full;
     var c = {};
@@ -265,6 +317,7 @@ var NTT_CHAR = (function () {
     c.reputation = section(ex, full, 'reputation', function (r) {
       return { name: r && txt(r.name), standing: r && txt(r.standing), value: num(r && r.value) };
     });
+    c.recipes = projectRecipes(ex, full);
     if (ex && ex.questsCompleted !== undefined) {
       c.questsCompleted = typeof ex.questsCompleted === 'string'
         ? decodeCompleted(ex.questsCompleted) : 'unreadable';
@@ -298,9 +351,10 @@ var NTT_CHAR = (function () {
   function project(text, filename) {
     var parsed = parseLua(text);
     var root = parsed.root, db = parsed.value;
-    if (root !== 'HermesAddonDB' && root !== 'NotthottDB') {
+    if (root !== 'NotthottAddonDB' && root !== 'HermesAddonDB' && root !== 'NotthottDB') {
       refuse('dump_unknown_root', 'the dump opens ' + root +
-        ' — this site reads HermesAddonDB (or the fixture name NotthottDB)');
+        ' — this site reads NotthottAddonDB (the current addon), HermesAddonDB ' +
+        '(pre-v0.25.0) or the fixture name NotthottDB');
     }
     if (!db || typeof db !== 'object' || Array.isArray(db)) {
       refuse('dump_not_a_table', 'the top-level value is not a table');
@@ -586,10 +640,14 @@ var NTT_CHAR = (function () {
             : esc(String(c.questsOpen.length)) + ' quests open'))) +
       '</td></tr>';
     out += '</tbody></table>';
-    out += '<p class="origin-note">Learned recipes are deferred: the addon captures them ' +
-      'only while the profession window is open, so an export alone cannot answer ' +
-      '“do I know this recipe”.</p>';
+    out += '<p class="origin-note">“What can I make” below reads the full dump’s ' +
+      'recipes window section when the dump has one — the lean export does ' +
+      'not carry learned recipes, so an export-only block shows a named gap ' +
+      'with the next step, never an empty list.</p>';
     surface.innerHTML = out;
+    if (window.NotthottCraft && window.NotthottCraft.refresh) {
+      window.NotthottCraft.refresh();
+    }
   }
   function setStatus(msg) {
     var s = document.getElementById('ntt-status');
@@ -656,7 +714,7 @@ var NTT_CHAR = (function () {
     if (j) { PROFS = j; PROFS_LOADED = true; }
     renderSurface();
   });
-  return {
+  var api = {
     importText: importText,
     clear: clearAll,
     state: function () { return state; },
@@ -666,6 +724,8 @@ var NTT_CHAR = (function () {
     decodeCompleted: decodeCompleted,
     CAPS: CAPS
   };
+  if (typeof window !== 'undefined') window.NotthottCharacter = api;
+  return api;
 })();
 </script>
 </body>
