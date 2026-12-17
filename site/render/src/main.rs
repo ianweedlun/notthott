@@ -15,6 +15,7 @@ mod about;
 mod comments;
 mod design;
 mod quality;
+mod renders;
 mod sha256;
 
 use std::collections::{BTreeMap, BTreeSet};

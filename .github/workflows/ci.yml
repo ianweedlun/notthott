@@ -121,6 +121,16 @@ jobs:
         run: |
           python3 testing/avatar_gate.py
           python3 testing/avatar_gate.py --self-test
+      - name: the model renders a detail page can drop in hold (chains, refusals, reader)
+        # t_f00cacb9: one component a detail page embeds — renders::figure(kind,
+        # id, name) — plus the host-local bake that fills its cache. The gate
+        # runs the whole-mesh camera's self-test, the bake's chain + refusal
+        # self-test over fixture tables, and the reader's own `cargo test`
+        # (which nothing else in CI runs: `cargo build` never executes one).
+        # A zero-test pass and a tracked render pixel each die by name.
+        run: |
+          python3 testing/asset_render_gate.py
+          python3 testing/asset_render_gate.py --self-test
       - name: site renderer builds
         if: steps.changes.outputs.site == 'true'
         run: cargo build --locked

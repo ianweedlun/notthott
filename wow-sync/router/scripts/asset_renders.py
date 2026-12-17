@@ -1,0 +1,578 @@
+#!/usr/bin/env python3
+"""asset_renders.py — resolve an entity's model, fetch it, render one PNG.
+
+The reusable generation half of the asset renders (`site/render/src/renders.rs`
+is the read half). One entity in, one deterministic PNG out:
+
+    item <id>  ItemModifiedAppearance -> ItemAppearance.ItemDisplayInfoID
+               -> ItemDisplayInfo.ModelResourcesID_0 -> ModelFileData.FileDataID  (M2)
+               -> ItemDisplayInfo.ModelMaterialResourcesID_0/1
+                  -> TextureFileData.FileDataID                                      (BLP)
+    npc  <id>  Creature.DisplayID_0 -> CreatureDisplayInfo.ModelID
+               -> CreatureModelData.FileDataID                                     (M2)
+               -> CreatureDisplayInfo.TextureVariationFileDataID_0..3              (BLP)
+
+Both chains are the client's own tables; nothing here guesses. A step the
+tables cannot answer is a refusal, named, never a flat silhouette: the run
+dies with the fault's name, and an entity the client records no model for is
+a named absence the page renders as a sentence (the reader's contract).
+
+The render itself is the shipped pipeline, unchanged in its maths: the M2 and
+SKIN parse in `m2-geometry`, the BLPs in `blp-decode`, and `render_bust.js`
+draws with `camera: whole` (the silhouette frame, not the portrait crop a bust
+uses) and one texture per material slot. A batch that samples a slot with no
+material bound is refused by name — an object render is never a silhouette.
+
+Host-local, like the avatar bake: the CDN store, the client-tables CSVs and
+the forge binary are not in a clean checkout. What a bare tree can verify is
+`--self-test` (the resolution chains and every refusal, over fixture tables).
+
+Usage:
+  asset_renders.py --kind item --id 25 [--id 26 ...] [--plan] [--force]
+  asset_renders.py --kind npc  --id 2671
+  asset_renders.py --kind item --id 25 --verify     # re-read the report
+  asset_renders.py --self-test
+
+Env (host paths, FORGE-style — never a tree-relative guess):
+  FORGE       the polestar `forge` binary        (env FORGE, else `forge` on PATH)
+  DEFS        the WoWDBDefs checkout forge needs (env DEFS)
+  ASSEMBLER   cdn_assembler.py  (default: this tree's importer script)
+  RAW         the client-oracle raw index dir (default: wow-sync/client-oracle/raw-71427)
+  TABLES      the client-tables CSV dir       (default: the pinned 1.60.1.71427 dir)
+  STORE       the CDN store to fetch into     (default: <cache>/store)
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import json
+import os
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+RAW = ROOT / "wow-sync" / "client-oracle" / "raw-71427"
+TABLES = (ROOT / "wow-sync" / "databases" / "polestar" / "data" / "sources"
+          / "client-tables" / "1.60.1.71427")
+CACHE = ROOT / "wow-sync" / "databases" / "asset-renders"
+SERVE = ROOT / "site" / "dist" / "renders"
+REPORT = ROOT / "wow-sync" / "router" / "data" / "asset-renders.json"
+ASSEMBLER = ROOT / "data" / "importer" / "scripts" / "cdn_assembler.py"
+BATCH = ROOT / "wow-sync" / "router" / "scripts" / "avatars" / "render_batch.js"
+
+# The camera a whole-object shot uses. Fixed, never sampled: a bake twice is the
+# same bytes, which is what lets a re-bake be a diff instead of a judgement call.
+WHOLE_YAW = -45
+WHOLE_PITCH = 15
+SIZE = 320
+
+KINDS = ("item", "npc")
+
+
+class BakeError(RuntimeError):
+    """A refusal: the tables, the store or the renderer could not answer."""
+
+
+# ---------------------------------------------------------------- tables
+
+class Tables:
+    """The client-tables CSVs, read once, indexed by the column that keys them.
+
+    A missing table or column is a refusal at load, by name: a resolver that
+    silently walks a short index is how a render turns into a guess. Several
+    roots are searched in order, so an operator can add the tables the pinned
+    directory does not carry (ItemDisplayInfo, ModelFileData) without copying
+    the pinned ones.
+    """
+
+    def __init__(self, root: Path | list[Path]):
+        self.roots = [Path(root)] if isinstance(root, (str, Path)) else list(root)
+        self.root = self.roots[0]
+        self._rows: dict[str, list[dict]] = {}
+
+    def rows(self, name: str) -> list[dict]:
+        if name not in self._rows:
+            path = next((root / f"{name}.csv" for root in self.roots
+                         if (root / f"{name}.csv").is_file()), None)
+            if path is None:
+                roots = ", ".join(str(root) for root in self.roots)
+                raise BakeError(
+                    f"no {name}.csv under {roots} — export it with "
+                    f"`forge gamedata export --table {name} --wow <client> "
+                    f"--out <tables>/{name}.csv`")
+            with path.open(newline="", encoding="utf-8-sig") as fh:
+                self._rows[name] = list(csv.DictReader(fh))
+        return self._rows[name]
+
+    def by(self, name: str, column: str) -> dict[str, list[dict]]:
+        index: dict[str, list[dict]] = {}
+        for row in self.rows(name):
+            key = (row.get(column) or "").strip()
+            if key and key != "0":
+                index.setdefault(key, []).append(row)
+        return index
+
+    def cell(self, name: str, row: dict, column: str, what: str) -> int:
+        if column not in row:
+            raise BakeError(f"{name}.csv carries no {column} column (for {what})")
+        text = (row.get(column) or "").strip()
+        if not text:
+            raise BakeError(f"{name}.csv has an empty {column} (for {what})")
+        try:
+            return int(text)
+        except ValueError:
+            raise BakeError(f"{name}.csv has a non-integer {column}={text!r} (for {what})")
+
+
+def positive(value: str | None) -> int:
+    try:
+        return int((value or "").strip() or "0")
+    except ValueError:
+        return 0
+
+
+# ---------------------------------------------------------------- resolution
+
+def item_plan(tables: Tables, item_id: int) -> dict:
+    """The item's display and its M2 + materials, or a named refusal."""
+    appearances = tables.by("ItemModifiedAppearance", "ItemID").get(str(item_id))
+    if not appearances:
+        raise BakeError(f"no ItemModifiedAppearance row names item {item_id}")
+    # ItemAppearanceModifierID 0 with OrderIndex 0 is the base look; a table
+    # that carries only modifiers still resolves, on the lowest appearance id.
+    ranked = sorted(
+        appearances,
+        key=lambda r: (positive(r.get("ItemAppearanceModifierID")),
+                       positive(r.get("OrderIndex")),
+                       positive(r.get("ItemAppearanceID"))))
+    choices = []
+    for row in ranked:
+        appearance = tables.by("ItemAppearance", "ID").get(
+            (row.get("ItemAppearanceID") or "").strip())
+        if appearance:
+            display_id = positive(appearance[0].get("ItemDisplayInfoID"))
+            if display_id:
+                choices.append(display_id)
+    if not choices:
+        raise BakeError(f"item {item_id} names no ItemAppearance with a display id")
+    display_id = choices[0]
+    displays = tables.by("ItemDisplayInfo", "ID").get(str(display_id))
+    if not displays:
+        raise BakeError(f"no ItemDisplayInfo row for display {display_id} (item {item_id})")
+    display = displays[0]
+    model_resource = positive(display.get("ModelResourcesID_0"))
+    if not model_resource:
+        raise BakeError(
+            f"display {display_id} (item {item_id}) carries no ModelResourcesID_0 "
+            "— this item has no world model")
+    models = tables.by("ModelFileData", "ModelResourcesID").get(str(model_resource))
+    if not models:
+        raise BakeError(
+            f"no ModelFileData row for ModelResourcesID {model_resource} "
+            f"(display {display_id})")
+    textures = []
+    for slot in (0, 1):
+        material = positive(display.get(f"ModelMaterialResourcesID_{slot}"))
+        if not material:
+            continue
+        files = tables.by("TextureFileData", "MaterialResourcesID").get(str(material))
+        if not files:
+            raise BakeError(
+                f"no TextureFileData row for MaterialResourcesID {material} "
+                f"(display {display_id} slot {slot})")
+        fdid = positive(sorted(files, key=lambda r: positive(r.get("FileDataID")))[0]
+                        .get("FileDataID"))
+        if not fdid:
+            raise BakeError(
+                f"TextureFileData for MaterialResourcesID {material} carries no FileDataID")
+        textures.append({"slot": slot, "material": material, "fdid": fdid})
+    return {
+        "entity": f"item/{item_id}",
+        "display_id": display_id,
+        "m2_fdid": positive(models[0].get("FileDataID")),
+        "textures": textures,
+        "source": {
+            "ItemModifiedAppearance": f"ItemID={item_id} -> "
+                                      f"ItemAppearanceID={ranked[0].get('ItemAppearanceID')}",
+            "ItemAppearance": f"ID={ranked[0].get('ItemAppearanceID')} -> "
+                             f"ItemDisplayInfoID={display_id}",
+            "ItemDisplayInfo": f"ID={display_id} -> "
+                               f"ModelResourcesID_0={model_resource}",
+            "ModelFileData": f"ModelResourcesID={model_resource} -> "
+                            f"FileDataID={positive(models[0].get('FileDataID'))}",
+        },
+    }
+
+
+def npc_plan(tables: Tables, npc_id: int) -> dict:
+    """The NPC's display and its M2 + texture variations, or a named refusal."""
+    creatures = tables.by("Creature", "ID").get(str(npc_id))
+    if not creatures:
+        raise BakeError(f"no Creature row names NPC {npc_id}")
+    creature = creatures[0]
+    display_ids = [positive(creature.get(f"DisplayID_{slot}")) for slot in range(4)]
+    display_ids = [d for d in display_ids if d]
+    if not display_ids:
+        raise BakeError(f"Creature {npc_id} carries no DisplayID slot")
+    display_id = display_ids[0]
+    displays = tables.by("CreatureDisplayInfo", "ID").get(str(display_id))
+    if not displays:
+        raise BakeError(f"no CreatureDisplayInfo row for display {display_id} (NPC {npc_id})")
+    display = displays[0]
+    model_id = positive(display.get("ModelID"))
+    if not model_id:
+        raise BakeError(f"display {display_id} (NPC {npc_id}) carries no ModelID")
+    models = tables.by("CreatureModelData", "ID").get(str(model_id))
+    if not models:
+        raise BakeError(f"no CreatureModelData row for ModelID {model_id} (display {display_id})")
+    textures = []
+    for slot in range(4):
+        fdid = positive(display.get(f"TextureVariationFileDataID_{slot}"))
+        if fdid:
+            textures.append({"slot": slot, "material": None, "fdid": fdid})
+    return {
+        "entity": f"npc/{npc_id}",
+        "display_id": display_id,
+        "display_ids": display_ids,
+        "m2_fdid": positive(models[0].get("FileDataID")),
+        "textures": textures,
+        "source": {
+            "Creature": f"ID={npc_id} -> DisplayID_0={display_id}",
+            "CreatureDisplayInfo": f"ID={display_id} -> ModelID={model_id}",
+            "CreatureModelData": f"ID={model_id} -> "
+                                 f"FileDataID={positive(models[0].get('FileDataID'))}",
+        },
+    }
+
+
+def plan_for(tables: Tables, kind: str, entity_id: int) -> dict:
+    if kind == "item":
+        plan = item_plan(tables, entity_id)
+    elif kind == "npc":
+        plan = npc_plan(tables, entity_id)
+    else:
+        raise BakeError(f"unknown kind {kind!r} (item, npc)")
+    if not plan["m2_fdid"]:
+        raise BakeError(f"{plan['entity']} resolves to a model row with no FileDataID")
+    return plan
+
+
+# ---------------------------------------------------------------- fetch + render
+
+def run(argv: list[str], what: str) -> str:
+    done = subprocess.run(argv, capture_output=True, text=True)
+    if done.returncode != 0:
+        detail = " ".join((done.stdout + done.stderr).splitlines()[-3:])[:400]
+        raise BakeError(f"{what} failed (exit {done.returncode}): {detail}")
+    return done.stdout
+
+
+def sfid_of(m2: Path) -> int:
+    """The M2's own skin fileDataID, from the SFID chunk the client writes.
+
+    The same 12 bytes `avatar_look.py` reads for the character lane; re-read
+    here because this lane's M2 comes from the CDN store, not the client
+    install, and importing that module would drag its forge-client seam in.
+    """
+    try:
+        data = m2.read_bytes()
+    except OSError as exc:
+        raise BakeError(f"cannot read {m2}: {exc}")
+    at = data.rfind(b"SFID", max(0, len(data) - 4 * 1024 * 1024))
+    if at < 0 or at + 12 > len(data):
+        raise BakeError(f"{m2.name} carries no SFID chunk")
+    return struct.unpack("<I", data[at + 8:at + 12])[0]
+
+
+def fetch(raw: Path, store: Path, fdids: list[int], plan_only: bool) -> None:
+    if not fdids:
+        raise BakeError("no fileDataIDs to fetch")
+    store.mkdir(parents=True, exist_ok=True)
+    plan = store.parent / "fdids.plan.txt"
+    plan.parent.mkdir(parents=True, exist_ok=True)
+    plan.write_text("".join(f"{fdid}\n" for fdid in sorted(set(fdids))), encoding="utf-8")
+    argv = [sys.executable, str(ASSEMBLER), "files", "--raw", str(raw),
+            "--store", str(store), "--fdids-from", str(plan)]
+    if plan_only:
+        argv.append("--plan")
+    out = run(argv, "cdn_assembler files")
+    print("  " + " ".join(out.split())[:200], file=sys.stderr)
+
+
+def extract(forge: Path, defs: str, store: Path, fdid: int, suffix: str,
+            work: Path) -> Path:
+    target = work / f"{fdid}{suffix}"
+    if target.is_file() and target.stat().st_size > 16:
+        return target
+    work.mkdir(parents=True, exist_ok=True)
+    part = target.with_suffix(target.suffix + ".part")
+    argv = [str(forge), "gamedata", "file", "--wow", str(store),
+            "--fdid", str(fdid), "--out", str(part)]
+    if defs:
+        argv += ["--defs", defs]
+    run(argv, f"forge gamedata file {fdid}")
+    if not part.is_file() or part.stat().st_size <= 16:
+        raise BakeError(f"forge wrote no bytes for fileDataID {fdid}")
+    part.replace(target)
+    return target
+
+
+def bake_one(kind: str, entity_id: int, plan: dict, *, tables: Tables, forge: Path,
+             defs: str, raw: Path, store: Path, cache: Path, serve: Path,
+             size: int, plan_only: bool, force: bool) -> dict:
+    key = f"{kind}/{entity_id}"
+    out = cache / kind / f"{entity_id}.png"
+    if out.is_file() and not force:
+        return {"entity": key, "state": "cached", "sha256": sha256_of(out),
+                "display_id": plan["display_id"], "m2_fdid": plan["m2_fdid"]}
+    out.parent.mkdir(parents=True, exist_ok=True)
+    work = cache / "extract"
+    if plan_only:
+        fetch(raw, store, [plan["m2_fdid"]] + [t["fdid"] for t in plan["textures"]], True)
+        return {"entity": key, "state": "planned", "m2_fdid": plan["m2_fdid"],
+                "display_id": plan["display_id"],
+                "textures": [t["fdid"] for t in plan["textures"]]}
+    fetch(raw, store, [plan["m2_fdid"]] + [t["fdid"] for t in plan["textures"]], False)
+    m2 = extract(forge, defs, store, plan["m2_fdid"], ".m2", work)
+    skin_fdid = sfid_of(m2)
+    fetch(raw, store, [skin_fdid], False)
+    skin = extract(forge, defs, store, skin_fdid, ".skin", work)
+    surfaces = {}
+    for texture in plan["textures"]:
+        blp = extract(forge, defs, store, texture["fdid"], ".blp", work)
+        surfaces[str(texture["slot"])] = {"blp": str(blp)}
+    if not surfaces:
+        raise BakeError(f"{key} resolves to a model with no texture — refusing to draw a silhouette")
+    jobs = [{
+        "m2": str(m2), "skin": str(skin), "surfaces": surfaces, "camera": "whole",
+        "yaw": WHOLE_YAW, "pitch": WHOLE_PITCH, "size": size, "out": str(out),
+    }]
+    manifest = store.parent / f"job-{kind}-{entity_id}.json"
+    manifest.parent.mkdir(parents=True, exist_ok=True)
+    manifest.write_text(json.dumps(jobs, sort_keys=True) + "\n", encoding="utf-8")
+    if not BATCH.is_file():
+        raise BakeError(f"no renderer at {BATCH}")
+    summary = run(["node", str(BATCH), "--manifest", str(manifest)], "render_batch")
+    try:
+        receipt = json.loads(summary.strip().splitlines()[-1])
+    except (ValueError, IndexError) as exc:
+        raise BakeError(f"renderer printed no summary: {exc}")
+    if receipt.get("failed"):
+        raise BakeError(f"{key} did not render: {receipt['failed']}")
+    untextured = (receipt.get("receipts", {}).get(str(out), {}) or {}).get("untextured") or []
+    if untextured:
+        raise BakeError(
+            f"{key} samples texture slot(s) {untextured} with no material bound — "
+            "refusing to serve an untextured model")
+    if not out.is_file() or out.stat().st_size == 0:
+        raise BakeError(f"{key} rendered no bytes")
+    if serve:
+        target = serve / kind / f"{entity_id}.png"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(out.read_bytes())
+    return {
+        "entity": key, "state": "rendered", "display_id": plan["display_id"],
+        "model_fdid": plan["m2_fdid"], "skin_fdid": skin_fdid,
+        "textures": [{"slot": t["slot"], "fdid": t["fdid"]} for t in plan["textures"]],
+        "receipt": receipt.get("receipts", {}).get(str(out), {}),
+        "sha256": sha256_of(out), "source": plan["source"],
+    }
+
+
+def sha256_of(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+# ---------------------------------------------------------------- self-test
+
+FIXTURE = {
+    "ItemModifiedAppearance": ("ID,ItemID,ItemAppearanceModifierID,ItemAppearanceID,OrderIndex",
+                               ["1,25,0,63223,0", "2,26,0,70000,0", "3,27,0,70001,0"]),
+    "ItemAppearance": ("ID,DisplayType,ItemDisplayInfoID",
+                       ["63223,9,1542", "70000,9,2000", "70001,9,2001"]),
+    "ItemDisplayInfo": ("ID,ModelResourcesID_0,ModelMaterialResourcesID_0,ModelMaterialResourcesID_1",
+                        ["1542,16810,22758,0", "2000,0,0,0", "2001,17000,23000,0"]),
+    "ModelFileData": ("GeoBox_0,FileDataID,ModelResourcesID",
+                      ["0,148132,16810", "0,148999,17000"]),
+    "TextureFileData": ("FileDataID,UsageType,MaterialResourcesID",
+                        ["148134,0,22758"]),
+    "Creature": ("ID,Name_lang,DisplayID_0,DisplayID_1,DisplayID_2,DisplayID_3",
+                 ['2671,"Mechanical Squirrel",7937,0,0,0', '900,"Nothing",0,0,0,0']),
+    "CreatureDisplayInfo": ("ID,ModelID,TextureVariationFileDataID_0,TextureVariationFileDataID_1",
+                            ["7937,4401,130000,0"]),
+    "CreatureModelData": ("ID,FileDataID", ["4401,140000"]),
+}
+
+
+def write_fixture(root: Path) -> None:
+    root.mkdir(parents=True, exist_ok=True)
+    for name, (header, rows) in FIXTURE.items():
+        (root / f"{name}.csv").write_text(
+            "\n".join([header] + rows) + "\n", encoding="utf-8")
+
+
+def self_test() -> int:
+    import tempfile
+    failures = []
+
+    def check(ok, what):
+        if not ok:
+            failures.append(what)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        write_fixture(root / "tables")
+        tables = Tables(root / "tables")
+
+        # 1. The item chain resolves to the M2 and the material BLP.
+        plan = plan_for(tables, "item", 25)
+        check(plan["m2_fdid"] == 148132, f"item 25 M2 is {plan['m2_fdid']}, not 148132")
+        check(plan["display_id"] == 1542, f"item 25 display is {plan['display_id']}, not 1542")
+        check([t["fdid"] for t in plan["textures"]] == [148134],
+              f"item 25 textures are {plan['textures']}")
+
+        # 2. The NPC chain resolves through the creature tables.
+        npc = plan_for(tables, "npc", 2671)
+        check(npc["m2_fdid"] == 140000, f"npc 2671 M2 is {npc['m2_fdid']}, not 140000")
+        check([t["fdid"] for t in npc["textures"]] == [130000],
+              f"npc 2671 textures are {npc['textures']}")
+
+        # 3. Every refusal dies by name.
+        for kind, entity, expect in (
+            ("item", 999, "no ItemModifiedAppearance row"),
+            ("item", 26, "no ModelResourcesID_0"),
+            ("item", 27, "no TextureFileData row"),
+            ("npc", 900, "no DisplayID slot"),
+            ("npc", 9999, "no Creature row"),
+        ):
+            try:
+                plan_for(tables, kind, entity)
+                failures.append(f"{kind} {entity} resolved instead of refusing ({expect})")
+            except BakeError as exc:
+                check(expect in str(exc),
+                      f"{kind} {entity} refused with {exc!r}, not {expect!r}")
+
+        # 4. A missing table is named, not walked.
+        try:
+            Tables(root / "empty").rows("ItemDisplayInfo")
+            failures.append("a missing table was not refused")
+        except BakeError as exc:
+            check("ItemDisplayInfo.csv" in str(exc), f"missing table refused as {exc!r}")
+
+        # 5. The skin fdid comes from the M2's own SFID chunk.
+        m2 = root / "carrier.m2"
+        m2.write_bytes(b"MD21" + b"\0" * 8 + b"SFID" + b"\0" * 4
+                       + struct.pack("<I", 490774) + b"\0" * 8)
+        check(sfid_of(m2) == 490774, f"sfid_of read {sfid_of(m2)}")
+        try:
+            (root / "nope.m2").write_bytes(b"MD21" + b"\0" * 64)
+            sfid_of(root / "nope.m2")
+            failures.append("an M2 without SFID was not refused")
+        except BakeError as exc:
+            check("SFID" in str(exc), f"SFID refusal was {exc!r}")
+        try:
+            sfid_of(root / "absent.m2")
+            failures.append("a missing M2 was not refused")
+        except BakeError as exc:
+            check("cannot read" in str(exc), f"missing-M2 refusal was {exc!r}")
+
+    for failure in failures:
+        print(f"FAIL {failure}")
+    if failures:
+        return 1
+    print("self-test: both chains resolve, every refusal dies by name, SFID reads (clean)")
+    return 0
+
+
+# ---------------------------------------------------------------- verify + main
+
+def verify(report: Path, cache: Path) -> int:
+    if not report.is_file():
+        print(f"no report at {report}", file=sys.stderr)
+        return 3
+    document = json.loads(report.read_text(encoding="utf-8"))
+    problems = []
+    for entity, record in sorted(document.get("entities", {}).items()):
+        if record.get("state") != "rendered":
+            continue
+        png = cache / f"{entity}.png"
+        if not png.is_file():
+            problems.append(f"{entity}: no PNG in the cache")
+        elif sha256_of(png) != record.get("sha256"):
+            problems.append(f"{entity}: sha256 moved since the report")
+    for problem in problems:
+        print(f"FAIL {problem}")
+    if problems:
+        return 1
+    print(f"verify: {report} matches the cache for every rendered entity")
+    return 0
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--self-test", action="store_true")
+    ap.add_argument("--kind", choices=KINDS)
+    ap.add_argument("--id", type=int, action="append", default=[],
+                    help="entity id; repeat for several")
+    ap.add_argument("--tables", type=Path, action="append", default=None,
+                    help="client-tables CSV dir; repeat to search several in order "
+                         f"(default: {TABLES})")
+    ap.add_argument("--raw", type=Path, default=RAW)
+    ap.add_argument("--store", type=Path, default=CACHE / "store")
+    ap.add_argument("--cache", type=Path, default=CACHE)
+    ap.add_argument("--serve-dir", type=Path, default=SERVE,
+                    help="where a bake leaves the served copies (site/dist/renders/)")
+    ap.add_argument("--report", type=Path, default=REPORT)
+    ap.add_argument("--size", type=int, default=SIZE)
+    ap.add_argument("--plan", action="store_true", help="resolve and price, draw nothing")
+    ap.add_argument("--force", action="store_true", help="re-render even when cached")
+    ap.add_argument("--verify", action="store_true", help="re-read the report, draw nothing")
+    args = ap.parse_args(argv)
+
+    if args.self_test:
+        return self_test()
+    if args.verify:
+        return verify(args.report, args.cache)
+    if not args.kind or not args.id:
+        ap.error("--kind and at least one --id are required (or --self-test/--verify)")
+
+    tables = Tables(args.tables or [TABLES])
+    forge = Path(os.environ.get("FORGE", "forge"))
+    defs = os.environ.get("DEFS", "")
+    if not args.plan and not forge.is_file():
+        print(f"no forge at {forge} (set FORGE)", file=sys.stderr)
+        return 3
+
+    document: dict = (json.loads(args.report.read_text(encoding="utf-8"))
+                      if args.report.is_file() else {})
+    if not document:
+        document = {"kind": args.kind, "size": args.size, "camera": {
+            "yaw": WHOLE_YAW, "pitch": WHOLE_PITCH}, "entities": {}}
+    entities = document.setdefault("entities", {})
+    failures = 0
+    for entity_id in sorted(set(args.id)):
+        key = f"{args.kind}/{entity_id}"
+        try:
+            plan = plan_for(tables, args.kind, entity_id)
+            record = bake_one(args.kind, entity_id, plan, tables=tables, forge=forge,
+                              defs=defs, raw=args.raw, store=args.store,
+                              cache=args.cache, serve=args.serve_dir,
+                              size=args.size, plan_only=args.plan, force=args.force)
+        except BakeError as exc:
+            record = {"entity": key, "state": "refused", "why": str(exc)}
+            failures += 1
+        entities[key] = record
+        print(json.dumps(record, sort_keys=True))
+    if not args.plan:
+        args.report.parent.mkdir(parents=True, exist_ok=True)
+        args.report.write_text(json.dumps(document, indent=1, sort_keys=True) + "\n",
+                               encoding="utf-8")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
