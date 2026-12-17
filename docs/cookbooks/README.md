@@ -31,10 +31,13 @@ Each cookbook is one file: `docs/cookbooks/<step>.md`, with these sections.
 A cookbook that cannot fill every row is not ready. Its status is
 "planned" until its gate runs green on a real input.
 
+Each cookbook ends with an acceptance checklist; the checklist is part of
+the entry, and an unfilled checklist keeps the cookbook "planned".
+
 ## Index
 
 | cookbook | upstream | lane | status |
 |---|---|---|---|
-| ItemSparse (CASC half, DB2 export) | cascette-rs, Polestar Forge | run | planned |
+| [ItemSparse (CASC half, DB2 export)](itemsparse-casc-half.md) | cascette-rs, Polestar Forge | run | planned — checklist drafted 2026-12-16; gate not wired |
 | BLP icon decode | warcraft-rs `wow-blp` | link | in review (PR #616; replaces the Node decoder) |
 | WDC5 DB2 reader | wowdev/DBCD (optional) | run | planned, optional |
