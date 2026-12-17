@@ -572,12 +572,16 @@ def check_goldens(dist: Path, golden: Path | None = None):
     an interrupted run's residue must never be able to flip the next
     verdict (observed 2026-12-14 during the #539 merge). model.json is
     the manifest, not a rendered page, so it is excluded from the byte diff
-    and checked by check_golden_manifest instead.
+    and checked by check_golden_manifest instead. The binary about portrait is
+    excluded for the same reason: the about gate grades it and byte-checks
+    the built copy.
     """
     if golden is None:
         golden = GOLDEN
     result = subprocess.run(
-        ["diff", "-r", "--exclude=" + MANIFEST, str(golden), str(dist)],
+        ["diff", "-r", "--exclude=" + MANIFEST,
+         "--exclude=assets",
+         str(golden), str(dist)],
         capture_output=True,
         text=True,
     )

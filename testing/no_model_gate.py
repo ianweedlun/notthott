@@ -64,9 +64,14 @@ ALLOWED_ROOTS = frozenset((
     # browser automation for the design gate (test-only, not a model);
     # added by t_d7b36279's residual PR, whose scope includes design_gate
     "playwright",
+    # host-only about-portrait build tool (content/assets/build_portrait.py):
+    # needs Pillow to re-export the bust; build tooling, not shipped to the
+    # site, so the gate allows the import rather than the tool being hidden
+    "PIL",
     # first-party modules
     "armory_parse", "avatar_armour", "avatar_look", "character_render",
     "client_items", "db_paths", "gates_common", "item_page_gate", "looks",
+    "page_gate",
     "max_durability_fit", "max_durability_wago_gate",
     "memory", "real_model_gate",
     # the WDB parser, imported by its gate for the record constants the
