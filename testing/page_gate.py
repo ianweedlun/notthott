@@ -1796,6 +1796,18 @@ def check_search_pages(dist: Path):
     check_landing_index(dist, full, bootstrap)
     check_search_pending(dist, full, bootstrap)
 
+    # The landing's own header carries the viewport meta (t_a7b61943 D4).
+    # Without it a phone plays the front door back at 980px and the bar the
+    # visitor came for renders at ~7px effective text — a meta-tag absence
+    # axe cannot see (its rule fires only on a present, zoom-blocking meta).
+    landing_raw = (dist / "index.html").read_text()
+    if '<meta name="viewport" content="width=device-width, initial-scale=1">' \
+            not in landing_raw:
+        fail("landing-viewport",
+             "index.html carries no viewport meta — on a 390px phone the "
+             "landing lays out at 980px and its omnibar shrinks to a speck "
+             "the visitor cannot read or tap")
+
     # The shell is where the states render, so the sentence-level rules
     # live there: the floor refusal states the honest reason (usefulness,
     # never a false "cannot match"), and the zero state qualifies absence
@@ -1925,6 +1937,233 @@ def check_search_zero_state(raw: str, full: list, bootstrap: list):
              f"the name {hit['name']!r} sits outside the bounded slice, "
              f"yet the slice-only pane answers it without qualification — "
              f"the bounded asset cannot vouch for rows it does not carry")
+    # The ask handoff carries the typed text (t_a7b61943 D2). The bar says
+    # "Search or ask"; a zero state whose ask door forgets the text makes the
+    # visitor retype the question, which is exactly what shipped (a bare
+    # `<a href="/ask/">`). The probe is plain alphanumerics, so the literal
+    # href the page must render needs no escaping.
+    if f'href="/ask/?q={probe}"' not in loaded:
+        fail("search-ask-handoff",
+             f"the zero state for {probe!r} does not carry the question into "
+             f"an /ask/?q= link: {loaded!r} — the masthead box says 'search "
+             "or ask', and a miss must hand the words to the engine that "
+             "answers them")
+
+
+MASTHEAD_HEADER_RE = re.compile(r'<header class="masthead">(?P<block>.*?)</header>', re.S)
+PLAIN_HEADER_RE = re.compile(r"<header>(?P<block>.*?)</header>", re.S)
+OMNIBAR_FORM_OPEN = '<form class="omnibar" role="search" action="/search/" method="get">'
+OMNIBAR_INPUT_RE = re.compile(r'<input\b[^>]*\btype="search"[^>]*>')
+OMNIBAR_SCRIPT_RE = re.compile(r'<script src="/js/omnibar\.js\?v=([0-9a-f]{16})"></script>')
+HEADER_ANCHOR_RE = re.compile(r"<a\b[^>]*>(.*?)</a>", re.S)
+# Pages that carry no masthead at all. The landing predates the shell and
+# keeps its own hand-written bar (asserted below). Every other page carries
+# the masthead — quest and spell included since t_8ffb64fe rolled them onto
+# `design::shell`, which is what makes the owner's "every page" literal:
+# the exemption set these two kinds sat in is gone, so a new page kind that
+# ships without a masthead fails this rule instead of quietly joining one.
+NO_MASTHEAD_PAGES = {"index.html"}
+# Pages outside the shell that still carry the bar in their own <header> and
+# are asserted separately below (the visitor surface).
+NIGHT_BAR_PAGES = {"character/index.html"}
+
+
+# The omnibar asset, executed over a stub page: the two ids the one box
+# carries (`#omnibar` on shell pages, `#q` on `/search/` after the masthead
+# swap) and the label's two outputs (a question to `/ask/?q=`, a name kept
+# on the form's own GET). A sentence check cannot see a bar that returns
+# early because its hard-coded id is absent — that is how `/` shipped dead
+# on the page keyboard-first visitors live on (t_a7b61943 D3).
+OMNIBAR_HARNESS = """
+const fs = require('fs');
+const payload = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+const docListeners = {};
+const nav = [];
+const bar = {
+  id: payload.id, value: '', tagName: 'INPUT', focused: false, selected: false,
+  form: null,
+  focus: function () { this.focused = true; },
+  select: function () { this.selected = true; },
+  blur: function () { this.focused = false; },
+  addEventListener: function (ev, fn) { this['on_' + ev] = fn; },
+  closest: function () { return this.form; },
+};
+const form = { listeners: {}, addEventListener: function (ev, fn) {
+  this.listeners[ev] = fn; } };
+bar.form = form;
+globalThis.document = {
+  getElementById: function (id) { return id === payload.id ? bar : null; },
+  addEventListener: function (ev, fn) { docListeners[ev] = fn; },
+};
+globalThis.window = globalThis;
+globalThis.location = { assign: function (u) { nav.push(u); } };
+eval(payload.asset);
+// '/' with the focus outside every field.
+if (docListeners.keydown) {
+  docListeners.keydown({ key: '/', target: { tagName: 'BODY' },
+    preventDefault: function () {} });
+}
+const slashFocused = bar.focused;
+// A question, submitted through the bar's own form.
+bar.value = 'what level is the barrens';
+form.listeners.submit({ preventDefault: function () {} });
+const questionNav = nav.length ? nav[nav.length - 1] : null;
+// A plain name: the form's GET must survive, never be swallowed.
+bar.value = 'thunderfury';
+const before = nav.length;
+form.listeners.submit({ preventDefault: function () {} });
+console.log(JSON.stringify({ slashFocused: slashFocused,
+  questionNav: questionNav, suppressed: nav.length !== before }));
+"""
+
+ASK_QUESTION = "/ask/?q=what%20level%20is%20the%20barrens"
+
+
+def check_omnibar_asset(asset_text: str):
+    """The bar's keyboard contract and ask handoff, executed for both ids."""
+    for bar_id in ("omnibar", "q"):
+        out = json.loads(run_node_harness(
+            OMNIBAR_HARNESS, {"asset": asset_text, "id": bar_id},
+            "shell-omnibar"))
+        if out["slashFocused"] is not True:
+            fail("shell-omnibar",
+                 f"/js/omnibar.js does not focus the bar on a page whose box "
+                 f"is #{bar_id} — pressing '/' is dead there. /search/ moved "
+                 "its field into the masthead as #q; the asset binds one id")
+        if out["questionNav"] != ASK_QUESTION:
+            fail("shell-omnibar",
+                 f"/js/omnibar.js does not hand a question to the ask engine: "
+                 f"'what level is the barrens' submitted to "
+                 f"{out['questionNav']!r}, expected {ASK_QUESTION!r} — the "
+                 "bar's label is 'Search or ask', and a question that lands "
+                 "on /search/ is told its name is not in the KB")
+        if out["suppressed"]:
+            fail("shell-omnibar",
+                 "/js/omnibar.js swallowed a plain name submit — a name keeps "
+                 "the form's own GET to /search/, where the index answers it")
+
+
+def check_shell_omnibar(dist: Path):
+    """The one omnibar, on every page that has a shell (t_9bd162ea).
+
+    The owner's complaint was a result page with two nav links named Search
+    and Ask and no search input anywhere: /item carried the masthead and no
+    bar. The fix is one component, `design::omnibar`, rendered inside the
+    masthead of every shell page — and the rules here are what make "one
+    component" mechanical instead of a promise:
+
+    (a) every page with a masthead carries exactly one search input inside
+        it, and the markup is the shared form-first component (GET to
+        /search/) — the id is `omnibar`, except /search/, where the
+        masthead IS that page's own `#q` field (two live boxes on one page
+        is the defect, not the fix);
+    (b) the bar's script asset is linked once, hash-pinned to its bytes —
+        the same discipline the tooltip asset follows;
+    (c) no masthead anchor is named exactly `Search` or `Ask`: those two
+        doors live in the footer, and the bar is the control;
+    (d) every page without a masthead is the landing, whose own bar is
+        asserted here — a page kind with no masthead is a page with no
+        bar, and that is a failure, not an exemption.
+    """
+    asset = dist / "js" / "omnibar.js"
+    if not asset.is_file():
+        fail("shell-omnibar",
+             "/js/omnibar.js is missing — every page links the omnibar's "
+             "keyboard asset, so a render without it is a shell wearing no bar")
+    want_script = hashlib.sha256(asset.read_bytes()).hexdigest()[:16]
+    # The asset's behaviour, executed: '/' focuses the one box whichever id
+    # the page carries, a question goes to the ask engine, a name keeps the
+    # form's GET. The pin below proves the bytes served, never what they do.
+    check_omnibar_asset(asset.read_text())
+    covered = 0
+    for page in sorted(dist.rglob("index.html")):
+        rel = page.relative_to(dist)
+        posix = rel.as_posix()
+        kind = rel.parts[0] if len(rel.parts) > 1 else "root"
+        raw = page.read_text()
+        header = MASTHEAD_HEADER_RE.search(raw)
+        if header is None:
+            if posix in NIGHT_BAR_PAGES:
+                continue
+            if posix not in NO_MASTHEAD_PAGES:
+                fail("shell-omnibar-coverage",
+                     f"{posix}: the page carries no masthead — the omnibar "
+                     "lives in the masthead, so this page has no bar. Every "
+                     "rendered page kind carries the shell; only the landing "
+                     "(index.html) keeps its own hand-written bar")
+            # The landing keeps its own hand-written bar (it predates the
+            # shell); it must still be one #omnibar and no #q second box.
+            if posix == "index.html":
+                if raw.count('id="omnibar"') != 1:
+                    fail("shell-omnibar",
+                         f"{posix}: the landing carries "
+                         f"{raw.count('id=\"omnibar\"')} #omnibar inputs, "
+                         "expected exactly one")
+            continue
+        block = header.group("block")
+        inputs = OMNIBAR_INPUT_RE.findall(block)
+        if len(inputs) != 1:
+            fail("shell-omnibar",
+                 f"{posix}: the masthead carries {len(inputs)} search "
+                 "inputs, expected exactly one — the omnibar is the one "
+                 "search-or-ask control on a page")
+        want_id = "q" if posix == "search/index.html" else "omnibar"
+        if f'id="{want_id}"' not in inputs[0]:
+            fail("shell-omnibar",
+                 f"{posix}: the masthead input is {inputs[0]!r}, not the "
+                 f"shared component's #{want_id} field")
+        if OMNIBAR_FORM_OPEN not in block:
+            fail("shell-omnibar",
+                 f"{posix}: the masthead bar is not the shared form-first "
+                 f"component ({OMNIBAR_FORM_OPEN!r}) — a bespoke bar per "
+                 "page is what the component exists to end")
+        if raw.count('class="omnibar"') != 1:
+            fail("shell-omnibar-double",
+                 f"{posix}: the page carries {raw.count('class=\"omnibar\"')} "
+                 "omnibar forms, expected exactly one — a page that already "
+                 "had a bar must not grow a second one")
+        if 'id="omnibar"' in raw and 'id="q"' in raw:
+            fail("shell-omnibar",
+                 f"{posix}: the page carries both #omnibar and #q — two "
+                 "live search boxes, the duplicate the search shell's "
+                 "masthead swap exists to avoid")
+        scripts = OMNIBAR_SCRIPT_RE.findall(raw)
+        if len(scripts) != 1:
+            fail("shell-omnibar",
+                 f"{posix}: links /js/omnibar.js {len(scripts)} times, "
+                 "expected exactly one hash-pinned URL")
+        if scripts[0] != want_script:
+            fail("shell-omnibar",
+                 f"{posix}: pins /js/omnibar.js to {scripts[0]}, the asset "
+                 f"hashes to {want_script} — a stale promise")
+        for anchor in HEADER_ANCHOR_RE.findall(block):
+            if " ".join(anchor.split()) in ("Search", "Ask"):
+                fail("shell-nav-links",
+                     f"{posix}: the masthead still carries an anchor named "
+                     f"{anchor.strip()!r} — the owner's two buttons. Search "
+                     "and ask are the omnibar's job; the footer keeps the "
+                     "doors")
+        covered += 1
+    # The night visitor surface is the page outside the shell that gains the
+    # same bar: /character/ renders the shared component in its own <header>.
+    visitor = dist / "character" / "index.html"
+    if visitor.is_file():
+        raw = visitor.read_text()
+        header = PLAIN_HEADER_RE.search(raw)
+        block = header.group("block") if header else ""
+        if len(OMNIBAR_INPUT_RE.findall(block)) != 1 or 'id="omnibar"' not in block:
+            fail("shell-omnibar",
+                 "/character/: the visitor page's header carries no "
+                 "single #omnibar — it is a page of this site and gets the "
+                 "same bar")
+        scripts = OMNIBAR_SCRIPT_RE.findall(raw)
+        if scripts != [want_script]:
+            fail("shell-omnibar",
+                 f"/character/: links /js/omnibar.js as {scripts!r}, "
+                 f"expected exactly one URL pinned to {want_script}")
+        covered += 1
+    if covered == 0:
+        fail("shell-omnibar", "no page in the tree carries the omnibar")
 
 
 def check_pages(dist: Path, expected: dict):
@@ -1936,6 +2175,7 @@ def check_pages(dist: Path, expected: dict):
         check_npc_pages(dist, expected)
     if expected["zone_ids"]:
         check_zone_pages(dist, expected)
+    check_shell_omnibar(dist)
     check_search_index(dist, expected)
     check_search_pages(dist)
     check_visitor_pages(dist)
@@ -2311,7 +2551,11 @@ def plant(page_html: str, rule: str) -> str:
     if rule == "recipe-lineage-verbatim":
         return page_html.replace('data-lineage-build="1.60.1.70000"', 'data-lineage-build="1.60.1.99999"', 1)
     if rule == "meta-build-not-lineage":
-        return re.sub(r"\(KB build [\w.]+\)", "(KB build)", page_html, count=1)
+        # Every visible copy: the page's own "Read model built at" line and
+        # the shell footer both name the model's build, so a plant that
+        # strips one leaves the other vouching — the lie is the build
+        # absent from the page entirely while the lineage build stays.
+        return re.sub(r"\(KB build [\w.]+\)", "(KB build)", page_html)
     if rule == "kb-by-construction-source":
         # A kb cell whose source is NEITHER a db/table/id row nor a
         # kb-by-construction/<table> name — an invented stamp.
@@ -2353,9 +2597,12 @@ def plant(page_html: str, rule: str) -> str:
             'data-absent="1">the KB records no quest_level for this quest</td>',
             'data-absent="1"></td>', 1)
     if rule == "quest-no-wowhead":
+        # The shell owns the `<main>` tag now, so anchor on the page's own
+        # `<h1>` — a plant keyed to a template string that moved no-ops and
+        # reports green over an unplanted tree.
         return page_html.replace(
-            "<main>",
-            '<main><a href="https://www.wowhead.com/quest=704">w</a>', 1)
+            "<h1>",
+            '<h1><a href="https://www.wowhead.com/quest=704">w</a>', 1)
     if rule == "quest-visible-source":
         return re.sub(r"KB build [\w.]+", "KB build", page_html)
     if rule == "quest-no-host-paths":
@@ -2410,6 +2657,34 @@ def plant(page_html: str, rule: str) -> str:
         return page_html.replace(
             "'the full index is still loading here'",
             "'the full index did not load here'", 1)
+    if rule == "shell-omnibar":
+        # The shipped defect, exactly: a masthead with nav links and no
+        # input — the result page the owner landed on.
+        return page_html.replace(OMNIBAR_FORM_OPEN
+                                 + '<input id="omnibar" name="q" type="search" '
+                                   'placeholder="Search or ask" autocomplete="off" '
+                                   'aria-label="Search or ask"></form>', "", 1)
+    if rule == "shell-nav-links":
+        # The owner's two buttons as they shipped: masthead anchors named
+        # exactly Search and Ask, competing with the bar.
+        return page_html.replace(
+            "</nav>",
+            '</nav><a href="/search/">Search</a> <a href="/ask/">Ask</a>', 1)
+    if rule == "shell-omnibar-double":
+        # A second bar on the page that already carries one — the duplicate
+        # the search shell's masthead swap exists to avoid.
+        return page_html.replace(
+            '<div id="results"></div>',
+            '<div id="results"></div>' + OMNIBAR_FORM_OPEN
+            + '<input id="omnibar" name="q" type="search" '
+              'placeholder="Search or ask" autocomplete="off" '
+              'aria-label="Search or ask"></form>', 1)
+    if rule == "shell-omnibar-coverage":
+        # The pre-shell template, exactly: a spell/quest page rendered with
+        # content and no masthead (no nav, no bar, no viewport meta). The
+        # bare template the owner found on 38,274 pages must die by name —
+        # these kinds carry the shell now, so "no masthead" is a defect.
+        return MASTHEAD_HEADER_RE.sub("", page_html, count=1)
     raise AssertionError(rule)
 
 
@@ -2545,6 +2820,16 @@ def self_test(dist: Path):
         # by name.
         "zone-quests-table": zone_dir / "14/index.html",
         "zone-quest-links": zone_dir / "14/index.html",
+        # The shell's one omnibar (t_9bd162ea): the shipped defect (nav links
+        # and no bar), the owner's two buttons back in the masthead, and a
+        # second bar on the page that already carries one.
+        "shell-omnibar": item_dir / "872/index.html",
+        "shell-nav-links": item_dir / "872/index.html",
+        "shell-omnibar-double": dist / "search" / "index.html",
+        # The quest+spell shell rollout (t_8ffb64fe): both kinds left the
+        # exemption set, so the pre-shell bare template — content, no
+        # masthead, no bar — must die by name on a spell page.
+        "shell-omnibar-coverage": spell_dir / "500/index.html",
     }
     # escaping plants on the hostile SPELL page too — one rule, both shapes.
     escaping_spell = spell_dir / "505/index.html"
@@ -2558,6 +2843,15 @@ def self_test(dist: Path):
         page_path.write_text(plant(pristine[page_path], rule))
         refuse(rule, rule)
         page_path.write_text(pristine[page_path])
+
+    # The same rollout on a quest page (t_8ffb64fe): the masthead is there
+    # and the bar is gone — the per-page input rule must reach the kinds
+    # that shipped without a shell, not just the ones that always had one.
+    quest_shell = quest_dir / "700" / "index.html"
+    quest_shell_pristine = quest_shell.read_text()
+    quest_shell.write_text(plant(quest_shell_pristine, "shell-omnibar"))
+    refuse("shell-omnibar", "shell-omnibar (quest page masthead bar removed)")
+    quest_shell.write_text(quest_shell_pristine)
 
     # ---- the visitor surface rules ----
     visitor = dist / "character" / "index.html"
@@ -2801,6 +3095,15 @@ def self_test(dist: Path):
     refuse("search-zero-state", "search-zero-state (discarded index)")
     shell.write_text(pristine_shell)
 
+    # search-ask-handoff (t_a7b61943 D2): the shipped dead end — the zero
+    # state's ask door drops what the visitor typed, so the question has to
+    # be retyped at the one surface that can answer it. The plant restores
+    # the bare href on every state that carries it.
+    shell.write_text(pristine_shell.replace(
+        "' + askHref + '", "' + '/ask/' + '"))
+    refuse("search-ask-handoff", "search-ask-handoff (bare ask link)")
+    shell.write_text(pristine_shell)
+
     # search-inline: the index is an asset, never page data — a page that
     # carries the inline `var INDEX` object (the shared block the size
     # gate used to lease) must die.
@@ -2829,6 +3132,15 @@ def self_test(dist: Path):
     asset.write_text(json.dumps(planted_boot))
     refuse("search-inline", "search-inline (tampered asset)")
     asset.write_text(pristine_asset)
+
+    # landing-viewport (t_a7b61943 D4): the pre-mobile front door exactly as
+    # it shipped — no viewport meta, so a 390px phone lays the landing out at
+    # 980px and the bar renders at ~7px. Stripped, not reworded.
+    landing.write_text(pristine_landing.replace(
+        '<meta name="viewport" content="width=device-width, initial-scale=1">\n',
+        "", 1))
+    refuse("landing-viewport", "landing-viewport (no viewport meta)")
+    landing.write_text(pristine_landing)
 
     # search-landing: the full-index upgrade is discarded — the landing
     # answers only from the bounded slice while claiming the full loaded.
@@ -2980,11 +3292,13 @@ def main():
         check_quest_pages(dist, expected, fixture_traps=False)
         if expected["npc_ids"]:
             check_npc_pages(dist, expected)
+        check_shell_omnibar(dist)
         check_search_index(dist, expected)
         check_search_pages(dist)
         check_visitor_pages(dist)
         print("PAGE_GATE OK supplied tree: item/spell/quest/npc provenance, absence, "
-              "stamps, search index, search shell, visitor surface all green")
+              "stamps, shell omnibar, search index, search shell, visitor "
+              "surface all green")
         return
 
     # A root unique to THIS run: two runs on one shared fixed path destroy

@@ -137,7 +137,12 @@ and on every push to main:
   the candidate and record its row in
   `docs/decisions/2026-12-16-prior-art-licence-screen.md` in the same PR.
   A missing row sets `premise/review`.
-- A PR with no `## Premises` block gets `premise/review`.
+- A PR with no `## Premises` block is **ok**: it relies on nothing named,
+  so the premise gate has nothing to re-check. *(Amendment 2026-12-17, owner
+  order in conversation: the blanket no-block → review rule forced every PR
+  to cite something and parked premise-clean work — the whole omnibar wave
+  sat in premise/review because its PRs cited no decision. The block is
+  required when premises exist; the prior-art screen applies regardless.)*
 
 `premise/review` means the owner (or a proxy) judges whether the PR still
 fits the project; `premise/stale` means it cites something that has moved
