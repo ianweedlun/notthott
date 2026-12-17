@@ -258,6 +258,17 @@ jobs:
         # .github/workflows/premise-check.yml: premise staleness, the
         # prior-art gate, the disarm command, and the fail-loud contract.
         run: python3 testing/premise_check.py --self-test
+      - name: the premise gate is asserted to have run at the head (self-test)
+        # t_7f99af18: a startup-failed premise suite creates zero check runs,
+        # so `gh pr checks` cannot see a dead gate. The live mode reads the
+        # Actions runs API at the verified head and refuses startup_failure,
+        # a run missing on a handoff tree, a pending run, or a non-success
+        # one; it belongs to the cold verify (the head is the verifier's, and
+        # this run's own premise leg may still be queued), so CI runs the
+        # plants only. The live call is
+        # `python3 testing/premise_run_gate.py --head <sha>` from the
+        # verified tree.
+        run: python3 testing/premise_run_gate.py --self-test
 
   importer:
     runs-on: ubuntu-latest
