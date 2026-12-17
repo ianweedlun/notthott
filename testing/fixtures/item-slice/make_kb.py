@@ -190,11 +190,16 @@ def main():
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (869, "Cheap Item", "Armor", "Common", 0, 0, "https://www.wowhead.com/item=869", None, 'Elwynn Forest', 'Alliance', 5, 15))
     
-    # NULL item_class/quality/sell_price_copper (id=870)
+    # NULL item_class/sell_price_copper (id=870). Quality is NOT one of this
+    # row's holes any more: every item in this fixture carries a quality,
+    # because the read model never leaves one NULL (19,377 of 19,377 rows in
+    # the model of record carry both quality and quality_id) and the item
+    # gate now refuses a row without one. The remaining NULL fields still
+    # exercise the absence sentences.
     cursor.execute("""
         INSERT INTO items (id, name, item_class, quality, sell_price_copper, starts_quest, wowhead, effects, zone, faction, min_level, max_level) 
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, (870, "Null Fields Item", None, None, None, 0, "https://www.wowhead.com/item=870", 'Use: Restores 100 health.', None, None, None, None))
+    """, (870, "Null Fields Item", None, "Common", None, 0, "https://www.wowhead.com/item=870", 'Use: Restores 100 health.', None, None, None, None))
     
     # NULL name (id=871)
     cursor.execute("""
@@ -275,8 +280,15 @@ def main():
     # ranking gate's probes a same-length, same-kind band that only the
     # id tier can order.
     cursor.executemany(
-        "INSERT INTO items (id, name, wowhead) VALUES (?, ?, ?)",
-        [(i, f"Filler Item {i}", f"https://www.wowhead.com/item={i}")
+        "INSERT INTO items (id, name, wowhead, quality) VALUES (?, ?, ?, ?)",
+        [(i, f"Filler Item {i}", f"https://www.wowhead.com/item={i}",
+          # Every row carries a quality (the model of record leaves none
+          # NULL). 100/101/102 are the Artifact, Heirloom and Poor rows: the
+          # tiers the old six-value lookups had no slot for or printed as
+          # ink, so the fixture proves all eight colour — and the gate
+          # refuses a card without its tier class.
+          "Artifact" if i == 100 else "Heirloom" if i == 101 else
+          "Poor" if i == 102 else "Common")
          for i in range(100, 170)],
     )
 
