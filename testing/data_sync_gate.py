@@ -24,8 +24,8 @@ downstream reference is compared against it:
                              current store row count or a registered exception
 8. `client-data-index`       docs/client-data-index.md counts, once it exists
                              in the tree (its own rule, now enforced)
-9. `docs-build-strings`      data/AGENTS.md, docs/STATE.md live-state lines,
-                             docs/wdb-harvest.md build strings
+9. `docs-build-strings`      data/AGENTS.md and docs/wdb-harvest.md build
+                             strings (live state is the board, outside CI)
 
 Host store vs CI: `wow-sync/` is host-local (gitignored). When the staged
 store's source.json is present the gate uses its values as the truth and
@@ -73,7 +73,6 @@ ASSEMBLER_REL = "data/importer/scripts/cdn_assembler.py"
 WAGO_GATE_REL = "testing/max_durability_wago_gate.py"
 INDEX_REL = "docs/client-data-index.md"
 AGENTS_REL = "data/AGENTS.md"
-STATE_REL = "docs/STATE.md"
 HARVEST_REL = "docs/wdb-harvest.md"
 
 # Known row-count pins outside the store itself: a file that must still
@@ -103,15 +102,6 @@ COUNT_SCAN_EXCLUDED = ("testing/fixtures/", "testing/data_sync_gate.py")
 COUNT_LITERAL = re.compile(r"\b(19|20)\d{3}\b")
 FULL_BUILD = re.compile(r"\b1\.\d+\.\d+\.(\d{5})\b")
 SHORT_BUILD = re.compile(r"\b(7\d{4})\b")
-# The two live-state constructions that name the world DB's build. Both
-# hold in today's STATE.md and in the lean split. Scoped to the token in
-# the construction itself, never the whole line: historical narrative
-# legitimately names old builds on the same line (moving to HISTORY.md).
-WORLD_DB_PHRASES = (
-    (re.compile(r"\bour own (7\d{4}) DB\b"), "our own <build> DB"),
-    (re.compile(r"\b(7\d{4}) oracle-derived world DB\b"),
-     "<build> oracle-derived world DB"),
-)
 
 
 class Store:
@@ -409,19 +399,6 @@ def rule_docs_build_strings(tree, store):
             if stale:
                 bad.append(f"{rel}: build string(s) {stale} != the store's "
                            f"{want!r}")
-    state, miss = read_or_missing(tree, STATE_REL)
-    if miss:
-        return bad + [miss], []
-    if store.build not in state:
-        bad.append(f"{STATE_REL}: the live state does not name the live "
-                   f"build {store.build!r}")
-    for pattern, shape in WORLD_DB_PHRASES:
-        for m in pattern.finditer(state):
-            if m.group(1) != store.short:
-                bad.append(f"{STATE_REL}: live-state construction "
-                           f"'{shape}' names build {m.group(1)!r}, the store "
-                           f"is pinned at {store.short!r} (context: "
-                           f"{m.group(0)!r})")
     return ([f"docs prose drifted from the store build: " + "; ".join(bad)]
             if bad else []), []
 
@@ -524,12 +501,6 @@ def mini_tree():
         "| `Item` / `ItemSparse` | 31,984 / **19,377 named** | the corpus |\n"
         "| `icons/` (BLP) | — | icons |\n"
     )
-    state = (
-        "# STATE\n\n"
-        f"re-point to `.../{MINI_BUILD}/SkillLine.csv`\n\n"
-        f"world DB: our own {MINI_SHORT} DB derived from the "
-        "client-data oracle\n"
-    )
     return {
         MANIFEST_REL: mini_manifest(),
         f"{STORE_REL}/{MINI_BUILD}/source.json": MINI_SOURCE,
@@ -548,7 +519,6 @@ def mini_tree():
         "testing/clean_probe.py": "PIN = 19377  # a store row count\n",
         INDEX_REL: index,
         AGENTS_REL: f"census pinned at {MINI_BUILD} under importer/\n",
-        STATE_REL: state,
         HARVEST_REL: f"--build {MINI_SHORT} --expect-build {MINI_SHORT}\n",
     }
 
@@ -597,15 +567,6 @@ def plants():
          {AGENTS_REL: "census pinned at 1.60.1.77776 under importer/\n"}, []),
         ("docs-build-strings",
          {HARVEST_REL: "--build 77776 --expect-build 77776\n"}, []),
-        ("docs-build-strings",
-         {STATE_REL: ("# STATE\n\n"
-                      f"world DB: our own {MINI_SHORT} DB derived from the "
-                      "client-data oracle\n")}, []),
-        ("docs-build-strings",
-         {STATE_REL: ("# STATE\n\n"
-                      "re-point to `.../1.60.1.77777/SkillLine.csv`\n\n"
-                      "world DB: our own 77776 DB derived from the "
-                      "client-data oracle\n")}, []),
     ]
 
 
