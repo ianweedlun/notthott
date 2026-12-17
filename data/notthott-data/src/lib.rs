@@ -1903,6 +1903,61 @@ impl ReadModel {
         Ok(rewards)
     }
 
+    /// The quests that hand `item_id` out — the item page's "Reward from"
+    /// table, the reverse of [`ReadModel::quest_rewards`] over the same
+    /// table. Ordered by quest id (deterministic, no set iteration). A quest
+    /// whose name the model lacks is a `QuestRef` whose route says it has no
+    /// page, never a link to a 404. `GroupAbsent` when the model predates the
+    /// quests group.
+    pub fn item_reward_quests(&self, item_id: i64) -> Result<Vec<QuestRef>, ReadError> {
+        if !self.has_quest_rewards {
+            return Err(self.group_absent("quests"));
+        }
+        let sql = "SELECT q.id, q.name FROM r_quest_rewards r \
+                   JOIN r_quests q ON q.id = r.quest_id \
+                   WHERE r.item_id = ?1 ORDER BY q.id ASC";
+        let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+        let rows = stmt
+            .query_map([item_id], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, Option<String>>(1)?))
+            })
+            .map_err(query_failed)?;
+        let mut quests = Vec::new();
+        for row in rows {
+            let (id, name) = row.map_err(query_failed)?;
+            let route = self.quest_route(Some(id))?;
+            quests.push(QuestRef { id, name, route });
+        }
+        Ok(quests)
+    }
+
+    /// Every (item, quest) reward pair, ascending by `(item_id, quest id)` —
+    /// one pass for a renderer that draws every item page. Empty (never a
+    /// refusal) when the model predates the quests group: the reward table
+    /// is empty there, and the page honestly shows no table.
+    pub fn item_reward_quests_all(&self) -> Result<Vec<(i64, QuestRef)>, ReadError> {
+        if !self.has_quest_rewards {
+            return Ok(Vec::new());
+        }
+        let sql = "SELECT r.item_id, q.id, q.name FROM r_quest_rewards r \
+                   JOIN r_quests q ON q.id = r.quest_id \
+                   ORDER BY r.item_id ASC, q.id ASC";
+        let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?,
+                    row.get::<_, Option<String>>(2)?))
+            })
+            .map_err(query_failed)?;
+        let mut pairs = Vec::new();
+        for row in rows {
+            let (item_id, id, name) = row.map_err(query_failed)?;
+            let route = self.quest_route(Some(id))?;
+            pairs.push((item_id, QuestRef { id, name, route }));
+        }
+        Ok(pairs)
+    }
+
     /// Where a link to quest `id` may go: a link to a nameless or absent
     /// quest is a 404, not a page — the same route contract as items.
     fn quest_route(&self, id: Option<i64>) -> Result<ItemRoute, ReadError> {
