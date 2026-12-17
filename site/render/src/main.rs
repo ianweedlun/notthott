@@ -1802,8 +1802,7 @@ fn render_item_page(
 </table>
 </div>
 <p>Item {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
-{drops_html}
-{relations_html}
+{drops_html}{relations_html}
 {comments}
 </div>"#,
         quality_class = item_quality_class(&item.quality),
