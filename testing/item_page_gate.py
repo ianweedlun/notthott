@@ -1438,7 +1438,9 @@ def main():
         check_pages(dist, model_stamps(model), model)
         check_icons(dist)
         check_drop_sources(dist, model)
-        check_relation_tables(dist, model)
+        # The fixture traps name fixture rows (868/870/874, the rep row);
+        # a supplied tree is another model under the same rules.
+        check_relation_tables(dist, model, fixture_traps=False)
         check_search_index(dist, expected_rows)
         if golden is not None:
             check_golden_manifest(model, golden)
