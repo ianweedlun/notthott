@@ -15,11 +15,15 @@ overlay, with a second tree as the no-regression control:
     stamps, assert the eight pages render with the 19019 shape, assert both
     indices gained exactly those rows, and assert every other item page is
     byte-identical between the two trees;
+  * field-level: every sell_price_copper receipt names the historical tree
+    its value is pinned to (build + date) and never says "same build", and
+    the max_durability receipt keeps its stale-extract standing;
   * run `item_page_gate.py --model ... --dist ...` in supplied mode over the
     overlay tree, the gate that gates the real corpus.
 
-`--self-test` plants a defect (the 16682 row removed from the overlay, with
-its manifest re-declared honestly) and proves the gate dies by name. Usage:
+`--self-test` plants two defects — the 16682 row removed from the overlay
+(with its manifest re-declared honestly) and the eight sell-price receipts
+put back to "same build" — and proves the gate dies by name on each. Usage:
 
   item_name_overlay_gate.py
   item_name_overlay_gate.py --self-test
@@ -28,6 +32,7 @@ its manifest re-declared honestly) and proves the gate dies by name. Usage:
 import base64
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -70,6 +75,15 @@ CLAIM_FIELDS = ("sell_price_copper", "item_class", "quality",
                 "starts_quest", "max_durability")
 FIXTURE_EPOCH = 1795000000
 PLANT_ENV = "NOTTHOTT_ITEM_NAME_OVERLAY_PLANT"
+AGE_PLANT_ENV = "NOTTHOTT_ITEM_NAME_OVERLAY_AGE_PLANT"
+# The ONE historical tree the sell prices are pinned to (declared by the
+# overlay's source.json and its dataset's sell_price_source sentence). These
+# expectations are hand-pinned here, never read back from the model the gate
+# verifies: a gate that trusts the code it gates is not a gate.
+SELL_PRICE_BUILD = "1.60.1.71346"
+SELL_PRICE_BUILT_AT = "2026-12-14T15:30:03Z"
+SELL_PRICE_AGE = (f"pinned to KB {SELL_PRICE_BUILD} · built "
+                 f"{SELL_PRICE_BUILT_AT[:10]}")
 # A one-pixel PNG: the icon bytes the render ships, and nothing more.
 PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAF"
@@ -222,7 +236,11 @@ def check_model(model, present):
         for key, want in (("item_name_overlay_sha256", declared),
                           ("item_name_overlay_rows", "8"),
                           ("item_name_overlay_version", "1"),
-                          ("item_name_overlay_dataset", DATASET)):
+                          ("item_name_overlay_dataset", DATASET),
+                          ("item_name_overlay_sell_price_build",
+                           SELL_PRICE_BUILD),
+                          ("item_name_overlay_sell_price_built_at",
+                           SELL_PRICE_BUILT_AT)):
             if meta.get(key) != want:
                 fail("overlay-pin", f"read_model_meta[{key}] is "
                      f"{meta.get(key)!r}, expected {want!r}")
@@ -259,6 +277,79 @@ def check_page(raw):
     if raw.count('<p class="receipt"') < 4 \
             or '<small class="src">' not in raw:
         fail("claim-rows", "item 16682: claim rows lack receipts and sources")
+
+
+def claim_cell(raw, field):
+    """The `<td ...>` opening tag and inner HTML of one claim row."""
+    match = re.search(
+        rf'(<td\b[^>]*data-field="{re.escape(field)}"[^>]*>)(.*?)</td>',
+        raw, re.DOTALL)
+    return (match.group(1), match.group(2)) if match else ("", "")
+
+
+def check_receipt_ages(overlay):
+    """Field-level receipt-age rule (the check that would have caught D1).
+
+    Each of the eight sell prices is pinned to the pre-#623 tree, not to
+    this build. Its receipt must name that tree's KB build and date in the
+    age slot, carry that tree's stamp in `data-built-at`, and never claim
+    "same build". The hatch is field-scoped: the max_durability receipt
+    keeps its own stale-extract standing, and no other claim row gains the
+    pinned wording.
+    """
+    for ident in sorted(NAMES):
+        raw = (overlay / "item" / str(ident)
+               / "index.html").read_text(encoding="utf-8")
+        opening, inner = claim_cell(raw, "sell_price_copper")
+        if not opening:
+            fail("receipt-age", f"item {ident}: no sell_price_copper cell")
+        if f'data-built-at="{SELL_PRICE_BUILT_AT}"' not in opening:
+            fail("receipt-age", f"item {ident}: the sell price does not "
+                 f"carry the pinned tree's stamp {SELL_PRICE_BUILT_AT!r}")
+        receipt = re.search(r'<p class="receipt"([^>]*)>', inner)
+        if not receipt:
+            fail("receipt-age", f"item {ident}: no sell-price receipt")
+        attrs = receipt.group(1)
+        age = re.search(r'data-age="([^"]*)"', attrs)
+        built = re.search(r'data-built-at="([^"]*)"', attrs)
+        if not age or age.group(1) != SELL_PRICE_AGE:
+            fail("receipt-age", f"item {ident}: the sell-price receipt age "
+                 f"is {age.group(1) if age else None!r}, expected "
+                 f"{SELL_PRICE_AGE!r}")
+        if not built or built.group(1) != SELL_PRICE_BUILT_AT:
+            fail("receipt-age", f"item {ident}: the receipt's own "
+                 f"data-built-at lies about the pinned tree")
+        span = re.search(r'<span class="receipt-age">(.*?)</span>', inner,
+                         re.DOTALL)
+        if not span or span.group(1) != SELL_PRICE_AGE:
+            fail("receipt-age", f"item {ident}: the visible receipt age "
+                 f"does not name the pinned historical source and date")
+        if "same build" in inner:
+            fail("receipt-age", f"item {ident}: a value from the pinned "
+                 f"historical tree still says 'same build'")
+        if raw.count(SELL_PRICE_AGE) != 2:
+            fail("receipt-age", f"item {ident}: the pinned standing leaked "
+                 f"onto another claim row or disappeared from the receipt")
+        durability = claim_cell(raw, "max_durability")[1]
+        if ('data-verb="The-extract-is-stale"' not in durability
+                or 'data-age="replacement pending"' not in durability):
+            fail("receipt-age", f"item {ident}: the max_durability receipt "
+                 f"lost its stale-extract standing")
+
+
+def plant_receipt_age(dist):
+    """Re-plant D1: sell-price receipts lie about their age again."""
+    for ident in sorted(NAMES):
+        path = dist / "item" / str(ident) / "index.html"
+        raw = path.read_text(encoding="utf-8")
+        planted = raw.replace(f'data-age="{SELL_PRICE_AGE}"',
+                              'data-age="same build"')
+        planted = planted.replace(
+            f'<span class="receipt-age">{SELL_PRICE_AGE}</span>',
+            '<span class="receipt-age">same build</span>')
+        assert planted != raw, \
+            f"item {ident}: the receipt-age plant did not bite"
+        path.write_text(planted, encoding="utf-8")
 
 
 def check_indices(baseline, overlay):
@@ -337,16 +428,20 @@ def run_gate(root, plant=False):
     overlay_model = root / "overlay.db"
     shutil.copy2(model1, overlay_model)
     overlay = render(root, overlay_model, icon_dir)
+    if AGE_PLANT_ENV in os.environ:
+        plant_receipt_age(overlay)
     check_model(baseline_model, present=False)
     check_model(overlay_model, present=True)
     check_trees(baseline, overlay)
+    check_receipt_ages(overlay)
     # The supplied-mode gate is the one that gates the real corpus: rules over
     # the tree it was rendered from, expectations read from that model.
     run(["python3", "testing/item_page_gate.py", "--model",
          str(overlay_model), "--dist", str(overlay)])
     print("ITEM_NAME_OVERLAY_GATE OK: 8 backfilled r_items rows, 8 new "
-          "pages with the 19019 shape, both indices, no changed existing "
-          "page, supplied item_page_gate green")
+          "pages with the 19019 shape, both indices, truthful sell-price "
+          "receipt ages, no changed existing page, supplied item_page_gate "
+          "green")
 
 
 def self_test():
@@ -366,6 +461,23 @@ def self_test():
             print(proc.stdout + proc.stderr)
             return 1
         print("planted missing-16682-overlay-row: refused by name")
+    # The receipt-age plant: D1 itself, on all eight pages. The gate must
+    # die by the FIELD rule's name, not just any refusal.
+    with tempfile.TemporaryDirectory(
+            prefix="notthott-named-item-overlay-age-self-test-") as tmp:
+        env = {**os.environ, AGE_PLANT_ENV: "1"}
+        proc = subprocess.run(
+            [sys.executable, "testing/item_name_overlay_gate.py",
+             "--from-self-test"], cwd=REPO, capture_output=True,
+            text=True, env=env)
+        output = proc.stdout + proc.stderr
+        if proc.returncode == 0 \
+                or "ITEM_NAME_OVERLAY_GATE FAIL receipt-age" not in output:
+            print("ITEM_NAME_OVERLAY_GATE SELF-TEST FAIL: the planted "
+                  "same-build sell-price receipts passed the gate")
+            print(output)
+            return 1
+        print("planted same-build-sell-price-receipt: refused by name")
     print("ITEM_NAME_OVERLAY_GATE OK self-test green")
     return 0
 

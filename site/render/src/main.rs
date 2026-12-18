@@ -1263,9 +1263,11 @@ fn item_field_row(
 ///
 /// `note`/`claim` are the durability source's replacement-registry standing:
 /// a note travels with a known value that no current extract backs, a claim
-/// is the landed wording a current source renders. Both are data from the
-/// build (read_model_meta), not a page special case; every other row passes
-/// `None, None`.
+/// is the landed wording a current source renders. `fixed_age` is the other
+/// use of `Receipt.age`: a value pinned to a named historical build prints
+/// that build and its age instead of the assembly stamp's "same build".
+/// All three are data from the build (read_model_meta), not a page special
+/// case; every other row passes `None, None, None`.
 #[allow(clippy::too_many_arguments)]
 fn item_int_field_row(
     label: &str,
@@ -1276,6 +1278,7 @@ fn item_int_field_row(
     page_built_at: &str,
     note: Option<&str>,
     claim: Option<&str>,
+    fixed_age: Option<&str>,
 ) -> String {
     match field {
         Field::Answered {
@@ -1302,7 +1305,7 @@ fn item_int_field_row(
                 capability: "items",
                 page: Some(&page),
                 full: false,
-                age: if stale { Some("replacement pending") } else { None },
+                age: if stale { Some("replacement pending") } else { fixed_age },
             });
             let mut source_note = String::new();
             if let Some(note) = note {
@@ -1958,6 +1961,21 @@ fn render_item_page(
         Some(r) => (None, (!r.claim.is_empty()).then_some(r.claim.as_str())),
         None => (None, None),
     };
+    // A named overlay pins its sell prices to one HISTORICAL tree. The build
+    // records that tree's KB build and read-model stamp in read_model_meta,
+    // and the data layer gives THAT field its own age. The receipt prints
+    // them through the existing fixed-age hatch instead of deriving "same
+    // build" from the read model's assembly stamp. Data, not a page special
+    // case: a model with no pinned overlay renders exactly as before.
+    let sell_price_pin = model.sell_price_pin().unwrap_or(None);
+    let pinned_age = match (sell_price_pin.as_ref(), &item.sell_price_copper) {
+        (Some(pin), Field::Answered { stamp: Stamp::Kb { db, .. }, .. })
+            if db == &pin.dataset =>
+        {
+            Some(design::pinned_age(&pin.built_at, &pin.build))
+        }
+        _ => None,
+    };
     let mut rows = String::new();
     rows.push_str(&item_int_field_row(
         "Sell price",
@@ -1968,6 +1986,7 @@ fn render_item_page(
         page_built_at,
         None,
         None,
+        pinned_age.as_deref(),
     ));
     rows.push_str(&item_field_row(
         "Item class",
@@ -1997,6 +2016,7 @@ fn render_item_page(
         page_built_at,
         None,
         None,
+        None,
     ));
     // The Wowhead citation row is gone outright (owner ruling §2,
     // docs/decisions/2026-12-14-owner-directives-late.md): no item page
@@ -2012,6 +2032,7 @@ fn render_item_page(
         page_built_at,
         replacement_note,
         replacement_claim,
+        None,
     ));
 
     // The client's own icon (tier `client`), when this render carries an

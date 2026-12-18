@@ -287,6 +287,15 @@ fn age_label(built_at: &str, page_built_at: &str) -> String {
     }
 }
 
+/// The fixed age standing for a value pinned to a named historical build —
+/// the `Receipt.age` hatch's second use. It names the build the value came
+/// from and when that tree was built, instead of measuring the assembly
+/// stamp and printing "same build" for a four-day-old number. `age_label`
+/// itself stays general: no claim is mislabelled by a special case.
+pub fn pinned_age(built_at: &str, build: &str) -> String {
+    format!("pinned to KB {} · built {}", build, short_date(built_at))
+}
+
 fn short_date(raw: &str) -> String {
     raw.get(..10).filter(|d| d.as_bytes().get(4) == Some(&b'-')).unwrap_or(raw).to_string()
 }
@@ -329,7 +338,9 @@ pub struct Receipt<'a> {
     pub full: bool,
     /// A fixed age instead of the built-at/page age: the stale-extract
     /// receipt states its standing ("replacement pending") rather than
-    /// measuring a gap that would say "same build" for a 2024 extract.
+    /// measuring a gap that would say "same build" for a 2024 extract, and
+    /// a value pinned to a historical tree names that tree's build and age
+    /// (see [`pinned_age`]) instead of the assembly stamp's "same build".
     pub age: Option<&'a str>,
 }
 
