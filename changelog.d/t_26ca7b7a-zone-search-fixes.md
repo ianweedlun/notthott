@@ -42,7 +42,8 @@ live process still answered 404 for every `/zone/` URL.
   `/zone/45/` is 200 with the zone identity row, `/zone/16941/` is 404, the
   served `/search.json` carries the `zone` kind, `"arathi highlands"`
   resolves to exactly one zone row (45), and no zone row is a duplicate or a
-  placeholder. Run it after `systemctl --user restart notthott-site`.
+  placeholder. Run it against the served process after the tree is swapped
+  (the unit byte-serves `site/dist` per request; it is never restarted).
 
 ### Not changed
 
@@ -54,8 +55,27 @@ live process still answered 404 for every `/zone/` URL.
 
 ### Verified
 
-- Deployed: KB rebuilt (1,375 AreaTable rows → 1,334 zone rows), read model
-  rebuilt, site re-rendered (74,291 suggest rows), serving unit restarted.
-  `zone_live_smoke.py` on the live process: `/zone/45/` 200, `/zone/16941/`
-  404, 1,334 zone rows, `"arathi highlands"` → 1 row, 0 collisions, 0
-  placeholders.
+- Head tree (the unmerged `t_26ca7b7a-zone-fixes` branch): the cold verify
+  of PR #669 and CI's site+data gate group are green on criteria 1, 2, 4, 5
+  (exact head, zones-are-places, no golden regressions, 390px probe). This
+  section records the deploy path (criterion 3), the one refusal.
+- Deployed to the bleeding edge: the served tree is
+  `/home/ian/projects/notthott/site/dist`, byte-served per request by the
+  `notthott-site` unit (the owner's NPM fronts it); `zone_live_smoke.py`
+  grades that process at `http://127.0.0.1:8765`. This is an UNMERGED head
+  deployed for owner-visible verification — `origin/main` does not yet carry
+  the zone fixes, so the receipt describes this PR's head, not main. The
+  unit is NOT restarted: `wow_read_build.py --force` rebuilt the read model
+  (old db backed up), the renderer was built from this head, and the tree
+  swapped in atomically (staging-swap; failure leaves the old tree serving).
+- `make_fixture_golden.py --check` and `real_model_gate.py --model
+  <wow_read.db> --dist site/dist --professions-map <SkillLine.csv>` exit 0.
+  Live: `/about/` 200, build chip matches `read_model_meta.build`
+  (`1.60.1.71427`), `/search/` carries `nttQualityClass`,
+  `search-index.json` rows carry `quality`.
+- `python3 testing/zone_live_smoke.py` → `ZONE_LIVE_SMOKE OK
+  http://127.0.0.1:8765: /zone/45/ 200, /zone/16941/ 404, 1334 zone rows,
+  "arathi highlands" -> 1 row, 0 collisions, 0 placeholders`. Served-tree
+  provenance: checkout `24a70198b520ae0cc03b36a5e3be6f5e431cbde7`,
+  `site/dist` mtime `2026-12-18T14:41:28Z` (`09:41:28 -0500`),
+  `read_model_meta.build 1.60.1.71427`.
