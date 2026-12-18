@@ -1063,6 +1063,31 @@ impl ReadModel {
         }
         Ok(zones)
     }
+
+    /// The quests whose own client `area` id is this zone, ordered by name
+    /// then id (a fixed, deterministic order — never a map iteration). These
+    /// are the same rows the zone's `quests` count aggregates over, so the
+    /// Identity row and the Quests table cannot disagree: one source, two
+    /// views. Each row is a full `Quest`, so the name and level cells carry
+    /// the same stamps the quest page renders.
+    pub fn zone_quests(&self, area_id: i64) -> Result<Vec<Quest>, ReadError> {
+        if !self.has_quests_group {
+            return Err(self.group_absent("quests"));
+        }
+        let sql = "SELECT id, name, quest_level, required_level, faction, zone, \
+                   start_npc, end_npc, source_db, source_table, source_id, \
+                   built_at, start_where, end_where \
+                   FROM r_quests WHERE area_id = ?1 ORDER BY name ASC, id ASC";
+        let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+        let rows = stmt
+            .query_map([area_id], map_quest_row)
+            .map_err(query_failed)?;
+        let mut quests = Vec::new();
+        for row in rows {
+            quests.push(row.map_err(query_failed)?);
+        }
+        Ok(quests)
+    }
 }
 
 /// One named spell, as `r_spells` carries it. It carries only
@@ -1878,6 +1903,61 @@ impl ReadModel {
         Ok(rewards)
     }
 
+    /// The quests that hand `item_id` out — the item page's "Reward from"
+    /// table, the reverse of [`ReadModel::quest_rewards`] over the same
+    /// table. Ordered by quest id (deterministic, no set iteration). A quest
+    /// whose name the model lacks is a `QuestRef` whose route says it has no
+    /// page, never a link to a 404. `GroupAbsent` when the model predates the
+    /// quests group.
+    pub fn item_reward_quests(&self, item_id: i64) -> Result<Vec<QuestRef>, ReadError> {
+        if !self.has_quest_rewards {
+            return Err(self.group_absent("quests"));
+        }
+        let sql = "SELECT q.id, q.name FROM r_quest_rewards r \
+                   JOIN r_quests q ON q.id = r.quest_id \
+                   WHERE r.item_id = ?1 ORDER BY q.id ASC";
+        let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+        let rows = stmt
+            .query_map([item_id], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, Option<String>>(1)?))
+            })
+            .map_err(query_failed)?;
+        let mut quests = Vec::new();
+        for row in rows {
+            let (id, name) = row.map_err(query_failed)?;
+            let route = self.quest_route(Some(id))?;
+            quests.push(QuestRef { id, name, route });
+        }
+        Ok(quests)
+    }
+
+    /// Every (item, quest) reward pair, ascending by `(item_id, quest id)` —
+    /// one pass for a renderer that draws every item page. Empty (never a
+    /// refusal) when the model predates the quests group: the reward table
+    /// is empty there, and the page honestly shows no table.
+    pub fn item_reward_quests_all(&self) -> Result<Vec<(i64, QuestRef)>, ReadError> {
+        if !self.has_quest_rewards {
+            return Ok(Vec::new());
+        }
+        let sql = "SELECT r.item_id, q.id, q.name FROM r_quest_rewards r \
+                   JOIN r_quests q ON q.id = r.quest_id \
+                   ORDER BY r.item_id ASC, q.id ASC";
+        let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?,
+                    row.get::<_, Option<String>>(2)?))
+            })
+            .map_err(query_failed)?;
+        let mut pairs = Vec::new();
+        for row in rows {
+            let (item_id, id, name) = row.map_err(query_failed)?;
+            let route = self.quest_route(Some(id))?;
+            pairs.push((item_id, QuestRef { id, name, route }));
+        }
+        Ok(pairs)
+    }
+
     /// Where a link to quest `id` may go: a link to a nameless or absent
     /// quest is a 404, not a page — the same route contract as items.
     fn quest_route(&self, id: Option<i64>) -> Result<ItemRoute, ReadError> {
@@ -2367,6 +2447,27 @@ impl ReadModel {
             Some(Some(name)) if !name.is_empty() => Some(name),
             _ => None,
         })
+    }
+
+    /// The item's client quality id (OverallQualityID: 0 Poor … 7 Heirloom)
+    /// for an id, `Ok(None)` when the model carries no quality for that item
+    /// or no such row. The renderer's colour lookup keys on this id, never
+    /// on the text designation; a cross-page item mention holds only an id,
+    /// so this is where it gets the tier to print. An id the quality table
+    /// does not define is `Ok(Some(..))` here and a named absence in the
+    /// renderer — this accessor reports what the model says, it does not
+    /// police the client's tier list.
+    pub fn item_quality(&self, id: i64) -> Result<Option<i64>, ReadError> {
+        let quality: Option<Option<i64>> = self
+            .conn
+            .query_row(
+                "SELECT quality_id FROM r_items WHERE id = ?1",
+                [id],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .optional()
+            .map_err(query_failed)?;
+        Ok(quality.flatten())
     }
 
     /// Builds the provenance-typed quest detail from the raw row. The merge
@@ -4630,5 +4731,51 @@ mod tests {
             std::fs::remove_file(std::env::temp_dir().join(format!("notthott-market-{tag}-meta.json"))).ok();
             std::fs::remove_file(std::env::temp_dir().join(format!("notthott-market-{tag}-snapshot.json"))).ok();
         }
+    }
+
+    #[test]
+    fn item_quality_reports_the_models_tier_and_its_absence() {
+        // The accessor a cross-page mention calls when it holds only an id.
+        // Its two answers must stay distinct: the model's tier, and no tier.
+        // A NULL quality and a missing row both read as None — an absence is
+        // not a tier, and neither is a guess. The Artifact row is the tier
+        // the pre-existing six-value lookups could not colour at all.
+        let path = std::env::temp_dir().join("notthott-quality-model.db");
+        std::fs::remove_file(&path).ok();
+        {
+            let conn = Connection::open(&path).expect("create fixture model");
+            let columns: Vec<String> = R_ITEMS_COLUMNS
+                .iter()
+                .skip(1)
+                .map(|column| {
+                    // The one column the accessor reads as an integer: a
+                    // TEXT-affinity declaration would store `5` as text and
+                    // the typed read would refuse it.
+                    let affinity = if *column == "quality_id" { "INTEGER" } else { "TEXT" };
+                    format!("{column} {affinity}")
+                })
+                .collect();
+            conn.execute_batch(&format!(
+                "CREATE TABLE read_model_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                 CREATE TABLE r_items (id INTEGER PRIMARY KEY, {});
+                 INSERT INTO read_model_meta (key, value) VALUES
+                   ('schema_version', '3'), ('built_at', '2026-12-17T00:00:00Z'),
+                   ('durability_sha256', '{}'), ('durability_licence', 'fixture'),
+                   ('durability_upstream', 'fixture'), ('build', '1.60.1.71427');
+                 INSERT INTO r_items (id, name, quality, quality_id) VALUES
+                   (1, 'Thunderfury, Blessed Blade of the Windseeker', 'Legendary', 5),
+                   (2, 'Unqualified Item', NULL, NULL),
+                   (3, 'Sulfuras, Hand of Ragnaros', 'Artifact', 6);",
+                columns.join(", "),
+                "0".repeat(64),
+            ))
+            .expect("seed fixture model");
+        }
+        let model = ReadModel::open(&path).expect("the fixture model opens");
+        assert_eq!(model.item_quality(1).unwrap(), Some(5));
+        assert_eq!(model.item_quality(3).unwrap(), Some(6));
+        assert_eq!(model.item_quality(2).unwrap(), None);
+        assert_eq!(model.item_quality(404).unwrap(), None);
+        std::fs::remove_file(&path).ok();
     }
 }

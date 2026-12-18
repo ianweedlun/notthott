@@ -3,7 +3,7 @@
   "build": "1.60.1.71139",
   "built_at": "2026-11-18T11:06:40Z",
   "source": "testing/fixtures/item-slice/make_kb.py + testing/read_model_fixture.py",
-  "source_sha256": "533a956b1d61b72eb89c294fa484569a848f674712056e79a2c2722975e4ffda",
+  "source_sha256": "1539c849c08364ba6522f21a54bf814dbc9e193646769b9fcf57de2b5a08038a",
   "counts": {
     "items": 77,
     "npc_drops": 1,
@@ -14,7 +14,7 @@
     "quests": 11,
     "recipe_reagents": 6,
     "recipes": 4,
-    "rewards": 5,
+    "rewards": 6,
     "sets": 0,
     "spells": 4,
     "zones": 2

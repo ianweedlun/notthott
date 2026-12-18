@@ -80,6 +80,57 @@ HOST_PATH = "/home/"
 # B7: a KB absence is a sentence that names the field it refuses.
 KB_ABSENCE = "the KB records no {field} for this item"
 
+# The client's quality tiers, id -> class and designation. The renderer
+# reads the same eight from `site/render/src/quality.rs`; this gate is the
+# check on the dataset and on the rendered class, so it names them once here
+# rather than importing the Rust table (a gate that trusts the code it gates
+# is not a gate).
+TIER_CLASS = {
+    0: "q-poor",
+    1: "q-common",
+    2: "q-uncommon",
+    3: "q-rare",
+    4: "q-epic",
+    5: "q-legendary",
+    6: "q-artifact",
+    7: "q-heirloom",
+}
+TIER_NAME = {
+    0: "Poor", 1: "Common", 2: "Uncommon", 3: "Rare",
+    4: "Epic", 5: "Legendary", 6: "Artifact", 7: "Heirloom",
+}
+
+
+def item_qualities(model: Path) -> dict:
+    """Every item's client quality id, refusing a row that has none.
+
+    This is the dataset half of the quality work: no item may lack a
+    quality, and the two columns the model carries (quality TEXT and
+    quality_id INTEGER) must agree — a row where they disagree would let the
+    renderer colour a name one tier while the page states another. A row
+    with no quality at all is refused by name, never defaulted.
+    """
+    conn = sqlite3.connect(f"file:{model}?mode=ro", uri=True)
+    try:
+        rows = conn.execute("select id, quality_id, quality from r_items").fetchall()
+    finally:
+        conn.close()
+    out = {}
+    for item_id, quality_id, quality in rows:
+        if quality_id is None or quality is None:
+            fail("quality-present",
+                 f"item {item_id}: the model carries no quality "
+                 f"(quality_id={quality_id!r}, quality={quality!r})")
+        if quality_id not in TIER_CLASS:
+            fail("quality-present",
+                 f"item {item_id}: quality id {quality_id} is not a client tier (0-7)")
+        if TIER_NAME[quality_id] != quality:
+            fail("quality-present",
+                 f"item {item_id}: quality text {quality!r} disagrees with id "
+                 f"{quality_id} ({TIER_NAME[quality_id]})")
+        out[item_id] = quality_id
+    return out
+
 
 class Page:
     """Parses one item page: attributes, visible text, absences."""
@@ -427,8 +478,28 @@ def check_pages(dist: Path, stamps: tuple, model: Path | None = None):
     no-wowhead-citations rule (t_0f5749e6) and the durability replacement
     receipt (this card)."""
     built_at, kb_build = stamps
+    qualities = item_qualities(model) if model is not None else {}
     for id_ in sorted(int(p.name) for p in (dist / "item").iterdir()):
         page = Page(dist / "item" / str(id_) / "index.html")
+
+        # The card's tier class: every item page colours its subject from
+        # the client's quality id through the one palette, so the card must
+        # carry the model's tier. A card with no tier class is an item name
+        # rendering as ordinary ink — the exact complaint this rule is
+        # named for — and a wrong class is a page claiming another tier.
+        if model is not None:
+            if id_ not in qualities:
+                fail("quality-coloured",
+                     f"item {id_}: the page exists but the model has no quality row for it")
+            expected_class = TIER_CLASS[qualities[id_]]
+            card = re.search(r'<div class="item-card([^"]*)"', page.raw)
+            if not card:
+                fail("quality-coloured", f"item {id_}: the page has no item card")
+            classes = card.group(1).split()
+            if expected_class not in classes:
+                fail("quality-coloured",
+                     f"item {id_}: card classes {classes!r} do not carry "
+                     f"{expected_class!r} for quality id {qualities[id_]}")
 
         # B5: every value-carrying td is fully provenance-stamped.
         for attrs in page.attrs:
@@ -708,6 +779,148 @@ def check_drop_sources(dist: Path, model: Path):
                  f"item {id_}: neither objective nor overlay item — the section must not appear")
 
 
+# The bottom-of-page relation tables (Wowhead's "Related" strip, our own
+# sources): one `<section class="relation-table" data-relation="<marker>">`
+# whose `<h2>` carries the row count and whose rows link in-tree pages.
+_RELATION_SECTION = re.compile(
+    r'<section class="relation-table" data-relation="([^"]+)">\s*'
+    r"<h2>(.*?) \((\d+)\)</h2>\s*.*?</section>",
+    re.S,
+)
+
+
+def reward_table_counts(model: Path) -> dict:
+    """item id -> rows the item's "Reward from" table must show.
+
+    The renderer's own join (a reward row whose quest is a known quest), so
+    the page is checked against the persisted store at render time — never
+    against a literal. A model without `r_quest_rewards` answers {}: every
+    page then owes no table at all.
+    """
+    conn = sqlite3.connect(f"file:{model}?mode=ro", uri=True)
+    try:
+        exists = conn.execute(
+            "select count(*) from sqlite_master where type='table' and name='r_quest_rewards'"
+        ).fetchone()[0]
+        if not exists:
+            return {}
+        return dict(conn.execute(
+            "select r.item_id, count(*) from r_quest_rewards r "
+            "join r_quests q on q.id = r.quest_id group by r.item_id"))
+    finally:
+        conn.close()
+
+
+def check_relation_tables(dist: Path, model: Path, fixture_traps: bool = True):
+    """The persisted relation tables answer to the store, not to a literal.
+
+    - every `data-relation` section's heading count equals its row count
+      (the number a visitor reads is the table they can count);
+    - a section with zero rows is not emitted at all — Wowhead's own
+      hide-when-empty rule (item 19019 shows 3 of ~19 possible item tabs),
+      and the reason an item page never advertises a section it cannot fill;
+    - every row links an in-tree page (`/kind/id/`), never off-page, and a
+      row with no link must carry an absence sentence instead of a blank
+      cell;
+    - "Reward from" is cross-checked against `r_quest_rewards`: the store
+      names an item's reward quests, the page must render exactly that
+      number of rows, and an item the store gives no reward row must render
+      no section (a table the store cannot fill is the phantom this kills).
+    """
+    expected = reward_table_counts(model)
+    for id_ in sorted(int(p.name) for p in (dist / "item").iterdir()):
+        raw = (dist / "item" / str(id_) / "index.html").read_text()
+        markers = []
+        for match in _RELATION_SECTION.finditer(raw):
+            marker, _label, declared = match.group(1), match.group(2), int(match.group(3))
+            markers.append(marker)
+            section = match.group(0)
+            tbody = re.search(r"<tbody>(.*?)</tbody>", section, re.S)
+            body = tbody.group(1) if tbody else ""
+            rows = re.findall(r"<tr\b", body)
+            if not rows:
+                fail(
+                    "relation-table-empty",
+                    f"item {id_}: the {marker} table renders with no rows — a "
+                    "table the store cannot fill must be omitted, not an empty box",
+                )
+            if declared != len(rows):
+                fail(
+                    "relation-table-count",
+                    f"item {id_}: the {marker} heading claims ({declared}) but "
+                    f"the table carries {len(rows)} rows",
+                )
+            for row_html in re.findall(r"<tr\b.*?</tr>", body, re.S):
+                hrefs = re.findall(r'href="([^"]*)"', row_html)
+                for href in hrefs:
+                    if not href.startswith("/") or href.startswith("//"):
+                        fail(
+                            "relation-table-internal-links",
+                            f"item {id_}: the {marker} table links {href!r}, "
+                            "not an in-tree page of ours",
+                        )
+                if not hrefs and 'data-absent="1"' not in row_html:
+                    fail(
+                        "relation-table-absence",
+                        f"item {id_}: a {marker} row carries no link and no "
+                        "absence sentence — an empty cell is not an answer",
+                    )
+        if len(set(markers)) != len(markers):
+            fail("relation-table-count", f"item {id_}: a relation marker renders more than once")
+        want = expected.get(id_, 0)
+        if want and "reward-from" not in markers:
+            fail(
+                "reward-table-missing",
+                f"item {id_}: the store names {want} reward quest(s) but the "
+                "page renders no Reward from table",
+            )
+        if not want and "reward-from" in markers:
+            fail(
+                "reward-table-invented",
+                f"item {id_}: Reward from renders for an item the store gives "
+                "no reward quest",
+            )
+
+    if not fixture_traps:
+        return
+    # The fixture half: the rows that prove each branch of the store join —
+    # a KB `item_sources` quest (2), a pinned-dataset quest (705), and a
+    # choice-slot reward (700) — and the rep row that must never become an
+    # item relation.
+    page868 = (dist / "item" / "868" / "index.html").read_text()
+    if 'href="/quest/2/"' not in page868 or 'href="/quest/705/"' not in page868:
+        fail(
+            "reward-table-missing",
+            "item 868: both the KB's quest 2 and the pinned dataset's quest "
+            "705 must link their quest pages",
+        )
+    page870 = (dist / "item" / "870" / "index.html").read_text()
+    if 'href="/quest/700/"' not in page870:
+        fail(
+            "reward-table-missing",
+            "item 870: the choice-slot reward (quest 700) must link its quest page",
+        )
+    for id_ in (874, 100):
+        if "relation-table" in (dist / "item" / str(id_) / "index.html").read_text():
+            fail(
+                "relation-table-empty",
+                f"item {id_}: the store gives it no reward quest — it must "
+                "render no section at all",
+            )
+    conn = sqlite3.connect(f"file:{model}?mode=ro", uri=True)
+    try:
+        rep_rows = conn.execute(
+            "select count(*) from r_quest_rewards where item_id = 87").fetchone()[0]
+    finally:
+        conn.close()
+    if rep_rows:
+        fail(
+            "reward-table-invented",
+            "item 87: the fixture's reputation reward row (kind `rep`) landed "
+            "in r_quest_rewards — it is not an item relation",
+        )
+
+
 def inject_page_count(dist: Path):
     """A page the model never named appears in the rendered tree."""
     ghost = dist / "item" / "999"
@@ -774,6 +987,11 @@ def plant_page(rule: str, page_html: str) -> str:
         return re.sub(
             r'<td colspan="5" class="absent" data-field="quest_drop_sources"[^>]*>.*?</td>',
             "", page_html, count=1, flags=re.DOTALL)
+    if rule == "quality-coloured":
+        # The exact defect: the card loses its tier class and the name
+        # renders as ordinary ink.
+        return re.sub(r'<div class="item-card q-[a-z]+"', '<div class="item-card"',
+                      page_html, count=1)
     if rule == "no-wowhead-citations":
         # The exact pre-removal render: the citation as the renderer used
         # to emit it, stamped like every other row — the lie the removal
@@ -789,6 +1007,40 @@ def plant_page(rule: str, page_html: str) -> str:
     if rule == "external-resources":
         anchor = "</main>" if "</main>" in page_html else "</body>"
         return page_html.replace(anchor, f'<script src="https://cdn.example/x.js"></script>{anchor}', 1)
+    if rule == "relation-table-count":
+        # One row removed from "Reward from" while the heading keeps its
+        # count: the number a visitor reads no longer matches the rows.
+        return re.sub(
+            r'(data-relation="reward-from">\s*<h2>[^<]*</h2>.*?<tbody>)<tr\b.*?</tr>',
+            r"\1", page_html, count=1, flags=re.DOTALL)
+    if rule == "relation-table-internal-links":
+        # A relation row that leaves our tree for someone else's page.
+        return page_html.replace(
+            'href="/quest/700/"', 'href="https://example.com/quest/700/"', 1)
+    if rule == "relation-table-empty":
+        # A section the store cannot fill, rendered anyway as an empty box.
+        section = ('<section class="relation-table" data-relation="outfits">'
+                   '<h2>Outfits (0)</h2><div class="table-wrap">'
+                   '<table><thead><tr><th scope="col">Outfit</th></tr></thead>'
+                   '<tbody></tbody></table></div></section>')
+        return page_html.replace("</main>", section + "</main>", 1)
+    if rule == "relation-table-absence":
+        # A row that is neither a link nor a sentence: an empty answer.
+        return page_html.replace('<td><a href="/quest/2/">Quest 1</a></td>',
+                                 "<td>Quest 1</td>", 1)
+    if rule == "reward-table-missing":
+        # The store names reward quests; the page renders no table at all.
+        return re.sub(
+            r'<section class="relation-table" data-relation="reward-from">.*?</section>\n?',
+            "", page_html, count=1, flags=re.DOTALL)
+    if rule == "reward-table-invented":
+        # A filled "Reward from" table for an item the store gives nothing.
+        section = ('<section class="relation-table" data-relation="reward-from">'
+                   '<h2>Reward from (1)</h2><div class="table-wrap">'
+                   '<table><thead><tr><th scope="col">Quest</th></tr></thead>'
+                   '<tbody><tr><td><a href="/quest/700/">The Example Bounty</a></td></tr></tbody>'
+                   '</table></div></section>')
+        return page_html.replace("</main>", section + "</main>", 1)
     raise AssertionError(rule)
 
 
@@ -836,6 +1088,7 @@ def from_self_test():
     check_pages(dist, model_stamps(model), model)
     check_icons(dist)
     check_drop_sources(dist, model)
+    check_relation_tables(dist, model)
     check_search_index(dist, expected_rows)
     check_golden_manifest(model, golden)
     check_goldens(dist, golden=golden)
@@ -891,6 +1144,10 @@ def self_test(dist: Path, expected_rows: list, expected_skipped: int):
          lambda: plant_page("drop-sources", read_pristine("item/869/index.html"))),
         # The citation removal (t_0f5749e6): a page that grows a Wowhead
         # citation again — the exact pre-removal render — must die by name.
+        # The quality class (this card): an item page whose card loses its
+        # tier class must die by name.
+        ("quality-coloured", "item/868/index.html",
+         lambda: plant_page("quality-coloured", read_pristine("item/868/index.html"))),
         ("no-wowhead-citations", "item/869/index.html",
          lambda: plant_page("no-wowhead-citations", read_pristine("item/869/index.html"))),
         ("visible-source", "item/872/index.html",
@@ -914,6 +1171,21 @@ def self_test(dist: Path, expected_rows: list, expected_skipped: int):
         ("external-resources", "item/869/index.html",
          lambda: plant_external_reference(
              read_pristine("item/869/index.html"), "img-single")),
+        # The bottom relation tables (this card): the heading count, an
+        # off-tree link, an empty box, an empty answer, a table the store
+        # fills but the page omits, and a table the store cannot fill.
+        ("relation-table-count", "item/868/index.html",
+         lambda: plant_page("relation-table-count", read_pristine("item/868/index.html"))),
+        ("relation-table-internal-links", "item/870/index.html",
+         lambda: plant_page("relation-table-internal-links", read_pristine("item/870/index.html"))),
+        ("relation-table-empty", "item/874/index.html",
+         lambda: plant_page("relation-table-empty", read_pristine("item/874/index.html"))),
+        ("relation-table-absence", "item/868/index.html",
+         lambda: plant_page("relation-table-absence", read_pristine("item/868/index.html"))),
+        ("reward-table-missing", "item/868/index.html",
+         lambda: plant_page("reward-table-missing", read_pristine("item/868/index.html"))),
+        ("reward-table-invented", "item/874/index.html",
+         lambda: plant_page("reward-table-invented", read_pristine("item/874/index.html"))),
     ]
     pristine_pages = {rel: (dist / rel).read_text() for _, rel, _ in scenarios}
     pristine_search = (dist / "search.json").read_text()
@@ -1246,6 +1518,9 @@ def main():
         check_pages(dist, model_stamps(model), model)
         check_icons(dist)
         check_drop_sources(dist, model)
+        # The fixture traps name fixture rows (868/870/874, the rep row);
+        # a supplied tree is another model under the same rules.
+        check_relation_tables(dist, model, fixture_traps=False)
         check_search_index(dist, expected_rows)
         if golden is not None:
             check_golden_manifest(model, golden)
@@ -1280,6 +1555,7 @@ def main():
         check_pages(dist, model_stamps(model), model)
         check_icons(dist)
         check_drop_sources(dist, model)
+        check_relation_tables(dist, model)
         check_search_index(dist, expected_rows)
         check_golden_manifest(model, GOLDEN)
         check_goldens(dist)

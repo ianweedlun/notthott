@@ -21,7 +21,10 @@ downstream reference is compared against it:
 6. `count-pins`              the known row-count pins in testing/ (today the
                              wago cross-check gate's ItemSparse and Item pins)
 7. `testing-count-literals`  every count-shaped literal in testing/*.py is a
-                             current store row count or a registered exception
+                             current store row count or a registered exception,
+                             and a registered exception whose literal is gone
+                             is itself a failure (a stale reason silences the
+                             next literal of that value in that file)
 8. `client-data-index`       docs/client-data-index.md counts, once it exists
                              in the tree (its own rule, now enforced)
 9. `docs-build-strings`      data/AGENTS.md and docs/wdb-harvest.md build
@@ -88,11 +91,13 @@ KNOWN_COUNT_PINS = [
 ]
 
 # A count-shaped literal in testing/*.py that is deliberately NOT a store
-# row count, with the reason. Empty today: the only non-pin hit in the
-# tree (ask_serve_smoke.py's "%20100") is a URL-encoded space followed by
-# "100", excluded structurally by the % guard, not listed here.
+# row count, with the reason. (ask_serve_smoke.py's "%20100" is a
+# URL-encoded space followed by "100", excluded structurally by the %
+# guard, not listed here.)
 NOT_ROW_PINS = {
-    # ("testing/example.py", 20500): "a byte-size budget, not a row count",
+    ("testing/item_page_gate.py", 19019):
+        "an item id quoted in the hide-when-empty docstring (the Thunderfury "
+        "reference item), not a store row count",
 }
 
 # The count scan never looks inside synthetic self-test fixtures (they
@@ -294,6 +299,7 @@ def rule_count_pins(tree, store):
 
 def rule_testing_count_literals(tree, store, files=None):
     known = {r for r in store.tables.values() if isinstance(r, int)}
+    tracked = files is None
     if files is None:  # plain call: tracked .py files only, like the
         # data-policy gate — untracked scratch in testing/ is not a pin
         out = subprocess.run(
@@ -301,6 +307,7 @@ def rule_testing_count_literals(tree, store, files=None):
             capture_output=True, text=True)
         files = [f for f in out.stdout.splitlines() if f]
     bad = []
+    used = set()
     for rel in files:
         posix = Path(rel).as_posix()
         if any(posix == ex or posix.startswith(ex) for ex in COUNT_SCAN_EXCLUDED):
@@ -316,12 +323,28 @@ def rule_testing_count_literals(tree, store, files=None):
             if value in known:
                 continue
             if (posix, value) in NOT_ROW_PINS:
+                used.add((posix, value))
                 continue
             bad.append(f"{posix}:{text.count(chr(10), 0, m.start()) + 1}: "
                        f"{value} matches no store table rows — either the pin "
                        "is stale (see docs/data-sync.md) or it is not a row "
                        "count and belongs in data_sync_gate.py's NOT_ROW_PINS "
                        "with a reason")
+    # A registered exception whose literal is gone is a hole, not a pass:
+    # the reason is the only thing keeping the scan silent on that number,
+    # so a stale reason would hide the next genuine count literal added to
+    # the same file. Registered exceptions have to keep earning their keep.
+    for rel, value in sorted(set(NOT_ROW_PINS) - used):
+        path = Path(tree) / rel
+        if not path.exists():
+            if tracked:
+                bad.append(f"{rel}: NOT_ROW_PINS registers {value} but the "
+                           "file is not in the tree — drop the stale exception")
+            continue
+        bad.append(f"{rel}: NOT_ROW_PINS registers {value} as "
+                   f"{NOT_ROW_PINS[(rel, value)]!r}, but no such literal is in "
+                   "the file any more (it was removed, or it is now a store "
+                   "row count) — drop the stale exception")
     return ([f"count-shaped literals in testing/ that no store table has: "
              + "; ".join(bad)] if bad else []), []
 
@@ -639,6 +662,36 @@ def self_test():
                     f"planted {target}: fired {fired} (false positives: " \
                     f"{fired - {target}})"
             print(f"planted {target}: refused by name")
+
+    # 3. NOT_ROW_PINS earns its keep: a registered non-row literal passes,
+    # and a registration whose literal is gone fails by name (a stale
+    # exception silences every future literal of that value in that file)
+    with tempfile.TemporaryDirectory() as root:
+        write_mini(root, mini_tree())
+        probe = Path(root) / "testing/probe_budget.py"
+        probe.parent.mkdir(parents=True, exist_ok=True)
+        probe.write_text("BUDGET = 19999\n")
+        manifest, detail = load_pin_record(root)
+        assert detail is None, f"NOT_ROW_PINS fixture broke the pin record: {detail}"
+        store, _ = build_store(root, manifest)
+        saved = dict(NOT_ROW_PINS)
+        try:
+            NOT_ROW_PINS[("testing/probe_budget.py", 19999)] = "a byte budget"
+            failures, _ = rule_testing_count_literals(
+                root, store, files=["testing/probe_budget.py"])
+            assert not failures, \
+                f"a registered non-row literal must pass: {failures}"
+            NOT_ROW_PINS[("testing/probe_budget.py", 12345)] = "gone"
+            probe.write_text("BUDGET = 19999\n")
+            failures, _ = rule_testing_count_literals(
+                root, store, files=["testing/probe_budget.py"])
+            assert any("12345" in d for d in failures), \
+                f"a stale NOT_ROW_PINS entry must fail by name: {failures}"
+            print("NOT_ROW_PINS: registered literal passes; stale entry "
+                  "refused by name")
+        finally:
+            NOT_ROW_PINS.clear()
+            NOT_ROW_PINS.update(saved)
     print(f"self-test: all {len(plants())} planted defects died by name; "
           "both modes of the baseline stayed green")
 
