@@ -10,10 +10,14 @@ npm decoder by name and runs the renderer's and the geometry bin's self-tests.
 
 Rules (each refused BY NAME; a rule that cannot fail is not a gate):
 
-  avatar-npm-free         under wow-sync/ no file requires or launches the
-                          deleted npm path: no `@wowserhq/format` token,
-                          `WOWSER_FORMAT`, `decode_blp.js`, or avatar-renderer
-                          `node_modules` reference
+  avatar-npm-free         under wow-sync/ no FIRST-PARTY file requires or
+                          launches the deleted npm path: no `@wowserhq/format`
+                          token, `WOWSER_FORMAT`, `decode_blp.js`, or
+                          avatar-renderer `node_modules` reference. The pinned
+                          third-party checkouts under wow-sync/clones/ are
+                          host-local, never ours, and their own docs mention
+                          node_modules: walking them refused a clean tree by
+                          name, so the rule skips that one subtree.
   avatar-renderer-green   `render_bust.js --self-test` (camera) and
                           `m2-geometry --self-test` (a synthetic M2/skin parsed
                           through the MD20 path) both exit 0 — the parser and
@@ -55,6 +59,11 @@ def rule_npm_free(root: Path) -> str | None:
     offenders = []
     for path in sorted(wow_sync.rglob("*")):
         if not path.is_file():
+            continue
+        # The pinned third-party checkouts (wow-sync/clones/) are host-local
+        # and not ours: their own docs name node_modules, and a clean tree was
+        # being refused by name for their prose. Only first-party files count.
+        if path.relative_to(wow_sync).parts[0] == "clones":
             continue
         if path.suffix not in (".js", ".py", ".md"):
             continue
@@ -123,6 +132,19 @@ def self_test() -> int:
             failures.append(f"re-require of the deleted decoder was not refused: {detail}")
         else:
             print("avatar-npm-free: planted re-require refused by name")
+
+        # Plant 1b: the same token inside a pinned third-party clone. The rule
+        # guards OUR bake; a host-local vendored checkout's prose is not a
+        # re-added decoder, and refusing it made a clean tree red by name.
+        (av / "render_bust.js").write_text(pass_render)
+        clone = root / "wow-sync/clones/polestar/docs"
+        clone.mkdir(parents=True, exist_ok=True)
+        (clone / "PACK_FORMAT.md").write_text("node_modules lives here\n")
+        detail = rule_npm_free(root)
+        if detail is not None:
+            failures.append(f"a pinned clone's prose refused a clean tree: {detail}")
+        else:
+            print("avatar-npm-free: a pinned clone's node_modules mention is not our bake")
 
         # Plant 2: the renderer's self-test going red.
         (av / "render_bust.js").write_text("process.exit(1);\n")

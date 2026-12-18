@@ -124,6 +124,36 @@ select:focus-visible,
 .nav a:hover { border-bottom-color: var(--accent); }
 .nav a[aria-current="page"] { border-bottom-color: var(--accent-2); font-weight: 600; }
 
+/* The omnibar: one search-or-ask box in the masthead of every page. Static,
+   not sticky, by decision: the masthead already wraps to two rows on
+   desktop and three at 390px, and a sticky third row would need z-index
+   work over the tooltip layer before it is safe. Form-first — the CSS only
+   places it; Enter works with the script blocked. Scoped to the masthead so
+   the night pages keep their own centered `#omnibar` block untouched. */
+.masthead .omnibar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1 1 16rem;
+  max-width: 28rem;
+  margin: 0;
+}
+.masthead .omnibar input {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  min-width: 0;
+  /* 16px floor: anything smaller makes iOS zoom the page on focus. */
+  font: inherit;
+  font-size: 1rem;
+  min-height: 2.75rem;
+  padding: 0 0.6rem;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+}
+.masthead .omnibar input::placeholder { color: var(--ink-3); }
+
 /* Small print: the 2006 footer, kept legible in 2026. */
 .smallprint {
   color: var(--ink-3);
@@ -180,6 +210,14 @@ li { margin: 0.2rem 0; }
 table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
 caption { text-align: left; font-weight: 600; padding-bottom: 0.4rem; }
 th, td { text-align: left; vertical-align: top; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--line); }
+/* A long unbreakable token — a sha256 pin, a snapshot path — sets its
+   cell's min-content width. Without wrapping, one such cell widens the
+   whole table past the device width and the page scrolls sideways (the
+   quest/description and objective rows do exactly this at 390px); the
+   text is data, so it wraps rather than being truncated. Value cells only:
+   `th[scope=row]` carries short field labels and wraps at the space under
+   40rem, so `anywhere` there breaks "Category" into "Categor / y". */
+td, .shell-main p, .shell-main li { overflow-wrap: anywhere; }
 th[scope="row"] { font-weight: 600; white-space: nowrap; }
 tbody tr:last-child th, tbody tr:last-child td { border-bottom: 0; }
 thead th { border-bottom: 2px solid var(--line-strong); font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; }
@@ -392,6 +430,8 @@ thead th { border-bottom: 2px solid var(--line-strong); font-size: 0.78rem; lett
 @media (max-width: 40rem) {
   .shell-header, .shell-main, .shell-footer, .masthead-inner { width: calc(100% - 1.5rem); }
   .masthead-inner { align-items: flex-start; }
+  /* At 390px the omnibar takes its own full-width row: brand → nav → box. */
+  .masthead .omnibar { flex-basis: 100%; max-width: none; }
   .nav { font-size: 0.9rem; }
   .receipt-prove { margin-left: 0; }
   .chip-input { max-width: 60vw; }
@@ -536,6 +576,20 @@ a.item-link:hover span, a.item-link:focus span { text-decoration: underline; }
 .item-card .src, .item-card .smallprint { overflow-wrap: anywhere; }
 .item-card a { color: #e0b64a; }
 .item-card a:hover { color: #fdf3b0; }
+
+/* The card's tier: the class marks the card (the gates assert it per page)
+   and the card publishes the tier to its heading only — the fact rows stay
+   the card's own ink, so the generic tier rule above is overridden here for
+   the card's body. No hexes: the palette owns them. */
+.item-card.q-poor { --tier-colour: var(--q-poor); }
+.item-card.q-common { --tier-colour: var(--q-common); }
+.item-card.q-uncommon { --tier-colour: var(--q-uncommon); }
+.item-card.q-rare { --tier-colour: var(--q-rare); }
+.item-card.q-epic { --tier-colour: var(--q-epic); }
+.item-card.q-legendary { --tier-colour: var(--q-legendary); }
+.item-card.q-artifact { --tier-colour: var(--q-artifact); }
+.item-card.q-heirloom { --tier-colour: var(--q-heirloom); }
+.item-card h1 { color: var(--tier-colour, inherit); }
 
 /* The card's tier: the class marks the card (the gates assert it per page)
    and the card publishes the tier to its heading only — the fact rows stay
