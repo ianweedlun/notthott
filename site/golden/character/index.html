@@ -2,14 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>my character — notthott</title>
 <link rel="stylesheet" href="/css/base.css?v=a3af19dc9751230f">
-<link rel="stylesheet" href="/css/site.css?v=d91d9c9cd8c582b2">
+<link rel="stylesheet" href="/css/site.css?v=2a1ac544002a3ea2">
 </head>
 <body class="night">
 <header>
 <h1><a href="/">notthott</a></h1>
 <p class="sub">Your exported character state — read, stored and rendered entirely in this browser.</p>
+<form class="omnibar" role="search" action="/search/" method="get"><input id="omnibar" name="q" type="search" placeholder="Search or ask" autocomplete="off" aria-label="Search or ask"></form>
 </header>
 <main>
 <div id="import-row">
@@ -457,9 +459,25 @@ var NTT_CHAR = (function () {
       }).then(function (j) { cb(j); }).catch(function () { cb(null); });
     } catch (e) { cb(null); }
   }
+  // The one item-mention builder on this page, mirroring design::item_link:
+  // the anchor carries the tooltip's facts and the tier class rides the
+  // inner span, so no page-scoped anchor rule can outrank the colour. The
+  // join (/item-names.json) carries the name, the client quality id, the
+  // palette's class and the tier word — this script spells no colour and no
+  // tier name itself, and never builds markup from innerHTML.
   function itemName(id) {
-    if (NAMES_LOADED && NAMES && NAMES[String(id)] !== undefined) {
-      return '<a href="/item/' + id + '/">' + esc(NAMES[String(id)]) + '</a>';
+    var entry = (NAMES_LOADED && NAMES) ? NAMES[String(id)] : undefined;
+    if (entry !== undefined && entry !== null) {
+      var name = esc(entry.name);
+      var cls = entry['class'] || '';
+      var tier = entry.tier || '';
+      var attrs = (entry.quality === null || entry.quality === undefined) ? '' :
+        ' data-quality="' + entry.quality + '"' +
+        (cls ? ' data-quality-class="' + cls + '"' : '') +
+        (tier ? ' data-quality-name="' + esc(tier) + '"' : '');
+      var mention = cls ? '<span class="' + cls + '">[' + name + ']</span>' : '[' + name + ']';
+      return '<a class="item-link" data-item-id="' + id + '" data-item-name="' + name + '"' +
+        attrs + ' href="/item/' + id + '/">' + mention + '</a>';
     }
     if (!NAMES_LOADED) {
       return '<span class="absent">the KB name join did not load here — item ' +
@@ -728,6 +746,7 @@ var NTT_CHAR = (function () {
   return api;
 })();
 </script>
-<script src="/js/tooltip.js?v=72ecfe6a0f92a8ef"></script>
+<script src="/js/tooltip.js?v=ea217e349f66faad"></script>
+<script src="/js/omnibar.js?v=4435f72f5bafecc4"></script>
 </body>
 </html>

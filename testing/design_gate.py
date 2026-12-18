@@ -12,6 +12,8 @@ the discovery seat wrote down:
 - the Prove-It ladder is keyboard focusable with a visible focus station
   (tabindex/role/label), not just a scrollable div;
 - the /search/ wiring executes after <input id="q"> exists (DOM order);
+- on the server-rendered /ask/ routes, one real '/' keystroke focuses the
+  ask input, so the route proves it ships the shell's script;
 - click depth from a recorded door is <= 2, and the recorded paths really
   land where they say;
 - a 390px phone renders every page at 390 with no document-level sideways
@@ -96,6 +98,7 @@ MOBILE_ROUTES = [
     "/npc/2/",
     "/npc/214954/",
     "/npc/6110000/",
+    "/zone/14/",
 ]
 
 # Prove-It subpages with a scroll ladder that must be keyboard focusable.
@@ -105,8 +108,13 @@ LADDER_PAGES = ["/prove-it/items/", "/prove-it/ask/", "/prove-it/search/"]
 # click (or one click on the first result). Typing is not a click and is
 # not used for depth: the depth bar is about navigation, not keystrokes.
 PATHS = [
+    # The masthead's Search/Ask anchors are gone — the omnibar owns search,
+    # and the footer keeps the two doors. The recorded path follows the
+    # surviving door (t_9bd162ea); an exact-name "Search" link no longer
+    # exists on any page, and one that reappears is refused by page_gate's
+    # shell-nav-links rule.
     {"name": "prove-it landing to search", "door": "/prove-it/",
-     "actions": [{"link": "Search"}], "expect": "/search/"},
+     "actions": [{"link": "Search the KB"}], "expect": "/search/"},
     {"name": "prove-it landing to items", "door": "/prove-it/",
      "actions": [{"link": "Item claims"}], "expect": "/prove-it/items/"},
     {"name": "search to item", "door": "/search/?q=100",
@@ -176,7 +184,12 @@ def serve(root):
 def matched_item_name(dist):
     """A real fixture item name, so the ask answer is a real answer."""
     names = json.loads((dist / "item-names.json").read_text())
-    for _id, name in names.items():
+    # The join carries {name, quality, class, tier} per id (the character
+    # page builds a coloured mention from it); the ask check only needs the
+    # name. A bare string here would mean a build that predates the mention
+    # component, so refuse it rather than guess.
+    for _id, entry in names.items():
+        name = entry.get("name") if isinstance(entry, dict) else None
         if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9' ]{2,40}", name or ""):
             return name
     fail("fixture-names", "no usable item name in item-names.json")
@@ -384,6 +397,26 @@ class Audit:
                 if "not in the KB" in body and not links:
                     failures.append(("refusal-next-step",
                                      f"{path}: zero state has no next step"))
+
+            # The '/' contract on /ask/ (t_a008caf4): the route is
+            # server-rendered, so the static-tree scan cannot see it. Focus
+            # is put on BODY first — the visitor's state on arrival — then
+            # one real '/' keystroke must land in the ask input. The page's
+            # only way to pass is to serve the pinned /js/omnibar.js.
+            if path.startswith("/ask/"):
+                page.evaluate(
+                    "() => { const el = document.activeElement;"
+                    " if (el && el.blur) el.blur(); }")
+                page.keyboard.press("/")
+                focused = page.evaluate(
+                    "() => { const el = document.activeElement;"
+                    " return el ? (el.id || el.tagName) : null; }")
+                if focused != "omnibar":
+                    failures.append((
+                        "ask-slash-focus",
+                        f"{path}: pressing '/' left focus on {focused!r}, "
+                        f"expected the ask input — the server-rendered "
+                        f"route must carry the pinned /js/omnibar.js"))
             return failures
         finally:
             ctx.close()
@@ -444,6 +477,25 @@ def mutate_copy(dist, tmp):
     return copy
 
 
+def strip_cell_wrap(copy):
+    """A plant that re-widens a table has to beat both halves of the wrap
+    fix. The inline `style="overflow-wrap:anywhere"` the table carries is
+    one half; the other is design.css's blanket cell rule
+    `td, .shell-main p, .shell-main li { overflow-wrap: anywhere; }`, which
+    wraps every table cell from the shared stylesheet and would silently
+    re-wrap a token the plant just un-wrapped. Strip the rule from the
+    served stylesheet so the pre-fix token is unbreakable again."""
+    css = copy / "css" / "site.css"
+    raw = css.read_text()
+    new, n = re.subn(
+        r"td, \.shell-main p, \.shell-main li \{ overflow-wrap: anywhere; \}\n",
+        "", raw, count=1)
+    if n != 1:
+        fail("plant", "css/site.css carries no td wrap rule to strip")
+    css.write_text(new)
+    return copy
+
+
 def plant_search_order(dist, tmp):
     """Add the /search/ app script to <head>: the original bug, duplicated
     so the order check sees the head copy before the input while the page
@@ -465,7 +517,13 @@ def plant_landing_css(dist, tmp):
     copy = mutate_copy(dist, tmp)
     page = copy / "index.html"
     raw = page.read_text()
-    page.write_text(raw.replace("</head>", "<style>.hint { color: #6b7186; }</style></head>", 1))
+    # The landing page's hint is styled by `body.night .hint` in the shared
+    # stylesheet; a bare `.hint` rule injected here loses on specificity
+    # (0,1,0 vs 0,2,1), so the planted low-contrast colour never wins and
+    # axe stays silent. Match the real selector and let source order — the
+    # injected style sits after the stylesheet link — break the tie.
+    page.write_text(raw.replace(
+        "</head>", "<style>body.night .hint { color: #6b7186; }</style></head>", 1))
     return copy
 
 
@@ -521,8 +579,9 @@ def plant_npc_table_overflow(dist, tmp):
     `.table-wrap` wrappers gone AND the long-token rules gone, so the
     identity table's 64-char sha256 puts its natural 524px width back into
     the document on a phone. Unwrapping alone stopped widening the page
-    once the identity table learned to break its own tokens, so the plant
-    has to strip both halves of the old defect to stay a plant."""
+    once the identity table learned to break its own tokens from the shared
+    stylesheet, so the plant has to strip the inline rule, the stylesheet's
+    `td` rule, and the wrapper to stay a plant."""
     copy = mutate_copy(dist, tmp)
     page = copy / "npc/1/index.html"
     raw = page.read_text()
@@ -533,13 +592,16 @@ def plant_npc_table_overflow(dist, tmp):
     if n < 1:
         fail("plant", "npc/1 carries no overflow-wrap rule to strip")
     page.write_text(new)
+    strip_cell_wrap(copy)
     return copy
 
 
 def plant_npc_table_wrap_overflow(dist, tmp):
     """A table wider than the .table-wrap it sits in — the pre-fix NPC
     markup. The document stays 390 (the wrap absorbs the width with its own
-    scrollbar), so only the container-level rule can see it."""
+    scrollbar), so only the container-level rule can see it. Stripping the
+    tbody's inline wrap is not enough: design.css's `td` rule still wraps
+    every cell, so the stylesheet rule comes out of the served copy too."""
     copy = mutate_copy(dist, tmp)
     page = copy / "npc/1/index.html"
     raw = page.read_text()
@@ -547,6 +609,7 @@ def plant_npc_table_wrap_overflow(dist, tmp):
     if n < 1:
         fail("plant", "npc/1 carries no overflow-wrapped tbody to strip")
     page.write_text(new)
+    strip_cell_wrap(copy)
     return copy
 
 
@@ -640,6 +703,35 @@ def self_test(clean):
             wrong.append("refusal-next-step")
         else:
             print("  planted refusal-next-step: refused by name (refusal-next-step)")
+            plants += 1
+
+    # The '/' contract on /ask/ (t_a008caf4): strip the pinned asset from
+    # the served ask page — the shape the route shipped with before this
+    # fix — and the focus rule must catch it, not pass on the page's markup.
+    with tempfile.TemporaryDirectory(prefix="design-gate-ask-slash-") as tmp:
+        proc, port = serve(clean)
+        try:
+            audit = Audit(f"http://127.0.0.1:{port}")
+            probe = audit.browser.new_page()
+            response = probe.request.get(f"http://127.0.0.1:{port}/ask/?q=zzzzzz")
+            original = response.text()
+            probe.close()
+            audit.ask_route = lambda route: route.fulfill(
+                body=re.sub(r'<script src="/js/omnibar\.js\?v=[0-9a-f]+"></script>\n?',
+                            "", original),
+                content_type="text/html")
+            try:
+                failures = audit.audit("/ask/?q=zzzzzz", "menu")
+            finally:
+                audit.close()
+        finally:
+            proc.terminate()
+        if "ask-slash-focus" not in {r for r, _ in failures}:
+            print("  FAIL planted ask-slash-focus: died as "
+                  f"{sorted({r for r, _ in failures})}")
+            wrong.append("ask-slash-focus")
+        else:
+            print("  planted ask-slash-focus: refused by name (ask-slash-focus)")
             plants += 1
 
     if wrong:

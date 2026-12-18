@@ -40,6 +40,7 @@ Exits 0 green; non-zero names the first failing rule on stderr.
 """
 
 import ast
+import html
 import json
 import os
 import re
@@ -81,6 +82,100 @@ HOST_PATH = "/home/"
 KB_ABSENCE = "the KB records no {field} for this item"
 
 
+# The model block (t_ae4bc509): the item card leads with exactly one of the
+# component's two shapes. The absence sentence is the component's own
+# constant, copied here on purpose — a page that paraphrases it is a page
+# drifting from `renders::Kind::Item.absence()`, and this copy is what makes
+# the drift a gate failure instead of a silent wording change.
+RENDER_ABSENCE = ("The client records no model for this item, so the page "
+                  "shows none.")
+# One model state per page, and only the component's two shapes: a warm
+# `<figure>` or the absence sentence. The alternation is what makes a page
+# carrying BOTH — or a third shape, a bare `<img>` placeholder — fail as
+# "no single model state" rather than slipping through the cached arm.
+# The warm arm captures the src and the alt: the src must name THIS page's
+# id under the item kind (digits alone are not enough — `npc/25` is another
+# entity), and the alt is the entity's own name, so a profile-picture alt
+# or another item's name is a defect, not a cosmetic slip.
+RENDER_FIGURE_RE = re.compile(
+    r'<figure class="render"><img class="render-img" '
+    r'src="(?P<src>[^"]*)" alt="(?P<alt>[^"]*)" width="(?P<w>\d+)" '
+    r'height="(?P<h>\d+)" loading="lazy" decoding="async"></figure>'
+)
+# The absence is a paragraph with the component's marker and its sentence
+# and nothing else — the marker is what lets this gate tell "the component
+# said no model" from "some other block happens to be a <p>".
+RENDER_NONE_RE = re.compile(
+    r'<p class="render render-none" data-render="absent">(.*?)</p>', re.S
+)
+# renders::SIZE — the bake's square. Copied, like the absence sentence, so a
+# renderer that stops matching the baked bytes fails here by name.
+RENDER_SIZE = "320"
+
+
+def escape_attr(text: str) -> str:
+    """The component's own attribute escaping (`renders::escape_attr`).
+
+    Mirrored here so the alt check compares against what the renderer must
+    have written: a name carrying `"` or `&` is data, and a page that puts
+    it in the attribute raw is the defect this copy catches.
+    """
+    return (text.replace("&", "&amp;").replace("<", "&lt;")
+            .replace(">", "&gt;").replace('"', "&quot;")
+            .replace("'", "&#39;"))
+
+# The client's quality tiers, id -> class and designation. The renderer
+# reads the same eight from `site/render/src/quality.rs`; this gate is the
+# check on the dataset and on the rendered class, so it names them once here
+# rather than importing the Rust table (a gate that trusts the code it gates
+# is not a gate).
+TIER_CLASS = {
+    0: "q-poor",
+    1: "q-common",
+    2: "q-uncommon",
+    3: "q-rare",
+    4: "q-epic",
+    5: "q-legendary",
+    6: "q-artifact",
+    7: "q-heirloom",
+}
+TIER_NAME = {
+    0: "Poor", 1: "Common", 2: "Uncommon", 3: "Rare",
+    4: "Epic", 5: "Legendary", 6: "Artifact", 7: "Heirloom",
+}
+
+
+def item_qualities(model: Path) -> dict:
+    """Every item's client quality id, refusing a row that has none.
+
+    This is the dataset half of the quality work: no item may lack a
+    quality, and the two columns the model carries (quality TEXT and
+    quality_id INTEGER) must agree — a row where they disagree would let the
+    renderer colour a name one tier while the page states another. A row
+    with no quality at all is refused by name, never defaulted.
+    """
+    conn = sqlite3.connect(f"file:{model}?mode=ro", uri=True)
+    try:
+        rows = conn.execute("select id, quality_id, quality from r_items").fetchall()
+    finally:
+        conn.close()
+    out = {}
+    for item_id, quality_id, quality in rows:
+        if quality_id is None or quality is None:
+            fail("quality-present",
+                 f"item {item_id}: the model carries no quality "
+                 f"(quality_id={quality_id!r}, quality={quality!r})")
+        if quality_id not in TIER_CLASS:
+            fail("quality-present",
+                 f"item {item_id}: quality id {quality_id} is not a client tier (0-7)")
+        if TIER_NAME[quality_id] != quality:
+            fail("quality-present",
+                 f"item {item_id}: quality text {quality!r} disagrees with id "
+                 f"{quality_id} ({TIER_NAME[quality_id]})")
+        out[item_id] = quality_id
+    return out
+
+
 class Page:
     """Parses one item page: attributes, visible text, absences."""
 
@@ -118,7 +213,8 @@ def build_fixture(root: Path):
     return out / "wow-sync/databases/recipes/wow-forever-db/wow_read.db"
 
 
-def render(model: Path, out: Path, icons: Path | None = None) -> str:
+def render(model: Path, out: Path, icons: Path | None = None,
+           env: dict[str, str] | None = None) -> str:
     command = ["cargo", "run", "--quiet", "--locked", "--", "--read-model", str(model),
                "--out", str(out),
                "--professions-map", str(REPO / "testing" / "fixtures" / "professions" / "SkillLine-fixture.csv")]
@@ -129,6 +225,7 @@ def render(model: Path, out: Path, icons: Path | None = None) -> str:
         cwd=REPO / "site/render",
         capture_output=True,
         text=True,
+        env={**os.environ, **(env or {})},
     )
     if proc.returncode != 0:
         print("ITEM_PAGE_GATE FAIL render:", proc.stderr.strip())
@@ -185,6 +282,115 @@ def check_page_set(dist: Path, expected_ids: list):
     ids = sorted(int(p.name) for p in (dist / "item").iterdir())
     if ids != expected_ids:
         fail("page-count", f"rendered {ids}, the model names {expected_ids} (nameless rows must be skipped)")
+
+
+def item_mentions(model: Path) -> dict:
+    """id -> (name, quality_id) for every item the model can link to.
+
+    Both facts come from the model, never from a literal: the gate compares
+    the rendered mention's TEXT and TIER against `r_items`, so a swapped name
+    or a colour one tier off is refused by this rule rather than eyeballed.
+    """
+    qualities = item_qualities(model)
+    conn = sqlite3.connect(f"file:{model}?mode=ro", uri=True)
+    try:
+        rows = conn.execute(
+            "select id, name from r_items where name is not null").fetchall()
+    finally:
+        conn.close()
+    return {item_id: (name, qualities[item_id]) for item_id, name in rows}
+
+
+# Every anchor that points at an item page, in any attribute order.
+_ITEM_ANCHOR_RE = re.compile(
+    r'<a\b[^>]*?\bhref="(/item/(\d+)/)"[^>]*>(.*?)</a>', re.DOTALL)
+# The shared mention shape: one tier-classed span holding the bracketed name.
+_ITEM_MENTION_RE = re.compile(
+    r'<span class="(q-[a-z]+)">\[(.*)\]</span>', re.DOTALL)
+
+
+def check_item_links(dist: Path, model: Path):
+    """Every item mention on every page is the one shared component.
+
+    Count equality, not a sample: EVERY `<a href="/item/<id>/">` in the tree
+    is walked, so a lone ad-hoc `format!` anchor left behind on one page
+    cannot hide. A mention must carry `class="item-link"`, one span whose
+    class is the model's tier for that id, the full name in brackets, and the
+    tooltip's facts (`data-item-id`, `data-item-name`, `data-quality`). The
+    text is compared after entity-unescaping, so a comma or an apostrophe in
+    the model's own name is the expected bytes rather than an excuse.
+    """
+    mentions = item_mentions(model)
+    total = 0
+    for path in sorted(dist.rglob("index.html")):
+        raw = path.read_text()
+        where = path.relative_to(dist).as_posix()
+        for match in _ITEM_ANCHOR_RE.finditer(raw):
+            total += 1
+            tag = match.group(0)[: match.group(0).index(">") + 1]
+            item_id = int(match.group(2))
+            inner = match.group(3)
+            classes = (attr_value(tag, "class") or "").split()
+            if "item-link" not in classes:
+                fail(
+                    "item-link-styled",
+                    f"{where}: <a href=\"/item/{item_id}/\"> carries classes "
+                    f"{classes!r}, not the shared 'item-link' component",
+                )
+            if item_id not in mentions:
+                fail(
+                    "item-link-tier",
+                    f"{where}: item {item_id} is linked but the model names no "
+                    "quality/name for it",
+                )
+            name, quality_id = mentions[item_id]
+            expected_class = TIER_CLASS[quality_id]
+            mention = _ITEM_MENTION_RE.fullmatch(inner)
+            if mention is None:
+                fail(
+                    "item-link-bracket",
+                    f"{where}: item {item_id} renders as {inner!r}, not one "
+                    "tier-classed span holding the full bracketed name",
+                )
+            span_class, text = mention.group(1), html.unescape(mention.group(2))
+            if span_class != expected_class:
+                fail(
+                    "item-link-tier",
+                    f"{where}: item {item_id} renders in {span_class!r}, the "
+                    f"model's quality {quality_id} is {expected_class}",
+                )
+            if text != html.unescape(name):
+                fail(
+                    "item-link-bracket",
+                    f"{where}: item {item_id} renders {text!r}, the item's "
+                    f"name is {name!r}",
+                )
+            if attr_unescaped(tag, "data-item-name") != html.unescape(name):
+                fail(
+                    "item-link-styled",
+                    f"{where}: item {item_id} carries data-item-name "
+                    f"{attr_value(tag, 'data-item-name')!r}, the model's name "
+                    f"is {name!r} (the tooltip would speak a different item)",
+                )
+            if attr_value(tag, "data-quality") != str(quality_id):
+                fail(
+                    "item-link-tier",
+                    f"{where}: item {item_id} carries data-quality "
+                    f"{attr_value(tag, 'data-quality')!r}, the model says "
+                    f"{quality_id}",
+                )
+    if total == 0:
+        fail(
+            "item-link-styled",
+            "the rendered tree carries no item mention at all — the rule "
+            "would pass vacuously (the model names items, pages mention them)",
+        )
+
+
+def attr_unescaped(tag: str, name: str):
+    """An attribute value with its entities resolved, `None` when absent."""
+    value = attr_value(tag, name)
+    return None if value is None else html.unescape(value)
 
 
 # The stylesheet references a page may carry: in-tree, content-hashed
@@ -254,9 +460,15 @@ def check_external_resources(raw: str, where: str):
         src = attr_value(m.group(0), "src")
         if src is None:
             continue
-        if not re.fullmatch(r"/icon/\d+\.png", src):
+        # In-tree bytes, and only in-tree bytes: the client icon a build
+        # copies under /icon/, and the model render a bake writes under
+        # /renders/ (t_ae4bc509 — the render is the same artifact-boundary
+        # case as the icon: a path inside the rendered tree, never a host).
+        # The shape is anchored, so a scheme, a host or a traversal is still
+        # an off-page reference and dies here.
+        if not re.fullmatch(r"/(?:icon/\d+|renders/(?:item|npc)/\d+)\.png", src):
             fail("external-resources",
-                 f"{where}: <img src=\"{src}\"> is not an in-tree icon path")
+                 f"{where}: <img src=\"{src}\"> is not an in-tree icon or render path")
 
 
 def icon_stamps(dist: Path):
@@ -422,13 +634,124 @@ def check_durability_replacement(dist: Path, model: Path):
                          f"but no recorded claim")
 
 
+def model_item_names(model: Path) -> dict[int, str]:
+    """The item id -> name map the render's alt text is built from."""
+    conn = sqlite3.connect(f"file:{model}?mode=ro", uri=True)
+    try:
+        return {row[0]: row[1] for row in conn.execute(
+            "select id, name from r_items where name is not null")}
+    finally:
+        conn.close()
+
+
+def check_model_renders(dist: Path, model: Path) -> None:
+    """Every item page leads its card with exactly one model state.
+
+    Three rules, and each one has a plant in --self-test that kills it by
+    name:
+
+    * one state, never zero and never two — a page that silently drops the
+      block, or carries the figure AND the absence sentence, has no single
+      answer to "does this item have a model", and that is the defect;
+    * the state leads the card, before the name — a render buried under the
+      fact rows is not the prominent model shot this page exists to show;
+    * the warm state's src is THIS item's id under the item kind, its box
+      is the bake's square, and its alt is this item's own (escaped) name —
+      the three ways a figure can point at the wrong thing while looking
+      perfectly fine.
+    """
+    names = model_item_names(model)
+    for item_id in sorted(int(p.name) for p in (dist / "item").iterdir()):
+        html = (dist / "item" / str(item_id) / "index.html").read_text()
+        figures = list(RENDER_FIGURE_RE.finditer(html))
+        absences = list(RENDER_NONE_RE.finditer(html))
+        # A bare `render-img` that no figure carries is a third shape — a
+        # hand-placed image standing in for the component's answer.
+        if html.count('class="render-img"') != len(figures):
+            fail("model-render",
+                 f"item {item_id}: a render-img outside the component's figure")
+        if len(figures) + len(absences) != 1:
+            fail(
+                "model-render",
+                f"item {item_id}: {len(figures)} warm figure(s) and "
+                f"{len(absences)} absence sentence(s) — an item page carries "
+                "exactly one model state",
+            )
+        state = (figures + absences)[0]
+        card = html.find('<div class="item-card')
+        name_at = html.find("<h1 ", card) if card >= 0 else -1
+        if not 0 <= card < state.start() < name_at:
+            fail(
+                "model-render",
+                f"item {item_id}: the model state does not lead the item card "
+                "(it must sit inside the card, before the name)",
+            )
+        if figures:
+            src = state.group("src")
+            # The bytes the page names: a figure is only a render if the tree
+            # it ships in carries the file. The build copies the cache into
+            # `renders/<kind>/`, so a warm page whose image is missing is the
+            # 404 this rule exists to catch — not a cosmetic gap.
+            shipped = dist / "renders" / "item" / f"{item_id}.png"
+            if not shipped.is_file() or shipped.stat().st_size == 0:
+                fail("model-render",
+                     f"item {item_id}: the figure serves {src!r} but the tree "
+                     f"carries no such bytes (renders/item/{item_id}.png)")
+            if figures[0].group("w") != RENDER_SIZE or figures[0].group("h") != RENDER_SIZE:
+                fail("model-render",
+                     f"item {item_id}: the figure box is "
+                     f"{figures[0].group('w')}x{figures[0].group('h')}, "
+                     f"the bake writes {RENDER_SIZE}x{RENDER_SIZE}")
+            if src != f"/renders/item/{item_id}.png":
+                fail(
+                    "model-render",
+                    f"item {item_id}: the figure serves {src!r}, not this "
+                    f"item's own render (/renders/item/{item_id}.png)",
+                )
+            expected_alt = f"{escape_attr(names[item_id])} model"
+            if state.group("alt") != expected_alt:
+                fail(
+                    "model-render",
+                    f"item {item_id}: the alt is {state.group('alt')!r}, not "
+                    f"the item's own escaped name ({expected_alt!r})",
+                )
+        else:
+            sentence = state.group(1).strip()
+            if sentence != RENDER_ABSENCE:
+                fail(
+                    "model-render",
+                    f"item {item_id}: the absence reads {sentence!r}, not the "
+                    "component's own sentence",
+                )
+
+
 def check_pages(dist: Path, stamps: tuple, model: Path | None = None):
     """B5/B6/B7/B8/B10/B11/B15 over the fresh render, plus the
     no-wowhead-citations rule (t_0f5749e6) and the durability replacement
     receipt (this card)."""
     built_at, kb_build = stamps
+    qualities = item_qualities(model) if model is not None else {}
     for id_ in sorted(int(p.name) for p in (dist / "item").iterdir()):
         page = Page(dist / "item" / str(id_) / "index.html")
+
+        # The card's tier class: every item page colours its subject from
+        # the client's quality id through the one palette, so the card must
+        # carry the model's tier. A card with no tier class is an item name
+        # rendering as ordinary ink — the exact complaint this rule is
+        # named for — and a wrong class is a page claiming another tier.
+        if model is not None:
+            if id_ not in qualities:
+                fail("quality-coloured",
+                     f"item {id_}: the page exists but the model has no quality row for it")
+            expected_class = TIER_CLASS[qualities[id_]]
+            card = re.search(r'<div class="item-card([^"]*)"', page.raw)
+            if not card:
+                fail("quality-coloured", f"item {id_}: the page has no item card")
+            classes = card.group(1).split()
+            if expected_class not in classes:
+                fail("quality-coloured",
+                     f"item {id_}: card classes {classes!r} do not carry "
+                     f"{expected_class!r} for quality id {qualities[id_]}")
 
         # B5: every value-carrying td is fully provenance-stamped.
         for attrs in page.attrs:
@@ -515,7 +838,7 @@ def check_pages(dist: Path, stamps: tuple, model: Path | None = None):
 
         # B11: hostile characters parse as text (checked concretely on 874).
         if id_ == 874:
-            hostile = "Salt & Pepper 'Cursed' \"Beta\" <v2>"
+            hostile = "Salt & Pepper, 'Cursed' \"Beta\" <v2>"
             texts = " ".join(page.texts)
             if hostile not in texts:
                 fail("escaping", "item 874: the hostile name did not round-trip as text")
@@ -535,6 +858,7 @@ def check_pages(dist: Path, stamps: tuple, model: Path | None = None):
     # by this one; a page that is otherwise clean still owes its note.
     if model is not None:
         check_durability_replacement(dist, model)
+        check_model_renders(dist, model)
 
 
 def check_golden_manifest(model: Path, golden: Path):
@@ -708,6 +1032,184 @@ def check_drop_sources(dist: Path, model: Path):
                  f"item {id_}: neither objective nor overlay item — the section must not appear")
 
 
+# The bottom-of-page relation tables (Wowhead's "Related" strip, our own
+# sources): one `<section class="relation-table" data-relation="<marker>">`
+# whose `<h2>` carries the row count and whose rows link in-tree pages.
+_RELATION_SECTION = re.compile(
+    r'<section class="relation-table" data-relation="([^"]+)">\s*'
+    r"<h2>(.*?) \((\d+)\)</h2>\s*.*?</section>",
+    re.S,
+)
+
+
+def relation_row_counts(model: Path) -> dict:
+    """item id -> {marker: rows the store gives that relation table}.
+
+    Each query mirrors the renderer's own join exactly, so a page is checked
+    against the persisted store at render time — never against a literal.
+    The store is the only source: a reward row whose quest the model lacks
+    never enters the count, an orphan reagent row (no recipe) never becomes
+    a recipe, and an objective row is one row per quest. A model without a
+    group's table answers no rows for that marker, and the page then owes no
+    table at all.
+    """
+    queries = {
+        "reward-from": "select r.item_id, count(*) from r_quest_rewards r "
+                       "join r_quests q on q.id = r.quest_id group by r.item_id",
+        "sold-by": "select item_id, count(*) from r_npc_vendor group by item_id",
+        "created-by": "select output_item_id, count(*) from r_recipes "
+                      "where output_item_id is not null group by output_item_id",
+        "reagent-for": "select rr.item_id, count(distinct rr.spell_id) "
+                       "from r_recipe_reagents rr "
+                       "join r_recipes r on r.spell_id = rr.spell_id "
+                       "where rr.item_id is not null group by rr.item_id",
+        "objective-of": "select target_id, count(distinct quest_id) "
+                        "from r_quest_objectives where kind = 'item' "
+                        "and target_id is not null group by target_id",
+    }
+    conn = sqlite3.connect(f"file:{model}?mode=ro", uri=True)
+    try:
+        present = {row[0] for row in conn.execute(
+            "select name from sqlite_master where type='table'")}
+        out: dict = {}
+        for marker, sql in queries.items():
+            table = sql.split("from ", 1)[1].split()[0]
+            if table not in present:
+                continue
+            for item_id, rows in conn.execute(sql):
+                out.setdefault(item_id, {})[marker] = rows
+        return out
+    finally:
+        conn.close()
+
+
+def check_relation_tables(dist: Path, model: Path, fixture_traps: bool = True):
+    """The persisted relation tables answer to the store, not to a literal.
+
+    - every `data-relation` section's heading count equals its row count
+      (the number a visitor reads is the table they can count);
+    - a section with zero rows is not emitted at all — Wowhead's own
+      hide-when-empty rule (item 19019 shows 3 of ~19 possible item tabs),
+      and the reason an item page never advertises a section it cannot fill;
+    - every row links an in-tree page (`/kind/id/`), never off-page, and a
+      row with no link must carry an absence sentence instead of a blank
+      cell;
+    - "Reward from" is cross-checked against `r_quest_rewards`: the store
+      names an item's reward quests, the page must render exactly that
+      number of rows, and an item the store gives no reward row must render
+      no section (a table the store cannot fill is the phantom this kills).
+    """
+    expected = relation_row_counts(model)
+    for id_ in sorted(int(p.name) for p in (dist / "item").iterdir()):
+        raw = (dist / "item" / str(id_) / "index.html").read_text()
+        markers = []
+        declared_by_marker = {}
+        for match in _RELATION_SECTION.finditer(raw):
+            marker, _label, declared = match.group(1), match.group(2), int(match.group(3))
+            markers.append(marker)
+            declared_by_marker[marker] = declared
+            section = match.group(0)
+            tbody = re.search(r"<tbody>(.*?)</tbody>", section, re.S)
+            body = tbody.group(1) if tbody else ""
+            rows = re.findall(r"<tr\b", body)
+            if not rows:
+                fail(
+                    "relation-table-empty",
+                    f"item {id_}: the {marker} table renders with no rows — a "
+                    "table the store cannot fill must be omitted, not an empty box",
+                )
+            if declared != len(rows):
+                fail(
+                    "relation-table-count",
+                    f"item {id_}: the {marker} heading claims ({declared}) but "
+                    f"the table carries {len(rows)} rows",
+                )
+            for row_html in re.findall(r"<tr\b.*?</tr>", body, re.S):
+                hrefs = re.findall(r'href="([^"]*)"', row_html)
+                for href in hrefs:
+                    if not href.startswith("/") or href.startswith("//"):
+                        fail(
+                            "relation-table-internal-links",
+                            f"item {id_}: the {marker} table links {href!r}, "
+                            "not an in-tree page of ours",
+                        )
+                if not hrefs and 'data-absent="1"' not in row_html:
+                    fail(
+                        "relation-table-absence",
+                        f"item {id_}: a {marker} row carries no link and no "
+                        "absence sentence — an empty cell is not an answer",
+                    )
+        if len(set(markers)) != len(markers):
+            fail("relation-table-count", f"item {id_}: a relation marker renders more than once")
+        want = expected.get(id_, {})
+        for marker, rows_wanted in want.items():
+            rule = ("reward-table-missing" if marker == "reward-from"
+                    else "relation-table-missing")
+            if marker not in declared_by_marker:
+                fail(
+                    rule,
+                    f"item {id_}: the store names {rows_wanted} row(s) for the "
+                    f"{marker} relation but the page renders no such table",
+                )
+            if declared_by_marker[marker] != rows_wanted:
+                fail(
+                    "relation-table-count",
+                    f"item {id_}: the {marker} table renders "
+                    f"{declared_by_marker[marker]} row(s) but the store gives "
+                    f"{rows_wanted}",
+                )
+        for marker in declared_by_marker:
+            if marker not in want:
+                rule = ("reward-table-invented" if marker == "reward-from"
+                        else "relation-table-invented")
+                fail(
+                    rule,
+                    f"item {id_}: the page renders a {marker} table for an "
+                    "item the store gives no such relation",
+                )
+
+    if not fixture_traps:
+        return
+    # The fixture half: the rows that prove each branch of the store join —
+    # a KB `item_sources` quest (2), a pinned-dataset quest (705), and a
+    # choice-slot reward (700) — and the rep row that must never become an
+    # item relation.
+    page868 = (dist / "item" / "868" / "index.html").read_text()
+    if 'href="/quest/2/"' not in page868 or 'href="/quest/705/"' not in page868:
+        fail(
+            "reward-table-missing",
+            "item 868: both the KB's quest 2 and the pinned dataset's quest "
+            "705 must link their quest pages",
+        )
+    page870 = (dist / "item" / "870" / "index.html").read_text()
+    if 'href="/quest/700/"' not in page870:
+        fail(
+            "reward-table-missing",
+            "item 870: the choice-slot reward (quest 700) must link its quest page",
+        )
+    for id_ in (100,):
+        # item 874 owns an objective-of table since the feasible-relations
+        # card, so it is no longer the zero page; item 100 still is.
+        if "relation-table" in (dist / "item" / str(id_) / "index.html").read_text():
+            fail(
+                "relation-table-empty",
+                f"item {id_}: the store gives it no reward quest — it must "
+                "render no section at all",
+            )
+    conn = sqlite3.connect(f"file:{model}?mode=ro", uri=True)
+    try:
+        rep_rows = conn.execute(
+            "select count(*) from r_quest_rewards where item_id = 87").fetchone()[0]
+    finally:
+        conn.close()
+    if rep_rows:
+        fail(
+            "reward-table-invented",
+            "item 87: the fixture's reputation reward row (kind `rep`) landed "
+            "in r_quest_rewards — it is not an item relation",
+        )
+
+
 def inject_page_count(dist: Path):
     """A page the model never named appears in the rendered tree."""
     ghost = dist / "item" / "999"
@@ -774,6 +1276,29 @@ def plant_page(rule: str, page_html: str) -> str:
         return re.sub(
             r'<td colspan="5" class="absent" data-field="quest_drop_sources"[^>]*>.*?</td>',
             "", page_html, count=1, flags=re.DOTALL)
+    if rule == "item-link-styled":
+        # The exact anchor the shared component replaced: no class, no tier,
+        # no brackets — what nine ad-hoc `format!` sites emitted.
+        return re.sub(
+            r'<a class="item-link" href="(/item/\d+/)"[^>]*><span class="[^"]*">\[([^\]]*)\]</span></a>',
+            lambda m: '<a href="%s">%s</a>' % (m.group(1), m.group(2)),
+            page_html, count=1)
+    if rule == "item-link-tier":
+        # One tier off: the mention claims a colour the model does not give
+        # that item.
+        return re.sub(r'<span class="q-(?!legendary)[a-z]+">',
+                      '<span class="q-legendary">', page_html, count=1)
+    if rule == "item-link-bracket":
+        # The brackets dropped: coloured still, but no longer the client's
+        # mention the card asks for.
+        return re.sub(r'(<span class="q-[a-z]+">)\[([^\]]*)\]',
+                      r'\1\2', page_html, count=1)
+
+    if rule == "quality-coloured":
+        # The exact defect: the card loses its tier class and the name
+        # renders as ordinary ink.
+        return re.sub(r'<div class="item-card q-[a-z]+"', '<div class="item-card"',
+                      page_html, count=1)
     if rule == "no-wowhead-citations":
         # The exact pre-removal render: the citation as the renderer used
         # to emit it, stamped like every other row — the lie the removal
@@ -789,6 +1314,89 @@ def plant_page(rule: str, page_html: str) -> str:
     if rule == "external-resources":
         anchor = "</main>" if "</main>" in page_html else "</body>"
         return page_html.replace(anchor, f'<script src="https://cdn.example/x.js"></script>{anchor}', 1)
+    if rule == "model-render":
+        # The block dropped outright — the page that shows no answer at all
+        # (no render, no sentence): the silent gap the rule exists to stop.
+        return re.sub(
+            r'<figure class="render">.*?</figure>'
+            r'|<p class="render render-none" data-render="absent">.*?</p>',
+            "", page_html, count=1, flags=re.DOTALL)
+    if rule == "model-render-twice":
+        # Two answers on one page: whatever state the page carries, a second
+        # one is appended — a figure and its absence side by side is the
+        # shape a "fall back" regression would ship.
+        m = re.search(
+            r'(<figure class="render">.*?</figure>'
+            r'|<p class="render render-none" data-render="absent">.*?</p>)',
+            page_html, flags=re.DOTALL)
+        assert m is not None, "the page carries no model state to duplicate"
+        return page_html.replace(
+            m.group(1),
+            m.group(1) + '<p class="render render-none" data-render="absent">'
+            + RENDER_ABSENCE + "</p>", 1)
+    if rule == "model-render-kind":
+        # The same number is a different entity under the other kind.
+        return page_html.replace('src="/renders/item/', 'src="/renders/npc/', 1)
+    if rule == "model-render-other-id":
+        # A real warm file, the wrong item: the page looks correct and shows
+        # somebody else's model.
+        return re.sub(r'src="/renders/item/\d+\.png"',
+                      'src="/renders/item/999999.png"', page_html, count=1)
+    if rule == "model-render-buried":
+        # Inside the card, but under the fact rows instead of leading it.
+        m = re.search(r'(<figure class="render">.*?</figure>)', page_html, re.DOTALL)
+        assert m is not None, "the page carries no figure to move"
+        moved = page_html.replace(m.group(1), "", 1)
+        return moved.replace("</table>", "</table>" + m.group(1), 1)
+
+    if rule == "relation-table-count":
+        # One row removed from "Reward from" while the heading keeps its
+        # count: the number a visitor reads no longer matches the rows.
+        return re.sub(
+            r'(data-relation="reward-from">\s*<h2>[^<]*</h2>.*?<tbody>)<tr\b.*?</tr>',
+            r"\1", page_html, count=1, flags=re.DOTALL)
+    if rule == "relation-table-internal-links":
+        # A relation row that leaves our tree for someone else's page.
+        return page_html.replace(
+            'href="/quest/700/"', 'href="https://example.com/quest/700/"', 1)
+    if rule == "relation-table-empty":
+        # A section the store cannot fill, rendered anyway as an empty box.
+        section = ('<section class="relation-table" data-relation="outfits">'
+                   '<h2>Outfits (0)</h2><div class="table-wrap">'
+                   '<table><thead><tr><th scope="col">Outfit</th></tr></thead>'
+                   '<tbody></tbody></table></div></section>')
+        return page_html.replace("</main>", section + "</main>", 1)
+    if rule == "relation-table-absence":
+        # A row that is neither a link nor a sentence: an empty answer.
+        return page_html.replace('<td><a href="/quest/2/">Quest 1</a></td>',
+                                 "<td>Quest 1</td>", 1)
+    if rule == "reward-table-missing":
+        # The store names reward quests; the page renders no table at all.
+        return re.sub(
+            r'<section class="relation-table" data-relation="reward-from">.*?</section>\n?',
+            "", page_html, count=1, flags=re.DOTALL)
+    if rule == "reward-table-invented":
+        # A filled "Reward from" table for an item the store gives nothing.
+        section = ('<section class="relation-table" data-relation="reward-from">'
+                   '<h2>Reward from (1)</h2><div class="table-wrap">'
+                   '<table><thead><tr><th scope="col">Quest</th></tr></thead>'
+                   '<tbody><tr><td><a href="/quest/700/">The Example Bounty</a></td></tr></tbody>'
+                   '</table></div></section>')
+        return page_html.replace("</main>", section + "</main>", 1)
+    if rule == "relation-table-missing":
+        # The store names a vendor stock row; the page renders no Sold by
+        # table at all.
+        return re.sub(
+            r'<section class="relation-table" data-relation="sold-by">.*?</section>\n?',
+            "", page_html, count=1, flags=re.DOTALL)
+    if rule == "relation-table-invented":
+        # A filled Sold by table for an item the store never stocks.
+        section = ('<section class="relation-table" data-relation="sold-by">'
+                   '<h2>Sold by (1)</h2><div class="table-wrap">'
+                   '<table><thead><tr><th scope="col">Vendor</th></tr></thead>'
+                   '<tbody><tr><td><a href="/npc/1/">NPC 1</a></td></tr></tbody>'
+                   '</table></div></section>')
+        return page_html.replace("</main>", section + "</main>", 1)
     raise AssertionError(rule)
 
 
@@ -834,8 +1442,10 @@ def from_self_test():
     expected_rows, _skipped = expected_from_model(model)
     check_page_set(dist, [row[0] for row in expected_rows])
     check_pages(dist, model_stamps(model), model)
+    check_item_links(dist, model)
     check_icons(dist)
     check_drop_sources(dist, model)
+    check_relation_tables(dist, model)
     check_search_index(dist, expected_rows)
     check_golden_manifest(model, golden)
     check_goldens(dist, golden=golden)
@@ -889,8 +1499,21 @@ def self_test(dist: Path, expected_rows: list, expected_skipped: int):
          lambda: plant_page("drop-sources", read_pristine("item/868/index.html"))),
         ("drop-sources", "item/869/index.html",
          lambda: plant_page("drop-sources", read_pristine("item/869/index.html"))),
+        # The shared item mention (this card): a cross-page mention that
+        # loses the component's class, its tier or its brackets must die by
+        # name. The npc page carries mentions of several tiers.
+        ("item-link-styled", "npc/1/index.html",
+         lambda: plant_page("item-link-styled", read_pristine("npc/1/index.html"))),
+        ("item-link-tier", "npc/1/index.html",
+         lambda: plant_page("item-link-tier", read_pristine("npc/1/index.html"))),
+        ("item-link-bracket", "npc/1/index.html",
+         lambda: plant_page("item-link-bracket", read_pristine("npc/1/index.html"))),
         # The citation removal (t_0f5749e6): a page that grows a Wowhead
         # citation again — the exact pre-removal render — must die by name.
+        # The quality class (this card): an item page whose card loses its
+        # tier class must die by name.
+        ("quality-coloured", "item/868/index.html",
+         lambda: plant_page("quality-coloured", read_pristine("item/868/index.html"))),
         ("no-wowhead-citations", "item/869/index.html",
          lambda: plant_page("no-wowhead-citations", read_pristine("item/869/index.html"))),
         ("visible-source", "item/872/index.html",
@@ -914,6 +1537,35 @@ def self_test(dist: Path, expected_rows: list, expected_skipped: int):
         ("external-resources", "item/869/index.html",
          lambda: plant_external_reference(
              read_pristine("item/869/index.html"), "img-single")),
+        # The model block (t_ae4bc509): a cold page that drops the block has
+        # no state at all, and a page carrying two states has no single
+        # answer to "does this item have a model".
+        ("model-render", "item/872/index.html",
+         lambda: plant_page("model-render", read_pristine("item/872/index.html"))),
+        ("model-render", "item/870/index.html",
+         lambda: plant_page("model-render-twice", read_pristine("item/870/index.html"))),
+
+        # The bottom relation tables (this card): the heading count, an
+        # off-tree link, an empty box, an empty answer, a table the store
+        # fills but the page omits, and a table the store cannot fill.
+        ("relation-table-count", "item/868/index.html",
+         lambda: plant_page("relation-table-count", read_pristine("item/868/index.html"))),
+        ("relation-table-internal-links", "item/870/index.html",
+         lambda: plant_page("relation-table-internal-links", read_pristine("item/870/index.html"))),
+        ("relation-table-empty", "item/874/index.html",
+         lambda: plant_page("relation-table-empty", read_pristine("item/874/index.html"))),
+        ("relation-table-absence", "item/868/index.html",
+         lambda: plant_page("relation-table-absence", read_pristine("item/868/index.html"))),
+        ("reward-table-missing", "item/868/index.html",
+         lambda: plant_page("reward-table-missing", read_pristine("item/868/index.html"))),
+        ("reward-table-invented", "item/874/index.html",
+         lambda: plant_page("reward-table-invented", read_pristine("item/874/index.html"))),
+        # The same pair for the four non-quest relations: a table the store
+        # fills but the page omits, and a table the store cannot fill.
+        ("relation-table-missing", "item/868/index.html",
+         lambda: plant_page("relation-table-missing", read_pristine("item/868/index.html"))),
+        ("relation-table-invented", "item/100/index.html",
+         lambda: plant_page("relation-table-invented", read_pristine("item/100/index.html"))),
     ]
     pristine_pages = {rel: (dist / rel).read_text() for _, rel, _ in scenarios}
     pristine_search = (dist / "search.json").read_text()
@@ -1171,6 +1823,95 @@ def self_test(dist: Path, expected_rows: list, expected_skipped: int):
             os.environ.pop(DIST_ENV, None)
             os.environ.pop(GOLDEN_ENV, None)
             shutil.rmtree(root / "golden-icons", ignore_errors=True)
+
+        # The model block's warm arm (t_ae4bc509): a SECOND tree rendered
+        # with the component's cache override pointed at a scratch store, so
+        # the `<figure>` arm is exercised by the real renderer exactly as a
+        # host-local bake fills it — and a page in the SAME tree with no
+        # baked file still owes the absence. The committed goldens are never
+        # touched: this tree is compared against its own copy.
+        warm_cache = root / "renders-warm"
+        (warm_cache / "item").mkdir(parents=True, exist_ok=True)
+        for covered in ("868", "869", "872", "874"):
+            (warm_cache / "item" / f"{covered}.png").write_bytes(fixture_png())
+        dist_warm = root / "dist-renders"
+        render(model, dist_warm, env={"NOTTHOTT_RENDERS": str(warm_cache)})
+        warm869 = (dist_warm / "item/869/index.html").read_text()
+        warm868 = (dist_warm / "item/868/index.html").read_text()
+        warm874 = (dist_warm / "item/874/index.html").read_text()
+        cold870 = (dist_warm / "item/870/index.html").read_text()
+        if ('<figure class="render"><img class="render-img" '
+                'src="/renders/item/869.png"' not in warm869):
+            print("ITEM_PAGE_GATE SELF-TEST FAIL: the warm-cache render drew "
+                  "no figure for the baked item 869 — the component's warm "
+                  "arm never reached the page")
+            sys.exit(1)
+        # 868 is the fixture's only weapon (`item_class = 'Weapon'`), and it
+        # is the card's other half: weapons have no route of their own, so a
+        # weapon page is this same template and must draw its own render.
+        if "data-value=\"Weapon\"" not in warm868:
+            print("ITEM_PAGE_GATE SELF-TEST FAIL: fixture item 868 is no longer "
+                  "a weapon — the weapon sample this gate proves has moved")
+            sys.exit(1)
+        if ('<figure class="render"><img class="render-img" '
+                'src="/renders/item/868.png"' not in warm868):
+            print("ITEM_PAGE_GATE SELF-TEST FAIL: the baked weapon (item 868) "
+                  "drew no figure — the item template stopped covering weapons")
+            sys.exit(1)
+        # 874's name is hostile (quotes, an ampersand, angle brackets): the
+        # alt must carry it escaped, or the attribute closes early and the
+        # name leaks into the markup.
+        hostile_alt = ('alt="Salt &amp; Pepper, &#39;Cursed&#39; '
+                       '&quot;Beta&quot; &lt;v2&gt; model"')
+        if hostile_alt not in warm874:
+            print("ITEM_PAGE_GATE SELF-TEST FAIL: the figure for the hostile "
+                  "name (874) does not carry the escaped name in its alt")
+            sys.exit(1)
+        if RENDER_ABSENCE not in cold870 or "<figure" in cold870:
+            print("ITEM_PAGE_GATE SELF-TEST FAIL: the warm-cache tree did not "
+                  "fall to the absence for the unbaked item 870 — the key is "
+                  "per entity, never per page class")
+            sys.exit(1)
+
+        os.environ[DIST_ENV] = str(dist_warm)
+        os.environ[GOLDEN_ENV] = str(root / "golden-renders")
+        shutil.copytree(dist_warm, root / "golden-renders")
+        shutil.copy2(GOLDEN / MANIFEST, root / "golden-renders" / MANIFEST)
+        try:
+            baseline = run_gate()
+            if baseline.returncode != 0:
+                print("ITEM_PAGE_GATE SELF-TEST FAIL: stale-plant-residue — "
+                      "the warm-cache tree is red before any plant:")
+                print(baseline.stdout + baseline.stderr)
+                sys.exit(1)
+            (dist_warm / "item/869/index.html").write_text(
+                plant_page("model-render-kind", warm869))
+            expect_red("model-render", run_gate())
+            (dist_warm / "item/869/index.html").write_text(warm869)
+            (dist_warm / "item/869/index.html").write_text(
+                plant_page("model-render-other-id", warm869))
+            expect_red("model-render", run_gate())
+            (dist_warm / "item/869/index.html").write_text(warm869)
+            (dist_warm / "item/869/index.html").write_text(
+                plant_page("model-render-buried", warm869))
+            expect_red("model-render", run_gate())
+            (dist_warm / "item/869/index.html").write_text(warm869)
+            # The page draws a figure whose bytes the tree does not ship —
+            # what a build that forgets the copy (or a swap that eats the
+            # bake's served dir) leaves behind. The baseline copy loses the
+            # same file so this arm, not the golden diff, is what fires.
+            warm_png = (dist_warm / "renders/item/868.png").read_bytes()
+            (dist_warm / "renders/item/868.png").unlink()
+            (root / "golden-renders/renders/item/868.png").unlink()
+            try:
+                expect_red("model-render", run_gate())
+            finally:
+                (dist_warm / "renders/item/868.png").write_bytes(warm_png)
+                (root / "golden-renders/renders/item/868.png").write_bytes(warm_png)
+        finally:
+            os.environ.pop(DIST_ENV, None)
+            os.environ.pop(GOLDEN_ENV, None)
+            shutil.rmtree(root / "golden-renders", ignore_errors=True)
     finally:
         # Leave no residue even on a failed run: every mutated surface is
         # restored byte for byte, and the scratch root itself is removed
@@ -1244,8 +1985,12 @@ def main():
         expected_rows, _skipped = expected_from_model(model)
         check_page_set(dist, [row[0] for row in expected_rows])
         check_pages(dist, model_stamps(model), model)
+        check_item_links(dist, model)
         check_icons(dist)
         check_drop_sources(dist, model)
+        # The fixture traps name fixture rows (868/870/874, the rep row);
+        # a supplied tree is another model under the same rules.
+        check_relation_tables(dist, model, fixture_traps=False)
         check_search_index(dist, expected_rows)
         if golden is not None:
             check_golden_manifest(model, golden)
@@ -1278,8 +2023,10 @@ def main():
         check_counts(stdout, expected_rows, expected_skipped)
         check_page_set(dist, [row[0] for row in expected_rows])
         check_pages(dist, model_stamps(model), model)
+        check_item_links(dist, model)
         check_icons(dist)
         check_drop_sources(dist, model)
+        check_relation_tables(dist, model)
         check_search_index(dist, expected_rows)
         check_golden_manifest(model, GOLDEN)
         check_goldens(dist)

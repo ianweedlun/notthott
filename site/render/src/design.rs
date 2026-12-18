@@ -29,6 +29,83 @@ pub fn tooltip_script() -> String {
     format!("<script src=\"/js/tooltip.js?v={}\"></script>", &hash[..16])
 }
 
+/// One item mention, rendered the way the game renders a link: the full
+/// name in brackets, the mention in its quality colour, pointing at the
+/// item page.
+///
+/// This is the only producer of an `<a href="/item/…">` on the site. Before
+/// it nine `format!` sites each wrote their own anchor, so a mention had no
+/// class and no colour — measured on the built tree, 30k pages and zero
+/// quality classes on a cross-page item link.
+///
+/// The tier rides an inner `<span>` rather than the anchor's own class: a
+/// span's own colour beats any inherited anchor colour, while a tier class
+/// on the anchor would lose to every page-scoped anchor rule (`.item-card
+/// a`, `body.night a`). The colour itself still comes from the one palette
+/// in [`crate::quality`] — this function only names the class.
+///
+/// The anchor also carries the facts the item tooltip speaks: the name, the
+/// id and, when the model carries one, the tier. `tooltip.js` builds the
+/// bubble out of text nodes and one classed span — never `innerHTML` — so a
+/// name holding `<` or `&` stays inert.
+pub fn item_link(id: i64, name: &str, quality_id: Option<i64>) -> String {
+    let quality = crate::quality::tier(quality_id);
+    let name = crate::esc(name);
+    let mut tier_attrs = String::new();
+    let mention = match quality {
+        Some(q) => {
+            let _ = write!(
+                tier_attrs,
+                r#" data-quality="{id}" data-quality-name="{tier}" data-quality-class="{class}""#,
+                id = q.id,
+                tier = q.name,
+                class = q.class.trim(),
+            );
+            format!(r#"<span class="{class}">[{name}]</span>"#, class = q.class.trim())
+        }
+        // No tier the model can name: the mention keeps every other
+        // property of a link and prints in the surrounding ink — the
+        // named absence, never a guessed colour.
+        None => format!("[{name}]"),
+    };
+    format!(
+        r#"<a class="item-link" href="/item/{id}/" data-item-id="{id}" data-item-name="{name}"{tier_attrs}>{mention}</a>"#
+    )
+}
+
+/// The omnibar's keyboard contract (`/` focuses, `Esc` clears then leaves),
+/// shipped as one external asset and hash-pinned like the tooltip script.
+/// It fetches nothing: the bar is form-first, so with no script at all Enter
+/// is still a GET to /search/.
+pub const OMNIBAR_JS: &str = include_str!("omnibar.js");
+
+/// The omnibar script tag, once per page, with its content hash.
+pub fn omnibar_script() -> String {
+    let hash = crate::sha256::sha256_hex(OMNIBAR_JS.as_bytes());
+    format!("<script src=\"/js/omnibar.js?v={}\"></script>", &hash[..16])
+}
+
+/// The omnibar: the one search-or-ask affordance, in the masthead of every
+/// page (the landing and `/ask/` carry their own since before the masthead
+/// existed; a second control on those pages would be the duplication this
+/// replaces). It is a plain GET form to /search/, so it works with no
+/// script at all. With the script (`omnibar.js`) the label is kept two
+/// ways: text shaped as a question goes to `/ask/?q=<text>` at submit, and
+/// everything else takes the form's GET to /search/, whose zero state
+/// prints the honest absence and carries the same text into its own
+/// `/ask/?q=` link. The id is `#omnibar` everywhere but /search/, which the
+/// shell swaps for that page's own `#q` field — one box per page, never two.
+pub fn omnibar() -> &'static str {
+    r#"<form class="omnibar" role="search" action="/search/" method="get"><input id="omnibar" name="q" type="search" placeholder="Search or ask" autocomplete="off" aria-label="Search or ask"></form>"#
+}
+
+/// The masthead's search-page form: the page's own `#q` input moved into the
+/// header (the app's chips/floor/zero states read it). Submitting re-enters
+/// /search/ with `?q=`, which is the same page's prompt path.
+fn search_omnibar() -> &'static str {
+    r#"<form class="omnibar" role="search" action="/search/" method="get"><input id="q" name="q" type="search" placeholder="Search by name, kind, or id" autocomplete="off" autofocus aria-label="Search the KB"></form>"#
+}
+
 /// The /ask/ surface's own stylesheet (externalized from an inline
 /// `<style>` in the serve layer, same seam as #601's design.css split).
 /// A second asset because the ask form is a bare dark surface, not a page
@@ -610,10 +687,12 @@ pub fn shell(
     extra_head: &str,
 ) -> String {
     let current_home = if nav == "home" { " aria-current=\"page\"" } else { "" };
-    let current_search = if nav == "search" { " aria-current=\"page\"" } else { "" };
-    let current_ask = if nav == "ask" { " aria-current=\"page\"" } else { "" };
     let current_prove = if nav == "prove-it" { " aria-current=\"page\"" } else { "" };
     let current_about = if nav == "about" { " aria-current=\"page\"" } else { "" };
+    // One box per page: on the search shell the masthead carries that page's
+    // own `#q` field, because two live search inputs on one page is the
+    // defect this replaces — not a second variant of it.
+    let omnibar_html = if nav == "search" { search_omnibar() } else { omnibar() };
     format!(
         r##"<!DOCTYPE html>
 <html lang="en">
@@ -632,11 +711,10 @@ pub fn shell(
     <a class="brand" href="/">notthott<span class="brand-thin">the Forever answer · every number names its source</span></a>
     <nav class="nav" aria-label="Main">
       <a href="/"{current_home}>Home</a>
-      <a href="/search/"{current_search}>Search</a>
-      <a href="/ask/"{current_ask}>Ask</a>
       <a href="/prove-it/"{current_prove}>Prove it</a>
       <a href="/about/"{current_about}>About</a>
     </nav>
+    {omnibar}
   </div>
 </header>
 <main id="main" class="shell-main">
@@ -647,6 +725,7 @@ pub fn shell(
   <p><a href="/prove-it/">Read how to trust a number</a> · <a href="/search/">Search the KB</a> · <a href="/ask/">Ask the site</a></p>
 </footer>
 {script}
+{omnibar_script}
 </body>
 </html>
 
@@ -655,12 +734,78 @@ pub fn shell(
         extra_head = extra_head,
         css_links = css_links(),
         script = tooltip_script(),
+        omnibar = omnibar_html,
+        omnibar_script = self::omnibar_script(),
         current_home = current_home,
-        current_search = current_search,
-        current_ask = current_ask,
         current_prove = current_prove,
+        current_about = current_about,
         built_at = crate::esc(built_at),
         build = crate::esc(build),
         main = main,
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_item_mention_is_the_full_bracketed_name_in_its_tier_colour() {
+        // The card's example, end to end: a comma in the name, Legendary's
+        // class, the brackets the client uses, and every fact the tooltip
+        // reads. Asserted as bytes because this function is the one
+        // producer — a second `format!` site would not look like this.
+        let link = item_link(
+            19019,
+            "Thunderfury, Blessed Blade of the Windseeker",
+            Some(5),
+        );
+        assert_eq!(
+            link,
+            concat!(
+                r#"<a class="item-link" href="/item/19019/" data-item-id="19019" "#,
+                r#"data-item-name="Thunderfury, Blessed Blade of the Windseeker" "#,
+                r#"data-quality="5" data-quality-name="Legendary" data-quality-class="q-legendary">"#,
+                r#"<span class="q-legendary">[Thunderfury, Blessed Blade of the Windseeker]</span></a>"#,
+            )
+        );
+    }
+
+    #[test]
+    fn an_apostrophe_and_hostile_characters_stay_text_in_mention_and_tooltip() {
+        // Punctuation the model actually carries (`Gordok's …`) and the
+        // fixture's hostile row: both the visible mention and the tooltip
+        // attribute must escape, or the anchor breaks and the tooltip reads
+        // markup. The tooltip builds text nodes, so escaped text is the
+        // whole safety story here.
+        let name = "Salt, Pepper & 'Cursed' \"Beta\" <v2>";
+        let link = item_link(874, name, Some(2));
+        assert!(
+            link.contains(r#"<span class="q-uncommon">[Salt, Pepper &amp; &#39;Cursed&#39; &quot;Beta&quot; &lt;v2&gt;]</span>"#),
+            "{link}"
+        );
+        assert!(
+            link.contains(r#"data-item-name="Salt, Pepper &amp; &#39;Cursed&#39; &quot;Beta&quot; &lt;v2&gt;""#),
+            "{link}"
+        );
+        // No unescaped `<` survives outside the anchor's own markup.
+        assert!(!link.contains("<v2>"), "{link}");
+        // Two opening tags, two closing, and nothing the name smuggled in.
+        assert_eq!(link.matches('<').count(), 4, "only <a> and <span> are tags: {link}");
+    }
+
+    #[test]
+    fn a_mention_without_a_named_tier_keeps_the_link_and_drops_the_colour() {
+        // Named absence, not a guess: the item still links and still shows
+        // its full bracketed name, but no tier class or tier fact is
+        // invented for an id the client does not define.
+        for id in [None, Some(-1), Some(8), Some(99)] {
+            let link = item_link(42, "Plain Item", id);
+            assert!(link.contains(r#"class="item-link""#), "{link}");
+            assert!(link.contains(">[Plain Item]<"), "{link}");
+            assert!(!link.contains("data-quality"), "{id:?}: {link}");
+            assert!(!link.contains("<span"), "{id:?}: {link}");
+        }
+    }
+}
+

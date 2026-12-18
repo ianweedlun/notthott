@@ -15,6 +15,8 @@ fires the acceptance at it over real HTTP:
                the fresh equivalent's.
 - static     : the strict contract is untouched — /item/ bare is 404,
                /item/100/ is 200, POST is 405.
+- keyboard   : /ask/ and /ask/?q= carry the hash-pinned /js/omnibar.js,
+               the asset that focuses the bar on '/', served as JS.
 - determinism: three GETs of the same URL return byte-identical bodies.
 
 The renderer + gates prove the bytes; this proves the route. No clock, no
@@ -172,11 +174,35 @@ def run_probes(port, server):
              "names the served bytes — a hash-pinned link that names no "
              "real bytes is a stale promise")
 
+    # --- the keyboard asset, hash-pinned, on the route itself -----------
+    # '/' must focus the ask input here exactly as on every shell page. The
+    # route is server-rendered, so the static-tree scan cannot see it: the
+    # page must carry the shell's one script, pinned to the bytes served.
+    status, js_h, js_body = get(conn, "/js/omnibar.js")
+    if status != 200:
+        fail("ask-omnibar",
+             f"GET /js/omnibar.js answered {status} — the /ask/ page's "
+             "keyboard contract ('/' focuses the bar) is dead without it")
+    if "text/javascript" not in js_h.get("Content-Type", ""):
+        fail("ask-omnibar",
+             f"/js/omnibar.js served as {js_h.get('Content-Type')!r}, "
+             "expected text/javascript")
+    js_want = hashlib.sha256(js_body).hexdigest()[:16]
+    omnibar_tag = f'<script src="/js/omnibar.js?v={js_want}"></script>'
+    if omnibar_tag not in body.decode("utf-8"):
+        fail("ask-omnibar-link",
+             "the /ask/ page carries no hash-pinned /js/omnibar.js — every "
+             "other route focuses the bar on '/', and this one would not")
+
     # --- a shipped item probe resolves to its page ---------------------
     q = "Filler Item 100 quest page two versions"
     status, _h, body = get(conn, f"/ask/?q={q.replace(' ', '%20')}")
     if status != 200:
         fail("answer", f"the item probe answered {status}")
+    if omnibar_tag not in body.decode("utf-8"):
+        fail("ask-omnibar-link",
+             "the answering /ask/?q= page carries no hash-pinned "
+             "/js/omnibar.js — pressing '/' there focuses nothing")
     if attr(body, "kind") != "answer":
         fail("answer", f"kind is {attr(body, 'kind')!r}, expected 'answer'")
     route = attr(body, "route")
