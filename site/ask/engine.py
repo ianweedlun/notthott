@@ -396,10 +396,28 @@ def _filter_refusal(statuses):
     }
 
 
+def shipped_menu():
+    """The distinct shipped (capability, route) rows, in route-table order.
+
+    Several intents can lead to one capability (item-search and item-filter
+    both serve "search & suggest"); the menu names each shipped capability
+    once, never once per intent. The cap-drift guard already checks every
+    capability here against CAPABILITIES.md at load. Set membership only,
+    never set iteration: the rendered order is ROUTE_TABLE's own.
+    """
+    menu = []
+    seen = set()
+    for capability, pattern, shipped, _missing in ROUTE_TABLE.values():
+        if not shipped or capability is None:
+            continue
+        key = (capability, pattern)
+        if key in seen:
+            continue
+        seen.add(key)
+        menu.append({"capability": capability, "route": pattern})
+    return menu
+
+
 def _menu(statuses):
     """The shipped rows and their routes, in register order."""
-    menu = []
-    for intent, (capability, pattern, shipped, _missing) in ROUTE_TABLE.items():
-        if shipped and capability is not None:
-            menu.append({"capability": capability, "route": pattern})
-    return menu
+    return shipped_menu()

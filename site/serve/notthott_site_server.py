@@ -19,7 +19,11 @@ clock anywhere in the path: the same URL renders the same bytes, always.
 The engine (site/ask/) loads at startup from this repo's tree and refuses
 to serve on cap-drift; the name resolver reads the served root's committed
 search.json — the same index the suggest bar uses. Every other path keeps
-the strict static contract above.
+the strict static contract above. When the deploy's served.json stamp
+changes, this process exits (Restart=on-failure) so the unit brings it
+back on the code at the new head: the stamp is written after the dist
+swap, and a process loaded before the swap would otherwise keep emitting
+the old head's /ask/ bytes.
 
 Deterministic by construction: the same root serves the same bytes.
 
@@ -31,6 +35,7 @@ import hashlib
 import html
 import importlib.util
 import json
+import os
 import re
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -39,6 +44,31 @@ from urllib.parse import quote, urlparse, parse_qsl
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ENGINE_PATH = REPO_ROOT / "site" / "ask" / "engine.py"
+# The deploy lane's provenance stamp: written AFTER it swaps site/dist. The
+# /ask/ surface is loaded once at process start, so the stamp is the signal
+# that the code and the served tree moved under this process. R5 of the
+# Kanban 1.0 contract: the deploy never touches the serve unit — the unit
+# owns its own reload.
+STAMP_PATH = Path.home() / ".hermes" / "cache" / "notthott-deploy" / "served.json"
+RELOAD_EXIT = 75  # EX_TEMPFAIL: Restart=on-failure brings the unit back fresh
+
+
+def stamp_fingerprint(root: Path) -> str | None:
+    """The stamp's bytes when they describe THIS serve root, else None.
+
+    None disables the reload: a fixture/manual server over another root (the
+    ask smoke's own server, a worktree dist) must not exit on a deploy.
+    """
+    try:
+        stamp = json.loads(STAMP_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    try:
+        if Path(stamp["dist"]).resolve() != root.resolve():
+            return None
+    except (KeyError, TypeError, OSError):
+        return None
+    return hashlib.sha256(STAMP_PATH.read_bytes()).hexdigest()
 
 
 class AskSurface:
@@ -100,12 +130,7 @@ class AskSurface:
     def menu_rows(self, outcome):
         rows = outcome.get("menu")
         if rows is None:
-            rows = [
-                {"capability": capability, "route": pattern}
-                for (capability, pattern, shipped, _missing)
-                in self.module.ROUTE_TABLE.values()
-                if shipped and capability is not None
-            ]
+            rows = self.module.shipped_menu()
         return rows
 
 
@@ -319,6 +344,24 @@ def resolve(root: Path, url_path: str) -> Path | None:
 class Handler(_AskHandlerMixin, BaseHTTPRequestHandler):
     server_version = "notthott-site"
     root: Path
+    boot_stamp: str | None = None
+
+    def check_reload(self):
+        """The stamp moved: get off the stale code, let the unit restart us.
+
+        Static routes would follow a dist swap on their own; the /ask/
+        surface was loaded at process start and would keep emitting the old
+        head's bytes. A non-zero exit is a failure under Restart=on-failure,
+        so the unit brings back a fresh process on the checked-out head.
+        """
+        if self.boot_stamp is None:
+            return  # fixture/manual root: the stamp is not ours
+        if stamp_fingerprint(self.root) != self.boot_stamp:
+            sys.stderr.write(
+                "notthott: served stamp changed; reloading the /ask/ "
+                "surface under the pinned head\n")
+            sys.stderr.flush()
+            os._exit(RELOAD_EXIT)
 
     def do_HEAD(self):
         self.serve(head_only=True)
@@ -327,6 +370,7 @@ class Handler(_AskHandlerMixin, BaseHTTPRequestHandler):
         self.serve(head_only=False)
 
     def serve(self, head_only: bool):
+        self.check_reload()
         if urlparse(self.path).path.strip("/") == "ask":
             self.handle_ask(head_only)
             return
@@ -386,6 +430,7 @@ def main():
               f"{type(exc).__name__}: {exc}", file=sys.stderr)
         sys.exit(1)
     Handler.root = root
+    Handler.boot_stamp = stamp_fingerprint(root)
     ThreadingHTTPServer((args.bind, args.port), Handler).serve_forever()
 
 

@@ -9,7 +9,12 @@ tree serving and emits a named REFUSE.
 
 The renderer (site/render/src/main.rs) owns its own staging swap; this script
 gates the candidate BEFORE swapping into site/dist, so a red gate never
-reaches a visitor. No model, no clock in rendered output, no random.
+reaches a visitor. The post-swap live verify includes the /ask/ live smoke
+(testing/ask_live_smoke.py): it pins the served route's bytes to render_ask()
+at the checked-out sha and the serve process's start time to the stamp. The
+serve unit reloads itself on the new stamp; this lane never touches the unit
+(R5 of the Kanban 1.0 contract). No model, no clock in rendered output, no
+random.
 """
 
 import argparse
@@ -146,7 +151,15 @@ def swap(sha):
     }, sort_keys=True) + "\n")
 
 
-def verify_live():
+def verify_live(sha):
+    # First, and with a bounded wait: the stamp swap makes the serve unit
+    # reload itself (RestartSec=2), and the /ask/ live smoke grades what the
+    # SERVING process answers at this sha — render_ask()'s bytes, the
+    # viewport meta, the pinned omnibar tag, and a process start time after
+    # served.json's rendered_at. ask_serve_smoke.py spawns its own server and
+    # can never see this process (2nd stale-serve occurrence, t_b5ddd39c).
+    run(["python3", "testing/ask_live_smoke.py", "--sha", sha,
+         "--base-url", FRONT_DOOR, "--wait-seconds", "30"])
     for path in ("/", "/about/"):
         code = run(["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}",
                     "--max-time", "10", FRONT_DOOR + path]).strip()
@@ -206,7 +219,7 @@ def main():
         gates()
         swap(sha)
         try:
-            verify_live()
+            verify_live(sha)
         except Refuse as exc:
             rollback(sha, stamp)
             raise Refuse("post-swap live verify failed, previous tree restored: " + str(exc))
