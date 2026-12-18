@@ -715,6 +715,17 @@ def main():
             "repeatable": False, "requiredItems": [], "reputation": {},
             "source": ["pfquest"],
         },
+        "706": {
+            "id": 706, "title": "Item-Giver Quest", "level": 9, "minLevel": 7,
+            # The quest merge names an ITEM as the giver and the finisher,
+            # not an NPC: the identity cells must resolve those names
+            # through the shared item-mention component (D2's mechanism),
+            # not print ordinary ink. 868 is Epic, 869 Common.
+            "start": {"item": [868]}, "end": {"item": [869]}, "pre": [], "next": None,
+            "objectives": [], "objectiveText": None, "xp": 0,
+            "repeatable": False, "requiredItems": [], "reputation": {},
+            "source": ["pfquest"],
+        },
         "705": {
             "id": 705, "title": "Link Trading Quest", "level": 20, "minLevel": 15,
             "start": {"npc": [1]}, "end": {}, "pre": [702], "next": None,

@@ -1404,6 +1404,28 @@ fn field_row_with(
     }
 }
 
+/// A quest's "Starts with"/"Ends with" value names an entity. When the
+/// value is an item name the linker can resolve, route the cell through the
+/// shared item mention component so it carries the bracket, the tier class
+/// and (only when the name unambiguously owns one item page) the tooltip's
+/// facts; every other value stays plain escaped text. The lookup is a name
+/// index built from the model once per render, not a list of quest ids.
+fn item_mention_field_row(
+    label: &str,
+    field_name: &'static str,
+    field: &Field<String>,
+    model: &ReadModel,
+    linker: &Linker,
+) -> String {
+    field_row_with(label, field_name, field, |value| {
+        match linker.item_name_mention(value) {
+            Some((Some(id), _)) => item_link(model, id, value),
+            Some((None, quality_id)) => design::item_mention(value, quality_id),
+            None => esc(value),
+        }
+    })
+}
+
 /// One integer field as a table row; `render` shapes the visible form
 /// (money for prices, digits for ids and stats).
 fn int_field_row(
@@ -2899,13 +2921,25 @@ fn render_quest_page(
             None => esc(value),
         }
     }));
-    identity.push_str(&field_row("Starts with", "start_npc", &quest.start_npc));
+    identity.push_str(&item_mention_field_row(
+        "Starts with",
+        "start_npc",
+        &quest.start_npc,
+        model,
+        linker,
+    ));
     identity.push_str(&field_row(
         "Start location",
         "start_where",
         &quest.start_where,
     ));
-    identity.push_str(&field_row("Ends with", "end_npc", &quest.end_npc));
+    identity.push_str(&item_mention_field_row(
+        "Ends with",
+        "end_npc",
+        &quest.end_npc,
+        model,
+        linker,
+    ));
     identity.push_str(&field_row("End location", "end_where", &quest.end_where));
 
     let mut wants = String::new();
@@ -3136,10 +3170,14 @@ function nttFind(entries, t) {
   out.sort(nttRank);
   return out;
 }
-function nttMark(name, t) {
+// The matched span carries the row's generated tier class (QUALITY_CLASS
+// comes from quality.rs): a bare <mark> is at the mercy of a page-scoped
+// colour rule, which is the accent blue that shipped on the night surface.
+function nttMark(name, t, q) {
   var i = t ? name.toLowerCase().indexOf(t.toLowerCase()) : -1;
   if (i < 0) return nttEsc(name);
-  return nttEsc(name.slice(0, i)) + '<mark>' + nttEsc(name.slice(i, i + t.length)) +
+  var cls = q ? ' class="' + q + '"' : '';
+  return nttEsc(name.slice(0, i)) + '<mark' + cls + '>' + nttEsc(name.slice(i, i + t.length)) +
          '</mark>' + nttEsc(name.slice(i + t.length));
 }
 function nttRow(e, t) {
@@ -3156,7 +3194,7 @@ function nttRow(e, t) {
   if (e.quality !== null && e.quality !== undefined) bits.push('quality ' + e.quality);
   if (meta.built_at) bits.push('read model built ' + meta.built_at + (meta.build ? ' (KB ' + meta.build + ')' : ''));
   var body = '<span class="id">' + e.id + '</span>' +
-    '<span class="' + nameClass + '">' + nttMark(e.name, t) + '</span>';
+    '<span class="' + nameClass + '">' + nttMark(e.name, t, q) + '</span>';
   return '<a href="' + e.url + '"' + absent + ' data-tip="' + nttEsc(bits.join('\n')) + '">' + tag + body + '</a>';
 }
 function nttWatch(fetchUrl, onLoad, onFail) {
