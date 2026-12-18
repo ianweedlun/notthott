@@ -608,10 +608,21 @@ fn main() {
         }
     };
     let mut zone_pages = 0usize;
+    // The name the index and each page's heading carry: identical AreaTable
+    // names must not reach the visitor twice unqualified (`t_26ca7b7a` D2).
+    // A row whose name collides gets a parent/map/area qualifier, except a
+    // single colliding row that alone carries quests — that one is the place
+    // the name plainly means. The identity row keeps the raw AreaTable name,
+    // so the KB copy is still visible and stamped; only the label is shaped.
+    let zone_names = zone_display_names(&zones);
     for zone in &zones {
         let dir = staging.join("zone").join(zone.id.to_string());
         std::fs::create_dir_all(&dir).expect("create zone dir");
-        let html = render_zone_page(&model, zone, &linker);
+        let display = zone_names
+            .get(&zone.id)
+            .cloned()
+            .unwrap_or_else(|| zone.name.clone());
+        let html = render_zone_page(&model, zone, &linker, &display);
         std::fs::write(dir.join("index.html"), html).expect("write zone page");
         zone_pages += 1;
     }
@@ -653,6 +664,16 @@ fn main() {
             Err(e) => {
                 eprintln!("NOTTHOTT-SITE FAIL: {e}");
                 std::process::exit(1);
+            }
+        }
+    }
+    // The zone kind shows the same qualified label its page heading carries,
+    // so "elwynn forest" cannot hand the visitor two identical rows to
+    // choose between (`t_26ca7b7a` D2).
+    for entry in suggest.iter_mut() {
+        if entry.kind == SuggestKind::Zone {
+            if let Some(display) = zone_names.get(&entry.id) {
+                entry.name = display.clone();
             }
         }
     }
@@ -3916,6 +3937,75 @@ fn render_npc_page(
     design::shell(&title, "", &main, page_built_at, model.build(), "")
 }
 
+/// The label each zone row shows in the index and as its page heading.
+///
+/// The client's AreaTable reuses one name for unrelated rows (four `Elwynn
+/// Forest` rows in 1.60.1.71427; two "Stormwind City"), and the index cannot
+/// ask the visitor to coin-flip between a real page and a stub. A name shared
+/// by more than one row gets a qualifier from the row's own fields — its
+/// parent area (by id, not by name: a parent's name in the label would make
+/// the child answer a search for the parent, so "arathi highlands" would stop
+/// naming exactly one zone), else the map it sits on, else its own area id —
+/// except when exactly one of the colliding rows carries quests: that one
+/// keeps the bare name, because it is the place the name means. Qualified
+/// labels are then made unique against each other, deterministically, by
+/// appending the area id. The page's identity row still shows the
+/// unqualified AreaTable name.
+fn zone_display_names(zones: &[Zone]) -> BTreeMap<i64, String> {
+    let mut groups: BTreeMap<String, Vec<&Zone>> = BTreeMap::new();
+    for zone in zones {
+        groups
+            .entry(zone.name.to_lowercase())
+            .or_default()
+            .push(zone);
+    }
+    let mut labels: BTreeMap<i64, String> = BTreeMap::new();
+    for group in groups.values() {
+        if group.len() == 1 {
+            labels.insert(group[0].id, group[0].name.clone());
+            continue;
+        }
+        let quested: Vec<&&Zone> = group.iter().filter(|z| z.quests > 0).collect();
+        let plain = if quested.len() == 1 {
+            Some(quested[0].id)
+        } else {
+            None
+        };
+        for zone in group {
+            if Some(zone.id) == plain {
+                labels.insert(zone.id, zone.name.clone());
+                continue;
+            }
+            let qualifier = match zone.parent_area_id {
+                Some(parent) if parent != 0 => format!("area {parent}"),
+                _ => zone
+                    .continent_name
+                    .clone()
+                    .unwrap_or_else(|| format!("area {}", zone.id)),
+            };
+            labels.insert(zone.id, format!("{} ({})", zone.name, qualifier));
+        }
+    }
+    // A qualified label can still collide with another row's bare or
+    // qualified name; ids are unique, so the area id settles the rest.
+    let mut taken: BTreeSet<String> = BTreeSet::new();
+    let mut unique: BTreeMap<i64, String> = BTreeMap::new();
+    for (id, label) in labels {
+        let mut name = label.clone();
+        let mut attempt = 1;
+        while !taken.insert(name.to_lowercase()) {
+            attempt += 1;
+            name = if attempt == 2 {
+                format!("{label} — area {id}")
+            } else {
+                format!("{label} — area {id} ({attempt})")
+            };
+        }
+        unique.insert(id, name);
+    }
+    unique
+}
+
 /// The zone page, `/zone/<id>/`: the AreaTable row the read model copied —
 /// the client's own name, parent id, continent id and exploration level —
 /// plus the content level range and quest count the build aggregated over
@@ -3924,7 +4014,7 @@ fn render_npc_page(
 /// no id is a named absence. The map image is absent for a stated reason: the
 /// pinned corpus carries Map.csv (the map directory's name) but no
 /// WorldMapArea table and no world-map texture, so no image can be drawn.
-fn render_zone_page(model: &ReadModel, zone: &Zone, linker: &Linker) -> String {
+fn render_zone_page(model: &ReadModel, zone: &Zone, linker: &Linker, display_name: &str) -> String {
     let built_at = model.built_at();
     let build = model.build();
     let (zone_type, parent, parent_html) = match zone.parent_area_id {
@@ -3977,6 +4067,14 @@ fn render_zone_page(model: &ReadModel, zone: &Zone, linker: &Linker) -> String {
         None => "not recorded — the client row carries no exploration level".to_string(),
     };
     let area_source = format!("wow_forever.db/db2_areas/{}", zone.id);
+    // A page with no quests is the vocabulary row and three named absences —
+    // that is a stub, and it says so (`t_26ca7b7a` D2: a zone row's page must
+    // carry content or be labelled a stub).
+    let stub = if zone.quests == 0 {
+        "\n<p class=\"absent\" data-field=\"zone_stub\" data-absent=\"1\">stub — this AreaTable row is a vocabulary entry: no quest in this build's corpus resolves to it, so every table below is a named absence.</p>"
+    } else {
+        ""
+    };
     // The continent NAME is the Map row's, so a named continent stamps the map
     // row it came from; an unnamed one stamps the area row that carries the id.
     let continent_source = match (zone.continent_id, &zone.continent_name) {
@@ -3985,8 +4083,8 @@ fn render_zone_page(model: &ReadModel, zone: &Zone, linker: &Linker) -> String {
     };
     let main = format!(
         r#"<div class="prose">
-<h1 data-entity-id="{id}">{name}</h1>
-<p>Zone {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
+<h1 data-entity-id="{id}">{display}</h1>
+<p>Zone {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>{stub}
 <table>
 <tbody>
 <tr><th scope="row">Area id</th><td data-field="zone_area_id" data-value="{id}" data-source="{area_source}" data-tier="kb" data-built-at="{built_at}">{id}</td></tr>
@@ -4012,6 +4110,8 @@ fn render_zone_page(model: &ReadModel, zone: &Zone, linker: &Linker) -> String {
 </div>"#,
         id = zone.id,
         name = esc(&zone.name),
+        display = esc(display_name),
+        stub = stub,
         built_at = esc(built_at),
         build = esc(build),
         area_source = esc(&area_source),
@@ -4025,7 +4125,7 @@ fn render_zone_page(model: &ReadModel, zone: &Zone, linker: &Linker) -> String {
         quests = zone.quests,
         quests_section = zone_quests_section(model, zone),
     );
-    design::shell(&zone.name, "", &main, built_at, model.build(), "")
+    design::shell(display_name, "", &main, built_at, model.build(), "")
 }
 
 /// The zone page's Quests table: every row of the quest merge whose own
