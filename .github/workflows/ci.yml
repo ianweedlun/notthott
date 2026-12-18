@@ -19,10 +19,17 @@ jobs:
         # job names never skip — only the steps inside them do. A push to
         # main runs everything; a change under testing/ or .github/ (the
         # gate machinery itself) also runs everything.
+        #
+        # `pins` is the data-sync drift gate's own input set, not the whole
+        # data/ tree: the committed pin record and its oracle artefacts, the
+        # docs whose build strings and counts the gate quotes, and data/AGENTS.md.
+        # A design or content change under data/ must not have to prove data
+        # provenance. The gate still fires on every path that can invalidate
+        # what it reads, including testing/ (all=true) and a push to main.
         id: changes
         run: |
           set -eu
-          all=false; docs=false; data=false; site=false
+          all=false; docs=false; data=false; site=false; pins=false
           if [ "$GITHUB_EVENT_NAME" = push ]; then
             all=true
           else
@@ -39,13 +46,22 @@ jobs:
             if printf '%s\n' "$changed" | grep -q '^site/'; then
               site=true
             fi
+            if printf '%s\n' "$changed" | grep -qE '^data/importer/client-oracle/|^data/AGENTS\.md$|^docs/(client-data-index|data-sync|wdb-harvest)\.md$'; then
+              pins=true
+            fi
           fi
-          if [ "$all" = true ]; then docs=true; data=true; site=true; fi
-          echo "all=$all docs=$docs data=$data site=$site"
-          echo "all=$all" >> "$GITHUB_OUTPUT"
-          echo "docs=$docs" >> "$GITHUB_OUTPUT"
-          echo "data=$data" >> "$GITHUB_OUTPUT"
-          echo "site=$site" >> "$GITHUB_OUTPUT"
+          if [ "$all" = true ]; then docs=true; data=true; site=true; pins=true; fi
+          echo "all=$all docs=$docs data=$data site=$site pins=$pins"
+          # One grouped redirect rather than N appends (shellcheck SC2129).
+          # No GitHub expression interpolation in this run block: `changed`
+          # is only piped to grep -q as data, never eval'd or expanded.
+          {
+            echo "all=$all"
+            echo "docs=$docs"
+            echo "data=$data"
+            echo "site=$site"
+            echo "pins=$pins"
+          } >> "$GITHUB_OUTPUT"
       - name: the vendored warcraft-rs clone is present at the pinned commit
         # The data workspace's blp-decode crate builds against the wow-blp
         # crate inside the host-local warcraft-rs clone (vendor/MANIFEST.json
@@ -186,8 +202,11 @@ jobs:
           python3 testing/client_build_watch.py --self-test
           python3 testing/client_build_watch.py --check
       - name: the data-sync drift gate (one client build, every reference moving with it)
-        if: steps.changes.outputs.data == 'true'
-        # The store's source.json is host-local (wow-sync/ is gitignored);
+        if: steps.changes.outputs.pins == 'true'
+        # Scoped to the gate's own input set (see the `pins` output above),
+        # not the whole data/ tree: a design or content change under data/
+        # does not have to prove data provenance. A push to main, a change to
+        # gate machinery (testing/, .github/) and a build bump still fire it.
         # CI checks the committed pin record (data/importer/client-oracle/
         # manifest.json). On a host with the staged store the gate also
         # verifies the record mirrors source.json. The build-bump recipe
