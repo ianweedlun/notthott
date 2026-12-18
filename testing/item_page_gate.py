@@ -522,6 +522,23 @@ def model_stamps(model: Path):
     return meta["built_at"], meta["build"]
 
 
+def model_source_db(model: Path) -> dict:
+    """Every item's own source filename (r_items.source_db).
+
+    B6's "name the source filename" half must answer to the model too: a
+    pinned named overlay backfills an r_items row with its OWN dataset name,
+    and a rule that hardcodes `wow_forever.db` would refuse that honest page
+    (or, worse, accept a page that names a db the model never read). The
+    expected name comes from the row, never from a literal list.
+    """
+    conn = sqlite3.connect(f"file:{model}?mode=ro", uri=True)
+    try:
+        return {row[0]: row[1] for row in conn.execute(
+            "select id, source_db from r_items")}
+    finally:
+        conn.close()
+
+
 DURABILITY_REGISTRY = REPO / "docs" / "durability-source-registry.json"
 DURABILITY_REGISTRY_ENV = "NOTTHOTT_DURABILITY_REGISTRY"
 
@@ -731,6 +748,7 @@ def check_pages(dist: Path, stamps: tuple, model: Path | None = None):
     receipt (this card)."""
     built_at, kb_build = stamps
     qualities = item_qualities(model) if model is not None else {}
+    sources = model_source_db(model) if model is not None else {}
     for id_ in sorted(int(p.name) for p in (dist / "item").iterdir()):
         page = Page(dist / "item" / str(id_) / "index.html")
 
@@ -826,9 +844,11 @@ def check_pages(dist: Path, stamps: tuple, model: Path | None = None):
         joined = " ".join(page.texts)
         if built_at not in joined or kb_build not in joined:
             fail("visible-source", f"item {id_}: page text must name built_at and KB build")
+        expected_source = sources.get(id_, "wow_forever.db")
         if any("data-value" in attrs for attrs in page.attrs) \
-                and "source: wow_forever.db" not in joined:
-            fail("visible-source", f"item {id_}: visible text must name the source filename")
+                and f"source: {expected_source}" not in joined:
+            fail("visible-source", f"item {id_}: visible text must name the "
+                 f"model's source filename {expected_source!r}")
 
         # B10: no host paths, no relative age, no clock.
         if HOST_PATH in page.raw:

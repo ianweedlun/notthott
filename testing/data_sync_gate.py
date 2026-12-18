@@ -98,6 +98,12 @@ NOT_ROW_PINS = {
     ("testing/item_page_gate.py", 19019):
         "an item id quoted in the hide-when-empty docstring (the Thunderfury "
         "reference item), not a store row count",
+    ("testing/item_name_overlay_gate.py", 19019):
+        "the Thunderfury reference item id in prose ('19019 shape'), not a "
+        "store row count",
+    ("testing/item_name_overlay_gate.py", 20281):
+        "sell_price_copper for item 16687 from the pinned pre-#623 rendered "
+        "tree, not a store row count",
 }
 
 # The count scan never looks inside synthetic self-test fixtures (they
