@@ -13,7 +13,6 @@ Policy: docs/decisions/2026-12-16-pr-labelling-policy.md (R8).
 from __future__ import annotations
 
 import json
-import calendar
 import os
 import shutil
 import subprocess
@@ -651,9 +650,9 @@ def _self_test():
           not head_is_settled(now - 60, now, 2700))
     check("settle boundary is inclusive",
           head_is_settled(now - 2700, now, 2700))
+    ref = _rfc3339_epoch("2026-12-18T21:36:15Z")
     check("rfc3339 parses GitHub's Z-suffixed commit date",
-          abs(_rfc3339_epoch("2026-12-18T21:36:15Z")
-              - calendar.timegm((2026, 12, 18, 21, 36, 15, 0, 0, 0))) < 1.0)
+          ref is not None and abs(ref - 1797629775.0) < 1.0)
     check("rfc3339 treats Z and offsets as the same instant",
           abs(_rfc3339_epoch("2026-12-18T21:36:15Z")
               - _rfc3339_epoch("2026-12-18T16:36:15-05:00")) < 1.0)
