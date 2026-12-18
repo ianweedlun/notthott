@@ -1935,6 +1935,171 @@ def check_landing_index(dist: Path, full: list, bootstrap: dict):
              "the fully-blocked pane does not say the index is unavailable")
 
 
+# The tier slugs the shared class map uses (`site/render/src/quality.rs`), in
+# client id order. The gate needs the order to name a tier in a failure
+# message; every value it asserts comes from the built tree, never from this
+# list.
+QUALITY_TIER_SLUGS = ["poor", "common", "uncommon", "rare", "epic",
+                      "legendary", "artifact", "heirloom"]
+
+# The row builder, executed, on both surfaces: the search shell and the
+# landing share one `nttRow`, and a colour that regressed on one of them
+# would be invisible to a rule that read the other.
+#
+# The landing prints its core and its page logic in ONE script tag, so the
+# extracted source runs the page's own IIFE too: the DOM stubs below are the
+# minimum that IIFE touches (`getElementById(...).addEventListener`, `fetch`,
+# `window.location.search`), and `window === globalThis` so the page's own
+# globals are readable the way the browser exposes them.
+QUALITY_ROW_HARNESS = """
+const fs = require('fs');
+const payload = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+function el() {
+  return {addEventListener: function () {}, setAttribute: function () {},
+          removeAttribute: function () {}, appendChild: function () {},
+          hidden: true, value: '', innerHTML: '', textContent: '', style: {},
+          children: [], querySelector: function () { return null; },
+          querySelectorAll: function () { return []; }};
+}
+const els = {};
+globalThis.document = {
+  getElementById: function (id) { return els[id] || (els[id] = el()); },
+  createElement: function () { return el(); },
+  querySelector: function () { return null; },
+  querySelectorAll: function () { return []; }
+};
+globalThis.window = globalThis;
+globalThis.location = {search: ''};
+globalThis.fetch = function () { return new Promise(function () {}); };
+const out = [];
+for (const src of payload.cores) {
+  (function () {
+    eval(src);
+    out.push(payload.samples.map(function (s) { return nttRow(s, ''); }));
+  })();
+}
+console.log(JSON.stringify(out));
+"""
+
+
+def quality_cores(dist: Path) -> list:
+    """The shipped row builder on each surface, as source. Both pages print
+    the same core; a page that lost it is a surface with no rows."""
+    cores = []
+    for rel in ("index.html", "search/index.html"):
+        raw = (dist / rel).read_text()
+        core = next((s for s in re.findall(r"<script>(.*?)</script>", raw,
+                                           re.DOTALL)
+                     if "function nttRow" in s), None)
+        if core is None:
+            fail("search-quality-row",
+                 f"{rel} carries no quality row builder to execute")
+        assert core is not None  # fail() exits; narrowing for the type checker
+        cores.append(core)
+    return cores
+
+
+def check_search_quality_rows(dist: Path):
+    """t_ba4ec622: the row a visitor reads is coloured by that row's quality
+    on BOTH surfaces. The shipped builder runs in node over one item per tier
+    taken from the shipped index, a row with no quality at all, and a row
+    carrying an id the table does not define:
+
+      - a tier id (0..7) puts the shared class `q-<tier>` on the name span;
+      - no quality is the named absence — no tier class, `data-quality="absent"`;
+      - an unknown id is `data-quality="unmapped"`, never a guessed tier;
+      - and every class the rows print is declared in the built stylesheet,
+        in both palettes, so a class the page emits and the sheet never
+        paints is a red gate rather than a name in the wrong ink.
+
+    A source grep for `q-legendary` proves the string is somewhere in the
+    tree; it does not prove a legendary row carries it. This executes the
+    builder over the shipped bytes instead.
+    """
+    index = json.loads((dist / "search.json").read_text())
+    samples, labels = [], []
+    for qid, slug in enumerate(QUALITY_TIER_SLUGS):
+        row = next((e for e in index
+                    if e["kind"] == "item" and e.get("quality") == qid), None)
+        if row is None:
+            fail("search-quality-row",
+                 f"the shipped index carries no item of tier {qid} ({slug}) — "
+                 "the tier cannot be executed, so a colour regression on it "
+                 "would ship unseen (the fixture names one item per tier)")
+        samples.append(dict(row))
+        labels.append(slug)
+    absent = next((e for e in index if e.get("quality") is None), None)
+    if absent is None:
+        fail("search-quality-row",
+             "the shipped index carries no quality-less row — the named "
+             "absence cannot be executed")
+    samples.append(dict(absent))
+    labels.append("absent")
+    # A client id outside the table's eight: the model carries none today
+    # (0 rows outside 0..7), so the refusal is executed with a row the
+    # index cannot supply — the branch must still exist.
+    samples.append({"kind": "item", "id": 999999, "name": "Unknown Tier Row",
+                    "url": "/item/999999/", "quality": 99})
+    labels.append("unmapped")
+
+    cores = quality_cores(dist)
+    out = json.loads(run_node_harness(
+        QUALITY_ROW_HARNESS,
+        {"cores": cores, "samples": samples},
+        "search-quality-row"))
+    if len(out) != len(cores):
+        fail("search-quality-row",
+             f"the row builder ran on {len(out)} of {len(cores)} surfaces — a "
+             "page whose builder threw is a surface the rule cannot see")
+    for rel, rows in zip(("index.html", "search/index.html"), out):
+        if len(rows) != len(labels):
+            fail("search-quality-row",
+                 f"{rel}: the builder returned {len(rows)} rows for "
+                 f"{len(labels)} samples — a row the builder could not render "
+                 "would otherwise pass unseen")
+        for label, html in zip(labels, rows):
+            if label in ("absent", "unmapped"):
+                if 'class="name q-' in html:
+                    fail("search-quality-row",
+                         f"{rel}: a row with {label} quality carries a tier "
+                         f"class — the absence is painted as a tier: {html[:200]}")
+                if 'class="name"' not in html:
+                    fail("search-quality-row",
+                         f"{rel}: a row with {label} quality has no name span "
+                         f"to inherit the row's ink: {html[:200]}")
+                if f'data-quality="{label}"' not in html:
+                    fail("search-quality-row",
+                         f"{rel}: a row with {label} quality carries no "
+                         f'data-quality="{label}" marker — the degradation is '
+                         f"silent, so a gate (and a reader) cannot see it: "
+                         f"{html[:200]}")
+            else:
+                want = 'class="name q-{0}"'.format(label)
+                if want not in html:
+                    fail("search-quality-row",
+                         f"{rel}: the {label} row does not carry {want} — its "
+                         f"name renders in the row's default ink: {html[:200]}")
+                if "data-quality=" in html:
+                    fail("search-quality-row",
+                         f"{rel}: the {label} row carries an absence marker "
+                         f"beside its tier class — a mapped tier is not an "
+                         f"absence: {html[:200]}")
+
+    css = (dist / "css" / "site.css").read_text()
+    for slug in QUALITY_TIER_SLUGS:
+        rule = ".q-{0} {{ color: var(--q-{0}); }}".format(slug)
+        if rule not in css:
+            fail("search-quality-row",
+                 f"css/site.css carries no `{rule}` — the class the rows print "
+                 "paints nothing, so the name keeps the row's default ink")
+        declared = css.count("--q-{0}:".format(slug))
+        if declared < 2:
+            fail("search-quality-row",
+                 f"css/site.css declares --q-{slug} {declared} time(s): every "
+                 "tier needs a value in the paper (':root') and the night "
+                 "('body.night') palette, or a row paints the other theme's ink")
+
+
 def check_search_pages(dist: Path):
     """The search pages carry the rules that make search honest:
     the floor (R8 — a term under 3 characters is refused because the flood
@@ -1983,6 +2148,7 @@ def check_search_pages(dist: Path):
 
     check_landing_index(dist, full, bootstrap)
     check_search_pending(dist, full, bootstrap)
+    check_search_quality_rows(dist)
 
     # The landing's own header carries the viewport meta (t_a7b61943 D4).
     # Without it a phone plays the front door back at 980px and the bar the
@@ -3494,6 +3660,48 @@ def self_test(dist: Path):
     refuse("search-kind-words-id-chips",
            "search-kind-words-id-chips (id chips dropped in fallback)")
     shell.write_text(pristine_shell)
+
+    # search-quality-row #1: the shell's row builder stops colouring the
+    # name — every tier renders in the row's default ink. The class comes
+    # out of the shared core, so only the executed builder sees it.
+    shell.write_text(pristine_shell.replace(
+        "var nameClass = 'name' + (q ? ' ' + q : '');",
+        "var nameClass = 'name';", 1))
+    refuse("search-quality-row",
+           "search-quality-row (tier class dropped on the shell)")
+    shell.write_text(pristine_shell)
+
+    # search-quality-row #2: the landing's copy of the same builder loses
+    # it instead — the second surface the rule covers.
+    landing.write_text(pristine_landing.replace(
+        "var nameClass = 'name' + (q ? ' ' + q : '');",
+        "var nameClass = 'name';", 1))
+    refuse("search-quality-row",
+           "search-quality-row (tier class dropped on the landing)")
+    landing.write_text(pristine_landing)
+
+    # search-quality-row #3: the tier still colours, but a row with no
+    # quality (or an id the table does not define) loses the marker that
+    # says so — the degradation goes silent, and nothing downstream can
+    # tell an unstyled name from an absent quality.
+    shell.write_text(pristine_shell.replace(
+        '''var absent = state ? ' data-quality="' + state + '"' : '';''',
+        "var absent = '';", 1))
+    refuse("search-quality-row",
+           "search-quality-row (absence marker dropped)")
+    shell.write_text(pristine_shell)
+
+    # search-quality-row #4: the class is emitted and the sheet no longer
+    # paints it from the palette's variable — a fixed night hex on a paper
+    # page, which is the second palette this rule exists to refuse.
+    site_css = dist / "css" / "site.css"
+    pristine_css = site_css.read_text()
+    site_css.write_text(pristine_css.replace(
+        ".q-legendary { color: var(--q-legendary); }",
+        ".q-legendary { color: #ff8000; }", 1))
+    refuse("search-quality-row",
+           "search-quality-row (class unpainted: literal hex)")
+    site_css.write_text(pristine_css)
 
     for page_path, text in pristine.items():
         page_path.write_text(text)
