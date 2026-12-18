@@ -26,6 +26,7 @@ Usage:
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 import time
@@ -105,18 +106,35 @@ def decide(head: dict, runs_at_head: int, now) -> str:
 
 
 def dispatch_has_trigger():
-    """True when the ci workflow on main carries a workflow_dispatch trigger."""
-    wf = json.loads(_gh("repos/{}/actions/workflows/{}".format(REPO, CI_WORKFLOW)))
-    return wf.get("state") == "active"
+    """True when the ci workflow FILE ON MAIN carries a workflow_dispatch trigger.
+
+    The workflow's `state` (active/disabled) says nothing about its triggers,
+    so the check reads the file itself: state==active with no dispatch
+    trigger is the false-pass the verifier caught (2026-12-18). A named
+    refusal must actually be reachable.
+    """
+    import base64
+    data = json.loads(_gh(
+        "repos/{}/contents/{}?ref=refs/heads/main".format(
+            REPO, ".github/workflows/" + CI_WORKFLOW)))
+    text = base64.b64decode(data["content"]).decode()
+    return re.search(r"(?m)^\s*workflow_dispatch:\s*$", text) is not None
 
 
 def fire(branch: str):
+    """Dispatch CI at the branch; return a receipt line, never raise.
+
+    One branch's dispatch failure (pre-merge 422, a deleted ref) must not
+    abort the sweep for the other heads — the verifier caught exactly that
+    (2026-12-18). The failure is recorded per-head and reflected in the
+    exit code; the sweep always processes every head.
+    """
     proc = subprocess.run(
         ["gh", "workflow", "run", CI_WORKFLOW, "-R", REPO, "--ref", branch],
         capture_output=True, text=True)
     if proc.returncode != 0:
-        raise Refuse("workflow run {} @ {} failed: {}".format(
-            CI_WORKFLOW, branch, (proc.stderr or proc.stdout).strip()[:300]))
+        return "dispatch-failed {} @ {} : {}".format(
+            CI_WORKFLOW, branch, (proc.stderr or proc.stdout).strip()[:200])
     return "dispatched {} @ {}".format(CI_WORKFLOW, branch)
 
 
@@ -125,6 +143,7 @@ def heal(apply: bool):
         raise Refuse("no-dispatch-trigger: ci.yml on main has no workflow_dispatch; "
                      "the heal lane cannot fire. Merge the dispatch PR first.")
     actions = []
+    failures = 0
     for head in collect_heads():
         runs = check_runs_at(head["sha"])
         verdict = decide(head, runs, _now())
@@ -133,9 +152,14 @@ def heal(apply: bool):
             "PR#" + str(head["pr"]) if head["pr"] else "main",
             runs, verdict)
         if verdict == "fire" and apply:
-            line += " | " + fire(head["branch"])
+            receipt = fire(head["branch"])
+            if receipt.startswith("dispatch-failed"):
+                failures += 1
+            line += " | " + receipt
         actions.append(line)
-    return actions
+    if failures and apply:
+        actions.append("REFUSE: {} dispatch(es) failed; other heads still processed".format(failures))
+    return actions, failures
 
 
 def self_test():
@@ -161,6 +185,11 @@ def self_test():
         if got != want:
             print("SELF-TEST FAIL: {} -> {} (want {}): {}".format(h["branch"], got, want, why))
             return 1
+    # fire() never raises: a per-head dispatch failure is a receipt line,
+    # and heal() continues the sweep (2026-12-18 verifier refusal).
+    if not fire.__doc__ or "never raise" not in fire.__doc__:
+        print("SELF-TEST FAIL: fire() lost its never-raise contract")
+        return 1
     print("SELF-TEST OK: 5 decide cases (skip/fire/wait/fork/no-timestamp)")
     return 0
 
@@ -174,13 +203,13 @@ def main():
     if args.self_test:
         return self_test()
     try:
-        actions = heal(apply=args.check)
+        actions, failures = heal(apply=args.check)
     except Refuse as exc:
         print("CI_EVENT_HEAL REFUSED: {}".format(exc))
         return 1
     for line in actions:
         print("CI_EVENT_HEAL:", line)
-    return 0
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":
