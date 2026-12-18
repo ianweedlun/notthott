@@ -13,7 +13,9 @@ Exits 0 green; non-zero names the first failing rule on stderr.
 """
 
 import ast
+import base64
 import hashlib
+import html
 import json
 import os
 import re
@@ -40,6 +42,28 @@ RELATIVE_AGE = re.compile(r"\b\d+\s+(seconds?|minutes?|hours?|days?|weeks?|month
 # guard scans the page around such cells, never the source values themselves.
 STAMPED_CELL = re.compile(r'<td\b[^>]*\bdata-value="[^"]*"[^>]*>.*?</td>', re.DOTALL)
 HOST_PATH = "/home/"
+
+# The npc model block (t_24fd549c): a page shows the shared render component's
+# figure for ITS OWN roster row, or the component's absence sentence. The
+# absence text is duplicated from `renders::Kind::Npc.absence()` on purpose —
+# a page that paraphrases it has drifted from the component, and this copy is
+# what makes that drift a gate failure instead of a silent wording change.
+NPC_RENDER_ABSENCE = ("The client records no model for this creature, so the "
+                      "page shows none.")
+# The warm shape, byte-for-byte what `renders::figure` writes; src and alt are
+# captured so the rule can demand this page's key and this page's entity.
+NPC_RENDER_FIGURE_RE = re.compile(
+    r'<figure class="render"><img class="render-img" src="([^"]*)" '
+    r'alt="([^"]*)" width="320" height="320" loading="lazy" '
+    r'decoding="async"></figure>'
+)
+NPC_RENDER_NONE_RE = re.compile(
+    r'<p class="render render-none" data-render="absent">(.*?)</p>', re.S)
+# A 1x1 PNG for the warm-state probe: the reader's contract is "bytes exist",
+# and the page's own duty is the src — the pixels are the bake's, not ours.
+WARM_PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDw"
+    "AEhQGAhKmMIQAAAABJRU5ErkJggg==")
 # The pending window the page gate must sample (t_cee8e178): the full
 # index is in flight, not failed, for the whole duration of its fetch.
 PENDING_DELAY_MS = 1500
@@ -92,13 +116,14 @@ def build_fixture(root: Path):
     return out / "wow-sync/databases/recipes/wow-forever-db/wow_read.db"
 
 
-def render(model: Path, out: Path) -> str:
+def render(model: Path, out: Path, env: dict | None = None) -> str:
     proc = subprocess.run(
         ["cargo", "run", "--quiet", "--locked", "--", "--read-model", str(model), "--out", str(out),
          "--professions-map", str(REPO / "testing" / "fixtures" / "professions" / "SkillLine-fixture.csv")],
         cwd=REPO / "site/render",
         capture_output=True,
         text=True,
+        env={**os.environ, **(env or {})},
     )
     if proc.returncode != 0:
         print("PAGE_GATE FAIL render:", proc.stderr.strip())
@@ -413,7 +438,7 @@ def check_item_pages(dist: Path, expected: dict, fixture_traps: bool = True):
         # B11: hostile characters parse as text (checked concretely on 874,
         # a fixture trap row).
         if id_ == 874 and fixture_traps:
-            hostile = "Salt & Pepper 'Cursed' \"Beta\" <v2>"
+            hostile = "Salt & Pepper, 'Cursed' \"Beta\" <v2>"
             texts = " ".join(page.texts)
             if hostile not in texts:
                 fail("escaping", "item 874: the hostile name did not round-trip as text")
@@ -564,7 +589,7 @@ def check_spell_pages(dist: Path, expected: dict, fixture_traps: bool = True):
 
     # escaping, spell flavour: the hostile spell name round-trips as text.
     page505 = Page(spell_dir / "505" / "index.html")
-    hostile = "Salt & Pepper 'Cursed' \"Beta\" <v2>"
+    hostile = "Salt & Pepper, 'Cursed' \"Beta\" <v2>"
     if hostile not in " ".join(page505.texts):
         fail("escaping", "spell 505: the hostile name did not round-trip as text")
     if "<v2>" in page505.raw:
@@ -859,6 +884,40 @@ def check_npc_pages(dist: Path, expected: dict, fixture_traps: bool = True):
     for id_ in ids:
         page = Page(npc_dir / str(id_) / "index.html")
 
+        # The model block (t_24fd549c): exactly one of the shared component's
+        # two shapes, keyed on THIS page's roster id. Never both, never
+        # neither — a page with no block renders nothing where the model
+        # belongs, and a page with both is a lie whichever way it is read.
+        figures = NPC_RENDER_FIGURE_RE.findall(page.raw)
+        absences = NPC_RENDER_NONE_RE.findall(page.raw)
+        if len(figures) + len(absences) != 1:
+            fail(
+                "npc-render",
+                f"npc {id_}: {len(figures)} render figure(s) and "
+                f"{len(absences)} absence sentence(s) — every npc page "
+                "carries exactly one model block",
+            )
+        if figures:
+            src, alt = figures[0]
+            if src != f"/renders/npc/{id_}.png":
+                fail(
+                    "npc-render",
+                    f"npc {id_}: the render's src is {src!r}; the key is "
+                    f"(npc, {id_}) — /renders/npc/{id_}.png",
+                )
+            if not alt.strip():
+                fail(
+                    "npc-render",
+                    f"npc {id_}: the render's alt is empty — the image "
+                    "names no entity to anyone who cannot see it",
+                )
+        elif absences[0].strip() != NPC_RENDER_ABSENCE:
+            fail(
+                "npc-render",
+                f"npc {id_}: the absence reads {absences[0]!r}, not the "
+                f"component's sentence {NPC_RENDER_ABSENCE!r}",
+            )
+
         # The page shell (t_aae33b29). An npc page is a page of this site:
         # it returns through `design::shell` like the item page, so it
         # carries the viewport meta (a phone lays it out at 390px, not 980),
@@ -1043,6 +1102,91 @@ def check_npc_pages(dist: Path, expected: dict, fixture_traps: bool = True):
             )
 
 
+def check_npc_render_warm(model: Path, expected: dict, root: Path):
+    """The wiring half of the npc model block (t_24fd549c).
+
+    The cold tree cannot see WHICH id the page passed to the component: with
+    no bake, the page's own id and a constant that matches nothing are the
+    same sentence. So this rule bakes one roster id into a throwaway cache,
+    renders the same model a second time, and demands:
+
+    - that id's page carries the warm figure, with src exactly
+      `/renders/npc/<that id>.png` and an alt naming the entity the page's
+      own `<h1>` names (the component takes the page's title, escaped);
+    - every other npc page still carries the absence sentence — one bake must
+      not paint a render onto pages the client records no model for.
+
+    A page that keyed the block on the item kind, on a literal, or on the
+    first id it saw dies here. The probe id is the model's own first roster
+    id, never a literal.
+    """
+    ids = expected["npc_ids"]
+    if not ids:
+        return
+    probe = ids[0]
+    cache = root / "warm-renders"
+    (cache / "npc").mkdir(parents=True, exist_ok=True)
+    (cache / "npc" / f"{probe}.png").write_bytes(WARM_PNG)
+    out = root / "warm-dist"
+    render(model, out, env={"NOTTHOTT_RENDERS": str(cache)})
+
+    raw = (out / "npc" / str(probe) / "index.html").read_text()
+    figure = NPC_RENDER_FIGURE_RE.search(raw)
+    if not figure:
+        fail(
+            "npc-render",
+            f"warm probe npc {probe}: a baked render exists, but the page "
+            "carries no figure — the page never consulted the component's "
+            "cache",
+        )
+    src, alt = figure.groups()
+    if src != f"/renders/npc/{probe}.png":
+        fail(
+            "npc-render",
+            f"warm probe npc {probe}: the figure's src is {src!r}, not "
+            f"/renders/npc/{probe}.png — the block is not keyed on this "
+            "page's roster id",
+        )
+    heading = re.search(r"<h1[^>]*>(.*?)</h1>", raw, re.S)
+    if heading is None:
+        fail(
+            "npc-render",
+            f"warm probe npc {probe}: the page carries no <h1> to name the "
+            "image after",
+        )
+    title = html.unescape(re.sub(r"<[^>]+>", "", heading.group(1)))
+    if html.unescape(alt) != f"{title} model":
+        fail(
+            "npc-render",
+            f"warm probe npc {probe}: the figure's alt is {alt!r}; the page "
+            f"names itself {title!r} — the image must name that entity",
+        )
+    cold = NPC_RENDER_NONE_RE.search(raw)
+    if cold:
+        fail(
+            "npc-render",
+            f"warm probe npc {probe}: the page carries both a figure and "
+            "the absence sentence",
+        )
+    for id_ in ids:
+        if id_ == probe:
+            continue
+        other = (out / "npc" / str(id_) / "index.html").read_text()
+        if NPC_RENDER_FIGURE_RE.search(other):
+            fail(
+                "npc-render",
+                f"warm probe npc {probe}: npc {id_} has no bake, yet its "
+                "page drew a figure",
+            )
+        absence = NPC_RENDER_NONE_RE.search(other)
+        if not absence or absence.group(1).strip() != NPC_RENDER_ABSENCE:
+            fail(
+                "npc-render",
+                f"warm probe npc {probe}: npc {id_} has no bake and its "
+                "page does not state the component's absence",
+            )
+
+
 def check_goldens(dist: Path):
     """B4: byte-identical to the committed goldens, zero normalization.
 
@@ -1109,6 +1253,60 @@ def check_zone_pages(dist: Path, expected: dict):
                         )
         if "/home/" in page.raw:
             fail("no-host-paths", f"zone {id_}: a host path leaked into the page")
+        # Markup escaped into visible text is the exact shipped bug
+        # (t_26ad391c D1): the Parent area cell joined an anchor into the
+        # value and escaped it again, so 1,191 pages printed
+        # `&lt;a href="/zone/…"&gt;Name&lt;/a&gt; (area N)` to the player.
+        # Rendered cell text carries no escaped markup: the parser hands a
+        # text node its characters back, so an escaped anchor reads as
+        # `<a href=…` there, and a doubly-escaped one keeps `&lt;`.
+        for text in page.texts:
+            if "&lt;" in text or "<a href=" in text:
+                fail(
+                    "zone-markup-escaped",
+                    f"zone {id_}: an anchor was escaped into visible text — "
+                    "a cell prints markup the player cannot click",
+                )
+        if "&lt;a href=" in page.raw:
+            fail(
+                "zone-markup-escaped",
+                f"zone {id_}: a cell body carries an escaped anchor — the "
+                "parent link must be HTML, never text",
+            )
+
+        # The zone's quest table (t_267078f7): the identity row's
+        # count and the table rows come from one query, so a disagreement is
+        # the bug — not a rendering quirk. Every row links to a quest page
+        # this same render produced; a link with no page is a dead click.
+        claimed = next(
+            (int(attrs["data-value"]) for attrs in page.attrs
+             if attrs.get("data-field") == "zone_quests"
+             and "data-value" in attrs),
+            None,
+        )
+        if claimed is None:
+            fail("zone-quests-table", f"zone {id_}: no zone_quests count row")
+        rows = [attrs for attrs in page.attrs
+                if attrs.get("data-field") == "zone_quest_name"]
+        if len(rows) != claimed:
+            fail(
+                "zone-quests-table",
+                f"zone {id_}: the identity row claims {claimed} quests, the "
+                f"Quests table lists {len(rows)}",
+            )
+        if claimed == 0:
+            if 'data-absent="1">no quest in this build' not in page.raw:
+                fail(
+                    "zone-quests-table",
+                    f"zone {id_}: zero quests and no named-absence sentence",
+                )
+        for quest_id in re.findall(r'href="/quest/(\d+)/"', page.raw):
+            if not (dist / "quest" / quest_id / "index.html").is_file():
+                fail(
+                    "zone-quest-links",
+                    f"zone {id_}: quest link /quest/{quest_id}/ has no page "
+                    "in this render",
+                )
 
 
 def check_search_index(dist: Path, expected: dict):
@@ -1354,6 +1552,11 @@ KIND_WORD_CORPUS = [
     {"kind": "item", "id": 2, "name": "Damaged Diary", "url": "/item/2/"},
     {"kind": "quest", "id": 5, "name": "Spell Warding", "url": "/quest/5/"},
     {"kind": "item", "id": 1, "name": "Increase Spell Dam 14", "url": "/item/1/"},
+    # A zone row and an npc row: the index ships five kinds, and a kind
+    # word the parser does not know poisons the text half ("zone arathi"
+    # matched no name before the zone arm landed).
+    {"kind": "zone", "id": 45, "name": "Arathi Highlands", "url": "/zone/45/"},
+    {"kind": "npc", "id": 176553, "name": "Stormwind", "url": "/npc/176553/"},
 ]
 KIND_WORD_PROBES = (
     # The tender's three repros: a kind word inside a real indexed name
@@ -1364,6 +1567,13 @@ KIND_WORD_PROBES = (
     # The idiom the fallback must NOT change: the chips answer it, so no
     # retry fires and the answer is the chip-filtered set, ranked.
     "frost spells",
+    # The zone and npc arms (t_a0781ca0): the kind word narrows to its kind
+    # and the text half alone finds the row — "zone arathi" was the empty
+    # answer the owner saw, because "zone" stayed in the text half.
+    "zone arathi",
+    "zones arathi",
+    "arathi highlands",
+    "npc stormwind",
 )
 
 # the verifier's three-entry fixture (t_7c96db34): the fallback's id defect lives
@@ -1404,9 +1614,10 @@ console.log(JSON.stringify(out));
 
 
 KIND_WORD_JS = {"item": "item", "items": "item", "spell": "spell",
-                "spells": "spell", "quest": "quest", "quests": "quest"}
+                "spells": "spell", "quest": "quest", "quests": "quest",
+                "npc": "npc", "npcs": "npc", "zone": "zone", "zones": "zone"}
 KIND_WORD_STOP = re.compile(r"^(?:show me|show me the|find|search for|i want|give me)\s+", re.I)
-KIND_WORD_RE = re.compile(r"\b(item|items|spell|spells|quest|quests)\b", re.I)
+KIND_WORD_RE = re.compile(r"\b(item|items|spell|spells|quest|quests|npc|npcs|zone|zones)\b", re.I)
 
 
 def expected_kind_words(corpus: list, probes: tuple) -> list:
@@ -1488,6 +1699,24 @@ def expected_kind_words(corpus: list, probes: tuple) -> list:
     return out
 
 
+def lift_search_parser(raw: str, rel: str, gate: str) -> str:
+    """The shipped parser, lifted from a rendered page as one script.
+
+    The parser ships inline on the search shell (include_str!), so the
+    gate executes the page's own bytes — never a reimplementation."""
+    scripts = re.findall(r"<script>(.*?)</script>", raw, re.DOTALL)
+    parser_tag = next((s for s in scripts if "SearchParse" in s), None)
+    if parser_tag is None:
+        fail(gate, f"{rel} carries no search parser to execute")
+    marker = "})(typeof window !== 'undefined' ? window : globalThis);"
+    i = parser_tag.find(marker)
+    if i < 0:
+        fail(gate,
+             f"{rel}: the parser script no longer carries the parser "
+             "IIFE close — the parser cannot be lifted from the page")
+    return parser_tag[:i + len(marker)]
+
+
 def check_search_kind_words(raw: str, rel: str):
     """search-kind-words: a kind word inside a name is the accepted
     ambiguity of a name search — BEHAVIOUR, not a comment. The shipped
@@ -1503,17 +1732,10 @@ def check_search_kind_words(raw: str, rel: str):
     JSON, so a parser change that flips one row flips the gate."""
     scripts = re.findall(r"<script>(.*?)</script>", raw, re.DOTALL)
     core = next((s for s in scripts if "function nttRank" in s), None)
-    parser_tag = next((s for s in scripts if "SearchParse" in s), None)
-    if core is None or parser_tag is None:
+    if core is None:
         fail("search-kind-words",
-             f"{rel} carries no search core or parser to execute")
-    marker = "})(typeof window !== 'undefined' ? window : globalThis);"
-    i = parser_tag.find(marker)
-    if i < 0:
-        fail("search-kind-words",
-             f"{rel}: the parser script no longer carries the parser "
-             "IIFE close — the parser cannot be lifted from the page")
-    parser = parser_tag[:i + len(marker)]
+             f"{rel} carries no search core to execute")
+    parser = lift_search_parser(raw, rel, "search-kind-words")
     want = expected_kind_words(KIND_WORD_CORPUS, KIND_WORD_PROBES)
     got = json.loads(run_node_harness(
         KIND_WORD_HARNESS,
@@ -1864,6 +2086,171 @@ def check_landing_index(dist: Path, full: list, bootstrap: dict):
              "the fully-blocked pane does not say the index is unavailable")
 
 
+# The tier slugs the shared class map uses (`site/render/src/quality.rs`), in
+# client id order. The gate needs the order to name a tier in a failure
+# message; every value it asserts comes from the built tree, never from this
+# list.
+QUALITY_TIER_SLUGS = ["poor", "common", "uncommon", "rare", "epic",
+                      "legendary", "artifact", "heirloom"]
+
+# The row builder, executed, on both surfaces: the search shell and the
+# landing share one `nttRow`, and a colour that regressed on one of them
+# would be invisible to a rule that read the other.
+#
+# The landing prints its core and its page logic in ONE script tag, so the
+# extracted source runs the page's own IIFE too: the DOM stubs below are the
+# minimum that IIFE touches (`getElementById(...).addEventListener`, `fetch`,
+# `window.location.search`), and `window === globalThis` so the page's own
+# globals are readable the way the browser exposes them.
+QUALITY_ROW_HARNESS = """
+const fs = require('fs');
+const payload = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+function el() {
+  return {addEventListener: function () {}, setAttribute: function () {},
+          removeAttribute: function () {}, appendChild: function () {},
+          hidden: true, value: '', innerHTML: '', textContent: '', style: {},
+          children: [], querySelector: function () { return null; },
+          querySelectorAll: function () { return []; }};
+}
+const els = {};
+globalThis.document = {
+  getElementById: function (id) { return els[id] || (els[id] = el()); },
+  createElement: function () { return el(); },
+  querySelector: function () { return null; },
+  querySelectorAll: function () { return []; }
+};
+globalThis.window = globalThis;
+globalThis.location = {search: ''};
+globalThis.fetch = function () { return new Promise(function () {}); };
+const out = [];
+for (const src of payload.cores) {
+  (function () {
+    eval(src);
+    out.push(payload.samples.map(function (s) { return nttRow(s, ''); }));
+  })();
+}
+console.log(JSON.stringify(out));
+"""
+
+
+def quality_cores(dist: Path) -> list:
+    """The shipped row builder on each surface, as source. Both pages print
+    the same core; a page that lost it is a surface with no rows."""
+    cores = []
+    for rel in ("index.html", "search/index.html"):
+        raw = (dist / rel).read_text()
+        core = next((s for s in re.findall(r"<script>(.*?)</script>", raw,
+                                           re.DOTALL)
+                     if "function nttRow" in s), None)
+        if core is None:
+            fail("search-quality-row",
+                 f"{rel} carries no quality row builder to execute")
+        assert core is not None  # fail() exits; narrowing for the type checker
+        cores.append(core)
+    return cores
+
+
+def check_search_quality_rows(dist: Path):
+    """t_ba4ec622: the row a visitor reads is coloured by that row's quality
+    on BOTH surfaces. The shipped builder runs in node over one item per tier
+    taken from the shipped index, a row with no quality at all, and a row
+    carrying an id the table does not define:
+
+      - a tier id (0..7) puts the shared class `q-<tier>` on the name span;
+      - no quality is the named absence — no tier class, `data-quality="absent"`;
+      - an unknown id is `data-quality="unmapped"`, never a guessed tier;
+      - and every class the rows print is declared in the built stylesheet,
+        in both palettes, so a class the page emits and the sheet never
+        paints is a red gate rather than a name in the wrong ink.
+
+    A source grep for `q-legendary` proves the string is somewhere in the
+    tree; it does not prove a legendary row carries it. This executes the
+    builder over the shipped bytes instead.
+    """
+    index = json.loads((dist / "search.json").read_text())
+    samples, labels = [], []
+    for qid, slug in enumerate(QUALITY_TIER_SLUGS):
+        row = next((e for e in index
+                    if e["kind"] == "item" and e.get("quality") == qid), None)
+        if row is None:
+            fail("search-quality-row",
+                 f"the shipped index carries no item of tier {qid} ({slug}) — "
+                 "the tier cannot be executed, so a colour regression on it "
+                 "would ship unseen (the fixture names one item per tier)")
+        samples.append(dict(row))
+        labels.append(slug)
+    absent = next((e for e in index if e.get("quality") is None), None)
+    if absent is None:
+        fail("search-quality-row",
+             "the shipped index carries no quality-less row — the named "
+             "absence cannot be executed")
+    samples.append(dict(absent))
+    labels.append("absent")
+    # A client id outside the table's eight: the model carries none today
+    # (0 rows outside 0..7), so the refusal is executed with a row the
+    # index cannot supply — the branch must still exist.
+    samples.append({"kind": "item", "id": 999999, "name": "Unknown Tier Row",
+                    "url": "/item/999999/", "quality": 99})
+    labels.append("unmapped")
+
+    cores = quality_cores(dist)
+    out = json.loads(run_node_harness(
+        QUALITY_ROW_HARNESS,
+        {"cores": cores, "samples": samples},
+        "search-quality-row"))
+    if len(out) != len(cores):
+        fail("search-quality-row",
+             f"the row builder ran on {len(out)} of {len(cores)} surfaces — a "
+             "page whose builder threw is a surface the rule cannot see")
+    for rel, rows in zip(("index.html", "search/index.html"), out):
+        if len(rows) != len(labels):
+            fail("search-quality-row",
+                 f"{rel}: the builder returned {len(rows)} rows for "
+                 f"{len(labels)} samples — a row the builder could not render "
+                 "would otherwise pass unseen")
+        for label, html in zip(labels, rows):
+            if label in ("absent", "unmapped"):
+                if 'class="name q-' in html:
+                    fail("search-quality-row",
+                         f"{rel}: a row with {label} quality carries a tier "
+                         f"class — the absence is painted as a tier: {html[:200]}")
+                if 'class="name"' not in html:
+                    fail("search-quality-row",
+                         f"{rel}: a row with {label} quality has no name span "
+                         f"to inherit the row's ink: {html[:200]}")
+                if f'data-quality="{label}"' not in html:
+                    fail("search-quality-row",
+                         f"{rel}: a row with {label} quality carries no "
+                         f'data-quality="{label}" marker — the degradation is '
+                         f"silent, so a gate (and a reader) cannot see it: "
+                         f"{html[:200]}")
+            else:
+                want = 'class="name q-{0}"'.format(label)
+                if want not in html:
+                    fail("search-quality-row",
+                         f"{rel}: the {label} row does not carry {want} — its "
+                         f"name renders in the row's default ink: {html[:200]}")
+                if "data-quality=" in html:
+                    fail("search-quality-row",
+                         f"{rel}: the {label} row carries an absence marker "
+                         f"beside its tier class — a mapped tier is not an "
+                         f"absence: {html[:200]}")
+
+    css = (dist / "css" / "site.css").read_text()
+    for slug in QUALITY_TIER_SLUGS:
+        rule = ".q-{0} {{ color: var(--q-{0}); }}".format(slug)
+        if rule not in css:
+            fail("search-quality-row",
+                 f"css/site.css carries no `{rule}` — the class the rows print "
+                 "paints nothing, so the name keeps the row's default ink")
+        declared = css.count("--q-{0}:".format(slug))
+        if declared < 2:
+            fail("search-quality-row",
+                 f"css/site.css declares --q-{slug} {declared} time(s): every "
+                 "tier needs a value in the paper (':root') and the night "
+                 "('body.night') palette, or a row paints the other theme's ink")
+
+
 def check_search_pages(dist: Path):
     """The search pages carry the rules that make search honest:
     the floor (R8 — a term under 3 characters is refused because the flood
@@ -1912,6 +2299,19 @@ def check_search_pages(dist: Path):
 
     check_landing_index(dist, full, bootstrap)
     check_search_pending(dist, full, bootstrap)
+    check_search_quality_rows(dist)
+
+    # The landing's own header carries the viewport meta (t_a7b61943 D4).
+    # Without it a phone plays the front door back at 980px and the bar the
+    # visitor came for renders at ~7px effective text — a meta-tag absence
+    # axe cannot see (its rule fires only on a present, zoom-blocking meta).
+    landing_raw = (dist / "index.html").read_text()
+    if '<meta name="viewport" content="width=device-width, initial-scale=1">' \
+            not in landing_raw:
+        fail("landing-viewport",
+             "index.html carries no viewport meta — on a 390px phone the "
+             "landing lays out at 980px and its omnibar shrinks to a speck "
+             "the visitor cannot read or tap")
 
     # The shell is where the states render, so the sentence-level rules
     # live there: the floor refusal states the honest reason (usefulness,
@@ -1936,9 +2336,67 @@ def check_search_pages(dist: Path):
     # parses chips.
     check_search_kind_words(
         (dist / "search" / "index.html").read_text(), "search/index.html")
+    check_search_facets(
+        (dist / "search" / "index.html").read_text(), dist,
+        "search/index.html")
     check_search_zero_state(
         raw, full,
         json.loads((dist / "js" / "search-index.json").read_text()))
+
+
+FACET_HARNESS = """
+const fs = require('fs');
+const payload = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+eval(payload.parser);
+// The panel's own source of rows: renderFacets iterates these keys.
+const f = SearchParse.facetsFor(payload.corpus);
+const counts = {};
+Object.keys(f.kinds).forEach(function (k) { counts[k] = f.kinds[k]; });
+console.log(JSON.stringify({kinds: Object.keys(f.kinds), counts: counts,
+                            total: f.total}));
+"""
+
+
+def check_search_facets(raw: str, dist: Path, rel: str):
+    """search-facets: the refine panel offers every kind the index ships.
+
+    BEHAVIOUR, not a source grep: the shipped parser runs in node over the
+    shipped /search.json, and the panel's row source (facetsFor's kind
+    keys, which renderFacets iterates) must name every kind present in the
+    index — with the index's own count — and no kind outside the
+    documented order. The pre-fix panel carried a three-kind literal
+    (item, spell, quest), so a zone row could ride the index and the panel
+    still hid its count: the visitor saw zone results with no way to
+    refine to them (t_a0781ca0).
+    """
+    import json
+
+    index = json.loads((dist / "search.json").read_text())
+    parser = lift_search_parser(raw, rel, "search-facets")
+    got = json.loads(run_node_harness(
+        FACET_HARNESS, {"parser": parser, "corpus": index}, "search-facets"))
+    present = {e["kind"] for e in index}
+    missing = sorted(present - set(got["kinds"]))
+    if missing:
+        fail("search-facets",
+             f"{rel}: the index ships {', '.join(missing)} rows but the "
+             f"facet panel offers only {got['kinds']} — a kind with rows "
+             "and no facet is a result the page cannot filter")
+    bonus = sorted(set(got["kinds"]) - set(SUGGEST_KIND_ORDER))
+    if bonus:
+        fail("search-facets",
+             f"{rel}: the facet panel offers {', '.join(bonus)}, which is "
+             "not a documented suggest kind")
+    if got["total"] != len(index):
+        fail("search-facets",
+             f"{rel}: facets count {got['total']} entries, the shipped "
+             f"index holds {len(index)}")
+    for kind in present:
+        want = sum(1 for e in index if e["kind"] == kind)
+        if got["counts"].get(kind) != want:
+            fail("search-facets",
+                 f"{rel}: facet {kind} counts {got['counts'].get(kind)}, "
+                 f"the index holds {want}")
 
 
 def check_search_zero_state(raw: str, full: list, bootstrap: list):
@@ -2042,6 +2500,233 @@ def check_search_zero_state(raw: str, full: list, bootstrap: list):
              f"the name {hit['name']!r} sits outside the bounded slice, "
              f"yet the slice-only pane answers it without qualification — "
              f"the bounded asset cannot vouch for rows it does not carry")
+    # The ask handoff carries the typed text (t_a7b61943 D2). The bar says
+    # "Search or ask"; a zero state whose ask door forgets the text makes the
+    # visitor retype the question, which is exactly what shipped (a bare
+    # `<a href="/ask/">`). The probe is plain alphanumerics, so the literal
+    # href the page must render needs no escaping.
+    if f'href="/ask/?q={probe}"' not in loaded:
+        fail("search-ask-handoff",
+             f"the zero state for {probe!r} does not carry the question into "
+             f"an /ask/?q= link: {loaded!r} — the masthead box says 'search "
+             "or ask', and a miss must hand the words to the engine that "
+             "answers them")
+
+
+MASTHEAD_HEADER_RE = re.compile(r'<header class="masthead">(?P<block>.*?)</header>', re.S)
+PLAIN_HEADER_RE = re.compile(r"<header>(?P<block>.*?)</header>", re.S)
+OMNIBAR_FORM_OPEN = '<form class="omnibar" role="search" action="/search/" method="get">'
+OMNIBAR_INPUT_RE = re.compile(r'<input\b[^>]*\btype="search"[^>]*>')
+OMNIBAR_SCRIPT_RE = re.compile(r'<script src="/js/omnibar\.js\?v=([0-9a-f]{16})"></script>')
+HEADER_ANCHOR_RE = re.compile(r"<a\b[^>]*>(.*?)</a>", re.S)
+# Pages that carry no masthead at all. The landing predates the shell and
+# keeps its own hand-written bar (asserted below). Every other page carries
+# the masthead — quest and spell included since t_8ffb64fe rolled them onto
+# `design::shell`, which is what makes the owner's "every page" literal:
+# the exemption set these two kinds sat in is gone, so a new page kind that
+# ships without a masthead fails this rule instead of quietly joining one.
+NO_MASTHEAD_PAGES = {"index.html"}
+# Pages outside the shell that still carry the bar in their own <header> and
+# are asserted separately below (the visitor surface).
+NIGHT_BAR_PAGES = {"character/index.html"}
+
+
+# The omnibar asset, executed over a stub page: the two ids the one box
+# carries (`#omnibar` on shell pages, `#q` on `/search/` after the masthead
+# swap) and the label's two outputs (a question to `/ask/?q=`, a name kept
+# on the form's own GET). A sentence check cannot see a bar that returns
+# early because its hard-coded id is absent — that is how `/` shipped dead
+# on the page keyboard-first visitors live on (t_a7b61943 D3).
+OMNIBAR_HARNESS = """
+const fs = require('fs');
+const payload = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+const docListeners = {};
+const nav = [];
+const bar = {
+  id: payload.id, value: '', tagName: 'INPUT', focused: false, selected: false,
+  form: null,
+  focus: function () { this.focused = true; },
+  select: function () { this.selected = true; },
+  blur: function () { this.focused = false; },
+  addEventListener: function (ev, fn) { this['on_' + ev] = fn; },
+  closest: function () { return this.form; },
+};
+const form = { listeners: {}, addEventListener: function (ev, fn) {
+  this.listeners[ev] = fn; } };
+bar.form = form;
+globalThis.document = {
+  getElementById: function (id) { return id === payload.id ? bar : null; },
+  addEventListener: function (ev, fn) { docListeners[ev] = fn; },
+};
+globalThis.window = globalThis;
+globalThis.location = { assign: function (u) { nav.push(u); } };
+eval(payload.asset);
+// '/' with the focus outside every field.
+if (docListeners.keydown) {
+  docListeners.keydown({ key: '/', target: { tagName: 'BODY' },
+    preventDefault: function () {} });
+}
+const slashFocused = bar.focused;
+// A question, submitted through the bar's own form.
+bar.value = 'what level is the barrens';
+form.listeners.submit({ preventDefault: function () {} });
+const questionNav = nav.length ? nav[nav.length - 1] : null;
+// A plain name: the form's GET must survive, never be swallowed.
+bar.value = 'thunderfury';
+const before = nav.length;
+form.listeners.submit({ preventDefault: function () {} });
+console.log(JSON.stringify({ slashFocused: slashFocused,
+  questionNav: questionNav, suppressed: nav.length !== before }));
+"""
+
+ASK_QUESTION = "/ask/?q=what%20level%20is%20the%20barrens"
+
+
+def check_omnibar_asset(asset_text: str):
+    """The bar's keyboard contract and ask handoff, executed for both ids."""
+    for bar_id in ("omnibar", "q"):
+        out = json.loads(run_node_harness(
+            OMNIBAR_HARNESS, {"asset": asset_text, "id": bar_id},
+            "shell-omnibar"))
+        if out["slashFocused"] is not True:
+            fail("shell-omnibar",
+                 f"/js/omnibar.js does not focus the bar on a page whose box "
+                 f"is #{bar_id} — pressing '/' is dead there. /search/ moved "
+                 "its field into the masthead as #q; the asset binds one id")
+        if out["questionNav"] != ASK_QUESTION:
+            fail("shell-omnibar",
+                 f"/js/omnibar.js does not hand a question to the ask engine: "
+                 f"'what level is the barrens' submitted to "
+                 f"{out['questionNav']!r}, expected {ASK_QUESTION!r} — the "
+                 "bar's label is 'Search or ask', and a question that lands "
+                 "on /search/ is told its name is not in the KB")
+        if out["suppressed"]:
+            fail("shell-omnibar",
+                 "/js/omnibar.js swallowed a plain name submit — a name keeps "
+                 "the form's own GET to /search/, where the index answers it")
+
+
+def check_shell_omnibar(dist: Path):
+    """The one omnibar, on every page that has a shell (t_9bd162ea).
+
+    The owner's complaint was a result page with two nav links named Search
+    and Ask and no search input anywhere: /item carried the masthead and no
+    bar. The fix is one component, `design::omnibar`, rendered inside the
+    masthead of every shell page — and the rules here are what make "one
+    component" mechanical instead of a promise:
+
+    (a) every page with a masthead carries exactly one search input inside
+        it, and the markup is the shared form-first component (GET to
+        /search/) — the id is `omnibar`, except /search/, where the
+        masthead IS that page's own `#q` field (two live boxes on one page
+        is the defect, not the fix);
+    (b) the bar's script asset is linked once, hash-pinned to its bytes —
+        the same discipline the tooltip asset follows;
+    (c) no masthead anchor is named exactly `Search` or `Ask`: those two
+        doors live in the footer, and the bar is the control;
+    (d) every page without a masthead is the landing, whose own bar is
+        asserted here — a page kind with no masthead is a page with no
+        bar, and that is a failure, not an exemption.
+    """
+    asset = dist / "js" / "omnibar.js"
+    if not asset.is_file():
+        fail("shell-omnibar",
+             "/js/omnibar.js is missing — every page links the omnibar's "
+             "keyboard asset, so a render without it is a shell wearing no bar")
+    want_script = hashlib.sha256(asset.read_bytes()).hexdigest()[:16]
+    # The asset's behaviour, executed: '/' focuses the one box whichever id
+    # the page carries, a question goes to the ask engine, a name keeps the
+    # form's GET. The pin below proves the bytes served, never what they do.
+    check_omnibar_asset(asset.read_text())
+    covered = 0
+    for page in sorted(dist.rglob("index.html")):
+        rel = page.relative_to(dist)
+        posix = rel.as_posix()
+        kind = rel.parts[0] if len(rel.parts) > 1 else "root"
+        raw = page.read_text()
+        header = MASTHEAD_HEADER_RE.search(raw)
+        if header is None:
+            if posix in NIGHT_BAR_PAGES:
+                continue
+            if posix not in NO_MASTHEAD_PAGES:
+                fail("shell-omnibar-coverage",
+                     f"{posix}: the page carries no masthead — the omnibar "
+                     "lives in the masthead, so this page has no bar. Every "
+                     "rendered page kind carries the shell; only the landing "
+                     "(index.html) keeps its own hand-written bar")
+            # The landing keeps its own hand-written bar (it predates the
+            # shell); it must still be one #omnibar and no #q second box.
+            if posix == "index.html":
+                if raw.count('id="omnibar"') != 1:
+                    fail("shell-omnibar",
+                         f"{posix}: the landing carries "
+                         f"{raw.count('id=\"omnibar\"')} #omnibar inputs, "
+                         "expected exactly one")
+            continue
+        block = header.group("block")
+        inputs = OMNIBAR_INPUT_RE.findall(block)
+        if len(inputs) != 1:
+            fail("shell-omnibar",
+                 f"{posix}: the masthead carries {len(inputs)} search "
+                 "inputs, expected exactly one — the omnibar is the one "
+                 "search-or-ask control on a page")
+        want_id = "q" if posix == "search/index.html" else "omnibar"
+        if f'id="{want_id}"' not in inputs[0]:
+            fail("shell-omnibar",
+                 f"{posix}: the masthead input is {inputs[0]!r}, not the "
+                 f"shared component's #{want_id} field")
+        if OMNIBAR_FORM_OPEN not in block:
+            fail("shell-omnibar",
+                 f"{posix}: the masthead bar is not the shared form-first "
+                 f"component ({OMNIBAR_FORM_OPEN!r}) — a bespoke bar per "
+                 "page is what the component exists to end")
+        if raw.count('class="omnibar"') != 1:
+            fail("shell-omnibar-double",
+                 f"{posix}: the page carries {raw.count('class=\"omnibar\"')} "
+                 "omnibar forms, expected exactly one — a page that already "
+                 "had a bar must not grow a second one")
+        if 'id="omnibar"' in raw and 'id="q"' in raw:
+            fail("shell-omnibar",
+                 f"{posix}: the page carries both #omnibar and #q — two "
+                 "live search boxes, the duplicate the search shell's "
+                 "masthead swap exists to avoid")
+        scripts = OMNIBAR_SCRIPT_RE.findall(raw)
+        if len(scripts) != 1:
+            fail("shell-omnibar",
+                 f"{posix}: links /js/omnibar.js {len(scripts)} times, "
+                 "expected exactly one hash-pinned URL")
+        if scripts[0] != want_script:
+            fail("shell-omnibar",
+                 f"{posix}: pins /js/omnibar.js to {scripts[0]}, the asset "
+                 f"hashes to {want_script} — a stale promise")
+        for anchor in HEADER_ANCHOR_RE.findall(block):
+            if " ".join(anchor.split()) in ("Search", "Ask"):
+                fail("shell-nav-links",
+                     f"{posix}: the masthead still carries an anchor named "
+                     f"{anchor.strip()!r} — the owner's two buttons. Search "
+                     "and ask are the omnibar's job; the footer keeps the "
+                     "doors")
+        covered += 1
+    # The night visitor surface is the page outside the shell that gains the
+    # same bar: /character/ renders the shared component in its own <header>.
+    visitor = dist / "character" / "index.html"
+    if visitor.is_file():
+        raw = visitor.read_text()
+        header = PLAIN_HEADER_RE.search(raw)
+        block = header.group("block") if header else ""
+        if len(OMNIBAR_INPUT_RE.findall(block)) != 1 or 'id="omnibar"' not in block:
+            fail("shell-omnibar",
+                 "/character/: the visitor page's header carries no "
+                 "single #omnibar — it is a page of this site and gets the "
+                 "same bar")
+        scripts = OMNIBAR_SCRIPT_RE.findall(raw)
+        if scripts != [want_script]:
+            fail("shell-omnibar",
+                 f"/character/: links /js/omnibar.js as {scripts!r}, "
+                 f"expected exactly one URL pinned to {want_script}")
+        covered += 1
+    if covered == 0:
+        fail("shell-omnibar", "no page in the tree carries the omnibar")
 
 
 def check_pages(dist: Path, expected: dict):
@@ -2053,6 +2738,7 @@ def check_pages(dist: Path, expected: dict):
         check_npc_pages(dist, expected)
     if expected["zone_ids"]:
         check_zone_pages(dist, expected)
+    check_shell_omnibar(dist)
     check_search_index(dist, expected)
     check_search_pages(dist)
     check_visitor_pages(dist)
@@ -2120,6 +2806,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   results.noTier = surf1.indexOf('data-tier') < 0 && surf1.indexOf('data-source') < 0;
   results.profJoined = surf1.indexOf('Alchemy') >= 0;
   results.knownItemLinked = surf1.indexOf('href="/item/270099/"') >= 0;
+  // The mention itself, as the shared component renders it: the anchor's
+  // class and tooltip facts, the tier class on the inner span, the name in
+  // brackets. Exact bytes — a bare anchor beside these ids is the defect.
+  const mention = '<a class="item-link" data-item-id="270099" data-item-name="Magister Cowl"' +
+    ' data-quality="2" data-quality-class="q-uncommon" data-quality-name="Uncommon"' +
+    ' href="/item/270099/"><span class="q-uncommon">[Magister Cowl]</span></a>';
+  results.knownItemMention = surf1.indexOf(mention) >= 0;
   results.unknownItemNamed = /the KB records no name for item \\d+/.test(surf1);
   results.absentSection = surf1.indexOf('Not captured — your dump holds no bags block') >= 0;
   // the other fixture character: empty tables render "none", not "not captured"
@@ -2290,10 +2983,13 @@ def check_visitor_behaviour(script: str, dist: Path):
     if not names_path.is_file() or not profs_path.is_file():
         fail("visitor-refusals", "the KB join assets (item-names.json/professions.json) are missing")
     names = json.loads(names_path.read_text())
-    # The fixture's own item ids are not in the fixture KB, so the LINK
-    # path would never execute; inject one joined name to exercise it.
+    # The fixture's item ids are not in its KB, so the join path would never
+    # run for them; inject one entry in the shape the renderer emits (name,
+    # quality id, quality class, tier word), so the page's mention builder
+    # takes the same branch a real joined item takes.
     names = dict(names)
-    names["270099"] = "Magister Cowl"
+    names["270099"] = {"name": "Magister Cowl", "quality": 2,
+                       "class": "q-uncommon", "tier": "Uncommon"}
     want = {
         "imported": ["Douglas-6796", "Elan-6796"],
         "storedKey": True,
@@ -2302,6 +2998,7 @@ def check_visitor_behaviour(script: str, dist: Path):
         "noTier": True,
         "profJoined": True,
         "knownItemLinked": True,
+        "knownItemMention": True,
         "unknownItemNamed": True,
         "absentSection": True,
         "emptySection": True,
@@ -2385,6 +3082,18 @@ def plant(page_html: str, rule: str) -> str:
         )
     if rule == "visible-source":
         return re.sub(r"KB build [\w.]+", "KB build", page_html)
+    if rule == "zone-quests-table":
+        # The lie the one-source rule exists to catch: the count row says a
+        # different number than the rows the table lists.
+        return page_html.replace(
+            'data-field="zone_quests" data-value="2"',
+            'data-field="zone_quests" data-value="3"',
+            1,
+        )
+    if rule == "zone-quest-links":
+        # A row pointing at a quest id this render never produced: a dead
+        # click the reader cannot see until they follow it.
+        return page_html.replace('href="/quest/705/"', 'href="/quest/999999/"', 1)
     if rule == "npc-shell":
         # The bug exactly as it shipped: the pre-shell head. No viewport
         # meta, and a bare `<main>` with no landmark id or class.
@@ -2398,9 +3107,28 @@ def plant(page_html: str, rule: str) -> str:
         return page_html.replace(">limited (stockMax 2)</td>", "</td>", 1)
     if rule == "npc-markup-escaped":
         # The other half of D2: a cost-item link escaped into visible text.
-        return page_html.replace(
-            '<a href="/item/868/">Example Item</a>',
+        # The anchor is the shared mention now, so match it by its href, not
+        # by the pre-component attribute order (which no longer exists).
+        return re.sub(
+            r'<a\b[^>]*\bhref="/item/868/"[^>]*>.*?</a>',
             "&lt;a href=&quot;/item/868/&quot;&gt;Example Item&lt;/a&gt;",
+            page_html, count=1, flags=re.DOTALL,
+        )
+    if rule == "npc-render":
+        # The exact bug: the model block is gone — the page stands where the
+        # model belongs and shows nothing, so a reader cannot tell a missing
+        # model from a page that forgot to ask for one.
+        return re.sub(
+            r'<div class="npc-render"[^>]*>.*?</div>', "", page_html,
+            count=1, flags=re.S,
+        )
+    if rule == "zone-markup-escaped":
+        # The exact shipped bug (t_26ad391c D1): the Parent area anchor
+        # escaped into visible text on every subzone page.
+        return page_html.replace(
+            ">none — this is a top-level area (parent id 0)</td></tr>",
+            '>&lt;a href=&quot;/zone/12/&quot;&gt;Northshire&lt;/a&gt; '
+            "(area 12)</td></tr>",
             1,
         )
     if rule == "relation-table-count":
@@ -2451,7 +3179,11 @@ def plant(page_html: str, rule: str) -> str:
     if rule == "recipe-lineage-verbatim":
         return page_html.replace('data-lineage-build="1.60.1.70000"', 'data-lineage-build="1.60.1.99999"', 1)
     if rule == "meta-build-not-lineage":
-        return re.sub(r"\(KB build [\w.]+\)", "(KB build)", page_html, count=1)
+        # Every visible copy: the page's own "Read model built at" line and
+        # the shell footer both name the model's build, so a plant that
+        # strips one leaves the other vouching — the lie is the build
+        # absent from the page entirely while the lineage build stays.
+        return re.sub(r"\(KB build [\w.]+\)", "(KB build)", page_html)
     if rule == "kb-by-construction-source":
         # A kb cell whose source is NEITHER a db/table/id row nor a
         # kb-by-construction/<table> name — an invented stamp.
@@ -2493,9 +3225,12 @@ def plant(page_html: str, rule: str) -> str:
             'data-absent="1">the KB records no quest_level for this quest</td>',
             'data-absent="1"></td>', 1)
     if rule == "quest-no-wowhead":
+        # The shell owns the `<main>` tag now, so anchor on the page's own
+        # `<h1>` — a plant keyed to a template string that moved no-ops and
+        # reports green over an unplanted tree.
         return page_html.replace(
-            "<main>",
-            '<main><a href="https://www.wowhead.com/quest=704">w</a>', 1)
+            "<h1>",
+            '<h1><a href="https://www.wowhead.com/quest=704">w</a>', 1)
     if rule == "quest-visible-source":
         return re.sub(r"KB build [\w.]+", "KB build", page_html)
     if rule == "quest-no-host-paths":
@@ -2552,6 +3287,34 @@ def plant(page_html: str, rule: str) -> str:
         return page_html.replace(
             "'the full index is still loading here'",
             "'the full index did not load here'", 1)
+    if rule == "shell-omnibar":
+        # The shipped defect, exactly: a masthead with nav links and no
+        # input — the result page the owner landed on.
+        return page_html.replace(OMNIBAR_FORM_OPEN
+                                 + '<input id="omnibar" name="q" type="search" '
+                                   'placeholder="Search or ask" autocomplete="off" '
+                                   'aria-label="Search or ask"></form>', "", 1)
+    if rule == "shell-nav-links":
+        # The owner's two buttons as they shipped: masthead anchors named
+        # exactly Search and Ask, competing with the bar.
+        return page_html.replace(
+            "</nav>",
+            '</nav><a href="/search/">Search</a> <a href="/ask/">Ask</a>', 1)
+    if rule == "shell-omnibar-double":
+        # A second bar on the page that already carries one — the duplicate
+        # the search shell's masthead swap exists to avoid.
+        return page_html.replace(
+            '<div id="results"></div>',
+            '<div id="results"></div>' + OMNIBAR_FORM_OPEN
+            + '<input id="omnibar" name="q" type="search" '
+              'placeholder="Search or ask" autocomplete="off" '
+              'aria-label="Search or ask"></form>', 1)
+    if rule == "shell-omnibar-coverage":
+        # The pre-shell template, exactly: a spell/quest page rendered with
+        # content and no masthead (no nav, no bar, no viewport meta). The
+        # bare template the owner found on 38,274 pages must die by name —
+        # these kinds carry the shell now, so "no masthead" is a defect.
+        return MASTHEAD_HEADER_RE.sub("", page_html, count=1)
     raise AssertionError(rule)
 
 
@@ -2601,6 +3364,7 @@ def self_test(dist: Path):
     spell_dir = dist / "spell"
     quest_dir = dist / "quest"
     npc_dir = dist / "npc"
+    zone_dir = dist / "zone"
 
     # Clean-room rule: the baseline must be green BEFORE any plant. If the
     # freshly rendered tree is already red, whatever is being read is
@@ -2689,6 +3453,28 @@ def self_test(dist: Path):
         "relation-table-empty": npc_dir / "1/index.html",
         "relation-table-missing": quest_dir / "705/index.html",
         "relation-table-invented": quest_dir / "703/index.html",
+        # The model-block rule (t_24fd549c): npc 2 is a cold page (no bake),
+        # so its absence sentence is the block that plant removes.
+        "npc-render": npc_dir / "2/index.html",
+        # The zone variant (t_26ad391c D1): the parent cell must print its
+        # anchor as HTML, never as escaped text.
+        "zone-markup-escaped": zone_dir / "12/index.html",
+        # The zone quest table (t_267078f7): fixture zone 14 (Durotar) lists
+        # its two quests, so a count row that disagrees with the rows, or a
+        # row linking to a quest page this render does not have, must fail
+        # by name.
+        "zone-quests-table": zone_dir / "14/index.html",
+        "zone-quest-links": zone_dir / "14/index.html",
+        # The shell's one omnibar (t_9bd162ea): the shipped defect (nav links
+        # and no bar), the owner's two buttons back in the masthead, and a
+        # second bar on the page that already carries one.
+        "shell-omnibar": item_dir / "872/index.html",
+        "shell-nav-links": item_dir / "872/index.html",
+        "shell-omnibar-double": dist / "search" / "index.html",
+        # The quest+spell shell rollout (t_8ffb64fe): both kinds left the
+        # exemption set, so the pre-shell bare template — content, no
+        # masthead, no bar — must die by name on a spell page.
+        "shell-omnibar-coverage": spell_dir / "500/index.html",
     }
     # escaping plants on the hostile SPELL page too — one rule, both shapes.
     escaping_spell = spell_dir / "505/index.html"
@@ -2702,6 +3488,15 @@ def self_test(dist: Path):
         page_path.write_text(plant(pristine[page_path], rule))
         refuse(rule, rule)
         page_path.write_text(pristine[page_path])
+
+    # The same rollout on a quest page (t_8ffb64fe): the masthead is there
+    # and the bar is gone — the per-page input rule must reach the kinds
+    # that shipped without a shell, not just the ones that always had one.
+    quest_shell = quest_dir / "700" / "index.html"
+    quest_shell_pristine = quest_shell.read_text()
+    quest_shell.write_text(plant(quest_shell_pristine, "shell-omnibar"))
+    refuse("shell-omnibar", "shell-omnibar (quest page masthead bar removed)")
+    quest_shell.write_text(quest_shell_pristine)
 
     # ---- the visitor surface rules ----
     visitor = dist / "character" / "index.html"
@@ -2945,6 +3740,15 @@ def self_test(dist: Path):
     refuse("search-zero-state", "search-zero-state (discarded index)")
     shell.write_text(pristine_shell)
 
+    # search-ask-handoff (t_a7b61943 D2): the shipped dead end — the zero
+    # state's ask door drops what the visitor typed, so the question has to
+    # be retyped at the one surface that can answer it. The plant restores
+    # the bare href on every state that carries it.
+    shell.write_text(pristine_shell.replace(
+        "' + askHref + '", "' + '/ask/' + '"))
+    refuse("search-ask-handoff", "search-ask-handoff (bare ask link)")
+    shell.write_text(pristine_shell)
+
     # search-inline: the index is an asset, never page data — a page that
     # carries the inline `var INDEX` object (the shared block the size
     # gate used to lease) must die.
@@ -2973,6 +3777,15 @@ def self_test(dist: Path):
     asset.write_text(json.dumps(planted_boot))
     refuse("search-inline", "search-inline (tampered asset)")
     asset.write_text(pristine_asset)
+
+    # landing-viewport (t_a7b61943 D4): the pre-mobile front door exactly as
+    # it shipped — no viewport meta, so a 390px phone lays the landing out at
+    # 980px and the bar renders at ~7px. Stripped, not reworded.
+    landing.write_text(pristine_landing.replace(
+        '<meta name="viewport" content="width=device-width, initial-scale=1">\n',
+        "", 1))
+    refuse("landing-viewport", "landing-viewport (no viewport meta)")
+    landing.write_text(pristine_landing)
 
     # search-landing: the full-index upgrade is discarded — the landing
     # answers only from the bounded slice while claiming the full loaded.
@@ -3058,6 +3871,48 @@ def self_test(dist: Path):
            "search-kind-words-id-chips (id chips dropped in fallback)")
     shell.write_text(pristine_shell)
 
+    # search-quality-row #1: the shell's row builder stops colouring the
+    # name — every tier renders in the row's default ink. The class comes
+    # out of the shared core, so only the executed builder sees it.
+    shell.write_text(pristine_shell.replace(
+        "var nameClass = 'name' + (q ? ' ' + q : '');",
+        "var nameClass = 'name';", 1))
+    refuse("search-quality-row",
+           "search-quality-row (tier class dropped on the shell)")
+    shell.write_text(pristine_shell)
+
+    # search-quality-row #2: the landing's copy of the same builder loses
+    # it instead — the second surface the rule covers.
+    landing.write_text(pristine_landing.replace(
+        "var nameClass = 'name' + (q ? ' ' + q : '');",
+        "var nameClass = 'name';", 1))
+    refuse("search-quality-row",
+           "search-quality-row (tier class dropped on the landing)")
+    landing.write_text(pristine_landing)
+
+    # search-quality-row #3: the tier still colours, but a row with no
+    # quality (or an id the table does not define) loses the marker that
+    # says so — the degradation goes silent, and nothing downstream can
+    # tell an unstyled name from an absent quality.
+    shell.write_text(pristine_shell.replace(
+        '''var absent = state ? ' data-quality="' + state + '"' : '';''',
+        "var absent = '';", 1))
+    refuse("search-quality-row",
+           "search-quality-row (absence marker dropped)")
+    shell.write_text(pristine_shell)
+
+    # search-quality-row #4: the class is emitted and the sheet no longer
+    # paints it from the palette's variable — a fixed night hex on a paper
+    # page, which is the second palette this rule exists to refuse.
+    site_css = dist / "css" / "site.css"
+    pristine_css = site_css.read_text()
+    site_css.write_text(pristine_css.replace(
+        ".q-legendary { color: var(--q-legendary); }",
+        ".q-legendary { color: #ff8000; }", 1))
+    refuse("search-quality-row",
+           "search-quality-row (class unpainted: literal hex)")
+    site_css.write_text(pristine_css)
+
     for page_path, text in pristine.items():
         page_path.write_text(text)
     executed = len(plants_run)
@@ -3124,11 +3979,13 @@ def main():
         check_quest_pages(dist, expected, fixture_traps=False)
         if expected["npc_ids"]:
             check_npc_pages(dist, expected)
+        check_shell_omnibar(dist)
         check_search_index(dist, expected)
         check_search_pages(dist)
         check_visitor_pages(dist)
         print("PAGE_GATE OK supplied tree: item/spell/quest/npc provenance, absence, "
-              "stamps, search index, search shell, visitor surface all green")
+              "stamps, shell omnibar, search index, search shell, visitor "
+              "surface all green")
         return
 
     # A root unique to THIS run: two runs on one shared fixed path destroy
@@ -3201,6 +4058,11 @@ def main():
 
         check_pages(dist, expected)
         check_goldens(dist)
+        # The npc model block's warm half (t_24fd549c): the cold tree cannot
+        # prove which id a page passed to the component, so this renders the
+        # same model once more against a one-id scratch cache.
+        if expected["npc_ids"]:
+            check_npc_render_warm(model, expected, root)
         # --also-supplied: run the supplied-tree rules over the fixture tree
         # this run just rendered, so the supplied mode's wiring is exercised
         # where CI can see it. Real scale stays manual by construction — the

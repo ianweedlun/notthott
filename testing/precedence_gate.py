@@ -307,6 +307,13 @@ FIELD_OF = {
     "zone_level_range": ("zone.level_range",),
     "zone_quests": ("zone.quests",),
     "zone_exploration_level": ("zone.exploration_level",),
+    # The zone page's data tables (t_267078f7): every row of the quest merge
+    # whose own area id is the zone. Each document key names the column it
+    # draws; all three read the merge's own quest row (tier kb,
+    # `quests.json/quests/<id>`).
+    "zone_quest_name": ("zone.quests_list",),
+    "zone_quest_level": ("zone.quests_list",),
+    "zone_quest_required_level": ("zone.quests_list",),
 }
 
 # Ladder-table prose -> tier id. The table names tiers in words; the gate needs

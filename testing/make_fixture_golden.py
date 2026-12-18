@@ -83,7 +83,16 @@ def main() -> int:
                 print(f"FIXTURE_GOLDEN CHECK FAIL: {args.out}/model.json is missing")
                 return 1
             saved = json.loads(recorded.read_text())
-            for key in ("kind", "build", "built_at", "source_sha256", "counts"):
+            # source_sha256 is recorded but never asserted: it hashes the
+            # fixture KB *file*, and a sqlite file's bytes are environment-
+            # bound (page layout differs per host's sqlite), so the hash
+            # cannot pin anything across machines — asserting it made the
+            # check red on CI for every byte-identical baseline (the
+            # t_bf6e4c02 F1 observation was this, not real drift). The pin
+            # is the byte-exact goldens tree above plus the stable
+            # manifest keys here; the sha stays in model.json as
+            # provenance for the host that cut the baseline.
+            for key in ("kind", "build", "built_at", "counts"):
                 if saved.get(key) != manifest[key]:
                     print(f"FIXTURE_GOLDEN CHECK FAIL: model.json {key} is "
                           f"{saved.get(key)!r}, the fixture build has {manifest[key]!r}")

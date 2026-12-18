@@ -12,6 +12,8 @@ the discovery seat wrote down:
 - the Prove-It ladder is keyboard focusable with a visible focus station
   (tabindex/role/label), not just a scrollable div;
 - the /search/ wiring executes after <input id="q"> exists (DOM order);
+- on the server-rendered /ask/ routes, one real '/' keystroke focuses the
+  ask input, so the route proves it ships the shell's script;
 - click depth from a recorded door is <= 2, and the recorded paths really
   land where they say;
 - a 390px phone renders every page at 390 with no document-level sideways
@@ -96,6 +98,7 @@ MOBILE_ROUTES = [
     "/npc/2/",
     "/npc/214954/",
     "/npc/6110000/",
+    "/zone/14/",
 ]
 
 # Prove-It subpages with a scroll ladder that must be keyboard focusable.
@@ -105,8 +108,13 @@ LADDER_PAGES = ["/prove-it/items/", "/prove-it/ask/", "/prove-it/search/"]
 # click (or one click on the first result). Typing is not a click and is
 # not used for depth: the depth bar is about navigation, not keystrokes.
 PATHS = [
+    # The masthead's Search/Ask anchors are gone — the omnibar owns search,
+    # and the footer keeps the two doors. The recorded path follows the
+    # surviving door (t_9bd162ea); an exact-name "Search" link no longer
+    # exists on any page, and one that reappears is refused by page_gate's
+    # shell-nav-links rule.
     {"name": "prove-it landing to search", "door": "/prove-it/",
-     "actions": [{"link": "Search"}], "expect": "/search/"},
+     "actions": [{"link": "Search the KB"}], "expect": "/search/"},
     {"name": "prove-it landing to items", "door": "/prove-it/",
      "actions": [{"link": "Item claims"}], "expect": "/prove-it/items/"},
     {"name": "search to item", "door": "/search/?q=100",
@@ -176,7 +184,12 @@ def serve(root):
 def matched_item_name(dist):
     """A real fixture item name, so the ask answer is a real answer."""
     names = json.loads((dist / "item-names.json").read_text())
-    for _id, name in names.items():
+    # The join carries {name, quality, class, tier} per id (the character
+    # page builds a coloured mention from it); the ask check only needs the
+    # name. A bare string here would mean a build that predates the mention
+    # component, so refuse it rather than guess.
+    for _id, entry in names.items():
+        name = entry.get("name") if isinstance(entry, dict) else None
         if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9' ]{2,40}", name or ""):
             return name
     fail("fixture-names", "no usable item name in item-names.json")
@@ -384,6 +397,26 @@ class Audit:
                 if "not in the KB" in body and not links:
                     failures.append(("refusal-next-step",
                                      f"{path}: zero state has no next step"))
+
+            # The '/' contract on /ask/ (t_a008caf4): the route is
+            # server-rendered, so the static-tree scan cannot see it. Focus
+            # is put on BODY first — the visitor's state on arrival — then
+            # one real '/' keystroke must land in the ask input. The page's
+            # only way to pass is to serve the pinned /js/omnibar.js.
+            if path.startswith("/ask/"):
+                page.evaluate(
+                    "() => { const el = document.activeElement;"
+                    " if (el && el.blur) el.blur(); }")
+                page.keyboard.press("/")
+                focused = page.evaluate(
+                    "() => { const el = document.activeElement;"
+                    " return el ? (el.id || el.tagName) : null; }")
+                if focused != "omnibar":
+                    failures.append((
+                        "ask-slash-focus",
+                        f"{path}: pressing '/' left focus on {focused!r}, "
+                        f"expected the ask input — the server-rendered "
+                        f"route must carry the pinned /js/omnibar.js"))
             return failures
         finally:
             ctx.close()
@@ -640,6 +673,35 @@ def self_test(clean):
             wrong.append("refusal-next-step")
         else:
             print("  planted refusal-next-step: refused by name (refusal-next-step)")
+            plants += 1
+
+    # The '/' contract on /ask/ (t_a008caf4): strip the pinned asset from
+    # the served ask page — the shape the route shipped with before this
+    # fix — and the focus rule must catch it, not pass on the page's markup.
+    with tempfile.TemporaryDirectory(prefix="design-gate-ask-slash-") as tmp:
+        proc, port = serve(clean)
+        try:
+            audit = Audit(f"http://127.0.0.1:{port}")
+            probe = audit.browser.new_page()
+            response = probe.request.get(f"http://127.0.0.1:{port}/ask/?q=zzzzzz")
+            original = response.text()
+            probe.close()
+            audit.ask_route = lambda route: route.fulfill(
+                body=re.sub(r'<script src="/js/omnibar\.js\?v=[0-9a-f]+"></script>\n?',
+                            "", original),
+                content_type="text/html")
+            try:
+                failures = audit.audit("/ask/?q=zzzzzz", "menu")
+            finally:
+                audit.close()
+        finally:
+            proc.terminate()
+        if "ask-slash-focus" not in {r for r, _ in failures}:
+            print("  FAIL planted ask-slash-focus: died as "
+                  f"{sorted({r for r, _ in failures})}")
+            wrong.append("ask-slash-focus")
+        else:
+            print("  planted ask-slash-focus: refused by name (ask-slash-focus)")
             plants += 1
 
     if wrong:

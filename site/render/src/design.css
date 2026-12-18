@@ -124,6 +124,36 @@ select:focus-visible,
 .nav a:hover { border-bottom-color: var(--accent); }
 .nav a[aria-current="page"] { border-bottom-color: var(--accent-2); font-weight: 600; }
 
+/* The omnibar: one search-or-ask box in the masthead of every page. Static,
+   not sticky, by decision: the masthead already wraps to two rows on
+   desktop and three at 390px, and a sticky third row would need z-index
+   work over the tooltip layer before it is safe. Form-first — the CSS only
+   places it; Enter works with the script blocked. Scoped to the masthead so
+   the night pages keep their own centered `#omnibar` block untouched. */
+.masthead .omnibar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1 1 16rem;
+  max-width: 28rem;
+  margin: 0;
+}
+.masthead .omnibar input {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  min-width: 0;
+  /* 16px floor: anything smaller makes iOS zoom the page on focus. */
+  font: inherit;
+  font-size: 1rem;
+  min-height: 2.75rem;
+  padding: 0 0.6rem;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+}
+.masthead .omnibar input::placeholder { color: var(--ink-3); }
+
 /* Small print: the 2006 footer, kept legible in 2026. */
 .smallprint {
   color: var(--ink-3);
@@ -180,6 +210,19 @@ li { margin: 0.2rem 0; }
 table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
 caption { text-align: left; font-weight: 600; padding-bottom: 0.4rem; }
 th, td { text-align: left; vertical-align: top; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--line); }
+/* A long unbreakable token — a sha256 pin, a snapshot path — sets its
+   cell's min-content width. Without wrapping, one such cell widens the
+   whole table past the device width and the page scrolls sideways (the
+   quest/description and objective rows do exactly this at 390px); the
+   text is data, so it wraps rather than being truncated. Value cells only:
+   `th[scope=row]` carries short field labels and wraps at the space under
+   40rem, so `anywhere` there breaks "Category" into "Categor / y". */
+td, .shell-main p, .shell-main li { overflow-wrap: anywhere; }
+/* A source note prints raw receipts — 64-hex sha256 tokens — and a hex
+   string is one unbreakable word until told otherwise: measured on zone
+   pages (t_bf6e4c02 F2), scrollWidth 544 vs clientWidth 390 at 390px.
+   The note owns its wrapping explicitly, wherever it sits. */
+.src-note { overflow-wrap: anywhere; }
 th[scope="row"] { font-weight: 600; white-space: nowrap; }
 tbody tr:last-child th, tbody tr:last-child td { border-bottom: 0; }
 thead th { border-bottom: 2px solid var(--line-strong); font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; }
@@ -392,6 +435,8 @@ thead th { border-bottom: 2px solid var(--line-strong); font-size: 0.78rem; lett
 @media (max-width: 40rem) {
   .shell-header, .shell-main, .shell-footer, .masthead-inner { width: calc(100% - 1.5rem); }
   .masthead-inner { align-items: flex-start; }
+  /* At 390px the omnibar takes its own full-width row: brand → nav → box. */
+  .masthead .omnibar { flex-basis: 100%; max-width: none; }
   .nav { font-size: 0.9rem; }
   .receipt-prove { margin-left: 0; }
   .chip-input { max-width: 60vw; }
@@ -417,15 +462,74 @@ thead th { border-bottom: 2px solid var(--line-strong); font-size: 0.78rem; lett
   }
 }
 
+/* ------------------------------------------------------------ palette */
+
+/* The one quality palette: eight client tiers, two themes, and the only
+   place in this file a quality colour is spelled. `quality.rs` carries the
+   same values and a unit test parses this block, so a hex that disagrees
+   with the table, a ninth tier, or a tier declared twice is a red test
+   rather than a fourth palette.
+
+   Dark surfaces take the client's canonical colour. The paper shell takes a
+   hue-preserving counterpart per tier, because three canonical values are
+   unreadable on it (#ffffff common 1.15:1, #1eff00 uncommon 1.19:1, #e6cc80
+   artifact 1.38:1 against #f5efe3); every paper value below measures at
+   least 4.9:1 there. The item card is navy and the tooltip is a dark
+   bubble on every page, so both share the dark set — a paper hex on the
+   card's `#080e28` would be the same mistake in the other direction. */
+:root {
+  --q-poor: #6b6457;      /* 5.11:1 on paper */
+  --q-common: #5b564c;    /* 6.37:1 */
+  --q-uncommon: #1d6b3a;  /* 5.70:1 */
+  --q-rare: #1b5fb3;      /* 5.50:1 */
+  --q-epic: #6b2fa0;      /* 7.22:1 */
+  --q-legendary: #8a3a12; /* 6.81:1 */
+  --q-artifact: #806213;  /* 4.99:1 */
+  --q-heirloom: #0a5f74;  /* 6.32:1 */
+}
+body.night,
+.item-card,
+#ntt-tooltip {
+  --q-poor: #9d9d9d;
+  --q-common: #ffffff;
+  --q-uncommon: #1eff00;
+  --q-rare: #0070dd;
+  --q-epic: #a335ee;
+  --q-legendary: #ff8000;
+  --q-artifact: #e6cc80;
+  --q-heirloom: #00ccff;
+}
+
+/* A tier class colours the element that carries it — not a container's
+   descendant, so a new surface (a mention, a tooltip name, a table cell)
+   only has to add the class. */
+.q-poor { color: var(--q-poor); }
+.q-common { color: var(--q-common); }
+.q-uncommon { color: var(--q-uncommon); }
+.q-rare { color: var(--q-rare); }
+.q-epic { color: var(--q-epic); }
+.q-legendary { color: var(--q-legendary); }
+.q-artifact { color: var(--q-artifact); }
+.q-heirloom { color: var(--q-heirloom); }
+
+/* An item mention: the client's chat link — bracketed, coloured, no
+   underline. The underline is suppressed on the anchor because a
+   decoration takes the colour of the element that draws it (the anchor's
+   accent), never the tier span's; hover puts the line back on the span,
+   where it is the mention's own colour. The tier class rides the span
+   (`design::item_link`), so a page-scoped anchor rule cannot outrank it. */
+a.item-link { text-decoration: none; }
+a.item-link:hover span, a.item-link:focus span { text-decoration: underline; }
+
 /* The item card: the item page's subject, presented the way the game
    presents it — the 2006 tooltip (square corners, a hard offset shadow, a
    1px gold rule on navy), the client's icon at the top right, the name in
    its quality colour, and the receipt-bearing fact rows inside the card.
    The rows are the same claims the gate already checks; the card is a skin
    over them, so a value prints once, with its receipt. One palette: the
-   quality colours are the six the search preview prints (the night block
-   below carries the same six), so an epic is one purple everywhere. A
-   quality with no slot renders in the card's own ink — never a guess. */
+   card takes the shared `--q-*` dark set above (the same eight tiers the
+   search rows print), so an epic is one purple everywhere. A quality the
+   table does not define renders in the card's own ink — never a guess. */
 .item-card {
   box-sizing: border-box;
   max-width: 30rem;
@@ -478,15 +582,33 @@ thead th { border-bottom: 2px solid var(--line-strong); font-size: 0.78rem; lett
 .item-card a { color: #e0b64a; }
 .item-card a:hover { color: #fdf3b0; }
 
-/* The quality colours (client OverallQualityID 0-5). 6 Artifact and 7
-   Heirloom have no slot and therefore no class: their names render in the
-   card's own ink. */
-.item-card.q-poor h1 { color: #9aa0b4; }
-.item-card.q-common h1 { color: #b6bcc9; }
-.item-card.q-uncommon h1 { color: #4fd07a; }
-.item-card.q-rare h1 { color: #5aa9ff; }
-.item-card.q-epic h1 { color: #c07cff; }
-.item-card.q-legendary h1 { color: #ff9a45; }
+/* The card's tier: the class marks the card (the gates assert it per page)
+   and the card publishes the tier to its heading only — the fact rows stay
+   the card's own ink, so the generic tier rule above is overridden here for
+   the card's body. No hexes: the palette owns them. */
+.item-card.q-poor { --tier-colour: var(--q-poor); }
+.item-card.q-common { --tier-colour: var(--q-common); }
+.item-card.q-uncommon { --tier-colour: var(--q-uncommon); }
+.item-card.q-rare { --tier-colour: var(--q-rare); }
+.item-card.q-epic { --tier-colour: var(--q-epic); }
+.item-card.q-legendary { --tier-colour: var(--q-legendary); }
+.item-card.q-artifact { --tier-colour: var(--q-artifact); }
+.item-card.q-heirloom { --tier-colour: var(--q-heirloom); }
+.item-card h1 { color: var(--tier-colour, inherit); }
+
+/* The card's tier: the class marks the card (the gates assert it per page)
+   and the card publishes the tier to its heading only — the fact rows stay
+   the card's own ink, so the generic tier rule above is overridden here for
+   the card's body. No hexes: the palette owns them. */
+.item-card.q-poor { --tier-colour: var(--q-poor); }
+.item-card.q-common { --tier-colour: var(--q-common); }
+.item-card.q-uncommon { --tier-colour: var(--q-uncommon); }
+.item-card.q-rare { --tier-colour: var(--q-rare); }
+.item-card.q-epic { --tier-colour: var(--q-epic); }
+.item-card.q-legendary { --tier-colour: var(--q-legendary); }
+.item-card.q-artifact { --tier-colour: var(--q-artifact); }
+.item-card.q-heirloom { --tier-colour: var(--q-heirloom); }
+.item-card h1 { color: var(--tier-colour, inherit); }
 
 /* ---------------------------------------------------------------- about */
 
@@ -632,20 +754,20 @@ body.night ul.results, body.night #suggest { width: min(640px, 92vw); margin: 0.
 body.night ul.results li + li, body.night #suggest li + li { border-top: 1px solid #232839; }
 body.night ul.results a, body.night #suggest li a { display: block; padding: 0.6rem 1rem; color: #e8e8ee; text-decoration: none; }
 body.night #suggest li mark, body.night ul.results li mark { background: none; color: #7c8cf8; font-weight: 600; }
-/* Preview quality colours — one lookup, the Wowhead palette. 6/7 have no
-   slot and render default with data-quality="unmapped". */
-body.night #suggest li .name.q-common, body.night ul.results li .name.q-common { color: #b6bcc9; }
-body.night #suggest li .name.q-poor, body.night ul.results li .name.q-poor { color: #9aa0b4; }
-body.night #suggest li .name.q-uncommon, body.night ul.results li .name.q-uncommon { color: #1eff00; }
-body.night #suggest li .name.q-rare, body.night ul.results li .name.q-rare { color: #0070dd; }
-body.night #suggest li .name.q-epic, body.night ul.results li .name.q-epic { color: #a335ee; }
-body.night #suggest li .name.q-legendary, body.night ul.results li .name.q-legendary { color: #ff8000; }
+/* The preview's quality colours are the palette's: the night set reaches
+   these rows through body.night's custom properties, the light set through
+   :root. A rule here would be a second palette. */
 /* The one tooltip: fixed, pre-line, pointer-events none (it never steals hover). */
 #ntt-tooltip { position: fixed; z-index: 1000; max-width: min(36rem, 92vw); padding: 0.6rem 0.75rem;
   border: 1px solid #3a3f55; border-radius: 8px; background: #171a23; color: #e8e8ee;
   font-size: 0.85rem; line-height: 1.35; white-space: pre-line; pointer-events: none;
   box-shadow: 0 8px 24px rgba(0,0,0,0.45); }
 #ntt-tooltip[hidden] { display: none; }
+/* An item mention's tooltip: the name in its tier colour (the tier class
+   and the dark palette both reach it — #ntt-tooltip is in the dark-set
+   selector above), the tier word and id as a quieter second line. */
+#ntt-tooltip .item-tip-name { display: block; font-weight: 600; }
+#ntt-tooltip .item-tip-meta { color: #9aa0b4; }
 body.night #suggest li .id, body.night ul.results li .id { color: #9aa0b4; margin-right: 0.75rem; }
 body.night #suggest li .kind, body.night ul.results li .kind { display: inline-block; min-width: 3.2rem; margin-right: 0.6rem;
   color: #6b7186; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; }
@@ -656,16 +778,6 @@ body.night .count { color: #9aa0b4; text-align: center; font-size: 0.9rem; }
 body.night .hint { color: #9aa0b4; font-size: 0.85rem; margin-top: 1.5rem; }
 body.night a { color: #7c8cf8; }
 
-/* The search page is a light shell page, not a night page: the quality
-   palette must show there too, not only on the night landing. The night
-   rules above stay as they are (the landing must not change); these are
-   the light counterparts, chosen for the paper background's contrast. */
-body:not(.night) .name.q-poor { color: #6b6457; }
-body:not(.night) .name.q-common { color: #5b564c; }
-body:not(.night) .name.q-uncommon { color: #1d6b3a; }
-body:not(.night) .name.q-rare { color: #1b5fb3; }
-body:not(.night) .name.q-epic { color: #6b2fa0; }
-body:not(.night) .name.q-legendary { color: #8a3a12; }
 
 /* The character surface's import/render controls (same externalization;
    IDs and classes exist only on /character/). */

@@ -190,11 +190,16 @@ def main():
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (869, "Cheap Item", "Armor", "Common", 0, 0, "https://www.wowhead.com/item=869", None, 'Elwynn Forest', 'Alliance', 5, 15))
     
-    # NULL item_class/quality/sell_price_copper (id=870)
+    # NULL item_class/sell_price_copper (id=870). Quality is NOT one of this
+    # row's holes any more: every item in this fixture carries a quality,
+    # because the read model never leaves one NULL (19,377 of 19,377 rows in
+    # the model of record carry both quality and quality_id) and the item
+    # gate now refuses a row without one. The remaining NULL fields still
+    # exercise the absence sentences.
     cursor.execute("""
         INSERT INTO items (id, name, item_class, quality, sell_price_copper, starts_quest, wowhead, effects, zone, faction, min_level, max_level) 
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, (870, "Null Fields Item", None, None, None, 0, "https://www.wowhead.com/item=870", 'Use: Restores 100 health.', None, None, None, None))
+    """, (870, "Null Fields Item", None, "Common", None, 0, "https://www.wowhead.com/item=870", 'Use: Restores 100 health.', None, None, None, None))
     
     # NULL name (id=871)
     cursor.execute("""
@@ -219,7 +224,7 @@ def main():
     cursor.execute("""
         INSERT INTO items (id, name, item_class, quality, sell_price_copper, starts_quest, wowhead, effects, zone, faction, min_level, max_level) 
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, (874, "Salt & Pepper 'Cursed' \"Beta\" <v2>", "Trade Goods", "Uncommon", 755, 0, "https://www.wowhead.com/item=874", '{}', 'Orgrimmar', 'Horde', 1, 60))
+    """, (874, "Salt & Pepper, 'Cursed' \"Beta\" <v2>", "Trade Goods", "Uncommon", 755, 0, "https://www.wowhead.com/item=874", '{}', 'Orgrimmar', 'Horde', 1, 60))
     
     # Insert NPCs and Quests to satisfy A2. The quest id is deliberately
     # distinct from the npc id (both were 1, so a cross-kind source-table
@@ -275,8 +280,15 @@ def main():
     # ranking gate's probes a same-length, same-kind band that only the
     # id tier can order.
     cursor.executemany(
-        "INSERT INTO items (id, name, wowhead) VALUES (?, ?, ?)",
-        [(i, f"Filler Item {i}", f"https://www.wowhead.com/item={i}")
+        "INSERT INTO items (id, name, wowhead, quality) VALUES (?, ?, ?, ?)",
+        [(i, f"Filler Item {i}", f"https://www.wowhead.com/item={i}",
+          # Every row carries a quality (the model of record leaves none
+          # NULL). 100/101/102 are the Artifact, Heirloom and Poor rows: the
+          # tiers the old six-value lookups had no slot for or printed as
+          # ink, so the fixture proves all eight colour — and the gate
+          # refuses a card without its tier class.
+          "Artifact" if i == 100 else "Heirloom" if i == 101 else
+          "Poor" if i == 102 else "Common")
          for i in range(100, 170)],
     )
 
@@ -302,7 +314,7 @@ def main():
         ("502", "Ghost Recipe", "Teaches: an item the KB never held", "Profession"),
         ("504", "Lone Spell", "A spell with no recipe at all", "Profession"),
         # 505: every HTML-hostile character a name can carry (B11 analog).
-        ("505", "Salt & Pepper 'Cursed' \"Beta\" <v2>", "Hostile <sub> & text", "Profession"),
+        ("505", "Salt & Pepper, 'Cursed' \"Beta\" <v2>", "Hostile <sub> & text", "Profession"),
         # 506: a spell row whose name is empty — filtered out of r_spells.
         ("506", "", "Named never", "Profession"),
     ]

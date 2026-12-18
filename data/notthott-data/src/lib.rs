@@ -797,6 +797,21 @@ pub struct QuestRef {
     pub route: ItemRoute,
 }
 
+/// One row of a reverse relation on an item page: the store row's related
+/// page (a vendor that sells the item, a recipe that makes or consumes it,
+/// a quest that counts it), the store's own name claim for that page, and
+/// the route probe that says whether a page exists to link to. Same
+/// contract as [`QuestRef`]: a name with no page is never rendered as a
+/// link to a 404.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RelationRef {
+    pub id: i64,
+    /// The store's name for the related entity, `None` when the row has
+    /// none — never an invented label.
+    pub name: Option<String>,
+    pub route: ItemRoute,
+}
+
 /// One reputation row from the merge's `reputation` JSON column.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QuestReputation {
@@ -1062,6 +1077,31 @@ impl ReadModel {
             zones.push(row.map_err(query_failed)?);
         }
         Ok(zones)
+    }
+
+    /// The quests whose own client `area` id is this zone, ordered by name
+    /// then id (a fixed, deterministic order — never a map iteration). These
+    /// are the same rows the zone's `quests` count aggregates over, so the
+    /// Identity row and the Quests table cannot disagree: one source, two
+    /// views. Each row is a full `Quest`, so the name and level cells carry
+    /// the same stamps the quest page renders.
+    pub fn zone_quests(&self, area_id: i64) -> Result<Vec<Quest>, ReadError> {
+        if !self.has_quests_group {
+            return Err(self.group_absent("quests"));
+        }
+        let sql = "SELECT id, name, quest_level, required_level, faction, zone, \
+                   start_npc, end_npc, source_db, source_table, source_id, \
+                   built_at, start_where, end_where \
+                   FROM r_quests WHERE area_id = ?1 ORDER BY name ASC, id ASC";
+        let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+        let rows = stmt
+            .query_map([area_id], map_quest_row)
+            .map_err(query_failed)?;
+        let mut quests = Vec::new();
+        for row in rows {
+            quests.push(row.map_err(query_failed)?);
+        }
+        Ok(quests)
     }
 }
 
@@ -1933,6 +1973,142 @@ impl ReadModel {
         Ok(pairs)
     }
 
+    /// The vendors that sell `item_id` — the item page's "Sold by" table,
+    /// the reverse of [`ReadModel::npc_vendor`] over the persisted
+    /// `r_npc_vendor` rows. Ordered by npc id; a vendor the roster does not
+    /// name keeps its id and an absence, never an invented label. Empty
+    /// (never a refusal) when the model predates the vendor group.
+    pub fn item_vendors(&self, item_id: i64) -> Result<Vec<RelationRef>, ReadError> {
+        if !self.has_npc_vendor {
+            return Ok(Vec::new());
+        }
+        let sql = "SELECT v.npc_id, n.name FROM r_npc_vendor v \
+                   LEFT JOIN r_npcs n ON n.id = v.npc_id \
+                   WHERE v.item_id = ?1 ORDER BY v.npc_id ASC";
+        let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+        let rows = stmt
+            .query_map([item_id], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, Option<String>>(1)?))
+            })
+            .map_err(query_failed)?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (id, name) = row.map_err(query_failed)?;
+            let name = name.filter(|n| !n.is_empty());
+            let route = if name.is_some() {
+                ItemRoute::Page
+            } else {
+                ItemRoute::NoName
+            };
+            out.push(RelationRef { id, name, route });
+        }
+        Ok(out)
+    }
+
+    /// The recipes that produce `item_id` — the item page's "Created by"
+    /// table. Joined to `r_spells` so the row knows whether its recipe page
+    /// exists: a recipe whose spell the model does not carry stays visible
+    /// by name with a named absence instead of a dead link. Ordered by
+    /// spell id; empty when the model predates the recipes group.
+    pub fn item_created_by(&self, item_id: i64) -> Result<Vec<RelationRef>, ReadError> {
+        if !self.has_recipes_group {
+            return Ok(Vec::new());
+        }
+        let sql = "SELECT r.spell_id, COALESCE(r.name, s.name), s.id \
+                   FROM r_recipes r LEFT JOIN r_spells s ON s.id = r.spell_id \
+                   WHERE r.output_item_id = ?1 ORDER BY r.spell_id ASC";
+        let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+        let rows = stmt
+            .query_map([item_id], |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, Option<String>>(1)?,
+                    row.get::<_, Option<i64>>(2)?,
+                ))
+            })
+            .map_err(query_failed)?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (id, name, spell_row) = row.map_err(query_failed)?;
+            let name = name.filter(|n| !n.is_empty());
+            let route = if spell_row.is_some() {
+                ItemRoute::Page
+            } else {
+                ItemRoute::NoRow
+            };
+            out.push(RelationRef { id, name, route });
+        }
+        Ok(out)
+    }
+
+    /// The recipes that consume `item_id` as a reagent — the item page's
+    /// "Reagent for" table, joined to `r_recipes` so an orphan reagent cost
+    /// row (a spell no recipe teaches) never becomes a row of its own.
+    /// One row per recipe, ordered by spell id; empty when the model
+    /// predates the recipes group.
+    pub fn item_reagent_for(&self, item_id: i64) -> Result<Vec<RelationRef>, ReadError> {
+        if !self.has_recipes_group {
+            return Ok(Vec::new());
+        }
+        let sql = "SELECT rr.spell_id, COALESCE(r.name, s.name), s.id \
+                   FROM r_recipe_reagents rr \
+                   JOIN r_recipes r ON r.spell_id = rr.spell_id \
+                   LEFT JOIN r_spells s ON s.id = rr.spell_id \
+                   WHERE rr.item_id = ?1 \
+                   GROUP BY rr.spell_id ORDER BY rr.spell_id ASC";
+        let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+        let rows = stmt
+            .query_map([item_id], |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, Option<String>>(1)?,
+                    row.get::<_, Option<i64>>(2)?,
+                ))
+            })
+            .map_err(query_failed)?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (id, name, spell_row) = row.map_err(query_failed)?;
+            let name = name.filter(|n| !n.is_empty());
+            let route = if spell_row.is_some() {
+                ItemRoute::Page
+            } else {
+                ItemRoute::NoRow
+            };
+            out.push(RelationRef { id, name, route });
+        }
+        Ok(out)
+    }
+
+    /// The quests that count `item_id` as an objective — the item page's
+    /// "Objective of" table, the reverse of `r_quest_objectives` kind
+    /// `item`. One row per quest, ordered by quest id; a quest whose row
+    /// the model lacks keeps its id and an absence, never a dead link.
+    /// Empty when the model predates the quest-objective rows.
+    pub fn item_objective_quests(&self, item_id: i64) -> Result<Vec<QuestRef>, ReadError> {
+        if !self.has_quest_objectives {
+            return Ok(Vec::new());
+        }
+        let sql = "SELECT o.quest_id, q.name FROM r_quest_objectives o \
+                   LEFT JOIN r_quests q ON q.id = o.quest_id \
+                   WHERE o.kind = 'item' AND o.target_id = ?1 \
+                   GROUP BY o.quest_id ORDER BY o.quest_id ASC";
+        let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+        let rows = stmt
+            .query_map([item_id], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, Option<String>>(1)?))
+            })
+            .map_err(query_failed)?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (id, name) = row.map_err(query_failed)?;
+            let name = name.filter(|n| !n.is_empty());
+            let route = self.quest_route(Some(id))?;
+            out.push(QuestRef { id, name, route });
+        }
+        Ok(out)
+    }
+
     /// Where a link to quest `id` may go: a link to a nameless or absent
     /// quest is a 404, not a page — the same route contract as items.
     fn quest_route(&self, id: Option<i64>) -> Result<ItemRoute, ReadError> {
@@ -2422,6 +2598,27 @@ impl ReadModel {
             Some(Some(name)) if !name.is_empty() => Some(name),
             _ => None,
         })
+    }
+
+    /// The item's client quality id (OverallQualityID: 0 Poor … 7 Heirloom)
+    /// for an id, `Ok(None)` when the model carries no quality for that item
+    /// or no such row. The renderer's colour lookup keys on this id, never
+    /// on the text designation; a cross-page item mention holds only an id,
+    /// so this is where it gets the tier to print. An id the quality table
+    /// does not define is `Ok(Some(..))` here and a named absence in the
+    /// renderer — this accessor reports what the model says, it does not
+    /// police the client's tier list.
+    pub fn item_quality(&self, id: i64) -> Result<Option<i64>, ReadError> {
+        let quality: Option<Option<i64>> = self
+            .conn
+            .query_row(
+                "SELECT quality_id FROM r_items WHERE id = ?1",
+                [id],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .optional()
+            .map_err(query_failed)?;
+        Ok(quality.flatten())
     }
 
     /// Builds the provenance-typed quest detail from the raw row. The merge
@@ -4685,5 +4882,51 @@ mod tests {
             std::fs::remove_file(std::env::temp_dir().join(format!("notthott-market-{tag}-meta.json"))).ok();
             std::fs::remove_file(std::env::temp_dir().join(format!("notthott-market-{tag}-snapshot.json"))).ok();
         }
+    }
+
+    #[test]
+    fn item_quality_reports_the_models_tier_and_its_absence() {
+        // The accessor a cross-page mention calls when it holds only an id.
+        // Its two answers must stay distinct: the model's tier, and no tier.
+        // A NULL quality and a missing row both read as None — an absence is
+        // not a tier, and neither is a guess. The Artifact row is the tier
+        // the pre-existing six-value lookups could not colour at all.
+        let path = std::env::temp_dir().join("notthott-quality-model.db");
+        std::fs::remove_file(&path).ok();
+        {
+            let conn = Connection::open(&path).expect("create fixture model");
+            let columns: Vec<String> = R_ITEMS_COLUMNS
+                .iter()
+                .skip(1)
+                .map(|column| {
+                    // The one column the accessor reads as an integer: a
+                    // TEXT-affinity declaration would store `5` as text and
+                    // the typed read would refuse it.
+                    let affinity = if *column == "quality_id" { "INTEGER" } else { "TEXT" };
+                    format!("{column} {affinity}")
+                })
+                .collect();
+            conn.execute_batch(&format!(
+                "CREATE TABLE read_model_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                 CREATE TABLE r_items (id INTEGER PRIMARY KEY, {});
+                 INSERT INTO read_model_meta (key, value) VALUES
+                   ('schema_version', '3'), ('built_at', '2026-12-17T00:00:00Z'),
+                   ('durability_sha256', '{}'), ('durability_licence', 'fixture'),
+                   ('durability_upstream', 'fixture'), ('build', '1.60.1.71427');
+                 INSERT INTO r_items (id, name, quality, quality_id) VALUES
+                   (1, 'Thunderfury, Blessed Blade of the Windseeker', 'Legendary', 5),
+                   (2, 'Unqualified Item', NULL, NULL),
+                   (3, 'Sulfuras, Hand of Ragnaros', 'Artifact', 6);",
+                columns.join(", "),
+                "0".repeat(64),
+            ))
+            .expect("seed fixture model");
+        }
+        let model = ReadModel::open(&path).expect("the fixture model opens");
+        assert_eq!(model.item_quality(1).unwrap(), Some(5));
+        assert_eq!(model.item_quality(3).unwrap(), Some(6));
+        assert_eq!(model.item_quality(2).unwrap(), None);
+        assert_eq!(model.item_quality(404).unwrap(), None);
+        std::fs::remove_file(&path).ok();
     }
 }

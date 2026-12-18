@@ -314,11 +314,12 @@ fn reads_spells_named_only_from_a_real_build() {
     // is None — the model cannot distinguish "unnamed" from "absent".
     assert!(model.spell(506).expect("query ok").is_none());
 
-    // Hostile name round-trips through the model as text.
+    // Hostile name round-trips through the model as text (the comma is
+    // part of the hostile set since t_a6215fcf: a name can carry it).
     let hostile = model.spell(505).expect("query ok").expect("spell 505");
     assert_eq!(
         hostile.name.answered(),
-        Some(&"Salt & Pepper 'Cursed' \"Beta\" <v2>".to_string())
+        Some(&"Salt & Pepper, 'Cursed' \"Beta\" <v2>".to_string())
     );
 
     // 504: a named spell the KB records no recipe for.
@@ -448,3 +449,47 @@ fn the_committed_market_pin_opens_and_every_quote_is_api_stamped() {
             _ => panic!("a snapshot entry answered as an absence"),
         }
     }}
+
+#[test]
+fn zone_quests_are_exactly_the_rows_the_zone_count_aggregates() {
+    // t_267078f7: the zone page prints a count and a table from one table
+    // (`r_quests.area_id`). If the reader and the aggregate could disagree,
+    // the page would contradict itself; this holds them together at the
+    // model, where the renderer cannot paper over a gap.
+    let root = fixture_root("zone-quests");
+    build_fixture(&root);
+    let model = ReadModel::open(model_path(&root)).expect("open the built model");
+
+    let zones = model.zones().expect("query ok");
+    assert!(!zones.is_empty(), "the fixture names its areas");
+    for zone in &zones {
+        let quests = model.zone_quests(zone.id).expect("query ok");
+        assert_eq!(
+            quests.len() as i64, zone.quests,
+            "zone {}: the aggregate says {} quests, the reader returns {}",
+            zone.id, zone.quests, quests.len()
+        );
+        // The fixed order the page prints: name, then id.
+        let keys: Vec<(String, i64)> = quests
+            .iter()
+            .map(|q| {
+                (
+                    q.name.answered().cloned().unwrap_or_default(),
+                    q.id,
+                )
+            })
+            .collect();
+        let mut sorted = keys.clone();
+        sorted.sort();
+        assert_eq!(keys, sorted, "zone {}: rows are not in name-then-id order", zone.id);
+    }
+
+    // The fixture's Durotar carries two quests (both fully answered), so the
+    // identity count and the rows are a real number, not a pair of zeros.
+    let durotar = zones.iter().find(|z| z.id == 14).expect("fixture zone 14");
+    assert_eq!(durotar.quests, 2);
+    let quests = model.zone_quests(14).expect("query ok");
+    assert_eq!(quests.iter().map(|q| q.id).collect::<Vec<_>>(), vec![705, 700]);
+    assert_eq!(quests[0].name.answered().map(String::as_str), Some("Link Trading Quest"));
+    assert_eq!(quests[0].quest_level.answered(), Some(&20));
+}

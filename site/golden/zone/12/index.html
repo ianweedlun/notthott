@@ -6,7 +6,7 @@
 <link rel="icon" href="data:,">
 <title>Elwynn Forest — notthott</title>
 <link rel="stylesheet" href="/css/base.css?v=a3af19dc9751230f">
-<link rel="stylesheet" href="/css/site.css?v=d91d9c9cd8c582b2">
+<link rel="stylesheet" href="/css/site.css?v=2a1ac544002a3ea2">
 
 </head>
 <body>
@@ -16,11 +16,10 @@
     <a class="brand" href="/">notthott<span class="brand-thin">the Forever answer · every number names its source</span></a>
     <nav class="nav" aria-label="Main">
       <a href="/">Home</a>
-      <a href="/search/">Search</a>
-      <a href="/ask/">Ask</a>
       <a href="/prove-it/">Prove it</a>
       <a href="/about/">About</a>
     </nav>
+    <form class="omnibar" role="search" action="/search/" method="get"><input id="omnibar" name="q" type="search" placeholder="Search or ask" autocomplete="off" aria-label="Search or ask"></form>
   </div>
 </header>
 <main id="main" class="shell-main">
@@ -40,6 +39,14 @@
 <tr><th scope="row">Map image</th><td data-field="zone_map_image" class="absent">none — the pinned corpus carries the map's own name (Map.csv) but no WorldMapArea table and no world-map texture, so no image can be drawn</td></tr>
 </tbody>
 </table>
+<h2>Quests</h2>
+<p class="absent" data-absent="1">no quest in this build's corpus resolves to this area — the Quests table has no rows here, and the count above is not a zero this page invented.</p>
+<h2>NPCs</h2>
+<p class="absent" data-absent="1">none — this page has no NPCs table yet: the read model carries no quest-giver/turn-in id join, and the spawn-to-ui-map join that reaches near Wowhead's tab is a read-build card (both pinned data files are on disk and unread).</p>
+<h2>Fishing</h2>
+<p class="absent" data-absent="1">none — the pinned corpus carries no fishable-object type and no fishing loot table, so no fishing table can be drawn from it.</p>
+<h2>Quest rewards</h2>
+<p class="absent" data-absent="1">none — r_quest_rewards carries 0 rows and the quest merge records a reward block on 36 of 6,217 quests, so a rewards table would be a guess.</p>
 <p>The level range is the minimum and maximum quest level among the corpus's quests whose own client area id resolves to this area; the count is those quests. Where the build carries no such quests, the range is a named absence, not a zero.</p>
 </div>
 </main>
@@ -47,7 +54,8 @@
   <p>Data built at 2026-11-18T11:06:40Z (KB build 1.60.1.71139). Every receipt names a source and an age; a gap is named, never filled.</p>
   <p><a href="/prove-it/">Read how to trust a number</a> · <a href="/search/">Search the KB</a> · <a href="/ask/">Ask the site</a></p>
 </footer>
-<script src="/js/tooltip.js?v=72ecfe6a0f92a8ef"></script>
+<script src="/js/tooltip.js?v=ea217e349f66faad"></script>
+<script src="/js/omnibar.js?v=4435f72f5bafecc4"></script>
 </body>
 </html>
 

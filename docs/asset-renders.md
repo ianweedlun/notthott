@@ -1,0 +1,161 @@
+# Model renders on a detail page
+
+A detail page shows an entity's 3D model as a **pre-generated static PNG**, not
+an embedded viewer: a bake resolves an entity's model out of the client's own
+tables, draws it once with the shipped rasteriser and leaves the bytes in a
+cache; the page just points at them. There is no WebGL, no vendored 3D runtime
+and no client-side code in the path — the same posture the comment avatars
+(`wow-sync/router/scripts/archive_avatars.py`) already take, for the same
+reason: the draws are deterministic, so a rebuild is a diff.
+
+Two halves, one key. The key is `(kind, entity id)`: `item` or `npc` plus the
+item or NPC id the page is about. The same number is an item and an NPC in this
+domain, so the kind is half the key and never inferred from the number.
+
+## The component: drop it on any detail page
+
+`site/render/src/renders.rs` is the read half. One call, entity id in, block
+out:
+
+```rust
+use crate::renders::{self, Kind};
+
+// inside render_item_page / render_npc_page, where the page shows the entity.
+// `item.name` is a `Field<String>`: the page already resolves the title; the
+// component takes that same string as the image's alt text.
+let title = item.name.answered().cloned()
+    .unwrap_or_else(|| format!("Item {}", item.id));
+let block = renders::figure(Kind::Item, &item.id.to_string(), &title);
+```
+
+`figure` returns exactly one of two things, and never anything else:
+
+* a warm cache (or a served copy) has the PNG:
+  `<figure class="render"><img class="render-img" src="/renders/item/25.png"
+  alt="Worn Shortsword model" width="320" height="320" loading="lazy"
+  decoding="async"></figure>`
+* nothing is baked for that entity:
+  `<p class="render render-none" data-render="absent">The client records no
+  model for this item, so the page shows none.</p>`
+
+The absence is a **sentence, not a placeholder**: no broken `<img>`, no grey
+box, no silhouette standing in for a model the client does not record. The
+entity's own name is escaped into the `alt` attribute (it is data out of the
+read model), an id that is not digits is refused before any path is built, and
+an empty file is not a render.
+
+Variants, for a page that needs them:
+
+* `renders::has(kind, id) -> bool` — the same warm check without the markup
+  (cache first, then the served copy);
+* `renders::source(kind, id) -> Option<PathBuf>` — the file those bytes are in,
+  which is how the build copies exactly what the pages draw into the tree;
+* `renders::figure_in(cache_root, kind, id, alt)` — the same block against an
+  explicit cache root, which is how the gate and the unit tests drive it;
+* `renders::src_for(kind, id)` and `renders::SIZE` — the URL and the size the
+  bake writes, if a page needs to place the image itself.
+
+The reader carries no default of its own. A tree with no bake is **byte-
+identical** to the committed goldens: every page falls to the named absence
+rather than inventing a render, which is the contract `avatars.rs` keeps and
+`site/golden/` is gated against.
+
+### Serving it
+
+`/renders/<kind>/<id>.png` is an ordinary static path. A build copies the
+render for every entity whose page draws one out of the cache into the tree
+(`renders/<kind>/<id>.png`, beside `/icon/<fdid>.png`), so the tree ships
+exactly the bytes its pages link — the same rule the stamped icons follow. The
+static server answers it like any other file. No route, no handler, nothing to
+register.
+
+A bake run with `--serve-dir` also writes the path straight into
+`site/dist/renders/`, but that copy lives in the tree the next build replaces:
+the build's own copy is what keeps a fresh tree from linking 404s, so a bake
+may run before or after a build without the pages going dark.
+
+## The bake: one render for a given entity id
+
+`wow-sync/router/scripts/asset_renders.py` is the write half. Host-local, like
+the avatar bake — the CDN store, the client-tables CSVs and the forge binary
+are not in a clean checkout.
+
+```
+# item: ItemModifiedAppearance -> ItemAppearance.ItemDisplayInfoID
+#       -> ItemDisplayInfo.ModelResourcesID_0 -> ModelFileData.FileDataID (M2)
+#       -> ModelMaterialResourcesID_0/1 -> TextureFileData.FileDataID (BLP)
+# npc:  Creature.DisplayID_0 -> CreatureDisplayInfo.ModelID
+#       -> CreatureModelData.FileDataID (M2)
+#       -> CreatureDisplayInfo.TextureVariationFileDataID_0..3 (BLP)
+
+FORGE=<polestar>/rust/target/release/forge \
+DEFS=<WoWDBDefs checkout> \
+python3 wow-sync/router/scripts/asset_renders.py --kind item --id 25
+python3 wow-sync/router/scripts/asset_renders.py --kind npc  --id 2671
+```
+
+| flag | what it does |
+|---|---|
+| `--id N` (repeatable) | the entity to bake; several ids in one run share the store |
+| `--plan` | resolve the chain and price the fetch, draw nothing |
+| `--force` | re-render even when the PNG is cached |
+| `--verify` | re-read the report and re-hash the cache, draw nothing |
+| `--tables DIR` (repeatable) | client-tables CSV dirs, searched in order |
+| `--cache` / `--serve-dir` | where the PNG and its served copy land |
+| `--self-test` | both chains and every refusal, over fixture tables |
+
+Where things land:
+
+| path | tracked? |
+|---|---|
+| `wow-sync/databases/asset-renders/<kind>/<id>.png` | no — gitignored cache |
+| `site/dist/renders/<kind>/<id>.png` | no — gitignored served tree |
+| `wow-sync/router/data/asset-renders.json` | no — the run report (fdids, refusal reasons, sha256 per entity) |
+
+**The tables the pinned directory does not carry.** `ItemDisplayInfo` and
+`ModelFileData` are not in the pinned `1.60.1.71427` client-tables dir, but the
+client has them. Export them next to it and pass both roots:
+
+```
+forge gamedata export --table ItemDisplayInfo --wow <client install> --out <dir>/ItemDisplayInfo.csv
+forge gamedata export --table ModelFileData   --wow <client install> --out <dir>/ModelFileData.csv
+python3 wow-sync/router/scripts/asset_renders.py --kind item --id 25 --tables <pinned dir> --tables <dir> --plan
+```
+
+Every step the tables cannot answer is a **named refusal**, not a guess: no
+display, no `ModelResourcesID`, no texture row, no `SFID` chunk in the M2, or a
+job that sampled a texture slot with nothing bound. A refused entity records
+its reason in the report and the run exits non-zero; that is the input the page
+turns into the absence sentence.
+
+The draw itself is unchanged maths in `render_bust.js`, driven with
+`camera: whole` — a silhouette frame that fits every drawn vertex on the
+camera's own axes, so a sword comes out as a whole sword instead of the hilt a
+head-band crop keeps. A bust (`camera: portrait`, the default) still frames a
+character as a character, so the avatar bake is unaffected.
+
+## The gate
+
+```
+python3 testing/asset_render_gate.py
+python3 testing/asset_render_gate.py --self-test
+```
+
+Three rules, each refused by name: the renderer and the bake's self-tests, the
+reader's own `cargo test` (a zero-test pass is refused — `cargo build` never
+runs one), and no generated render pixel is tracked while both cache paths stay
+gitignored. Wired into the `contract` job in `.github/workflows/ci.yml`.
+
+## What is still owed
+
+`render_item_page` embeds the component (card t_ae4bc509): every item page —
+weapons included, they share the page — leads its card with the render or the
+absence sentence, and `testing/item_page_gate.py`'s `model-render` rule holds
+it there. The NPC detail page embeds it too: `render_npc_page` calls `figure`
+with the page's roster id and puts the block under the intro, and
+`testing/page_gate.py`'s `npc-render` rule checks both shapes on every NPC
+page — cold, and against a one-id scratch cache so the id key is exercised.
+
+The live corpus shows the absence until a bake has run on the host: the cache
+is gitignored, and a tree with no cache is byte-identical to the committed
+goldens by construction.

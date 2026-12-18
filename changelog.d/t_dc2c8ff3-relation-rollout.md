@@ -49,8 +49,9 @@
   item-set / faction / profession pages (no route in the renderer; set data
   exists in `r_sets` for search only), and the spell `Related` tabs
   (`Taught by`, `Used by NPC`, `Used by Item`, `Modified by`) — no
-  NPC↔spell or trainer table is held. `PARITY.md` rows 22–28 cover these
-  with return conditions.
+  NPC↔spell or trainer table is held. `PARITY.md` rows 32–34 cover these
+  with return conditions (rows 22–27 are the item-page relations from
+  t_64400c90, which this card does not touch).
 - **Zones are not duplicated here.** The zone page's `Quests` table is
   card t_267078f7's change (PR #654); this card adds no zone wiring so the
   two lanes do not collide.
