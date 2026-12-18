@@ -60,6 +60,15 @@ pub struct Linker {
     unique_names: BTreeMap<String, (Kind, i64)>,
     /// Item id → quality class token.
     qualities: BTreeMap<i64, &'static str>,
+    /// Escaped lowercase item name → every item page carrying it, with the
+    /// model's client quality id for that row. The quest identity cells
+    /// resolve a name through this index, so an item mention there reads
+    /// the same tier table as every other mention on the site.
+    item_names: BTreeMap<String, Vec<(i64, Option<i64>)>>,
+    /// Escaped lowercase names that a non-item page also owns. A quest
+    /// identity cell carrying one is coloured by its item tier but claims
+    /// no item id (the name might mean the quest or NPC).
+    cross_kind_names: BTreeSet<String>,
     /// Escaped lowercase name → every page that carries it, before the
     /// ambiguous ones are dropped.
     owners: BTreeMap<String, BTreeSet<(Kind, i64)>>,
@@ -79,7 +88,8 @@ impl Linker {
         for item in &items {
             if let Some(name) = item.name.answered() {
                 let quality = quality_class(&item.quality);
-                linker.add(Kind::Item, item.id, name, quality);
+                linker.add(Kind::Item, item.id, name, quality,
+                           item.quality_id.answered().copied());
             }
         }
         let npcs = match model.npcs() {
@@ -89,7 +99,7 @@ impl Linker {
         };
         for npc in &npcs {
             if let Some(name) = npc.name.answered() {
-                linker.add(Kind::Npc, npc.id, name, None);
+                linker.add(Kind::Npc, npc.id, name, None, None);
             }
         }
         let quests = match model.quests() {
@@ -99,7 +109,7 @@ impl Linker {
         };
         for quest in &quests {
             if let Some(name) = quest.name.answered() {
-                linker.add(Kind::Quest, quest.id, name, None);
+                linker.add(Kind::Quest, quest.id, name, None, None);
             }
         }
         let zones = match model.zones() {
@@ -108,7 +118,7 @@ impl Linker {
             Err(e) => return Err(format!("link index: {e}")),
         };
         for zone in &zones {
-            linker.add(Kind::Zone, zone.id, &zone.name, None);
+            linker.add(Kind::Zone, zone.id, &zone.name, None, None);
         }
         linker.finish();
         Ok(linker)
@@ -121,13 +131,28 @@ impl Linker {
     ) -> Linker {
         let mut linker = Linker::default();
         for (kind, id, name, quality) in rows {
-            linker.add(kind, id, &name, quality);
+            // The catalog names a class token; the client quality id it
+            // stands for comes from the one quality table, not a second map.
+            let quality_id = quality.and_then(|class| {
+                crate::quality::QUALITIES
+                    .iter()
+                    .find(|q| q.class.trim() == class)
+                    .map(|q| q.id)
+            });
+            linker.add(kind, id, &name, quality, quality_id);
         }
         linker.finish();
         linker
     }
 
-    fn add(&mut self, kind: Kind, id: i64, name: &str, quality: Option<&'static str>) {
+    fn add(
+        &mut self,
+        kind: Kind,
+        id: i64,
+        name: &str,
+        quality: Option<&'static str>,
+        quality_id: Option<i64>,
+    ) {
         let name = name.trim();
         if name.is_empty() {
             return;
@@ -142,6 +167,12 @@ impl Linker {
         if let Some(class) = quality {
             self.qualities.insert(id, class);
         }
+        if kind == Kind::Item {
+            self.item_names
+                .entry(escaped_lower(name))
+                .or_default()
+                .push((id, quality_id));
+        }
         self.owners
             .entry(escaped_lower(name))
             .or_default()
@@ -149,9 +180,14 @@ impl Linker {
     }
 
     /// Keep only the names exactly one page owns: an ambiguous name is
-    /// never linked by name.
+    /// never linked by name. Names a non-item page also owns are recorded
+    /// for the item-mention resolver, which colours them without claiming
+    /// an item id.
     fn finish(&mut self) {
         for (name, pages) in std::mem::take(&mut self.owners) {
+            if pages.iter().any(|(kind, _)| *kind != Kind::Item) {
+                self.cross_kind_names.insert(name.clone());
+            }
             if pages.len() == 1 {
                 if let Some(owner) = pages.into_iter().next() {
                     self.unique_names.insert(name, owner);
@@ -173,6 +209,31 @@ impl Linker {
     /// The item's quality class token (`q-epic`), when the row names one.
     pub fn item_quality_class(&self, id: i64) -> Option<&'static str> {
         self.qualities.get(&id).copied()
+    }
+
+    /// Resolve an entity name printed in a quest's "Starts with"/"Ends
+    /// with" cell, so the cell can be routed through the shared item
+    /// mention component instead of printing ordinary ink.
+    ///
+    /// `Some((Some(id), quality_id))`: exactly one item page owns the name
+    /// and no other kind does — the caller can link with the tooltip's facts.
+    /// `Some((None, Some(quality_id)))`: several item pages own the name,
+    /// or another kind shares it, but all item rows agree on one client tier
+    /// — colour the name, claim no id.
+    /// `None`: not an item name, or the owning item rows disagree on the tier
+    /// (a guessed colour would be a false claim).
+    pub fn item_name_mention(&self, name: &str) -> Option<(Option<i64>, Option<i64>)> {
+        let key = escaped_lower(name);
+        let owners = self.item_names.get(&key)?;
+        let quality_id = owners.first()?.1;
+        if owners.iter().any(|(_, q)| *q != quality_id) {
+            return None;
+        }
+        if owners.len() == 1 && !self.cross_kind_names.contains(&key) {
+            Some((Some(owners[0].0), quality_id))
+        } else {
+            Some((None, quality_id))
+        }
     }
 
     /// A typed reference's anchor. `text_html` must already be escaped.
@@ -268,6 +329,32 @@ mod tests {
 
     fn linker(rows: Vec<(Kind, i64, String, Option<&'static str>)>) -> Linker {
         Linker::from_catalog(rows)
+    }
+
+    #[test]
+    fn a_quest_identity_name_resolves_to_the_tier_not_a_sample_id() {
+        // The mechanism the D2 fix needs: an item name in a quest's
+        // start/end cell resolves to (id, client quality id); two pages of
+        // one tier resolve to the tier alone; a name shared with another
+        // kind, or owned by rows of different tiers, is not a claim.
+        let l = linker(vec![
+            (Kind::Item, 19016, "Vessel of Rebirth".to_string(), Some("q-legendary")),
+            (Kind::Item, 18422, "Head of Onyxia".to_string(), Some("q-epic")),
+            (Kind::Item, 18423, "Head of Onyxia".to_string(), Some("q-epic")),
+            (Kind::Item, 700, "Shared Name".to_string(), Some("q-rare")),
+            (Kind::Npc, 701, "Shared Name".to_string(), None),
+            (Kind::Item, 702, "Split Tier".to_string(), Some("q-poor")),
+            (Kind::Item, 703, "Split Tier".to_string(), Some("q-epic")),
+            (Kind::Npc, 6, "Kobold Vermin".to_string(), None),
+        ]);
+        assert_eq!(l.item_name_mention("Vessel of Rebirth"), Some((Some(19016), Some(5))));
+        assert_eq!(l.item_name_mention("head of onyxia"), Some((None, Some(4))));
+        // The item tier is unanimous, but an NPC shares the name: colour it,
+        // claim no id (the cell might mean the NPC).
+        assert_eq!(l.item_name_mention("Shared Name"), Some((None, Some(3))));
+        assert_eq!(l.item_name_mention("Split Tier"), None);
+        assert_eq!(l.item_name_mention("Kobold Vermin"), None);
+        assert_eq!(l.item_name_mention("No Such Item"), None);
     }
 
     #[test]
