@@ -753,6 +753,107 @@ def check_spell_pages(dist: Path, expected: dict, fixture_traps: bool = True):
             )
 
 
+def escape_like_renderer(s: str) -> str:
+    """The renderer's `esc` (linkify::escape), for exact mention bytes."""
+    return (s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+             .replace('"', "&quot;").replace("'", "&#39;"))
+
+
+def escaped_lower(s: str) -> str:
+    """The linker's name key: escape, then ASCII-lowercase. A quest titled
+    "How To" and an item named "How to" collide here, so an item mention
+    cannot claim a tier for a name another kind owns."""
+    return "".join(c.lower() if "A" <= c <= "Z" else c
+                   for c in escape_like_renderer(s))
+
+
+def check_quest_item_mentions(dist: Path):
+    """D2: a quest's "Starts with"/"Ends with" cell that names an item must
+    print the shared bracketed, tier-classed item mention — not ordinary ink.
+
+    The item names and their tier classes come from the shipped
+    `/item-names.json` join; the names of every other entity kind come from
+    the shipped `search.json`. So this walks the whole quest corpus (the real
+    render in supplied mode, the fixture render in CI) and asks, for each
+    identity cell whose `data-value` is an item name, whether it went
+    through the shared component. A name several pages own is coloured but
+    claims no id; only owning items of different tiers keep plain text —
+    the named absence, never a guessed colour.
+    """
+    rule = "quest-item-mentions"
+    names = json.loads((dist / "item-names.json").read_text())
+    index = json.loads((dist / "search.json").read_text())
+    owners: dict = {}
+    for entry in index:
+        owners.setdefault(escaped_lower(entry["name"]), []).append(entry)
+
+    covered = 0
+    quest_dir = dist / "quest"
+    for path in sorted(quest_dir.glob("*/index.html")):
+        raw = path.read_text()
+        where = path.relative_to(dist).as_posix()
+        for cell_match in re.finditer(r"<td\b([^>]*)>(.*?)</td>", raw, re.DOTALL):
+            attrs = dict(re.findall(r'([a-z-]+)="([^"]*)"', cell_match.group(1)))
+            field = attrs.get("data-field")
+            if field not in ("start_npc", "end_npc"):
+                continue
+            value = attrs.get("data-value")
+            if value is None:
+                continue  # a named absence sentence, not a value
+            name = html.unescape(value)
+            pages = owners.get(escaped_lower(name), [])
+            item_pages = [e for e in pages if e["kind"] == "item"]
+            if not item_pages:
+                continue
+            covered += 1
+            cell = cell_match.group(2)
+            classes = {names[str(e["id"])]["class"] for e in item_pages}
+            if len(classes) != 1:
+                # No single tier the model can name: plain text is the
+                # honest answer, never a coloured guess.
+                if '<span class="q-' in cell or 'class="item-link"' in cell:
+                    fail(rule, f"{where}: the {field} cell claims a tier for "
+                               f"{name!r}, whose item pages disagree: "
+                               f"{cell[:200]!r}")
+                continue
+            cls = next(iter(classes))
+            want = f'<span class="{cls}">[{escape_like_renderer(name)}]</span>'
+            if want not in cell:
+                fail(rule, f"{where}: the {field} cell names item {name!r} of "
+                           f"tier {cls} but prints {cell[:200]!r}, not the "
+                           f"shared bracketed tier-classed mention {want!r} — "
+                           "a bare item name in default ink")
+            # Only the kinds Linker indexes (item, npc, quest, zone) can
+            # make a name ambiguous; spells are not in that index. A unique
+            # item name with no cross-kind owner gets the tooltip's facts;
+            # a name several pages own is coloured but claims no id.
+            cross_kind = any(e["kind"] in ("npc", "quest", "zone") for e in pages)
+            if len(item_pages) != 1 or cross_kind:
+                if 'class="item-link"' in cell:
+                    fail(rule, f"{where}: {len(item_pages)} item pages or "
+                               f"another kind own {name!r}; a link to one id "
+                               "would be a guess")
+                continue
+            entry = item_pages[0]
+            anchor = re.search(r'<a class="item-link"[^>]*>', cell)
+            if anchor is None:
+                fail(rule, f"{where}: {name!r} owns exactly one item page but "
+                           "the cell carries no shared item-link anchor — the "
+                           "item tooltip's facts are missing")
+            tag = anchor.group(0)
+            for attr, expected in (
+                ("data-item-id", str(entry["id"])),
+                ("data-item-name", escape_like_renderer(name)),
+                ("data-quality", str(entry.get("quality"))),
+                ("data-quality-class", cls),
+            ):
+                if f'{attr}="{expected}"' not in tag:
+                    fail(rule, f"{where}: the {name!r} mention carries no "
+                               f'{attr}="{expected}": {tag[:250]}')
+    if covered == 0:
+        fail(rule, "the rendered tree carries no item-named start_npc/end_npc "
+                   "cell — the rule would pass vacuously (the fixture names "
+                   "one item as a giver and one as a finisher)")
 def _quest_page(id_: int, expected, quest_dir):
     """One page of check_quest_page_pages, verbatim from the serial loop (parallelized 2026-12-18)."""
     page = Page(quest_dir / str(id_) / "index.html")
@@ -866,6 +967,7 @@ def check_quest_pages(dist: Path, expected: dict, fixture_traps: bool = True):
             f"{expected['quest_ids']} (named rows only)",
         )
     check_relation_tables("quest", ids, quest_dir, expected)
+    check_quest_item_mentions(dist)
 
     run_pages(_quest_page, ids, expected, quest_dir)
 
@@ -2403,7 +2505,11 @@ const out = [];
 for (const src of payload.cores) {
   (function () {
     eval(src);
-    out.push(payload.samples.map(function (s) { return nttRow(s, ''); }));
+    out.push(payload.samples.map(function (s) {
+      if (payload.mode === 'mark-full') return nttRow(s, s.name);
+      if (payload.mode === 'mark-partial') return nttRow(s, s.name.slice(0, 3));
+      return nttRow(s, '');
+    }));
   })();
 }
 console.log(JSON.stringify(out));
@@ -2427,6 +2533,39 @@ def quality_cores(dist: Path) -> list:
     return cores
 
 
+def quality_samples(dist: Path, rule: str):
+    """One shipped item row per tier, a quality-less row and a row carrying
+    an id the table does not define. The rows come from the shipped index
+    (or the one refusal the index cannot supply), never from literals, so
+    every quality-check rule executes the same real shapes."""
+    index = json.loads((dist / "search.json").read_text())
+    samples, labels = [], []
+    for qid, slug in enumerate(QUALITY_TIER_SLUGS):
+        row = next((e for e in index
+                    if e["kind"] == "item" and e.get("quality") == qid), None)
+        if row is None:
+            fail(rule,
+                 f"the shipped index carries no item of tier {qid} ({slug}) — "
+                 "the tier cannot be executed, so a colour regression on it "
+                 "would ship unseen (the fixture names one item per tier)")
+        samples.append(dict(row))
+        labels.append(slug)
+    absent = next((e for e in index if e.get("quality") is None), None)
+    if absent is None:
+        fail(rule,
+             "the shipped index carries no quality-less row — the named "
+             "absence cannot be executed")
+    samples.append(dict(absent))
+    labels.append("absent")
+    # A client id outside the table's eight: the model carries none today
+    # (0 rows outside 0..7), so the refusal is executed with a row the
+    # index cannot supply — the branch must still exist.
+    samples.append({"kind": "item", "id": 999999, "name": "Unknown Tier Row",
+                    "url": "/item/999999/", "quality": 99})
+    labels.append("unmapped")
+    return samples, labels
+
+
 def check_search_quality_rows(dist: Path):
     """t_ba4ec622: the row a visitor reads is coloured by that row's quality
     on BOTH surfaces. The shipped builder runs in node over one item per tier
@@ -2444,31 +2583,7 @@ def check_search_quality_rows(dist: Path):
     tree; it does not prove a legendary row carries it. This executes the
     builder over the shipped bytes instead.
     """
-    index = json.loads((dist / "search.json").read_text())
-    samples, labels = [], []
-    for qid, slug in enumerate(QUALITY_TIER_SLUGS):
-        row = next((e for e in index
-                    if e["kind"] == "item" and e.get("quality") == qid), None)
-        if row is None:
-            fail("search-quality-row",
-                 f"the shipped index carries no item of tier {qid} ({slug}) — "
-                 "the tier cannot be executed, so a colour regression on it "
-                 "would ship unseen (the fixture names one item per tier)")
-        samples.append(dict(row))
-        labels.append(slug)
-    absent = next((e for e in index if e.get("quality") is None), None)
-    if absent is None:
-        fail("search-quality-row",
-             "the shipped index carries no quality-less row — the named "
-             "absence cannot be executed")
-    samples.append(dict(absent))
-    labels.append("absent")
-    # A client id outside the table's eight: the model carries none today
-    # (0 rows outside 0..7), so the refusal is executed with a row the
-    # index cannot supply — the branch must still exist.
-    samples.append({"kind": "item", "id": 999999, "name": "Unknown Tier Row",
-                    "url": "/item/999999/", "quality": 99})
-    labels.append("unmapped")
+    samples, labels = quality_samples(dist, "search-quality-row")
 
     cores = quality_cores(dist)
     out = json.loads(run_node_harness(
@@ -2528,6 +2643,104 @@ def check_search_quality_rows(dist: Path):
                  "('body.night') palette, or a row paints the other theme's ink")
 
 
+def quality_table_hexes() -> dict:
+    """The one utility's hexes: tier slug -> (night, light), read from
+    `site/render/src/quality.rs`. The mark rule inherits the row's ink, so
+    the value a visitor sees is the palette's; this reads the utility rather
+    than copying a hex into the gate (§8 may move them by owner ruling)."""
+    src = (REPO / "site/render/src/quality.rs").read_text()
+    rows = re.findall(
+        r'Quality \{ id: (\d+), name: "([A-Za-z]+)", class: " q-([a-z]+)", '
+        r'night: "(#[0-9a-f]{6})", light: "(#[0-9a-f]{6})" \}',
+        src,
+    )
+    if len(rows) != len(QUALITY_TIER_SLUGS):
+        fail("search-quality-mark",
+             f"quality.rs parses to {len(rows)} tiers, the gate expects "
+             f"{len(QUALITY_TIER_SLUGS)} — the utility's shape moved")
+    out = {}
+    for qid, _name, slug, night, light in rows:
+        if QUALITY_TIER_SLUGS[int(qid)] != slug:
+            fail("search-quality-mark",
+                 f"quality.rs id {qid} is {slug}, the gate's table says "
+                 f"{QUALITY_TIER_SLUGS[int(qid)]}")
+        out[slug] = (night, light)
+    return out
+
+
+def check_search_quality_marks(dist: Path):
+    """D1: the part of the name a visitor TYPES is colour by quality too.
+
+    `search-quality-row` reads `nttRow` with no term, so it never sees a
+    `<mark>` at all — that is the blind spot that let the accent-blue rule
+    ship. This runs the same shipped builders with a full-name and a partial
+    term, on both surfaces, over one item per tier plus the two named
+    absences, and refuses a `<mark>` that does not carry the generated tier
+    class. It then reads the built stylesheet: no rule selecting `mark` may
+    declare a raw hex colour, the night rule must inherit the row's ink, and
+    both palettes must still equal quality.rs's table.
+    """
+    rule = "search-quality-mark"
+    samples, labels = quality_samples(dist, rule)
+    cores = quality_cores(dist)
+    for mode in ("mark-full", "mark-partial"):
+        out = json.loads(run_node_harness(
+            QUALITY_ROW_HARNESS,
+            {"cores": cores, "samples": samples, "mode": mode},
+            rule))
+        if len(out) != len(cores):
+            fail(rule, f"{mode}: the row builder ran on {len(out)} of "
+                       f"{len(cores)} surfaces")
+        for rel, rows in zip(("index.html", "search/index.html"), out):
+            if len(rows) != len(labels):
+                fail(rule, f"{mode} {rel}: {len(rows)} rows for {len(labels)} samples")
+            for label, row in zip(labels, rows):
+                mark = re.search(r"<mark\b[^>]*>", row)
+                if mark is None:
+                    fail(rule, f"{mode} {rel}: the {label} row renders no "
+                               f"<mark>, so a match cannot be checked: {row[:200]}")
+                classes = re.search(r'class="([^"]*)"', mark.group(0))
+                cls = classes.group(1) if classes else ""
+                if label in ("absent", "unmapped"):
+                    want = ""
+                else:
+                    want = f"q-{label}"
+                if (cls.split() or [""])[0] != (want or ""):
+                    fail(rule, f"{mode} {rel}: the {label} row's <mark> carries "
+                               f"class {cls!r}, expected {want!r} from the "
+                               f"generated QUALITY_CLASS map: {row[:200]}")
+                if want and f'class="name q-{label}"' not in row:
+                    fail(rule, f"{mode} {rel}: the {label} mark is classed but "
+                               f"its name span is not: {row[:200]}")
+
+    css = (dist / "css" / "site.css").read_text()
+    # Any rule that selects `mark` and spells a colour is a second palette:
+    # it beats the parent's q-* class by specificity (the shipped D1). The
+    # night rule must inherit the row's ink, so a quality-less row's match
+    # is night ink rather than the browser's default black-on-navy.
+    inheriting = False
+    for match in re.finditer(r"([^{}]*mark[^{}]*)\{([^{}]*)\}", css):
+        selector, body = match.group(1).strip(), match.group(2)
+        if re.search(r"\bcolor:\s*#[0-9a-fA-F]{3,8}\b", body):
+            fail(rule, f"css/site.css rule {selector!r} paints a mark with a "
+                       f"raw hex colour ({body.strip()}) — a hardcoded accent "
+                       "overrides the tier class")
+        if "#suggest li mark" in selector and re.search(r"\bcolor:\s*inherit\b", body):
+            inheriting = True
+    if not inheriting:
+        fail(rule, "css/site.css carries no night mark rule that inherits "
+                   "the row's ink — the matched span is painted by the "
+                   "container instead of by the row's tier class")
+    for slug, (night, light) in quality_table_hexes().items():
+        for theme, value in (("paper", light), ("dark", night)):
+            if f"--q-{slug}: {value};" not in css:
+                fail(rule, f"css/site.css does not declare --q-{slug}: {value}; "
+                           f"({theme}), the hex quality.rs names for {slug}")
+        if f".q-{slug} {{ color: var(--q-{slug}); }}" not in css:
+            fail(rule, f"css/site.css carries no standalone .q-{slug} rule "
+                       "reading the palette variable")
+
+
 def check_search_pages(dist: Path):
     """The search pages carry the rules that make search honest:
     the floor (R8 — a term under 3 characters is refused because the flood
@@ -2577,6 +2790,7 @@ def check_search_pages(dist: Path):
     check_landing_index(dist, full, bootstrap)
     check_search_pending(dist, full, bootstrap)
     check_search_quality_rows(dist)
+    check_search_quality_marks(dist)
 
     # The landing's own header carries the viewport meta (t_a7b61943 D4).
     # Without it a phone plays the front door back at 980px and the bar the
@@ -3557,6 +3771,15 @@ def plant(page_html: str, rule: str) -> str:
             'data-field="quest_xp" data-absent="0"', 1)
     if rule == "quest-escaping":
         return page_html.replace("&lt;v2&gt;", "<v2>")
+    if rule == "quest-item-mentions":
+        # D2's exact shipped defect: the "Starts with" cell prints the item
+        # name in default ink, with no bracket, no tier class, no tooltip.
+        planted, n = re.subn(
+            r'<a class="item-link" href="/item/868/"[^>]*>'
+            r'<span class="q-epic">\[Example Item\]</span></a>',
+            "Example Item", page_html, count=1)
+        assert n == 1, "quest 706 carries no item-link mention to strip"
+        return planted
     if rule == "search-pending-banner":
         # The exact t_cee8e178 regression: the slice-only note renders the
         # moment the slice lands while /search.json is still in flight.
@@ -3728,6 +3951,9 @@ def self_test(dist: Path):
         "quest-zero-is-answer": quest_dir / "703/index.html",
         "quest-no-detail-absent": quest_dir / "704/index.html",
         "quest-escaping": quest_dir / "704/index.html",
+        # D2's mechanism: quest 706 names an item as its giver and another
+        # as its finisher, so a bare identity cell must die by name here.
+        "quest-item-mentions": quest_dir / "706/index.html",
         # The NPC slice's receipt rule: the fixture NPC 1 carries vendor
         # entries, so its snapshot receipt can be planted back to client.
         "npc-vendor-receipt": npc_dir / "1/index.html",
@@ -4236,6 +4462,44 @@ def self_test(dist: Path):
     refuse("search-quality-row",
            "search-quality-row (class unpainted: literal hex)")
     site_css.write_text(pristine_css)
+
+    # search-quality-mark #1/#2: the two surfaces' shipped row builders
+    # stop putting the generated tier class on the <mark>. A bare mark
+    # inherits only until a page-scoped rule paints it, so both surfaces
+    # must die by name on the executed builder, not a source grep.
+    shell.write_text(pristine_shell.replace(
+        "var cls = q ? ' class=\"' + q + '\"' : '';", "var cls = '';", 1))
+    refuse("search-quality-mark",
+           "search-quality-mark (mark class dropped on the shell)")
+    shell.write_text(pristine_shell)
+    landing.write_text(pristine_landing.replace(
+        "var cls = q ? ' class=\"' + q + '\"' : '';", "var cls = '';", 1))
+    refuse("search-quality-mark",
+           "search-quality-mark (mark class dropped on the landing)")
+    landing.write_text(pristine_landing)
+
+    # search-quality-mark #3: the shipped D1 itself — the night mark rule
+    # regains its hardcoded accent blue, which beats every parent q-* class.
+    site_css.write_text(pristine_css.replace(
+        "body.night #suggest li mark, body.night ul.results li mark "
+        "{ background: none; color: inherit; font-weight: 600; }",
+        "body.night #suggest li mark, body.night ul.results li mark "
+        "{ background: none; color: #7c8cf8; font-weight: 600; }", 1))
+    refuse("search-quality-mark",
+           "search-quality-mark (hardcoded accent on the match)")
+    site_css.write_text(pristine_css)
+
+    # quest-item-mentions #2: the mention is bracketed but one tier off.
+    # The corpus rule reads the model's class, so a colour that merely
+    # looks plausible is refused by name.
+    quest706 = quest_dir / "706" / "index.html"
+    quest706_pristine = quest706.read_text()
+    quest706.write_text(quest706_pristine.replace(
+        '<span class="q-epic">[Example Item]</span>',
+        '<span class="q-poor">[Example Item]</span>', 1))
+    refuse("quest-item-mentions",
+           "quest-item-mentions (one tier off on an identity cell)")
+    quest706.write_text(quest706_pristine)
 
     for page_path, text in pristine.items():
         page_path.write_text(text)

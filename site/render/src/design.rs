@@ -29,6 +29,21 @@ pub fn tooltip_script() -> String {
     format!("<script src=\"/js/tooltip.js?v={}\"></script>", &hash[..16])
 }
 
+/// The bracketed, tier-classed name every item mention prints. The class is
+/// [`crate::quality::tier`]'s — the one palette — and a quality the model
+/// cannot name is the named absence: brackets and ink, never a guessed tier.
+///
+/// [`item_link`] wraps this in the anchor that carries the tooltip's facts.
+/// A name several item pages own can still be coloured here without claiming
+/// which of those pages a row meant.
+pub fn item_mention(name: &str, quality_id: Option<i64>) -> String {
+    let name = crate::esc(name);
+    match crate::quality::tier(quality_id) {
+        Some(q) => format!(r#"<span class="{class}">[{name}]</span>"#, class = q.class.trim()),
+        None => format!("[{name}]"),
+    }
+}
+
 /// One item mention, rendered the way the game renders a link: the full
 /// name in brackets, the mention in its quality colour, pointing at the
 /// item page.
@@ -50,24 +65,18 @@ pub fn tooltip_script() -> String {
 /// name holding `<` or `&` stays inert.
 pub fn item_link(id: i64, name: &str, quality_id: Option<i64>) -> String {
     let quality = crate::quality::tier(quality_id);
-    let name = crate::esc(name);
     let mut tier_attrs = String::new();
-    let mention = match quality {
-        Some(q) => {
-            let _ = write!(
-                tier_attrs,
-                r#" data-quality="{id}" data-quality-name="{tier}" data-quality-class="{class}""#,
-                id = q.id,
-                tier = q.name,
-                class = q.class.trim(),
-            );
-            format!(r#"<span class="{class}">[{name}]</span>"#, class = q.class.trim())
-        }
-        // No tier the model can name: the mention keeps every other
-        // property of a link and prints in the surrounding ink — the
-        // named absence, never a guessed colour.
-        None => format!("[{name}]"),
-    };
+    if let Some(q) = quality {
+        let _ = write!(
+            tier_attrs,
+            r#" data-quality="{id}" data-quality-name="{tier}" data-quality-class="{class}""#,
+            id = q.id,
+            tier = q.name,
+            class = q.class.trim(),
+        );
+    }
+    let mention = item_mention(name, quality_id);
+    let name = crate::esc(name);
     format!(
         r#"<a class="item-link" href="/item/{id}/" data-item-id="{id}" data-item-name="{name}"{tier_attrs}>{mention}</a>"#
     )
@@ -803,6 +812,21 @@ mod tests {
         assert!(!link.contains("<v2>"), "{link}");
         // Two opening tags, two closing, and nothing the name smuggled in.
         assert_eq!(link.matches('<').count(), 4, "only <a> and <span> are tags: {link}");
+    }
+
+    #[test]
+    fn a_standalone_item_mention_colours_a_name_without_claiming_an_id() {
+        // The quest identity cells reach this path when several item pages
+        // own one name: the bracket and the tier class still come from the
+        // one palette, and no id (or guessed link) is printed.
+        assert_eq!(
+            item_mention("Head of Onyxia", Some(4)),
+            r#"<span class="q-epic">[Head of Onyxia]</span>"#
+        );
+        assert_eq!(item_mention("Hostile <v2> Item", Some(6)),
+                   r#"<span class="q-artifact">[Hostile &lt;v2&gt; Item]</span>"#);
+        assert_eq!(item_mention("Plain Item", None), "[Plain Item]");
+        assert_eq!(item_mention("Plain Item", Some(99)), "[Plain Item]");
     }
 
     #[test]

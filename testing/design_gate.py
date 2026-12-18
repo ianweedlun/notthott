@@ -16,6 +16,8 @@ the discovery seat wrote down:
   ask input, so the route proves it ships the shell's script;
 - click depth from a recorded door is <= 2, and the recorded paths really
   land where they say;
+- a typed match (`<mark>`) carries its row's tier class and computes to the
+  same colour as the rest of the name (real getComputedStyle);
 - a 390px phone renders every page at 390 with no document-level sideways
   scroll, and no `.table-wrap` scrolls inside itself (a table wider than
   the wrap leaves the document at 390 and clips its own rows).
@@ -617,6 +619,73 @@ def strip_links(html):
     return re.sub(r"<a\b[^>]*>", "<a>", html)
 
 
+def plant_mark_hex(dist, tmp):
+    """Shipped D1: the night mark rule regains its hardcoded accent blue,
+    which beats the parent's q-* class by specificity."""
+    copy = mutate_copy(dist, tmp)
+    css = copy / "css" / "site.css"
+    raw = css.read_text()
+    new, n = re.subn(
+        r"(body\.night #suggest li mark, body\.night ul\.results li mark "
+        r"\{ background: none; color: )inherit(; font-weight: 600; \})",
+        r"\g<1>#7c8cf8\g<2>", raw, count=1)
+    if n != 1:
+        fail("plant", "css/site.css carries no inheriting night mark rule")
+    css.write_text(new)
+    return copy
+
+
+def check_mark_colours(audit):
+    """D1 in the browser: the substring a visitor typed is the same colour
+    as the rest of the name. `getComputedStyle(mark)` is compared to the
+    parent `.name.q-*` span's computed colour, so no hex is copied into the
+    gate and an owner §8 ruling can move the palette freely. The `<mark>`
+    must also carry that span's tier class — the mechanism, not just the
+    resulting pixels."""
+    failures = []
+    for query in ("item", "Filler Item 100"):
+        ctx, page = audit.page()
+        try:
+            page.goto(audit.base + "/", wait_until="networkidle", timeout=15000)
+            page.wait_for_timeout(350)
+            page.fill("#omnibar", query)
+            page.wait_for_timeout(350)
+            rows = page.evaluate(
+                """() => Array.from(document.querySelectorAll('#suggest li mark'))
+                    .map(m => ({cls: m.className, parent: m.parentElement.className,
+                                mark: getComputedStyle(m).color,
+                                name: getComputedStyle(m.parentElement).color}))""")
+            if not rows:
+                failures.append((
+                    "search-quality-mark",
+                    f"typing {query!r} into the omnibar produced no <mark> on "
+                    "the landing — a typed match cannot be graded"))
+                continue
+            tiered = [r for r in rows if re.search(r"\bq-[a-z]+\b", r["parent"])]
+            if not tiered:
+                failures.append((
+                    "search-quality-mark",
+                    f"typing {query!r} produced no <mark> inside a tier-classed "
+                    "name span — the quality colour is unmeasurable"))
+            for r in rows:
+                q = re.search(r"\bq-[a-z]+\b", r["parent"])
+                if q and r["cls"] != q.group(0):
+                    failures.append((
+                        "search-quality-mark",
+                        f"typing {query!r}: <mark> carries {r['cls']!r}, its "
+                        f"name span carries {q.group(0)!r} — the match does not "
+                        "derive its colour from the row's tier class"))
+                if r["mark"] != r["name"]:
+                    failures.append((
+                        "search-quality-mark",
+                        f"typing {query!r}: <mark> computes to {r['mark']}, its "
+                        f"name span to {r['name']} ({r['parent']}) — the part "
+                        "you typed is not the item's quality colour"))
+        finally:
+            ctx.close()
+    return failures
+
+
 def self_test(clean):
     """Every plant must die by the rule that exists to catch it."""
     check_specs = [
@@ -626,6 +695,11 @@ def self_test(clean):
         ("axe-color-contrast", "axe-color-contrast",
          lambda tmp: plant_landing_css(clean, tmp),
          lambda a: a.audit("/")),
+        # D1's browser half: the shipped accent-blue rule must die by name
+        # on a real getComputedStyle(mark) comparison, not just a CSS lint.
+        ("search-quality-mark", "search-quality-mark",
+         lambda tmp: plant_mark_hex(clean, tmp),
+         lambda a: check_mark_colours(a)),
         ("table-wrap-focusable", "table-wrap-focusable",
          lambda tmp: plant_ladder(clean, tmp),
          lambda a: a.audit("/prove-it/items/")),
@@ -788,6 +862,7 @@ def main():
                 for route in MOBILE_ROUTES:
                     failures.extend(audit.mobile(route))
                 failures.extend(run_paths(audit))
+                failures.extend(check_mark_colours(audit))
                 if failures:
                     for rule, detail in failures:
                         print(f"  FAIL {rule}: {detail}")
