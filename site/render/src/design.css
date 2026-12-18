@@ -765,7 +765,12 @@ body.night ul.results, body.night #suggest { width: min(640px, 92vw); margin: 0.
   border: 1px solid #2e3345; border-radius: 10px; background: #1b1f2a; overflow: hidden; text-align: left; }
 body.night ul.results li + li, body.night #suggest li + li { border-top: 1px solid #232839; }
 body.night ul.results a, body.night #suggest li a { display: block; padding: 0.6rem 1rem; color: #e8e8ee; text-decoration: none; }
-body.night #suggest li mark, body.night ul.results li mark { background: none; color: #7c8cf8; font-weight: 600; }
+/* The matched span keeps the row's own ink (t_ba4ec622): the name's colour
+   is the tier's, and a name printed half in the accent and half in its tier
+   colour is not "the name in its quality colour". Emphasis is weight, never
+   a second colour — so a row with no quality inherits the night ink, which
+   is exactly what the paper rule (`.results mark`) already does. */
+body.night #suggest li mark, body.night ul.results li mark { background: none; color: inherit; font-weight: 600; }
 /* The preview's quality colours are the palette's: the night set reaches
    these rows through body.night's custom properties, the light set through
    :root. A rule here would be a second palette. */

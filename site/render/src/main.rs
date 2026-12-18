@@ -298,6 +298,15 @@ fn main() {
         std::fs::create_dir_all(&dir).expect("create item dir");
         let empty: Vec<ItemDrop> = Vec::new();
         let drops = drops_by_item.get(&item.id).unwrap_or(&empty);
+        // The page's bottom relation tables, one persisted-store query each:
+        // what the model says at render time, never a live fetch. A failed
+        // query fails this page by name in the caller's loop.
+        let relations = ItemRelations {
+            vendors: model.item_vendors(item.id).map_err(render_fail)?,
+            created_by: model.item_created_by(item.id).map_err(render_fail)?,
+            reagent_for: model.item_reagent_for(item.id).map_err(render_fail)?,
+            objective_of: model.item_objective_quests(item.id).map_err(render_fail)?,
+        };
         let stamp = icons.as_ref().map(|ix| ix.stamp(item.id));
         let mut stamped = BTreeSet::new();
         if let Some((fdid, true)) = stamp.as_ref().map(|s| (s.fdid, s.png)) {
@@ -315,6 +324,7 @@ fn main() {
             drops,
             objective_items.contains(&item.id),
             rewards_by_item.get(&item.id).map(Vec::as_slice).unwrap_or(&[]),
+            &relations,
             stamp.as_ref(),
             &linker,
             &comments,
@@ -1701,6 +1711,71 @@ fn reward_from_section(quests: &[notthott_data::QuestRef]) -> String {
     relation_table("Reward from", "reward-from", &["Quest"], &rows)
 }
 
+/// The item page's "Objective of" table: the quests that count this item as
+/// an objective, reversed from the persisted `r_quest_objectives` rows.
+fn objective_of_section(quests: &[notthott_data::QuestRef]) -> String {
+    let rows: Vec<String> = quests.iter().map(quest_relation_row).collect();
+    relation_table("Objective of", "objective-of", &["Quest"], &rows)
+}
+
+/// One relation row whose target is not a quest: the target's own page when
+/// the store names it and the model wrote that page, the store's name plus a
+/// named absence otherwise — never a link to a page the render did not
+/// write, and never a blank cell.
+fn related_row(path: &str, label: &str, reference: &notthott_data::RelationRef) -> String {
+    match (reference.route, reference.name.as_deref()) {
+        (ItemRoute::Page, Some(name)) => format!(
+            r#"<tr><td><a href="/{path}/{id}/">{name}</a></td></tr>"#,
+            path = path,
+            id = reference.id,
+            name = esc(name),
+        ),
+        (_, Some(name)) => format!(
+            r#"<tr><td>{name} <span class="absent" data-absent="1">the read model has no {label} page for {label} {id}</span></td></tr>"#,
+            name = esc(name),
+            label = label,
+            id = reference.id,
+        ),
+        (_, None) => format!(
+            r#"<tr><td>{label} {id} <span class="absent" data-absent="1">the read model carries no name for this {label}</span></td></tr>"#,
+            label = label,
+            id = reference.id,
+        ),
+    }
+}
+
+/// The item page's "Sold by" table: the vendors whose persisted stock rows
+/// name this item, each row linking the vendor's own page.
+fn sold_by_section(vendors: &[notthott_data::RelationRef]) -> String {
+    let rows: Vec<String> = vendors
+        .iter()
+        .map(|vendor| related_row("npc", "vendor", vendor))
+        .collect();
+    relation_table("Sold by", "sold-by", &["Vendor"], &rows)
+}
+
+/// The item page's "Created by" table: the recipes whose persisted output
+/// is this item. A recipe whose spell page the model does not carry keeps
+/// its name and a named absence rather than a dead link.
+fn created_by_section(recipes: &[notthott_data::RelationRef]) -> String {
+    let rows: Vec<String> = recipes
+        .iter()
+        .map(|recipe| related_row("spell", "recipe", recipe))
+        .collect();
+    relation_table("Created by", "created-by", &["Recipe"], &rows)
+}
+
+/// The item page's "Reagent for" table: the recipes that consume this item,
+/// reversed from the persisted `r_recipe_reagents` rows. An orphan reagent
+/// cost row (a spell no recipe teaches) is not a recipe and does not appear.
+fn reagent_for_section(recipes: &[notthott_data::RelationRef]) -> String {
+    let rows: Vec<String> = recipes
+        .iter()
+        .map(|recipe| related_row("spell", "recipe", recipe))
+        .collect();
+    relation_table("Reagent for", "reagent-for", &["Recipe"], &rows)
+}
+
 /// The repository root that holds the comment path, if the process was
 /// started inside one (the build and the test both are). Walk up from the
 /// working directory so a render from a subdirectory still gates the same
@@ -1741,12 +1816,49 @@ fn comments_section(
     }
 }
 
+/// The item card's quality class: the KB's quality name -> the palette the
+/// search preview already prints, one lookup, six names. A quality the
+/// palette has no slot for (Artifact, Heirloom — client ids 6/7 — or
+/// anything the KB spells differently) gets no class, so the name renders
+/// in the card's own ink: a default colour, never a guessed one. The same
+/// six ids live in the preview's `QUALITY_CLASS`; a seventh name here
+/// without a seventh rule there would be two palettes, which is the drift
+/// this comment exists to refuse.
+fn item_quality_class(quality: &Field<String>) -> &'static str {
+    match quality.answered().map(String::as_str) {
+        Some("Poor") => " q-poor",
+        Some("Common") => " q-common",
+        Some("Uncommon") => " q-uncommon",
+        Some("Rare") => " q-rare",
+        Some("Epic") => " q-epic",
+        Some("Legendary") => " q-legendary",
+        _ => "",
+    }
+}
+
+/// The item page's bottom relation rows, read from the persisted store in
+/// one pass per page (never a live fetch). Each vector is already in the
+/// store's deterministic order and carries its own route probe.
+struct ItemRelations {
+    vendors: Vec<notthott_data::RelationRef>,
+    created_by: Vec<notthott_data::RelationRef>,
+    reagent_for: Vec<notthott_data::RelationRef>,
+    objective_of: Vec<notthott_data::QuestRef>,
+}
+
+/// A read-model failure on one page becomes the renderer's named failure
+/// string, never a silently empty table.
+fn render_fail(error: ReadError) -> String {
+    format!("NOTTHOTT-SITE FAIL: {error}")
+}
+
 fn render_item_page(
     model: &ReadModel,
     item: &notthott_data::Item,
     drops: &[ItemDrop],
     is_objective: bool,
     rewards: &[notthott_data::QuestRef],
+    relations: &ItemRelations,
     icon: Option<&IconStamp>,
     linker: &Linker,
     comments: &str,
@@ -1864,9 +1976,18 @@ fn render_item_page(
     let model_block = renders::figure(renders::Kind::Item, &item.id.to_string(), &title);
     // B6: the page names the model's own stamps in visible text.
     let drops_html = drops_section(drops, is_objective, page_built_at, linker);
-    // The bottom relation tables (Wowhead's placement, our sources). A table
-    // with no rows renders nothing at all — the hide-when-empty rule.
-    let relations_html = reward_from_section(rewards);
+    // The bottom relation tables (Wowhead's placement, our sources). Each
+    // table with no rows renders nothing at all — the hide-when-empty rule;
+    // 19019's page therefore carries exactly `Reward from (1)` and no stub
+    // for the two relations our sources cannot honestly reproduce.
+    let relations_html = format!(
+        "{}{}{}{}{}",
+        reward_from_section(rewards),
+        sold_by_section(&relations.vendors),
+        created_by_section(&relations.created_by),
+        reagent_for_section(&relations.reagent_for),
+        objective_of_section(&relations.objective_of),
+    );
     // The item card (2026-12-17, owner note "item pages still lack tooltip
     // design a la Wowhead"): the page's subject is presented the way the
     // game presents it — one bordered card, the client's icon at the top
@@ -3695,10 +3816,20 @@ fn render_npc_page(
             "<table style=\"overflow-wrap:anywhere\">\n<tbody>\n{identity}</tbody>\n</table>"
         ),
     );
+    // The model: the shared render component, keyed by this NPC's entity id.
+    // A warm cache gives the baked PNG; no bake gives the component's named
+    // absence — a sentence, never a placeholder image and never a broken
+    // `<img>`. The wrapper is page-local framing only: `design.css` is a
+    // shared surface this card does not own.
+    let render_html = format!(
+        r#"<div class="npc-render" style="margin:1.25rem 0;text-align:center">{}</div>"#,
+        renders::figure(renders::Kind::Npc, &npc.id.to_string(), &title)
+    );
     let main = format!(
         r#"<div class="prose">
 <h1 style="overflow-wrap:anywhere">{title}</h1>
 <p>NPC {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
+{render}
 {notes}
 <h2>Identity</h2>
 {identity_html}
@@ -3716,6 +3847,7 @@ fn render_npc_page(
         id = npc.id,
         built_at = esc(model.built_at()),
         build = esc(model.build()),
+        render = render_html,
         notes = notes,
         identity_html = identity_html,
         world_db_html = world_db_html,
