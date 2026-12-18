@@ -236,6 +236,12 @@ jobs:
       - name: the ask-engine corpus eval (pass=1.000, deterministic)
         if: steps.changes.outputs.site == 'true'
         run: python3 testing/ask_eval.py --self-test
+      - name: the live /ask/ smoke's plants die by name (stale-serve class)
+        if: steps.changes.outputs.site == 'true'
+        # Live mode needs the host-local served stamp and the :8765 process,
+        # so CI grades the plants only; the deploy lane runs the live mode in
+        # verify_live() after every swap.
+        run: python3 testing/ask_live_smoke.py --self-test
       - name: the question gate (pass=1.000, refusals shaped, no-guess, deterministic)
         if: steps.changes.outputs.site == 'true'
         # The plain gate is what executes the no-guess and determinism
