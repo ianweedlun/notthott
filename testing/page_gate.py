@@ -48,9 +48,37 @@ HOST_PATH = "/home/"
 # figure for ITS OWN roster row, or the component's absence sentence. The
 # absence text is duplicated from `renders::Kind::Npc.absence()` on purpose —
 # a page that paraphrases it has drifted from the component, and this copy is
-# what makes that drift a gate failure instead of a silent wording change.
-NPC_RENDER_ABSENCE = ("The client records no model for this creature, so the "
-                      "page shows none.")
+# what makes that drift a gate failure instead of a silent wording change. A
+# cold fixture build has no bake report, so the component names that missing
+# source rather than claiming the client records no model.
+NPC_RENDER_ABSENCE = ("This build has no baked render for this creature and "
+                      "no bake report naming why, so the page shows none.")
+# The D3 refusal rule (t_a1e7e4df): `renders::Kind::absence()` in full, copied
+# so the gate can derive the absence text from the resolver's terminal reason.
+# A page whose absence is any OTHER sentence is a guess dressed as an answer,
+# and only "no-appearance" (an explicit report verdict) may say the client
+# records no model. The cold "unknown" sentence names the missing source.
+RENDER_ABSENCE_BY_REASON = {
+    "item": {
+        "no-appearance": "The client records no model for this item, so the page shows none.",
+        "texture-refusal": "The client records a model for this item, but its textures could not all be bound, so the bake refused to draw it and the page shows none.",
+        "missing-bytes": "The client records a model for this item, but its model bytes could not be fetched or drawn in this build, so the page shows none.",
+        "unknown": "This build has no baked render for this item and no bake report naming why, so the page shows none.",
+    },
+    "npc": {
+        "no-appearance": "The client records no model for this creature, so the page shows none.",
+        "texture-refusal": "The client records a model for this creature, but its textures could not all be bound, so the bake refused to draw it and the page shows none.",
+        "missing-bytes": "The client records a model for this creature, but its model bytes could not be fetched or drawn in this build, so the page shows none.",
+        "unknown": "This build has no baked render for this creature and no bake report naming why, so the page shows none.",
+    },
+}
+CLIENT_NO_MODEL = "client records no model"
+# The client-recorded display/appearance id a page itself carries: the World
+# DB "Display ids" row (179 npc pages shipped it), an explicitly stamped
+# appearance/display id, or the client-tier icon fdid (18,456 item pages).
+DISPLAY_ID_ROW = re.compile(r'<th scope="row">Display ids</th><td>(\d+)</td>')
+APPEARANCE_ID_ATTR = re.compile(r'data-(?:appearance|display)-id="(\d+)"')
+CLIENT_ICON = re.compile(r'data-icon="(\d+)"[^>]*data-tier="client"')
 # The warm shape, byte-for-byte what `renders::figure` writes; src and alt are
 # captured so the rule can demand this page's key and this page's entity.
 NPC_RENDER_FIGURE_RE = re.compile(
@@ -1147,11 +1175,11 @@ def _npc_page(id_: int, expected, npc_dir):
                 f"npc {id_}: the render's alt is empty — the image "
                 "names no entity to anyone who cannot see it",
             )
-    elif absences[0].strip() != NPC_RENDER_ABSENCE:
+    elif absences[0].strip() not in RENDER_ABSENCE_BY_REASON["npc"].values():
         fail(
             "npc-render",
-            f"npc {id_}: the absence reads {absences[0]!r}, not the "
-            f"component's sentence {NPC_RENDER_ABSENCE!r}",
+            f"npc {id_}: the absence reads {absences[0]!r}, not one of the "
+            "component's terminal-reason sentences",
         )
 
     # The page shell (t_aae33b29). An npc page is a page of this site:
@@ -3304,6 +3332,74 @@ def check_shell_omnibar(dist: Path):
         fail("shell-omnibar", "no page in the tree carries the omnibar")
 
 
+def client_recorded_id(page_html: str):
+    """The display/appearance id the page itself says the client records.
+
+    The shipped defect (t_a1e7e4df) printed "the client records no model" on
+    179 npc pages carrying a World DB "Display ids" row and on item pages
+    stamping a client-tier icon — the same page disproved the sentence. Named
+    by kind of evidence so a failure can quote what contradicted the claim.
+    """
+    m = DISPLAY_ID_ROW.search(page_html)
+    if m:
+        return ("Display ids", m.group(1))
+    m = APPEARANCE_ID_ATTR.search(page_html)
+    if m:
+        return ("appearance/display id", m.group(1))
+    m = CLIENT_ICON.search(page_html)
+    if m:
+        return ("client icon fdid", m.group(1))
+    return None
+
+
+def _render_absence_page(id_: int, kind: str, dist: Path):
+    """One item or npc page's absence sentence, derived from its reason."""
+    page = Page(dist / kind / str(id_) / "index.html")
+    absences = NPC_RENDER_NONE_RE.findall(page.raw)
+    if len(absences) != 1:
+        # Exactly one model state is the npc-render / model-render rules' job.
+        # A warm figure carries no absence sentence to grade here.
+        return
+    sentence = absences[0].strip()
+    if sentence not in RENDER_ABSENCE_BY_REASON[kind].values():
+        fail(
+            "render-absence-reason",
+            f"{kind} {id_}: the absence reads {sentence!r}, not one of the "
+            "resolver's terminal-reason sentences — a plausible guess "
+            "dressed as an answer, not a named refusal",
+        )
+    if CLIENT_NO_MODEL in sentence.lower():
+        evidence = client_recorded_id(page.raw)
+        if evidence is not None:
+            label, value = evidence
+            fail(
+                "render-absence-client-lie",
+                f"{kind} {id_}: the page carries a client-recorded {label} "
+                f"{value}, yet says {sentence!r} — the client records a "
+                "model; the absence must name the resolver's terminal reason "
+                "(textures could not be bound / no baked render / no "
+                "appearance row), not blame the client",
+            )
+
+
+def check_render_absence_reason(dist: Path):
+    """The absence sentence is a terminal reason, never a claim about the client.
+
+    `renders::Kind::absence()` has exactly four sentences per kind, one per
+    resolver terminal reason. A fifth sentence is a guess. And "the client
+    records no model" is honest ONLY when the build's report says no
+    appearance/creature-display row exists — never on a page whose own World
+    DB row or client icon records an id for that entity. Both kinds, so the
+    item and npc templates cannot drift apart.
+    """
+    for kind in ("item", "npc"):
+        dir_ = dist / kind
+        if not dir_.is_dir():
+            continue
+        ids = sorted(int(p.name) for p in dir_.iterdir() if p.name.isdigit())
+        run_pages(_render_absence_page, ids, kind, dist)
+
+
 def check_pages(dist: Path, expected: dict):
     """Every rendered-page rule; the mode --from-self-test re-runs."""
     check_item_pages(dist, expected)
@@ -3318,6 +3414,7 @@ def check_pages(dist: Path, expected: dict):
     check_search_index(dist, expected)
     check_search_pages(dist)
     check_visitor_pages(dist)
+    check_render_absence_reason(dist)
 
 
 VISITOR_STORE_KEY = "notthott.character.v1"
@@ -3703,6 +3800,39 @@ def plant(page_html: str, rule: str) -> str:
             r'<div class="npc-render"[^>]*>.*?</div>', "", page_html,
             count=1, flags=re.S,
         )
+    if rule == "render-absence-evidence":
+        # A client-recorded display/appearance id on the same page: the World
+        # DB "Display ids" row for an npc, the stamped client icon for an item.
+        # This is the evidence the shipped lie printed two inches below itself.
+        if "item-card" in page_html:
+            return page_html.replace(
+                "</main>",
+                '<img src="/icon/135349.png" alt="icon" data-icon="135349" '
+                'data-tier="client"></main>', 1)
+        return page_html.replace(
+            "</main>",
+            '<table><tr><th scope="row">Display ids</th><td>7937</td></tr>'
+            "</table></main>", 1)
+    if rule == "render-absence-no-model":
+        # Put the client-has-no-model sentence back on a cold page.
+        kind = "item" if "item-card" in page_html else "npc"
+        return re.sub(
+            r'(<p class="render render-none" data-render="absent">).*?(</p>)',
+            lambda m: m.group(1)
+            + RENDER_ABSENCE_BY_REASON[kind]["no-appearance"] + m.group(2),
+            page_html, count=1, flags=re.S)
+    if rule == "render-absence-client-lie":
+        # The exact shipped defect (t_a1e7e4df): "The client records no model"
+        # on a page that itself carries a client display/appearance id.
+        return plant(plant(page_html, "render-absence-no-model"),
+                     "render-absence-evidence")
+    if rule == "render-absence-reason":
+        # A plausible guess dressed as an answer: prose the resolver's terminal
+        # reason can never derive. The worst defect there is, per the card.
+        return re.sub(
+            r'(<p class="render render-none" data-render="absent">).*?(</p>)',
+            lambda m: m.group(1) + "The model is unavailable." + m.group(2),
+            page_html, count=1, flags=re.S)
     if rule == "zone-markup-escaped":
         # The exact shipped bug (t_26ad391c D1): the Parent area anchor
         # escaped into visible text on every subzone page.
@@ -3961,6 +4091,27 @@ def refuse(check, label):
     plants_run.append(label)
 
 
+def allow(label):
+    """Positive control: an honest planted page must stay GREEN.
+
+    A refusal gate that cannot be told apart from a broken gate is not a
+    gate. These plants carry a real terminal-reason sentence ON a page that
+    also carries a client display/appearance id — the case the D3 rule must
+    pass while it refuses the client-has-no-model lie.
+    """
+    code = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
+        capture_output=True,
+        text=True,
+    )
+    if code.returncode != 0:
+        print(f"PAGE_GATE SELF-TEST FAIL: planted {label} (honest refusal) "
+              "must stay green, but the gate refused it:")
+        print(code.stdout + code.stderr)
+        sys.exit(1)
+    print(f"planted {label}: honest refusal stayed green")
+
+
 def self_test(dist: Path):
     """Each planted defect must turn its named check red — else the gate lies."""
     item_dir = dist / "item"
@@ -4062,6 +4213,10 @@ def self_test(dist: Path):
         # The model-block rule (t_24fd549c): npc 2 is a cold page (no bake),
         # so its absence sentence is the block that plant removes.
         "npc-render": npc_dir / "2/index.html",
+        # The absence reason (t_a1e7e4df): a guessed sentence, and the exact
+        # shipped lie on a page carrying a client-recorded icon fdid.
+        "render-absence-reason": item_dir / "870/index.html",
+        "render-absence-client-lie": item_dir / "870/index.html",
         # The zone variant (t_26ad391c D1): the parent cell must print its
         # anchor as HTML, never as escaped text.
         "zone-markup-escaped": zone_dir / "12/index.html",
@@ -4102,6 +4257,31 @@ def self_test(dist: Path):
         page_path.write_text(plant(pristine[page_path], rule))
         refuse(rule, rule)
         page_path.write_text(pristine[page_path])
+
+    # ---- the absence-reason rule (t_a1e7e4df) ----
+    # The shipped lie on the NPC kind too: npc 2 carries an injected World DB
+    # "Display ids" row (the exact 179-page contradiction) AND says the client
+    # records no model.
+    npc_absence = npc_dir / "2/index.html"
+    npc_absence.write_text(plant(pristine[npc_absence],
+                                 "render-absence-client-lie"))
+    refuse("render-absence-client-lie", "render-absence-client-lie (npc)")
+    npc_absence.write_text(pristine[npc_absence])
+    # Positive controls: BOTH refusal classes on BOTH kinds, each on a page
+    # that also carries a client display/appearance id. These must stay green
+    # — an honest refusal is a pass, not a defect.
+    refusal_pages = (("item", item_dir / "870/index.html"),
+                     ("npc", npc_dir / "2/index.html"))
+    for cls in ("texture-refusal", "missing-bytes"):
+        for kind, page_path in refusal_pages:
+            raw = re.sub(
+                r'(<p class="render render-none" data-render="absent">).*?(</p>)',
+                lambda m: m.group(1)
+                + RENDER_ABSENCE_BY_REASON[kind][cls] + m.group(2),
+                pristine[page_path], count=1, flags=re.S)
+            page_path.write_text(plant(raw, "render-absence-evidence"))
+            allow(f"render-absence-reason ({kind}, {cls})")
+            page_path.write_text(pristine[page_path])
 
     # The same rollout on a quest page (t_8ffb64fe): the masthead is there
     # and the bar is gone — the per-page input rule must reach the kinds
@@ -4668,9 +4848,10 @@ def main():
         check_search_index(dist, expected)
         check_search_pages(dist)
         check_visitor_pages(dist)
+        check_render_absence_reason(dist)
         print("PAGE_GATE OK supplied tree: item/spell/quest/npc provenance, absence, "
               "stamps, shell omnibar, search index, search shell, visitor "
-              "surface all green")
+              "surface, render absence reasons all green")
         return
 
     # A root unique to THIS run: two runs on one shared fixed path destroy
