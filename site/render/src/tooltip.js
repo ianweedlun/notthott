@@ -4,9 +4,11 @@
  * A field is any element carrying data-tip (pre-rendered text) or
  * data-field (a page fact row: the row's th/label, data-value,
  * data-source, data-tier, data-built-at and optional data-sha256 are the
- * tooltip). The entity is the page's <h1 data-entity-id>: the tooltip
- * opens with the page's name and id, then the field's own facts. Every
- * string comes from the rendered page; nothing is fetched or invented.
+ * tooltip). An item mention carries data-item-name: its tooltip is the
+ * item's own name in its tier colour, then the tier word and the id. The
+ * entity is the page's <h1 data-entity-id>: a field's tooltip opens with
+ * the page's name and id, then the field's own facts. Every string comes
+ * from the rendered page; nothing is fetched or invented.
  *
  * Hover and keyboard focus open it; Esc and focusout close it; touch gets
  * tap-to-open (a tap on a link still follows the link — the tooltip is
@@ -40,6 +42,10 @@
       if (tabindex === null || tabindex === '-1') el.setAttribute('tabindex', '0');
     }
   );
+
+  // The one selector that opens a tooltip. An item mention is a row too,
+  // so hover, focus, Esc and touch all reach it through the same paths.
+  var ROW = '[data-tip],[data-field],[data-item-name]';
 
   var tip = document.getElementById('ntt-tooltip');
   if (!tip) {
@@ -119,17 +125,45 @@
     place(anchor);
   }
 
+  // An item mention's tooltip: the name in its tier colour, then the tier
+  // word and the id. The class arrives from the renderer (the same one the
+  // mention paints with) and the colour from the palette the bubble already
+  // carries; this script names neither a hex nor a tier. Built from text
+  // nodes and one span — never innerHTML — so a name holding `<`, `&` or a
+  // quote stays inert text.
+  function showItem(anchor, name) {
+    var tier = anchor.getAttribute('data-quality-name') || '';
+    var cls = anchor.getAttribute('data-quality-class') || '';
+    var id = anchor.getAttribute('data-item-id') || '?';
+    tip.textContent = '';
+    var nameEl = document.createElement('span');
+    nameEl.className = 'item-tip-name' + (cls ? ' ' + cls : '');
+    nameEl.textContent = name;
+    tip.appendChild(nameEl);
+    var meta = document.createElement('span');
+    meta.className = 'item-tip-meta';
+    meta.textContent = '\n' + (tier ? tier + ' item' : 'item') +
+      ' — id ' + id + (tier ? '' : ' (the model names no quality for it)');
+    tip.appendChild(meta);
+    current = anchor;
+    place(anchor);
+  }
+
   function hide() {
     current = null;
     tip.hidden = true;
   }
 
   function rowFor(target) {
-    return target && target.closest ? target.closest('[data-tip],[data-field]') : null;
+    return target && target.closest ? target.closest(ROW) : null;
   }
 
   function showRow(row) {
     if (!row) return false;
+    if (row.getAttribute('data-item-name') !== null) {
+      showItem(row, row.getAttribute('data-item-name'));
+      return true;
+    }
     if (row.getAttribute('data-tip') !== null) show(row.getAttribute('data-tip'), row);
     else show(fieldText(row), row);
     return true;
@@ -174,7 +208,7 @@
     var to = e.relatedTarget;
     if (to && row.contains(to)) return; // still inside the row
     if (to) {
-      var next = to.closest ? to.closest('[data-tip],[data-field]') : null;
+      var next = to.closest ? to.closest(ROW) : null;
       if (next && next !== row) return; // moving to another row; its mouseover shows it
     }
     hide();

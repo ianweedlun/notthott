@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>notthott — the Forever answer</title>
 <link rel="stylesheet" href="/css/base.css?v=a3af19dc9751230f">
-<link rel="stylesheet" href="/css/site.css?v=fa52c57e87918b35">
+<link rel="stylesheet" href="/css/site.css?v=2a1ac544002a3ea2">
 </head>
 <body class="night">
 <header>
@@ -162,7 +162,7 @@ function nttWatch(fetchUrl, onLoad, onFail) {
     refreshNote();
   });
   fullPending = true;
-  nttWatch("/search.json?v=453974dbce7bb0a4", function (j) {
+  nttWatch("/search.json?v=5c3ba3944f6b53f0", function (j) {
     fullPending = false;
     current = j;
     loaded = true;
@@ -183,6 +183,6 @@ function nttWatch(fetchUrl, onLoad, onFail) {
   });
 })();
 </script>
-<script src="/js/tooltip.js?v=72ecfe6a0f92a8ef"></script>
+<script src="/js/tooltip.js?v=ea217e349f66faad"></script>
 </body>
 </html>

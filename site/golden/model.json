@@ -3,7 +3,7 @@
   "build": "1.60.1.71139",
   "built_at": "2026-11-18T11:06:40Z",
   "source": "testing/fixtures/item-slice/make_kb.py + testing/read_model_fixture.py",
-  "source_sha256": "1539c849c08364ba6522f21a54bf814dbc9e193646769b9fcf57de2b5a08038a",
+  "source_sha256": "76f9d09b3b430648ab3f92a1c7ed3188b49b6ac3a4451b08d6ab7cf2c6b86511",
   "counts": {
     "items": 77,
     "npc_drops": 1,

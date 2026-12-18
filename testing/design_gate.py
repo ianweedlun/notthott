@@ -184,7 +184,12 @@ def serve(root):
 def matched_item_name(dist):
     """A real fixture item name, so the ask answer is a real answer."""
     names = json.loads((dist / "item-names.json").read_text())
-    for _id, name in names.items():
+    # The join carries {name, quality, class, tier} per id (the character
+    # page builds a coloured mention from it); the ask check only needs the
+    # name. A bare string here would mean a build that predates the mention
+    # component, so refuse it rather than guess.
+    for _id, entry in names.items():
+        name = entry.get("name") if isinstance(entry, dict) else None
         if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9' ]{2,40}", name or ""):
             return name
     fail("fixture-names", "no usable item name in item-names.json")

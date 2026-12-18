@@ -512,6 +512,15 @@ body.night,
 .q-artifact { color: var(--q-artifact); }
 .q-heirloom { color: var(--q-heirloom); }
 
+/* An item mention: the client's chat link — bracketed, coloured, no
+   underline. The underline is suppressed on the anchor because a
+   decoration takes the colour of the element that draws it (the anchor's
+   accent), never the tier span's; hover puts the line back on the span,
+   where it is the mention's own colour. The tier class rides the span
+   (`design::item_link`), so a page-scoped anchor rule cannot outrank it. */
+a.item-link { text-decoration: none; }
+a.item-link:hover span, a.item-link:focus span { text-decoration: underline; }
+
 /* The item card: the item page's subject, presented the way the game
    presents it — the 2006 tooltip (square corners, a hard offset shadow, a
    1px gold rule on navy), the client's icon at the top right, the name in
@@ -573,40 +582,19 @@ body.night,
 .item-card a { color: #e0b64a; }
 .item-card a:hover { color: #fdf3b0; }
 
-/* The model render (t_ae4bc509): the bake's 320px PNG leads the item card —
-   the model is what the item is, so it comes before the icon, the name and
-   the fact rows, the way a Wowhead detail page opens with its render. The
-   image is the server's own square, never scaled up; the width/height
-   attributes keep the box square before load and `max-width: 100%` keeps a
-   390px phone from scrolling sideways. A page with no baked model carries
-   the component's named sentence in the same slot, so the card keeps its
-   shape either way and nothing reads as a broken picture. */
-.render { margin: 0 0 0.75rem; }
-.render-img {
-  display: block;
-  width: 100%;
-  max-width: 320px;
-  height: auto;
-  border: 1px solid #37479f;
-  background: #0b1030;
-}
-.render-none {
-  max-width: 22rem;
-  margin: 0 0 0.75rem;
-  font-size: 0.85rem;
-  font-style: italic;
-}
-.item-card .render-none { color: #8f9bc9; font-size: 0.82rem; line-height: 1.35; }
-
-/* The quality colours (client OverallQualityID 0-5). 6 Artifact and 7
-   Heirloom have no slot and therefore no class: their names render in the
-   card's own ink. */
-.item-card.q-poor h1 { color: #9aa0b4; }
-.item-card.q-common h1 { color: #b6bcc9; }
-.item-card.q-uncommon h1 { color: #4fd07a; }
-.item-card.q-rare h1 { color: #5aa9ff; }
-.item-card.q-epic h1 { color: #c07cff; }
-.item-card.q-legendary h1 { color: #ff9a45; }
+/* The card's tier: the class marks the card (the gates assert it per page)
+   and the card publishes the tier to its heading only — the fact rows stay
+   the card's own ink, so the generic tier rule above is overridden here for
+   the card's body. No hexes: the palette owns them. */
+.item-card.q-poor { --tier-colour: var(--q-poor); }
+.item-card.q-common { --tier-colour: var(--q-common); }
+.item-card.q-uncommon { --tier-colour: var(--q-uncommon); }
+.item-card.q-rare { --tier-colour: var(--q-rare); }
+.item-card.q-epic { --tier-colour: var(--q-epic); }
+.item-card.q-legendary { --tier-colour: var(--q-legendary); }
+.item-card.q-artifact { --tier-colour: var(--q-artifact); }
+.item-card.q-heirloom { --tier-colour: var(--q-heirloom); }
+.item-card h1 { color: var(--tier-colour, inherit); }
 
 /* The card's tier: the class marks the card (the gates assert it per page)
    and the card publishes the tier to its heading only — the fact rows stay
@@ -765,12 +753,7 @@ body.night ul.results, body.night #suggest { width: min(640px, 92vw); margin: 0.
   border: 1px solid #2e3345; border-radius: 10px; background: #1b1f2a; overflow: hidden; text-align: left; }
 body.night ul.results li + li, body.night #suggest li + li { border-top: 1px solid #232839; }
 body.night ul.results a, body.night #suggest li a { display: block; padding: 0.6rem 1rem; color: #e8e8ee; text-decoration: none; }
-/* The matched span keeps the row's own ink (t_ba4ec622): the name's colour
-   is the tier's, and a name printed half in the accent and half in its tier
-   colour is not "the name in its quality colour". Emphasis is weight, never
-   a second colour — so a row with no quality inherits the night ink, which
-   is exactly what the paper rule (`.results mark`) already does. */
-body.night #suggest li mark, body.night ul.results li mark { background: none; color: inherit; font-weight: 600; }
+body.night #suggest li mark, body.night ul.results li mark { background: none; color: #7c8cf8; font-weight: 600; }
 /* The preview's quality colours are the palette's: the night set reaches
    these rows through body.night's custom properties, the light set through
    :root. A rule here would be a second palette. */
@@ -780,6 +763,11 @@ body.night #suggest li mark, body.night ul.results li mark { background: none; c
   font-size: 0.85rem; line-height: 1.35; white-space: pre-line; pointer-events: none;
   box-shadow: 0 8px 24px rgba(0,0,0,0.45); }
 #ntt-tooltip[hidden] { display: none; }
+/* An item mention's tooltip: the name in its tier colour (the tier class
+   and the dark palette both reach it — #ntt-tooltip is in the dark-set
+   selector above), the tier word and id as a quieter second line. */
+#ntt-tooltip .item-tip-name { display: block; font-weight: 600; }
+#ntt-tooltip .item-tip-meta { color: #9aa0b4; }
 body.night #suggest li .id, body.night ul.results li .id { color: #9aa0b4; margin-right: 0.75rem; }
 body.night #suggest li .kind, body.night ul.results li .kind { display: inline-block; min-width: 3.2rem; margin-right: 0.6rem;
   color: #6b7186; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; }
