@@ -1,0 +1,15 @@
+[Unit]
+Description=10-minute wake for the notthott CI event-heal sweep
+
+[Timer]
+# The cadence belongs to the script: ci_event_heal.py compares each open
+# PR head's check-runs and exits silently when everything is healthy. This
+# unit only supplies the wake; Persistent catches a tick the host slept
+# through on the next boot instead of skipping it.
+OnCalendar=*:0/10
+AccuracySec=1min
+Persistent=true
+Unit=notthott-ci-heal.service
+
+[Install]
+WantedBy=timers.target
