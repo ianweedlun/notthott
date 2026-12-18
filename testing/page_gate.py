@@ -958,6 +958,26 @@ def check_zone_pages(dist: Path, expected: dict):
                         )
         if "/home/" in page.raw:
             fail("no-host-paths", f"zone {id_}: a host path leaked into the page")
+        # Markup escaped into visible text is the exact shipped bug
+        # (t_26ad391c D1): the Parent area cell joined an anchor into the
+        # value and escaped it again, so 1,191 pages printed
+        # `&lt;a href="/zone/…"&gt;Name&lt;/a&gt; (area N)` to the player.
+        # Rendered cell text carries no escaped markup: the parser hands a
+        # text node its characters back, so an escaped anchor reads as
+        # `<a href=…` there, and a doubly-escaped one keeps `&lt;`.
+        for text in page.texts:
+            if "&lt;" in text or "<a href=" in text:
+                fail(
+                    "zone-markup-escaped",
+                    f"zone {id_}: an anchor was escaped into visible text — "
+                    "a cell prints markup the player cannot click",
+                )
+        if "&lt;a href=" in page.raw:
+            fail(
+                "zone-markup-escaped",
+                f"zone {id_}: a cell body carries an escaped anchor — the "
+                "parent link must be HTML, never text",
+            )
 
         # The zone's quest table (t_267078f7): the identity row's
         # count and the table rows come from one query, so a disagreement is
@@ -2620,6 +2640,15 @@ def plant(page_html: str, rule: str) -> str:
             "&lt;a href=&quot;/item/868/&quot;&gt;Example Item&lt;/a&gt;",
             1,
         )
+    if rule == "zone-markup-escaped":
+        # The exact shipped bug (t_26ad391c D1): the Parent area anchor
+        # escaped into visible text on every subzone page.
+        return page_html.replace(
+            ">none — this is a top-level area (parent id 0)</td></tr>",
+            '>&lt;a href=&quot;/zone/12/&quot;&gt;Northshire&lt;/a&gt; '
+            "(area 12)</td></tr>",
+            1,
+        )
     if rule == "goldens":
         return page_html.replace("</h1>", "tampered</h1>", 1)
     if rule == "spell-provenance-completeness":
@@ -2896,6 +2925,9 @@ def self_test(dist: Path):
         # The escaped-markup rule (t_d376bd8b D2): npc 1 carries the only
         # links a vendor/identity cell prints.
         "npc-markup-escaped": npc_dir / "1/index.html",
+        # The zone variant (t_26ad391c D1): the parent cell must print its
+        # anchor as HTML, never as escaped text.
+        "zone-markup-escaped": zone_dir / "12/index.html",
         # The zone quest table (t_267078f7): fixture zone 14 (Durotar) lists
         # its two quests, so a count row that disagrees with the rows, or a
         # row linking to a quest page this render does not have, must fail
