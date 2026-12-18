@@ -307,10 +307,11 @@ def self_test():
     #    any of them must die here by name — the verifier's four mutants
     #    (fire_raises, collect_no_main, head_date_repo_wide, heal_unguarded)
     #    all passed the injected-only plants (2026-12-18, t_9a9253f7).
-    import ci_event_heal as me
-
-    class Fail(Exception):
-        pass
+    # Patch the RUNNING module's globals (sys.modules[__name__]) — a
+    # self-import would create a second module object AND a new import
+    # root the no-model gate refuses (verifier refusal 2026-12-18).
+    import sys as _sys
+    me = _sys.modules[__name__]
 
     def plant(name, fn):
         try:
@@ -319,7 +320,7 @@ def self_test():
             print("SELF-TEST FAIL {}: {} ({})".format(name, exc, type(exc).__name__))
             raise SystemExit(1) from None
 
-    real_gh, real_run = me._gh, me.subprocess.run
+    real_gh, real_run = me._gh, subprocess.run
 
     def fake_gh(responses):
         calls = []
@@ -382,15 +383,15 @@ def self_test():
         def bad_run(cmd, **kw):
             class P: returncode = 1; stdout = ""; stderr = "HTTP 422"
             return P()
-        me.subprocess.run = ok_run
+        subprocess.run = ok_run
         try:
             got = me.fire("b1")
             assert got == "dispatched {} @ b1".format(CI_WORKFLOW), "receipt: {}".format(got)
-            me.subprocess.run = bad_run
+            subprocess.run = bad_run
             got = me.fire("b2")
             assert got.startswith("dispatch-failed"), "receipt: {}".format(got)
         finally:
-            me.subprocess.run = real_run
+            subprocess.run = real_run
 
     plant("head-date-real", test_head_commit_date)
     plant("collect-real", test_collect_heads)
@@ -401,7 +402,7 @@ def self_test():
     # heal path with the mocked subprocess (no network).
     def raising_run(cmd, **kw):
         raise RuntimeError("planted: fire's subprocess explodes")
-    me.subprocess.run = raising_run
+    subprocess.run = raising_run
     try:
         try:
             actions, failures = heal(
@@ -418,7 +419,7 @@ def self_test():
         assert failures == 1 and any("dispatch-failed" in a for a in actions), \
             "an exploding real fire must become a receipt, not a crash: {}".format(actions)
     finally:
-        me.subprocess.run = real_run
+        subprocess.run = real_run
 
     print("SELF-TEST OK: 5 decide cases + raising-fire sweep plant + "
           "reachable no-dispatch-trigger plant + main-swept plant + "
