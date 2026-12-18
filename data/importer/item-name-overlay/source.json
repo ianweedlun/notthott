@@ -1,0 +1,8 @@
+{
+  "about": "Declaring manifest for the pinned named-item overlay. A row whose bytes or version do not match this declaration refuses the read-model build by name; the same corruption class as the durability extract and the polestar overlay. Wowhead is a citation-only reference (tier 4 of docs/data-policy.md), never a fetcher: no code reads that site.",
+  "dataset": "magisters-regalia-overlay",
+  "rows": 8,
+  "sha256": "017d9439e27009c25828853fc556479689a2e8fda78d35179667b1452f3a4169",
+  "source_file": "magisters-regalia.json",
+  "version": "1"
+}

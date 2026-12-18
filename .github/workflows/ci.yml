@@ -156,6 +156,16 @@ jobs:
           python3 testing/item_page_gate.py
           python3 testing/item_page_gate.py --self-test
           python3 testing/golden_split_check.py
+      - name: the pinned named-item overlay backfills rows AND pages
+        if: steps.changes.outputs.data == 'true' || steps.changes.outputs.site == 'true'
+        # t_cee268e9: eight r_items rows the client-oracle re-pin lost. The
+        # gate builds two fixture trees (overlay absent / overlay present),
+        # asserts the 8 new pages and both index rows, asserts every existing
+        # item page is byte-identical, and runs the supplied item_page_gate
+        # over the overlay tree. --self-test plants a missing 16682 row.
+        run: |
+          python3 testing/item_name_overlay_gate.py
+          python3 testing/item_name_overlay_gate.py --self-test
       - name: every rendered answer names its tier and the ladder holds
         if: steps.changes.outputs.site == 'true'
         run: |
