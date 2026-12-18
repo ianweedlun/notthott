@@ -51,6 +51,7 @@ import os
 import struct
 import subprocess
 import sys
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -68,6 +69,10 @@ BATCH = ROOT / "wow-sync" / "router" / "scripts" / "avatars" / "render_batch.js"
 WHOLE_YAW = -45
 WHOLE_PITCH = 15
 SIZE = 320
+# A draw is a model only if at least this share of the frame is opaque. A
+# fully transparent PNG (0/102400 px on item 18876) is a named refusal,
+# never a published render; the cache-hit path holds entries to the same bar.
+MIN_COVERAGE = 0.01
 
 KINDS = ("item", "npc")
 
@@ -320,14 +325,83 @@ def extract(forge: Path, defs: str, store: Path, fdid: int, suffix: str,
     return target
 
 
+def png_coverage(path: Path) -> tuple[int, int]:
+    """(opaque pixels, frame pixels) of the RGBA PNG the rasteriser writes.
+
+    The draw is a filter-none 8-bit RGBA PNG with one IDAT — the shape
+    `render_bust.js` writes and the blank-render audit read — so this is a
+    fixed inflate and alpha count, not a PNG decoder. A pixel is opaque when
+    its alpha byte is above 8 (the audit's threshold); a fully transparent
+    frame reports (0, w*h). Anything off that known shape is a named refusal,
+    never a published model.
+    """
+    try:
+        data = path.read_bytes()
+    except OSError as exc:
+        raise BakeError(f"cannot read drawn PNG {path}: {exc}")
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise BakeError(f"{path.name} is not a PNG — refusing to publish it")
+    at, width, height, depth, color, idat = 8, 0, 0, 0, None, []
+    while at + 8 <= len(data):
+        length = struct.unpack(">I", data[at:at + 4])[0]
+        kind = data[at + 4:at + 8]
+        chunk = data[at + 8:at + 8 + length]
+        if kind == b"IHDR":
+            width, height, depth, color = struct.unpack(">IIBB", chunk[:10])
+        elif kind == b"IDAT":
+            idat.append(chunk)
+        at += 12 + length
+    if not width or not height:
+        raise BakeError(f"{path.name} has no IHDR — refusing to publish it")
+    if depth != 8 or color not in (2, 6):
+        raise BakeError(
+            f"{path.name} is not 8-bit RGB(A) (depth {depth}, color {color}) "
+            "— refusing to publish it")
+    try:
+        raw = zlib.decompress(b"".join(idat))
+    except zlib.error as exc:
+        raise BakeError(f"{path.name} has an unreadable IDAT: {exc}")
+    channels = 3 if color == 2 else 4
+    stride = width * channels
+    if len(raw) != height * (stride + 1):
+        raise BakeError(f"{path.name} inflated to the wrong size — refusing to publish it")
+    total = width * height
+    if color == 2:
+        return total, total  # RGB carries no alpha: every pixel is opaque
+    opaque = 0
+    for y in range(height):
+        base = y * (stride + 1)
+        if raw[base] != 0:
+            raise BakeError(f"{path.name} uses a non-none PNG filter — refusing to publish it")
+        row = raw[base + 1:base + 1 + stride]
+        for x in range(0, stride, channels):
+            if row[x + 3] > 8:
+                opaque += 1
+    return opaque, total
+
+
 def bake_one(kind: str, entity_id: int, plan: dict, *, tables: Tables, forge: Path,
              defs: str, raw: Path, store: Path, cache: Path, serve: Path,
              size: int, plan_only: bool, force: bool) -> dict:
     key = f"{kind}/{entity_id}"
     out = cache / kind / f"{entity_id}.png"
     if out.is_file() and not force:
-        return {"entity": key, "state": "cached", "sha256": sha256_of(out),
-                "display_id": plan["display_id"], "m2_fdid": plan["m2_fdid"]}
+        # The reader's warm check looks at the CACHE first, so a stale blank
+        # PNG here would be re-served verbatim as this entity's model (how
+        # item 18876 came back 'cached' the first time). Hold the hit to the
+        # same coverage bar as a fresh draw; a blank entry is evicted (cache
+        # and served copy) and re-baked, never published.
+        try:
+            opaque, total = png_coverage(out)
+            good = total > 0 and opaque / total >= MIN_COVERAGE
+        except BakeError:
+            good = False
+        if good:
+            return {"entity": key, "state": "cached", "sha256": sha256_of(out),
+                    "display_id": plan["display_id"], "m2_fdid": plan["m2_fdid"]}
+        out.unlink()
+        if serve:
+            (serve / kind / f"{entity_id}.png").unlink(missing_ok=True)
     out.parent.mkdir(parents=True, exist_ok=True)
     work = cache / "extract"
     if plan_only:
@@ -378,6 +452,16 @@ def bake_one(kind: str, entity_id: int, plan: dict, *, tables: Tables, forge: Pa
     if not draw.is_file() or draw.stat().st_size == 0:
         draw.unlink(missing_ok=True)
         raise BakeError(f"{key} rendered no bytes")
+    # Size>0 is not enough: the rasteriser can emit a fully transparent frame
+    # (a 477-byte 320x320 PNG with 0/102400 opaque px on items 18876, 279246).
+    # A draw is published only with >=1% opaque coverage; otherwise it is a
+    # named refusal so the page falls to the absence, never an empty box.
+    opaque, total = png_coverage(draw)
+    if total == 0 or opaque / total < MIN_COVERAGE:
+        draw.unlink(missing_ok=True)
+        raise BakeError(
+            f"{key} rendered {opaque}/{total} opaque pixels "
+            f"(< {MIN_COVERAGE:.0%} coverage) — refusing to publish a blank model")
     out.parent.mkdir(parents=True, exist_ok=True)
     draw.replace(out)
     if serve:
@@ -388,7 +472,9 @@ def bake_one(kind: str, entity_id: int, plan: dict, *, tables: Tables, forge: Pa
         "entity": key, "state": "rendered", "display_id": plan["display_id"],
         "model_fdid": plan["m2_fdid"], "skin_fdid": skin_fdid,
         "textures": [{"slot": t["slot"], "fdid": t["fdid"]} for t in plan["textures"]],
-        "receipt": receipt.get("receipts", {}).get(str(out), {}),
+        # Keyed by the job's out path (str(draw)), the same key the untextured
+        # check reads above — not str(out), the published path (D5).
+        "receipt": receipt.get("receipts", {}).get(str(draw), {}),
         "sha256": sha256_of(out), "source": plan["source"],
     }
 
@@ -557,11 +643,93 @@ def self_test() -> int:
         check(verify(report, cache6) == 1,
               "verify accepted a refused entity's leftover PNG in the cache")
 
+        # 8. D2/D5, the checks that would have caught items 18876/279246 (a
+        # 477-byte blank PNG published as 'rendered') and the lost receipt.
+        # A render_bust-shaped RGBA PNG (filter-none, one IDAT) in two states:
+        # fully transparent and fully opaque.
+        def rgba_png(side: int, alpha: int) -> bytes:
+            def chunk(kind: bytes, payload: bytes) -> bytes:
+                return (struct.pack(">I", len(payload)) + kind + payload
+                        + struct.pack(">I", zlib.crc32(kind + payload) & 0xffffffff))
+            ihdr = struct.pack(">IIBBBBB", side, side, 8, 6, 0, 0, 0)
+            raw = b"".join(b"\x00" + bytes([0, 0, 0, alpha]) * side
+                           for _ in range(side))
+            return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr)
+                    + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+        drawn = {"png": rgba_png(20, 255)}  # what the stub renderer writes
+
+        def stub_run(argv, what):
+            manifest = Path(argv[argv.index("--manifest") + 1])
+            jobs = json.loads(manifest.read_text(encoding="utf-8"))
+            out = jobs[0]["out"]
+            Path(out).write_bytes(drawn["png"])
+            return json.dumps({"failed": 0, "receipts": {
+                out: {"camera": "whole", "surfaces": 1, "tris": 1,
+                      "untextured": []}}})
+
+        saved8 = {name: globals()[name]
+                  for name in ("run", "fetch", "extract", "BATCH")}
+        try:
+            globals()["run"] = stub_run
+            globals()["fetch"] = lambda *a, **k: None
+            globals()["extract"] = stub_extract
+            globals()["BATCH"] = root / "carrier.m2"  # is_file true; run is stubbed
+            plan8 = {"display_id": 1, "m2_fdid": 2, "source": {"probe": "x"},
+                     "textures": [{"slot": 0, "fdid": 3}]}
+
+            def bake8(cache8, serve8, force=False):
+                return bake_one("item", 8, plan8, tables=tables,
+                                forge=root / "forge", defs="", raw=root,
+                                store=root / "store", cache=cache8, serve=serve8,
+                                size=20, force=force, plan_only=False)
+
+            # (a) D5: a good draw is 'rendered' with a non-empty receipt.
+            good = root / "d2-good-cache"
+            rec = bake8(good, good / "served")
+            check(rec.get("state") == "rendered",
+                  f"a good draw was not rendered: {rec}")
+            check(bool(rec.get("receipt")),
+                  f"a rendered entry carries an empty receipt (D5): {rec.get('receipt')!r}")
+
+            # (b) D2 draw: a blank draw is refused by name; nothing published.
+            drawn["png"] = rgba_png(20, 0)
+            blank = root / "d2-blank-cache"
+            try:
+                bake8(blank, blank / "served")
+                failures.append("a blank draw was published instead of refused (D2)")
+            except BakeError as exc:
+                check("coverage" in str(exc) or "blank" in str(exc)
+                      or "opaque" in str(exc),
+                      f"a blank draw was refused without a named reason: {exc!r}")
+            check(not (blank / "item" / "8.png").exists(),
+                  "a refused blank draw left a PNG in the cache")
+            check(not (blank / "served" / "item" / "8.png").exists(),
+                  "a refused blank draw left a PNG in the served root")
+
+            # (c) D2 cache-hit: a blank cached PNG is evicted and re-baked,
+            # never re-served as 'cached'.
+            stale = root / "d2-stale-cache"
+            (stale / "item").mkdir(parents=True, exist_ok=True)
+            (stale / "item" / "8.png").write_bytes(rgba_png(20, 0))
+            drawn["png"] = rgba_png(20, 255)  # the re-bake draws a real model
+            rec = bake8(stale, stale / "served")
+            check(rec.get("state") != "cached",
+                  f"a blank cache entry was re-served as 'cached' (D2): {rec}")
+            check(rec.get("state") == "rendered",
+                  f"a blank cache entry was not re-baked into a render: {rec}")
+            check(png_coverage(stale / "item" / "8.png")[0] > 0,
+                  "the re-baked cache still holds a blank PNG")
+        finally:
+            for name, value in saved8.items():
+                globals()[name] = value
+
     for failure in failures:
         print(f"FAIL {failure}")
     if failures:
         return 1
-    print("self-test: both chains resolve, every refusal dies by name, SFID reads (clean)")
+    print("self-test: both chains resolve, every refusal dies by name, SFID reads, "
+          "blank-refusal and receipt hold (clean)")
     return 0
 
 

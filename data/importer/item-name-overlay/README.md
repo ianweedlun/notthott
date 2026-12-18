@@ -22,7 +22,15 @@ client table, never a hardcoded page in the renderer, and never a silent edit to
 ## What is pinned
 
 `source.json` declares the sha256 and version of `magisters-regalia.json`; a
-mismatch or an unreadable manifest refuses the build by name. The build records
+mismatch or an unreadable manifest refuses the build by name. It also declares
+`sell_price_source_build` and `sell_price_source_built_at` — the KB build and
+read-model stamp of the historical tree the prices are pinned to — and the
+build refuses if the dataset's own `sell_price_source` sentence does not name
+both. The build records them in `read_model_meta`; the data layer gives ONLY
+the `sell_price_copper` field that tree's age, and the renderer prints a fixed
+standing (`pinned to KB <build> · built <date>`) through the existing
+`Receipt.age` hatch instead of "same build" from the assembly stamp. The other
+claim rows and the `max_durability` receipt are unchanged. The build records
 the overlay's file, sha256, version and row count in `read_model_meta`, and every
 row carries `source_db = magisters-regalia-overlay`, `source_table = items`,
 `source_id = <id>` and the items group's own `built_at`.

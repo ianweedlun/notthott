@@ -61,9 +61,12 @@ The tests did not change — only the name. "Provenance," "receipts," and
   import what dwarfs the need. Research candidates by reading their code,
   not their README. Partial coverage scopes which layer to vendor; it does
   not disqualify.
-- **Prior art before build (owner directive 2026-12-16).** Screen candidates
-  for a licence that fits the module they land in before writing anything.
-  The candidate table, the licence table and the reject reasons are in
+- **Prior art before build (owner directive 2026-12-16, slimmed 2026-12-18).**
+  Reach for existing wheels — vendoring, forking, pinning — before writing
+  new code; name what you found in the PR body. A licence check and one
+  register row are required only when a third-party artefact lands in the
+  tree under `vendor/` or as ingested data; ordinary dependencies are not
+  gate events. The rules:
   [`2026-12-16-prior-art-licence-screen.md`](docs/decisions/2026-12-16-prior-art-licence-screen.md).
 - **Cookbooks, not pipelines (owner directive 2026-12-16).** The oracle is
   built by cookbooks that drive pre-existing upstream tools. A library we
@@ -123,7 +126,8 @@ The tests did not change — only the name. "Provenance," "receipts," and
 7. Upstream tools: [`2026-12-16-cookbooks-over-vendoring.md`](docs/decisions/2026-12-16-cookbooks-over-vendoring.md) —
    the oracle is built by cookbooks over pinned upstream tools; link or run lane.
 8. Prior art screen: [`2026-12-16-prior-art-licence-screen.md`](docs/decisions/2026-12-16-prior-art-licence-screen.md) —
-   candidates are screened by licence before anything is built.
+   reach for existing art first; licence check and register row only for
+   `vendor/` and third-party data (owner slimming, 2026-12-18).
 9. Licence declarations: [`2026-12-16-agpl-crate-declarations.md`](docs/decisions/2026-12-16-agpl-crate-declarations.md) —
    `data/` and `site/render/` are AGPL-3.0-or-later (owner choice, 2026-12-16).
 10. PR labelling policy: [`2026-12-16-pr-labelling-policy.md`](docs/decisions/2026-12-16-pr-labelling-policy.md) —
@@ -135,6 +139,10 @@ The tests did not change — only the name. "Provenance," "receipts," and
 12. Release stage names: [`2026-12-17-beta-means-feature-complete.md`](docs/decisions/2026-12-17-beta-means-feature-complete.md) —
     beta = feature complete and still discovering bugs; alpha = features
     unfinished (owner directive, 2026-12-17).
+13. Exact-head CI enforcement: [`2026-12-18-exact-head-ci-enforcement.md`](docs/decisions/2026-12-18-exact-head-ci-enforcement.md) —
+    no PR is green unless every check-run is pinned to the PR head and every
+    check-run the tree's workflows owe at that head exists; a required CI job
+    refuses a stale head or a missing run by name (owner order, 2026-12-18).
 
 Everything else in `docs/decisions/archive/` is history: the bake-off and
 its addendum (decided by the Rust spike verdict), the spike verdict itself

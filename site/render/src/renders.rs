@@ -7,9 +7,9 @@
 //! the served root as `renders/<kind>/<entity-id>.png`. This module makes no
 //! choice of its own and carries no default:
 //!
-//! * an entity with a baked render gets `<img src="/renders/<kind>/<id>.png">`;
-//! * an entity with no baked render gets a named absence — the honest sentence
-//!   the tables would have to answer, never a placeholder image, never a
+//! * an entity with a baked render gets `<img src=\"/renders/<kind>/<id>.png\">`;
+//! * an entity with no baked render gets a named absence — a sentence derived
+//!   from the resolver's terminal reason, never a placeholder image, never a
 //!   broken `<img>`, and never a fabricated model;
 //! * a build over a checkout whose cache is absent is byte-identical to the
 //!   committed goldens, which is the same contract `avatars.rs` keeps.
@@ -21,12 +21,17 @@
 //! `NOTTHOTT_RENDERS` repoints the reader at a throwaway cache so a gate can
 //! prove the absence; the writer never honours it.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 /// The gitignored render cache, relative to this crate (`site/render`).
 const CACHE_REL: &str = "../../wow-sync/databases/asset-renders";
 /// The copy a bake leaves inside the served root (`site/dist`).
 const SERVED_REL: &str = "../../site/dist/renders";
+/// The bake's run report, relative to this crate (`site/render`): the
+/// resolver's terminal reason (`why`) for every refused entity lives here.
+const REPORT_REL: &str = "../../wow-sync/router/data/asset-renders.json";
 /// The size the bake writes, in pixels (square).
 pub const SIZE: u32 = 320;
 
@@ -38,6 +43,121 @@ pub enum Kind {
     Npc,
 }
 
+/// The resolver's terminal reason: why a bake produced no PNG for an entity.
+///
+/// This is the read side's classification of the bake report's `why` — the
+/// `BakeError`'s own words, carried as data, never guessed from the entity id
+/// or from the fact that the cache is cold. Only `NoAppearance` (no appearance
+/// / creature-display row exists) may say "the client records no model": a
+/// chain that resolved but could not be textured or whose bytes could not be
+/// drawn gets its own honest wording, so the page cannot blame the client for
+/// a model it does record.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Reason {
+    /// No appearance / creature-display row exists: the client records no model.
+    NoAppearance,
+    /// A model chain resolved but the bake refused an untextured / no-material
+    /// object rather than ship a silhouette.
+    TextureRefusal,
+    /// The chain resolved but its model bytes could not be fetched or drawn.
+    MissingBytes,
+}
+
+impl Reason {
+    /// Classify the resolver's terminal reason (`why`) by explicit markers in
+    /// its own words. Deterministic, no model in the loop: the same `why`
+    /// always maps to the same reason. A `why` that names no texture or bytes
+    /// failure is a missing appearance/display row — the only class that earns
+    /// "the client records no model".
+    pub fn from_why(why: &str) -> Reason {
+        let w = why.to_ascii_lowercase();
+        // Texture refusals: the object resolved but a sampled slot had no
+        // material bound, or the material/texture rows cannot be served.
+        const TEXTURE: &[&str] = &[
+            "no material bound", "untextured", "no texture", "silhouette",
+            "texturefiledata", "materialresourcesid", "texturevariation",
+            "no material", "texture slot",
+        ];
+        if TEXTURE.iter().any(|marker| w.contains(marker)) {
+            return Reason::TextureRefusal;
+        }
+        // Missing bytes: the chain resolved but a file, fetch or draw could
+        // not deliver the model's bytes in this build.
+        const BYTES: &[&str] = &[
+            "no bytes", "cannot read", "failed", "no renderer", "no summary",
+            "did not render", "no filedataids", "sfid", "no filedata",
+            "wrote no bytes", "modelfiledata", "creaturemodeldata",
+            "no model file", "empty", "non-integer", "no column", "column",
+            "no .csv", ".csv under",
+        ];
+        if BYTES.iter().any(|marker| w.contains(marker)) {
+            return Reason::MissingBytes;
+        }
+        Reason::NoAppearance
+    }
+}
+
+/// The reason a built page's absence must name, keyed by `kind/id`.
+///
+/// Loaded once from the bake's run report. A checkout with no bake (CI, the
+/// fixture build, a cold corpus) has no report and therefore no terminal
+/// reason for any entity: every cold page falls to `NoAppearance` — the named
+/// absence the goldens are pinned to. When a report exists, only its `refused`
+/// entities carry a reason; a rendered entity has a PNG and never needs one.
+pub struct Reasons {
+    by_key: BTreeMap<String, Reason>,
+}
+
+impl Reasons {
+    /// Read and classify the report. A missing report is a normal cold tree
+    /// (no reasons). An explicitly named report (`NOTTHOTT_RENDER_REPORT`) or
+    /// the bake's default host report is authoritative: a broken one is a
+    /// provenance error and refuses the build by name. A report merely found
+    /// beside a repointed cache is best-effort enrichment — an unusable one is
+    /// ignored rather than fatal, so an unrelated file cannot break a build.
+    pub fn load() -> Reasons {
+        let path = report_path();
+        let strict = report_is_strict();
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(_) => return Reasons { by_key: BTreeMap::new() },
+        };
+        let value: serde_json::Value = match serde_json::from_str(&text) {
+            Ok(value) => value,
+            Err(e) => return refuse_or_empty(&path, &format!("renders report is not JSON: {e}"), strict),
+        };
+        let Some(entities) = value.get("entities").and_then(|v| v.as_object()) else {
+            return refuse_or_empty(&path, "renders report carries no entities object", strict);
+        };
+        let mut by_key = BTreeMap::new();
+        for (key, record) in entities {
+            if record.get("state").and_then(|v| v.as_str()) != Some("refused") {
+                continue;
+            }
+            let why = record.get("why").and_then(|v| v.as_str()).unwrap_or("");
+            by_key.insert(key.clone(), Reason::from_why(why));
+        }
+        Reasons { by_key }
+    }
+
+    /// The terminal reason for one entity. No report entry means the client's
+    /// appearance/display row is absent as far as this build knows — the
+    /// `NoAppearance` sentence, never a claim about a model we cannot see.
+    pub fn get(&self, kind: Kind, id: &str) -> Reason {
+        self.by_key
+            .get(&format!("{}/{id}", kind.dir()))
+            .copied()
+            .unwrap_or(Reason::NoAppearance)
+    }
+}
+
+/// The process-wide reasons: the report is read once, before any page is
+/// written, so a broken provenance source fails early and by name.
+pub fn reasons() -> &'static Reasons {
+    static REASONS: OnceLock<Reasons> = OnceLock::new();
+    REASONS.get_or_init(Reasons::load)
+}
+
 impl Kind {
     pub fn dir(self) -> &'static str {
         match self {
@@ -46,15 +166,29 @@ impl Kind {
         }
     }
 
-    /// The sentence an entity with no render earns. It names what the tables
-    /// answered, because "no image" alone reads as a broken page.
-    pub fn absence(self) -> &'static str {
-        match self {
-            Kind::Item => {
+    /// The sentence an entity with no render earns, derived from the
+    /// resolver's terminal reason. Only `NoAppearance` names the client's
+    /// missing appearance/creature-display row; a chain that resolved but
+    /// could not be textured or drawn names that honest reason instead.
+    pub fn absence(self, reason: Reason) -> &'static str {
+        match (self, reason) {
+            (Kind::Item, Reason::NoAppearance) => {
                 "The client records no model for this item, so the page shows none."
             }
-            Kind::Npc => {
+            (Kind::Npc, Reason::NoAppearance) => {
                 "The client records no model for this creature, so the page shows none."
+            }
+            (Kind::Item, Reason::TextureRefusal) => {
+                "The client records a model for this item, but its textures could not all be bound, so the bake refused to draw it and the page shows none."
+            }
+            (Kind::Npc, Reason::TextureRefusal) => {
+                "The client records a model for this creature, but its textures could not all be bound, so the bake refused to draw it and the page shows none."
+            }
+            (Kind::Item, Reason::MissingBytes) => {
+                "The client records a model for this item, but its model bytes could not be fetched or drawn in this build, so the page shows none."
+            }
+            (Kind::Npc, Reason::MissingBytes) => {
+                "The client records a model for this creature, but its model bytes could not be fetched or drawn in this build, so the page shows none."
             }
         }
     }
@@ -71,6 +205,55 @@ pub fn cache_dir() -> PathBuf {
 
 pub fn served_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(SERVED_REL)
+}
+
+/// The bake's run report. An explicit `NOTTHOTT_RENDER_REPORT` wins; then a
+/// report beside a repointed cache (`NOTTHOTT_RENDERS=<dir>` leaves the report
+/// at `<dir>/../report.json`, the bake's own layout); else the fixed host path
+/// the bake writes by default.
+pub fn report_path() -> PathBuf {
+    if let Some(path) = std::env::var_os("NOTTHOTT_RENDER_REPORT") {
+        if !path.is_empty() {
+            return PathBuf::from(path);
+        }
+    }
+    if let Some(dir) = std::env::var_os("NOTTHOTT_RENDERS") {
+        if !dir.is_empty() {
+            return PathBuf::from(dir)
+                .parent()
+                .unwrap_or(Path::new("."))
+                .join("report.json");
+        }
+    }
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(REPORT_REL)
+}
+
+/// Whether the report at `report_path()` is authoritative. An explicitly
+/// named report, or the default host report (no cache override), is strict;
+/// a report merely discovered beside a repointed cache is best-effort.
+fn report_is_strict() -> bool {
+    if std::env::var_os("NOTTHOTT_RENDER_REPORT")
+        .map(|v| !v.is_empty())
+        .unwrap_or(false)
+    {
+        return true;
+    }
+    // Strict when NOTTHOTT_RENDERS is unset or empty (the default host path).
+    std::env::var_os("NOTTHOTT_RENDERS")
+        .map(|v| v.is_empty())
+        .unwrap_or(true)
+}
+
+/// A broken authoritative report refuses the build by name; a broken
+/// best-effort one is ignored (with a named warning) so an unrelated file
+/// beside a repointed cache cannot stop a render.
+fn refuse_or_empty(path: &Path, detail: &str, strict: bool) -> Reasons {
+    if strict {
+        eprintln!("NOTTHOTT-SITE FAIL: {}: {detail}", path.display());
+        std::process::exit(1);
+    }
+    eprintln!("NOTTHOTT-SITE WARN: {} {detail}; no terminal reasons loaded", path.display());
+    Reasons { by_key: BTreeMap::new() }
 }
 
 /// An entity id is digits: the bake writes `<digits>.png` and nothing else, so
@@ -117,7 +300,8 @@ pub fn src_for(kind: Kind, id: &str) -> String {
 /// The alt text is the entity's own name out of the read model, so it is data:
 /// a name with a quote or an ampersand in it must not close the attribute or
 /// open an entity. The id and the src path are digits by `is_entity_id`, and
-/// the absence sentence is a constant; only the name is unescaped data.
+/// the absence sentence is one of the component's fixed sentences; only the
+/// name is unescaped data.
 fn escape_attr(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for ch in s.chars() {
@@ -134,9 +318,10 @@ fn escape_attr(s: &str) -> String {
 }
 
 /// The render block for one entity, cache-first: the `<figure>` a detail page
-/// drops in, or the named absence. `alt` is the entity's own name, so the image
-/// reads as what it is to anyone who cannot see it.
-pub fn figure_in(root: &Path, kind: Kind, id: &str, alt: &str) -> String {
+/// drops in, or the named absence derived from the resolver's terminal reason.
+/// `alt` is the entity's own name, so the image reads as what it is to anyone
+/// who cannot see it.
+pub fn figure_in(root: &Path, kind: Kind, id: &str, alt: &str, reason: Reason) -> String {
     if has_png_in(root, kind, id) {
         let src = src_for(kind, id);
         let alt = escape_attr(alt);
@@ -146,13 +331,86 @@ pub fn figure_in(root: &Path, kind: Kind, id: &str, alt: &str) -> String {
     } else {
         format!(
             r#"<p class="render render-none" data-render="absent">{}</p>"#,
-            kind.absence()
+            kind.absence(reason)
         )
     }
 }
 
 pub fn figure(kind: Kind, id: &str, alt: &str) -> String {
-    figure_in(&cache_dir(), kind, id, alt)
+    figure_in(&cache_dir(), kind, id, alt, reasons().get(kind, id))
+}
+
+/// The `src` of every model figure one rendered page names, in document
+/// order. Only the component's `<figure class="render">` arm is read: a bare
+/// `/renders/` string in prose is not a figure. This is the parser half of
+/// the build-time served-bytes assertion below.
+pub fn render_figure_srcs(html: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for segment in html.split("<figure class=\"render\">").skip(1) {
+        let tag = segment.split('>').next().unwrap_or("");
+        if let Some(at) = tag.find("src=\"") {
+            let rest = &tag[at + 5..];
+            if let Some(end) = rest.find('"') {
+                out.push(rest[..end].to_string());
+            }
+        }
+    }
+    out
+}
+
+/// Build-time assertion core, for BOTH kinds: every figure `src` a rendered
+/// page names must resolve to a non-empty file inside `tree`. Returns the
+/// problems by name; the caller refuses the build when any exist. Both the
+/// item and NPC page directories are walked, so a figure a build draws but
+/// does not copy (a 404 on the fresh tree) is caught regardless of kind.
+pub fn missing_render_figures(tree: &Path) -> Vec<String> {
+    let mut problems = Vec::new();
+    for kind in [Kind::Item, Kind::Npc] {
+        let dir = tree.join(kind.dir());
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let page = entry.path().join("index.html");
+            let Ok(html) = std::fs::read_to_string(&page) else {
+                continue;
+            };
+            for src in render_figure_srcs(&html) {
+                // Anchored shape: /renders/<item|npc>/<digits>.png. A figure
+                // naming anything else is off-tree and refused too, so the
+                // assertion cannot be walked around by a path-shaped src.
+                let valid = src
+                    .strip_prefix("/renders/")
+                    .and_then(|rest| rest.strip_suffix(".png"))
+                    .and_then(|rest| rest.split_once('/'))
+                    .map(|(k, id)| {
+                        (k == "item" || k == "npc")
+                            && !id.is_empty()
+                            && id.bytes().all(|b| b.is_ascii_digit())
+                    })
+                    .unwrap_or(false);
+                if !valid {
+                    problems.push(format!(
+                        "{} names a figure src {src:?} that is not an in-tree render path",
+                        page.display()
+                    ));
+                    continue;
+                }
+                let rel = src.trim_start_matches('/');
+                let file = tree.join(rel);
+                let ok = std::fs::metadata(&file)
+                    .map(|m| m.is_file() && m.len() > 0)
+                    .unwrap_or(false);
+                if !ok {
+                    problems.push(format!(
+                        "{} names {src} but the tree carries no non-empty {rel}",
+                        page.display()
+                    ));
+                }
+            }
+        }
+    }
+    problems
 }
 
 #[cfg(test)]
@@ -169,12 +427,18 @@ mod tests {
         dir
     }
 
+    /// The default reason for the fixture-style cold cache, used wherever a
+    /// test wants the classic "client records no model" absence.
+    fn no_reason() -> Reason {
+        Reason::NoAppearance
+    }
+
     #[test]
     fn warm_cache_draws_the_render() {
         let dir = temp_dir("warm");
         std::fs::create_dir_all(dir.join("item")).unwrap();
         std::fs::write(dir.join("item/25.png"), b"\x89PNG\r\n\x1a\n").unwrap();
-        let html = figure_in(&dir, Kind::Item, "25", "Worn Shortsword");
+        let html = figure_in(&dir, Kind::Item, "25", "Worn Shortsword", no_reason());
         assert!(html.contains(r#"src="/renders/item/25.png""#), "{html}");
         assert!(html.contains(r#"alt="Worn Shortsword model""#), "{html}");
         assert!(!html.contains("render-none"), "{html}");
@@ -186,7 +450,7 @@ mod tests {
         let dir = temp_dir("escape");
         std::fs::create_dir_all(dir.join("item")).unwrap();
         std::fs::write(dir.join("item/25.png"), b"png").unwrap();
-        let html = figure_in(&dir, Kind::Item, "25", r#"Sword "of" A&B <C>"#);
+        let html = figure_in(&dir, Kind::Item, "25", r#"Sword "of" A&B <C>"#, no_reason());
         assert!(html.contains(r#"alt="Sword &quot;of&quot; A&amp;B &lt;C&gt; model""#),
                 "{html}");
         assert!(!html.contains(r#"<C>"#), "{html}");
@@ -196,12 +460,12 @@ mod tests {
     #[test]
     fn cold_cache_draws_the_named_absence() {
         let dir = temp_dir("cold");
-        let html = figure_in(&dir, Kind::Item, "25", "Worn Shortsword");
+        let html = figure_in(&dir, Kind::Item, "25", "Worn Shortsword", no_reason());
         assert!(html.contains("render-none"), "{html}");
-        assert!(html.contains(Kind::Item.absence()), "{html}");
+        assert!(html.contains(Kind::Item.absence(Reason::NoAppearance)), "{html}");
         assert!(!html.contains("<img"), "{html}");
-        let npc = figure_in(&dir, Kind::Npc, "2671", "Mechanical Squirrel");
-        assert!(npc.contains(Kind::Npc.absence()), "{npc}");
+        let npc = figure_in(&dir, Kind::Npc, "2671", "Mechanical Squirrel", no_reason());
+        assert!(npc.contains(Kind::Npc.absence(Reason::NoAppearance)), "{npc}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -210,8 +474,8 @@ mod tests {
         let dir = temp_dir("kind");
         std::fs::create_dir_all(dir.join("npc")).unwrap();
         std::fs::write(dir.join("npc/25.png"), b"png").unwrap();
-        assert!(figure_in(&dir, Kind::Npc, "25", "x").contains("<img"));
-        assert!(figure_in(&dir, Kind::Item, "25", "x").contains("render-none"));
+        assert!(figure_in(&dir, Kind::Npc, "25", "x", no_reason()).contains("<img"));
+        assert!(figure_in(&dir, Kind::Item, "25", "x", no_reason()).contains("render-none"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -250,5 +514,87 @@ mod tests {
         std::env::remove_var("NOTTHOTT_RENDERS");
         println!("served root: {}", served_dir().display());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_terminal_reason_classifies_the_bakes_own_words() {
+        // The flagship D3 case (item 19019 / Thunderfury): the client records
+        // a model, the bake refused its untextured object. Never NoAppearance.
+        assert_eq!(
+            Reason::from_why(
+                "item/19019 samples texture slot(s) [1, 2, 3, 4] with no material bound — refusing to serve an untextured model"
+            ),
+            Reason::TextureRefusal
+        );
+        assert_eq!(
+            Reason::from_why("item/21331 resolves to a model with no texture — refusing to draw a silhouette"),
+            Reason::TextureRefusal
+        );
+        assert_eq!(Reason::from_why("item/17182 rendered no bytes"), Reason::MissingBytes);
+        assert_eq!(
+            Reason::from_why("no ModelFileData row for ModelResourcesID 16810 (display 1542)"),
+            Reason::MissingBytes
+        );
+        // Only a missing appearance / creature-display row earns the client-
+        // has-no-model sentence.
+        assert_eq!(
+            Reason::from_why("no ItemModifiedAppearance row names item 999"),
+            Reason::NoAppearance
+        );
+        assert_eq!(Reason::from_why("no Creature row names NPC 9999"), Reason::NoAppearance);
+    }
+
+    #[test]
+    fn a_refused_bake_never_prints_the_client_has_no_model_sentence() {
+        // A page whose bake refused for a RESOLUTION reason must never blame
+        // the client for a model it does record. Both refused classes, and
+        // both kinds, are covered; the cold NoAppearance case is the control
+        // that still says it.
+        let dir = temp_dir("refused");
+        let claim = "client records no model";
+        for (kind, reason) in [
+            (Kind::Item, Reason::TextureRefusal),
+            (Kind::Item, Reason::MissingBytes),
+            (Kind::Npc, Reason::TextureRefusal),
+            (Kind::Npc, Reason::MissingBytes),
+        ] {
+            let page = figure_in(&dir, kind, "19019", "Thunderfury", reason);
+            assert!(page.contains("render-none"), "{page}");
+            assert!(!page.to_ascii_lowercase().contains(claim),
+                    "{kind:?}/{reason:?} printed the client-has-no-model sentence: {page}");
+        }
+        let cold = figure_in(&dir, Kind::Item, "19019", "Thunderfury", Reason::NoAppearance);
+        assert!(cold.contains(claim), "{cold}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn missing_render_figures_checks_both_kinds() {
+        let tree = temp_dir("figures");
+        let item = tree.join("item/25");
+        let npc = tree.join("npc/2671");
+        std::fs::create_dir_all(&item).unwrap();
+        std::fs::create_dir_all(&npc).unwrap();
+        let figure = |kind: &str, id: &str| {
+            format!(r#"<figure class="render"><img class="render-img" src="/renders/{kind}/{id}.png" alt="x model" width="320" height="320" loading="lazy" decoding="async"></figure>"#)
+        };
+        std::fs::write(item.join("index.html"), figure("item", "25")).unwrap();
+        std::fs::write(npc.join("index.html"), figure("npc", "2671")).unwrap();
+        // Neither kind's bytes shipped: two problems, one per kind.
+        assert_eq!(missing_render_figures(&tree).len(), 2);
+        // Ship the item bytes only: the NPC 404 is still caught.
+        std::fs::create_dir_all(tree.join("renders/item")).unwrap();
+        std::fs::write(tree.join("renders/item/25.png"), b"png").unwrap();
+        let problems = missing_render_figures(&tree);
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("/renders/npc/2671.png"), "{problems:?}");
+        // Ship the NPC bytes too: clean.
+        std::fs::create_dir_all(tree.join("renders/npc")).unwrap();
+        std::fs::write(tree.join("renders/npc/2671.png"), b"png").unwrap();
+        assert!(missing_render_figures(&tree).is_empty());
+        // An empty served file is not served bytes.
+        std::fs::write(tree.join("renders/npc/2671.png"), b"").unwrap();
+        assert_eq!(missing_render_figures(&tree).len(), 1);
+        let _ = std::fs::remove_dir_all(&tree);
     }
 }

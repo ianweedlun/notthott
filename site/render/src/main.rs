@@ -233,6 +233,11 @@ fn main() {
         std::fs::remove_dir_all(&staging).expect("clear staging dir");
     }
 
+    // Read the bake's terminal-reason report once, before a single page is
+    // written. A broken provenance source fails here by name rather than
+    // letting a refused entity's page blame the client for a recorded model.
+    let _ = renders::reasons();
+
     let items = model.items().expect("read items");
     // The quest-only-drop overlay, grouped per item (the SQL already orders
     // by (item_id, source_kind, source_id), so each group is page-ready in
@@ -592,6 +597,20 @@ fn main() {
             joined_by_name && name_matches > 1,
         );
         std::fs::write(dir.join("index.html"), html).expect("write npc page");
+        // The bytes the page links: a build ships what its pages draw, the
+        // same copy step the item path above runs (renders::source over both
+        // roots). Without it the NPC figure this page just drew points at a
+        // 404 on a fresh tree: the bake's bytes live in the cache / served
+        // copy, which the swap at the end of this build replaces. Copy the
+        // render beside the page that names it, for exactly the NPC ids whose
+        // pages drew a figure.
+        let id = npc.id.to_string();
+        if let Some(src) = renders::source(renders::Kind::Npc, &id) {
+            let dest = staging.join("renders").join("npc").join(format!("{id}.png"));
+            std::fs::create_dir_all(dest.parent().expect("render dest parent"))
+                .expect("create renders dir");
+            std::fs::copy(&src, &dest).expect("copy the npc's render into the tree");
+        }
         npc_pages += 1;
     }
 
@@ -892,6 +911,19 @@ fn main() {
         ),
     )
     .expect("write about page");
+
+    // Build-time assertion, for BOTH kinds: every model figure a rendered
+    // page names must resolve to a non-empty file inside this tree. A figure
+    // whose bytes a build forgot to copy is a 404 on the fresh tree — the
+    // exact NPC defect this check exists to catch. Refuse by name before the
+    // swap, so a broken tree is never published.
+    let missing = renders::missing_render_figures(&staging);
+    for problem in &missing {
+        eprintln!("NOTTHOTT-SITE FAIL: {problem}");
+    }
+    if !missing.is_empty() {
+        std::process::exit(1);
+    }
 
     // Swap the staging tree into place.
     if out_dir.exists() {
@@ -1263,9 +1295,11 @@ fn item_field_row(
 ///
 /// `note`/`claim` are the durability source's replacement-registry standing:
 /// a note travels with a known value that no current extract backs, a claim
-/// is the landed wording a current source renders. Both are data from the
-/// build (read_model_meta), not a page special case; every other row passes
-/// `None, None`.
+/// is the landed wording a current source renders. `fixed_age` is the other
+/// use of `Receipt.age`: a value pinned to a named historical build prints
+/// that build and its age instead of the assembly stamp's "same build".
+/// All three are data from the build (read_model_meta), not a page special
+/// case; every other row passes `None, None, None`.
 #[allow(clippy::too_many_arguments)]
 fn item_int_field_row(
     label: &str,
@@ -1276,6 +1310,7 @@ fn item_int_field_row(
     page_built_at: &str,
     note: Option<&str>,
     claim: Option<&str>,
+    fixed_age: Option<&str>,
 ) -> String {
     match field {
         Field::Answered {
@@ -1302,7 +1337,7 @@ fn item_int_field_row(
                 capability: "items",
                 page: Some(&page),
                 full: false,
-                age: if stale { Some("replacement pending") } else { None },
+                age: if stale { Some("replacement pending") } else { fixed_age },
             });
             let mut source_note = String::new();
             if let Some(note) = note {
@@ -1980,6 +2015,21 @@ fn render_item_page(
         Some(r) => (None, (!r.claim.is_empty()).then_some(r.claim.as_str())),
         None => (None, None),
     };
+    // A named overlay pins its sell prices to one HISTORICAL tree. The build
+    // records that tree's KB build and read-model stamp in read_model_meta,
+    // and the data layer gives THAT field its own age. The receipt prints
+    // them through the existing fixed-age hatch instead of deriving "same
+    // build" from the read model's assembly stamp. Data, not a page special
+    // case: a model with no pinned overlay renders exactly as before.
+    let sell_price_pin = model.sell_price_pin().unwrap_or(None);
+    let pinned_age = match (sell_price_pin.as_ref(), &item.sell_price_copper) {
+        (Some(pin), Field::Answered { stamp: Stamp::Kb { db, .. }, .. })
+            if db == &pin.dataset =>
+        {
+            Some(design::pinned_age(&pin.built_at, &pin.build))
+        }
+        _ => None,
+    };
     let mut rows = String::new();
     rows.push_str(&item_int_field_row(
         "Sell price",
@@ -1990,6 +2040,7 @@ fn render_item_page(
         page_built_at,
         None,
         None,
+        pinned_age.as_deref(),
     ));
     rows.push_str(&item_field_row(
         "Item class",
@@ -2019,6 +2070,7 @@ fn render_item_page(
         page_built_at,
         None,
         None,
+        None,
     ));
     // The Wowhead citation row is gone outright (owner ruling §2,
     // docs/decisions/2026-12-14-owner-directives-late.md): no item page
@@ -2034,6 +2086,7 @@ fn render_item_page(
         page_built_at,
         replacement_note,
         replacement_claim,
+        None,
     ));
 
     // The client's own icon (tier `client`), when this render carries an
@@ -2841,7 +2894,33 @@ fn render_quest_page(
         |v| v.to_string(),
     ));
     identity.push_str(&field_row("Faction", "faction", &quest.faction));
-    identity.push_str(&field_row("Zone", "zone", &quest.zone));
+    // D6: the quest's Zone row is the same `place_area_id` the zone page's
+    // Quests table reads, resolved to the zone's name. An anchor back to
+    // `/zone/<id>/` makes the two directions one column; a quest with no
+    // zone page in this build prints the row's named absence instead of a
+    // dead link. The visible name carries the quest row's own stamp: the
+    // merge's UiMap id (or its area) is where the place came from.
+    let place = model.quest_place(quest.id).unwrap_or_else(|e| {
+        eprintln!("NOTTHOTT-SITE FAIL: {e}");
+        std::process::exit(1);
+    });
+    let zone_field = match &place {
+        Some((_, name)) => Field::Answered {
+            value: name.clone(),
+            stamp: quest.stamp.clone(),
+            built_at: quest.built_at.clone(),
+            tier: Tier::Kb,
+        },
+        None => quest.zone.clone(),
+    };
+    identity.push_str(&field_row_with("Zone", "zone", &zone_field, |value| {
+        match &place {
+            Some((area_id, _)) => {
+                format!(r#"<a href="/zone/{area_id}/">{}</a>"#, esc(value))
+            }
+            None => esc(value),
+        }
+    }));
     identity.push_str(&item_mention_field_row(
         "Starts with",
         "start_npc",
@@ -4130,7 +4209,7 @@ fn render_zone_page(model: &ReadModel, zone: &Zone, linker: &Linker, display_nam
 <tr><th scope="row">Type</th><td data-field="zone_type" data-value="{zone_type}" data-source="{area_source}" data-tier="kb" data-built-at="{built_at}">{zone_type}</td></tr>
 <tr><th scope="row">Parent area</th><td data-field="zone_parent" data-value="{parent}" data-source="{area_source}" data-tier="kb" data-built-at="{built_at}">{parent_html}</td></tr>
 <tr><th scope="row">Continent</th><td data-field="zone_continent" data-value="{continent}" data-source="{continent_source}" data-tier="kb" data-built-at="{built_at}">{continent}</td></tr>
-<tr><th scope="row">Content level</th><td data-field="zone_level_range" data-value="{content_level}" data-source="kb-by-construction/r_zones" data-tier="kb" data-built-at="{built_at}">{content_level}</td></tr>
+<tr><th scope="row">Quest levels</th><td data-field="zone_level_range" data-value="{content_level}" data-source="kb-by-construction/r_zones" data-tier="kb" data-built-at="{built_at}">{content_level}</td></tr>
 <tr><th scope="row">Quests in area</th><td data-field="zone_quests" data-value="{quests}" data-source="kb-by-construction/r_zones" data-tier="kb" data-built-at="{built_at}">{quests}</td></tr>
 <tr><th scope="row">Exploration level</th><td data-field="zone_exploration_level" data-value="{exploration}" data-source="{area_source}" data-tier="kb" data-built-at="{built_at}">{exploration}</td></tr>
 <tr><th scope="row">Map image</th><td data-field="zone_map_image" class="absent">none — the pinned corpus carries the map's own name (Map.csv) but no WorldMapArea table and no world-map texture, so no image can be drawn</td></tr>
@@ -4144,7 +4223,7 @@ fn render_zone_page(model: &ReadModel, zone: &Zone, linker: &Linker, display_nam
 <p class="absent" data-absent="1">none — the pinned corpus carries no fishable-object type and no fishing loot table, so no fishing table can be drawn from it.</p>
 <h2>Quest rewards</h2>
 <p class="absent" data-absent="1">none — r_quest_rewards carries 0 rows and the quest merge records a reward block on 36 of 6,217 quests, so a rewards table would be a guess.</p>
-<p>The level range is the minimum and maximum quest level among the corpus's quests whose own client area id resolves to this area; the count is those quests. Where the build carries no such quests, the range is a named absence, not a zero.</p>
+<p>Quest levels is the minimum and maximum quest level among the corpus's quests the client places in this area; the count is those quests. It is a level range over the listed quests, not a client zone level range — the pinned export carries no ContentTuning table. Where the build carries no such quests, the range is a named absence, not a zero.</p>
 </div>"#,
         id = zone.id,
         name = esc(&zone.name),
@@ -4214,9 +4293,18 @@ fn zone_quests_section(model: &ReadModel, zone: &Zone) -> String {
     let table = format!(
         "<table><thead><tr><th scope=\"col\">Quest</th><th scope=\"col\">Level</th><th scope=\"col\">Requires level</th></tr></thead><tbody>{rows}</tbody></table>"
     );
+    // The model note names what the rows ARE, not a promise of parity the
+    // pinned corpus cannot keep: Wowhead's tab also counts quests that only
+    // start or end here (the hub/spawn model), which needs the spawn join and
+    // a settled frame rule. Printing an invented Wowhead number here would be
+    // a guess; the measured shortfall per zone is stated in the change's
+    // receipts instead.
+    let pin_sha = model.meta_string("ui_map_assignment_sha256")
+        .unwrap_or_else(|| "not recorded — this model predates the UiMap assignment pin".to_string());
     format!(
-        "<p class=\"src-note\">Quests: every row of the quest merge whose own client area id is this area (quests.json sha256 {sha}), listed by name then id; the rows and the count above read one table, r_quests.</p>{table}",
+        "<p class=\"src-note\">Quests: every row of the quest merge whose own client UiMap zone resolves to this area through the client's UiMapAssignment table (pin sha256 {pin_sha}; quests.json sha256 {sha}), or whose own area rolls up to it through the client's parent-area chain — listed by name then id; the rows and the count above read one column, r_quests.place_area_id, and each quest page links back to this zone. Sub-area quests roll up here. This lists every quest the client places in this area; Wowhead's tab also counts quests that merely start or end here, so its count is higher and the shortfall is measured, not hidden.</p>{table}",
         sha = esc(model.quests_json_sha256()),
+        pin_sha = esc(&pin_sha),
         table = table_wrap("Quests in this zone", &table),
     )
 }
