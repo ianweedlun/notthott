@@ -21,7 +21,7 @@
       "quote": "I am unsure of where I can really go to quest now that I am in that ball park. Alliance since that might matter. I tried STV but it was slam full so couldnt really tag anything, so taking advice on where else to go.",
       "quote_scope": "body",
       "refusal_class": "refuse-missing-capability",
-      "route": "/route?level=33-34&faction=",
+      "route": "/route?level=33-34&faction={faction}",
       "slots": {
         "faction": "alliance",
         "level": 33
@@ -48,7 +48,7 @@
       "quote": "I just hit level 50. I play on Horde side. Would anyone be able to help me figure out the fastest route to reach level 60 please? Raids are opening soon and I have limited time.",
       "quote_scope": "body",
       "refusal_class": "refuse-missing-capability",
-      "route": "/route?level=50&faction=",
+      "route": "/route?level=50&faction={faction}",
       "slots": {
         "faction": "horde",
         "level": 50
@@ -73,7 +73,7 @@
       "quote": "Where am I supposed to quest as Alliance at 49?",
       "quote_scope": "body",
       "refusal_class": "refuse-missing-capability",
-      "route": "/route?level=49&faction=",
+      "route": "/route?level=49&faction={faction}",
       "slots": {
         "faction": "alliance",
         "level": 49
@@ -101,7 +101,7 @@
       "quote": "I am a Dwarven Hunter, i just cleared all quests in Dun Morogh and Loch Modan, but where do i go now? Wetlands? Sorry for stupid question",
       "quote_scope": "body",
       "refusal_class": "refuse-missing-capability",
-      "route": "/route?level=&faction=",
+      "route": "/route?level={level}&faction={faction}",
       "slots": {
         "class": "hunter",
         "done_zones": [
@@ -130,7 +130,7 @@
       "quote": "im level 20, did a bunch of westfall stuff, but i just feel so confused on where i'm even supposed to go now? is there a main story quest to follow?",
       "quote_scope": "body",
       "refusal_class": "refuse-missing-capability",
-      "route": "/route?level=&faction=",
+      "route": "/route?level={level}&faction={faction}",
       "slots": {
         "faction": "alliance",
         "level": 20,
@@ -155,7 +155,7 @@
       "quote": "how can I find quests when I am for example in Loch Modan, level 15, out of quests, if I do not have anything else available on the map and I do not use Questie or other quest addons?",
       "quote_scope": "body",
       "refusal_class": "refuse-missing-capability",
-      "route": "/route?level=&faction=",
+      "route": "/route?level={level}&faction={faction}",
       "slots": {
         "level": 15,
         "zone": "Loch Modan"
@@ -178,7 +178,7 @@
       "quote": "Genuinely how do you know where to go next?",
       "quote_scope": "title",
       "refusal_class": "refuse-missing-capability",
-      "route": "/route?level=&faction=",
+      "route": "/route?level={level}&faction={faction}",
       "slots": {},
       "src": "reddit",
       "title": "Genuinely how do you know where to go next?",
@@ -198,7 +198,7 @@
       "quote": "I'm struggling with where to go next on my hunter. I have never played past 20 something in classic",
       "quote_scope": "body",
       "refusal_class": "refuse-missing-capability",
-      "route": "/route?level=&faction=",
+      "route": "/route?level={level}&faction={faction}",
       "slots": {
         "class": "hunter",
         "level": "20s"
@@ -222,7 +222,7 @@
       "quote": "A New(ish) player question: Where to quest next?",
       "quote_scope": "title",
       "refusal_class": "refuse-missing-capability",
-      "route": "/route?level=&faction=",
+      "route": "/route?level={level}&faction={faction}",
       "slots": {},
       "src": "reddit",
       "title": "A New(ish) player question: Where to quest next?",
@@ -267,7 +267,7 @@
       "quote": "zone route by level, go or skip for every dungeon after the XP nerfs",
       "quote_scope": "body",
       "refusal_class": "refuse-missing-capability",
-      "route": "/route?level=1-60&faction=",
+      "route": "/route?level=1-60&faction={faction}",
       "slots": {
         "level": "1-60"
       },
@@ -291,7 +291,7 @@
       "quote": "WoW Forever Leveling Guide 1-60 (Zones, Dungeons, Tricks & More)",
       "quote_scope": "title",
       "refusal_class": "refuse-missing-capability",
-      "route": "/route?level=1-60&faction=",
+      "route": "/route?level=1-60&faction={faction}",
       "slots": {
         "level": "1-60"
       },
@@ -1475,7 +1475,7 @@
       "quote": "Just Hit 60? - Everything You NEED To Know",
       "quote_scope": "title",
       "refusal_class": "refuse-missing-capability",
-      "route": "/route?level=60&faction=",
+      "route": "/route?level=60&faction={faction}",
       "slots": {
         "level": 60
       },

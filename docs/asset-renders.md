@@ -35,12 +35,16 @@ let block = renders::figure(Kind::Item, &item.id.to_string(), &title);
   alt="Worn Shortsword model" width="320" height="320" loading="lazy"
   decoding="async"></figure>`
 * nothing is baked for that entity: a named absence whose sentence is derived
-  from the resolver's terminal reason. Only when no appearance / creature-
-  display row exists does it say the client records no model —
+  from the resolver's terminal reason. Only an explicit report verdict that no
+  appearance / creature-display row exists says the client records no model —
   `<p class="render render-none" data-render="absent">The client records no
   model for this item, so the page shows none.</p>` A chain that resolved but
   could not be textured, or whose bytes could not be fetched or drawn, gets its
   own honest wording instead of blaming the client for a model it does record.
+  A build with no report has NO terminal reason, so it names the missing
+  source: `<p class="render render-none" data-render="absent">This build has
+  no baked render for this item and no bake report naming why, so the page
+  shows none.</p>`
 
 The absence is a **sentence, not a placeholder**: no broken `<img>`, no grey
 box, no silhouette standing in for a model the client does not record. The
@@ -51,8 +55,12 @@ an empty file is not a render.
 The reason is data, not a guess: `renders::Reason` classifies the bake report's
 `why` (the resolver's own words), and `renders::Reasons` loads those reasons
 once from the run report. A build with no report (CI, the fixture build) has no
-terminal reason for any entity, so a cold tree keeps the no-appearance sentence
-the goldens are pinned to.
+terminal reason for any entity: `Reason::Unknown` names the missing baked
+render and report, so a cold tree never converts that ignorance into a claim
+about what the client does or does not record. `testing/page_gate.py` holds the
+copy of all four terminal-reason sentences per kind and refuses by name when
+"the client records no model" appears on a page carrying a client-recorded
+display/appearance id (or any sentence outside that table).
 
 Variants, for a page that needs them:
 

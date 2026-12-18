@@ -10,7 +10,9 @@
 //! * an entity with a baked render gets `<img src=\"/renders/<kind>/<id>.png\">`;
 //! * an entity with no baked render gets a named absence — a sentence derived
 //!   from the resolver's terminal reason, never a placeholder image, never a
-//!   broken `<img>`, and never a fabricated model;
+//!   broken `<img>`, and never a fabricated model. A build with no bake report
+//!   has NO terminal reason, so it names that missing source instead of
+//!   guessing that the client records no model;
 //! * a build over a checkout whose cache is absent is byte-identical to the
 //!   committed goldens, which is the same contract `avatars.rs` keeps.
 //!
@@ -51,7 +53,9 @@ pub enum Kind {
 /// / creature-display row exists) may say "the client records no model": a
 /// chain that resolved but could not be textured or whose bytes could not be
 /// drawn gets its own honest wording, so the page cannot blame the client for
-/// a model it does record.
+/// a model it does record. `Unknown` is the absence of a terminal reason —
+/// no bake report for this entity — and names the missing source rather than
+/// turning that ignorance into a claim about the client.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Reason {
     /// No appearance / creature-display row exists: the client records no model.
@@ -61,6 +65,9 @@ pub enum Reason {
     TextureRefusal,
     /// The chain resolved but its model bytes could not be fetched or drawn.
     MissingBytes,
+    /// No bake report names a terminal reason for this entity. The build has
+    /// no source for any claim about what the client does or does not record.
+    Unknown,
 }
 
 impl Reason {
@@ -101,9 +108,10 @@ impl Reason {
 ///
 /// Loaded once from the bake's run report. A checkout with no bake (CI, the
 /// fixture build, a cold corpus) has no report and therefore no terminal
-/// reason for any entity: every cold page falls to `NoAppearance` — the named
-/// absence the goldens are pinned to. When a report exists, only its `refused`
-/// entities carry a reason; a rendered entity has a PNG and never needs one.
+/// reason for any entity: every cold page is `Unknown`, an honest refusal that
+/// names the missing baked render and report rather than claiming the client
+/// records no model. When a report exists, only its `refused` entities carry a
+/// reason; a rendered entity has a PNG and never needs one.
 pub struct Reasons {
     by_key: BTreeMap<String, Reason>,
 }
@@ -140,14 +148,15 @@ impl Reasons {
         Reasons { by_key }
     }
 
-    /// The terminal reason for one entity. No report entry means the client's
-    /// appearance/display row is absent as far as this build knows — the
-    /// `NoAppearance` sentence, never a claim about a model we cannot see.
+    /// The terminal reason for one entity. With no report entry there is no
+    /// resolver verdict to repeat: `Unknown`, never a claim about a model we
+    /// cannot see. "The client records no model" is reserved for an explicit
+    /// `NoAppearance` verdict carried by the bake's own report.
     pub fn get(&self, kind: Kind, id: &str) -> Reason {
         self.by_key
             .get(&format!("{}/{id}", kind.dir()))
             .copied()
-            .unwrap_or(Reason::NoAppearance)
+            .unwrap_or(Reason::Unknown)
     }
 }
 
@@ -169,7 +178,8 @@ impl Kind {
     /// The sentence an entity with no render earns, derived from the
     /// resolver's terminal reason. Only `NoAppearance` names the client's
     /// missing appearance/creature-display row; a chain that resolved but
-    /// could not be textured or drawn names that honest reason instead.
+    /// could not be textured or drawn names that honest reason instead; and
+    /// `Unknown` names the missing baked render and report. No arm guesses.
     pub fn absence(self, reason: Reason) -> &'static str {
         match (self, reason) {
             (Kind::Item, Reason::NoAppearance) => {
@@ -189,6 +199,12 @@ impl Kind {
             }
             (Kind::Npc, Reason::MissingBytes) => {
                 "The client records a model for this creature, but its model bytes could not be fetched or drawn in this build, so the page shows none."
+            }
+            (Kind::Item, Reason::Unknown) => {
+                "This build has no baked render for this item and no bake report naming why, so the page shows none."
+            }
+            (Kind::Npc, Reason::Unknown) => {
+                "This build has no baked render for this creature and no bake report naming why, so the page shows none."
             }
         }
     }
@@ -427,10 +443,15 @@ mod tests {
         dir
     }
 
-    /// The default reason for the fixture-style cold cache, used wherever a
-    /// test wants the classic "client records no model" absence.
+    /// An explicit bake-report verdict of "no appearance / creature-display
+    /// row" — the ONLY reason that may say the client records no model.
     fn no_reason() -> Reason {
         Reason::NoAppearance
+    }
+
+    /// A cold tree: no bake report, so no terminal reason for any entity.
+    fn no_report() -> Reason {
+        Reason::Unknown
     }
 
     #[test]
@@ -565,6 +586,28 @@ mod tests {
         }
         let cold = figure_in(&dir, Kind::Item, "19019", "Thunderfury", Reason::NoAppearance);
         assert!(cold.contains(claim), "{cold}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_build_with_no_report_never_claims_the_client_has_no_model() {
+        // The shipped defect (t_a1e7e4df): a cold build has NO terminal reason,
+        // yet every cold page said "the client records no model" — including
+        // pages whose own World DB row lists a Display id. No report means no
+        // source for a claim about the client, for either kind.
+        let dir = temp_dir("no-report");
+        let claim = "client records no model";
+        for kind in [Kind::Item, Kind::Npc] {
+            let page = figure_in(&dir, kind, "19019", "Thunderfury", no_report());
+            assert!(page.contains("render-none"), "{page}");
+            assert!(page.contains("no bake report naming why"), "{page}");
+            assert!(!page.to_ascii_lowercase().contains(claim),
+                    "{kind:?} without a report printed the client-has-no-model sentence: {page}");
+        }
+        assert_eq!(Reasons { by_key: BTreeMap::new() }.get(Kind::Item, "19019"),
+                   Reason::Unknown);
+        assert_eq!(Reasons { by_key: BTreeMap::new() }.get(Kind::Npc, "2671"),
+                   Reason::Unknown);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
