@@ -1861,7 +1861,7 @@ def self_test(dist: Path, expected_rows: list, expected_skipped: int):
         # 874's name is hostile (quotes, an ampersand, angle brackets): the
         # alt must carry it escaped, or the attribute closes early and the
         # name leaks into the markup.
-        hostile_alt = ('alt="Salt &amp; Pepper &#39;Cursed&#39; '
+        hostile_alt = ('alt="Salt &amp; Pepper, &#39;Cursed&#39; '
                        '&quot;Beta&quot; &lt;v2&gt; model"')
         if hostile_alt not in warm874:
             print("ITEM_PAGE_GATE SELF-TEST FAIL: the figure for the hostile "
