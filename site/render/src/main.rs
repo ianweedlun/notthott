@@ -549,36 +549,36 @@ fn main() {
                 .count(),
             None => 0,
         };
-        let mut npc_quests: Vec<(i64, String, String)> = Vec::new();
+        let mut npc_quests: Vec<(i64, String, bool, bool)> = Vec::new();
         let mut joined_by_name = false;
         for quest in &quests {
-            let mut roles: Vec<&str> = Vec::new();
-            for (field, role) in [(&quest.start_npc, "starts with"), (&quest.end_npc, "ends with")] {
+            let mut starts_here = false;
+            let mut ends_here = false;
+            for (field, role) in [
+                (&quest.start_npc, &mut starts_here),
+                (&quest.end_npc, &mut ends_here),
+            ] {
                 let Some(value) = field.answered() else {
                     continue;
                 };
                 if let Some(name) = &npc_name {
                     if value == name {
-                        roles.push(role);
+                        *role = true;
                         joined_by_name = true;
                         continue;
                     }
                 }
                 if value == &id_str {
-                    roles.push(role);
+                    *role = true;
                 }
             }
-            if roles.is_empty() {
+            if !starts_here && !ends_here {
                 continue;
             }
             let Some(qname) = quest.name.answered() else {
                 continue;
             };
-            npc_quests.push((
-                quest.id,
-                qname.clone(),
-                roles.join(", ").to_string(),
-            ));
+            npc_quests.push((quest.id, qname.clone(), starts_here, ends_here));
         }
         let dir = staging.join("npc").join(npc.id.to_string());
         std::fs::create_dir_all(&dir).expect("create npc dir");
@@ -1705,6 +1705,19 @@ fn drops_section(drops: &[ItemDrop], is_objective: bool, page_built_at: &str, li
 /// (`data-relation="reward-from"`); the gate counts rows per marker, never
 /// trusting the heading's number as the source of truth.
 fn relation_table(label: &str, marker: &str, columns: &[&str], rows: &[String]) -> String {
+    relation_table_heading("h2", label, marker, columns, rows)
+}
+
+/// The same section with a chosen heading level: the item and NPC pages
+/// open a new `<h2>` topic for each related table, while a quest's Rewards
+/// are one nested part of its `Pays` body, so that table keeps an `<h3>`.
+fn relation_table_heading(
+    heading: &str,
+    label: &str,
+    marker: &str,
+    columns: &[&str],
+    rows: &[String],
+) -> String {
     if rows.is_empty() {
         return String::new();
     }
@@ -1717,11 +1730,23 @@ fn relation_table(label: &str, marker: &str, columns: &[&str], rows: &[String]) 
         "<table>\n<thead><tr>{head}</tr></thead>\n<tbody>{rows}</tbody>\n</table>",
         rows = rows.concat(),
     );
+    relation_section(heading, label, marker, &table_wrap(&format!("{label} ({count})"), &table), count)
+}
+
+/// One relation section around a table the caller already built — the
+/// NPC vendor table carries its own phone-wrap attributes, so it feeds the
+/// section rather than being rebuilt by the generic column walk.
+fn relation_section(heading: &str, label: &str, marker: &str, table: &str, count: usize) -> String {
+    if count == 0 {
+        return String::new();
+    }
     format!(
-        "<section class=\"relation-table\" data-relation=\"{marker}\">\n<h2>{label} ({count})</h2>\n{table}\n</section>\n",
+        "<section class=\"relation-table\" data-relation=\"{marker}\">\n<{heading}>{label} ({count})</{heading}>\n{table}\n</section>\n",
         marker = esc(marker),
         label = esc(label),
-        table = table_wrap(&format!("{label} ({count})"), &table),
+        heading = heading,
+        count = count,
+        table = table,
     )
 }
 
@@ -1826,7 +1851,6 @@ fn reagent_for_section(recipes: &[notthott_data::RelationRef]) -> String {
         .collect();
     relation_table("Reagent for", "reagent-for", &["Recipe"], &rows)
 }
-
 /// The repository root that holds the comment path, if the process was
 /// started inside one (the build and the test both are). Walk up from the
 /// working directory so a render from a subdirectory still gates the same
@@ -2648,21 +2672,15 @@ fn chain_refs(
     out
 }
 
-/// The rewards table: what the KB says the quest hands out (`item_sources`
-/// kind='quest'), links only where the item page exists.
+/// The rewards table: what the persisted store says the quest hands out
+/// (`r_quest_rewards`, the KB's quest sources first and the pinned polestar
+/// reward rows for what it never carried). It is a relation table — the
+/// heading counts the rows the table has, and each item links our own page.
 fn rewards_section(model: &ReadModel, rewards: &[notthott_data::QuestReward]) -> String {
-    let mut out = String::from("<h3>Rewards</h3>");
     if rewards.is_empty() {
-        out.push_str(
-            "<p class=\"absent\" data-absent=\"1\">the KB records no reward rows for this quest</p>",
-        );
-        return out;
+        return "<h3>Rewards</h3><p class=\"absent\" data-absent=\"1\">the KB records no reward rows for this quest</p>".to_string();
     }
-    out.push_str(
-        r#"<table>
-<thead><tr><th scope="col">Item</th><th scope="col">Effect</th></tr></thead>
-<tbody>"#,
-    );
+    let mut rows: Vec<String> = Vec::new();
     for reward in rewards {
         let id = reward.item_id.answered().copied();
         let name_cell = match &reward.name {
@@ -2718,10 +2736,9 @@ fn rewards_section(model: &ReadModel, rewards: &[notthott_data::QuestReward]) ->
                 esc(reason)
             ),
         };
-        let _ = write!(out, "<tr>{name_cell}{effect_cell}</tr>");
+        rows.push(format!("<tr>{name_cell}{effect_cell}</tr>"));
     }
-    out.push_str("</tbody></table>");
-    out
+    relation_table_heading("h3", "Rewards", "rewards", &["Item", "Effect"], &rows)
 }
 
 /// The client record's provided-items list (the items the quest hands
@@ -3141,7 +3158,7 @@ fn render_npc_page(
     spawns: &[notthott_data::NpcSpawn],
     drops: &[notthott_data::NpcDrop],
     vendor: &[notthott_data::NpcVendorEntry],
-    quests: &[(i64, String, String)],
+    quests: &[(i64, String, bool, bool)],
     shared_name: bool,
 ) -> String {
     let overlay_name = npc.name.answered().cloned();
@@ -3432,18 +3449,18 @@ fn render_npc_page(
 
     // Drops: the whole npc kind of the dataset's item_source — the
     // reverse of the item page's quest-only scope, and the page says so.
-    let mut drops_html = String::new();
-    if drops.is_empty() {
+    // It is a relation table (Wowhead's `Drops` tab): the heading counts
+    // its rows, each row links our own item page, and an npc the dataset
+    // gives no drop is a named absence rather than an empty table.
+    let drops_html = if drops.is_empty() {
         let reason = npc.drop_absent.as_deref()
             .unwrap_or("the overlay dataset records no drops for this npc");
-        drops_html.push_str(&format!(
-            "<p class=\"absent\" data-absent=\"1\">{}</p>",
+        format!(
+            "<h2>Drops</h2><p class=\"absent\" data-absent=\"1\">{}</p>",
             esc(reason)
-        ));
+        )
     } else {
-        let mut table = String::from(
-            "<table><thead><tr><th scope=\"col\">Item</th><th scope=\"col\">Chance</th><th scope=\"col\">Receipt</th></tr></thead><tbody>",
-        );
+        let mut rows: Vec<String> = Vec::new();
         for drop in drops {
             let item_name = model.item_name(drop.item_id).ok().flatten();
             let item_cell = match (&drop.item_route, item_name) {
@@ -3467,14 +3484,13 @@ fn render_npc_page(
                 Field::Absent { reason, .. } => absent_cell("drop_chance", reason),
             };
             let claim = format!("npc/{}/drop_item_{}", npc.id, drop.item_id);
-            table.push_str(&format!(
+            rows.push(format!(
                 "<tr>{item_cell}{chance_cell}<td>{}</td></tr>",
                 overlay_receipt(claim)
             ));
         }
-        table.push_str("</tbody></table>");
-        drops_html.push_str(&table_wrap("Drops", &table));
-    }
+        relation_table("Drops", "drops", &["Item", "Chance", "Receipt"], &rows)
+    };
 
     // Vendor stock: the EG Link snapshot. Prices are per standing; the
     // entry's barter, cost-item and limited-stock forms render in their
@@ -3509,7 +3525,7 @@ fn render_npc_page(
         let reason = npc.vendor_absent.as_deref()
             .unwrap_or("the vendor snapshot records no stock for this npc");
         vendor_html.push_str(&format!(
-            "<p class=\"absent\" data-absent=\"1\">{}</p>",
+            "<h2>Sells</h2><p class=\"absent\" data-absent=\"1\">{}</p>",
             esc(reason)
         ));
     } else {
@@ -3726,31 +3742,48 @@ fn render_npc_page(
             ));
         }
         table.push_str("</tbody></table>");
-        vendor_html.push_str(&table_wrap("Vendor stock", &table));
+        // The Wowhead label for this relation is `Sells`; the columns stay
+        // this page's (the snapshot also carries stack, per-standing price,
+        // barter/cost-item forms and a per-row receipt), and the heading's
+        // count is the row count the table actually has.
+        vendor_html.push_str(&relation_section(
+            "h2",
+            "Sells",
+            "sells",
+            &table_wrap(&format!("Sells ({})", vendor.len()), &table),
+            vendor.len(),
+        ));
         vendor_html.push_str("<p class=\"src-note\">Prices are per standing; the snapshot records only the standings it observed. A standing with no recorded price is not printed as 0c — it is simply not a price this entry carries.</p>");
         vendor_html.push_str("<p class=\"src-note\">Barter is the snapshot's bartered[rank][standing] form (EG DATASETS.md): the key is the rank, and \"?\" means the game would not say the rank. Cost items are non-copper trades — an item trade, a currency trade, or both; item trades resolve to the KB name and link to its page, and the source's currency name is printed when it recorded one.</p>");
     }
 
-    // Quests: the name-match join's answer, always stated as a join.
+    // Quests: the name-match join's answer, always stated as a join, and
+    // split the way Wowhead's NPC page splits it — `Starts` and `Ends` are
+    // two relations, so a quest that both starts and ends here appears in
+    // both tables. Each is a relation table with its own row count; an npc
+    // the join names no quest for keeps the named absence, never an empty
+    // box.
     let quests_html = if quests.is_empty() {
-        "<p class=\"absent\" data-absent=\"1\">no quest in the KB names this npc as its start or end</p>".to_string()
+        "<h2>Quests</h2><p class=\"absent\" data-absent=\"1\">no quest in the KB names this npc as its start or end</p>".to_string()
     } else {
-        let mut rows = String::new();
-        for (id, name, roles) in quests {
-            rows.push_str(&format!(
-                r#"<tr><td><a href="/quest/{}/">{}</a></td><td>{}</td><td>{}</td></tr>"#,
-                id,
-                esc(name),
-                esc(roles),
-                id
-            ));
+        let mut starts: Vec<String> = Vec::new();
+        let mut ends: Vec<String> = Vec::new();
+        for (id, name, starts_here, ends_here) in quests {
+            let row = format!(
+                r#"<tr><td><a href="/quest/{id}/">{name}</a></td></tr>"#,
+                id = id,
+                name = esc(name)
+            );
+            if *starts_here {
+                starts.push(row.clone());
+            }
+            if *ends_here {
+                ends.push(row);
+            }
         }
-        table_wrap(
-            "Quests",
-            &format!(
-                "<table><thead><tr><th scope=\"col\">Quest</th><th scope=\"col\">Role (name match)</th><th scope=\"col\">Id</th></tr></thead><tbody>{rows}</tbody></table>"
-            ),
-        )
+        let mut out = relation_table("Starts", "start-quests", &["Quest"], &starts);
+        out.push_str(&relation_table("Ends", "end-quests", &["Quest"], &ends));
+        out
     };
     let shared_note = if shared_name {
         "<p class=\"src-note\">Several NPCs share this name. The quest list below joins on the name, so it may name quests that belong to a different NPC with the same name; the spawn, drop and vendor rows are this id's own.</p>"
@@ -3884,11 +3917,8 @@ fn render_npc_page(
 {world_db_html}
 <h2>Spawns</h2>
 {spawns_html}
-<h2>Drops</h2>
 {drops_html}
-<h2>Vendor stock</h2>
 {vendor_html}
-<h2>Quests</h2>
 {quests_html}
 </div>"#,
         title = esc(&title),
