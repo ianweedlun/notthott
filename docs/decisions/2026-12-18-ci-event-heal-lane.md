@@ -25,7 +25,11 @@ The bridge is mechanical, not manual:
    minutes ago, gets `gh workflow run ci.yml --ref <branch>`. Fresh pushes
    wait out the lag; healthy heads and fork PRs are skipped; a missing
    dispatch trigger refuses by name (`no-dispatch-trigger`).
-3. **A systemd user timer** (10-minute cadence, mirroring the deploy
+3. **A systemd user timer** (10-minute cadence; install is a **host-side
+   step that happens after this PR merges** — the units ship in-tree under
+   `testing/systemd/`, and until `systemctl --user enable --now
+   notthott-ci-heal.timer` runs on the host the timer is absent, exactly
+   like the deploy lane's units before their install; mirroring the deploy
    lane's pattern) wakes the sweep. The timer only supplies the wake; the
    script compares state and exits silently when nothing needs healing.
 
