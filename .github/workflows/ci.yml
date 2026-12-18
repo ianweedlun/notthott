@@ -81,6 +81,12 @@ jobs:
           test -f docs/decisions/archive/2026-12-13-pipeline-language-bakeoff-addendum.md
           test -f docs/decisions/archive/2026-12-13-rust-spike-verdict.md
           test -f docs/decisions/2026-12-13-read-model-seam-contract.md
+      - name: the committed fixture baseline is the current fixture build (pin check)
+        # t_bf6e4c02 F1: the pin check was green on every branch yet red on
+        # main — nothing in CI ever ran it, so a fixture baseline that
+        # drifted from its own build merged invisibly. The check is cheap
+        # (build + compare) and always applies.
+        run: python3 testing/make_fixture_golden.py --check
       - name: documentation governance audit (vendored docs-governance, MIT, see NOTICE)
         if: steps.changes.outputs.docs == 'true'
         run: |
