@@ -477,6 +477,25 @@ def mutate_copy(dist, tmp):
     return copy
 
 
+def strip_cell_wrap(copy):
+    """A plant that re-widens a table has to beat both halves of the wrap
+    fix. The inline `style="overflow-wrap:anywhere"` the table carries is
+    one half; the other is design.css's blanket cell rule
+    `td, .shell-main p, .shell-main li { overflow-wrap: anywhere; }`, which
+    wraps every table cell from the shared stylesheet and would silently
+    re-wrap a token the plant just un-wrapped. Strip the rule from the
+    served stylesheet so the pre-fix token is unbreakable again."""
+    css = copy / "css" / "site.css"
+    raw = css.read_text()
+    new, n = re.subn(
+        r"td, \.shell-main p, \.shell-main li \{ overflow-wrap: anywhere; \}\n",
+        "", raw, count=1)
+    if n != 1:
+        fail("plant", "css/site.css carries no td wrap rule to strip")
+    css.write_text(new)
+    return copy
+
+
 def plant_search_order(dist, tmp):
     """Add the /search/ app script to <head>: the original bug, duplicated
     so the order check sees the head copy before the input while the page
@@ -498,7 +517,13 @@ def plant_landing_css(dist, tmp):
     copy = mutate_copy(dist, tmp)
     page = copy / "index.html"
     raw = page.read_text()
-    page.write_text(raw.replace("</head>", "<style>.hint { color: #6b7186; }</style></head>", 1))
+    # The landing page's hint is styled by `body.night .hint` in the shared
+    # stylesheet; a bare `.hint` rule injected here loses on specificity
+    # (0,1,0 vs 0,2,1), so the planted low-contrast colour never wins and
+    # axe stays silent. Match the real selector and let source order — the
+    # injected style sits after the stylesheet link — break the tie.
+    page.write_text(raw.replace(
+        "</head>", "<style>body.night .hint { color: #6b7186; }</style></head>", 1))
     return copy
 
 
@@ -554,8 +579,9 @@ def plant_npc_table_overflow(dist, tmp):
     `.table-wrap` wrappers gone AND the long-token rules gone, so the
     identity table's 64-char sha256 puts its natural 524px width back into
     the document on a phone. Unwrapping alone stopped widening the page
-    once the identity table learned to break its own tokens, so the plant
-    has to strip both halves of the old defect to stay a plant."""
+    once the identity table learned to break its own tokens from the shared
+    stylesheet, so the plant has to strip the inline rule, the stylesheet's
+    `td` rule, and the wrapper to stay a plant."""
     copy = mutate_copy(dist, tmp)
     page = copy / "npc/1/index.html"
     raw = page.read_text()
@@ -566,13 +592,16 @@ def plant_npc_table_overflow(dist, tmp):
     if n < 1:
         fail("plant", "npc/1 carries no overflow-wrap rule to strip")
     page.write_text(new)
+    strip_cell_wrap(copy)
     return copy
 
 
 def plant_npc_table_wrap_overflow(dist, tmp):
     """A table wider than the .table-wrap it sits in — the pre-fix NPC
     markup. The document stays 390 (the wrap absorbs the width with its own
-    scrollbar), so only the container-level rule can see it."""
+    scrollbar), so only the container-level rule can see it. Stripping the
+    tbody's inline wrap is not enough: design.css's `td` rule still wraps
+    every cell, so the stylesheet rule comes out of the served copy too."""
     copy = mutate_copy(dist, tmp)
     page = copy / "npc/1/index.html"
     raw = page.read_text()
@@ -580,6 +609,7 @@ def plant_npc_table_wrap_overflow(dist, tmp):
     if n < 1:
         fail("plant", "npc/1 carries no overflow-wrapped tbody to strip")
     page.write_text(new)
+    strip_cell_wrap(copy)
     return copy
 
 
