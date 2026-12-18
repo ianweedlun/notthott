@@ -250,11 +250,17 @@ def read_slots(intent, result):
 
 
 def _format_route(pattern, slots):
-    """Fill a route pattern from slots; unfilled named fields stay named."""
+    """Fill a route pattern from slots; unfilled named fields stay named.
+
+    A slot the player never gave is left as its {name} placeholder, so a
+    refusal declares the route shape honestly instead of rendering an
+    empty `=<slot>` field that reads as a destination. Never a guess.
+    """
     route = pattern
     for key in sorted(re.findall(r"\{(\w+)\}", pattern)):
         value = slots.get(key)
-        route = route.replace("{" + key + "}", str(value) if value else "")
+        route = route.replace(
+            "{" + key + "}", str(value) if value else "{" + key + "}")
     return route
 
 

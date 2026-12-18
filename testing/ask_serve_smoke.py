@@ -17,6 +17,10 @@ fires the acceptance at it over real HTTP:
                /item/100/ is 200, POST is 405.
 - keyboard   : /ask/ and /ask/?q= carry the hash-pinned /js/omnibar.js,
                the asset that focuses the bar on '/', served as JS.
+- refusal-shape: a named refusal declares its route shape with no empty
+               `=<slot>` field — every declared placeholder is filled or
+               left NAMED as a {slot}, and the unfilled slot is named as
+               missing input. No half-formed "It would live at" URL.
 - determinism: three GETs of the same URL return byte-identical bodies.
 
 The renderer + gates prove the bytes; this proves the route. No clock, no
@@ -88,6 +92,40 @@ def attr(body: bytes, name: str) -> str:
         fail("shape", f"data-ask-{name} absent from the /ask/ page")
     # the attribute as the DOM would parse it (entities unescaped)
     return html.unescape(match.group(1))
+
+
+# A declared refusal route is honest: every {slot} placeholder is either
+# filled with a value or left NAMED as a {slot}; an empty `=<slot>` field
+# (the /route?level=30&faction= half-formed URL) is a lie about a
+# destination. The check that would have caught it reads the rendered
+# "It would live at" code element, not a constant.
+_EMPTY_FIELD = re.compile(r"=(?:&|$)")
+
+
+def check_refusal_shape(body: bytes, where: str):
+    """A refusal declares its route shape with no empty field, shows the
+    same route it marks on <main>, and names every unfilled slot as missing
+    input. Class-level over the rendered bytes, not one probe's constant."""
+    page = body.decode("utf-8")
+    route = attr(body, "route")
+    shown = re.search(r"It would live at <code>(.*?)</code>", page)
+    if shown is None:
+        fail("refusal-shape", f"{where}: refusal does not declare a route")
+    declared = html.unescape(shown.group(1))
+    if declared != route:
+        fail("refusal-shape",
+             f"{where}: shown route {declared!r} != data-ask-route {route!r}")
+    if _EMPTY_FIELD.search(route):
+        fail("refusal-shape",
+             f"{where}: refusal route has an empty field tail "
+             f"(a half-formed URL): {route!r}")
+    for slot in re.findall(r"\{(\w+)\}", route):
+        if not re.search(rf"\b{re.escape(slot)}\b", page):
+            fail("refusal-shape",
+                 f"{where}: unfilled {{{slot}}} slot is not named as "
+                 "missing input in the refusal")
+    if "Not built yet" not in page:
+        fail("refusal", f"{where}: refusal does not name the missing input")
 
 
 def main():
@@ -215,17 +253,29 @@ def run_probes(port, server):
     if status != 200:
         fail("answer", f"the answer's link {route} answered {status}")
 
-    # --- a templated probe with no capability: the named refusal -------
+    # --- templated probes with no capability: the named refusal --------
+    # The refusal-shape gate is class-level: it reads the rendered "It
+    # would live at" <code> and refuses any empty `=<slot>` field, so the
+    # old gate that ASSERTED the half-formed /route?level=&faction= route
+    # (thereby blessing this defect) is gone.
     status, _h, body = get(conn, "/ask/?q=where%20to%20go")
     if status != 200:
         fail("refusal", f"the route probe answered {status}")
     if attr(body, "kind") != "refuse_missing":
         fail("refusal", f"kind is {attr(body, 'kind')!r}, expected 'refuse_missing'")
-    route = attr(body, "route")
-    if route != "/route?level=&faction=":
-        fail("refusal", f"refusal route is {route!r}")
-    if "Not built yet" not in body.decode("utf-8"):
-        fail("refusal", "the refusal does not name the missing input")
+    check_refusal_shape(body, "/ask/?q=where%20to%20go")
+    for url in ("/ask/?q=where%20do%20i%20go%20at%2030%20to%20quest",
+                "/ask/?q=stuck%20at%2040%20no%20clue%20where%20to%20go"):
+        status, _h, body = get(conn, url)
+        if status != 200:
+            fail("refusal", f"{url} answered {status}")
+        check_refusal_shape(body, url)
+    # slot overrides fill the slot: no empty field, no unfilled placeholder
+    status, _h, body = get(
+        conn, "/ask/?q=where%20should%20i%20level&level=40&faction=alliance")
+    if status != 200:
+        fail("refusal", f"the faction override probe answered {status}")
+    check_refusal_shape(body, "the faction override probe")
 
     # --- unmatched text: the menu, never a guess ------------------------
     status, _h, body = get(conn, "/ask/?q=why%20is%20the%20moon%20red")
@@ -272,9 +322,9 @@ def run_probes(port, server):
         fail("head", f"HEAD answered {resp.status} with {len(head_body)} B")
 
     conn.close()
-    print("ASK_SERVE_SMOKE OK landing, answer, refusal, menu, slot "
-          "override, static contract, HEAD, 3x byte-identical — all over "
-          "real HTTP")
+    print("ASK_SERVE_SMOKE OK landing, answer, refusal, refusal-shape "
+          "(no half-formed URL), menu, slot override, static contract, "
+          "HEAD, 3x byte-identical — all over real HTTP")
 
 
 if __name__ == "__main__":
