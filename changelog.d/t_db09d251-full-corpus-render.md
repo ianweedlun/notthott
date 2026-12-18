@@ -10,3 +10,12 @@
   the bytes its pages draw from the cache. A deploy with the report and
   cache present serves the renders; a cold build shows the honest
   missing-bake reason (never a client claim).
+
+### Fixed
+
+- Item/NPC pages whose display row exists but carries no `ModelResourcesID_0`
+  now say "This item/creature has no world model" instead of blaming the
+  client for a model it does record (the client-tier icon can still be
+  present). 3,789 corpus entries take the new sentence; the
+  `render-absence-client-lie` gate stays red on the old sentence with a
+  client icon.

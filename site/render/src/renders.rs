@@ -52,14 +52,23 @@ pub enum Kind {
 /// or from the fact that the cache is cold. Only `NoAppearance` (no appearance
 /// / creature-display row exists) may say "the client records no model": a
 /// chain that resolved but could not be textured or whose bytes could not be
-/// drawn gets its own honest wording, so the page cannot blame the client for
-/// a model it does record. `Unknown` is the absence of a terminal reason —
+/// its own honest wording, so the page cannot blame the client for
+/// a model it does record. `NoWorldModel` is the display-row-exists /
+/// no-`ModelResourcesID_0` case: the client may carry an icon, but there
+/// is no world model, so the page names that instead of blaming the
+/// client. `Unknown` is the absence of a terminal reason —
 /// no bake report for this entity — and names the missing source rather than
 /// turning that ignorance into a claim about the client.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Reason {
     /// No appearance / creature-display row exists: the client records no model.
     NoAppearance,
+    /// The display / creature-display row exists but carries no
+    /// `ModelResourcesID_0`, so there is no world model to draw. The client
+    /// may still record an icon for the item; the page must not blame the
+    /// client for a model it does record, and must not claim a world model
+    /// it does not have.
+    NoWorldModel,
     /// A model chain resolved but the bake refused an untextured / no-material
     /// object rather than ship a silhouette.
     TextureRefusal,
@@ -99,6 +108,16 @@ impl Reason {
         ];
         if BYTES.iter().any(|marker| w.contains(marker)) {
             return Reason::MissingBytes;
+        }
+        // The display row exists but names no world model: a distinct
+        // refusal from a missing display row. The client can carry an icon
+        // for such an item, so this must not print the client-has-no-model
+        // sentence (3,789 corpus entries are this shape).
+        const WORLD_MODEL: &[&str] = &[
+            "no modelresourcesid", "no world model", "no model resources",
+        ];
+        if WORLD_MODEL.iter().any(|marker| w.contains(marker)) {
+            return Reason::NoWorldModel;
         }
         Reason::NoAppearance
     }
@@ -187,6 +206,12 @@ impl Kind {
             }
             (Kind::Npc, Reason::NoAppearance) => {
                 "The client records no model for this creature, so the page shows none."
+            }
+            (Kind::Item, Reason::NoWorldModel) => {
+                "This item has no world model, so the page shows none."
+            }
+            (Kind::Npc, Reason::NoWorldModel) => {
+                "This creature has no world model, so the page shows none."
             }
             (Kind::Item, Reason::TextureRefusal) => {
                 "The client records a model for this item, but its textures could not all be bound, so the bake refused to draw it and the page shows none."
@@ -563,6 +588,15 @@ mod tests {
             Reason::NoAppearance
         );
         assert_eq!(Reason::from_why("no Creature row names NPC 9999"), Reason::NoAppearance);
+        // The display row exists but names no world model: a distinct
+        // refusal, and never the client-has-no-model sentence (3,789
+        // corpus entries are this shape).
+        assert_eq!(
+            Reason::from_why(
+                "display 6048 (item 38) carries no ModelResourcesID_0 — this item has no world model"
+            ),
+            Reason::NoWorldModel
+        );
     }
 
     #[test]
@@ -576,8 +610,10 @@ mod tests {
         for (kind, reason) in [
             (Kind::Item, Reason::TextureRefusal),
             (Kind::Item, Reason::MissingBytes),
+            (Kind::Item, Reason::NoWorldModel),
             (Kind::Npc, Reason::TextureRefusal),
             (Kind::Npc, Reason::MissingBytes),
+            (Kind::Npc, Reason::NoWorldModel),
         ] {
             let page = figure_in(&dir, kind, "19019", "Thunderfury", reason);
             assert!(page.contains("render-none"), "{page}");

@@ -39,8 +39,12 @@ let block = renders::figure(Kind::Item, &item.id.to_string(), &title);
   appearance / creature-display row exists says the client records no model —
   `<p class="render render-none" data-render="absent">The client records no
   model for this item, so the page shows none.</p>` A chain that resolved but
-  could not be textured, or whose bytes could not be fetched or drawn, gets its
-  own honest wording instead of blaming the client for a model it does record.
+  could not be textured, or whose bytes could not be fetched or drawn, gets
+  its own honest wording instead of blaming the client for a model it does
+  record. A display row that exists but carries no `ModelResourcesID_0` gets
+  its own sentence — `This item has no world model, so the page shows none.`
+  — because the client may still record an icon; the page names the missing
+  world model rather than blaming the client for a model it does record.
   A build with no report has NO terminal reason, so it names the missing
   source: `<p class="render render-none" data-render="absent">This build has
   no baked render for this item and no bake report naming why, so the page
