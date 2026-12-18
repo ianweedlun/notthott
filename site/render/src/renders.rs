@@ -80,15 +80,32 @@ fn is_entity_id(id: &str) -> bool {
 }
 
 fn has_png_in(root: &Path, kind: Kind, id: &str) -> bool {
+    png_in(root, kind, id).is_some()
+}
+
+/// The file a page's render is drawn from: the bake's cache first, then the
+/// copy it published into the served tree. `None` when neither holds a
+/// non-empty file for this kind/id — the one definition of "this entity has a
+/// render", so the warm check and a build that ships the bytes cannot drift.
+pub fn png_in(root: &Path, kind: Kind, id: &str) -> Option<PathBuf> {
     if !is_entity_id(id) {
-        return false;
+        return None;
     }
     let path = root.join(kind.dir()).join(format!("{id}.png"));
-    path.is_file() && path.metadata().map(|m| m.len() > 0).unwrap_or(false)
+    match path.metadata() {
+        Ok(m) if m.is_file() && m.len() > 0 => Some(path),
+        _ => None,
+    }
+}
+
+/// [`png_in`] over the two real roots: the cache the bake writes, then the
+/// served copy a `--serve` run leaves beside the site.
+pub fn source(kind: Kind, id: &str) -> Option<PathBuf> {
+    png_in(&cache_dir(), kind, id).or_else(|| png_in(&served_dir(), kind, id))
 }
 
 pub fn has(kind: Kind, id: &str) -> bool {
-    has_png_in(&cache_dir(), kind, id) || has_png_in(&served_dir(), kind, id)
+    source(kind, id).is_some()
 }
 
 pub fn src_for(kind: Kind, id: &str) -> String {
