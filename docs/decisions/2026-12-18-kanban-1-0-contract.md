@@ -50,7 +50,10 @@ squash auto-merge pinned to that head, disarm on any real push, and carry
 - The event-heal lane dispatches CI at any same-repo head with zero
   check-runs past the event-delay lag — a bridge for dropped events,
   never a path around them. A healed run carries the head sha and is
-  genuine evidence.
+  genuine evidence. **In flight** (PR #685): script, units and dispatch
+  trigger are not on main until that PR lands; until then a
+  dropped-event stall is handled by the manual fallback (rerun or
+  dispatch at the exact head), never by relaxing the evidence bar.
 
 ## R5 — The served tree proves every merge
 
