@@ -72,11 +72,13 @@ ROUTE_TABLE = {
 # Slot values that may carry a concrete id resolution (answer outcomes):
 # intent -> (the slot whose value a resolver resolves to a page id, the
 # page kind of the resolved route). Recipe probes carry the crafted
-# thing's name in the `item` slot and resolve to /spell/<id>/.
+# thing's name in the `item` slot and resolve to /spell/<id>/; npc probes
+# carry the NPC's name in the same `item` slot and resolve to /npc/<id>/.
 _RESOLVABLE = {
     "item": ("item", "item"),
     "quest": ("quest", "quest"),
     "recipe": ("item", "spell"),
+    "npc": ("item", "npc"),
 }
 
 # kind_word values from the ask templates -> the index's canonical kind.
@@ -250,11 +252,17 @@ def read_slots(intent, result):
 
 
 def _format_route(pattern, slots):
-    """Fill a route pattern from slots; unfilled named fields stay named."""
+    """Fill a route pattern from slots; unfilled named fields stay named.
+
+    A slot the player never gave is left as its {name} placeholder, so a
+    refusal declares the route shape honestly instead of rendering an
+    empty `=<slot>` field that reads as a destination. Never a guess.
+    """
     route = pattern
     for key in sorted(re.findall(r"\{(\w+)\}", pattern)):
         value = slots.get(key)
-        route = route.replace("{" + key + "}", str(value) if value else "")
+        route = route.replace(
+            "{" + key + "}", str(value) if value else "{" + key + "}")
     return route
 
 

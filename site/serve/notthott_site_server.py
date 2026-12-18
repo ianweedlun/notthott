@@ -31,6 +31,7 @@ import hashlib
 import html
 import importlib.util
 import json
+import re
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -108,6 +109,18 @@ def _href(route: str) -> str:
     return html.escape(quote(route, safe="/?&=:._-()[]"), quote=True)
 
 
+def _is_concrete_route(route: str) -> bool:
+    """A route is linkable only when no template field is left unfilled.
+
+    ROUTE_TABLE names ids as /<kind>/<id>/ and slots as {slot};
+    _format_route fills the {} fields and a resolver rewrites resolved
+    kinds into concrete /<kind>/<n>/ URLs. A route still carrying an
+    angle-bracket or brace field is a pattern, not a page: linking it
+    hands the player a 404, so the renderer names the absence instead.
+    """
+    return not any(c in route for c in "<>{}")
+
+
 def render_ask(outcome, q: str | None, css_link: str, script: str) -> bytes:
     """The /ask/ page bytes: deterministic in (q, overrides) alone.
 
@@ -162,11 +175,28 @@ def render_ask(outcome, q: str | None, css_link: str, script: str) -> bytes:
             f"<p>Half-remembered it? <a href=\"{_href('/search/?q=' + str(name))}\">"
             f"Search for it</a> instead.</p>\n")
     elif kind == "answer":
-        # A shipped route without a resolver path — the search shell, which
-        # serves the query. Only /search/ routes link; nothing else ships.
-        parts.append(
-            f"<p>That answer lives at <a href=\"{_href(route)}\">"
-            f"{html.escape(route)}</a>.</p>\n")
+        # A shipped capability whose route is still a template pattern
+        # names no concrete page: the resolver was not consulted (no
+        # captured name slot) or this intent has no resolver path. Only a
+        # concrete route — the search shell, /search/?q=... — links; a
+        # pattern would hand the player a 404, so name the absence instead.
+        # Never a guess. (The old "Only /search/ routes link; nothing else
+        # ships" claim was false: recipe/quest/npc patterns reached this
+        # branch and were linked raw.)
+        if _is_concrete_route(route):
+            parts.append(
+                f"<p>That answer lives at <a href=\"{_href(route)}\">"
+                f"{html.escape(route)}</a>.</p>\n")
+        else:
+            parts.append(
+                f"<p class=\"absent\">I matched the "
+                f"{html.escape(str(intent))} question, but it names no "
+                "specific page — nothing guessed.</p>\n")
+            if q:
+                parts.append(
+                    f"<p>Half-remembered it? "
+                    f"<a href=\"{_href('/search/?q=' + q)}\">"
+                    f"Search for &ldquo;{html.escape(q)}&rdquo;</a>.</p>\n")
     elif kind == "refuse_missing":
         capability = outcome.get("capability")
         owner = (f"the &ldquo;{html.escape(str(capability))}&rdquo; row"
@@ -176,6 +206,16 @@ def render_ask(outcome, q: str | None, css_link: str, script: str) -> bytes:
             f"</p>\n"
             f"<p>It would live at <code>{html.escape(route)}</code>, under "
             f"{owner}. No link until it ships.</p>\n")
+        # An unfilled {slot} in the declared route names exactly what the
+        # player did not give. Name that absence in prose too: a missing
+        # value renders as a named absence with the reason (site/AGENTS.md),
+        # never an empty `=<slot>` field dressed as a destination.
+        missing_slots = re.findall(r"\{(\w+)\}", route)
+        if missing_slots:
+            named = ", ".join(html.escape(s) for s in missing_slots)
+            parts.append(
+                f"<p>The route needs {named} — the unfilled slot names "
+                "what you did not give.</p>\n")
     else:  # menu
         parts.append(
             "<p class=\"absent\">I have no template for that — and I do not "
