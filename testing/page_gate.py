@@ -79,12 +79,19 @@ RENDER_ABSENCE_BY_REASON = {
     },
 }
 CLIENT_NO_MODEL = "client records no model"
-# The client-recorded display/appearance id a page itself carries: the World
-# DB "Display ids" row (179 npc pages shipped it), an explicitly stamped
-# appearance/display id, or the client-tier icon fdid (18,456 item pages).
+# The model/appearance id a page itself carries: the World DB "Display ids"
+# row (179 npc pages shipped it; an item's display row is the same World DB
+# row), an explicitly stamped appearance/display id, or a ModelResourcesID_0
+# row. A client-tier icon fdid is a texture, not a model — t_c0f211ae showed
+# an icon-only item page carrying the old client sentence while the bake
+# report said the display had no world model, and flagging it was a false
+# positive. The icon stays a texture; only model/appearance evidence counts.
 DISPLAY_ID_ROW = re.compile(r'<th scope="row">Display ids</th><td>(\d+)</td>')
 APPEARANCE_ID_ATTR = re.compile(r'data-(?:appearance|display)-id="(\d+)"')
-CLIENT_ICON = re.compile(r'data-icon="(\d+)"[^>]*data-tier="client"')
+MODEL_RESOURCE_ROW = re.compile(
+    r'<th scope="row">(?:ModelResourcesID_0|Model)</th><td>(\d+)</td>')
+MODEL_RESOURCE_ATTR = re.compile(
+    r'data-(?:model|model-resource)-id="(\d+)"')
 # The warm shape, byte-for-byte what `renders::figure` writes; src and alt are
 # captured so the rule can demand this page's key and this page's entity.
 NPC_RENDER_FIGURE_RE = re.compile(
@@ -3402,23 +3409,28 @@ def check_shell_omnibar(dist: Path):
         fail("shell-omnibar", "no page in the tree carries the omnibar")
 
 
-def client_recorded_id(page_html: str):
-    """The display/appearance id the page itself says the client records.
+def model_or_appearance_id(page_html: str):
+    """The model/appearance id the page itself records, or None.
 
-    The shipped defect (t_a1e7e4df) printed "the client records no model" on
-    179 npc pages carrying a World DB "Display ids" row and on item pages
-    stamping a client-tier icon — the same page disproved the sentence. Named
-    by kind of evidence so a failure can quote what contradicted the claim.
+    Only a model/appearance row disproves "the client records no model":
+    a World DB "Display ids" row, an explicitly stamped appearance/display
+    id, or a ModelResourcesID_0 row/attribute. A client-tier icon fdid is
+    a texture, not a model — the same page can carry an icon and still have
+    no world model, so the icon is not evidence (t_c0f211ae). Named by
+    kind of evidence so a failure can quote what contradicted the claim.
     """
     m = DISPLAY_ID_ROW.search(page_html)
     if m:
         return ("Display ids", m.group(1))
+    m = MODEL_RESOURCE_ROW.search(page_html)
+    if m:
+        return ("ModelResourcesID_0", m.group(1))
     m = APPEARANCE_ID_ATTR.search(page_html)
     if m:
         return ("appearance/display id", m.group(1))
-    m = CLIENT_ICON.search(page_html)
+    m = MODEL_RESOURCE_ATTR.search(page_html)
     if m:
-        return ("client icon fdid", m.group(1))
+        return ("model resource id", m.group(1))
     return None
 
 
@@ -3439,14 +3451,14 @@ def _render_absence_page(id_: int, kind: str, dist: Path):
             "dressed as an answer, not a named refusal",
         )
     if CLIENT_NO_MODEL in sentence.lower():
-        evidence = client_recorded_id(page.raw)
+        evidence = model_or_appearance_id(page.raw)
         if evidence is not None:
             label, value = evidence
             fail(
                 "render-absence-client-lie",
-                f"{kind} {id_}: the page carries a client-recorded {label} "
-                f"{value}, yet says {sentence!r} — the client records a "
-                "model; the absence must name the resolver's terminal reason "
+                f"{kind} {id_}: the page carries a {label} {value}, yet says "
+                f"{sentence!r} — the page records a model/appearance row, so "
+                "the absence must name the resolver's terminal reason "
                 "(textures could not be bound / no baked render / no "
                 "appearance row), not blame the client",
             )
@@ -3455,12 +3467,18 @@ def _render_absence_page(id_: int, kind: str, dist: Path):
 def check_render_absence_reason(dist: Path):
     """The absence sentence is a terminal reason, never a claim about the client.
 
-    `renders::Kind::absence()` has exactly four sentences per kind, one per
-    resolver terminal reason. A fifth sentence is a guess. And "the client
+    `renders::Kind::absence()` has exactly one sentence per resolver
+    terminal reason (no-appearance, texture-refusal, missing-bytes,
+    unknown, no-world-model, no-appearance-row, blank-model), copied in
+    full above so the gate can derive the text. A page whose absence is
+    any OTHER sentence is a guess dressed as an answer. And "the client
     records no model" is honest ONLY when the build's report says no
-    appearance/creature-display row exists — never on a page whose own World
-    DB row or client icon records an id for that entity. Both kinds, so the
-    item and npc templates cannot drift apart.
+    appearance/creature-display row exists — never on a page whose own
+    World DB row, ModelResourcesID_0 row, or stamped appearance id records
+    an id for that entity. A client-tier icon is a texture, not a model:
+    an icon-only page is honest when the report says the display carries
+    no world model, so the icon is not evidence here (t_c0f211ae). Both
+    kinds, so the item and npc templates cannot drift apart.
     """
     for kind in ("item", "npc"):
         dir_ = dist / kind
@@ -3871,18 +3889,41 @@ def plant(page_html: str, rule: str) -> str:
             count=1, flags=re.S,
         )
     if rule == "render-absence-evidence":
-        # A client-recorded display/appearance id on the same page: the World
-        # DB "Display ids" row for an npc, the stamped client icon for an item.
-        # This is the evidence the shipped lie printed two inches below itself.
-        if "item-card" in page_html:
-            return page_html.replace(
-                "</main>",
-                '<img src="/icon/135349.png" alt="icon" data-icon="135349" '
-                'data-tier="client"></main>', 1)
+        # A model/appearance id on the same page: the World DB "Display ids"
+        # row (the genuine display/appearance evidence the shipped lie
+        # printed two inches below itself). This is the #694 plant, and it
+        # now carries that evidence on both kinds — an item's display row is
+        # the same World DB row, not a client icon.
         return page_html.replace(
             "</main>",
             '<table><tr><th scope="row">Display ids</th><td>7937</td></tr>'
             "</table></main>", 1)
+    if rule == "render-absence-model-row":
+        # A page carrying a real ModelResourcesID_0 row must not say the
+        # client records no model: the row is the model the sentence denies.
+        html = re.sub(
+            r'(<p class="render render-none" data-render="absent">).*?(</p>)',
+            lambda m: m.group(1)
+            + RENDER_ABSENCE_BY_REASON["item"]["no-appearance"] + m.group(2),
+            page_html, count=1, flags=re.S)
+        return html.replace(
+            "</main>",
+            '<table><tr><th scope="row">ModelResourcesID_0</th>'
+            "<td>12345</td></tr></table></main>", 1)
+    if rule == "render-absence-icon-only":
+        # The false positive (t_c0f211ae): a client-tier icon fdid is a
+        # texture, not a model. An icon-only page carrying the old client
+        # sentence is honest when the bake report says the display has no
+        # world model — the icon must not be read as model evidence.
+        html = re.sub(
+            r'(<p class="render render-none" data-render="absent">).*?(</p>)',
+            lambda m: m.group(1)
+            + RENDER_ABSENCE_BY_REASON["item"]["no-appearance"] + m.group(2),
+            page_html, count=1, flags=re.S)
+        return html.replace(
+            "</main>",
+            '<img src="/icon/135009.png" alt="icon" data-icon="135009" '
+            'data-tier="client"></main>', 1)
     if rule == "render-absence-no-model":
         # Put the client-has-no-model sentence back on a cold page.
         kind = "item" if "item-card" in page_html else "npc"
@@ -4337,8 +4378,29 @@ def self_test(dist: Path):
                                  "render-absence-client-lie"))
     refuse("render-absence-client-lie", "render-absence-client-lie (npc)")
     npc_absence.write_text(pristine[npc_absence])
+    # The false positive (t_c0f211ae): an icon-only page carrying the old
+    # client sentence must stay green. A client-tier icon fdid is a texture,
+    # not a model; the page is honest when the report says the display has no
+    # world model. This is the negative control for the narrowed trigger —
+    # the same sentence and icon as the refusal, minus the model/appearance
+    # row that makes it a lie.
+    icon_page = item_dir / "870/index.html"
+    icon_page.write_text(plant(pristine[icon_page],
+                              "render-absence-icon-only"))
+    allow("render-absence-client-lie (icon-only, t_c0f211ae)")
+    icon_page.write_text(pristine[icon_page])
+    # The positive control for the narrowed trigger: a real ModelResourcesID_0
+    # row plus the client sentence is still a lie, and the rule must die by
+    # the model evidence, not the icon. Same page, same sentence, one row
+    # more — the row is what makes it a refusal.
+    model_row_page = item_dir / "870/index.html"
+    model_row_page.write_text(plant(pristine[model_row_page],
+                                   "render-absence-model-row"))
+    refuse("render-absence-client-lie",
+           "render-absence-model-row (ModelResourcesID_0, t_c0f211ae)")
+    model_row_page.write_text(pristine[model_row_page])
     # Positive controls: BOTH refusal classes on BOTH kinds, each on a page
-    # that also carries a client display/appearance id. These must stay green
+    # that also carries a model/appearance id. These must stay green
     # — an honest refusal is a pass, not a defect.
     refusal_pages = (("item", item_dir / "870/index.html"),
                      ("npc", npc_dir / "2/index.html"))
