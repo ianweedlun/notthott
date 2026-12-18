@@ -8,7 +8,11 @@
  * second opinion.
  *
  * Supported filters (the index carries these fields):
- *   kind   item | spell | quest       (words: item/items, spell/spells, quest/quests)
+ *   kind   item | quest | npc | spell | zone
+ *          (words: item/items, quest/quests, npc/npcs, spell/spells,
+ *          zone/zones — every kind the index ships, never a shorter list:
+ *          a kind word the parser does not know stays in the text half and
+ *          zero-states a query the index can answer)
  *   id     one id, or a range 100-200 (also "id 100-200")
  * Everything else is the text half of the query, matched against names.
  * A filter the index cannot carry is not silently applied: there is no
@@ -24,7 +28,11 @@
     spell: 'spell',
     spells: 'spell',
     quest: 'quest',
-    quests: 'quest'
+    quests: 'quest',
+    npc: 'npc',
+    npcs: 'npc',
+    zone: 'zone',
+    zones: 'zone'
   };
 
   var STOP_PREFIX = /^(?:show me|show me the|find|search for|i want|give me)\s+/i;
@@ -43,12 +51,12 @@
     var ids = [];
     var m;
 
-    // Kind words as standalone words. The pilot's index has three kinds;
-    // a name that happens to contain the word is the accepted ambiguity
+    // Kind words as standalone words. The index ships five kinds; a name
+    // that happens to contain one of the words is the accepted ambiguity
     // of a name search: the word still parses as a kind chip, and when
     // that chip excludes every text match, filterEntries retries the
     // query as pure text (the zero-result fallback there).
-    work = work.replace(/\b(item|items|spell|spells|quest|quests)\b/gi, function (word) {
+    work = work.replace(/\b(item|items|spell|spells|quest|quests|npc|npcs|zone|zones)\b/gi, function (word) {
       kinds.push(KIND_WORDS[word.toLowerCase()]);
       return ' ';
     });
@@ -97,11 +105,13 @@
 
   /// Rebuild a query string from chips (canonical order: text, kind,
   /// id). Used for history/links; the page renders chips as the source.
+  var KIND_PLURAL = { item: 'items', quest: 'quests', npc: 'npcs',
+                      spell: 'spells', zone: 'zones' };
   function chipsQuery(chips) {
     var parts = [];
     chips.forEach(function (c) {
       if (c.kind === 'text') parts.push(c.value);
-      else if (c.kind === 'kind') parts.push(c.value === 'item' ? 'items' : c.value === 'spell' ? 'spells' : 'quests');
+      else if (c.kind === 'kind') parts.push(KIND_PLURAL[c.value] || c.value);
       else if (c.kind === 'id') parts.push(c.value);
     });
     return trim(parts.join(' '));
@@ -181,8 +191,10 @@
 
   /// Facets from the result set: kind counts and the id span. No
   /// fixed panel of 40 checkboxes; these numbers are the result set.
+  /// The kind keys are every kind the index ships, in the index's own
+  /// order — a kind missing here is a kind the panel silently hides.
   function facetsFor(entries) {
-    var kinds = { item: 0, spell: 0, quest: 0 };
+    var kinds = { item: 0, quest: 0, npc: 0, spell: 0, zone: 0 };
     var min = null;
     var max = null;
     entries.forEach(function (entry) {

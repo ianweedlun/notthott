@@ -158,7 +158,7 @@ def data_spans(kind: str, data: bytes) -> list[tuple[int, int]]:
     identity/spawn/drop/vendor/quest tables carry the stamp, so the budget
     bounds the design shell around them.
     """
-    if kind in ("item", "quest", "spell", "npc"):
+    if kind in ("zone", "item", "quest", "spell", "npc"):
         spans = [
             (m.start(), m.end())
             for m in TABLE_RE.finditer(data)

@@ -4,8 +4,12 @@
  *
  *   node render_batch.js --manifest jobs.json
  *   jobs: [{"m2": path, "skin": path, "surfaces": {...}, "geosets": [...],
- *           "out": path, "size": 640, "yaw": -14, "pitch": 5}, ...]
- *   prints {"rendered": n, "failed": [...]}
+ *           "out": path, "size": 640, "yaw": -14, "pitch": 5, "camera": whole}, ...]
+ *   prints {"rendered": n, "failed": [...], "drawn": {...}, "receipts": {...}}
+ *
+ * The receipts carry each job's camera, triangle count, bound surface count and
+ * the texture slots it sampled with nothing bound; a caller that must not ship
+ * an untextured object (the asset-render bake) reads `untextured` and refuses.
  *
  * The caller (avatar_look.py) owns extraction and cache; this file turns a job
  * into PNG bytes and never invents a destination. One node process is what
@@ -28,6 +32,7 @@ let model = null, modelKey = null;
 let rendered = 0;
 const failures = [];
 const drawn = {};
+const receipts = {};
 
 for (const job of jobs) {
   try {
@@ -39,11 +44,15 @@ for (const job of jobs) {
     const out = draw(job, model);
     fs.writeFileSync(job.out, out.png);
     drawn[job.out] = out.drawn;
+    receipts[job.out] = {
+      camera: out.camera, tris: out.tris, surfaces: out.surfaces,
+      untextured: out.untextured,
+    };
     rendered += 1;
   } catch (err) {
     failures.push({ out: job.out, error: String((err && err.message) || err) });
   }
 }
 
-console.log(JSON.stringify({ rendered, failed: failures, drawn }));
+console.log(JSON.stringify({ rendered, failed: failures, drawn, receipts }));
 if (failures.length) process.exitCode = 1;
