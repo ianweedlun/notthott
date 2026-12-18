@@ -135,6 +135,9 @@ The tests did not change — only the name. "Provenance," "receipts," and
 11. Release stage names: [`2026-12-17-beta-means-feature-complete.md`](docs/decisions/2026-12-17-beta-means-feature-complete.md) —
     beta = feature complete and still discovering bugs; alpha = features
     unfinished.
+12. CI event-heal lane: [`2026-12-18-ci-event-heal-lane.md`](docs/decisions/2026-12-18-ci-event-heal-lane.md) —
+    a head with no check-runs past the event-delay lag gets CI dispatched
+    at it; deterministic, no model, refuses by name when disarmed.
 
 Everything else in `docs/decisions/archive/` is history: the bake-off and
 its addendum (decided by the Rust spike verdict), the spike verdict itself

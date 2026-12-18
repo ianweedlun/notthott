@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The event-heal lane (testing/ci_event_heal.py, 2026-12-18) fires this
+  # workflow at a head when GitHub's webhook routing drops the push or
+  # pull_request event — run execution stays healthy while event delivery
+  # flaps, and a head without check-runs cannot pass the exact-head gate.
+  # This trigger is the bridge: the same API path `gh run rerun` uses.
+  workflow_dispatch:
 
 jobs:
   contract:
