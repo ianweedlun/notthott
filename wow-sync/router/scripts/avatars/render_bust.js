@@ -434,6 +434,41 @@ function portraitFrame(mesh, tris, axes, opts) {
   };
 }
 
+/**
+ * The whole-mesh camera: the object's own silhouette in *camera* space.
+ *
+ * A bust is framed on a head the way a portrait is; an object has no head, and
+ * `bustFrame` crops one out of whatever crosses the head band's z range — the
+ * measured defect on item 25, whose sword came out as a hilt with the blade
+ * outside the frame. This frame takes every drawn vertex, projects it on the
+ * camera's right/up axes, and fits the larger span into the square with a
+ * symmetric margin. Anchoring on the camera axes (not model z) keeps a model
+ * whose pivot leans, or whose long axis runs horizontally, inside the frame.
+ */
+function wholeFrame(mesh, tris, axes, opts) {
+  const { right, up } = axes;
+  let rlo = Infinity, rhi = -Infinity, ulo = Infinity, uhi = -Infinity;
+  for (const t of tris) {
+    for (let k = 0; k < 3; k++) {
+      const v = t[k];
+      const x = mesh.pos[v * 3], y = mesh.pos[v * 3 + 1], z = mesh.pos[v * 3 + 2];
+      const r = x * right[0] + y * right[1] + z * right[2];
+      const u = x * up[0] + y * up[1] + z * up[2];
+      if (r < rlo) rlo = r;
+      if (r > rhi) rhi = r;
+      if (u < ulo) ulo = u;
+      if (u > uhi) uhi = u;
+    }
+  }
+  if (!Number.isFinite(rlo) || !Number.isFinite(ulo)) {
+    throw new Error('whole-frame: no triangles to frame');
+  }
+  const margin = Math.max(opts && opts.margin === undefined ? 0.06 : opts.margin, 0);
+  const span = Math.max(rhi - rlo, uhi - ulo, 1e-4);
+  const side = span * (1 + 2 * margin);
+  return { side, cx: (rlo + rhi) / 2, cy: (ulo + uhi) / 2, span, margin, whole: true };
+}
+
 function render(mesh, tris, surfaces, opts) {
   const { width, height, yaw, pitch } = opts;
   const gamma = opts.gamma === undefined ? 1 : opts.gamma;
@@ -461,7 +496,9 @@ function render(mesh, tris, surfaces, opts) {
   // the floor, and tilting the camera to find it walked the head out of a
   // z-anchored frame.
   const frame = opts.frame || bustFrame(mesh, tris);
-  const view = portraitFrame(mesh, tris, { right, up }, opts);
+  const view = opts.camera === 'whole'
+    ? wholeFrame(mesh, tris, { right, up }, opts)
+    : portraitFrame(mesh, tris, { right, up }, opts);
   const proj = new Float32Array(mesh.count * 3);
   const seen = new Uint8Array(mesh.count);
   for (const t of tris) {
@@ -706,19 +743,38 @@ function draw(job, mesh) {
   if (open.length) throw new Error(open.join('; '));
   const all = triangles(mesh, chosen);
   const headFraction = job.head_fraction === undefined ? 0.42 : job.head_fraction;
-  const frame = bustFrame(mesh, all, { hunched: !!job.hunched, headFraction });
-  const bust = bustTriangles(mesh, all, frame);
+  // The camera is a property of the job, never a guess from the mesh: a
+  // character is a head to frame (`portrait`), an object is a silhouette to
+  // fit (`whole`). A whole-mesh job keeps every drawn triangle; only a
+  // portrait crops the legs.
+  const camera = job.camera === 'whole' ? 'whole' : 'portrait';
+  const frame = camera === 'whole'
+    ? null
+    : bustFrame(mesh, all, { hunched: !!job.hunched, headFraction });
+  const drawn = camera === 'whole' ? all : bustTriangles(mesh, all, frame);
+  // Which texture slots the drawn batches actually sample. A run with no
+  // surface is skipped by the rasteriser (it paints nothing), which is the
+  // right refusal for a bust whose customisation omitted a page — and a silent
+  // hole in an object render, where every batch is meant to be textured. The
+  // receipt names them so the caller refuses rather than shipping a silhouette.
+  const batchSlots = new Set();
+  for (const s of chosen) {
+    for (const b of (mesh.batches.get(s.index) || [])) batchSlots.add(b.slot);
+  }
+  const untextured = [...batchSlots]
+    .filter((slot) => !surfaces.has(slot) && !surfaces.has('*'))
+    .sort((a, b) => a - b);
   const size = job.size || 88;
   return {
-    png: render(mesh, bust, surfaces, {
-      width: size, height: size, frame,
+    png: render(mesh, drawn, surfaces, {
+      width: size, height: size, frame, camera,
       yaw: (job.yaw === undefined ? -14 : job.yaw) * Math.PI / 180,
       pitch: (job.pitch === undefined ? 5 : job.pitch) * Math.PI / 180,
       headFraction,
-      margin: job.margin === undefined ? 0.10 : job.margin,
+      margin: job.margin === undefined ? (camera === 'whole' ? 0.06 : 0.10) : job.margin,
       gamma: job.gamma === undefined ? 1 : job.gamma,
     }),
-    frame, tris: bust.length, surfaces: surfaces.size,
+    camera, frame, tris: drawn.length, surfaces: surfaces.size, untextured,
     drawn: [...new Set(chosen.map((s) => s.id))].sort((a, b) => a - b),
   };
 }
@@ -773,12 +829,46 @@ function selfTest() {
   const wide = portraitFrame(plain, plain.tris, axes, { headFraction: 0.5, margin: 0.10 });
   check(Math.abs(wide.headH / wide.side - 0.5) < 1e-9, `garment look did not widen: ${wide.headH / wide.side}`);
 
+  // A long horizontal bar is the shape a bust camera cannot hold: `bustFrame`
+  // derives its side from the head/vertical extent, so a sword laid across it
+  // projects far outside the canvas — the measured item-25 defect. The
+  // whole-mesh camera fits the silhouette on the camera's own axes instead.
+  const bar = (z) => {
+    const pos = [-50, 0, z, 50, 0, z, 0, 1, z, 0, -1, z];
+    return {
+      pos: Float32Array.from(pos), count: 4,
+      tris: [[0, 1, 2, 0, 0], [1, 3, 0, 0, 3]],
+    };
+  };
+  const flat = bar(0), lifted = bar(100);
+  const all = [[0, 1, 2, 0, 0, 0], [1, 3, 0, 0, 3, 0]];
+  const camera = wholeFrame(lifted, all, axes, {});
+  check(camera.side > 100, `whole camera is ${camera.side} wide for a 100-unit bar`);
+  check(Math.abs(camera.cx) < 1e-9, `whole camera is off-centre in right: ${camera.cx}`);
+  check(Math.abs(camera.cy - 100) < 1e-9, `whole camera is off-centre in up: ${camera.cy}`);
+  const half = camera.side / 2;
+  let outside = 0;
+  for (const t of all) {
+    for (let k = 0; k < 3; k++) {
+      const v = t[k], x = lifted.pos[v * 3], z = lifted.pos[v * 3 + 2];
+      if (Math.abs(x - camera.cx) > half || Math.abs(z - camera.cy) > half) outside += 1;
+    }
+  }
+  check(outside === 0, `${outside} bar vertex/vertices fell outside the whole camera`);
+  const bust = bustFrame(flat, all);
+  check(bust.side < 100, `the bust frame could hold the bar (${bust.side}) — the defect case is gone`);
+  let refused = false;
+  try { wholeFrame(flat, [], axes, {}); } catch (error) {
+    refused = String(error.message).startsWith('whole-frame: no triangles');
+  }
+  check(refused, 'an empty mesh was framed instead of refused by name');
+
   if (failures.length) {
     console.error(`FAIL self-test: ${failures.length} check(s)`);
     for (const f of failures) console.error(`  ${f}`);
     return 1;
   }
-  console.log("PASS self-test: the camera ignores what grows above the head (7 checks)");
+  console.log("PASS self-test: the camera ignores what grows above the head; a nut no bust frame holds is framed whole (12 checks)");
   return 0;
 }
 
@@ -812,19 +902,20 @@ if (require.main === module) {
     const surfaces = new Map();
     if (atlasPath) surfaces.set('*', loadAtlas(atlasPath));
     const all = triangles(mesh, mesh.sections);
-    const frame = bustFrame(mesh, all);
-    const bust = bustTriangles(mesh, all, frame);
+    const camera = arg('camera', 'portrait') === 'whole' ? 'whole' : 'portrait';
+    const frame = camera === 'whole' ? null : bustFrame(mesh, all);
+    const drawn = camera === 'whole' ? all : bustTriangles(mesh, all, frame);
     const width = +arg('size', 88);
-    fs.writeFileSync(outPath, render(mesh, bust, surfaces, {
-      width, height: width, frame,
+    fs.writeFileSync(outPath, render(mesh, drawn, surfaces, {
+      width, height: width, frame, camera,
       yaw: (+arg('yaw', -14)) * Math.PI / 180,
       pitch: (+arg('pitch', 5)) * Math.PI / 180,
       headFraction: +arg('head-fraction', 0.42),
-      margin: +arg('margin', 0.02),
+      margin: +arg('margin', camera === 'whole' ? 0.06 : 0.02),
     }));
     console.log(JSON.stringify({
-      ok: true, out: outPath, size: width, tris: bust.length,
-      frame: [+frame.zBottom.toFixed(3), +frame.zTop.toFixed(3)],
+      ok: true, out: outPath, size: width, tris: drawn.length, camera,
+      frame: frame ? [+frame.zBottom.toFixed(3), +frame.zTop.toFixed(3)] : null,
       atlas: atlasPath ? `${surfaces.get('*').width}x${surfaces.get('*').height}` : 'flat',
       txids: mesh.txids,
     }));
@@ -832,6 +923,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  loadModel, triangles, bustTriangles, bustFrame, headBand, portraitFrame, render, loadAtlas,
-  loadBlp, encodePng, buildPage, resolveSurface, drawList, draw,
+  loadModel, triangles, bustTriangles, bustFrame, headBand, portraitFrame, wholeFrame, render,
+  loadAtlas, loadBlp, encodePng, buildPage, resolveSurface, drawList, draw,
 };

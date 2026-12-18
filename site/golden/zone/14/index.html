@@ -6,7 +6,7 @@
 <link rel="icon" href="data:,">
 <title>Durotar — notthott</title>
 <link rel="stylesheet" href="/css/base.css?v=a3af19dc9751230f">
-<link rel="stylesheet" href="/css/site.css?v=a0c0567ad5192e2c">
+<link rel="stylesheet" href="/css/site.css?v=8e875eb6aaf519d5">
 
 </head>
 <body>
@@ -16,11 +16,10 @@
     <a class="brand" href="/">notthott<span class="brand-thin">the Forever answer · every number names its source</span></a>
     <nav class="nav" aria-label="Main">
       <a href="/">Home</a>
-      <a href="/search/">Search</a>
-      <a href="/ask/">Ask</a>
       <a href="/prove-it/">Prove it</a>
       <a href="/about/">About</a>
     </nav>
+    <form class="omnibar" role="search" action="/search/" method="get"><input id="omnibar" name="q" type="search" placeholder="Search or ask" autocomplete="off" aria-label="Search or ask"></form>
   </div>
 </header>
 <main id="main" class="shell-main">
@@ -40,6 +39,14 @@
 <tr><th scope="row">Map image</th><td data-field="zone_map_image" class="absent">none — the pinned corpus carries the map's own name (Map.csv) but no WorldMapArea table and no world-map texture, so no image can be drawn</td></tr>
 </tbody>
 </table>
+<h2>Quests</h2>
+<p class="src-note">Quests: every row of the quest merge whose own client area id is this area (quests.json sha256 cab2ffbdbc21e7394be6f8fa4ac7e1288848ba89c97d1579598c0bc290ca1b2f), listed by name then id; the rows and the count above read one table, r_quests.</p><div class="table-wrap" tabindex="0" role="region" aria-label="Quests in this zone"><table><thead><tr><th scope="col">Quest</th><th scope="col">Level</th><th scope="col">Requires level</th></tr></thead><tbody><tr><td data-field="zone_quest_name" data-value="Link Trading Quest" data-source="wow_forever.db/quests/705" data-built-at="2026-11-18T11:06:40Z" data-tier="kb" ><a href="/quest/705/">Link Trading Quest</a></td><td data-field="zone_quest_level" data-value="20" data-source="wow_forever.db/quests/705" data-built-at="2026-11-18T11:06:40Z" data-tier="kb" >20</td><td data-field="zone_quest_required_level" data-value="15" data-source="wow_forever.db/quests/705" data-built-at="2026-11-18T11:06:40Z" data-tier="kb" >15</td></tr><tr><td data-field="zone_quest_name" data-value="The Example Bounty" data-source="wow_forever.db/quests/700" data-built-at="2026-11-18T11:06:40Z" data-tier="kb" ><a href="/quest/700/">The Example Bounty</a></td><td data-field="zone_quest_level" data-value="12" data-source="wow_forever.db/quests/700" data-built-at="2026-11-18T11:06:40Z" data-tier="kb" >12</td><td data-field="zone_quest_required_level" data-value="10" data-source="wow_forever.db/quests/700" data-built-at="2026-11-18T11:06:40Z" data-tier="kb" >10</td></tr></tbody></table></div>
+<h2>NPCs</h2>
+<p class="absent" data-absent="1">none — this page has no NPCs table yet: the read model carries no quest-giver/turn-in id join, and the spawn-to-ui-map join that reaches near Wowhead's tab is a read-build card (both pinned data files are on disk and unread).</p>
+<h2>Fishing</h2>
+<p class="absent" data-absent="1">none — the pinned corpus carries no fishable-object type and no fishing loot table, so no fishing table can be drawn from it.</p>
+<h2>Quest rewards</h2>
+<p class="absent" data-absent="1">none — r_quest_rewards carries 0 rows and the quest merge records a reward block on 36 of 6,217 quests, so a rewards table would be a guess.</p>
 <p>The level range is the minimum and maximum quest level among the corpus's quests whose own client area id resolves to this area; the count is those quests. Where the build carries no such quests, the range is a named absence, not a zero.</p>
 </div>
 </main>
@@ -48,6 +55,7 @@
   <p><a href="/prove-it/">Read how to trust a number</a> · <a href="/search/">Search the KB</a> · <a href="/ask/">Ask the site</a></p>
 </footer>
 <script src="/js/tooltip.js?v=72ecfe6a0f92a8ef"></script>
+<script src="/js/omnibar.js?v=4435f72f5bafecc4"></script>
 </body>
 </html>
 
