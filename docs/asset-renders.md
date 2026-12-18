@@ -94,6 +94,18 @@ python3 wow-sync/router/scripts/asset_renders.py --kind item --id 25
 python3 wow-sync/router/scripts/asset_renders.py --kind npc  --id 2671
 ```
 
+### Host precondition: the decode bins
+
+`render_bust.js` shells out to two Rust bins for the geometry and textures:
+`m2-geometry` (the M2/SKIN parse) and `blp-decode` (the BLP decoder). Both
+must be on `PATH`, or pointed at by `NOTTHOTT_M2_GEOMETRY` and
+`NOTTHOTT_BLP_DECODE` respectively (the same env vars the `contract` job in
+`.github/workflows/ci.yml` sets to `data/target/debug/m2-geometry` and
+`data/target/debug/blp-decode`). Build them with `cargo build` in `data/`, or
+set the env vars, before a bake: when a bin is missing `spawnSync` fails with
+`ENOENT` and the bake names the real reason (`m2-geometry failed for X:
+spawn m2-geometry ENOENT`) instead of an empty string.
+
 | flag | what it does |
 |---|---|
 | `--id N` (repeatable) | the entity to bake; several ids in one run share the store |
@@ -110,7 +122,7 @@ Where things land:
 |---|---|
 | `wow-sync/databases/asset-renders/<kind>/<id>.png` | no — gitignored cache |
 | `site/dist/renders/<kind>/<id>.png` | no — gitignored served tree |
-| `wow-sync/router/data/asset-renders.json` | no — the run report (fdids, refusal reasons, sha256 per entity) |
+| `wow-sync/router/data/asset-renders.json` | no — the run report (fdids, refusal reasons, bake receipts, sha256 per entity) |
 
 **The tables the pinned directory does not carry.** `ItemDisplayInfo` and
 `ModelFileData` are not in the pinned `1.60.1.71427` client-tables dir, but the
@@ -128,6 +140,13 @@ job that sampled a texture slot with nothing bound. A refused entity records
 its reason in the report and the run exits non-zero; that is the input the page
 turns into the absence sentence.
 
+A draw also has to clear an opaque-coverage bar: a PNG with fewer than 1% of
+its frame opaque (a fully transparent 477-byte 320x320, as items 18876 and
+279246 produced) is refused by name rather than published as an empty model,
+and a blank PNG already in the cache is evicted and re-baked so a cache hit
+can never re-serve it. A rendered entry carries its bake receipt (geometry,
+surfaces, triangle count) keyed by the draw's out path.
+
 The draw itself is unchanged maths in `render_bust.js`, driven with
 `camera: whole` — a silhouette frame that fits every drawn vertex on the
 camera's own axes, so a sword comes out as a whole sword instead of the hilt a
@@ -141,10 +160,11 @@ python3 testing/asset_render_gate.py
 python3 testing/asset_render_gate.py --self-test
 ```
 
-Three rules, each refused by name: the renderer and the bake's self-tests, the
+Four rules, each refused by name: the renderer and the bake's self-tests, the
 reader's own `cargo test` (a zero-test pass is refused — `cargo build` never
-runs one), and no generated render pixel is tracked while both cache paths stay
-gitignored. Wired into the `contract` job in `.github/workflows/ci.yml`.
+runs one), no generated render pixel is tracked while both cache paths stay
+gitignored, and the bake's self-test must report its blank-refusal and receipt
+checks (D2/D5). Wired into the `contract` job in `.github/workflows/ci.yml`.
 
 ## What is still owed
 

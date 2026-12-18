@@ -32,6 +32,9 @@ Rules (each refused BY NAME; a rule that cannot fail is not a gate):
                           wow-sync/databases/asset-renders/ and the served copy
                           under site/dist/), and both paths are gitignored, so
                           no Blizzard-derived pixels enter version control
+  asset-bake-integrity    `asset_renders.py --self-test` reports its
+                          blank-refusal (D2) and receipt (D5) checks; a green
+                          self-test that stopped exercising them is refused
 
 Every rule has a planted defect in --self-test mode that must turn the gate red
 BY NAME; the plants run over a scratch git repo, never the live index.
@@ -119,10 +122,31 @@ def rule_renders_untracked(root: Path) -> str | None:
     return None
 
 
+# The bake's own --self-test must prove the D2 blank-refusal and D5 receipt
+# checks still run. A green self-test that stopped exercising them is a silent
+# hole, the same way a zero-test cargo run is.
+BAKE_MARKERS = ("blank-refusal", "receipt")
+
+
+def rule_bake_integrity(root: Path) -> str | None:
+    bake = root / BAKE_REL
+    if not bake.is_file():
+        return None
+    rc, out = _run([sys.executable, str(bake), "--self-test"])
+    if rc != 0:
+        return f"asset_renders.py --self-test failed (exit {rc}): {out.strip()[-400:]}"
+    for marker in BAKE_MARKERS:
+        if marker not in out:
+            return (f"asset_renders.py --self-test never exercised the "
+                    f"{marker!r} check — a green bake whose integrity checks rotted")
+    return None
+
+
 RULES = [
     ("asset-renderer-green", rule_renderer_green),
     ("asset-reader-green", rule_reader_green),
     ("asset-renders-untracked", rule_renders_untracked),
+    ("asset-bake-integrity", rule_bake_integrity),
 ]
 
 
@@ -154,11 +178,12 @@ def self_test() -> int:
         bake = root / BAKE_REL
         reader = crate / "src/renders.rs"
 
-        # A clean tree passes all three rules. `cargo` is stubbed so the plant
+        # A clean tree passes all four rules. `cargo` is stubbed so the plant
         # below can make the reader rule fail on demand, exactly as the avatar
         # gate stubs m2-geometry.
+        PASS_BAKE = "print('self-test: blank-refusal receipt hold')\n"
         renderer.write_text("console.log('PASS self-test: hold');\n")
-        bake.write_text("print('self-test: hold')\n")
+        bake.write_text(PASS_BAKE)
         reader.write_text("//! holds\n")
         passing_cargo = Path(tmp) / "cargo-ok"
         passing_cargo.write_text(
@@ -174,6 +199,8 @@ def self_test() -> int:
             failures.append(f"clean tree refused by asset-reader-green: {detail}")
         if (detail := rule_renders_untracked(root)) is not None:
             failures.append(f"clean tree refused by asset-renders-untracked: {detail}")
+        if (detail := rule_bake_integrity(root)) is not None:
+            failures.append(f"clean tree refused by asset-bake-integrity: {detail}")
         if not failures:
             print("clean tree: green")
 
@@ -190,7 +217,7 @@ def self_test() -> int:
         detail = rule_renderer_green(root)
         check(detail is not None and "asset_renders.py --self-test" in detail,
               f"planted bake failure was not refused by name: {detail}")
-        bake.write_text("print('self-test: hold')\n")
+        bake.write_text(PASS_BAKE)
 
         # Plant 3: the reader's tests go red.
         failing_cargo = Path(tmp) / "cargo-red"
@@ -240,11 +267,26 @@ def self_test() -> int:
         check(detail is not None and "not gitignored" in detail,
               f"an unignored served copy was not refused by name: {detail}")
 
+        # Plant 7 (D2): the bake's self-test stops exercising the blank-PNG
+        # refusal — a green bake whose coverage check rotted.
+        bake.write_text("print('self-test: receipt hold')\n")
+        detail = rule_bake_integrity(root)
+        check(detail is not None and "blank-refusal" in detail,
+              f"a missing blank-refusal check was not refused by name: {detail}")
+
+        # Plant 8 (D5): the self-test stops proving rendered entries carry a
+        # non-empty receipt.
+        bake.write_text("print('self-test: blank-refusal hold')\n")
+        detail = rule_bake_integrity(root)
+        check(detail is not None and "receipt" in detail,
+              f"a missing receipt check was not refused by name: {detail}")
+        bake.write_text(PASS_BAKE)
+
     for failure in failures:
         print(f"FAIL {failure}")
     if failures:
         return 1
-    print("self-test: all 6 planted defects died by name; clean tree survived")
+    print("self-test: all 8 planted defects died by name; clean tree survived")
     return 0
 
 
