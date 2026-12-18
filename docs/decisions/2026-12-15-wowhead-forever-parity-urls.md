@@ -1,10 +1,10 @@
 # Forever parity URLs are always under `/forever/`
 
 **Date:** 2026-12-15
-**Ruling by:** the owner, in chat — recorded as "STRICT (owner order)" in the
-private crew runbook; no verbatim chat quote survives in the record.
+**Source:** recorded owner decision, 2026-12-15 — recorded as "STRICT" in
+the private crew runbook; no verbatim chat quote survives in the record.
 **Recorded under:** the source laws and the receipts contract.
-**Status:** current owner ruling.
+**Status:** current project rule.
 
 ## R1 — The URL rule
 

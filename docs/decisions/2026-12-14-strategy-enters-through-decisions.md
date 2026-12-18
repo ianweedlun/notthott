@@ -1,8 +1,6 @@
 # Strategy enters through this directory — the standing rule
 
-**Date:** 2026-12-14
-**Ruling by:** the owner, in chat
-**Status:** standing rule, effective immediately
+**Source:** recorded owner decision, 2026-12-14
 
 ## The gap this closes
 

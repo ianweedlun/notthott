@@ -1,11 +1,11 @@
-# Max durability is a tier-2 field: the server/CMaNGOS extract is the oracle, not the client build (owner ruling, 2026-12-15)
+# Max durability is a tier-2 field: the server/CMaNGOS extract is the oracle, not the client build
 
 **Date:** 2026-12-15
-**Ruling by:** the owner, relayed in chat
+**Source:** recorded owner decision, 2026-12-15
 **Recorded under:** residual `t_e78915d4` / PR #564 (item 100, max durability receipt)
 **Relates to:** `2026-12-14-client-oracle-cdn-extraction-ruling` (the CDN is the client-data source); `2026-12-14-b15-external-resources-ruling` (self-contained bytes)
 
-## The ruling
+## Rule
 
 The tier that owns a field (`docs/data-precedence.md`) is the oracle. For
 max durability that is **tier 2 (server)**, owned by the CMaNGOS classic-db

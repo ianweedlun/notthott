@@ -1,19 +1,16 @@
-# Market data answers from the Battle.net API (owner ruling)
+# Market data answers from the Battle.net API
 
-**Date:** 2026-12-14 (late)
-**Ruling by:** the owner, in chat
+**Source:** recorded owner decision, 2026-12-14
 **Recorded under:** the strategy-queue standing rule; amends the
 extraction run that left market features "unresolved"
 
-## The ruling
+## Rule
 
 The disenchant EV calculator and market pages (CAPABILITIES row 6) are
 **not blocked on a missing source**. The Battle.net Game Data API is
 the ruled source for auction/market data — standing authority R1 rung 2
 (`2026-12-14-standing-owner-authority.md`): "pre-approved when rung 1
-leaves a gap the API can lawfully fill." The owner's words on the
-ruling: "Blizzard API! Another thing you've forgot we have a source
-for already."
+leaves a gap the API can lawfully fill."
 
 ## Consequences
 

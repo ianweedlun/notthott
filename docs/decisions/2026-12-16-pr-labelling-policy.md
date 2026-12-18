@@ -1,11 +1,11 @@
 # PR labelling policy — wave, verify, scope, hold and cull labels
 
-**Date:** 2026-12-16
-**Ruling by:** the owner (Ian), in conversation this date, answering the
-mess of stale heads, merges without a verify, duplicate verifies and
-superseded PRs still open. The labels named here already exist on GitHub;
-this document is the policy that makes them binding.
-**Status:** recorded owner decision.
+**Source:** recorded owner decision, 2026-12-16
+
+This policy answers the mess of stale heads, merges without a verify,
+duplicate verifies and superseded PRs still open. The labels named here
+already exist on GitHub; this document is the policy that makes them
+binding.
 
 The labels carry the merge decision, not the PR title. A crew seat opens a
 PR, labels it, and only the verify evidence on the label moves it toward
@@ -58,9 +58,8 @@ is not enough. The two move together or the merge does not move.
 - `scope/code` — code only. The docs gate does not apply; a code-only PR is
   not held by a docs gate it cannot be expected to satisfy.
 
-This is the owner's ruling from 2026-12-16: the docs gate binds docs PRs,
-not code PRs. A PR that changes both carries `scope/docs` and passes the
-docs gate like any docs change.
+The docs gate binds docs PRs, not code PRs. A PR that changes both carries
+`scope/docs` and passes the docs gate like any docs change.
 
 ## R5 — hold/owner-decision freezes a PR
 
@@ -137,10 +136,10 @@ and on every push to main:
   record its row in
   `docs/decisions/2026-12-16-prior-art-licence-screen.md` in the same PR.
   A missing row sets `premise/review`. A new Cargo dependency is not a gate
-  event (owner ruling 2026-12-18).
+  event (recorded owner decision, 2026-12-18).
 - A PR with no `## Premises` block is **ok**: it relies on nothing named,
-  so the premise gate has nothing to re-check. *(Amendment 2026-12-17, owner
-  order in conversation: the blanket no-block → review rule forced every PR
+  so the premise gate has nothing to re-check. *(Amendment 2026-12-17: the
+  blanket no-block → review rule forced every PR
   to cite something and parked premise-clean work — the whole omnibar wave
   sat in premise/review because its PRs cited no decision. The block is
   required when premises exist; the prior-art screen applies regardless.)*

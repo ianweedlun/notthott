@@ -1,19 +1,18 @@
 # Licence declarations: data/ and site/render/ are AGPL-3.0-or-later
 
 **Date:** 2026-12-16
-**Decided by:** Ian, in-session, 2026-12-16, answering the question
-"what should `data/` and `site/render/` declare?" The options offered were
-AGPL-3.0-or-later (recommended), AGPL-3.0-only, and keep MIT. He chose
-**AGPL-3.0-or-later**.
-**Recorded by the agent** from that answer.
-**Status:** recorded owner decision.
+**Source:** recorded owner decision, 2026-12-16
+**Status:** project rule.
 
 ## Context
 
 - The repository `LICENSE` is AGPL-3.0.
+- The question asked was what `data/` and `site/render/` should declare;
+  the options offered were AGPL-3.0-or-later (recommended),
+  AGPL-3.0-only, and keeping MIT.
 - `data/Cargo.toml` (`workspace.package`) and `site/render/Cargo.toml`
   declared `license = "MIT"`. Those declarations came with the initial
-  commit and were never ruled.
+  commit and were never decided.
 - The ask-engine ruling (`2026-12-14-ask-engine-vendoring-ruling.md`) and the
   client-oracle ruling (`2026-12-14-client-oracle-cdn-extraction-ruling.md`)
   already say GPL-3.0 carries in this AGPL tree.

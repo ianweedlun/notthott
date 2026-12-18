@@ -1,11 +1,6 @@
-# Ask engine & vendoring ruling — chat without a model, third-party code in-tree
+# Ask engine & vendoring rules — chat without a model, third-party code in-tree
 
-**Date:** 2026-12-14
-**Ruling by:** the owner (Ian), stated in conversation this date:
-*"I wanted chat and ask to use something like Hassil. We've talked about
-vendoring opportunities — let's find all those and make sure they are
-incorporated."*
-**Status:** recorded owner decision; merges on green checks.
+**Source:** recorded owner decision, 2026-12-14
 
 ## R1 — Ask & chat are capabilities, and hassil is the engine
 
@@ -67,7 +62,7 @@ predecessor's vendor discipline, which this ruling adopts:
 A new vendoring opportunity follows the same table: one PR that adds
 the pinned copy, the manifest entry, and the gate coverage at once.
 
-## What this ruling does not do
+## What this rule does not do
 
 It does not import predecessor code into this tree (the #511 ruling
 stands: consult-only; the vendored copies are re-fetched from upstream

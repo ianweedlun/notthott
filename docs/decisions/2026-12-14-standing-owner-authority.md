@@ -1,16 +1,14 @@
 # Standing owner authority — pre-cleared decisions
 
 **Date:** 2026-12-14
-**Ruling by:** the owner (Ian), stated in conversation this date:
-*"let's clear as many explicit owner decisions now as we can … my goal
-is to make it near impossible for me to be the blocker."*
-**Status:** recorded owner decision; merges on green checks.
+**Source:** recorded owner decision, 2026-12-14
+**Status:** project rule; merges on green checks.
 
 This document converts every recurring owner-decision point into a
-standing rule. Each ruling below is pre-approved; agents act on it
-without a per-instance ask. A decision NOT listed here remains the
-owner's. Revocation: the owner may retract any ruling in one sentence;
-this document is then amended by PR.
+standing rule, so the owner is never the blocker. Each rule below is
+pre-approved; agents act on it without a per-instance ask. A decision
+NOT listed here remains the owner's. Revocation: the owner may retract
+any rule in one sentence; this document is then amended by PR.
 
 ## R1 — Data sourcing and the KB rebuild
 
@@ -68,7 +66,7 @@ owner decision (the module table is the contract). One exception is
 pre-approved: **`addon/` begins when the real-corpus item and spell
 pages are live** (CAPABILITIES rows 1–2 flipped under R2) — the ladder's
 rung 3 needs the collector. Its provenance and consent rules are
-defined then, in a card, not by this ruling.
+defined then, in a card, not by this rule.
 
 ## What is NOT covered
 
