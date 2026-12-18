@@ -14,6 +14,8 @@ mod avatars;
 mod about;
 mod comments;
 mod design;
+mod linkify;
+mod quality;
 mod renders;
 mod sha256;
 
@@ -21,6 +23,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
+use linkify::{Kind, Linker};
 use notthott_data::{
     Field, ItemDrop, ItemRoute, ReadError, ReadModel, Stamp, SuggestEntry, SuggestKind, Tier, Zone,
 };
@@ -186,6 +189,18 @@ fn main() {
             std::process::exit(1);
         }
     };
+    // The cross-link index: every page-bearing named item, NPC, quest and
+    // zone, resolved once for the whole render. The prose autolink pass
+    // and the structured references both read it, so neither re-queries
+    // the model per page. An empty inventory links nothing and breaks
+    // nothing — the named-absence rule, not a guess.
+    let linker = match Linker::build(&model) {
+        Ok(linker) => linker,
+        Err(error) => {
+            eprintln!("NOTTHOTT-SITE FAIL: {error}");
+            std::process::exit(1);
+        }
+    };
     // The pinned commodity book, when the build is given one. Without it
     // the craft index carries `"market": null` and every price renders a
     // named gap — never a zero or a silent "no data" that looks like a
@@ -244,6 +259,23 @@ fn main() {
                 std::process::exit(1);
             }
         };
+    // The "Reward from" relation, grouped per item in one pass: the quests
+    // that give the item, read from the read model's persisted
+    // `r_quest_rewards` — never a live scrape. A model that never built the
+    // quests group answers with an empty list, and the page then renders no
+    // table at all (the hide-when-empty rule), never a stub.
+    let mut rewards_by_item: BTreeMap<i64, Vec<notthott_data::QuestRef>> = BTreeMap::new();
+    match model.item_reward_quests_all() {
+        Ok(pairs) => {
+            for (item_id, quest) in pairs {
+                rewards_by_item.entry(item_id).or_default().push(quest);
+            }
+        }
+        Err(e) => {
+            eprintln!("NOTTHOTT-SITE FAIL: {e}");
+            std::process::exit(1);
+        }
+    }
     // Page rendering is embarrassingly parallel: a page's bytes depend only
     // on the model and the page's own inputs, so workers write disjoint files
     // into the same staging tree. Writes may interleave; the bytes cannot
@@ -282,7 +314,9 @@ fn main() {
             item,
             drops,
             objective_items.contains(&item.id),
+            rewards_by_item.get(&item.id).map(Vec::as_slice).unwrap_or(&[]),
             stamp.as_ref(),
+            &linker,
             &comments,
         );
         std::fs::write(dir.join("index.html"), html).expect("write item page");
@@ -436,6 +470,7 @@ fn main() {
             detail.as_ref(),
             &objectives,
             &rewards,
+            &linker,
             &comments,
         );
         std::fs::write(dir.join("index.html"), html).expect("write quest page");
@@ -566,7 +601,7 @@ fn main() {
     for zone in &zones {
         let dir = staging.join("zone").join(zone.id.to_string());
         std::fs::create_dir_all(&dir).expect("create zone dir");
-        let html = render_zone_page(&model, zone);
+        let html = render_zone_page(&model, zone, &linker);
         std::fs::write(dir.join("index.html"), html).expect("write zone page");
         zone_pages += 1;
     }
@@ -635,7 +670,10 @@ fn main() {
 
     // The Prove-It pages: one per shipped capability, claims first, with
     // deep links that land on the exact claim card.
-    write_prove_it_pages(&model, staging.join("prove-it"), suggest.len())
+    // The index's kinds, derived from the index itself: the copy on the
+    // search surfaces names what the index carries.
+    let index_kinds = suggest_kinds(&suggest);
+    write_prove_it_pages(&model, staging.join("prove-it"), suggest.len(), &index_kinds)
         .expect("write prove-it pages");
     // The search index ships as assets, written once: the full index at
     // /search.json and the bounded first-paint slice at
@@ -656,6 +694,10 @@ fn main() {
     // (design::tooltip_script). Written once, beside the index it siblings.
     std::fs::write(js_dir.join("tooltip.js"), design::TOOLTIP_JS)
         .expect("write /js/tooltip.js");
+    // The omnibar's keyboard asset (design::omnibar_script), externalized and
+    // hash-pinned the same way. It carries no index and fetches nothing.
+    std::fs::write(js_dir.join("omnibar.js"), design::OMNIBAR_JS)
+        .expect("write /js/omnibar.js");
     let bootstrap_hash = crate::sha256::sha256_hex(bootstrap.as_bytes());
     let full_hash = crate::sha256::sha256_hex(index_json.as_bytes());
     let bootstrap_url = format!("/js/search-index.json?v={}", &bootstrap_hash[..16]);
@@ -886,18 +928,7 @@ fn money(copper: i64) -> String {
 
 /// HTML-escape every value that came from data (B11).
 fn esc(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for ch in s.chars() {
-        match ch {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#39;"),
-            _ => out.push(ch),
-        }
-    }
-    out
+    linkify::escape(s)
 }
 
 /// The `data-*` provenance attributes for an answered field (B5): value,
@@ -1179,7 +1210,7 @@ fn item_int_field_row(
     label: &str,
     field_name: &'static str,
     field: &Field<i64>,
-    render: fn(i64) -> String,
+    render: impl Fn(i64) -> String,
     item_id: i64,
     page_built_at: &str,
     note: Option<&str>,
@@ -1229,7 +1260,9 @@ fn item_int_field_row(
             }
             format!(
                 r#"<tr id="claim-{field_name}"><th scope="row">{label}</th><td {attrs}>{shown} {receipt} <small class="src">source: {source}</small>{source_note}</td></tr>"#,
-                shown = esc(&render(*value)),
+                // `render` owns its own escaping: a numeric form has nothing
+                // to escape and a reference row may carry a cross-link anchor.
+                shown = render(*value),
                 receipt = receipt,
                 source = esc(&source),
                 source_note = source_note,
@@ -1244,6 +1277,17 @@ fn item_int_field_row(
 /// The shared string row, unchanged for spell/quest pages (the pilot's
 /// receipts live on the item page; the Prove-It pages cover those claims).
 fn field_row(label: &str, field_name: &'static str, field: &Field<String>) -> String {
+    field_row_with(label, field_name, field, esc)
+}
+
+/// One string field as a table row; `show` shapes the visible value (plain
+/// escaping, or escaping plus an anchor the caller authored).
+fn field_row_with(
+    label: &str,
+    field_name: &'static str,
+    field: &Field<String>,
+    show: impl Fn(&str) -> String,
+) -> String {
     match field {
         Field::Answered {
             value,
@@ -1254,7 +1298,7 @@ fn field_row(label: &str, field_name: &'static str, field: &Field<String>) -> St
             let attrs = data_attrs(field_name, stamp, &built_at.0, *tier, value);
             format!(
                 r#"<tr><th scope="row">{label}</th><td {attrs}>{value} <small class="src">source: {source}</small></td></tr>"#,
-                value = esc(value),
+                value = show(value),
                 source = esc(&visible_source(stamp)),
             )
         }
@@ -1288,6 +1332,45 @@ fn int_field_row(
         }
         Field::Absent { reason, .. } => format!(
             r#"<tr><th scope="row">{label}</th><td class="absent" data-field="{field_name}" data-absent="1">{reason}</td></tr>"#
+        ),
+    }
+}
+
+/// One integer table cell carrying the row's own provenance stamp — the
+/// zone tables' shape (the row helpers above build identity rows, not cells).
+fn int_cell(field_name: &'static str, field: &Field<i64>) -> String {
+    match field {
+        Field::Answered {
+            value,
+            stamp,
+            built_at,
+            tier,
+        } => {
+            let attrs = data_attrs(field_name, stamp, &built_at.0, *tier, &value.to_string());
+            format!(r#"<td {attrs}>{value}</td>"#)
+        }
+        Field::Absent { reason, .. } => format!(
+            r#"<td class="absent" data-field="{field_name}" data-absent="1">{}</td>"#,
+            esc(reason)
+        ),
+    }
+}
+
+/// One plain text table cell with the row's own provenance stamp.
+fn text_cell(field_name: &'static str, field: &Field<String>) -> String {
+    match field {
+        Field::Answered {
+            value,
+            stamp,
+            built_at,
+            tier,
+        } => {
+            let attrs = data_attrs(field_name, stamp, &built_at.0, *tier, value);
+            format!(r#"<td {attrs}>{}</td>"#, esc(value))
+        }
+        Field::Absent { reason, .. } => format!(
+            r#"<td class="absent" data-field="{field_name}" data-absent="1">{}</td>"#,
+            esc(reason)
         ),
     }
 }
@@ -1399,7 +1482,7 @@ fn levels_cell(drop: &ItemDrop) -> String {
 /// The source cell: the resolved name when the dataset carries one — the
 /// kind and id always, since the name resolves against authorities the
 /// dataset does not control.
-fn source_cell(drop: &ItemDrop, page_built_at: &str) -> String {
+fn source_cell(drop: &ItemDrop, page_built_at: &str, linker: &Linker) -> String {
     let target = format!("{} {}", drop.source_kind, drop.source_id);
     match &drop.name {
         Field::Answered {
@@ -1425,9 +1508,16 @@ fn source_cell(drop: &ItemDrop, page_built_at: &str) -> String {
                 full: false,
                 age: None,
             });
+            let shown = if drop.source_kind == "npc" {
+                linker
+                    .anchor_for(Kind::Npc, drop.source_id, &esc(value))
+                    .unwrap_or_else(|| esc(value))
+            } else {
+                esc(value)
+            };
             format!(
                 r#"<td {attrs}>{value} <span class="smallprint">{target}</span> {receipt}</td>"#,
-                value = esc(value),
+                value = shown,
                 target = esc(&target),
                 receipt = receipt,
             )
@@ -1446,7 +1536,7 @@ fn source_cell(drop: &ItemDrop, page_built_at: &str) -> String {
 /// `item_sources` never covered. An objective item with no overlay row gets
 /// the honest sentence: the read model carries no served sources at all, so
 /// the page cannot and does not claim the KB has none.
-fn drops_section(drops: &[ItemDrop], is_objective: bool, page_built_at: &str) -> String {
+fn drops_section(drops: &[ItemDrop], is_objective: bool, page_built_at: &str, linker: &Linker) -> String {
     if drops.is_empty() && !is_objective {
         return String::new();
     }
@@ -1492,7 +1582,12 @@ fn drops_section(drops: &[ItemDrop], is_objective: bool, page_built_at: &str) ->
                 tier,
             } => {
                 let attrs = data_attrs("quest_drop_zone", stamp, &built_at.0, *tier, value);
-                format!(r#"<td {attrs}>{}</td>"#, esc(value))
+                // The zone name is the dataset's text; link it only when
+                // exactly one zone page owns that name.
+                let shown = linker
+                    .anchor_for_name(Kind::Zone, value, &esc(value))
+                    .unwrap_or_else(|| esc(value));
+                format!(r#"<td {attrs}>{shown}</td>"#)
             }
             Field::Absent { reason, .. } => drop_absent_cell("quest_drop_zone", reason),
         };
@@ -1521,7 +1616,7 @@ fn drops_section(drops: &[ItemDrop], is_objective: bool, page_built_at: &str) ->
             esc(&drop.source_kind),
             drop.source_id,
             kind_cell,
-            source_cell(drop, page_built_at),
+            source_cell(drop, page_built_at, linker),
             zone_cell,
             levels_cell(drop),
             chance_cell,
@@ -1535,6 +1630,75 @@ fn drops_section(drops: &[ItemDrop], is_objective: bool, page_built_at: &str) ->
 </table>"#
     );
     out
+}
+
+/// One reusable bottom-of-page relation table — Wowhead's "Related" strip
+/// shape, without its scraped sources: the heading carries the count of the
+/// rows the table actually has (`Reward from (1)`), every row links to an
+/// entity page of our own, and a table with no rows is not emitted at all.
+/// The hide-when-empty rule is Wowhead's own (item 19019 shows 3 of ~19
+/// possible item tabs), and it is what keeps a page from advertising a
+/// section it cannot fill.
+///
+/// `marker` is the section's stable identity in the markup
+/// (`data-relation="reward-from"`); the gate counts rows per marker, never
+/// trusting the heading's number as the source of truth.
+fn relation_table(label: &str, marker: &str, columns: &[&str], rows: &[String]) -> String {
+    if rows.is_empty() {
+        return String::new();
+    }
+    let mut head = String::new();
+    for column in columns {
+        let _ = write!(head, r#"<th scope="col">{}</th>"#, esc(column));
+    }
+    let count = rows.len();
+    let table = format!(
+        "<table>\n<thead><tr>{head}</tr></thead>\n<tbody>{rows}</tbody>\n</table>",
+        rows = rows.concat(),
+    );
+    format!(
+        "<section class=\"relation-table\" data-relation=\"{marker}\">\n<h2>{label} ({count})</h2>\n{table}\n</section>\n",
+        marker = esc(marker),
+        label = esc(label),
+        table = table_wrap(&format!("{label} ({count})"), &table),
+    )
+}
+
+/// One "Reward from" row: the quest's own page when the model holds a name
+/// and a page for it, the merge's name plus the route's own sentence
+/// otherwise — never a link to a 404 (the `QuestRef` route contract).
+fn quest_relation_row(quest: &notthott_data::QuestRef) -> String {
+    match (quest.route, quest.name.as_deref()) {
+        (ItemRoute::Page, Some(name)) => format!(
+            r#"<tr><td><a href="/quest/{id}/">{name}</a></td></tr>"#,
+            id = quest.id,
+            name = esc(name),
+        ),
+        (ItemRoute::NoName, Some(name)) => format!(
+            r#"<tr><td>{name} <span class="absent" data-absent="1">the quest merge records no name for quest {id}, so it has no page to link to</span></td></tr>"#,
+            id = quest.id,
+            name = esc(name),
+        ),
+        (ItemRoute::NoId, _) => format!(
+            r#"<tr><td>quest {id} <span class="absent" data-absent="1">the reward row names no quest id</span></td></tr>"#,
+            id = quest.id,
+        ),
+        // No name at all (or no row): the id is the whole answer, and the
+        // sentence names why there is no page to link to.
+        (_, _) => format!(
+            r#"<tr><td>quest {id} <span class="absent" data-absent="1">the read model carries no named quest row for this reward's quest id</span></td></tr>"#,
+            id = quest.id,
+        ),
+    }
+}
+
+/// The item page's "Reward from" table: the quests that hand this item out,
+/// persisted in `r_quest_rewards` at build time (the KB's quest sources
+/// first, the pinned polestar reward rows for what it never carried — never
+/// a live scrape).
+fn reward_from_section(quests: &[notthott_data::QuestRef]) -> String {
+    let rows: Vec<String> = quests.iter().map(quest_relation_row).collect();
+    relation_table("Reward from", "reward-from", &["Quest"], &rows)
 }
 
 /// The repository root that holds the comment path, if the process was
@@ -1577,32 +1741,14 @@ fn comments_section(
     }
 }
 
-/// The item card's quality class: the KB's quality name -> the palette the
-/// search preview already prints, one lookup, six names. A quality the
-/// palette has no slot for (Artifact, Heirloom — client ids 6/7 — or
-/// anything the KB spells differently) gets no class, so the name renders
-/// in the card's own ink: a default colour, never a guessed one. The same
-/// six ids live in the preview's `QUALITY_CLASS`; a seventh name here
-/// without a seventh rule there would be two palettes, which is the drift
-/// this comment exists to refuse.
-fn item_quality_class(quality: &Field<String>) -> &'static str {
-    match quality.answered().map(String::as_str) {
-        Some("Poor") => " q-poor",
-        Some("Common") => " q-common",
-        Some("Uncommon") => " q-uncommon",
-        Some("Rare") => " q-rare",
-        Some("Epic") => " q-epic",
-        Some("Legendary") => " q-legendary",
-        _ => "",
-    }
-}
-
 fn render_item_page(
     model: &ReadModel,
     item: &notthott_data::Item,
     drops: &[ItemDrop],
     is_objective: bool,
+    rewards: &[notthott_data::QuestRef],
     icon: Option<&IconStamp>,
+    linker: &Linker,
     comments: &str,
 ) -> String {
     let title = item
@@ -1654,7 +1800,12 @@ fn render_item_page(
         "Starts quest",
         "starts_quest",
         &item.starts_quest,
-        |v| v.to_string(),
+        |v| match linker.page_name(Kind::Quest, v) {
+            Some(name) => linker
+                .anchor_for(Kind::Quest, v, &esc(name))
+                .unwrap_or_else(|| v.to_string()),
+            None => v.to_string(),
+        },
         item.id,
         page_built_at,
         None,
@@ -1712,7 +1863,10 @@ fn render_item_page(
     // (there is no weapon route), so this one call covers them too.
     let model_block = renders::figure(renders::Kind::Item, &item.id.to_string(), &title);
     // B6: the page names the model's own stamps in visible text.
-    let drops_html = drops_section(drops, is_objective, page_built_at);
+    let drops_html = drops_section(drops, is_objective, page_built_at, linker);
+    // The bottom relation tables (Wowhead's placement, our sources). A table
+    // with no rows renders nothing at all — the hide-when-empty rule.
+    let relations_html = reward_from_section(rewards);
     // The item card (2026-12-17, owner note "item pages still lack tooltip
     // design a la Wowhead"): the page's subject is presented the way the
     // game presents it — one bordered card, the client's icon at the top
@@ -1732,10 +1886,10 @@ fn render_item_page(
 </table>
 </div>
 <p>Item {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
-{drops_html}
+{drops_html}{relations_html}
 {comments}
 </div>"#,
-        quality_class = item_quality_class(&item.quality),
+        quality_class = quality::class_suffix(item.quality_id.answered().copied()),
         title = esc(&title),
         id = item.id,
         built_at = esc(page_built_at),
@@ -1744,6 +1898,7 @@ fn render_item_page(
         icon_block = icon_block,
         rows = rows,
         drops_html = drops_html,
+        relations_html = relations_html,
         comments = comments,
     );
     design::shell(&title, "", &main, page_built_at, model.build(), "")
@@ -2038,20 +2193,12 @@ fn render_spell_page(
         None => r#"<p class="absent-note" data-absent="1">the KB records no recipe that teaches this spell</p>"#.to_string(),
     };
 
-    // B6: the page names the model's own stamps in visible text.
-    format!(
-        r#"<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>{title} — notthott</title>
-<link rel="icon" href="data:,">
-{style}
-</head>
-<body>
-<nav><a href="/">notthott</a></nav>
-<main>
-<h1>{title}</h1>
+    // B6: the page names the model's own stamps in visible text. The body is
+    // the shell's `<main>`: the masthead (nav + the one omnibar), the
+    // viewport meta, the tooltip/omnibar scripts and the footer come from
+    // `design::shell`, so this template carries content only.
+    let main = format!(
+        r#"<h1>{title}</h1>
 <p>Spell {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
 <p class="absent-note">The KB carries no spell description or effects — what this spell does is not in the read model.</p>
 <h2>Identity</h2>
@@ -2060,17 +2207,13 @@ fn render_spell_page(
 {identity_rows}</tbody>
 </table>
 {recipe_html}
-</main>
-{script}
-</body>
-</html>
 "#,
         title = esc(&title),
+        id = id,
         built_at = esc(model.built_at()),
         build = esc(model.build()),
-        style = design::css_links(),
-        script = design::tooltip_script(),
-    )
+    );
+    design::shell(&title, "", &main, model.built_at(), model.build(), "")
 }
 
 
@@ -2083,6 +2226,14 @@ fn absent_row(label: &str, field_name: &str, reason: &str) -> String {
 
 /// One objective-row string field cell (kind / target_name / text).
 fn obj_str_cell(field_name: &str, field: &Field<String>) -> String {
+    obj_str_cell_with(field_name, field, esc)
+}
+
+fn obj_str_cell_with(
+    field_name: &str,
+    field: &Field<String>,
+    show: impl Fn(&str) -> String,
+) -> String {
     match field {
         Field::Answered {
             value,
@@ -2091,7 +2242,7 @@ fn obj_str_cell(field_name: &str, field: &Field<String>) -> String {
             tier,
         } => {
             let attrs = data_attrs(field_name, stamp, &built_at.0, *tier, value);
-            format!(r#"<td {attrs}>{}</td>"#, esc(value))
+            format!(r#"<td {attrs}>{}</td>"#, show(value))
         }
         Field::Absent { reason, .. } => format!(
             r#"<td class="absent" data-field="{field_name}" data-absent="1">{}</td>"#,
@@ -2121,9 +2272,13 @@ fn obj_int_cell(field_name: &str, field: &Field<i64>) -> String {
 }
 
 /// The objectives table "what does it want": one row per objective, with
-/// the item target linked only where its page exists, and every absence a
-/// named sentence.
-fn objectives_table(objectives: &[notthott_data::QuestObjective]) -> String {
+/// the target linked when its page exists (an item target to `/item/`,
+/// a kill/talk/object target to `/npc/`), and every absence a named
+/// sentence.
+fn objectives_table(
+    linker: &Linker,
+    objectives: &[notthott_data::QuestObjective],
+) -> String {
     if objectives.is_empty() {
         return "<p class=\"absent\" data-absent=\"1\">the KB records no objective rows for this quest</p>"
             .to_string();
@@ -2140,27 +2295,36 @@ fn objectives_table(objectives: &[notthott_data::QuestObjective]) -> String {
             } => {
                 let attrs = data_attrs("objective_target_name", stamp, &built_at.0, *tier, value);
                 let id = obj.target_id.answered().copied();
-                let shown = match obj.target_route {
-                    ItemRoute::Page => {
-                        let id = id.expect("a Page route implies an item id");
-                        format!(r#"<a href="/item/{id}/">{}</a>"#, esc(value))
+                let obj_kind = obj.kind.answered().map(String::as_str).unwrap_or("");
+                let shown = if obj_kind != "item" {
+                    // A kill / talk / object row names an NPC id. The id is
+                    // only trusted when the page it names carries this same
+                    // name, so a colliding id cannot point at a stranger.
+                    id.and_then(|id| linker.anchor_for_verified(Kind::Npc, id, value))
+                        .unwrap_or_else(|| esc(value))
+                } else {
+                    match obj.target_route {
+                        ItemRoute::Page => {
+                            let id = id.expect("a Page route implies an item id");
+                            format!(r#"<a href="/item/{id}/">{}</a>"#, esc(value))
+                        }
+                        ItemRoute::NoRow => {
+                            let sentence = match id {
+                                Some(id) => format!("the KB records no item with id {id}"),
+                                None => "the KB records no item with this id".to_string(),
+                            };
+                            format!(
+                                r#"{} <span class="absent" data-absent="1">{}</span>"#,
+                                esc(value),
+                                esc(&sentence)
+                            )
+                        }
+                        ItemRoute::NoName => format!(
+                            r#"{} <span class="absent" data-absent="1">the KB records no name for this item</span>"#,
+                            esc(value)
+                        ),
+                        ItemRoute::NoId => esc(value),
                     }
-                    ItemRoute::NoRow => {
-                        let sentence = match id {
-                            Some(id) => format!("the KB records no item with id {id}"),
-                            None => "the KB records no item with this id".to_string(),
-                        };
-                        format!(
-                            r#"{} <span class="absent" data-absent="1">{}</span>"#,
-                            esc(value),
-                            esc(&sentence)
-                        )
-                    }
-                    ItemRoute::NoName => format!(
-                        r#"{} <span class="absent" data-absent="1">the KB records no name for this item</span>"#,
-                        esc(value)
-                    ),
-                    ItemRoute::NoId => esc(value),
                 };
                 format!(r#"<td {attrs}>{shown}</td>"#)
             }
@@ -2441,6 +2605,7 @@ fn render_quest_page(
     detail: Option<&notthott_data::QuestDetail>,
     objectives: &[notthott_data::QuestObjective],
     rewards: &[notthott_data::QuestReward],
+    linker: &Linker,
     comments: &str,
 ) -> String {
     let title = quest
@@ -2490,7 +2655,7 @@ fn render_quest_page(
             ));
             wants.push_str("</tbody></table>");
             wants.push_str("<h3>Objectives</h3>");
-            wants.push_str(&objectives_table(objectives));
+            wants.push_str(&objectives_table(linker, objectives));
             wants.push_str(&required_items_section(model, d));
 
             let mut core = String::new();
@@ -2578,7 +2743,7 @@ fn render_quest_page(
             wants.push_str(&absent_row("Objective text", "objective_text", no_detail));
             wants.push_str("</tbody></table>");
             wants.push_str("<h3>Objectives</h3>");
-            wants.push_str(&objectives_table(objectives));
+            wants.push_str(&objectives_table(linker, objectives));
             wants.push_str(
                 "<h3>Required items</h3><p class=\"absent\" data-absent=\"1\">the quest merge lists no required items for this quest</p>",
             );
@@ -2611,19 +2776,12 @@ fn render_quest_page(
         }
     }
 
-    format!(
-        r#"<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>{title} — notthott</title>
-<link rel="icon" href="data:,">
-{style}
-</head>
-<body>
-<nav><a href="/">notthott</a></nav>
-<main>
-<h1>{title}</h1>
+    // The body is the shell's `<main>`: the masthead (nav + the one
+    // omnibar), the viewport meta, the tooltip/omnibar scripts and the
+    // footer come from `design::shell`, so this template carries content
+    // only.
+    let main = format!(
+        r#"<h1>{title}</h1>
 <p>Quest {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
 {notes}
 <h2>Identity</h2>
@@ -2640,19 +2798,14 @@ fn render_quest_page(
 <h2>Client record</h2>
 {client}
 {comments}
-</main>
-{script}
-</body>
-</html>
 "#,
         title = esc(&title),
         id = quest.id,
         built_at = esc(model.built_at()),
         build = esc(model.build()),
         comments = comments,
-        style = design::css_links(),
-        script = design::tooltip_script(),
-    )
+    );
+    design::shell(&title, "", &main, model.built_at(), model.build(), "")
 }
 
 /// The search JS core, shared byte-for-byte by the landing page and the
@@ -2672,22 +2825,22 @@ fn render_quest_page(
 ///   "Liadrin" gets the same rows as "liadrin". A raw-term comparison
 ///   answers a capitalized name with a false absence — the lie class the
 ///   zero state exists to kill.
-const SEARCH_CORE: &str = r#"var KINDS = {item: 0, quest: 1, npc: 2, spell: 3, zone: 4};
+const SEARCH_CORE_HEAD: &str = r#"var KINDS = {item: 0, quest: 1, npc: 2, spell: 3, zone: 4};
 var MIN_TERM = 3;
-// One quality lookup, keyed by the client's OverallQualityID. The palette is
-// Wowhead's; a missing or unknown id gets no class and therefore the default
-// colour — a named absence, never a guessed quality.
-var QUALITY_CLASS = {
-  0: 'q-poor', 1: 'q-common', 2: 'q-uncommon', 3: 'q-rare',
-  4: 'q-epic', 5: 'q-legendary'
-};
+// One quality lookup, keyed by the client's OverallQualityID, generated from
+// `site/render/src/quality.rs` — the only place a tier colour is chosen. An
+// id the table does not define gets no class and therefore the default
+// colour: a named absence, never a guessed quality.
+"#;
+
+const SEARCH_CORE_TAIL: &str = r#"
 function nttQualityClass(e) {
   var q = e && e.quality;
   if (q === null || q === undefined || !Object.prototype.hasOwnProperty.call(QUALITY_CLASS, q)) return '';
   return QUALITY_CLASS[q];
 }
-// 6 Artifact / 7 Heirloom are real ids the requested palette has no slot
-// for; they stay default and are marked unmapped, not guessed into a colour.
+// An id outside the table's eight — or a row with no quality at all — is the
+// named absence: default colour, and a marker the gates can grep.
 function nttQualityState(e) {
   var q = e && e.quality;
   if (q === null || q === undefined) return 'absent';
@@ -2753,6 +2906,22 @@ function nttWatch(fetchUrl, onLoad, onFail) {
   });
 }
 "#;
+
+/// The shared search script: the fixed head and tail with the quality map
+/// spliced in between them, so the script's id map cannot drift from the
+/// table the item card and the stylesheet read. Two callers (the landing's
+/// bootstrap and the `/search/` shell) print the same bytes.
+fn search_core() -> &'static str {
+    static CORE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    CORE.get_or_init(|| {
+        format!(
+            "{}{}{}",
+            SEARCH_CORE_HEAD,
+            quality::js_class_map(),
+            SEARCH_CORE_TAIL
+        )
+    })
+}
 
 /// The NPC page (CAPABILITIES row 4): who is this, where does it stand,
 /// what does it drop, what does it sell, and which quests name it. Every
@@ -3566,24 +3735,35 @@ fn render_npc_page(
 /// no id is a named absence. The map image is absent for a stated reason: the
 /// pinned corpus carries Map.csv (the map directory's name) but no
 /// WorldMapArea table and no world-map texture, so no image can be drawn.
-fn render_zone_page(model: &ReadModel, zone: &Zone) -> String {
+fn render_zone_page(model: &ReadModel, zone: &Zone, linker: &Linker) -> String {
     let built_at = model.built_at();
     let build = model.build();
-    let (zone_type, parent) = match zone.parent_area_id {
-        None => (
-            "Zone".to_string(),
-            "not recorded — the client row carries no parent id".to_string(),
-        ),
-        Some(0) => (
-            "Zone".to_string(),
-            "none — this is a top-level area (parent id 0)".to_string(),
-        ),
+    let (zone_type, parent, parent_html) = match zone.parent_area_id {
+        None => {
+            let text = "not recorded — the client row carries no parent id".to_string();
+            ("Zone".to_string(), text.clone(), text)
+        }
+        Some(0) => {
+            let text = "none — this is a top-level area (parent id 0)".to_string();
+            ("Zone".to_string(), text.clone(), text)
+        }
         Some(id) => {
-            let label = match &zone.parent_name {
-                Some(name) => format!("{} (area {id})", esc(name)),
+            let text = match &zone.parent_name {
+                Some(name) => format!("{name} (area {id})"),
                 None => format!("area {id} — no row in this build names it"),
             };
-            ("Subzone".to_string(), label)
+            // The id is the structured reference; the anchor only exists
+            // when this render emits the parent's page. The cell prints
+            // the anchor as HTML — escaping the joined markup would show
+            // the player `&lt;a href…` as text (t_26ad391c D1).
+            let html = match &zone.parent_name {
+                Some(name) => match linker.anchor_for(Kind::Zone, id, &esc(name)) {
+                    Some(anchor) => format!("{anchor} (area {id})"),
+                    None => esc(&text),
+                },
+                None => esc(&text),
+            };
+            ("Subzone".to_string(), text, html)
         }
     };
     let continent = match (zone.continent_id, &zone.continent_name) {
@@ -3623,7 +3803,7 @@ fn render_zone_page(model: &ReadModel, zone: &Zone) -> String {
 <tr><th scope="row">Area id</th><td data-field="zone_area_id" data-value="{id}" data-source="{area_source}" data-tier="kb" data-built-at="{built_at}">{id}</td></tr>
 <tr><th scope="row">Name</th><td data-field="zone_name" data-value="{name}" data-source="{area_source}" data-tier="kb" data-built-at="{built_at}">{name}</td></tr>
 <tr><th scope="row">Type</th><td data-field="zone_type" data-value="{zone_type}" data-source="{area_source}" data-tier="kb" data-built-at="{built_at}">{zone_type}</td></tr>
-<tr><th scope="row">Parent area</th><td data-field="zone_parent" data-value="{parent}" data-source="{area_source}" data-tier="kb" data-built-at="{built_at}">{parent}</td></tr>
+<tr><th scope="row">Parent area</th><td data-field="zone_parent" data-value="{parent}" data-source="{area_source}" data-tier="kb" data-built-at="{built_at}">{parent_html}</td></tr>
 <tr><th scope="row">Continent</th><td data-field="zone_continent" data-value="{continent}" data-source="{continent_source}" data-tier="kb" data-built-at="{built_at}">{continent}</td></tr>
 <tr><th scope="row">Content level</th><td data-field="zone_level_range" data-value="{content_level}" data-source="kb-by-construction/r_zones" data-tier="kb" data-built-at="{built_at}">{content_level}</td></tr>
 <tr><th scope="row">Quests in area</th><td data-field="zone_quests" data-value="{quests}" data-source="kb-by-construction/r_zones" data-tier="kb" data-built-at="{built_at}">{quests}</td></tr>
@@ -3631,6 +3811,14 @@ fn render_zone_page(model: &ReadModel, zone: &Zone) -> String {
 <tr><th scope="row">Map image</th><td data-field="zone_map_image" class="absent">none — the pinned corpus carries the map's own name (Map.csv) but no WorldMapArea table and no world-map texture, so no image can be drawn</td></tr>
 </tbody>
 </table>
+<h2>Quests</h2>
+{quests_section}
+<h2>NPCs</h2>
+<p class="absent" data-absent="1">none — this page has no NPCs table yet: the read model carries no quest-giver/turn-in id join, and the spawn-to-ui-map join that reaches near Wowhead's tab is a read-build card (both pinned data files are on disk and unread).</p>
+<h2>Fishing</h2>
+<p class="absent" data-absent="1">none — the pinned corpus carries no fishable-object type and no fishing loot table, so no fishing table can be drawn from it.</p>
+<h2>Quest rewards</h2>
+<p class="absent" data-absent="1">none — r_quest_rewards carries 0 rows and the quest merge records a reward block on 36 of 6,217 quests, so a rewards table would be a guess.</p>
 <p>The level range is the minimum and maximum quest level among the corpus's quests whose own client area id resolves to this area; the count is those quests. Where the build carries no such quests, the range is a named absence, not a zero.</p>
 </div>"#,
         id = zone.id,
@@ -3641,12 +3829,69 @@ fn render_zone_page(model: &ReadModel, zone: &Zone) -> String {
         continent_source = esc(&continent_source),
         zone_type = esc(&zone_type),
         parent = esc(&parent),
+        parent_html = parent_html,
         continent = esc(&continent),
         content_level = esc(&content_level),
         exploration = esc(&exploration),
         quests = zone.quests,
+        quests_section = zone_quests_section(model, zone),
     );
     design::shell(&zone.name, "", &main, built_at, model.build(), "")
+}
+
+/// The zone page's Quests table: every row of the quest merge whose own
+/// client area id is this zone, listed by name then id with each row's own
+/// provenance stamp. The count in the Identity table and these rows read one
+/// source (`r_quests`), so they cannot disagree; a zone with no quests prints
+/// a named absence, never an empty `<tbody>`.
+fn zone_quests_section(model: &ReadModel, zone: &Zone) -> String {
+    let quests = match model.zone_quests(zone.id) {
+        Ok(quests) => quests,
+        Err(ReadError::GroupAbsent { .. }) => Vec::new(),
+        Err(e) => {
+            eprintln!("NOTTHOTT-SITE FAIL: {e}");
+            std::process::exit(1);
+        }
+    };
+    if quests.is_empty() {
+        return "<p class=\"absent\" data-absent=\"1\">no quest in this build's corpus resolves to this area — the Quests table has no rows here, and the count above is not a zero this page invented.</p>".to_string();
+    }
+    let mut rows = String::new();
+    for quest in &quests {
+        let name = match &quest.name {
+            Field::Answered {
+                value,
+                stamp,
+                built_at,
+                tier,
+            } => {
+                let attrs = data_attrs("zone_quest_name", stamp, &built_at.0, *tier, value);
+                format!(
+                    r#"<td {attrs}><a href="/quest/{}/">{}</a></td>"#,
+                    quest.id,
+                    esc(value)
+                )
+            }
+            Field::Absent { reason, .. } => format!(
+                r#"<td class="absent" data-field="zone_quest_name" data-absent="1">{}</td>"#,
+                esc(reason)
+            ),
+        };
+        rows.push_str(&format!(
+            "<tr>{name}{level}{required}</tr>",
+            name = name,
+            level = int_cell("zone_quest_level", &quest.quest_level),
+            required = int_cell("zone_quest_required_level", &quest.required_level),
+        ));
+    }
+    let table = format!(
+        "<table><thead><tr><th scope=\"col\">Quest</th><th scope=\"col\">Level</th><th scope=\"col\">Requires level</th></tr></thead><tbody>{rows}</tbody></table>"
+    );
+    format!(
+        "<p class=\"src-note\">Quests: every row of the quest merge whose own client area id is this area (quests.json sha256 {sha}), listed by name then id; the rows and the count above read one table, r_quests.</p>{table}",
+        sha = esc(model.quests_json_sha256()),
+        table = table_wrap("Quests in this zone", &table),
+    )
 }
 
 /// The URL for one suggest entry, as a JSON string. Every entry in the
@@ -3685,6 +3930,29 @@ fn json_str(s: &str) -> String {
     }
     out.push('"');
     out
+}
+
+/// The distinct kinds an index carries, in the index's fixed order. The
+/// copy on the search surfaces names this set, never a literal list — a
+/// list drifts the day a kind's pages ship, and a page that undercounts
+/// the kinds it searches is a claim the index contradicts.
+fn suggest_kinds(entries: &[SuggestEntry]) -> Vec<SuggestKind> {
+    SuggestKind::ALL
+        .iter()
+        .copied()
+        .filter(|kind| entries.iter().any(|e| e.kind == *kind))
+        .collect()
+}
+
+/// One English phrase for a kind set, in the index's fixed order
+/// (`item, quest and npc`). Empty input names nothing.
+fn kinds_phrase(kinds: &[SuggestKind]) -> String {
+    let names: Vec<&str> = kinds.iter().map(|kind| kind.as_str()).collect();
+    match names.split_last() {
+        None => String::new(),
+        Some((last, [])) => (*last).to_string(),
+        Some((last, rest)) => format!("{} and {}", rest.join(", "), last),
+    }
 }
 
 /// The suggest index, `search.json`: every named row of the linkable
@@ -3765,6 +4033,7 @@ fn render_landing(
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>notthott — the Forever answer</title>
 {style}
 </head>
@@ -3869,7 +4138,7 @@ var NTT_META = {{built_at: "{built_at}", build: "{build}"}};
 </html>
 "#,
         style = design::css_links(),
-        core = SEARCH_CORE,
+        core = search_core(),
         bootstrap_url = bootstrap_url,
         full_url = full_url,
         built_at = esc(model.built_at()),
@@ -4267,6 +4536,7 @@ fn write_prove_it_pages(
     model: &ReadModel,
     root: PathBuf,
     suggest_count: usize,
+    suggest_kinds: &[SuggestKind],
 ) -> Result<(), String> {
     let built_at = model.built_at().to_string();
     let build = model.build().to_string();
@@ -4578,12 +4848,13 @@ fn write_prove_it_pages(
 <h3 class="claim-title">Search index coverage</h3>
 <p class="claim-id">search/index</p>
 <p class="claim-verdict">We computed · {}</p>
-<p class="claim-source">The suggest index carries {suggest_count} named rows across the kinds with pages: item, quest, npc and spell.</p>
+<p class="claim-source">The suggest index carries {suggest_count} named rows across the kinds with pages: {suggest_kinds}.</p>
 <p class="claim-source">Source: the read model's suggest tables, read through the FTS rowid join.</p>
 <p><a href="/search/">Open the search surface</a></p>
 </li>"#,
         design::claim_anchor("search/index"),
-        suggest_count,
+        suggest_count = suggest_count,
+        suggest_kinds = kinds_phrase(suggest_kinds),
     );
     let ask_claims = format!(
         r#"<li class="claim claim--computed" id="{}" data-claim="ask/engine">
@@ -4673,7 +4944,7 @@ fn render_search_shell(
     let script = String::from("<script>\n")
         + &format!("var NTT_META = {{built_at: \"{}\", build: \"{}\"}};\n",
                   crate::esc(model.built_at()), crate::esc(model.build()))
-        + SEARCH_CORE
+        + search_core()
         + "</script>\n"
         + "<script>\n"
         + include_str!("search_parse.js")
@@ -4748,7 +5019,10 @@ function renderFacets(entries, chips) {
   chips.forEach(function (c) { if (c.kind === 'kind') active[c.value] = true; });
   var html = '<fieldset class="facets"><legend>Refine these results</legend>';
   html += '<div class="facet-row"><button type="button" class="facet-clear"' + (Object.keys(active).length ? '' : ' disabled') + '>All kinds: ' + facets.total + '</button></div>';
-  ['item', 'spell', 'quest'].forEach(function (kind) {
+  // Every kind the facets counted, in the index's own order — the panel
+  // grows from the result set (facetsFor's keys), never from a shorter
+  // literal list that would hide a kind the index ships.
+  Object.keys(facets.kinds).forEach(function (kind) {
     html += '<div class="facet-row"><button type="button" class="facet-clear" data-kind="' + kind + '" aria-pressed="' + (active[kind] ? 'true' : 'false') + '">' + kind + ': ' + facets.kinds[kind] + '</button></div>';
   });
   if (facets.idMin !== null) {
@@ -4779,6 +5053,10 @@ function update(chips) {
   var q = SearchParse.chipsQuery(chips);
   if (qInput.value !== q) qInput.value = q;
   renderChips(parsed);
+  // The ask handoff carries the visitor's text (/ask/?q=<text>): the same
+  // promise the landing bar keeps, and the one the "Search or ask" label
+  // makes. A state with no text (chips only) links the bare surface.
+  var askHref = '/ask/' + (parsed.text ? '?q=' + encodeURIComponent(parsed.text) : '');
 
   if (!chips.length) {
     out.innerHTML = '<p class="state">Type a name, a kind, or an id. The front page suggests as you type.</p>';
@@ -4791,7 +5069,7 @@ function update(chips) {
     return;
   }
   if (parsed.text.length < MIN_TERM && !chips.some(function (c) { return c.kind === 'id'; })) {
-    out.innerHTML = '<p class="state state--error">At least ' + MIN_TERM + ' characters of a name — or an id. \u201c' + nttEsc(parsed.text) + '\u201d is too short to be useful.</p><p class="smallprint"><a href="/ask/">Ask the site a question</a> \u00b7 <a href="/search/?q=' + encodeURIComponent('100') + '">Try an id</a></p>';
+    out.innerHTML = '<p class="state state--error">At least ' + MIN_TERM + ' characters of a name — or an id. \u201c' + nttEsc(parsed.text) + '\u201d is too short to be useful.</p><p class="smallprint"><a href="' + askHref + '">Ask the site a question</a> \u00b7 <a href="/search/?q=' + encodeURIComponent('100') + '">Try an id</a></p>';
     facetsEl.innerHTML = '';
     return;
   }
@@ -4818,8 +5096,8 @@ function update(chips) {
     var nameOnly = !lastChips.some(function (c) { return c.kind !== 'text'; });
     out.innerHTML = whole
       ? (nameOnly
-        ? '<p class="state">No entry in the index matches “' + nttEsc(parsed.text) + '”. The index covers every named item, quest and spell — this name is not in the KB.</p><p class="smallprint">Try fewer words, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="/ask/">ask the site</a>.</p>'
-        : '<p class="state">No entry in the index matches the current chips. The index covers every named item, quest and spell — the filters exclude everything.</p><p class="smallprint">Try fewer words, remove a filter, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="/ask/">ask the site</a>.</p>')
+        ? '<p class="state">No entry in the index matches “' + nttEsc(parsed.text) + '”. The index covers every named __KIND_LIST__ — this name is not in the KB.</p><p class="smallprint">Try fewer words, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="' + askHref + '">ask the site</a>.</p>'
+        : '<p class="state">No entry in the index matches the current chips. The index covers every named __KIND_LIST__ — the filters exclude everything.</p><p class="smallprint">Try fewer words, remove a filter, <a href="/search/?q=' + encodeURIComponent('100') + '">search an id</a>, or <a href="' + askHref + '">ask the site</a>.</p>')
       : '<p class="state">No entry in the loaded slice matches the current chips. Only the first ' + INDEX.top.length + ' of ' + INDEX.total + ' rows are in this pane — ' + why + ' — so this is not a full answer.</p>';
     return;
   }
@@ -4853,20 +5131,18 @@ nttWatch("__FULL_URL__", function (j) { fullPending = false; current = j; loaded
   refreshNote();
 });
 </script>"#;
+    let kinds_list = kinds_phrase(&suggest_kinds(entries));
     let script = script
         .replace("__BOOTSTRAP_URL__", bootstrap_url)
-        .replace("__FULL_URL__", full_url);
+        .replace("__FULL_URL__", full_url)
+        .replace("__KIND_LIST__", &kinds_list);
     design::shell(
         "Search the KB",
         "search",
         &(format!(r#"<div class="prose">
 <p class="kicker">Search</p>
 <h1>Search the KB</h1>
-<p class="smallprint">Every named item, quest, npc and spell in the KB, ranked shortest name first. The parse shows as editable chips; the facets grow from the result set, not a fixed panel.</p>
-<form id="f" role="search" onsubmit="return false">
-<label for="q" class="smallprint">Query</label>
-<input id="q" name="q" type="search" placeholder="Search by name, kind, or id…" autocomplete="off" autofocus aria-label="Search the KB">
-</form>
+<p class="smallprint">Every named {kinds_list} in the KB, ranked shortest name first. The parse shows as editable chips; the facets grow from the result set, not a fixed panel.</p>
 <p id="status" class="count" role="status"></p>
 <p id="index-note" hidden></p>
 <ul id="chips" class="chips" aria-label="Parsed query"></ul>
@@ -4900,6 +5176,7 @@ const CHARACTER_PAGE: &str = r#"<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>my character — notthott</title>
 {style}
 </head>
@@ -4907,6 +5184,7 @@ const CHARACTER_PAGE: &str = r#"<!DOCTYPE html>
 <header>
 <h1><a href="/">notthott</a></h1>
 <p class="sub">Your exported character state — read, stored and rendered entirely in this browser.</p>
+{omnibar}
 </header>
 <main>
 <div id="import-row">
@@ -5626,6 +5904,7 @@ var NTT_CHAR = (function () {
 })();
 </script>
 {script}
+{omnibar_script}
 </body>
 </html>
 "#;
@@ -5633,7 +5912,9 @@ var NTT_CHAR = (function () {
 fn render_character_page(model: &ReadModel) -> String {
     CHARACTER_PAGE
         .replace("{style}", &design::css_links())
+        .replace("{omnibar}", design::omnibar())
         .replace("{script}", &design::tooltip_script())
+        .replace("{omnibar_script}", &design::omnibar_script())
         .replace("%BUILT_AT%", &esc(model.built_at()))
         .replace("%BUILD%", &esc(model.build()))
 }
