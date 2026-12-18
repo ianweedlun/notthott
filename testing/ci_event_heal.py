@@ -246,14 +246,19 @@ def self_test():
     class FakeTrigger:
         value = True
 
-    actions, failures = heal(
-        apply=True,
-        _collect=lambda: heads,
-        _check=lambda sha: 5 if sha == "c" * 40 else 0,
-        _fire=raising_fire,
-        _trigger=lambda: FakeTrigger.value,
-        _now_fn=lambda: now,
-    )
+    try:
+        actions, failures = heal(
+            apply=True,
+            _collect=lambda: heads,
+            _check=lambda sha: 5 if sha == "c" * 40 else 0,
+            _fire=raising_fire,
+            _trigger=lambda: FakeTrigger.value,
+            _now_fn=lambda: now,
+        )
+    except Exception as exc:  # noqa: BLE001 — an escaping fire is the unguarded-heal mutant
+        print("SELF-TEST FAIL sweep-continues: heal() must guard every fire "
+              "call; a raising fire escaped as {}".format(type(exc).__name__))
+        raise SystemExit(1) from None
     processed = [a.split(" ")[0] for a in actions if "->" in a]
     if processed != ["old-orphan", "old-orphan2", "healthy", "main"]:
         print("SELF-TEST FAIL sweep-continues: processed {} (want all four heads)".format(processed))
@@ -296,8 +301,128 @@ def self_test():
         print("SELF-TEST FAIL main-swept: {}".format(actions))
         return 1
 
+    # 5. Real-function plants (mutation-killing, no network): the REAL
+    #    fire(), collect_heads() and head_commit_date() run against a
+    #    mocked network boundary (_gh / subprocess.run), so a mutant of
+    #    any of them must die here by name — the verifier's four mutants
+    #    (fire_raises, collect_no_main, head_date_repo_wide, heal_unguarded)
+    #    all passed the injected-only plants (2026-12-18, t_9a9253f7).
+    import ci_event_heal as me
+
+    class Fail(Exception):
+        pass
+
+    def plant(name, fn):
+        try:
+            fn()
+        except Exception as exc:  # noqa: BLE001 — any escape is the plant firing
+            print("SELF-TEST FAIL {}: {} ({})".format(name, exc, type(exc).__name__))
+            raise SystemExit(1) from None
+
+    real_gh, real_run = me._gh, me.subprocess.run
+
+    def fake_gh(responses):
+        calls = []
+        def _fake(*args):
+            calls.append(args)
+            for pattern, payload in responses:
+                if all(p in " ".join(args) for p in pattern.split("|")):
+                    return payload
+            raise AssertionError("unexpected _gh call: {}".format(args))
+        return _fake, calls
+
+    def test_head_commit_date():
+        # head_commit_date must read the HEAD'S OWN committer date from
+        # commits/<sha>. The repo-wide mutant reads pushed_at (wrong field,
+        # absent here) and dies.
+        payload = json.dumps({"commit": {"committer": {"date": "2026-12-18T10:00:00Z"}}})
+        _fake, _ = fake_gh([("commits/abc|", payload)])
+        me._gh = _fake
+        try:
+            got = me.head_commit_date("abc")
+            assert got == _parse("2026-12-18T10:00:00Z"), "wrong date: {}".format(got)
+        finally:
+            me._gh = real_gh
+
+    def test_collect_heads():
+        # collect_heads must return PR entries with head-own dates AND the
+        # origin/main entry. The no-main mutant dies on the missing entry.
+        prs = json.dumps([
+            {"head": {"ref": "b1", "sha": "a" * 40, "repo": {"full_name": REPO}},
+             "number": 1},
+            {"head": {"ref": "b2", "sha": "b" * 40, "repo": {"full_name": REPO}},
+             "number": 2},
+        ])
+        commit = json.dumps({"commit": {"committer": {"date": "2026-12-18T10:00:00Z"}}})
+        mainb = json.dumps({"commit": {"sha": "d" * 40}})
+        _fake, _ = fake_gh([
+            ("pulls?state=open", prs),
+            ("commits/{}".format("a" * 40), commit),
+            ("commits/{}".format("b" * 40), commit),
+            ("branches/main", mainb),
+            ("commits/{}".format("d" * 40), commit),
+        ])
+        me._gh = _fake
+        try:
+            heads = me.collect_heads()
+            assert [h["branch"] for h in heads] == ["b1", "b2", "main"], \
+                "heads: {}".format(heads)
+            assert heads[2]["pr"] is None and heads[2]["same_repo"], "main entry malformed"
+            assert all(h["pushed_at"] == _parse("2026-12-18T10:00:00Z") for h in heads), \
+                "pushed_at is not the head's own commit date"
+        finally:
+            me._gh = real_gh
+
+    def test_fire():
+        # fire() returns a receipt and never lets an exception escape —
+        # the raising mutant dies right here.
+        def ok_run(cmd, **kw):
+            class P: returncode = 0; stdout = ""; stderr = ""
+            return P()
+        def bad_run(cmd, **kw):
+            class P: returncode = 1; stdout = ""; stderr = "HTTP 422"
+            return P()
+        me.subprocess.run = ok_run
+        try:
+            got = me.fire("b1")
+            assert got == "dispatched {} @ b1".format(CI_WORKFLOW), "receipt: {}".format(got)
+            me.subprocess.run = bad_run
+            got = me.fire("b2")
+            assert got.startswith("dispatch-failed"), "receipt: {}".format(got)
+        finally:
+            me.subprocess.run = real_run
+
+    plant("head-date-real", test_head_commit_date)
+    plant("collect-real", test_collect_heads)
+    plant("fire-real", test_fire)
+
+    # mutation-killing check: the harness itself must detect a regressed
+    # raising fire — assert the contract on the REAL fire via the guarded
+    # heal path with the mocked subprocess (no network).
+    def raising_run(cmd, **kw):
+        raise RuntimeError("planted: fire's subprocess explodes")
+    me.subprocess.run = raising_run
+    try:
+        try:
+            actions, failures = heal(
+                apply=True,
+                _collect=lambda: [head("main", None, 60, sha="d" * 40)],
+                _check=lambda sha: 0,
+                _trigger=lambda: True,
+                _now_fn=lambda: now,
+            )
+        except Exception as exc:  # noqa: BLE001 — an escaping fire is the unguarded-heal mutant
+            print("SELF-TEST FAIL heal-guard: a raising real fire escaped heal() "
+                  "as {}: heal must guard every fire call".format(type(exc).__name__))
+            raise SystemExit(1) from None
+        assert failures == 1 and any("dispatch-failed" in a for a in actions), \
+            "an exploding real fire must become a receipt, not a crash: {}".format(actions)
+    finally:
+        me.subprocess.run = real_run
+
     print("SELF-TEST OK: 5 decide cases + raising-fire sweep plant + "
-          "reachable no-dispatch-trigger plant + main-swept plant")
+          "reachable no-dispatch-trigger plant + main-swept plant + "
+          "real-function plants (head-date/collect/fire, mutation-killing)")
     return 0
 
 

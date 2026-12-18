@@ -21,8 +21,9 @@ The bridge is mechanical, not manual:
    flapping webhook routing.
 2. **`testing/ci_event_heal.py`** (deterministic, no model; self-tested)
    sweeps every open PR head and origin/main once per timer tick: a
-   same-repo head with zero check-runs at its sha, pushed more than ten
-   minutes ago, gets `gh workflow run ci.yml --ref <branch>`. Fresh pushes
+   same-repo head with zero check-runs at its sha, whose own head commit
+   is older than ten minutes, gets `gh workflow run ci.yml --ref <branch>`.
+   Fresh pushes
    wait out the lag; healthy heads and fork PRs are skipped; a missing
    dispatch trigger refuses by name (`no-dispatch-trigger`).
 3. **A systemd user timer** (10-minute cadence; install is a **host-side
