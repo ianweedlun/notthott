@@ -4,12 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-  # The event-heal lane (testing/ci_event_heal.py, 2026-12-18) fires this
-  # workflow at a head when GitHub's webhook routing drops the push or
-  # pull_request event — run execution stays healthy while event delivery
-  # flaps, and a head without check-runs cannot pass the exact-head gate.
-  # This trigger is the bridge: the same API path `gh run rerun` uses.
-  workflow_dispatch:
 
 jobs:
   contract:
@@ -301,6 +295,53 @@ jobs:
         # `python3 testing/premise_run_gate.py --head <sha>` from the
         # verified tree.
         run: python3 testing/premise_run_gate.py --self-test
+
+  exact-head:
+    # Owner order 2026-12-18 (improvement pick #1): no PR can be called
+    # green unless every check-run's head_sha equals the PR head. CI rollup
+    # can be green on a parent sha (PR #669's false "Verified" receipt), and
+    # a startup-failed suite creates zero check runs, which `gh pr checks`
+    # cannot see. This job reads the PR's headRefOid and its whole check-run
+    # rollup through the API and refuses `stale-head-check` (a run on an
+    # older sha, or a PR head that moved) and `expected-run-missing` (a run
+    # the checked-out tree's workflows owe but never created — the
+    # premise-run-missing lie in machine form).
+    #
+    # Head-pinned by construction: checkout is the PR head sha (or GITHUB_SHA
+    # on a push), the gate takes the head from that same checkout's
+    # `git rev-parse HEAD`, derives the expected check-runs from that tree's
+    # own workflow files, and refuses if the API's headRefOid disagrees.
+    # Nothing floats to a branch name or "latest". It never grades
+    # conclusions (the required checks do that, and grading its own would
+    # deadlock); it grades which head the evidence describes and that the
+    # evidence exists. A SKIPPED-but-completed run is fine, a non-existent
+    # one is not — the rescan / carry-forward-on-main patterns on PR #676.
+    # Logic: testing/exact_head_gate.py. Rule:
+    # docs/decisions/2026-12-18-exact-head-ci-enforcement.md.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: the planted stale-head and missing-run defects die by name
+        run: python3 testing/exact_head_gate.py --self-test
+      - name: every check-run is pinned to the PR head
+        if: github.event_name == 'pull_request'
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_ACTION: ${{ github.event.action }}
+        run: |
+          python3 testing/exact_head_gate.py \
+            --event pull_request --action "$EVENT_ACTION" --pr "$PR_NUMBER"
+      - name: every check-run is pinned to the checked-out sha (push)
+        if: github.event_name == 'push'
+        run: python3 testing/exact_head_gate.py --event push
 
   importer:
     runs-on: ubuntu-latest
