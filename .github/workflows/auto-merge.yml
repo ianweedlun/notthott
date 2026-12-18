@@ -91,3 +91,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: python3 testing/auto_merge.py carry-forward
+      - name: heal reset/behind PRs back into the verify lane
+        # The same trust posture as carry-forward: the only operation is the
+        # update-branch REST call, no PR code is checked out or executed, and
+        # nothing merges — a healed PR carries no verify/pass, so the merge
+        # still waits for a cold verify at the new head.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 testing/auto_merge.py heal-behind

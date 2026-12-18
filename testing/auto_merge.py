@@ -13,6 +13,7 @@ Policy: docs/decisions/2026-12-16-pr-labelling-policy.md (R8).
 from __future__ import annotations
 
 import json
+import calendar
 import os
 import shutil
 import subprocess
@@ -121,6 +122,52 @@ def carry_allows(pr, verified_head):
         current_head=verified_head,
         is_cross_repository=bool(pr.get("isCrossRepository")),
     )
+
+
+HEAL_SETTLE_S_DEFAULT = 2700
+
+
+def heal_skips(pr):
+    """Reason to leave an open PR out of the heal-behind sweep, or None.
+
+    The heal never touches a PR that carries verify/pass (the carry pass owns
+    those), a fork, a draft, a held or superseded PR, or a release branch —
+    release-branch mutations stay an owner decision, and the labels mark PRs
+    a person or the owner must act on. Everything else open is a candidate:
+    update-branch is safe on an already-current PR (it no-ops) and refuses
+    with a conflict error on a conflicted one, both of which the sweep logs
+    without touching any label.
+    """
+    labels = {label["name"] for label in pr.get("labels", [])}
+    if "verify/pass" in labels:
+        return "verify/pass is on the PR (carry pass owns it)"
+    if pr.get("state", "OPEN") != "OPEN":
+        return f"PR is {pr.get('state')}, not OPEN"
+    if bool(pr.get("isCrossRepository")):
+        return "PR is from a fork (cross-repository)"
+    if bool(pr.get("isDraft")):
+        return "PR is a draft"
+    if "hold/owner-decision" in labels:
+        return "PR is held (hold/owner-decision)"
+    if "cull/superseded" in labels:
+        return "PR is superseded (cull/superseded)"
+    if str(pr.get("headRefName", "")).startswith("release/"):
+        return "PR is from a release branch (owner word required)"
+    return None
+
+
+def head_is_settled(commit_date_epoch, now_epoch, settle_s):
+    """True when the head commit is at least `settle_s` old.
+
+    An implementer worker can be mid-merge on a branch right now: it fetched,
+    resolved, and is about to push. Update-branch racing that push manufactures
+    a second merge the worker's clone does not have. The head commit's own
+    committer date is the item's own timestamp: a branch whose tip is older
+    than the settle window has no live worker on it (worker runs are minutes,
+    the dispatcher serializes by card), while a hot branch waits for the next
+    main advance.
+    """
+    return (now_epoch - commit_date_epoch) >= settle_s
 
 
 # --- gh / git plumbing ---------------------------------------------------
@@ -351,6 +398,56 @@ def cmd_carry_forward():
             _reset_to_pending(number)
 
 
+def cmd_heal_behind():
+    """Sweep open, label-less PRs that fell behind main back into the lane.
+
+    A reset PR (no verify/pass) is invisible to `carry-forward`, so after a
+    main advance it strands BEHIND forever until a person clicks update
+    branch — the manual step this sweep removes. The sweep runs update-branch
+    and nothing else: no arming, no labels. The resulting push runs the
+    ordinary disarm/sync path, CI re-runs on the new head, and the verify
+    lane decides from there — exactly the safety bar the manual click had.
+    """
+    settle_s = int(os.environ.get("HEAL_SETTLE_S", HEAL_SETTLE_S_DEFAULT))
+    now = time.time()
+    prs = json.loads(gh("pr", "list", "--state", "open", "--json",
+                        "number,headRefOid,headRefName,isDraft,isCrossRepository,state,labels"))
+    for pr in prs:
+        number = str(pr["number"])
+        reason = heal_skips(pr)
+        if reason:
+            print(f"SKIP: PR #{number} — {reason}")
+            continue
+        commit = json.loads(gh("api", f"repos/{repo()}/commits/{pr['headRefOid']}"))
+        commit_date = commit.get("committer", {}).get("date") \
+            or commit.get("author", {}).get("date")
+        if not commit_date:
+            print(f"SKIP: PR #{number} — head commit has no date; refusing to race")
+            continue
+        date_epoch = _rfc3339_epoch(commit_date)
+        if date_epoch is None or not head_is_settled(date_epoch, now, settle_s):
+            print(f"SKIP: PR #{number} — head is younger than the settle window "
+                  f"({settle_s}s); a worker may be mid-merge")
+            continue
+        ok, resp = _update_branch(number)
+        if ok:
+            print(f"HEALED: PR #{number} update-branch dispatched "
+                  f"(head {pr['headRefOid'][:12]})")
+        else:
+            print(f"  update-branch refused for PR #{number}: "
+                  f"{resp.stderr.strip() or resp.stdout.strip()} (left for a person)")
+
+
+def _rfc3339_epoch(date_str):
+    """Parse GitHub's RFC 3339 commit date to epoch seconds; None on garbage."""
+    try:
+        from datetime import datetime, timezone
+        return datetime.fromisoformat(
+            date_str.replace("Z", "+00:00")).timestamp()
+    except (ValueError, AttributeError):
+        return None
+
+
 def _reset_to_pending(number):
     pr = pr_json(number, "labels")
     labels = {label["name"] for label in pr["labels"]}
@@ -514,6 +611,55 @@ def _self_test():
     check("carry refuses a closed PR",
           not carry_allows({**pr_with(good), "state": "CLOSED"}, "abc")[0])
 
+    # --- heal-behind sweep guards: the sweep widens the write lane to
+    # update-branch only, so its skip matrix must refuse every class a
+    # person or a live worker owns, and its settle gate must age by the
+    # head commit's own date, not an aggregate.
+    def heal_pr(**kw):
+        base = {"state": "OPEN", "isDraft": False,
+                "isCrossRepository": False, "headRefName": "fix/x",
+                "labels": []}
+        base.update(kw)
+        return base
+
+    check("heal takes a plain open PR", heal_skips(heal_pr()) is None)
+    check("heal skips a verify/pass PR (carry owns it)",
+          heal_skips(heal_pr(labels=[{"name": "verify/pass"}]))
+          == "verify/pass is on the PR (carry pass owns it)")
+    check("heal skips a fork PR",
+          heal_skips(heal_pr(isCrossRepository=True))
+          == "PR is from a fork (cross-repository)")
+    check("heal skips a draft PR", heal_skips(heal_pr(isDraft=True)) == "PR is a draft")
+    check("heal skips a closed PR",
+          heal_skips(heal_pr(state="CLOSED")) == "PR is CLOSED, not OPEN")
+    check("heal skips a held PR",
+          heal_skips(heal_pr(labels=[{"name": "hold/owner-decision"}]))
+          == "PR is held (hold/owner-decision)")
+    check("heal skips a superseded PR",
+          heal_skips(heal_pr(labels=[{"name": "cull/superseded"}]))
+          == "PR is superseded (cull/superseded)")
+    check("heal skips a release branch (owner word)",
+          heal_skips(heal_pr(headRefName="release/beta-1.0"))
+          == "PR is from a release branch (owner word required)")
+    check("heal does not skip a wave-labelled lane PR",
+          heal_skips(heal_pr(labels=[{"name": "wave/B"}])) is None)
+
+    now = 1000000
+    check("settle accepts a head older than the window",
+          head_is_settled(now - 2700, now, 2700))
+    check("settle refuses a head younger than the window",
+          not head_is_settled(now - 60, now, 2700))
+    check("settle boundary is inclusive",
+          head_is_settled(now - 2700, now, 2700))
+    check("rfc3339 parses GitHub's Z-suffixed commit date",
+          abs(_rfc3339_epoch("2026-12-18T21:36:15Z")
+              - calendar.timegm((2026, 12, 18, 21, 36, 15, 0, 0, 0))) < 1.0)
+    check("rfc3339 treats Z and offsets as the same instant",
+          abs(_rfc3339_epoch("2026-12-18T21:36:15Z")
+              - _rfc3339_epoch("2026-12-18T16:36:15-05:00")) < 1.0)
+    check("rfc3339 returns None on garbage", _rfc3339_epoch("not-a-date") is None)
+    check("rfc3339 returns None on None", _rfc3339_epoch(None) is None)
+
     check("single-parent push is not update-branch",
           is_update_branch_merge(["p"], None, False) is False)
     check("genuine update-branch merge is update-branch",
@@ -675,6 +821,8 @@ def main(argv):
         cmd_sync()
     elif command == "carry-forward":
         cmd_carry_forward()
+    elif command == "heal-behind":
+        cmd_heal_behind()
     else:
         print(f"unknown command: {command}")
         sys.exit(2)
