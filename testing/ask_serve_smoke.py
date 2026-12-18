@@ -18,6 +18,11 @@ fires the acceptance at it over real HTTP:
 - keyboard   : /ask/ and /ask/?q= carry the hash-pinned /js/omnibar.js,
                the asset that focuses the bar on '/', served as JS.
 - determinism: three GETs of the same URL return byte-identical bodies.
+- answer-links: GET every real path href in an ask page over HTTP and
+              refuse on any 404, and refuse on any href still carrying an
+              unfilled template field (<id>/%3Cid%3E/{slot}); the recipe and
+              quest template-pattern probes must give an honest named
+              absence, never a dead /spell/<id>/ or /quest/<id>/ link.
 
 The renderer + gates prove the bytes; this proves the route. No clock, no
 random, no set iteration in anything asserted. CI wiring is card 4's
@@ -88,6 +93,39 @@ def attr(body: bytes, name: str) -> str:
         fail("shape", f"data-ask-{name} absent from the /ask/ page")
     # the attribute as the DOM would parse it (entities unescaped)
     return html.unescape(match.group(1))
+
+
+def hrefs(body: bytes):
+    """Every href on an /ask/ page, as the DOM would parse it."""
+    return [html.unescape(h) for h in
+            re.findall(r'href="([^"]*)"', body.decode("utf-8"))]
+
+
+# Unfilled template fields: /<id>/ as <id> or %3Cid%3E, or a {slot} as
+# {..}/%7B..%7D. A rendered href carrying one names a pattern, not a page.
+_PLACEHOLDER = re.compile(r"<[^>]*>|\{[^}]*\}|%3C|%3E|%7B|%7D", re.I)
+
+
+def check_links(conn, body: bytes, where: str):
+    """GET every real path href in one /ask/ page over HTTP; refuse on any
+    404 (or non-200) and on any href that still carries a template field.
+
+    The check that would have caught the /spell/<id>/ and /quest/<id>/
+    dead links: it FOLLOWS the answer's own link instead of trusting the
+    markup, so a plausible answer dressed with a 404 dies by name.
+    """
+    for h in hrefs(body):
+        if not h.startswith("/"):
+            continue  # the data: favicon and any external URI aren't pages
+        if _PLACEHOLDER.search(h):
+            fail("answer-link-placeholder",
+                 f"{where}: rendered href carries an unfilled template "
+                 f"placeholder: {h!r}")
+        status, _h, _b = get(conn, h)
+        if status != 200:
+            fail("answer-link-live",
+                 f"{where}: the /ask/ link {h!r} answered {status} "
+                 f"(a link that does not resolve is a lie)")
 
 
 def main():
@@ -255,6 +293,40 @@ def run_probes(port, server):
     if attr(body, "route") != follow_route:
         fail("override", "an unknown param changed the answer")
 
+    # --- every ask answer's links resolve, no href is a pattern ---------
+    # The class, not one instance: every answer outcome whose route is
+    # still a template pattern (recipe -> /spell/<id>/, quest ->
+    # /quest/<id>/, npc -> /npc/<id>/) used to hand the player a 404 in a
+    # "That answer lives at" link. Follow EVERY real path href on each
+    # page and refuse on any non-200 or unfilled placeholder; confirm the
+    # three player-voice probes now give an honest named absence instead.
+    dead_link_probes = [
+        "why are campfires needed for crafting",
+        "must do quest chains",
+        "how to access Elwynn Forest quest hub",
+    ]
+    for text in dead_link_probes:
+        url = "/ask/?q=" + text.replace(" ", "%20")
+        status, _h, body = get(conn, url)
+        if status != 200:
+            fail("answer-link-live", f"{url} answered {status}")
+        page = body.decode("utf-8")
+        if "That answer lives at" in page or "nothing guessed" not in page:
+            fail("answer-link-live",
+                 f"{url}: a template-pattern answer is not an honest "
+                 "named absence — it still promises a page it cannot serve")
+        check_links(conn, body, url)
+    # concrete shipped routes and the other shell states link and resolve
+    for url in ("/ask/?q=Filler%20Item%20100%20quest%20page%20two%20versions",
+                "/ask/?q=worth%20rerunning%20Filler%20Dungeon%20for%20the%20Filler%20Set",
+                "/ask/",
+                "/ask/?q=where%20to%20go",
+                "/ask/?q=why%20is%20the%20moon%20red"):
+        status, _h, body = get(conn, url)
+        if status != 200:
+            fail("answer-link-live", f"{url} answered {status}")
+        check_links(conn, body, url)
+
     # --- determinism: same URL, same bytes, three times -----------------
     url = "/ask/?q=Filler%20Item%20100%20quest%20page%20two%20versions"
     runs = [get(conn, url)[2] for _ in range(3)]
@@ -273,8 +345,8 @@ def run_probes(port, server):
 
     conn.close()
     print("ASK_SERVE_SMOKE OK landing, answer, refusal, menu, slot "
-          "override, static contract, HEAD, 3x byte-identical — all over "
-          "real HTTP")
+          "override, static contract, HEAD, answer links resolve (no 404, "
+          "no placeholder href), 3x byte-identical — all over real HTTP")
 
 
 if __name__ == "__main__":
