@@ -88,13 +88,21 @@ function decodeBlp(blpPath) {
     fs.writeFileSync(manifest, JSON.stringify([{ blp: blpPath, png }]));
     const run = spawnSync(BLP_DECODE, ['--manifest', manifest], { encoding: 'utf8' });
     if (run.status !== 0) {
-      throw new Error(`blp-decode failed for ${blpPath}: ${((run.stderr || '') + (run.stdout || '')).trim()}`);
+      throw new Error(`blp-decode failed for ${blpPath}: ${failureReason(run)}`);
     }
     if (!fs.existsSync(png)) throw new Error(`blp-decode produced no PNG for ${blpPath}`);
     return decodePng(fs.readFileSync(png));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+}
+
+/** The real reason a decoder/geometry bin failed: its stderr/stdout, or the
+ * spawn error (ENOENT when the bin is not on PATH), never an empty string. */
+function failureReason(run) {
+  return ((run.stderr || '') + (run.stdout || '')).trim()
+    || (run.error && run.error.message)
+    || `exit ${run.status}`;
 }
 
 /** Load an M2 + external .skin into the geometry the renderer draws, via the
@@ -105,7 +113,7 @@ function loadModel(m2Path, skinPath) {
     encoding: 'utf8', maxBuffer: 128 * 1024 * 1024,
   });
   if (run.status !== 0) {
-    throw new Error(`m2-geometry failed for ${m2Path}: ${((run.stderr || '') + (run.stdout || '')).trim()}`);
+    throw new Error(`m2-geometry failed for ${m2Path}: ${failureReason(run)}`);
   }
   const mesh = JSON.parse(run.stdout);
   mesh.pos = new Float32Array(mesh.pos);
@@ -862,6 +870,14 @@ function selfTest() {
     refused = String(error.message).startsWith('whole-frame: no triangles');
   }
   check(refused, 'an empty mesh was framed instead of refused by name');
+
+  // D6: a bake bin that is not on PATH (spawnSync sets `error`, no
+  // stdout/stderr) must name the real reason, not print an empty one.
+  check(failureReason({ status: null, stdout: '', stderr: '',
+    error: new Error('spawn m2-geometry ENOENT') }) === 'spawn m2-geometry ENOENT',
+    'a missing bake bin reported an empty reason');
+  check(failureReason({ status: 1, stdout: '', stderr: 'geometry boom' })
+    === 'geometry boom', 'a failing bake bin lost its stderr reason');
 
   if (failures.length) {
     console.error(`FAIL self-test: ${failures.length} check(s)`);
