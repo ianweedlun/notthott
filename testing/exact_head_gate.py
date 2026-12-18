@@ -255,9 +255,9 @@ def decide(head: str, head_oid: str | None, runs: list[dict],
     # A SKIPPED conclusion is fine: the run exists, so its head is proven.
     # Only a non-existent run is a refusal (graded above). This is the
     # rescan / carry-forward-on-main shape on PR #676.
-    skipped = sorted(r["name"] for r in runs
-                     if r["conclusion"] == "skipped"
-                     and r["status"] == "completed")
+    skipped = sorted({r["name"] for r in runs
+                      if r["conclusion"] == "skipped"
+                      and r["status"] == "completed"})
     receipt = (f"head={head} check_runs={len(runs)} "
                f"expected={len(expected)}")
     if skipped:
