@@ -116,7 +116,10 @@ The tests did not change — only the name. "Provenance," "receipts," and
    [`2026-12-14-predecessor-snapshot-reference-ruling.md`](docs/decisions/2026-12-14-predecessor-snapshot-reference-ruling.md),
    [`2026-12-14-owner-directives-late.md`](docs/decisions/2026-12-14-owner-directives-late.md),
    [`2026-12-15-item-gate-fixture-baseline-and-real-gate.md`](docs/decisions/2026-12-15-item-gate-fixture-baseline-and-real-gate.md),
-   [`2026-12-15-wow-exe-packing-and-disassembly-blocker.md`](docs/decisions/2026-12-15-wow-exe-packing-and-disassembly-blocker.md).
+   [`2026-12-15-wow-exe-packing-and-disassembly-blocker.md`](docs/decisions/2026-12-15-wow-exe-packing-and-disassembly-blocker.md),
+   [`2026-12-15-wowhead-forever-parity-urls.md`](docs/decisions/2026-12-15-wowhead-forever-parity-urls.md)
+   — Forever parity URLs live under the forever namespace on wowhead.com;
+   bare item paths are retail data.
 7. Upstream tools: [`2026-12-16-cookbooks-over-vendoring.md`](docs/decisions/2026-12-16-cookbooks-over-vendoring.md) —
    the oracle is built by cookbooks over pinned upstream tools; link or run lane.
 8. Prior art screen: [`2026-12-16-prior-art-licence-screen.md`](docs/decisions/2026-12-16-prior-art-licence-screen.md) —
