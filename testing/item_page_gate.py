@@ -86,9 +86,21 @@ KB_ABSENCE = "the KB records no {field} for this item"
 # component's two shapes. The absence sentence is the component's own
 # constant, copied here on purpose — a page that paraphrases it is a page
 # drifting from `renders::Kind::Item.absence()`, and this copy is what makes
-# the drift a gate failure instead of a silent wording change.
-RENDER_ABSENCE = ("The client records no model for this item, so the page "
-                  "shows none.")
+# the drift a gate failure instead of a silent wording change. A cold fixture
+# build has no bake report, so the component names that missing source; only
+# an explicit NoAppearance report verdict may say the client records no model.
+RENDER_ABSENCE = ("This build has no baked render for this item and no bake "
+                  "report naming why, so the page shows none.")
+# The component's full set: one sentence per resolver terminal reason. A cold
+# fixture build gets `RENDER_ABSENCE` (`unknown`), but a report-driven build
+# legitimately carries a refusal or an explicit no-appearance verdict. The
+# drift guard accepts the set; a paraphrase or a guess is still refused by name.
+RENDER_ABSENCE_REASONS = (
+    RENDER_ABSENCE,
+    "The client records no model for this item, so the page shows none.",
+    "The client records a model for this item, but its textures could not all be bound, so the bake refused to draw it and the page shows none.",
+    "The client records a model for this item, but its model bytes could not be fetched or drawn in this build, so the page shows none.",
+)
 # One model state per page, and only the component's two shapes: a warm
 # `<figure>` or the absence sentence. The alternation is what makes a page
 # carrying BOTH — or a third shape, a bare `<img>` placeholder — fail as
@@ -734,11 +746,11 @@ def check_model_renders(dist: Path, model: Path) -> None:
                 )
         else:
             sentence = state.group(1).strip()
-            if sentence != RENDER_ABSENCE:
+            if sentence not in RENDER_ABSENCE_REASONS:
                 fail(
                     "model-render",
-                    f"item {item_id}: the absence reads {sentence!r}, not the "
-                    "component's own sentence",
+                    f"item {item_id}: the absence reads {sentence!r}, not one "
+                    "of the component's terminal-reason sentences",
                 )
 
 
