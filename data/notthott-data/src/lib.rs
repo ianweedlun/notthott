@@ -64,9 +64,12 @@ const R_RECIPE_REAGENTS_COLUMNS: [&str; 6] =
 const R_SPELLS_COLUMNS: [&str; 5] =
     ["id", "name", "subtext", "category_name", "built_at"];
 
-/// The fifteen columns every `r_quests` row must carry (the quest-row
+/// The sixteen columns every `r_quests` row must carry (the quest-row
 /// provenance is the row's own source_db/source_table/source_id/built_at).
-const R_QUESTS_COLUMNS: [&str; 15] = [
+/// `place_area_id` is the UiMap-resolved roll-up place the zone pages and the
+/// quest page's Zone link both read; a model that predates it fails the shape
+/// probe at open rather than with a bare "no such column" at render.
+const R_QUESTS_COLUMNS: [&str; 16] = [
     "id",
     "name",
     "quest_level",
@@ -82,6 +85,7 @@ const R_QUESTS_COLUMNS: [&str; 15] = [
     "built_at",
     "start_where",
     "end_where",
+    "place_area_id",
 ];
 
 /// The eighteen columns every `r_quest_detail` row must carry. The last
@@ -1079,12 +1083,15 @@ impl ReadModel {
         Ok(zones)
     }
 
-    /// The quests whose own client `area` id is this zone, ordered by name
-    /// then id (a fixed, deterministic order — never a map iteration). These
-    /// are the same rows the zone's `quests` count aggregates over, so the
-    /// Identity row and the Quests table cannot disagree: one source, two
-    /// views. Each row is a full `Quest`, so the name and level cells carry
-    /// the same stamps the quest page renders.
+    /// The quests whose own client place is this zone, ordered by name
+    /// then id (a fixed, deterministic order — never a map iteration). The
+    /// place is `r_quests.place_area_id`: the merge's client UiMap zone
+    /// resolved to an AreaTable area (or its own `area` rolled up the parent
+    /// chain), so a sub-area quest lists on its zone page. These are the same
+    /// rows the zone's `quests` count aggregates over, so the Identity row
+    /// and the Quests table cannot disagree: one source, two views. Each row
+    /// is a full `Quest`, so the name and level cells carry the same stamps
+    /// the quest page renders.
     pub fn zone_quests(&self, area_id: i64) -> Result<Vec<Quest>, ReadError> {
         if !self.has_quests_group {
             return Err(self.group_absent("quests"));
@@ -1092,7 +1099,7 @@ impl ReadModel {
         let sql = "SELECT id, name, quest_level, required_level, faction, zone, \
                    start_npc, end_npc, source_db, source_table, source_id, \
                    built_at, start_where, end_where \
-                   FROM r_quests WHERE area_id = ?1 ORDER BY name ASC, id ASC";
+                   FROM r_quests WHERE place_area_id = ?1 ORDER BY name ASC, id ASC";
         let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
         let rows = stmt
             .query_map([area_id], map_quest_row)
@@ -1102,6 +1109,36 @@ impl ReadModel {
             quests.push(row.map_err(query_failed)?);
         }
         Ok(quests)
+    }
+
+    /// The zone page a quest links back to: `(area_id, name)` from the same
+    /// `r_quests.place_area_id` the zone's Quests table reads, joined to the
+    /// zone vocabulary for the visible name. `Ok(None)` when the quest has no
+    /// place, the place has no page in this build, or the model carries no
+    /// zone vocabulary — the renderer prints a named absence rather than a
+    /// dead `/zone/<id>/` click. Zone -> quest and quest -> zone are one
+    /// column, so the two directions cannot drift.
+    pub fn quest_place(&self, quest_id: i64) -> Result<Option<(i64, String)>, ReadError> {
+        if !self.has_quests_group {
+            return Err(self.group_absent("quests"));
+        }
+        let zones_present: i64 = self.conn
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type='table' AND name = 'r_zones'",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(query_failed)?;
+        if zones_present == 0 {
+            return Ok(None);
+        }
+        let sql = "SELECT z.area_id, z.name FROM r_quests q \
+                   JOIN r_zones z ON z.area_id = q.place_area_id \
+                   WHERE q.id = ?1";
+        let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+        stmt.query_row([quest_id], |row| Ok((row.get(0)?, row.get(1)?)))
+            .optional()
+            .map_err(query_failed)
     }
 }
 

@@ -1462,6 +1462,37 @@ def check_zone_pages(dist: Path, expected: dict):
         seen[key] = entry["id"]
 
 
+def check_zone_quest_bidirectional(dist: Path):
+    """D6: a quest a zone page lists must link back to that zone page.
+
+    Zone -> quest and quest -> zone read the same `place_area_id` column, so
+    a one-way trip is the renderer dropping the Zone link (the shipped bug on
+    all 6,090 quest pages), not a rendering quirk. Dead quest links are
+    `zone-quest-links`' job; this rule only judges pages that exist.
+    """
+    zone_dir = dist / "zone"
+    if not zone_dir.is_dir():
+        return
+    for zone_path in sorted(zone_dir.iterdir()):
+        zone_id = zone_path.name
+        zone_page = zone_path / "index.html"
+        if not zone_page.is_file():
+            continue
+        raw = zone_page.read_text(encoding="utf-8")
+        for quest_id in set(re.findall(r'href="/quest/(\d+)/"', raw)):
+            quest_page = dist / "quest" / quest_id / "index.html"
+            if not quest_page.is_file():
+                continue
+            quest_raw = quest_page.read_text(encoding="utf-8")
+            if f'href="/zone/{zone_id}/"' not in quest_raw:
+                fail(
+                    "zone-quest-bidirectional",
+                    f"zone {zone_id}: quest {quest_id} is listed here but "
+                    f"/quest/{quest_id}/ carries no link back to "
+                    f"/zone/{zone_id}/ — the zone pages are a one-way trip",
+                )
+
+
 def check_search_index(dist: Path, expected: dict):
     """The suggest index is the linkable kinds' FTS-joined suggest set,
     exactly (B9/B12, grown by the search capability): per kind, the
@@ -2891,6 +2922,7 @@ def check_pages(dist: Path, expected: dict):
         check_npc_pages(dist, expected)
     if expected["zone_ids"]:
         check_zone_pages(dist, expected)
+    check_zone_quest_bidirectional(dist)
     check_shell_omnibar(dist)
     check_search_index(dist, expected)
     check_search_pages(dist)
@@ -3247,6 +3279,11 @@ def plant(page_html: str, rule: str) -> str:
         # A row pointing at a quest id this render never produced: a dead
         # click the reader cannot see until they follow it.
         return page_html.replace('href="/quest/705/"', 'href="/quest/999999/"', 1)
+    if rule == "zone-quest-bidirectional":
+        # The shipped D6 bug: the quest page's Zone row is plain text (or a
+        # named absence), so a quest listed on a zone page never links back.
+        return page_html.replace('<a href="/zone/14/">Durotar</a>',
+                                 'Durotar', 1)
     if rule == "npc-shell":
         # The bug exactly as it shipped: the pre-shell head. No viewport
         # meta, and a bare `<main>` with no landmark id or class.
@@ -3631,6 +3668,9 @@ def self_test(dist: Path):
         # by name.
         "zone-quests-table": zone_dir / "14/index.html",
         "zone-quest-links": zone_dir / "14/index.html",
+        # D6: the quest page's Zone link is the other half of that trip; a
+        # plain name where the anchor belongs must die by name.
+        "zone-quest-bidirectional": quest_dir / "705/index.html",
         # The duplicate-name surface (`t_26ca7b7a` D2): fixture zone 1414
         # repeats Durotar's name and carries no quests, so its heading must
         # keep the qualifier and its page must keep the stub sentence.
@@ -4170,6 +4210,7 @@ def main():
         check_quest_pages(dist, expected, fixture_traps=False)
         if expected["npc_ids"]:
             check_npc_pages(dist, expected)
+        check_zone_quest_bidirectional(dist)
         check_shell_omnibar(dist)
         check_search_index(dist, expected)
         check_search_pages(dist)
