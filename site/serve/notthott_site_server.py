@@ -31,6 +31,7 @@ import hashlib
 import html
 import importlib.util
 import json
+import re
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -210,6 +211,16 @@ def render_ask(outcome, q: str | None, css_link: str, script: str) -> bytes:
             f"</p>\n"
             f"<p>It would live at <code>{html.escape(route)}</code>, under "
             f"{owner}. No link until it ships.</p>\n")
+        # An unfilled {slot} in the declared route names exactly what the
+        # player did not give. Name that absence in prose too: a missing
+        # value renders as a named absence with the reason (site/AGENTS.md),
+        # never an empty `=<slot>` field dressed as a destination.
+        missing_slots = re.findall(r"\{(\w+)\}", route)
+        if missing_slots:
+            named = ", ".join(html.escape(s) for s in missing_slots)
+            parts.append(
+                f"<p>The route needs {named} — the unfilled slot names "
+                "what you did not give.</p>\n")
     else:  # menu
         parts.append(
             "<p class=\"absent\">I have no template for that — and I do not "
