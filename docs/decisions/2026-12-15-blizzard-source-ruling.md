@@ -1,13 +1,12 @@
-# Client data source: Blizzard source only (owner ruling)
+# Client data source: Blizzard source only
 
-**Date:** 2026-12-15
-**Ruling by:** the owner, in chat
+**Source:** recorded owner decision, 2026-12-15
 **Amends:** `2026-12-14-client-oracle-cdn-extraction-ruling.md` — the
 mechanism constraint ("CDN only, no client installer") is lifted. The
 content ruling of that document stands: our own extraction is tier 1,
 pins and hashes are how a source becomes oracle-grade.
 
-## The ruling
+## Rule
 
 Client data must come from a **Blizzard source**. Both the unauthenticated
 CDN assembly and the Battle.net installer (including the owner's installed

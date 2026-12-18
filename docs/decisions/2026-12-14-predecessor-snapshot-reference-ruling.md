@@ -1,8 +1,6 @@
-# Predecessor snapshot as consult-only reference — owner ruling
+# Predecessor snapshot as consult-only reference
 
-**Date:** 2026-12-14
-**Ruling by:** the owner (Ian), stated in conversation this date.
-**Status:** proposed — merges as the recorded owner decision.
+**Source:** recorded owner decision, 2026-12-14
 
 ## The decision
 
@@ -17,7 +15,7 @@ freely and are expected to consult it **before** blocking on any
 procedures, schemas, data inventory, sync tooling behaviour, docs, and
 prior refutations all live there.
 
-## What this ruling does NOT lift
+## What this rule does NOT lift
 
 The import ban stands. Nothing from the snapshot — code, databases, gate
 scripts, fixtures — is copied into this tree by this ruling. The
@@ -40,7 +38,7 @@ reference first, block only on decisions that are genuinely the
 owner's (which data source to sanction, which ladder rung, spend,
 security).
 
-## Standing defaults this ruling sets
+## Standing defaults this rule sets
 
 - Before any `needs_input` block citing missing knowledge, the blocking
   agent checks the snapshot. A block that the snapshot answers is a bug

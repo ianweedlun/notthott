@@ -1,16 +1,6 @@
 # Cookbooks over vendoring — upstream tools are cloned and driven, not imported
 
-**Date:** 2026-12-16
-**Ruling by:** the owner (Ian), in conversation this date:
-*"I think we're tunneling on putting all of our data pipeline inside of the
-project... What I'm looking for is ways we can publish cookbooks in our
-project that use pre-existing projects to build and update our oracle."*
-Followed by: *"Great, let's look at implementing this"* and, on patching
-upstream: *"we can patch the upstream projects too in case we find bugs or
-need to tweak something to fit our needs"* — answered with the patch-series
-rule below, and the owner directed that this plan go into the documentation
-and contract.
-**Status:** recorded owner decision.
+**Source:** recorded owner decision, 2026-12-16
 
 ## R1 — The oracle is built by cookbooks
 

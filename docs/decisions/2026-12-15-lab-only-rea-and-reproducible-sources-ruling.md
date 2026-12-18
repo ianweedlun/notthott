@@ -1,13 +1,10 @@
-# Lab-only REA; published work is reproducible from oracle sources (owner ruling, 2026-12-15)
+# Lab-only REA; published work is reproducible from oracle sources
 
-**Decided by:** Ian, this chat, 2026-12-15 ("let's run it in the lab. I'm
-trying to keep separation of church and state — avoid you turning my
-installation as much as possible. Remember we are trying to only publish
-reproducible work and relying on cache files that other people may or may
-not have violates that.")
+**Status:** project rule.
+**Source:** recorded owner decision, 2026-12-15
 **Relates to:** `2026-12-15-wow-exe-packing-and-disassembly-blocker.md`
 (the packed-exe finding this recon answers), `docs/wdb-harvest.md`
-(the capture procedure this ruling constrains),
+(the capture procedure this rule constrains),
 `2026-12-15-blizzard-source-ruling.md`, `docs/data-precedence.md`.
 
 ## The decision

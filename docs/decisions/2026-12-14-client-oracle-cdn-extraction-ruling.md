@@ -1,14 +1,14 @@
-# The client oracle is our own forge extraction from the CDN (owner ruling)
+# The client oracle is our own forge extraction from the CDN
 
+**Status:** project rule.
 **Date:** 2026-12-14
-**Ruling by:** the owner, relayed in chat (with a live challenge that
-corrected the record — see "The hotfix channel" below)
+**Source:** recorded owner decision, 2026-12-14
 **Recorded under:** card `t_d2c8a3db`; supersedes decision (a) of
 2026-12-14 ("wago.tools at the exact build is the client oracle"),
 which was the fallback chosen on the day the client install at
 `/home/ian/notthott/wow-client` was lost in the reboot (PR #533)
 
-## The ruling
+## The rule
 
 The ultimate oracle for notthott is the game data itself. The source is
 **Blizzard's CDN, unauthenticated — no client installer is needed**: the

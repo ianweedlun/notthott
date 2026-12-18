@@ -1,19 +1,17 @@
-# Decision — B15 is "no external resources", not "no styling"
+# B15 is "no external resources", not "no styling"
 
-- **Date:** 2026-12-14
-- **Status:** accepted (ruling on the record during PR #506 site/ verification)
-- **Drivers:** the owner's recorded message of 2026-12-14 ~02:23 ET ("if this
-  doesn't feel like a website at all... this is done"), the t_89026187 /
-  t_081e3ecf verification thread
+**Source:** recorded owner decision, 2026-12-14
 
 ## Context
 
-The item-page-slice brief's no-styling letter ("no CSS, no fonts, no
-scripts") collided with the owner's demand that the site feel like a
-website. The first fix over-corrected toward the letter; the verifier held
-the line and the discrepancy was ruled on rather than argued around.
+Ruled on the record during PR #506 site/ verification, driven by the
+t_89026187 / t_081e3ecf verification thread. The item-page-slice
+brief's no-styling letter ("no CSS, no fonts, no scripts") collided
+with the owner's demand that the site feel like a website. The first
+fix over-corrected toward the letter; the verifier held the line and
+the discrepancy was ruled on rather than argued around.
 
-## Ruling
+## Rule
 
 1. **The invariant is: a page is self-contained bytes.** No `<link>`, no
    `<script src>`, no `<img src>`, no `<iframe>` — nothing that reaches

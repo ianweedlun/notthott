@@ -1,11 +1,6 @@
 # Beta means feature complete — stage names are a quality bar, not a mood
 
-**Date:** 2026-12-17
-**Ruling by:** the owner (Ian), in conversation this date:
-*"I want a polished and feature complete product presented to me before
-calling it a beta. To me beta means feature complete but still discovering
-bugs. Alpha is when features are still unfinished."*
-**Status:** recorded owner decision.
+**Source:** recorded owner decision, 2026-12-17
 
 ## R1 — Stage definitions
 

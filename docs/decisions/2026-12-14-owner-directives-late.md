@@ -1,11 +1,12 @@
 # Owner directives of 2026-12-14 (late): client oracle, citations, addon purpose
 
+**Status:** project rule.
 **Date:** 2026-12-14
-**Ruling by:** the owner, in chat
+**Source:** recorded owner decision, 2026-12-14
 **Recorded under:** the strategy-queue standing rule (same date)
 
-Four directives given in chat on the evening of 2026-12-14, recorded
-here so every seat and session holds them without a human relaying.
+Four directives recorded here so every seat and session holds them
+without a human relaying.
 
 ## 1. The client data is the oracle
 
@@ -18,10 +19,10 @@ oracle lane on the board.
 
 ## 2. No Wowhead citations
 
-Item pages do not render citations to wowhead.com. The owner's words:
-"If we're using Wowhead citations, then we're not producing our own
-work." Provenance stamps (source, sha, licence, upstream, age, tier)
-carry the site's legitimacy alone. The citation-liveness work on the
+Item pages do not render citations to wowhead.com — with Wowhead
+citations the site would not be producing its own work. Provenance
+stamps (source, sha, licence, upstream, age, tier) carry the site's
+legitimacy alone. The citation-liveness work on the
 F1 branch is superseded by full removal.
 
 ## 3. The addon's purpose is character state, not telemetry

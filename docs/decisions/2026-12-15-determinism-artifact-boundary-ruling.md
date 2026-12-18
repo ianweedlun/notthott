@@ -1,16 +1,11 @@
-# Ruling: determinism binds at the artifact boundary — 2026-12-15
+# Determinism binds at the artifact boundary — 2026-12-15
 
-**Status:** owner ruling, recorded from the 2026-12-15 chat (~18:20–18:30 ET).
+**Status:** project rule.
+**Source:** recorded owner decision, 2026-12-15 (chat ~18:20–18:30 ET).
 **Scope:** how the founding contract "determinism everywhere" applies to
-`site/`. This ruling **interprets** the founding intent; it does not amend it.
+`site/`. This rule **interprets** the founding intent; it does not amend it.
 
-## The owner's words (substance, from chat)
-
-> The determinism is for the data, the recipes, the formula, the database.
-> It's not supposed to handcuff designing the site itself. I think we have
-> handcuffed ourselves again.
-
-## The ruling
+## The rule
 
 1. **Determinism binds at the artifact boundary.** A rendered corpus is a
    pure function of two inputs: the data (read model) and the design version.
@@ -53,10 +48,10 @@
   externalization work. Sunk cost is not an argument.
 - The site/design cards cut 2026-12-15 evening (market pages, NPC & vendor,
   character & professions, render performance, CSS externalization) are
-  paused and recut under this ruling; the recut sequences asset
+  paused and recut under this rule; the recut sequences asset
   externalization and render performance ahead of the page cards so no
   golden bakes twice.
-- Committed WIP that is unaffected by the ruling (the NPC/vendor data-layer
+- Committed WIP that is unaffected by this rule (the NPC/vendor data-layer
   work: read model, readers, six WIP commits on
   `wave3-npc-vendor-pages`) is **preserved**; the recut resumes it, it does
   not discard it.
