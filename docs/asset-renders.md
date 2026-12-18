@@ -187,16 +187,19 @@ runs one), no generated render pixel is tracked while both cache paths stay
 gitignored, and the bake's self-test must report its blank-refusal and receipt
 checks (D2/D5). Wired into the `contract` job in `.github/workflows/ci.yml`.
 
-## What is still owed
+## Corpus receipt (2026-12-18)
 
-`render_item_page` embeds the component (card t_ae4bc509): every item page —
-weapons included, they share the page — leads its card with the render or the
-absence sentence, and `testing/item_page_gate.py`'s `model-render` rule holds
-it there. The NPC detail page embeds it too: `render_npc_page` calls `figure`
-with the page's roster id and puts the block under the intro, and
-`testing/page_gate.py`'s `npc-render` rule checks both shapes on every NPC
-page — cold, and against a one-id scratch cache so the id key is exercised.
+The full read-model corpus was baked at head `fb8011dc27` with the shipped
+`asset_renders.py`: 34,699 entities, of which 2,593 rendered
+(2,485 item / 108 NPC) and 32,106 refused by name — 31,675 NoAppearance,
+279 TextureRefusal, 152 MissingBytes. The report is
+`wow-sync/router/data/asset-renders.json` (5,984,184 bytes, sha256
+`3ae47559af8fbaeeecb4dc2fbcbdc61ccc79fc3ea95b250acd2b5decc61a1178`);
+the cache and the served copy are host-local and gitignored, and the build
+copies each drawn render into the tree it builds (`renders::source`), so a
+deploy with the cache present ships exactly the bytes its pages link.
 
-The live corpus shows the absence until a bake has run on the host: the cache
-is gitignored, and a tree with no cache is byte-identical to the committed
-goldens by construction.
+A cold build with no report shows the honest missing-bake reason — never a
+claim about the client (PR #694). To serve renders, run the bake and publish
+the report + cache on the deploy host before the next build; without them
+the pages correctly lead with named absences.
