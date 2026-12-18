@@ -1982,7 +1982,8 @@ def check_zone_name_match_ranking(core: str, rel: str):
              "name matches must outrank substring mentions for any query")
 
 
-def check_search_ranking(raw: str, rel: str, full: list):
+def check_search_ranking(raw: str, rel: str, full: list,
+                        core_src: str | None = None):
     """D4: the ranking is behaviour, not a comment. The page's own shipped
     search code runs in node over the shipped index; the order it produces
     must equal the documented rule derived here. A score sort, an
@@ -1995,7 +1996,13 @@ def check_search_ranking(raw: str, rel: str, full: list):
     scripts = re.findall(r"<script>(.*?)</script>", raw, re.DOTALL)
     core = next((s for s in scripts if "function nttRank" in s), None)
     if core is None:
-        fail("search-ranking", f"{rel} carries no search core to execute")
+        # t_dc09d6e8: the core ships as the /js/search-core.js asset the
+        # page links, so execute the shipped file — a page copy would be
+        # the shared block the size gate refuses anyway.
+        core = core_src or ""
+        if "function nttRank" not in core:
+            fail("search-ranking", f"{rel} carries no search core to execute "
+                  f"(inline or the /js/search-core.js asset)")
     # The zone name-match invariant runs first and over its own shaped
     # corpus (t_15c87f1a): exact/prefix name matches must lead substring
     # mentions for any query, not just the four probes below. A rank that
@@ -2208,7 +2215,7 @@ def lift_search_parser(raw: str, rel: str, gate: str) -> str:
     return parser_tag[:i + len(marker)]
 
 
-def check_search_kind_words(raw: str, rel: str):
+def check_search_kind_words(raw: str, rel: str, core_src: str | None = None):
     """search-kind-words: a kind word inside a name is the accepted
     ambiguity of a name search — BEHAVIOUR, not a comment. The shipped
     parser and ranking core are lifted from the page and executed in node
@@ -2224,8 +2231,12 @@ def check_search_kind_words(raw: str, rel: str):
     scripts = re.findall(r"<script>(.*?)</script>", raw, re.DOTALL)
     core = next((s for s in scripts if "function nttRank" in s), None)
     if core is None:
-        fail("search-kind-words",
-             f"{rel} carries no search core to execute")
+        # t_dc09d6e8: the core ships as /js/search-core.js — execute the
+        # shipped asset, not a page copy that no longer exists.
+        core = core_src or ""
+        if "function nttRank" not in core:
+            fail("search-kind-words", f"{rel} carries no search core to "
+                 "execute (inline or the /js/search-core.js asset)")
     parser = lift_search_parser(raw, rel, "search-kind-words")
     want = expected_kind_words(KIND_WORD_CORPUS, KIND_WORD_PROBES)
     got = json.loads(run_node_harness(
@@ -2398,9 +2409,14 @@ def check_search_pending(dist: Path, full: list, bootstrap: dict):
     """
     landing = (dist / "index.html").read_text()
     shell = (dist / "search" / "index.html").read_text()
-    landing_scripts = "\n".join(
+    # t_dc09d6e8: the core ships as /js/search-core.js, ahead of each
+    # page's inline app script. Prepend it in the same scope the browser
+    # gives the classic-script chain, so the harness runs the page the
+    # visitor gets.
+    core = (dist / "js" / "search-core.js").read_text()
+    landing_scripts = core + "\n" + "\n".join(
         re.findall(r"<script>(.*?)</script>", landing, re.DOTALL))
-    shell_scripts = "\n".join(
+    shell_scripts = core + "\n" + "\n".join(
         re.findall(r"<script>(.*?)</script>", shell, re.DOTALL))
     want_top = min(SUGGEST_INLINE_TOP, len(full))
     # A full row outside the bounded slice, absent from the slice, to probe
@@ -2531,6 +2547,12 @@ def check_landing_index(dist: Path, full: list, bootstrap: dict):
     silently."""
     raw = (dist / "index.html").read_text()
     scripts = re.findall(r"<script>(.*?)</script>", raw, re.DOTALL)
+    # t_dc09d6e8: the core ships as /js/search-core.js ahead of the page's
+    # inline app script. Run both in one scope, in that order — the
+    # browser's classic-script chain — so the page's own IIFE sees the
+    # core's functions the way a browser gives them.
+    core = (dist / "js" / "search-core.js").read_text()
+    scripts = [core + "".join(scripts)]
     want_top = min(SUGGEST_INLINE_TOP, len(full))
     inside = full[0]
     outside = full[want_top] if len(full) > want_top else None
@@ -2629,18 +2651,29 @@ console.log(JSON.stringify(out));
 
 
 def quality_cores(dist: Path) -> list:
-    """The shipped row builder on each surface, as source. Both pages print
-    the same core; a page that lost it is a surface with no rows."""
+    """The shipped row builder on each surface, as source. t_dc09d6e8: the
+    core ships as ONE asset (/js/search-core.js) that both pages link
+    hash-pinned, so the gate executes the shipped asset per surface and
+    requires the page's link to name its bytes — a page that lost the link
+    is a surface with no rows."""
+    core_path = dist / "js" / "search-core.js"
+    if not core_path.is_file():
+        fail("search-quality-row", "dist carries no /js/search-core.js — "
+             "the row builder must ship as the asset both pages link")
+    core_bytes = core_path.read_bytes()
+    core = core_bytes.decode("utf-8")
+    if "function nttRow" not in core:
+        fail("search-quality-row", "/js/search-core.js carries no row builder")
+    digest = hashlib.sha256(core_bytes).hexdigest()[:16]
     cores = []
     for rel in ("index.html", "search/index.html"):
         raw = (dist / rel).read_text()
-        core = next((s for s in re.findall(r"<script>(.*?)</script>", raw,
-                                           re.DOTALL)
-                     if "function nttRow" in s), None)
-        if core is None:
+        pinned = re.findall(r"/js/search-core\.js\?v=([0-9a-f]{16})", raw)
+        if pinned != [digest]:
             fail("search-quality-row",
-                 f"{rel} carries no quality row builder to execute")
-        assert core is not None  # fail() exits; narrowing for the type checker
+                 f"{rel} does not load the hash-pinned /js/search-core.js "
+                 f"(links={pinned}, asset pin={digest}) — the surface has no "
+                 "row builder")
         cores.append(core)
     return cores
 
@@ -2860,17 +2893,41 @@ def check_search_pages(dist: Path):
     cannot match, which would be false: the client is a substring scan);
     the index as an asset, never page data (the bounded slice at
     /js/search-index.json, hash-pinned in the pages' fetches — inlining
-    it was the shared >4 KB block the size gate leased); the qualified
-    zero state (a degraded pane must not answer absence for a name the
-    full index holds); and the ranking, executed (check_search_ranking)."""
+    it was the shared >4 KB block the size gate leased); the search core
+    as ONE asset both pages link (/js/search-core.js, hash-pinned — the
+    floor and the ranking live there, and a page copy is the shared block
+    the size gate refuses); the qualified zero state (a degraded pane
+    must not answer absence for a name the full index holds); and the
+    ranking, executed (check_search_ranking)."""
     full = json.loads((dist / "search.json").read_text())
     boot_hash = check_search_index_asset(dist, full)
     bootstrap = json.loads((dist / "js" / "search-index.json").read_text())
     full_hash = hashlib.sha256((dist / "search.json").read_bytes()).hexdigest()[:16]
+    # The search core ships as ONE asset both pages link (t_dc09d6e8): the
+    # floor (R8) and the ranking live there, and a page carrying a copy is
+    # the shared block the size gate refuses. The rule reads the asset and
+    # the page's hash-pinned link to it — behaviour, not a page literal.
+    core_path = dist / "js" / "search-core.js"
+    if not core_path.is_file():
+        fail("search-floor", "dist carries no /js/search-core.js — the search "
+             "core must ship as the asset both pages link")
+    core_bytes = core_path.read_bytes()
+    core = core_bytes.decode("utf-8")
+    core_hash = hashlib.sha256(core_bytes).hexdigest()[:16]
+    if "MIN_TERM = 3" not in core:
+        fail("search-floor", "/js/search-core.js does not refuse terms under "
+             "3 characters — the floor must be the asset the pages load")
     for rel in ("index.html", "search/index.html"):
         raw = (dist / rel).read_text()
-        if "MIN_TERM = 3" not in raw:
-            fail("search-floor", f"{rel} no longer refuses terms under 3 characters")
+        if "MIN_TERM = 3" in raw:
+            fail("search-floor", f"{rel} carries the floor inline — the core "
+                 "is the /js/search-core.js asset, and a page copy is the "
+                 "shared block the size gate refuses")
+        core_urls = re.findall(r"/js/search-core\.js\?v=([0-9a-f]{16})", raw)
+        if len(core_urls) != 1 or core_urls[0] != core_hash:
+            fail("search-floor", f"{rel} does not load the hash-pinned "
+                 f"/js/search-core.js (links={core_urls}, asset pin={core_hash}) "
+                 "— the floor must come from the asset the page loads")
         if "index-note" not in raw:
             fail("search-inline", f"{rel} carries no visible degradation note")
         if INLINE_INDEX_DATA_RE.search(raw):
@@ -2897,7 +2954,7 @@ def check_search_pages(dist: Path):
             fail("search-inline",
                  f"{rel} fetches the full index pinned to {full_urls[0]}, "
                  f"it hashes to {full_hash} — a stale promise")
-        check_search_ranking(raw, rel, full)
+        check_search_ranking(raw, rel, full, core)
 
     check_landing_index(dist, full, bootstrap)
     check_search_pending(dist, full, bootstrap)
@@ -2938,13 +2995,13 @@ def check_search_pages(dist: Path):
     # is — executing it on the landing would check a page that never
     # parses chips.
     check_search_kind_words(
-        (dist / "search" / "index.html").read_text(), "search/index.html")
+        (dist / "search" / "index.html").read_text(), "search/index.html", core)
     check_search_facets(
         (dist / "search" / "index.html").read_text(), dist,
         "search/index.html")
     check_search_zero_state(
         raw, full,
-        json.loads((dist / "js" / "search-index.json").read_text()))
+        json.loads((dist / "js" / "search-index.json").read_text()), core)
 
 
 FACET_HARNESS = """
@@ -3002,7 +3059,8 @@ def check_search_facets(raw: str, dist: Path, rel: str):
                  f"the index holds {want}")
 
 
-def check_search_zero_state(raw: str, full: list, bootstrap: list):
+def check_search_zero_state(raw: str, full: list, bootstrap: list,
+                           core_src: str | None = None):
     """The qualified zero state is BEHAVIOUR, not a sentence to grep: the
     shipped shell runs in node twice — fetch blocked, fetch delivering the
     full index — over a probe that hits nothing. The qualification must
@@ -3028,7 +3086,13 @@ def check_search_zero_state(raw: str, full: list, bootstrap: list):
     # The page's shipped scripts as a whole: the core (INDEX, nttFind) and
     # the app (chips, states) are separate tags, and the zero-state must
     # run the page the visitor gets, not one tag lifted out of it.
-    shell = "\n".join(scripts)
+    # t_dc09d6e8: the core is the /js/search-core.js asset the page links
+    # first, so it leads the concatenated page source.
+    core = core_src or ""
+    if not core:
+        fail("search-zero-state", "the search core asset is not available "
+             "to execute the page the visitor gets")
+    shell = core + "\n" + "\n".join(scripts)
     probe = "zzzzqqqq"
     while any(probe in e["name"].lower() for e in full):
         probe += "z"
@@ -4503,13 +4567,46 @@ def self_test(dist: Path):
     refuse("zone-placeholder-name", "zone-placeholder-name")
     search_path.write_text(pristine_search)
 
+    # The shared core ships as ONE asset both pages link hash-pinned
+    # (t_dc09d6e8), so a core plant mutates the asset and re-pins both
+    # pages to its new bytes. Re-pinning matters: a stale pin would refuse
+    # on the hash rule first and the plant would not prove the rule it is
+    # named for (the page literals these plants used to edit are gone).
+    core_path = dist / "js" / "search-core.js"
+    pristine_core = core_path.read_text()
+    core_pin = re.compile(r"/js/search-core\.js\?v=[0-9a-f]{16}")
+
+    def pin_core_pages(digest: str) -> None:
+        for page in (dist / "index.html", dist / "search" / "index.html"):
+            page.write_text(core_pin.sub(
+                f"/js/search-core.js?v={digest}", page.read_text()))
+
+    def plant_core(mutate):
+        new = mutate(pristine_core)
+        assert new != pristine_core, "the core plant did not apply"
+        core_path.write_text(new)
+        pin_core_pages(hashlib.sha256(new.encode()).hexdigest()[:16])
+        return new
+
+    def restore_core() -> None:
+        core_path.write_text(pristine_core)
+        pin_core_pages(hashlib.sha256(pristine_core.encode()).hexdigest()[:16])
+
     # search-floor: the trigram floor quietly drops to 2 — a term the index
-    # can never match, served as if it were searchable.
+    # can never match, served as if it were searchable. The floor lives in
+    # the /js/search-core.js asset both pages link (t_dc09d6e8), so the
+    # plant mutates the asset and re-pins the pages to its new bytes: a
+    # stale pin must not be what turns the gate red, or the plant would not
+    # prove the rule it is named for.
+    plant_core(lambda c: c.replace("MIN_TERM = 3", "MIN_TERM = 2", 1))
+    refuse("search-floor", "search-floor")
+    restore_core()
+
+    # The search shell's own app copy — the floor sentence, the zero state,
+    # the ask handoff, the loaded window — is still page-inline; only the
+    # core (floor constant + ranking + row renderers) moved to the asset.
     shell = dist / "search" / "index.html"
     pristine_shell = shell.read_text()
-    shell.write_text(pristine_shell.replace("MIN_TERM = 3", "MIN_TERM = 2", 1))
-    refuse("search-floor", "search-floor")
-    shell.write_text(pristine_shell)
 
     # search-floor #2: the false reason is back — the floor claimed the
     # term cannot match, while the client is a substring scan and 'th'
@@ -4637,41 +4734,47 @@ def self_test(dist: Path):
 
     # search-ranking #1: the length tier is gone — a score-like sort by
     # kind and id alone, which orders 'item' by id instead of name length.
-    landing.write_text(pristine_landing.replace(
-        "a.name.length - b.name.length", "0", 1))
+    # The ranking lives in the /js/search-core.js asset both pages link
+    # (t_dc09d6e8), so the plant mutates the asset and re-pins the pages;
+    # a page literal that no longer exists would make the plant a no-op
+    # and the gate lie.
+    plant_core(lambda c: c.replace("a.name.length - b.name.length", "0", 1))
     refuse("search-ranking", "search-ranking (length tier dropped)")
-    landing.write_text(pristine_landing)
+    restore_core()
 
     # search-ranking #2: a score sort — alphabetical is the classic; the
     # documented rank is a NAME (length, kind, id), never a comparison
-    # the visitor cannot rederive.
-    landing.write_text(pristine_landing.replace(
+    # the visitor cannot rederive. Same asset as #1.
+    plant_core(lambda c: c.replace(
         "a.name.length - b.name.length", "(a.name < b.name ? -1 : 1)", 1))
     refuse("search-ranking", "search-ranking (alphabetical)")
-    landing.write_text(pristine_landing)
+    restore_core()
 
     # search-ranking #3 (case): the exact lie t_166da9cd fixed — the raw
     # term is compared against the lowercased name, so a visitor typing
     # "Liadrin" gets a false absence while "liadrin" hits. The plant
     # restores that pre-fix comparison exactly; the executed harness's
-    # upper-cased probe must die by name.
-    shell.write_text(pristine_shell.replace(
+    # upper-cased probe must die by name. The comparison is in the shared
+    # core asset (t_dc09d6e8), so the asset is what the plant mutates.
+    plant_core(lambda c: c.replace(
         "e.name.toLowerCase().indexOf(q) >= 0",
         "e.name.toLowerCase().indexOf(t) >= 0", 1))
     refuse("search-ranking", "search-ranking (case-sensitive comparison)")
-    shell.write_text(pristine_shell)
+    restore_core()
 
     # search-ranking #4 (zone, t_15c87f1a): the exact Wowhead-parity lie —
     # a kind-order rank (the flat /search.json order) puts the zone
     # name-matches last, buried below the item/quest/spell/npc substring
     # mentions. The plant restores that rank by swapping the name-match
     # tier for the kind order; the executed zone probe must die by name.
-    landing.write_text(pristine_landing.replace(
+    # The tier lives in the shared core asset (t_dc09d6e8), so the asset
+    # is what the plant mutates.
+    plant_core(lambda c: c.replace(
         "(nttMatchTier(a.name, q) - nttMatchTier(b.name, q))",
         "(KINDS[a.kind] - KINDS[b.kind])", 1))
     refuse("search-ranking",
            "search-ranking (zone name-match buried below substring hits)")
-    landing.write_text(pristine_landing)
+    restore_core()
 
     # search-kind-words: the exact lie t_6b713127 fixed — a standalone
     # kind word became a chip filter even when it was part of a name, so
@@ -4697,35 +4800,30 @@ def self_test(dist: Path):
            "search-kind-words-id-chips (id chips dropped in fallback)")
     shell.write_text(pristine_shell)
 
-    # search-quality-row #1: the shell's row builder stops colouring the
+    # search-quality-row #1/#2: the shared row builder stops colouring the
     # name — every tier renders in the row's default ink. The class comes
-    # out of the shared core, so only the executed builder sees it.
-    shell.write_text(pristine_shell.replace(
+    # out of the core (t_dc09d6e8 ships it as one /js/search-core.js asset
+    # both pages link), so one mutation of the asset covers both surfaces;
+    # each page's hash-pinned link to that asset is checked by search-floor
+    # and quality_cores, so a page that lost the link is a separate red.
+    plant_core(lambda c: c.replace(
         "var nameClass = 'name' + (q ? ' ' + q : '');",
         "var nameClass = 'name';", 1))
     refuse("search-quality-row",
-           "search-quality-row (tier class dropped on the shell)")
-    shell.write_text(pristine_shell)
-
-    # search-quality-row #2: the landing's copy of the same builder loses
-    # it instead — the second surface the rule covers.
-    landing.write_text(pristine_landing.replace(
-        "var nameClass = 'name' + (q ? ' ' + q : '');",
-        "var nameClass = 'name';", 1))
-    refuse("search-quality-row",
-           "search-quality-row (tier class dropped on the landing)")
-    landing.write_text(pristine_landing)
+           "search-quality-row (tier class dropped on the core)")
+    restore_core()
 
     # search-quality-row #3: the tier still colours, but a row with no
     # quality (or an id the table does not define) loses the marker that
     # says so — the degradation goes silent, and nothing downstream can
-    # tell an unstyled name from an absent quality.
-    shell.write_text(pristine_shell.replace(
+    # tell an unstyled name from an absent quality. The marker is built in
+    # the core asset (t_dc09d6e8), so the plant mutates it and re-pins.
+    plant_core(lambda c: c.replace(
         '''var absent = state ? ' data-quality="' + state + '"' : '';''',
         "var absent = '';", 1))
     refuse("search-quality-row",
            "search-quality-row (absence marker dropped)")
-    shell.write_text(pristine_shell)
+    restore_core()
 
     # search-quality-row #4: the class is emitted and the sheet no longer
     # paints it from the palette's variable — a fixed night hex on a paper
@@ -4739,20 +4837,17 @@ def self_test(dist: Path):
            "search-quality-row (class unpainted: literal hex)")
     site_css.write_text(pristine_css)
 
-    # search-quality-mark #1/#2: the two surfaces' shipped row builders
-    # stop putting the generated tier class on the <mark>. A bare mark
-    # inherits only until a page-scoped rule paints it, so both surfaces
-    # must die by name on the executed builder, not a source grep.
-    shell.write_text(pristine_shell.replace(
+    # search-quality-mark #1/#2: the shared row builder stops putting the
+    # generated tier class on the <mark>. A bare mark inherits only until a
+    # page-scoped rule paints it, so both surfaces must die by name on the
+    # executed builder, not a source grep. The builder is the core asset
+    # (t_dc09d6e8), so the plant mutates the asset; the per-surface link
+    # pin is checked by search-floor/quality_cores.
+    plant_core(lambda c: c.replace(
         "var cls = q ? ' class=\"' + q + '\"' : '';", "var cls = '';", 1))
     refuse("search-quality-mark",
-           "search-quality-mark (mark class dropped on the shell)")
-    shell.write_text(pristine_shell)
-    landing.write_text(pristine_landing.replace(
-        "var cls = q ? ' class=\"' + q + '\"' : '';", "var cls = '';", 1))
-    refuse("search-quality-mark",
-           "search-quality-mark (mark class dropped on the landing)")
-    landing.write_text(pristine_landing)
+           "search-quality-mark (mark class dropped on the core)")
+    restore_core()
 
     # search-quality-mark #3: the shipped D1 itself — the night mark rule
     # regains its hardcoded accent blue, which beats every parent q-* class.

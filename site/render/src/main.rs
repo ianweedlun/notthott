@@ -748,20 +748,30 @@ fn main() {
     // hash-pinned the same way. It carries no index and fetches nothing.
     std::fs::write(js_dir.join("omnibar.js"), design::OMNIBAR_JS)
         .expect("write /js/omnibar.js");
+    // The search core ships as one external asset, written once beside the
+    // other page assets and hash-pinned in both pages' URLs (the same
+    // discipline as tooltip.js and omnibar.js). The landing and the
+    // `/search/` shell printed the same script block inline; that shared
+    // block was the >4 KB span the size gate refused (t_dc09d6e8).
+    let core = search_core();
+    std::fs::write(js_dir.join("search-core.js"), core)
+        .expect("write /js/search-core.js");
+    let core_hash = crate::sha256::sha256_hex(core.as_bytes());
+    let core_url = format!("/js/search-core.js?v={}", &core_hash[..16]);
     let bootstrap_hash = crate::sha256::sha256_hex(bootstrap.as_bytes());
     let full_hash = crate::sha256::sha256_hex(index_json.as_bytes());
     let bootstrap_url = format!("/js/search-index.json?v={}", &bootstrap_hash[..16]);
     let full_url = format!("/search.json?v={}", &full_hash[..16]);
     std::fs::write(
         staging.join("index.html"),
-        render_landing(&model, &suggest, &bootstrap_url, &full_url),
+        render_landing(&model, &suggest, &bootstrap_url, &full_url, &core_url),
     )
     .expect("write landing page");
     let search_dir = staging.join("search");
     std::fs::create_dir_all(&search_dir).expect("create search dir");
     std::fs::write(
         search_dir.join("index.html"),
-        render_search_shell(&model, &suggest, &bootstrap_url, &full_url),
+        render_search_shell(&model, &suggest, &bootstrap_url, &full_url, &core_url),
     )
     .expect("write search shell");
 
@@ -3227,8 +3237,10 @@ function nttWatch(fetchUrl, onLoad, onFail) {
 
 /// The shared search script: the fixed head and tail with the quality map
 /// spliced in between them, so the script's id map cannot drift from the
-/// table the item card and the stylesheet read. Two callers (the landing's
-/// bootstrap and the `/search/` shell) print the same bytes.
+/// table the item card and the stylesheet read. It ships as ONE external
+/// asset (/js/search-core.js) that the landing and the `/search/` shell
+/// both link — the same bytes inline on both pages was the shared >4 KB
+/// span the size gate refused (t_dc09d6e8).
 fn search_core() -> &'static str {
     static CORE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     CORE.get_or_init(|| {
@@ -4453,6 +4465,7 @@ fn render_landing(
     entries: &[SuggestEntry],
     bootstrap_url: &str,
     full_url: &str,
+    core_url: &str,
 ) -> String {
     format!(
         r#"<!DOCTYPE html>
@@ -4477,9 +4490,9 @@ Data built at {built_at} (KB build {build}). The search index covers every named
 quest and spell — the kinds whose pages exist; a kind joins the index the day its pages do.
 Playing yourself? <a href="/character/">Bring your exported character</a>.</p>
 </header>
+<script src="{core_url}"></script>
 <script>
 var NTT_META = {{built_at: "{built_at}", build: "{build}"}};
-{core}
 (function () {{
   var bar = document.getElementById('omnibar');
   var list = document.getElementById('suggest');
@@ -4564,7 +4577,7 @@ var NTT_META = {{built_at: "{built_at}", build: "{build}"}};
 </html>
 "#,
         style = design::css_links(),
-        core = search_core(),
+        core_url = core_url,
         bootstrap_url = bootstrap_url,
         full_url = full_url,
         built_at = esc(model.built_at()),
@@ -5366,12 +5379,13 @@ fn render_search_shell(
     entries: &[SuggestEntry],
     bootstrap_url: &str,
     full_url: &str,
+    core_url: &str,
 ) -> String {
     let script = String::from("<script>\n")
         + &format!("var NTT_META = {{built_at: \"{}\", build: \"{}\"}};\n",
                   crate::esc(model.built_at()), crate::esc(model.build()))
-        + search_core()
         + "</script>\n"
+        + &format!("<script src=\"{}\"></script>\n", core_url)
         + "<script>\n"
         + include_str!("search_parse.js")
         + "\n"
