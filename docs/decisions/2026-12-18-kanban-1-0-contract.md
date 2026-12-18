@@ -66,7 +66,9 @@ serve unit.
 ## R6 — Determinism of the drivers
 
 - No LLM cron drives the board. Recurring duties are deterministic
-  scripts on systemd timers (deploy, event-heal); arming and card-cutting
+  scripts on systemd timers (the deploy timer is live; the event-heal
+  timer is in flight with PR #685 — until it lands, a dropped-event stall
+  is handled by the manual fallback named in R4); arming and card-cutting
   belong to the orchestrating session, in user-initiated turns.
 - The shared checkout (`~/projects/notthott`) belongs to the deploy lane:
   in-session work commits before the next timer tick or lives in a
