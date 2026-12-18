@@ -268,9 +268,13 @@ def item_name_overlay(file=None, manifest=None):
     never a refusal and never a silent empty answer: the build records it in
     read_model_meta. The rows are r_items-shaped tuples in the declared column
     order, minus built_at/max_durability which the items group joins itself.
+    The sell prices are pinned to one HISTORICAL tree, not to this build: the
+    manifest declares that tree's KB build and read-model stamp, and the
+    dataset's own `sell_price_source` must name both or the build refuses.
     """
     stamp = {'absent': '', 'path': '', 'sha256': '', 'version': '',
-             'dataset': '', 'source_table': '', 'rows': []}
+             'dataset': '', 'source_table': '', 'rows': [],
+             'sell_price_build': '', 'sell_price_built_at': ''}
     overlay_file = Path(file) if file is not None else ITEM_NAME_OVERLAY_FILE
     overlay_manifest = (Path(manifest) if manifest is not None
                         else ITEM_NAME_OVERLAY_MANIFEST)
@@ -303,6 +307,20 @@ def item_name_overlay(file=None, manifest=None):
         raise SystemExit(
             'WOW_READ_BUILD refusal: named-item overlay carries no dataset '
             'pins, or the file and its manifest disagree on the dataset name')
+    # The pinned sell prices come from the pre-#623 tree, never from this
+    # build. The manifest declares that tree's build and read-model stamp;
+    # the dataset's own source sentence must name both, so the receipt can
+    # print a true age instead of "same build" from the assembly stamp.
+    pin_build = str(manifest_doc.get('sell_price_source_build') or '')
+    pin_built_at = str(manifest_doc.get('sell_price_source_built_at') or '')
+    named_source = str(document.get('sell_price_source') or '')
+    if named_source and (not pin_build or not pin_built_at
+                         or pin_build not in named_source
+                         or pin_built_at not in named_source):
+        raise SystemExit(
+            'WOW_READ_BUILD refusal: named-item overlay sell prices are '
+            'pinned to a historical tree but the manifest and the dataset '
+            'do not agree on its build and read-model stamp')
     raw_rows = document.get('items')
     if not isinstance(raw_rows, list) or not raw_rows:
         raise SystemExit(
@@ -333,6 +351,8 @@ def item_name_overlay(file=None, manifest=None):
                      quality_id, sell, None, None, dataset, table, ident))
     stamp.update(path=str(overlay_file), sha256=actual,
                  version=version, dataset=dataset, source_table=table,
+                 sell_price_build=pin_build,
+                 sell_price_built_at=pin_built_at,
                  rows=rows)
     return stamp
 
@@ -1193,6 +1213,8 @@ def _self_test_mode() -> int:
         ov_manifest = ov_dir / 'source.json'
         ov_doc = {
             'dataset': 'test-overlay', 'source_table': 'items',
+            'sell_price_source': ('a historical tree (KB build 1.60.1.71346, '
+                                  'read model built at 2026-12-14T15:30:03Z)'),
             'items': [{'id': 16682, 'name': "Magister's Boots",
                        'item_class': 'Armor', 'quality': 'Rare',
                        'quality_id': 3, 'sell_price_copper': 14582,
@@ -1200,10 +1222,14 @@ def _self_test_mode() -> int:
         }
         ov_file.write_text(json.dumps(ov_doc, sort_keys=True) + '\n',
                            encoding='utf-8')
-        def _write_ov_manifest(declared):
+        def _write_ov_manifest(declared, pin_build='1.60.1.71346',
+                               pin_built_at='2026-12-14T15:30:03Z'):
             ov_manifest.write_text(json.dumps({
                 'dataset': 'test-overlay', 'version': 'test', 'rows': 1,
-                'sha256': declared}, sort_keys=True) + '\n', encoding='utf-8')
+                'sha256': declared,
+                'sell_price_source_build': pin_build,
+                'sell_price_source_built_at': pin_built_at,
+            }, sort_keys=True) + '\n', encoding='utf-8')
         _write_ov_manifest('0' * 64)
         try:
             item_name_overlay(file=ov_file, manifest=ov_manifest)
@@ -1213,6 +1239,19 @@ def _self_test_mode() -> int:
             print(f'canary corrupted-overlay-sha: refused: {exc}')
         else:
             raise AssertionError('corrupt named-item overlay was read silently')
+        checks += 1
+        # A historical sell-price source whose build the dataset's own
+        # sentence does not name is the age lie the receipt gate refuses.
+        _write_ov_manifest(sha(ov_file), pin_build='1.60.1.99999')
+        try:
+            item_name_overlay(file=ov_file, manifest=ov_manifest)
+        except SystemExit as exc:
+            assert 'historical tree' in str(exc) and 'build' in str(exc), \
+                f'sell-price pin refused without naming the age: {exc}'
+            print(f'canary wrong-sell-price-pin: refused: {exc}')
+        else:
+            raise AssertionError('a sell price pinned to an unnamed '
+                                 'historical build was read silently')
         checks += 1
         _write_ov_manifest(sha(ov_file))
         loaded = item_name_overlay(file=ov_file, manifest=ov_manifest)
@@ -1225,16 +1264,20 @@ def _self_test_mode() -> int:
             f'overlay row lost its shape or its stamps: {row}'
         assert loaded['version'] == 'test' \
             and loaded['sha256'] == sha(ov_file), 'overlay pins drifted'
+        assert loaded['sell_price_build'] == '1.60.1.71346' \
+            and loaded['sell_price_built_at'] == '2026-12-14T15:30:03Z', \
+            'the pinned historical sell-price build was not carried'
         checks += 1
         absent = item_name_overlay(file=ov_dir / 'none.json',
                                    manifest=ov_dir / 'no.source.json')
         assert absent['absent'] and not absent['rows'], \
             'an absent overlay was not a named absence'
         checks += 1
-    print(f'self-test: {checks} checks passed; 8 planted defects died '
+    print(f'self-test: {checks} checks passed; 9 planted defects died '
           '(corrupted-extract-sha refused, corrupted-merge-sha refused, '
           'corrupted-quest-index-sha refused, corrupted-reward-sha refused, '
-          'corrupted-overlay-sha refused, unknown-item max_durability refused, '
+          'corrupted-overlay-sha refused, wrong-sell-price-pin refused, '
+          'unknown-item max_durability refused, '
           'additive join kept every KB row, reward import kept only item+choice)')
     return 0
 
@@ -2814,7 +2857,11 @@ def main():
                   and stored.get('item_name_overlay_sha256', '')
                   == name_overlay['sha256']
                   and stored.get('item_name_overlay_version', '')
-                  == name_overlay['version'])
+                  == name_overlay['version']
+                  and stored.get('item_name_overlay_sell_price_build', '')
+                  == name_overlay['sell_price_build']
+                  and stored.get('item_name_overlay_sell_price_built_at', '')
+                  == name_overlay['sell_price_built_at'])
         stamped = (stored.get('source_mtime')
                    and abs(float(stored['source_mtime']) - mtime) < 0.001
                    and stored.get('quests_json_mtime')
@@ -2839,7 +2886,11 @@ def main():
                    and stored.get('item_name_overlay_sha256', '')
                    == name_overlay['sha256']
                    and stored.get('item_name_overlay_version', '')
-                   == name_overlay['version'])
+                   == name_overlay['version']
+                   and stored.get('item_name_overlay_sell_price_build', '')
+                   == name_overlay['sell_price_build']
+                   and stored.get('item_name_overlay_sell_price_built_at', '')
+                   == name_overlay['sell_price_built_at'])
         if (hashed or stamped) and current and complete:
             return 0
     if TMP.exists():
@@ -3206,6 +3257,10 @@ def main():
         ('item_name_overlay_version', name_overlay['version']),
         ('item_name_overlay_rows', str(len(name_overlay['rows']))),
         ('item_name_overlay_dataset', name_overlay['dataset']),
+        ('item_name_overlay_sell_price_build',
+         name_overlay['sell_price_build']),
+        ('item_name_overlay_sell_price_built_at',
+         name_overlay['sell_price_built_at']),
         ('item_name_overlay_absent', name_overlay['absent']),
         ('durability_extract', durability_meta['durability_extract']),
         ('durability_sha256', durability_meta['durability_sha256']),
