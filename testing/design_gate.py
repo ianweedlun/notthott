@@ -98,6 +98,7 @@ MOBILE_ROUTES = [
     "/npc/2/",
     "/npc/214954/",
     "/npc/6110000/",
+    "/zone/14/",
 ]
 
 # Prove-It subpages with a scroll ladder that must be keyboard focusable.
