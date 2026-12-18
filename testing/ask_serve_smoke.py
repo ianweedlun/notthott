@@ -17,7 +17,16 @@ fires the acceptance at it over real HTTP:
                /item/100/ is 200, POST is 405.
 - keyboard   : /ask/ and /ask/?q= carry the hash-pinned /js/omnibar.js,
                the asset that focuses the bar on '/', served as JS.
+- refusal-shape: a named refusal declares its route shape with no empty
+               `=<slot>` field — every declared placeholder is filled or
+               left NAMED as a {slot}, and the unfilled slot is named as
+               missing input. No half-formed "It would live at" URL.
 - determinism: three GETs of the same URL return byte-identical bodies.
+- answer-links: GET every real path href in an ask page over HTTP and
+              refuse on any 404, and refuse on any href still carrying an
+              unfilled template field (<id>/%3Cid%3E/{slot}); the recipe and
+              quest template-pattern probes must give an honest named
+              absence, never a dead /spell/<id>/ or /quest/<id>/ link.
 
 The renderer + gates prove the bytes; this proves the route. No clock, no
 random, no set iteration in anything asserted. CI wiring is card 4's
@@ -88,6 +97,73 @@ def attr(body: bytes, name: str) -> str:
         fail("shape", f"data-ask-{name} absent from the /ask/ page")
     # the attribute as the DOM would parse it (entities unescaped)
     return html.unescape(match.group(1))
+
+
+def hrefs(body: bytes):
+    """Every href on an /ask/ page, as the DOM would parse it."""
+    return [html.unescape(h) for h in
+            re.findall(r'href="([^"]*)"', body.decode("utf-8"))]
+
+
+# Unfilled template fields: /<id>/ as <id> or %3Cid%3E, or a {slot} as
+# {..}/%7B..%7D. A rendered href carrying one names a pattern, not a page.
+_PLACEHOLDER = re.compile(r"<[^>]*>|\{[^}]*\}|%3C|%3E|%7B|%7D", re.I)
+
+
+def check_links(conn, body: bytes, where: str):
+    """GET every real path href in one /ask/ page over HTTP; refuse on any
+    404 (or non-200) and on any href that still carries a template field.
+
+    The check that would have caught the /spell/<id>/ and /quest/<id>/
+    dead links: it FOLLOWS the answer's own link instead of trusting the
+    markup, so a plausible answer dressed with a 404 dies by name.
+    """
+    for h in hrefs(body):
+        if not h.startswith("/"):
+            continue  # the data: favicon and any external URI aren't pages
+        if _PLACEHOLDER.search(h):
+            fail("answer-link-placeholder",
+                 f"{where}: rendered href carries an unfilled template "
+                 f"placeholder: {h!r}")
+        status, _h, _b = get(conn, h)
+        if status != 200:
+            fail("answer-link-live",
+                 f"{where}: the /ask/ link {h!r} answered {status} "
+                 f"(a link that does not resolve is a lie)")
+
+
+# A declared refusal route is honest: every {slot} placeholder is either
+# filled with a value or left NAMED as a {slot}; an empty `=<slot>` field
+# (the /route?level=30&faction= half-formed URL) is a lie about a
+# destination. The check that would have caught it reads the rendered
+# "It would live at" code element, not a constant.
+_EMPTY_FIELD = re.compile(r"=(?:&|$)")
+
+
+def check_refusal_shape(body: bytes, where: str):
+    """A refusal declares its route shape with no empty field, shows the
+    same route it marks on <main>, and names every unfilled slot as missing
+    input. Class-level over the rendered bytes, not one probe's constant."""
+    page = body.decode("utf-8")
+    route = attr(body, "route")
+    shown = re.search(r"It would live at <code>(.*?)</code>", page)
+    if shown is None:
+        fail("refusal-shape", f"{where}: refusal does not declare a route")
+    declared = html.unescape(shown.group(1))
+    if declared != route:
+        fail("refusal-shape",
+             f"{where}: shown route {declared!r} != data-ask-route {route!r}")
+    if _EMPTY_FIELD.search(route):
+        fail("refusal-shape",
+             f"{where}: refusal route has an empty field tail "
+             f"(a half-formed URL): {route!r}")
+    for slot in re.findall(r"\{(\w+)\}", route):
+        if not re.search(rf"\b{re.escape(slot)}\b", page):
+            fail("refusal-shape",
+                 f"{where}: unfilled {{{slot}}} slot is not named as "
+                 "missing input in the refusal")
+    if "Not built yet" not in page:
+        fail("refusal", f"{where}: refusal does not name the missing input")
 
 
 def main():
@@ -215,17 +291,29 @@ def run_probes(port, server):
     if status != 200:
         fail("answer", f"the answer's link {route} answered {status}")
 
-    # --- a templated probe with no capability: the named refusal -------
+    # --- templated probes with no capability: the named refusal --------
+    # The refusal-shape gate is class-level: it reads the rendered "It
+    # would live at" <code> and refuses any empty `=<slot>` field, so the
+    # old gate that ASSERTED the half-formed /route?level=&faction= route
+    # (thereby blessing this defect) is gone.
     status, _h, body = get(conn, "/ask/?q=where%20to%20go")
     if status != 200:
         fail("refusal", f"the route probe answered {status}")
     if attr(body, "kind") != "refuse_missing":
         fail("refusal", f"kind is {attr(body, 'kind')!r}, expected 'refuse_missing'")
-    route = attr(body, "route")
-    if route != "/route?level=&faction=":
-        fail("refusal", f"refusal route is {route!r}")
-    if "Not built yet" not in body.decode("utf-8"):
-        fail("refusal", "the refusal does not name the missing input")
+    check_refusal_shape(body, "/ask/?q=where%20to%20go")
+    for url in ("/ask/?q=where%20do%20i%20go%20at%2030%20to%20quest",
+                "/ask/?q=stuck%20at%2040%20no%20clue%20where%20to%20go"):
+        status, _h, body = get(conn, url)
+        if status != 200:
+            fail("refusal", f"{url} answered {status}")
+        check_refusal_shape(body, url)
+    # slot overrides fill the slot: no empty field, no unfilled placeholder
+    status, _h, body = get(
+        conn, "/ask/?q=where%20should%20i%20level&level=40&faction=alliance")
+    if status != 200:
+        fail("refusal", f"the faction override probe answered {status}")
+    check_refusal_shape(body, "the faction override probe")
 
     # --- unmatched text: the menu, never a guess ------------------------
     status, _h, body = get(conn, "/ask/?q=why%20is%20the%20moon%20red")
@@ -255,6 +343,40 @@ def run_probes(port, server):
     if attr(body, "route") != follow_route:
         fail("override", "an unknown param changed the answer")
 
+    # --- every ask answer's links resolve, no href is a pattern ---------
+    # The class, not one instance: every answer outcome whose route is
+    # still a template pattern (recipe -> /spell/<id>/, quest ->
+    # /quest/<id>/, npc -> /npc/<id>/) used to hand the player a 404 in a
+    # "That answer lives at" link. Follow EVERY real path href on each
+    # page and refuse on any non-200 or unfilled placeholder; confirm the
+    # three player-voice probes now give an honest named absence instead.
+    dead_link_probes = [
+        "why are campfires needed for crafting",
+        "must do quest chains",
+        "how to access Elwynn Forest quest hub",
+    ]
+    for text in dead_link_probes:
+        url = "/ask/?q=" + text.replace(" ", "%20")
+        status, _h, body = get(conn, url)
+        if status != 200:
+            fail("answer-link-live", f"{url} answered {status}")
+        page = body.decode("utf-8")
+        if "That answer lives at" in page or "nothing guessed" not in page:
+            fail("answer-link-live",
+                 f"{url}: a template-pattern answer is not an honest "
+                 "named absence — it still promises a page it cannot serve")
+        check_links(conn, body, url)
+    # concrete shipped routes and the other shell states link and resolve
+    for url in ("/ask/?q=Filler%20Item%20100%20quest%20page%20two%20versions",
+                "/ask/?q=worth%20rerunning%20Filler%20Dungeon%20for%20the%20Filler%20Set",
+                "/ask/",
+                "/ask/?q=where%20to%20go",
+                "/ask/?q=why%20is%20the%20moon%20red"):
+        status, _h, body = get(conn, url)
+        if status != 200:
+            fail("answer-link-live", f"{url} answered {status}")
+        check_links(conn, body, url)
+
     # --- determinism: same URL, same bytes, three times -----------------
     url = "/ask/?q=Filler%20Item%20100%20quest%20page%20two%20versions"
     runs = [get(conn, url)[2] for _ in range(3)]
@@ -272,9 +394,10 @@ def run_probes(port, server):
         fail("head", f"HEAD answered {resp.status} with {len(head_body)} B")
 
     conn.close()
-    print("ASK_SERVE_SMOKE OK landing, answer, refusal, menu, slot "
-          "override, static contract, HEAD, 3x byte-identical — all over "
-          "real HTTP")
+    print("ASK_SERVE_SMOKE OK landing, answer, refusal, refusal-shape "
+          "(no half-formed URL), menu, slot override, static contract, "
+          "HEAD, answer links resolve (no 404, no placeholder href), "
+          "3x byte-identical — all over real HTTP")
 
 
 if __name__ == "__main__":
