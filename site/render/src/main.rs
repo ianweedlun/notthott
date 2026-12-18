@@ -748,20 +748,30 @@ fn main() {
     // hash-pinned the same way. It carries no index and fetches nothing.
     std::fs::write(js_dir.join("omnibar.js"), design::OMNIBAR_JS)
         .expect("write /js/omnibar.js");
+    // The search core ships as one external asset, written once beside the
+    // other page assets and hash-pinned in both pages' URLs (the same
+    // discipline as tooltip.js and omnibar.js). The landing and the
+    // `/search/` shell printed the same script block inline; that shared
+    // block was the >4 KB span the size gate refused (t_dc09d6e8).
+    let core = search_core();
+    std::fs::write(js_dir.join("search-core.js"), core)
+        .expect("write /js/search-core.js");
+    let core_hash = crate::sha256::sha256_hex(core.as_bytes());
+    let core_url = format!("/js/search-core.js?v={}", &core_hash[..16]);
     let bootstrap_hash = crate::sha256::sha256_hex(bootstrap.as_bytes());
     let full_hash = crate::sha256::sha256_hex(index_json.as_bytes());
     let bootstrap_url = format!("/js/search-index.json?v={}", &bootstrap_hash[..16]);
     let full_url = format!("/search.json?v={}", &full_hash[..16]);
     std::fs::write(
         staging.join("index.html"),
-        render_landing(&model, &suggest, &bootstrap_url, &full_url),
+        render_landing(&model, &suggest, &bootstrap_url, &full_url, &core_url),
     )
     .expect("write landing page");
     let search_dir = staging.join("search");
     std::fs::create_dir_all(&search_dir).expect("create search dir");
     std::fs::write(
         search_dir.join("index.html"),
-        render_search_shell(&model, &suggest, &bootstrap_url, &full_url),
+        render_search_shell(&model, &suggest, &bootstrap_url, &full_url, &core_url),
     )
     .expect("write search shell");
 
@@ -3118,9 +3128,13 @@ fn render_quest_page(
 ///   substring scan and a short term matches plenty — but because the
 ///   flood of partial hits is not useful. The refusal says that, never
 ///   a false mechanism claim.
-/// - The rank — shortest name first, then kind order, then id. A NAME,
-///   never a score: two runs order identically because nothing is
-///   measured, only counted.
+/// - The rank — a name-match tier first (exact, then prefix, then a
+///   substring mention, then an id-only hit), and within a tier the
+///   documented order: shortest name first, then kind order, then id.
+///   A NAME, never a score: two runs order identically because nothing is
+///   measured, only counted. Exact/prefix name matches outrank substring
+///   mentions for any query, so a zone with no quality colour to catch the
+///   eye still surfaces at the top (t_15c87f1a).
 /// - An all-digits term is an id: "17" finds item 17 even though no name
 ///   contains it.
 /// - Matching is case-insensitive (t_166da9cd): the term is lowercased
@@ -3155,8 +3169,15 @@ function nttEsc(s) {
     return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
   });
 }
-function nttRank(a, b) {
-  return (a.name.length - b.name.length) ||
+// Name-match tier (exact>prefix>substring>id) then (length,kind,id);
+// query-relative, so name matches lead for ANY query (t_15c87f1a).
+function nttMatchTier(name, q) {
+  var n = name.toLowerCase(), i = n.indexOf(q);
+  return n === q ? 0 : i === 0 ? 1 : i > 0 ? 2 : 3;
+}
+function nttRank(a, b, q) {
+  return (nttMatchTier(a.name, q) - nttMatchTier(b.name, q)) ||
+         (a.name.length - b.name.length) ||
          (KINDS[a.kind] - KINDS[b.kind]) || (a.id - b.id);
 }
 function nttFind(entries, t) {
@@ -3167,7 +3188,7 @@ function nttFind(entries, t) {
     if ((digits && String(e.id) === t) ||
         e.name.toLowerCase().indexOf(q) >= 0) out.push(e);
   }
-  out.sort(nttRank);
+  out.sort(function(a,b){return nttRank(a,b,q);});
   return out;
 }
 // The matched span carries the row's generated tier class (QUALITY_CLASS
@@ -3216,8 +3237,10 @@ function nttWatch(fetchUrl, onLoad, onFail) {
 
 /// The shared search script: the fixed head and tail with the quality map
 /// spliced in between them, so the script's id map cannot drift from the
-/// table the item card and the stylesheet read. Two callers (the landing's
-/// bootstrap and the `/search/` shell) print the same bytes.
+/// table the item card and the stylesheet read. It ships as ONE external
+/// asset (/js/search-core.js) that the landing and the `/search/` shell
+/// both link — the same bytes inline on both pages was the shared >4 KB
+/// span the size gate refused (t_dc09d6e8).
 fn search_core() -> &'static str {
     static CORE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     CORE.get_or_init(|| {
@@ -4442,6 +4465,7 @@ fn render_landing(
     entries: &[SuggestEntry],
     bootstrap_url: &str,
     full_url: &str,
+    core_url: &str,
 ) -> String {
     format!(
         r#"<!DOCTYPE html>
@@ -4466,9 +4490,9 @@ Data built at {built_at} (KB build {build}). The search index covers every named
 quest and spell — the kinds whose pages exist; a kind joins the index the day its pages do.
 Playing yourself? <a href="/character/">Bring your exported character</a>.</p>
 </header>
+<script src="{core_url}"></script>
 <script>
 var NTT_META = {{built_at: "{built_at}", build: "{build}"}};
-{core}
 (function () {{
   var bar = document.getElementById('omnibar');
   var list = document.getElementById('suggest');
@@ -4553,7 +4577,7 @@ var NTT_META = {{built_at: "{built_at}", build: "{build}"}};
 </html>
 "#,
         style = design::css_links(),
-        core = search_core(),
+        core_url = core_url,
         bootstrap_url = bootstrap_url,
         full_url = full_url,
         built_at = esc(model.built_at()),
@@ -5355,12 +5379,13 @@ fn render_search_shell(
     entries: &[SuggestEntry],
     bootstrap_url: &str,
     full_url: &str,
+    core_url: &str,
 ) -> String {
     let script = String::from("<script>\n")
         + &format!("var NTT_META = {{built_at: \"{}\", build: \"{}\"}};\n",
                   crate::esc(model.built_at()), crate::esc(model.build()))
-        + search_core()
         + "</script>\n"
+        + &format!("<script src=\"{}\"></script>\n", core_url)
         + "<script>\n"
         + include_str!("search_parse.js")
         + "\n"
@@ -5557,7 +5582,7 @@ nttWatch("__FULL_URL__", function (j) { fullPending = false; current = j; loaded
         &(format!(r#"<div class="prose">
 <p class="kicker">Search</p>
 <h1>Search the KB</h1>
-<p class="smallprint">Every named {kinds_list} in the KB, ranked shortest name first. The parse shows as editable chips; the facets grow from the result set, not a fixed panel.</p>
+<p class="smallprint">Every named {kinds_list} in the KB, ranked by name match (exact, then prefix, then a mention), shortest name first within a tier. The parse shows as editable chips; the facets grow from the result set, not a fixed panel.</p>
 <p id="status" class="count" role="status"></p>
 <p id="index-note" hidden></p>
 <ul id="chips" class="chips" aria-label="Parsed query"></ul>
