@@ -119,6 +119,20 @@ DURABILITY_MANIFEST = DURABILITY_DIR / 'source.json'
 DURABILITY_REGISTRY = REPO_ROOT / 'docs' / 'durability-source-registry.json'
 DURABILITY_SOURCE_NAME = Path(DURABILITY_DIR).name
 
+# The pinned named-item overlay (t_cee268e9): eight r_items rows the
+# client-oracle@1.60.1.71427 re-pin lost. ItemSparse.csv — the importer's
+# only name source — has no row for ids 16682-16689 (their chunks are
+# TACT-encrypted), while Item.csv still carries all eight and ItemSet.csv:17
+# still names the set. A named dataset read into r_items, never a Wowhead name
+# injected into a client table, never a hardcoded page, and never a silent
+# edit to wow_forever.db (a downloaded artifact the refresh replaces wholesale).
+# Its own source.json declares the file's sha256 and version: bytes that
+# disagree refuse the build, the same corruption class as the durability
+# extract and the polestar overlay.
+ITEM_NAME_OVERLAY_DIR = REPO_ROOT / 'data' / 'importer' / 'item-name-overlay'
+ITEM_NAME_OVERLAY_FILE = ITEM_NAME_OVERLAY_DIR / 'magisters-regalia.json'
+ITEM_NAME_OVERLAY_MANIFEST = ITEM_NAME_OVERLAY_DIR / 'source.json'
+
 # Quality: the client's OverallQualityID and the KB's numeric `quality`
 # column are the same field (verified item-for-item on the pinned build
 # 1.60.1.71427: 0 mismatches over all 19,377 rows). The staged KB also
@@ -217,6 +231,8 @@ BINDINGS = {
     "reads": {
         "kb_items": {"kind": "source", "varies": True,
                      "why": "every KB items row becomes an r_items row, with or without an extract row beside it"},
+        "item_name_overlay": {"kind": "source", "varies": True,
+                              "why": "a pinned named overlay row backfills an r_items id the KB lost, stamped with its own dataset"},
         "durability_extract": {"kind": "source", "varies": True,
                                "why": "the CMaNGOS item_template.MaxDurability subset joined onto r_items.max_durability by item id"},
         "durability_manifest": {"kind": "source", "varies": True,
@@ -239,6 +255,87 @@ BINDINGS = {
                                          "durability_replacement_claim"],
     },
 }
+
+
+def item_name_overlay(file=None, manifest=None):
+    """Read the pinned named-item overlay: (stamp) with rows and pins.
+
+    A row that cannot print its dataset, version and sha256 is
+    indistinguishable from a hand-entered one, so the manifest's declaration
+    is verified against the file's bytes before any row is returned — the
+    same corruption class as the durability extract and the polestar overlay.
+    An absent manifest (a fresh checkout, the fixture home) is a NAMED ABSENCE,
+    never a refusal and never a silent empty answer: the build records it in
+    read_model_meta. The rows are r_items-shaped tuples in the declared column
+    order, minus built_at/max_durability which the items group joins itself.
+    """
+    stamp = {'absent': '', 'path': '', 'sha256': '', 'version': '',
+             'dataset': '', 'source_table': '', 'rows': []}
+    overlay_file = Path(file) if file is not None else ITEM_NAME_OVERLAY_FILE
+    overlay_manifest = (Path(manifest) if manifest is not None
+                        else ITEM_NAME_OVERLAY_MANIFEST)
+    if not overlay_manifest.is_file():
+        stamp['absent'] = (f'no {overlay_manifest.name} beside '
+                           f'{overlay_file.name}; the named-item '
+                           f'overlay is a named absence')
+        return stamp
+    try:
+        manifest_doc = json.loads(
+            overlay_manifest.read_text(encoding='utf-8'))
+        document = json.loads(
+            overlay_file.read_text(encoding='utf-8'))
+    except (OSError, ValueError) as exc:
+        raise SystemExit(
+            f'WOW_READ_BUILD refusal: named-item overlay is unreadable: {exc}')
+    actual = sha(overlay_file)
+    declared = str(manifest_doc.get('sha256') or '')
+    if declared != actual:
+        raise SystemExit(
+            f'WOW_READ_BUILD refusal: named-item overlay '
+            f'{overlay_file.name} hashes to {actual}, but '
+            f'{overlay_manifest.name} declares {declared}. The '
+            f'pinned dataset is corrupt; no overlay row is imported.')
+    version = str(manifest_doc.get('version') or '')
+    dataset = str(document.get('dataset') or '')
+    table = str(document.get('source_table') or '')
+    if not version or not dataset or not table \
+            or dataset != str(manifest_doc.get('dataset') or ''):
+        raise SystemExit(
+            'WOW_READ_BUILD refusal: named-item overlay carries no dataset '
+            'pins, or the file and its manifest disagree on the dataset name')
+    raw_rows = document.get('items')
+    if not isinstance(raw_rows, list) or not raw_rows:
+        raise SystemExit(
+            'WOW_READ_BUILD refusal: named-item overlay declares no rows')
+    if len(raw_rows) != _int_or_none(manifest_doc.get('rows')):
+        raise SystemExit(
+            'WOW_READ_BUILD refusal: named-item overlay row count disagrees '
+            'with its manifest')
+    rows = []
+    seen = set()
+    for raw in raw_rows:
+        ident = _int_or_none(raw.get('id'))
+        name = raw.get('name')
+        quality = raw.get('quality')
+        quality_id = _int_or_none(raw.get('quality_id'))
+        sell = _int_or_none(raw.get('sell_price_copper'))
+        if ident is None or ident in seen or not name or not quality \
+                or quality_id is None or sell is None \
+                or QUALITY_NAME_TO_ID.get(quality) != quality_id \
+                or raw.get('starts_quest') not in (None, '') \
+                or raw.get('wowhead') not in (None, ''):
+            raise SystemExit(
+                f'WOW_READ_BUILD refusal: named-item overlay row '
+                f'{raw.get("id")!r} cannot name its id, name, quality, '
+                f'price and honest absences')
+        seen.add(ident)
+        rows.append((ident, name, raw.get('item_class'), quality,
+                     quality_id, sell, None, None, dataset, table, ident))
+    stamp.update(path=str(overlay_file), sha256=actual,
+                 version=version, dataset=dataset, source_table=table,
+                 rows=rows)
+    return stamp
+
 
 # The quest-only drop overlay.
 #
@@ -938,7 +1035,8 @@ def _self_test_mode() -> int:
                        'quest-facts.json', 'quest-facts.source.json',
                        'quests.json', 'source.json', 'wow_forever.db'],
             'items': ['MANIFEST.json', 'item_template_durability.csv',
-                      'quests.json', 'source.json', 'wow_forever.db'],
+                      'magisters-regalia.json', 'quests.json', 'source.json',
+                      'source.json', 'wow_forever.db'],
             'npcs': ['npc-vendors.json', 'npc-vendors.source.json',
                      'wow_forever.db'],
             'spells': ['wow_forever.db'],
@@ -1085,11 +1183,59 @@ def _self_test_mode() -> int:
             'select count(*) from r_quest_rewards').fetchone()[0] == 0, \
             'absent reward file still imported rows'
         checks += 1
-    print(f'self-test: {checks} checks passed; 7 planted defects died '
+        # Canary 9 (named-item overlay): a dataset whose bytes disagree with
+        # its own manifest refuses by name before a single row lands; the
+        # honest declaration then returns exactly the pinned rows, with their
+        # own dataset/table stamps; a missing manifest is a named absence.
+        ov_dir = root / 'overlay'
+        ov_dir.mkdir()
+        ov_file = ov_dir / 'magisters-regalia.json'
+        ov_manifest = ov_dir / 'source.json'
+        ov_doc = {
+            'dataset': 'test-overlay', 'source_table': 'items',
+            'items': [{'id': 16682, 'name': "Magister's Boots",
+                       'item_class': 'Armor', 'quality': 'Rare',
+                       'quality_id': 3, 'sell_price_copper': 14582,
+                       'starts_quest': None, 'wowhead': None}],
+        }
+        ov_file.write_text(json.dumps(ov_doc, sort_keys=True) + '\n',
+                           encoding='utf-8')
+        def _write_ov_manifest(declared):
+            ov_manifest.write_text(json.dumps({
+                'dataset': 'test-overlay', 'version': 'test', 'rows': 1,
+                'sha256': declared}, sort_keys=True) + '\n', encoding='utf-8')
+        _write_ov_manifest('0' * 64)
+        try:
+            item_name_overlay(file=ov_file, manifest=ov_manifest)
+        except SystemExit as exc:
+            assert 'corrupt' in str(exc) and 'declares' in str(exc), \
+                f'overlay corruption refused without naming the sha: {exc}'
+            print(f'canary corrupted-overlay-sha: refused: {exc}')
+        else:
+            raise AssertionError('corrupt named-item overlay was read silently')
+        checks += 1
+        _write_ov_manifest(sha(ov_file))
+        loaded = item_name_overlay(file=ov_file, manifest=ov_manifest)
+        assert not loaded['absent'] and len(loaded['rows']) == 1, \
+            f'honest overlay did not load: {loaded}'
+        row = loaded['rows'][0]
+        assert row[:8] == (16682, "Magister's Boots", 'Armor', 'Rare', 3,
+                           14582, None, None) \
+            and row[8:] == ('test-overlay', 'items', 16682), \
+            f'overlay row lost its shape or its stamps: {row}'
+        assert loaded['version'] == 'test' \
+            and loaded['sha256'] == sha(ov_file), 'overlay pins drifted'
+        checks += 1
+        absent = item_name_overlay(file=ov_dir / 'none.json',
+                                   manifest=ov_dir / 'no.source.json')
+        assert absent['absent'] and not absent['rows'], \
+            'an absent overlay was not a named absence'
+        checks += 1
+    print(f'self-test: {checks} checks passed; 8 planted defects died '
           '(corrupted-extract-sha refused, corrupted-merge-sha refused, '
           'corrupted-quest-index-sha refused, corrupted-reward-sha refused, '
-          'unknown-item max_durability refused, additive join kept every KB '
-          'row, reward import kept only item+choice)')
+          'corrupted-overlay-sha refused, unknown-item max_durability refused, '
+          'additive join kept every KB row, reward import kept only item+choice)')
     return 0
 
 
@@ -2156,7 +2302,8 @@ GROUP_INPUTS = {
     'quests': (KB, QUESTS_JSON, QUESTS_MANIFEST, QUEST_ENTITIES,
                QUEST_ENTITIES_MANIFEST, QUEST_FACTS, QUEST_FACTS_MANIFEST),
     'items': (KB, QUESTS_JSON, DURABILITY_CSV, DURABILITY_MANIFEST,
-              VENDOR_MANIFEST),
+              VENDOR_MANIFEST, ITEM_NAME_OVERLAY_FILE,
+              ITEM_NAME_OVERLAY_MANIFEST),
     'npcs': (KB, NPC_VENDOR_JSON, NPC_VENDOR_MANIFEST),
     'spells': (KB,),
     'sets': (KB,),
@@ -2633,6 +2780,10 @@ def main():
     # bytes or its version must rebuild, or the overlay would keep serving rows
     # whose provenance no longer matches the file they claim to come from.
     overlay = overlay_stamp()
+    # The named-item overlay is a pinned input too: its sha256 and version
+    # join the no-op test, so a re-pin rebuilds instead of serving rows whose
+    # provenance no longer matches the file they name.
+    name_overlay = item_name_overlay()
     objectives_mtime = QUESTS_JSON.stat().st_mtime if QUESTS_JSON.is_file() else 0.0
     entities_mtime = (QUEST_ENTITIES.stat().st_mtime
                       if QUEST_ENTITIES.is_file() else 0.0)
@@ -2659,7 +2810,11 @@ def main():
                   and stored.get('npc_overlay_npc_sha256', '')
                   == overlay.get('npc_sha256', '')
                   and stored.get('npc_vendors_sha256', '') == vendors_sha
-                  and stored.get('durability_sha256', '') == durability_sha)
+                  and stored.get('durability_sha256', '') == durability_sha
+                  and stored.get('item_name_overlay_sha256', '')
+                  == name_overlay['sha256']
+                  and stored.get('item_name_overlay_version', '')
+                  == name_overlay['version'])
         stamped = (stored.get('source_mtime')
                    and abs(float(stored['source_mtime']) - mtime) < 0.001
                    and stored.get('quests_json_mtime')
@@ -2680,7 +2835,11 @@ def main():
                    == (overlay.get('reward_sha256') or '')
                    and stored.get('npc_overlay_npc_sha256', '')
                    == overlay.get('npc_sha256', '')
-                   and stored.get('npc_vendors_sha256', '') == vendors_sha)
+                   and stored.get('npc_vendors_sha256', '') == vendors_sha
+                   and stored.get('item_name_overlay_sha256', '')
+                   == name_overlay['sha256']
+                   and stored.get('item_name_overlay_version', '')
+                   == name_overlay['version'])
         if (hashed or stamped) and current and complete:
             return 0
     if TMP.exists():
@@ -2831,6 +2990,22 @@ def main():
                      'wow_forever.db', 'items', row['id'], built_items,
                      durability.get(_int_or_none(row['id']))))
         dst.execute('insert into items_fts(rowid,name) values (?,?)', (row['id'], row['name']))
+      # The pinned named-item overlay backfills exactly the ids the KB lost
+      # (16682-16689, the Magister's Regalia set). The KB wins on a shared id:
+      # an existing row keeps its own stamp and evidence, and the overlay never
+      # overrides it. The join is additive and the row carries the overlay's
+      # OWN source_db/source_table/source_id — never wow_forever.db/items —
+      # plus the items group's built_at and the durability extract's value (or
+      # NULL), exactly like every KB row above.
+      for row in name_overlay['rows']:
+        ident = row[0]
+        if dst.execute('select 1 from r_items where id = ?',
+                       (ident,)).fetchone():
+          continue
+        dst.execute('insert into r_items values (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                    (*row[:11], built_items, durability.get(ident)))
+        dst.execute('insert into items_fts(rowid,name) values (?,?)',
+                    (ident, row[1]))
     if 'npcs' in groups:
       npc_meta = _load_npcs(dst, src, built_npcs, overlay)
 
@@ -3026,6 +3201,12 @@ def main():
         ('item_source_overlay_items', overlay_meta['item_source_overlay_items']),
         ('item_source_overlay_scope', overlay_meta['item_source_overlay_scope']),
         ('item_source_overlay_absent', overlay_meta['item_source_overlay_absent']),
+        ('item_name_overlay', name_overlay['path']),
+        ('item_name_overlay_sha256', name_overlay['sha256']),
+        ('item_name_overlay_version', name_overlay['version']),
+        ('item_name_overlay_rows', str(len(name_overlay['rows']))),
+        ('item_name_overlay_dataset', name_overlay['dataset']),
+        ('item_name_overlay_absent', name_overlay['absent']),
         ('durability_extract', durability_meta['durability_extract']),
         ('durability_sha256', durability_meta['durability_sha256']),
         ('durability_rows', durability_meta['durability_rows']),
@@ -3090,6 +3271,13 @@ def main():
                   f"version={overlay_meta['item_source_overlay_version']} "
                   f"release={overlay_meta['item_source_overlay_release']} "
                   f"sha256={overlay_meta['item_source_overlay_sha256']}")
+        if name_overlay['absent']:
+            print(f"WOW_READ_NAMED_ITEM_OVERLAY absent: {name_overlay['absent']}")
+        else:
+            print(f"WOW_READ_NAMED_ITEM_OVERLAY rows={len(name_overlay['rows'])} "
+                  f"dataset={name_overlay['dataset']} "
+                  f"version={name_overlay['version']} "
+                  f"sha256={name_overlay['sha256']}")
         if durability_meta.get('durability_absent'):
             print(f"WOW_READ_DURABILITY absent: "
                   f"{durability_meta['durability_absent']}")

@@ -1,0 +1,92 @@
+{
+  "about": "Pinned named-item overlay: the eight Magister's Regalia rows (16682-16689) that the client-oracle@1.60.1.71427 re-pin lost. ItemSparse.csv, the importer's only name source, has none of these ids (their chunks are TACT-encrypted); Item.csv still carries all eight with their icon file data ids, and ItemSet.csv:17 names the set. This is a named overlay read by wow_read_build.py into r_items; it is never a Wowhead name injected into a client table, and nothing is guessed from memory or a similar id.",
+  "dataset": "magisters-regalia-overlay",
+  "dataset_version": "1",
+  "items": [
+    {
+      "id": 16682,
+      "item_class": "Armor",
+      "name": "Magister's Boots",
+      "quality": "Rare",
+      "quality_id": 3,
+      "sell_price_copper": 14582,
+      "starts_quest": null,
+      "wowhead": null
+    },
+    {
+      "id": 16683,
+      "item_class": "Armor",
+      "name": "Magister's Bindings",
+      "quality": "Rare",
+      "quality_id": 3,
+      "sell_price_copper": 8765,
+      "starts_quest": null,
+      "wowhead": null
+    },
+    {
+      "id": 16684,
+      "item_class": "Armor",
+      "name": "Magister's Gloves",
+      "quality": "Rare",
+      "quality_id": 3,
+      "sell_price_copper": 9093,
+      "starts_quest": null,
+      "wowhead": null
+    },
+    {
+      "id": 16685,
+      "item_class": "Armor",
+      "name": "Magister's Belt",
+      "quality": "Rare",
+      "quality_id": 3,
+      "sell_price_copper": 8694,
+      "starts_quest": null,
+      "wowhead": null
+    },
+    {
+      "id": 16686,
+      "item_class": "Armor",
+      "name": "Magister's Crown",
+      "quality": "Rare",
+      "quality_id": 3,
+      "sell_price_copper": 15912,
+      "starts_quest": null,
+      "wowhead": null
+    },
+    {
+      "id": 16687,
+      "item_class": "Armor",
+      "name": "Magister's Leggings",
+      "quality": "Rare",
+      "quality_id": 3,
+      "sell_price_copper": 20281,
+      "starts_quest": null,
+      "wowhead": null
+    },
+    {
+      "id": 16688,
+      "item_class": "Armor",
+      "name": "Magister's Robes",
+      "quality": "Rare",
+      "quality_id": 3,
+      "sell_price_copper": 22445,
+      "starts_quest": null,
+      "wowhead": null
+    },
+    {
+      "id": 16689,
+      "item_class": "Armor",
+      "name": "Magister's Mantle",
+      "quality": "Rare",
+      "quality_id": 3,
+      "sell_price_copper": 14597,
+      "starts_quest": null,
+      "wowhead": null
+    }
+  ],
+  "reference": "Wowhead WoW Forever item page for Magister's Boots (item 16682), and its Magister's Regalia set page (set 181): corroborates the eight names, the Rare quality, Armor class, icon 132536 for 16682, and durability 40/40 for 16682.",
+  "sell_price_conflict": "The Wowhead reference prints Sell Price 14211 for 16682; the pre-#623 rendered tree (KB build 1.60.1.71346) prints 14582. ONE named source is pinned for the whole column: the pre-#623 rendered tree's per-id data-value, which carried all eight rows. The Wowhead sell prices are not mixed in; the disagreement is recorded here rather than resolved by a guess.",
+  "sell_price_source": "site/dist.pre623-20261216T203430Z/item/<id>/index.html (KB build 1.60.1.71346, read model built at 2026-12-14T15:30:03Z), field data-value on the sell_price_copper claim row.",
+  "source_db": "magisters-regalia-overlay",
+  "source_table": "items"
+}
