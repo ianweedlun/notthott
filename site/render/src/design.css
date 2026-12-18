@@ -218,6 +218,11 @@ th, td { text-align: left; vertical-align: top; padding: 0.45rem 0.6rem; border-
    `th[scope=row]` carries short field labels and wraps at the space under
    40rem, so `anywhere` there breaks "Category" into "Categor / y". */
 td, .shell-main p, .shell-main li { overflow-wrap: anywhere; }
+/* A source note prints raw receipts — 64-hex sha256 tokens — and a hex
+   string is one unbreakable word until told otherwise: measured on zone
+   pages (t_bf6e4c02 F2), scrollWidth 544 vs clientWidth 390 at 390px.
+   The note owns its wrapping explicitly, wherever it sits. */
+.src-note { overflow-wrap: anywhere; }
 th[scope="row"] { font-weight: 600; white-space: nowrap; }
 tbody tr:last-child th, tbody tr:last-child td { border-bottom: 0; }
 thead th { border-bottom: 2px solid var(--line-strong); font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; }
