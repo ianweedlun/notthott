@@ -31,7 +31,10 @@ import sys
 import time
 from datetime import datetime, timezone
 
-REPO = "damnithermes/notthott"
+# The canonical owner: `damnithermes/notthott` is a redirect (the gh bot
+# login owns no repositories — see docs/decisions/2026-12-13-reboot-founding-intent.md);
+# anything that binds or matches names the real repo.
+REPO = "ianweedlun/notthott"
 CI_WORKFLOW = "ci.yml"
 HEAL_LAG_MIN = 10
 
