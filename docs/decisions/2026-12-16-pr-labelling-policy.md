@@ -133,10 +133,11 @@ and on every push to main:
   recorded sha, or when the cited decision's header declares itself
   superseded. A stale premise sets `premise/stale` and removes the
   auto-merge arm.
-- A PR that adds a Cargo dependency or a file under `vendor/` must screen
-  the candidate and record its row in
+- A PR that adds a file under `vendor/` must screen the candidate and
+  record its row in
   `docs/decisions/2026-12-16-prior-art-licence-screen.md` in the same PR.
-  A missing row sets `premise/review`.
+  A missing row sets `premise/review`. A new Cargo dependency is not a gate
+  event (owner ruling 2026-12-18).
 - A PR with no `## Premises` block is **ok**: it relies on nothing named,
   so the premise gate has nothing to re-check. *(Amendment 2026-12-17, owner
   order in conversation: the blanket no-block → review rule forced every PR

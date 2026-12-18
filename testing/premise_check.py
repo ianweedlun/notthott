@@ -6,8 +6,9 @@ that relies on a decision or receipt names it in a ``## Premises`` block in
 its body, one premise per line, as ``docs/decisions/<file>.md@<blob sha at the
 time the PR was cut>``. A premise is **stale** when the cited file's blob no
 longer matches the recorded sha, or when the cited decision's header declares
-itself superseded. A PR that adds a Cargo dependency / vendored file without
-recording its prior-art row in the same PR is ``premise/review``. A PR with
+itself superseded. A PR that adds a vendored file without
+recording its prior-art row in the same PR is ``premise/review`` (owner
+ruling 2026-12-18: a new Cargo dependency is not a gate event). A PR with
 no ``## Premises`` block relies on nothing named and is ``ok`` (owner
 amendment 2026-12-17: the blanket no-block → review rule forced every PR to
 cite something and parked premise-clean work; the block is required only
@@ -46,20 +47,10 @@ STALE_LABEL = "premise/stale"
 REVIEW_LABEL = "premise/review"
 
 _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
-# Cargo.toml dependency tables. Only a key added inside one of these is a new
-# dependency: `version = "0.25.0"` under `[package]` is a release bump and
-# must not route a PR to premise/review (D1). A pin inside an existing
-# `[dependencies.foo]` subtable is a patch/overwrite of a known dep, not a
-# new one.
-_DEP_TABLE_RE = re.compile(r"^\[([^\]]+)\]\s*$")
-_DEP_SUBTABLE_RE = re.compile(r"^dependencies\.[A-Za-z0-9_.-]+$")
-_DEP_KEY_RE = re.compile(r"^([A-Za-z0-9_.-]+)\s*=")
-_DEPENDENCY_TABLES = frozenset((
-    "dependencies",
-    "dev-dependencies",
-    "build-dependencies",
-    "workspace.dependencies",
-))
+# The prior-art gate watches for new files under `vendor/` only (owner ruling
+# 2026-12-18: the screen exists to favor prior art — vendoring, forking,
+# reaching for existing wheels — not to tax ordinary dependency use, so a new
+# Cargo dependency no longer routes a PR to premise/review).
 
 
 def is_superseded(text: str) -> bool:
@@ -132,50 +123,6 @@ def premise_state(recorded_sha: str, current_sha: str, header_text: str) -> str:
     return "ok"
 
 
-def _is_dependency_table(table: str) -> bool:
-    """True when ``table`` is a Cargo.toml dependency table."""
-    if table in _DEPENDENCY_TABLES:
-        return True
-    # [target.<triple|cfg>.{dependencies,dev-dependencies,build-dependencies}]
-    return table.startswith("target.") and (
-        table.endswith(".dependencies")
-        or table.endswith(".dev-dependencies")
-        or table.endswith(".build-dependencies")
-    )
-
-
-def _cargo_added_dependencies(block: str) -> list[str]:
-    """Dependency names added by one Cargo.toml diff, in diff order.
-
-    Tracks the TOML table across context and addition lines, so a version
-    bump under `[package]` (D1) and a pin inside an existing
-    `[dependencies.foo]` subtable are not mistaken for new dependencies.
-    Only a new `[dependencies.foo]` subtable or a new key in a top-level
-    dependency table counts.
-    """
-    table = None
-    added: list[str] = []
-    for raw in block.splitlines():
-        if raw[:1] not in ("+", " ", "-"):
-            continue
-        if raw.startswith("+++") or raw.startswith("---"):
-            continue
-        line = raw[1:]
-        stripped = line.strip()
-        header = _DEP_TABLE_RE.match(stripped)
-        if header:
-            table = header.group(1).strip()
-            if raw[:1] == "+" and _DEP_SUBTABLE_RE.match(table):
-                added.append(table.split(".", 1)[1])
-            continue
-        if raw[:1] != "+" or not _is_dependency_table(table or ""):
-            continue
-        key = _DEP_KEY_RE.match(stripped)
-        if key:
-            added.append(key.group(1))
-    return added
-
-
 def _names_token(text: str, name: str) -> bool:
     """True when ``name`` appears in ``text`` as a whole token."""
     return re.search(
@@ -202,15 +149,16 @@ def _row_names_path(row: str, path: str) -> bool:
 def parse_pr_diff(patch: str) -> dict:
     """Parse a ``gh pr diff --patch`` into the prior-art gate's signals.
 
-    Returns ``vendor_added`` (a new file under ``vendor/``), ``cargo_dep``
-    (an added dependency in any Cargo.toml), ``prior_art_row_added`` (every
-    added dependency/vendor path is named by an added row in the prior-art
-    screen), and ``requires_prior_art`` (either of the first two — so this
-    PR must also add its rows). ``added_paths`` lists what must be named and
-    ``unnamed_paths`` lists the ones no added row names; a non-empty
-    ``unnamed_paths`` is the D2 case (an unrelated row must not clear it).
+    Returns ``vendor_added`` (a new file under ``vendor/``),
+    ``prior_art_row_added`` (every added vendor path is named by an added row
+    in the prior-art screen), and ``requires_prior_art`` (a new vendor file —
+    so this PR must also add its row). ``added_paths`` lists what must be
+    named and ``unnamed_paths`` lists the ones no added row names; a
+    non-empty ``unnamed_paths`` is the D2 case (an unrelated row must not
+    clear it). A new Cargo dependency no longer triggers the gate (owner
+    ruling 2026-12-18: the screen exists to favor prior art, not to tax it).
     """
-    vendor_added = cargo_dep = False
+    vendor_added = False
     added_paths: list[str] = []
     prior_rows: list[str] = []
     for block in patch.split("\ndiff --git "):
@@ -236,11 +184,6 @@ def parse_pr_diff(patch: str) -> dict:
             pkg = f"vendor/{parts[1]}" if len(parts) > 1 else a_path
             if pkg not in added_paths:
                 added_paths.append(pkg)
-        if a_path.rstrip("/").endswith("Cargo.toml"):
-            names = _cargo_added_dependencies("\n".join(lines))
-            if names:
-                cargo_dep = True
-                added_paths.extend(names)
         if a_path == PRIOR_ART_DOC:
             prior_rows.extend(
                 ln[1:].strip() for ln in lines
@@ -249,7 +192,6 @@ def parse_pr_diff(patch: str) -> dict:
     unnamed = [p for p in added_paths if not any(_row_names_path(r, p) for r in prior_rows)]
     return {
         "vendor_added": vendor_added,
-        "cargo_dep": cargo_dep,
         "prior_art_row_added": bool(added_paths) and not unnamed,
         "requires_prior_art": bool(added_paths),
         "added_paths": added_paths,
@@ -388,7 +330,7 @@ def decide(body: str, patch: str, resolve=_resolve) -> tuple[str, list[str]]:
     """Return ``(verdict, stale_paths)`` from a PR body + patch, pure (no I/O).
 
     The premise verdict from ``check_body`` plus the prior-art gate: a PR
-    whose premises are ok but that adds a dependency/vendor file without the
+    whose premises are ok but that adds a vendored file without the
     matching prior-art row is downgraded to ``review``.
     """
     verdict, stale_paths = check_body(body, resolve=resolve)
@@ -472,25 +414,21 @@ def _self_test() -> None:
     if parse_premises("# no premises here\n\n## Body\n") != []:
         fail("premise_check", "parse-absent", "missing block parsed as premises")
 
-    # Prior-art gate: a new vendored file, an added Cargo dep, and neither.
+    # Prior-art gate: a new vendored file triggers; an added Cargo dep and a
+    # code-only change do not (owner ruling 2026-12-18: ordinary dependency
+    # use is not a gate event).
     vendor = "diff --git a/vendor/foo/lib.js b/vendor/foo/lib.js\nnew file mode 100644\n--- /dev/null\n+++ b/vendor/foo/lib.js\n@@ -0,0 +1 @@\n+hi\n"
     if not parse_pr_diff(vendor)["requires_prior_art"]:
         fail("premise_check", "prior-art-vendor", "new vendor file did not trigger")
     cargo = ("diff --git a/data/Cargo.toml b/data/Cargo.toml\n"
              "--- a/data/Cargo.toml\n+++ b/data/Cargo.toml\n"
              "@@ -5,6 +5,7 @@\n [dependencies]\n+serde = \"1.0\"\n")
-    if not parse_pr_diff(cargo)["cargo_dep"]:
-        fail("premise_check", "prior-art-cargo", "added Cargo dep did not trigger")
+    if parse_pr_diff(cargo)["requires_prior_art"]:
+        fail("premise_check", "prior-art-cargo",
+             "an added Cargo dep still triggered the gate")
     clean = "diff --git a/site/render/src/main.rs b/site/render/src/main.rs\n--- a/site/render/src/main.rs\n+++ b/site/render/src/main.rs\n@@ -1 +1 @@\n-old\n+new\n"
     if parse_pr_diff(clean)["requires_prior_art"]:
         fail("premise_check", "prior-art-clean", "a code-only change triggered the gate")
-    prior = "diff --git a/{0} b/{0}\n--- a/{0}\n+++ b/{0}\n@@ -1 +1 @@\n+| serde | MIT | active | 1 MiB | fits | adopt |\n".format(PRIOR_ART_DOC)
-    row_added = cargo + "\n" + prior
-    parsed_row = parse_pr_diff(row_added)
-    if not parsed_row["requires_prior_art"]:
-        fail("premise_check", "prior-art-trigger", "a dep + its screen row did not trigger")
-    if not parsed_row["prior_art_row_added"]:
-        fail("premise_check", "prior-art-row", "a row in the screen doc was not seen")
 
     # Verdict -> label/disarm mapping, fixture-driven with recorded effects
     # (the "planted runs"): a stale premise -> premise/stale + disarm, a
@@ -527,14 +465,19 @@ def _self_test() -> None:
             fail("premise_check", "plant-stale-side-effects",
                  f"stale should set {STALE_LABEL} + disarm, got labels={applied} disarm={disarms}")
 
-        # missing prior-art row: ok premises + a Cargo dep with no screen row
+        # missing prior-art row: ok premises + a vendored file with no screen row
         applied.clear()
         disarms.clear()
         verdict, _ = decide(ok_body, cargo, resolve=ok_resolve)
         _apply_verdict("O/R", "8", verdict)
+        if verdict != "ok":
+            fail("premise_check", "plant-prior-art",
+                 f"cargo-no-row must be ok since the 2026-12-18 owner ruling, got verdict={verdict}")
+        verdict, _ = decide(ok_body, vendor, resolve=ok_resolve)
+        _apply_verdict("O/R", "8", verdict)
         if verdict != "review" or (REVIEW_LABEL, True) not in applied:
             fail("premise_check", "plant-prior-art",
-                 f"cargo-no-row should set {REVIEW_LABEL}, got verdict={verdict} labels={applied}")
+                 f"vendor-no-row should set {REVIEW_LABEL}, got verdict={verdict} labels={applied}")
 
         # no Premises block -> ok: nothing relied on, nothing to re-check
         # (owner amendment 2026-12-17); review is only reached via the
@@ -626,15 +569,16 @@ def _self_test() -> None:
     finally:
         _run = real_run
 
-    # D1: a [package] version bump is not a dependency; a real addition in a
-    # dependency table is, including a target-specific one.
+    # D1 (reversed by the 2026-12-18 owner ruling): neither a [package]
+    # version bump nor a real dependency addition — including a
+    # target-specific one — triggers the gate anymore.
     version_bump = (
         "diff --git a/site/render/Cargo.toml b/site/render/Cargo.toml\n"
         "--- a/site/render/Cargo.toml\n+++ b/site/render/Cargo.toml\n"
         "@@ -1,6 +1,6 @@\n [package]\n name = \"render\"\n-version = \"0.24.0\"\n+version = \"0.25.0\"\n \n [dependencies]\n rayon = \"1.12.0\"\n"
     )
     bumped = parse_pr_diff(version_bump)
-    if bumped["cargo_dep"] or bumped["requires_prior_art"]:
+    if bumped["requires_prior_art"]:
         fail("premise_check", "d1-version-bump",
              f"a [package] version bump triggered the prior-art gate: {bumped}")
 
@@ -644,8 +588,9 @@ def _self_test() -> None:
         "@@ -1,3 +1,4 @@\n [dependencies]\n serde = \"1.0\"\n"
         "[target.'cfg(unix)'.dependencies]\n+libz = \"0.13\"\n"
     )
-    if not parse_pr_diff(target_dep)["cargo_dep"]:
-        fail("premise_check", "d1-target-dep", "a target-specific dependency was missed")
+    if parse_pr_diff(target_dep)["requires_prior_art"]:
+        fail("premise_check", "d1-target-dep",
+             "a target-specific dependency still triggered the gate")
 
     # D2: a row must name the added path; an unrelated row must not clear it,
     # and a partial set of rows must not clear a multi-add PR.
@@ -667,17 +612,21 @@ def _self_test() -> None:
         fail("premise_check", "d2-named-row",
              "a row naming the vendor path did not clear the gate")
 
-    two_deps = (
-        "diff --git a/data/Cargo.toml b/data/Cargo.toml\n"
-        "--- a/data/Cargo.toml\n+++ b/data/Cargo.toml\n"
-        "@@ -1,4 +1,6 @@\n [dependencies]\n+serde = \"1.0\"\n+tokio = \"1\"\n"
-        "\n" + row_for("serde")
+    two_vendor = (
+        "diff --git a/vendor/bar/lib.js b/vendor/bar/lib.js\n"
+        "new file mode 100644\n--- /dev/null\n+++ b/vendor/bar/lib.js\n"
+        "@@ -0,0 +1 @@\n+hi\n"
+        "\n"
+        "diff --git a/vendor/baz/lib.js b/vendor/baz/lib.js\n"
+        "new file mode 100644\n--- /dev/null\n+++ b/vendor/baz/lib.js\n"
+        "@@ -0,0 +1 @@\n+hi\n"
+        "\n" + row_for("bar")
     )
-    partial = parse_pr_diff(two_deps)
+    partial = parse_pr_diff(two_vendor)
     if partial["prior_art_row_added"]:
         fail("premise_check", "d2-partial-row",
-             f"one row cleared two unscreened deps: {partial}")
-    if partial["unnamed_paths"] != ["tokio"]:
+             f"one row cleared two unscreened vendor files: {partial}")
+    if partial["unnamed_paths"] != ["vendor/baz"]:
         fail("premise_check", "d2-partial-unnamed",
              f"unnamed_paths={partial['unnamed_paths']!r}")
 
