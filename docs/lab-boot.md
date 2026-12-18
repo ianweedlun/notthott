@@ -84,7 +84,7 @@ only; the CDN-only data ruling stands,
 - `Errors/*.dmp` minidumps (with `.txt` companions) land in the exe
   dir's `Errors/` and contain the UNPACKED client image — the input
   the disassembly lane needs; the shipped exe is packed on-demand
-  (`docs/decisions/2026-12-15-wow-exe-packing-and-disassembly-blocker.md`).
+  (`docs/decisions/archive/2026-12-15-wow-exe-packing-and-disassembly-blocker.md`).
 - Any run that reaches a server under the coverage rule can be
   harvested: stamp the `Cache/WDB` flush per `docs/wdb-harvest.md` —
   supervised sessions and vendored datasets only, never a headless
