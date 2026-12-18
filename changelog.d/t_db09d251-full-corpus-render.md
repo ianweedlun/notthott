@@ -19,3 +19,9 @@
   present). 3,789 corpus entries take the new sentence; the
   `render-absence-client-lie` gate stays red on the old sentence with a
   client icon.
+- The same rule now covers missing appearance rows and blank models:
+  12,732 pages that carry a client icon say "This item/creature has no
+  appearance row" or "This item/creature's model is blank" instead of the
+  client-has-no-model sentence (12,679 `no ItemModifiedAppearance row`,
+  3 `no ItemAppearance with a display id`, ~50 zero-coverage blank models).
+  The gate stays red on the old client sentence with a client icon.

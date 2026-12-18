@@ -56,7 +56,9 @@ pub enum Kind {
 /// a model it does record. `NoWorldModel` is the display-row-exists /
 /// no-`ModelResourcesID_0` case: the client may carry an icon, but there
 /// is no world model, so the page names that instead of blaming the
-/// client. `Unknown` is the absence of a terminal reason —
+/// client. `NoAppearanceRow` names a missing appearance row and
+/// `BlankModel` a zero-coverage model; neither blames the client.
+/// `Unknown` is the absence of a terminal reason —
 /// no bake report for this entity — and names the missing source rather than
 /// turning that ignorance into a claim about the client.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -69,6 +71,15 @@ pub enum Reason {
     /// client for a model it does record, and must not claim a world model
     /// it does not have.
     NoWorldModel,
+    /// The display row exists but the item/creature appearance row is
+    /// missing (or no appearance matches the display id). The client may
+    /// still record an icon; the page must name the missing row rather
+    /// than blame the client for a model it does record.
+    NoAppearanceRow,
+    /// The model chain resolved but the model is blank (zero opaque
+    /// coverage), so the bake refused to publish it. The client may still
+    /// record an icon; the page must name the blank model, not the client.
+    BlankModel,
     /// A model chain resolved but the bake refused an untextured / no-material
     /// object rather than ship a silhouette.
     TextureRefusal,
@@ -118,6 +129,18 @@ impl Reason {
         ];
         if WORLD_MODEL.iter().any(|marker| w.contains(marker)) {
             return Reason::NoWorldModel;
+        }
+        // The display row exists but the appearance row is missing, or the
+        // model resolved to a blank/zero-coverage model. Both are resolver
+        // refusals that must not print the client-has-no-model sentence
+        // (12,732 corpus pages carry a client icon and one of these whys).
+        const APPEARANCE_ROW: &[&str] = &["appearance row", "itemappearance with a display id"];
+        if APPEARANCE_ROW.iter().any(|marker| w.contains(marker)) {
+            return Reason::NoAppearanceRow;
+        }
+        const BLANK_MODEL: &[&str] = &["blank model", "opaque pixels"];
+        if BLANK_MODEL.iter().any(|marker| w.contains(marker)) {
+            return Reason::BlankModel;
         }
         Reason::NoAppearance
     }
@@ -212,6 +235,18 @@ impl Kind {
             }
             (Kind::Npc, Reason::NoWorldModel) => {
                 "This creature has no world model, so the page shows none."
+            }
+            (Kind::Item, Reason::NoAppearanceRow) => {
+                "This item has no appearance row, so the page shows none."
+            }
+            (Kind::Npc, Reason::NoAppearanceRow) => {
+                "This creature has no appearance row, so the page shows none."
+            }
+            (Kind::Item, Reason::BlankModel) => {
+                "This item's model is blank, so the bake refused to draw it and the page shows none."
+            }
+            (Kind::Npc, Reason::BlankModel) => {
+                "This creature's model is blank, so the bake refused to draw it and the page shows none."
             }
             (Kind::Item, Reason::TextureRefusal) => {
                 "The client records a model for this item, but its textures could not all be bound, so the bake refused to draw it and the page shows none."
@@ -581,11 +616,13 @@ mod tests {
             Reason::from_why("no ModelFileData row for ModelResourcesID 16810 (display 1542)"),
             Reason::MissingBytes
         );
-        // Only a missing appearance / creature-display row earns the client-
-        // has-no-model sentence.
+        // A missing item appearance row is its own refusal: the client may
+        // still record an icon, so the page names the missing row, not the
+        // client. A missing creature-display row with no client evidence
+        // keeps the client-has-no-model sentence.
         assert_eq!(
             Reason::from_why("no ItemModifiedAppearance row names item 999"),
-            Reason::NoAppearance
+            Reason::NoAppearanceRow
         );
         assert_eq!(Reason::from_why("no Creature row names NPC 9999"), Reason::NoAppearance);
         // The display row exists but names no world model: a distinct
@@ -596,6 +633,23 @@ mod tests {
                 "display 6048 (item 38) carries no ModelResourcesID_0 — this item has no world model"
             ),
             Reason::NoWorldModel
+        );
+        // Missing appearance row / blank model: resolver refusals, never the
+        // client-has-no-model sentence (12,732 corpus pages carry a client
+        // icon and one of these whys).
+        assert_eq!(
+            Reason::from_why("no ItemModifiedAppearance row names item 41"),
+            Reason::NoAppearanceRow
+        );
+        assert_eq!(
+            Reason::from_why("item 41 names no ItemAppearance with a display id"),
+            Reason::NoAppearanceRow
+        );
+        assert_eq!(
+            Reason::from_why(
+                "rendered 0/102400 opaque pixels (< 1% coverage) — refusing to publish a blank model"
+            ),
+            Reason::BlankModel
         );
     }
 
@@ -614,6 +668,10 @@ mod tests {
             (Kind::Npc, Reason::TextureRefusal),
             (Kind::Npc, Reason::MissingBytes),
             (Kind::Npc, Reason::NoWorldModel),
+            (Kind::Item, Reason::NoAppearanceRow),
+            (Kind::Npc, Reason::NoAppearanceRow),
+            (Kind::Item, Reason::BlankModel),
+            (Kind::Npc, Reason::BlankModel),
         ] {
             let page = figure_in(&dir, kind, "19019", "Thunderfury", reason);
             assert!(page.contains("render-none"), "{page}");

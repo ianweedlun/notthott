@@ -65,6 +65,8 @@ RENDER_ABSENCE_BY_REASON = {
         "missing-bytes": "The client records a model for this item, but its model bytes could not be fetched or drawn in this build, so the page shows none.",
         "unknown": "This build has no baked render for this item and no bake report naming why, so the page shows none.",
         "no-world-model": "This item has no world model, so the page shows none.",
+        "no-appearance-row": "This item has no appearance row, so the page shows none.",
+        "blank-model": "This item's model is blank, so the bake refused to draw it and the page shows none.",
     },
     "npc": {
         "no-appearance": "The client records no model for this creature, so the page shows none.",
@@ -72,6 +74,8 @@ RENDER_ABSENCE_BY_REASON = {
         "missing-bytes": "The client records a model for this creature, but its model bytes could not be fetched or drawn in this build, so the page shows none.",
         "unknown": "This build has no baked render for this creature and no bake report naming why, so the page shows none.",
         "no-world-model": "This creature has no world model, so the page shows none.",
+        "no-appearance-row": "This creature has no appearance row, so the page shows none.",
+        "blank-model": "This creature's model is blank, so the bake refused to draw it and the page shows none.",
     },
 }
 CLIENT_NO_MODEL = "client records no model"

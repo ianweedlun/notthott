@@ -44,7 +44,12 @@ let block = renders::figure(Kind::Item, &item.id.to_string(), &title);
   record. A display row that exists but carries no `ModelResourcesID_0` gets
   its own sentence — `This item has no world model, so the page shows none.`
   — because the client may still record an icon; the page names the missing
-  world model rather than blaming the client for a model it does record.
+  world model rather than blaming the client for a model it does record. A
+  missing appearance row gets `This item has no appearance row, so the page
+  shows none.` and a blank/zero-coverage model gets `This item's model is
+  blank, so the bake refused to draw it and the page shows none.` — 12,732
+  corpus pages carry a client icon and one of these whys, and the page must
+  name the resolver's refusal instead of the client.
   A build with no report has NO terminal reason, so it names the missing
   source: `<p class="render render-none" data-render="absent">This build has
   no baked render for this item and no bake report naming why, so the page

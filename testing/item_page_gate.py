@@ -101,6 +101,8 @@ RENDER_ABSENCE_REASONS = (
     "The client records a model for this item, but its textures could not all be bound, so the bake refused to draw it and the page shows none.",
     "The client records a model for this item, but its model bytes could not be fetched or drawn in this build, so the page shows none.",
     "This item has no world model, so the page shows none.",
+    "This item has no appearance row, so the page shows none.",
+    "This item's model is blank, so the bake refused to draw it and the page shows none.",
 )
 # One model state per page, and only the component's two shapes: a warm
 # `<figure>` or the absence sentence. The alternation is what makes a page
