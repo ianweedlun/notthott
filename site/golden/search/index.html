@@ -6,7 +6,7 @@
 <link rel="icon" href="data:,">
 <title>Search the KB — notthott</title>
 <link rel="stylesheet" href="/css/base.css?v=a3af19dc9751230f">
-<link rel="stylesheet" href="/css/site.css?v=2a1ac544002a3ea2">
+<link rel="stylesheet" href="/css/site.css?v=99a34869f82f9d06">
 
 </head>
 <body>
@@ -76,10 +76,14 @@ function nttFind(entries, t) {
   out.sort(nttRank);
   return out;
 }
-function nttMark(name, t) {
+// The matched span carries the row's generated tier class (QUALITY_CLASS
+// comes from quality.rs): a bare <mark> is at the mercy of a page-scoped
+// colour rule, which is the accent blue that shipped on the night surface.
+function nttMark(name, t, q) {
   var i = t ? name.toLowerCase().indexOf(t.toLowerCase()) : -1;
   if (i < 0) return nttEsc(name);
-  return nttEsc(name.slice(0, i)) + '<mark>' + nttEsc(name.slice(i, i + t.length)) +
+  var cls = q ? ' class="' + q + '"' : '';
+  return nttEsc(name.slice(0, i)) + '<mark' + cls + '>' + nttEsc(name.slice(i, i + t.length)) +
          '</mark>' + nttEsc(name.slice(i + t.length));
 }
 function nttRow(e, t) {
@@ -96,7 +100,7 @@ function nttRow(e, t) {
   if (e.quality !== null && e.quality !== undefined) bits.push('quality ' + e.quality);
   if (meta.built_at) bits.push('read model built ' + meta.built_at + (meta.build ? ' (KB ' + meta.build + ')' : ''));
   var body = '<span class="id">' + e.id + '</span>' +
-    '<span class="' + nameClass + '">' + nttMark(e.name, t) + '</span>';
+    '<span class="' + nameClass + '">' + nttMark(e.name, t, q) + '</span>';
   return '<a href="' + e.url + '"' + absent + ' data-tip="' + nttEsc(bits.join('\n')) + '">' + tag + body + '</a>';
 }
 function nttWatch(fetchUrl, onLoad, onFail) {
@@ -494,7 +498,7 @@ var params = new URLSearchParams(window.location.search);
 var q = params.get('q');
 qInput.value = q || '';
 update(SearchParse.parseQuery(q || '').chips);
-nttWatch("/js/search-index.json?v=b8c8ecf2ede4e088", function (j) {
+nttWatch("/js/search-index.json?v=4b7c2ae5d7e0fa21", function (j) {
   if (loaded) return;
   bootLoaded = true;
   INDEX = j;
@@ -506,7 +510,7 @@ nttWatch("/js/search-index.json?v=b8c8ecf2ede4e088", function (j) {
   refreshNote();
 });
 fullPending = true;
-nttWatch("/search.json?v=0b7ae9c1428354cf", function (j) { fullPending = false; current = j; loaded = true; update(lastChips); refreshNote(); }, function () {
+nttWatch("/search.json?v=8bbfe6d710334224", function (j) { fullPending = false; current = j; loaded = true; update(lastChips); refreshNote(); }, function () {
   fullPending = false;
   fullFailed = true;
   refreshNote();

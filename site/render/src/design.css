@@ -753,7 +753,12 @@ body.night ul.results, body.night #suggest { width: min(640px, 92vw); margin: 0.
   border: 1px solid #2e3345; border-radius: 10px; background: #1b1f2a; overflow: hidden; text-align: left; }
 body.night ul.results li + li, body.night #suggest li + li { border-top: 1px solid #232839; }
 body.night ul.results a, body.night #suggest li a { display: block; padding: 0.6rem 1rem; color: #e8e8ee; text-decoration: none; }
-body.night #suggest li mark, body.night ul.results li mark { background: none; color: #7c8cf8; font-weight: 600; }
+/* The matched span keeps its weight and inherits the row's ink: the name
+   span's q-* class resolves through the one palette, so the part a visitor
+   typed is the same tier colour as the rest of the name. A colour literal
+   here would be a second palette and would paint the match in the accent,
+   which is the defect the quality-mark gate refuses by name. */
+body.night #suggest li mark, body.night ul.results li mark { background: none; color: inherit; font-weight: 600; }
 /* The preview's quality colours are the palette's: the night set reaches
    these rows through body.night's custom properties, the light set through
    :root. A rule here would be a second palette. */
