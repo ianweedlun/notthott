@@ -48,6 +48,8 @@ Variants, for a page that needs them:
 
 * `renders::has(kind, id) -> bool` — the same warm check without the markup
   (cache first, then the served copy);
+* `renders::source(kind, id) -> Option<PathBuf>` — the file those bytes are in,
+  which is how the build copies exactly what the pages draw into the tree;
 * `renders::figure_in(cache_root, kind, id, alt)` — the same block against an
   explicit cache root, which is how the gate and the unit tests drive it;
 * `renders::src_for(kind, id)` and `renders::SIZE` — the URL and the size the
@@ -60,10 +62,17 @@ rather than inventing a render, which is the contract `avatars.rs` keeps and
 
 ### Serving it
 
-`/renders/<kind>/<id>.png` is an ordinary static path. The bake writes the
-served copy into `site/dist/renders/`, beside the icons a build already copies,
-and the static server answers it like `/icon/<fdid>.png`. No route, no
-handler, nothing to register.
+`/renders/<kind>/<id>.png` is an ordinary static path. A build copies the
+render for every entity whose page draws one out of the cache into the tree
+(`renders/<kind>/<id>.png`, beside `/icon/<fdid>.png`), so the tree ships
+exactly the bytes its pages link — the same rule the stamped icons follow. The
+static server answers it like any other file. No route, no handler, nothing to
+register.
+
+A bake run with `--serve-dir` also writes the path straight into
+`site/dist/renders/`, but that copy lives in the tree the next build replaces:
+the build's own copy is what keeps a fresh tree from linking 404s, so a bake
+may run before or after a build without the pages going dark.
 
 ## The bake: one render for a given entity id
 
@@ -139,6 +148,11 @@ gitignored. Wired into the `contract` job in `.github/workflows/ci.yml`.
 
 ## What is still owed
 
-The component is landed; **no page embeds it yet**. `render_item_page` (~line
-1638) and `render_npc_page` (~line 2718) get their `figure` call in the two
-follow-on cards, which is where the page goldens move.
+`render_item_page` embeds the component (card t_ae4bc509): every item page —
+weapons included, they share the page — leads its card with the render or the
+absence sentence, and `testing/item_page_gate.py`'s `model-render` rule holds
+it there. `render_npc_page` is the NPC card's work.
+
+The live corpus shows the absence until a bake has run on the host: the cache
+is gitignored, and a tree with no cache is byte-identical to the committed
+goldens by construction.
