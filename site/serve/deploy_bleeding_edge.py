@@ -128,9 +128,47 @@ def render():
 
 
 def gates():
-    run(["python3", "testing/make_fixture_golden.py", "--check"])
+    _fixture_gate_cold()
     run(["python3", "testing/real_model_gate.py", "--model", str(READ_MODEL),
          "--dist", str(CANDIDATE), "--professions-map", str(SKILL_LINE)])
+
+
+def _fixture_gate_cold() -> None:
+    """Run the fixture pin with the host bake outputs hidden.
+
+    The fixture baseline is a cold build, but the renderer reads
+    `wow-sync/router/data/asset-renders.json` and
+    `wow-sync/databases/asset-renders` by fixed path under the repo. On a
+    deploy host that has published the corpus, those files make the fixture
+    build warm and change its absence sentences, so the committed baseline
+    (cold by construction) fails for a reason that is not a drift. Move the
+    two host outputs aside for the check, then restore them even on failure;
+    the real gate runs after, against the candidate that already drew from
+    the corpus.
+    """
+    report = REPO / "wow-sync" / "router" / "data" / "asset-renders.json"
+    cache = REPO / "wow-sync" / "databases" / "asset-renders"
+    backup = CACHE / "host-outputs-fixture-gate"
+    if backup.exists():
+        shutil.rmtree(str(backup))
+    backup.mkdir(parents=True, exist_ok=True)
+    moved: list[tuple[pathlib.Path, pathlib.Path]] = []
+    try:
+        for src in (report, cache):
+            if src.exists() or src.is_symlink():
+                dest = backup / src.relative_to(REPO)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(src), str(dest))
+                moved.append((src, dest))
+        run(["python3", "testing/make_fixture_golden.py", "--check"])
+    finally:
+        for src, dest in reversed(moved):
+            try:
+                shutil.move(str(dest), str(src))
+            except OSError as exc:
+                raise Refuse(
+                    "could not restore host bake outputs after the fixture "
+                    f"gate: {exc}") from exc
 
 
 def swap(sha):
@@ -193,10 +231,14 @@ def main():
                     help="print served stamp vs origin/main; do nothing")
     ap.add_argument("--force", action="store_true",
                     help="redeploy even when the stamp matches main")
+    ap.add_argument("--sha", default="",
+                    help="deploy this commit instead of origin/main "
+                         "(QA of a PR head without merging)")
     args = ap.parse_args()
 
     git("fetch", "-q", "origin")
-    sha = git("rev-parse", "origin/main").strip()
+    sha = args.sha or git("rev-parse", "origin/main").strip()
+    sha = git("rev-parse", sha).strip()
     stamp = read_stamp()
     served = (stamp or {}).get("sha", "NO-STAMP")
 
