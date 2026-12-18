@@ -238,6 +238,17 @@ jobs:
         run: |
           python3 testing/question_gate.py
           python3 testing/question_gate.py --self-test
+      - name: every shipped ask capability is reachable from plain words
+        if: steps.changes.outputs.site == 'true'
+        # t_a96b058a: the cap-drift guard compares CAPABILITIES.md to
+        # ROUTE_TABLE by name, but nothing asserted register -> reachable.
+        # The menu advertised the shipped NPC row while no template produced
+        # its intent. This gate runs the corpus + a player-voice NPC/zone/
+        # character set through recognize() (require the intent), and checks
+        # every shipped row is answerable from a plain-words question.
+        run: |
+          python3 testing/ask_reachability_gate.py
+          python3 testing/ask_reachability_gate.py --self-test
       - name: no model in the loop (no-model gate over all project Python)
         run: |
           python3 testing/no_model_gate.py
