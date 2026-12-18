@@ -314,11 +314,12 @@ fn reads_spells_named_only_from_a_real_build() {
     // is None — the model cannot distinguish "unnamed" from "absent".
     assert!(model.spell(506).expect("query ok").is_none());
 
-    // Hostile name round-trips through the model as text.
+    // Hostile name round-trips through the model as text (the comma is
+    // part of the hostile set since t_a6215fcf: a name can carry it).
     let hostile = model.spell(505).expect("query ok").expect("spell 505");
     assert_eq!(
         hostile.name.answered(),
-        Some(&"Salt & Pepper 'Cursed' \"Beta\" <v2>".to_string())
+        Some(&"Salt & Pepper, 'Cursed' \"Beta\" <v2>".to_string())
     );
 
     // 504: a named spell the KB records no recipe for.
