@@ -3695,10 +3695,20 @@ fn render_npc_page(
             "<table style=\"overflow-wrap:anywhere\">\n<tbody>\n{identity}</tbody>\n</table>"
         ),
     );
+    // The model: the shared render component, keyed by this NPC's entity id.
+    // A warm cache gives the baked PNG; no bake gives the component's named
+    // absence — a sentence, never a placeholder image and never a broken
+    // `<img>`. The wrapper is page-local framing only: `design.css` is a
+    // shared surface this card does not own.
+    let render_html = format!(
+        r#"<div class="npc-render" style="margin:1.25rem 0;text-align:center">{}</div>"#,
+        renders::figure(renders::Kind::Npc, &npc.id.to_string(), &title)
+    );
     let main = format!(
         r#"<div class="prose">
 <h1 style="overflow-wrap:anywhere">{title}</h1>
 <p>NPC {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
+{render}
 {notes}
 <h2>Identity</h2>
 {identity_html}
@@ -3716,6 +3726,7 @@ fn render_npc_page(
         id = npc.id,
         built_at = esc(model.built_at()),
         build = esc(model.build()),
+        render = render_html,
         notes = notes,
         identity_html = identity_html,
         world_db_html = world_db_html,

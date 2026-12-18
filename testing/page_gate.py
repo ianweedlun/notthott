@@ -13,7 +13,9 @@ Exits 0 green; non-zero names the first failing rule on stderr.
 """
 
 import ast
+import base64
 import hashlib
+import html
 import json
 import os
 import re
@@ -40,6 +42,28 @@ RELATIVE_AGE = re.compile(r"\b\d+\s+(seconds?|minutes?|hours?|days?|weeks?|month
 # guard scans the page around such cells, never the source values themselves.
 STAMPED_CELL = re.compile(r'<td\b[^>]*\bdata-value="[^"]*"[^>]*>.*?</td>', re.DOTALL)
 HOST_PATH = "/home/"
+
+# The npc model block (t_24fd549c): a page shows the shared render component's
+# figure for ITS OWN roster row, or the component's absence sentence. The
+# absence text is duplicated from `renders::Kind::Npc.absence()` on purpose —
+# a page that paraphrases it has drifted from the component, and this copy is
+# what makes that drift a gate failure instead of a silent wording change.
+NPC_RENDER_ABSENCE = ("The client records no model for this creature, so the "
+                      "page shows none.")
+# The warm shape, byte-for-byte what `renders::figure` writes; src and alt are
+# captured so the rule can demand this page's key and this page's entity.
+NPC_RENDER_FIGURE_RE = re.compile(
+    r'<figure class="render"><img class="render-img" src="([^"]*)" '
+    r'alt="([^"]*)" width="320" height="320" loading="lazy" '
+    r'decoding="async"></figure>'
+)
+NPC_RENDER_NONE_RE = re.compile(
+    r'<p class="render render-none" data-render="absent">(.*?)</p>', re.S)
+# A 1x1 PNG for the warm-state probe: the reader's contract is "bytes exist",
+# and the page's own duty is the src — the pixels are the bake's, not ours.
+WARM_PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDw"
+    "AEhQGAhKmMIQAAAABJRU5ErkJggg==")
 # The pending window the page gate must sample (t_cee8e178): the full
 # index is in flight, not failed, for the whole duration of its fetch.
 PENDING_DELAY_MS = 1500
@@ -92,13 +116,14 @@ def build_fixture(root: Path):
     return out / "wow-sync/databases/recipes/wow-forever-db/wow_read.db"
 
 
-def render(model: Path, out: Path) -> str:
+def render(model: Path, out: Path, env: dict | None = None) -> str:
     proc = subprocess.run(
         ["cargo", "run", "--quiet", "--locked", "--", "--read-model", str(model), "--out", str(out),
          "--professions-map", str(REPO / "testing" / "fixtures" / "professions" / "SkillLine-fixture.csv")],
         cwd=REPO / "site/render",
         capture_output=True,
         text=True,
+        env={**os.environ, **(env or {})},
     )
     if proc.returncode != 0:
         print("PAGE_GATE FAIL render:", proc.stderr.strip())
@@ -708,6 +733,40 @@ def check_npc_pages(dist: Path, expected: dict, fixture_traps: bool = True):
     for id_ in ids:
         page = Page(npc_dir / str(id_) / "index.html")
 
+        # The model block (t_24fd549c): exactly one of the shared component's
+        # two shapes, keyed on THIS page's roster id. Never both, never
+        # neither — a page with no block renders nothing where the model
+        # belongs, and a page with both is a lie whichever way it is read.
+        figures = NPC_RENDER_FIGURE_RE.findall(page.raw)
+        absences = NPC_RENDER_NONE_RE.findall(page.raw)
+        if len(figures) + len(absences) != 1:
+            fail(
+                "npc-render",
+                f"npc {id_}: {len(figures)} render figure(s) and "
+                f"{len(absences)} absence sentence(s) — every npc page "
+                "carries exactly one model block",
+            )
+        if figures:
+            src, alt = figures[0]
+            if src != f"/renders/npc/{id_}.png":
+                fail(
+                    "npc-render",
+                    f"npc {id_}: the render's src is {src!r}; the key is "
+                    f"(npc, {id_}) — /renders/npc/{id_}.png",
+                )
+            if not alt.strip():
+                fail(
+                    "npc-render",
+                    f"npc {id_}: the render's alt is empty — the image "
+                    "names no entity to anyone who cannot see it",
+                )
+        elif absences[0].strip() != NPC_RENDER_ABSENCE:
+            fail(
+                "npc-render",
+                f"npc {id_}: the absence reads {absences[0]!r}, not the "
+                f"component's sentence {NPC_RENDER_ABSENCE!r}",
+            )
+
         # The page shell (t_aae33b29). An npc page is a page of this site:
         # it returns through `design::shell` like the item page, so it
         # carries the viewport meta (a phone lays it out at 390px, not 980),
@@ -889,6 +948,91 @@ def check_npc_pages(dist: Path, expected: dict, fixture_traps: bool = True):
             fail(
                 "npc-visible-source",
                 f"npc {id_}: page text must name the model's built_at and KB build",
+            )
+
+
+def check_npc_render_warm(model: Path, expected: dict, root: Path):
+    """The wiring half of the npc model block (t_24fd549c).
+
+    The cold tree cannot see WHICH id the page passed to the component: with
+    no bake, the page's own id and a constant that matches nothing are the
+    same sentence. So this rule bakes one roster id into a throwaway cache,
+    renders the same model a second time, and demands:
+
+    - that id's page carries the warm figure, with src exactly
+      `/renders/npc/<that id>.png` and an alt naming the entity the page's
+      own `<h1>` names (the component takes the page's title, escaped);
+    - every other npc page still carries the absence sentence — one bake must
+      not paint a render onto pages the client records no model for.
+
+    A page that keyed the block on the item kind, on a literal, or on the
+    first id it saw dies here. The probe id is the model's own first roster
+    id, never a literal.
+    """
+    ids = expected["npc_ids"]
+    if not ids:
+        return
+    probe = ids[0]
+    cache = root / "warm-renders"
+    (cache / "npc").mkdir(parents=True, exist_ok=True)
+    (cache / "npc" / f"{probe}.png").write_bytes(WARM_PNG)
+    out = root / "warm-dist"
+    render(model, out, env={"NOTTHOTT_RENDERS": str(cache)})
+
+    raw = (out / "npc" / str(probe) / "index.html").read_text()
+    figure = NPC_RENDER_FIGURE_RE.search(raw)
+    if not figure:
+        fail(
+            "npc-render",
+            f"warm probe npc {probe}: a baked render exists, but the page "
+            "carries no figure — the page never consulted the component's "
+            "cache",
+        )
+    src, alt = figure.groups()
+    if src != f"/renders/npc/{probe}.png":
+        fail(
+            "npc-render",
+            f"warm probe npc {probe}: the figure's src is {src!r}, not "
+            f"/renders/npc/{probe}.png — the block is not keyed on this "
+            "page's roster id",
+        )
+    heading = re.search(r"<h1[^>]*>(.*?)</h1>", raw, re.S)
+    if heading is None:
+        fail(
+            "npc-render",
+            f"warm probe npc {probe}: the page carries no <h1> to name the "
+            "image after",
+        )
+    title = html.unescape(re.sub(r"<[^>]+>", "", heading.group(1)))
+    if html.unescape(alt) != f"{title} model":
+        fail(
+            "npc-render",
+            f"warm probe npc {probe}: the figure's alt is {alt!r}; the page "
+            f"names itself {title!r} — the image must name that entity",
+        )
+    cold = NPC_RENDER_NONE_RE.search(raw)
+    if cold:
+        fail(
+            "npc-render",
+            f"warm probe npc {probe}: the page carries both a figure and "
+            "the absence sentence",
+        )
+    for id_ in ids:
+        if id_ == probe:
+            continue
+        other = (out / "npc" / str(id_) / "index.html").read_text()
+        if NPC_RENDER_FIGURE_RE.search(other):
+            fail(
+                "npc-render",
+                f"warm probe npc {probe}: npc {id_} has no bake, yet its "
+                "page drew a figure",
+            )
+        absence = NPC_RENDER_NONE_RE.search(other)
+        if not absence or absence.group(1).strip() != NPC_RENDER_ABSENCE:
+            fail(
+                "npc-render",
+                f"warm probe npc {probe}: npc {id_} has no bake and its "
+                "page does not state the component's absence",
             )
 
 
@@ -2640,6 +2784,14 @@ def plant(page_html: str, rule: str) -> str:
             "&lt;a href=&quot;/item/868/&quot;&gt;Example Item&lt;/a&gt;",
             1,
         )
+    if rule == "npc-render":
+        # The exact bug: the model block is gone — the page stands where the
+        # model belongs and shows nothing, so a reader cannot tell a missing
+        # model from a page that forgot to ask for one.
+        return re.sub(
+            r'<div class="npc-render"[^>]*>.*?</div>', "", page_html,
+            count=1, flags=re.S,
+        )
     if rule == "zone-markup-escaped":
         # The exact shipped bug (t_26ad391c D1): the Parent area anchor
         # escaped into visible text on every subzone page.
@@ -2925,6 +3077,9 @@ def self_test(dist: Path):
         # The escaped-markup rule (t_d376bd8b D2): npc 1 carries the only
         # links a vendor/identity cell prints.
         "npc-markup-escaped": npc_dir / "1/index.html",
+        # The model-block rule (t_24fd549c): npc 2 is a cold page (no bake),
+        # so its absence sentence is the block that plant removes.
+        "npc-render": npc_dir / "2/index.html",
         # The zone variant (t_26ad391c D1): the parent cell must print its
         # anchor as HTML, never as escaped text.
         "zone-markup-escaped": zone_dir / "12/index.html",
@@ -3485,6 +3640,11 @@ def main():
 
         check_pages(dist, expected)
         check_goldens(dist)
+        # The npc model block's warm half (t_24fd549c): the cold tree cannot
+        # prove which id a page passed to the component, so this renders the
+        # same model once more against a one-id scratch cache.
+        if expected["npc_ids"]:
+            check_npc_render_warm(model, expected, root)
         # --also-supplied: run the supplied-tree rules over the fixture tree
         # this run just rendered, so the supplied mode's wiring is exercised
         # where CI can see it. Real scale stays manual by construction — the

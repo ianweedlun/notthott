@@ -151,7 +151,10 @@ gitignored. Wired into the `contract` job in `.github/workflows/ci.yml`.
 `render_item_page` embeds the component (card t_ae4bc509): every item page —
 weapons included, they share the page — leads its card with the render or the
 absence sentence, and `testing/item_page_gate.py`'s `model-render` rule holds
-it there. `render_npc_page` is the NPC card's work.
+it there. The NPC detail page embeds it too: `render_npc_page` calls `figure`
+with the page's roster id and puts the block under the intro, and
+`testing/page_gate.py`'s `npc-render` rule checks both shapes on every NPC
+page — cold, and against a one-id scratch cache so the id key is exercised.
 
 The live corpus shows the absence until a bake has run on the host: the cache
 is gitignored, and a tree with no cache is byte-identical to the committed
