@@ -1,0 +1,13 @@
+[Unit]
+Description=notthott bleeding-edge redeploy (deterministic, stamp-gated)
+Documentation=file:%h/projects/notthott/site/serve/deploy_bleeding_edge.py
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/projects/notthott
+# cargo lives in the user's PATH; the timer's environment is otherwise bare.
+Environment=PATH=%h/.local/bin:%h/.cargo/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/python3 %h/projects/notthott/site/serve/deploy_bleeding_edge.py
+Nice=10
