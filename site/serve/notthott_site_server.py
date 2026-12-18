@@ -99,12 +99,7 @@ class AskSurface:
     def menu_rows(self, outcome):
         rows = outcome.get("menu")
         if rows is None:
-            rows = [
-                {"capability": capability, "route": pattern}
-                for (capability, pattern, shipped, _missing)
-                in self.module.ROUTE_TABLE.values()
-                if shipped and capability is not None
-            ]
+            rows = self.module.shipped_menu()
         return rows
 
 

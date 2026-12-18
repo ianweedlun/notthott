@@ -18,6 +18,11 @@ fires the acceptance at it over real HTTP:
 - keyboard   : /ask/ and /ask/?q= carry the hash-pinned /js/omnibar.js,
                the asset that focuses the bar on '/', served as JS.
 - determinism: three GETs of the same URL return byte-identical bodies.
+- menu-shape : the "What the site answers today" list names each shipped
+               capability (a shipped CAPABILITIES.md row with a route) exactly
+               once — no duplicate (capability, route) pairs — on the landing
+               and on an unmatched-text menu. Re-derived from the engine's
+               ROUTE_TABLE by path, never a snapshot of the menu.
 
 The renderer + gates prove the bytes; this proves the route. No clock, no
 random, no set iteration in anything asserted. CI wiring is card 4's
@@ -27,6 +32,7 @@ scope; this runs in the tender's serve battery and locally.
 import html
 import hashlib
 import http.client
+import importlib.util
 import json
 import re
 import socket
@@ -39,6 +45,10 @@ from pathlib import Path
 import gates_common
 from gates_common import REPO_ROOT as REPO
 SERVER = REPO / "site/serve/notthott_site_server.py"
+
+# One rendered menu row: <li>{capability} — <code>{route}</code></li>.
+# Both cells are html.escape'd, so neither holds a literal '<'.
+MENU_ROW_RE = re.compile(r"<li>([^<]*?) — <code>([^<]*?)</code></li>")
 
 
 def fail(rule, detail):
@@ -88,6 +98,50 @@ def attr(body: bytes, name: str) -> str:
         fail("shape", f"data-ask-{name} absent from the /ask/ page")
     # the attribute as the DOM would parse it (entities unescaped)
     return html.unescape(match.group(1))
+
+
+def menu_pairs(body):
+    """The rendered menu's (capability, route) rows, HTML entities undone."""
+    return [(html.unescape(cap), html.unescape(route))
+            for cap, route in MENU_ROW_RE.findall(body.decode("utf-8"))]
+
+
+def expected_menu_pairs():
+    """The distinct shipped (capability, route) pairs from the engine register.
+
+    Re-derived from the tree's own ROUTE_TABLE by path (the engine is not a
+    package). The cap-drift boot check proves these are shipped
+    CAPABILITIES.md rows; the menu-shape rule is that the rendered menu names
+    exactly this set, once each — never once per intent.
+    """
+    spec = importlib.util.spec_from_file_location(
+        "ask_engine_menu_shape", REPO / "site/ask/engine.py")
+    assert spec is not None and spec.loader is not None  # the engine ships in this tree
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    pairs = []
+    seen = set()
+    for capability, pattern, shipped, _missing in module.ROUTE_TABLE.values():
+        if shipped and capability is not None and (capability, pattern) not in seen:
+            seen.add((capability, pattern))
+            pairs.append((capability, pattern))
+    return pairs
+
+
+def check_menu_shape(body, label):
+    """Each shipped capability appears once in the rendered menu, no dupes."""
+    rows = menu_pairs(body)
+    if not rows:
+        fail("menu-shape", f"{label}: the rendered menu has no <li> rows")
+    if len(rows) != len(set(rows)):
+        dups = sorted({r for r in rows if rows.count(r) > 1})
+        fail("menu-shape",
+             f"{label}: duplicate (capability, route) rows in the menu: {dups}")
+    want = expected_menu_pairs()
+    if set(rows) != set(want):
+        fail("menu-shape",
+             f"{label}: menu pairs {sorted(rows)} do not equal the shipped "
+             f"capabilities {sorted(want)}")
 
 
 def main():
@@ -152,9 +206,11 @@ def run_probes(port, server):
         fail("landing", f"kind is {attr(body, 'kind')!r}, expected 'landing'")
     if "item page" not in body.decode("utf-8"):
         fail("landing", "the menu does not list the shipped rows")
+    check_menu_shape(body, "landing")
     status, _h, body_bare = get(conn, "/ask")
     if status != 200 or attr(body_bare, "kind") != "landing":
         fail("landing", "bare /ask is not the same answer as /ask/")
+    check_menu_shape(body_bare, "bare /ask landing")
 
     # --- the ask surface has its own pinned sheet, no inline <style> ------
     # Same discipline as site.css (size_gate): zero inline <style> and the
@@ -235,6 +291,7 @@ def run_probes(port, server):
         fail("menu", f"kind is {attr(body, 'kind')!r}, expected 'menu'")
     if "do not guess" not in body.decode("utf-8"):
         fail("menu", "the menu does not name the no-guess rule")
+    check_menu_shape(body, "menu")
 
     # --- a slot-override follow-up equals the fresh equivalent ----------
     follow = "/ask/?q=where%20do%20i%20go%20at%2034%20to%20quest&level=35"
@@ -272,9 +329,9 @@ def run_probes(port, server):
         fail("head", f"HEAD answered {resp.status} with {len(head_body)} B")
 
     conn.close()
-    print("ASK_SERVE_SMOKE OK landing, answer, refusal, menu, slot "
-          "override, static contract, HEAD, 3x byte-identical — all over "
-          "real HTTP")
+    print("ASK_SERVE_SMOKE OK landing, answer, refusal, menu, menu-shape, "
+          "slot override, static contract, HEAD, 3x byte-identical — all "
+          "over real HTTP")
 
 
 if __name__ == "__main__":
