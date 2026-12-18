@@ -568,6 +568,41 @@ body.night,
 .item-card a { color: #e0b64a; }
 .item-card a:hover { color: #fdf3b0; }
 
+/* The model render (t_ae4bc509): the bake's 320px PNG leads the item card —
+   the model is what the item is, so it comes before the icon, the name and
+   the fact rows, the way a Wowhead detail page opens with its render. The
+   image is the server's own square, never scaled up; the width/height
+   attributes keep the box square before load and `max-width: 100%` keeps a
+   390px phone from scrolling sideways. A page with no baked model carries
+   the component's named sentence in the same slot, so the card keeps its
+   shape either way and nothing reads as a broken picture. */
+.render { margin: 0 0 0.75rem; }
+.render-img {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  height: auto;
+  border: 1px solid #37479f;
+  background: #0b1030;
+}
+.render-none {
+  max-width: 22rem;
+  margin: 0 0 0.75rem;
+  font-size: 0.85rem;
+  font-style: italic;
+}
+.item-card .render-none { color: #8f9bc9; font-size: 0.82rem; line-height: 1.35; }
+
+/* The quality colours (client OverallQualityID 0-5). 6 Artifact and 7
+   Heirloom have no slot and therefore no class: their names render in the
+   card's own ink. */
+.item-card.q-poor h1 { color: #9aa0b4; }
+.item-card.q-common h1 { color: #b6bcc9; }
+.item-card.q-uncommon h1 { color: #4fd07a; }
+.item-card.q-rare h1 { color: #5aa9ff; }
+.item-card.q-epic h1 { color: #c07cff; }
+.item-card.q-legendary h1 { color: #ff9a45; }
+
 /* The card's tier: the class marks the card (the gates assert it per page)
    and the card publishes the tier to its heading only — the fact rows stay
    the card's own ink, so the generic tier rule above is overridden here for

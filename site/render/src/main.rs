@@ -320,6 +320,19 @@ fn main() {
             &comments,
         );
         std::fs::write(dir.join("index.html"), html).expect("write item page");
+        // The bytes the page links: a build ships what its pages draw, the
+        // same rule the stamped icons follow below. Without this the served
+        // copy a bake leaves in `site/dist/renders/` is dropped by the swap
+        // at the end of this build, and every figure on the fresh tree
+        // points at a 404 — so the cache (or that served copy, which is the
+        // same bytes) is copied into the tree beside the page that names it.
+        let id = item.id.to_string();
+        if let Some(src) = renders::source(renders::Kind::Item, &id) {
+            let dest = staging.join("renders").join("item").join(format!("{id}.png"));
+            std::fs::create_dir_all(dest.parent().expect("render dest parent"))
+                .expect("create renders dir");
+            std::fs::copy(&src, &dest).expect("copy the item's render into the tree");
+        }
         Ok((1usize, 0usize, stamped))
     });
     for result in item_results {
@@ -1842,6 +1855,13 @@ fn render_item_page(
         ),
     };
 
+    // The item's model: the bake's render when this host has one for the
+    // entity, the component's named absence when the client records none.
+    // It leads the card — the model is what the item is, and the card's
+    // icon/name/rows follow it — so an item page reads the way Wowhead's
+    // does: a prominent render, then the tooltip. Weapons share this page
+    // (there is no weapon route), so this one call covers them too.
+    let model_block = renders::figure(renders::Kind::Item, &item.id.to_string(), &title);
     // B6: the page names the model's own stamps in visible text.
     let drops_html = drops_section(drops, is_objective, page_built_at, linker);
     // The bottom relation tables (Wowhead's placement, our sources). A table
@@ -1859,7 +1879,7 @@ fn render_item_page(
     let main = format!(
         r#"<div class="prose">
 <div class="item-card{quality_class}">
-{icon_block}<h1 data-entity-id="{id}">{title}</h1>
+{model_block}{icon_block}<h1 data-entity-id="{id}">{title}</h1>
 <table>
 <tbody>
 {rows}</tbody>
@@ -1874,6 +1894,7 @@ fn render_item_page(
         id = item.id,
         built_at = esc(page_built_at),
         build = esc(model.build()),
+        model_block = model_block,
         icon_block = icon_block,
         rows = rows,
         drops_html = drops_html,
