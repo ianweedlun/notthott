@@ -22,10 +22,11 @@
   and routes it to the shared `design::item_link` (bracket, tier class,
   tooltip facts) or, when several item pages of one tier own the name, the
   new `design::item_mention` (bracket and tier class, no guessed id). A name
-  shared with another entity kind, or owned by items of different tiers,
-  stays plain text — a named absence, not a guessed colour. The three
-  example quests are not special cases; the resolution is by name for the
-  whole corpus.
+  shared with a quest, NPC or zone of the same tier is coloured but not
+  linked; only owning items of different tiers stay plain text — a named
+  absence, not a guessed colour. The three example quests are not special
+  cases; the resolution is by name for the whole corpus (420 of 422
+  item-named identity cells on the current real corpus).
 - **The false `#662` changelog claim is reconciled.**
   `changelog.d/t_ba4ec622-quality-names.md` no longer claims the accent-blue
   match was fixed; it records what shipped, why the gate missed it, and where

@@ -692,11 +692,10 @@ def check_quest_item_mentions(dist: Path):
     `/item-names.json` join; the names of every other entity kind come from
     the shipped `search.json`. So this walks the whole quest corpus (the real
     render in supplied mode, the fixture render in CI) and asks, for each
-    identity cell whose `data-value` is an item name, whether it went through
-    `design::item_link` / `design::item_mention`. A name owned by several
-    item pages of one tier is coloured but claims no id; a name shared with
-    another kind, or owned by items of different tiers, stays plain text —
-    the named absence, never a guess.
+    identity cell whose `data-value` is an item name, whether it went
+    through the shared component. A name several pages own is coloured but
+    claims no id; only owning items of different tiers keep plain text —
+    the named absence, never a guessed colour.
     """
     rule = "quest-item-mentions"
     names = json.loads((dist / "item-names.json").read_text())
@@ -726,15 +725,13 @@ def check_quest_item_mentions(dist: Path):
             covered += 1
             cell = cell_match.group(2)
             classes = {names[str(e["id"])]["class"] for e in item_pages}
-            # Only the kinds Linker indexes (item, npc, quest, zone) can
-            # make a name ambiguous; spells are not in that index.
-            if len(classes) != 1 or any(e["kind"] in ("npc", "quest", "zone") for e in pages):
-                # No single tier the model can name for this cell: the
-                # honest answer is plain text, never a coloured guess.
+            if len(classes) != 1:
+                # No single tier the model can name: plain text is the
+                # honest answer, never a coloured guess.
                 if '<span class="q-' in cell or 'class="item-link"' in cell:
                     fail(rule, f"{where}: the {field} cell claims a tier for "
-                               f"{name!r}, whose pages do not agree on one "
-                               f"item tier: {cell[:200]!r}")
+                               f"{name!r}, whose item pages disagree: "
+                               f"{cell[:200]!r}")
                 continue
             cls = next(iter(classes))
             want = f'<span class="{cls}">[{escape_like_renderer(name)}]</span>'
@@ -743,10 +740,16 @@ def check_quest_item_mentions(dist: Path):
                            f"tier {cls} but prints {cell[:200]!r}, not the "
                            f"shared bracketed tier-classed mention {want!r} — "
                            "a bare item name in default ink")
-            if len(item_pages) != 1:
+            # Only the kinds Linker indexes (item, npc, quest, zone) can
+            # make a name ambiguous; spells are not in that index. A unique
+            # item name with no cross-kind owner gets the tooltip's facts;
+            # a name several pages own is coloured but claims no id.
+            cross_kind = any(e["kind"] in ("npc", "quest", "zone") for e in pages)
+            if len(item_pages) != 1 or cross_kind:
                 if 'class="item-link"' in cell:
-                    fail(rule, f"{where}: {len(item_pages)} item pages own "
-                               f"{name!r}; a link to one id would be a guess")
+                    fail(rule, f"{where}: {len(item_pages)} item pages or "
+                               f"another kind own {name!r}; a link to one id "
+                               "would be a guess")
                 continue
             entry = item_pages[0]
             anchor = re.search(r'<a class="item-link"[^>]*>', cell)

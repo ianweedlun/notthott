@@ -1372,9 +1372,9 @@ fn field_row_with(
 /// A quest's "Starts with"/"Ends with" value names an entity. When the
 /// value is an item name the linker can resolve, route the cell through the
 /// shared item mention component so it carries the bracket, the tier class
-/// and (where the name owns exactly one page) the tooltip's facts; every
-/// other value stays plain escaped text. The lookup is a name index built
-/// from the model once per render, not a list of quest ids.
+/// and (only when the name unambiguously owns one item page) the tooltip's
+/// facts; every other value stays plain escaped text. The lookup is a name
+/// index built from the model once per render, not a list of quest ids.
 fn item_mention_field_row(
     label: &str,
     field_name: &'static str,

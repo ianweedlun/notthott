@@ -65,6 +65,10 @@ pub struct Linker {
     /// resolve a name through this index, so an item mention there reads
     /// the same tier table as every other mention on the site.
     item_names: BTreeMap<String, Vec<(i64, Option<i64>)>>,
+    /// Escaped lowercase names that a non-item page also owns. A quest
+    /// identity cell carrying one is coloured by its item tier but claims
+    /// no item id (the name might mean the quest or NPC).
+    cross_kind_names: BTreeSet<String>,
     /// Escaped lowercase name → every page that carries it, before the
     /// ambiguous ones are dropped.
     owners: BTreeMap<String, BTreeSet<(Kind, i64)>>,
@@ -176,13 +180,13 @@ impl Linker {
     }
 
     /// Keep only the names exactly one page owns: an ambiguous name is
-    /// never linked by name. A name that any non-item page also owns is
-    /// dropped from the item-name index — a quest identity cell cannot
-    /// claim a tier for a name that might mean an NPC or a zone.
+    /// never linked by name. Names a non-item page also owns are recorded
+    /// for the item-mention resolver, which colours them without claiming
+    /// an item id.
     fn finish(&mut self) {
         for (name, pages) in std::mem::take(&mut self.owners) {
             if pages.iter().any(|(kind, _)| *kind != Kind::Item) {
-                self.item_names.remove(&name);
+                self.cross_kind_names.insert(name.clone());
             }
             if pages.len() == 1 {
                 if let Some(owner) = pages.into_iter().next() {
@@ -211,19 +215,21 @@ impl Linker {
     /// with" cell, so the cell can be routed through the shared item
     /// mention component instead of printing ordinary ink.
     ///
-    /// `Some((Some(id), quality_id))`: one item page owns the name — the
-    /// caller can link and carry the tooltip's facts.
-    /// `Some((None, Some(quality_id)))`: several item pages own the name
-    /// but all agree on one client tier — colour the name, claim no id.
-    /// `None`: not an item name, shared with another entity kind, or the
-    /// owning rows disagree on the tier (a guess would be a false claim).
+    /// `Some((Some(id), quality_id))`: exactly one item page owns the name
+    /// and no other kind does — the caller can link with the tooltip's facts.
+    /// `Some((None, Some(quality_id)))`: several item pages own the name,
+    /// or another kind shares it, but all item rows agree on one client tier
+    /// — colour the name, claim no id.
+    /// `None`: not an item name, or the owning item rows disagree on the tier
+    /// (a guessed colour would be a false claim).
     pub fn item_name_mention(&self, name: &str) -> Option<(Option<i64>, Option<i64>)> {
-        let owners = self.item_names.get(&escaped_lower(name))?;
+        let key = escaped_lower(name);
+        let owners = self.item_names.get(&key)?;
         let quality_id = owners.first()?.1;
         if owners.iter().any(|(_, q)| *q != quality_id) {
             return None;
         }
-        if owners.len() == 1 {
+        if owners.len() == 1 && !self.cross_kind_names.contains(&key) {
             Some((Some(owners[0].0), quality_id))
         } else {
             Some((None, quality_id))
@@ -343,7 +349,9 @@ mod tests {
         ]);
         assert_eq!(l.item_name_mention("Vessel of Rebirth"), Some((Some(19016), Some(5))));
         assert_eq!(l.item_name_mention("head of onyxia"), Some((None, Some(4))));
-        assert_eq!(l.item_name_mention("Shared Name"), None);
+        // The item tier is unanimous, but an NPC shares the name: colour it,
+        // claim no id (the cell might mean the NPC).
+        assert_eq!(l.item_name_mention("Shared Name"), Some((None, Some(3))));
         assert_eq!(l.item_name_mention("Split Tier"), None);
         assert_eq!(l.item_name_mention("Kobold Vermin"), None);
         assert_eq!(l.item_name_mention("No Such Item"), None);
