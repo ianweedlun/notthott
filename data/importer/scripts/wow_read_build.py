@@ -92,6 +92,15 @@ QUEST_FACTS_MANIFEST = QUEST_FACTS.parent / 'quest-facts.source.json'
 # module that names another module's `router/`, and a dataset's manifest is the
 # documented way in (AGENTS.md).
 VENDOR_MANIFEST = REPO_ROOT / 'vendor/MANIFEST.json'
+# The client's own UiMapID -> AreaID assignment, reduced to pairs and cited
+# in-tree (t_4f16f7df). quests.json's `zone` is a UiMap id, while zone pages
+# key on AreaTable ids; the namespaces collide numerically, so the merge's
+# UiMap id is resolved through this pin, never joined to an area id raw. It
+# lives beside the producing script (not under NOTTHOTT_HOME) so a fixture
+# build and CI read the same committed pin as a real build.
+UI_MAP_ASSIGNMENT = (Path(__file__).resolve().parents[1]
+                     / 'client-oracle'
+                     / 'ui-map-assignment-1.60.1.71427.json')
 
 # Per-item max durability. The client build carries `DurabilityCosts` and
 # `DurabilityQuality` but no per-item max durability, so a repair cost cannot
@@ -1265,7 +1274,7 @@ def _replay_mode(fixture_path) -> int:
     return 0
 
 
-def _load_quests(dst, src, built):
+def _load_quests(dst, src, built, resolve_place):
     """Union the campaign merge into r_quests, then its detail and objectives.
 
     The KB is a strict subset of the merge. A quest the KB never held keeps
@@ -1401,14 +1410,20 @@ def _load_quests(dst, src, built):
         if (start_npc and not any(start_block.get(kind)
                                   for kind in ('npc', 'object', 'item'))):
             from_db_links += 1
+        # `zone` is the client's UiMap id; the page keys on AreaTable ids.
+        # Resolve it through the cited client assignment (else roll the
+        # merge's own `area` up the parent chain) so a sub-area quest rolls
+        # up to its zone page and a quest page can link back to that zone.
+        place_area_id = resolve_place(_int_or_none(row.get('zone')),
+                                      _int_or_none(row.get('area')))
         dst.execute('insert into r_quests(id,name,quest_level,required_level,'
                     'faction,zone,start_npc,end_npc,wowhead,source_db,'
                     'source_table,source_id,built_at,start_where,end_where,'
-                    'area_id) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                    'area_id,place_area_id) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                     (quest_id, title, row.get('level'), row.get('minLevel'),
                      None, zone_name(row), start_npc, end_npc, None,
                      'quests.json', 'quests', quest_id, built, None, None,
-                     _int_or_none(row.get('area'))))
+                     _int_or_none(row.get('area')), place_area_id))
         dst.execute('insert into quests_fts(rowid,name) values (?,?)',
                     (quest_id, title))
         names[quest_id] = title
@@ -2345,9 +2360,9 @@ def _ensure_quest_place_columns(dst):
     """Add the place columns to a model that predates them.
 
     A full build recreates `r_quests` from the DDL, but `--tables quests`
-    against an older model copies that model and rewrites the group, so the two
-    columns have to be added before the copy loop writes fifteen values into a
-    thirteen-column table.
+    against an older model copies that model and rewrites the group, so the
+    additive columns have to be added before the copy loop writes seventeen
+    values into a thirteen-column table.
     """
     columns = {row[1] for row in dst.execute('PRAGMA table_info(r_quests)')}
     for name in ('start_where', 'end_where'):
@@ -2358,6 +2373,11 @@ def _ensure_quest_place_columns(dst):
     # write the quest's area id, and the zone stats aggregate over it.
     if 'area_id' not in columns:
         dst.execute('ALTER TABLE r_quests ADD COLUMN area_id INTEGER')
+    # `place_area_id` (t_4f16f7df): the UiMap-resolved roll-up place. A
+    # quests-only rebuild against a model from before the zone roll-up must
+    # be able to write it before the copy loop's positional insert.
+    if 'place_area_id' not in columns:
+        dst.execute('ALTER TABLE r_quests ADD COLUMN place_area_id INTEGER')
 
 
 def _ensure_quest_detail_column(dst):
@@ -2511,20 +2531,84 @@ def _load_zones(dst, src, built):
     return len(rows)
 
 
+def _load_ui_map_assignment():
+    """The client's UiMap -> area pairs, read from the cited in-tree pin.
+
+    A UiMap id (`quests.json.zone`) and an AreaTable id (`r_zones.area_id`)
+    are different namespaces that collide numerically: UiMap 320 is
+    Ahn'Qiraj while `r_zones(320)` was a farm in Arathi. The client's own
+    UiMapAssignment table resolves them; the pin records that reduction and
+    the extraction's sha256. A malformed/missing pin refuses the build by
+    name rather than silently leaving every quest without a place.
+    """
+    try:
+        pin = json.loads(UI_MAP_ASSIGNMENT.read_text(encoding='utf-8'))
+        pairs = {int(key): int(value)
+                 for key, value in pin['ui_map_to_area'].items()}
+        no_area = {int(value) for value in pin['no_area']}
+        source_sha = pin['source']['sha256']
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise SystemExit(
+            f'WOW_READ_BUILD refusal: {UI_MAP_ASSIGNMENT} is missing, '
+            f'malformed or not the cited UiMap assignment pin: {exc}') from exc
+    if not pairs or set(pairs) & no_area or not isinstance(source_sha, str):
+        raise SystemExit(
+            f'WOW_READ_BUILD refusal: {UI_MAP_ASSIGNMENT} carries no pairs, '
+            'or an id in both ui_map_to_area and no_area, or no source sha256')
+    return pairs, source_sha
+
+
+def _place_area_resolver(dst, pairs):
+    """One place area per quest: the client's UiMap area wins, else the
+    merge's own `area` rolled up the client's parent-area chain.
+
+    Only an area this build actually gives a zone page is returned; anything
+    else is a named absence at render, never a dead `/zone/<id>/` click. The
+    roll-up is materialised once here, so the reader and the aggregate key on
+    the same column without a recursive CTE at render time.
+    """
+    parents = {row[0]: row[1] for row in
+               dst.execute('select area_id, parent_area_id from r_zones')}
+
+    def root(area_id):
+        seen = set()
+        while area_id in parents and area_id not in seen:
+            seen.add(area_id)
+            parent = parents[area_id]
+            if not parent or parent == area_id:
+                break
+            area_id = parent
+        return area_id
+
+    def resolve(ui_map, area):
+        candidates = []
+        if ui_map in pairs:
+            candidates.append(pairs[ui_map])
+        if area is not None:
+            candidates.append(root(area))
+        for candidate in candidates:
+            if candidate in parents and candidate not in NON_PLACE_AREA_IDS:
+                return candidate
+        return None
+
+    return resolve
+
+
 def _annotate_zone_stats(dst):
     """Fill each zone's quest count and level range from the corpus itself.
 
-    `r_quests.area_id` is the AreaTable id a quest's zone was resolved
-    through (the merge's own `area`, never the UiMap `zone`). A zone no quest
-    names keeps `quests = 0` and a NULL range — the page renders that as a
-    named absence, not as a zero level.
+    `r_quests.place_area_id` is the area a quest resolves to: its client
+    UiMap zone through the pinned assignment, else its own `area` rolled up
+    the parent chain. A zone no quest resolves to keeps `quests = 0` and a
+    NULL range — the page renders that as a named absence, not a zero level.
     """
     counts = dict(dst.execute(
-        'select area_id, count(*) from r_quests '
-        'where area_id is not null group by area_id'))
+        'select place_area_id, count(*) from r_quests '
+        'where place_area_id is not null group by place_area_id'))
     levels = {row[0]: (row[1], row[2]) for row in dst.execute(
-        'select area_id, min(quest_level), max(quest_level) from r_quests '
-        'where area_id is not null and quest_level is not null group by area_id')}
+        'select place_area_id, min(quest_level), max(quest_level) from r_quests '
+        'where place_area_id is not null and quest_level is not null '
+        'group by place_area_id')}
     for area_id in sorted(counts):
         low, high = levels.get(area_id, (None, None))
         dst.execute(
@@ -2718,7 +2802,14 @@ def main():
       -- own `area`), so a zone page's level range is a count over this
       -- column, never a name match (1,375 area rows share 176 duplicate
       -- names). NULL where the source named no area.
-      area_id INTEGER);
+      area_id INTEGER,
+      -- The place the quest rolls up to (t_4f16f7df): its client UiMap zone
+      -- resolved through the pinned UiMapAssignment pairs, else `area` up
+      -- the parent-area chain. Zone pages, their quest counts/levels and the
+      -- quest page's Zone link all read THIS column, so the two directions
+      -- cannot disagree. NULL where no zone page in this build names the
+      -- place: a named absence, never a dead link.
+      place_area_id INTEGER);
     -- The area names this build calls zones, copied from the map tables. A
     -- renderer asks this table before it labels a value a zone; nothing in the
     -- site holds a second list.
@@ -2780,6 +2871,7 @@ def main():
     CREATE VIEW v_npcs AS SELECT id,name,zone,faction,source_db,source_table,
       source_id,built_at FROM r_npcs;
     CREATE INDEX ix_r_quests_zone ON r_quests(zone);
+    CREATE INDEX ix_r_quests_place_area_id ON r_quests(place_area_id);
     CREATE INDEX ix_r_items_class ON r_items(item_class);
     CREATE INDEX ix_r_npcs_zone ON r_npcs(zone);
     ''' + OVERLAY_DDL)
@@ -2793,18 +2885,26 @@ def main():
     _ensure_item_durability_column(dst)
     _ensure_npc_tables(dst)
     zones = _load_zones(dst, src, built_quests) if 'quests' in groups else None
+    ui_map_pairs, ui_map_sha = (_load_ui_map_assignment()
+                                if 'quests' in groups else ({}, ''))
+    resolve_place = (_place_area_resolver(dst, ui_map_pairs)
+                     if 'quests' in groups
+                     else (lambda _ui_map, _area: None))
     if 'quests' in groups:
       for row in src.execute('select * from quests'):
+        # A KB quest row carries no UiMap id, only the client's `area_id`;
+        # roll that one up the same parent chain the merge's fallback uses.
+        kb_area = row['area_id'] if 'area_id' in row.keys() else None
         dst.execute(
             'insert into r_quests(id,name,quest_level,required_level,faction,'
             'zone,start_npc,end_npc,wowhead,source_db,source_table,source_id,'
-            'built_at,start_where,end_where,area_id) '
-            'values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            'built_at,start_where,end_where,area_id,place_area_id) '
+            'values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
             (row['id'], row['name'], row['quest_level'], row['required_level'],
              row['faction'], row['zone'], row['start_npc'], row['end_npc'],
              row['wowhead'], 'wow_forever.db', 'quests', row['id'], built_quests,
-             row['start_where'], row['end_where'],
-             row['area_id'] if 'area_id' in row.keys() else None))
+             row['start_where'], row['end_where'], kb_area,
+             resolve_place(None, kb_area)))
         dst.execute('insert into quests_fts(rowid,name) values (?,?)', (row['id'], row['name']))
     durability_meta = {}
     if 'items' in groups:
@@ -2944,11 +3044,12 @@ def main():
       # on a shared (quest, item) pair: insert-or-ignore above ran first.
       reward_meta = _load_quest_rewards(dst, src, built_quests, overlay)
 
-    quests_meta = _load_quests(dst, src, built_quests) if 'quests' in groups else {}
+    quests_meta = (_load_quests(dst, src, built_quests, resolve_place)
+                   if 'quests' in groups else {})
     if 'quests' in groups:
-        # The zone vocabulary is copied before the quests merge; the merge's
-        # own `area` ids are what the level range aggregates over, so the
-        # stats land after it.
+        # The zone vocabulary is copied before the quests merge; both quest
+        # paths resolve a place over `place_area_id`, so the stats land after
+        # them and aggregate the same column the pages read.
         _annotate_zone_stats(dst)
     # The overlay is item data, so it belongs to the items group: a hotfix that
     # rebuilds items rebuilds it, and a quests-only rebuild leaves it alone.
@@ -3005,6 +3106,7 @@ def main():
         ('quest_facts_upstream', quests_meta['quest_facts_upstream']),
         ('client_build', quests_meta['client_build']),
         ('client_attribution', quests_meta['client_attribution']),
+        ('ui_map_assignment_sha256', ui_map_sha),
         ('quests_by_source', json.dumps(by_source, sort_keys=True)),
         ('objectives_checked_at', quests_meta['objectives_checked_at']),
         ('quest_reward_source', reward_meta['quest_reward_source']),
