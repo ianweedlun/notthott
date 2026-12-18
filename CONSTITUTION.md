@@ -139,6 +139,11 @@ The tests did not change — only the name. "Provenance," "receipts," and
     no PR is green unless every check-run is pinned to the PR head and every
     check-run the tree's workflows owe at that head exists; a required CI job
     refuses a stale head or a missing run by name (owner order, 2026-12-18).
+14. The Kanban 1.0 contract: [`2026-12-18-kanban-1-0-contract.md`](docs/decisions/2026-12-18-kanban-1-0-contract.md) —
+    the board drives the work and machines enforce the contract: cards cut
+    from evidence, PR completion contracts bound to the canonical repo,
+    label-armed merges, honest CI, the served tree as proof, deterministic
+    drivers.
 
 Everything else in `docs/decisions/archive/` is history: the bake-off and
 its addendum (decided by the Rust spike verdict), the spike verdict itself
