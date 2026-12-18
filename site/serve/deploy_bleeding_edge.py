@@ -24,6 +24,7 @@ import pathlib
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 # NOTTHOTT_REPO lets the shipped script be dogfooded from a worktree against
@@ -51,8 +52,8 @@ class Refuse(Exception):
     """A named refusal: the reason is the output, not a traceback."""
 
 
-def run(cmd):
-    proc = subprocess.run(cmd, cwd=str(REPO), capture_output=True, text=True)
+def run(cmd, cwd=None):
+    proc = subprocess.run(cmd, cwd=str(cwd or REPO), capture_output=True, text=True)
     if proc.returncode != 0:
         tail = ((proc.stdout or "")[-700:] + (proc.stderr or "")[-700:]).strip()
         raise Refuse("{} failed (exit {}): {}".format(
@@ -134,41 +135,27 @@ def gates():
 
 
 def _fixture_gate_cold() -> None:
-    """Run the fixture pin with the host bake outputs hidden.
+    """Run the fixture pin in a clean checkout of the same sha.
 
-    The fixture baseline is a cold build, but the renderer reads
-    `wow-sync/router/data/asset-renders.json` and
-    `wow-sync/databases/asset-renders` by fixed path under the repo. On a
-    deploy host that has published the corpus, those files make the fixture
-    build warm and change its absence sentences, so the committed baseline
-    (cold by construction) fails for a reason that is not a drift. Move the
-    two host outputs aside for the check, then restore them even on failure;
-    the real gate runs after, against the candidate that already drew from
-    the corpus.
+    The fixture baseline is a cold build. The renderer reads the bake
+    report/cache by fixed path under the repo, and the deploy host's served
+    tree carries the published corpus under site/dist/renders, so checking
+    the fixture in the deploy tree would go warm and fail on absence
+    sentences that are not drift. A temporary worktree of the same sha has
+    neither the host outputs nor the served corpus; the check runs there
+    and the worktree is removed.
     """
-    report = REPO / "wow-sync" / "router" / "data" / "asset-renders.json"
-    cache = REPO / "wow-sync" / "databases" / "asset-renders"
-    backup = CACHE / "host-outputs-fixture-gate"
-    if backup.exists():
-        shutil.rmtree(str(backup))
-    backup.mkdir(parents=True, exist_ok=True)
-    moved: list[tuple[pathlib.Path, pathlib.Path]] = []
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="notthott-fixture-gate-"))
+    clean = tmp / "repo"
+    added = False
     try:
-        for src in (report, cache):
-            if src.exists() or src.is_symlink():
-                dest = backup / src.relative_to(REPO)
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                shutil.move(str(src), str(dest))
-                moved.append((src, dest))
-        run(["python3", "testing/make_fixture_golden.py", "--check"])
+        run(["git", "worktree", "add", "--detach", str(clean), "HEAD"])
+        added = True
+        run(["python3", "testing/make_fixture_golden.py", "--check"], cwd=clean)
     finally:
-        for src, dest in reversed(moved):
-            try:
-                shutil.move(str(dest), str(src))
-            except OSError as exc:
-                raise Refuse(
-                    "could not restore host bake outputs after the fixture "
-                    f"gate: {exc}") from exc
+        if added:
+            run(["git", "worktree", "remove", "--force", str(clean)], cwd=REPO)
+        shutil.rmtree(str(tmp), ignore_errors=True)
 
 
 def swap(sha):
