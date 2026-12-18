@@ -26,7 +26,7 @@
 <div class="prose">
 <p class="kicker">Search</p>
 <h1>Search the KB</h1>
-<p class="smallprint">Every named item, quest, npc, spell and zone in the KB, ranked shortest name first. The parse shows as editable chips; the facets grow from the result set, not a fixed panel.</p>
+<p class="smallprint">Every named item, quest, npc, spell and zone in the KB, ranked by name match (exact, then prefix, then a mention), shortest name first within a tier. The parse shows as editable chips; the facets grow from the result set, not a fixed panel.</p>
 <p id="status" class="count" role="status"></p>
 <p id="index-note" hidden></p>
 <ul id="chips" class="chips" aria-label="Parsed query"></ul>
@@ -61,8 +61,15 @@ function nttEsc(s) {
     return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
   });
 }
-function nttRank(a, b) {
-  return (a.name.length - b.name.length) ||
+// Name-match tier (exact>prefix>substring>id) then (length,kind,id);
+// query-relative, so name matches lead for ANY query (t_15c87f1a).
+function nttMatchTier(name, q) {
+  var n = name.toLowerCase(), i = n.indexOf(q);
+  return n === q ? 0 : i === 0 ? 1 : i > 0 ? 2 : 3;
+}
+function nttRank(a, b, q) {
+  return (nttMatchTier(a.name, q) - nttMatchTier(b.name, q)) ||
+         (a.name.length - b.name.length) ||
          (KINDS[a.kind] - KINDS[b.kind]) || (a.id - b.id);
 }
 function nttFind(entries, t) {
@@ -73,7 +80,7 @@ function nttFind(entries, t) {
     if ((digits && String(e.id) === t) ||
         e.name.toLowerCase().indexOf(q) >= 0) out.push(e);
   }
-  out.sort(nttRank);
+  out.sort(function(a,b){return nttRank(a,b,q);});
   return out;
 }
 function nttMark(name, t) {

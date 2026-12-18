@@ -3084,9 +3084,13 @@ fn render_quest_page(
 ///   substring scan and a short term matches plenty — but because the
 ///   flood of partial hits is not useful. The refusal says that, never
 ///   a false mechanism claim.
-/// - The rank — shortest name first, then kind order, then id. A NAME,
-///   never a score: two runs order identically because nothing is
-///   measured, only counted.
+/// - The rank — a name-match tier first (exact, then prefix, then a
+///   substring mention, then an id-only hit), and within a tier the
+///   documented order: shortest name first, then kind order, then id.
+///   A NAME, never a score: two runs order identically because nothing is
+///   measured, only counted. Exact/prefix name matches outrank substring
+///   mentions for any query, so a zone with no quality colour to catch the
+///   eye still surfaces at the top (t_15c87f1a).
 /// - An all-digits term is an id: "17" finds item 17 even though no name
 ///   contains it.
 /// - Matching is case-insensitive (t_166da9cd): the term is lowercased
@@ -3121,8 +3125,15 @@ function nttEsc(s) {
     return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
   });
 }
-function nttRank(a, b) {
-  return (a.name.length - b.name.length) ||
+// Name-match tier (exact>prefix>substring>id) then (length,kind,id);
+// query-relative, so name matches lead for ANY query (t_15c87f1a).
+function nttMatchTier(name, q) {
+  var n = name.toLowerCase(), i = n.indexOf(q);
+  return n === q ? 0 : i === 0 ? 1 : i > 0 ? 2 : 3;
+}
+function nttRank(a, b, q) {
+  return (nttMatchTier(a.name, q) - nttMatchTier(b.name, q)) ||
+         (a.name.length - b.name.length) ||
          (KINDS[a.kind] - KINDS[b.kind]) || (a.id - b.id);
 }
 function nttFind(entries, t) {
@@ -3133,7 +3144,7 @@ function nttFind(entries, t) {
     if ((digits && String(e.id) === t) ||
         e.name.toLowerCase().indexOf(q) >= 0) out.push(e);
   }
-  out.sort(nttRank);
+  out.sort(function(a,b){return nttRank(a,b,q);});
   return out;
 }
 function nttMark(name, t) {
@@ -5519,7 +5530,7 @@ nttWatch("__FULL_URL__", function (j) { fullPending = false; current = j; loaded
         &(format!(r#"<div class="prose">
 <p class="kicker">Search</p>
 <h1>Search the KB</h1>
-<p class="smallprint">Every named {kinds_list} in the KB, ranked shortest name first. The parse shows as editable chips; the facets grow from the result set, not a fixed panel.</p>
+<p class="smallprint">Every named {kinds_list} in the KB, ranked by name match (exact, then prefix, then a mention), shortest name first within a tier. The parse shows as editable chips; the facets grow from the result set, not a fixed panel.</p>
 <p id="status" class="count" role="status"></p>
 <p id="index-note" hidden></p>
 <ul id="chips" class="chips" aria-label="Parsed query"></ul>

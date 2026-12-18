@@ -1281,6 +1281,32 @@ SUGGEST_INLINE_TOP = 64
 # tier), "868" is the digits-are-an-id exemption.
 RANK_PROBES = ("item", "salt", "filler", "868")
 
+# The zone name-match evidence (t_15c87f1a): a fixed corpus shaped like the
+# real index where "arathi" is a zone name-match — two /zone/ rows whose
+# names START with the query — plus enough item/quest/spell/npc substring
+# mentions to bury them (the 63-hit shape the owner measured live). The
+# shipped nttFind must rank a zone into the top handful for this probe, and
+# a ranking that buries zone name-matches below ZONE_RANK_HANDFUL substring
+# mentions must die by name. The fixture build's corpus has no "arathi" row,
+# so this check carries its own shaped corpus instead of reading `full`.
+ZONE_RANK_PROBE = "arathi"
+ZONE_RANK_HANDFUL = 8
+ZONE_RANK_CORPUS = [
+    {"kind": "item", "id": 215427, "name": "Arathi Echo", "url": "/item/215427/"},
+    {"kind": "zone", "id": 3358, "name": "Arathi Basin", "url": "/zone/3358/"},
+    {"kind": "zone", "id": 45, "name": "Arathi Highlands", "url": "/zone/45/"},
+    {"kind": "npc", "id": 15045, "name": "Arathi Farmer", "url": "/npc/15045/"},
+    {"kind": "item", "id": 270080, "name": "Arathi Armbands", "url": "/item/270080/"},
+    {"kind": "item", "id": 13149, "name": "Eldarathian Tome of Summoning", "url": "/item/13149/"},
+    {"kind": "spell", "id": 24181, "name": "Horde Arathi Basin", "url": "/spell/24181/"},
+    {"kind": "spell", "id": 24182, "name": "Alliance Arathi Basin", "url": "/spell/24182/"},
+    {"kind": "quest", "id": 8374, "name": "Claiming Arathi Basin", "url": "/quest/8374/"},
+    {"kind": "quest", "id": 8370, "name": "Conquering Arathi Basin", "url": "/quest/8370/"},
+    {"kind": "quest", "id": 8565, "name": "Past Victories in Arathi", "url": "/quest/8565/"},
+    {"kind": "spell", "id": 24017, "name": "Create Arathi Resource Crate", "url": "/spell/24017/"},
+    {"kind": "quest", "id": 8105, "name": "The Battle for Arathi Basin!", "url": "/quest/8105/"},
+]
+
 
 def check_zone_pages(dist: Path, expected: dict):
     """The zone surface's rules (`t_1c9aa4bc`).
@@ -1552,19 +1578,36 @@ def check_search_index(dist: Path, expected: dict):
             )
 
 
+def match_tier(name: str, q: str) -> int:
+    """Where the query sits in a name — the ranking's first tier, mirrored
+    from the shipped core's nttMatchTier and derived independently here, so
+    a regressed JS tier dies by name (t_15c87f1a). 0 exact, 1 prefix,
+    2 substring mention, 3 no name hit (an id-only match)."""
+    n = name.lower()
+    if n == q:
+        return 0
+    if n.startswith(q):
+        return 1
+    if q in n:
+        return 2
+    return 3
+
+
 def expected_rank(entries: list, term: str) -> list:
     """The documented ranking, derived independently of the page's JS:
-    substring hits (an all-digits term is an id; matching is
-    CASE-INSENSITIVE — a capitalized query finds the same rows as its
-    lowercase form, t_166da9cd), ordered by name length, then the fixed
-    kind order, then id."""
+    a name-match tier (exact, then prefix, then a substring mention, then
+    an id-only hit — t_15c87f1a), then name length, then the fixed kind
+    order, then id. Matching is CASE-INSENSITIVE (a capitalized query finds
+    the same rows as its lowercase form, t_166da9cd), and an all-digits
+    term is an id."""
     t = term.lower()
     hits = [
         e for e in entries
         if (term.isdigit() and str(e["id"]) == term)
         or t in e["name"].lower()
     ]
-    hits.sort(key=lambda e: (len(e["name"]),
+    hits.sort(key=lambda e: (match_tier(e["name"], t),
+                             len(e["name"]),
                              SUGGEST_KIND_ORDER.index(e["kind"]),
                              e["id"]))
     return [[e["kind"], e["id"]] for e in hits]
@@ -1680,6 +1723,42 @@ def run_node_harness(harness_js: str, payload: dict, rule: str) -> str:
     return proc.stdout
 
 
+def check_zone_name_match_ranking(core: str, rel: str):
+    """search-ranking (zone half, t_15c87f1a): the shipped core runs in node
+    over a shaped corpus where the query is a zone name-match; a zone whose
+    name is an exact/prefix match must rank into the top handful, above
+    substring mentions. Wowhead surfaces the zone at the top; a name-length
+    or kind-order rank buries the two /zone/ rows under substring hits. A
+    plant that restores that burial dies by name here — this is BEHAVIOUR
+    (the executed nttFind), not a source grep or a comment."""
+    out = run_node_harness(
+        NODE_HARNESS,
+        {"pages": [core], "probes": [ZONE_RANK_PROBE],
+         "full": ZONE_RANK_CORPUS},
+        "search-ranking")
+    ranked = json.loads(out)[0][0]
+    names = {(e["kind"], e["id"]): str(e["name"]) for e in ZONE_RANK_CORPUS}
+    q = ZONE_RANK_PROBE.lower()
+
+    def tier(ki):
+        return match_tier(names[(ki[0], ki[1])], q)
+
+    zone_idx = next((i for i, ki in enumerate(ranked)
+                     if ki[0] == "zone" and tier(ki) <= 1), None)
+    if zone_idx is None:
+        fail("search-ranking",
+             f"{rel}: query {ZONE_RANK_PROBE!r} ranks no zone whose name is "
+             "an exact/prefix match — the zone cannot surface")
+    assert zone_idx is not None  # fail() exits; narrowing for the type checker
+    substring_above = sum(1 for ki in ranked[:zone_idx] if tier(ki) == 2)
+    if zone_idx >= ZONE_RANK_HANDFUL or substring_above >= ZONE_RANK_HANDFUL:
+        fail("search-ranking",
+             f"{rel}: query {ZONE_RANK_PROBE!r} ranks the first zone "
+             f"name-match at {zone_idx} with {substring_above} substring "
+             f"mentions above it (N={ZONE_RANK_HANDFUL}) — exact/prefix "
+             "name matches must outrank substring mentions for any query")
+
+
 def check_search_ranking(raw: str, rel: str, full: list):
     """D4: the ranking is behaviour, not a comment. The page's own shipped
     search code runs in node over the shipped index; the order it produces
@@ -1694,6 +1773,11 @@ def check_search_ranking(raw: str, rel: str, full: list):
     core = next((s for s in scripts if "function nttRank" in s), None)
     if core is None:
         fail("search-ranking", f"{rel} carries no search core to execute")
+    # The zone name-match invariant runs first and over its own shaped
+    # corpus (t_15c87f1a): exact/prefix name matches must lead substring
+    # mentions for any query, not just the four probes below. A rank that
+    # buries /zone/ rows dies here, by name, before any probe comparison.
+    check_zone_name_match_ranking(core, rel)
     case_probe = next((p.upper() for p in RANK_PROBES
                        if p.upper() != p and expected_rank(full, p)), None)
     if case_probe is None:
@@ -4077,6 +4161,18 @@ def self_test(dist: Path):
         "e.name.toLowerCase().indexOf(t) >= 0", 1))
     refuse("search-ranking", "search-ranking (case-sensitive comparison)")
     shell.write_text(pristine_shell)
+
+    # search-ranking #4 (zone, t_15c87f1a): the exact Wowhead-parity lie —
+    # a kind-order rank (the flat /search.json order) puts the zone
+    # name-matches last, buried below the item/quest/spell/npc substring
+    # mentions. The plant restores that rank by swapping the name-match
+    # tier for the kind order; the executed zone probe must die by name.
+    landing.write_text(pristine_landing.replace(
+        "(nttMatchTier(a.name, q) - nttMatchTier(b.name, q))",
+        "(KINDS[a.kind] - KINDS[b.kind])", 1))
+    refuse("search-ranking",
+           "search-ranking (zone name-match buried below substring hits)")
+    landing.write_text(pristine_landing)
 
     # search-kind-words: the exact lie t_6b713127 fixed — a standalone
     # kind word became a chip filter even when it was part of a name, so

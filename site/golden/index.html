@@ -50,8 +50,15 @@ function nttEsc(s) {
     return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
   });
 }
-function nttRank(a, b) {
-  return (a.name.length - b.name.length) ||
+// Name-match tier (exact>prefix>substring>id) then (length,kind,id);
+// query-relative, so name matches lead for ANY query (t_15c87f1a).
+function nttMatchTier(name, q) {
+  var n = name.toLowerCase(), i = n.indexOf(q);
+  return n === q ? 0 : i === 0 ? 1 : i > 0 ? 2 : 3;
+}
+function nttRank(a, b, q) {
+  return (nttMatchTier(a.name, q) - nttMatchTier(b.name, q)) ||
+         (a.name.length - b.name.length) ||
          (KINDS[a.kind] - KINDS[b.kind]) || (a.id - b.id);
 }
 function nttFind(entries, t) {
@@ -62,7 +69,7 @@ function nttFind(entries, t) {
     if ((digits && String(e.id) === t) ||
         e.name.toLowerCase().indexOf(q) >= 0) out.push(e);
   }
-  out.sort(nttRank);
+  out.sort(function(a,b){return nttRank(a,b,q);});
   return out;
 }
 function nttMark(name, t) {
