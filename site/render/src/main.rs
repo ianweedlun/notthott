@@ -233,6 +233,11 @@ fn main() {
         std::fs::remove_dir_all(&staging).expect("clear staging dir");
     }
 
+    // Read the bake's terminal-reason report once, before a single page is
+    // written. A broken provenance source fails here by name rather than
+    // letting a refused entity's page blame the client for a recorded model.
+    let _ = renders::reasons();
+
     let items = model.items().expect("read items");
     // The quest-only-drop overlay, grouped per item (the SQL already orders
     // by (item_id, source_kind, source_id), so each group is page-ready in
@@ -592,6 +597,20 @@ fn main() {
             joined_by_name && name_matches > 1,
         );
         std::fs::write(dir.join("index.html"), html).expect("write npc page");
+        // The bytes the page links: a build ships what its pages draw, the
+        // same copy step the item path above runs (renders::source over both
+        // roots). Without it the NPC figure this page just drew points at a
+        // 404 on a fresh tree: the bake's bytes live in the cache / served
+        // copy, which the swap at the end of this build replaces. Copy the
+        // render beside the page that names it, for exactly the NPC ids whose
+        // pages drew a figure.
+        let id = npc.id.to_string();
+        if let Some(src) = renders::source(renders::Kind::Npc, &id) {
+            let dest = staging.join("renders").join("npc").join(format!("{id}.png"));
+            std::fs::create_dir_all(dest.parent().expect("render dest parent"))
+                .expect("create renders dir");
+            std::fs::copy(&src, &dest).expect("copy the npc's render into the tree");
+        }
         npc_pages += 1;
     }
 
@@ -892,6 +911,19 @@ fn main() {
         ),
     )
     .expect("write about page");
+
+    // Build-time assertion, for BOTH kinds: every model figure a rendered
+    // page names must resolve to a non-empty file inside this tree. A figure
+    // whose bytes a build forgot to copy is a 404 on the fresh tree — the
+    // exact NPC defect this check exists to catch. Refuse by name before the
+    // swap, so a broken tree is never published.
+    let missing = renders::missing_render_figures(&staging);
+    for problem in &missing {
+        eprintln!("NOTTHOTT-SITE FAIL: {problem}");
+    }
+    if !missing.is_empty() {
+        std::process::exit(1);
+    }
 
     // Swap the staging tree into place.
     if out_dir.exists() {

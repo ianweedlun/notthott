@@ -34,9 +34,13 @@ let block = renders::figure(Kind::Item, &item.id.to_string(), &title);
   `<figure class="render"><img class="render-img" src="/renders/item/25.png"
   alt="Worn Shortsword model" width="320" height="320" loading="lazy"
   decoding="async"></figure>`
-* nothing is baked for that entity:
+* nothing is baked for that entity: a named absence whose sentence is derived
+  from the resolver's terminal reason. Only when no appearance / creature-
+  display row exists does it say the client records no model —
   `<p class="render render-none" data-render="absent">The client records no
-  model for this item, so the page shows none.</p>`
+  model for this item, so the page shows none.</p>` A chain that resolved but
+  could not be textured, or whose bytes could not be fetched or drawn, gets its
+  own honest wording instead of blaming the client for a model it does record.
 
 The absence is a **sentence, not a placeholder**: no broken `<img>`, no grey
 box, no silhouette standing in for a model the client does not record. The
@@ -44,14 +48,21 @@ entity's own name is escaped into the `alt` attribute (it is data out of the
 read model), an id that is not digits is refused before any path is built, and
 an empty file is not a render.
 
+The reason is data, not a guess: `renders::Reason` classifies the bake report's
+`why` (the resolver's own words), and `renders::Reasons` loads those reasons
+once from the run report. A build with no report (CI, the fixture build) has no
+terminal reason for any entity, so a cold tree keeps the no-appearance sentence
+the goldens are pinned to.
+
 Variants, for a page that needs them:
 
 * `renders::has(kind, id) -> bool` — the same warm check without the markup
   (cache first, then the served copy);
 * `renders::source(kind, id) -> Option<PathBuf>` — the file those bytes are in,
   which is how the build copies exactly what the pages draw into the tree;
-* `renders::figure_in(cache_root, kind, id, alt)` — the same block against an
-  explicit cache root, which is how the gate and the unit tests drive it;
+* `renders::figure_in(cache_root, kind, id, alt, reason)` — the same block
+  against an explicit cache root and terminal reason, which is how the gate
+  and the unit tests drive it;
 * `renders::src_for(kind, id)` and `renders::SIZE` — the URL and the size the
   bake writes, if a page needs to place the image itself.
 
@@ -64,10 +75,12 @@ rather than inventing a render, which is the contract `avatars.rs` keeps and
 
 `/renders/<kind>/<id>.png` is an ordinary static path. A build copies the
 render for every entity whose page draws one out of the cache into the tree
-(`renders/<kind>/<id>.png`, beside `/icon/<fdid>.png`), so the tree ships
-exactly the bytes its pages link — the same rule the stamped icons follow. The
-static server answers it like any other file. No route, no handler, nothing to
-register.
+(`renders/<kind>/<id>.png`, beside `/icon/<fdid>.png`), for both kinds, so
+the tree ships exactly the bytes its pages link — the same rule
+the stamped icons follow. A build-time assertion then checks BOTH kinds: every
+figure `src` a rendered page names must resolve to a non-empty file inside the
+tree, and the build is refused by name otherwise. The static server answers it
+like any other file. No route, no handler, nothing to register.
 
 A bake run with `--serve-dir` also writes the path straight into
 `site/dist/renders/`, but that copy lives in the tree the next build replaces:
