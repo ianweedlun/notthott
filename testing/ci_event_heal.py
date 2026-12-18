@@ -7,16 +7,22 @@ zero workflow runs, `gh run rerun` executed immediately, and other repos ran
 normally). A PR whose head has no check-runs cannot pass the exact-head
 gate, so an event drop strands the whole merge lane.
 
-This script is the deterministic bridge: for each open PR (and origin/main),
-if the head was pushed more than HEAL_LAG minutes ago and has no check-runs
-at that sha, fire `gh workflow run ci.yml --ref <branch>`. workflow_dispatch
-creates runs directly through the API — the same path `gh run rerun` uses —
-so it does not depend on the flapping webhook routing.
+This script is the deterministic bridge: for each open PR head AND
+origin/main, if the head's own commit is older than HEAL_LAG_MIN minutes
+and has no check-runs at that sha, fire `gh workflow run ci.yml --ref
+<branch>`. workflow_dispatch creates runs directly through the API — the
+same path `gh run rerun` uses — so it does not depend on the flapping
+webhook routing.
+
+Ages are the HEAD'S OWN commit timestamp (`commits/<sha>` committer date),
+never a repo-wide `pushed_at` (the repo's last push to any branch ages
+every head identically and an old orphan waits forever — the verifier
+caught that, 2026-12-18).
 
 No model, no clock in any output that gates anything: the lag comparison
-uses the push timestamps GitHub reports, and every action is logged with its
-receipts. Refuses by name when the ci workflow lacks a workflow_dispatch
-trigger (the heal cannot arm what cannot be dispatched).
+uses the commit timestamps GitHub reports, and every action is logged with
+its receipts. Refuses by name when the ci workflow lacks a
+workflow_dispatch trigger (the heal cannot arm what cannot be dispatched).
 
 Usage:
     python3 testing/ci_event_heal.py --check    # heal pass (fires when needed)
@@ -29,7 +35,6 @@ import json
 import re
 import subprocess
 import sys
-import time
 from datetime import datetime, timezone
 
 # The canonical owner: `damnithermes/notthott` is a redirect (the gh bot
@@ -59,21 +64,39 @@ def _parse(ts: str) -> datetime:
     return datetime.fromisoformat(ts.replace("Z", "+00:00"))
 
 
+def head_commit_date(sha: str):
+    """The HEAD'S OWN commit timestamp — never a repo-wide pushed_at."""
+    data = json.loads(_gh("repos/{}/commits/{}".format(REPO, sha)))
+    return _parse(data["commit"]["committer"]["date"])
+
+
 def collect_heads():
     """The heads that must have CI: every open PR's head and origin/main.
 
-    Returns a list of dicts: branch, sha, pushed_at, pr (None for main).
+    Returns a list of dicts: branch, sha, pushed_at (the head commit's own
+    committer date), pr (None for main), same_repo.
     """
     out = []
     prs = json.loads(_gh("repos/{}/pulls?state=open&per_page=100".format(REPO)))
     for pr in prs:
+        same_repo = (pr["head"]["repo"] or {}).get("full_name") == REPO
+        sha = pr["head"]["sha"]
         out.append({
             "branch": pr["head"]["ref"],
-            "sha": pr["head"]["sha"],
-            "pushed_at": _parse(pr["head"]["repo"]["pushed_at"]) if pr["head"]["repo"] else None,
+            "sha": sha,
+            "pushed_at": head_commit_date(sha) if same_repo else None,
             "pr": pr["number"],
-            "same_repo": (pr["head"]["repo"] or {}).get("full_name") == REPO,
+            "same_repo": same_repo,
         })
+    main = json.loads(_gh("repos/{}/branches/main".format(REPO)))
+    main_sha = main["commit"]["sha"]
+    out.append({
+        "branch": "main",
+        "sha": main_sha,
+        "pushed_at": head_commit_date(main_sha),
+        "pr": None,
+        "same_repo": True,
+    })
     return out
 
 
@@ -85,10 +108,11 @@ def check_runs_at(sha: str):
 def decide(head: dict, runs_at_head: int, now) -> str:
     """Pure: fire, wait, or skip, from one head's state.
 
-    - ``fire``: same-repo head, no check-runs at the sha, pushed before the
-      lag cutoff (an old-enough orphan).
+    - ``fire``: same-repo head, no check-runs at the sha, its own commit
+      older than the lag cutoff (an old-enough orphan).
     - ``wait``: same-repo head, no runs, but pushed within the lag window
-      (normal event delay must get its chance first).
+      (normal event delay must get its chance first), or no timestamp to
+      age-test (never fire blind).
     - ``skip``: runs exist at the head (healthy), or a fork PR (never
       dispatched: the write token must not reach a fork).
     """
@@ -122,12 +146,14 @@ def dispatch_has_trigger():
 
 
 def fire(branch: str):
-    """Dispatch CI at the branch; return a receipt line, never raise.
+    """Dispatch CI at the branch; a receipt line, never a raise that escapes.
 
     One branch's dispatch failure (pre-merge 422, a deleted ref) must not
-    abort the sweep for the other heads — the verifier caught exactly that
-    (2026-12-18). The failure is recorded per-head and reflected in the
-    exit code; the sweep always processes every head.
+    abort the sweep for the other heads. heal() additionally guards every
+    fire call, so even a regressed raising fire becomes a per-head receipt
+    — the self-test plants exactly that regression and it must not abort
+    the sweep (verifier refusals 2026-12-18: the first self-test greped a
+    docstring and a mutated raising copy passed it; plants are behavioral).
     """
     proc = subprocess.run(
         ["gh", "workflow", "run", CI_WORKFLOW, "-R", REPO, "--ref", branch],
@@ -138,21 +164,33 @@ def fire(branch: str):
     return "dispatched {} @ {}".format(CI_WORKFLOW, branch)
 
 
-def heal(apply: bool):
-    if not dispatch_has_trigger():
+def heal(apply: bool, _collect=collect_heads, _check=check_runs_at,
+         _fire=fire, _trigger=dispatch_has_trigger, _now_fn=_now):
+    """Sweep every head; per-head receipts; failures reach the exit code.
+
+    The injected collaborators exist so --self-test plants behavior, not
+    docstrings: a planted raising fire and a planted orphan both run
+    through the REAL heal() body.
+    """
+    if not _trigger():
         raise Refuse("no-dispatch-trigger: ci.yml on main has no workflow_dispatch; "
                      "the heal lane cannot fire. Merge the dispatch PR first.")
     actions = []
     failures = 0
-    for head in collect_heads():
-        runs = check_runs_at(head["sha"])
-        verdict = decide(head, runs, _now())
+    now = _now_fn()
+    for head in _collect():
+        runs = _check(head["sha"])
+        verdict = decide(head, runs, now)
         line = "{} {} {} runs={} -> {}".format(
             head["branch"], head["sha"][:9],
             "PR#" + str(head["pr"]) if head["pr"] else "main",
             runs, verdict)
         if verdict == "fire" and apply:
-            receipt = fire(head["branch"])
+            try:
+                receipt = _fire(head["branch"])
+            except Exception as exc:  # noqa: BLE001 — a raising fire is a per-head defect, never a sweep abort
+                receipt = "dispatch-failed {} @ {} : raised {}: {}".format(
+                    CI_WORKFLOW, head["branch"], type(exc).__name__, str(exc)[:150])
             if receipt.startswith("dispatch-failed"):
                 failures += 1
             line += " | " + receipt
@@ -163,34 +201,103 @@ def heal(apply: bool):
 
 
 def self_test():
+    """Behavioral plants, zero network: every regression the verifier caught
+    must die here by name if it returns."""
+    from datetime import timedelta
     now = _now()
 
-    def head(pr, ago_min, same_repo=True, pushed=True):
-        from datetime import timedelta
+    def head(branch, pr, ago_min, same_repo=True, pushed=True, sha=None):
         return {
-            "branch": "b{}".format(pr), "sha": "s" * 40, "pr": pr,
+            "branch": branch, "sha": sha or ("s" * 40), "pr": pr,
             "same_repo": same_repo,
             "pushed_at": now - timedelta(minutes=ago_min) if pushed else None,
         }
 
+    # 1. decide(): five truth-table cases.
     cases = [
-        (head(1, 60), 3, "skip", "healthy head: runs exist"),
-        (head(2, 60), 0, "fire", "orphan head past the lag fires"),
-        (head(3, 3), 0, "wait", "fresh push waits out the lag"),
-        (head(4, 60, same_repo=False), 0, "skip", "fork PR never dispatched"),
-        (head(5, 60, pushed=False), 0, "wait", "no timestamp: wait, never blind-fire"),
+        (head("b1", 1, 60), 3, "skip", "healthy head: runs exist"),
+        (head("b2", 2, 60), 0, "fire", "orphan head past the lag fires"),
+        (head("b3", 3, 3), 0, "wait", "fresh push waits out the lag"),
+        (head("b4", 4, 60, same_repo=False), 0, "skip", "fork PR never dispatched"),
+        (head("b5", 5, 60, pushed=False), 0, "wait", "no timestamp: wait, never blind-fire"),
     ]
     for h, runs, want, why in cases:
         got = decide(h, runs, now)
         if got != want:
-            print("SELF-TEST FAIL: {} -> {} (want {}): {}".format(h["branch"], got, want, why))
+            print("SELF-TEST FAIL decide: {} -> {} (want {}): {}".format(h["branch"], got, want, why))
             return 1
-    # fire() never raises: a per-head dispatch failure is a receipt line,
-    # and heal() continues the sweep (2026-12-18 verifier refusal).
-    if not fire.__doc__ or "never raise" not in fire.__doc__:
-        print("SELF-TEST FAIL: fire() lost its never-raise contract")
+
+    # 2. Plant: a RAISING fire (the 2026-12-18 regression, resurrected)
+    #    must not abort the sweep — heal guards every fire call, every head
+    #    still processes, failures reach the count. Behavioral, not a
+    #    docstring grep.
+    heads = [
+        head("old-orphan", 1, 60, sha="a" * 40),
+        head("old-orphan2", 2, 90, sha="b" * 40),
+        head("healthy", 3, 60, sha="c" * 40),
+        head("main", None, 60, sha="d" * 40),
+    ]
+    fired = []
+
+    def raising_fire(branch):
+        fired.append(branch)
+        raise RuntimeError("planted regression: fire() re-learns to raise")
+
+    class FakeTrigger:
+        value = True
+
+    actions, failures = heal(
+        apply=True,
+        _collect=lambda: heads,
+        _check=lambda sha: 5 if sha == "c" * 40 else 0,
+        _fire=raising_fire,
+        _trigger=lambda: FakeTrigger.value,
+        _now_fn=lambda: now,
+    )
+    processed = [a.split(" ")[0] for a in actions if "->" in a]
+    if processed != ["old-orphan", "old-orphan2", "healthy", "main"]:
+        print("SELF-TEST FAIL sweep-continues: processed {} (want all four heads)".format(processed))
         return 1
-    print("SELF-TEST OK: 5 decide cases (skip/fire/wait/fork/no-timestamp)")
+    if len(fired) != 3:
+        print("SELF-TEST FAIL sweep-continues: fired {} (want the two PR orphans and the main orphan)".format(fired))
+        return 1
+    if failures != 3:
+        print("SELF-TEST FAIL sweep-continues: failures={} (want 3 raising fires counted)".format(failures))
+        return 1
+    if not any("dispatch-failed" in a and "raised RuntimeError" in a for a in actions):
+        print("SELF-TEST FAIL sweep-continues: no per-head raised-fire receipt")
+        return 1
+
+    # 3. Plant: the no-dispatch-trigger refusal must be reachable (the
+    #    first refusal was unreachable through a state==active false-pass).
+    try:
+        heal(apply=True, _collect=lambda: heads, _check=lambda sha: 0,
+             _fire=lambda b: "dispatched", _trigger=lambda: False,
+             _now_fn=lambda: now)
+        print("SELF-TEST FAIL no-dispatch-trigger: refused to refuse")
+        return 1
+    except Refuse as exc:
+        if "no-dispatch-trigger" not in str(exc):
+            print("SELF-TEST FAIL no-dispatch-trigger: wrong name: {}".format(exc))
+            return 1
+
+    # 4. Plant: the main entry is swept (collect_heads' contract, decided here
+    #    through the shared body: the head with pr=None ages and fires like
+    #    any orphan).
+    actions, failures = heal(
+        apply=True,
+        _collect=lambda: [head("main", None, 60, sha="d" * 40)],
+        _check=lambda sha: 0,
+        _fire=lambda b: "dispatched ci.yml @ " + b,
+        _trigger=lambda: True,
+        _now_fn=lambda: now,
+    )
+    if "main" not in actions[0] or "dispatched" not in actions[0] or failures != 0:
+        print("SELF-TEST FAIL main-swept: {}".format(actions))
+        return 1
+
+    print("SELF-TEST OK: 5 decide cases + raising-fire sweep plant + "
+          "reachable no-dispatch-trigger plant + main-swept plant")
     return 0
 
 
