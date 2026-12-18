@@ -236,6 +236,12 @@ def run_checks(base, port, want_sha, stamp, rendered_at, expected, tag):
     problem = check_stamp_pin(want_sha, stamp)
     if problem:
         return problem
+    # The stamp-triggered reload is lazy: the serve unit notices a changed
+    # stamp on its NEXT request, then exits for Restart=on-failure. Kick the
+    # front door before grading anything, or a stale process would sit
+    # untouched for the whole wait and the deploy would REFUSE on a process
+    # that only needed one request to reload itself.
+    get(base, "/ask/")
     pid = listening_pid(port)
     if pid is None:
         return ("serve-process-missing",
