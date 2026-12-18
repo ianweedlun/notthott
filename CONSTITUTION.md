@@ -143,6 +143,11 @@ The tests did not change — only the name. "Provenance," "receipts," and
     the bracket syntax and tier class signal an item; the ≥3:1-vs-ink colour
     bar is retired and the night ink dims to `#8a8f9e` (owner decision,
     2026-12-18).
+14. The Kanban 1.0 contract: [`2026-12-18-kanban-1-0-contract.md`](docs/decisions/2026-12-18-kanban-1-0-contract.md) —
+    the board drives the work and machines enforce the contract: cards cut
+    from evidence, PR completion contracts bound to the canonical repo,
+    label-armed merges, honest CI, the served tree as proof, deterministic
+    drivers.
 
 Everything else in `docs/decisions/archive/` is history: the bake-off and
 its addendum (decided by the Rust spike verdict), the spike verdict itself
