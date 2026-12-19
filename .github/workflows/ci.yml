@@ -177,6 +177,16 @@ jobs:
         run: |
           python3 testing/precedence_gate.py
           python3 testing/precedence_gate.py --self-test
+      - name: market pages match their pinned snapshot
+        if: steps.changes.outputs.site == 'true'
+        # The market pages are generated from a pinned Battle.net Game Data
+        # API snapshot; the gate rebuilds the fixture, checks every index
+        # row and every listing against the snapshot, and plants each lie
+        # (wrong sha, missing page, wrong price/count, downgraded tier,
+        # missing stamp) to prove the gate dies by name.
+        run: |
+          python3 testing/market_page_gate.py
+          python3 testing/market_page_gate.py --self-test
       - name: size and duplication budgets hold (the artifact boundary)
         if: steps.changes.outputs.site == 'true'
         # Ruling 2026-12-15: gates catch what is measured. One external

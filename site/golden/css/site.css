@@ -228,6 +228,63 @@ tbody tr:last-child th, tbody tr:last-child td { border-bottom: 0; }
 thead th { border-bottom: 2px solid var(--line-strong); font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; }
 .num { font-variant-numeric: tabular-nums; }
 
+/* Market pages: the design shell stays small; the book itself is data. */
+.market-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.75rem 1rem;
+  margin: 1.25rem 0;
+}
+.market-card {
+  border: 1px solid var(--line);
+  padding: 0.75rem 0.9rem;
+  background: var(--paper);
+}
+.market-card p {
+  margin: 0;
+  font-size: 0.95rem;
+}
+.market-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+.market-toolbar label {
+  font-weight: 600;
+}
+.market-toolbar input {
+  flex: 1 1 20rem;
+  min-width: 12rem;
+  font: inherit;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+  color: var(--ink);
+}
+.market-count {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 0.85rem;
+}
+.market-item-name {
+  font-weight: 600;
+}
+.market-table td,
+.market-table th {
+  text-align: right;
+  white-space: nowrap;
+}
+.market-table th:first-child,
+.market-table td:first-child,
+.market-table th:nth-child(2),
+.market-table td:nth-child(2),
+.market-table th:nth-child(4),
+.market-table td:nth-child(4) {
+  text-align: left;
+}
+
 /* Receipts: dot + verb + age, inline. */
 .receipt {
   display: flex;

@@ -229,12 +229,15 @@ def build_fixture(root: Path):
 
 
 def render(model: Path, out: Path, icons: Path | None = None,
-           env: dict[str, str] | None = None) -> str:
+           env: dict[str, str] | None = None,
+           market: Path | None = None) -> str:
     command = ["cargo", "run", "--quiet", "--locked", "--", "--read-model", str(model),
                "--out", str(out),
                "--professions-map", str(REPO / "testing" / "fixtures" / "professions" / "SkillLine-fixture.csv")]
     if icons is not None:
         command += ["--icons", str(icons)]
+    if market is not None:
+        command += ["--market", str(market)]
     proc = subprocess.run(
         command,
         cwd=REPO / "site/render",
