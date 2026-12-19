@@ -6,7 +6,7 @@ driver/command is not yet written, the gate is not wired, and no full
 the full patched WDC5/CASC layer or a full patched `.wdc`; this recipe does
 not supply it.
 
-Ruling: [`2026-12-16-cookbooks-over-vendoring.md`](../decisions/2026-12-16-cookbooks-over-vendoring.md) R1–R4.
+Ruling: [`CONSTITUTION.md`](../../CONSTITUTION.md) law 7 R1–R4.
 Format and index: [`README.md`](README.md).
 
 **Step:** read the full WDC5 tables for fdids **841631** (`Creature`),

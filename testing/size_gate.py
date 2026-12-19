@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """The size/duplication gate — the gates catch what is measured.
 
-Cut 2026-12-15 from owner ruling
-`docs/decisions/2026-12-15-determinism-artifact-boundary-ruling.md`
+Cut 2026-12-15 from owner ruling (constitution law 5, artifact boundary)
 §4: "Gates catch what is measured... The render pipeline gains a
 size/duplication gate with explicit budgets (per-kind page size;
 contiguous-block repetition across pages). Repeated byte blocks must be

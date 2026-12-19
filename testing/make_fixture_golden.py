@@ -46,8 +46,8 @@ def manifest_for(model: Path) -> dict:
         "counts": counts,
         "note": "CI fixture baseline, NOT the real corpus. The real model is "
                 "gated in full by testing/real_model_gate.py (supplied tree, "
-                "no golden). See docs/decisions/2026-12-15-item-gate-fixture-"
-                "baseline-and-real-gate.md",
+                "no golden). Constitution law 2 owns the seam contract; the "
+                "fixture-baseline recipe is git history.",
     }
 
 

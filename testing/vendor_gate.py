@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """The vendor gate.
 
-The vendoring doctrine (owner ruling
-docs/decisions/2026-12-14-ask-engine-vendoring-ruling.md): third-party
+The vendoring doctrine (constitution law 6f): third-party
 packages live in `vendor/`, pinned byte-exact per file in
 `vendor/MANIFEST.json`, re-fetched from upstream — never from the
 predecessor snapshot. Nothing installed; a clone runs with no package
@@ -35,8 +34,8 @@ from gates_common import REPO_ROOT as REPO, sha256_file
 VENDOR = REPO / "vendor"
 MANIFEST = VENDOR / "MANIFEST.json"
 
-# Licences this AGPL-3.0 tree can carry (docs/decisions/2026-12-14-
-# ask-engine-vendoring-ruling.md: Apache-2.0 and GPL-3.0 carry; the
+# Licences this AGPL-3.0 tree can carry (constitution law 6f / law 9:
+# Apache-2.0 and GPL-3.0 carry; the
 # verified dependency closure is Apache-2.0 + MIT).
 ALLOWED_LICENCES = {
     "Apache-2.0",

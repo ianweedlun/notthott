@@ -2,7 +2,7 @@
 
 **Status:** planned. The acceptance checklist is drafted (2026-12-16); the gate is not wired and has not run green on a real input *through this cookbook*. The lab spike (`t_c247efd1`) produced the bytes and a receipt, but that was a probe, not this gate.
 
-Ruling: [`2026-12-16-cookbooks-over-vendoring.md`](../decisions/2026-12-16-cookbooks-over-vendoring.md) R1–R4. Format and index: [`README.md`](README.md).
+Ruling: [`CONSTITUTION.md`](../../CONSTITUTION.md) law 7 R1–R4. Format and index: [`README.md`](README.md).
 
 **Step:** extract the `ItemSparse` table bytes (WDC5, 6,939,026 bytes) from client build 1.60.1.71427 with cascette-rs as a run-lane tool, and receipt them. This cookbook stops at the WDC5 **bytes**. It does not parse WDC5 into CSV — that is the reader/acceptance step in [`wdc5-reader.md`](wdc5-reader.md); `wow-cdbc` cannot do it (see Non-goals). This is an **independent cross-check, not a replacement**: the in-tree importer still uses Forge as its build-time extractor (`data/importer/scripts/client_extract.py`), and this recipe reproduces the same bytes another way.
 

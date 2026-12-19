@@ -4,9 +4,9 @@ A Wowhead-class database site for WoW Forever where every answer carries a
 source and an age. This repo is the reboot: started in alignment with the
 product goals instead of arriving at them.
 
-The founding intent, the current owner rulings and the archived decision
-history live in [`docs/decisions/`](docs/decisions/). They are the law; the
-[`CONSTITUTION.md`](CONSTITUTION.md) is the one-page map of it.
+The founding intent and every current owner ruling live in
+[`CONSTITUTION.md`](CONSTITUTION.md) — the sole home of current law. The
+retired decision documents are history in git, not a directory in this tree.
 
 ## Modules
 
@@ -50,6 +50,5 @@ is a skip, not a pass. The importer's own capability modes are listed in
 Scaffold. Every capability is `not-yet` — see
 [`CAPABILITIES.md`](CAPABILITIES.md). The predecessor proof of concept is not a
 second repository: it is this one's pre-reboot history, preserved under the
-archive-namespaced git tags `poc-final` and `poc-mirror` — see the
-correction at the head of
-[`docs/decisions/2026-12-13-reboot-founding-intent.md`](docs/decisions/2026-12-13-reboot-founding-intent.md).
+archive-namespaced git tags `poc-final` and `poc-mirror`; the one-repo
+correction is recorded in [`CONSTITUTION.md`](CONSTITUTION.md) law 1.

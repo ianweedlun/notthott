@@ -8,7 +8,8 @@ Local, study-only. The inputs are never committed:
   --client   the 1.60.1.71427 client-tables directory (Item.csv / ItemSparse.csv)
   --live     optional eg-link durability.json (item id -> {max, sources}) from live play
 
-Model (fitted, see docs/decisions/2026-12-15-max-durability-formula-fit.md):
+Model (fitted; see constitution law 6b, tier-2 oracle and the four-part
+formula validation):
 
   base(cls, inv, subclass, quality) = modal server MaxDurability among ilvl >= 28
   max = round(base * ramp(cls, ilvl))

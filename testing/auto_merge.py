@@ -7,7 +7,7 @@ The CLI subcommands (`arm`, `sync`, `carry-forward`) gather the PR state from
 auto-merge by hand: they set labels, and `.github/workflows/auto-merge.yml`
 runs this outside the approval gate.
 
-Policy: docs/decisions/2026-12-16-pr-labelling-policy.md (R8).
+Policy: constitution law 10 (PR labelling policy, R8).
 """
 
 from __future__ import annotations

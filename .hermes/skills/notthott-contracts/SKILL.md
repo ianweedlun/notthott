@@ -11,7 +11,7 @@ which one to open. It never overrides them.
 | Question | Open |
 |---|---|
 | What may I write, where? | `AGENTS.md` — module table |
-| What is non-negotiable? | `docs/decisions/2026-12-13-reboot-founding-intent.md` |
+| What is non-negotiable? | `CONSTITUTION.md` — the sole home of current law (law 19) |
 | Is capability X shipped? | `CAPABILITIES.md` — the row is the truth |
 | What changed recently? | `changelog.d/` fragments |
 | What does this gate enforce? | The gate's own source — read it, don't assume |
@@ -25,8 +25,9 @@ project (MIT, NOTICE in each) per the vendoring doctrine:
   into CI as the docs gate; mapping in `.governance/docs-map.json`).
 - **`living-docs-governance`** — the constitution/map/status/history spine
   this repo runs on; load before restructuring docs.
-- **`architecture-decision-records`** — the ruling format: load before
-  writing a new decision document.
+- **`architecture-decision-records`** — retired as a law-writing format
+  (constitution law 19: no new decision documents); kept for reading the
+  historical ruling format.
 - **`notthott-contracts`** (this skill) — the router; project rules win
   where they add to the vendored skills' general procedure.
 

@@ -289,11 +289,11 @@
       "source_url": "https://skills.sh/affaan-m/ecc/docs-governance",
       "source_sha256": "bf100d562a6643406a67a0ec3c63a6b68058112f",
       "python_module": null,
-      "about": "The documentation-governance audit the CI docs gate runs (vendor/docs-governance/): deterministic spine/ADR/link integrity audit from the ECC docs-governance skill, vendored unchanged with NOTICE. Configured to this repo's spine via .governance/docs-map.json (constitution=CONSTITUTION.md, status=docs/STATE.md, adr_dir=docs/decisions). Owner directive 2026-12-15: use battle-tested pre-existing skills instead of rolling our own.",
+      "about": "The documentation-governance audit the CI docs gate runs (vendor/docs-governance/): deterministic spine/link integrity audit from the ECC docs-governance skill, with one local patch (owner order 2026-12-19, constitution law 19): the decisions-index check is retired and a decisions directory is refused, so --scope spine enforces 'constitution = sole home of current law'. Configured to this repo's spine via .governance/docs-map.json (constitution=CONSTITUTION.md, map=README.md, agents=AGENTS.md). Owner directive 2026-12-15: use battle-tested pre-existing skills instead of rolling our own.",
       "files": {
-        "docs-governance/NOTICE": "54ddbb66c433bbdef6ec97eff2492eb5ddada086a6ac0dc74ffa53520925e758",
+        "docs-governance/NOTICE": "bcc06ea3169259b7c9c6b7c8f0673d7108772f6e3666bcdd0c80b8411ff40718",
         "docs-governance/artifact-role-contract.md": "ea861b28882416f6028382f663a98bf4e9faa3588080eaf50a94f95c3198ae43",
-        "docs-governance/audit-docs.py": "d2b61d11d2576f377e79defaf41dce4cde43b816d78f1e36bed8ae5c57026375",
+        "docs-governance/audit-docs.py": "0eba73701467c20d39c9a64032f19a7eada3a90026648538f6f58b40097969fb",
         "docs-governance/markdown_links.py": "34c5be8e703b076dc58d98bda7f05e4fb8d04ac71af7faf87af465fdef53da34",
         "docs-governance/module_audit.py": "9404f0740bb1d320626d03cc06bec0a8e9ada96f659c239ba87204e5dcb3ee47"
       }

@@ -33,39 +33,38 @@ file does not duplicate it.
 
 - The remote `main` is protected: checks green on the exact head before
   merge, squash merges, evidence in the PR body.
-- Document precedence: a current decision document beats the constitution;
-  the constitution beats everything in `docs/decisions/archive/` (history —
-  consulted, never re-litigated). When they drift, fix the drift; a rule
-  change edits the constitution, and where precedent-setting records the
-  owner's words in a decision document.
+- Document precedence: **the constitution beats everything** — it is the
+  sole home of current law (law 19). A rule change edits `CONSTITUTION.md`
+  directly, with a one-line provenance receipt; no decision documents are
+  written and the decisions directory is retired, git history being its
+  archive (consulted, never re-litigated). When an old document and the
+  constitution drift, fix the drift in the constitution.
 - Live state lives on the board. Capability truth is
   `CAPABILITIES.md` — the row is the verdict. Neither is restated here.
 - Never import code, databases or gate scripts from the predecessor tree
-  except by explicit owner decision; the contracts survive, the code does
-  not. The predecessor public snapshot (host-local git backup) is a
-  consult-only reference — read it before blocking on missing knowledge
-  (`docs/decisions/2026-12-14-predecessor-snapshot-reference-ruling.md`).
-  Standing pre-approvals for recurring decision points:
-  (`docs/decisions/2026-12-14-standing-owner-authority.md`). Consult both
-  before any owner ask.
+  except by explicit owner decision (constitution law 1); the contracts
+  survive, the code does not. The predecessor public snapshot (host-local
+  git backup) is a consult-only reference — read it before blocking on
+  missing knowledge (law 6h). Standing pre-approvals for recurring decision
+  points are constitution law 3. Consult both before any owner ask.
 - **Vendoring, full stop:** never build what exists; never import what
-  dwarfs the need. This covers code, scripts, gates, *and skills* — search
-  the installed skills and the hub (`hermes skills search`) before authoring
-  any new skill or procedure. Reach for vendoring and forking when they
-  help; a licence check and one register row are required only for
-  `vendor/` additions and third-party data ingestion:
-  `docs/decisions/2026-12-16-prior-art-licence-screen.md`. Vendored third-party artefacts land with
-  NOTICE + `vendor/MANIFEST.json` entry. Upstream tools we *run* (not link) are
-  not vendored: they are cloned at a pinned commit and driven by a cookbook
-  under `docs/cookbooks/`; patches are a series, never an in-place edit.
-  Ruling: `docs/decisions/2026-12-16-cookbooks-over-vendoring.md`. Before any
-  build, a candidate table is recorded and screened by licence:
-  `docs/decisions/2026-12-16-prior-art-licence-screen.md`.
+  dwarfs the need (laws 1, 8 R1, 16). This covers code, scripts, gates,
+  *and skills* — search the installed skills and the hub
+  (`hermes skills search`) before authoring any new skill or procedure.
+  A licence check and one candidate-register row are required only for
+  `vendor/` additions and third-party data ingestion (law 8 R2); ordinary
+  dependencies are not gate events. Vendored third-party artefacts land
+  with NOTICE + `vendor/MANIFEST.json` entry (law 6f). Upstream tools we
+  *run* (not link) are not vendored: they are cloned at a pinned commit
+  and driven by a cookbook under `docs/cookbooks/`; patches are a series,
+  never an in-place edit (law 7).
 - **The docs gate runs in CI** (`.github/workflows/ci.yml`,
   documentation-governance step, vendored from the ECC docs-governance
-  skill): spine paths must exist, markdown links must resolve, every
-  decision file must be indexed in the constitution or live under
-  `docs/decisions/archive/`. Keep path-shaped prose out of the spine files
-  — the audit reads backticked tokens as paths.
-- Strategy enters only through `docs/decisions/`
-  (`docs/decisions/2026-12-14-strategy-enters-through-decisions.md`).
+  skill): spine paths must exist, markdown links must resolve, and the
+  audit refuses a decisions directory or a decision-document index — the
+  constitution is the sole home of current law (law 19). Keep path-shaped
+  prose out of the spine files — the audit reads backticked tokens as paths.
+- Strategy enters only through `CONSTITUTION.md` (law 4): an owner
+  directive that changes what we build, prioritize or refuse is edited
+  into the constitution as a numbered law the same day, never written as
+  a new decision document.
