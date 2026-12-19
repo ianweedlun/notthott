@@ -82,6 +82,18 @@ RENDER_ABSENCE_BY_REASON = {
     },
 }
 CLIENT_NO_MODEL = "client records no model"
+# A texture refusal whose report why names the chosen display/model prints
+# those ids in the refusal sentence. The gate derives the same sentence from
+# the report's why; the pattern only accepts the exact fixed wording with a
+# numeric display/model pair, never a paraphrase.
+NAMED_TEXTURE_RE = re.compile(
+    r"^(item|npc)/(\d+) \(display (\d+), model (\d+)\) resolves to a model with no texture"
+)
+NAMED_TEXTURE_SENTENCE_RE = re.compile(
+    r"^The client records a model for this (?:creature|item) "
+    r"\(display \d+, model \d+\), but its textures could not all be bound, "
+    r"so the bake refused to draw it and the page shows none\.$"
+)
 # The model/appearance id a page itself carries: the World DB "Display ids"
 # row (179 npc pages shipped it; an item's display row is the same World DB
 # row), an explicitly stamped appearance/display id, or a ModelResourcesID_0
@@ -1191,7 +1203,8 @@ def _npc_page(id_: int, expected, npc_dir):
                 f"npc {id_}: the render's alt is empty — the image "
                 "names no entity to anyone who cannot see it",
             )
-    elif absences[0].strip() not in RENDER_ABSENCE_BY_REASON["npc"].values():
+    elif (absences[0].strip() not in RENDER_ABSENCE_BY_REASON["npc"].values()
+              and not NAMED_TEXTURE_SENTENCE_RE.match(absences[0].strip())):
         fail(
             "npc-render",
             f"npc {id_}: the absence reads {absences[0]!r}, not one of the "
@@ -3489,6 +3502,34 @@ def report_reason(why: str) -> str | None:
     return None
 
 
+def named_texture_absent(kind: str, id_: int, why: str) -> str | None:
+    """The sentence for a texture refusal whose why names this entity's
+    chosen display/model, or None when it does not. Derived, never a
+    paraphrase: the ids must come from the report's own why."""
+    match = NAMED_TEXTURE_RE.match(why)
+    if not match or int(match.group(2)) != id_:
+        return None
+    display, model = match.group(3), match.group(4)
+    noun = "creature" if kind == "npc" else "item"
+    return (
+        f"The client records a model for this {noun} (display {display}, model {model}), "
+        f"but its textures could not all be bound, so the bake refused to draw it "
+        f"and the page shows none."
+    )
+
+
+def expected_absence(kind: str, id_: int, why: str) -> str | None:
+    """The exact sentence the page must read for this report why: the named
+    texture refusal when the why names the ids, else the fixed terminal-
+    reason sentence. None means the why is not classified (no guess)."""
+    reason = report_reason(why)
+    if reason == "texture-refusal":
+        named = named_texture_absent(kind, id_, why)
+        if named is not None:
+            return named
+    return RENDER_ABSENCE_BY_REASON[kind].get(reason)
+
+
 def _render_absence_page(id_: int, kind: str, dist: Path, report: dict | None):
     """One item or npc page's absence sentence, derived from its reason."""
     page = Page(dist / kind / str(id_) / "index.html")
@@ -3511,13 +3552,6 @@ def _render_absence_page(id_: int, kind: str, dist: Path, report: dict | None):
         # A warm figure carries no absence sentence to grade here.
         return
     sentence = absences[0].strip()
-    if sentence not in RENDER_ABSENCE_BY_REASON[kind].values():
-        fail(
-            "render-absence-reason",
-            f"{kind} {id_}: the absence reads {sentence!r}, not one of the "
-            "resolver's terminal-reason sentences — a plausible guess "
-            "dressed as an answer, not a named refusal",
-        )
     if CLIENT_NO_MODEL in sentence.lower():
         evidence = model_or_appearance_id(page.raw)
         if evidence is not None:
@@ -3526,34 +3560,23 @@ def _render_absence_page(id_: int, kind: str, dist: Path, report: dict | None):
                 "render-absence-client-lie",
                 f"{kind} {id_}: the page carries a {label} {value}, yet says "
                 f"{sentence!r} — the page records a model/appearance row, so "
-                "the absence must name the resolver's terminal reason "
-                "(textures could not be bound / no baked render / no "
-                "appearance row), not blame the client",
+                f"the absence must name the resolver's terminal reason "
+                f"(textures could not be bound / no baked render / no "
+                f"appearance row), not blame the client",
             )
     if report is not None:
         # The report cross-check: the page must carry the terminal reason the
-        # bake's own report names for this page. This is what closes D3-R1 —
-        # a data-gap why ("no Creature row names NPC N") can never print the
-        # client sentence, even with no HTML id for the evidence-only rule
-        # to see. An unrecognized why is not guessed at; the only thing it
-        # must never do is fall back to the client sentence.
+        # bake's own report names for this page — including the named
+        # texture refusal, whose ids come from the report's why. This is what
+        # closes D3-R1 — a data-gap why can never print the client sentence,
+        # and any other report/page disagreement is refused by name rather
+        # than shipped.
         why = report_why(report, kind, id_)
         if why is not None:
-            reason = report_reason(why)
-            if reason is None:
-                if CLIENT_NO_MODEL in sentence.lower():
-                    fail(
-                        "render-absence-report-unclassified",
-                        f"{kind} {id_}: the bake report says {why!r}, which no "
-                        "terminal reason classifies, yet the page prints the "
-                        "client sentence — an unrecognized why must not be "
-                        "read as 'the client records no model'",
-                    )
-            elif reason not in RENDER_ABSENCE_BY_REASON[kind]:
-                pass  # a marker this kind has no sentence for: not guessed
-            else:
-                expected = RENDER_ABSENCE_BY_REASON[kind][reason]
+            expected = expected_absence(kind, id_, why)
+            if expected is not None:
                 if sentence != expected:
+                    reason = report_reason(why)
                     rule = ("render-absence-data-gap"
                             if reason == "no-creature-row"
                             else "render-absence-report-mismatch")
@@ -3561,9 +3584,25 @@ def _render_absence_page(id_: int, kind: str, dist: Path, report: dict | None):
                         rule,
                         f"{kind} {id_}: the bake report says {why!r}, so the "
                         f"page must read {expected!r}, not {sentence!r} — the "
-                        "page must carry the report's terminal reason, not a "
-                        "different one",
+                        f"page must carry the report's terminal reason, not a "
+                        f"different one",
                     )
+                return
+            if CLIENT_NO_MODEL in sentence.lower():
+                fail(
+                    "render-absence-report-unclassified",
+                    f"{kind} {id_}: the bake report says {why!r}, which no "
+                    f"terminal reason classifies, yet the page prints the "
+                    f"client sentence — an unrecognized why must not be "
+                    f"read as 'the client records no model'",
+                )
+    if sentence not in RENDER_ABSENCE_BY_REASON[kind].values():
+        fail(
+            "render-absence-reason",
+            f"{kind} {id_}: the absence reads {sentence!r}, not one of the "
+            f"resolver's terminal-reason sentences — a plausible guess "
+            f"dressed as an answer, not a named refusal",
+        )
 
 
 def check_render_absence_reason(dist: Path, report: dict | None = None):
@@ -3680,6 +3719,19 @@ def _check_render_report_page(id_: int, kind: str, dist: Path, entities: dict | 
     why = entry.get("why")
     if not isinstance(why, str) or not why.strip():
         fail("render-report-entry", f"{key}: the report entry has no why")
+        return
+    # The exact sentence, including the named texture refusal's ids: the page
+    # must read what the report's own why says, not merely the same reason
+    # class. A named sentence with the wrong ids is a mismatch, not a pass.
+    expected = expected_absence(kind, id_, why)
+    if expected is not None:
+        if sentence != expected:
+            fail(
+                "render-absence-report-mismatch",
+                f"{key}: the page says {sentence!r} but the report's why {why!r} "
+                f"requires {expected!r} — the page must carry the report's own "
+                f"words, including the named display/model",
+            )
         return
     why_reason = report_reason(why)
     if why_reason is None:
