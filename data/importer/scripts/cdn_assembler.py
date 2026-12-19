@@ -232,6 +232,37 @@ def blte_decode(blob: bytes):
     return b"".join(out), encrypted
 
 
+def blte_encode_single(decoded: bytes, compress: bool = True) -> bytes:
+    """Encode one BLTE chunk (mode Z or N) with the 8-byte header.
+
+    The decoder accepts header_size <= 8 as a single chunk whose mode byte is
+    blob[8]; this is the same shape the repo's own fixtures use.  The encoded
+    blob is not md5-checked (the content key is the md5 of the decoded bytes).
+    """
+    payload = zlib.compress(decoded, 9) if compress else decoded
+    mode = b"Z" if compress else b"N"
+    return b"BLTE" + struct.pack(">I", 8) + mode + payload
+
+
+def stub_marker(decoded: bytes) -> dict | None:
+    """Return stub metadata for a WDC5 static stub, else None.
+
+    The 71427 patch targets are WDC5 stubs (build WOWSTATIC_1_60_1_70399).
+    This is a label, not a substitution: the caller still ships the CDN bytes
+    and reports them as a stub, never as full table data.
+    """
+    if not decoded.startswith(b"WDC5"):
+        return None
+    build = None
+    idx = decoded.find(b"WOWSTATIC_1_60_1_70399")
+    if 0 <= idx < 512:
+        build = "WOWSTATIC_1_60_1_70399"
+    field_136 = int.from_bytes(decoded[136:140], "little") if len(decoded) >= 140 else None
+    if build is None and not field_136:
+        return None
+    return {"build": build, "header_field_136": field_136}
+
+
 def verify_decoded(decoded: bytes, content_key: bytes, what: str) -> None:
     if hashlib.md5(decoded).digest() != content_key:
         die(f"{what}: decoded md5 != content key {content_key.hex()}")
@@ -1082,6 +1113,290 @@ def cmd_tables(args) -> int:
     print(f"store extended: {len(entries)} slots, data.000 = {off:,} bytes; "
           f"disk footprint after: {disk_footprint(store):,} bytes")
     return 0
+
+
+def collect_patch_hits(fid, keys, patch_index, patch_archive, patch_file_index):
+    """Every manifest hit for any root key of *fid*, with its source/patch/target."""
+    hits = []
+    for ck in keys:
+        for i, e in enumerate(patch_index):
+            if e.source_ekey == ck:
+                hits.append({"fid": fid, "key": ck, "manifest": f"patch-index source {i}",
+                             "source": e.source_ekey, "target": e.target_ekey,
+                             "patch": e.patch_ekey})
+            if e.target_ekey == ck:
+                hits.append({"fid": fid, "key": ck, "manifest": f"patch-index target {i}",
+                             "source": e.source_ekey, "target": e.target_ekey,
+                             "patch": e.patch_ekey})
+        for i, e in enumerate(patch_archive):
+            if e.target_ekey == ck:
+                for p in e.patches:
+                    hits.append({"fid": fid, "key": ck, "manifest": f"patch-archive target {i}",
+                                 "source": p.source_ekey, "target": e.target_ekey,
+                                 "patch": p.patch_ekey})
+            for j, p in enumerate(e.patches):
+                if p.source_ekey == ck:
+                    hits.append({"fid": fid, "key": ck,
+                                 "manifest": f"patch-archive source {i}.{j}",
+                                 "source": p.source_ekey, "target": e.target_ekey,
+                                 "patch": p.patch_ekey})
+        for j, e in enumerate(patch_file_index):
+            if e.key == ck:
+                # A patch-file-index entry is a patch content key, not an
+                # apply triplet; it prices the blob but carries no source.
+                hits.append({"fid": fid, "key": ck, "manifest": f"patch-file-index {j}",
+                             "source": None, "target": ck, "patch": e.key})
+    return hits
+
+
+def resolve_fid(fid, keys, hits, fetch_slot, apply_patch, blobs=None, ekey_of=None):
+    """Decide one fid: base slot already matches, a patch applies, or refuse.
+
+    The base slot wins when its decoded md5 equals the content key: the CDN
+    already carries that content, so fetching/applying a patch would be
+    redundant.  A patch is used only when the base slot is not the content and
+    the source/patch blobs are available (reachable or supplied via
+    --blobs-json).  Otherwise the refusal names the TACT/encrypted residue.
+    """
+    per_key = []
+    for ck in keys:
+        base = fetch_slot(ck)
+        key_hits = [h for h in hits if h["key"] == ck]
+        if base is not None and hashlib.md5(base["decoded"]).digest() == ck:
+            per_key.append({
+                "key": ck.hex(), "ekey9": base["ekey"][:9], "status": "base_satisfied",
+                "encoded_blob": base["encoded"], "decoded_size": len(base["decoded"]),
+                "md5": hashlib.md5(base["decoded"]).hexdigest(),
+                "encrypted_chunks": base["encrypted"],
+                "stub": stub_marker(base["decoded"]),
+                "note": "base slot already carries the content key; no patch fetch",
+            })
+            continue
+        blob_hit = next((h for h in key_hits if h.get("source") and h.get("patch")), None)
+        if blob_hit and blobs and fid in blobs and "source" in blobs[fid] and "patch" in blobs[fid]:
+            out = apply_patch(blobs[fid]["source"], blobs[fid]["patch"])
+            if hashlib.md5(out).digest() == ck:
+                per_key.append({
+                    "key": ck.hex(),
+                    "ekey9": (ekey_of(ck)[:9] if ekey_of and ekey_of(ck) else ck[:9]),
+                    "status": "patched",
+                    "encoded_blob": blte_encode_single(out),
+                    "decoded_size": len(out), "md5": hashlib.md5(out).hexdigest(),
+                    "encrypted_chunks": 0, "stub": stub_marker(out),
+                    "note": f"applied {blob_hit['manifest']}",
+                })
+                continue
+            per_key.append({
+                "key": ck.hex(), "status": "refused",
+                "reason": f"applied blob md5 != content key ({hashlib.md5(out).hexdigest()} != {ck.hex()})",
+                "decoded_size": len(out), "encrypted_chunks": 0,
+                "stub": stub_marker(out),
+            })
+            continue
+        if key_hits:
+            reason = ("patch planned but the source/patch blob is not reachable and no "
+                     "--blobs-json entry supplies it")
+        else:
+            reason = "no patch manifest covers this fid"
+        if base is not None:
+            reason += (f"; base slot is a TACT/encrypted residue "
+                       f"({base['encrypted']} encrypted chunk(s), "
+                       f"{len(base['decoded']):,} B, md5 "
+                       f"{hashlib.md5(base['decoded']).hexdigest()} != content key)")
+        per_key.append({
+            "key": ck.hex(), "status": "refused", "reason": reason,
+            "decoded_size": len(base["decoded"]) if base else None,
+            "encrypted_chunks": base["encrypted"] if base else None,
+            "md5": hashlib.md5(base["decoded"]).hexdigest() if base else None,
+        })
+    satisfied = [p for p in per_key if p["status"] in ("base_satisfied", "patched")]
+    if satisfied:
+        chosen = next((p for p in satisfied if p["status"] == "base_satisfied"), satisfied[0])
+        return {"fid": fid, "status": chosen["status"], "key": chosen["key"],
+                "encoded_blob": chosen["encoded_blob"], "resolution": chosen, "keys": per_key}
+    return {"fid": fid, "status": "refused", "reason": per_key[0]["reason"] if per_key else "fid not in base root",
+            "keys": per_key}
+
+
+def load_blobs(path):
+    """Read --blobs-json: {fid: {source: <path>, patch: <path>}}."""
+    if not path:
+        return {}
+    data = json.loads(Path(path).read_text())
+    out = {}
+    for fid, v in data.items():
+        out[int(fid)] = {"source": Path(v["source"]).read_bytes(),
+                         "patch": Path(v["patch"]).read_bytes()}
+    return out
+
+
+def run_patch_layer_apply(args, pl, raw, store, fids, patch_index, patch_archive,
+                         patch_file_index, all_fids, fetch_slot, ekey_of):
+    """Fetch/verify the three fids and write the satisfied content into --out-store."""
+    import shutil
+
+    out = Path(args.out_store) if args.out_store else Path(str(store) + "-patched")
+    if out.exists():
+        die(f"patch-layer: --out-store {out} already exists; refusing to overwrite")
+    shutil.copytree(store, out)
+    archive, offset, entries = open_store(out)
+    writer = DataWriter(out, archive, offset, entries)
+    blobs = load_blobs(args.blobs_json)
+    results = []
+
+    try:
+        for fid in fids:
+            keys = all_fids.get(fid, [])
+            if not keys:
+                die(f"patch-layer: fdid {fid} not in base root")
+            hits = collect_patch_hits(fid, keys, patch_index, patch_archive,
+                                      patch_file_index)
+            res = resolve_fid(fid, keys, hits, fetch_slot, pl.apply_zbsdiff, blobs, ekey_of)
+            results.append(res)
+            if res["status"] in ("base_satisfied", "patched"):
+                r = res["resolution"]
+                writer.append(r["ekey9"], r["encoded_blob"])
+                stub = f" STUB {r['stub']}" if r.get("stub") else ""
+                print(f"  fdid {fid}: {res['status']} key {r['key']} "
+                      f"({len(r['encoded_blob']):,} encoded / {r['decoded_size']:,} decoded"
+                      f", md5 {r['md5']}){stub} -> appended to {out}")
+            else:
+                print(f"  fdid {fid}: REFUSED: {res['reason']}")
+                for k in res["keys"]:
+                    print(f"    key {k['key']}: {k['status']}"
+                          + (f" — {k['reason']}" if k.get("reason") else ""))
+        writer.close()
+        write_idx(out, entries)
+    except BaseException:
+        writer.close()
+        raise
+
+    summary = {"base_satisfied": 0, "patched": 0, "refused": 0}
+    for res in results:
+        summary[res["status"]] = summary.get(res["status"], 0) + 1
+    manifest = {
+        "build": "wowf 1.60.1.71427",
+        "base_store": str(store),
+        "patched_store": str(out),
+        "patch_index": str(Path(args.patch_index) if args.patch_index else "/tmp/t_61bf18a1_patch-index.dec"),
+        "patch_archive": str(Path(args.patch_archive) if args.patch_archive else "/tmp/t_61bf18a1_patch_archive.bin"),
+        "patch_file_index": str(Path(args.patch_file_index) if args.patch_file_index else "/tmp/patchfileindex.index"),
+        "summary": summary,
+        "fids": [],
+    }
+    for res in results:
+        entry = {"fdid": res["fid"], "status": res["status"],
+                 "root_keys": [k["key"] for k in res["keys"]]}
+        if res["status"] in ("base_satisfied", "patched"):
+            r = res["resolution"]
+            entry.update({
+                "key": r["key"], "encoded_bytes": len(r["encoded_blob"]),
+                "decoded_bytes": r["decoded_size"], "md5": r["md5"],
+                "encrypted_chunks": r["encrypted_chunks"], "stub": r.get("stub"),
+                "note": r.get("note"),
+            })
+        else:
+            entry["reason"] = res["reason"]
+            entry["keys"] = res["keys"]
+        manifest["fids"].append(entry)
+    manifest_path = Path(args.manifest_out) if args.manifest_out else out / "patch-layer-manifest.json"
+    manifest_path.write_text(json.dumps(manifest, indent=1) + "\n")
+    print(f"patched store: {out} ({disk_footprint(out):,} bytes); manifest: {manifest_path}")
+    print(f"summary: base_satisfied={summary['base_satisfied']} "
+          f"patched={summary['patched']} refused={summary['refused']}")
+    if summary["refused"]:
+        print("refused fids are named above; no stub/substitute was written for them")
+    return 0
+
+
+def cmd_patch_layer(args) -> int:
+    """Map fids through the patch manifests; apply/store only what is real.
+
+    --plan prices the manifests with no GET.  --apply-store fetches the base
+    slots (and supplied patch blobs), verifies every output md5 against the
+    content key, and writes only satisfied content into a copy of --store.
+    A fid with no manifest and a TACT/encrypted base slot is a named refusal,
+    never a stub or a substituted blob.
+    """
+    import patch_layer as pl  # local import: patch_layer imports this module
+
+    raw = Path(args.raw)
+    store = Path(args.store) if args.store else None
+    fids = [int(x) for x in args.fids.split(",") if x]
+    if not fids:
+        die("patch-layer: --fids is required (comma-separated fdids)")
+
+    patch_index_blob = Path(args.patch_index) if args.patch_index else Path("/tmp/t_61bf18a1_patch-index.dec")
+    patch_archive_blob = Path(args.patch_archive) if args.patch_archive else Path("/tmp/t_61bf18a1_patch_archive.bin")
+    patch_file_index_blob = Path(args.patch_file_index) if args.patch_file_index else Path("/tmp/patchfileindex.index")
+    for label, p in (("patch index", patch_index_blob), ("patch archive", patch_archive_blob),
+                     ("patch-file-index", patch_file_index_blob)):
+        if not p.is_file():
+            die(f"patch-layer: {label} missing: {p} "
+                f"(fetch the build-config patch-index/patch/patch-file-index first)")
+
+    try:
+        patch_index = pl.parse_patch_index(patch_index_blob.read_bytes())
+        patch_archive = pl.parse_patch_archive(patch_archive_blob.read_bytes())
+        patch_file_index = pl.parse_patch_file_index(patch_file_index_blob.read_bytes())
+    except pl.PatchLayerError as e:
+        die(f"patch-layer: {e.reason}: {e.detail}")
+
+    build, cdn, parsed, loose, enc_blob, enc_dec, root_ekey, root_blob, root_dec, defs = load_raw(raw, need_defs=False)
+    entries = read_store_entries(store) if store and (store / "Data" / "data" / "data.000").exists() else {}
+    storage = Storage(loose, parsed, entries, enc_dec, root_dec, defs)
+
+    all_fids = root_ckey_map_all(root_dec, ENUS)
+    print(f"patch index: {len(patch_index)} entries; patch archive: {len(patch_archive)} entries; "
+          f"patch-file-index: {len(patch_file_index)} entries")
+    print(f"disk footprint before: {disk_footprint(store) if store else 0:,} bytes")
+
+    if args.apply_store:
+        if not store:
+            die("patch-layer: --apply-store needs --store (the base store to copy)")
+
+        def fetch_slot(ck):
+            ek = encoding_lookup(enc_dec, ck)
+            if not ek:
+                return None
+            if not locate(ek, loose, parsed):
+                return None
+            blob = fetch_any(Cdn(CDN_HOST), cdn["archives"].split(), loose, parsed, ek)
+            raw_blob = blob[30:] if blob[:4] != b"BLTE" and blob[30:34] == b"BLTE" else blob
+            decoded, encrypted = blte_decode(raw_blob)
+            return {"ekey": ek, "encoded": blob, "decoded": decoded,
+                    "encrypted": len(encrypted)}
+
+        return run_patch_layer_apply(args, pl, raw, store, fids, patch_index,
+                                    patch_archive, patch_file_index, all_fids, fetch_slot,
+                                    lambda ck: encoding_lookup(enc_dec, ck))
+
+    plan = []
+    for fid in fids:
+        keys = all_fids.get(fid)
+        if not keys:
+            die(f"patch-layer: fdid {fid} not in base root")
+        hits = collect_patch_hits(fid, keys, patch_index, patch_archive, patch_file_index)
+        if not hits:
+            print(f"  fdid {fid}: no patch manifest coverage for {len(keys)} root key(s) "
+                  f"(patch index {len(patch_index)}, patch archive {len(patch_archive)}, "
+                  f"patch-file-index {len(patch_file_index)})")
+            print(f"    NAMED REFUSAL: no source patch for fdid {fid}; refusing, no stub")
+            continue
+        for h in hits:
+            if h.get("source") and h.get("patch"):
+                print(f"  fdid {fid}: {h['manifest']}: source {h['source'].hex()} "
+                      f"-> target {h['target'].hex()} via patch {h['patch'].hex()}")
+                plan.append((fid, h["patch"], h["source"], h["target"], h["manifest"]))
+            else:
+                print(f"  fdid {fid}: {h['manifest']}: patch content key "
+                      f"{h['patch'].hex()} (prices the blob; no source triplet)")
+    print(f"plan: {len(plan)} patch triplet(s) to fetch/apply")
+    if args.plan:
+        print("plan-only: no GET performed; base-slot satisfaction/apply needs --apply-store")
+        return 0
+    print("apply/store: rerun with --apply-store --out-store <dir> to fetch, verify, and write")
+    return 2
 
 
 def cmd_all(args) -> int:
@@ -2111,6 +2426,27 @@ def main() -> int:
     p.add_argument("--allow-missing", action="store_true",
                    help="continue with named missing slots (plan/override only)")
     p.set_defaults(fn=cmd_tables)
+
+    p = sub.add_parser("patch-layer")
+    common(p)
+    p.add_argument("--fids", required=True,
+                   help="comma-separated fdids to price/apply through the patch manifests")
+    p.add_argument("--plan", action="store_true", help="print the priced plan, no GET")
+    p.add_argument("--patch-index", default=None,
+                   help="decoded patch-index blob (default /tmp/t_61bf18a1_patch-index.dec)")
+    p.add_argument("--patch-archive", default=None,
+                   help="PatchArchive manifest blob (default /tmp/t_61bf18a1_patch_archive.bin)")
+    p.add_argument("--patch-file-index", default=None,
+                   help="patch-file-index blob (default /tmp/patchfileindex.index)")
+    p.add_argument("--apply-store", action="store_true",
+                   help="fetch/verify and write satisfied content into a copy of --store at --out-store")
+    p.add_argument("--out-store", default=None,
+                   help="destination store for --apply-store (default: <store>-patched)")
+    p.add_argument("--blobs-json", default=None,
+                   help="JSON {fid: {source: <path>, patch: <path>}} fetched blobs for patches not in the reachable index")
+    p.add_argument("--manifest-out", default=None,
+                   help="manifest path (default: <out-store>/patch-layer-manifest.json)")
+    p.set_defaults(fn=cmd_patch_layer)
 
     p = sub.add_parser("all")
     common(p)
