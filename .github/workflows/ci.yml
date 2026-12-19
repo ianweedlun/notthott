@@ -250,6 +250,13 @@ jobs:
         run: |
           python3 testing/question_gate.py
           python3 testing/question_gate.py --self-test
+      - name: the ask npc resolver parity self-test (planted row dies when dropped)
+        if: steps.changes.outputs.site == 'true'
+        # Mutation, not a marker: plants a search.json row the old all-kinds
+        # resolver missed, then drops it and requires the fix to lose the
+        # link. A hardcoded or marker-based fix fails by name; the old strict
+        # resolver and a hardcoded resolver are negative controls.
+        run: python3 testing/ask_npc_resolver_gate.py
       - name: every shipped ask capability is reachable from plain words
         if: steps.changes.outputs.site == 'true'
         # t_a96b058a: the cap-drift guard compares CAPABILITIES.md to
