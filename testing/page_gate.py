@@ -72,7 +72,7 @@ RENDER_ABSENCE_BY_REASON = {
     },
     "npc": {
         "no-appearance": "The client records no model for this creature, so the page shows none.",
-        "no-creature-row": "The baked asset table has no creature row for this NPC, so the page shows none.",
+        "no-creature-row": "Our data has no creature row for this NPC, so the page shows none.",
         "texture-refusal": "The client records a model for this creature, but its textures could not all be bound, so the bake refused to draw it and the page shows none.",
         "missing-bytes": "The client records a model for this creature, but its model bytes could not be fetched or drawn in this build, so the page shows none.",
         "unknown": "This build has no baked render for this creature and no bake report naming why, so the page shows none.",
@@ -82,6 +82,10 @@ RENDER_ABSENCE_BY_REASON = {
     },
 }
 CLIENT_NO_MODEL = "client records no model"
+# The report the build ships beside the pages (t_20f47ac0): the renderer
+# copies the exact baked report here and the gate reads it from the dist, so
+# a named refusal can be resolved to its own why.
+RENDER_REPORT_NAME = "asset-renders.json"
 # The model/appearance id a page itself carries: the World DB "Display ids"
 # row (179 npc pages shipped it; an item's display row is the same World DB
 # row), an explicitly stamped appearance/display id, or a ModelResourcesID_0
@@ -1432,7 +1436,8 @@ def check_npc_render_warm(model: Path, expected: dict, root: Path):
     (cache / "npc").mkdir(parents=True, exist_ok=True)
     (cache / "npc" / f"{probe}.png").write_bytes(WARM_PNG)
     out = root / "warm-dist"
-    render(model, out, env={"NOTTHOTT_RENDERS": str(cache)})
+    render(model, out, env={"NOTTHOTT_RENDERS": str(cache),
+                           "NOTTHOTT_RENDER_REPORT": str(root / "no-report.json")})
 
     raw = (out / "npc" / str(probe) / "index.html").read_text()
     figure = NPC_RENDER_FIGURE_RE.search(raw)
@@ -3471,8 +3476,14 @@ REPORT_APPEARANCE_ROW_MARKERS = ("appearance row", "itemappearance with a displa
 REPORT_BLANK_MODEL_MARKERS = ("blank model", "opaque pixels")
 
 
-def report_reason(why: str) -> str | None:
-    """The terminal-reason key a bake report `why` classifies to, or None."""
+def report_reason(why: str) -> str:
+    """The terminal-reason key a bake report `why` classifies to.
+
+    Mirrors renders::Reason::from_why marker for marker, in the same order.
+    A why no marker names is the resolver's `NoAppearance` — the client has
+    no appearance/creature-display row — so the classifier defaults there
+    rather than guessing a different reason.
+    """
     w = why.lower()
     if any(m in w for m in REPORT_TEXTURE_MARKERS):
         return "texture-refusal"
@@ -3486,7 +3497,15 @@ def report_reason(why: str) -> str | None:
         return "no-appearance-row"
     if any(m in w for m in REPORT_BLANK_MODEL_MARKERS):
         return "blank-model"
-    return None
+    return "no-appearance"
+
+
+def reason_key_for_sentence(kind: str, sentence: str) -> str:
+    """The reason key whose absence sentence is exactly `sentence`."""
+    for key, text in RENDER_ABSENCE_BY_REASON[kind].items():
+        if text == sentence:
+            return key
+    return "unknown"
 
 
 def _render_absence_page(id_: int, kind: str, dist: Path, report: dict | None):
@@ -3522,21 +3541,12 @@ def _render_absence_page(id_: int, kind: str, dist: Path, report: dict | None):
         # bake's own report names for this page. This is what closes D3-R1 —
         # a data-gap why ("no Creature row names NPC N") can never print the
         # client sentence, even with no HTML id for the evidence-only rule
-        # to see. An unrecognized why is not guessed at; the only thing it
-        # must never do is fall back to the client sentence.
+        # to see. The classifier mirrors the renderer, so an unrecognized
+        # why is the resolver's NoAppearance, not a different sentence.
         why = report_why(report, kind, id_)
         if why is not None:
             reason = report_reason(why)
-            if reason is None:
-                if CLIENT_NO_MODEL in sentence.lower():
-                    fail(
-                        "render-absence-report-unclassified",
-                        f"{kind} {id_}: the bake report says {why!r}, which no "
-                        "terminal reason classifies, yet the page prints the "
-                        "client sentence — an unrecognized why must not be "
-                        "read as 'the client records no model'",
-                    )
-            elif reason not in RENDER_ABSENCE_BY_REASON[kind]:
+            if reason not in RENDER_ABSENCE_BY_REASON[kind]:
                 pass  # a marker this kind has no sentence for: not guessed
             else:
                 expected = RENDER_ABSENCE_BY_REASON[kind][reason]
@@ -3548,8 +3558,8 @@ def _render_absence_page(id_: int, kind: str, dist: Path, report: dict | None):
                         rule,
                         f"{kind} {id_}: the bake report says {why!r}, so the "
                         f"page must read {expected!r}, not {sentence!r} — the "
-                        "page must carry the report's terminal reason, not a "
-                        "different one",
+                        f"page must carry the report's terminal reason, not a "
+                        f"different one",
                     )
 
 
@@ -3602,6 +3612,97 @@ def load_report(path: Path | None) -> dict | None:
     return report
 
 
+def load_render_report(dist: Path) -> dict | None:
+    """The report the build shipped with the tree (dist/asset-renders.json),
+    or None on a cold build (no file)."""
+    path = dist / RENDER_REPORT_NAME
+    if not path.is_file():
+        return None
+    try:
+        report = json.loads(path.read_text())
+    except (OSError, ValueError) as exc:
+        fail("render-report-readable", f"{path}: not readable JSON: {exc}")
+    if not isinstance(report, dict) or not isinstance(report.get("entities"), dict):
+        fail("render-report-readable", f"{path}: not a bake report (no entities object)")
+    return report
+
+
+def _check_render_report_page(id_: int, kind: str, dist: Path, entities: dict | None):
+    """One page's absence sentence must resolve to the shipped report's why."""
+    page = Page(dist / kind / str(id_) / "index.html")
+    absences = NPC_RENDER_NONE_RE.findall(page.raw)
+    if len(absences) != 1:
+        return
+    sentence = absences[0].strip()
+    key = f"{kind}/{id_}"
+    reason_key = reason_key_for_sentence(kind, sentence)
+    if entities is None:
+        if reason_key not in (None, "unknown"):
+            fail(
+                "render-report-entry",
+                f"{key}: the page says {sentence!r} but the build shipped no "
+                f"{RENDER_REPORT_NAME} to resolve it — a refusal with no report "
+                f"is a claim with nothing behind it",
+            )
+        return
+    entry = entities.get(key)
+    if reason_key == "unknown":
+        if entry is not None:
+            fail(
+                "render-report-stale",
+                f"{key}: the page says no report names why, but the shipped "
+                f"report has a {entry.get('state')!r} entry "
+                f"({entry.get('why')!r}) — the page did not use the report it shipped",
+            )
+        return
+    if entry is None:
+        fail(
+            "render-report-entry",
+            f"{key}: the page says {sentence!r} but the shipped report has no "
+            f"entry for it — the refusal is not resolvable",
+        )
+        return
+    if entry.get("state") != "refused":
+        fail(
+            "render-report-stale",
+            f"{key}: the page says {sentence!r} but the shipped report says "
+            f"the entity is {entry.get('state')!r} — the page did not use the "
+            f"report it shipped",
+        )
+        return
+    why = entry.get("why")
+    if not isinstance(why, str) or not why.strip():
+        fail("render-report-entry", f"{key}: the shipped report entry has no why")
+        return
+    why_reason = report_reason(why)
+    if why_reason in RENDER_ABSENCE_BY_REASON[kind] and why_reason != reason_key:
+        fail(
+            "render-report-entry",
+            f"{key}: the page says {sentence!r} but the shipped report's why "
+            f"{why!r} resolves to {why_reason}, not {reason_key}",
+        )
+
+
+def check_render_report(dist: Path):
+    """Every named absence resolves to the shipped report's own why (t_20f47ac0).
+
+    A page that names a terminal reason while the build shipped no report —
+    or a report with no entry, a non-refused entry, or a why that classifies
+    to a different reason — is a refusal the reader cannot verify, which is
+    the defect. The cold wording is allowed only when the report has no entry
+    for the key; a page that says "no report naming why" while the shipped
+    report has one is a build that did not use the report it shipped.
+    """
+    report = load_render_report(dist)
+    entities = report["entities"] if report is not None else None
+    for kind in ("item", "npc"):
+        dir_ = dist / kind
+        if not dir_.is_dir():
+            continue
+        ids = sorted(int(p.name) for p in dir_.iterdir() if p.name.isdigit())
+        run_pages(_check_render_report_page, ids, kind, dist, entities)
+
+
 def check_pages(dist: Path, expected: dict, report: dict | None = None):
     """Every rendered-page rule; the mode --from-self-test re-runs."""
     check_item_pages(dist, expected)
@@ -3617,6 +3718,7 @@ def check_pages(dist: Path, expected: dict, report: dict | None = None):
     check_search_pages(dist)
     check_visitor_pages(dist)
     check_render_absence_reason(dist, report)
+    check_render_report(dist)
 
 
 VISITOR_STORE_KEY = "notthott.character.v1"
@@ -4026,13 +4128,14 @@ def plant(page_html: str, rule: str) -> str:
             "<td>12345</td></tr></table></main>", 1)
     if rule == "render-absence-icon-only":
         # The false positive (t_c0f211ae): a client-tier icon fdid is a
-        # texture, not a model. An icon-only page carrying the old client
+        # texture, not a model. An icon-only page carrying the no-world-model
         # sentence is honest when the bake report says the display has no
-        # world model — the icon must not be read as model evidence.
+        # world model — the icon must not be read as model evidence. The
+        # real page (item 38) has this sentence, not the client sentence.
         html = re.sub(
             r'(<p class="render render-none" data-render="absent">).*?(</p>)',
             lambda m: m.group(1)
-            + RENDER_ABSENCE_BY_REASON["item"]["no-appearance"] + m.group(2),
+            + RENDER_ABSENCE_BY_REASON["item"]["no-world-model"] + m.group(2),
             page_html, count=1, flags=re.S)
         return html.replace(
             "</main>",
@@ -4070,6 +4173,15 @@ def plant(page_html: str, rule: str) -> str:
         return re.sub(
             r'(<p class="render render-none" data-render="absent">).*?(</p>)',
             lambda m: m.group(1) + "The model is unavailable." + m.group(2),
+            page_html, count=1, flags=re.S)
+    if rule == "render-absence-named":
+        # A named refusal with no shipped report: the page asserts a bake
+        # refusal the build did not ship a report for (t_20f47ac0).
+        kind = "item" if "item-card" in page_html else "npc"
+        return re.sub(
+            r'(<p class="render render-none" data-render="absent">).*?(</p>)',
+            lambda m: m.group(1)
+            + RENDER_ABSENCE_BY_REASON[kind]["texture-refusal"] + m.group(2),
             page_html, count=1, flags=re.S)
     if rule == "zone-markup-escaped":
         # The exact shipped bug (t_26ad391c D1): the Parent area anchor
@@ -4358,6 +4470,10 @@ def self_test(dist: Path):
     npc_dir = dist / "npc"
     zone_dir = dist / "zone"
 
+    # The fixture is cold: a stale shipped report from an earlier run must
+    # not make the baseline green for the wrong reason.
+    (dist / RENDER_REPORT_NAME).unlink(missing_ok=True)
+
     # Clean-room rule: the baseline must be green BEFORE any plant. If the
     # freshly rendered tree is already red, whatever is being read is
     # leftover state, not this run's plants — refuse by name instead of
@@ -4514,7 +4630,14 @@ def self_test(dist: Path):
     icon_page = item_dir / "870/index.html"
     icon_page.write_text(plant(pristine[icon_page],
                               "render-absence-icon-only"))
-    allow("render-absence-client-lie (icon-only, t_c0f211ae)")
+    # The report entry the icon-only page claims (no world model) is what
+    # makes the narrowed trigger's negative control honest: the gate must
+    # see the page resolve to it, not merely lack the model row.
+    (dist / RENDER_REPORT_NAME).write_text(json.dumps({"entities": {
+        "item/870": {"state": "refused",
+                     "why": "no modelresourcesid for item 870"}}}))
+    allow("render-absence-client-lie (icon-only, t_c0f211ae, with report)")
+    (dist / RENDER_REPORT_NAME).unlink(missing_ok=True)
     icon_page.write_text(pristine[icon_page])
     # The positive control for the narrowed trigger: a real ModelResourcesID_0
     # row plus the client sentence is still a lie, and the rule must die by
@@ -4558,6 +4681,17 @@ def self_test(dist: Path):
     refusal_pages = (("item", item_dir / "870/index.html"),
                      ("npc", npc_dir / "2/index.html"))
     for cls in ("texture-refusal", "missing-bytes"):
+        # The report entry the positive-control page claims is what makes
+        # the honest refusal green with its report: the sentence and the
+        # entry must name the same terminal reason. Both pages are planted
+        # before the allow, so the report's two entries both resolve.
+        why = ("the model has no material bound for this item"
+               if cls == "texture-refusal"
+               else "no bytes were written for the model")
+        (dist / RENDER_REPORT_NAME).write_text(json.dumps({"entities": {
+            "item/870": {"state": "refused", "why": why},
+            "npc/2": {"state": "refused", "why": why},
+        }}))
         for kind, page_path in refusal_pages:
             raw = re.sub(
                 r'(<p class="render render-none" data-render="absent">).*?(</p>)',
@@ -4565,8 +4699,21 @@ def self_test(dist: Path):
                 + RENDER_ABSENCE_BY_REASON[kind][cls] + m.group(2),
                 pristine[page_path], count=1, flags=re.S)
             page_path.write_text(plant(raw, "render-absence-evidence"))
-            allow(f"render-absence-reason ({kind}, {cls})")
+        allow(f"render-absence-reason (item+npc, {cls})")
+        for kind, page_path in refusal_pages:
             page_path.write_text(pristine[page_path])
+    (dist / RENDER_REPORT_NAME).unlink(missing_ok=True)
+
+    # A named refusal with no shipped report (t_20f47ac0): the page asserts
+    # a bake refusal the build did not ship a report for — the defect. The
+    # gate must refuse it by name, and the same page with a matching entry
+    # must pass (the positive controls above).
+    item_870 = item_dir / "870/index.html"
+    (dist / RENDER_REPORT_NAME).unlink(missing_ok=True)
+    item_870.write_text(plant(pristine[item_870], "render-absence-named"))
+    refuse("render-report-entry",
+           "render-report-entry (item 870, named refusal, no report)")
+    item_870.write_text(pristine[item_870])
 
     # The same rollout on a quest page (t_8ffb64fe): the masthead is there
     # and the bar is gone — the per-page input rule must reach the kinds
@@ -5183,7 +5330,12 @@ def main():
     try:
         model = build_fixture(root)
         dist = root / "dist"
-        stdout = render(model, dist)
+        # The fixture is cold by contract (t_20f47ac0's page_gate comment):
+        # force the default host report out of the fixture render so the
+        # baseline is a cold tree, not a warm tree with the report unlinked
+        # after the fact (which would leave named pages with no report).
+        stdout = render(model, dist,
+                        env={"NOTTHOTT_RENDER_REPORT": str(root / "no-report.json")})
         expected = expected_from_model(model)
         save_expected(root, expected)
 
