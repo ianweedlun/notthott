@@ -5,6 +5,9 @@
   `HEAD` equals the resolved target before building; asserts the served
   stamp sha/lane/target before and after live verify. A mismatch refuses
   and rolls back to the previous tree/stamp.
+  - `checkout` now refuses tracked changes **and** untracked inputs outside
+    the lane-allowlist (operator changelog fragment and named host
+    outputs/caches); allowed untracked paths do not block the lane.
 - `testing/deploy_lane_gate.py` — self-test with fake `git`/`read_stamp`
   seams for the exact-head, dirty-checkout, stamp sha/lane/target, and
   missing-stamp paths.

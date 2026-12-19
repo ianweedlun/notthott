@@ -109,7 +109,7 @@ def main():
 
         def git(*args):
             calls.append(args)
-            if args[:2] == ("status", "--porcelain"):
+            if args[:3] == ("status", "--porcelain", "--untracked-files=normal"):
                 return " M site/serve/deploy_bleeding_edge.py\n"
             if args[:2] == ("checkout", "--detach"):
                 calls.append("UNEXPECTED-CHECKOUT")
@@ -119,6 +119,39 @@ def main():
         mod.git = git
         expect_refuse(mod, lambda: mod.checkout(sha), "dirty checkout")
         assert "UNEXPECTED-CHECKOUT" not in calls
+
+    def checkout_untracked_bad():
+        calls = []
+
+        def git(*args):
+            calls.append(args)
+            if args[:3] == ("status", "--porcelain", "--untracked-files=normal"):
+                return "?? stray/file.txt\n"
+            if args[:2] == ("checkout", "--detach"):
+                calls.append("UNEXPECTED-CHECKOUT")
+                return ""
+            return ""
+
+        mod.git = git
+        expect_refuse(mod, lambda: mod.checkout(sha), "untracked input")
+        assert "UNEXPECTED-CHECKOUT" not in calls
+
+    def checkout_untracked_allowed():
+        calls = []
+
+        def git(*args):
+            calls.append(args)
+            if args[:3] == ("status", "--porcelain", "--untracked-files=normal"):
+                return "?? changelog.d/t_ab95f30c-test.md\n"
+            if args[:2] == ("checkout", "--detach"):
+                return ""
+            if args[:2] == ("rev-parse", "HEAD"):
+                return sha + "\n"
+            return ""
+
+        mod.git = git
+        mod.checkout(sha)
+        assert any(a[:2] == ("checkout", "--detach") for a in calls)
 
     def checkout_head_mismatch():
         def git(*args):
@@ -172,6 +205,9 @@ def main():
     results.append(check("assert_head accepts matching HEAD", head_ok))
     results.append(check("assert_head refuses HEAD mismatch", head_mismatch))
     results.append(check("checkout accepts clean checkout at target", checkout_ok))
+    results.append(check("checkout refuses untracked input", checkout_untracked_bad))
+    results.append(check("checkout allows lane-allowed changelog fragment",
+                         checkout_untracked_allowed))
     results.append(check("checkout refuses dirty tracked without checkout", checkout_dirty))
     results.append(check("checkout refuses head mismatch after checkout", checkout_head_mismatch))
 

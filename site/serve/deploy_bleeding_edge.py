@@ -49,6 +49,16 @@ ICONS = TABLES / "icons"
 RENDERER = REPO / "site" / "render" / "target" / "release" / "notthott-site"
 BUILD = "1.60.1.71427"
 LANE_VERSION = "deploy-lane-hardening-1"
+# Untracked paths the lane is allowed to see on the shared checkout: the
+# operator's own changelog fragment and host outputs/caches. Everything
+# else is treated as an accidental input and refuses before HEAD moves.
+UNTRACKED_ALLOWED = (
+    "changelog.d/",
+    "site/dist/",
+    "wow-sync/router/data/asset-renders.json",
+    "wow-sync/databases/recipes/wow-forever-db/",
+    "site/render/target/",
+)
 FRONT_DOOR = "http://127.0.0.1:8765"
 
 
@@ -114,10 +124,21 @@ def assert_head(sha):
             head[:12], sha[:12]))
 
 
+def _untracked_allowed(path):
+    return any(path == p.rstrip("/") or path.startswith(p) for p in UNTRACKED_ALLOWED)
+
+
 def checkout(sha):
-    dirty = git("status", "--porcelain", "--untracked-files=no").strip()
-    if dirty:
-        raise Refuse("checkout has tracked changes; refusing to move HEAD: " + dirty[:400])
+    lines = git("status", "--porcelain", "--untracked-files=normal").splitlines()
+    tracked = [line for line in lines if not line.startswith("??")]
+    if tracked:
+        raise Refuse("checkout has tracked changes; refusing to move HEAD: "
+                     + "\n".join(tracked)[:400])
+    untracked = [line[3:] for line in lines if line.startswith("??")]
+    bad = [path for path in untracked if not _untracked_allowed(path)]
+    if bad:
+        raise Refuse("untracked files outside lane-allowed host outputs: "
+                     + "\n".join(bad)[:400])
     git("checkout", "--detach", sha)
     assert_head(sha)
 
