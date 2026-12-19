@@ -636,19 +636,20 @@ def self_test() -> int:
         check([t["fdid"] for t in npc["textures"]] == [130000],
               f"npc 2671 textures are {npc['textures']}")
 
-        # 2b. DisplayProbability beats DisplayID_0. Each of these four names
-        # a zero-weight slot 0 and a weighted slot 1; the resolver must follow
-        # the weight. The zero-weight models are the ones the old resolver
+        # 2b/2c. DisplayProbability beats DisplayID_0, and the weighted
+        # displays carry no texture, so the correct outcome for all four is a
+        # named refusal with the right display/model — not a render, and not
+        # the zero-weight holder. The stale models are what the old resolver
         # baked: 124637 is the holder PNG at sha256
         # 2b5bcf26123c0c31d273dc1db516d29dc88ac2a62520e9e9636c659c2d59a2ef
         # (61544/270313), 125512 is the wrong model for 121295/130357.
         expected = {
-            61544: (13069, 124640, 124637),
-            270313: (15435, 124639, 124637),
-            121295: (11686, 124640, 125512),
-            130357: (11686, 124640, 125512),
+            61544: (13069, 124640, 169, 124637),
+            270313: (15435, 124639, 1126, 124637),
+            121295: (11686, 124640, 56187, 125512),
+            130357: (11686, 124640, 56187, 125512),
         }
-        for npc_id, (display_id, m2_fdid, stale_model) in expected.items():
+        for npc_id, (display_id, m2_fdid, stale_display, stale_model) in expected.items():
             plan = plan_for(tables, "npc", npc_id)
             check(plan["display_id"] == display_id,
                   f"npc {npc_id} resolved display {plan['display_id']}, not {display_id}")
@@ -661,42 +662,28 @@ def self_test() -> int:
                   f"{plan['source']['Creature']!r}")
             check(plan["m2_fdid"] != stale_model,
                   f"npc {npc_id} still resolved the zero-weight model {stale_model}")
-
-        # 2c. 121295/130357's weighted display has no texture: the refusal
-        # must name the display/model the resolver chose, not the zero-weight
-        # slot, and must not serve a stale holder out of the cache.
-        for npc_id in (121295, 130357):
-            plan = plan_for(tables, "npc", npc_id)
-            try:
-                bake_one("npc", npc_id, plan, tables=tables, forge=Path("/nonexistent"),
-                         defs="", raw=Path("/nonexistent"),
-                         store=Path("/nonexistent/cache-store"), cache=Path("/nonexistent"),
-                         serve=None, size=64, plan_only=False, force=False)
-                failures.append(f"npc {npc_id} baked instead of refusing (no texture)")
-            except BakeError as exc:
-                check("no texture" in str(exc),
-                      f"npc {npc_id} refused without the no-texture reason: {exc!r}")
-                check("display 11686" in str(exc) and "model 124640" in str(exc),
-                      f"npc {npc_id} refusal names the wrong display/model: {exc!r}")
-            # A cache holding the old holder must not be reported as a warm
-            # hit for the new plan: the plan now has no textures, so the bake
-            # must refuse rather than hand back the old PNG as "cached".
+            check(plan["textures"] == [],
+                  f"npc {npc_id} resolved a textured model; the intended display has "
+                  "no texture variation and must refuse, not render")
+            # The bake must refuse by name with the chosen display/model, and
+            # must not serve a stale holder out of the cache.
             stale_cache = Path(tempfile.mkdtemp()) / "npc"
             stale_cache.mkdir(parents=True, exist_ok=True)
             (stale_cache / f"{npc_id}.png").write_bytes(b"not-a-png")
             try:
-                result = bake_one(
-                    "npc", npc_id, plan, tables=tables, forge=Path("/nonexistent"),
-                    defs="", raw=Path("/nonexistent"),
-                    store=Path("/nonexistent/cache-store"), cache=stale_cache.parent,
-                    serve=None, size=64, plan_only=False, force=False,
-                    previous={"entity": f"npc/{npc_id}", "state": "rendered",
-                              "display_id": 56187, "model_fdid": 125512,
-                              "sha256": "0" * 64})
-                failures.append(f"npc {npc_id} served a stale cache entry: {result}")
+                bake_one("npc", npc_id, plan, tables=tables, forge=Path("/nonexistent"),
+                         defs="", raw=Path("/nonexistent"),
+                         store=Path("/nonexistent/cache-store"), cache=stale_cache.parent,
+                         serve=None, size=64, plan_only=False, force=False,
+                         previous={"entity": f"npc/{npc_id}", "state": "rendered",
+                                   "display_id": stale_display, "model_fdid": stale_model,
+                                   "sha256": "0" * 64})
+                failures.append(f"npc {npc_id} baked instead of refusing (no texture)")
             except BakeError as exc:
                 check("no texture" in str(exc),
-                      f"npc {npc_id} did not evict the stale cache and refuse: {exc!r}")
+                      f"npc {npc_id} refused without the no-texture reason: {exc!r}")
+                check(f"display {display_id}" in str(exc) and f"model {m2_fdid}" in str(exc),
+                      f"npc {npc_id} refusal names the wrong display/model: {exc!r}")
                 check(not (stale_cache / f"{npc_id}.png").exists(),
                       f"npc {npc_id} kept the stale holder PNG in the cache after "
                       "refusing — the reader's warm check would serve it")
