@@ -8,7 +8,9 @@ is the read half). One entity in, one deterministic PNG out:
                -> ItemDisplayInfo.ModelResourcesID_0 -> ModelFileData.FileDataID  (M2)
                -> ItemDisplayInfo.ModelMaterialResourcesID_0/1
                   -> TextureFileData.FileDataID                                      (BLP)
-    npc  <id>  Creature.DisplayID_0 -> CreatureDisplayInfo.ModelID
+    npc  <id>  Creature.DisplayID_<slot> (highest nonzero DisplayProbability,
+               never slot0 when its probability is 0)
+               -> CreatureDisplayInfo.ModelID
                -> CreatureModelData.FileDataID                                     (M2)
                -> CreatureDisplayInfo.TextureVariationFileDataID_0..3              (BLP)
 
@@ -212,17 +214,45 @@ def item_plan(tables: Tables, item_id: int) -> dict:
     }
 
 
+def choose_display(creature: dict) -> tuple[int, int, int]:
+    """The display slot the client would use, with its probability.
+
+    Creature carries up to four DisplayID_<slot>/DisplayProbability_<slot>
+    pairs. The client picks the highest-probability slot, so slot0 must not
+    win by default when its probability is 0 (61544/270313/121295/130357 all
+    ship slot0 at probability 0 and slot1 at 1). Slots with no DisplayID or a
+    zero probability are not candidates. Ties go to the lowest slot, which is
+    the existing behaviour and stays stable for the 175 shared rows.
+
+    A single display slot with no probability weight is still that creature's
+    only display and is used; several slots with no weight at all is a named
+    refusal rather than a silent slot0 guess.
+    """
+    candidates = []
+    for slot in range(4):
+        display_id = positive(creature.get(f"DisplayID_{slot}"))
+        probability = positive(creature.get(f"DisplayProbability_{slot}"))
+        if display_id and probability > 0:
+            candidates.append((probability, slot, display_id))
+    if candidates:
+        probability, slot, display_id = max(candidates, key=lambda c: (c[0], -c[1]))
+        return display_id, slot, probability
+    displays = [positive(creature.get(f"DisplayID_{slot}")) for slot in range(4)]
+    present = [slot for slot, display_id in enumerate(displays) if display_id]
+    if len(present) == 1:
+        slot = present[0]
+        return displays[slot], slot, 0
+    raise BakeError("Creature carries no display slot with a nonzero probability"
+                    f" (displays {displays})")
+
+
 def npc_plan(tables: Tables, npc_id: int) -> dict:
     """The NPC's display and its M2 + texture variations, or a named refusal."""
     creatures = tables.by("Creature", "ID").get(str(npc_id))
     if not creatures:
         raise BakeError(f"no Creature row names NPC {npc_id}")
     creature = creatures[0]
-    display_ids = [positive(creature.get(f"DisplayID_{slot}")) for slot in range(4)]
-    display_ids = [d for d in display_ids if d]
-    if not display_ids:
-        raise BakeError(f"Creature {npc_id} carries no DisplayID slot")
-    display_id = display_ids[0]
+    display_id, display_slot, display_probability = choose_display(creature)
     displays = tables.by("CreatureDisplayInfo", "ID").get(str(display_id))
     if not displays:
         raise BakeError(f"no CreatureDisplayInfo row for display {display_id} (NPC {npc_id})")
@@ -241,11 +271,14 @@ def npc_plan(tables: Tables, npc_id: int) -> dict:
     return {
         "entity": f"npc/{npc_id}",
         "display_id": display_id,
-        "display_ids": display_ids,
+        "display_slot": display_slot,
+        "display_probability": display_probability,
+        "display_ids": [positive(creature.get(f"DisplayID_{slot}")) for slot in range(4)],
         "m2_fdid": positive(models[0].get("FileDataID")),
         "textures": textures,
         "source": {
-            "Creature": f"ID={npc_id} -> DisplayID_0={display_id}",
+            "Creature": f"ID={npc_id} -> DisplayID_{display_slot}={display_id} "
+                        f"(probability {display_probability})",
             "CreatureDisplayInfo": f"ID={display_id} -> ModelID={model_id}",
             "CreatureModelData": f"ID={model_id} -> "
                                  f"FileDataID={positive(models[0].get('FileDataID'))}",
@@ -496,11 +529,24 @@ FIXTURE = {
                       ["0,148132,16810", "0,148999,17000"]),
     "TextureFileData": ("FileDataID,UsageType,MaterialResourcesID",
                         ["148134,0,22758"]),
-    "Creature": ("ID,Name_lang,DisplayID_0,DisplayID_1,DisplayID_2,DisplayID_3",
-                 ['2671,"Mechanical Squirrel",7937,0,0,0', '900,"Nothing",0,0,0,0']),
+    "Creature": ("ID,Name_lang,DisplayID_0,DisplayID_1,DisplayID_2,DisplayID_3,"
+                     "DisplayProbability_0,DisplayProbability_1,DisplayProbability_2,DisplayProbability_3",
+                 ['2671,"Mechanical Squirrel",7937,0,0,0,1,0,0,0',
+                  '900,"Nothing",0,0,0,0,0,0,0,0',
+                  '61544,"Holder",169,13069,0,0,0,1,1,1',
+                  '270313,"Bunny",1126,15435,0,0,0,1,1,1',
+                  '121295,"Stalker",56187,11686,0,0,0,1,1,1',
+                  '130357,"Stalker2",56187,11686,0,0,0,1,0,0',
+                  '10259,"Tie",111,222,0,0,1,1,0,0',
+                  '901,"Only",7937,0,0,0,0,0,0,0']),
     "CreatureDisplayInfo": ("ID,ModelID,TextureVariationFileDataID_0,TextureVariationFileDataID_1",
-                            ["7937,4401,130000,0"]),
-    "CreatureModelData": ("ID,FileDataID", ["4401,140000"]),
+                            ["7937,4401,130000,0", "169,4402,0,0", "13069,4403,0,0",
+                             "1126,4404,0,0", "15435,4405,0,0", "56187,4406,0,0",
+                             "11686,4407,0,0", "111,4408,0,0", "222,4409,0,0"]),
+    "CreatureModelData": ("ID,FileDataID",
+                          ["4401,140000", "4402,140001", "4403,140002", "4404,140003",
+                           "4405,140004", "4406,140005", "4407,140006", "4408,140007",
+                           "4409,140008"]),
 }
 
 
@@ -537,12 +583,34 @@ def self_test() -> int:
         check([t["fdid"] for t in npc["textures"]] == [130000],
               f"npc 2671 textures are {npc['textures']}")
 
+        # 2b. The display slot follows the probability, not slot0: slot0 at
+        # probability 0 must not win over slot1 at 1 (61544/270313/121295/
+        # 130357). Ties stay slot0; a single unweighted display is still used.
+        for npc_id, want_display, want_slot, want_m2 in (
+                (61544, 13069, 1, 140002),
+                (270313, 15435, 1, 140004),
+                (121295, 11686, 1, 140006),
+                (130357, 11686, 1, 140006),
+                (10259, 111, 0, 140007),      # tie: slot0 wins by lowest slot
+                (901, 7937, 0, 140000),):      # single display, unweighted
+            got = plan_for(tables, "npc", npc_id)
+            check(got["display_id"] == want_display,
+                  f"npc {npc_id} display is {got['display_id']}, not {want_display} "
+                  f"(probability-weighted slot)")
+            check(got["display_slot"] == want_slot,
+                  f"npc {npc_id} display slot is {got['display_slot']}, not {want_slot}")
+            check(got["m2_fdid"] == want_m2,
+                  f"npc {npc_id} M2 is {got['m2_fdid']}, not {want_m2}")
+            check(f"DisplayID_{want_slot}={want_display}" in got["source"]["Creature"],
+                  f"npc {npc_id} source does not name the chosen slot: "
+                  f"{got['source']['Creature']!r}")
+
         # 3. Every refusal dies by name.
         for kind, entity, expect in (
             ("item", 999, "no ItemModifiedAppearance row"),
             ("item", 26, "no ModelResourcesID_0"),
             ("item", 27, "no TextureFileData row"),
-            ("npc", 900, "no DisplayID slot"),
+            ("npc", 900, "no display slot with a nonzero probability"),
             ("npc", 9999, "no Creature row"),
         ):
             try:
