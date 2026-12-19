@@ -49,7 +49,11 @@ let block = renders::figure(Kind::Item, &item.id.to_string(), &title);
   shows none.` and a blank/zero-coverage model gets `This item's model is
   blank, so the bake refused to draw it and the page shows none.` — 12,732
   corpus pages carry a client icon and one of these whys, and the page must
-  name the resolver's refusal instead of the client.
+  name the resolver's refusal instead of the client. When the read model has
+  no Creature row for the NPC at all — the world model is in the client but
+  not in our data — the page names the gap rather than blaming the client:
+  `The baked asset table has no creature row for this NPC, so the page shows
+  none.`
   A build with no report has NO terminal reason, so it names the missing
   source: `<p class="render render-none" data-render="absent">This build has
   no baked render for this item and no bake report naming why, so the page
@@ -67,9 +71,13 @@ once from the run report. A build with no report (CI, the fixture build) has no
 terminal reason for any entity: `Reason::Unknown` names the missing baked
 render and report, so a cold tree never converts that ignorance into a claim
 about what the client does or does not record. `testing/page_gate.py` holds the
-copy of all four terminal-reason sentences per kind and refuses by name when
+copy of every terminal-reason sentence per kind and refuses by name when
 "the client records no model" appears on a page carrying a client-recorded
-display/appearance id (or any sentence outside that table).
+display/appearance id (or any sentence outside that table). With
+`--report <bake-report.json>` it also cross-checks every page against the
+report's own `why` for that page: the page must read that reason's sentence,
+so a data-gap why can never print the client sentence and any other
+report/page disagreement is refused by name.
 
 Variants, for a page that needs them:
 
