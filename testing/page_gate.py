@@ -3471,7 +3471,7 @@ REPORT_BYTES_MARKERS = (
     "no .csv", ".csv under",
 )
 REPORT_WORLD_MODEL_MARKERS = ("no modelresourcesid", "no world model", "no model resources")
-REPORT_CREATURE_ROW_MARKERS = ("no creature row",)
+REPORT_CREATURE_ROW_MARKERS = ("no creature row", "no row in extract")
 REPORT_APPEARANCE_ROW_MARKERS = ("appearance row", "itemappearance with a display id")
 REPORT_BLANK_MODEL_MARKERS = ("blank model", "opaque pixels")
 
