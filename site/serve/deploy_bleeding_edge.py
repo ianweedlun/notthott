@@ -20,6 +20,7 @@ output, no random.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import pathlib
@@ -41,6 +42,12 @@ PREVIOUS = CACHE / "previous"
 STAMP = CACHE / "served.json"
 LOCK = CACHE / "deploy.lock"
 READ_MODEL = REPO / "wow-sync" / "databases" / "recipes" / "wow-forever-db" / "wow_read.db"
+REPORT_PATH = REPO / "wow-sync" / "router" / "data" / "asset-renders.json"
+# The committed bake report. The 179-row #704 re-bake is a repo artifact, not
+# a host-local one: the lane publishes it to REPORT_PATH before rendering, so
+# the next deploy cannot drift back to a stale host report. A checkout without
+# the published file keeps the old behavior (the host report, or a cold build).
+PUBLISHED_REPORT = REPO / "wow-sync" / "router" / "data" / "asset-renders.published.json"
 MARKET_BOOK = REPO / "data" / "market" / "us-house-111"
 TABLES = (REPO / "wow-sync" / "databases" / "polestar" / "data" / "sources"
           / "client-tables" / "1.60.1.71427")
@@ -125,6 +132,10 @@ def build_renderer():
 
 
 def render():
+    if PUBLISHED_REPORT.is_file():
+        shutil.copy2(str(PUBLISHED_REPORT), str(REPORT_PATH))
+        digest = hashlib.sha256(REPORT_PATH.read_bytes()).hexdigest()
+        print(f"published asset-renders.json sha256={digest}", flush=True)
     shutil.rmtree(str(CANDIDATE), ignore_errors=True)
     shutil.rmtree(str(STAGING), ignore_errors=True)
     command = [str(RENDERER), "--read-model", str(READ_MODEL), "--out", str(CANDIDATE),
