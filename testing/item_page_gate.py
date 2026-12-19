@@ -100,6 +100,9 @@ RENDER_ABSENCE_REASONS = (
     "The client records no model for this item, so the page shows none.",
     "The client records a model for this item, but its textures could not all be bound, so the bake refused to draw it and the page shows none.",
     "The client records a model for this item, but its model bytes could not be fetched or drawn in this build, so the page shows none.",
+    "This item has no world model, so the page shows none.",
+    "This item has no appearance row, so the page shows none.",
+    "This item's model is blank, so the bake refused to draw it and the page shows none.",
 )
 # One model state per page, and only the component's two shapes: a warm
 # `<figure>` or the absence sentence. The alternation is what makes a page
@@ -226,12 +229,15 @@ def build_fixture(root: Path):
 
 
 def render(model: Path, out: Path, icons: Path | None = None,
-           env: dict[str, str] | None = None) -> str:
+           env: dict[str, str] | None = None,
+           market: Path | None = None) -> str:
     command = ["cargo", "run", "--quiet", "--locked", "--", "--read-model", str(model),
                "--out", str(out),
                "--professions-map", str(REPO / "testing" / "fixtures" / "professions" / "SkillLine-fixture.csv")]
     if icons is not None:
         command += ["--icons", str(icons)]
+    if market is not None:
+        command += ["--market", str(market)]
     proc = subprocess.run(
         command,
         cwd=REPO / "site/render",

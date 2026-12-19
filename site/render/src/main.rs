@@ -15,6 +15,7 @@ mod about;
 mod comments;
 mod design;
 mod linkify;
+mod market;
 mod quality;
 mod renders;
 mod sha256;
@@ -206,7 +207,7 @@ fn main() {
     // named gap — never a zero or a silent "no data" that looks like a
     // price.
     let market = match market_dir.as_deref() {
-        Some(dir) => match MarketBook::load(dir) {
+        Some(dir) => match market::MarketBook::load(dir) {
             Ok(book) => Some(book),
             Err(e) => {
                 eprintln!("NOTTHOTT-SITE FAIL: {e}");
@@ -333,6 +334,7 @@ fn main() {
             stamp.as_ref(),
             &linker,
             &comments,
+            market.as_ref(),
         );
         std::fs::write(dir.join("index.html"), html).expect("write item page");
         // The bytes the page links: a build ships what its pages draw, the
@@ -764,7 +766,7 @@ fn main() {
     let full_url = format!("/search.json?v={}", &full_hash[..16]);
     std::fs::write(
         staging.join("index.html"),
-        render_landing(&model, &suggest, &bootstrap_url, &full_url, &core_url),
+        render_landing(&model, &suggest, &bootstrap_url, &full_url, &core_url, market.as_ref()),
     )
     .expect("write landing page");
     let search_dir = staging.join("search");
@@ -820,6 +822,14 @@ fn main() {
         render_craft_index(&model, market.as_ref()),
     )
     .expect("write craft-index.json");
+    market::render_pages(
+        &model,
+        market.as_ref(),
+        &staging,
+        model.built_at(),
+        model.build(),
+    )
+    .expect("write market pages");
     std::fs::create_dir_all(staging.join("js")).expect("create js dir");
     std::fs::write(
         staging.join("js").join("character-craft.js"),
@@ -933,6 +943,37 @@ fn main() {
     }
     if !missing.is_empty() {
         std::process::exit(1);
+    }
+
+    // Ship the bake's run report with the build (t_20f47ac0). The pages name
+    // the resolver's terminal reason, so a reader must be able to resolve
+    // every one of them: copy the exact file the renderer classified from
+    // into the tree it builds, and record its sha256 in the build log. The
+    // copy is re-hashed and must equal the source sha — a report that changes
+    // between classification and shipping is a provenance error, not a stale
+    // copy. A cold build (no report) ships none; every page carries the
+    // honest "no bake report naming why" sentence instead of a refusal.
+    if let Some(source) = renders::report_source() {
+        let dest = staging.join("asset-renders.json");
+        std::fs::copy(&source.path, &dest)
+            .expect("copy the bake report into the build");
+        let copied = std::fs::read(&dest).expect("read the copied report");
+        let actual = crate::sha256::sha256_hex(&copied);
+        if actual != source.sha256 {
+            eprintln!(
+                "NOTTHOTT-SITE FAIL: {dest} changed between classification and shipping ({actual} != {expected}); refusing",
+                dest = dest.display(),
+                actual = actual,
+                expected = source.sha256
+            );
+            std::process::exit(1);
+        }
+        eprintln!(
+            "asset_renders={} sha256={} entities={}",
+            dest.display(),
+            source.sha256,
+            source.entities
+        );
     }
 
     // Swap the staging tree into place.
@@ -2004,6 +2045,7 @@ fn render_item_page(
     icon: Option<&IconStamp>,
     linker: &Linker,
     comments: &str,
+    market: Option<&market::MarketBook>,
 ) -> String {
     let title = item
         .name
@@ -2134,6 +2176,9 @@ fn render_item_page(
     // does: a prominent render, then the tooltip. Weapons share this page
     // (there is no weapon route), so this one call covers them too.
     let model_block = renders::figure(renders::Kind::Item, &item.id.to_string(), &title);
+    let market_html = market
+        .map(|m| market::item_block(model, item, m))
+        .unwrap_or_default();
     // B6: the page names the model's own stamps in visible text.
     let drops_html = drops_section(drops, is_objective, page_built_at, linker);
     // The bottom relation tables (Wowhead's placement, our sources). Each
@@ -2167,6 +2212,7 @@ fn render_item_page(
 </table>
 </div>
 <p>Item {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
+{market_html}
 {drops_html}{relations_html}
 {comments}
 </div>"#,
@@ -2175,6 +2221,7 @@ fn render_item_page(
         id = item.id,
         built_at = esc(page_built_at),
         build = esc(model.build()),
+        market_html = market_html,
         model_block = model_block,
         icon_block = icon_block,
         rows = rows,
@@ -4466,7 +4513,16 @@ fn render_landing(
     bootstrap_url: &str,
     full_url: &str,
     core_url: &str,
+    market: Option<&market::MarketBook>,
 ) -> String {
+    let market_link = market.map(|m| {
+        format!(
+            r#"<p>Market: <a href="/market/">{} auction rows / {} items</a> <span class="smallprint">pinned snapshot · {}</span></p>"#,
+            market::comma(m.entry_count()),
+            market::comma(m.distinct_items()),
+            market::esc_attr(&m.market_key())
+        )
+    }).unwrap_or_default();
     format!(
         r#"<!DOCTYPE html>
 <html lang="en">
@@ -4489,6 +4545,7 @@ question. Every page names its sources.
 Data built at {built_at} (KB build {build}). The search index covers every named item,
 quest and spell — the kinds whose pages exist; a kind joins the index the day its pages do.
 Playing yourself? <a href="/character/">Bring your exported character</a>.</p>
+{market_link}
 </header>
 <script src="{core_url}"></script>
 <script>
@@ -4582,6 +4639,7 @@ var NTT_META = {{built_at: "{built_at}", build: "{build}"}};
         full_url = full_url,
         built_at = esc(model.built_at()),
         build = esc(model.build()),
+        market_link = market_link,
         script = design::tooltip_script(),
     )
 }
@@ -4668,82 +4726,10 @@ fn render_professions_json(path: Option<&Path>) -> String {
     out
 }
 
-/// The pinned market snapshot, parsed once at render time. The commodity
-/// book is a listing book, not a price per item: the index keeps the
-/// listing count and the lowest ask per item, both verbatim from the
-/// snapshot, and the page shows them with the snapshot's own stamps.
-/// Never an average, never a value the snapshot did not say.
-struct MarketBook {
-    meta: serde_json::Value,
-    lowest_ask: BTreeMap<i64, (usize, i64)>, // item id -> (listings, lowest unit price)
-}
-
-impl MarketBook {
-    fn load(dir: &Path) -> Result<MarketBook, String> {
-        let meta_path = dir.join("meta.json");
-        let book_path = dir.join("commodities.json");
-        let meta_text = std::fs::read_to_string(&meta_path)
-            .map_err(|e| format!("market: cannot read {}: {e}", meta_path.display()))?;
-        let book_text = std::fs::read_to_string(&book_path)
-            .map_err(|e| format!("market: cannot read {}: {e}", book_path.display()))?;
-        let meta: serde_json::Value = serde_json::from_str(&meta_text)
-            .map_err(|e| format!("market: meta.json is not JSON: {e}"))?;
-        let book: serde_json::Value = serde_json::from_str(&book_text)
-            .map_err(|e| format!("market: commodities.json is not JSON: {e}"))?;
-        if meta.get("schema").and_then(|v| v.as_str()) != Some("market-capture/1") {
-            return Err("market: meta.json schema is not market-capture/1".to_string());
-        }
-        let auctions = book
-            .get("auctions")
-            .and_then(|v| v.as_array())
-            .ok_or("market: commodities.json has no auctions array")?;
-        let entry_count = meta
-            .get("entry_count")
-            .and_then(|v| v.as_u64())
-            .unwrap_or(0) as usize;
-        if entry_count != auctions.len() {
-            return Err(format!(
-                "market: meta.json entry_count {entry_count} != {} auction rows",
-                auctions.len()
-            ));
-        }
-        let mut per: BTreeMap<i64, (usize, i64)> = BTreeMap::new();
-        for auction in auctions {
-            let id = auction
-                .get("item")
-                .and_then(|i| i.get("id"))
-                .and_then(|v| v.as_i64())
-                .ok_or("market: an auction row has no item.id")?;
-            let price = auction
-                .get("unit_price")
-                .and_then(|v| v.as_i64())
-                .ok_or("market: an auction row has no unit_price")?;
-            let entry = per.entry(id).or_insert((0, price));
-            entry.0 += 1;
-            if price < entry.1 {
-                entry.1 = price;
-            }
-        }
-        let distinct = meta
-            .get("distinct_item_ids")
-            .and_then(|v| v.as_u64())
-            .unwrap_or(0) as usize;
-        if distinct != per.len() {
-            return Err(format!(
-                "market: meta.json distinct_item_ids {distinct} != {} distinct items",
-                per.len()
-            ));
-        }
-        Ok(MarketBook {
-            meta,
-            lowest_ask: per,
-        })
-    }
-
-    fn price(&self, item_id: i64) -> Option<(usize, i64)> {
-        self.lowest_ask.get(&item_id).copied()
-    }
-}
+/// The pinned market snapshot is parsed by `market::MarketBook` and carries
+/// the per-item listing book, not a single lowest ask. The craft index only
+/// needs the cheapest two numbers, so it calls `price()`; the pages carry the
+/// full book and the snapshot's own stamps.
 
 /// One row of the craft index: a KB recipe with its reagent rows, plus
 /// every item it touches with the vendor sell price the KB carries and
@@ -4787,7 +4773,10 @@ fn opt_json_str(out: &mut String, value: &Option<String>) {
 /// fetched_at), and an absent value is `null`, never zero. Recipes sort
 /// by spell id, items by id, so two builds over the same inputs are
 /// byte-identical.
-fn render_craft_index(model: &ReadModel, market: Option<&MarketBook>) -> String {
+fn render_craft_index(
+    model: &ReadModel,
+    market: Option<&market::MarketBook>,
+) -> String {
     let recipes = match model.recipes() {
         Ok(recipes) => recipes,
         Err(e) => {
@@ -4872,7 +4861,7 @@ fn render_craft_index(model: &ReadModel, market: Option<&MarketBook>) -> String 
     out.push_str(&json_str(model.build()));
     out.push_str(",\"market\":");
     match market {
-        Some(book) => out.push_str(&book.meta.to_string()),
+        Some(book) => out.push_str(&book.meta().to_string()),
         None => out.push_str("null"),
     }
     out.push_str(",\"items\":{");

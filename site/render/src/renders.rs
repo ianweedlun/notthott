@@ -52,14 +52,43 @@ pub enum Kind {
 /// or from the fact that the cache is cold. Only `NoAppearance` (no appearance
 /// / creature-display row exists) may say "the client records no model": a
 /// chain that resolved but could not be textured or whose bytes could not be
-/// drawn gets its own honest wording, so the page cannot blame the client for
-/// a model it does record. `Unknown` is the absence of a terminal reason —
+/// its own honest wording, so the page cannot blame the client for
+/// a model it does record. `NoWorldModel` is the display-row-exists /
+/// no-`ModelResourcesID_0` case: the client may carry an icon, but there
+/// is no world model, so the page names that instead of blaming the
+/// client. `NoCreatureRow` is the baked-asset-table gap — the pinned
+/// asset table has no row naming this NPC (the full client census is
+/// larger; the full-export card t_606723c5 closes it), so the page must
+/// name the gap rather than blame the client for a model it records.
+/// `NoAppearanceRow` names a missing appearance row and
+/// `BlankModel` a zero-coverage model; neither blames the client.
+/// `Unknown` is the absence of a terminal reason —
 /// no bake report for this entity — and names the missing source rather than
 /// turning that ignorance into a claim about the client.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Reason {
     /// No appearance / creature-display row exists: the client records no model.
     NoAppearance,
+    /// Our data has no Creature row naming this NPC: the read model's
+    /// Creature table does not carry the entity, so its client model is
+    /// not in our data. A data gap on our side, never a claim about what
+    /// the client records.
+    NoCreatureRow,
+    /// The display / creature-display row exists but carries no
+    /// `ModelResourcesID_0`, so there is no world model to draw. The client
+    /// may still record an icon for the item; the page must not blame the
+    /// client for a model it does record, and must not claim a world model
+    /// it does not have.
+    NoWorldModel,
+    /// The display row exists but the item/creature appearance row is
+    /// missing (or no appearance matches the display id). The client may
+    /// still record an icon; the page must name the missing row rather
+    /// than blame the client for a model it does record.
+    NoAppearanceRow,
+    /// The model chain resolved but the model is blank (zero opaque
+    /// coverage), so the bake refused to publish it. The client may still
+    /// record an icon; the page must name the blank model, not the client.
+    BlankModel,
     /// A model chain resolved but the bake refused an untextured / no-material
     /// object rather than ship a silhouette.
     TextureRefusal,
@@ -73,9 +102,10 @@ pub enum Reason {
 impl Reason {
     /// Classify the resolver's terminal reason (`why`) by explicit markers in
     /// its own words. Deterministic, no model in the loop: the same `why`
-    /// always maps to the same reason. A `why` that names no texture or bytes
-    /// failure is a missing appearance/display row — the only class that earns
-    /// "the client records no model".
+    /// loop: the same `why` always maps to the same reason. A `why` that names
+    /// no texture or bytes failure is a missing appearance/display row — the
+    /// only class that earns "the client records no model" — while a "no
+    /// Creature row" why is a data gap and never does.
     pub fn from_why(why: &str) -> Reason {
         let w = why.to_ascii_lowercase();
         // Texture refusals: the object resolved but a sampled slot had no
@@ -100,6 +130,39 @@ impl Reason {
         if BYTES.iter().any(|marker| w.contains(marker)) {
             return Reason::MissingBytes;
         }
+        // The display row exists but names no world model: a distinct
+        // refusal from a missing display row. The client can carry an icon
+        // for such an item, so this must not print the client-has-no-model
+        // sentence (3,789 corpus entries are this shape).
+        const WORLD_MODEL: &[&str] = &[
+            "no modelresourcesid", "no world model", "no model resources",
+        ];
+        if WORLD_MODEL.iter().any(|marker| w.contains(marker)) {
+            return Reason::NoWorldModel;
+        }
+        // Our data has no Creature row naming this NPC: the world model is
+        // in the client, but the read model's Creature table does not carry
+        // the entity. The bake may record the same measured miss either as
+        // the read model's missing row ("no Creature row names NPC N") or
+        // as an explicit scoped-extract miss ("no row in extract"); both
+        // are a data gap on our side, never a claim about what the client
+        // records (D3-R1: 15,135 NPC pages said otherwise).
+        const CREATURE_ROW: &[&str] = &["no creature row", "no row in extract"];
+        if CREATURE_ROW.iter().any(|marker| w.contains(marker)) {
+            return Reason::NoCreatureRow;
+        }
+        // The display row exists but the appearance row is missing, or the
+        // model resolved to a blank/zero-coverage model. Both are resolver
+        // refusals that must not print the client-has-no-model sentence
+        // (12,732 corpus pages carry a client icon and one of these whys).
+        const APPEARANCE_ROW: &[&str] = &["appearance row", "itemappearance with a display id"];
+        if APPEARANCE_ROW.iter().any(|marker| w.contains(marker)) {
+            return Reason::NoAppearanceRow;
+        }
+        const BLANK_MODEL: &[&str] = &["blank model", "opaque pixels"];
+        if BLANK_MODEL.iter().any(|marker| w.contains(marker)) {
+            return Reason::BlankModel;
+        }
         Reason::NoAppearance
     }
 }
@@ -116,38 +179,70 @@ pub struct Reasons {
     by_key: BTreeMap<String, Reason>,
 }
 
-impl Reasons {
-    /// Read and classify the report. A missing report is a normal cold tree
-    /// (no reasons). An explicitly named report (`NOTTHOTT_RENDER_REPORT`) or
-    /// the bake's default host report is authoritative: a broken one is a
-    /// provenance error and refuses the build by name. A report merely found
-    /// beside a repointed cache is best-effort enrichment — an unusable one is
-    /// ignored rather than fatal, so an unrelated file cannot break a build.
-    pub fn load() -> Reasons {
-        let path = report_path();
-        let strict = report_is_strict();
-        let text = match std::fs::read_to_string(&path) {
-            Ok(text) => text,
-            Err(_) => return Reasons { by_key: BTreeMap::new() },
-        };
-        let value: serde_json::Value = match serde_json::from_str(&text) {
-            Ok(value) => value,
-            Err(e) => return refuse_or_empty(&path, &format!("renders report is not JSON: {e}"), strict),
-        };
-        let Some(entities) = value.get("entities").and_then(|v| v.as_object()) else {
-            return refuse_or_empty(&path, "renders report carries no entities object", strict);
-        };
-        let mut by_key = BTreeMap::new();
-        for (key, record) in entities {
-            if record.get("state").and_then(|v| v.as_str()) != Some("refused") {
-                continue;
-            }
-            let why = record.get("why").and_then(|v| v.as_str()).unwrap_or("");
-            by_key.insert(key.clone(), Reason::from_why(why));
-        }
-        Reasons { by_key }
-    }
+/// The bake report the renderer classified from, for the build to ship.
+///
+/// The build copies this exact file into the tree it builds and records its
+/// sha256: the pages name the resolver's terminal reason, and a reader must
+/// be able to resolve it. A cold build (no report at `report_path()`) has no
+/// source, ships none, and every page carries the honest `Unknown` sentence.
+/// The sha is captured when the report is loaded, so the copy cannot drift
+/// from the report the pages were rendered from; the build re-hashes the
+/// copied bytes and refuses if they differ.
+pub struct ReportSource {
+    pub path: PathBuf,
+    pub sha256: String,
+    pub entities: usize,
+}
 
+struct ReportBlob {
+    reasons: Reasons,
+    source: ReportSource,
+}
+
+static REPORT_BLOB: OnceLock<Option<ReportBlob>> = OnceLock::new();
+
+fn load_report() -> Option<ReportBlob> {
+    let path = report_path();
+    let strict = report_is_strict();
+    let bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        // A missing report is a normal cold tree (no reasons, nothing to ship).
+        Err(_) => return None,
+    };
+    let sha256 = crate::sha256::sha256_hex(&bytes);
+    let value: serde_json::Value = match serde_json::from_slice(&bytes) {
+        Ok(value) => value,
+        Err(e) => {
+            refuse_or_empty(&path, &format!("renders report is not JSON: {e}"), strict);
+            return None;
+        }
+    };
+    let Some(entities) = value.get("entities").and_then(|v| v.as_object()) else {
+        refuse_or_empty(&path, "renders report carries no entities object", strict);
+        return None;
+    };
+    let mut by_key = BTreeMap::new();
+    for (key, record) in entities {
+        if record.get("state").and_then(|v| v.as_str()) != Some("refused") {
+            continue;
+        }
+        let why = record.get("why").and_then(|v| v.as_str()).unwrap_or("");
+        by_key.insert(key.clone(), Reason::from_why(why));
+    }
+    Some(ReportBlob {
+        reasons: Reasons { by_key },
+        source: ReportSource { path, sha256, entities: entities.len() },
+    })
+}
+
+/// The report this process classified from, for the build to ship. `None`
+/// on a cold tree (no report): there is no exact file to ship, and every
+/// page carries the honest "no report naming why" sentence.
+pub fn report_source() -> Option<&'static ReportSource> {
+    REPORT_BLOB.get_or_init(load_report).as_ref().map(|blob| &blob.source)
+}
+
+impl Reasons {
     /// The terminal reason for one entity. With no report entry there is no
     /// resolver verdict to repeat: `Unknown`, never a claim about a model we
     /// cannot see. "The client records no model" is reserved for an explicit
@@ -161,10 +256,16 @@ impl Reasons {
 }
 
 /// The process-wide reasons: the report is read once, before any page is
-/// written, so a broken provenance source fails early and by name.
+/// written, so a broken provenance source fails early and by name. The same
+/// blob carries the source the build ships, so the reasons and the shipped
+/// report cannot come from two different reads.
 pub fn reasons() -> &'static Reasons {
-    static REASONS: OnceLock<Reasons> = OnceLock::new();
-    REASONS.get_or_init(Reasons::load)
+    static REASONS: OnceLock<&'static Reasons> = OnceLock::new();
+    REASONS.get_or_init(|| match REPORT_BLOB.get_or_init(load_report) {
+        Some(blob) => &blob.reasons,
+        // Cold tree: one leaked empty map, so the return stays 'static.
+        None => Box::leak(Box::new(Reasons { by_key: BTreeMap::new() })),
+    })
 }
 
 impl Kind {
@@ -187,6 +288,35 @@ impl Kind {
             }
             (Kind::Npc, Reason::NoAppearance) => {
                 "The client records no model for this creature, so the page shows none."
+            }
+            (Kind::Item, Reason::NoWorldModel) => {
+                "This item has no world model, so the page shows none."
+            }
+            (Kind::Npc, Reason::NoWorldModel) => {
+                "This creature has no world model, so the page shows none."
+            }
+            (Kind::Item, Reason::NoCreatureRow) => {
+                // The marker is NPC-shaped: a Creature row cannot name an
+                // item. If the report ever carries it for an item, the
+                // build has no honest world-model sentence for that
+                // combination, so it names the missing render rather than
+                // guessing.
+                "This build has no baked render for this item and no bake report naming why, so the page shows none."
+            }
+            (Kind::Npc, Reason::NoCreatureRow) => {
+                "The baked asset table has no creature row for this NPC, so the page shows none."
+            }
+            (Kind::Item, Reason::NoAppearanceRow) => {
+                "This item has no appearance row, so the page shows none."
+            }
+            (Kind::Npc, Reason::NoAppearanceRow) => {
+                "This creature has no appearance row, so the page shows none."
+            }
+            (Kind::Item, Reason::BlankModel) => {
+                "This item's model is blank, so the bake refused to draw it and the page shows none."
+            }
+            (Kind::Npc, Reason::BlankModel) => {
+                "This creature's model is blank, so the bake refused to draw it and the page shows none."
             }
             (Kind::Item, Reason::TextureRefusal) => {
                 "The client records a model for this item, but its textures could not all be bound, so the bake refused to draw it and the page shows none."
@@ -556,13 +686,58 @@ mod tests {
             Reason::from_why("no ModelFileData row for ModelResourcesID 16810 (display 1542)"),
             Reason::MissingBytes
         );
-        // Only a missing appearance / creature-display row earns the client-
-        // has-no-model sentence.
+        // A missing item appearance row is its own refusal: the client may
+        // still record an icon, so the page names the missing row, not the
+        // client. A missing creature-display row with no client evidence
+        // keeps the client-has-no-model sentence.
         assert_eq!(
             Reason::from_why("no ItemModifiedAppearance row names item 999"),
-            Reason::NoAppearance
+            Reason::NoAppearanceRow
         );
-        assert_eq!(Reason::from_why("no Creature row names NPC 9999"), Reason::NoAppearance);
+        // A missing Creature row is a data gap in the baked asset table, not a
+        // claim about the client: the pinned 179-row subset is not the
+        // client's full table (full census 841,631; the full-export card
+        // t_606723c5 closes the gap), and the page must not blame the
+        // client for a model it records (D3-R1: 15,135 pages said otherwise).
+        assert_eq!(Reason::from_why("no Creature row names NPC 9999"),
+                   Reason::NoCreatureRow);
+        // The measured miss the scoped client lookup records is the same
+        // data gap, not a second reason.
+        assert_eq!(Reason::from_why("no row in extract for NPC 448"),
+                   Reason::NoCreatureRow);
+        assert_eq!(
+            Kind::Npc.absence(Reason::NoCreatureRow),
+            "The baked asset table has no creature row for this NPC, so the page shows none."
+        );
+        assert!(!Kind::Npc.absence(Reason::NoCreatureRow)
+                    .to_ascii_lowercase()
+                    .contains("client records no model"));
+        // The display row exists but names no world model: a distinct
+        // refusal, and never the client-has-no-model sentence (3,789
+        // corpus entries are this shape).
+        assert_eq!(
+            Reason::from_why(
+                "display 6048 (item 38) carries no ModelResourcesID_0 — this item has no world model"
+            ),
+            Reason::NoWorldModel
+        );
+        // Missing appearance row / blank model: resolver refusals, never the
+        // client-has-no-model sentence (12,732 corpus pages carry a client
+        // icon and one of these whys).
+        assert_eq!(
+            Reason::from_why("no ItemModifiedAppearance row names item 41"),
+            Reason::NoAppearanceRow
+        );
+        assert_eq!(
+            Reason::from_why("item 41 names no ItemAppearance with a display id"),
+            Reason::NoAppearanceRow
+        );
+        assert_eq!(
+            Reason::from_why(
+                "rendered 0/102400 opaque pixels (< 1% coverage) — refusing to publish a blank model"
+            ),
+            Reason::BlankModel
+        );
     }
 
     #[test]
@@ -576,8 +751,15 @@ mod tests {
         for (kind, reason) in [
             (Kind::Item, Reason::TextureRefusal),
             (Kind::Item, Reason::MissingBytes),
+            (Kind::Item, Reason::NoWorldModel),
             (Kind::Npc, Reason::TextureRefusal),
             (Kind::Npc, Reason::MissingBytes),
+            (Kind::Npc, Reason::NoWorldModel),
+            (Kind::Item, Reason::NoAppearanceRow),
+            (Kind::Npc, Reason::NoAppearanceRow),
+            (Kind::Item, Reason::BlankModel),
+            (Kind::Npc, Reason::BlankModel),
+            (Kind::Npc, Reason::NoCreatureRow),
         ] {
             let page = figure_in(&dir, kind, "19019", "Thunderfury", reason);
             assert!(page.contains("render-none"), "{page}");

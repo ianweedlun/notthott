@@ -66,6 +66,11 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--model", required=True, type=Path)
     ap.add_argument("--dist", type=Path, help="a render of --model")
+    ap.add_argument("--report", type=Path,
+                    help="the bake run report the dist was rendered from "
+                         "(default: wow-sync/router/data/asset-renders.json "
+                         "above the model, when present) — page_gate cross-checks "
+                         "every page against its report why")
     ap.add_argument("--render", action="store_true", help="render --model to --out first")
     ap.add_argument("--out", type=Path)
     ap.add_argument("--professions-map", type=Path)
@@ -101,12 +106,25 @@ def main() -> int:
         print("REAL_MODEL_GATE: --dist or --render is required", file=sys.stderr)
         return 2
 
+    report = args.report
+    if report is None:
+        # The bake's report sits above the model in the real corpus layout
+        # (wow-sync/router/data/asset-renders.json); use it when it is there
+        # so the full-scale gate runs the report cross-check too. Absent is
+        # not an error: a cold tree has no report to cross-check against.
+        for parent in args.model.parents:
+            candidate = parent / "router/data/asset-renders.json"
+            if candidate.is_file():
+                report = candidate
+                break
+
     failures = 0
     for gate in ("testing/item_page_gate.py", "testing/page_gate.py"):
-        proc = subprocess.run(
-            [sys.executable, str(REPO / gate), "--model", str(args.model),
-             "--dist", str(dist)],
-            capture_output=True, text=True)
+        cmd = [sys.executable, str(REPO / gate), "--model", str(args.model),
+               "--dist", str(dist)]
+        if gate.endswith("page_gate.py") and report is not None:
+            cmd += ["--report", str(report)]
+        proc = subprocess.run(cmd, capture_output=True, text=True)
         print(proc.stdout.strip())
         if proc.returncode != 0:
             failures += 1

@@ -26,6 +26,7 @@ import pathlib
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 # NOTTHOTT_REPO lets the shipped script be dogfooded from a worktree against
@@ -40,6 +41,7 @@ PREVIOUS = CACHE / "previous"
 STAMP = CACHE / "served.json"
 LOCK = CACHE / "deploy.lock"
 READ_MODEL = REPO / "wow-sync" / "databases" / "recipes" / "wow-forever-db" / "wow_read.db"
+MARKET_BOOK = REPO / "data" / "market" / "us-house-111"
 TABLES = (REPO / "wow-sync" / "databases" / "polestar" / "data" / "sources"
           / "client-tables" / "1.60.1.71427")
 SKILL_LINE = TABLES / "SkillLine.csv"
@@ -53,8 +55,8 @@ class Refuse(Exception):
     """A named refusal: the reason is the output, not a traceback."""
 
 
-def run(cmd):
-    proc = subprocess.run(cmd, cwd=str(REPO), capture_output=True, text=True)
+def run(cmd, cwd=None):
+    proc = subprocess.run(cmd, cwd=str(cwd or REPO), capture_output=True, text=True)
     if proc.returncode != 0:
         tail = ((proc.stdout or "")[-700:] + (proc.stderr or "")[-700:]).strip()
         raise Refuse("{} failed (exit {}): {}".format(
@@ -125,14 +127,72 @@ def build_renderer():
 def render():
     shutil.rmtree(str(CANDIDATE), ignore_errors=True)
     shutil.rmtree(str(STAGING), ignore_errors=True)
-    run([str(RENDERER), "--read-model", str(READ_MODEL), "--out", str(CANDIDATE),
-         "--professions-map", str(SKILL_LINE), "--icons", str(ICONS)])
+    command = [str(RENDERER), "--read-model", str(READ_MODEL), "--out", str(CANDIDATE),
+               "--professions-map", str(SKILL_LINE), "--icons", str(ICONS)]
+    if MARKET_BOOK.is_dir():
+        # The market pages are a capability, not a default: a deploy without
+        # the pinned book still renders the named absence, and the gate
+        # below refuses a tree that claims a snapshot it does not carry.
+        command += ["--market", str(MARKET_BOOK)]
+    run(command)
 
 
 def gates():
-    run(["python3", "testing/make_fixture_golden.py", "--check"])
+    _fixture_gate_cold()
     run(["python3", "testing/real_model_gate.py", "--model", str(READ_MODEL),
          "--dist", str(CANDIDATE), "--professions-map", str(SKILL_LINE)])
+    if MARKET_BOOK.is_dir():
+        run(["python3", "testing/market_page_gate.py",
+             "--dist", str(CANDIDATE), "--market", str(MARKET_BOOK),
+             "--model", str(READ_MODEL)])
+
+
+def _fixture_gate_cold() -> None:
+    """Run the fixture pin in a clean checkout of the same sha.
+
+    The fixture baseline is a cold build. The renderer reads the bake
+    report/cache by fixed path under the repo, and the deploy host's served
+    tree carries the published corpus under site/dist/renders, so checking
+    the fixture in the deploy tree would go warm and fail on absence
+    sentences that are not drift. A temporary worktree of the same sha has
+    neither the host outputs nor the served corpus; the check runs there
+    and the worktree is removed.
+    """
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="notthott-fixture-gate-"))
+    clean = tmp / "repo"
+    added = False
+    try:
+        run(["git", "worktree", "add", "--detach", str(clean), "HEAD"])
+        added = True
+        run(["python3", "testing/make_fixture_golden.py", "--check"], cwd=clean)
+    finally:
+        if added:
+            run(["git", "worktree", "remove", "--force", str(clean)], cwd=REPO)
+        shutil.rmtree(str(tmp), ignore_errors=True)
+
+
+def _fixture_gate_cold() -> None:
+    """Run the fixture pin in a clean checkout of the same sha.
+
+    The fixture baseline is a cold build. The renderer reads the bake
+    report/cache by fixed path under the repo, and the deploy host's served
+    tree carries the published corpus under site/dist/renders, so checking
+    the fixture in the deploy tree would go warm and fail on absence
+    sentences that are not drift. A temporary worktree of the same sha has
+    neither the host outputs nor the served corpus; the check runs there
+    and the worktree is removed.
+    """
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="notthott-fixture-gate-"))
+    clean = tmp / "repo"
+    added = False
+    try:
+        run(["git", "worktree", "add", "--detach", str(clean), "HEAD"])
+        added = True
+        run(["python3", "testing/make_fixture_golden.py", "--check"], cwd=clean)
+    finally:
+        if added:
+            run(["git", "worktree", "remove", "--force", str(clean)], cwd=REPO)
+        shutil.rmtree(str(tmp), ignore_errors=True)
 
 
 def swap(sha):
@@ -204,10 +264,14 @@ def main():
                     help="print served stamp vs origin/main; do nothing")
     ap.add_argument("--force", action="store_true",
                     help="redeploy even when the stamp matches main")
+    ap.add_argument("--sha", default="",
+                    help="deploy this commit instead of origin/main "
+                         "(QA of a PR head without merging)")
     args = ap.parse_args()
 
     git("fetch", "-q", "origin")
-    sha = git("rev-parse", "origin/main").strip()
+    sha = args.sha or git("rev-parse", "origin/main").strip()
+    sha = git("rev-parse", sha).strip()
     stamp = read_stamp()
     served = (stamp or {}).get("sha", "NO-STAMP")
 

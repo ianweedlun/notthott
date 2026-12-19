@@ -39,8 +39,21 @@ let block = renders::figure(Kind::Item, &item.id.to_string(), &title);
   appearance / creature-display row exists says the client records no model —
   `<p class="render render-none" data-render="absent">The client records no
   model for this item, so the page shows none.</p>` A chain that resolved but
-  could not be textured, or whose bytes could not be fetched or drawn, gets its
-  own honest wording instead of blaming the client for a model it does record.
+  could not be textured, or whose bytes could not be fetched or drawn, gets
+  its own honest wording instead of blaming the client for a model it does
+  record. A display row that exists but carries no `ModelResourcesID_0` gets
+  its own sentence — `This item has no world model, so the page shows none.`
+  — because the client may still record an icon; the page names the missing
+  world model rather than blaming the client for a model it does record. A
+  missing appearance row gets `This item has no appearance row, so the page
+  shows none.` and a blank/zero-coverage model gets `This item's model is
+  blank, so the bake refused to draw it and the page shows none.` — 12,732
+  corpus pages carry a client icon and one of these whys, and the page must
+  name the resolver's refusal instead of the client. When the read model has
+  no Creature row for the NPC at all — the world model is in the client but
+  not in our data — the page names the gap rather than blaming the client:
+  `The baked asset table has no creature row for this NPC, so the page shows
+  none.`
   A build with no report has NO terminal reason, so it names the missing
   source: `<p class="render render-none" data-render="absent">This build has
   no baked render for this item and no bake report naming why, so the page
@@ -58,9 +71,13 @@ once from the run report. A build with no report (CI, the fixture build) has no
 terminal reason for any entity: `Reason::Unknown` names the missing baked
 render and report, so a cold tree never converts that ignorance into a claim
 about what the client does or does not record. `testing/page_gate.py` holds the
-copy of all four terminal-reason sentences per kind and refuses by name when
+copy of every terminal-reason sentence per kind and refuses by name when
 "the client records no model" appears on a page carrying a client-recorded
-display/appearance id (or any sentence outside that table).
+display/appearance id (or any sentence outside that table). With
+`--report <bake-report.json>` it also cross-checks every page against the
+report's own `why` for that page: the page must read that reason's sentence,
+so a data-gap why can never print the client sentence and any other
+report/page disagreement is refused by name.
 
 Variants, for a page that needs them:
 
@@ -187,16 +204,19 @@ runs one), no generated render pixel is tracked while both cache paths stay
 gitignored, and the bake's self-test must report its blank-refusal and receipt
 checks (D2/D5). Wired into the `contract` job in `.github/workflows/ci.yml`.
 
-## What is still owed
+## Corpus receipt (2026-12-18)
 
-`render_item_page` embeds the component (card t_ae4bc509): every item page —
-weapons included, they share the page — leads its card with the render or the
-absence sentence, and `testing/item_page_gate.py`'s `model-render` rule holds
-it there. The NPC detail page embeds it too: `render_npc_page` calls `figure`
-with the page's roster id and puts the block under the intro, and
-`testing/page_gate.py`'s `npc-render` rule checks both shapes on every NPC
-page — cold, and against a one-id scratch cache so the id key is exercised.
+The full read-model corpus was baked at head `fb8011dc27` with the shipped
+`asset_renders.py`: 34,699 entities, of which 2,593 rendered
+(2,485 item / 108 NPC) and 32,106 refused by name — 31,675 NoAppearance,
+279 TextureRefusal, 152 MissingBytes. The report is
+`wow-sync/router/data/asset-renders.json` (5,984,184 bytes, sha256
+`3ae47559af8fbaeeecb4dc2fbcbdc61ccc79fc3ea95b250acd2b5decc61a1178`);
+the cache and the served copy are host-local and gitignored, and the build
+copies each drawn render into the tree it builds (`renders::source`), so a
+deploy with the cache present ships exactly the bytes its pages link.
 
-The live corpus shows the absence until a bake has run on the host: the cache
-is gitignored, and a tree with no cache is byte-identical to the committed
-goldens by construction.
+A cold build with no report shows the honest missing-bake reason — never a
+claim about the client (PR #694). To serve renders, run the bake and publish
+the report + cache on the deploy host before the next build; without them
+the pages correctly lead with named absences.
