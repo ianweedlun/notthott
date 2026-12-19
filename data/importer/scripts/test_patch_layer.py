@@ -11,6 +11,7 @@ Run: python3 -m unittest test_patch_layer -v
 
 from __future__ import annotations
 
+import hashlib
 import os
 import sys
 import unittest
@@ -18,6 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import patch_layer as pl  # noqa: E402
+import cdn_assembler as ca  # noqa: E402
 
 CLONE = Path("/home/ian/projects/notthott/wow-sync/clones/cascette-rs")
 FIXTURES = CLONE / "crates/cascette-formats/test_fixtures/zbsdiff"
@@ -110,6 +112,84 @@ class PatchLayerTests(unittest.TestCase):
                 self.assertEqual(covered, [("patch-archive", "56a65a0c4e0d5ef16fa7debbfa9c9146")])
             else:
                 self.assertEqual(covered, [], (fid, covered))
+
+
+class EncodeAndResolveTests(unittest.TestCase):
+    def test_blte_encode_single_roundtrip(self):
+        for payload in (b"", b"x", bytes(range(256)) * 10):
+            for compress in (True, False):
+                blob = ca.blte_encode_single(payload, compress=compress)
+                decoded, encrypted = ca.blte_decode(blob)
+                self.assertEqual(decoded, payload, (len(payload), compress))
+                self.assertEqual(encrypted, [])
+
+    def test_stub_marker_labels_static_stub(self):
+        payload = bytearray(b"WDC5" + b"\x00" * 1000)
+        payload[136:140] = (1174).to_bytes(4, "little")
+        build = b"WOWSTATIC_1_60_1_70399"
+        payload[200:200 + len(build)] = build
+        marker = ca.stub_marker(bytes(payload))
+        self.assertIsNotNone(marker)
+        self.assertEqual(marker["build"], "WOWSTATIC_1_60_1_70399")
+        self.assertEqual(marker["header_field_136"], 1174)
+        self.assertIsNone(ca.stub_marker(b"NOTWDC5" + b"\x00" * 100))
+
+    def test_base_satisfied_wins_and_refused_names_tact_residue(self):
+        target = b"TARGET" * 100
+        residue = b"RESIDUE" * 100
+        target_key = hashlib.md5(target).digest()
+        other_key = hashlib.md5(b"OTHER").digest()
+
+        def fetch_slot(ck):
+            if ck == target_key:
+                return {"ekey": ck, "encoded": ca.blte_encode_single(target), "decoded": target, "encrypted": 0}
+            return {"ekey": ck, "encoded": ca.blte_encode_single(residue), "decoded": residue, "encrypted": 6}
+
+        def apply_patch(src, patch):
+            raise AssertionError("apply must not run when the base slot satisfies the key")
+
+        res = ca.resolve_fid(1, [target_key], [], fetch_slot, apply_patch)
+        self.assertEqual(res["status"], "base_satisfied")
+        self.assertIsNotNone(res["resolution"])
+        self.assertEqual(res["resolution"]["md5"], target_key.hex())
+        self.assertEqual(res["resolution"]["encoded_blob"], ca.blte_encode_single(target))
+
+        res2 = ca.resolve_fid(2, [other_key], [], fetch_slot, apply_patch)
+        self.assertEqual(res2["status"], "refused")
+        self.assertIn("TACT/encrypted residue", res2["reason"])
+        self.assertEqual(res2["keys"][0]["encrypted_chunks"], 6)
+
+    def test_patch_path_applies_and_verifies_only_with_blobs(self):
+        patches = [p for p in FIXTURES.glob("*.zbsdiff")
+                   if (FIXTURES / (p.name[:-8] + ".old")).is_file()
+                   and (FIXTURES / (p.name[:-8] + ".new")).is_file()]
+        if not patches:
+            self.skipTest(f"no ZBSDIFF triplets in {FIXTURES}")
+        patch = patches[0]
+        old = (FIXTURES / (patch.name[:-8] + ".old")).read_bytes()
+        new = (FIXTURES / (patch.name[:-8] + ".new")).read_bytes()
+        target_key = hashlib.md5(new).digest()
+        hit = {"fid": 3, "key": target_key, "manifest": "test",
+               "source": old, "target": target_key, "patch": patch.read_bytes()}
+
+        def fetch_slot(ck):
+            # base slot is a residue, not the content
+            return {"ekey": ck, "encoded": ca.blte_encode_single(b"residue"),
+                    "decoded": b"residue", "encrypted": 4}
+
+        def apply_patch(src, p):
+            return pl.apply_zbsdiff(src, p)
+
+        refused = ca.resolve_fid(3, [target_key], [hit], fetch_slot, apply_patch)
+        self.assertEqual(refused["status"], "refused")
+        self.assertIn("--blobs-json", refused["reason"])
+
+        resolved = ca.resolve_fid(3, [target_key], [hit], fetch_slot, apply_patch,
+                                 blobs={3: {"source": old, "patch": patch.read_bytes()}})
+        self.assertEqual(resolved["status"], "patched")
+        self.assertEqual(resolved["resolution"]["md5"], target_key.hex())
+        decoded, _ = ca.blte_decode(resolved["resolution"]["encoded_blob"])
+        self.assertEqual(decoded, new)
 
 
 if __name__ == "__main__":
