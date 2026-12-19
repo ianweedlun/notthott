@@ -317,6 +317,10 @@ jobs:
         # Pure decision functions for .github/workflows/auto-merge.yml: arm
         # guards, the update-branch vs real-push split, and carry-forward.
         run: python3 testing/auto_merge.py --self-test
+      - name: the deploy lane exact-head/stamp helpers hold (unit test)
+        # Pure helpers for checkout HEAD, stamp sha/lane/target, and the
+        # dirty-checkout refusal. No live deploy, no shared checkout.
+        run: python3 testing/deploy_lane_gate.py --self-test
       - name: a fork PR never arms (fixture)
         run: bash testing/fixtures/fork_arm_refuse.sh
       - name: the premise-staleness decisions hold (unit test)

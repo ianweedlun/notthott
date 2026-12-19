@@ -1,0 +1,17 @@
+### Added
+
+- `site/serve/deploy_bleeding_edge.py` — records a lane version and target
+  class (`main` vs `pr-head`) in `served.json`; asserts the checked-out
+  `HEAD` equals the resolved target before building; asserts the served
+  stamp sha/lane/target before and after live verify. A mismatch refuses
+  and rolls back to the previous tree/stamp.
+- `testing/deploy_lane_gate.py` — self-test with fake `git`/`read_stamp`
+  seams for the exact-head, dirty-checkout, stamp sha/lane/target, and
+  missing-stamp paths.
+- `ci.yml` — runs the deploy-lane helper self-test.
+
+### Changed
+
+- `gates()` comment now records that `real_model_gate` carries
+  `item_page_gate`, `page_gate` (with the report when present), and
+  `precedence_gate`; market is separate and conditional.

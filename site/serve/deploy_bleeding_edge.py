@@ -48,6 +48,7 @@ SKILL_LINE = TABLES / "SkillLine.csv"
 ICONS = TABLES / "icons"
 RENDERER = REPO / "site" / "render" / "target" / "release" / "notthott-site"
 BUILD = "1.60.1.71427"
+LANE_VERSION = "deploy-lane-hardening-1"
 FRONT_DOOR = "http://127.0.0.1:8765"
 
 
@@ -105,11 +106,20 @@ def release_lock():
         pass
 
 
+def assert_head(sha):
+    """The lane must build exactly the sha it was asked to build."""
+    head = git("rev-parse", "HEAD").strip()
+    if head != sha:
+        raise Refuse("checked-out HEAD {} != target {}".format(
+            head[:12], sha[:12]))
+
+
 def checkout(sha):
     dirty = git("status", "--porcelain", "--untracked-files=no").strip()
     if dirty:
         raise Refuse("checkout has tracked changes; refusing to move HEAD: " + dirty[:400])
     git("checkout", "--detach", sha)
+    assert_head(sha)
 
 
 def build_model(sha):
@@ -139,6 +149,10 @@ def render():
 
 def gates():
     _fixture_gate_cold()
+    # real_model_gate runs item_page_gate, page_gate (with the report when
+    # one is present), and precedence_gate on the candidate; market is
+    # separate and only when the pinned book exists. A red gate here never
+    # reaches swap().
     run(["python3", "testing/real_model_gate.py", "--model", str(READ_MODEL),
          "--dist", str(CANDIDATE), "--professions-map", str(SKILL_LINE)])
     if MARKET_BOOK.is_dir():
@@ -195,7 +209,19 @@ def _fixture_gate_cold() -> None:
         shutil.rmtree(str(tmp), ignore_errors=True)
 
 
-def swap(sha):
+def stamp_payload(sha, target, rendered_at=None):
+    return {
+        "sha": sha,
+        "lane": LANE_VERSION,
+        "target": target,
+        "read_model_build": BUILD,
+        "rendered_at": rendered_at or time.strftime(
+            "%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "dist": str(DIST),
+    }
+
+
+def swap(sha, target):
     shutil.rmtree(str(PREVIOUS), ignore_errors=True)
     if DIST.exists():
         os.rename(str(DIST), str(PREVIOUS))
@@ -205,15 +231,26 @@ def swap(sha):
         if PREVIOUS.exists():
             os.rename(str(PREVIOUS), str(DIST))
         raise Refuse("swap failed, previous tree restored: " + str(exc))
-    STAMP.write_text(json.dumps({
-        "sha": sha,
-        "read_model_build": BUILD,
-        "rendered_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "dist": str(DIST),
-    }, sort_keys=True) + "\n")
+    STAMP.write_text(json.dumps(
+        stamp_payload(sha, target), sort_keys=True) + "\n")
 
 
-def verify_live(sha):
+def assert_stamp(sha, target=None):
+    stamp = read_stamp()
+    if not stamp or stamp.get("sha") != sha:
+        got = (stamp or {}).get("sha", "NO-STAMP")
+        raise Refuse("served stamp sha {} != target {}".format(
+            str(got)[:12], sha[:12]))
+    if stamp.get("lane") != LANE_VERSION:
+        raise Refuse("served lane {} != deployed lane {}".format(
+            stamp.get("lane"), LANE_VERSION))
+    if target is not None and stamp.get("target") != target:
+        raise Refuse("served target {} != requested target {}".format(
+            stamp.get("target"), target))
+
+
+def verify_live(sha, target=None):
+    assert_stamp(sha, target)
     # The /ask/ surface is loaded once at process start. The unit reloads
     # itself on a new stamp only when the running process already carries
     # that reload code; on the first boot of it (and after a deploy that
@@ -240,6 +277,7 @@ def verify_live(sha):
     if BUILD not in index:
         raise Refuse("build chip {} absent from the served /".format(BUILD))
     run(["python3", "testing/zone_live_smoke.py"])
+    assert_stamp(sha, target)
 
 
 def rollback(sha, stamp_before):
@@ -285,16 +323,17 @@ def main():
     if not acquire_lock():
         return 0  # a live deploy already owns this pass
 
-    print("REDEPLOY {} -> {}".format(served[:9], sha[:9]), flush=True)
+    target = "pr-head" if args.sha else "main"
+    print("REDEPLOY {} -> {} ({})".format(served[:9], sha[:9], target), flush=True)
     try:
         checkout(sha)
         build_model(sha)
         build_renderer()
         render()
         gates()
-        swap(sha)
+        swap(sha, target)
         try:
-            verify_live(sha)
+            verify_live(sha, target)
         except Refuse as exc:
             rollback(sha, stamp)
             raise Refuse("post-swap live verify failed, previous tree restored: " + str(exc))
@@ -304,9 +343,9 @@ def main():
     finally:
         release_lock()
 
-    print("LANDED {} served from {}; build {}; dist mtime {}".format(
-        sha, DIST, BUILD, time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(
-            DIST.stat().st_mtime))), flush=True)
+    print("LANDED {} served from {}; build {}; lane {}; target {}; dist mtime {}".format(
+        sha, DIST, BUILD, LANE_VERSION, target, time.strftime(
+            "%Y-%m-%dT%H:%M:%SZ", time.gmtime(DIST.stat().st_mtime))), flush=True)
     return 0
 
 
