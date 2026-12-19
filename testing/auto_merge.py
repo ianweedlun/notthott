@@ -418,8 +418,8 @@ def cmd_heal_behind():
             print(f"SKIP: PR #{number} — {reason}")
             continue
         commit = json.loads(gh("api", f"repos/{repo()}/commits/{pr['headRefOid']}"))
-        commit_date = commit.get("committer", {}).get("date") \
-            or commit.get("author", {}).get("date")
+        commit_date = commit.get("commit", {}).get("committer", {}).get("date") \
+            or commit.get("commit", {}).get("author", {}).get("date")
         if not commit_date:
             print(f"SKIP: PR #{number} — head commit has no date; refusing to race")
             continue
