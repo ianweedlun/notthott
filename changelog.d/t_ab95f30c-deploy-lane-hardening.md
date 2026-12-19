@@ -12,6 +12,12 @@
   seams for the exact-head, dirty-checkout, stamp sha/lane/target, and
   missing-stamp paths.
 - `ci.yml` — runs the deploy-lane helper self-test.
+- `.github/workflows/heal-behind.yml` — every 15 minutes (plus manual
+  dispatch), runs `testing/auto_merge.py heal-behind` to call
+  `gh pr update-branch` on open, non-release, non-held PRs that fell
+  behind main. It never arms, labels, or merges; the new head re-runs CI
+  and the verify lane re-decides. Skips `verify/pass`, drafts, forks,
+  held/superseded PRs, and `release/*` branches (owner word required).
 
 ### Changed
 
