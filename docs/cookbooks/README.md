@@ -40,4 +40,12 @@ the entry, and an unfilled checklist keeps the cookbook "planned".
 |---|---|---|---|
 | [ItemSparse (CASC half, DB2 export)](itemsparse-casc-half.md) | cascette-rs, Polestar Forge | run | planned — checklist drafted 2026-12-16; gate not wired |
 | BLP icon decode | warcraft-rs `wow-blp` | link | in review (PR #616; replaces the Node decoder) |
-| WDC5 DB2 reader | wowdev/DBCD (optional) | run | planned, optional |
+| [WDC5 DB2 reader + full-table index/acceptance](wdc5-reader.md) | wowdev/DBCD (MIT, 2.1.3), cross-checks wow.export (MIT, 0.2.20) and wow_db2 (MIT, 0.1.0) | run | planned — reader routes pinned; full patched payload/patch layer missing; gate not wired |
+
+The WDC5 reader is a read/acceptance step, not a payload source. The
+build/file index (`files-71427.json`), the table/fd index (`census`) and the
+35-table extraction index (`manifest`) tell you what is pinned and what
+should be there; they do not contain the full 841,631/1,108,759/1,365,368
+rows. The reader recipe refuses stubs, residues, 179-row subsets and
+zero-filled blind chunks, and it resolves the 15,133 downstream lookup only
+after the full `Creature` export exists.
