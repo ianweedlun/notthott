@@ -1,0 +1,33 @@
+name: heal-behind
+
+# Sweep open, non-release PRs that fell behind main back into the lane.
+# This is update-branch only: it never arms, labels, or merges. The push
+# runs the ordinary disarm/sync path, CI re-runs on the new head, and the
+# verify lane re-decides from there. A PR with verify/pass, a draft, a fork,
+# a held/superseded PR, or a release branch is left alone (owner word).
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: heal-behind
+  cancel-in-progress: false
+
+jobs:
+  heal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: update-branch open reset/behind PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: python3 testing/auto_merge.py heal-behind
