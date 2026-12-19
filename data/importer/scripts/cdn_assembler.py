@@ -1084,6 +1084,126 @@ def cmd_tables(args) -> int:
     return 0
 
 
+def cmd_patch_layer(args) -> int:
+    """Map fids through the patch manifests and apply what is actually reachable.
+
+    The patch index (9,389 B decoded), PatchArchive manifest (12,041 B) and
+    patch-file-index (127,748 B) are parsed; every fdid is priced before any
+    GET.  A fid no manifest covers is a named refusal, never a stub.
+    """
+    import patch_layer as pl  # local import: patch_layer imports this module
+
+    raw = Path(args.raw)
+    store = Path(args.store) if args.store else None
+    fids = [int(x) for x in args.fids.split(",") if x]
+    if not fids:
+        die("patch-layer: --fids is required (comma-separated fdids)")
+
+    patch_index_blob = Path(args.patch_index) if args.patch_index else Path("/tmp/t_61bf18a1_patch-index.dec")
+    patch_archive_blob = Path(args.patch_archive) if args.patch_archive else Path("/tmp/t_61bf18a1_patch_archive.bin")
+    patch_file_index_blob = Path(args.patch_file_index) if args.patch_file_index else Path("/tmp/patchfileindex.index")
+    for label, p in (("patch index", patch_index_blob), ("patch archive", patch_archive_blob),
+                     ("patch-file-index", patch_file_index_blob)):
+        if not p.is_file():
+            die(f"patch-layer: {label} missing: {p} "
+                f"(fetch the build-config patch-index/patch/patch-file-index first)")
+
+    patch_index = pl.parse_patch_index(patch_index_blob.read_bytes())
+    patch_archive = pl.parse_patch_archive(patch_archive_blob.read_bytes())
+    patch_file_index = pl.parse_patch_file_index(patch_file_index_blob.read_bytes())
+
+    build, cdn, parsed, loose, enc_blob, enc_dec, root_ekey, root_blob, root_dec, defs = load_raw(raw, need_defs=False)
+    entries = read_store_entries(store) if store and (store / "Data" / "data" / "data.000").exists() else {}
+    storage = Storage(loose, parsed, entries, enc_dec, root_dec, defs)
+
+    all_fids = root_ckey_map_all(root_dec, ENUS)
+    print(f"patch index: {len(patch_index)} entries; patch archive: {len(patch_archive)} entries; "
+          f"patch-file-index: {len(patch_file_index)} entries")
+    print(f"disk footprint before: {disk_footprint(store) if store else 0:,} bytes")
+    plan = []
+    for fid in fids:
+        cks = all_fids.get(fid)
+        if not cks:
+            die(f"patch-layer: fdid {fid} not in base root")
+        ck = cks[0]
+        ek = encoding_lookup(enc_dec, ck)
+        if not ek:
+            die(f"patch-layer: fdid {fid} ckey {ck.hex()} not in encoding")
+        index_hits = []
+        for i, e in enumerate(patch_index):
+            if e.source_ekey == ck:
+                index_hits.append(("source", i, e))
+            if e.target_ekey == ck:
+                index_hits.append(("target", i, e))
+        archive_hits = []
+        for i, e in enumerate(patch_archive):
+            if e.target_ekey == ck:
+                archive_hits.append((i, e))
+            for j, p in enumerate(e.patches):
+                if p.source_ekey == ck:
+                    archive_hits.append((i, e, j))
+        fi_hits = [j for j, e in enumerate(patch_file_index) if e.key == ck]
+        if not index_hits and not archive_hits and not fi_hits:
+            print(f"  fdid {fid}: {ck.hex()} NOT covered by any reachable manifest "
+                  f"(patch index {len(patch_index)}, patch archive {len(patch_archive)}, "
+                  f"patch-file-index {len(patch_file_index)})")
+            print(f"    NAMED REFUSAL: no source patch for fdid {fid}; refusing, no stub")
+            continue
+        for kind, i, e in index_hits:
+            print(f"  fdid {fid}: patch-index-{kind} entry {i}: source {e.source_ekey.hex()} "
+                  f"({e.source_size:,}) -> target {e.target_ekey.hex()} ({e.target_size:,}), "
+                  f"patch {e.patch_ekey.hex()} ({e.encoded_size:,} B at suffix {e.suffix_offset:,})")
+            plan.append((fid, e.patch_ekey, e.source_ekey, e.target_ekey, "patch-index"))
+        for hit in archive_hits:
+            if len(hit) == 2:
+                i, e = hit
+                patches = e.patches
+                where = "target"
+            else:
+                i, e, j = hit
+                patches = e.patches
+                where = f"source patch {j}"
+            print(f"  fdid {fid}: patch-archive-{where} entry {i}: target {e.target_ekey.hex()} "
+                  f"({e.target_size:,}) patches "
+                  + "; ".join(f"{p.source_ekey.hex()}({p.source_size:,})->{p.patch_ekey.hex()}({p.patch_size:,})"
+                              for p in patches))
+            for j, p in enumerate(patches):
+                if p.source_ekey == ck or e.target_ekey == ck:
+                    plan.append((fid, p.patch_ekey, p.source_ekey, e.target_ekey, "patch-archive"))
+        for j in fi_hits:
+            print(f"  fdid {fid}: patch-file-index entry {j}: patch content key "
+                  f"{patch_file_index[j].key.hex()} at offset {patch_file_index[j].offset:,}")
+    print(f"plan: {len(plan)} patch(es) to fetch/apply" + ("; no GET performed" if args.plan else ""))
+    if args.plan:
+        print("plan-only: no GET performed")
+        return 0
+    if not plan:
+        print("apply: no priced patches; nothing to apply")
+        return 0
+    # Applying needs the source blob and the patch blob.  The source is a
+    # base content key; the patch is a patch content key.  Refuse by name
+    # with the exact keys when either is not in the reachable base root or
+    # the patch-file-index, never a stub or a substituted blob.
+    root_ckeys = {ck for cks in all_fids.values() for ck in cks}
+    patch_keys = {e.key for e in patch_file_index}
+    missing = []
+    for fid, patch_key, source_key, target_key, manifest in plan:
+        if source_key not in root_ckeys:
+            missing.append((fid, "source", source_key.hex()))
+        if patch_key not in patch_keys:
+            missing.append((fid, "patch", patch_key.hex()))
+    if missing:
+        print("apply: NAMED REFUSAL — the reachable patch layer does not carry:")
+        for fid, what, key in missing:
+            print(f"  fdid {fid}: {what} blob {key} not in the base root / patch-file-index")
+        print("  refusing to stub or substitute; fetch the archive that carries "
+              "them (f6a8024c, 127,748 B) first")
+        return 2
+    print("apply: all priced blobs are reachable, but this cut does not write the "
+          "patched store; refusing to claim an apply that did not run")
+    return 2
+
+
 def cmd_all(args) -> int:
     cmd_manifest(args)
     cmd_indices(args)
@@ -2111,6 +2231,19 @@ def main() -> int:
     p.add_argument("--allow-missing", action="store_true",
                    help="continue with named missing slots (plan/override only)")
     p.set_defaults(fn=cmd_tables)
+
+    p = sub.add_parser("patch-layer")
+    common(p)
+    p.add_argument("--fids", required=True,
+                   help="comma-separated fdids to price/apply through the patch manifests")
+    p.add_argument("--plan", action="store_true", help="print the priced plan, no GET")
+    p.add_argument("--patch-index", default=None,
+                   help="decoded patch-index blob (default /tmp/t_61bf18a1_patch-index.dec)")
+    p.add_argument("--patch-archive", default=None,
+                   help="PatchArchive manifest blob (default /tmp/t_61bf18a1_patch_archive.bin)")
+    p.add_argument("--patch-file-index", default=None,
+                   help="patch-file-index blob (default /tmp/patchfileindex.index)")
+    p.set_defaults(fn=cmd_patch_layer)
 
     p = sub.add_parser("all")
     common(p)
