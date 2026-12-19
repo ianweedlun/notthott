@@ -71,14 +71,21 @@ def stamp_fingerprint(root: Path) -> str | None:
     return hashlib.sha256(STAMP_PATH.read_bytes()).hexdigest()
 
 
+def _concrete_id(route: str) -> int | None:
+    """The id in a concrete /<kind>/<id>/ route, else None."""
+    match = re.fullmatch(r"/(?:item|quest|spell|npc)/(\d+)/", route)
+    return int(match.group(1)) if match else None
+
+
 class AskSurface:
     """The /ask/ dispatch route's dependencies, loaded once at startup.
 
     Engine by path (stdlib owns the `site` name), capabilities register
     cross-checked at load (cap-drift refuses), and the name resolver over
-    the served root's committed search.json: a name resolves only when
-    exactly one committed URL carries it — ambiguity is a named absence,
-    never a guess.
+    the served root's committed search.json: a name resolves to the row of
+    the page kind the ask intent asks for, first in index order when the
+    kind repeats the name. Cross-kind duplicates no longer hide a row behind
+    a generic absence.
     """
 
     def __init__(self, root: Path):
@@ -90,11 +97,15 @@ class AskSurface:
         self.pair = module.load_engine()  # raises CapDriftError on drift
         entries = json.loads((root / "search.json").read_text(encoding="utf-8"))
         by_name: dict[str, set[str]] = {}
+        by_kind_name: dict[tuple[str, str], list[int]] = {}
         url_ids: dict[str, int] = {}
         for entry in entries:
             by_name.setdefault(entry["name"].casefold(), set()).add(entry["url"])
+            by_kind_name.setdefault(
+                (entry["kind"], entry["name"].casefold()), []).append(entry["id"])
             url_ids[entry["url"]] = entry["id"]
         self._by_name = by_name
+        self._by_kind_name = by_kind_name
         self._url_ids = url_ids
         # The /ask/ sheet ships beside site.css in the served tree (the
         # renderer writes both). The link pins the served bytes' own hash,
@@ -116,16 +127,42 @@ class AskSurface:
             % hashlib.sha256(omnibar_bytes).hexdigest()[:16]
         )
 
-    def resolver(self, name: str):
-        """The engine's contract: name -> page id (never a URL)."""
+    def resolver(self, name: str, kind: str | None = None):
+        """The engine's contract: name + page kind -> page id (never a URL).
+
+        The engine asks for the kind its intent resolves to, so a name that
+        several kinds carry (a quest and an NPC, a squirrel and two spells)
+        resolves to the asked page instead of collapsing into a generic
+        absence. Within the kind, the first row in search.json order is the
+        answer — deterministic, so a repeated NPC name still links a shipped
+        page rather than a guessed one. A name the kind does not carry is
+        None; the renderer turns that into a named absence.
+        """
+        if kind is not None:
+            ids = self._by_kind_name.get((kind, name.casefold()))
+            return ids[0] if ids else None
         urls = self._by_name.get(name.casefold())
         if urls and len(urls) == 1:
             return self._url_ids[next(iter(urls))]
         return None
 
     def outcome(self, q: str, overrides: dict[str, str]):
-        return self.module.answer_with_overrides(
+        outcome = self.module.answer_with_overrides(
             q, overrides, engine=self.pair, resolver=self.resolver)
+        # A repeated npc name is not an absence: the page links the first
+        # row of that name and lists the siblings, so a sweep over every
+        # npc row finds its own id on the name's page. Deterministic,
+        # index order, no guessing across kinds.
+        if (outcome.get("kind") == "answer" and outcome.get("resolved")
+                and outcome.get("intent") == "npc"):
+            name = outcome.get("slots", {}).get("item")
+            route_id = _concrete_id(outcome.get("route", ""))
+            if name is not None and route_id is not None:
+                ids = self._by_kind_name.get(("npc", name.casefold()), [])
+                alternates = [i for i in ids if i != route_id]
+                if alternates:
+                    outcome["alternates"] = alternates
+        return outcome
 
     def menu_rows(self, outcome):
         rows = outcome.get("menu")
@@ -194,6 +231,15 @@ def render_ask(outcome, q: str | None, css_link: str, script: str) -> bytes:
             f"{html.escape(route)}</a>.</p>\n"
             "<p class=\"note\">The page carries every number's source and "
             "age.</p>\n")
+        alternates = outcome.get("alternates") or []
+        if alternates:
+            # A repeated npc name: the primary page plus the siblings, so
+            # the name's page links every row the index carries under it.
+            parts.append("<p>Other pages carry this name: ")
+            parts.append(", ".join(
+                f'<a href="{_href(f"/npc/{i}/")}">/npc/{i}/</a>'
+                for i in alternates))
+            parts.append(".</p>\n")
     elif kind == "answer" and outcome.get("resolved") is False:
         name = outcome.get("slots", {}).get(
             _resolve_slot_name(outcome), "")

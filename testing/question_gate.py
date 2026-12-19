@@ -102,13 +102,20 @@ def check_no_guess(eval_mod, engine_mod, pair, tmp_root: Path):
     finally:
         conn.close()
 
-    def resolver(name):
-        if name in item_names:
-            return item_names[name]
-        if name in quest_names:
-            return quest_names[name]
-        if name in spell_names:
-            return spell_names[name]
+    def resolver(name, kind=None):
+        if kind == "item":
+            return item_names.get(name)
+        if kind == "quest":
+            return quest_names.get(name)
+        if kind == "spell":
+            return spell_names.get(name)
+        if kind is None:
+            if name in item_names:
+                return item_names[name]
+            if name in quest_names:
+                return quest_names[name]
+            if name in spell_names:
+                return spell_names[name]
         return None
 
     item_name = sorted(item_names)[0]
