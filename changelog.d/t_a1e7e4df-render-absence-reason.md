@@ -25,12 +25,13 @@ pinned head `fb8011dc`; the defect is the cold-tree fallback, not the refusals.
 ### Added
 
 - `testing/page_gate.py` rule `render-absence-reason`: the absence sentence must
-  be one of the four resolver terminal-reason sentences for its kind, and a
-  page carrying a client-recorded display/appearance id ("Display ids" row,
-  stamped appearance/display id, or client-tier icon fdid) must never say
-  "the client records no model" — `render-absence-client-lie` refuses by name.
-  Runs in fixture, `--self-test`, and supplied-tree (`--model/--dist`) modes
-  over both kinds.
+  be one of the resolver terminal-reason sentences for its kind, and a page
+  carrying model/appearance evidence ("Display ids" row, stamped
+  appearance/display id, or ModelResourcesID_0 row) must never say "the client
+  records no model" — `render-absence-client-lie` refuses by name. A client-tier
+  icon is a texture, not a model: an icon-only page is honest when the report
+  says the display carries no world model, so the icon is not evidence
+  (corrected by t_c0f211ae; the earlier bullet listed the icon as evidence).
 - Self-test plants for both refusal classes (`texture-refusal`,
   `missing-bytes`) and both kinds as positive controls that must stay green,
   plus the shipped lie and a guessed sentence as defects that die by name.
