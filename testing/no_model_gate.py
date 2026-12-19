@@ -84,6 +84,11 @@ ALLOWED_ROOTS = frozenset((
     "wdb_parse",
     # patch-layer applier/parsers (t_2d3af735, PR #706); first-party, no model
     "patch_layer",
+    # cdn_assembler ships with its applier: patch_layer and
+    # test_patch_layer land in the same PR (t_2d3af735, PR #706) and
+    # test_patch_layer imports the sibling module directly — the applier's
+    # unit test, not a new dependency; added by t_3c1e3efd
+    "cdn_assembler",
     # the vendored docs-governance audit's sibling modules (affaan-m/ecc,
     # MIT) — audit-docs.py imports them from the same directory; the CI docs
     # gate and the vendored skill ship them side by side. Added by
@@ -157,8 +162,35 @@ def run_gate():
 
 
 def self_test():
-    """Plant each class; require refusal by name; plant a clean control;
-    leave no residue."""
+    """Plant clean controls first (they must pass), then plant each defect
+    class and require refusal by name; leave no residue."""
+    # Controls: allowlisted imports must NOT trip the gate. The positive
+    # case is the real dependency this PR ships — test_patch_layer imports
+    # its sibling cdn_assembler (and patch_layer), so a control that does
+    # the same must pass clean. Checked first so a missing allowlist entry
+    # fails on the positive case, not on some unrelated plant.
+    controls = (
+        ("testing/_nm_plant_clean_cdn.py",
+         "import cdn_assembler\nimport patch_layer\n",
+         "cdn_assembler/patch_layer positive control"),
+        ("testing/_nm_plant_clean.py",
+         "import json\nimport sqlite3\nfrom pathlib import Path\n",
+         "stdlib control"),
+    )
+    for rel, body, label in controls:
+        path = REPO / rel
+        path.write_text(body, encoding="utf-8")
+        try:
+            proc = subprocess.run(
+                [sys.executable, str(Path(__file__).resolve())],
+                cwd=REPO, capture_output=True, text=True)
+            if proc.returncode != 0:
+                fail("self-test",
+                     f"{label} tripped the gate: {proc.stdout}")
+            print(f"  control ({label}): passed clean")
+        finally:
+            path.unlink(missing_ok=True)
+
     plants = (
         ("testing/_nm_plant_model.py", "import openai\n",
          "model-import (openai)", "model SDK import"),
@@ -166,6 +198,32 @@ def self_test():
          "random-import", "random import"),
         ("testing/_nm_plant_unknown.py", "import frobnicate_sdk\n",
          "non-allowlisted-import (frobnicate_sdk)", "non-allowlisted import"),
+        # (a) a marker comment is not an allowlist entry: the allowlist is
+        # extended by card with a comment, and a marker beside a non-allowed
+        # import must still die by name
+        ("testing/_nm_plant_marker.py",
+         "# no_model_gate allow: frobnicate_sdk\n"
+         "import frobnicate_sdk\n",
+         "non-allowlisted-import (frobnicate_sdk)",
+         "marker comment cannot soften the allowlist"),
+        # (b) the gate has no per-file exemption: a file named
+        # test_patch_layer.py must still get its imports from the root
+        # allowlist, and importing the module is not a carve-out either
+        ("testing/_nm_plant_carveout/test_patch_layer.py",
+         "# per-file carve-out attempt: this file is named test_patch_layer.py\n"
+         "import frobnicate_sdk\n",
+         "non-allowlisted-import (frobnicate_sdk)",
+         "per-file carve-out by filename"),
+        ("testing/_nm_plant_carveout.py",
+         "# per-file carve-out: data/importer/scripts/test_patch_layer.py\n"
+         "import test_patch_layer\n",
+         "non-allowlisted-import (test_patch_layer)",
+         "per-file carve-out by module name"),
+        # (c) the allowlist entry is exact: a near-miss root is not allowed
+        ("testing/_nm_plant_nearmiss.py",
+         "import cdn_assembler_extra\n",
+         "non-allowlisted-import (cdn_assembler_extra)",
+         "near-miss root cdn_assembler_extra"),
         ("testing/_nm_plant_url.py",
          'ENDPOINT = "https://%s/v1/chat/completions"\n'
          % ("api." + "openai" + ".com"),
@@ -173,6 +231,7 @@ def self_test():
     )
     for rel, body, rule, label in plants:
         path = REPO / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(body, encoding="utf-8")
         try:
             proc = subprocess.run(
@@ -187,22 +246,10 @@ def self_test():
             print(f"  planted {rule}: refused by name ({label})")
         finally:
             path.unlink(missing_ok=True)
-
-    # Control: the allowlisted imports must NOT trip the gate.
-    control = REPO / "testing/_nm_plant_clean.py"
-    control.write_text(
-        "import json\nimport sqlite3\nfrom pathlib import Path\n",
-        encoding="utf-8")
-    try:
-        proc = subprocess.run(
-            [sys.executable, str(Path(__file__).resolve())],
-            cwd=REPO, capture_output=True, text=True)
-        if proc.returncode != 0:
-            fail("self-test",
-                 f"clean control file tripped the gate: {proc.stdout}")
-        print("  control (allowlisted imports only): passed clean")
-    finally:
-        control.unlink(missing_ok=True)
+            try:
+                path.parent.rmdir()
+            except OSError:
+                pass
 
     # The gate must still be green on the restored tree.
     proc = subprocess.run(
