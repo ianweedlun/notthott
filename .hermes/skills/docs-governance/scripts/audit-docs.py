@@ -576,35 +576,25 @@ def check_adr_lifecycle(
 
 
 def check_adr(root: Path, roles: dict[str, str], report: Report) -> None:
-    adr_dir = role_path(root, roles, "adr_dir")
-    if not adr_dir.exists():
-        report.warn("No ADR directory exists; create ADRs lazily for real decisions")
-        return
-    index = role_path(root, roles, "adr_index")
-    if not index.exists():
-        report.fail("ADR directory exists without a canonical README.md index")
-        return
-    index_text = read_utf8(index, report, "ADR index")
-    if index_text is None:
-        return
-    indexed_paths = indexed_adr_paths(root, index, index_text, report)
-    sources = collect_adr_sources(root, adr_dir, index, report)
-    missing = report_unindexed_adrs(root, sources, indexed_paths, report)
-    custom_layout = (
-        roles["adr_dir"] != DEFAULT_ROLES["adr_dir"]
-        or roles["adr_index"] != DEFAULT_ROLES["adr_index"]
-    )
-    if custom_layout:
-        if not missing:
-            report.ok(
-                f"Custom ADR index covers all {len(sources)} Markdown decision files"
-            )
-        report.warn(
-            "Custom ADR naming and lifecycle require semantic review; deterministic checks cover only index and link integrity"
+    """Owner order 2026-12-19: decisions are retired, the constitution is law.
+
+    Replaces the old "every decision indexed as current law" check. The
+    constitution is the sole home of current law; a decisions directory or a
+    decision-document index must not come back. Git history is the archive.
+    """
+    decisions = root / "docs" / "decisions"
+    constitution = role_path(root, roles, "constitution")
+    if decisions.exists():
+        report.fail(
+            "Retired decisions directory is back (fold into the constitution, "
+            "git history is the archive): "
+            f"{diagnostic(decisions.relative_to(root))}"
         )
         return
-    if check_adr_lifecycle(root, adr_dir, sources, report) and not missing:
-        report.ok(f"ADR index covers all {len(sources)} decision files")
+    if not constitution.is_file():
+        report.fail("The constitution is the sole home of current law and is missing")
+        return
+    report.ok("Decisions retired: the constitution is the sole home of current law")
 
 
 def check_test_ids(
@@ -686,6 +676,7 @@ def check_spine(
     check_spine_paths(root, roles, report)
     check_status_resurrection(root, roles, report)
     check_log(root, roles, report, threshold)
+    check_adr(root, roles, report)
 
 
 def check_context(root: Path, roles: dict[str, str], report: Report) -> None:
@@ -748,7 +739,7 @@ def main() -> int:
         check_spine(root, roles, report, args.log_threshold)
     if args.scope in ("context", "full"):
         check_context(root, roles, report)
-    if args.scope in ("adr", "full"):
+    if args.scope == "adr":
         report.section("adr")
         check_adr(root, roles, report)
     if args.scope in ("artifacts", "full"):

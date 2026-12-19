@@ -1,7 +1,5 @@
 {
   "constitution": "CONSTITUTION.md",
   "map": "README.md",
-  "agents": "AGENTS.md",
-  "adr_dir": "docs/decisions",
-  "adr_index": "CONSTITUTION.md"
+  "agents": "AGENTS.md"
 }

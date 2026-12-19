@@ -37,8 +37,8 @@ squash merges, evidence in the PR body. This skill is the ritual; the repo's
      sha** and require every required check (`contract`, `importer`)
      `completed` + `success` on that sha. The main-protection ruleset fails
      closed — a merge on an unverified head is rejected with "base branch
-     policy prohibits the merge" — and per `docs/decisions/` protect-the-
-     treasure ruling that fail-closed path is the design, not an obstacle.
+     policy prohibits the merge" — and per the constitution's exact-head law
+     (law 12) that fail-closed path is the design, not an obstacle.
      Never bypass it with `--admin`.
 
 ## Standing directives that outrank a tidy narrative
@@ -49,9 +49,10 @@ squash merges, evidence in the PR body. This skill is the ritual; the repo's
   same family: it **derives** formulas the client applies at runtime that are
   otherwise hidden until a client is logged in — rendered as the computed
   tier ("We computed"), never as the server's stored word.
-- Owner rulings made in chat get recorded the same hour: decision doc in
-  `docs/decisions/`, card comment for the evidence, STATE fold in the same
-  change. Never leave a ruling living only in chat scrollback.
+- Owner rulings made in chat get recorded the same hour: edit
+  `CONSTITUTION.md` as a numbered law with a one-line `Source:` receipt
+  (law 4), card comment for the evidence. Never leave a ruling living only
+  in chat scrollback. No new decision documents are written (law 19).
 
 ## Hard rules
 

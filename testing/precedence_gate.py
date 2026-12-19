@@ -6,8 +6,8 @@ The gate reads a rendered tree, `site/golden` by default: the committed
 baseline the CI job just proved a fresh render is byte-identical to. Set
 `NOTTHOTT_PRECEDENCE_GOLDEN` to gate another tree — the real-model gate
 points it at the real render, because the shipped product is real while the
-committed baseline is the fixture build (see
-docs/decisions/2026-12-15-item-gate-fixture-baseline-and-real-gate.md).
+committed baseline is the fixture build (constitution law 2; the
+fixture-baseline recipe is git history).
 This gate needs no cargo and no database either way: it inspects the product
 it is given.
 

@@ -82,11 +82,10 @@ jobs:
       - name: founding documents exist
         run: |
           test -f CONSTITUTION.md
-          test -f docs/decisions/2026-12-13-reboot-founding-intent.md
-          test -f docs/decisions/archive/2026-12-13-pipeline-language-bakeoff.md
-          test -f docs/decisions/archive/2026-12-13-pipeline-language-bakeoff-addendum.md
-          test -f docs/decisions/archive/2026-12-13-rust-spike-verdict.md
-          test -f docs/decisions/2026-12-13-read-model-seam-contract.md
+          test -f AGENTS.md
+          # Owner order 2026-12-19 (constitution law 19): the decisions
+          # directory is retired; git history is the archive.
+          test ! -d docs/decisions
       - name: the committed fixture baseline is the current fixture build (pin check)
         # t_bf6e4c02 F1: the pin check was green on every branch yet red on
         # main — nothing in CI ever ran it, so a fixture baseline that
@@ -362,8 +361,7 @@ jobs:
     # deadlock); it grades which head the evidence describes and that the
     # evidence exists. A SKIPPED-but-completed run is fine, a non-existent
     # one is not — the rescan / carry-forward-on-main patterns on PR #676.
-    # Logic: testing/exact_head_gate.py. Rule:
-    # docs/decisions/2026-12-18-exact-head-ci-enforcement.md.
+    # Logic: testing/exact_head_gate.py. Rule: constitution law 12.
     runs-on: ubuntu-latest
     permissions:
       contents: read

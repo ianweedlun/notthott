@@ -3,7 +3,7 @@
 A cookbook is how the oracle is built from pre-existing tools. The project
 owns the recipe, the pins, the expected receipt and the gate. The upstream
 tool does the work. Ruling:
-[`2026-12-16-cookbooks-over-vendoring.md`](../decisions/2026-12-16-cookbooks-over-vendoring.md).
+[`CONSTITUTION.md`](../../CONSTITUTION.md) law 7.
 
 ## Where clones live
 

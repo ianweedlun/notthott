@@ -3,9 +3,9 @@
 process-contract scenarios, run against the producers under
 `data/importer/scripts/`.
 
-The scenarios are `docs/decisions/2026-12-13-read-model-seam-contract.md`
-section 9 verbatim (truncated-dump refusal, fixture import, vault-stamp
-verify, tamper detection) — the contract is binding on the moved code, so
+The scenarios are the read-model seam contract's (constitution law 2)
+reproduction recipes verbatim (truncated-dump refusal, fixture import,
+vault-stamp verify, tamper detection) — the contract is binding on the moved
 the moved tree re-runs its reproduction recipes rather than trusting the
 archive's green.
 

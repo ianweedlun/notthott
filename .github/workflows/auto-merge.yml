@@ -5,7 +5,7 @@ name: auto-merge
 # arms on verify/pass, while this workflow carries the pass forward when main
 # advances and disarms on any real push. Label changes are not merge actions,
 # and the arm workflow runs outside the agent approval gate.
-# Policy: docs/decisions/2026-12-16-pr-labelling-policy.md (R8).
+# Policy: constitution law 10 (PR labelling policy, R8).
 # Logic: testing/auto_merge.py (unit-tested via --self-test in ci.yml).
 # Security: the arm job runs default-branch code with a write token through
 # workflow_run and never checks out or executes PR code. The label-only

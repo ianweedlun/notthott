@@ -1,6 +1,9 @@
 # docs-governance audit scripts
 # Vendored from https://github.com/affaan-m/ecc (ECC), MIT License.
 # Source path: skills docs-governance/scripts/ — audit-docs.py, markdown_links.py, module_audit.py
-# plus references/artifact-role-contract.md. Vendored unchanged 2026-12-15 for the
+# plus references/artifact-role-contract.md. Vendored 2026-12-15 for the
 # CI documentation-integrity gate (.github/workflows/ci.yml, job docs-governance).
+# Local patch 2026-12-19 (owner order, constitution law 19): check_adr retires the
+# "every decision indexed as current law" expectation and refuses a decisions
+# directory; the check runs in --scope spine so CI enforces "constitution = law".
 # Upstream installs: https://skills.sh/affaan-m/ecc/docs-governance

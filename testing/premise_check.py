@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 """The premise check: a PR's premises are re-checked against main by machine.
 
-The premise rule (``docs/decisions/2026-12-16-pr-labelling-policy.md``): a PR
-that relies on a decision or receipt names it in a ``## Premises`` block in
-its body, one premise per line, as ``docs/decisions/<file>.md@<blob sha at the
-time the PR was cut>``. A premise is **stale** when the cited file's blob no
-longer matches the recorded sha, or when the cited decision's header declares
-itself superseded. A PR that adds a vendored file without
-recording its prior-art row in the same PR is ``premise/review`` (owner
-ruling 2026-12-18: a new Cargo dependency is not a gate event). A PR with
-no ``## Premises`` block relies on nothing named and is ``ok`` (owner
+The premise rule (constitution law 10 R9): a PR that relies on current law
+names it in a ``## Premises`` block in its body, one premise per line, as
+``CONSTITUTION.md@<blob sha at the time the PR was cut>``. A premise is
+**stale** when the constitution's blob no longer matches the recorded sha.
+A PR that adds a vendored file without recording its prior-art row in the
+same PR is ``premise/review`` (owner ruling 2026-12-18: a new Cargo
+dependency is not a gate event). A PR with no ``## Premises`` block relies
+on nothing named and is ``ok`` (owner
 amendment 2026-12-17: the blanket no-block → review rule forced every PR to
 cite something and parked premise-clean work; the block is required only
 when premises exist).
@@ -42,7 +41,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gates_common import fail  # noqa: E402
 
 PREMISE_HEADING = "## Premises"
-PRIOR_ART_DOC = "docs/decisions/2026-12-16-prior-art-licence-screen.md"
+# Owner order 2026-12-19: the decisions directory is retired (constitution
+# law 19). Prior-art rows now live in the constitution's candidate register
+# (law 8 R2; law 17 owns the CC BY-SA/WoWDBDefs ruling), so the gate reads
+# added register rows from CONSTITUTION.md, the sole home of current law.
+PRIOR_ART_DOC = "CONSTITUTION.md"
 STALE_LABEL = "premise/stale"
 REVIEW_LABEL = "premise/review"
 
@@ -54,10 +57,11 @@ _SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
 
 def is_superseded(text: str) -> bool:
-    """True when the document's ``Status:`` header declares it superseded.
+    """True when the cited law text declares itself superseded.
 
-    Looks for the front-matter ``Status:`` field (``**Status:**`` or bare)
-    and checks whether its value begins with the token ``superseded`` — e.g.
+    A secondary staleness signal on the constitution's text: looks for a
+    front-matter ``Status:`` field (``**Status:**`` or bare) and checks
+    whether its value begins with the token ``superseded`` — e.g.
     ``**Status:** superseded by <file>``. ``*Status:* supersedes the ...``
     (active voice, meaning *this* doc supersedes another) does not match.
     """
@@ -113,8 +117,8 @@ def parse_premises(body: str) -> list[tuple[str, str]]:
 def premise_state(recorded_sha: str, current_sha: str, header_text: str) -> str:
     """Return ``"ok"`` or ``"stale"`` for one premise.
 
-    Stale when the blob moved (recorded != current) or the cited decision's
-    header says superseded.
+    Stale when the blob moved (recorded != current) or the cited law text
+    says superseded.
     """
     if recorded_sha != current_sha:
         return "stale"
@@ -151,7 +155,8 @@ def parse_pr_diff(patch: str) -> dict:
 
     Returns ``vendor_added`` (a new file under ``vendor/``),
     ``prior_art_row_added`` (every added vendor path is named by an added row
-    in the prior-art screen), and ``requires_prior_art`` (a new vendor file —
+    in the constitution's candidate register), and ``requires_prior_art``
+    (a new vendor file —
     so this PR must also add its row). ``added_paths`` lists what must be
     named and ``unnamed_paths`` lists the ones no added row names; a
     non-empty ``unnamed_paths`` is the D2 case (an unrelated row must not
@@ -386,7 +391,7 @@ def _self_test() -> None:
     global _run, _label, _disarm, check_pr
     # Premise comparison: one stale, one not (plus the superseded branch).
     ok_header = "**Status:** recorded owner decision.\n"
-    sup_header = "**Status:** superseded by docs/decisions/later.md\n"
+    sup_header = "**Status:** superseded by CONSTITUTION.md\n"
     cases = [
         ("current", "a" * 40, "a" * 40, ok_header, "ok"),
         ("stale-blob", "a" * 40, "b" * 40, ok_header, "stale"),
@@ -404,11 +409,11 @@ def _self_test() -> None:
         fail("premise_check", "passive-voice", "superseded not detected")
 
     # parse_premises: a real block, a placeholder block, and no block.
-    body = "# Title\n\n## Premises\n\n- docs/decisions/a.md@{}\n- docs/decisions/b.md@{}\n".format("a" * 40, "b" * 40)
+    body = "# Title\n\n## Premises\n\n- CONSTITUTION.md@{}\n- CONSTITUTION.md@{}\n".format("a" * 40, "b" * 40)
     got = parse_premises(body)
-    if got != [("docs/decisions/a.md", "a" * 40), ("docs/decisions/b.md", "b" * 40)]:
+    if got != [("CONSTITUTION.md", "a" * 40), ("CONSTITUTION.md", "b" * 40)]:
         fail("premise_check", "parse-real", f"unexpected parse: {got!r}")
-    placeholder = "## Premises\n\n<!-- docs/decisions/a.md@<40-hex sha> -->\n- docs/decisions/x.md@<not-a-sha>\n"
+    placeholder = "## Premises\n\n<!-- CONSTITUTION.md@<40-hex sha> -->\n- CONSTITUTION.md@<not-a-sha>\n"
     if parse_premises(placeholder) != []:
         fail("premise_check", "parse-placeholder", "placeholder parsed as a premise")
     if parse_premises("# no premises here\n\n## Body\n") != []:
@@ -443,8 +448,8 @@ def _self_test() -> None:
     def fake_disarm(repo, pr):
         disarms.append(pr)
 
-    ok_body = "## Premises\n- docs/decisions/a.md@{}\n".format("a" * 40)
-    stale_body = "## Premises\n- docs/decisions/a.md@{}\n".format("a" * 40)
+    ok_body = "## Premises\n- CONSTITUTION.md@{}\n".format("a" * 40)
+    stale_body = "## Premises\n- CONSTITUTION.md@{}\n".format("a" * 40)
 
     def ok_resolve(path, ref="origin/main"):
         return ("a" * 40, ok_header)
