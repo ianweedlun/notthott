@@ -74,6 +74,8 @@ def main() -> int:
     ap.add_argument("--render", action="store_true", help="render --model to --out first")
     ap.add_argument("--out", type=Path)
     ap.add_argument("--professions-map", type=Path)
+    ap.add_argument("--skip-page-gate", action="store_true",
+                    help="the lane already ran page_gate; skip this internal copy")
     args = ap.parse_args()
 
     meta = guard(args.model)
