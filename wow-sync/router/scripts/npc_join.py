@@ -42,7 +42,7 @@ def classify(tables: a.Tables, npc_id: int) -> dict:
                 "evidence": "no Creature row names the id in the supplied tables"}
     creature = creatures[0]
     try:
-        display_id, slot, probability = a.choose_display(creature)
+        display_id, slot, probability = a.creature_display_slot(creature, npc_id)
     except a.BakeError as exc:
         return {"id": npc_id, "class": "no display slot",
                 "evidence": str(exc),
