@@ -52,7 +52,8 @@ let block = renders::figure(Kind::Item, &item.id.to_string(), &title);
   name the resolver's refusal instead of the client. When the read model has
   no Creature row for the NPC at all — the world model is in the client but
   not in our data — the page names the gap rather than blaming the client:
-  `Our data has no creature row for this NPC, so the page shows none.`
+  `The baked asset table has no creature row for this NPC, so the page shows
+  none.`
   A build with no report has NO terminal reason, so it names the missing
   source: `<p class="render render-none" data-render="absent">This build has
   no baked render for this item and no bake report naming why, so the page

@@ -13,9 +13,13 @@ stamped appearance id, and those pages carry none — so the gate passed the lie
 
 - `renders::Reason::NoCreatureRow` classifies the report's "no Creature row"
   why (and the measured "no row in extract" a scoped client lookup records),
-  and `Kind::Npc::absence` gives it its own sentence: "Our data has no
-  creature row for this NPC, so the page shows none." The client sentence is
-  no longer reachable for that why.
+  and `Kind::Npc::absence` gives it its own sentence: "The baked asset table
+  has no creature row for this NPC, so the page shows none." The client
+  sentence is no longer reachable for that why. The 179-row
+  `asset-tables-71427/Creature.csv` is the CDN store's pinned asset-bake
+  subset, not the client's full table (full census 841,631); the gap is
+  closed by the full-export card `t_606723c5`, and until then the page must
+  name the asset-table gap, never the client.
 - `testing/page_gate.py` copies the new sentence, classifies the report `why`
   per page, and cross-checks every page against its report entry: the page must
   read that reason's sentence. A data-gap why can never print the client

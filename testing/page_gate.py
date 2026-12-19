@@ -72,7 +72,7 @@ RENDER_ABSENCE_BY_REASON = {
     },
     "npc": {
         "no-appearance": "The client records no model for this creature, so the page shows none.",
-        "no-creature-row": "Our data has no creature row for this NPC, so the page shows none.",
+        "no-creature-row": "The baked asset table has no creature row for this NPC, so the page shows none.",
         "texture-refusal": "The client records a model for this creature, but its textures could not all be bound, so the bake refused to draw it and the page shows none.",
         "missing-bytes": "The client records a model for this creature, but its model bytes could not be fetched or drawn in this build, so the page shows none.",
         "unknown": "This build has no baked render for this creature and no bake report naming why, so the page shows none.",

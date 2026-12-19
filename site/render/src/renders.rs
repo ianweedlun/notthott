@@ -56,10 +56,11 @@ pub enum Kind {
 /// a model it does record. `NoWorldModel` is the display-row-exists /
 /// no-`ModelResourcesID_0` case: the client may carry an icon, but there
 /// is no world model, so the page names that instead of blaming the
-/// client. `NoCreatureRow` is the read-model gap — our Creature table has
-/// no row naming this NPC, so the client's model is not in our data and
-/// the page must name the gap rather than blame the client for a model
-/// it records. `NoAppearanceRow` names a missing appearance row and
+/// client. `NoCreatureRow` is the baked-asset-table gap — the pinned
+/// asset table has no row naming this NPC (the full client census is
+/// larger; the full-export card t_606723c5 closes it), so the page must
+/// name the gap rather than blame the client for a model it records.
+/// `NoAppearanceRow` names a missing appearance row and
 /// `BlankModel` a zero-coverage model; neither blames the client.
 /// `Unknown` is the absence of a terminal reason —
 /// no bake report for this entity — and names the missing source rather than
@@ -265,7 +266,7 @@ impl Kind {
                 "This build has no baked render for this item and no bake report naming why, so the page shows none."
             }
             (Kind::Npc, Reason::NoCreatureRow) => {
-                "Our data has no creature row for this NPC, so the page shows none."
+                "The baked asset table has no creature row for this NPC, so the page shows none."
             }
             (Kind::Item, Reason::NoAppearanceRow) => {
                 "This item has no appearance row, so the page shows none."
@@ -655,9 +656,11 @@ mod tests {
             Reason::from_why("no ItemModifiedAppearance row names item 999"),
             Reason::NoAppearanceRow
         );
-        // A missing creature row is a data gap in OUR read model, not a claim
-        // about the client: the world model is in the client, but our Creature
-        // table does not carry the NPC (D3-R1: 15,135 pages said otherwise).
+        // A missing Creature row is a data gap in the baked asset table, not a
+        // claim about the client: the pinned 179-row subset is not the
+        // client's full table (full census 841,631; the full-export card
+        // t_606723c5 closes the gap), and the page must not blame the
+        // client for a model it records (D3-R1: 15,135 pages said otherwise).
         assert_eq!(Reason::from_why("no Creature row names NPC 9999"),
                    Reason::NoCreatureRow);
         // The measured miss the scoped client lookup records is the same
@@ -666,7 +669,7 @@ mod tests {
                    Reason::NoCreatureRow);
         assert_eq!(
             Kind::Npc.absence(Reason::NoCreatureRow),
-            "Our data has no creature row for this NPC, so the page shows none."
+            "The baked asset table has no creature row for this NPC, so the page shows none."
         );
         assert!(!Kind::Npc.absence(Reason::NoCreatureRow)
                     .to_ascii_lowercase()
