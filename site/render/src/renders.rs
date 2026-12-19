@@ -176,7 +176,12 @@ impl Reason {
 /// records no model. When a report exists, only its `refused` entities carry a
 /// reason; a rendered entity has a PNG and never needs one.
 pub struct Reasons {
-    by_key: BTreeMap<String, Reason>,
+    /// The resolver's terminal reason and the report's own words for it.
+    /// The words are kept because a refusal that names the chosen
+    /// display/model must print those ids; the fixed sentence is the fallback
+    /// for a why that names no ids (or carries a host path, which is never
+    /// quoted).
+    by_key: BTreeMap<String, (Reason, String)>,
 }
 
 /// The bake report the renderer classified from, for the build to ship.
@@ -227,7 +232,7 @@ fn load_report() -> Option<ReportBlob> {
             continue;
         }
         let why = record.get("why").and_then(|v| v.as_str()).unwrap_or("");
-        by_key.insert(key.clone(), Reason::from_why(why));
+        by_key.insert(key.clone(), (Reason::from_why(why), why.to_string()));
     }
     Some(ReportBlob {
         reasons: Reasons { by_key },
@@ -250,8 +255,18 @@ impl Reasons {
     pub fn get(&self, kind: Kind, id: &str) -> Reason {
         self.by_key
             .get(&format!("{}/{id}", kind.dir()))
-            .copied()
+            .map(|(reason, _)| *reason)
             .unwrap_or(Reason::Unknown)
+    }
+
+    /// The report's own `why` for one entity, when it has one. The page uses
+    /// it only to expand a texture refusal that names the chosen
+    /// display/model; it is never printed verbatim (host paths and forge
+    /// errors live in some whys).
+    pub fn why(&self, kind: Kind, id: &str) -> Option<&str> {
+        self.by_key
+            .get(&format!("{}/{id}", kind.dir()))
+            .map(|(_, why)| why.as_str())
     }
 }
 
@@ -273,6 +288,13 @@ impl Kind {
         match self {
             Kind::Item => "item",
             Kind::Npc => "npc",
+        }
+    }
+
+    fn noun(self) -> &'static str {
+        match self {
+            Kind::Item => "item",
+            Kind::Npc => "creature",
         }
     }
 
@@ -468,6 +490,21 @@ fn escape_attr(s: &str) -> String {
 /// `alt` is the entity's own name, so the image reads as what it is to anyone
 /// who cannot see it.
 pub fn figure_in(root: &Path, kind: Kind, id: &str, alt: &str, reason: Reason) -> String {
+    figure_in_why(root, kind, id, alt, reason, None)
+}
+
+/// The same block with the report's own `why` for the entity, so a texture
+/// refusal that names the chosen display/model can print those ids. A why
+/// that names no ids, or carries a host path or forge error, keeps the fixed
+/// terminal-reason sentence.
+pub fn figure_in_why(
+    root: &Path,
+    kind: Kind,
+    id: &str,
+    alt: &str,
+    reason: Reason,
+    why: Option<&str>,
+) -> String {
     if has_png_in(root, kind, id) {
         let src = src_for(kind, id);
         let alt = escape_attr(alt);
@@ -477,13 +514,47 @@ pub fn figure_in(root: &Path, kind: Kind, id: &str, alt: &str, reason: Reason) -
     } else {
         format!(
             r#"<p class="render render-none" data-render="absent">{}</p>"#,
-            kind.absence(reason)
+            named_absence(kind, id, reason, why)
         )
     }
 }
 
+/// The sentence for a refused entity. A texture refusal whose report why
+/// names this exact entity as `display N, model M` leads with those ids;
+/// every other reason keeps the fixed terminal-reason sentence. The why is
+/// parsed, never interpolated wholesale, so a host path or forge error in
+/// another entry cannot reach a page.
+fn named_absence(kind: Kind, id: &str, reason: Reason, why: Option<&str>) -> String {
+    if reason == Reason::TextureRefusal {
+        if let Some(why) = why {
+            if let Some((display, model)) = named_ids(kind, id, why) {
+                return format!(
+                    "The client records a model for this {} (display {display}, model {model}), but its textures could not all be bound, so the bake refused to draw it and the page shows none.",
+                    kind.noun()
+                );
+            }
+        }
+    }
+    kind.absence(reason).to_string()
+}
+
+/// The chosen display/model when the report's why names this exact entity in
+/// the resolver's `<kind>/<id> (display D, model M)` form. The id is
+/// anchored so a why for another entity cannot be misread; both ids must be
+/// digits.
+fn named_ids(kind: Kind, id: &str, why: &str) -> Option<(u32, u32)> {
+    let rest = why.strip_prefix(&format!("{}/{id} (display ", kind.dir()))?;
+    let (display, rest) = rest.split_once(", model ")?;
+    let model = rest.split_once(')')?.0;
+    if !display.bytes().all(|b| b.is_ascii_digit()) || !model.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    Some((display.parse().ok()?, model.parse().ok()?))
+}
+
 pub fn figure(kind: Kind, id: &str, alt: &str) -> String {
-    figure_in(&cache_dir(), kind, id, alt, reasons().get(kind, id))
+    let reasons = reasons();
+    figure_in_why(&cache_dir(), kind, id, alt, reasons.get(kind, id), reasons.why(kind, id))
 }
 
 /// The `src` of every model figure one rendered page names, in document
@@ -627,6 +698,78 @@ mod tests {
         std::fs::write(dir.join("npc/25.png"), b"png").unwrap();
         assert!(figure_in(&dir, Kind::Npc, "25", "x", no_reason()).contains("<img"));
         assert!(figure_in(&dir, Kind::Item, "25", "x", no_reason()).contains("render-none"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_named_texture_refusal_leads_with_the_chosen_ids() {
+        let dir = temp_dir("named");
+        let why = "npc/61544 (display 13069, model 124640) resolves to a model with no texture — refusing to draw a silhouette";
+        let html = figure_in_why(
+            &dir,
+            Kind::Npc,
+            "61544",
+            "Orphan Spell Visual Invisible Holder",
+            Reason::TextureRefusal,
+            Some(why),
+        );
+        assert!(html.contains("(display 13069, model 124640)"), "{html}");
+        assert!(html.contains("textures could not all be bound"), "{html}");
+        assert!(!html.contains("npc/61544"), "{html}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_unnamed_texture_refusal_keeps_the_fixed_sentence() {
+        let dir = temp_dir("unnamed");
+        let why = "npc/1 samples texture slot(s) [1] with no material bound — refusing to serve an untextured model";
+        let html = figure_in_why(
+            &dir,
+            Kind::Npc,
+            "1",
+            "x",
+            Reason::TextureRefusal,
+            Some(why),
+        );
+        assert_eq!(
+            html,
+            format!(
+                "<p class=\"render render-none\" data-render=\"absent\">{}</p>",
+                Kind::Npc.absence(Reason::TextureRefusal)
+            )
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_why_for_another_entity_is_not_misread() {
+        let dir = temp_dir("anchor");
+        let why = "npc/61544 (display 13069, model 124640) resolves to a model with no texture — refusing to draw a silhouette";
+        let html = figure_in_why(&dir, Kind::Npc, "270313", "x", Reason::TextureRefusal, Some(why));
+        assert_eq!(
+            html,
+            format!(
+                "<p class=\"render render-none\" data-render=\"absent\">{}</p>",
+                Kind::Npc.absence(Reason::TextureRefusal)
+            )
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_host_path_why_is_never_quoted() {
+        let dir = temp_dir("path");
+        let why = "render_batch failed (exit 1): {\"out\":\"/home/ian/.hermes/workspace/item-22514.png\"}";
+        let html = figure_in_why(
+            &dir,
+            Kind::Item,
+            "22514",
+            "x",
+            Reason::MissingBytes,
+            Some(why),
+        );
+        assert!(!html.contains("/home/"), "{html}");
+        assert!(html.contains(Kind::Item.absence(Reason::MissingBytes)), "{html}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
