@@ -50,10 +50,12 @@ squash auto-merge pinned to that head, disarm on any real push, and carry
 - The event-heal lane dispatches CI at any same-repo head with zero
   check-runs past the event-delay lag — a bridge for dropped events,
   never a path around them. A healed run carries the head sha and is
-  genuine evidence. **In flight** (PR #685): script, units and dispatch
-  trigger are not on main until that PR lands; until then a
-  dropped-event stall is handled by the manual fallback (rerun or
-  dispatch at the exact head), never by relaxing the evidence bar.
+  genuine evidence. **Landed 2026-12-19:** the script, the in-tree units
+  (`testing/systemd/`), the `workflow_dispatch` trigger and the timer
+  install are all live; `~/.config/systemd/user/notthott-ci-heal.timer`
+  is enabled and the 10-minute tick is armed. The manual fallback
+  (rerun or dispatch at the exact head) remains for a host without the
+  timer, never as a relaxation of the evidence bar.
 
 ## R5 — The served tree proves every merge
 
@@ -66,10 +68,11 @@ serve unit.
 ## R6 — Determinism of the drivers
 
 - No LLM cron drives the board. Recurring duties are deterministic
-  scripts on systemd timers (the deploy timer is live; the event-heal
-  timer is in flight with PR #685 — until it lands, a dropped-event stall
-  is handled by the manual fallback named in R4); arming and card-cutting
-  belong to the orchestrating session, in user-initiated turns.
+  scripts on systemd timers (both timers live: `notthott-deploy.timer`
+  and `notthott-ci-heal.timer`, the latter enabled 2026-12-19; a
+  dropped-event stall is handled by the manual fallback named in R4);
+  arming and card-cutting belong to the orchestrating session, in
+  user-initiated turns.
 - The shared checkout (`~/projects/notthott`) belongs to the deploy lane:
   in-session work commits before the next timer tick or lives in a
   worktree; the tree stays clean.

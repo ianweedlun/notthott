@@ -12,8 +12,11 @@
   the canonical repo (`ianweedlun/notthott`) so the kernel refuses
   zero-run or stale-head completion; R3 merges are label-armed, never
   manual; R4 CI honesty (exact-head ruleset job, premise checks, the
-  event-heal bridge — in flight as PR #685 until it lands); R5 the served stamp proves every merge; R6 the
-  drivers are deterministic — no LLM cron drives the board, the shared
-  checkout belongs to the deploy lane, and cards never pin skills the
-  assignee lacks. Written in the rules-not-rulings format with a Source
-  receipt.
+  event-heal bridge — landed 2026-12-19, timer installed and enabled);
+  R5 the served stamp proves every merge; R6 the drivers are deterministic
+  — no LLM cron drives the board, both timers live (`notthott-deploy.timer`
+  and `notthott-ci-heal.timer`, the latter enabled 2026-12-19; a
+  dropped-event stall is handled by the manual fallback named in R4), the
+  shared checkout belongs to the deploy lane, and cards never pin skills
+  the assignee lacks. Written in the rules-not-rulings format with a
+  Source receipt.
