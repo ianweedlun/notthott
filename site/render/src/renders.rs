@@ -158,38 +158,70 @@ pub struct Reasons {
     by_key: BTreeMap<String, Reason>,
 }
 
-impl Reasons {
-    /// Read and classify the report. A missing report is a normal cold tree
-    /// (no reasons). An explicitly named report (`NOTTHOTT_RENDER_REPORT`) or
-    /// the bake's default host report is authoritative: a broken one is a
-    /// provenance error and refuses the build by name. A report merely found
-    /// beside a repointed cache is best-effort enrichment — an unusable one is
-    /// ignored rather than fatal, so an unrelated file cannot break a build.
-    pub fn load() -> Reasons {
-        let path = report_path();
-        let strict = report_is_strict();
-        let text = match std::fs::read_to_string(&path) {
-            Ok(text) => text,
-            Err(_) => return Reasons { by_key: BTreeMap::new() },
-        };
-        let value: serde_json::Value = match serde_json::from_str(&text) {
-            Ok(value) => value,
-            Err(e) => return refuse_or_empty(&path, &format!("renders report is not JSON: {e}"), strict),
-        };
-        let Some(entities) = value.get("entities").and_then(|v| v.as_object()) else {
-            return refuse_or_empty(&path, "renders report carries no entities object", strict);
-        };
-        let mut by_key = BTreeMap::new();
-        for (key, record) in entities {
-            if record.get("state").and_then(|v| v.as_str()) != Some("refused") {
-                continue;
-            }
-            let why = record.get("why").and_then(|v| v.as_str()).unwrap_or("");
-            by_key.insert(key.clone(), Reason::from_why(why));
-        }
-        Reasons { by_key }
-    }
+/// The bake report the renderer classified from, for the build to ship.
+///
+/// The build copies this exact file into the tree it builds and records its
+/// sha256: the pages name the resolver's terminal reason, and a reader must
+/// be able to resolve it. A cold build (no report at `report_path()`) has no
+/// source, ships none, and every page carries the honest `Unknown` sentence.
+/// The sha is captured when the report is loaded, so the copy cannot drift
+/// from the report the pages were rendered from; the build re-hashes the
+/// copied bytes and refuses if they differ.
+pub struct ReportSource {
+    pub path: PathBuf,
+    pub sha256: String,
+    pub entities: usize,
+}
 
+struct ReportBlob {
+    reasons: Reasons,
+    source: ReportSource,
+}
+
+static REPORT_BLOB: OnceLock<Option<ReportBlob>> = OnceLock::new();
+
+fn load_report() -> Option<ReportBlob> {
+    let path = report_path();
+    let strict = report_is_strict();
+    let bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        // A missing report is a normal cold tree (no reasons, nothing to ship).
+        Err(_) => return None,
+    };
+    let sha256 = crate::sha256::sha256_hex(&bytes);
+    let value: serde_json::Value = match serde_json::from_slice(&bytes) {
+        Ok(value) => value,
+        Err(e) => {
+            refuse_or_empty(&path, &format!("renders report is not JSON: {e}"), strict);
+            return None;
+        }
+    };
+    let Some(entities) = value.get("entities").and_then(|v| v.as_object()) else {
+        refuse_or_empty(&path, "renders report carries no entities object", strict);
+        return None;
+    };
+    let mut by_key = BTreeMap::new();
+    for (key, record) in entities {
+        if record.get("state").and_then(|v| v.as_str()) != Some("refused") {
+            continue;
+        }
+        let why = record.get("why").and_then(|v| v.as_str()).unwrap_or("");
+        by_key.insert(key.clone(), Reason::from_why(why));
+    }
+    Some(ReportBlob {
+        reasons: Reasons { by_key },
+        source: ReportSource { path, sha256, entities: entities.len() },
+    })
+}
+
+/// The report this process classified from, for the build to ship. `None`
+/// on a cold tree (no report): there is no exact file to ship, and every
+/// page carries the honest "no report naming why" sentence.
+pub fn report_source() -> Option<&'static ReportSource> {
+    REPORT_BLOB.get_or_init(load_report).as_ref().map(|blob| &blob.source)
+}
+
+impl Reasons {
     /// The terminal reason for one entity. With no report entry there is no
     /// resolver verdict to repeat: `Unknown`, never a claim about a model we
     /// cannot see. "The client records no model" is reserved for an explicit
@@ -203,10 +235,16 @@ impl Reasons {
 }
 
 /// The process-wide reasons: the report is read once, before any page is
-/// written, so a broken provenance source fails early and by name.
+/// written, so a broken provenance source fails early and by name. The same
+/// blob carries the source the build ships, so the reasons and the shipped
+/// report cannot come from two different reads.
 pub fn reasons() -> &'static Reasons {
-    static REASONS: OnceLock<Reasons> = OnceLock::new();
-    REASONS.get_or_init(Reasons::load)
+    static REASONS: OnceLock<&'static Reasons> = OnceLock::new();
+    REASONS.get_or_init(|| match REPORT_BLOB.get_or_init(load_report) {
+        Some(blob) => &blob.reasons,
+        // Cold tree: one leaked empty map, so the return stays 'static.
+        None => Box::leak(Box::new(Reasons { by_key: BTreeMap::new() })),
+    })
 }
 
 impl Kind {
