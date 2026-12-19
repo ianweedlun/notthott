@@ -26,7 +26,7 @@ Patch index (build-config `patch-index`, 9,389 B decoded)
   here is type 8: magic 0x03, key_size u8, offset u16, count u32, then
   count entries of 61 bytes:
       source_ekey[16] | source_size u32 | target_ekey[16] | target_size u32 |
-      encoded_size u32 | suffix_offset u32 | patch_ekey[16].
+      encoded_size u32 | suffix_offset u8 | patch_ekey[16].
 
 PatchArchive manifest (PA v2, 12,041 B for 2469304a)
   BE 10-byte header: magic "PA", version u8, key sizes 3x u8, block_size_bits
@@ -237,8 +237,14 @@ def parse_patch_index(blob: bytes) -> list[PatchIndexEntry]:
             target_ekey = e[20:36]
             target_size = int.from_bytes(e[36:40], "little")
             encoded_size = int.from_bytes(e[40:44], "little")
-            suffix_offset = int.from_bytes(e[44:48], "little")
-            patch_ekey = e[48:64]
+            # block 8 entry layout (cascette patch_index/entry.rs, key_size 16):
+            #   source_ekey[16] | source_size u32 | target_ekey[16] | target_size u32
+            #   | encoded_size u32 | suffix_offset u8 | patch_ekey[16]  = 61 bytes
+            # suffix_offset is a single u8 at 44; the patch key is the 16 bytes
+            # at 45:61.  Reading e[44:48] as a u32 folds the key's first three
+            # bytes into the suffix and shifts every key by three.
+            suffix_offset = e[44]
+            patch_ekey = e[45:61]
             entries.append(PatchIndexEntry(
                 source_ekey, source_size, target_ekey, target_size,
                 encoded_size, suffix_offset, patch_ekey,

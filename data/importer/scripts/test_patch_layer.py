@@ -1,10 +1,12 @@
 """Tests for the patch-layer applier and manifest mapping (t_2d3af735).
 
 The ZBSDIFF applier is tested against the pinned cascette-formats triplets in
-the clone.  The 71427 manifest parsers are tested against the decoded blobs
-from the blocker state (PATCH_INDEX_71427 etc.); when those blobs are not
-present the test skips with the path it needs rather than substituting a
-stub or a pinned subset.
+the clone.  The patch-index parsers are tested against the real CDN patch-index
+fixtures committed under fixtures/patch_index (Blizzard CDN, decoded from BLTE,
+MD5-matched to their manifest content keys) and, for the 71427 manifests, against
+the decoded blobs from the blocker state (PATCH_INDEX_71427 etc.); when those
+blobs are not present the test skips with the path it needs rather than
+substituting a stub or a pinned subset.
 
 Run: python3 -m unittest test_patch_layer -v
 """
@@ -12,6 +14,7 @@ Run: python3 -m unittest test_patch_layer -v
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import sys
 import unittest
@@ -41,6 +44,34 @@ FDIDS = {
     1365368: ["56a65a0c4e0d5ef16fa7debbfa9c9146"],
 }
 
+# Real cascette CDN patch-index fixtures (Blizzard CDN, decoded from BLTE;
+# manifest.json records build/config/content key per file, and each file's MD5
+# is its manifest content_key).  These are the blobs the cascette-formats Rust
+# suite pins: 112/50 (era), 141/66 (classic), 242/112 (retail) entries.
+CDN_FIXTURES = Path(__file__).resolve().parent / "fixtures" / "patch_index"
+CDN_EXPECTED = {
+    "wow_classic_era_patch_index.bin": (112, 50),
+    "wow_classic_patch_index.bin": (141, 66),
+    "wow_retail_patch_index.bin": (242, 112),
+}
+# Entry 0 per fixture: (patch key, suffix_offset, source key, source size,
+# target key, target size, encoded size).  A three-byte key shift or a 4-byte
+# suffix read changes these values, so the assertion fails by name.
+CDN_KNOWN_ENTRY0 = {
+    "wow_classic_era_patch_index.bin": (
+        "4ae11df4e56e9f1ebfa179efe4b0c626", 1,
+        "c618de334463e2d2b3905b99ee4ef720", 2760958,
+        "78bf9f0d41752ce11581ed8f4c232019", 2763, 2763),
+    "wow_classic_patch_index.bin": (
+        "9e5f5e2e3190fe334ef7222bdb8f2b14", 1,
+        "2f9f4ee2e50de26b0937690ac0bc6ae6", 106174,
+        "2f8cd93444a39af06f3a58aba7d3c47b", 192, 192),
+    "wow_retail_patch_index.bin": (
+        "ebb994cd483f3be78cd7c511e4a19a1d", 1,
+        "ab450666cbd6f8c434dd010ecb793d45", 380816,
+        "e93a7623c5fec42f118733ad31bbb04d", 38183, 38183),
+}
+
 
 def _blob(path: Path) -> bytes:
     if not path.is_file():
@@ -66,6 +97,10 @@ class PatchLayerTests(unittest.TestCase):
         self.assertEqual(len(entries), 153)
         self.assertTrue(all(e.source_size > 0 and e.target_size > 0 for e in entries))
         self.assertEqual(len({e.patch_ekey for e in entries}), 69)
+        # The key/suffix split: a 61-byte entry with key_size 16 carries the
+        # patch key as 16 bytes at 45:61, never a 13-byte e[48:64] slice.
+        self.assertTrue(all(len(e.patch_ekey) == 16 for e in entries),
+                        "patch key is not 16 bytes (key/suffix split regression)")
 
     def test_patch_archive_71427_shape(self):
         entries = pl.parse_patch_archive(_blob(PATCH_ARCHIVE_71427))
@@ -112,6 +147,61 @@ class PatchLayerTests(unittest.TestCase):
                 self.assertEqual(covered, [("patch-archive", "56a65a0c4e0d5ef16fa7debbfa9c9146")])
             else:
                 self.assertEqual(covered, [], (fid, covered))
+
+
+class PatchIndexCdnFixtureTests(unittest.TestCase):
+    """Real CDN patch indexes: the key/suffix split must survive.
+
+    The old reader took suffix_offset as e[44:48] (u32) and patch_ekey as
+    e[48:64] (13 bytes), folding the key's first three bytes into the suffix
+    and shifting every key.  Counts and unique-key counts alone do not catch
+    that (141 entries / 66 unique / 13-byte keys still looks unique), so the
+    key length and a known entry-0 record are asserted here.
+    """
+
+    def _parse(self, name):
+        return pl.parse_patch_index((CDN_FIXTURES / name).read_bytes())
+
+    def test_cdn_fixtures_match_manifest_hashes(self):
+        manifest = json.loads((CDN_FIXTURES / "manifest.json").read_text())
+        by_name = {f["filename"]: f for f in manifest["files"]}
+        self.assertEqual(set(by_name), set(CDN_EXPECTED))
+        for name, (count, unique) in CDN_EXPECTED.items():
+            blob = (CDN_FIXTURES / name).read_bytes()
+            self.assertEqual(len(blob), by_name[name]["decoded_size"], name)
+            self.assertEqual(hashlib.md5(blob).hexdigest(),
+                             by_name[name]["content_key"], name)
+
+    def test_patch_index_real_cdn_keys_are_full_16_bytes(self):
+        for name, (count, unique) in CDN_EXPECTED.items():
+            with self.subTest(fixture=name):
+                entries = self._parse(name)
+                self.assertEqual(len(entries), count, name)
+                self.assertEqual(len({e.patch_ekey for e in entries}), unique, name)
+                # The regression: every patch key must be the full 16 bytes at
+                # 45:61.  The old reader produced 13-byte keys for every entry.
+                bad = sum(len(e.patch_ekey) != 16 for e in entries)
+                self.assertEqual(
+                    bad, 0,
+                    f"{name}: {bad} entries with a non-16-byte patch key "
+                    "(key/suffix split regression)")
+                # suffix_offset is the u8 at 44, never a u32 at 44:48.
+                self.assertTrue(
+                    all(e.suffix_offset == 1 for e in entries),
+                    f"{name}: unexpected suffix_offset values "
+                    f"{sorted({e.suffix_offset for e in entries})}")
+
+    def test_patch_index_real_cdn_known_entry0(self):
+        for name, expected in CDN_KNOWN_ENTRY0.items():
+            with self.subTest(fixture=name):
+                e = self._parse(name)[0]
+                self.assertEqual(e.patch_ekey.hex(), expected[0], name)
+                self.assertEqual(e.suffix_offset, expected[1], name)
+                self.assertEqual(e.source_ekey.hex(), expected[2], name)
+                self.assertEqual(e.source_size, expected[3], name)
+                self.assertEqual(e.target_ekey.hex(), expected[4], name)
+                self.assertEqual(e.target_size, expected[5], name)
+                self.assertEqual(e.encoded_size, expected[6], name)
 
 
 class EncodeAndResolveTests(unittest.TestCase):
