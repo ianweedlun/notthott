@@ -141,7 +141,8 @@ are not in a clean checkout.
 # item: ItemModifiedAppearance -> ItemAppearance.ItemDisplayInfoID
 #       -> ItemDisplayInfo.ModelResourcesID_0 -> ModelFileData.FileDataID (M2)
 #       -> ModelMaterialResourcesID_0/1 -> TextureFileData.FileDataID (BLP)
-# npc:  Creature.DisplayID_0 -> CreatureDisplayInfo.ModelID
+# npc:  Creature.DisplayID_<slot with the highest nonzero DisplayProbability>
+#       -> CreatureDisplayInfo.ModelID
 #       -> CreatureModelData.FileDataID (M2)
 #       -> CreatureDisplayInfo.TextureVariationFileDataID_0..3 (BLP)
 
