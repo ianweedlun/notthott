@@ -56,8 +56,10 @@ NPC_RENDER_ABSENCE = ("This build has no baked render for this creature and "
 # The D3 refusal rule (t_a1e7e4df): `renders::Kind::absence()` in full, copied
 # so the gate can derive the absence text from the resolver's terminal reason.
 # A page whose absence is any OTHER sentence is a guess dressed as an answer,
-# and only "no-appearance" (an explicit report verdict) may say the client
-# records no model. The cold "unknown" sentence names the missing source.
+# and only "no-appearance" (an explicit report verdict) or
+# "no-creature-row" (a report why that says our data has no Creature row
+# for the NPC) may say the client records no model / name the gap; every
+# other terminal reason has its own sentence. The cold "unknown" sentence names the missing source.
 RENDER_ABSENCE_BY_REASON = {
     "item": {
         "no-appearance": "The client records no model for this item, so the page shows none.",
@@ -70,6 +72,7 @@ RENDER_ABSENCE_BY_REASON = {
     },
     "npc": {
         "no-appearance": "The client records no model for this creature, so the page shows none.",
+        "no-creature-row": "Our data has no creature row for this NPC, so the page shows none.",
         "texture-refusal": "The client records a model for this creature, but its textures could not all be bound, so the bake refused to draw it and the page shows none.",
         "missing-bytes": "The client records a model for this creature, but its model bytes could not be fetched or drawn in this build, so the page shows none.",
         "unknown": "This build has no baked render for this creature and no bake report naming why, so the page shows none.",
@@ -3434,7 +3437,59 @@ def model_or_appearance_id(page_html: str):
     return None
 
 
-def _render_absence_page(id_: int, kind: str, dist: Path):
+def report_why(report: dict | None, kind: str, id_: int) -> str | None:
+    """The bake report's own `why` for one page, or None when it has none."""
+    if not report:
+        return None
+    record = (report.get("entities") or {}).get(f"{kind}/{id_}")
+    if not isinstance(record, dict):
+        return None
+    why = record.get("why")
+    return why if isinstance(why, str) else None
+
+
+# The report classifier mirrors renders::Reason::from_why marker for marker,
+# in the same order. The gate already copies the absence sentences for that
+# reason, so a new marker in one must be added to the other; a why this
+# classifier does not know returns None and the cross-check refuses to guess
+# an expectation for it.
+REPORT_TEXTURE_MARKERS = (
+    "no material bound", "untextured", "no texture", "silhouette",
+    "texturefiledata", "materialresourcesid", "texturevariation",
+    "no material", "texture slot",
+)
+REPORT_BYTES_MARKERS = (
+    "no bytes", "cannot read", "failed", "no renderer", "no summary",
+    "did not render", "no filedataids", "sfid", "no filedata",
+    "wrote no bytes", "modelfiledata", "creaturemodeldata",
+    "no model file", "empty", "non-integer", "no column", "column",
+    "no .csv", ".csv under",
+)
+REPORT_WORLD_MODEL_MARKERS = ("no modelresourcesid", "no world model", "no model resources")
+REPORT_CREATURE_ROW_MARKERS = ("no creature row",)
+REPORT_APPEARANCE_ROW_MARKERS = ("appearance row", "itemappearance with a display id")
+REPORT_BLANK_MODEL_MARKERS = ("blank model", "opaque pixels")
+
+
+def report_reason(why: str) -> str | None:
+    """The terminal-reason key a bake report `why` classifies to, or None."""
+    w = why.lower()
+    if any(m in w for m in REPORT_TEXTURE_MARKERS):
+        return "texture-refusal"
+    if any(m in w for m in REPORT_BYTES_MARKERS):
+        return "missing-bytes"
+    if any(m in w for m in REPORT_WORLD_MODEL_MARKERS):
+        return "no-world-model"
+    if any(m in w for m in REPORT_CREATURE_ROW_MARKERS):
+        return "no-creature-row"
+    if any(m in w for m in REPORT_APPEARANCE_ROW_MARKERS):
+        return "no-appearance-row"
+    if any(m in w for m in REPORT_BLANK_MODEL_MARKERS):
+        return "blank-model"
+    return None
+
+
+def _render_absence_page(id_: int, kind: str, dist: Path, report: dict | None):
     """One item or npc page's absence sentence, derived from its reason."""
     page = Page(dist / kind / str(id_) / "index.html")
     absences = NPC_RENDER_NONE_RE.findall(page.raw)
@@ -3462,33 +3517,92 @@ def _render_absence_page(id_: int, kind: str, dist: Path):
                 "(textures could not be bound / no baked render / no "
                 "appearance row), not blame the client",
             )
+    if report is not None:
+        # The report cross-check: the page must carry the terminal reason the
+        # bake's own report names for this page. This is what closes D3-R1 —
+        # a data-gap why ("no Creature row names NPC N") can never print the
+        # client sentence, even with no HTML id for the evidence-only rule
+        # to see. An unrecognized why is not guessed at; the only thing it
+        # must never do is fall back to the client sentence.
+        why = report_why(report, kind, id_)
+        if why is not None:
+            reason = report_reason(why)
+            if reason is None:
+                if CLIENT_NO_MODEL in sentence.lower():
+                    fail(
+                        "render-absence-report-unclassified",
+                        f"{kind} {id_}: the bake report says {why!r}, which no "
+                        "terminal reason classifies, yet the page prints the "
+                        "client sentence — an unrecognized why must not be "
+                        "read as 'the client records no model'",
+                    )
+            elif reason not in RENDER_ABSENCE_BY_REASON[kind]:
+                pass  # a marker this kind has no sentence for: not guessed
+            else:
+                expected = RENDER_ABSENCE_BY_REASON[kind][reason]
+                if sentence != expected:
+                    rule = ("render-absence-data-gap"
+                            if reason == "no-creature-row"
+                            else "render-absence-report-mismatch")
+                    fail(
+                        rule,
+                        f"{kind} {id_}: the bake report says {why!r}, so the "
+                        f"page must read {expected!r}, not {sentence!r} — the "
+                        "page must carry the report's terminal reason, not a "
+                        "different one",
+                    )
 
 
-def check_render_absence_reason(dist: Path):
+def check_render_absence_reason(dist: Path, report: dict | None = None):
     """The absence sentence is a terminal reason, never a claim about the client.
 
     `renders::Kind::absence()` has exactly one sentence per resolver
-    terminal reason (no-appearance, texture-refusal, missing-bytes,
-    unknown, no-world-model, no-appearance-row, blank-model), copied in
-    full above so the gate can derive the text. A page whose absence is
-    any OTHER sentence is a guess dressed as an answer. And "the client
-    records no model" is honest ONLY when the build's report says no
-    appearance/creature-display row exists — never on a page whose own
-    World DB row, ModelResourcesID_0 row, or stamped appearance id records
-    an id for that entity. A client-tier icon is a texture, not a model:
-    an icon-only page is honest when the report says the display carries
-    no world model, so the icon is not evidence here (t_c0f211ae). Both
-    kinds, so the item and npc templates cannot drift apart.
+    terminal reason (no-appearance, no-creature-row, texture-refusal,
+    missing-bytes, unknown, no-world-model, no-appearance-row, blank-model),
+    copied in full above so the gate can derive the text. A page whose
+    absence is any OTHER sentence is a guess dressed as an answer. And
+    "the client records no model" is honest ONLY when the build's report
+    says no appearance/creature-display row exists — never on a page whose
+    own World DB row, ModelResourcesID_0 row, or stamped appearance id
+    records an id for that entity. A client-tier icon is a texture, not a
+    model: an icon-only page is honest when the report says the display
+    carries no world model, so the icon is not evidence here (t_c0f211ae).
+
+    With a report (--report, or the fixture root's report.json in
+    --from-self-test) every page is additionally cross-checked against the
+    report's own `why` for its key: the page must read that reason's
+    sentence. That is the D3-R1 closure — a data-gap why can never print
+    the client sentence, and any other report/page disagreement is refused
+    by name rather than shipped. Both kinds, so the item and npc templates
+    cannot drift apart.
     """
     for kind in ("item", "npc"):
         dir_ = dist / kind
         if not dir_.is_dir():
             continue
         ids = sorted(int(p.name) for p in dir_.iterdir() if p.name.isdigit())
-        run_pages(_render_absence_page, ids, kind, dist)
+        run_pages(_render_absence_page, ids, kind, dist, report)
 
 
-def check_pages(dist: Path, expected: dict):
+def load_report(path: Path | None) -> dict | None:
+    """The bake's run report, or None when no report was named.
+
+    A named report that is not a report is a provenance error: the cross-check
+    must not run against a file that merely looks like one.
+    """
+    if path is None or not path.is_file():
+        return None
+    try:
+        report = json.loads(path.read_text())
+    except (OSError, ValueError) as exc:
+        fail("render-absence-report", f"{path} is not readable JSON: {exc}")
+    if not isinstance(report, dict) or not isinstance(report.get("entities"), dict):
+        fail("render-absence-report",
+             f"{path} is not a bake report (no entities object)")
+    return report
+
+
+def check_pages(dist: Path, expected: dict, report: dict | None = None):
     """Every rendered-page rule; the mode --from-self-test re-runs."""
     check_item_pages(dist, expected)
     check_spell_pages(dist, expected)
@@ -3502,7 +3616,7 @@ def check_pages(dist: Path, expected: dict):
     check_search_index(dist, expected)
     check_search_pages(dist)
     check_visitor_pages(dist)
-    check_render_absence_reason(dist)
+    check_render_absence_reason(dist, report)
 
 
 VISITOR_STORE_KEY = "notthott.character.v1"
@@ -3937,6 +4051,19 @@ def plant(page_html: str, rule: str) -> str:
         # on a page that itself carries a client display/appearance id.
         return plant(plant(page_html, "render-absence-no-model"),
                      "render-absence-evidence")
+    if rule == "render-absence-data-gap":
+        # D3-R1: the client-has-no-model sentence on an NPC whose report why
+        # is a data gap ("no Creature row names NPC N") and whose page
+        # carries no Display ids / ModelResourcesID_0 / appearance id. The
+        # evidence-only rule cannot see it (no id); the report cross-check
+        # must refuse it by name. The self-test supplies that report in the
+        # gap root's report.json.
+        kind = "item" if "item-card" in page_html else "npc"
+        return re.sub(
+            r'(<p class="render render-none" data-render="absent">).*?(</p>)',
+            lambda m: m.group(1)
+            + RENDER_ABSENCE_BY_REASON[kind]["no-appearance"] + m.group(2),
+            page_html, count=1, flags=re.S)
     if rule == "render-absence-reason":
         # A plausible guess dressed as an answer: prose the resolver's terminal
         # reason can never derive. The worst defect there is, per the card.
@@ -4399,6 +4526,32 @@ def self_test(dist: Path):
     refuse("render-absence-client-lie",
            "render-absence-model-row (ModelResourcesID_0, t_c0f211ae)")
     model_row_page.write_text(pristine[model_row_page])
+
+    # ---- D3-R1: a data-gap why must never print the client sentence ----
+    # The fixture is cold (no report), so build a root that carries the
+    # report entry the real bake has for an NPC with no Creature row. The
+    # page carries the client sentence and no HTML model id — the exact
+    # 15,135-page shape, which the evidence-only rule cannot see (that is
+    # the gate gap). The report cross-check must refuse it by name, and the
+    # honest page (the fixture's own cold sentence, or the data-gap
+    # sentence when rendered from the report) must stay green: the refusal
+    # is about the sentence, not about the page being old.
+    root = Path(os.environ[ROOT_ENV])
+    gap_root = root / "gap"
+    gap_root.mkdir()
+    shutil.copytree(dist, gap_root / "dist")
+    shutil.copy(root / "expected.json", gap_root / "expected.json")
+    (gap_root / "report.json").write_text(json.dumps({
+        "entities": {"npc/2": {"entity": "npc/2", "state": "refused",
+                               "why": "no Creature row names NPC 2"}}}))
+    npc_gap_page = gap_root / "dist" / "npc" / "2" / "index.html"
+    npc_gap_page.write_text(
+        plant(pristine[npc_dir / "2" / "index.html"],
+              "render-absence-data-gap"))
+    os.environ[ROOT_ENV] = str(gap_root)
+    refuse("render-absence-data-gap",
+           "render-absence-data-gap (npc 2, report why 'no Creature row')")
+    os.environ[ROOT_ENV] = str(root)
     # Positive controls: BOTH refusal classes on BOTH kinds, each on a page
     # that also carries a model/appearance id. These must stay green
     # — an honest refusal is a pass, not a defect.
@@ -4979,7 +5132,7 @@ def main():
                 "state that flips a verdict)",
             )
         root = Path(value)
-        check_pages(root / "dist", load_expected(root))
+        check_pages(root / "dist", load_expected(root), load_report(root / "report.json"))
         return
 
     # Supplied-tree mode: the same rules over a tree someone else
@@ -4996,11 +5149,14 @@ def main():
         try:
             model = Path(argv[argv.index("--model") + 1])
             dist = Path(argv[argv.index("--dist") + 1])
+            report_path = (Path(argv[argv.index("--report") + 1])
+                           if "--report" in argv else None)
         except (IndexError, ValueError):
-            print("usage: page_gate.py --model <read_model.db> --dist <tree>",
-                  file=sys.stderr)
+            print("usage: page_gate.py --model <read_model.db> --dist <tree> "
+                  "[--report <bake-report.json>]", file=sys.stderr)
             sys.exit(2)
         expected = expected_from_model(model)
+        report = load_report(report_path)
         check_item_pages(dist, expected, fixture_traps=False)
         check_spell_pages(dist, expected, fixture_traps=False)
         check_quest_pages(dist, expected, fixture_traps=False)
@@ -5011,10 +5167,11 @@ def main():
         check_search_index(dist, expected)
         check_search_pages(dist)
         check_visitor_pages(dist)
-        check_render_absence_reason(dist)
+        check_render_absence_reason(dist, report)
         print("PAGE_GATE OK supplied tree: item/spell/quest/npc provenance, absence, "
               "stamps, shell omnibar, search index, search shell, visitor "
-              "surface, render absence reasons all green")
+              "surface, render absence reasons all green"
+              + (" (report cross-check on)" if report is not None else ""))
         return
 
     # A root unique to THIS run: two runs on one shared fixed path destroy
