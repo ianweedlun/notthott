@@ -51,7 +51,10 @@ ALLOWED_ROOTS = frozenset((
     "codecs",
     "collections", "concurrent", "contextlib", "copy", "copyreg", "csv",
     "dataclasses",
-    "datetime", "decimal", "email", "enum", "fractions", "functools",
+    "datetime", "decimal", "email", "enum", "fractions",
+    # stdlib for the lane's untracked-path allowlist glob (t_ab95f30c)
+    "fnmatch",
+    "functools",
     "hashlib", "html", "http",
     "importlib", "io", "itertools", "json", "logging", "math", "os",
     "pathlib", "re", "shutil", "socket", "sqlite3", "stat", "struct",
