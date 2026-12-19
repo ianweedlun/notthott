@@ -12,7 +12,8 @@ stamped appearance id, and those pages carry none — so the gate passed the lie
 ### Fixed
 
 - `renders::Reason::NoCreatureRow` classifies the report's "no Creature row"
-  why, and `Kind::Npc::absence` gives it its own sentence: "Our data has no
+  why (and the measured "no row in extract" a scoped client lookup records),
+  and `Kind::Npc::absence` gives it its own sentence: "Our data has no
   creature row for this NPC, so the page shows none." The client sentence is
   no longer reachable for that why.
 - `testing/page_gate.py` copies the new sentence, classifies the report `why`

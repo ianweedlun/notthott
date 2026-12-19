@@ -141,9 +141,12 @@ impl Reason {
         }
         // Our data has no Creature row naming this NPC: the world model is
         // in the client, but the read model's Creature table does not carry
-        // the entity. That is a data gap on our side, never a claim about
-        // what the client records (D3-R1: 15,135 NPC pages said otherwise).
-        const CREATURE_ROW: &[&str] = &["no creature row"];
+        // the entity. The bake may record the same measured miss either as
+        // the read model's missing row ("no Creature row names NPC N") or
+        // as an explicit scoped-extract miss ("no row in extract"); both
+        // are a data gap on our side, never a claim about what the client
+        // records (D3-R1: 15,135 NPC pages said otherwise).
+        const CREATURE_ROW: &[&str] = &["no creature row", "no row in extract"];
         if CREATURE_ROW.iter().any(|marker| w.contains(marker)) {
             return Reason::NoCreatureRow;
         }
@@ -656,6 +659,10 @@ mod tests {
         // about the client: the world model is in the client, but our Creature
         // table does not carry the NPC (D3-R1: 15,135 pages said otherwise).
         assert_eq!(Reason::from_why("no Creature row names NPC 9999"),
+                   Reason::NoCreatureRow);
+        // The measured miss the scoped client lookup records is the same
+        // data gap, not a second reason.
+        assert_eq!(Reason::from_why("no row in extract for NPC 448"),
                    Reason::NoCreatureRow);
         assert_eq!(
             Kind::Npc.absence(Reason::NoCreatureRow),
