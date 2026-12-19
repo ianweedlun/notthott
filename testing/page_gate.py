@@ -3492,7 +3492,20 @@ def report_reason(why: str) -> str | None:
 def _render_absence_page(id_: int, kind: str, dist: Path, report: dict | None):
     """One item or npc page's absence sentence, derived from its reason."""
     page = Page(dist / kind / str(id_) / "index.html")
+    figures = NPC_RENDER_FIGURE_RE.findall(page.raw)
     absences = NPC_RENDER_NONE_RE.findall(page.raw)
+    if figures and absences:
+        # The report cross-check is an absence-only reader. Without this
+        # check a page that draws a warm figure and still prints an
+        # absence sentence slips through it — the model block is a lie
+        # whichever way it is read (the t_36ad7fcd re-sweep's blind spot).
+        fail(
+            "render-absence-and-figure",
+            f"{kind} {id_}: page draws a render figure and carries an "
+            f"absence sentence — exactly one model state is allowed, and "
+            f"the figure wins only when the report says the entity is "
+            f"rendered",
+        )
     if len(absences) != 1:
         # Exactly one model state is the npc-render / model-render rules' job.
         # A warm figure carries no absence sentence to grade here.
@@ -3613,7 +3626,18 @@ def reason_key_for_sentence(kind: str, sentence: str) -> str:
 def _check_render_report_page(id_: int, kind: str, dist: Path, entities: dict | None):
     """One page's absence sentence must resolve to the report's own why."""
     page = Page(dist / kind / str(id_) / "index.html")
+    figures = NPC_RENDER_FIGURE_RE.findall(page.raw)
     absences = NPC_RENDER_NONE_RE.findall(page.raw)
+    if figures and absences:
+        # Same blind spot as _render_absence_page: the shipped-report
+        # cross-check must not skip a page whose model block is both a
+        # figure and an absence.
+        fail(
+            "render-report-stale",
+            f"{kind}/{id_}: page draws a figure and carries an absence "
+            f"sentence — the shipped report cannot resolve both; the model "
+            f"block must be exactly one state",
+        )
     if len(absences) != 1:
         return
     sentence = absences[0].strip()
@@ -4105,6 +4129,17 @@ def plant(page_html: str, rule: str) -> str:
             r'<div class="npc-render"[^>]*>.*?</div>', "", page_html,
             count=1, flags=re.S,
         )
+    if rule == "render-absence-and-figure":
+        # The t_36ad7fcd blind spot: item 870 is an absence-only page;
+        # add a warm figure on top. The page must die by name before the
+        # absence-only/report-only readers skip it. Item pages pass
+        # check_item_pages (the model-state rule lives in item_page_gate),
+        # so this reaches _render_absence_page.
+        assert "</main>" in page_html, "item 870 has no main close for the figure plant"
+        figure = ('<figure class="render"><img class="render-img" '
+                  'src="/renders/item/870.png" alt="Item 870" width="320" '
+                  'height="320" loading="lazy" decoding="async"></figure>')
+        return page_html.replace("</main>", figure + "</main>", 1)
     if rule == "render-absence-evidence":
         # A model/appearance id on the same page: the World DB "Display ids"
         # row (the genuine display/appearance evidence the shipped lie
@@ -4554,6 +4589,11 @@ def self_test(dist: Path):
         # The model-block rule (t_24fd549c): npc 2 is a cold page (no bake),
         # so its absence sentence is the block that plant removes.
         "npc-render": npc_dir / "2/index.html",
+        # The report-cross-check blind spot: a warm figure plus an absence
+        # must die by name, not be skipped by either absence-only reader.
+        # Item 870 passes check_item_pages, so this reaches the
+        # absence-only reader in check_render_absence_reason.
+        "render-absence-and-figure": item_dir / "870/index.html",
         # The absence reason (t_a1e7e4df): a guessed sentence, and the exact
         # shipped lie on a page carrying a client-recorded icon fdid.
         "render-absence-reason": item_dir / "870/index.html",
