@@ -266,8 +266,38 @@ def _format_route(pattern, slots):
     return route
 
 
-def _outcome(intent, slots, statuses, resolver):
-    """The route table applied to one (intent, slots) classification."""
+def _npc_remainder(text, intent):
+    """The exact name an npc template's trailing wildcard carried.
+
+    hassil's wildcard drops . , and closing delimiters while it captures,
+    so the slot text can lose characters that are part of the index name
+    ("Mr. Smite" -> "Mr Smite", "Riding Horse (Brown)" -> "...(Brown").
+    For an npc question the remainder of the sentence *is* the name, so the
+    engine can re-resolve that exact string instead of reporting a row the
+    index does carry. None when the text is not one of the npc shapes.
+    """
+    if intent != "npc":
+        return None
+    patterns = (
+        r"^who\s+is\s+(?P<name>.+?)\s*$",
+        r"^what\s+does\s+(?P<name>.+)\s+sell\s*$",
+    )
+    for pattern in patterns:
+        match = re.match(pattern, text.strip(), re.I | re.S)
+        if match:
+            return match.group("name").strip()
+    return None
+
+
+def _outcome(intent, slots, statuses, resolver, text=None):
+    """The route table applied to one (intent, slots) classification.
+
+    `resolver` is called as resolver(name, kind) with the page kind the
+    intent resolves to, so a name shared by several kinds (a quest and an
+    NPC, a squirrel and two spells) resolves to the asked page rather than
+    being discarded as ambiguous. The resolver returns None for a name it
+    does not carry; the outcome then names the absence instead of guessing.
+    """
     capability, pattern, shipped, missing = ROUTE_TABLE[intent]
     if shipped:
         route = _format_route(pattern, slots)
@@ -276,7 +306,16 @@ def _outcome(intent, slots, statuses, resolver):
             slot_name, kind = _RESOLVABLE[intent]
             name = slots.get(slot_name)
             if name is not None:
-                found = resolver(name)
+                found = resolver(name, kind)
+                if found is None and intent == "npc" and text is not None:
+                    # The wildcard dropped punctuation; the sentence
+                    # remainder is the exact name. Re-resolve it and keep
+                    # it in the slot so the absence (if any) names it too.
+                    raw = _npc_remainder(text, intent)
+                    if raw and raw != name:
+                        slots[slot_name] = raw
+                        name = raw
+                        found = resolver(raw, kind)
                 if found is not None:
                     route = f"/{kind}/{found}/"
                     resolved = True
@@ -305,10 +344,11 @@ def _outcome(intent, slots, statuses, resolver):
 def answer(text, engine=None, resolver=None):
     """Classify one probe text.
 
-    resolver: optional callable(name) -> id for item/quest/spell lookups;
-    when it resolves, the route becomes the concrete URL; when it returns
-    None the outcome carries `resolved: false` and names the absence.
-    Never a guess.
+    resolver: optional callable(name, kind) -> id for item/quest/spell/npc
+                  lookups; when it resolves, the route becomes the concrete
+                  URL; when it returns None the outcome carries
+                  `resolved: false` and names the absence.
+                  Never a guess.
     """
     if engine is None:
         engine, statuses = load_engine()
@@ -329,7 +369,7 @@ def answer(text, engine=None, resolver=None):
     slots = read_slots(intent, result)
     if intent == "item-filter" and "q" not in slots:
         return _filter_refusal(statuses)
-    return _outcome(intent, slots, statuses, resolver)
+    return _outcome(intent, slots, statuses, resolver, text)
 
 
 def answer_with_overrides(text, overrides, engine=None, resolver=None):
@@ -340,6 +380,9 @@ def answer_with_overrides(text, overrides, engine=None, resolver=None):
     resolution, so the answer equals the fresh equivalent's. An unmatched
     text stays a menu — with no matched intent there is no last turn to
     re-run, and inventing one would be a guess.
+
+    `resolver` has the same `resolver(name, kind)` contract as
+    `answer`.
     """
     if engine is None:
         engine, statuses = load_engine()
@@ -379,7 +422,11 @@ def answer_with_overrides(text, overrides, engine=None, resolver=None):
                 break
     if intent == "item-filter" and "q" not in slots:
         return _filter_refusal(statuses)
-    return _outcome(intent, slots, statuses, resolver)
+    # An overridden npc name is the answer, not a template artefact: do not
+    # let the sentence remainder override the URL's slot value.
+    return _outcome(
+        intent, slots, statuses, resolver,
+        None if "item" in overrides else text)
 
 
 def _filter_refusal(statuses):
