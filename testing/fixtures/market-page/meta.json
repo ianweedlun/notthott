@@ -1,0 +1,20 @@
+{
+  "distinct_item_ids": 3,
+  "endpoint_path": "/data/wow/ruleset/2/auctions/111/commodities",
+  "entry_count": 4,
+  "export_last_modified": "2026-12-16T00:00:00Z",
+  "fetched_at": "2026-12-16T00:00:00Z",
+  "host": "us.api.blizzard.com",
+  "house": 111,
+  "http_status": 200,
+  "locale": "en_US",
+  "market_key": "us:house:111",
+  "namespace": "dynamic-forever-us",
+  "region": "us",
+  "ruleset": 2,
+  "ruleset_name": "Normal",
+  "schema": "market-capture/1",
+  "snapshot_bytes": 343,
+  "snapshot_sha256": "5a055cb86929db09e0ee89d5cd16b1c1198c6a6e778049670fbbb5d47af7a7e8",
+  "source": "Blizzard Battle.net Game Data API"
+}

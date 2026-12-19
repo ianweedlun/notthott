@@ -52,7 +52,8 @@ let block = renders::figure(Kind::Item, &item.id.to_string(), &title);
   name the resolver's refusal instead of the client. When the read model has
   no Creature row for the NPC at all — the world model is in the client but
   not in our data — the page names the gap rather than blaming the client:
-  `Our data has no creature row for this NPC, so the page shows none.`
+  `The baked asset table has no creature row for this NPC, so the page shows
+  none.`
   A build with no report has NO terminal reason, so it names the missing
   source: `<p class="render render-none" data-render="absent">This build has
   no baked render for this item and no bake report naming why, so the page
@@ -111,26 +112,6 @@ A bake run with `--serve-dir` also writes the path straight into
 the build's own copy is what keeps a fresh tree from linking 404s, so a bake
 may run before or after a build without the pages going dark.
 
-### Shipping the report
-
-The build copies the exact bake report it classified from into the root of
-the tree it builds (`asset-renders.json`, beside the pages) and prints its
-sha256 and entity count to the build log:
-
-```
-asset_renders=/path/to/dist/asset-renders.json sha256=<sha> entities=34699
-```
-
-The copy is re-hashed before the swap and the build refuses if the source
-changed between classification and shipping, so the shipped report is the
-one the pages were rendered from — not a stale copy. A cold build (no
-report at the fixed host path) ships none and every page carries the honest
-"no bake report naming why" sentence; `testing/page_gate.py` refuses a named
-refusal on such a tree, so a build cannot publish a refusal without the
-report that resolves it. The gate cross-checks every absence sentence
-against the shipped report's own `why` for its key: a page whose sentence
-does not classify from that `why` is refused by name.
-
 ## The bake: one render for a given entity id
 
 `wow-sync/router/scripts/asset_renders.py` is the write half. Host-local, like
@@ -141,8 +122,7 @@ are not in a clean checkout.
 # item: ItemModifiedAppearance -> ItemAppearance.ItemDisplayInfoID
 #       -> ItemDisplayInfo.ModelResourcesID_0 -> ModelFileData.FileDataID (M2)
 #       -> ModelMaterialResourcesID_0/1 -> TextureFileData.FileDataID (BLP)
-# npc:  Creature.DisplayID_<slot with the highest nonzero DisplayProbability>
-#       -> CreatureDisplayInfo.ModelID
+# npc:  Creature.DisplayID_0 -> CreatureDisplayInfo.ModelID
 #       -> CreatureModelData.FileDataID (M2)
 #       -> CreatureDisplayInfo.TextureVariationFileDataID_0..3 (BLP)
 

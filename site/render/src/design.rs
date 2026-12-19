@@ -709,6 +709,7 @@ pub fn shell(
     let current_home = if nav == "home" { " aria-current=\"page\"" } else { "" };
     let current_prove = if nav == "prove-it" { " aria-current=\"page\"" } else { "" };
     let current_about = if nav == "about" { " aria-current=\"page\"" } else { "" };
+    let current_market = if nav == "market" { " aria-current=\"page\"" } else { "" };
     // One box per page: on the search shell the masthead carries that page's
     // own `#q` field, because two live search inputs on one page is the
     // defect this replaces — not a second variant of it.
@@ -733,6 +734,7 @@ pub fn shell(
       <a href="/"{current_home}>Home</a>
       <a href="/prove-it/"{current_prove}>Prove it</a>
       <a href="/about/"{current_about}>About</a>
+      <a href="/market/"{current_market}>Market</a>
     </nav>
     {omnibar}
   </div>
