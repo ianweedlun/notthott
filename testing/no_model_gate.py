@@ -14,8 +14,13 @@ ls-files --cached --others --exclude-standard '*.py'`):
                            rule — nothing in the tree imports random
 - model-url              : a literal model-API endpoint in any scanned file
 
-`--self-test` plants each defect class and requires refusal BY NAME, plants
-a clean control file that must NOT trip the gate, and leaves no residue.
+`--self-test` plants each defect class and requires refusal BY NAME,
+plants a clean control file that must NOT trip the gate, and leaves no
+residue.
+
+The allowlist is root-based: a marker comment in the file or a hardcoded
+per-file exception does not grant it, and the self-test plants both so a
+hardcoded or marker-based allowlist fails by name.
 
 No clock, no random, no set iteration in anything rendered or verified.
 """
@@ -79,6 +84,13 @@ ALLOWED_ROOTS = frozenset((
     "page_gate",
     "max_durability_fit", "max_durability_wago_gate",
     "memory", "real_model_gate",
+    # the asset resolver the r_npcs join imports (npc_join.py, PR #703 /
+    # t_606723c5): first-party and already in the tree since #677, but
+    # nothing imported it until the join landed, so the gate never saw it.
+    # The module and the join path are shipped; only its data/forge inputs
+    # are host-local, so this is a new use of a shipped module, not a new
+    # dependency.
+    "asset_renders",
     # the WDB parser, imported by its gate for the record constants the
     # encoders must mirror; added by t_79ba32fe
     "wdb_parse",
@@ -164,15 +176,19 @@ def run_gate():
 def self_test():
     """Plant clean controls first (they must pass), then plant each defect
     class and require refusal by name; leave no residue."""
-    # Controls: allowlisted imports must NOT trip the gate. The positive
-    # case is the real dependency this PR ships — test_patch_layer imports
-    # its sibling cdn_assembler (and patch_layer), so a control that does
-    # the same must pass clean. Checked first so a missing allowlist entry
-    # fails on the positive case, not on some unrelated plant.
+    # Controls: allowlisted imports must NOT trip the gate. Each positive is
+    # the real dependency a card shipped — a second importer, from a file
+    # that is not the one the entry was added for — must pass clean. A
+    # hardcoded per-file exception (or a marker in the original importer)
+    # cannot satisfy this; it refuses by name. Checked first so a missing
+    # allowlist entry fails on the positive case, not on an unrelated plant.
     controls = (
         ("testing/_nm_plant_clean_cdn.py",
          "import cdn_assembler\nimport patch_layer\n",
          "cdn_assembler/patch_layer positive control"),
+        ("testing/_nm_plant_asset_renders.py",
+         "import asset_renders\n",
+         "asset_renders positive control"),
         ("testing/_nm_plant_clean.py",
          "import json\nimport sqlite3\nfrom pathlib import Path\n",
          "stdlib control"),
@@ -185,8 +201,7 @@ def self_test():
                 [sys.executable, str(Path(__file__).resolve())],
                 cwd=REPO, capture_output=True, text=True)
             if proc.returncode != 0:
-                fail("self-test",
-                     f"{label} tripped the gate: {proc.stdout}")
+                fail("self-test", f"{label} tripped the gate: {proc.stdout}")
             print(f"  control ({label}): passed clean")
         finally:
             path.unlink(missing_ok=True)
@@ -219,11 +234,15 @@ def self_test():
          "import test_patch_layer\n",
          "non-allowlisted-import (test_patch_layer)",
          "per-file carve-out by module name"),
-        # (c) the allowlist entry is exact: a near-miss root is not allowed
+        # (c) allowlist entries are exact: a near-miss root is not allowed
         ("testing/_nm_plant_nearmiss.py",
          "import cdn_assembler_extra\n",
          "non-allowlisted-import (cdn_assembler_extra)",
          "near-miss root cdn_assembler_extra"),
+        ("testing/_nm_plant_asset_near_miss.py",
+         "import asset_renders_extra\n",
+         "non-allowlisted-import (asset_renders_extra)",
+         "near-miss root asset_renders_extra"),
         ("testing/_nm_plant_url.py",
          'ENDPOINT = "https://%s/v1/chat/completions"\n'
          % ("api." + "openai" + ".com"),

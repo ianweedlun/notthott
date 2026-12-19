@@ -8,7 +8,8 @@ is the read half). One entity in, one deterministic PNG out:
                -> ItemDisplayInfo.ModelResourcesID_0 -> ModelFileData.FileDataID  (M2)
                -> ItemDisplayInfo.ModelMaterialResourcesID_0/1
                   -> TextureFileData.FileDataID                                      (BLP)
-    npc  <id>  Creature.DisplayID_0 -> CreatureDisplayInfo.ModelID
+    npc  <id>  Creature.DisplayID_<slot with the highest nonzero DisplayProbability>
+               -> CreatureDisplayInfo.ModelID
                -> CreatureModelData.FileDataID                                     (M2)
                -> CreatureDisplayInfo.TextureVariationFileDataID_0..3              (BLP)
 
@@ -212,17 +213,52 @@ def item_plan(tables: Tables, item_id: int) -> dict:
     }
 
 
+def creature_display_slot(creature: dict, npc_id: int) -> tuple[int, int, int]:
+    """The Creature display slot the client would use, and its probability.
+
+    A creature can name up to four displays and weight each; DisplayID_0 is
+    the first column, not the default. Taking it blind is how a zero-weight
+    slot wins — 61544 names display 169 at weight 0 in slot 0 and display
+    13069 at weight 1 in slot 1, and the holder the client does not use is
+    what the old resolver baked.
+
+    The slot with the highest nonzero DisplayProbability wins, ties to the
+    lowest slot index so a bake stays deterministic. Slots with no DisplayID
+    are not candidates even when their probability reads 1 (an unset slot is
+    0, not a weight). When the export carries no probability columns at all
+    there is nothing to weigh and slot order is all there is; when it carries
+    them but no slot has a nonzero weight, that is a refusal, not a reason to
+    fall back to slot 0 — the data just declared every slot unusable.
+    """
+    weighted = []
+    for slot in range(4):
+        display = positive(creature.get(f"DisplayID_{slot}"))
+        if not display:
+            continue
+        if all(f"DisplayProbability_{i}" in creature for i in range(4)):
+            weighted.append((positive(creature.get(f"DisplayProbability_{slot}")),
+                             slot, display))
+    if weighted and any(probability for probability, _, _ in weighted):
+        probability, slot, display = max(weighted, key=lambda item: (item[0], -item[1]))
+        return display, slot, probability
+    if weighted:
+        raise BakeError(
+            f"Creature {npc_id} names display slots but none carries a nonzero "
+            "DisplayProbability — no slot can be chosen")
+    for slot in range(4):
+        display = positive(creature.get(f"DisplayID_{slot}"))
+        if display:
+            return display, slot, 0
+    raise BakeError(f"Creature {npc_id} carries no DisplayID slot")
+
+
 def npc_plan(tables: Tables, npc_id: int) -> dict:
     """The NPC's display and its M2 + texture variations, or a named refusal."""
     creatures = tables.by("Creature", "ID").get(str(npc_id))
     if not creatures:
         raise BakeError(f"no Creature row names NPC {npc_id}")
     creature = creatures[0]
-    display_ids = [positive(creature.get(f"DisplayID_{slot}")) for slot in range(4)]
-    display_ids = [d for d in display_ids if d]
-    if not display_ids:
-        raise BakeError(f"Creature {npc_id} carries no DisplayID slot")
-    display_id = display_ids[0]
+    display_id, slot, probability = creature_display_slot(creature, npc_id)
     displays = tables.by("CreatureDisplayInfo", "ID").get(str(display_id))
     if not displays:
         raise BakeError(f"no CreatureDisplayInfo row for display {display_id} (NPC {npc_id})")
@@ -234,18 +270,22 @@ def npc_plan(tables: Tables, npc_id: int) -> dict:
     if not models:
         raise BakeError(f"no CreatureModelData row for ModelID {model_id} (display {display_id})")
     textures = []
-    for slot in range(4):
-        fdid = positive(display.get(f"TextureVariationFileDataID_{slot}"))
+    for texture_slot in range(4):
+        fdid = positive(display.get(f"TextureVariationFileDataID_{texture_slot}"))
         if fdid:
-            textures.append({"slot": slot, "material": None, "fdid": fdid})
+            textures.append({"slot": texture_slot, "material": None, "fdid": fdid})
+    display_ids = [positive(creature.get(f"DisplayID_{s}")) for s in range(4)]
+    display_ids = [d for d in display_ids if d]
     return {
         "entity": f"npc/{npc_id}",
         "display_id": display_id,
+        "display_slot": slot,
         "display_ids": display_ids,
         "m2_fdid": positive(models[0].get("FileDataID")),
         "textures": textures,
         "source": {
-            "Creature": f"ID={npc_id} -> DisplayID_0={display_id}",
+            "Creature": f"ID={npc_id} -> DisplayID_{slot}={display_id} "
+                        f"(DisplayProbability_{slot}={probability})",
             "CreatureDisplayInfo": f"ID={display_id} -> ModelID={model_id}",
             "CreatureModelData": f"ID={model_id} -> "
                                  f"FileDataID={positive(models[0].get('FileDataID'))}",
@@ -380,35 +420,81 @@ def png_coverage(path: Path) -> tuple[int, int]:
     return opaque, total
 
 
+def require_textures(plan: dict, key: str) -> None:
+    """A model with no texture variation is a named refusal, never a silhouette.
+
+    The reason names the display and model the plan actually chose, so a
+    refusal on the page points at the row that has no texture instead of the
+    zero-weight slot the old resolver would have picked first.
+    """
+    if not plan["textures"]:
+        raise BakeError(
+            f"{key} (display {plan['display_id']}, model {plan['m2_fdid']}) resolves "
+            "to a model with no texture — refusing to draw a silhouette")
+
+
+def _cache_valid(out: Path, previous: dict | None, plan: dict) -> bool:
+    """True when the cached PNG is the render of this exact plan.
+
+    The reader's warm check looks at the cache first, so a hit is only a hit
+    when the record names the same display and model and the file still hashes
+    to it. After a resolver fix the old plan's PNG must be evicted, not
+    served as the new entity's render — 61544's holder would otherwise come
+    back as the fixed entity's render.
+    """
+    cached = previous or {}
+    if cached.get("state") != "rendered":
+        return False
+    if cached.get("display_id") != plan["display_id"]:
+        return False
+    if (cached.get("model_fdid") or cached.get("m2_fdid")) != plan["m2_fdid"]:
+        return False
+    if not cached.get("sha256"):
+        return False
+    try:
+        opaque, total = png_coverage(out)
+    except BakeError:
+        return False
+    return (total > 0 and opaque / total >= MIN_COVERAGE
+            and sha256_of(out) == cached["sha256"])
+
+
 def bake_one(kind: str, entity_id: int, plan: dict, *, tables: Tables, forge: Path,
-             defs: str, raw: Path, store: Path, cache: Path, serve: Path,
-             size: int, plan_only: bool, force: bool) -> dict:
+             defs: str, raw: Path, store: Path, cache: Path, serve: Path | None,
+             size: int, plan_only: bool, force: bool,
+             previous: dict | None = None) -> dict:
     key = f"{kind}/{entity_id}"
     out = cache / kind / f"{entity_id}.png"
-    if out.is_file() and not force:
-        # The reader's warm check looks at the CACHE first, so a stale blank
-        # PNG here would be re-served verbatim as this entity's model (how
-        # item 18876 came back 'cached' the first time). Hold the hit to the
-        # same coverage bar as a fresh draw; a blank entry is evicted (cache
-        # and served copy) and re-baked, never published.
-        try:
-            opaque, total = png_coverage(out)
-            good = total > 0 and opaque / total >= MIN_COVERAGE
-        except BakeError:
-            good = False
-        if good:
+    if plan_only:
+        if out.is_file() and not force and _cache_valid(out, previous, plan):
             return {"entity": key, "state": "cached", "sha256": sha256_of(out),
                     "display_id": plan["display_id"], "m2_fdid": plan["m2_fdid"]}
-        out.unlink()
-        if serve:
-            (serve / kind / f"{entity_id}.png").unlink(missing_ok=True)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    work = cache / "extract"
-    if plan_only:
         fetch(raw, store, [plan["m2_fdid"]] + [t["fdid"] for t in plan["textures"]], True)
         return {"entity": key, "state": "planned", "m2_fdid": plan["m2_fdid"],
                 "display_id": plan["display_id"],
                 "textures": [t["fdid"] for t in plan["textures"]]}
+    # A warm cache is only warm for the plan that drew it; anything else
+    # (including a no-texture plan) is evicted before the refusal below, so a
+    # stale holder can never survive as a served render.
+    if out.is_file() and not force and _cache_valid(out, previous, plan):
+        require_textures(plan, key)
+        return {"entity": key, "state": "cached", "sha256": sha256_of(out),
+                "display_id": plan["display_id"], "m2_fdid": plan["m2_fdid"]}
+    if out.is_file():
+        # A cache entry from an older plan never survives a resolver change.
+        # It goes before the refusal, not after: a no-texture model must not
+        # leave the old holder standing in the cache for the reader's warm
+        # check to serve (61544's holder would stay on the page as a render
+        # while the report says the entity is refused).
+        out.unlink()
+        if serve:
+            (serve / kind / f"{entity_id}.png").unlink(missing_ok=True)
+    # A model with no texture variation never reaches the drawer; the reason
+    # names the display and model the plan chose, not the slot that was
+    # zero-weighted and never meant to be drawn.
+    require_textures(plan, key)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    work = cache / "extract"
     fetch(raw, store, [plan["m2_fdid"]] + [t["fdid"] for t in plan["textures"]], False)
     m2 = extract(forge, defs, store, plan["m2_fdid"], ".m2", work)
     skin_fdid = sfid_of(m2)
@@ -418,8 +504,6 @@ def bake_one(kind: str, entity_id: int, plan: dict, *, tables: Tables, forge: Pa
     for texture in plan["textures"]:
         blp = extract(forge, defs, store, texture["fdid"], ".blp", work)
         surfaces[str(texture["slot"])] = {"blp": str(blp)}
-    if not surfaces:
-        raise BakeError(f"{key} resolves to a model with no texture — refusing to draw a silhouette")
     # Draw into the extract dir, never at `out`: the reader's warm check looks
     # at the CACHE first (`renders::has`), so a draw published before the
     # receipt checks pass would serve an entity the bake refused. The file
@@ -496,11 +580,25 @@ FIXTURE = {
                       ["0,148132,16810", "0,148999,17000"]),
     "TextureFileData": ("FileDataID,UsageType,MaterialResourcesID",
                         ["148134,0,22758"]),
-    "Creature": ("ID,Name_lang,DisplayID_0,DisplayID_1,DisplayID_2,DisplayID_3",
-                 ['2671,"Mechanical Squirrel",7937,0,0,0', '900,"Nothing",0,0,0,0']),
+    "Creature": ("ID,Name_lang,DisplayID_0,DisplayID_1,DisplayID_2,DisplayID_3,"
+                 "DisplayProbability_0,DisplayProbability_1,DisplayProbability_2,DisplayProbability_3",
+                 ['2671,"Mechanical Squirrel",7937,0,0,0,1,0,0,0',
+                  '900,"Nothing",0,0,0,0,0,0,0,0',
+                  '61544,"Zero Weight Slot 0",169,13069,0,0,0,1,1,1',
+                  '270313,"Zero Weight Slot 0",1126,15435,0,0,0,1,1,1',
+                  '121295,"Zero Weight Slot 0",56187,11686,0,0,0,1,1,1',
+                  '130357,"Zero Weight Slot 0",56187,11686,0,0,0,1,0,0']),
     "CreatureDisplayInfo": ("ID,ModelID,TextureVariationFileDataID_0,TextureVariationFileDataID_1",
-                            ["7937,4401,130000,0"]),
-    "CreatureModelData": ("ID,FileDataID", ["4401,140000"]),
+                            ["7937,4401,130000,0",
+                             "169,24,124638,0",
+                             "13069,1731,0,0",
+                             "1126,24,124638,0",
+                             "15435,2206,0,0",
+                             "56187,114,0,0",
+                             "11686,1731,0,0"]),
+    "CreatureModelData": ("ID,FileDataID",
+                         ["4401,140000", "24,124637", "1731,124640",
+                          "2206,124639", "114,125512"]),
 }
 
 
@@ -512,6 +610,7 @@ def write_fixture(root: Path) -> None:
 
 
 def self_test() -> int:
+    import shutil
     import tempfile
     failures = []
 
@@ -536,6 +635,60 @@ def self_test() -> int:
         check(npc["m2_fdid"] == 140000, f"npc 2671 M2 is {npc['m2_fdid']}, not 140000")
         check([t["fdid"] for t in npc["textures"]] == [130000],
               f"npc 2671 textures are {npc['textures']}")
+
+        # 2b/2c. DisplayProbability beats DisplayID_0, and the weighted
+        # displays carry no texture, so the correct outcome for all four is a
+        # named refusal with the right display/model — not a render, and not
+        # the zero-weight holder. The stale models are what the old resolver
+        # baked: 124637 is the holder PNG at sha256
+        # 2b5bcf26123c0c31d273dc1db516d29dc88ac2a62520e9e9636c659c2d59a2ef
+        # (61544/270313), 125512 is the wrong model for 121295/130357.
+        expected = {
+            61544: (13069, 124640, 169, 124637),
+            270313: (15435, 124639, 1126, 124637),
+            121295: (11686, 124640, 56187, 125512),
+            130357: (11686, 124640, 56187, 125512),
+        }
+        for npc_id, (display_id, m2_fdid, stale_display, stale_model) in expected.items():
+            plan = plan_for(tables, "npc", npc_id)
+            check(plan["display_id"] == display_id,
+                  f"npc {npc_id} resolved display {plan['display_id']}, not {display_id}")
+            check(plan["m2_fdid"] == m2_fdid,
+                  f"npc {npc_id} resolved model {plan['m2_fdid']}, not {m2_fdid}")
+            check(plan["display_slot"] == 1,
+                  f"npc {npc_id} resolved slot {plan['display_slot']}, not the weighted slot 1")
+            check(f"DisplayID_1={display_id}" in plan["source"]["Creature"],
+                  f"npc {npc_id} provenance does not name slot 1: "
+                  f"{plan['source']['Creature']!r}")
+            check(plan["m2_fdid"] != stale_model,
+                  f"npc {npc_id} still resolved the zero-weight model {stale_model}")
+            check(plan["textures"] == [],
+                  f"npc {npc_id} resolved a textured model; the intended display has "
+                  "no texture variation and must refuse, not render")
+            # The bake must refuse by name with the chosen display/model, and
+            # must not serve a stale holder out of the cache.
+            stale_cache = Path(tempfile.mkdtemp()) / "npc"
+            stale_cache.mkdir(parents=True, exist_ok=True)
+            (stale_cache / f"{npc_id}.png").write_bytes(b"not-a-png")
+            try:
+                bake_one("npc", npc_id, plan, tables=tables, forge=Path("/nonexistent"),
+                         defs="", raw=Path("/nonexistent"),
+                         store=Path("/nonexistent/cache-store"), cache=stale_cache.parent,
+                         serve=None, size=64, plan_only=False, force=False,
+                         previous={"entity": f"npc/{npc_id}", "state": "rendered",
+                                   "display_id": stale_display, "model_fdid": stale_model,
+                                   "sha256": "0" * 64})
+                failures.append(f"npc {npc_id} baked instead of refusing (no texture)")
+            except BakeError as exc:
+                check("no texture" in str(exc),
+                      f"npc {npc_id} refused without the no-texture reason: {exc!r}")
+                check(f"display {display_id}" in str(exc) and f"model {m2_fdid}" in str(exc),
+                      f"npc {npc_id} refusal names the wrong display/model: {exc!r}")
+                check(not (stale_cache / f"{npc_id}.png").exists(),
+                      f"npc {npc_id} kept the stale holder PNG in the cache after "
+                      "refusing — the reader's warm check would serve it")
+            finally:
+                shutil.rmtree(stale_cache.parent, ignore_errors=True)
 
         # 3. Every refusal dies by name.
         for kind, entity, expect in (
@@ -640,7 +793,7 @@ def self_test() -> int:
         (cache6 / "item").mkdir(parents=True, exist_ok=True)
         (cache6 / "item/5.png").write_bytes(b"png")
         (cache6 / "item/6.png").write_bytes(b"png")
-        check(verify(report, cache6) == 1,
+        check(verify(report, cache6, quiet=True) == 1,
               "verify accepted a refused entity's leftover PNG in the cache")
 
         # 8. D2/D5, the checks that would have caught items 18876/279246 (a
@@ -678,11 +831,12 @@ def self_test() -> int:
             plan8 = {"display_id": 1, "m2_fdid": 2, "source": {"probe": "x"},
                      "textures": [{"slot": 0, "fdid": 3}]}
 
-            def bake8(cache8, serve8, force=False):
+            def bake8(cache8, serve8, force=False, previous=None):
                 return bake_one("item", 8, plan8, tables=tables,
                                 forge=root / "forge", defs="", raw=root,
                                 store=root / "store", cache=cache8, serve=serve8,
-                                size=20, force=force, plan_only=False)
+                                size=20, force=force, plan_only=False,
+                                previous=previous)
 
             # (a) D5: a good draw is 'rendered' with a non-empty receipt.
             good = root / "d2-good-cache"
@@ -720,6 +874,35 @@ def self_test() -> int:
                   f"a blank cache entry was not re-baked into a render: {rec}")
             check(png_coverage(stale / "item" / "8.png")[0] > 0,
                   "the re-baked cache still holds a blank PNG")
+
+            # (d) A warm cache for the same plan is still a hit: the plan-aware
+            # check must not evict a legitimate render (the 175 shared).
+            again = bake8(good, good / "served", previous=rec)
+            check(again.get("state") == "cached"
+                  and again.get("sha256") == rec.get("sha256"),
+                  f"a warm cache for the same plan was not served (D-cache): {again}")
+
+            # (e) A warm cache for a DIFFERENT plan is not a hit: the old
+            # render must be evicted and redrawn, never re-served under the
+            # new display/model (the 61544 holder).
+            stale_other = root / "d2-other-plan"
+            stale_other.mkdir(parents=True, exist_ok=True)
+            (stale_other / "item").mkdir(parents=True, exist_ok=True)
+            old_png = rgba_png(20, 255)
+            (stale_other / "item" / "8.png").write_bytes(old_png)
+            old_sha = sha256_of(stale_other / "item" / "8.png")
+            drawn["png"] = rgba_png(20, 255) + b"redrawn"
+            redrawn = bake8(stale_other, stale_other / "served",
+                            previous={"entity": "item/8", "state": "rendered",
+                                      "display_id": plan8["display_id"] + 1,
+                                      "model_fdid": plan8["m2_fdid"] + 1,
+                                      "sha256": old_sha})
+            check(redrawn.get("state") == "rendered"
+                  and redrawn.get("sha256") != old_sha,
+                  f"a cache for a different plan was re-served (D-cache): {redrawn}")
+            check(sha256_of(stale_other / "item" / "8.png") == redrawn.get("sha256"),
+                  "the cache still held the old plan's bytes after a re-bake")
+            drawn["png"] = rgba_png(20, 255)
         finally:
             for name, value in saved8.items():
                 globals()[name] = value
@@ -728,14 +911,14 @@ def self_test() -> int:
         print(f"FAIL {failure}")
     if failures:
         return 1
-    print("self-test: both chains resolve, every refusal dies by name, SFID reads, "
-          "blank-refusal and receipt hold (clean)")
+    print("self-test: both chains resolve, every refusal dies by name, display weights "
+          "hold, SFID reads, blank-refusal and receipt hold (clean)")
     return 0
 
 
 # ---------------------------------------------------------------- verify + main
 
-def verify(report: Path, cache: Path) -> int:
+def verify(report: Path, cache: Path, quiet: bool = False) -> int:
     if not report.is_file():
         print(f"no report at {report}", file=sys.stderr)
         return 3
@@ -756,7 +939,8 @@ def verify(report: Path, cache: Path) -> int:
         elif sha256_of(png) != record.get("sha256"):
             problems.append(f"{entity}: sha256 moved since the report")
     for problem in problems:
-        print(f"FAIL {problem}")
+        if not quiet:
+            print(f"FAIL {problem}")
     if problems:
         return 1
     print(f"verify: {report} matches the cache for every rendered entity")
@@ -813,7 +997,8 @@ def main(argv=None) -> int:
             record = bake_one(args.kind, entity_id, plan, tables=tables, forge=forge,
                               defs=defs, raw=args.raw, store=args.store,
                               cache=args.cache, serve=args.serve_dir,
-                              size=args.size, plan_only=args.plan, force=args.force)
+                              size=args.size, plan_only=args.plan, force=args.force,
+                              previous=entities.get(key))
         except BakeError as exc:
             record = {"entity": key, "state": "refused", "why": str(exc)}
             failures += 1
