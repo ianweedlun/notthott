@@ -49,11 +49,12 @@ let block = renders::figure(Kind::Item, &item.id.to_string(), &title);
   shows none.` and a blank/zero-coverage model gets `This item's model is
   blank, so the bake refused to draw it and the page shows none.` — 12,732
   corpus pages carry a client icon and one of these whys, and the page must
-  name the resolver's refusal instead of the client. When the read model has
-  no Creature row for the NPC at all — the world model is in the client but
-  not in our data — the page names the gap rather than blaming the client:
-  `The baked asset table has no creature row for this NPC, so the page shows
-  none.`
+  name the resolver's refusal instead of the client. When the client's own
+  `Creature` table has no row for the NPC — a measured client-data fact, not
+  an encrypted residue — the page names that table rather than claiming the
+  client records no model: `The client's Creature table has no row for this
+  NPC, so the page shows none.` The full decrypted export carries 189 rows
+  (sha256 `545d7964…`); 15,123 of the 15,314 overlay ids have no row in it.
   A build with no report has NO terminal reason, so it names the missing
   source: `<p class="render render-none" data-render="absent">This build has
   no baked render for this item and no bake report naming why, so the page
@@ -76,8 +77,33 @@ copy of every terminal-reason sentence per kind and refuses by name when
 display/appearance id (or any sentence outside that table). With
 `--report <bake-report.json>` it also cross-checks every page against the
 report's own `why` for that page: the page must read that reason's sentence,
-so a data-gap why can never print the client sentence and any other
+so a no-Creature-row why can never print the client sentence and any other
 report/page disagreement is refused by name.
+
+The wording distinguishes three no-model cases, because they are different
+facts and must never be collapsed into "the client records no model":
+
+1. **No row in the baked asset table** (the pinned `asset-tables-71427`
+   subset). A row missing here but present in the full client table is a
+   subset gap; the 10 such ids in the 15,314-id join resolve against the full
+   tables (8 `model rendered`, 2 `no texture`).
+2. **No row in the client table**: the full decrypted `Creature` export (189
+   rows, sha256 `545d7964…`, `notes: []`) genuinely has no row naming the
+   NPC — 15,123 ids. The page says `The client's Creature table has no row
+   for this NPC, so the page shows none.` This is a client-data fact, never
+   an "encrypted" or "zero-filled" chunk.
+3. **Row exists but the model file is missing or could not be drawn**: the
+   chain resolves through `CreatureDisplayInfo` / `CreatureModelData` to an
+   M2, but the texture could not be bound or the bytes could not be fetched —
+   42 `no texture` ids, plus the resolver's `texture-refusal` / `missing-bytes`
+   sentences, which name the failure instead of the client.
+
+Counts are the measured per-class classification of the 15,314 `r_npcs` ids
+(`join-diagnostic.json`, attached to `t_92ce5fb6`): 147 `model rendered` /
+42 `no texture` / 2 `non-creature` / 15,123 `no Creature row`, against the
+full `Creature` (189 rows, sha256 `545d7964…`) and `CreatureDisplayInfo`
+(14,237 rows, sha256 `f3d6be2f…`) exports. The `841,631` / `1,108,759` /
+`1,365,368` "census counts" are fdids comma-formatted, not row counts.
 
 Variants, for a page that needs them:
 
