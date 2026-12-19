@@ -1108,9 +1108,12 @@ def cmd_patch_layer(args) -> int:
             die(f"patch-layer: {label} missing: {p} "
                 f"(fetch the build-config patch-index/patch/patch-file-index first)")
 
-    patch_index = pl.parse_patch_index(patch_index_blob.read_bytes())
-    patch_archive = pl.parse_patch_archive(patch_archive_blob.read_bytes())
-    patch_file_index = pl.parse_patch_file_index(patch_file_index_blob.read_bytes())
+    try:
+        patch_index = pl.parse_patch_index(patch_index_blob.read_bytes())
+        patch_archive = pl.parse_patch_archive(patch_archive_blob.read_bytes())
+        patch_file_index = pl.parse_patch_file_index(patch_file_index_blob.read_bytes())
+    except pl.PatchLayerError as e:
+        die(f"patch-layer: {e.reason}: {e.detail}")
 
     build, cdn, parsed, loose, enc_blob, enc_dec, root_ekey, root_blob, root_dec, defs = load_raw(raw, need_defs=False)
     entries = read_store_entries(store) if store and (store / "Data" / "data" / "data.000").exists() else {}

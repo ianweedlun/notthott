@@ -3,7 +3,7 @@ mapping, and PatchArchive (PA v2) manifest parsing.
 
 This is the implementation half of t_2d3af735.  It is deliberately strict:
 
-* a missing/misnamed input is a named refusal (NamedError), never a silent skip;
+* a missing/misnamed input is a named refusal (PatchLayerError), never a silent skip;
 * the ZBSDIFF1 applier is a direct port of the pinned cascette-formats
   patcher (prior art in wow-sync/clones/cascette-rs, not imported code);
 * the patch index / patch-file-index / PA parsers are verified against the
@@ -51,11 +51,17 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
 
-import cdn_assembler as ca
 
-
-class PatchLayerError(ca.NamedError):
+class PatchLayerError(Exception):
     """A named refusal inside the patch layer."""
+
+    def __init__(self, reason: str, detail: str = ""):
+        super().__init__(reason)
+        self.reason = reason
+        self.detail = detail
+
+    def __str__(self) -> str:
+        return f"{self.reason}: {self.detail}" if self.detail else self.reason
 
 
 # ---------------------------------------------------------------------------
