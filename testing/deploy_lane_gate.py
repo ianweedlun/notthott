@@ -520,11 +520,11 @@ def main():
                         if "--skip-page-gate" in " ".join(c))
             expect("--skip-page-gate" in real, "real gate did not skip page gate")
 
-    def gate_order_no709_no_market():
+    def gate_order_page_always_no_market():
         with tempfile.TemporaryDirectory() as td:
             env = Env(pathlib.Path(td), page709=False, market=False)
             rc = mod.deploy()
-            expect(rc == 0, "no709/no-market deploy")
+            expect(rc == 0, "page/no-market deploy")
             order = []
             for cmd, _ in env.runner.calls:
                 if cmd and cmd[0] == "git":
@@ -538,10 +538,32 @@ def main():
                     order.append("real")
                 elif "testing/market_page_gate.py" in joined:
                     order.append("market")
-            expect(order == ["fixture", "real"], f"order wrong: {order}")
+            expect(order == ["fixture", "page", "real"],
+                   f"order wrong: {order}")
             real = env.commands("real_model_gate.py")[0]
-            expect("--skip-page-gate" not in " ".join(real),
-                   "real gate skipped page gate when it should not")
+            expect("--skip-page-gate" in " ".join(real),
+                   "real gate did not skip page gate when the lane ran it")
+
+    def gate_page_report_and_target_copy():
+        # PR head: the page gate is the target's own copy, with the report.
+        with tempfile.TemporaryDirectory() as td:
+            env = Env(pathlib.Path(td), target=OTHER, market=False,
+                      resolvable={MAIN, OTHER})
+            rc = mod.deploy(OTHER)
+            expect(rc == 0, "pr-head deploy")
+            page = " ".join(next(c for c in env.commands("testing/page_gate.py")))
+            expect("--report" in page, "pr-head page gate did not get the report")
+            expect(str(mod.REPO / "testing/page_gate.py") in page,
+                   "pr-head page gate did not use the target copy")
+        # main: the page gate is the pinned lane copy, with the report.
+        with tempfile.TemporaryDirectory() as td:
+            env = Env(pathlib.Path(td), market=False)
+            rc = mod.deploy()
+            expect(rc == 0, "main deploy")
+            page = " ".join(next(c for c in env.commands("testing/page_gate.py")))
+            expect("--report" in page, "main page gate did not get the report")
+            expect(str(mod.LANE_TREE / "testing/page_gate.py") in page,
+                   "main page gate did not use the pinned lane copy")
 
     results.extend([
         check("stamp records sha/lane/target class/build", stamp_fields),
@@ -573,7 +595,9 @@ def main():
         check("rollback restores tree/stamp and restarts",
               rollback_restores_and_restarts),
         check("gate order with #709 + market", gate_order_page709_and_market),
-        check("gate order without #709/market", gate_order_no709_no_market),
+        check("gate order page always + no market", gate_order_page_always_no_market),
+        check("page gate gets report and uses the target copy on pr-head",
+              gate_page_report_and_target_copy),
     ])
 
     if not all(results):

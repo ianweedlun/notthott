@@ -27,10 +27,10 @@ Hardening (t_ab95f30c):
   (`main` vs `pr-head`). It is written atomically and read back; after
   swap and again after live verify the lane refuses to leave a stamp that
   does not name the target it just served.
-* Gate order: cold fixture pin -> page_gate (when the #709 rule is landed
-  in the pinned lane) -> real_model_gate (skipping its internal page gate
-  when the lane already ran it) -> market gate (only when the target
-  carries the pinned book). A red gate never swaps.
+* Gate order: cold fixture pin -> page gate (always, with the bake
+  report; the PR head's page-gate copy on a PR head, the pinned lane copy
+  on main) -> real_model_gate --skip-page-gate -> market gate (only when
+  the target carries the pinned book). A red gate never swaps.
 * Post-swap live verify restarts the serve unit, runs the /ask/ live smoke
   (bytes/process/stamp), checks `/`, `/about/`, the build chip in the
   served body, and the zone smoke, then re-reads the stamp. Any mismatch
@@ -86,12 +86,6 @@ COLD_GATE_SCRIPTS = (
     "testing/item_page_gate.py",
     "testing/gates_common.py",
 )
-# The #709 page-gate rule (figure-plus-absence) marker. When the pinned
-# lane carries it, the lane runs page_gate explicitly and asks
-# real_model_gate to skip its internal copy; otherwise real_model_gate
-# runs page_gate itself (the older rule set). Either way a page gate runs.
-PAGE_GATE_709_MARKER = "render-absence-and-figure"
-
 # Untracked paths the lane is allowed to see on the shared checkout: the
 # operator's own changelog fragment, the live serve root, build outputs,
 # and host-local caches. Everything else is treated as an accidental input
@@ -248,15 +242,6 @@ def own_lane_version():
     return git("hash-object", str(pathlib.Path(__file__).resolve())).strip()
 
 
-def page_gate_709():
-    """Does the pinned lane carry the #709 figure-plus-absence rule?"""
-    try:
-        text = (LANE_TREE / "testing" / "page_gate.py").read_text()
-    except OSError:
-        return False
-    return PAGE_GATE_709_MARKER in text
-
-
 def ensure_lane_tree(main):
     """A worktree at origin/main that owns the lane's gate scripts."""
     lane = LANE_TREE
@@ -302,7 +287,6 @@ def preflight(sha_arg=""):
         "main": main,
         "target_class": "main" if target == main else "pr-head",
         "lane_version": lane_version(),
-        "page_gate_709": page_gate_709(),
     }
 
 
@@ -392,27 +376,28 @@ def render():
     run(command, cwd=REPO)
 
 
-def gates(page_gate_709_enabled):
-    """Cold -> page (#709 when landed) -> real model -> market (book present).
+def gates(target_class):
+    """Cold -> page (with the bake report) -> real model -> market.
 
-    Every page/real/market gate runs from the pinned lane tree at
-    origin/main with absolute model/dist paths, so app/target code cannot
-    replace the gate. The cold fixture pin already ran in a clean target
-    worktree with its gate scripts pinned.
+    The page gate always runs explicitly with the report, so a page that
+    prints a report-derived named refusal is checked against the report's
+    own why instead of a fixed sentence. On a PR head the page gate is the
+    target's copy (a PR may update the refusal wording its renderer prints);
+    on main it is the pinned lane copy. The lane script, the cold fixture
+    pins, and the item/real/market gates stay pinned to origin/main, so a
+    PR head cannot replace the gate that judges the cold baseline or the
+    real-model/market gates. The cold fixture pin already ran in a clean
+    target worktree with its gate scripts pinned.
     """
-    if page_gate_709_enabled:
-        run([sys.executable, str(LANE_TREE / "testing/page_gate.py"),
-             "--model", str(READ_MODEL), "--dist", str(CANDIDATE)],
-            cwd=LANE_TREE)
-        run([sys.executable, str(LANE_TREE / "testing/real_model_gate.py"),
-             "--model", str(READ_MODEL), "--dist", str(CANDIDATE),
-             "--skip-page-gate"], cwd=LANE_TREE)
-    else:
-        # real_model_gate carries item_page_gate, page_gate (with the
-        # report when present), and precedence_gate on the candidate.
-        run([sys.executable, str(LANE_TREE / "testing/real_model_gate.py"),
-             "--model", str(READ_MODEL), "--dist", str(CANDIDATE)],
-            cwd=LANE_TREE)
+    page_gate = (REPO / "testing/page_gate.py" if target_class == "pr-head"
+                 else LANE_TREE / "testing/page_gate.py")
+    run([sys.executable, str(page_gate),
+         "--model", str(READ_MODEL), "--dist", str(CANDIDATE),
+         "--report", str(REPORT)],
+        cwd=LANE_TREE)
+    run([sys.executable, str(LANE_TREE / "testing/real_model_gate.py"),
+         "--model", str(READ_MODEL), "--dist", str(CANDIDATE),
+         "--skip-page-gate"], cwd=LANE_TREE)
     if MARKET_BOOK.is_dir():
         run([sys.executable, str(LANE_TREE / "testing/market_page_gate.py"),
              "--dist", str(CANDIDATE), "--market", str(MARKET_BOOK),
@@ -553,7 +538,7 @@ def deploy(sha_arg="", force=False):
             build_model(pf["target"])
             build_renderer()
             render()
-            gates(pf["page_gate_709"])
+            gates(pf["target_class"])
             build = read_model_build(READ_MODEL)
             swap(pf["target"], pf["target_class"], pf["lane_version"], build, stamp_before)
             try:
