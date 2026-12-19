@@ -935,6 +935,37 @@ fn main() {
         std::process::exit(1);
     }
 
+    // Ship the bake's run report with the build (t_20f47ac0). The pages name
+    // the resolver's terminal reason, so a reader must be able to resolve
+    // every one of them: copy the exact file the renderer classified from
+    // into the tree it builds, and record its sha256 in the build log. The
+    // copy is re-hashed and must equal the source sha — a report that changes
+    // between classification and shipping is a provenance error, not a stale
+    // copy. A cold build (no report) ships none; every page carries the
+    // honest "no bake report naming why" sentence instead of a refusal.
+    if let Some(source) = renders::report_source() {
+        let dest = staging.join("asset-renders.json");
+        std::fs::copy(&source.path, &dest)
+            .expect("copy the bake report into the build");
+        let copied = std::fs::read(&dest).expect("read the copied report");
+        let actual = crate::sha256::sha256_hex(&copied);
+        if actual != source.sha256 {
+            eprintln!(
+                "NOTTHOTT-SITE FAIL: {dest} changed between classification and shipping ({actual} != {expected}); refusing",
+                dest = dest.display(),
+                actual = actual,
+                expected = source.sha256
+            );
+            std::process::exit(1);
+        }
+        eprintln!(
+            "asset_renders={} sha256={} entities={}",
+            dest.display(),
+            source.sha256,
+            source.entities
+        );
+    }
+
     // Swap the staging tree into place.
     if out_dir.exists() {
         let previous = out_dir.with_extension("previous");
