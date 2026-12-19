@@ -148,6 +148,11 @@ The tests did not change — only the name. "Provenance," "receipts," and
     from evidence, PR completion contracts bound to the canonical repo,
     label-armed merges, honest CI, the served tree as proof, deterministic
     drivers.
+15. CI event-heal lane: [`2026-12-18-ci-event-heal-lane.md`](docs/decisions/2026-12-18-ci-event-heal-lane.md) —
+    dropped GitHub push/pull_request events are healed by a real
+    `workflow_dispatch` at the exact head; `testing/ci_event_heal.py`
+    sweeps open PR heads and a systemd user timer wakes the sweep, with
+    no event delay bypass and no fake evidence.
 
 Everything else in `docs/decisions/archive/` is history: the bake-off and
 its addendum (decided by the Rust spike verdict), the spike verdict itself

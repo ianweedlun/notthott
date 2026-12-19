@@ -4,7 +4,7 @@
 
 Ruling: [`2026-12-16-cookbooks-over-vendoring.md`](../decisions/2026-12-16-cookbooks-over-vendoring.md) R1–R4. Format and index: [`README.md`](README.md).
 
-**Step:** extract the `ItemSparse` table bytes (WDC5, 6,939,026 bytes) from client build 1.60.1.71427 with cascette-rs as a run-lane tool, and receipt them. This cookbook stops at the WDC5 **bytes**. It does not parse WDC5 into CSV — that is the read-model/Forge side, and `wow-cdbc` cannot do it (see Non-goals). This is an **independent cross-check, not a replacement**: the in-tree importer still uses Forge as its build-time extractor (`data/importer/scripts/client_extract.py`), and this recipe reproduces the same bytes another way.
+**Step:** extract the `ItemSparse` table bytes (WDC5, 6,939,026 bytes) from client build 1.60.1.71427 with cascette-rs as a run-lane tool, and receipt them. This cookbook stops at the WDC5 **bytes**. It does not parse WDC5 into CSV — that is the reader/acceptance step in [`wdc5-reader.md`](wdc5-reader.md); `wow-cdbc` cannot do it (see Non-goals). This is an **independent cross-check, not a replacement**: the in-tree importer still uses Forge as its build-time extractor (`data/importer/scripts/client_extract.py`), and this recipe reproduces the same bytes another way.
 
 ## Upstream
 
@@ -133,6 +133,7 @@ fdid 1572924 has 10 root copies; the lab store holds only locale 514. The spike'
 3. The spike receipt is incomplete (see Receipt); a gate that trusts it would pass an incomplete receipt.
 4. The tarball hash depends on the archive recipe (prefix, format, git version); re-derive with the exact command and re-hash if the recipe changes.
 5. cascette-rs ships no extractor CLI; the driver is glue that must be maintained outside the tree. A driver change is a recipe change and must be re-received.
+6. A CASC byte match is not a full-table parse. The reader recipe in `wdc5-reader.md` must accept the full patched container and full row counts; this cookbook does not certify table contents.
 
 ## Non-goals
 
@@ -140,6 +141,7 @@ fdid 1572924 has 10 root copies; the lab store holds only locale 514. The spike'
 - No in-tree vendor; no MANIFEST/NOTICE entry for the run-lane tool.
 - No wow-cdbc WDC5 work — wow-cdbc rejects the build verbatim (`Invalid DBC header: Unknown DBC version: "WDC5"`); the DB2 parse is out of scope for this cookbook.
 - No extractor implementation and no code changes in this card.
+- No full-table export or table-content certification; that is `wdc5-reader.md`. A CASC byte match is not a parse receipt.
 
 ## Acceptance checklist
 
@@ -152,4 +154,5 @@ fdid 1572924 has 10 root copies; the lab store holds only locale 514. The spike'
 - [ ] TACT zero-fill policy documented; an `'E'` chunk with no readable key name refuses, never zero-fills blind.
 - [ ] Locale G4 recorded open with both candidate policies; no policy hard-coded; receipt records the rule used.
 - [ ] CI runs only the fixture-store self-test; no real 1.60 build; no runtime dependency in the read model.
+- [ ] This CASC cookbook is not a full-table export; the reader/acceptance receipt lives in `wdc5-reader.md`, and a CASC byte match alone is not a parse receipt.
 - [ ] Non-goals hold: no fork, no in-tree vendor, no wow-cdbc WDC5 work.
