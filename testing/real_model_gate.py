@@ -122,6 +122,12 @@ def main() -> int:
 
     failures = 0
     for gate in ("testing/item_page_gate.py", "testing/page_gate.py"):
+        if args.skip_page_gate and gate.endswith("page_gate.py"):
+            # The lane runs page_gate explicitly — on the target tree for a
+            # pr-head, with the bake report — so this internal copy must not
+            # veto a target its own gate has already blessed. Without this
+            # skip the lane's explicit gate and this one would disagree.
+            continue
         cmd = [sys.executable, str(REPO / gate), "--model", str(args.model),
                "--dist", str(dist)]
         if gate.endswith("page_gate.py") and report is not None:
