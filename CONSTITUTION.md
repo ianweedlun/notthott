@@ -61,9 +61,12 @@ The tests did not change — only the name. "Provenance," "receipts," and
   import what dwarfs the need. Research candidates by reading their code,
   not their README. Partial coverage scopes which layer to vendor; it does
   not disqualify.
-- **Prior art before build (owner directive 2026-12-16).** Screen candidates
-  for a licence that fits the module they land in before writing anything.
-  The candidate table, the licence table and the reject reasons are in
+- **Prior art before build (owner directive 2026-12-16, slimmed 2026-12-18).**
+  Reach for existing wheels — vendoring, forking, pinning — before writing
+  new code; name what you found in the PR body. A licence check and one
+  register row are required only when a third-party artefact lands in the
+  tree under `vendor/` or as ingested data; ordinary dependencies are not
+  gate events. The rules:
   [`2026-12-16-prior-art-licence-screen.md`](docs/decisions/2026-12-16-prior-art-licence-screen.md).
 - **Cookbooks, not pipelines (owner directive 2026-12-16).** The oracle is
   built by cookbooks that drive pre-existing upstream tools. A library we
@@ -115,23 +118,36 @@ The tests did not change — only the name. "Provenance," "receipts," and
    [`2026-12-14-b15-external-resources-ruling.md`](docs/decisions/2026-12-14-b15-external-resources-ruling.md),
    [`2026-12-14-predecessor-snapshot-reference-ruling.md`](docs/decisions/2026-12-14-predecessor-snapshot-reference-ruling.md),
    [`2026-12-14-owner-directives-late.md`](docs/decisions/2026-12-14-owner-directives-late.md),
-   [`2026-12-15-item-gate-fixture-baseline-and-real-gate.md`](docs/decisions/2026-12-15-item-gate-fixture-baseline-and-real-gate.md),
-   [`2026-12-15-wow-exe-packing-and-disassembly-blocker.md`](docs/decisions/2026-12-15-wow-exe-packing-and-disassembly-blocker.md).
+   [`2026-12-15-wowhead-forever-parity-urls.md`](docs/decisions/2026-12-15-wowhead-forever-parity-urls.md)
+   — Forever parity URLs live under the forever namespace on wowhead.com;
+   bare item paths are retail data.
 7. Upstream tools: [`2026-12-16-cookbooks-over-vendoring.md`](docs/decisions/2026-12-16-cookbooks-over-vendoring.md) —
    the oracle is built by cookbooks over pinned upstream tools; link or run lane.
 8. Prior art screen: [`2026-12-16-prior-art-licence-screen.md`](docs/decisions/2026-12-16-prior-art-licence-screen.md) —
-   candidates are screened by licence before anything is built.
+   reach for existing art first; licence check and register row only for
+   `vendor/` and third-party data (owner slimming, 2026-12-18).
 9. Licence declarations: [`2026-12-16-agpl-crate-declarations.md`](docs/decisions/2026-12-16-agpl-crate-declarations.md) —
    `data/` and `site/render/` are AGPL-3.0-or-later (owner choice, 2026-12-16).
 10. PR labelling policy: [`2026-12-16-pr-labelling-policy.md`](docs/decisions/2026-12-16-pr-labelling-policy.md) —
     wave, verify, scope, hold, cull, carry/forward and premise labels gate
     every PR's merge; premises are named in the PR body and re-checked by
     machine.
-11. NPC/vendor data licence screen: [`2026-12-16-npc-vendor-data-licence-screen.md`](docs/decisions/2026-12-16-npc-vendor-data-licence-screen.md) —
-    R1-R4 screen of the candidate sources before the Wave 3 data file lands.
-12. Release stage names: [`2026-12-17-beta-means-feature-complete.md`](docs/decisions/2026-12-17-beta-means-feature-complete.md) —
+11. Release stage names: [`2026-12-17-beta-means-feature-complete.md`](docs/decisions/2026-12-17-beta-means-feature-complete.md) —
     beta = feature complete and still discovering bugs; alpha = features
-    unfinished (owner directive, 2026-12-17).
+    unfinished.
+12. Exact-head CI enforcement: [`2026-12-18-exact-head-ci-enforcement.md`](docs/decisions/2026-12-18-exact-head-ci-enforcement.md) —
+    no PR is green unless every check-run is pinned to the PR head and every
+    check-run the tree's workflows owe at that head exists; a required CI job
+    refuses a stale head or a missing run by name (owner order, 2026-12-18).
+13. Quality tiers marked by brackets: [`2026-12-18-quality-tiers-marked-by-brackets.md`](docs/decisions/2026-12-18-quality-tiers-marked-by-brackets.md) —
+    the bracket syntax and tier class signal an item; the ≥3:1-vs-ink colour
+    bar is retired and the night ink dims to `#8a8f9e` (owner decision,
+    2026-12-18).
+14. The Kanban 1.0 contract: [`2026-12-18-kanban-1-0-contract.md`](docs/decisions/2026-12-18-kanban-1-0-contract.md) —
+    the board drives the work and machines enforce the contract: cards cut
+    from evidence, PR completion contracts bound to the canonical repo,
+    label-armed merges, honest CI, the served tree as proof, deterministic
+    drivers.
 
 Everything else in `docs/decisions/archive/` is history: the bake-off and
 its addendum (decided by the Rust spike verdict), the spike verdict itself
@@ -141,6 +157,12 @@ durability rulings (executed), the idea inventory and the roadmap (stale).
 ## Amending this file
 
 Owner edits only. A rule change edits this file and, where precedent-setting,
-records the owner's words in a decision document (which then gets archived
-when its content is fully folded here). New ruling documents only for
-genuinely new decisions — never as amendments that shadow an old document.
+is recorded in a decision document (which then gets archived when its content
+is fully folded here). New decision documents only for genuinely new
+decisions — never as amendments that shadow an old document.
+
+Decisions are recorded as **project rules, not owner rulings** (owner order
+2026-12-18): the rule is the body, stated so it stands on its own; the
+authority is a one-line provenance receipt (`Source: recorded owner
+decision, <date>`), never the opening framing. Verbatim chat quotes are
+history — git keeps them; current law does not enshrine them.

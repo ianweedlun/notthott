@@ -59,6 +59,11 @@ ALLOWED_ROOTS = frozenset((
     # stdlib the tree grew into: the avatars lane's bounded forge workers
     # (locks + semaphore) and the looks self-test runner
     "threading", "unittest",
+    # stdlib the tree grew into: page_gate's fork-pool parallelization
+    # (PR #687, owner improvement 2026-12-18) — the per-page gate loops run
+    # on a multiprocessing fork pool; stdlib, no new dependency, and the
+    # pool's outputs fold deterministically (fail-on-lowest-id preserved)
+    "multiprocessing",
     # vendored hassil dependencies
     "hassil", "yaml",
     # browser automation for the design gate (test-only, not a model);

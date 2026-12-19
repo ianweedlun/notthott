@@ -16,6 +16,8 @@ the discovery seat wrote down:
   ask input, so the route proves it ships the shell's script;
 - click depth from a recorded door is <= 2, and the recorded paths really
   land where they say;
+- a typed match (`<mark>`) carries its row's tier class and computes to the
+  same colour as the rest of the name (real getComputedStyle);
 - a 390px phone renders every page at 390 with no document-level sideways
   scroll, and no `.table-wrap` scrolls inside itself (a table wider than
   the wrap leaves the document at 390 and clips its own rows).
@@ -477,6 +479,25 @@ def mutate_copy(dist, tmp):
     return copy
 
 
+def strip_cell_wrap(copy):
+    """A plant that re-widens a table has to beat both halves of the wrap
+    fix. The inline `style="overflow-wrap:anywhere"` the table carries is
+    one half; the other is design.css's blanket cell rule
+    `td, .shell-main p, .shell-main li { overflow-wrap: anywhere; }`, which
+    wraps every table cell from the shared stylesheet and would silently
+    re-wrap a token the plant just un-wrapped. Strip the rule from the
+    served stylesheet so the pre-fix token is unbreakable again."""
+    css = copy / "css" / "site.css"
+    raw = css.read_text()
+    new, n = re.subn(
+        r"td, \.shell-main p, \.shell-main li \{ overflow-wrap: anywhere; \}\n",
+        "", raw, count=1)
+    if n != 1:
+        fail("plant", "css/site.css carries no td wrap rule to strip")
+    css.write_text(new)
+    return copy
+
+
 def plant_search_order(dist, tmp):
     """Add the /search/ app script to <head>: the original bug, duplicated
     so the order check sees the head copy before the input while the page
@@ -498,7 +519,13 @@ def plant_landing_css(dist, tmp):
     copy = mutate_copy(dist, tmp)
     page = copy / "index.html"
     raw = page.read_text()
-    page.write_text(raw.replace("</head>", "<style>.hint { color: #6b7186; }</style></head>", 1))
+    # The landing page's hint is styled by `body.night .hint` in the shared
+    # stylesheet; a bare `.hint` rule injected here loses on specificity
+    # (0,1,0 vs 0,2,1), so the planted low-contrast colour never wins and
+    # axe stays silent. Match the real selector and let source order — the
+    # injected style sits after the stylesheet link — break the tie.
+    page.write_text(raw.replace(
+        "</head>", "<style>body.night .hint { color: #6b7186; }</style></head>", 1))
     return copy
 
 
@@ -554,8 +581,9 @@ def plant_npc_table_overflow(dist, tmp):
     `.table-wrap` wrappers gone AND the long-token rules gone, so the
     identity table's 64-char sha256 puts its natural 524px width back into
     the document on a phone. Unwrapping alone stopped widening the page
-    once the identity table learned to break its own tokens, so the plant
-    has to strip both halves of the old defect to stay a plant."""
+    once the identity table learned to break its own tokens from the shared
+    stylesheet, so the plant has to strip the inline rule, the stylesheet's
+    `td` rule, and the wrapper to stay a plant."""
     copy = mutate_copy(dist, tmp)
     page = copy / "npc/1/index.html"
     raw = page.read_text()
@@ -566,13 +594,16 @@ def plant_npc_table_overflow(dist, tmp):
     if n < 1:
         fail("plant", "npc/1 carries no overflow-wrap rule to strip")
     page.write_text(new)
+    strip_cell_wrap(copy)
     return copy
 
 
 def plant_npc_table_wrap_overflow(dist, tmp):
     """A table wider than the .table-wrap it sits in — the pre-fix NPC
     markup. The document stays 390 (the wrap absorbs the width with its own
-    scrollbar), so only the container-level rule can see it."""
+    scrollbar), so only the container-level rule can see it. Stripping the
+    tbody's inline wrap is not enough: design.css's `td` rule still wraps
+    every cell, so the stylesheet rule comes out of the served copy too."""
     copy = mutate_copy(dist, tmp)
     page = copy / "npc/1/index.html"
     raw = page.read_text()
@@ -580,11 +611,79 @@ def plant_npc_table_wrap_overflow(dist, tmp):
     if n < 1:
         fail("plant", "npc/1 carries no overflow-wrapped tbody to strip")
     page.write_text(new)
+    strip_cell_wrap(copy)
     return copy
 
 
 def strip_links(html):
     return re.sub(r"<a\b[^>]*>", "<a>", html)
+
+
+def plant_mark_hex(dist, tmp):
+    """Shipped D1: the night mark rule regains its hardcoded accent blue,
+    which beats the parent's q-* class by specificity."""
+    copy = mutate_copy(dist, tmp)
+    css = copy / "css" / "site.css"
+    raw = css.read_text()
+    new, n = re.subn(
+        r"(body\.night #suggest li mark, body\.night ul\.results li mark "
+        r"\{ background: none; color: )inherit(; font-weight: 600; \})",
+        r"\g<1>#7c8cf8\g<2>", raw, count=1)
+    if n != 1:
+        fail("plant", "css/site.css carries no inheriting night mark rule")
+    css.write_text(new)
+    return copy
+
+
+def check_mark_colours(audit):
+    """D1 in the browser: the substring a visitor typed is the same colour
+    as the rest of the name. `getComputedStyle(mark)` is compared to the
+    parent `.name.q-*` span's computed colour, so no hex is copied into the
+    gate and an owner §8 ruling can move the palette freely. The `<mark>`
+    must also carry that span's tier class — the mechanism, not just the
+    resulting pixels."""
+    failures = []
+    for query in ("item", "Filler Item 100"):
+        ctx, page = audit.page()
+        try:
+            page.goto(audit.base + "/", wait_until="networkidle", timeout=15000)
+            page.wait_for_timeout(350)
+            page.fill("#omnibar", query)
+            page.wait_for_timeout(350)
+            rows = page.evaluate(
+                """() => Array.from(document.querySelectorAll('#suggest li mark'))
+                    .map(m => ({cls: m.className, parent: m.parentElement.className,
+                                mark: getComputedStyle(m).color,
+                                name: getComputedStyle(m.parentElement).color}))""")
+            if not rows:
+                failures.append((
+                    "search-quality-mark",
+                    f"typing {query!r} into the omnibar produced no <mark> on "
+                    "the landing — a typed match cannot be graded"))
+                continue
+            tiered = [r for r in rows if re.search(r"\bq-[a-z]+\b", r["parent"])]
+            if not tiered:
+                failures.append((
+                    "search-quality-mark",
+                    f"typing {query!r} produced no <mark> inside a tier-classed "
+                    "name span — the quality colour is unmeasurable"))
+            for r in rows:
+                q = re.search(r"\bq-[a-z]+\b", r["parent"])
+                if q and r["cls"] != q.group(0):
+                    failures.append((
+                        "search-quality-mark",
+                        f"typing {query!r}: <mark> carries {r['cls']!r}, its "
+                        f"name span carries {q.group(0)!r} — the match does not "
+                        "derive its colour from the row's tier class"))
+                if r["mark"] != r["name"]:
+                    failures.append((
+                        "search-quality-mark",
+                        f"typing {query!r}: <mark> computes to {r['mark']}, its "
+                        f"name span to {r['name']} ({r['parent']}) — the part "
+                        "you typed is not the item's quality colour"))
+        finally:
+            ctx.close()
+    return failures
 
 
 def self_test(clean):
@@ -596,6 +695,11 @@ def self_test(clean):
         ("axe-color-contrast", "axe-color-contrast",
          lambda tmp: plant_landing_css(clean, tmp),
          lambda a: a.audit("/")),
+        # D1's browser half: the shipped accent-blue rule must die by name
+        # on a real getComputedStyle(mark) comparison, not just a CSS lint.
+        ("search-quality-mark", "search-quality-mark",
+         lambda tmp: plant_mark_hex(clean, tmp),
+         lambda a: check_mark_colours(a)),
         ("table-wrap-focusable", "table-wrap-focusable",
          lambda tmp: plant_ladder(clean, tmp),
          lambda a: a.audit("/prove-it/items/")),
@@ -758,6 +862,7 @@ def main():
                 for route in MOBILE_ROUTES:
                     failures.extend(audit.mobile(route))
                 failures.extend(run_paths(audit))
+                failures.extend(check_mark_colours(audit))
                 if failures:
                     for rule, detail in failures:
                         print(f"  FAIL {rule}: {detail}")

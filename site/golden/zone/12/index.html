@@ -6,7 +6,7 @@
 <link rel="icon" href="data:,">
 <title>Elwynn Forest — notthott</title>
 <link rel="stylesheet" href="/css/base.css?v=a3af19dc9751230f">
-<link rel="stylesheet" href="/css/site.css?v=2a1ac544002a3ea2">
+<link rel="stylesheet" href="/css/site.css?v=99a34869f82f9d06">
 
 </head>
 <body>
@@ -26,6 +26,7 @@
 <div class="prose">
 <h1 data-entity-id="12">Elwynn Forest</h1>
 <p>Zone 12. Every number on this page names where it came from and when that source was built. Read model built at 2026-11-18T11:06:40Z (KB build 1.60.1.71139).</p>
+<p class="absent" data-field="zone_stub" data-absent="1">stub — this AreaTable row is a vocabulary entry: no quest in this build's corpus resolves to it, so every table below is a named absence.</p>
 <table>
 <tbody>
 <tr><th scope="row">Area id</th><td data-field="zone_area_id" data-value="12" data-source="wow_forever.db/db2_areas/12" data-tier="kb" data-built-at="2026-11-18T11:06:40Z">12</td></tr>
@@ -33,7 +34,7 @@
 <tr><th scope="row">Type</th><td data-field="zone_type" data-value="Zone" data-source="wow_forever.db/db2_areas/12" data-tier="kb" data-built-at="2026-11-18T11:06:40Z">Zone</td></tr>
 <tr><th scope="row">Parent area</th><td data-field="zone_parent" data-value="none — this is a top-level area (parent id 0)" data-source="wow_forever.db/db2_areas/12" data-tier="kb" data-built-at="2026-11-18T11:06:40Z">none — this is a top-level area (parent id 0)</td></tr>
 <tr><th scope="row">Continent</th><td data-field="zone_continent" data-value="Eastern Kingdoms (map 0)" data-source="wow_forever.db/db2_maps/0" data-tier="kb" data-built-at="2026-11-18T11:06:40Z">Eastern Kingdoms (map 0)</td></tr>
-<tr><th scope="row">Content level</th><td data-field="zone_level_range" data-value="not recorded — no quest in this build&#39;s corpus resolves to this area" data-source="kb-by-construction/r_zones" data-tier="kb" data-built-at="2026-11-18T11:06:40Z">not recorded — no quest in this build&#39;s corpus resolves to this area</td></tr>
+<tr><th scope="row">Quest levels</th><td data-field="zone_level_range" data-value="not recorded — no quest in this build&#39;s corpus resolves to this area" data-source="kb-by-construction/r_zones" data-tier="kb" data-built-at="2026-11-18T11:06:40Z">not recorded — no quest in this build&#39;s corpus resolves to this area</td></tr>
 <tr><th scope="row">Quests in area</th><td data-field="zone_quests" data-value="0" data-source="kb-by-construction/r_zones" data-tier="kb" data-built-at="2026-11-18T11:06:40Z">0</td></tr>
 <tr><th scope="row">Exploration level</th><td data-field="zone_exploration_level" data-value="0" data-source="wow_forever.db/db2_areas/12" data-tier="kb" data-built-at="2026-11-18T11:06:40Z">0</td></tr>
 <tr><th scope="row">Map image</th><td data-field="zone_map_image" class="absent">none — the pinned corpus carries the map's own name (Map.csv) but no WorldMapArea table and no world-map texture, so no image can be drawn</td></tr>
@@ -47,7 +48,7 @@
 <p class="absent" data-absent="1">none — the pinned corpus carries no fishable-object type and no fishing loot table, so no fishing table can be drawn from it.</p>
 <h2>Quest rewards</h2>
 <p class="absent" data-absent="1">none — r_quest_rewards carries 0 rows and the quest merge records a reward block on 36 of 6,217 quests, so a rewards table would be a guess.</p>
-<p>The level range is the minimum and maximum quest level among the corpus's quests whose own client area id resolves to this area; the count is those quests. Where the build carries no such quests, the range is a named absence, not a zero.</p>
+<p>Quest levels is the minimum and maximum quest level among the corpus's quests the client places in this area; the count is those quests. It is a level range over the listed quests, not a client zone level range — the pinned export carries no ContentTuning table. Where the build carries no such quests, the range is a named absence, not a zero.</p>
 </div>
 </main>
 <footer class="shell-footer smallprint">

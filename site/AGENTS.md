@@ -23,8 +23,14 @@ named absence, with the reason.
 - `comments/` — the comment voice corpus (`cast.json` and per-domain
   voice JSON), `make_cast.py`, and committed goldens.
 - `serve/` — the serve unit: `notthott_site_server.py` plus the systemd
-  unit on :8765 (the owner's NPM fronts it). The corpus it serves is
+  unit on :8765 (the owner's NPM fronts it), and the deterministic
+  bleeding-edge deploy lane (`deploy_bleeding_edge.py`,
+  `notthott-deploy.service`, `notthott-deploy.timer`). The corpus it serves is
   generated: render -> gate -> serve, host-local under `dist/` (ignored).
+  The deploy script keeps a sidecar provenance stamp in
+  `~/.hermes/cache/notthott-deploy/served.json` (which `origin/main` sha the
+  served tree was built from), gates a candidate before swapping, and never
+  stops or restarts the serve unit.
 
 ## Not yet
 

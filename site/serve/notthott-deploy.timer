@@ -1,0 +1,15 @@
+[Unit]
+Description=15-minute wake for the notthott bleeding-edge redeploy
+
+[Timer]
+# The cadence belongs to the script: deploy_bleeding_edge.py compares the
+# served provenance stamp to origin/main and exits silently when they match.
+# This unit only supplies the wake; Persistent catches a tick the host slept
+# through on the next boot instead of skipping it.
+OnCalendar=*:0/15
+AccuracySec=1min
+Persistent=true
+Unit=notthott-deploy.service
+
+[Install]
+WantedBy=timers.target

@@ -64,9 +64,12 @@ const R_RECIPE_REAGENTS_COLUMNS: [&str; 6] =
 const R_SPELLS_COLUMNS: [&str; 5] =
     ["id", "name", "subtext", "category_name", "built_at"];
 
-/// The fifteen columns every `r_quests` row must carry (the quest-row
+/// The sixteen columns every `r_quests` row must carry (the quest-row
 /// provenance is the row's own source_db/source_table/source_id/built_at).
-const R_QUESTS_COLUMNS: [&str; 15] = [
+/// `place_area_id` is the UiMap-resolved roll-up place the zone pages and the
+/// quest page's Zone link both read; a model that predates it fails the shape
+/// probe at open rather than with a bare "no such column" at render.
+const R_QUESTS_COLUMNS: [&str; 16] = [
     "id",
     "name",
     "quest_level",
@@ -82,6 +85,7 @@ const R_QUESTS_COLUMNS: [&str; 15] = [
     "built_at",
     "start_where",
     "end_where",
+    "place_area_id",
 ];
 
 /// The eighteen columns every `r_quest_detail` row must carry. The last
@@ -1079,12 +1083,15 @@ impl ReadModel {
         Ok(zones)
     }
 
-    /// The quests whose own client `area` id is this zone, ordered by name
-    /// then id (a fixed, deterministic order — never a map iteration). These
-    /// are the same rows the zone's `quests` count aggregates over, so the
-    /// Identity row and the Quests table cannot disagree: one source, two
-    /// views. Each row is a full `Quest`, so the name and level cells carry
-    /// the same stamps the quest page renders.
+    /// The quests whose own client place is this zone, ordered by name
+    /// then id (a fixed, deterministic order — never a map iteration). The
+    /// place is `r_quests.place_area_id`: the merge's client UiMap zone
+    /// resolved to an AreaTable area (or its own `area` rolled up the parent
+    /// chain), so a sub-area quest lists on its zone page. These are the same
+    /// rows the zone's `quests` count aggregates over, so the Identity row
+    /// and the Quests table cannot disagree: one source, two views. Each row
+    /// is a full `Quest`, so the name and level cells carry the same stamps
+    /// the quest page renders.
     pub fn zone_quests(&self, area_id: i64) -> Result<Vec<Quest>, ReadError> {
         if !self.has_quests_group {
             return Err(self.group_absent("quests"));
@@ -1092,7 +1099,7 @@ impl ReadModel {
         let sql = "SELECT id, name, quest_level, required_level, faction, zone, \
                    start_npc, end_npc, source_db, source_table, source_id, \
                    built_at, start_where, end_where \
-                   FROM r_quests WHERE area_id = ?1 ORDER BY name ASC, id ASC";
+                   FROM r_quests WHERE place_area_id = ?1 ORDER BY name ASC, id ASC";
         let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
         let rows = stmt
             .query_map([area_id], map_quest_row)
@@ -1102,6 +1109,36 @@ impl ReadModel {
             quests.push(row.map_err(query_failed)?);
         }
         Ok(quests)
+    }
+
+    /// The zone page a quest links back to: `(area_id, name)` from the same
+    /// `r_quests.place_area_id` the zone's Quests table reads, joined to the
+    /// zone vocabulary for the visible name. `Ok(None)` when the quest has no
+    /// place, the place has no page in this build, or the model carries no
+    /// zone vocabulary — the renderer prints a named absence rather than a
+    /// dead `/zone/<id>/` click. Zone -> quest and quest -> zone are one
+    /// column, so the two directions cannot drift.
+    pub fn quest_place(&self, quest_id: i64) -> Result<Option<(i64, String)>, ReadError> {
+        if !self.has_quests_group {
+            return Err(self.group_absent("quests"));
+        }
+        let zones_present: i64 = self.conn
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type='table' AND name = 'r_zones'",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(query_failed)?;
+        if zones_present == 0 {
+            return Ok(None);
+        }
+        let sql = "SELECT z.area_id, z.name FROM r_quests q \
+                   JOIN r_zones z ON z.area_id = q.place_area_id \
+                   WHERE q.id = ?1";
+        let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
+        stmt.query_row([quest_id], |row| Ok((row.get(0)?, row.get(1)?)))
+            .optional()
+            .map_err(query_failed)
     }
 }
 
@@ -1632,11 +1669,13 @@ impl ReadModel {
                    starts_quest, wowhead, source_db, source_table, source_id, \
                    built_at, max_durability \
                    FROM r_items WHERE id = ?1";
+        let sell_price_pin = self.sell_price_pin().unwrap_or(None);
         let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
         let found = stmt
             .query_row([id], |row| {
                 Ok(row_to_item(
                     &self.durability_pins,
+                    sell_price_pin.as_ref(),
                     row.get::<_, i64>(0)?,
                     row.get::<_, Option<String>>(1)?,
                     row.get::<_, Option<String>>(2)?,
@@ -1671,11 +1710,13 @@ impl ReadModel {
                    starts_quest, wowhead, source_db, source_table, source_id, \
                    built_at, max_durability \
                    FROM r_items ORDER BY id ASC";
+        let sell_price_pin = self.sell_price_pin().unwrap_or(None);
         let mut stmt = self.conn.prepare(sql).map_err(query_failed)?;
         let rows = stmt
             .query_map([], |row| {
                 Ok(row_to_item(
                     &self.durability_pins,
+                    sell_price_pin.as_ref(),
                     row.get::<_, i64>(0)?,
                     row.get::<_, Option<String>>(1)?,
                     row.get::<_, Option<String>>(2)?,
@@ -1820,6 +1861,14 @@ impl ReadModel {
         &self,
     ) -> Result<Option<DurabilityReplacement>, ReadError> {
         durability_replacement_from(&self.conn)
+    }
+
+    /// The named-item overlay's pinned historical sell-price source, when
+    /// the build recorded one. `Ok(None)` on a model built before the pin
+    /// existed (or one whose overlay is a named absence): its item pages
+    /// keep the ordinary built-at age, never an invented historical one.
+    pub fn sell_price_pin(&self) -> Result<Option<SellPricePin>, ReadError> {
+        pinned_sell_price_from(&self.conn)
     }
 
     /// Every quest row, ascending by id. `GroupAbsent` when the model never
@@ -3212,6 +3261,37 @@ fn meta_optional_string(conn: &Connection, key: &str) -> Result<String, ReadErro
         .unwrap_or_default())
 }
 
+/// The historical source a named overlay's sell prices are pinned to. The
+/// build records the overlay's dataset, that tree's KB build and its read-
+/// model stamp in `read_model_meta`; a value from that tree carries THAT
+/// age, not the assembly stamp of the model that backfilled it. `None`
+/// when the model predates the pin or names no overlay at all.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SellPricePin {
+    pub dataset: String,
+    pub build: String,
+    pub built_at: String,
+}
+
+pub fn pinned_sell_price_from(
+    conn: &Connection,
+) -> Result<Option<SellPricePin>, ReadError> {
+    let dataset = meta_optional_string(conn, "item_name_overlay_dataset")?;
+    let build = meta_optional_string(conn, "item_name_overlay_sell_price_build")?;
+    let built_at = meta_optional_string(
+        conn,
+        "item_name_overlay_sell_price_built_at",
+    )?;
+    if dataset.is_empty() || build.is_empty() || built_at.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(SellPricePin {
+        dataset,
+        build,
+        built_at,
+    }))
+}
+
 /// The durability extract's pins, read once at open — from meta, never a
 /// host path.
 #[derive(Debug, Clone)]
@@ -3306,6 +3386,7 @@ macro_rules! kb_absent {
 #[allow(clippy::too_many_arguments)]
 fn row_to_item(
     pins: &ExtractPins,
+    sell_price_pin: Option<&SellPricePin>,
     id: i64,
     name: Option<String>,
     item_class: Option<String>,
@@ -3321,7 +3402,7 @@ fn row_to_item(
     max_durability: Option<i64>,
 ) -> Item {
     let kb_stamp = Stamp::Kb {
-        db: source_db,
+        db: source_db.clone(),
         table: source_table,
         id: source_id,
     };
@@ -3336,6 +3417,20 @@ fn row_to_item(
         value,
         stamp: kb_stamp.clone(),
         built_at: age.clone(),
+        tier: Tier::Kb,
+    };
+    // One named overlay pins its sell prices to a HISTORICAL tree. Only
+    // that field carries that tree's stamp; every other field of the row
+    // keeps the age of the read model that assembled it. The dataset name
+    // comes from the build's own meta, never a hardcoded id or page.
+    let sell_price_age = match sell_price_pin {
+        Some(pin) if pin.dataset == source_db => Age(pin.built_at.clone()),
+        _ => age.clone(),
+    };
+    let sell_price_val = |value: i64| Field::Answered {
+        value,
+        stamp: kb_stamp.clone(),
+        built_at: sell_price_age.clone(),
         tier: Tier::Kb,
     };
     // The None arm is `kb_absent!` so each absence sentence carries its
@@ -3375,7 +3470,8 @@ fn row_to_item(
         item_class: kb_field!("item_class", item_class, kb_str),
         quality: kb_field!("quality", quality, kb_str),
         quality_id: kb_field!("quality_id", quality_id, kb_int_val),
-        sell_price_copper: kb_field!("sell_price_copper", sell_price_copper, kb_int_val),
+        sell_price_copper: kb_field!("sell_price_copper", sell_price_copper,
+                                    sell_price_val),
         starts_quest: kb_field!("starts_quest", starts_quest, kb_int_val),
         wowhead,
         max_durability,

@@ -86,9 +86,21 @@ KB_ABSENCE = "the KB records no {field} for this item"
 # component's two shapes. The absence sentence is the component's own
 # constant, copied here on purpose — a page that paraphrases it is a page
 # drifting from `renders::Kind::Item.absence()`, and this copy is what makes
-# the drift a gate failure instead of a silent wording change.
-RENDER_ABSENCE = ("The client records no model for this item, so the page "
-                  "shows none.")
+# the drift a gate failure instead of a silent wording change. A cold fixture
+# build has no bake report, so the component names that missing source; only
+# an explicit NoAppearance report verdict may say the client records no model.
+RENDER_ABSENCE = ("This build has no baked render for this item and no bake "
+                  "report naming why, so the page shows none.")
+# The component's full set: one sentence per resolver terminal reason. A cold
+# fixture build gets `RENDER_ABSENCE` (`unknown`), but a report-driven build
+# legitimately carries a refusal or an explicit no-appearance verdict. The
+# drift guard accepts the set; a paraphrase or a guess is still refused by name.
+RENDER_ABSENCE_REASONS = (
+    RENDER_ABSENCE,
+    "The client records no model for this item, so the page shows none.",
+    "The client records a model for this item, but its textures could not all be bound, so the bake refused to draw it and the page shows none.",
+    "The client records a model for this item, but its model bytes could not be fetched or drawn in this build, so the page shows none.",
+)
 # One model state per page, and only the component's two shapes: a warm
 # `<figure>` or the absence sentence. The alternation is what makes a page
 # carrying BOTH — or a third shape, a bare `<img>` placeholder — fail as
@@ -522,6 +534,23 @@ def model_stamps(model: Path):
     return meta["built_at"], meta["build"]
 
 
+def model_source_db(model: Path) -> dict:
+    """Every item's own source filename (r_items.source_db).
+
+    B6's "name the source filename" half must answer to the model too: a
+    pinned named overlay backfills an r_items row with its OWN dataset name,
+    and a rule that hardcodes `wow_forever.db` would refuse that honest page
+    (or, worse, accept a page that names a db the model never read). The
+    expected name comes from the row, never from a literal list.
+    """
+    conn = sqlite3.connect(f"file:{model}?mode=ro", uri=True)
+    try:
+        return {row[0]: row[1] for row in conn.execute(
+            "select id, source_db from r_items")}
+    finally:
+        conn.close()
+
+
 DURABILITY_REGISTRY = REPO / "docs" / "durability-source-registry.json"
 DURABILITY_REGISTRY_ENV = "NOTTHOTT_DURABILITY_REGISTRY"
 
@@ -717,11 +746,11 @@ def check_model_renders(dist: Path, model: Path) -> None:
                 )
         else:
             sentence = state.group(1).strip()
-            if sentence != RENDER_ABSENCE:
+            if sentence not in RENDER_ABSENCE_REASONS:
                 fail(
                     "model-render",
-                    f"item {item_id}: the absence reads {sentence!r}, not the "
-                    "component's own sentence",
+                    f"item {item_id}: the absence reads {sentence!r}, not one "
+                    "of the component's terminal-reason sentences",
                 )
 
 
@@ -731,6 +760,7 @@ def check_pages(dist: Path, stamps: tuple, model: Path | None = None):
     receipt (this card)."""
     built_at, kb_build = stamps
     qualities = item_qualities(model) if model is not None else {}
+    sources = model_source_db(model) if model is not None else {}
     for id_ in sorted(int(p.name) for p in (dist / "item").iterdir()):
         page = Page(dist / "item" / str(id_) / "index.html")
 
@@ -826,9 +856,11 @@ def check_pages(dist: Path, stamps: tuple, model: Path | None = None):
         joined = " ".join(page.texts)
         if built_at not in joined or kb_build not in joined:
             fail("visible-source", f"item {id_}: page text must name built_at and KB build")
+        expected_source = sources.get(id_, "wow_forever.db")
         if any("data-value" in attrs for attrs in page.attrs) \
-                and "source: wow_forever.db" not in joined:
-            fail("visible-source", f"item {id_}: visible text must name the source filename")
+                and f"source: {expected_source}" not in joined:
+            fail("visible-source", f"item {id_}: visible text must name the "
+                 f"model's source filename {expected_source!r}")
 
         # B10: no host paths, no relative age, no clock.
         if HOST_PATH in page.raw:

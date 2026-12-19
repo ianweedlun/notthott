@@ -233,6 +233,11 @@ fn main() {
         std::fs::remove_dir_all(&staging).expect("clear staging dir");
     }
 
+    // Read the bake's terminal-reason report once, before a single page is
+    // written. A broken provenance source fails here by name rather than
+    // letting a refused entity's page blame the client for a recorded model.
+    let _ = renders::reasons();
+
     let items = model.items().expect("read items");
     // The quest-only-drop overlay, grouped per item (the SQL already orders
     // by (item_id, source_kind, source_id), so each group is page-ready in
@@ -549,36 +554,36 @@ fn main() {
                 .count(),
             None => 0,
         };
-        let mut npc_quests: Vec<(i64, String, String)> = Vec::new();
+        let mut npc_quests: Vec<(i64, String, bool, bool)> = Vec::new();
         let mut joined_by_name = false;
         for quest in &quests {
-            let mut roles: Vec<&str> = Vec::new();
-            for (field, role) in [(&quest.start_npc, "starts with"), (&quest.end_npc, "ends with")] {
+            let mut starts_here = false;
+            let mut ends_here = false;
+            for (field, role) in [
+                (&quest.start_npc, &mut starts_here),
+                (&quest.end_npc, &mut ends_here),
+            ] {
                 let Some(value) = field.answered() else {
                     continue;
                 };
                 if let Some(name) = &npc_name {
                     if value == name {
-                        roles.push(role);
+                        *role = true;
                         joined_by_name = true;
                         continue;
                     }
                 }
                 if value == &id_str {
-                    roles.push(role);
+                    *role = true;
                 }
             }
-            if roles.is_empty() {
+            if !starts_here && !ends_here {
                 continue;
             }
             let Some(qname) = quest.name.answered() else {
                 continue;
             };
-            npc_quests.push((
-                quest.id,
-                qname.clone(),
-                roles.join(", ").to_string(),
-            ));
+            npc_quests.push((quest.id, qname.clone(), starts_here, ends_here));
         }
         let dir = staging.join("npc").join(npc.id.to_string());
         std::fs::create_dir_all(&dir).expect("create npc dir");
@@ -592,6 +597,20 @@ fn main() {
             joined_by_name && name_matches > 1,
         );
         std::fs::write(dir.join("index.html"), html).expect("write npc page");
+        // The bytes the page links: a build ships what its pages draw, the
+        // same copy step the item path above runs (renders::source over both
+        // roots). Without it the NPC figure this page just drew points at a
+        // 404 on a fresh tree: the bake's bytes live in the cache / served
+        // copy, which the swap at the end of this build replaces. Copy the
+        // render beside the page that names it, for exactly the NPC ids whose
+        // pages drew a figure.
+        let id = npc.id.to_string();
+        if let Some(src) = renders::source(renders::Kind::Npc, &id) {
+            let dest = staging.join("renders").join("npc").join(format!("{id}.png"));
+            std::fs::create_dir_all(dest.parent().expect("render dest parent"))
+                .expect("create renders dir");
+            std::fs::copy(&src, &dest).expect("copy the npc's render into the tree");
+        }
         npc_pages += 1;
     }
 
@@ -608,10 +627,21 @@ fn main() {
         }
     };
     let mut zone_pages = 0usize;
+    // The name the index and each page's heading carry: identical AreaTable
+    // names must not reach the visitor twice unqualified (`t_26ca7b7a` D2).
+    // A row whose name collides gets a parent/map/area qualifier, except a
+    // single colliding row that alone carries quests — that one is the place
+    // the name plainly means. The identity row keeps the raw AreaTable name,
+    // so the KB copy is still visible and stamped; only the label is shaped.
+    let zone_names = zone_display_names(&zones);
     for zone in &zones {
         let dir = staging.join("zone").join(zone.id.to_string());
         std::fs::create_dir_all(&dir).expect("create zone dir");
-        let html = render_zone_page(&model, zone, &linker);
+        let display = zone_names
+            .get(&zone.id)
+            .cloned()
+            .unwrap_or_else(|| zone.name.clone());
+        let html = render_zone_page(&model, zone, &linker, &display);
         std::fs::write(dir.join("index.html"), html).expect("write zone page");
         zone_pages += 1;
     }
@@ -653,6 +683,16 @@ fn main() {
             Err(e) => {
                 eprintln!("NOTTHOTT-SITE FAIL: {e}");
                 std::process::exit(1);
+            }
+        }
+    }
+    // The zone kind shows the same qualified label its page heading carries,
+    // so "elwynn forest" cannot hand the visitor two identical rows to
+    // choose between (`t_26ca7b7a` D2).
+    for entry in suggest.iter_mut() {
+        if entry.kind == SuggestKind::Zone {
+            if let Some(display) = zone_names.get(&entry.id) {
+                entry.name = display.clone();
             }
         }
     }
@@ -708,20 +748,30 @@ fn main() {
     // hash-pinned the same way. It carries no index and fetches nothing.
     std::fs::write(js_dir.join("omnibar.js"), design::OMNIBAR_JS)
         .expect("write /js/omnibar.js");
+    // The search core ships as one external asset, written once beside the
+    // other page assets and hash-pinned in both pages' URLs (the same
+    // discipline as tooltip.js and omnibar.js). The landing and the
+    // `/search/` shell printed the same script block inline; that shared
+    // block was the >4 KB span the size gate refused (t_dc09d6e8).
+    let core = search_core();
+    std::fs::write(js_dir.join("search-core.js"), core)
+        .expect("write /js/search-core.js");
+    let core_hash = crate::sha256::sha256_hex(core.as_bytes());
+    let core_url = format!("/js/search-core.js?v={}", &core_hash[..16]);
     let bootstrap_hash = crate::sha256::sha256_hex(bootstrap.as_bytes());
     let full_hash = crate::sha256::sha256_hex(index_json.as_bytes());
     let bootstrap_url = format!("/js/search-index.json?v={}", &bootstrap_hash[..16]);
     let full_url = format!("/search.json?v={}", &full_hash[..16]);
     std::fs::write(
         staging.join("index.html"),
-        render_landing(&model, &suggest, &bootstrap_url, &full_url),
+        render_landing(&model, &suggest, &bootstrap_url, &full_url, &core_url),
     )
     .expect("write landing page");
     let search_dir = staging.join("search");
     std::fs::create_dir_all(&search_dir).expect("create search dir");
     std::fs::write(
         search_dir.join("index.html"),
-        render_search_shell(&model, &suggest, &bootstrap_url, &full_url),
+        render_search_shell(&model, &suggest, &bootstrap_url, &full_url, &core_url),
     )
     .expect("write search shell");
 
@@ -871,6 +921,19 @@ fn main() {
         ),
     )
     .expect("write about page");
+
+    // Build-time assertion, for BOTH kinds: every model figure a rendered
+    // page names must resolve to a non-empty file inside this tree. A figure
+    // whose bytes a build forgot to copy is a 404 on the fresh tree — the
+    // exact NPC defect this check exists to catch. Refuse by name before the
+    // swap, so a broken tree is never published.
+    let missing = renders::missing_render_figures(&staging);
+    for problem in &missing {
+        eprintln!("NOTTHOTT-SITE FAIL: {problem}");
+    }
+    if !missing.is_empty() {
+        std::process::exit(1);
+    }
 
     // Swap the staging tree into place.
     if out_dir.exists() {
@@ -1242,9 +1305,11 @@ fn item_field_row(
 ///
 /// `note`/`claim` are the durability source's replacement-registry standing:
 /// a note travels with a known value that no current extract backs, a claim
-/// is the landed wording a current source renders. Both are data from the
-/// build (read_model_meta), not a page special case; every other row passes
-/// `None, None`.
+/// is the landed wording a current source renders. `fixed_age` is the other
+/// use of `Receipt.age`: a value pinned to a named historical build prints
+/// that build and its age instead of the assembly stamp's "same build".
+/// All three are data from the build (read_model_meta), not a page special
+/// case; every other row passes `None, None, None`.
 #[allow(clippy::too_many_arguments)]
 fn item_int_field_row(
     label: &str,
@@ -1255,6 +1320,7 @@ fn item_int_field_row(
     page_built_at: &str,
     note: Option<&str>,
     claim: Option<&str>,
+    fixed_age: Option<&str>,
 ) -> String {
     match field {
         Field::Answered {
@@ -1281,7 +1347,7 @@ fn item_int_field_row(
                 capability: "items",
                 page: Some(&page),
                 full: false,
-                age: if stale { Some("replacement pending") } else { None },
+                age: if stale { Some("replacement pending") } else { fixed_age },
             });
             let mut source_note = String::new();
             if let Some(note) = note {
@@ -1346,6 +1412,28 @@ fn field_row_with(
             r#"<tr><th scope="row">{label}</th><td class="absent" data-field="{field_name}" data-absent="1">{reason}</td></tr>"#
         ),
     }
+}
+
+/// A quest's "Starts with"/"Ends with" value names an entity. When the
+/// value is an item name the linker can resolve, route the cell through the
+/// shared item mention component so it carries the bracket, the tier class
+/// and (only when the name unambiguously owns one item page) the tooltip's
+/// facts; every other value stays plain escaped text. The lookup is a name
+/// index built from the model once per render, not a list of quest ids.
+fn item_mention_field_row(
+    label: &str,
+    field_name: &'static str,
+    field: &Field<String>,
+    model: &ReadModel,
+    linker: &Linker,
+) -> String {
+    field_row_with(label, field_name, field, |value| {
+        match linker.item_name_mention(value) {
+            Some((Some(id), _)) => item_link(model, id, value),
+            Some((None, quality_id)) => design::item_mention(value, quality_id),
+            None => esc(value),
+        }
+    })
 }
 
 /// One integer field as a table row; `render` shapes the visible form
@@ -1684,6 +1772,19 @@ fn drops_section(drops: &[ItemDrop], is_objective: bool, page_built_at: &str, li
 /// (`data-relation="reward-from"`); the gate counts rows per marker, never
 /// trusting the heading's number as the source of truth.
 fn relation_table(label: &str, marker: &str, columns: &[&str], rows: &[String]) -> String {
+    relation_table_heading("h2", label, marker, columns, rows)
+}
+
+/// The same section with a chosen heading level: the item and NPC pages
+/// open a new `<h2>` topic for each related table, while a quest's Rewards
+/// are one nested part of its `Pays` body, so that table keeps an `<h3>`.
+fn relation_table_heading(
+    heading: &str,
+    label: &str,
+    marker: &str,
+    columns: &[&str],
+    rows: &[String],
+) -> String {
     if rows.is_empty() {
         return String::new();
     }
@@ -1696,11 +1797,23 @@ fn relation_table(label: &str, marker: &str, columns: &[&str], rows: &[String]) 
         "<table>\n<thead><tr>{head}</tr></thead>\n<tbody>{rows}</tbody>\n</table>",
         rows = rows.concat(),
     );
+    relation_section(heading, label, marker, &table_wrap(&format!("{label} ({count})"), &table), count)
+}
+
+/// One relation section around a table the caller already built — the
+/// NPC vendor table carries its own phone-wrap attributes, so it feeds the
+/// section rather than being rebuilt by the generic column walk.
+fn relation_section(heading: &str, label: &str, marker: &str, table: &str, count: usize) -> String {
+    if count == 0 {
+        return String::new();
+    }
     format!(
-        "<section class=\"relation-table\" data-relation=\"{marker}\">\n<h2>{label} ({count})</h2>\n{table}\n</section>\n",
+        "<section class=\"relation-table\" data-relation=\"{marker}\">\n<{heading}>{label} ({count})</{heading}>\n{table}\n</section>\n",
         marker = esc(marker),
         label = esc(label),
-        table = table_wrap(&format!("{label} ({count})"), &table),
+        heading = heading,
+        count = count,
+        table = table,
     )
 }
 
@@ -1805,7 +1918,6 @@ fn reagent_for_section(recipes: &[notthott_data::RelationRef]) -> String {
         .collect();
     relation_table("Reagent for", "reagent-for", &["Recipe"], &rows)
 }
-
 /// The repository root that holds the comment path, if the process was
 /// started inside one (the build and the test both are). Walk up from the
 /// working directory so a render from a subdirectory still gates the same
@@ -1913,6 +2025,21 @@ fn render_item_page(
         Some(r) => (None, (!r.claim.is_empty()).then_some(r.claim.as_str())),
         None => (None, None),
     };
+    // A named overlay pins its sell prices to one HISTORICAL tree. The build
+    // records that tree's KB build and read-model stamp in read_model_meta,
+    // and the data layer gives THAT field its own age. The receipt prints
+    // them through the existing fixed-age hatch instead of deriving "same
+    // build" from the read model's assembly stamp. Data, not a page special
+    // case: a model with no pinned overlay renders exactly as before.
+    let sell_price_pin = model.sell_price_pin().unwrap_or(None);
+    let pinned_age = match (sell_price_pin.as_ref(), &item.sell_price_copper) {
+        (Some(pin), Field::Answered { stamp: Stamp::Kb { db, .. }, .. })
+            if db == &pin.dataset =>
+        {
+            Some(design::pinned_age(&pin.built_at, &pin.build))
+        }
+        _ => None,
+    };
     let mut rows = String::new();
     rows.push_str(&item_int_field_row(
         "Sell price",
@@ -1923,6 +2050,7 @@ fn render_item_page(
         page_built_at,
         None,
         None,
+        pinned_age.as_deref(),
     ));
     rows.push_str(&item_field_row(
         "Item class",
@@ -1952,6 +2080,7 @@ fn render_item_page(
         page_built_at,
         None,
         None,
+        None,
     ));
     // The Wowhead citation row is gone outright (owner ruling §2,
     // docs/decisions/2026-12-14-owner-directives-late.md): no item page
@@ -1967,6 +2096,7 @@ fn render_item_page(
         page_built_at,
         replacement_note,
         replacement_claim,
+        None,
     ));
 
     // The client's own icon (tier `client`), when this render carries an
@@ -2627,21 +2757,15 @@ fn chain_refs(
     out
 }
 
-/// The rewards table: what the KB says the quest hands out (`item_sources`
-/// kind='quest'), links only where the item page exists.
+/// The rewards table: what the persisted store says the quest hands out
+/// (`r_quest_rewards`, the KB's quest sources first and the pinned polestar
+/// reward rows for what it never carried). It is a relation table — the
+/// heading counts the rows the table has, and each item links our own page.
 fn rewards_section(model: &ReadModel, rewards: &[notthott_data::QuestReward]) -> String {
-    let mut out = String::from("<h3>Rewards</h3>");
     if rewards.is_empty() {
-        out.push_str(
-            "<p class=\"absent\" data-absent=\"1\">the KB records no reward rows for this quest</p>",
-        );
-        return out;
+        return "<h3>Rewards</h3><p class=\"absent\" data-absent=\"1\">the KB records no reward rows for this quest</p>".to_string();
     }
-    out.push_str(
-        r#"<table>
-<thead><tr><th scope="col">Item</th><th scope="col">Effect</th></tr></thead>
-<tbody>"#,
-    );
+    let mut rows: Vec<String> = Vec::new();
     for reward in rewards {
         let id = reward.item_id.answered().copied();
         let name_cell = match &reward.name {
@@ -2697,10 +2821,9 @@ fn rewards_section(model: &ReadModel, rewards: &[notthott_data::QuestReward]) ->
                 esc(reason)
             ),
         };
-        let _ = write!(out, "<tr>{name_cell}{effect_cell}</tr>");
+        rows.push(format!("<tr>{name_cell}{effect_cell}</tr>"));
     }
-    out.push_str("</tbody></table>");
-    out
+    relation_table_heading("h3", "Rewards", "rewards", &["Item", "Effect"], &rows)
 }
 
 /// The client record's provided-items list (the items the quest hands
@@ -2781,14 +2904,52 @@ fn render_quest_page(
         |v| v.to_string(),
     ));
     identity.push_str(&field_row("Faction", "faction", &quest.faction));
-    identity.push_str(&field_row("Zone", "zone", &quest.zone));
-    identity.push_str(&field_row("Starts with", "start_npc", &quest.start_npc));
+    // D6: the quest's Zone row is the same `place_area_id` the zone page's
+    // Quests table reads, resolved to the zone's name. An anchor back to
+    // `/zone/<id>/` makes the two directions one column; a quest with no
+    // zone page in this build prints the row's named absence instead of a
+    // dead link. The visible name carries the quest row's own stamp: the
+    // merge's UiMap id (or its area) is where the place came from.
+    let place = model.quest_place(quest.id).unwrap_or_else(|e| {
+        eprintln!("NOTTHOTT-SITE FAIL: {e}");
+        std::process::exit(1);
+    });
+    let zone_field = match &place {
+        Some((_, name)) => Field::Answered {
+            value: name.clone(),
+            stamp: quest.stamp.clone(),
+            built_at: quest.built_at.clone(),
+            tier: Tier::Kb,
+        },
+        None => quest.zone.clone(),
+    };
+    identity.push_str(&field_row_with("Zone", "zone", &zone_field, |value| {
+        match &place {
+            Some((area_id, _)) => {
+                format!(r#"<a href="/zone/{area_id}/">{}</a>"#, esc(value))
+            }
+            None => esc(value),
+        }
+    }));
+    identity.push_str(&item_mention_field_row(
+        "Starts with",
+        "start_npc",
+        &quest.start_npc,
+        model,
+        linker,
+    ));
     identity.push_str(&field_row(
         "Start location",
         "start_where",
         &quest.start_where,
     ));
-    identity.push_str(&field_row("Ends with", "end_npc", &quest.end_npc));
+    identity.push_str(&item_mention_field_row(
+        "Ends with",
+        "end_npc",
+        &quest.end_npc,
+        model,
+        linker,
+    ));
     identity.push_str(&field_row("End location", "end_where", &quest.end_where));
 
     let mut wants = String::new();
@@ -2967,9 +3128,13 @@ fn render_quest_page(
 ///   substring scan and a short term matches plenty — but because the
 ///   flood of partial hits is not useful. The refusal says that, never
 ///   a false mechanism claim.
-/// - The rank — shortest name first, then kind order, then id. A NAME,
-///   never a score: two runs order identically because nothing is
-///   measured, only counted.
+/// - The rank — a name-match tier first (exact, then prefix, then a
+///   substring mention, then an id-only hit), and within a tier the
+///   documented order: shortest name first, then kind order, then id.
+///   A NAME, never a score: two runs order identically because nothing is
+///   measured, only counted. Exact/prefix name matches outrank substring
+///   mentions for any query, so a zone with no quality colour to catch the
+///   eye still surfaces at the top (t_15c87f1a).
 /// - An all-digits term is an id: "17" finds item 17 even though no name
 ///   contains it.
 /// - Matching is case-insensitive (t_166da9cd): the term is lowercased
@@ -3004,8 +3169,15 @@ function nttEsc(s) {
     return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
   });
 }
-function nttRank(a, b) {
-  return (a.name.length - b.name.length) ||
+// Name-match tier (exact>prefix>substring>id) then (length,kind,id);
+// query-relative, so name matches lead for ANY query (t_15c87f1a).
+function nttMatchTier(name, q) {
+  var n = name.toLowerCase(), i = n.indexOf(q);
+  return n === q ? 0 : i === 0 ? 1 : i > 0 ? 2 : 3;
+}
+function nttRank(a, b, q) {
+  return (nttMatchTier(a.name, q) - nttMatchTier(b.name, q)) ||
+         (a.name.length - b.name.length) ||
          (KINDS[a.kind] - KINDS[b.kind]) || (a.id - b.id);
 }
 function nttFind(entries, t) {
@@ -3016,13 +3188,17 @@ function nttFind(entries, t) {
     if ((digits && String(e.id) === t) ||
         e.name.toLowerCase().indexOf(q) >= 0) out.push(e);
   }
-  out.sort(nttRank);
+  out.sort(function(a,b){return nttRank(a,b,q);});
   return out;
 }
-function nttMark(name, t) {
+// The matched span carries the row's generated tier class (QUALITY_CLASS
+// comes from quality.rs): a bare <mark> is at the mercy of a page-scoped
+// colour rule, which is the accent blue that shipped on the night surface.
+function nttMark(name, t, q) {
   var i = t ? name.toLowerCase().indexOf(t.toLowerCase()) : -1;
   if (i < 0) return nttEsc(name);
-  return nttEsc(name.slice(0, i)) + '<mark>' + nttEsc(name.slice(i, i + t.length)) +
+  var cls = q ? ' class="' + q + '"' : '';
+  return nttEsc(name.slice(0, i)) + '<mark' + cls + '>' + nttEsc(name.slice(i, i + t.length)) +
          '</mark>' + nttEsc(name.slice(i + t.length));
 }
 function nttRow(e, t) {
@@ -3039,7 +3215,7 @@ function nttRow(e, t) {
   if (e.quality !== null && e.quality !== undefined) bits.push('quality ' + e.quality);
   if (meta.built_at) bits.push('read model built ' + meta.built_at + (meta.build ? ' (KB ' + meta.build + ')' : ''));
   var body = '<span class="id">' + e.id + '</span>' +
-    '<span class="' + nameClass + '">' + nttMark(e.name, t) + '</span>';
+    '<span class="' + nameClass + '">' + nttMark(e.name, t, q) + '</span>';
   return '<a href="' + e.url + '"' + absent + ' data-tip="' + nttEsc(bits.join('\n')) + '">' + tag + body + '</a>';
 }
 function nttWatch(fetchUrl, onLoad, onFail) {
@@ -3061,8 +3237,10 @@ function nttWatch(fetchUrl, onLoad, onFail) {
 
 /// The shared search script: the fixed head and tail with the quality map
 /// spliced in between them, so the script's id map cannot drift from the
-/// table the item card and the stylesheet read. Two callers (the landing's
-/// bootstrap and the `/search/` shell) print the same bytes.
+/// table the item card and the stylesheet read. It ships as ONE external
+/// asset (/js/search-core.js) that the landing and the `/search/` shell
+/// both link — the same bytes inline on both pages was the shared >4 KB
+/// span the size gate refused (t_dc09d6e8).
 fn search_core() -> &'static str {
     static CORE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     CORE.get_or_init(|| {
@@ -3120,7 +3298,7 @@ fn render_npc_page(
     spawns: &[notthott_data::NpcSpawn],
     drops: &[notthott_data::NpcDrop],
     vendor: &[notthott_data::NpcVendorEntry],
-    quests: &[(i64, String, String)],
+    quests: &[(i64, String, bool, bool)],
     shared_name: bool,
 ) -> String {
     let overlay_name = npc.name.answered().cloned();
@@ -3411,18 +3589,18 @@ fn render_npc_page(
 
     // Drops: the whole npc kind of the dataset's item_source — the
     // reverse of the item page's quest-only scope, and the page says so.
-    let mut drops_html = String::new();
-    if drops.is_empty() {
+    // It is a relation table (Wowhead's `Drops` tab): the heading counts
+    // its rows, each row links our own item page, and an npc the dataset
+    // gives no drop is a named absence rather than an empty table.
+    let drops_html = if drops.is_empty() {
         let reason = npc.drop_absent.as_deref()
             .unwrap_or("the overlay dataset records no drops for this npc");
-        drops_html.push_str(&format!(
-            "<p class=\"absent\" data-absent=\"1\">{}</p>",
+        format!(
+            "<h2>Drops</h2><p class=\"absent\" data-absent=\"1\">{}</p>",
             esc(reason)
-        ));
+        )
     } else {
-        let mut table = String::from(
-            "<table><thead><tr><th scope=\"col\">Item</th><th scope=\"col\">Chance</th><th scope=\"col\">Receipt</th></tr></thead><tbody>",
-        );
+        let mut rows: Vec<String> = Vec::new();
         for drop in drops {
             let item_name = model.item_name(drop.item_id).ok().flatten();
             let item_cell = match (&drop.item_route, item_name) {
@@ -3446,14 +3624,13 @@ fn render_npc_page(
                 Field::Absent { reason, .. } => absent_cell("drop_chance", reason),
             };
             let claim = format!("npc/{}/drop_item_{}", npc.id, drop.item_id);
-            table.push_str(&format!(
+            rows.push(format!(
                 "<tr>{item_cell}{chance_cell}<td>{}</td></tr>",
                 overlay_receipt(claim)
             ));
         }
-        table.push_str("</tbody></table>");
-        drops_html.push_str(&table_wrap("Drops", &table));
-    }
+        relation_table("Drops", "drops", &["Item", "Chance", "Receipt"], &rows)
+    };
 
     // Vendor stock: the EG Link snapshot. Prices are per standing; the
     // entry's barter, cost-item and limited-stock forms render in their
@@ -3488,7 +3665,7 @@ fn render_npc_page(
         let reason = npc.vendor_absent.as_deref()
             .unwrap_or("the vendor snapshot records no stock for this npc");
         vendor_html.push_str(&format!(
-            "<p class=\"absent\" data-absent=\"1\">{}</p>",
+            "<h2>Sells</h2><p class=\"absent\" data-absent=\"1\">{}</p>",
             esc(reason)
         ));
     } else {
@@ -3705,31 +3882,48 @@ fn render_npc_page(
             ));
         }
         table.push_str("</tbody></table>");
-        vendor_html.push_str(&table_wrap("Vendor stock", &table));
+        // The Wowhead label for this relation is `Sells`; the columns stay
+        // this page's (the snapshot also carries stack, per-standing price,
+        // barter/cost-item forms and a per-row receipt), and the heading's
+        // count is the row count the table actually has.
+        vendor_html.push_str(&relation_section(
+            "h2",
+            "Sells",
+            "sells",
+            &table_wrap(&format!("Sells ({})", vendor.len()), &table),
+            vendor.len(),
+        ));
         vendor_html.push_str("<p class=\"src-note\">Prices are per standing; the snapshot records only the standings it observed. A standing with no recorded price is not printed as 0c — it is simply not a price this entry carries.</p>");
         vendor_html.push_str("<p class=\"src-note\">Barter is the snapshot's bartered[rank][standing] form (EG DATASETS.md): the key is the rank, and \"?\" means the game would not say the rank. Cost items are non-copper trades — an item trade, a currency trade, or both; item trades resolve to the KB name and link to its page, and the source's currency name is printed when it recorded one.</p>");
     }
 
-    // Quests: the name-match join's answer, always stated as a join.
+    // Quests: the name-match join's answer, always stated as a join, and
+    // split the way Wowhead's NPC page splits it — `Starts` and `Ends` are
+    // two relations, so a quest that both starts and ends here appears in
+    // both tables. Each is a relation table with its own row count; an npc
+    // the join names no quest for keeps the named absence, never an empty
+    // box.
     let quests_html = if quests.is_empty() {
-        "<p class=\"absent\" data-absent=\"1\">no quest in the KB names this npc as its start or end</p>".to_string()
+        "<h2>Quests</h2><p class=\"absent\" data-absent=\"1\">no quest in the KB names this npc as its start or end</p>".to_string()
     } else {
-        let mut rows = String::new();
-        for (id, name, roles) in quests {
-            rows.push_str(&format!(
-                r#"<tr><td><a href="/quest/{}/">{}</a></td><td>{}</td><td>{}</td></tr>"#,
-                id,
-                esc(name),
-                esc(roles),
-                id
-            ));
+        let mut starts: Vec<String> = Vec::new();
+        let mut ends: Vec<String> = Vec::new();
+        for (id, name, starts_here, ends_here) in quests {
+            let row = format!(
+                r#"<tr><td><a href="/quest/{id}/">{name}</a></td></tr>"#,
+                id = id,
+                name = esc(name)
+            );
+            if *starts_here {
+                starts.push(row.clone());
+            }
+            if *ends_here {
+                ends.push(row);
+            }
         }
-        table_wrap(
-            "Quests",
-            &format!(
-                "<table><thead><tr><th scope=\"col\">Quest</th><th scope=\"col\">Role (name match)</th><th scope=\"col\">Id</th></tr></thead><tbody>{rows}</tbody></table>"
-            ),
-        )
+        let mut out = relation_table("Starts", "start-quests", &["Quest"], &starts);
+        out.push_str(&relation_table("Ends", "end-quests", &["Quest"], &ends));
+        out
     };
     let shared_note = if shared_name {
         "<p class=\"src-note\">Several NPCs share this name. The quest list below joins on the name, so it may name quests that belong to a different NPC with the same name; the spawn, drop and vendor rows are this id's own.</p>"
@@ -3863,11 +4057,8 @@ fn render_npc_page(
 {world_db_html}
 <h2>Spawns</h2>
 {spawns_html}
-<h2>Drops</h2>
 {drops_html}
-<h2>Vendor stock</h2>
 {vendor_html}
-<h2>Quests</h2>
 {quests_html}
 </div>"#,
         title = esc(&title),
@@ -3886,6 +4077,75 @@ fn render_npc_page(
     design::shell(&title, "", &main, page_built_at, model.build(), "")
 }
 
+/// The label each zone row shows in the index and as its page heading.
+///
+/// The client's AreaTable reuses one name for unrelated rows (four `Elwynn
+/// Forest` rows in 1.60.1.71427; two "Stormwind City"), and the index cannot
+/// ask the visitor to coin-flip between a real page and a stub. A name shared
+/// by more than one row gets a qualifier from the row's own fields — its
+/// parent area (by id, not by name: a parent's name in the label would make
+/// the child answer a search for the parent, so "arathi highlands" would stop
+/// naming exactly one zone), else the map it sits on, else its own area id —
+/// except when exactly one of the colliding rows carries quests: that one
+/// keeps the bare name, because it is the place the name means. Qualified
+/// labels are then made unique against each other, deterministically, by
+/// appending the area id. The page's identity row still shows the
+/// unqualified AreaTable name.
+fn zone_display_names(zones: &[Zone]) -> BTreeMap<i64, String> {
+    let mut groups: BTreeMap<String, Vec<&Zone>> = BTreeMap::new();
+    for zone in zones {
+        groups
+            .entry(zone.name.to_lowercase())
+            .or_default()
+            .push(zone);
+    }
+    let mut labels: BTreeMap<i64, String> = BTreeMap::new();
+    for group in groups.values() {
+        if group.len() == 1 {
+            labels.insert(group[0].id, group[0].name.clone());
+            continue;
+        }
+        let quested: Vec<&&Zone> = group.iter().filter(|z| z.quests > 0).collect();
+        let plain = if quested.len() == 1 {
+            Some(quested[0].id)
+        } else {
+            None
+        };
+        for zone in group {
+            if Some(zone.id) == plain {
+                labels.insert(zone.id, zone.name.clone());
+                continue;
+            }
+            let qualifier = match zone.parent_area_id {
+                Some(parent) if parent != 0 => format!("area {parent}"),
+                _ => zone
+                    .continent_name
+                    .clone()
+                    .unwrap_or_else(|| format!("area {}", zone.id)),
+            };
+            labels.insert(zone.id, format!("{} ({})", zone.name, qualifier));
+        }
+    }
+    // A qualified label can still collide with another row's bare or
+    // qualified name; ids are unique, so the area id settles the rest.
+    let mut taken: BTreeSet<String> = BTreeSet::new();
+    let mut unique: BTreeMap<i64, String> = BTreeMap::new();
+    for (id, label) in labels {
+        let mut name = label.clone();
+        let mut attempt = 1;
+        while !taken.insert(name.to_lowercase()) {
+            attempt += 1;
+            name = if attempt == 2 {
+                format!("{label} — area {id}")
+            } else {
+                format!("{label} — area {id} ({attempt})")
+            };
+        }
+        unique.insert(id, name);
+    }
+    unique
+}
+
 /// The zone page, `/zone/<id>/`: the AreaTable row the read model copied —
 /// the client's own name, parent id, continent id and exploration level —
 /// plus the content level range and quest count the build aggregated over
@@ -3894,7 +4154,7 @@ fn render_npc_page(
 /// no id is a named absence. The map image is absent for a stated reason: the
 /// pinned corpus carries Map.csv (the map directory's name) but no
 /// WorldMapArea table and no world-map texture, so no image can be drawn.
-fn render_zone_page(model: &ReadModel, zone: &Zone, linker: &Linker) -> String {
+fn render_zone_page(model: &ReadModel, zone: &Zone, linker: &Linker, display_name: &str) -> String {
     let built_at = model.built_at();
     let build = model.build();
     let (zone_type, parent, parent_html) = match zone.parent_area_id {
@@ -3947,6 +4207,14 @@ fn render_zone_page(model: &ReadModel, zone: &Zone, linker: &Linker) -> String {
         None => "not recorded — the client row carries no exploration level".to_string(),
     };
     let area_source = format!("wow_forever.db/db2_areas/{}", zone.id);
+    // A page with no quests is the vocabulary row and three named absences —
+    // that is a stub, and it says so (`t_26ca7b7a` D2: a zone row's page must
+    // carry content or be labelled a stub).
+    let stub = if zone.quests == 0 {
+        "\n<p class=\"absent\" data-field=\"zone_stub\" data-absent=\"1\">stub — this AreaTable row is a vocabulary entry: no quest in this build's corpus resolves to it, so every table below is a named absence.</p>"
+    } else {
+        ""
+    };
     // The continent NAME is the Map row's, so a named continent stamps the map
     // row it came from; an unnamed one stamps the area row that carries the id.
     let continent_source = match (zone.continent_id, &zone.continent_name) {
@@ -3955,8 +4223,8 @@ fn render_zone_page(model: &ReadModel, zone: &Zone, linker: &Linker) -> String {
     };
     let main = format!(
         r#"<div class="prose">
-<h1 data-entity-id="{id}">{name}</h1>
-<p>Zone {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>
+<h1 data-entity-id="{id}">{display}</h1>
+<p>Zone {id}. Every number on this page names where it came from and when that source was built. Read model built at {built_at} (KB build {build}).</p>{stub}
 <table>
 <tbody>
 <tr><th scope="row">Area id</th><td data-field="zone_area_id" data-value="{id}" data-source="{area_source}" data-tier="kb" data-built-at="{built_at}">{id}</td></tr>
@@ -3964,7 +4232,7 @@ fn render_zone_page(model: &ReadModel, zone: &Zone, linker: &Linker) -> String {
 <tr><th scope="row">Type</th><td data-field="zone_type" data-value="{zone_type}" data-source="{area_source}" data-tier="kb" data-built-at="{built_at}">{zone_type}</td></tr>
 <tr><th scope="row">Parent area</th><td data-field="zone_parent" data-value="{parent}" data-source="{area_source}" data-tier="kb" data-built-at="{built_at}">{parent_html}</td></tr>
 <tr><th scope="row">Continent</th><td data-field="zone_continent" data-value="{continent}" data-source="{continent_source}" data-tier="kb" data-built-at="{built_at}">{continent}</td></tr>
-<tr><th scope="row">Content level</th><td data-field="zone_level_range" data-value="{content_level}" data-source="kb-by-construction/r_zones" data-tier="kb" data-built-at="{built_at}">{content_level}</td></tr>
+<tr><th scope="row">Quest levels</th><td data-field="zone_level_range" data-value="{content_level}" data-source="kb-by-construction/r_zones" data-tier="kb" data-built-at="{built_at}">{content_level}</td></tr>
 <tr><th scope="row">Quests in area</th><td data-field="zone_quests" data-value="{quests}" data-source="kb-by-construction/r_zones" data-tier="kb" data-built-at="{built_at}">{quests}</td></tr>
 <tr><th scope="row">Exploration level</th><td data-field="zone_exploration_level" data-value="{exploration}" data-source="{area_source}" data-tier="kb" data-built-at="{built_at}">{exploration}</td></tr>
 <tr><th scope="row">Map image</th><td data-field="zone_map_image" class="absent">none — the pinned corpus carries the map's own name (Map.csv) but no WorldMapArea table and no world-map texture, so no image can be drawn</td></tr>
@@ -3978,10 +4246,12 @@ fn render_zone_page(model: &ReadModel, zone: &Zone, linker: &Linker) -> String {
 <p class="absent" data-absent="1">none — the pinned corpus carries no fishable-object type and no fishing loot table, so no fishing table can be drawn from it.</p>
 <h2>Quest rewards</h2>
 <p class="absent" data-absent="1">none — r_quest_rewards carries 0 rows and the quest merge records a reward block on 36 of 6,217 quests, so a rewards table would be a guess.</p>
-<p>The level range is the minimum and maximum quest level among the corpus's quests whose own client area id resolves to this area; the count is those quests. Where the build carries no such quests, the range is a named absence, not a zero.</p>
+<p>Quest levels is the minimum and maximum quest level among the corpus's quests the client places in this area; the count is those quests. It is a level range over the listed quests, not a client zone level range — the pinned export carries no ContentTuning table. Where the build carries no such quests, the range is a named absence, not a zero.</p>
 </div>"#,
         id = zone.id,
         name = esc(&zone.name),
+        display = esc(display_name),
+        stub = stub,
         built_at = esc(built_at),
         build = esc(build),
         area_source = esc(&area_source),
@@ -3995,7 +4265,7 @@ fn render_zone_page(model: &ReadModel, zone: &Zone, linker: &Linker) -> String {
         quests = zone.quests,
         quests_section = zone_quests_section(model, zone),
     );
-    design::shell(&zone.name, "", &main, built_at, model.build(), "")
+    design::shell(display_name, "", &main, built_at, model.build(), "")
 }
 
 /// The zone page's Quests table: every row of the quest merge whose own
@@ -4046,9 +4316,18 @@ fn zone_quests_section(model: &ReadModel, zone: &Zone) -> String {
     let table = format!(
         "<table><thead><tr><th scope=\"col\">Quest</th><th scope=\"col\">Level</th><th scope=\"col\">Requires level</th></tr></thead><tbody>{rows}</tbody></table>"
     );
+    // The model note names what the rows ARE, not a promise of parity the
+    // pinned corpus cannot keep: Wowhead's tab also counts quests that only
+    // start or end here (the hub/spawn model), which needs the spawn join and
+    // a settled frame rule. Printing an invented Wowhead number here would be
+    // a guess; the measured shortfall per zone is stated in the change's
+    // receipts instead.
+    let pin_sha = model.meta_string("ui_map_assignment_sha256")
+        .unwrap_or_else(|| "not recorded — this model predates the UiMap assignment pin".to_string());
     format!(
-        "<p class=\"src-note\">Quests: every row of the quest merge whose own client area id is this area (quests.json sha256 {sha}), listed by name then id; the rows and the count above read one table, r_quests.</p>{table}",
+        "<p class=\"src-note\">Quests: every row of the quest merge whose own client UiMap zone resolves to this area through the client's UiMapAssignment table (pin sha256 {pin_sha}; quests.json sha256 {sha}), or whose own area rolls up to it through the client's parent-area chain — listed by name then id; the rows and the count above read one column, r_quests.place_area_id, and each quest page links back to this zone. Sub-area quests roll up here. This lists every quest the client places in this area; Wowhead's tab also counts quests that merely start or end here, so its count is higher and the shortfall is measured, not hidden.</p>{table}",
         sha = esc(model.quests_json_sha256()),
+        pin_sha = esc(&pin_sha),
         table = table_wrap("Quests in this zone", &table),
     )
 }
@@ -4186,6 +4465,7 @@ fn render_landing(
     entries: &[SuggestEntry],
     bootstrap_url: &str,
     full_url: &str,
+    core_url: &str,
 ) -> String {
     format!(
         r#"<!DOCTYPE html>
@@ -4210,9 +4490,9 @@ Data built at {built_at} (KB build {build}). The search index covers every named
 quest and spell — the kinds whose pages exist; a kind joins the index the day its pages do.
 Playing yourself? <a href="/character/">Bring your exported character</a>.</p>
 </header>
+<script src="{core_url}"></script>
 <script>
 var NTT_META = {{built_at: "{built_at}", build: "{build}"}};
-{core}
 (function () {{
   var bar = document.getElementById('omnibar');
   var list = document.getElementById('suggest');
@@ -4297,7 +4577,7 @@ var NTT_META = {{built_at: "{built_at}", build: "{build}"}};
 </html>
 "#,
         style = design::css_links(),
-        core = search_core(),
+        core_url = core_url,
         bootstrap_url = bootstrap_url,
         full_url = full_url,
         built_at = esc(model.built_at()),
@@ -5099,12 +5379,13 @@ fn render_search_shell(
     entries: &[SuggestEntry],
     bootstrap_url: &str,
     full_url: &str,
+    core_url: &str,
 ) -> String {
     let script = String::from("<script>\n")
         + &format!("var NTT_META = {{built_at: \"{}\", build: \"{}\"}};\n",
                   crate::esc(model.built_at()), crate::esc(model.build()))
-        + search_core()
         + "</script>\n"
+        + &format!("<script src=\"{}\"></script>\n", core_url)
         + "<script>\n"
         + include_str!("search_parse.js")
         + "\n"
@@ -5301,7 +5582,7 @@ nttWatch("__FULL_URL__", function (j) { fullPending = false; current = j; loaded
         &(format!(r#"<div class="prose">
 <p class="kicker">Search</p>
 <h1>Search the KB</h1>
-<p class="smallprint">Every named {kinds_list} in the KB, ranked shortest name first. The parse shows as editable chips; the facets grow from the result set, not a fixed panel.</p>
+<p class="smallprint">Every named {kinds_list} in the KB, ranked by name match (exact, then prefix, then a mention), shortest name first within a tier. The parse shows as editable chips; the facets grow from the result set, not a fixed panel.</p>
 <p id="status" class="count" role="status"></p>
 <p id="index-note" hidden></p>
 <ul id="chips" class="chips" aria-label="Parsed query"></ul>

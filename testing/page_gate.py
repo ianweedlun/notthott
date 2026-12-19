@@ -17,6 +17,7 @@ import base64
 import hashlib
 import html
 import json
+import multiprocessing
 import os
 import re
 import shutil
@@ -47,9 +48,37 @@ HOST_PATH = "/home/"
 # figure for ITS OWN roster row, or the component's absence sentence. The
 # absence text is duplicated from `renders::Kind::Npc.absence()` on purpose —
 # a page that paraphrases it has drifted from the component, and this copy is
-# what makes that drift a gate failure instead of a silent wording change.
-NPC_RENDER_ABSENCE = ("The client records no model for this creature, so the "
-                      "page shows none.")
+# what makes that drift a gate failure instead of a silent wording change. A
+# cold fixture build has no bake report, so the component names that missing
+# source rather than claiming the client records no model.
+NPC_RENDER_ABSENCE = ("This build has no baked render for this creature and "
+                      "no bake report naming why, so the page shows none.")
+# The D3 refusal rule (t_a1e7e4df): `renders::Kind::absence()` in full, copied
+# so the gate can derive the absence text from the resolver's terminal reason.
+# A page whose absence is any OTHER sentence is a guess dressed as an answer,
+# and only "no-appearance" (an explicit report verdict) may say the client
+# records no model. The cold "unknown" sentence names the missing source.
+RENDER_ABSENCE_BY_REASON = {
+    "item": {
+        "no-appearance": "The client records no model for this item, so the page shows none.",
+        "texture-refusal": "The client records a model for this item, but its textures could not all be bound, so the bake refused to draw it and the page shows none.",
+        "missing-bytes": "The client records a model for this item, but its model bytes could not be fetched or drawn in this build, so the page shows none.",
+        "unknown": "This build has no baked render for this item and no bake report naming why, so the page shows none.",
+    },
+    "npc": {
+        "no-appearance": "The client records no model for this creature, so the page shows none.",
+        "texture-refusal": "The client records a model for this creature, but its textures could not all be bound, so the bake refused to draw it and the page shows none.",
+        "missing-bytes": "The client records a model for this creature, but its model bytes could not be fetched or drawn in this build, so the page shows none.",
+        "unknown": "This build has no baked render for this creature and no bake report naming why, so the page shows none.",
+    },
+}
+CLIENT_NO_MODEL = "client records no model"
+# The client-recorded display/appearance id a page itself carries: the World
+# DB "Display ids" row (179 npc pages shipped it), an explicitly stamped
+# appearance/display id, or the client-tier icon fdid (18,456 item pages).
+DISPLAY_ID_ROW = re.compile(r'<th scope="row">Display ids</th><td>(\d+)</td>')
+APPEARANCE_ID_ATTR = re.compile(r'data-(?:appearance|display)-id="(\d+)"')
+CLIENT_ICON = re.compile(r'data-icon="(\d+)"[^>]*data-tier="client"')
 # The warm shape, byte-for-byte what `renders::figure` writes; src and alt are
 # captured so the rule can demand this page's key and this page's entity.
 NPC_RENDER_FIGURE_RE = re.compile(
@@ -132,7 +161,132 @@ def render(model: Path, out: Path, env: dict | None = None) -> str:
 
 
 def fail(rule: str, detail: str) -> typing.NoReturn:
+    if _WORKER["on"]:
+        # A worker never prints and never exits: the failure travels out as
+        # data, and the parent fails once, on the lowest id, with this
+        # exact (rule, detail) — byte-identical to the serial gate's output.
+        raise _GateFailure(rule, detail)
     gates_common.fail("PAGE_GATE", rule, detail)
+
+
+class _GateFailure(Exception):
+    """Carries (rule, detail) from a worker to the parent. Never printed twice."""
+
+    def __init__(self, rule: str, detail: str):
+        self.rule, self.detail = rule, detail
+        super().__init__(f"{rule}: {detail}")
+
+
+# Flip true only inside pool workers (fork-inherited; the parent never
+# sets it). Serial runs and the parent's own checks keep gates_common.fail.
+# "task" carries (fn, args) into forked workers (see _worker_init).
+_WORKER: dict = {"on": False, "task": None}
+
+
+def _worker_init(task):
+    _WORKER["on"] = True
+    # Fork-inherited task state: run_pages installs (fn, args) here BEFORE
+    # the pool's workers fork, so each task pickles only the page id —
+    # per-task pickling of the expected dict was the difference between
+    # 405% CPU and saturation (measured 2026-12-18: 92s serial -> 58s at
+    # 405% with per-task args; the task tuple rides the fork instead).
+    _WORKER["task"] = task
+
+
+def _check_page(id_):
+    """One page in a worker: None on pass, (rule, detail) on a gate failure.
+
+    An unexpected exception propagates and kills the run loudly — a worker
+    crash is a defect, not a verdict.
+    """
+    fn, args = _WORKER["task"]
+    try:
+        fn(id_, *args)
+        return None
+    except _GateFailure as exc:
+        return (exc.rule, exc.detail)
+
+
+def run_pages(fn, ids, *args):
+    """Per-page checks on a fork pool; fail on the first id, identically.
+
+    The serial gate failed on the first bad page in loop (id) order — the
+    parallel gate preserves that contract: every page is checked, the
+    failures come back as data, and the parent re-fails on the lowest id
+    through gates_common.fail, so the message is byte-identical. No check
+    is weakened: a page that would have failed serially still fails, with
+    the same rule name and detail.
+    """
+    ids = list(ids)
+    procs = min(os.cpu_count() or 1, 16)
+    task = (fn, args)
+    if procs > 1 and len(ids) > 1:
+        with multiprocessing.get_context("fork").Pool(
+                processes=procs,
+                initializer=_worker_init, initargs=(task,)) as pool:
+            results = pool.map(_check_page, ids, chunksize=64)
+    else:
+        _WORKER["task"] = task
+        try:
+            results = [_check_page(i) for i in ids]
+        finally:
+            _WORKER["task"] = None
+    for id_, res in zip(ids, results):
+        if res is not None:
+            gates_common.fail("PAGE_GATE", res[0], res[1])
+
+
+def zone_display_names(rows) -> dict:
+    """The label each zone row shows, derived from the model's own columns.
+
+    Mirrors the renderer's rule (`t_26ca7b7a` D2): a name shared by more than
+    one AreaTable row gets a qualifier — the parent area's id, else the map it
+    sits on, else its own area id — except one colliding row that alone
+    carries quests, which keeps the bare name. The parent is qualified by id,
+    not name, so a sub-area never answers a search for its parent. Qualified
+    labels that still collide get the area id appended. Derived here, from
+    `r_zones`, not read from the render: a renderer that stopped qualifying
+    rows must disagree with this.
+    """
+    groups = {}
+    for row in rows:
+        groups.setdefault(row["name"].casefold(), []).append(row)
+    labels = {}
+    for group in groups.values():
+        if len(group) == 1:
+            labels[group[0]["id"]] = group[0]["name"]
+            continue
+        quested = [r for r in group if r["quests"] > 0]
+        plain = quested[0]["id"] if len(quested) == 1 else None
+        for row in group:
+            if row["id"] == plain:
+                labels[row["id"]] = row["name"]
+                continue
+            parent = row["parent_area_id"]
+            if parent is not None and parent != 0:
+                # By id, not name: a parent's name in the label would make
+                # the child match a search for the parent (`arathi highlands`
+                # must name exactly one zone).
+                qualifier = f"area {parent}"
+            else:
+                qualifier = row["continent_name"] or f"area {row['id']}"
+            labels[row["id"]] = f"{row['name']} ({qualifier})"
+    taken = set()
+    unique = {}
+    for id_ in sorted(labels):
+        label = labels[id_]
+        name = label
+        attempt = 1
+        while name.casefold() in taken:
+            attempt += 1
+            name = (f"{label} — area {id_}" if attempt == 2
+                    else f"{label} — area {id_} ({attempt})")
+        taken.add(name.casefold())
+        unique[id_] = name
+    # Keys are strings: this map is serialized into expected.json for the
+    # supplied build, and JSON object keys are always strings. The in-process
+    # fixture run must agree with the round-tripped supplied run.
+    return {str(k): v for k, v in unique.items()}
 
 
 def expected_from_model(model: Path):
@@ -168,6 +322,14 @@ def expected_from_model(model: Path):
         # not `id`.
         zone_ids = [r[0] for r in conn.execute(
             "select area_id from r_zones order by area_id")]
+        zone_labels = zone_display_names([
+            {"id": r[0], "name": r[1], "parent_area_id": r[2],
+             "parent_name": r[3], "continent_id": r[4],
+             "continent_name": r[5], "quests": r[6]}
+            for r in conn.execute(
+                "select area_id, name, parent_area_id, parent_name, "
+                "continent_id, continent_name, quests from r_zones "
+                "order by area_id")])
         suggest = {}
         for kind, fts, table, id_col in (
             ("item", "items_fts", "r_items", "id"),
@@ -176,13 +338,17 @@ def expected_from_model(model: Path):
             ("spell", "spells_fts", "r_spells", "id"),
             ("zone", "r_zones_fts", "r_zones", "area_id"),
         ):
-            suggest[kind] = [[r[0], r[1]] for r in conn.execute(
+            pairs = [[r[0], r[1]] for r in conn.execute(
                 f"select x.{id_col}, x.name from {fts} f join {table} x on x.{id_col} = f.rowid "
                 f"where x.name is not null and x.name != '' order by x.{id_col}")]
+            if kind == "zone":
+                pairs = [[id_, zone_labels[str(id_)]] for id_, _ in pairs]
+            suggest[kind] = pairs
         built_at, build = (
             conn.execute("select value from read_model_meta where key = ?",
                          (key,)).fetchone()[0]
             for key in ("built_at", "build"))
+        relations = relation_expectations(conn)
     finally:
         conn.close()
     # The linkable kinds — derived from the page sets the model names (the
@@ -205,7 +371,156 @@ def expected_from_model(model: Path):
     suggest = {k: v for k, v in suggest.items() if k in linkable}
     return {"item_ids": item_ids, "skipped": skipped, "spell_ids": spell_ids,
             "quest_ids": quest_ids, "npc_ids": npc_ids, "zone_ids": zone_ids,
-            "suggest": suggest, "built_at": built_at, "build": build}
+            "zone_labels": zone_labels,
+            "suggest": suggest, "built_at": built_at, "build": build,
+            "relations": relations}
+
+
+# Wowhead's bottom-of-page relation tables on our own sources: one
+# `<section class="relation-table" data-relation="<marker>">` whose heading
+# carries the count of rows the table actually has (`Drops (1)`); the NPC
+# topics open an `<h2>` and a quest's nested `Rewards` an `<h3>`.
+RELATION_SECTION = re.compile(
+    r'<section class="relation-table" data-relation="([^"]+)">\s*'
+    r"<h([23])>(.*?) \((\d+)\)</h\2>(.*?)</section>",
+    re.S,
+)
+
+
+def relation_expectations(conn) -> dict:
+    """The rows each page's relation tables owe, read from its own store.
+
+    NPC: `drops` is `r_npc_drops`, `sells` is `r_npc_vendor`, and
+    `start-quests`/`end-quests` replay the renderer's join (a named quest
+    whose start/end column names this roster row by name or by id). Quest:
+    `rewards` is `r_quest_rewards`. A relation with no rows carries no
+    entry at all, so the gate can separate "the store cannot fill it"
+    (no table) from "the table is missing".
+    """
+    relations: dict = {}
+    tables = {row[0] for row in conn.execute(
+        "select name from sqlite_master where type = 'table'")}
+    for kind, table, marker in (
+        ("npc", "r_npc_drops", "drops"),
+        ("npc", "r_npc_vendor", "sells"),
+        ("quest", "r_quest_rewards", "rewards"),
+    ):
+        if table not in tables:
+            continue
+        id_column = "quest_id" if kind == "quest" else "npc_id"
+        for page_id, count in conn.execute(
+                f"select {id_column}, count(*) from {table} group by {id_column}"):
+            relations.setdefault(kind, {}).setdefault(str(page_id), {})[marker] = count
+
+    npc_names = dict(conn.execute("select id, name from r_npcs"))
+    start_rows: dict = {}
+    end_rows: dict = {}
+    for quest_id, name, start_npc, end_npc in conn.execute(
+            "select id, name, start_npc, end_npc from r_quests"):
+        if not name:
+            # The renderer skips a quest with no name: there is no page to
+            # link, so the row is not owed.
+            continue
+        for column, bucket in ((start_npc, start_rows), (end_npc, end_rows)):
+            if column:
+                bucket.setdefault(column, set()).add(quest_id)
+    for npc_id, npc_name in npc_names.items():
+        for marker, bucket in (("start-quests", start_rows),
+                               ("end-quests", end_rows)):
+            matched = set(bucket.get(str(npc_id), ()))
+            if npc_name:
+                matched |= bucket.get(npc_name, set())
+            if matched:
+                relations.setdefault("npc", {}).setdefault(str(npc_id), {})[marker] = len(matched)
+    return relations
+
+
+def check_relation_tables(kind: str, ids: list, page_root: Path, expected: dict):
+    """The relation component's rules over one page kind's rendered pages.
+
+    - every section's heading count equals the rows its tbody carries (the
+      number a visitor reads is the table they can count);
+    - a section with zero rows is not emitted at all (hide-when-empty);
+    - every row links an in-tree page (`/kind/id/`); a row with no link must
+      carry a named absence instead of a blank cell;
+    - the page set is cross-checked against the store: a table the store
+      fills must render (`relation-table-missing`), and a table the store
+      cannot fill must not (`relation-table-invented`).
+    """
+    want_all = expected.get("relations") or {}
+    want_kind = want_all.get(kind) or {}
+    # Mortar for "every click lands": the page sets this same build emitted.
+    # A relation href outside those sets is a dead click in a table that
+    # claims the item/quest is there.
+    pages_by_kind = {
+        "item": {int(i) for i in expected.get("item_ids", [])},
+        "quest": {int(i) for i in expected.get("quest_ids", [])},
+        "npc": {int(i) for i in expected.get("npc_ids", [])},
+        "zone": {int(i) for i in expected.get("zone_ids", [])},
+    }
+    for id_ in ids:
+        raw = (page_root / str(id_) / "index.html").read_text()
+        markers = []
+        for match in RELATION_SECTION.finditer(raw):
+            marker, declared, body_html = match.group(1), int(match.group(4)), match.group(5)
+            markers.append(marker)
+            body = re.search(r"<tbody[^>]*>(.*?)</tbody>", body_html, re.S)
+            body = body.group(1) if body else ""
+            rows = re.findall(r"<tr\b", body)
+            if not rows:
+                fail(
+                    "relation-table-empty",
+                    f"{kind} {id_}: the {marker} table renders with no rows — "
+                    "a table the store cannot fill must be omitted, not an "
+                    "empty box",
+                )
+            if declared != len(rows):
+                fail(
+                    "relation-table-count",
+                    f"{kind} {id_}: the {marker} heading claims ({declared}) "
+                    f"but the table carries {len(rows)} rows",
+                )
+            for row_html in re.findall(r"<tr\b.*?</tr>", body, re.S):
+                hrefs = re.findall(r'href="([^"]*)"', row_html)
+                for href in hrefs:
+                    if not href.startswith("/") or href.startswith("//"):
+                        fail(
+                            "relation-table-internal-links",
+                            f"{kind} {id_}: the {marker} table links {href!r}, "
+                            "not an in-tree page of ours",
+                        )
+                    target = re.fullmatch(r"/(item|quest|npc|zone)/(\d+)/", href)
+                    if target and int(target.group(2)) not in pages_by_kind[target.group(1)]:
+                        fail(
+                            "relation-table-dead-link",
+                            f"{kind} {id_}: the {marker} table links {href}, "
+                            "but this build renders no such page — a row that "
+                            "cannot be visited is not a relation",
+                        )
+                if not hrefs and 'data-absent="1"' not in row_html:
+                    fail(
+                        "relation-table-absence",
+                        f"{kind} {id_}: a {marker} row carries no link and no "
+                        "absence sentence — an empty cell is not an answer",
+                    )
+        if len(set(markers)) != len(markers):
+            fail("relation-table-count",
+                 f"{kind} {id_}: a relation marker renders more than once")
+        want = want_kind.get(str(id_), {})
+        for marker, count in want.items():
+            if marker not in markers:
+                fail(
+                    "relation-table-missing",
+                    f"{kind} {id_}: the store names {count} {marker} row(s) "
+                    f"but the page renders no {marker} table",
+                )
+        for marker in markers:
+            if marker not in want:
+                fail(
+                    "relation-table-invented",
+                    f"{kind} {id_}: the {marker} table renders for a page the "
+                    "store gives no such rows — a phantom table",
+                )
 
 
 def save_expected(root: Path, expected: dict):
@@ -219,6 +534,76 @@ def load_expected(root: Path) -> dict:
     return json.loads(path.read_text())
 
 
+def _item_page(id_: int, expected, fixture_traps, item_dir):
+    """One page of check_item_page_pages, verbatim from the serial loop (parallelized 2026-12-18)."""
+    page = Page(item_dir / str(id_) / "index.html")
+
+    # B5: every value-carrying td is fully provenance-stamped.
+    for attrs in page.attrs:
+        if "data-value" in attrs:
+            for required in ("data-source", "data-built-at", "data-tier"):
+                if required not in attrs:
+                    fail(
+                        "provenance-completeness",
+                        f"item {id_}: data-value without {required} ({attrs.get('data-field')})",
+                    )
+
+    # B7: an absence is a sentence, not an empty cell.
+    for m in re.finditer(r'data-absent="1">(.*?)</td>', page.raw, re.DOTALL):
+        if not m.group(1).strip():
+            fail("absence-sentences", f"item {id_}: an absence cell is empty")
+
+    # B8: server-tier fields carry their pins — the extract pins
+    # (sha256/licence/upstream) or the overlay's dataset pins
+    # (sha256/version/commit) — and kb fields never do.
+    for attrs in page.attrs:
+        if attrs.get("data-tier") == "server":
+            if "data-sha256" not in attrs:
+                fail("server-tier-pins", f"item {id_}: server field missing data-sha256")
+            overlay_pins = "data-version" in attrs or "data-commit" in attrs
+            required = ("data-version", "data-commit") if overlay_pins \
+                else ("data-licence", "data-upstream")
+            for pin in required:
+                if pin not in attrs:
+                    fail("server-tier-pins", f"item {id_}: server field missing {pin}")
+        if attrs.get("data-tier") == "kb" and "data-sha256" in attrs:
+            fail("server-tier-pins", f"item {id_}: kb field carries an extract pin")
+
+    # B6: the page names the MODEL's stamps in visible text — read
+    # from the model's meta, never a literal: the fixture's stamps
+    # are not the real corpus's (t_46eb29ab: the supplied-tree run
+    # died on the fixture's timestamp before it could reach the
+    # search rules).
+    joined = " ".join(page.texts)
+    if expected["built_at"] not in joined or expected["build"] not in joined:
+        fail("visible-source", f"item {id_}: page text must name built_at and KB build")
+
+    # B10: no host paths, no relative age, no clock.
+    if HOST_PATH in page.raw:
+        fail("no-host-paths", f"item {id_}: a host path leaked into the page")
+    if relative_age_outside_values(page.raw):
+        fail("no-clock", f"item {id_}: a relative-age phrase is a clock read")
+
+    # The citation removal (t_0f5749e6, owner ruling §2 in
+    # docs/decisions/2026-12-14-owner-directives-late.md): NO item page
+    # carries a wowhead.com reference — the removal's own guard.
+    if "wowhead.com" in page.raw:
+        fail("no-wowhead-citations",
+             f"item {id_}: a wowhead.com reference renders — the owner "
+             "ruling removed the citations outright")
+
+    # B11: hostile characters parse as text (checked concretely on 874,
+    # a fixture trap row).
+    if id_ == 874 and fixture_traps:
+        hostile = "Salt & Pepper, 'Cursed' \"Beta\" <v2>"
+        texts = " ".join(page.texts)
+        if hostile not in texts:
+            fail("escaping", "item 874: the hostile name did not round-trip as text")
+        if "<v2>" in page.raw:
+            fail("escaping", "item 874: raw <v2> markup leaked into the page")
+
+
+
 def check_item_pages(dist: Path, expected: dict, fixture_traps: bool = True):
     """B5/B7/B8/B10/B11 over the item pages, plus the page count (B9).
     The fixture_traps flag scopes the hostile-characters row (874) — a
@@ -229,72 +614,47 @@ def check_item_pages(dist: Path, expected: dict, fixture_traps: bool = True):
     if ids != expected["item_ids"]:
         fail("page-count", f"rendered {ids}, the model names {expected['item_ids']} (nameless rows must be skipped)")
 
-    for id_ in ids:
-        page = Page(item_dir / str(id_) / "index.html")
+    run_pages(_item_page, ids, expected, fixture_traps, item_dir)
 
-        # B5: every value-carrying td is fully provenance-stamped.
-        for attrs in page.attrs:
-            if "data-value" in attrs:
-                for required in ("data-source", "data-built-at", "data-tier"):
-                    if required not in attrs:
-                        fail(
-                            "provenance-completeness",
-                            f"item {id_}: data-value without {required} ({attrs.get('data-field')})",
-                        )
 
-        # B7: an absence is a sentence, not an empty cell.
-        for m in re.finditer(r'data-absent="1">(.*?)</td>', page.raw, re.DOTALL):
-            if not m.group(1).strip():
-                fail("absence-sentences", f"item {id_}: an absence cell is empty")
+def _spell_page(id_: int, spell_dir):
+    """One page of check_spell_page_pages, verbatim from the serial loop (parallelized 2026-12-18)."""
+    page = Page(spell_dir / str(id_) / "index.html")
 
-        # B8: server-tier fields carry their pins — the extract pins
-        # (sha256/licence/upstream) or the overlay's dataset pins
-        # (sha256/version/commit) — and kb fields never do.
-        for attrs in page.attrs:
-            if attrs.get("data-tier") == "server":
-                if "data-sha256" not in attrs:
-                    fail("server-tier-pins", f"item {id_}: server field missing data-sha256")
-                overlay_pins = "data-version" in attrs or "data-commit" in attrs
-                required = ("data-version", "data-commit") if overlay_pins \
-                    else ("data-licence", "data-upstream")
-                for pin in required:
-                    if pin not in attrs:
-                        fail("server-tier-pins", f"item {id_}: server field missing {pin}")
-            if attrs.get("data-tier") == "kb" and "data-sha256" in attrs:
-                fail("server-tier-pins", f"item {id_}: kb field carries an extract pin")
+    # Every value-carrying td on a spell page is fully stamped.
+    for attrs in page.attrs:
+        if "data-value" in attrs:
+            for required in ("data-source", "data-built-at", "data-tier"):
+                if required not in attrs:
+                    fail(
+                        "spell-provenance-completeness",
+                        f"spell {id_}: data-value without {required} ({attrs.get('data-field')})",
+                    )
+        # The KB-by-construction stamp renders as the name "kb": a
+        # db/table/id triple on a recipe cell would be an invented stamp.
+        source = attrs.get("data-source", "")
+        if attrs.get("data-tier") == "kb" and not (
+            re.fullmatch(r"[^/\s]+/[^/\s]+/\d+", source)
+            or re.fullmatch(r"kb-by-construction/[^/\s]+", source)
+        ):
+            fail(
+                "kb-by-construction-source",
+                f"spell {id_}: a kb-tier cell's data-source is "
+                f"{source!r}, neither a db/table/id row nor a "
+                f"kb-by-construction/<table> name",
+            )
 
-        # B6: the page names the MODEL's stamps in visible text — read
-        # from the model's meta, never a literal: the fixture's stamps
-        # are not the real corpus's (t_46eb29ab: the supplied-tree run
-        # died on the fixture's timestamp before it could reach the
-        # search rules).
-        joined = " ".join(page.texts)
-        if expected["built_at"] not in joined or expected["build"] not in joined:
-            fail("visible-source", f"item {id_}: page text must name built_at and KB build")
+    # An absence is a sentence, not an empty cell.
+    for m in re.finditer(r'data-absent="1">(.*?)</td>', page.raw, re.DOTALL):
+        if not m.group(1).strip():
+            fail("spell-absence-sentences", f"spell {id_}: an absence cell is empty")
 
-        # B10: no host paths, no relative age, no clock.
-        if HOST_PATH in page.raw:
-            fail("no-host-paths", f"item {id_}: a host path leaked into the page")
-        if relative_age_outside_values(page.raw):
-            fail("no-clock", f"item {id_}: a relative-age phrase is a clock read")
+    # No host paths, no relative age, no clock.
+    if HOST_PATH in page.raw:
+        fail("no-host-paths", f"spell {id_}: a host path leaked into the page")
+    if relative_age_outside_values(page.raw):
+        fail("no-clock", f"spell {id_}: a relative-age phrase is a clock read")
 
-        # The citation removal (t_0f5749e6, owner ruling §2 in
-        # docs/decisions/2026-12-14-owner-directives-late.md): NO item page
-        # carries a wowhead.com reference — the removal's own guard.
-        if "wowhead.com" in page.raw:
-            fail("no-wowhead-citations",
-                 f"item {id_}: a wowhead.com reference renders — the owner "
-                 "ruling removed the citations outright")
-
-        # B11: hostile characters parse as text (checked concretely on 874,
-        # a fixture trap row).
-        if id_ == 874 and fixture_traps:
-            hostile = "Salt & Pepper, 'Cursed' \"Beta\" <v2>"
-            texts = " ".join(page.texts)
-            if hostile not in texts:
-                fail("escaping", "item 874: the hostile name did not round-trip as text")
-            if "<v2>" in page.raw:
-                fail("escaping", "item 874: raw <v2> markup leaked into the page")
 
 
 def check_spell_pages(dist: Path, expected: dict, fixture_traps: bool = True):
@@ -313,42 +673,7 @@ def check_spell_pages(dist: Path, expected: dict, fixture_traps: bool = True):
             "(every named spell plus every recipe's teaching spell — a nameless spell with no recipe gets no page)",
         )
 
-    for id_ in ids:
-        page = Page(spell_dir / str(id_) / "index.html")
-
-        # Every value-carrying td on a spell page is fully stamped.
-        for attrs in page.attrs:
-            if "data-value" in attrs:
-                for required in ("data-source", "data-built-at", "data-tier"):
-                    if required not in attrs:
-                        fail(
-                            "spell-provenance-completeness",
-                            f"spell {id_}: data-value without {required} ({attrs.get('data-field')})",
-                        )
-            # The KB-by-construction stamp renders as the name "kb": a
-            # db/table/id triple on a recipe cell would be an invented stamp.
-            source = attrs.get("data-source", "")
-            if attrs.get("data-tier") == "kb" and not (
-                re.fullmatch(r"[^/\s]+/[^/\s]+/\d+", source)
-                or re.fullmatch(r"kb-by-construction/[^/\s]+", source)
-            ):
-                fail(
-                    "kb-by-construction-source",
-                    f"spell {id_}: a kb-tier cell's data-source is "
-                    f"{source!r}, neither a db/table/id row nor a "
-                    f"kb-by-construction/<table> name",
-                )
-
-        # An absence is a sentence, not an empty cell.
-        for m in re.finditer(r'data-absent="1">(.*?)</td>', page.raw, re.DOTALL):
-            if not m.group(1).strip():
-                fail("spell-absence-sentences", f"spell {id_}: an absence cell is empty")
-
-        # No host paths, no relative age, no clock.
-        if HOST_PATH in page.raw:
-            fail("no-host-paths", f"spell {id_}: a host path leaked into the page")
-        if relative_age_outside_values(page.raw):
-            fail("no-clock", f"spell {id_}: a relative-age phrase is a clock read")
+    run_pages(_spell_page, ids, spell_dir)
 
     if not fixture_traps:
         return
@@ -456,6 +781,202 @@ def check_spell_pages(dist: Path, expected: dict, fixture_traps: bool = True):
             )
 
 
+def escape_like_renderer(s: str) -> str:
+    """The renderer's `esc` (linkify::escape), for exact mention bytes."""
+    return (s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+             .replace('"', "&quot;").replace("'", "&#39;"))
+
+
+def escaped_lower(s: str) -> str:
+    """The linker's name key: escape, then ASCII-lowercase. A quest titled
+    "How To" and an item named "How to" collide here, so an item mention
+    cannot claim a tier for a name another kind owns."""
+    return "".join(c.lower() if "A" <= c <= "Z" else c
+                   for c in escape_like_renderer(s))
+
+
+def check_quest_item_mentions(dist: Path):
+    """D2: a quest's "Starts with"/"Ends with" cell that names an item must
+    print the shared bracketed, tier-classed item mention — not ordinary ink.
+
+    The item names and their tier classes come from the shipped
+    `/item-names.json` join; the names of every other entity kind come from
+    the shipped `search.json`. So this walks the whole quest corpus (the real
+    render in supplied mode, the fixture render in CI) and asks, for each
+    identity cell whose `data-value` is an item name, whether it went
+    through the shared component. A name several pages own is coloured but
+    claims no id; only owning items of different tiers keep plain text —
+    the named absence, never a guessed colour.
+    """
+    rule = "quest-item-mentions"
+    names = json.loads((dist / "item-names.json").read_text())
+    index = json.loads((dist / "search.json").read_text())
+    owners: dict = {}
+    for entry in index:
+        owners.setdefault(escaped_lower(entry["name"]), []).append(entry)
+
+    covered = 0
+    quest_dir = dist / "quest"
+    for path in sorted(quest_dir.glob("*/index.html")):
+        raw = path.read_text()
+        where = path.relative_to(dist).as_posix()
+        for cell_match in re.finditer(r"<td\b([^>]*)>(.*?)</td>", raw, re.DOTALL):
+            attrs = dict(re.findall(r'([a-z-]+)="([^"]*)"', cell_match.group(1)))
+            field = attrs.get("data-field")
+            if field not in ("start_npc", "end_npc"):
+                continue
+            value = attrs.get("data-value")
+            if value is None:
+                continue  # a named absence sentence, not a value
+            name = html.unescape(value)
+            pages = owners.get(escaped_lower(name), [])
+            item_pages = [e for e in pages if e["kind"] == "item"]
+            if not item_pages:
+                continue
+            covered += 1
+            cell = cell_match.group(2)
+            classes = {names[str(e["id"])]["class"] for e in item_pages}
+            if len(classes) != 1:
+                # No single tier the model can name: plain text is the
+                # honest answer, never a coloured guess.
+                if '<span class="q-' in cell or 'class="item-link"' in cell:
+                    fail(rule, f"{where}: the {field} cell claims a tier for "
+                               f"{name!r}, whose item pages disagree: "
+                               f"{cell[:200]!r}")
+                continue
+            cls = next(iter(classes))
+            want = f'<span class="{cls}">[{escape_like_renderer(name)}]</span>'
+            if want not in cell:
+                fail(rule, f"{where}: the {field} cell names item {name!r} of "
+                           f"tier {cls} but prints {cell[:200]!r}, not the "
+                           f"shared bracketed tier-classed mention {want!r} — "
+                           "a bare item name in default ink")
+            # Only the kinds Linker indexes (item, npc, quest, zone) can
+            # make a name ambiguous; spells are not in that index. A unique
+            # item name with no cross-kind owner gets the tooltip's facts;
+            # a name several pages own is coloured but claims no id.
+            cross_kind = any(e["kind"] in ("npc", "quest", "zone") for e in pages)
+            if len(item_pages) != 1 or cross_kind:
+                if 'class="item-link"' in cell:
+                    fail(rule, f"{where}: {len(item_pages)} item pages or "
+                               f"another kind own {name!r}; a link to one id "
+                               "would be a guess")
+                continue
+            entry = item_pages[0]
+            anchor = re.search(r'<a class="item-link"[^>]*>', cell)
+            if anchor is None:
+                fail(rule, f"{where}: {name!r} owns exactly one item page but "
+                           "the cell carries no shared item-link anchor — the "
+                           "item tooltip's facts are missing")
+            tag = anchor.group(0)
+            for attr, expected in (
+                ("data-item-id", str(entry["id"])),
+                ("data-item-name", escape_like_renderer(name)),
+                ("data-quality", str(entry.get("quality"))),
+                ("data-quality-class", cls),
+            ):
+                if f'{attr}="{expected}"' not in tag:
+                    fail(rule, f"{where}: the {name!r} mention carries no "
+                               f'{attr}="{expected}": {tag[:250]}')
+    if covered == 0:
+        fail(rule, "the rendered tree carries no item-named start_npc/end_npc "
+                   "cell — the rule would pass vacuously (the fixture names "
+                   "one item as a giver and one as a finisher)")
+def _quest_page(id_: int, expected, quest_dir):
+    """One page of check_quest_page_pages, verbatim from the serial loop (parallelized 2026-12-18)."""
+    page = Page(quest_dir / str(id_) / "index.html")
+
+    # B5: every value-carrying td is fully provenance-stamped.
+    for attrs in page.attrs:
+        if "data-value" in attrs:
+            for required in ("data-source", "data-built-at", "data-tier"):
+                if required not in attrs:
+                    fail(
+                        "quest-provenance-completeness",
+                        f"quest {id_}: data-value without {required} "
+                        f"({attrs.get('data-field')})",
+                    )
+        tier = attrs.get("data-tier")
+        source = attrs.get("data-source", "")
+        if tier == "kb":
+            if not (
+                re.fullmatch(r"[^/\s]+/[^/\s]+/\d+", source)
+                or re.fullmatch(r"kb-by-construction/[^/\s]+", source)
+            ):
+                fail(
+                    "quest-kb-source",
+                    f"quest {id_}: a kb cell's data-source is {source!r}, "
+                    "neither a db/table/id row nor a kb-by-construction/<table> name",
+                )
+            if any(pin in attrs for pin in
+                   ("data-sha256", "data-licence", "data-upstream")):
+                fail(
+                    "quest-tier-pins",
+                    f"quest {id_}: a kb cell carries snapshot pins",
+                )
+        elif tier == "snapshot":
+            if not re.fullmatch(r"snapshot/[^/\s]+/[^/\s]+", source):
+                fail(
+                    "quest-snapshot-source",
+                    f"quest {id_}: a snapshot cell's data-source is {source!r}, "
+                    "not snapshot/<clone>/<build>",
+                )
+            for pin in ("data-sha256", "data-licence", "data-upstream"):
+                if pin not in attrs:
+                    fail(
+                        "quest-snapshot-pins",
+                        f"quest {id_}: a snapshot cell is missing {pin}",
+                    )
+        elif tier is not None:
+            fail(
+                "quest-tier-shapes",
+                f"quest {id_}: a value cell carries tier {tier!r}, which "
+                "has no stamp shape on a quest page",
+            )
+
+    # An absence is a sentence that names the field it refuses (or the
+    # missing detail row that explains every field of it).
+    for m in re.finditer(
+        r'<td[^>]*data-absent="1"[^>]*>(.*?)</td>', page.raw, re.DOTALL
+    ):
+        tag, sentence = m.group(0), m.group(1).strip()
+        if not sentence:
+            fail("quest-absence-sentences", f"quest {id_}: an absence cell is empty")
+        fieldm = re.search(r'data-field="([a-z_]+)"', tag)
+        if fieldm:
+            field = fieldm.group(1)
+            subject = field.split("_")[-1]
+            if subject not in sentence and "quest detail row" not in sentence:
+                fail(
+                    "quest-absence-sentences",
+                    f"quest {id_}: the {field} absence sentence {sentence!r} "
+                    "does not name its subject",
+                )
+
+    # The owner ruling removed Wowhead citations outright — quest pages too.
+    if "wowhead.com" in page.raw:
+        fail(
+            "quest-no-wowhead",
+            f"quest {id_}: a wowhead.com reference renders — the owner "
+            "ruling removed the citations outright",
+        )
+
+    # B6: the page names the model's own stamps in visible text.
+    joined = " ".join(page.texts)
+    if expected["built_at"] not in joined or expected["build"] not in joined:
+        fail(
+            "quest-visible-source",
+            f"quest {id_}: page text must name the model's built_at and KB build",
+        )
+
+    # B10: no host paths, no relative age.
+    if HOST_PATH in page.raw:
+        fail("quest-no-host-paths", f"quest {id_}: a host path leaked into the page")
+    if relative_age_outside_values(page.raw):
+        fail("quest-no-clock", f"quest {id_}: a relative-age phrase is a clock read")
+
+
+
 def check_quest_pages(dist: Path, expected: dict, fixture_traps: bool = True):
     """The quest-page slice's rules (`CAPABILITIES.md` row 3).
 
@@ -473,98 +994,10 @@ def check_quest_pages(dist: Path, expected: dict, fixture_traps: bool = True):
             f"rendered quest pages {ids}, the model names "
             f"{expected['quest_ids']} (named rows only)",
         )
+    check_relation_tables("quest", ids, quest_dir, expected)
+    check_quest_item_mentions(dist)
 
-    for id_ in ids:
-        page = Page(quest_dir / str(id_) / "index.html")
-
-        # B5: every value-carrying td is fully provenance-stamped.
-        for attrs in page.attrs:
-            if "data-value" in attrs:
-                for required in ("data-source", "data-built-at", "data-tier"):
-                    if required not in attrs:
-                        fail(
-                            "quest-provenance-completeness",
-                            f"quest {id_}: data-value without {required} "
-                            f"({attrs.get('data-field')})",
-                        )
-            tier = attrs.get("data-tier")
-            source = attrs.get("data-source", "")
-            if tier == "kb":
-                if not (
-                    re.fullmatch(r"[^/\s]+/[^/\s]+/\d+", source)
-                    or re.fullmatch(r"kb-by-construction/[^/\s]+", source)
-                ):
-                    fail(
-                        "quest-kb-source",
-                        f"quest {id_}: a kb cell's data-source is {source!r}, "
-                        "neither a db/table/id row nor a kb-by-construction/<table> name",
-                    )
-                if any(pin in attrs for pin in
-                       ("data-sha256", "data-licence", "data-upstream")):
-                    fail(
-                        "quest-tier-pins",
-                        f"quest {id_}: a kb cell carries snapshot pins",
-                    )
-            elif tier == "snapshot":
-                if not re.fullmatch(r"snapshot/[^/\s]+/[^/\s]+", source):
-                    fail(
-                        "quest-snapshot-source",
-                        f"quest {id_}: a snapshot cell's data-source is {source!r}, "
-                        "not snapshot/<clone>/<build>",
-                    )
-                for pin in ("data-sha256", "data-licence", "data-upstream"):
-                    if pin not in attrs:
-                        fail(
-                            "quest-snapshot-pins",
-                            f"quest {id_}: a snapshot cell is missing {pin}",
-                        )
-            elif tier is not None:
-                fail(
-                    "quest-tier-shapes",
-                    f"quest {id_}: a value cell carries tier {tier!r}, which "
-                    "has no stamp shape on a quest page",
-                )
-
-        # An absence is a sentence that names the field it refuses (or the
-        # missing detail row that explains every field of it).
-        for m in re.finditer(
-            r'<td[^>]*data-absent="1"[^>]*>(.*?)</td>', page.raw, re.DOTALL
-        ):
-            tag, sentence = m.group(0), m.group(1).strip()
-            if not sentence:
-                fail("quest-absence-sentences", f"quest {id_}: an absence cell is empty")
-            fieldm = re.search(r'data-field="([a-z_]+)"', tag)
-            if fieldm:
-                field = fieldm.group(1)
-                subject = field.split("_")[-1]
-                if subject not in sentence and "quest detail row" not in sentence:
-                    fail(
-                        "quest-absence-sentences",
-                        f"quest {id_}: the {field} absence sentence {sentence!r} "
-                        "does not name its subject",
-                    )
-
-        # The owner ruling removed Wowhead citations outright — quest pages too.
-        if "wowhead.com" in page.raw:
-            fail(
-                "quest-no-wowhead",
-                f"quest {id_}: a wowhead.com reference renders — the owner "
-                "ruling removed the citations outright",
-            )
-
-        # B6: the page names the model's own stamps in visible text.
-        joined = " ".join(page.texts)
-        if expected["built_at"] not in joined or expected["build"] not in joined:
-            fail(
-                "quest-visible-source",
-                f"quest {id_}: page text must name the model's built_at and KB build",
-            )
-
-        # B10: no host paths, no relative age.
-        if HOST_PATH in page.raw:
-            fail("quest-no-host-paths", f"quest {id_}: a host path leaked into the page")
-        if relative_age_outside_values(page.raw):
-            fail("quest-no-clock", f"quest {id_}: a relative-age phrase is a clock read")
+    run_pages(_quest_page, ids, expected, quest_dir)
 
     if not fixture_traps:
         return
@@ -711,6 +1144,229 @@ def check_quest_pages(dist: Path, expected: dict, fixture_traps: bool = True):
         )
 
 
+def _npc_page(id_: int, expected, npc_dir):
+    """One page of check_npc_page_pages, verbatim from the serial loop (parallelized 2026-12-18)."""
+    page = Page(npc_dir / str(id_) / "index.html")
+
+    # The model block (t_24fd549c): exactly one of the shared component's
+    # two shapes, keyed on THIS page's roster id. Never both, never
+    # neither — a page with no block renders nothing where the model
+    # belongs, and a page with both is a lie whichever way it is read.
+    figures = NPC_RENDER_FIGURE_RE.findall(page.raw)
+    absences = NPC_RENDER_NONE_RE.findall(page.raw)
+    if len(figures) + len(absences) != 1:
+        fail(
+            "npc-render",
+            f"npc {id_}: {len(figures)} render figure(s) and "
+            f"{len(absences)} absence sentence(s) — every npc page "
+            "carries exactly one model block",
+        )
+    if figures:
+        src, alt = figures[0]
+        if src != f"/renders/npc/{id_}.png":
+            fail(
+                "npc-render",
+                f"npc {id_}: the render's src is {src!r}; the key is "
+                f"(npc, {id_}) — /renders/npc/{id_}.png",
+            )
+        if not alt.strip():
+            fail(
+                "npc-render",
+                f"npc {id_}: the render's alt is empty — the image "
+                "names no entity to anyone who cannot see it",
+            )
+    elif absences[0].strip() not in RENDER_ABSENCE_BY_REASON["npc"].values():
+        fail(
+            "npc-render",
+            f"npc {id_}: the absence reads {absences[0]!r}, not one of the "
+            "component's terminal-reason sentences",
+        )
+
+    # The page shell (t_aae33b29). An npc page is a page of this site:
+    # it returns through `design::shell` like the item page, so it
+    # carries the viewport meta (a phone lays it out at 390px, not 980),
+    # the masthead nav (a visitor arriving from search can still reach
+    # Search/Ask/Prove it), the skip link, the `.prose` measure and the
+    # footer build stamp. No structural rule existed for any page kind,
+    # and axe cannot see a missing meta or a missing landmark — that
+    # blindness is how the bare-head template shipped.
+    shell = [
+        ('<meta name="viewport" content="width=device-width, initial-scale=1">',
+         "the viewport meta"),
+        ('<a class="skip-link" href="#main">', "the skip link"),
+        ('<header class="masthead">', "the masthead header"),
+        ('<nav class="nav" aria-label="Main">', "the masthead nav"),
+        ('<main id="main" class="shell-main">', "the shell main landmark"),
+        ('<div class="prose">', "the prose measure"),
+        ('<footer class="shell-footer smallprint">', "the footer build stamp"),
+    ]
+    for needle, what in shell:
+        if needle not in page.raw:
+            fail(
+                "npc-shell",
+                f"npc {id_}: the page is missing {what} — it does not "
+                "return through design::shell",
+            )
+    for href in ("/", "/search/", "/ask/", "/prove-it/"):
+        if f'<a href="{href}"' not in page.raw:
+            fail(
+                "npc-shell",
+                f"npc {id_}: the masthead nav carries no {href} link",
+            )
+
+    # B5: every value-carrying td is fully provenance-stamped.
+    for attrs in page.attrs:
+        if "data-value" in attrs:
+            for required in ("data-source", "data-built-at", "data-tier"):
+                if required not in attrs:
+                    fail(
+                        "npc-provenance-completeness",
+                        f"npc {id_}: data-value without {required} "
+                        f"({attrs.get('data-field')})",
+                    )
+            tier = attrs.get("data-tier")
+            source = attrs.get("data-source", "")
+            if tier == "server":
+                # The roster/spawns/drops come from the hash-verified
+                # polestar overlay; the four world-DB-only NPCs' identity
+                # comes from the ruling-compliant world DB
+                # (wow_forever.db/npcs/<id>) — also server tier, also
+                # sha-pinned, and the only dataset that holds those ids.
+                if not (source.startswith("polestar")
+                        or source.startswith("wow_forever.db/")):
+                    fail(
+                        "npc-server-source",
+                        f"npc {id_}: a server cell's data-source is {source!r}, "
+                        "not the polestar overlay or the world DB of record",
+                    )
+                if "data-sha256" not in attrs:
+                    fail(
+                        "npc-server-pins",
+                        f"npc {id_}: a server cell is missing its sha256 pin",
+                    )
+            elif tier == "snapshot":
+                if not re.fullmatch(r"snapshot/[^/\s]+/[^/\s]+", source):
+                    fail(
+                        "npc-snapshot-source",
+                        f"npc {id_}: a snapshot cell's data-source is {source!r}, "
+                        "not snapshot/<clone>/<build>",
+                    )
+                for pin in ("data-sha256", "data-licence", "data-upstream"):
+                    if pin not in attrs:
+                        fail(
+                            "npc-snapshot-pins",
+                            f"npc {id_}: a snapshot cell is missing {pin}",
+                        )
+            else:
+                fail(
+                    "npc-tier-shapes",
+                    f"npc {id_}: a value cell carries tier {tier!r}, which "
+                    "has no stamp shape on an npc page",
+                )
+
+    # An absence is a sentence that names the field it refuses (or the
+    # missing detail row that explains every field of it).
+    for m in re.finditer(
+        r'<td[^>]*data-absent="1"[^>]*>(.*?)</td>', page.raw, re.DOTALL
+    ):
+        tag, sentence = m.group(0), m.group(1).strip()
+        if not sentence:
+            fail("npc-absence-sentences", f"npc {id_}: an absence cell is empty")
+        fieldm = re.search(r'data-field="([a-z_]+)"', tag)
+        if fieldm:
+            field = fieldm.group(1)
+            subject = field.split("_")[-1]
+            owner = field.split("_")[0]
+            if (subject not in sentence and owner not in sentence
+                    and "row" not in sentence):
+                fail(
+                    "npc-absence-sentences",
+                    f"npc {id_}: the {field} absence sentence {sentence!r} "
+                    "does not name its subject",
+                )
+
+    # A value cell must SHOW its value (t_d376bd8b D1). The vendor
+    # "Special" cell shipped blank while data-value carried
+    # "limited (stockMax 2)": the renderer pushed the string into the
+    # plain join and not the HTML one, so the page held an answer no
+    # player could read, and nothing asserted the two agreed. The
+    # receipt and the source clause are provenance, not the value —
+    # strip them, then the cell's own text must not be empty.
+    for m in re.finditer(
+        r"<td ([^>]*data-value=\"[^\"]*\"[^>]*)>(.*?)</td>", page.raw, re.DOTALL
+    ):
+        tag_attrs, inner = m.groups()
+        if 'data-absent="1"' in tag_attrs:
+            continue
+        value = re.sub(r'<p class="receipt".*?</p>', "", inner, flags=re.DOTALL)
+        value = re.sub(
+            r'<span class="smallprint">.*?</span>', "", value, flags=re.DOTALL
+        )
+        value = re.sub(r"<[^>]+>", "", value)
+        if not value.strip():
+            field = re.search(r'data-field="([^"]+)"', tag_attrs)
+            field_name = field.group(1) if field else "?"
+            fail(
+                "npc-value-visible",
+                f"npc {id_}: the {field_name} cell carries a data-value "
+                "but renders no text — the page holds an answer the "
+                "player cannot read",
+            )
+
+    # Markup escaped into visible text is the other half of "the cell
+    # shows what it holds": the linked cost-item branch shipped a
+    # literal `&lt;a href=…&gt;` because the joined HTML was escaped a
+    # second time, so the name was there but the link was dead
+    # (t_d376bd8b D2). No rendered page may carry an escaped anchor.
+    if "&lt;a href=" in page.raw:
+        fail(
+            "npc-markup-escaped",
+            f"npc {id_}: an anchor was escaped into visible text — a "
+            "cell prints markup the player cannot click",
+        )
+
+    # The owner ruling removed Wowhead citations outright — npc pages too.
+    if "wowhead.com" in page.raw:
+        fail(
+            "npc-no-wowhead",
+            f"npc {id_}: a wowhead.com reference renders — the owner "
+            "ruling removed the citations outright",
+        )
+
+    # The receipt verb must name the row's own tier: overlay rows read
+    # the server, vendor rows read the EG snapshot. A client/game-files
+    # receipt on either is the exact lie the gate exists to catch.
+    for m in re.finditer(r'<p class="receipt"([^>]*)>', page.raw):
+        attrs = m.group(1)
+        claim = re.search(r'data-claim="([^"]*)"', attrs)
+        if not claim:
+            continue
+        claim = claim.group(1)
+        lie = ('data-verb="The-game-files-say"' in attrs
+               or 'data-tier="client"' in attrs)
+        if "vendor_item_" in claim and lie:
+            fail(
+                "npc-vendor-receipt",
+                f"npc {id_}: vendor receipt reads the client build; "
+                "EG snapshot rows must read the snapshot",
+            )
+        if ("drop_item_" in claim or "spawn_" in claim) and lie:
+            fail(
+                "npc-overlay-receipt",
+                f"npc {id_}: overlay receipt reads the client build; "
+                "polestar rows must read the server",
+            )
+
+    # B6: the page names the model's own stamps in visible text.
+    joined = " ".join(page.texts)
+    if expected["built_at"] not in joined or expected["build"] not in joined:
+        fail(
+            "npc-visible-source",
+            f"npc {id_}: page text must name the model's built_at and KB build",
+        )
+
+
+
 def check_npc_pages(dist: Path, expected: dict, fixture_traps: bool = True):
     """The NPC slice's rules (`CAPABILITIES.md` row 4).
 
@@ -729,226 +1385,9 @@ def check_npc_pages(dist: Path, expected: dict, fixture_traps: bool = True):
             f"rendered npc pages {ids}, the model names "
             f"{expected['npc_ids']} (every roster row, including nameless)",
         )
+    check_relation_tables("npc", ids, npc_dir, expected)
 
-    for id_ in ids:
-        page = Page(npc_dir / str(id_) / "index.html")
-
-        # The model block (t_24fd549c): exactly one of the shared component's
-        # two shapes, keyed on THIS page's roster id. Never both, never
-        # neither — a page with no block renders nothing where the model
-        # belongs, and a page with both is a lie whichever way it is read.
-        figures = NPC_RENDER_FIGURE_RE.findall(page.raw)
-        absences = NPC_RENDER_NONE_RE.findall(page.raw)
-        if len(figures) + len(absences) != 1:
-            fail(
-                "npc-render",
-                f"npc {id_}: {len(figures)} render figure(s) and "
-                f"{len(absences)} absence sentence(s) — every npc page "
-                "carries exactly one model block",
-            )
-        if figures:
-            src, alt = figures[0]
-            if src != f"/renders/npc/{id_}.png":
-                fail(
-                    "npc-render",
-                    f"npc {id_}: the render's src is {src!r}; the key is "
-                    f"(npc, {id_}) — /renders/npc/{id_}.png",
-                )
-            if not alt.strip():
-                fail(
-                    "npc-render",
-                    f"npc {id_}: the render's alt is empty — the image "
-                    "names no entity to anyone who cannot see it",
-                )
-        elif absences[0].strip() != NPC_RENDER_ABSENCE:
-            fail(
-                "npc-render",
-                f"npc {id_}: the absence reads {absences[0]!r}, not the "
-                f"component's sentence {NPC_RENDER_ABSENCE!r}",
-            )
-
-        # The page shell (t_aae33b29). An npc page is a page of this site:
-        # it returns through `design::shell` like the item page, so it
-        # carries the viewport meta (a phone lays it out at 390px, not 980),
-        # the masthead nav (a visitor arriving from search can still reach
-        # Search/Ask/Prove it), the skip link, the `.prose` measure and the
-        # footer build stamp. No structural rule existed for any page kind,
-        # and axe cannot see a missing meta or a missing landmark — that
-        # blindness is how the bare-head template shipped.
-        shell = [
-            ('<meta name="viewport" content="width=device-width, initial-scale=1">',
-             "the viewport meta"),
-            ('<a class="skip-link" href="#main">', "the skip link"),
-            ('<header class="masthead">', "the masthead header"),
-            ('<nav class="nav" aria-label="Main">', "the masthead nav"),
-            ('<main id="main" class="shell-main">', "the shell main landmark"),
-            ('<div class="prose">', "the prose measure"),
-            ('<footer class="shell-footer smallprint">', "the footer build stamp"),
-        ]
-        for needle, what in shell:
-            if needle not in page.raw:
-                fail(
-                    "npc-shell",
-                    f"npc {id_}: the page is missing {what} — it does not "
-                    "return through design::shell",
-                )
-        for href in ("/", "/search/", "/ask/", "/prove-it/"):
-            if f'<a href="{href}"' not in page.raw:
-                fail(
-                    "npc-shell",
-                    f"npc {id_}: the masthead nav carries no {href} link",
-                )
-
-        # B5: every value-carrying td is fully provenance-stamped.
-        for attrs in page.attrs:
-            if "data-value" in attrs:
-                for required in ("data-source", "data-built-at", "data-tier"):
-                    if required not in attrs:
-                        fail(
-                            "npc-provenance-completeness",
-                            f"npc {id_}: data-value without {required} "
-                            f"({attrs.get('data-field')})",
-                        )
-                tier = attrs.get("data-tier")
-                source = attrs.get("data-source", "")
-                if tier == "server":
-                    # The roster/spawns/drops come from the hash-verified
-                    # polestar overlay; the four world-DB-only NPCs' identity
-                    # comes from the ruling-compliant world DB
-                    # (wow_forever.db/npcs/<id>) — also server tier, also
-                    # sha-pinned, and the only dataset that holds those ids.
-                    if not (source.startswith("polestar")
-                            or source.startswith("wow_forever.db/")):
-                        fail(
-                            "npc-server-source",
-                            f"npc {id_}: a server cell's data-source is {source!r}, "
-                            "not the polestar overlay or the world DB of record",
-                        )
-                    if "data-sha256" not in attrs:
-                        fail(
-                            "npc-server-pins",
-                            f"npc {id_}: a server cell is missing its sha256 pin",
-                        )
-                elif tier == "snapshot":
-                    if not re.fullmatch(r"snapshot/[^/\s]+/[^/\s]+", source):
-                        fail(
-                            "npc-snapshot-source",
-                            f"npc {id_}: a snapshot cell's data-source is {source!r}, "
-                            "not snapshot/<clone>/<build>",
-                        )
-                    for pin in ("data-sha256", "data-licence", "data-upstream"):
-                        if pin not in attrs:
-                            fail(
-                                "npc-snapshot-pins",
-                                f"npc {id_}: a snapshot cell is missing {pin}",
-                            )
-                else:
-                    fail(
-                        "npc-tier-shapes",
-                        f"npc {id_}: a value cell carries tier {tier!r}, which "
-                        "has no stamp shape on an npc page",
-                    )
-
-        # An absence is a sentence that names the field it refuses (or the
-        # missing detail row that explains every field of it).
-        for m in re.finditer(
-            r'<td[^>]*data-absent="1"[^>]*>(.*?)</td>', page.raw, re.DOTALL
-        ):
-            tag, sentence = m.group(0), m.group(1).strip()
-            if not sentence:
-                fail("npc-absence-sentences", f"npc {id_}: an absence cell is empty")
-            fieldm = re.search(r'data-field="([a-z_]+)"', tag)
-            if fieldm:
-                field = fieldm.group(1)
-                subject = field.split("_")[-1]
-                owner = field.split("_")[0]
-                if (subject not in sentence and owner not in sentence
-                        and "row" not in sentence):
-                    fail(
-                        "npc-absence-sentences",
-                        f"npc {id_}: the {field} absence sentence {sentence!r} "
-                        "does not name its subject",
-                    )
-
-        # A value cell must SHOW its value (t_d376bd8b D1). The vendor
-        # "Special" cell shipped blank while data-value carried
-        # "limited (stockMax 2)": the renderer pushed the string into the
-        # plain join and not the HTML one, so the page held an answer no
-        # player could read, and nothing asserted the two agreed. The
-        # receipt and the source clause are provenance, not the value —
-        # strip them, then the cell's own text must not be empty.
-        for m in re.finditer(
-            r"<td ([^>]*data-value=\"[^\"]*\"[^>]*)>(.*?)</td>", page.raw, re.DOTALL
-        ):
-            tag_attrs, inner = m.groups()
-            if 'data-absent="1"' in tag_attrs:
-                continue
-            value = re.sub(r'<p class="receipt".*?</p>', "", inner, flags=re.DOTALL)
-            value = re.sub(
-                r'<span class="smallprint">.*?</span>', "", value, flags=re.DOTALL
-            )
-            value = re.sub(r"<[^>]+>", "", value)
-            if not value.strip():
-                field = re.search(r'data-field="([^"]+)"', tag_attrs)
-                field_name = field.group(1) if field else "?"
-                fail(
-                    "npc-value-visible",
-                    f"npc {id_}: the {field_name} cell carries a data-value "
-                    "but renders no text — the page holds an answer the "
-                    "player cannot read",
-                )
-
-        # Markup escaped into visible text is the other half of "the cell
-        # shows what it holds": the linked cost-item branch shipped a
-        # literal `&lt;a href=…&gt;` because the joined HTML was escaped a
-        # second time, so the name was there but the link was dead
-        # (t_d376bd8b D2). No rendered page may carry an escaped anchor.
-        if "&lt;a href=" in page.raw:
-            fail(
-                "npc-markup-escaped",
-                f"npc {id_}: an anchor was escaped into visible text — a "
-                "cell prints markup the player cannot click",
-            )
-
-        # The owner ruling removed Wowhead citations outright — npc pages too.
-        if "wowhead.com" in page.raw:
-            fail(
-                "npc-no-wowhead",
-                f"npc {id_}: a wowhead.com reference renders — the owner "
-                "ruling removed the citations outright",
-            )
-
-        # The receipt verb must name the row's own tier: overlay rows read
-        # the server, vendor rows read the EG snapshot. A client/game-files
-        # receipt on either is the exact lie the gate exists to catch.
-        for m in re.finditer(r'<p class="receipt"([^>]*)>', page.raw):
-            attrs = m.group(1)
-            claim = re.search(r'data-claim="([^"]*)"', attrs)
-            if not claim:
-                continue
-            claim = claim.group(1)
-            lie = ('data-verb="The-game-files-say"' in attrs
-                   or 'data-tier="client"' in attrs)
-            if "vendor_item_" in claim and lie:
-                fail(
-                    "npc-vendor-receipt",
-                    f"npc {id_}: vendor receipt reads the client build; "
-                    "EG snapshot rows must read the snapshot",
-                )
-            if ("drop_item_" in claim or "spawn_" in claim) and lie:
-                fail(
-                    "npc-overlay-receipt",
-                    f"npc {id_}: overlay receipt reads the client build; "
-                    "polestar rows must read the server",
-                )
-
-        # B6: the page names the model's own stamps in visible text.
-        joined = " ".join(page.texts)
-        if expected["built_at"] not in joined or expected["build"] not in joined:
-            fail(
-                "npc-visible-source",
-                f"npc {id_}: page text must name the model's built_at and KB build",
-            )
+    run_pages(_npc_page, ids, expected, npc_dir)
 
 
 def check_npc_render_warm(model: Path, expected: dict, root: Path):
@@ -1065,6 +1504,32 @@ SUGGEST_INLINE_TOP = 64
 # tier), "868" is the digits-are-an-id exemption.
 RANK_PROBES = ("item", "salt", "filler", "868")
 
+# The zone name-match evidence (t_15c87f1a): a fixed corpus shaped like the
+# real index where "arathi" is a zone name-match — two /zone/ rows whose
+# names START with the query — plus enough item/quest/spell/npc substring
+# mentions to bury them (the 63-hit shape the owner measured live). The
+# shipped nttFind must rank a zone into the top handful for this probe, and
+# a ranking that buries zone name-matches below ZONE_RANK_HANDFUL substring
+# mentions must die by name. The fixture build's corpus has no "arathi" row,
+# so this check carries its own shaped corpus instead of reading `full`.
+ZONE_RANK_PROBE = "arathi"
+ZONE_RANK_HANDFUL = 8
+ZONE_RANK_CORPUS = [
+    {"kind": "item", "id": 215427, "name": "Arathi Echo", "url": "/item/215427/"},
+    {"kind": "zone", "id": 3358, "name": "Arathi Basin", "url": "/zone/3358/"},
+    {"kind": "zone", "id": 45, "name": "Arathi Highlands", "url": "/zone/45/"},
+    {"kind": "npc", "id": 15045, "name": "Arathi Farmer", "url": "/npc/15045/"},
+    {"kind": "item", "id": 270080, "name": "Arathi Armbands", "url": "/item/270080/"},
+    {"kind": "item", "id": 13149, "name": "Eldarathian Tome of Summoning", "url": "/item/13149/"},
+    {"kind": "spell", "id": 24181, "name": "Horde Arathi Basin", "url": "/spell/24181/"},
+    {"kind": "spell", "id": 24182, "name": "Alliance Arathi Basin", "url": "/spell/24182/"},
+    {"kind": "quest", "id": 8374, "name": "Claiming Arathi Basin", "url": "/quest/8374/"},
+    {"kind": "quest", "id": 8370, "name": "Conquering Arathi Basin", "url": "/quest/8370/"},
+    {"kind": "quest", "id": 8565, "name": "Past Victories in Arathi", "url": "/quest/8565/"},
+    {"kind": "spell", "id": 24017, "name": "Create Arathi Resource Crate", "url": "/spell/24017/"},
+    {"kind": "quest", "id": 8105, "name": "The Battle for Arathi Basin!", "url": "/quest/8105/"},
+]
+
 
 def check_zone_pages(dist: Path, expected: dict):
     """The zone surface's rules (`t_1c9aa4bc`).
@@ -1157,6 +1622,125 @@ def check_zone_pages(dist: Path, expected: dict):
                     "in this render",
                 )
 
+        # The zone's quest table (t_267078f7): the identity row's
+        # count and the table rows come from one query, so a disagreement is
+        # the bug — not a rendering quirk. Every row links to a quest page
+        # this same render produced; a link with no page is a dead click.
+        claimed = next(
+            (int(attrs["data-value"]) for attrs in page.attrs
+             if attrs.get("data-field") == "zone_quests"
+             and "data-value" in attrs),
+            None,
+        )
+        if claimed is None:
+            fail("zone-quests-table", f"zone {id_}: no zone_quests count row")
+        rows = [attrs for attrs in page.attrs
+                if attrs.get("data-field") == "zone_quest_name"]
+        if len(rows) != claimed:
+            fail(
+                "zone-quests-table",
+                f"zone {id_}: the identity row claims {claimed} quests, the "
+                f"Quests table lists {len(rows)}",
+            )
+        if claimed == 0:
+            if 'data-absent="1">no quest in this build' not in page.raw:
+                fail(
+                    "zone-quests-table",
+                    f"zone {id_}: zero quests and no named-absence sentence",
+                )
+        for quest_id in re.findall(r'href="/quest/(\d+)/"', page.raw):
+            if not (dist / "quest" / quest_id / "index.html").is_file():
+                fail(
+                    "zone-quest-links",
+                    f"zone {id_}: quest link /quest/{quest_id}/ has no page "
+                    "in this render",
+                )
+
+        # The disambiguated heading (`t_26ca7b7a` D2): a duplicated AreaTable
+        # name must carry its qualifier where the visitor reads it. The label
+        # is derived from the model above, never read out of the render.
+        heading = re.search(r'<h1 data-entity-id="(\d+)">([^<]*)</h1>', page.raw)
+        want_label = expected.get("zone_labels", {}).get(str(id_))
+        if want_label is None:
+            fail("zone-heading", f"zone {id_}: the model names no label for this row")
+        if heading is None:
+            fail("zone-heading", f"zone {id_}: no h1 heading")
+        got_label = html.unescape(heading.group(2))
+        if int(heading.group(1)) != id_ or got_label != want_label:
+            fail(
+                "zone-heading",
+                f"zone {id_}: heading {got_label!r} is not the model-derived "
+                f"label {want_label!r}",
+            )
+
+        # A page with no quests is a stub, and must say so (`t_26ca7b7a` D2);
+        # a page carrying quests must not claim to be one.
+        has_stub = 'data-field="zone_stub"' in page.raw
+        if claimed == 0 and not has_stub:
+            fail(
+                "zone-stub-label",
+                f"zone {id_}: no quest in this corpus resolves to the area and "
+                "the page is not labelled a stub",
+            )
+        if claimed > 0 and has_stub:
+            fail(
+                "zone-stub-label",
+                f"zone {id_}: carries {claimed} quests yet labels itself a stub",
+            )
+
+    # The zone search kind greets the visitor by name (`t_26ca7b7a` D2): two
+    # identical rows are a coin flip between a real page and a stub, and a raw
+    # AreaTable placeholder is not a place name at all.
+    index = json.loads((dist / "search.json").read_text())
+    seen: dict = {}
+    for entry in (e for e in index if e["kind"] == "zone"):
+        key = entry["name"].casefold()
+        if "***" in key or "unused" in key:
+            fail(
+                "zone-placeholder-name",
+                f"zone {entry['id']} carries the AreaTable placeholder "
+                f"{entry['name']!r} in the index",
+            )
+        if key in seen:
+            fail(
+                "zone-name-collision",
+                f"zones {seen[key]} and {entry['id']} both render as "
+                f"{entry['name']!r} — an identical zone row is a coin flip "
+                "between a real page and a stub",
+            )
+        seen[key] = entry["id"]
+
+
+def check_zone_quest_bidirectional(dist: Path):
+    """D6: a quest a zone page lists must link back to that zone page.
+
+    Zone -> quest and quest -> zone read the same `place_area_id` column, so
+    a one-way trip is the renderer dropping the Zone link (the shipped bug on
+    all 6,090 quest pages), not a rendering quirk. Dead quest links are
+    `zone-quest-links`' job; this rule only judges pages that exist.
+    """
+    zone_dir = dist / "zone"
+    if not zone_dir.is_dir():
+        return
+    for zone_path in sorted(zone_dir.iterdir()):
+        zone_id = zone_path.name
+        zone_page = zone_path / "index.html"
+        if not zone_page.is_file():
+            continue
+        raw = zone_page.read_text(encoding="utf-8")
+        for quest_id in set(re.findall(r'href="/quest/(\d+)/"', raw)):
+            quest_page = dist / "quest" / quest_id / "index.html"
+            if not quest_page.is_file():
+                continue
+            quest_raw = quest_page.read_text(encoding="utf-8")
+            if f'href="/zone/{zone_id}/"' not in quest_raw:
+                fail(
+                    "zone-quest-bidirectional",
+                    f"zone {zone_id}: quest {quest_id} is listed here but "
+                    f"/quest/{quest_id}/ carries no link back to "
+                    f"/zone/{zone_id}/ — the zone pages are a one-way trip",
+                )
+
 
 def check_search_index(dist: Path, expected: dict):
     """The suggest index is the linkable kinds' FTS-joined suggest set,
@@ -1217,19 +1801,36 @@ def check_search_index(dist: Path, expected: dict):
             )
 
 
+def match_tier(name: str, q: str) -> int:
+    """Where the query sits in a name — the ranking's first tier, mirrored
+    from the shipped core's nttMatchTier and derived independently here, so
+    a regressed JS tier dies by name (t_15c87f1a). 0 exact, 1 prefix,
+    2 substring mention, 3 no name hit (an id-only match)."""
+    n = name.lower()
+    if n == q:
+        return 0
+    if n.startswith(q):
+        return 1
+    if q in n:
+        return 2
+    return 3
+
+
 def expected_rank(entries: list, term: str) -> list:
     """The documented ranking, derived independently of the page's JS:
-    substring hits (an all-digits term is an id; matching is
-    CASE-INSENSITIVE — a capitalized query finds the same rows as its
-    lowercase form, t_166da9cd), ordered by name length, then the fixed
-    kind order, then id."""
+    a name-match tier (exact, then prefix, then a substring mention, then
+    an id-only hit — t_15c87f1a), then name length, then the fixed kind
+    order, then id. Matching is CASE-INSENSITIVE (a capitalized query finds
+    the same rows as its lowercase form, t_166da9cd), and an all-digits
+    term is an id."""
     t = term.lower()
     hits = [
         e for e in entries
         if (term.isdigit() and str(e["id"]) == term)
         or t in e["name"].lower()
     ]
-    hits.sort(key=lambda e: (len(e["name"]),
+    hits.sort(key=lambda e: (match_tier(e["name"], t),
+                             len(e["name"]),
                              SUGGEST_KIND_ORDER.index(e["kind"]),
                              e["id"]))
     return [[e["kind"], e["id"]] for e in hits]
@@ -1345,7 +1946,44 @@ def run_node_harness(harness_js: str, payload: dict, rule: str) -> str:
     return proc.stdout
 
 
-def check_search_ranking(raw: str, rel: str, full: list):
+def check_zone_name_match_ranking(core: str, rel: str):
+    """search-ranking (zone half, t_15c87f1a): the shipped core runs in node
+    over a shaped corpus where the query is a zone name-match; a zone whose
+    name is an exact/prefix match must rank into the top handful, above
+    substring mentions. Wowhead surfaces the zone at the top; a name-length
+    or kind-order rank buries the two /zone/ rows under substring hits. A
+    plant that restores that burial dies by name here — this is BEHAVIOUR
+    (the executed nttFind), not a source grep or a comment."""
+    out = run_node_harness(
+        NODE_HARNESS,
+        {"pages": [core], "probes": [ZONE_RANK_PROBE],
+         "full": ZONE_RANK_CORPUS},
+        "search-ranking")
+    ranked = json.loads(out)[0][0]
+    names = {(e["kind"], e["id"]): str(e["name"]) for e in ZONE_RANK_CORPUS}
+    q = ZONE_RANK_PROBE.lower()
+
+    def tier(ki):
+        return match_tier(names[(ki[0], ki[1])], q)
+
+    zone_idx = next((i for i, ki in enumerate(ranked)
+                     if ki[0] == "zone" and tier(ki) <= 1), None)
+    if zone_idx is None:
+        fail("search-ranking",
+             f"{rel}: query {ZONE_RANK_PROBE!r} ranks no zone whose name is "
+             "an exact/prefix match — the zone cannot surface")
+    assert zone_idx is not None  # fail() exits; narrowing for the type checker
+    substring_above = sum(1 for ki in ranked[:zone_idx] if tier(ki) == 2)
+    if zone_idx >= ZONE_RANK_HANDFUL or substring_above >= ZONE_RANK_HANDFUL:
+        fail("search-ranking",
+             f"{rel}: query {ZONE_RANK_PROBE!r} ranks the first zone "
+             f"name-match at {zone_idx} with {substring_above} substring "
+             f"mentions above it (N={ZONE_RANK_HANDFUL}) — exact/prefix "
+             "name matches must outrank substring mentions for any query")
+
+
+def check_search_ranking(raw: str, rel: str, full: list,
+                        core_src: str | None = None):
     """D4: the ranking is behaviour, not a comment. The page's own shipped
     search code runs in node over the shipped index; the order it produces
     must equal the documented rule derived here. A score sort, an
@@ -1358,7 +1996,18 @@ def check_search_ranking(raw: str, rel: str, full: list):
     scripts = re.findall(r"<script>(.*?)</script>", raw, re.DOTALL)
     core = next((s for s in scripts if "function nttRank" in s), None)
     if core is None:
-        fail("search-ranking", f"{rel} carries no search core to execute")
+        # t_dc09d6e8: the core ships as the /js/search-core.js asset the
+        # page links, so execute the shipped file — a page copy would be
+        # the shared block the size gate refuses anyway.
+        core = core_src or ""
+        if "function nttRank" not in core:
+            fail("search-ranking", f"{rel} carries no search core to execute "
+                  f"(inline or the /js/search-core.js asset)")
+    # The zone name-match invariant runs first and over its own shaped
+    # corpus (t_15c87f1a): exact/prefix name matches must lead substring
+    # mentions for any query, not just the four probes below. A rank that
+    # buries /zone/ rows dies here, by name, before any probe comparison.
+    check_zone_name_match_ranking(core, rel)
     case_probe = next((p.upper() for p in RANK_PROBES
                        if p.upper() != p and expected_rank(full, p)), None)
     if case_probe is None:
@@ -1566,7 +2215,7 @@ def lift_search_parser(raw: str, rel: str, gate: str) -> str:
     return parser_tag[:i + len(marker)]
 
 
-def check_search_kind_words(raw: str, rel: str):
+def check_search_kind_words(raw: str, rel: str, core_src: str | None = None):
     """search-kind-words: a kind word inside a name is the accepted
     ambiguity of a name search — BEHAVIOUR, not a comment. The shipped
     parser and ranking core are lifted from the page and executed in node
@@ -1582,8 +2231,12 @@ def check_search_kind_words(raw: str, rel: str):
     scripts = re.findall(r"<script>(.*?)</script>", raw, re.DOTALL)
     core = next((s for s in scripts if "function nttRank" in s), None)
     if core is None:
-        fail("search-kind-words",
-             f"{rel} carries no search core to execute")
+        # t_dc09d6e8: the core ships as /js/search-core.js — execute the
+        # shipped asset, not a page copy that no longer exists.
+        core = core_src or ""
+        if "function nttRank" not in core:
+            fail("search-kind-words", f"{rel} carries no search core to "
+                 "execute (inline or the /js/search-core.js asset)")
     parser = lift_search_parser(raw, rel, "search-kind-words")
     want = expected_kind_words(KIND_WORD_CORPUS, KIND_WORD_PROBES)
     got = json.loads(run_node_harness(
@@ -1756,9 +2409,14 @@ def check_search_pending(dist: Path, full: list, bootstrap: dict):
     """
     landing = (dist / "index.html").read_text()
     shell = (dist / "search" / "index.html").read_text()
-    landing_scripts = "\n".join(
+    # t_dc09d6e8: the core ships as /js/search-core.js, ahead of each
+    # page's inline app script. Prepend it in the same scope the browser
+    # gives the classic-script chain, so the harness runs the page the
+    # visitor gets.
+    core = (dist / "js" / "search-core.js").read_text()
+    landing_scripts = core + "\n" + "\n".join(
         re.findall(r"<script>(.*?)</script>", landing, re.DOTALL))
-    shell_scripts = "\n".join(
+    shell_scripts = core + "\n" + "\n".join(
         re.findall(r"<script>(.*?)</script>", shell, re.DOTALL))
     want_top = min(SUGGEST_INLINE_TOP, len(full))
     # A full row outside the bounded slice, absent from the slice, to probe
@@ -1889,6 +2547,12 @@ def check_landing_index(dist: Path, full: list, bootstrap: dict):
     silently."""
     raw = (dist / "index.html").read_text()
     scripts = re.findall(r"<script>(.*?)</script>", raw, re.DOTALL)
+    # t_dc09d6e8: the core ships as /js/search-core.js ahead of the page's
+    # inline app script. Run both in one scope, in that order — the
+    # browser's classic-script chain — so the page's own IIFE sees the
+    # core's functions the way a browser gives them.
+    core = (dist / "js" / "search-core.js").read_text()
+    scripts = [core + "".join(scripts)]
     want_top = min(SUGGEST_INLINE_TOP, len(full))
     inside = full[0]
     outside = full[want_top] if len(full) > want_top else None
@@ -1975,7 +2639,11 @@ const out = [];
 for (const src of payload.cores) {
   (function () {
     eval(src);
-    out.push(payload.samples.map(function (s) { return nttRow(s, ''); }));
+    out.push(payload.samples.map(function (s) {
+      if (payload.mode === 'mark-full') return nttRow(s, s.name);
+      if (payload.mode === 'mark-partial') return nttRow(s, s.name.slice(0, 3));
+      return nttRow(s, '');
+    }));
   })();
 }
 console.log(JSON.stringify(out));
@@ -1983,20 +2651,64 @@ console.log(JSON.stringify(out));
 
 
 def quality_cores(dist: Path) -> list:
-    """The shipped row builder on each surface, as source. Both pages print
-    the same core; a page that lost it is a surface with no rows."""
+    """The shipped row builder on each surface, as source. t_dc09d6e8: the
+    core ships as ONE asset (/js/search-core.js) that both pages link
+    hash-pinned, so the gate executes the shipped asset per surface and
+    requires the page's link to name its bytes — a page that lost the link
+    is a surface with no rows."""
+    core_path = dist / "js" / "search-core.js"
+    if not core_path.is_file():
+        fail("search-quality-row", "dist carries no /js/search-core.js — "
+             "the row builder must ship as the asset both pages link")
+    core_bytes = core_path.read_bytes()
+    core = core_bytes.decode("utf-8")
+    if "function nttRow" not in core:
+        fail("search-quality-row", "/js/search-core.js carries no row builder")
+    digest = hashlib.sha256(core_bytes).hexdigest()[:16]
     cores = []
     for rel in ("index.html", "search/index.html"):
         raw = (dist / rel).read_text()
-        core = next((s for s in re.findall(r"<script>(.*?)</script>", raw,
-                                           re.DOTALL)
-                     if "function nttRow" in s), None)
-        if core is None:
+        pinned = re.findall(r"/js/search-core\.js\?v=([0-9a-f]{16})", raw)
+        if pinned != [digest]:
             fail("search-quality-row",
-                 f"{rel} carries no quality row builder to execute")
-        assert core is not None  # fail() exits; narrowing for the type checker
+                 f"{rel} does not load the hash-pinned /js/search-core.js "
+                 f"(links={pinned}, asset pin={digest}) — the surface has no "
+                 "row builder")
         cores.append(core)
     return cores
+
+
+def quality_samples(dist: Path, rule: str):
+    """One shipped item row per tier, a quality-less row and a row carrying
+    an id the table does not define. The rows come from the shipped index
+    (or the one refusal the index cannot supply), never from literals, so
+    every quality-check rule executes the same real shapes."""
+    index = json.loads((dist / "search.json").read_text())
+    samples, labels = [], []
+    for qid, slug in enumerate(QUALITY_TIER_SLUGS):
+        row = next((e for e in index
+                    if e["kind"] == "item" and e.get("quality") == qid), None)
+        if row is None:
+            fail(rule,
+                 f"the shipped index carries no item of tier {qid} ({slug}) — "
+                 "the tier cannot be executed, so a colour regression on it "
+                 "would ship unseen (the fixture names one item per tier)")
+        samples.append(dict(row))
+        labels.append(slug)
+    absent = next((e for e in index if e.get("quality") is None), None)
+    if absent is None:
+        fail(rule,
+             "the shipped index carries no quality-less row — the named "
+             "absence cannot be executed")
+    samples.append(dict(absent))
+    labels.append("absent")
+    # A client id outside the table's eight: the model carries none today
+    # (0 rows outside 0..7), so the refusal is executed with a row the
+    # index cannot supply — the branch must still exist.
+    samples.append({"kind": "item", "id": 999999, "name": "Unknown Tier Row",
+                    "url": "/item/999999/", "quality": 99})
+    labels.append("unmapped")
+    return samples, labels
 
 
 def check_search_quality_rows(dist: Path):
@@ -2016,31 +2728,7 @@ def check_search_quality_rows(dist: Path):
     tree; it does not prove a legendary row carries it. This executes the
     builder over the shipped bytes instead.
     """
-    index = json.loads((dist / "search.json").read_text())
-    samples, labels = [], []
-    for qid, slug in enumerate(QUALITY_TIER_SLUGS):
-        row = next((e for e in index
-                    if e["kind"] == "item" and e.get("quality") == qid), None)
-        if row is None:
-            fail("search-quality-row",
-                 f"the shipped index carries no item of tier {qid} ({slug}) — "
-                 "the tier cannot be executed, so a colour regression on it "
-                 "would ship unseen (the fixture names one item per tier)")
-        samples.append(dict(row))
-        labels.append(slug)
-    absent = next((e for e in index if e.get("quality") is None), None)
-    if absent is None:
-        fail("search-quality-row",
-             "the shipped index carries no quality-less row — the named "
-             "absence cannot be executed")
-    samples.append(dict(absent))
-    labels.append("absent")
-    # A client id outside the table's eight: the model carries none today
-    # (0 rows outside 0..7), so the refusal is executed with a row the
-    # index cannot supply — the branch must still exist.
-    samples.append({"kind": "item", "id": 999999, "name": "Unknown Tier Row",
-                    "url": "/item/999999/", "quality": 99})
-    labels.append("unmapped")
+    samples, labels = quality_samples(dist, "search-quality-row")
 
     cores = quality_cores(dist)
     out = json.loads(run_node_harness(
@@ -2100,6 +2788,104 @@ def check_search_quality_rows(dist: Path):
                  "('body.night') palette, or a row paints the other theme's ink")
 
 
+def quality_table_hexes() -> dict:
+    """The one utility's hexes: tier slug -> (night, light), read from
+    `site/render/src/quality.rs`. The mark rule inherits the row's ink, so
+    the value a visitor sees is the palette's; this reads the utility rather
+    than copying a hex into the gate (§8 may move them by owner ruling)."""
+    src = (REPO / "site/render/src/quality.rs").read_text()
+    rows = re.findall(
+        r'Quality \{ id: (\d+), name: "([A-Za-z]+)", class: " q-([a-z]+)", '
+        r'night: "(#[0-9a-f]{6})", light: "(#[0-9a-f]{6})" \}',
+        src,
+    )
+    if len(rows) != len(QUALITY_TIER_SLUGS):
+        fail("search-quality-mark",
+             f"quality.rs parses to {len(rows)} tiers, the gate expects "
+             f"{len(QUALITY_TIER_SLUGS)} — the utility's shape moved")
+    out = {}
+    for qid, _name, slug, night, light in rows:
+        if QUALITY_TIER_SLUGS[int(qid)] != slug:
+            fail("search-quality-mark",
+                 f"quality.rs id {qid} is {slug}, the gate's table says "
+                 f"{QUALITY_TIER_SLUGS[int(qid)]}")
+        out[slug] = (night, light)
+    return out
+
+
+def check_search_quality_marks(dist: Path):
+    """D1: the part of the name a visitor TYPES is colour by quality too.
+
+    `search-quality-row` reads `nttRow` with no term, so it never sees a
+    `<mark>` at all — that is the blind spot that let the accent-blue rule
+    ship. This runs the same shipped builders with a full-name and a partial
+    term, on both surfaces, over one item per tier plus the two named
+    absences, and refuses a `<mark>` that does not carry the generated tier
+    class. It then reads the built stylesheet: no rule selecting `mark` may
+    declare a raw hex colour, the night rule must inherit the row's ink, and
+    both palettes must still equal quality.rs's table.
+    """
+    rule = "search-quality-mark"
+    samples, labels = quality_samples(dist, rule)
+    cores = quality_cores(dist)
+    for mode in ("mark-full", "mark-partial"):
+        out = json.loads(run_node_harness(
+            QUALITY_ROW_HARNESS,
+            {"cores": cores, "samples": samples, "mode": mode},
+            rule))
+        if len(out) != len(cores):
+            fail(rule, f"{mode}: the row builder ran on {len(out)} of "
+                       f"{len(cores)} surfaces")
+        for rel, rows in zip(("index.html", "search/index.html"), out):
+            if len(rows) != len(labels):
+                fail(rule, f"{mode} {rel}: {len(rows)} rows for {len(labels)} samples")
+            for label, row in zip(labels, rows):
+                mark = re.search(r"<mark\b[^>]*>", row)
+                if mark is None:
+                    fail(rule, f"{mode} {rel}: the {label} row renders no "
+                               f"<mark>, so a match cannot be checked: {row[:200]}")
+                classes = re.search(r'class="([^"]*)"', mark.group(0))
+                cls = classes.group(1) if classes else ""
+                if label in ("absent", "unmapped"):
+                    want = ""
+                else:
+                    want = f"q-{label}"
+                if (cls.split() or [""])[0] != (want or ""):
+                    fail(rule, f"{mode} {rel}: the {label} row's <mark> carries "
+                               f"class {cls!r}, expected {want!r} from the "
+                               f"generated QUALITY_CLASS map: {row[:200]}")
+                if want and f'class="name q-{label}"' not in row:
+                    fail(rule, f"{mode} {rel}: the {label} mark is classed but "
+                               f"its name span is not: {row[:200]}")
+
+    css = (dist / "css" / "site.css").read_text()
+    # Any rule that selects `mark` and spells a colour is a second palette:
+    # it beats the parent's q-* class by specificity (the shipped D1). The
+    # night rule must inherit the row's ink, so a quality-less row's match
+    # is night ink rather than the browser's default black-on-navy.
+    inheriting = False
+    for match in re.finditer(r"([^{}]*mark[^{}]*)\{([^{}]*)\}", css):
+        selector, body = match.group(1).strip(), match.group(2)
+        if re.search(r"\bcolor:\s*#[0-9a-fA-F]{3,8}\b", body):
+            fail(rule, f"css/site.css rule {selector!r} paints a mark with a "
+                       f"raw hex colour ({body.strip()}) — a hardcoded accent "
+                       "overrides the tier class")
+        if "#suggest li mark" in selector and re.search(r"\bcolor:\s*inherit\b", body):
+            inheriting = True
+    if not inheriting:
+        fail(rule, "css/site.css carries no night mark rule that inherits "
+                   "the row's ink — the matched span is painted by the "
+                   "container instead of by the row's tier class")
+    for slug, (night, light) in quality_table_hexes().items():
+        for theme, value in (("paper", light), ("dark", night)):
+            if f"--q-{slug}: {value};" not in css:
+                fail(rule, f"css/site.css does not declare --q-{slug}: {value}; "
+                           f"({theme}), the hex quality.rs names for {slug}")
+        if f".q-{slug} {{ color: var(--q-{slug}); }}" not in css:
+            fail(rule, f"css/site.css carries no standalone .q-{slug} rule "
+                       "reading the palette variable")
+
+
 def check_search_pages(dist: Path):
     """The search pages carry the rules that make search honest:
     the floor (R8 — a term under 3 characters is refused because the flood
@@ -2107,17 +2893,41 @@ def check_search_pages(dist: Path):
     cannot match, which would be false: the client is a substring scan);
     the index as an asset, never page data (the bounded slice at
     /js/search-index.json, hash-pinned in the pages' fetches — inlining
-    it was the shared >4 KB block the size gate leased); the qualified
-    zero state (a degraded pane must not answer absence for a name the
-    full index holds); and the ranking, executed (check_search_ranking)."""
+    it was the shared >4 KB block the size gate leased); the search core
+    as ONE asset both pages link (/js/search-core.js, hash-pinned — the
+    floor and the ranking live there, and a page copy is the shared block
+    the size gate refuses); the qualified zero state (a degraded pane
+    must not answer absence for a name the full index holds); and the
+    ranking, executed (check_search_ranking)."""
     full = json.loads((dist / "search.json").read_text())
     boot_hash = check_search_index_asset(dist, full)
     bootstrap = json.loads((dist / "js" / "search-index.json").read_text())
     full_hash = hashlib.sha256((dist / "search.json").read_bytes()).hexdigest()[:16]
+    # The search core ships as ONE asset both pages link (t_dc09d6e8): the
+    # floor (R8) and the ranking live there, and a page carrying a copy is
+    # the shared block the size gate refuses. The rule reads the asset and
+    # the page's hash-pinned link to it — behaviour, not a page literal.
+    core_path = dist / "js" / "search-core.js"
+    if not core_path.is_file():
+        fail("search-floor", "dist carries no /js/search-core.js — the search "
+             "core must ship as the asset both pages link")
+    core_bytes = core_path.read_bytes()
+    core = core_bytes.decode("utf-8")
+    core_hash = hashlib.sha256(core_bytes).hexdigest()[:16]
+    if "MIN_TERM = 3" not in core:
+        fail("search-floor", "/js/search-core.js does not refuse terms under "
+             "3 characters — the floor must be the asset the pages load")
     for rel in ("index.html", "search/index.html"):
         raw = (dist / rel).read_text()
-        if "MIN_TERM = 3" not in raw:
-            fail("search-floor", f"{rel} no longer refuses terms under 3 characters")
+        if "MIN_TERM = 3" in raw:
+            fail("search-floor", f"{rel} carries the floor inline — the core "
+                 "is the /js/search-core.js asset, and a page copy is the "
+                 "shared block the size gate refuses")
+        core_urls = re.findall(r"/js/search-core\.js\?v=([0-9a-f]{16})", raw)
+        if len(core_urls) != 1 or core_urls[0] != core_hash:
+            fail("search-floor", f"{rel} does not load the hash-pinned "
+                 f"/js/search-core.js (links={core_urls}, asset pin={core_hash}) "
+                 "— the floor must come from the asset the page loads")
         if "index-note" not in raw:
             fail("search-inline", f"{rel} carries no visible degradation note")
         if INLINE_INDEX_DATA_RE.search(raw):
@@ -2144,11 +2954,12 @@ def check_search_pages(dist: Path):
             fail("search-inline",
                  f"{rel} fetches the full index pinned to {full_urls[0]}, "
                  f"it hashes to {full_hash} — a stale promise")
-        check_search_ranking(raw, rel, full)
+        check_search_ranking(raw, rel, full, core)
 
     check_landing_index(dist, full, bootstrap)
     check_search_pending(dist, full, bootstrap)
     check_search_quality_rows(dist)
+    check_search_quality_marks(dist)
 
     # The landing's own header carries the viewport meta (t_a7b61943 D4).
     # Without it a phone plays the front door back at 980px and the bar the
@@ -2184,13 +2995,13 @@ def check_search_pages(dist: Path):
     # is — executing it on the landing would check a page that never
     # parses chips.
     check_search_kind_words(
-        (dist / "search" / "index.html").read_text(), "search/index.html")
+        (dist / "search" / "index.html").read_text(), "search/index.html", core)
     check_search_facets(
         (dist / "search" / "index.html").read_text(), dist,
         "search/index.html")
     check_search_zero_state(
         raw, full,
-        json.loads((dist / "js" / "search-index.json").read_text()))
+        json.loads((dist / "js" / "search-index.json").read_text()), core)
 
 
 FACET_HARNESS = """
@@ -2248,7 +3059,8 @@ def check_search_facets(raw: str, dist: Path, rel: str):
                  f"the index holds {want}")
 
 
-def check_search_zero_state(raw: str, full: list, bootstrap: list):
+def check_search_zero_state(raw: str, full: list, bootstrap: list,
+                           core_src: str | None = None):
     """The qualified zero state is BEHAVIOUR, not a sentence to grep: the
     shipped shell runs in node twice — fetch blocked, fetch delivering the
     full index — over a probe that hits nothing. The qualification must
@@ -2274,7 +3086,13 @@ def check_search_zero_state(raw: str, full: list, bootstrap: list):
     # The page's shipped scripts as a whole: the core (INDEX, nttFind) and
     # the app (chips, states) are separate tags, and the zero-state must
     # run the page the visitor gets, not one tag lifted out of it.
-    shell = "\n".join(scripts)
+    # t_dc09d6e8: the core is the /js/search-core.js asset the page links
+    # first, so it leads the concatenated page source.
+    core = core_src or ""
+    if not core:
+        fail("search-zero-state", "the search core asset is not available "
+             "to execute the page the visitor gets")
+    shell = core + "\n" + "\n".join(scripts)
     probe = "zzzzqqqq"
     while any(probe in e["name"].lower() for e in full):
         probe += "z"
@@ -2578,6 +3396,74 @@ def check_shell_omnibar(dist: Path):
         fail("shell-omnibar", "no page in the tree carries the omnibar")
 
 
+def client_recorded_id(page_html: str):
+    """The display/appearance id the page itself says the client records.
+
+    The shipped defect (t_a1e7e4df) printed "the client records no model" on
+    179 npc pages carrying a World DB "Display ids" row and on item pages
+    stamping a client-tier icon — the same page disproved the sentence. Named
+    by kind of evidence so a failure can quote what contradicted the claim.
+    """
+    m = DISPLAY_ID_ROW.search(page_html)
+    if m:
+        return ("Display ids", m.group(1))
+    m = APPEARANCE_ID_ATTR.search(page_html)
+    if m:
+        return ("appearance/display id", m.group(1))
+    m = CLIENT_ICON.search(page_html)
+    if m:
+        return ("client icon fdid", m.group(1))
+    return None
+
+
+def _render_absence_page(id_: int, kind: str, dist: Path):
+    """One item or npc page's absence sentence, derived from its reason."""
+    page = Page(dist / kind / str(id_) / "index.html")
+    absences = NPC_RENDER_NONE_RE.findall(page.raw)
+    if len(absences) != 1:
+        # Exactly one model state is the npc-render / model-render rules' job.
+        # A warm figure carries no absence sentence to grade here.
+        return
+    sentence = absences[0].strip()
+    if sentence not in RENDER_ABSENCE_BY_REASON[kind].values():
+        fail(
+            "render-absence-reason",
+            f"{kind} {id_}: the absence reads {sentence!r}, not one of the "
+            "resolver's terminal-reason sentences — a plausible guess "
+            "dressed as an answer, not a named refusal",
+        )
+    if CLIENT_NO_MODEL in sentence.lower():
+        evidence = client_recorded_id(page.raw)
+        if evidence is not None:
+            label, value = evidence
+            fail(
+                "render-absence-client-lie",
+                f"{kind} {id_}: the page carries a client-recorded {label} "
+                f"{value}, yet says {sentence!r} — the client records a "
+                "model; the absence must name the resolver's terminal reason "
+                "(textures could not be bound / no baked render / no "
+                "appearance row), not blame the client",
+            )
+
+
+def check_render_absence_reason(dist: Path):
+    """The absence sentence is a terminal reason, never a claim about the client.
+
+    `renders::Kind::absence()` has exactly four sentences per kind, one per
+    resolver terminal reason. A fifth sentence is a guess. And "the client
+    records no model" is honest ONLY when the build's report says no
+    appearance/creature-display row exists — never on a page whose own World
+    DB row or client icon records an id for that entity. Both kinds, so the
+    item and npc templates cannot drift apart.
+    """
+    for kind in ("item", "npc"):
+        dir_ = dist / kind
+        if not dir_.is_dir():
+            continue
+        ids = sorted(int(p.name) for p in dir_.iterdir() if p.name.isdigit())
+        run_pages(_render_absence_page, ids, kind, dist)
+
+
 def check_pages(dist: Path, expected: dict):
     """Every rendered-page rule; the mode --from-self-test re-runs."""
     check_item_pages(dist, expected)
@@ -2587,10 +3473,12 @@ def check_pages(dist: Path, expected: dict):
         check_npc_pages(dist, expected)
     if expected["zone_ids"]:
         check_zone_pages(dist, expected)
+    check_zone_quest_bidirectional(dist)
     check_shell_omnibar(dist)
     check_search_index(dist, expected)
     check_search_pages(dist)
     check_visitor_pages(dist)
+    check_render_absence_reason(dist)
 
 
 VISITOR_STORE_KEY = "notthott.character.v1"
@@ -2943,6 +3831,11 @@ def plant(page_html: str, rule: str) -> str:
         # A row pointing at a quest id this render never produced: a dead
         # click the reader cannot see until they follow it.
         return page_html.replace('href="/quest/705/"', 'href="/quest/999999/"', 1)
+    if rule == "zone-quest-bidirectional":
+        # The shipped D6 bug: the quest page's Zone row is plain text (or a
+        # named absence), so a quest listed on a zone page never links back.
+        return page_html.replace('<a href="/zone/14/">Durotar</a>',
+                                 'Durotar', 1)
     if rule == "npc-shell":
         # The bug exactly as it shipped: the pre-shell head. No viewport
         # meta, and a bare `<main>` with no landmark id or class.
@@ -2971,6 +3864,39 @@ def plant(page_html: str, rule: str) -> str:
             r'<div class="npc-render"[^>]*>.*?</div>', "", page_html,
             count=1, flags=re.S,
         )
+    if rule == "render-absence-evidence":
+        # A client-recorded display/appearance id on the same page: the World
+        # DB "Display ids" row for an npc, the stamped client icon for an item.
+        # This is the evidence the shipped lie printed two inches below itself.
+        if "item-card" in page_html:
+            return page_html.replace(
+                "</main>",
+                '<img src="/icon/135349.png" alt="icon" data-icon="135349" '
+                'data-tier="client"></main>', 1)
+        return page_html.replace(
+            "</main>",
+            '<table><tr><th scope="row">Display ids</th><td>7937</td></tr>'
+            "</table></main>", 1)
+    if rule == "render-absence-no-model":
+        # Put the client-has-no-model sentence back on a cold page.
+        kind = "item" if "item-card" in page_html else "npc"
+        return re.sub(
+            r'(<p class="render render-none" data-render="absent">).*?(</p>)',
+            lambda m: m.group(1)
+            + RENDER_ABSENCE_BY_REASON[kind]["no-appearance"] + m.group(2),
+            page_html, count=1, flags=re.S)
+    if rule == "render-absence-client-lie":
+        # The exact shipped defect (t_a1e7e4df): "The client records no model"
+        # on a page that itself carries a client display/appearance id.
+        return plant(plant(page_html, "render-absence-no-model"),
+                     "render-absence-evidence")
+    if rule == "render-absence-reason":
+        # A plausible guess dressed as an answer: prose the resolver's terminal
+        # reason can never derive. The worst defect there is, per the card.
+        return re.sub(
+            r'(<p class="render render-none" data-render="absent">).*?(</p>)',
+            lambda m: m.group(1) + "The model is unavailable." + m.group(2),
+            page_html, count=1, flags=re.S)
     if rule == "zone-markup-escaped":
         # The exact shipped bug (t_26ad391c D1): the Parent area anchor
         # escaped into visible text on every subzone page.
@@ -2980,6 +3906,41 @@ def plant(page_html: str, rule: str) -> str:
             "(area 12)</td></tr>",
             1,
         )
+    if rule == "relation-table-count":
+        # A heading that claims a row count the table does not have.
+        return re.sub(r"<h2>Drops \(\d+\)</h2>", "<h2>Drops (99)</h2>",
+                      page_html, count=1)
+    if rule == "relation-table-internal-links":
+        # A relation row that leaves our tree for a host we may not scrape.
+        # (Not wowhead.com: the citation rule would claim this plant first.)
+        return re.sub(r'href="/item/\d+/"',
+                      'href="https://data.example.invalid/item/868"',
+                      page_html, count=1)
+    if rule == "relation-table-dead-link":
+        # A relation row that points at a page this build never rendered.
+        return re.sub(r'href="/item/\d+/"', 'href="/item/999999/"',
+                      page_html, count=1)
+    if rule == "relation-table-empty":
+        # A table the store cannot fill, emitted as an empty box.
+        return page_html.replace(
+            "</main>",
+            '<section class="relation-table" data-relation="drops">'
+            "<h2>Drops (0)</h2><div class=\"table-wrap\">"
+            "<table><thead><tr><th>Item</th></tr></thead><tbody></tbody></table>"
+            "</div></section></main>", 1)
+    if rule == "relation-table-missing":
+        # A relation the store fills, silently dropped from the page.
+        return re.sub(
+            r'<section class="relation-table" data-relation="rewards">.*?</section>\n?',
+            "", page_html, count=1, flags=re.S)
+    if rule == "relation-table-invented":
+        # A relation the store cannot fill, conjured onto the page.
+        return page_html.replace(
+            "</main>",
+            '<section class="relation-table" data-relation="rewards">'
+            '<h3>Rewards (1)</h3><div class="table-wrap"><table><tbody>'
+            '<tr><td><a href="/item/868/">Example Item</a></td></tr>'
+            "</tbody></table></div></section></main>", 1)
     if rule == "goldens":
         return page_html.replace("</h1>", "tampered</h1>", 1)
     if rule == "spell-provenance-completeness":
@@ -3069,11 +4030,13 @@ def plant(page_html: str, rule: str) -> str:
             r"<tr><th scope=\"row\">Description</th>.*?</tr>",
             "", page_html, count=1, flags=re.DOTALL)
     if rule == "quest-provided-links":
-        return page_html.replace('href="/item/870/"', 'href="/item/4242/"')
+        # Strip the trailing slash: still a dead in-page link to the exact
+        # row, but not a shape the relation gate's dead-link rule owns.
+        return page_html.replace('href="/item/870/"', 'href="/item/870"')
     if rule == "quest-reward-routes":
-        return page_html.replace('href="/item/869/"', 'href="/item/4242/"')
+        return page_html.replace('href="/item/869/"', 'href="/item/869"')
     if rule == "quest-objective-routes":
-        return page_html.replace('href="/item/868/"', 'href="/item/4242/"')
+        return page_html.replace('href="/item/868/"', 'href="/item/868"')
     if rule == "quest-chain-routes":
         return page_html.replace('href="/quest/701/"', 'href="/quest/9999/"')
     if rule == "quest-zero-is-answer":
@@ -3086,6 +4049,15 @@ def plant(page_html: str, rule: str) -> str:
             'data-field="quest_xp" data-absent="0"', 1)
     if rule == "quest-escaping":
         return page_html.replace("&lt;v2&gt;", "<v2>")
+    if rule == "quest-item-mentions":
+        # D2's exact shipped defect: the "Starts with" cell prints the item
+        # name in default ink, with no bracket, no tier class, no tooltip.
+        planted, n = re.subn(
+            r'<a class="item-link" href="/item/868/"[^>]*>'
+            r'<span class="q-epic">\[Example Item\]</span></a>',
+            "Example Item", page_html, count=1)
+        assert n == 1, "quest 706 carries no item-link mention to strip"
+        return planted
     if rule == "search-pending-banner":
         # The exact t_cee8e178 regression: the slice-only note renders the
         # moment the slice lands while /search.json is still in flight.
@@ -3099,6 +4071,19 @@ def plant(page_html: str, rule: str) -> str:
         return page_html.replace(
             "'the full index is still loading here'",
             "'the full index did not load here'", 1)
+    if rule == "zone-heading":
+        # The D2 lie: the heading drops the qualifier its duplicated name
+        # needs, so the page greets the visitor with the same bare name as
+        # the real zone (`t_26ca7b7a`).
+        return re.sub(
+            r'(<h1 data-entity-id="1414">)[^<]*(</h1>)',
+            r"\1Durotar\2", page_html, count=1)
+    if rule == "zone-stub-label":
+        # The D2 lie: a page with no quests loses its stub sentence and reads
+        # like a populated zone.
+        return re.sub(
+            r'<p class="absent" data-field="zone_stub"[^>]*>.*?</p>\n',
+            "", page_html, count=1, flags=re.DOTALL)
     if rule == "shell-omnibar":
         # The shipped defect, exactly: a masthead with nav links and no
         # input — the result page the owner landed on.
@@ -3168,6 +4153,27 @@ def refuse(check, label):
         sys.exit(1)
     print(f"planted {label}: refused by name")
     plants_run.append(label)
+
+
+def allow(label):
+    """Positive control: an honest planted page must stay GREEN.
+
+    A refusal gate that cannot be told apart from a broken gate is not a
+    gate. These plants carry a real terminal-reason sentence ON a page that
+    also carries a client display/appearance id — the case the D3 rule must
+    pass while it refuses the client-has-no-model lie.
+    """
+    code = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve()), "--from-self-test"],
+        capture_output=True,
+        text=True,
+    )
+    if code.returncode != 0:
+        print(f"PAGE_GATE SELF-TEST FAIL: planted {label} (honest refusal) "
+              "must stay green, but the gate refused it:")
+        print(code.stdout + code.stderr)
+        sys.exit(1)
+    print(f"planted {label}: honest refusal stayed green")
 
 
 def self_test(dist: Path):
@@ -3244,6 +4250,9 @@ def self_test(dist: Path):
         "quest-zero-is-answer": quest_dir / "703/index.html",
         "quest-no-detail-absent": quest_dir / "704/index.html",
         "quest-escaping": quest_dir / "704/index.html",
+        # D2's mechanism: quest 706 names an item as its giver and another
+        # as its finisher, so a bare identity cell must die by name here.
+        "quest-item-mentions": quest_dir / "706/index.html",
         # The NPC slice's receipt rule: the fixture NPC 1 carries vendor
         # entries, so its snapshot receipt can be planted back to client.
         "npc-vendor-receipt": npc_dir / "1/index.html",
@@ -3256,9 +4265,22 @@ def self_test(dist: Path):
         # The escaped-markup rule (t_d376bd8b D2): npc 1 carries the only
         # links a vendor/identity cell prints.
         "npc-markup-escaped": npc_dir / "1/index.html",
+        # The relation component's rules: npc 1 carries all four NPC
+        # relations, quest 705 a filled Rewards table and quest 703 the
+        # store's honest zero.
+        "relation-table-count": npc_dir / "1/index.html",
+        "relation-table-internal-links": npc_dir / "1/index.html",
+        "relation-table-dead-link": npc_dir / "1/index.html",
+        "relation-table-empty": npc_dir / "1/index.html",
+        "relation-table-missing": quest_dir / "705/index.html",
+        "relation-table-invented": quest_dir / "703/index.html",
         # The model-block rule (t_24fd549c): npc 2 is a cold page (no bake),
         # so its absence sentence is the block that plant removes.
         "npc-render": npc_dir / "2/index.html",
+        # The absence reason (t_a1e7e4df): a guessed sentence, and the exact
+        # shipped lie on a page carrying a client-recorded icon fdid.
+        "render-absence-reason": item_dir / "870/index.html",
+        "render-absence-client-lie": item_dir / "870/index.html",
         # The zone variant (t_26ad391c D1): the parent cell must print its
         # anchor as HTML, never as escaped text.
         "zone-markup-escaped": zone_dir / "12/index.html",
@@ -3268,6 +4290,14 @@ def self_test(dist: Path):
         # by name.
         "zone-quests-table": zone_dir / "14/index.html",
         "zone-quest-links": zone_dir / "14/index.html",
+        # D6: the quest page's Zone link is the other half of that trip; a
+        # plain name where the anchor belongs must die by name.
+        "zone-quest-bidirectional": quest_dir / "705/index.html",
+        # The duplicate-name surface (`t_26ca7b7a` D2): fixture zone 1414
+        # repeats Durotar's name and carries no quests, so its heading must
+        # keep the qualifier and its page must keep the stub sentence.
+        "zone-heading": zone_dir / "1414/index.html",
+        "zone-stub-label": zone_dir / "1414/index.html",
         # The shell's one omnibar (t_9bd162ea): the shipped defect (nav links
         # and no bar), the owner's two buttons back in the masthead, and a
         # second bar on the page that already carries one.
@@ -3291,6 +4321,31 @@ def self_test(dist: Path):
         page_path.write_text(plant(pristine[page_path], rule))
         refuse(rule, rule)
         page_path.write_text(pristine[page_path])
+
+    # ---- the absence-reason rule (t_a1e7e4df) ----
+    # The shipped lie on the NPC kind too: npc 2 carries an injected World DB
+    # "Display ids" row (the exact 179-page contradiction) AND says the client
+    # records no model.
+    npc_absence = npc_dir / "2/index.html"
+    npc_absence.write_text(plant(pristine[npc_absence],
+                                 "render-absence-client-lie"))
+    refuse("render-absence-client-lie", "render-absence-client-lie (npc)")
+    npc_absence.write_text(pristine[npc_absence])
+    # Positive controls: BOTH refusal classes on BOTH kinds, each on a page
+    # that also carries a client display/appearance id. These must stay green
+    # — an honest refusal is a pass, not a defect.
+    refusal_pages = (("item", item_dir / "870/index.html"),
+                     ("npc", npc_dir / "2/index.html"))
+    for cls in ("texture-refusal", "missing-bytes"):
+        for kind, page_path in refusal_pages:
+            raw = re.sub(
+                r'(<p class="render render-none" data-render="absent">).*?(</p>)',
+                lambda m: m.group(1)
+                + RENDER_ABSENCE_BY_REASON[kind][cls] + m.group(2),
+                pristine[page_path], count=1, flags=re.S)
+            page_path.write_text(plant(raw, "render-absence-evidence"))
+            allow(f"render-absence-reason ({kind}, {cls})")
+            page_path.write_text(pristine[page_path])
 
     # The same rollout on a quest page (t_8ffb64fe): the masthead is there
     # and the bar is gone — the per-page input rule must reach the kinds
@@ -3492,13 +4547,66 @@ def self_test(dist: Path):
     refuse("search-suggest", "search-suggest (cross-kind name swap)")
     search_path.write_text(pristine_search)
 
+    # zone-name-collision: the D2 lie — a duplicated AreaTable name reaches
+    # the index unqualified, leaving the visitor a coin flip between the real
+    # zone and the stub.
+    planted = json.loads(pristine_search)
+    zone_rows = [e for e in planted if e["kind"] == "zone"]
+    assert len(zone_rows) >= 2, "the fixture index carries too few zone rows to plant a collision"
+    zone_rows[-1]["name"] = zone_rows[-2]["name"]
+    search_path.write_text(json.dumps(planted))
+    refuse("zone-name-collision", "zone-name-collision (two identical zone rows)")
+    search_path.write_text(pristine_search)
+
+    # zone-placeholder-name: the D2 lie — the client's own non-place sentinel
+    # rides the index as if it named a place.
+    planted = json.loads(pristine_search)
+    zone_rows = [e for e in planted if e["kind"] == "zone"]
+    zone_rows[-1]["name"] = "***On Map Dungeon***"
+    search_path.write_text(json.dumps(planted))
+    refuse("zone-placeholder-name", "zone-placeholder-name")
+    search_path.write_text(pristine_search)
+
+    # The shared core ships as ONE asset both pages link hash-pinned
+    # (t_dc09d6e8), so a core plant mutates the asset and re-pins both
+    # pages to its new bytes. Re-pinning matters: a stale pin would refuse
+    # on the hash rule first and the plant would not prove the rule it is
+    # named for (the page literals these plants used to edit are gone).
+    core_path = dist / "js" / "search-core.js"
+    pristine_core = core_path.read_text()
+    core_pin = re.compile(r"/js/search-core\.js\?v=[0-9a-f]{16}")
+
+    def pin_core_pages(digest: str) -> None:
+        for page in (dist / "index.html", dist / "search" / "index.html"):
+            page.write_text(core_pin.sub(
+                f"/js/search-core.js?v={digest}", page.read_text()))
+
+    def plant_core(mutate):
+        new = mutate(pristine_core)
+        assert new != pristine_core, "the core plant did not apply"
+        core_path.write_text(new)
+        pin_core_pages(hashlib.sha256(new.encode()).hexdigest()[:16])
+        return new
+
+    def restore_core() -> None:
+        core_path.write_text(pristine_core)
+        pin_core_pages(hashlib.sha256(pristine_core.encode()).hexdigest()[:16])
+
     # search-floor: the trigram floor quietly drops to 2 — a term the index
-    # can never match, served as if it were searchable.
+    # can never match, served as if it were searchable. The floor lives in
+    # the /js/search-core.js asset both pages link (t_dc09d6e8), so the
+    # plant mutates the asset and re-pins the pages to its new bytes: a
+    # stale pin must not be what turns the gate red, or the plant would not
+    # prove the rule it is named for.
+    plant_core(lambda c: c.replace("MIN_TERM = 3", "MIN_TERM = 2", 1))
+    refuse("search-floor", "search-floor")
+    restore_core()
+
+    # The search shell's own app copy — the floor sentence, the zero state,
+    # the ask handoff, the loaded window — is still page-inline; only the
+    # core (floor constant + ranking + row renderers) moved to the asset.
     shell = dist / "search" / "index.html"
     pristine_shell = shell.read_text()
-    shell.write_text(pristine_shell.replace("MIN_TERM = 3", "MIN_TERM = 2", 1))
-    refuse("search-floor", "search-floor")
-    shell.write_text(pristine_shell)
 
     # search-floor #2: the false reason is back — the floor claimed the
     # term cannot match, while the client is a substring scan and 'th'
@@ -3626,29 +4734,47 @@ def self_test(dist: Path):
 
     # search-ranking #1: the length tier is gone — a score-like sort by
     # kind and id alone, which orders 'item' by id instead of name length.
-    landing.write_text(pristine_landing.replace(
-        "a.name.length - b.name.length", "0", 1))
+    # The ranking lives in the /js/search-core.js asset both pages link
+    # (t_dc09d6e8), so the plant mutates the asset and re-pins the pages;
+    # a page literal that no longer exists would make the plant a no-op
+    # and the gate lie.
+    plant_core(lambda c: c.replace("a.name.length - b.name.length", "0", 1))
     refuse("search-ranking", "search-ranking (length tier dropped)")
-    landing.write_text(pristine_landing)
+    restore_core()
 
     # search-ranking #2: a score sort — alphabetical is the classic; the
     # documented rank is a NAME (length, kind, id), never a comparison
-    # the visitor cannot rederive.
-    landing.write_text(pristine_landing.replace(
+    # the visitor cannot rederive. Same asset as #1.
+    plant_core(lambda c: c.replace(
         "a.name.length - b.name.length", "(a.name < b.name ? -1 : 1)", 1))
     refuse("search-ranking", "search-ranking (alphabetical)")
-    landing.write_text(pristine_landing)
+    restore_core()
 
     # search-ranking #3 (case): the exact lie t_166da9cd fixed — the raw
     # term is compared against the lowercased name, so a visitor typing
     # "Liadrin" gets a false absence while "liadrin" hits. The plant
     # restores that pre-fix comparison exactly; the executed harness's
-    # upper-cased probe must die by name.
-    shell.write_text(pristine_shell.replace(
+    # upper-cased probe must die by name. The comparison is in the shared
+    # core asset (t_dc09d6e8), so the asset is what the plant mutates.
+    plant_core(lambda c: c.replace(
         "e.name.toLowerCase().indexOf(q) >= 0",
         "e.name.toLowerCase().indexOf(t) >= 0", 1))
     refuse("search-ranking", "search-ranking (case-sensitive comparison)")
-    shell.write_text(pristine_shell)
+    restore_core()
+
+    # search-ranking #4 (zone, t_15c87f1a): the exact Wowhead-parity lie —
+    # a kind-order rank (the flat /search.json order) puts the zone
+    # name-matches last, buried below the item/quest/spell/npc substring
+    # mentions. The plant restores that rank by swapping the name-match
+    # tier for the kind order; the executed zone probe must die by name.
+    # The tier lives in the shared core asset (t_dc09d6e8), so the asset
+    # is what the plant mutates.
+    plant_core(lambda c: c.replace(
+        "(nttMatchTier(a.name, q) - nttMatchTier(b.name, q))",
+        "(KINDS[a.kind] - KINDS[b.kind])", 1))
+    refuse("search-ranking",
+           "search-ranking (zone name-match buried below substring hits)")
+    restore_core()
 
     # search-kind-words: the exact lie t_6b713127 fixed — a standalone
     # kind word became a chip filter even when it was part of a name, so
@@ -3674,35 +4800,30 @@ def self_test(dist: Path):
            "search-kind-words-id-chips (id chips dropped in fallback)")
     shell.write_text(pristine_shell)
 
-    # search-quality-row #1: the shell's row builder stops colouring the
+    # search-quality-row #1/#2: the shared row builder stops colouring the
     # name — every tier renders in the row's default ink. The class comes
-    # out of the shared core, so only the executed builder sees it.
-    shell.write_text(pristine_shell.replace(
+    # out of the core (t_dc09d6e8 ships it as one /js/search-core.js asset
+    # both pages link), so one mutation of the asset covers both surfaces;
+    # each page's hash-pinned link to that asset is checked by search-floor
+    # and quality_cores, so a page that lost the link is a separate red.
+    plant_core(lambda c: c.replace(
         "var nameClass = 'name' + (q ? ' ' + q : '');",
         "var nameClass = 'name';", 1))
     refuse("search-quality-row",
-           "search-quality-row (tier class dropped on the shell)")
-    shell.write_text(pristine_shell)
-
-    # search-quality-row #2: the landing's copy of the same builder loses
-    # it instead — the second surface the rule covers.
-    landing.write_text(pristine_landing.replace(
-        "var nameClass = 'name' + (q ? ' ' + q : '');",
-        "var nameClass = 'name';", 1))
-    refuse("search-quality-row",
-           "search-quality-row (tier class dropped on the landing)")
-    landing.write_text(pristine_landing)
+           "search-quality-row (tier class dropped on the core)")
+    restore_core()
 
     # search-quality-row #3: the tier still colours, but a row with no
     # quality (or an id the table does not define) loses the marker that
     # says so — the degradation goes silent, and nothing downstream can
-    # tell an unstyled name from an absent quality.
-    shell.write_text(pristine_shell.replace(
+    # tell an unstyled name from an absent quality. The marker is built in
+    # the core asset (t_dc09d6e8), so the plant mutates it and re-pins.
+    plant_core(lambda c: c.replace(
         '''var absent = state ? ' data-quality="' + state + '"' : '';''',
         "var absent = '';", 1))
     refuse("search-quality-row",
            "search-quality-row (absence marker dropped)")
-    shell.write_text(pristine_shell)
+    restore_core()
 
     # search-quality-row #4: the class is emitted and the sheet no longer
     # paints it from the palette's variable — a fixed night hex on a paper
@@ -3715,6 +4836,41 @@ def self_test(dist: Path):
     refuse("search-quality-row",
            "search-quality-row (class unpainted: literal hex)")
     site_css.write_text(pristine_css)
+
+    # search-quality-mark #1/#2: the shared row builder stops putting the
+    # generated tier class on the <mark>. A bare mark inherits only until a
+    # page-scoped rule paints it, so both surfaces must die by name on the
+    # executed builder, not a source grep. The builder is the core asset
+    # (t_dc09d6e8), so the plant mutates the asset; the per-surface link
+    # pin is checked by search-floor/quality_cores.
+    plant_core(lambda c: c.replace(
+        "var cls = q ? ' class=\"' + q + '\"' : '';", "var cls = '';", 1))
+    refuse("search-quality-mark",
+           "search-quality-mark (mark class dropped on the core)")
+    restore_core()
+
+    # search-quality-mark #3: the shipped D1 itself — the night mark rule
+    # regains its hardcoded accent blue, which beats every parent q-* class.
+    site_css.write_text(pristine_css.replace(
+        "body.night #suggest li mark, body.night ul.results li mark "
+        "{ background: none; color: inherit; font-weight: 600; }",
+        "body.night #suggest li mark, body.night ul.results li mark "
+        "{ background: none; color: #7c8cf8; font-weight: 600; }", 1))
+    refuse("search-quality-mark",
+           "search-quality-mark (hardcoded accent on the match)")
+    site_css.write_text(pristine_css)
+
+    # quest-item-mentions #2: the mention is bracketed but one tier off.
+    # The corpus rule reads the model's class, so a colour that merely
+    # looks plausible is refused by name.
+    quest706 = quest_dir / "706" / "index.html"
+    quest706_pristine = quest706.read_text()
+    quest706.write_text(quest706_pristine.replace(
+        '<span class="q-epic">[Example Item]</span>',
+        '<span class="q-poor">[Example Item]</span>', 1))
+    refuse("quest-item-mentions",
+           "quest-item-mentions (one tier off on an identity cell)")
+    quest706.write_text(quest706_pristine)
 
     for page_path, text in pristine.items():
         page_path.write_text(text)
@@ -3782,13 +4938,15 @@ def main():
         check_quest_pages(dist, expected, fixture_traps=False)
         if expected["npc_ids"]:
             check_npc_pages(dist, expected)
+        check_zone_quest_bidirectional(dist)
         check_shell_omnibar(dist)
         check_search_index(dist, expected)
         check_search_pages(dist)
         check_visitor_pages(dist)
+        check_render_absence_reason(dist)
         print("PAGE_GATE OK supplied tree: item/spell/quest/npc provenance, absence, "
               "stamps, shell omnibar, search index, search shell, visitor "
-              "surface all green")
+              "surface, render absence reasons all green")
         return
 
     # A root unique to THIS run: two runs on one shared fixed path destroy

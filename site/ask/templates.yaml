@@ -118,7 +118,10 @@ intents:
           - "{item} quest page {noise1}"
 
   item-search:
-    # Fuzzy names (sets, dungeons) -> the shipped search route.
+    # Fuzzy names (sets, dungeons, zones, vendor names) -> the shipped search
+    # route. The open `item` wildcard carries the plain-words name; the
+    # item-search reader derives q from it, so a half-remembered zone or a
+    # "who sells X" question reaches /search/?q= rather than the menu.
     data:
       - sentences:
           - "worth rerunning {dungeon} for the {item_set}"
@@ -126,6 +129,12 @@ intents:
           - "{dungeon} full quest {noise1}"
       - sentences:
           - "{noise1} where do i pick up {item}"
+      - sentences:
+          - "who sells {item}"
+      - sentences:
+          - "where is {item}"
+      - sentences:
+          - "what level is {item}"
 
   item-filter:
     # Explicit kind + id/range filters -> the shipped search route. The
@@ -170,6 +179,19 @@ intents:
       - sentences:
           - "{quest} what level range {noise1}"
 
+  npc:
+    # "Who is this NPC" / "what do they sell" -> the shipped NPC & vendor
+    # page. The name rides the open `item` wildcard slot (the same slot the
+    # recipe templates use for a crafted thing's name); _RESOLVABLE maps it
+    # to /npc/<id>/, so a known name links its page and an unknown name is a
+    # named absence pointing at search — never a guessed id and never a
+    # placeholder link.
+    data:
+      - sentences:
+          - "who is {item}"
+      - sentences:
+          - "what does {item} sell"
+
   economy:
     # Gold / price / worth-it questions -> market pages (not yet).
     data:
@@ -209,3 +231,5 @@ intents:
           - "{noise1} professions guide {noise2}"
       - sentences:
           - "best professions in {noise1}"
+      - sentences:
+          - "what professions should my character take"

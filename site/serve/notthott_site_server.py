@@ -19,7 +19,11 @@ clock anywhere in the path: the same URL renders the same bytes, always.
 The engine (site/ask/) loads at startup from this repo's tree and refuses
 to serve on cap-drift; the name resolver reads the served root's committed
 search.json — the same index the suggest bar uses. Every other path keeps
-the strict static contract above.
+the strict static contract above. When the deploy's served.json stamp
+changes, this process exits (Restart=on-failure) so the unit brings it
+back on the code at the new head: the stamp is written after the dist
+swap, and a process loaded before the swap would otherwise keep emitting
+the old head's /ask/ bytes.
 
 Deterministic by construction: the same root serves the same bytes.
 
@@ -31,6 +35,8 @@ import hashlib
 import html
 import importlib.util
 import json
+import os
+import re
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -38,6 +44,37 @@ from urllib.parse import quote, urlparse, parse_qsl
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ENGINE_PATH = REPO_ROOT / "site" / "ask" / "engine.py"
+# The deploy lane's provenance stamp: written AFTER it swaps site/dist. The
+# /ask/ surface is loaded once at process start, so the stamp is the signal
+# that the code and the served tree moved under this process. R5 of the
+# Kanban 1.0 contract: the deploy never touches the serve unit — the unit
+# owns its own reload.
+STAMP_PATH = Path.home() / ".hermes" / "cache" / "notthott-deploy" / "served.json"
+RELOAD_EXIT = 75  # EX_TEMPFAIL: Restart=on-failure brings the unit back fresh
+
+
+def stamp_fingerprint(root: Path) -> str | None:
+    """The stamp's bytes when they describe THIS serve root, else None.
+
+    None disables the reload: a fixture/manual server over another root (the
+    ask smoke's own server, a worktree dist) must not exit on a deploy.
+    """
+    try:
+        stamp = json.loads(STAMP_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    try:
+        if Path(stamp["dist"]).resolve() != root.resolve():
+            return None
+    except (KeyError, TypeError, OSError):
+        return None
+    return hashlib.sha256(STAMP_PATH.read_bytes()).hexdigest()
+
+
+def _concrete_id(route: str) -> int | None:
+    """The id in a concrete /<kind>/<id>/ route, else None."""
+    match = re.fullmatch(r"/(?:item|quest|spell|npc)/(\d+)/", route)
+    return int(match.group(1)) if match else None
 
 
 class AskSurface:
@@ -45,9 +82,10 @@ class AskSurface:
 
     Engine by path (stdlib owns the `site` name), capabilities register
     cross-checked at load (cap-drift refuses), and the name resolver over
-    the served root's committed search.json: a name resolves only when
-    exactly one committed URL carries it — ambiguity is a named absence,
-    never a guess.
+    the served root's committed search.json: a name resolves to the row of
+    the page kind the ask intent asks for, first in index order when the
+    kind repeats the name. Cross-kind duplicates no longer hide a row behind
+    a generic absence.
     """
 
     def __init__(self, root: Path):
@@ -59,11 +97,15 @@ class AskSurface:
         self.pair = module.load_engine()  # raises CapDriftError on drift
         entries = json.loads((root / "search.json").read_text(encoding="utf-8"))
         by_name: dict[str, set[str]] = {}
+        by_kind_name: dict[tuple[str, str], list[int]] = {}
         url_ids: dict[str, int] = {}
         for entry in entries:
             by_name.setdefault(entry["name"].casefold(), set()).add(entry["url"])
+            by_kind_name.setdefault(
+                (entry["kind"], entry["name"].casefold()), []).append(entry["id"])
             url_ids[entry["url"]] = entry["id"]
         self._by_name = by_name
+        self._by_kind_name = by_kind_name
         self._url_ids = url_ids
         # The /ask/ sheet ships beside site.css in the served tree (the
         # renderer writes both). The link pins the served bytes' own hash,
@@ -85,32 +127,65 @@ class AskSurface:
             % hashlib.sha256(omnibar_bytes).hexdigest()[:16]
         )
 
-    def resolver(self, name: str):
-        """The engine's contract: name -> page id (never a URL)."""
+    def resolver(self, name: str, kind: str | None = None):
+        """The engine's contract: name + page kind -> page id (never a URL).
+
+        The engine asks for the kind its intent resolves to, so a name that
+        several kinds carry (a quest and an NPC, a squirrel and two spells)
+        resolves to the asked page instead of collapsing into a generic
+        absence. Within the kind, the first row in search.json order is the
+        answer — deterministic, so a repeated NPC name still links a shipped
+        page rather than a guessed one. A name the kind does not carry is
+        None; the renderer turns that into a named absence.
+        """
+        if kind is not None:
+            ids = self._by_kind_name.get((kind, name.casefold()))
+            return ids[0] if ids else None
         urls = self._by_name.get(name.casefold())
         if urls and len(urls) == 1:
             return self._url_ids[next(iter(urls))]
         return None
 
     def outcome(self, q: str, overrides: dict[str, str]):
-        return self.module.answer_with_overrides(
+        outcome = self.module.answer_with_overrides(
             q, overrides, engine=self.pair, resolver=self.resolver)
+        # A repeated npc name is not an absence: the page links the first
+        # row of that name and lists the siblings, so a sweep over every
+        # npc row finds its own id on the name's page. Deterministic,
+        # index order, no guessing across kinds.
+        if (outcome.get("kind") == "answer" and outcome.get("resolved")
+                and outcome.get("intent") == "npc"):
+            name = outcome.get("slots", {}).get("item")
+            route_id = _concrete_id(outcome.get("route", ""))
+            if name is not None and route_id is not None:
+                ids = self._by_kind_name.get(("npc", name.casefold()), [])
+                alternates = [i for i in ids if i != route_id]
+                if alternates:
+                    outcome["alternates"] = alternates
+        return outcome
 
     def menu_rows(self, outcome):
         rows = outcome.get("menu")
         if rows is None:
-            rows = [
-                {"capability": capability, "route": pattern}
-                for (capability, pattern, shipped, _missing)
-                in self.module.ROUTE_TABLE.values()
-                if shipped and capability is not None
-            ]
+            rows = self.module.shipped_menu()
         return rows
 
 
 def _href(route: str) -> str:
     """A URL-safe href for a route that may embed captured visitor text."""
     return html.escape(quote(route, safe="/?&=:._-()[]"), quote=True)
+
+
+def _is_concrete_route(route: str) -> bool:
+    """A route is linkable only when no template field is left unfilled.
+
+    ROUTE_TABLE names ids as /<kind>/<id>/ and slots as {slot};
+    _format_route fills the {} fields and a resolver rewrites resolved
+    kinds into concrete /<kind>/<n>/ URLs. A route still carrying an
+    angle-bracket or brace field is a pattern, not a page: linking it
+    hands the player a 404, so the renderer names the absence instead.
+    """
+    return not any(c in route for c in "<>{}")
 
 
 def render_ask(outcome, q: str | None, css_link: str, script: str) -> bytes:
@@ -156,6 +231,15 @@ def render_ask(outcome, q: str | None, css_link: str, script: str) -> bytes:
             f"{html.escape(route)}</a>.</p>\n"
             "<p class=\"note\">The page carries every number's source and "
             "age.</p>\n")
+        alternates = outcome.get("alternates") or []
+        if alternates:
+            # A repeated npc name: the primary page plus the siblings, so
+            # the name's page links every row the index carries under it.
+            parts.append("<p>Other pages carry this name: ")
+            parts.append(", ".join(
+                f'<a href="{_href(f"/npc/{i}/")}">/npc/{i}/</a>'
+                for i in alternates))
+            parts.append(".</p>\n")
     elif kind == "answer" and outcome.get("resolved") is False:
         name = outcome.get("slots", {}).get(
             _resolve_slot_name(outcome), "")
@@ -167,11 +251,28 @@ def render_ask(outcome, q: str | None, css_link: str, script: str) -> bytes:
             f"<p>Half-remembered it? <a href=\"{_href('/search/?q=' + str(name))}\">"
             f"Search for it</a> instead.</p>\n")
     elif kind == "answer":
-        # A shipped route without a resolver path — the search shell, which
-        # serves the query. Only /search/ routes link; nothing else ships.
-        parts.append(
-            f"<p>That answer lives at <a href=\"{_href(route)}\">"
-            f"{html.escape(route)}</a>.</p>\n")
+        # A shipped capability whose route is still a template pattern
+        # names no concrete page: the resolver was not consulted (no
+        # captured name slot) or this intent has no resolver path. Only a
+        # concrete route — the search shell, /search/?q=... — links; a
+        # pattern would hand the player a 404, so name the absence instead.
+        # Never a guess. (The old "Only /search/ routes link; nothing else
+        # ships" claim was false: recipe/quest/npc patterns reached this
+        # branch and were linked raw.)
+        if _is_concrete_route(route):
+            parts.append(
+                f"<p>That answer lives at <a href=\"{_href(route)}\">"
+                f"{html.escape(route)}</a>.</p>\n")
+        else:
+            parts.append(
+                f"<p class=\"absent\">I matched the "
+                f"{html.escape(str(intent))} question, but it names no "
+                "specific page — nothing guessed.</p>\n")
+            if q:
+                parts.append(
+                    f"<p>Half-remembered it? "
+                    f"<a href=\"{_href('/search/?q=' + q)}\">"
+                    f"Search for &ldquo;{html.escape(q)}&rdquo;</a>.</p>\n")
     elif kind == "refuse_missing":
         capability = outcome.get("capability")
         owner = (f"the &ldquo;{html.escape(str(capability))}&rdquo; row"
@@ -181,6 +282,16 @@ def render_ask(outcome, q: str | None, css_link: str, script: str) -> bytes:
             f"</p>\n"
             f"<p>It would live at <code>{html.escape(route)}</code>, under "
             f"{owner}. No link until it ships.</p>\n")
+        # An unfilled {slot} in the declared route names exactly what the
+        # player did not give. Name that absence in prose too: a missing
+        # value renders as a named absence with the reason (site/AGENTS.md),
+        # never an empty `=<slot>` field dressed as a destination.
+        missing_slots = re.findall(r"\{(\w+)\}", route)
+        if missing_slots:
+            named = ", ".join(html.escape(s) for s in missing_slots)
+            parts.append(
+                f"<p>The route needs {named} — the unfilled slot names "
+                "what you did not give.</p>\n")
     else:  # menu
         parts.append(
             "<p class=\"absent\">I have no template for that — and I do not "
@@ -279,6 +390,24 @@ def resolve(root: Path, url_path: str) -> Path | None:
 class Handler(_AskHandlerMixin, BaseHTTPRequestHandler):
     server_version = "notthott-site"
     root: Path
+    boot_stamp: str | None = None
+
+    def check_reload(self):
+        """The stamp moved: get off the stale code, let the unit restart us.
+
+        Static routes would follow a dist swap on their own; the /ask/
+        surface was loaded at process start and would keep emitting the old
+        head's bytes. A non-zero exit is a failure under Restart=on-failure,
+        so the unit brings back a fresh process on the checked-out head.
+        """
+        if self.boot_stamp is None:
+            return  # fixture/manual root: the stamp is not ours
+        if stamp_fingerprint(self.root) != self.boot_stamp:
+            sys.stderr.write(
+                "notthott: served stamp changed; reloading the /ask/ "
+                "surface under the pinned head\n")
+            sys.stderr.flush()
+            os._exit(RELOAD_EXIT)
 
     def do_HEAD(self):
         self.serve(head_only=True)
@@ -287,6 +416,7 @@ class Handler(_AskHandlerMixin, BaseHTTPRequestHandler):
         self.serve(head_only=False)
 
     def serve(self, head_only: bool):
+        self.check_reload()
         if urlparse(self.path).path.strip("/") == "ask":
             self.handle_ask(head_only)
             return
@@ -346,6 +476,7 @@ def main():
               f"{type(exc).__name__}: {exc}", file=sys.stderr)
         sys.exit(1)
     Handler.root = root
+    Handler.boot_stamp = stamp_fingerprint(root)
     ThreadingHTTPServer((args.bind, args.port), Handler).serve_forever()
 
 

@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The event-heal lane (testing/ci_event_heal.py, 2026-12-18) fires this
+  # workflow at a head when GitHub's webhook routing drops the push or
+  # pull_request event — run execution stays healthy while event delivery
+  # flaps, and a head without check-runs cannot pass the exact-head gate.
+  # This trigger is the bridge: the same API path `gh run rerun` uses.
+  workflow_dispatch:
 
 jobs:
   contract:
@@ -230,6 +236,12 @@ jobs:
       - name: the ask-engine corpus eval (pass=1.000, deterministic)
         if: steps.changes.outputs.site == 'true'
         run: python3 testing/ask_eval.py --self-test
+      - name: the live /ask/ smoke's plants die by name (stale-serve class)
+        if: steps.changes.outputs.site == 'true'
+        # Live mode needs the host-local served stamp and the :8765 process,
+        # so CI grades the plants only; the deploy lane runs the live mode in
+        # verify_live() after every swap.
+        run: python3 testing/ask_live_smoke.py --self-test
       - name: the question gate (pass=1.000, refusals shaped, no-guess, deterministic)
         if: steps.changes.outputs.site == 'true'
         # The plain gate is what executes the no-guess and determinism
@@ -238,6 +250,24 @@ jobs:
         run: |
           python3 testing/question_gate.py
           python3 testing/question_gate.py --self-test
+      - name: the ask npc resolver parity self-test (planted row dies when dropped)
+        if: steps.changes.outputs.site == 'true'
+        # Mutation, not a marker: plants a search.json row the old all-kinds
+        # resolver missed, then drops it and requires the fix to lose the
+        # link. A hardcoded or marker-based fix fails by name; the old strict
+        # resolver and a hardcoded resolver are negative controls.
+        run: python3 testing/ask_npc_resolver_gate.py
+      - name: every shipped ask capability is reachable from plain words
+        if: steps.changes.outputs.site == 'true'
+        # t_a96b058a: the cap-drift guard compares CAPABILITIES.md to
+        # ROUTE_TABLE by name, but nothing asserted register -> reachable.
+        # The menu advertised the shipped NPC row while no template produced
+        # its intent. This gate runs the corpus + a player-voice NPC/zone/
+        # character set through recognize() (require the intent), and checks
+        # every shipped row is answerable from a plain-words question.
+        run: |
+          python3 testing/ask_reachability_gate.py
+          python3 testing/ask_reachability_gate.py --self-test
       - name: no model in the loop (no-model gate over all project Python)
         run: |
           python3 testing/no_model_gate.py

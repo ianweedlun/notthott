@@ -51,7 +51,10 @@ file does not duplicate it.
 - **Vendoring, full stop:** never build what exists; never import what
   dwarfs the need. This covers code, scripts, gates, *and skills* — search
   the installed skills and the hub (`hermes skills search`) before authoring
-  any new skill or procedure. Vendored third-party artefacts land with
+  any new skill or procedure. Reach for vendoring and forking when they
+  help; a licence check and one register row are required only for
+  `vendor/` additions and third-party data ingestion:
+  `docs/decisions/2026-12-16-prior-art-licence-screen.md`. Vendored third-party artefacts land with
   NOTICE + `vendor/MANIFEST.json` entry. Upstream tools we *run* (not link) are
   not vendored: they are cloned at a pinned commit and driven by a cookbook
   under `docs/cookbooks/`; patches are a series, never an in-place edit.

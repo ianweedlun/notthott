@@ -493,3 +493,55 @@ fn zone_quests_are_exactly_the_rows_the_zone_count_aggregates() {
     assert_eq!(quests[0].name.answered().map(String::as_str), Some("Link Trading Quest"));
     assert_eq!(quests[0].quest_level.answered(), Some(&20));
 }
+
+#[test]
+fn quest_place_is_the_zone_that_lists_the_quest() {
+    // t_4f16f7df D6: the zone page -> quest link and the quest page -> zone
+    // link read one column. A quest a zone lists whose quest_place names a
+    // different zone (or none) is the one-way-trip bug; this holds the two
+    // directions together at the model, where the renderer cannot fake it.
+    let root = fixture_root("quest-place");
+    build_fixture(&root);
+    let model = ReadModel::open(model_path(&root)).expect("open the built model");
+
+    let zones = model.zones().expect("query ok");
+    assert!(!zones.is_empty(), "the fixture names its areas");
+    let mut listed = std::collections::BTreeMap::new();
+    for zone in &zones {
+        for quest in model.zone_quests(zone.id).expect("query ok") {
+            let place = model
+                .quest_place(quest.id)
+                .expect("query ok")
+                .unwrap_or_else(|| {
+                    panic!(
+                        "quest {} is listed on zone {} but names no place back",
+                        quest.id, zone.id
+                    )
+                });
+            assert_eq!(
+                place.0, zone.id,
+                "quest {}: the zone says {}, the quest says {}",
+                quest.id, zone.id, place.0
+            );
+            assert_eq!(
+                &place.1, &zone.name,
+                "quest {}: the back-link must name the same zone",
+                quest.id
+            );
+            listed.insert(quest.id, zone.id);
+        }
+    }
+    assert_eq!(
+        listed.get(&705),
+        Some(&14),
+        "the fixture's Durotar quest must resolve back to Durotar"
+    );
+
+    // A quest no zone lists is a named absence, never a guessed link.
+    let all = model.quests().expect("query ok");
+    assert!(
+        all.iter().any(|q| !listed.contains_key(&q.id)
+            && model.quest_place(q.id).expect("query ok").is_none()),
+        "a quest with no place must not resolve to a zone"
+    );
+}
