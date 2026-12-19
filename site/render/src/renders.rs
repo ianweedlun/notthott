@@ -49,17 +49,20 @@ pub enum Kind {
 ///
 /// This is the read side's classification of the bake report's `why` — the
 /// `BakeError`'s own words, carried as data, never guessed from the entity id
-/// or from the fact that the cache is cold. Only `NoAppearance` (no appearance
-/// / creature-display row exists) may say "the client records no model": a
-/// chain that resolved but could not be textured or whose bytes could not be
-/// its own honest wording, so the page cannot blame the client for
-/// a model it does record. `NoWorldModel` is the display-row-exists /
-/// no-`ModelResourcesID_0` case: the client may carry an icon, but there
-/// is no world model, so the page names that instead of blaming the
-/// client. `NoCreatureRow` is the baked-asset-table gap — the pinned
-/// asset table has no row naming this NPC (the full client census is
-/// larger; the full-export card t_606723c5 closes it), so the page must
-/// name the gap rather than blame the client for a model it records.
+/// or from the fact that the cache is cold. Three no-model shapes are distinct
+/// facts and each carries its own wording: no row in the baked asset table
+/// (the pinned subset), no row in the client's `Creature` table (the full
+/// decrypted export), and a row whose model file could not be bound or drawn
+/// in this build. Only `NoAppearance` (no appearance / creature-display row
+/// exists) may say "the client records no model": a chain that resolved but
+/// could not be textured, or whose bytes could not be fetched, has its own
+/// honest wording, so the page cannot blame the client for a model it does
+/// record. `NoWorldModel` is the display-row-exists / no-`ModelResourcesID_0`
+/// case: the client may carry an icon, but there is no world model, so the
+/// page names that instead of blaming the client. `NoCreatureRow` names a
+/// no-row-in-the-client-table gap: the full decrypted `Creature` export (189
+/// rows, sha256 `545d7964…`) has no row naming this NPC, so the page names
+/// that table rather than claim the client records no model.
 /// `NoAppearanceRow` names a missing appearance row and
 /// `BlankModel` a zero-coverage model; neither blames the client.
 /// `Unknown` is the absence of a terminal reason —
@@ -69,10 +72,10 @@ pub enum Kind {
 pub enum Reason {
     /// No appearance / creature-display row exists: the client records no model.
     NoAppearance,
-    /// Our data has no Creature row naming this NPC: the read model's
-    /// Creature table does not carry the entity, so its client model is
-    /// not in our data. A data gap on our side, never a claim about what
-    /// the client records.
+    /// The client's own `Creature` table has no row naming this NPC: the full
+    /// decrypted export (189 rows) does not carry the entity. A measured
+    /// client-data fact, not a claim that the client records no model for it
+    /// and not an encrypted or zero-filled residue.
     NoCreatureRow,
     /// The display / creature-display row exists but carries no
     /// `ModelResourcesID_0`, so there is no world model to draw. The client
@@ -102,10 +105,12 @@ pub enum Reason {
 impl Reason {
     /// Classify the resolver's terminal reason (`why`) by explicit markers in
     /// its own words. Deterministic, no model in the loop: the same `why`
-    /// loop: the same `why` always maps to the same reason. A `why` that names
-    /// no texture or bytes failure is a missing appearance/display row — the
-    /// only class that earns "the client records no model" — while a "no
-    /// Creature row" why is a data gap and never does.
+    /// always maps to the same reason. Three no-model shapes stay distinct:
+    /// no row in the baked asset table (the pinned subset), no row in the
+    /// client's `Creature` table (the full decrypted export), and a row whose
+    /// model file could not be bound or drawn in this build. A "no Creature
+    /// row" why names the client-table case; only a bare "no appearance /
+    /// creature-display row" why earns "the client records no model".
     pub fn from_why(why: &str) -> Reason {
         let w = why.to_ascii_lowercase();
         // Texture refusals: the object resolved but a sampled slot had no
@@ -140,13 +145,14 @@ impl Reason {
         if WORLD_MODEL.iter().any(|marker| w.contains(marker)) {
             return Reason::NoWorldModel;
         }
-        // Our data has no Creature row naming this NPC: the world model is
-        // in the client, but the read model's Creature table does not carry
-        // the entity. The bake may record the same measured miss either as
-        // the read model's missing row ("no Creature row names NPC N") or
-        // as an explicit scoped-extract miss ("no row in extract"); both
-        // are a data gap on our side, never a claim about what the client
-        // records (D3-R1: 15,135 NPC pages said otherwise).
+        // The client's full `Creature` table (189 rows, decrypted export
+        // sha256 545d7964...) has no row naming this NPC: a measured
+        // client-data fact, never "encrypted" or "zero-filled". The bake
+        // records the miss either as "no Creature row names NPC N" or as an
+        // explicit scoped-extract miss ("no row in extract"); both name the
+        // same table and never claim the client records no model. The
+        // authoritative classification counts 15,123 such ids of 15,314
+        // (join-diagnostic.json, t_92ce5fb6).
         const CREATURE_ROW: &[&str] = &["no creature row", "no row in extract"];
         if CREATURE_ROW.iter().any(|marker| w.contains(marker)) {
             return Reason::NoCreatureRow;
@@ -299,9 +305,11 @@ impl Kind {
     }
 
     /// The sentence an entity with no render earns, derived from the
-    /// resolver's terminal reason. Only `NoAppearance` names the client's
-    /// missing appearance/creature-display row; a chain that resolved but
-    /// could not be textured or drawn names that honest reason instead; and
+    /// resolver's terminal reason. Three no-model shapes carry their own
+    /// data-specific sentence: a missing row in the baked asset table, a
+    /// missing row in the client's `Creature` table, and a row whose model
+    /// file could not be bound or drawn in this build. Only `NoAppearance`
+    /// names the client's missing appearance/creature-display row, and
     /// `Unknown` names the missing baked render and report. No arm guesses.
     pub fn absence(self, reason: Reason) -> &'static str {
         match (self, reason) {
@@ -326,7 +334,7 @@ impl Kind {
                 "This build has no baked render for this item and no bake report naming why, so the page shows none."
             }
             (Kind::Npc, Reason::NoCreatureRow) => {
-                "The baked asset table has no creature row for this NPC, so the page shows none."
+                "The client's Creature table has no row for this NPC, so the page shows none."
             }
             (Kind::Item, Reason::NoAppearanceRow) => {
                 "This item has no appearance row, so the page shows none."
@@ -837,24 +845,28 @@ mod tests {
             Reason::from_why("no ItemModifiedAppearance row names item 999"),
             Reason::NoAppearanceRow
         );
-        // A missing Creature row is a data gap in the baked asset table, not a
-        // claim about the client: the pinned 179-row subset is not the
-        // client's full table (full census 841,631; the full-export card
-        // t_606723c5 closes the gap), and the page must not blame the
-        // client for a model it records (D3-R1: 15,135 pages said otherwise).
+        // A missing Creature row is a measured client-data fact, not an
+        // encrypted residue: the full decrypted Creature table (189 rows,
+        // sha256 545d7964...) has no row for 15,123 of the 15,314 overlay
+        // ids (join-diagnostic.json, t_92ce5fb6). The page names that table,
+        // must not blame the client for a model it does record, and must not
+        // call those rows "encrypted" or "zero-filled".
         assert_eq!(Reason::from_why("no Creature row names NPC 9999"),
                    Reason::NoCreatureRow);
-        // The measured miss the scoped client lookup records is the same
-        // data gap, not a second reason.
+        // The measured miss the scoped client lookup records names the same
+        // client-table gap, not a second reason.
         assert_eq!(Reason::from_why("no row in extract for NPC 448"),
                    Reason::NoCreatureRow);
         assert_eq!(
             Kind::Npc.absence(Reason::NoCreatureRow),
-            "The baked asset table has no creature row for this NPC, so the page shows none."
+            "The client's Creature table has no row for this NPC, so the page shows none."
         );
         assert!(!Kind::Npc.absence(Reason::NoCreatureRow)
                     .to_ascii_lowercase()
                     .contains("client records no model"));
+        let no_row = Kind::Npc.absence(Reason::NoCreatureRow).to_ascii_lowercase();
+        assert!(!no_row.contains("encrypted"), "{no_row}");
+        assert!(!no_row.contains("zero-filled"), "{no_row}");
         // The display row exists but names no world model: a distinct
         // refusal, and never the client-has-no-model sentence (3,789
         // corpus entries are this shape).
