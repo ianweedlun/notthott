@@ -39,6 +39,7 @@ PREVIOUS = CACHE / "previous"
 STAMP = CACHE / "served.json"
 LOCK = CACHE / "deploy.lock"
 READ_MODEL = REPO / "wow-sync" / "databases" / "recipes" / "wow-forever-db" / "wow_read.db"
+MARKET_BOOK = REPO / "data" / "market" / "us-house-111"
 TABLES = (REPO / "wow-sync" / "databases" / "polestar" / "data" / "sources"
           / "client-tables" / "1.60.1.71427")
 SKILL_LINE = TABLES / "SkillLine.csv"
@@ -124,14 +125,24 @@ def build_renderer():
 def render():
     shutil.rmtree(str(CANDIDATE), ignore_errors=True)
     shutil.rmtree(str(STAGING), ignore_errors=True)
-    run([str(RENDERER), "--read-model", str(READ_MODEL), "--out", str(CANDIDATE),
-         "--professions-map", str(SKILL_LINE), "--icons", str(ICONS)])
+    command = [str(RENDERER), "--read-model", str(READ_MODEL), "--out", str(CANDIDATE),
+               "--professions-map", str(SKILL_LINE), "--icons", str(ICONS)]
+    if MARKET_BOOK.is_dir():
+        # The market pages are a capability, not a default: a deploy without
+        # the pinned book still renders the named absence, and the gate
+        # below refuses a tree that claims a snapshot it does not carry.
+        command += ["--market", str(MARKET_BOOK)]
+    run(command)
 
 
 def gates():
     _fixture_gate_cold()
     run(["python3", "testing/real_model_gate.py", "--model", str(READ_MODEL),
          "--dist", str(CANDIDATE), "--professions-map", str(SKILL_LINE)])
+    if MARKET_BOOK.is_dir():
+        run(["python3", "testing/market_page_gate.py",
+             "--dist", str(CANDIDATE), "--market", str(MARKET_BOOK),
+             "--model", str(READ_MODEL)])
 
 
 def _fixture_gate_cold() -> None:

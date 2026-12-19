@@ -102,6 +102,12 @@ PAGE_BUDGETS = {
     "character": 64_000,
     "prove-it": 16_000,
     "npc": 8_000,
+    # market 24_000: /market/ and /market/item/<id>/ are data-derived pages.
+    # The index is 1,399 rows and an item page can carry all 1,282 listings
+    # for one commodity; the design shell is the summary/toolbar/table chrome,
+    # bounded here so a design growth (not a bigger book) is what trips it.
+    # Calibrated 2026-12-19 with the market pages (t_market_pages).
+    "market": 24_000,
     "about": 8_000,
     "zone": 12_000,
     # zone 12_000 (t_1c9aa4bc): zone pages are data-derived — the identity/
@@ -158,7 +164,10 @@ def data_spans(kind: str, data: bytes) -> list[tuple[int, int]]:
     identity/spawn/drop/vendor/quest tables carry the stamp, so the budget
     bounds the design shell around them.
     """
-    if kind in ("zone", "item", "quest", "spell", "npc"):
+    # market pages carry their model-derived rows in data-stamped tables
+    # (index rows, every listing on an item page), exactly like the other
+    # data-derived kinds; the budget bounds the summary/toolbar/table chrome.
+    if kind in ("zone", "item", "quest", "spell", "npc", "market"):
         spans = [
             (m.start(), m.end())
             for m in TABLE_RE.finditer(data)

@@ -1,0 +1,1 @@
+{"_links":{},"auctions":[{"id":1,"item":{"id":868},"quantity":20,"unit_price":12345,"time_left":"LONG"},{"id":2,"item":{"id":868},"quantity":5,"unit_price":9999,"time_left":"SHORT"},{"id":3,"item":{"id":869},"quantity":1,"unit_price":500,"time_left":"VERY_LONG"},{"id":4,"item":{"id":12345},"quantity":3,"unit_price":777,"time_left":"SHORT"}]}
