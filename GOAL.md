@@ -1,16 +1,29 @@
 # Notthott — New Session Goal
 
-**Goal:** Make Notthott reproducible and shippable without pretending completeness.
+## Project goal (all sessions)
 
-**Start here:** Read `PLAN.md`. Then run the local install/DBCache hotfix spike for Forever `1.60.1.71542` (enUS), followed by the schema/toolkit spike and legal/rights matrix. Only then build one vertical slice.
+Make Notthott reproducible and shippable without pretending completeness. It is a provenance-first Forever reference product, not a perfect Wowhead replacement. The public layer is free, noncommercial, and display-only; code/community annotations can be open; Blizzard data/art are not open-licensed or redistributed without review/permission.
 
-**Definition of done for this cycle:**
+## Use this in a new session
 
-- Local export with `DBCache.bin` and a manifest: build/locale/hotfix/tool/definitions, table/row counts, skipped/encrypted rows, runtime/storage, and hotfix status.
-- Tested hotfix upserts/deletes/reverts; comparison against CDN-only build extraction.
-- Schema/toolkit spike for `client`/`api`/`world`/`derived` layers and a gap registry.
-- Legal/rights matrix for API data, official text, screenshots, art/icons, trademarks, and any future export.
-- A validated vertical-slice plan: one build, item/spell search/detail, provenance, corrections, audit log, self-host docs.
-- No bulk Blizzard data, no asset pack, no fake completeness, no Wowhead-replacement claim.
+**This session's objective:** Run the local install/`DBCache.bin` hotfix spike for Forever `1.60.1.71542` (enUS) and produce a manifest/report. Do not attempt the full schema/toolkit/legal/vertical-slice cycle in one session unless the local install is already available.
 
-**Guardrails:** display-only by default; code/annotations open; Blizzard data/art not open-licensed or redistributed without review/permission; community annotations never override oracles; stop and ask when scope/legal/version is unclear.
+1. Verify the install path and `.build.info` (`wowf`, build, locale, build key).
+2. Export with `DBCache.bin`; record `dbcache_status`, hotfix upserts/deletes/reverts/errors.
+3. Compare build-only vs hotfix-applied counts and ID/field overlap; check whether the 4,656 CDN skipped rows are recovered.
+4. Write a manifest: build/locale/hotfix/tool/definitions, table/row counts, skipped/encrypted rows, runtime/storage, and clear hotfix status.
+5. Keep the spike DB private; do not publish it.
+
+**Done when:** the manifest exists and is internally consistent; hotfix status is explicit; and, if the local install/`DBCache.bin` is unavailable, you stop and report the blocker instead of faking results.
+
+## If the local install is already available
+
+Proceed with the same steps. Then produce the build-only vs hotfix comparison and a short recommendation for the schema/toolkit spike.
+
+## Reference
+
+Read `PLAN.md` for scope, spike results, phases, open decisions, and the legal position. Do not treat “finish PLAN.md” as a single task: it is a living plan with open decisions, not a one-session deliverable.
+
+## Guardrails
+
+No fake completeness; no bulk client data/asset packs; display-only by default; spike before public site; community annotations never override oracles; stop and ask when scope/legal/version is unclear.
