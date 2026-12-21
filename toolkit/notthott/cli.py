@@ -1,0 +1,80 @@
+"""Command-line interface: read-only single-record lookups and a manifest.
+
+There is deliberately no bulk/export command: the public product is display-only
+and the spike DBs are private.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sqlite3
+import sys
+from pathlib import Path
+from typing import Any
+
+from . import gaps as gaps_mod
+from . import manifest, schema
+
+
+def _dump(obj: Any) -> None:
+    print(json.dumps(obj, indent=2, ensure_ascii=False))
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="notthott", description="Notthott read-only toolkit spike")
+    sub = p.add_subparsers(dest="command", required=True)
+
+    pm = sub.add_parser("manifest", help="print a canonical manifest for a local export")
+    pm.add_argument("--db", required=True, help="path to the SQLite export")
+    pm.add_argument("--summary", help="optional JSON with runtime/storage/skipped/key/error counters")
+
+    pi = sub.add_parser("item", help="read one item by ID")
+    pi.add_argument("--db", required=True, help="path to the SQLite export")
+    pi.add_argument("id", type=int)
+
+    ps = sub.add_parser("spell", help="read one spell by ID")
+    ps.add_argument("--db", required=True, help="path to the SQLite export")
+    ps.add_argument("id", type=int)
+
+    pg = sub.add_parser("gaps", help="list the gap registry")
+    pg.add_argument("--status", help="filter by status (e.g. open, accepted, tool-limitation)")
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _build_parser().parse_args(argv)
+
+    if args.command == "gaps":
+        gs = gaps_mod.load_gaps()
+        if args.status:
+            gs = [g for g in gs if g["status"] == args.status]
+        _dump(gs)
+        return 0
+
+    try:
+        conn = schema.connect(args.db)
+    except sqlite3.Error as exc:
+        print(f"notthott: cannot open {args.db}: {exc}", file=sys.stderr)
+        return 2
+
+    try:
+        if args.command == "manifest":
+            summary = None
+            if args.summary:
+                try:
+                    summary = json.loads(Path(args.summary).read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError) as exc:
+                    print(f"notthott: bad --summary: {exc}", file=sys.stderr)
+                    return 2
+            _dump(manifest.build_manifest(conn, summary))
+            return 0
+
+        rec = schema.item(conn, args.id) if args.command == "item" else schema.spell(conn, args.id)
+        _dump(rec)
+        return 3 if rec["availability"] == "not_available" else 0
+    except sqlite3.Error as exc:
+        print(f"notthott: query failed: {exc}", file=sys.stderr)
+        return 2
+    finally:
+        conn.close()

@@ -1,0 +1,230 @@
+import argparse
+import io
+import json
+import sqlite3
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from notthott import gaps, manifest, schema
+from notthott.cli import _build_parser, main
+
+
+def make_db(path: str) -> None:
+    conn = sqlite3.connect(path)
+    conn.executescript(
+        """
+        CREATE TABLE _meta(key TEXT, value TEXT);
+        CREATE TABLE Item(ID INTEGER, ClassID INTEGER, SubclassID INTEGER, Material INTEGER,
+                          InventoryType INTEGER, IconFileDataID INTEGER);
+        CREATE TABLE ItemSparse(ID INTEGER, Display_lang TEXT, Description_lang TEXT,
+                                ItemLevel INTEGER, RequiredLevel INTEGER,
+                                OverallQualityID INTEGER, InventoryType INTEGER);
+        CREATE TABLE Spell(ID INTEGER, NameSubtext_lang TEXT, Description_lang TEXT,
+                           AuraDescription_lang TEXT);
+        CREATE TABLE SpellName(ID INTEGER, Name_lang TEXT);
+        CREATE TABLE _hotfixes(table_name TEXT, record_id INTEGER, push_id INTEGER,
+                               status INTEGER, action TEXT);
+        """
+    )
+    meta = {
+        "build_key": "8974db196b2e67b4609f41ce1a88f552",
+        "build_version": "1.60.1.71542",
+        "dbcache_sha256": "abc123",
+        "dbcache_status": "applied",
+        "defs_generated_at": "2026-11-21T15:04:31Z",
+        "defs_origin": "embedded",
+        "defs_sha256": "def456",
+        "defs_wowdbdefs_commit": "3a7954cfb8ee4f1132c83cd1859753294ee8964b",
+        "exported_at": "2026-12-21T23:15:02Z",
+        "locale": "enUS",
+        "product": "wowf",
+        "schema_version": "2",
+        "source": "local",
+        "tables_failed": "0",
+        "tables_ok": "1161",
+        "tool_version": "v0.2.0",
+    }
+    conn.executemany("INSERT INTO _meta(key, value) VALUES (?, ?)", sorted(meta.items()))
+    conn.executemany(
+        "INSERT INTO Item(ID, ClassID, SubclassID, Material, InventoryType, IconFileDataID) VALUES (?,?,?,?,?,?)",
+        [
+            (25, 2, 7, 1, 21, 135274),
+            (17, 4, 4, 0, 0, 0),
+        ],
+    )
+    conn.executemany(
+        "INSERT INTO ItemSparse(ID, Display_lang, Description_lang, ItemLevel, RequiredLevel, "
+        "OverallQualityID, InventoryType) VALUES (?,?,?,?,?,?,?)",
+        [
+            (25, "Worn Shortsword", "A worn shortsword.", 2, 1, 1, 21),
+        ],
+    )
+    conn.executemany(
+        "INSERT INTO Spell(ID, NameSubtext_lang, Description_lang, AuraDescription_lang) VALUES (?,?,?,?)",
+        [
+            (1, "", "", ""),
+            (2, "Sub", "Desc", "Aura"),
+        ],
+    )
+    conn.executemany("INSERT INTO SpellName(ID, Name_lang) VALUES (?,?)", [(1, "Word of Recall (OLD)"), (2, "Spark")])
+    conn.executemany(
+        "INSERT INTO _hotfixes(table_name, record_id, push_id, status, action) VALUES (?,?,?,?,?)",
+        [
+            ("AnimKit", 1, 1, 1, "upsert"),
+            ("AnimKit", 2, 1, 2, "delete"),
+            ("Spell", 3, 2, 3, "revert"),
+            ("Item", 4, 2, 4, "ignored"),
+        ],
+    )
+    conn.commit()
+    conn.close()
+
+
+class ToolkitTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = str(Path(self.tmp.name) / "export.sqlite")
+        make_db(self.db)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_item_available(self):
+        conn = schema.connect(self.db)
+        rec = schema.item(conn, 25)
+        conn.close()
+        self.assertEqual(rec["availability"], "available")
+        self.assertEqual(rec["fields"]["name"], "Worn Shortsword")
+        self.assertEqual(rec["fields"]["item_level"], 2)
+        self.assertEqual(rec["missing"], [])
+        self.assertEqual(rec["gaps"], [])
+        self.assertEqual(rec["provenance"]["name"]["source"], "client:ItemSparse.Display_lang")
+        self.assertEqual(rec["provenance"]["name"]["status"], "available")
+
+    def test_item_partial_without_sparse(self):
+        conn = schema.connect(self.db)
+        rec = schema.item(conn, 17)
+        conn.close()
+        self.assertEqual(rec["availability"], "partial")
+        self.assertIn("name", rec["missing"])
+        self.assertIn("item_level", rec["missing"])
+        self.assertIsNone(rec["fields"]["name"])
+        self.assertEqual(rec["gaps"], ["item_sparse_missing"])
+        self.assertEqual(rec["provenance"]["name"]["status"], "not_available")
+
+    def test_item_not_found(self):
+        conn = schema.connect(self.db)
+        rec = schema.item(conn, 999)
+        conn.close()
+        self.assertEqual(rec["availability"], "not_available")
+        self.assertEqual(rec["missing"], ["record"])
+        self.assertEqual(rec["gaps"], ["item_not_found"])
+
+    def test_spell_partial_text(self):
+        conn = schema.connect(self.db)
+        rec = schema.spell(conn, 1)
+        conn.close()
+        self.assertEqual(rec["availability"], "partial")
+        self.assertEqual(rec["fields"]["name"], "Word of Recall (OLD)")
+        self.assertEqual(set(rec["missing"]), {"subtext", "description", "aura_description"})
+        self.assertEqual(rec["gaps"], ["spell_text_missing"])
+
+    def test_spell_available(self):
+        conn = schema.connect(self.db)
+        rec = schema.spell(conn, 2)
+        conn.close()
+        self.assertEqual(rec["availability"], "available")
+        self.assertEqual(rec["fields"]["description"], "Desc")
+        self.assertEqual(rec["missing"], [])
+
+    def test_spell_not_found(self):
+        conn = schema.connect(self.db)
+        rec = schema.spell(conn, 999)
+        conn.close()
+        self.assertEqual(rec["availability"], "not_available")
+        self.assertEqual(rec["gaps"], ["spell_not_found"])
+
+    def test_gap_registry(self):
+        ids = set(gaps.ids())
+        for required in (
+            "item_sparse_missing",
+            "quest_v2_stub",
+            "encrypted_rows_remaining",
+            "hotfix_historical_noops",
+            "tool_no_per_table_reports",
+            "api_world_layers_not_wired",
+            "no_bulk_export",
+        ):
+            self.assertIn(required, ids)
+        self.assertTrue(gaps.by_status("tool-limitation"))
+        self.assertTrue(gaps.by_status("open"))
+
+    def test_manifest_with_summary(self):
+        summary = {
+            "runtime_s": 8.87,
+            "storage_bytes": 156938240,
+            "skipped_rows": 595,
+            "missing_keys": 2,
+            "client_keys_added": 145,
+            "hotfix_errors": 0,
+        }
+        conn = schema.connect(self.db)
+        m = manifest.build_manifest(conn, summary)
+        conn.close()
+        self.assertEqual(m["build"]["version"], "1.60.1.71542")
+        self.assertEqual(m["hotfix"]["status"], "applied")
+        self.assertEqual(m["hotfix"]["entries"]["upsert"], 1)
+        self.assertEqual(m["hotfix"]["entries"]["delete"], 1)
+        self.assertEqual(m["hotfix"]["entries"]["revert"], 1)
+        self.assertEqual(m["hotfix"]["entries"]["ignored"], 1)
+        self.assertEqual(m["tables"]["data_rows"], 7)
+        self.assertEqual(m["export"]["skipped_rows"], 595)
+        self.assertEqual(m["export"]["runtime_s"], 8.87)
+        self.assertEqual(m["gaps"]["total"], 13)
+
+    def test_manifest_without_summary_is_explicit(self):
+        conn = schema.connect(self.db)
+        m = manifest.build_manifest(conn)
+        conn.close()
+        self.assertIsNone(m["export"]["skipped_rows"])
+        self.assertIn("not provided", m["export"]["note"])
+
+    def test_cli_item_json(self):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = main(["item", "--db", self.db, "25"])
+        self.assertEqual(rc, 0)
+        data = json.loads(buf.getvalue())
+        self.assertEqual(data["kind"], "item")
+        self.assertEqual(data["fields"]["name"], "Worn Shortsword")
+
+    def test_cli_not_found_exit_code(self):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = main(["item", "--db", self.db, "999"])
+        self.assertEqual(rc, 3)
+        self.assertEqual(json.loads(buf.getvalue())["availability"], "not_available")
+
+    def test_cli_gaps(self):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = main(["gaps"])
+        self.assertEqual(rc, 0)
+        entries = json.loads(buf.getvalue())
+        self.assertIsInstance(entries, list)
+        self.assertIn("encrypted_rows_remaining", {e["id"] for e in entries})
+
+    def test_no_bulk_or_export_command(self):
+        parser = _build_parser()
+        sub = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+        self.assertNotIn("export", sub.choices)
+        self.assertNotIn("bulk", sub.choices)
+
+
+if __name__ == "__main__":
+    unittest.main()

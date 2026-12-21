@@ -1,0 +1,93 @@
+"""Canonical manifest for a local forever-db export."""
+
+from __future__ import annotations
+
+import sqlite3
+from typing import Any
+
+from . import gaps as gaps_mod
+
+
+def _int(value: Any, default: int = 0) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _meta(conn: sqlite3.Connection) -> dict[str, str]:
+    return {row["key"]: row["value"] for row in conn.execute("SELECT key, value FROM _meta")}
+
+
+def _count(conn: sqlite3.Connection, table: str) -> int:
+    return conn.execute(f'SELECT count(*) FROM "{table}"').fetchone()[0]
+
+
+def build_manifest(conn: sqlite3.Connection, summary: dict | None = None) -> dict[str, Any]:
+    m = _meta(conn)
+    summary = summary or {}
+    tables = [
+        row[0]
+        for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
+    ]
+    data_tables = [t for t in tables if t not in ("_meta", "_hotfixes")]
+    data_rows = sum(_count(conn, t) for t in data_tables)
+    meta_rows = _count(conn, "_meta") if "_meta" in tables else 0
+    has_hotfixes = "_hotfixes" in tables
+    hotfix_rows = _count(conn, "_hotfixes") if has_hotfixes else 0
+    entries: dict[str, int] = {}
+    if has_hotfixes:
+        for action, n in conn.execute("SELECT action, count(*) FROM _hotfixes GROUP BY action"):
+            entries[action] = n
+
+    gaps = gaps_mod.load_gaps()
+    export_note = None if summary else "not provided; pass --summary with export counters (runtime, storage, skipped rows, keys, errors)"
+
+    return {
+        "schema_version": 1,
+        "product": m.get("product"),
+        "build": {
+            "version": m.get("build_version"),
+            "build_key": m.get("build_key") or None,
+            "locale": m.get("locale"),
+            "source": m.get("source"),
+        },
+        "hotfix": {
+            "status": m.get("dbcache_status") or "missing",
+            "dbcache_sha256": m.get("dbcache_sha256") or None,
+            "entries": entries,
+            "entries_total": hotfix_rows,
+            "errors_reported": summary.get("hotfix_errors"),
+        },
+        "tool": {
+            "name": "forever-db",
+            "version": m.get("tool_version"),
+            "defs_origin": m.get("defs_origin"),
+            "defs_wowdbdefs_commit": m.get("defs_wowdbdefs_commit"),
+            "defs_sha256": m.get("defs_sha256"),
+            "defs_generated_at": m.get("defs_generated_at"),
+        },
+        "export": {
+            "runtime_s": summary.get("runtime_s"),
+            "storage_bytes": summary.get("storage_bytes"),
+            "skipped_rows": summary.get("skipped_rows"),
+            "missing_keys": summary.get("missing_keys"),
+            "client_keys_added": summary.get("client_keys_added"),
+            "note": export_note,
+        },
+        "tables": {
+            "ok": _int(m.get("tables_ok")),
+            "failed": _int(m.get("tables_failed")),
+            "data_rows": data_rows,
+            "meta_rows": meta_rows,
+            "hotfix_rows": hotfix_rows,
+            "all_rows": data_rows + meta_rows + hotfix_rows,
+        },
+        "layers": {"client": "available", "api": "not_wired", "world": "not_wired", "derived": "available"},
+        "gaps": {
+            "total": len(gaps),
+            "open": sum(1 for g in gaps if g["status"] == "open"),
+            "tool_limitation": sum(1 for g in gaps if g["status"] == "tool-limitation"),
+            "accepted": sum(1 for g in gaps if g["status"] == "accepted"),
+        },
+    }

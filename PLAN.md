@@ -55,8 +55,23 @@ CDN export of `1.60.1.71542` with `forever-db` v0.2.0:
 - Skipped rows: 4,656 → 595 (**4,061 recovered, 87.2%**); 595 remain behind 2 missing keys.
 - Manifest: `/home/ian/wow-kb/notthott-local-spike-manifest.md`. Spike DBs stay private.
 
-Next: schema/toolkit spike (phase 2). Tool v0.2.0 limitation: no per-table skipped or
-per-table hotfix change report; a small patch would help.
+Next: schema/toolkit spike (phase 2) — done 2026-12-21; see §4b.
+
+## 4b. Schema/toolkit spike (phase 2)
+
+**Status: complete.** `toolkit/` implements the read-only schema, gap registry (13),
+manifest, CLI/SDK surface, and OpenAPI stub; 13/13 tests pass; run against the private
+hotfix export. Report: `/home/ian/wow-kb/notthott-schema-toolkit-spike.md`.
+
+- Canonical item/spell records with `availability`, explicit `missing`, per-field
+  provenance, and gap IDs; api/world layers are `not_wired`.
+- Real runs: item 25 partial (empty description), item 17 partial
+  (`item_sparse_missing`), spell 1 partial (`spell_text_missing`); manifest data rows
+  2,007,670, hotfix entries 172,532, skipped 595, gaps 13.
+- No bulk/export command; a manifest without a summary is explicit (`null` + note).
+- Open design issue: strict availability marks item 25 partial for an empty optional
+  description; phase 4 should define core vs optional fields.
+- Tool limitation: v0.2.0 still lacks per-table skipped/change reports.
 
 ## 5. Data layers and schema direction
 
@@ -97,7 +112,7 @@ Open legal items: client-data indexing/API distribution; art/icon policy; name/d
 
 0. **Durable plan/legal matrix** — this commit; record scope, build, legal matrix, launch wedge.
 1. **Local install/DBCache hotfix spike — done 2026-12-21** (see §4 and the manifest).
-2. **Schema/toolkit spike** — layers `client`/`api`/`world`/`derived`, gap registry, thin SDK/CLI/OpenAPI, manifest/report; no bulk data.
+2. **Schema/toolkit spike — done 2026-12-21** (see §4b, `toolkit/`, spike report).
 3. **Legal gate** — asset-by-asset matrix, art/icon policy, API distribution, name/domain; written permission if needed.
 4. **Vertical slice** — one build, item/spell, search/detail/provenance/corrections, audit log, self-host docs; no guides/comments/bulk data.
 5. **Validate/launch** — 50–100 known entities against official sources; measure provenance coverage, uptime, correction turnaround, self-host; announce known gaps; parity scorecard later, not a launch excuse.

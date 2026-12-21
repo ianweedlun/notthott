@@ -1,0 +1,163 @@
+openapi: 3.1.0
+info:
+  title: Notthott Read API (spike)
+  version: 0.1.0
+  description: |
+    Read-only single-record API spike. No bulk export, no asset pack, no writes.
+    The api and world layers are not wired; missing data is explicit.
+    This is a stub for the phase 4 vertical slice, not a public service.
+servers:
+  - url: https://example.invalid/v1
+paths:
+  /items/{itemId}:
+    get:
+      operationId: getItem
+      summary: Read one item by ID
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Item record (may be partial)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemRecord'
+        '404':
+          description: Unknown item ID
+  /spells/{spellId}:
+    get:
+      operationId: getSpell
+      summary: Read one spell by ID
+      parameters:
+        - name: spellId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Spell record (may be partial)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpellRecord'
+        '404':
+          description: Unknown spell ID
+  /gaps:
+    get:
+      operationId: listGaps
+      summary: List the gap registry
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Gap entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Gap'
+  /manifest:
+    get:
+      operationId: getManifest
+      summary: Get the export/build/hotfix manifest
+      responses:
+        '200':
+          description: Canonical manifest
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Manifest'
+components:
+  schemas:
+    Availability:
+      type: string
+      enum: [available, partial, not_available, stale, conflicting]
+    Provenance:
+      type: object
+      properties:
+        layer: {type: string}
+        source: {type: string}
+        build: {type: string}
+        locale: {type: string}
+        tool: {type: string}
+        exported_at: {type: string}
+        status: {type: string, enum: [available, not_available, stale, conflicting]}
+    RecordBase:
+      type: object
+      properties:
+        kind: {type: string}
+        id: {type: integer}
+        build:
+          type: object
+          properties:
+            version: {type: string}
+            build_key: {type: [string, 'null']}
+            locale: {type: string}
+            source: {type: string}
+        hotfix:
+          type: object
+          properties:
+            status: {type: string}
+            dbcache_sha256: {type: [string, 'null']}
+        exported_at: {type: [string, 'null']}
+        layers:
+          type: object
+          additionalProperties: {type: string}
+        availability: {$ref: '#/components/schemas/Availability'}
+        fields: {type: object}
+        missing:
+          type: array
+          items: {type: string}
+        provenance:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/Provenance'
+        gaps:
+          type: array
+          items: {type: string}
+    ItemRecord:
+      allOf:
+        - $ref: '#/components/schemas/RecordBase'
+        - type: object
+          properties:
+            kind: {const: item}
+    SpellRecord:
+      allOf:
+        - $ref: '#/components/schemas/RecordBase'
+        - type: object
+          properties:
+            kind: {const: spell}
+    Gap:
+      type: object
+      properties:
+        id: {type: string}
+        title: {type: string}
+        layer: {type: string}
+        scope: {type: string}
+        status: {type: string}
+        evidence: {type: string}
+        impact: {type: string}
+        workaround: {type: string}
+        next_step: {type: string}
+    Manifest:
+      type: object
+      properties:
+        schema_version: {type: integer}
+        product: {type: string}
+        build: {type: object}
+        hotfix: {type: object}
+        tool: {type: object}
+        export: {type: object}
+        tables: {type: object}
+        layers: {type: object}
+        gaps: {type: object}

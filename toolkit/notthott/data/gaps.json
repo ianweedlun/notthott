@@ -1,0 +1,147 @@
+{
+  "gaps": [
+    {
+      "id": "item_not_found",
+      "title": "Item ID not present in the export",
+      "layer": "client",
+      "scope": "item",
+      "status": "accepted",
+      "evidence": "Normal single-record lookup miss",
+      "impact": "No item record; the tool returns not_available rather than an empty or fabricated object.",
+      "workaround": "Return 404/explicit not_available; do not synthesize an item.",
+      "next_step": "Keep as a guard rail in CLI/API tests."
+    },
+    {
+      "id": "spell_not_found",
+      "title": "Spell ID not present in the export",
+      "layer": "client",
+      "scope": "spell",
+      "status": "accepted",
+      "evidence": "Normal single-record lookup miss",
+      "impact": "No spell record; the tool returns not_available rather than an empty or fabricated object.",
+      "workaround": "Return 404/explicit not_available; do not synthesize a spell.",
+      "next_step": "Keep as a guard rail in CLI/API tests."
+    },
+    {
+      "id": "item_sparse_missing",
+      "title": "Item rows without an ItemSparse row",
+      "layer": "client",
+      "scope": "item",
+      "status": "accepted",
+      "evidence": "6,780 Item rows without ItemSparse in the hotfix export (build-only: 12,606)",
+      "impact": "Display/level/quality fields are not available for those items; the item is still returned as partial.",
+      "workaround": "Return the Item metadata with explicit missing fields; do not synthesize sparse display data.",
+      "next_step": "Model Item/ItemSparse as separate layers in the canonical schema; track counts per build."
+    },
+    {
+      "id": "item_name_missing",
+      "title": "Item with empty Display_lang",
+      "layer": "client",
+      "scope": "item",
+      "status": "open",
+      "evidence": "0 rows in the current hotfix export; guard rail for future builds",
+      "impact": "Item name is not available; search/detail would show an explicit gap.",
+      "workaround": "Return name=null with status not_available and this gap.",
+      "next_step": "Alert if non-zero on a future spike; treat as data-quality issue."
+    },
+    {
+      "id": "spell_missing_row",
+      "title": "SpellName exists but the Spell row is missing",
+      "layer": "client",
+      "scope": "spell",
+      "status": "open",
+      "evidence": "0 rows in the current hotfix export; guard rail for future builds",
+      "impact": "Text fields are unavailable; the spell is partial with a name only.",
+      "workaround": "Return name with explicit missing text fields and this gap.",
+      "next_step": "Alert if non-zero on a future spike."
+    },
+    {
+      "id": "spell_text_missing",
+      "title": "Spell with empty subtext/description/aura description",
+      "layer": "client",
+      "scope": "spell",
+      "status": "accepted",
+      "evidence": "Spell 1 has a name but empty NameSubtext_lang/Description_lang/AuraDescription_lang",
+      "impact": "Spell text is not available; the spell is still returned as partial.",
+      "workaround": "Return available name with explicit missing text fields.",
+      "next_step": "Map text fields in the vertical slice; do not infer text from other tables."
+    },
+    {
+      "id": "spell_name_missing",
+      "title": "Spell with no SpellName row",
+      "layer": "client",
+      "scope": "spell",
+      "status": "open",
+      "evidence": "0 rows in the current hotfix export (all Spell rows have SpellName)",
+      "impact": "Spell label is not available.",
+      "workaround": "Return name=null with status not_available and this gap.",
+      "next_step": "Alert if non-zero on a future spike."
+    },
+    {
+      "id": "quest_v2_stub",
+      "title": "QuestV2 is an ID/flags stub, not quest content",
+      "layer": "client",
+      "scope": "quest",
+      "status": "open",
+      "evidence": "QuestV2 has 6,715 rows (hotfix) but only ID/UniqueBitFlag/UiQuestDetailsThemeID in this export; no text/objectives",
+      "impact": "Quest text, objectives, and NPC/phase content are unavailable from the client export.",
+      "workaround": "Do not present QuestV2 as quest content; label the layer/stub explicitly.",
+      "next_step": "Use a labeled world layer (Questie/addon data) in a later phase; no client-text claim."
+    },
+    {
+      "id": "encrypted_rows_remaining",
+      "title": "Remaining encrypted/skipped rows",
+      "layer": "client",
+      "scope": "all",
+      "status": "open",
+      "evidence": "595 skipped rows with 2 missing keys after DBCache (build-only: 4,656 with 4 keys)",
+      "impact": "Partial spell/effect and other section data is unavailable; cannot distinguish encrypted from absent without per-table reports.",
+      "workaround": "Explicit skipped/not-available status; supply missing TACT keys/DBCache when legal and available.",
+      "next_step": "Patch the tool to emit per-table skipped counts; recover keys only under the legal/rights gate."
+    },
+    {
+      "id": "hotfix_historical_noops",
+      "title": "DBCache entries that are historical no-ops for this build",
+      "layer": "derived",
+      "scope": "hotfix",
+      "status": "accepted",
+      "evidence": "13,310/13,315 deletes and 36,655/37,493 reverts target IDs absent from build 1.60.1.71542; only 5 deletes and 196 shared-row changes are real",
+      "impact": "The DBCache is not a useful delta source by itself for this build; most entries do not change the exported data.",
+      "workaround": "Reconcile _hotfixes against the build-only ID sets; apply only net changes.",
+      "next_step": "Record this in the manifest/tool docs; consider a build-scoped hotfix report."
+    },
+    {
+      "id": "tool_no_per_table_reports",
+      "title": "forever-db v0.2.0 lacks per-table skipped/change reports",
+      "layer": "derived",
+      "scope": "tooling",
+      "status": "tool-limitation",
+      "evidence": "Export prints only aggregate skipped rows; _hotfixes is available but not a per-table diff report",
+      "impact": "Triaging skipped/changed rows requires external reconciliation scripts.",
+      "workaround": "Use the analysis scripts and _hotfixes/ID-set reconciliation.",
+      "next_step": "Patch or wrap the tool to emit per-table skipped and hotfix change reports."
+    },
+    {
+      "id": "api_world_layers_not_wired",
+      "title": "API and world layers are not wired",
+      "layer": "api,world",
+      "scope": "all",
+      "status": "open",
+      "evidence": "This spike reads client exports only; api/world layers have no connector or gap data",
+      "impact": "Official intent/context and world data (quest text/NPC positions) are unavailable and labeled not wired.",
+      "workaround": "Return explicit layer status not_wired; do not fabricate api/world fields.",
+      "next_step": "Add thin api/world adapters after the legal gate and schema tests."
+    },
+    {
+      "id": "no_bulk_export",
+      "title": "No bulk export or asset pack (by design)",
+      "layer": "derived,policy",
+      "scope": "all",
+      "status": "accepted",
+      "evidence": "Guardrail in PLAN.md/GOAL.md: display-only, no bulk Blizzard data or asset packs",
+      "impact": "Users cannot bulk-download the dataset; single-record reads only.",
+      "workaround": "Use the read-only single-record API/CLI and structured correction flow for gaps.",
+      "next_step": "Enforce in CLI tests and OpenAPI (no bulk paths)."
+    }
+  ]
+}
