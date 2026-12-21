@@ -6,7 +6,7 @@ Make Notthott reproducible and shippable without pretending completeness. It is 
 
 ## Current state (2026-12-21)
 
-Phases 0–2 are done:
+Phases 0–3 are done:
 
 - Durable plan/legal position and this session goal in the repo.
 - Local install/DBCache hotfix spike for `wowf` `1.60.1.71542` (enUS): 46,826 upserts /
@@ -16,14 +16,18 @@ Phases 0–2 are done:
 - Schema/toolkit spike: `toolkit/` (canonical item/spell schema, 13-gap registry, manifest,
   CLI, OpenAPI stub, 13 passing tests); report
   `/home/ian/wow-kb/notthott-schema-toolkit-spike.md`.
+- Legal/rights gate — complete 2026-12-21: matrix
+  `/home/ian/wow-kb/notthott-legal-rights-matrix.md`, committed summary `LEGAL-GATE.md`;
+  public launch NO-GO, phase 4 conditional private GO.
 
 Commits: `ca92c12` (hotfix results), `6226de8` (toolkit spike).
 
-Remaining: phase 3 legal/rights gate, phase 4 vertical slice, phase 5 validate/launch.
+Remaining: phase 4 vertical slice, phase 5 validate/launch. Phase 3 legal/rights gate complete 2026-12-21; public launch NO-GO.
 
 ## Use this in a new session
 
-**This session's objective:** Drive `PLAN.md` from phase 3 onward, in order. Do not skip the
+**This session's objective:** Drive `PLAN.md` from phase 4 onward, in order. The phase 3
+legal gate is complete; public launch remains NO-GO until G1–G8 clear. Do not skip the
 legal gate to build the vertical slice. One phase per session unless the user asks for more;
 finish each phase by updating `PLAN.md`/`GOAL.md` and committing.
 
