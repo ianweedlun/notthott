@@ -20,7 +20,7 @@ Phases 0–3 are done:
   `/home/ian/wow-kb/notthott-legal-rights-matrix.md`, committed summary `LEGAL-GATE.md`;
   public launch NO-GO, phase 4 conditional private GO.
 
-Commits: `ca92c12` (hotfix results), `6226de8` (toolkit spike).
+Commits: `ca92c12` (hotfix results), `6226de8` (toolkit spike), `69c54d1` (phase 3 legal gate).
 
 Remaining: phase 4 vertical slice, phase 5 validate/launch. Phase 3 legal/rights gate complete 2026-12-21; public launch NO-GO.
 
