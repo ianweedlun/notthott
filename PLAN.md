@@ -39,17 +39,24 @@ CDN export of `1.60.1.71542` with `forever-db` v0.2.0:
 
 **Conclusion:** CDN extraction is reproducible and fast; it proves build extraction, not hotfix-aware indexing. The hotfix path needs a local install and `DBCache.bin`.
 
-## 4. Local hotfix spike (next)
+## 4. Local hotfix spike
 
-A separate session is getting Battle.net setup. After the client is installed:
+**Status (2026-12-21): complete.** Install finished 17:49:45 EST; `DBCache.bin` applied; 0 errors.
 
-1. Verify the install path and `.build.info` (`wowf`, build, locale, build key).
-2. Run a local export with the client/`DBCache.bin`; record `dbcache_status`, hotfix upserts/deletes/reverts/errors.
-3. Compare build-only vs hotfix-applied counts and ID/field overlap.
-4. Confirm whether the 4,656 CDN skipped rows are recovered or still encrypted/skipped.
-5. Do not publish the spike DB. Keep it private until the legal/rights gate clears.
+- Build-only export: 8.28 s, 147,804,160 bytes, 1,161 tables, 1,991,540 data rows,
+  4,656 skipped (4 missing keys), 71 client keys added.
+- Hotfix export: 8.87 s, 156,938,240 bytes, 2,007,670 data rows (+16,130),
+  46,826 upserts / 13,315 deletes / 37,493 reverts / 0 errors; 172,532 `_hotfixes` entries
+  (74,898 ignored).
+- ID reconciliation: 11,878 upserts are new IDs, 5 deletes actually remove rows
+  (`SpellAuraOptions` −4, `SpellAuraRestrictions` −1), and 196 shared rows / 243 cells
+  are modified across 15 tables. Most deletes/reverts target IDs absent from this build
+  and are historical no-ops.
+- Skipped rows: 4,656 → 595 (**4,061 recovered, 87.2%**); 595 remain behind 2 missing keys.
+- Manifest: `/home/ian/wow-kb/notthott-local-spike-manifest.md`. Spike DBs stay private.
 
-**Acceptance:** a manifest with build/locale/hotfix/tool/definitions, table/row counts, skipped/encrypted rows, runtime/storage, and a clear hotfix status.
+Next: schema/toolkit spike (phase 2). Tool v0.2.0 limitation: no per-table skipped or
+per-table hotfix change report; a small patch would help.
 
 ## 5. Data layers and schema direction
 
@@ -89,7 +96,7 @@ Open legal items: client-data indexing/API distribution; art/icon policy; name/d
 ## 8. Plan phases
 
 0. **Durable plan/legal matrix** — this commit; record scope, build, legal matrix, launch wedge.
-1. **Local install/DBCache hotfix spike** — install client, verify `.build.info`, export with hotfixes, test upserts/deletes/reverts, compare to CDN-only.
+1. **Local install/DBCache hotfix spike — done 2026-12-21** (see §4 and the manifest).
 2. **Schema/toolkit spike** — layers `client`/`api`/`world`/`derived`, gap registry, thin SDK/CLI/OpenAPI, manifest/report; no bulk data.
 3. **Legal gate** — asset-by-asset matrix, art/icon policy, API distribution, name/domain; written permission if needed.
 4. **Vertical slice** — one build, item/spell, search/detail/provenance/corrections, audit log, self-host docs; no guides/comments/bulk data.
