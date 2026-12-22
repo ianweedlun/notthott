@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from . import ask, fts, gaps as gaps_mod
-from . import annot_cjber, annot_foreverdb, manifest, schema, server, world_eglink, world_polestar
+from . import annot_cjber, annot_foreverdb, diff_exports, manifest, schema, server, world_eglink, world_polestar
 
 
 def _dump(obj: Any) -> None:
@@ -223,6 +223,15 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="ISO timestamp recorded as retrieved_at (default: now, UTC)",
     )
+
+    pd = sub.add_parser(
+        "diff-exports",
+        help="deterministic per-record diff of two client exports into a private SQLite + JSON report",
+    )
+    pd.add_argument("--live", required=True, help="live (Forever) export SQLite (read-only)")
+    pd.add_argument("--era", required=True, help="Classic Era export SQLite (read-only)")
+    pd.add_argument("--out", required=True, help="private diff SQLite to write")
+    pd.add_argument("--report-json", required=True, help="JSON report to write")
     return p
 
 
@@ -325,6 +334,20 @@ def main(argv: list[str] | None = None) -> int:
         except (OSError, sqlite3.Error, ValueError) as exc:
             print(f"notthott: import-cjber failed: {exc}", file=sys.stderr)
             return 2
+
+    if args.command == "diff-exports":
+        try:
+            report = diff_exports.run_diff(args.live, args.era, args.out, args.report_json)
+        except (OSError, sqlite3.Error, ValueError) as exc:
+            print(f"notthott: diff-exports failed: {exc}", file=sys.stderr)
+            return 2
+        _dump({
+            "tables": report["tables"],
+            "kinds": {k: v["counts"] for k, v in report["kinds"].items()},
+            "runtime_seconds": report["runtime_seconds"],
+            "diff_sqlite_bytes": report["diff_sqlite_bytes"],
+        })
+        return 0
 
     if args.command == "gaps":
         gs = gaps_mod.load_gaps()
