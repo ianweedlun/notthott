@@ -20,9 +20,7 @@ Fill from actual runs. Do not invent numbers. `TBD` means not measured.
 | Correction turnaround (open → reviewed) | TBD | TBD | TBD | audit log sample |
 | Uptime / incident note | TBD | TBD | TBD | monitoring/incident log |
 | Known gaps | explicit, non-hidden | TBD | TBD | gap registry + scorecard notes |
-| Rights matrix re-check | complete before publish | TBD | TBD | LEGAL-GATE / matrix |
-| Separate owner go-ahead | recorded | TBD | TBD | launch record |
 
 **Bottom line:** this template is a measurement instrument, not a launch
-authorization. Public launch remains NO-GO until the rights matrix is re-checked
-and a separate explicit owner go-ahead is recorded.
+authorization. Launch decisions rest with the owner (see
+`OWNER-RISK-ACCEPTANCE-LAUNCH.md`).

@@ -8,7 +8,7 @@
 
 **Keep the custom deterministic core for the spike. Do not add PyDial, Rasa, or DialoStack as runtime dependencies.** The NLU is three intents and a small frame ontology; a library's generic dialogue/ontology/ML machinery is more maintenance surface than this task needs. Keep `AskEngine` as the parser seam: if phrase variety or compositional queries grow, swap the parser (HassIL or Lark) behind the same resolver/policy/executor, not the whole architecture.
 
-This is a spike recommendation, not a public-launch approval. Public launch remains NO-GO pending G1–G8 and the separate owner go-ahead.
+This is a spike recommendation, not a public-launch approval.
 
 ## What is built vs reused
 

@@ -21,7 +21,7 @@
 - NPC/quest reference (QuestV2 is an ID/flags stub; use a labeled world layer later).
 - Bulk export, data dumps, asset packs; client art optional display-only under owner risk acceptance, outside repo/build/source.
 - Private-server functionality, modded clients, or anything that changes the game.
-- Public deployment. A public launch needs a separate explicit owner go-ahead.
+- Launch decisions rest with the owner.
 
 ## 2. Data reuse and the empty-vs-NULL fix
 
@@ -103,7 +103,7 @@ No `export`, `bulk`, `dump`, or asset-pack subcommand. Exit codes: 0 success, 2 
 7. Correction intake validates record/field, writes an audit entry, and supports `approved`/`rejected`/`duplicate` without altering the oracle silently.
 8. A new operator can run `manifest` and the read paths against their own export using the self-host docs, without the spike DB.
 9. All tests pass, including the new empty-vs-NULL, class/subclass core, item 25, spell 1/3, and no-bulk tests.
-10. No public deployment in this phase; any public launch requires a separate explicit owner go-ahead.
+10. No public deployment in this phase; launch decisions rest with the owner.
 
 ## 8. Implementation backlog
 

@@ -51,7 +51,7 @@ Search-first omnibar remains primary. Ask is a side panel or inline mode. Clarif
 
 **Decision memo:** compare the custom core against PyDial/Rasa/DialoStack concepts. Record what is reused, what is built, maintenance risk, and whether the NLU is truly rule-based. Keep the custom core small: frame schema, state, policy, templates. Do not build a general chatbot platform.
 
-**Definition of done:** private spike runs end-to-end; deterministic; no freeform LLM; explicit gaps; eval cases classified; direct known-item answers match the oracle; ambiguous cases either answer correctly or ask a useful question; no regressions versus search; decision memo written. Public launch remains NO-GO pending G1–G8 and the separate owner go-ahead.
+**Definition of done:** private spike runs end-to-end; deterministic; no freeform LLM; explicit gaps; eval cases classified; direct known-item answers match the oracle; ambiguous cases either answer correctly or ask a useful question; no regressions versus search; decision memo written.
 
 ## 7. Scaffold status (2026-12-22)
 

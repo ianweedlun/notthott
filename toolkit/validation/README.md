@@ -158,7 +158,7 @@ runs and their limits.
 - `PHASE5-CLOSURE.md` — P0/P1/P2 evidence inventory, verification commands,
   findings accounting, and remaining/blocked launch gates.
 - `scorecard-template.md` — provenance coverage, uptime, correction turnaround,
-  self-host time, known gaps, and the explicit owner go-ahead field.
+  self-host time, and known gaps.
 - `scorecard-run03.md` — clean 97/97 run 03, fresh re-export, no `--accept`;
   `scorecard-run01.md` and `scorecard-run02.md` remain historical.
 - `PHASE5-MEASUREMENTS-01.md` — raw 429/redaction/correction/backup/upgrade/self-host
@@ -167,6 +167,5 @@ runs and their limits.
 Run 04 is the current clean validation baseline: 100 entities, 210 checks,
 210/210 match, 0 mismatch, 100% provenance, and no `--accept`; it adds item
 `quality` (25/33) and spell `subtext` (52/67) with the field/source matrix. The
-64-entity run 03 remains the earlier clean slice. Public launch remains NO-GO
-until the rights matrix is re-checked and a separate explicit owner go-ahead is
-recorded. This tooling does not change that.
+64-entity run 03 remains the earlier clean slice. Launch decisions rest with
+the owner (see `OWNER-RISK-ACCEPTANCE-LAUNCH.md`).

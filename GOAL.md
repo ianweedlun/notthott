@@ -22,7 +22,7 @@ Make Notthott a working, provenance-first WoW Forever reference and ask experien
 - Keep the public layer display-only/free/noncommercial; do not open-license or redistribute Blizzard data/art.
 - Treat the owner’s art risk acceptance as recorded; do not re-argue it.
 - Community annotations never override oracles or expected exports.
-- Public launch/site deployment remains behind a separate explicit owner go-ahead.
+- Launch decisions rest with the owner; the legal-gate structure was removed by owner decision on 2026-12-22 (see `OWNER-RISK-ACCEPTANCE-LAUNCH.md`).
 
 ## Current context
 
@@ -48,4 +48,4 @@ All six done-when items are complete for the private spike.
 
 **Artifacts:** `ASK-EVAL-RUN-02.md`, `toolkit/validation/ask-eval-02.csv`, `toolkit/validation/ask-eval-report-02.json`, `toolkit/validation/make_ask_eval.py`, `toolkit/validation/run_ask_eval.py`, `toolkit/notthott/ask.py`, `toolkit/tests/test_ask.py`, `PLAN.md` §14, this record.
 
-Public launch remains **NO-GO** pending the G1–G8 rights/risk review and a separate explicit owner go-ahead. Stop point reached.
+Stop point reached.

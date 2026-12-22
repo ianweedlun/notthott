@@ -169,5 +169,4 @@ export was regenerated locally and benchmarked/load-tested with the default LIKE
 path and the optional FTS5 trigram path (search p50 6.11 ms → 0.184 ms; 200-request
 load p50 237.5 → 221.3 ms, all 200 requests OK). Remaining: run the 50–100 entity
 validation against real official-source expectations (the current run uses a
-synthetic 60-entity fixture), record the scorecard, and keep public launch behind
-the separate explicit owner go-ahead.
+synthetic 60-entity fixture), and record the scorecard.

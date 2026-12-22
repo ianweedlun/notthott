@@ -1,8 +1,7 @@
 # Notthott self-host runbook
 
-Private/local read-only slice. This is not a public deployment guide. Public
-launch requires a separate explicit owner go-ahead and a re-checked rights
-matrix before any data, art, or API is published.
+Private/local read-only slice. This is not a public deployment guide. Launch
+decisions rest with the owner; see `OWNER-RISK-ACCEPTANCE-LAUNCH.md`.
 
 ## 1. Prerequisites
 
@@ -251,7 +250,6 @@ Known gaps: single node, no TLS/reverse proxy configured here, no uptime history
 
 ## 11. Public launch
 
-Public launch remains NO-GO. Before any public data/art/API publication: re-check
-the rights matrix, clear G1–G8 or the applicable basis, record a separate
-explicit owner go-ahead, and re-run the phase 5 scorecard. This runbook does not
-grant rights or clear a public deployment.
+The legal-gate structure (G1–G8) was removed by owner decision on 2026-12-22;
+see `OWNER-RISK-ACCEPTANCE-LAUNCH.md`. Launch decisions rest with the owner.
+This runbook does not grant rights or clear a public deployment.
