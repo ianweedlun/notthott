@@ -227,6 +227,53 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /zones/{zoneId}:
+    get:
+      operationId: getZonePage
+      summary: Zone page with SSR map (client art from sidecar) and layered pins
+      description: |
+        Server-rendered HTML (no JS required). The map section renders the
+        client zone art from the display-only sidecar (`--map-art-dir`,
+        served same-origin at `/map-art/{uimapId}.png`, never in git) or a
+        schematic grid when the sidecar does not serve that UiMap, plus
+        per-layer pins (quest givers, flight masters, dungeon entrances,
+        innkeepers/vendors, named AreaPOIs) and a plain table of every pin.
+        Filter with `?pins=givers,flight-masters` (absent = all layers,
+        `pins=none` = none); at most 120 pins per layer are drawn and the
+        page says when not all are shown. Unknown zones are a 404; an area
+        the world layer references but the client AreaTable lacks (1585)
+        renders an explicit `area_not_in_client_table` state.
+      parameters:
+        - name: zoneId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: pins
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Comma-separated layer ids (givers, flight-masters, dungeon-entrances, services, pois), or `none`.
+      responses:
+        '200':
+          description: Zone HTML page with map, pins, pin table, and quest list
+          content:
+            text/html:
+              schema:
+                type: string
+        '404':
+          description: Unknown zone (not in client AreaTable/QuestSort and unreferenced by the world layer)
+          content:
+            text/html:
+              schema:
+                type: string
+        '503':
+          description: World layer unavailable
+          content:
+            text/html:
+              schema:
+                type: string
   /api/v1/search:
     get:
       operationId: search

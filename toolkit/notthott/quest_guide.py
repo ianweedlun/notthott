@@ -758,8 +758,12 @@ def render_guide_html(guide: dict[str, Any]) -> str:
     return "".join(parts)
 
 
-def render_zone_html(zone_id: int, quests: list[dict]) -> str:
-    """Minimal zone page target for Show-on-map links (map art pending)."""
+def render_zone_html(zone_id: int, quests: list[dict], *, zone_name: str | None = None,
+                       map_html: str = "", state_html: str = "") -> str:
+    """Zone page: optional SSR map section (zone_map) above the quest list.
+
+    ``map_html``/``state_html`` are empty for the plain fallback page
+    (client zone tables absent), which keeps the pre-map behaviour."""
     items = []
     for q in quests:
         level = f" · level {q['level']}" if q.get("level") is not None else ""
@@ -767,9 +771,16 @@ def render_zone_html(zone_id: int, quests: list[dict]) -> str:
             f'<li id="quest-{q["id"]}"><a href="/quests/{q["id"]}">'
             f'{_esc(q["title"] or ("Quest %s" % q["id"]))}</a>{_esc(level)}</li>')
     listing = f"<ul>{''.join(items)}</ul>" if items else "<p>No quests recorded in this zone.</p>"
+    heading = _esc(zone_name) if zone_name else f"Zone {zone_id}"
+    subline = ""
+    if zone_name:
+        subline = (f'<p class="muted">Zone {zone_id} — name from the client '
+                   "AreaTable (the world layer records only the ID).</p>")
+    elif not map_html and not state_html:
+        subline = ('<p class="muted">Map art is not available yet; this page lists the quests '
+                   "recorded in this zone.</p>")
     return (
         f'<div class="wrap-detail"><div class="crumb"><a href="/">Home</a>'
         f'<span class="sep">›</span>Zone {zone_id}</div>'
-        f"<h1>Zone {zone_id}</h1>"
-        '<p class="muted">Map art is not available yet; this page lists the quests '
-        "recorded in this zone.</p>" + listing + "</div>")
+        f"<h1>{heading}</h1>" + subline + state_html + map_html
+        + "<h2>Quests in this zone</h2>" + listing + "</div>")

@@ -311,6 +311,64 @@
         }
       }
     },
+    "/zones/{zoneId}": {
+      "get": {
+        "operationId": "getZonePage",
+        "summary": "Zone page with SSR map (client art from sidecar) and layered pins",
+        "description": "Server-rendered HTML (no JS required). The map section renders the\nclient zone art from the display-only sidecar (`--map-art-dir`,\nserved same-origin at `/map-art/{uimapId}.png`, never in git) or a\nschematic grid when the sidecar does not serve that UiMap, plus\nper-layer pins (quest givers, flight masters, dungeon entrances,\ninnkeepers/vendors, named AreaPOIs) and a plain table of every pin.\nFilter with `?pins=givers,flight-masters` (absent = all layers,\n`pins=none` = none); at most 120 pins per layer are drawn and the\npage says when not all are shown. Unknown zones are a 404; an area\nthe world layer references but the client AreaTable lacks (1585)\nrenders an explicit `area_not_in_client_table` state.\n",
+        "parameters": [
+          {
+            "name": "zoneId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pins",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Comma-separated layer ids (givers, flight-masters, dungeon-entrances, services, pois), or `none`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Zone HTML page with map, pins, pin table, and quest list",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown zone (not in client AreaTable/QuestSort and unreferenced by the world layer)",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "World layer unavailable",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/search": {
       "get": {
         "operationId": "search",

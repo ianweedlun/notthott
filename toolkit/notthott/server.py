@@ -23,7 +23,7 @@ from pathlib import Path
 from threading import Lock
 from urllib.parse import parse_qs, quote, urlparse
 
-from . import ask as ask_engine, fts, manifest, quest_guide, schema, sources
+from . import ask as ask_engine, fts, manifest, quest_guide, schema, sources, zone_map
 
 MAX_RESULTS = 20
 ITEM_FIELDS = (
@@ -354,6 +354,14 @@ _SHELL_CSS = """
   .area-sugg { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; font-size: 12px; }
   .area-sugg a { font-size: 12px; border: 1px solid var(--line2); border-radius: 999px; padding: 4px 10px; text-decoration: none; white-space: nowrap; }
   .area-gaps { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
+  .zone-map { margin: 18px 0 8px; }
+  .zone-map figcaption p { margin: 6px 0; font-size: 12px; color: var(--dim); overflow-wrap: anywhere; }
+  .zone-map a:focus-visible, .zone-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .zone-chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+  .zone-chip { font-size: 12px; border: 1px solid var(--line2); border-radius: 999px; padding: 6px 12px; text-decoration: none; white-space: nowrap; color: var(--dim); }
+  .zone-chip.on { border-color: var(--accent); color: var(--accent); }
+  .zone-pin-table { min-width: 560px; }
+  .zone-pin-table th, .zone-pin-table td { font-size: 12px; }
   .source-chip { font-size: 12px; font-family: var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; margin-left: 8px; white-space: nowrap; }
   .record-provenance { border-top: 1px solid var(--line); margin-top: 22px; padding-top: 10px; }
   .pin-note { color: var(--muted); padding: 0; margin: 0; font-size: 12.5px; overflow-wrap: anywhere; }
@@ -2961,6 +2969,8 @@ class SliceHandler(BaseHTTPRequestHandler):
     world_db = ""
     polestar_db = ""
     eglink_db = ""
+    annot_db = ""
+    map_art_dir = ""
     icons_dir = ""
     rate_limits: dict[str, int] | None = None
     _limiter: RateLimiter
@@ -3154,6 +3164,22 @@ class SliceHandler(BaseHTTPRequestHandler):
                 conn.close()
             return None
 
+    def _map_art_file(self, uimap_id: int) -> Path | None:
+        """Sidecar zone art for a UiMap, or None (schematic fallback).
+
+        The sidecar lives outside the repo (display-only client art);
+        accepted layouts mirror the spike output: ``zone/art/<id>.png``,
+        ``zone/<id>.png``, then ``<id>.png`` under --map-art-dir."""
+        if not self.map_art_dir:
+            return None
+        root = Path(self.map_art_dir)
+        for candidate in (root / "zone" / "art" / f"{uimap_id}.png",
+                          root / "zone" / f"{uimap_id}.png",
+                          root / f"{uimap_id}.png"):
+            if candidate.is_file():
+                return candidate
+        return None
+
     def _quest_guide(self, ident: int, rec: dict) -> dict | None:
         """Synthesised guide (quest_guide) or None on any layer failure."""
         conns = []
@@ -3262,6 +3288,18 @@ class SliceHandler(BaseHTTPRequestHandler):
                     self._send_html(404, _html_page("Not found", "<p>Not found.</p>"))
                     return
                 self._send_bytes(200, icon_file.read_bytes(), "image/png")
+                return
+
+            map_art_match = re.fullmatch(r"/map-art/(\d+)\.png", path)
+            if map_art_match:
+                art_file = self._map_art_file(int(map_art_match.group(1)))
+                if art_file is None:
+                    self._send_html(404, _html_page("Not found", "<p>Not found.</p>"))
+                    return
+                self._send_bytes(
+                    200, art_file.read_bytes(), "image/png",
+                    {"Cache-Control": "public, max-age=86400"},
+                )
                 return
 
             if path == "/":
@@ -3440,12 +3478,92 @@ class SliceHandler(BaseHTTPRequestHandler):
                 if wconn is None:
                     self._send_html(503, _html_page("Unavailable", "<p>World layer unavailable (world_unavailable).</p>"))
                     return
+                extra_conns = []
                 try:
-                    zone_body = quest_guide.render_zone_html(
-                        zone_id, quest_guide.zone_quests(wconn, zone_id))
+                    quests = quest_guide.zone_quests(wconn, zone_id)
+                    build_version = (schema.meta(conn).get("build_version")
+                                     if schema.meta(conn) else None) or "1.60.1.71542"
+                    map_data = None
+                    try:
+                        econn = self._open_layer(self.eglink_db)
+                        aconn = self._open_layer(self.annot_db)
+                        for layer_conn in (econn, aconn):
+                            if layer_conn is not None:
+                                extra_conns.append(layer_conn)
+                        map_data = zone_map.collect_zone_map(
+                            conn, wconn, zone_id, eglink=econn, annot=aconn,
+                            client_build=build_version)
+                    except (sqlite3.Error, TypeError, ValueError, KeyError):
+                        map_data = None
+                    if map_data is None:
+                        # Client zone tables absent: pre-map plain page.
+                        zone_body = quest_guide.render_zone_html(zone_id, quests)
+                        status = 200
+                    else:
+                        resolved = map_data["resolved"]
+                        state = resolved["state"]
+                        if state == "area_not_in_client_table":
+                            # World-referenced but absent from AreaTable
+                            # (1585 precedent): explicit state, not a bare 404.
+                            state_html = zone_map.render_zone_state_html(resolved)
+                            zone_body = quest_guide.render_zone_html(
+                                zone_id, quests, state_html=state_html)
+                            status = 200
+                        elif state in ("quest_sort", "no_uimap"):
+                            state_html = zone_map.render_zone_state_html(resolved)
+                            zone_body = quest_guide.render_zone_html(
+                                zone_id, quests,
+                                zone_name=resolved.get("zone_name"),
+                                state_html=state_html)
+                            status = 200
+                        elif state == "ok":
+                            selected = zone_map.parse_pin_selection(
+                                qs["pins"][0] if qs.get("pins") else None)
+                            has_art = self._map_art_file(resolved["uimap_id"]) is not None
+                            map_html = zone_map.render_zone_map_html(
+                                map_data, selected, has_art=has_art, zone_id=zone_id)
+                            zone_body = quest_guide.render_zone_html(
+                                zone_id, quests,
+                                zone_name=resolved.get("zone_name"),
+                                map_html=map_html)
+                            status = 200
+                        else:
+                            zone_body = quest_guide.render_zone_html(zone_id, quests)
+                            status = 200
+                        if state == "area_not_in_client_table" and not quests:
+                            # No world content either: genuinely unknown zone.
+                            try:
+                                world_refs = wconn.execute(
+                                    "SELECT (SELECT COUNT(*) FROM quests WHERE zone = ?) + "
+                                    "(SELECT COUNT(*) FROM npcs WHERE zone = ?) + "
+                                    "(SELECT COUNT(*) FROM objects WHERE zone = ?)",
+                                    (zone_id, zone_id, zone_id)).fetchone()[0]
+                            except sqlite3.Error:
+                                world_refs = 0
+                            # Spawn-JSON keys also reference areas.
+                            if not world_refs:
+                                for tbl in ("npcs", "objects"):
+                                    try:
+                                        hit = wconn.execute(
+                                            f"SELECT COUNT(*) FROM {tbl} WHERE spawns LIKE ?",
+                                            (f'"{zone_id}":%',)).fetchone()[0]
+                                    except sqlite3.Error:
+                                        hit = 0
+                                    if hit:
+                                        world_refs = hit
+                                        break
+                            if not world_refs:
+                                self._send_html(404, _html_page(
+                                    "Not found",
+                                    f"<p>Unknown zone {zone_id}: not in the client "
+                                    "AreaTable/QuestSort and no world-layer records "
+                                    "reference it.</p>"))
+                                return
                 finally:
+                    for layer_conn in extra_conns:
+                        layer_conn.close()
                     wconn.close()
-                self._send_html(200, _html_page(f"zone {zone_id}", zone_body, drawer_html=_banner_html(conn, getattr(self, "code_sha", None)), icons_enabled=bool(self.icons_dir)))
+                self._send_html(status, _html_page(f"zone {zone_id}", zone_body, drawer_html=_banner_html(conn, getattr(self, "code_sha", None)), icons_enabled=bool(self.icons_dir)))
                 return
 
             if path.startswith("/quests/"):
@@ -3699,6 +3817,8 @@ def make_server(
     polestar_db: str | Path | None = None,
     eglink_db: str | Path | None = None,
     code_sha: dict[str, str] | None = None,
+    annot_db: str | Path | None = None,
+    map_art_dir: str | Path | None = None,
 ) -> ThreadingHTTPServer:
     if code_sha is None:
         code_sha = manifest.resolve_code_sha()
@@ -3706,6 +3826,8 @@ def make_server(
         polestar_db = os.environ.get("NOTTHOTT_POLESTAR_DB") or None
     if eglink_db is None:
         eglink_db = os.environ.get("NOTTHOTT_EGLINK_DB") or None
+    if annot_db is None:
+        annot_db = os.environ.get("NOTTHOTT_ANNOT_DB") or None
     handler = type(
         "SliceHandler",
         (SliceHandler,),
@@ -3718,6 +3840,8 @@ def make_server(
             "world_db": str(world_db) if world_db else "",
             "polestar_db": str(polestar_db) if polestar_db else "",
             "eglink_db": str(eglink_db) if eglink_db else "",
+            "annot_db": str(annot_db) if annot_db else "",
+            "map_art_dir": str(map_art_dir) if map_art_dir else "",
             "icons_dir": str(icons_dir) if icons_dir else "",
             "code_sha": code_sha,
             "rate_limits": rate_limits,
@@ -3756,6 +3880,8 @@ def serve(args: argparse.Namespace) -> int:
         icons_dir=getattr(args, "icons_dir", None),
         polestar_db=getattr(args, "polestar_db", None),
         eglink_db=getattr(args, "eglink_db", None),
+        annot_db=getattr(args, "annot_db", None),
+        map_art_dir=getattr(args, "map_art_dir", None),
         rate_limits=rate_limits,
     )
     print(f"Notthott slice listening on http://{args.host}:{args.port} (db={args.db})")
