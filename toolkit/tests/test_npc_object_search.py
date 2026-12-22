@@ -65,6 +65,18 @@ def make_client_db(path: str) -> None:
                 (9102, "Client Only NPC"),
             ],
         )
+        conn.execute("CREATE TABLE AreaTable (ID INTEGER, ZoneName TEXT, AreaName_lang TEXT)")
+        conn.executemany(
+            "INSERT INTO AreaTable VALUES (?, ?, ?)",
+            [
+                (10, "Testwood", "Testwood"),
+                (12, "Test Vale", "Test Vale"),
+                (40, "Test Peaks", "Test Peaks"),
+                (44, "Test Redridge", "Test Redridge"),
+            ],
+        )
+        conn.execute("CREATE TABLE QuestSort (ID INTEGER, SortName_lang TEXT)")
+        conn.executemany("INSERT INTO QuestSort VALUES (?, ?)", [(5, "Test Sort")])
         conn.execute("CREATE TABLE GameObjects (ID INTEGER, Name_lang TEXT)")
         conn.executemany(
             "INSERT INTO GameObjects VALUES (?, ?)",
@@ -128,7 +140,7 @@ def make_world_db(path: str) -> None:
             [
                 (555, "Synthetic Object", 12, '{"12": [[9.5, 8.5]]}', "[9006, 9007, 9008]", *PROV),
                 (556, "Other Object", 12, '{"12": [[9.5, 8.5]]}', "[9006]", *PROV),
-                (6001, "Trailing", 85, '{"85": [[1.0, 2.0]]}', "[]", *PROV),
+                (6001, "Trailing", 44, '{"44": [[1.0, 2.0]]}', "[]", *PROV),
                 (6002, "", 0, None, "[]", *PROV),
                 (6003, "", 331, '{"331": [[7.0, 7.0]]}', "[]", *PROV),
                 (6004, "No Spawn Object", 0, None, "[]", *PROV),
@@ -203,6 +215,8 @@ class NpcDetailTests(NpcObjectSearchBase):
         self.assertEqual(f["level"], "20-21")
         self.assertEqual(f["zone_id"], 10)
         self.assertEqual(f["zone_kind"], "area")
+        self.assertEqual(f["zone_name"], "Testwood")
+        self.assertEqual(f["zone_name_source"], "client:AreaTable.AreaName_lang")
         self.assertEqual(f["spawns"], {"point_count": 3, "zones": [10, 44]})
         self.assertEqual(f["gives_quests"], [
             {"id": 9001, "title": "Synthetic Quest"},
@@ -220,7 +234,11 @@ class NpcDetailTests(NpcObjectSearchBase):
         self.assertEqual(rec["provenance"]["client_name"]["build"], CLIENT_BUILD)
         self.assertIn("world:questie npcs.spawns", rec["provenance"]["spawns"]["source"])
         self.assertEqual(rec["world"]["target_build"], TARGET_BUILD)
-        self.assertIn("zone_name_not_resolved", rec["gaps"])
+        self.assertNotIn("zone_name_not_resolved", rec["gaps"])
+        zn_prov = rec["provenance"]["zone_name"]
+        self.assertEqual((zn_prov["layer"], zn_prov["build"], zn_prov["status"], zn_prov["source"]),
+                         ("client", CLIENT_BUILD, "available", "client:AreaTable.AreaName_lang"))
+        self.assertEqual(rec["provenance"]["zone_name_source"], zn_prov)
 
     def test_npc_world_only_client_name_missing(self):  # D1 analogue
         status, rec, _ = self._get("/api/v1/npcs/222")
@@ -246,6 +264,10 @@ class NpcDetailTests(NpcObjectSearchBase):
         self.assertEqual(rec["missing"], ["spawns"])
         self.assertEqual(rec["fields"]["zone_id"], 0)
         self.assertEqual(rec["fields"]["zone_kind"], "unspecified")
+        self.assertIsNone(rec["fields"]["zone_name"])
+        self.assertIsNone(rec["fields"]["zone_name_source"])
+        self.assertIn("zone_name_not_resolved", rec["gaps"])
+        self.assertEqual(rec["provenance"]["zone_name"]["reason_code"], "zone_name_not_resolved")
         self.assertIsNone(rec["fields"]["spawns"])
         self.assertEqual(rec["provenance"]["spawns"]["reason_code"], "spawns_missing")
         self.assertEqual(rec["provenance"]["spawns"]["reason"], SPAWNS_MISSING)
@@ -292,6 +314,8 @@ class NpcDetailTests(NpcObjectSearchBase):
             self.assertIsNone(rec["fields"][field])
             self.assertEqual(rec["provenance"][field]["reason_code"], "world_row_missing")
             self.assertEqual(rec["provenance"][field]["reason"], WORLD_ROW_MISSING)
+        self.assertIsNone(rec["fields"]["zone_name"])
+        self.assertEqual(rec["provenance"]["zone_name"]["reason_code"], "world_row_missing")
         for field in ("level", "zone_id", "spawns"):
             self.assertIn(field, rec["missing"])
         _, _, html = self._get("/npcs/9102")
@@ -318,11 +342,13 @@ class NpcDetailTests(NpcObjectSearchBase):
             '<div class="crumb">NPCs<span class="sep">›</span>Synthetic Finisher</div>',
             html,
         )
-        # first line names level/kind with no raw zone ID; the zone/spawn
-        # rows in the grid still carry the raw IDs (QA-05 RED-2)
-        self.assertIn('<p class="firstline">Synthetic Finisher is a level 21 NPC.</p>', html)
+        # first line names level/kind and the resolved zone name (never a
+        # raw zone ID alone, QA-05 RED-2); spawn rows still carry raw IDs
+        self.assertIn('<p class="firstline">Synthetic Finisher is a level 21 NPC in Testwood (ID 10).</p>', html)
         firstline = html.split('<p class="firstline">', 1)[1].split("</p>", 1)[0]
-        self.assertNotIn("zone", firstline)
+        self.assertNotIn("zone 10", firstline)
+        self.assertIn("Zone: Testwood (ID 10)", html)
+        self.assertIn("name from the client AreaTable", html)
         self.assertIn("1 spawn points in zone 10", html)
         self.assertIn('<div class="grid record-grid">', html)
         self.assertNotIn('class="source-chip"', html.split("<details>", 1)[0])
@@ -362,6 +388,8 @@ class ObjectDetailTests(NpcObjectSearchBase):
         self.assertEqual(rec["kind"], "object")
         self.assertEqual(rec["availability"], "available")
         self.assertEqual(rec["fields"]["name"], "Synthetic Object")
+        self.assertEqual(rec["fields"]["zone_name"], "Test Vale")
+        self.assertEqual(rec["fields"]["zone_name_source"], "client:AreaTable.AreaName_lang")
         self.assertEqual(rec["fields"]["spawns"], {"point_count": 1, "zones": [12]})
         self.assertEqual(rec["fields"]["linked_quests"], [
             {"id": 9006, "title": "Object Start Quest", "role": "starts"},
@@ -381,6 +409,7 @@ class ObjectDetailTests(NpcObjectSearchBase):
         self.assertEqual(rec["missing"], ["spawns"])
         self.assertEqual(rec["fields"]["zone_id"], 0)
         self.assertEqual(rec["fields"]["zone_kind"], "unspecified")
+        self.assertIsNone(rec["fields"]["zone_name"])
         self.assertEqual(rec["fields"]["linked_quests"], [])
         status, _, html = self._get("/objects/6004")
         self.assertIn("none recorded in the world layer", html)
@@ -401,6 +430,8 @@ class ObjectDetailTests(NpcObjectSearchBase):
         self.assertEqual(status, 200)
         self.assertEqual(rec["fields"]["name"], "")
         self.assertEqual(rec["fields"]["zone_id"], 331)
+        self.assertIsNone(rec["fields"]["zone_name"])
+        self.assertIn("zone_name_not_resolved", rec["gaps"])
         self.assertEqual(rec["availability"], "available")
         self.assertEqual(rec["missing"], [])
 
@@ -411,6 +442,9 @@ class ObjectDetailTests(NpcObjectSearchBase):
         self.assertEqual(rec["fields"]["client_name"], "Trailing ")
         self.assertTrue(rec["fields"]["name_conflict"])
         self.assertIn("name_conflict", rec["gaps"])
+        self.assertEqual(rec["fields"]["zone_id"], 44)
+        self.assertEqual(rec["fields"]["zone_name"], "Test Redridge")
+        self.assertNotIn("zone_name_not_resolved", rec["gaps"])
         _, _, html = self._get("/objects/6001")
         self.assertIn("Trailing ", html)
         self.assertIn(CONFLICT_REASON, html)
@@ -449,10 +483,11 @@ class ObjectDetailTests(NpcObjectSearchBase):
             html,
         )
         self.assertIn(
-            '<p class="firstline">Synthetic Object is an object.</p>', html
+            '<p class="firstline">Synthetic Object is an object in Test Vale (ID 12).</p>', html
         )
         firstline = html.split('<p class="firstline">', 1)[1].split("</p>", 1)[0]
-        self.assertNotIn("zone", firstline)
+        self.assertNotIn("zone 12", firstline)
+        self.assertIn("Zone: Test Vale (ID 12)", html)
         self.assertIn('<div class="grid record-grid">', html)
         self.assertNotIn('class="source-chip"', html.split("<details>", 1)[0])
         self.assertNotIn('href="/">Search</a>', html)

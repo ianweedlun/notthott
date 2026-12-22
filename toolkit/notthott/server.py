@@ -705,14 +705,14 @@ _EMBED_JS = r"""
     } else if (rec.kind === 'quest') {
       if (f.level != null) line('Level ' + f.level + ' quest');
       line(f.objective_text);
-      if (f.zone_id != null) line('Zone ID ' + f.zone_id + ' (name not resolved)');
+      if (f.zone_id != null) line(f.zone_name ? 'Zone: ' + f.zone_name + ' (ID ' + f.zone_id + ')' : 'Zone ID ' + f.zone_id + ' (name not resolved)');
     } else if (rec.kind === 'npc') {
       if (f.level != null && f.level !== '') line('Level ' + f.level);
-      if (f.zone_id != null) line('Zone ID ' + f.zone_id + ' (name not resolved)');
+      if (f.zone_id != null) line(f.zone_name ? 'Zone: ' + f.zone_name + ' (ID ' + f.zone_id + ')' : 'Zone ID ' + f.zone_id + ' (name not resolved)');
       if (f.spawns && f.spawns.point_count != null) line(f.spawns.point_count + ' spawn point(s) recorded');
       if (f.gives_quests && f.gives_quests.length) line('Gives ' + f.gives_quests.length + ' quest(s)');
     } else if (rec.kind === 'object') {
-      if (f.zone_id != null) line('Zone ID ' + f.zone_id + ' (name not resolved)');
+      if (f.zone_id != null) line(f.zone_name ? 'Zone: ' + f.zone_name + ' (ID ' + f.zone_id + ')' : 'Zone ID ' + f.zone_id + ' (name not resolved)');
       if (f.spawns && f.spawns.point_count != null) line(f.spawns.point_count + ' spawn point(s) recorded');
       if (f.linked_quests && f.linked_quests.length) line('Linked to ' + f.linked_quests.length + ' quest(s)');
     } else {
@@ -1757,6 +1757,33 @@ def _quest_na_html(prov: dict) -> str:
     return f'<span class="missing">not available</span>' + (f" — {_qescape(reason)}" if reason else "")
 
 
+def _zone_value_html(fields: dict, prov: dict) -> str:
+    """Zone grid value: resolved name from the client layer, else raw ID + caveat."""
+    zone_id = fields.get("zone_id")
+    if zone_id is None:
+        return _quest_na_html(prov.get("zone_id") or {})
+    if zone_id == 0:
+        return "Zone not recorded (ID 0)"
+    zone_name = fields.get("zone_name")
+    if zone_name:
+        source = fields.get("zone_name_source") or ""
+        table = "QuestSort" if "QuestSort" in source else "AreaTable"
+        note = f"name from the client {table} (the world layer records only the ID)"
+        return f"Zone: {_qescape(zone_name)} (ID {zone_id}) — {_qescape(note)}"
+    zone_reason = (prov.get("zone_name") or {}).get("reason") or (
+        "Zone names are not resolved in this release; the zone is shown as its raw ID."
+    )
+    return f"{zone_id} — {_qescape(zone_reason)}"
+
+
+def _zone_phrase(fields: dict) -> str:
+    """' in <name> (ID <id>)' for a resolved zone, else '' (never a raw ID alone)."""
+    zone_name = fields.get("zone_name")
+    if zone_name:
+        return f" in {zone_name} (ID {fields.get('zone_id')})"
+    return ""
+
+
 def _quest_group_html(group: dict, prov: dict) -> str:
     if prov.get("status") == "not_available" and prov.get("reason_code") in (
         "world_row_missing", "giver_not_recorded", "finisher_not_recorded",
@@ -1819,25 +1846,19 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
             bits.append(f"Level {fields['level']} quest")
         else:
             bits.append("Quest")
-        # No raw zone ID in the first line; the zone row in the grid below
-        # says it is not resolved and shown as its raw ID (QA-05 RED-2).
+        # Resolved zone names may appear; never a raw zone ID alone in the
+        # first line (QA-05 RED-2), so unresolved zones are omitted here and
+        # explained in the zone row below.
         giver_names = [e["name"] for e in fields["givers"]["npcs"] + fields["givers"]["objects"] + fields["givers"]["items"] if e.get("name")]
         finisher_names = [e["name"] for e in fields["finishers"]["npcs"] + fields["finishers"]["objects"] + fields["finishers"]["items"] if e.get("name")]
-        sentence = " ".join(bits)
+        sentence = " ".join(bits) + _zone_phrase(fields)
         if giver_names:
             sentence += f" — given by {giver_names[0]}"
         if finisher_names:
             sentence += f"{', ' if giver_names else ' — '}finished by {finisher_names[0]}"
         first_line = sentence + "."
 
-    zone_value: str
-    if fields.get("zone_id") is None:
-        zone_value = _quest_na_html(prov.get("zone_id") or {})
-    elif fields["zone_id"] == 0:
-        zone_value = "Zone not recorded (ID 0)"
-    else:
-        zone_reason = "Zone names are not resolved in this release; the zone is shown as its raw ID."
-        zone_value = f"{fields['zone_id']} — {_qescape(zone_reason)}"
+    zone_value = _zone_value_html(fields, prov)
 
     rows: list[str] = []
     rows.append(row("ID", "id", str(ident)))
@@ -1992,24 +2013,18 @@ def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str,
         )
     else:
         subject = name if name else f"This {kind_label.lower()}"
-        # No raw zone ID in the first line; the zone row in the grid below
-        # says it is not resolved and shown as its raw ID (QA-05 RED-2).
+        # Resolved zone names may appear; never a raw zone ID alone here
+        # (QA-05 RED-2) — unresolved zones are explained in the grid below.
+        zone_phrase = _zone_phrase(fields)
         if is_npc:
             if fields.get("level") is not None:
-                first_line = f"{subject} is a level {fields['level']} NPC."
+                first_line = f"{subject} is a level {fields['level']} NPC{zone_phrase}."
             else:
-                first_line = f"{subject} is an NPC."
+                first_line = f"{subject} is an NPC{zone_phrase}."
         else:
-            first_line = f"{subject} is an object."
+            first_line = f"{subject} is an object{zone_phrase}."
 
-    zone_id = fields.get("zone_id")
-    if zone_id is None:
-        zone_value = _quest_na_html(prov.get("zone_id") or {})
-    elif zone_id == 0:
-        zone_value = "Zone not recorded (ID 0)"
-    else:
-        zone_reason = "Zone names are not resolved in this release; the zone is shown as its raw ID."
-        zone_value = f"{zone_id} — {_qescape(zone_reason)}"
+    zone_value = _zone_value_html(fields, prov)
 
     spawns = fields.get("spawns")
     if spawns is None:
