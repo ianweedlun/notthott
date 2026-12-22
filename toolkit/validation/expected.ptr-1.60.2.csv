@@ -1,0 +1,654 @@
+kind,id,field,expected,source,url,retrieved_at
+item,25,name,Worn Shortsword,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,25,item_level,2,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,25,required_level,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,25,quality,Common,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,25,inventory_type,21,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,25,class_id,2,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,25,subclass_id,7,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,25,material,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,25,icon_id,135274,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,1047,name,Deprecated Heavy Blunderbuss,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,1047,item_level,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,1047,required_level,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,1047,quality,Common,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,1047,inventory_type,26,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,1047,class_id,2,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,1047,subclass_id,3,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,1047,material,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,1047,icon_id,134537,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,1598,name,Rot Blossom,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,1598,item_level,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,1598,required_level,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,1598,quality,Common,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,1598,inventory_type,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,1598,class_id,12,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,1598,subclass_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,1598,material,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,1598,icon_id,134187,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,2170,name,Deprecated Shield of the Spider Princess,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,2170,item_level,20,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,2170,required_level,15,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,2170,quality,Poor,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,2170,inventory_type,14,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,2170,class_id,4,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,2170,subclass_id,6,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,2170,material,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,2170,icon_id,134321,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,2616,name,Shimmering Silk Robes,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,2616,item_level,23,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,2616,required_level,18,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,2616,quality,Common,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,2616,inventory_type,20,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,2616,class_id,4,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,2616,subclass_id,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,2616,material,7,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,2616,icon_id,132645,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,3071,name,Striking Hatchet,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,3071,item_level,12,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,3071,required_level,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,3071,quality,Common,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,3071,inventory_type,21,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,3071,class_id,2,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,3071,subclass_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,3071,material,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,3071,icon_id,132402,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,3476,name,Gray Bear Tongue,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,3476,item_level,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,3476,required_level,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,3476,quality,Common,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,3476,inventory_type,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,3476,class_id,12,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,3476,subclass_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,3476,material,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,3476,icon_id,132121,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,3825,name,Elixir of Lesser Fortitude,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,3825,item_level,35,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,3825,required_level,25,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,3825,quality,Common,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,3825,inventory_type,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,3825,class_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,3825,subclass_id,2,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,3825,material,3,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,3825,icon_id,134823,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,4214,name,Grimoire of Life Drain III,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,4214,description,Teaches Drain Life (Rank 3).,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,4214,item_level,30,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,4214,required_level,30,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,4214,quality,Common,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,4214,inventory_type,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,4214,class_id,9,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,4214,subclass_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,4214,material,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,4214,icon_id,133738,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,4581,name,Patch of Fine Fur,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,4581,item_level,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,4581,required_level,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,4581,quality,Poor,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,4581,inventory_type,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,4581,class_id,15,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,4581,subclass_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,4581,material,8,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,4581,icon_id,134353,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,4965,name,Bloodhoof Hand Axe,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,4965,item_level,10,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,4965,required_level,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,4965,quality,Common,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,4965,inventory_type,21,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,4965,class_id,2,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,4965,subclass_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,4965,material,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,4965,icon_id,132402,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,5355,name,Beastmaster's Girdle,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,5355,item_level,28,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,5355,required_level,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,5355,quality,Uncommon,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,5355,inventory_type,6,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,5355,class_id,4,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,5355,subclass_id,2,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,5355,material,8,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,5355,icon_id,132493,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,5705,name,Tablet of Healing Totem III,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,5705,item_level,20,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,5705,required_level,20,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,5705,quality,Common,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,5705,inventory_type,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,5705,class_id,9,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,5705,subclass_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,5705,material,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,5705,icon_id,134459,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,6194,name,Barreling Reaper,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,6194,item_level,32,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,6194,required_level,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,6194,quality,Uncommon,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,6194,inventory_type,21,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,6194,class_id,2,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,6194,subclass_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,6194,material,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,6194,icon_id,132408,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,6757,name,Jaina's Signet Ring,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,6757,item_level,38,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,6757,required_level,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,6757,quality,Uncommon,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,6757,inventory_type,11,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,6757,class_id,4,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,6757,subclass_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,6757,material,5,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,6757,icon_id,133347,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,7498,name,Top of Gelkak's Key,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,7498,item_level,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,7498,required_level,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,7498,quality,Common,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,7498,inventory_type,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,7498,class_id,12,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,7498,subclass_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,7498,material,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,7498,icon_id,134235,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,8428,name,Laden Dew Gland,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,8428,item_level,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,8428,required_level,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,8428,quality,Common,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,8428,inventory_type,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,8428,class_id,12,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,8428,subclass_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,8428,material,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,8428,icon_id,134374,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,8986,name,Codex of Shackle Undead II,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,8986,description,Teaches Prayer of Healing (Rank 2).,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,8986,item_level,40,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,8986,required_level,40,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,8986,quality,Common,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,8986,inventory_type,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,8986,class_id,9,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,8986,subclass_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,8986,material,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,8986,icon_id,133741,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,9439,name,Untested Hyena Sample,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,9439,item_level,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,9439,required_level,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,9439,quality,Common,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,9439,inventory_type,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,9439,class_id,12,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,9439,subclass_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,9439,material,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,9439,icon_id,134370,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,10546,name,Deadly Scope,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,10546,item_level,42,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,10546,required_level,30,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,10546,quality,Common,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,10546,inventory_type,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,10546,class_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,10546,subclass_id,14,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,10546,material,8,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,10546,icon_id,134441,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,11269,name,Intact Elemental Core,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,11269,item_level,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,11269,required_level,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,11269,quality,Common,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,11269,inventory_type,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,11269,class_id,12,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,11269,subclass_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,11269,material,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,11269,icon_id,135231,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,12212,name,Jungle Stew,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,12212,item_level,45,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,12212,required_level,35,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,12212,quality,Common,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,12212,inventory_type,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,12212,class_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,12212,subclass_id,5,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,12212,material,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,12212,icon_id,132804,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,12783,name,Heartseeker,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,12783,item_level,63,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,12783,required_level,58,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,12783,quality,Rare,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,12783,inventory_type,13,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,12783,class_id,2,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,12783,subclass_id,15,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,12783,material,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,12783,icon_id,135315,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,13519,name,Recipe: Flask of the Titans,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,13519,description,Teaches you how to make a Flask of the Titans.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,13519,item_level,60,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,13519,required_level,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,13519,quality,Uncommon,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,13519,inventory_type,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,13519,class_id,9,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,13519,subclass_id,6,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,13519,material,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,13519,icon_id,134942,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,14046,name,Runecloth Bag,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,14046,item_level,52,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,14046,required_level,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,14046,quality,Common,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,14046,inventory_type,18,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,14046,class_id,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,14046,subclass_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,14046,material,8,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,14046,icon_id,133652,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,15404,name,Breakwater Girdle,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,15404,item_level,18,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,15404,required_level,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,15404,quality,Uncommon,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,15404,inventory_type,6,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,15404,class_id,4,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,15404,subclass_id,3,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,15404,material,5,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,15404,icon_id,132499,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,16067,name,Test Fire Res Ring,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,16067,item_level,61,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,16067,required_level,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,16067,quality,Rare,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,16067,inventory_type,11,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,16067,class_id,4,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,16067,subclass_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,16067,material,3,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,16067,icon_id,133343,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,16531,name,Blood Guard's Chain Boots,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,16531,item_level,63,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,16531,required_level,58,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,16531,quality,Rare,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,16531,inventory_type,8,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,16531,class_id,4,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,16531,subclass_id,3,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,16531,material,5,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,16531,icon_id,132539,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,17507,name,Slidore's Beacon,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,17507,item_level,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,17507,required_level,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,17507,quality,Common,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,17507,inventory_type,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,17507,class_id,12,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,17507,subclass_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,17507,material,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,17507,icon_id,135148,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,18430,name,First Sergeant's Plate Bracers,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,18430,item_level,50,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,18430,required_level,45,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,18430,quality,Rare,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,18430,inventory_type,9,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,18430,class_id,4,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,18430,subclass_id,4,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,18430,material,6,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,18430,icon_id,132618,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,19049,name,Timbermaw Brawlers,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,19049,item_level,61,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,19049,required_level,56,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,19049,quality,Rare,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,19049,inventory_type,10,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,19049,class_id,4,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,19049,subclass_id,2,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,19049,material,8,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,19049,icon_id,132960,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,19532,name,Caretaker's Cape,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,19532,item_level,43,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,19532,required_level,38,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,19532,quality,Rare,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,19532,inventory_type,16,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,19532,class_id,4,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,19532,subclass_id,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,19532,material,7,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,19532,icon_id,133765,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,20052,name,Highlander's Leather Boots,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,20052,item_level,63,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,20052,required_level,58,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,20052,quality,Rare,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,20052,inventory_type,8,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,20052,class_id,4,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,20052,subclass_id,2,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,20052,material,8,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,20052,icon_id,132562,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,20406,name,Twilight Cultist Mantle,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,20406,item_level,60,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,20406,required_level,60,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,20406,quality,Uncommon,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,20406,inventory_type,3,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,20406,class_id,4,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,20406,subclass_id,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,20406,material,7,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,20406,icon_id,135036,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,20951,name,Narain's Scrying Goggles,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,20951,item_level,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,20951,required_level,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,20951,quality,Common,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,20951,inventory_type,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,20951,class_id,12,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,20951,subclass_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,20951,material,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,20951,icon_id,133149,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,21417,name,Ring of Unspoken Names,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,21417,item_level,65,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,21417,required_level,60,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,21417,quality,Epic,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,21417,inventory_type,11,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,21417,class_id,4,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,21417,subclass_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,21417,material,4,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,21417,icon_id,133425,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,22058,name,Valentine's Day Stationery,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,22058,item_level,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,22058,required_level,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,22058,quality,Common,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,22058,inventory_type,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,22058,class_id,15,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,22058,subclass_id,3,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,22058,material,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,22058,icon_id,135453,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,22527,name,Core of Elements,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,22527,item_level,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,22527,required_level,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,22527,quality,Common,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,22527,inventory_type,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,22527,class_id,12,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,22527,subclass_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,22527,material,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,22527,icon_id,134139,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,23300,name,Knight-Captain's Plate Hauberk,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,23300,item_level,68,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,23300,required_level,60,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,23300,quality,Rare,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,23300,inventory_type,5,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,23300,class_id,4,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,23300,subclass_id,4,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,23300,material,6,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,23300,icon_id,132751,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,208219,name,Bottom-Left Map Piece,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,208219,description,A torn piece of what seems to be a map...,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,208219,item_level,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,208219,required_level,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,208219,quality,Common,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,208219,inventory_type,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,208219,class_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,208219,subclass_id,8,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,208219,material,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,208219,icon_id,134327,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,213125,name,Rune of Invigoration,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,213125,description,Teaches you a new Engraving ability.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,213125,item_level,40,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,213125,required_level,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,213125,quality,Uncommon,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,213125,inventory_type,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,213125,class_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,213125,subclass_id,8,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,213125,material,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,213125,icon_id,134419,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,220014,name,Nightmare Incursions: Ashenvale Mission XVI,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,220014,description,This message will self-destruct when you accept it. The Field Captain will disavow all knowledge of your actions.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,220014,item_level,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,220014,required_level,37,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,220014,quality,Uncommon,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,220014,inventory_type,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,220014,class_id,12,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,220014,subclass_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,220014,material,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,220014,icon_id,133471,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,225687,name,Rune of Infernal Armor,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,225687,description,Teaches you a new Engraving ability.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,225687,item_level,60,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,225687,required_level,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,225687,quality,Uncommon,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,225687,inventory_type,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,225687,class_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,225687,subclass_id,8,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,225687,material,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,225687,icon_id,134419,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,231796,name,Depleted Scythe of Chaos (Devouring),"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,231796,item_level,71,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,231796,required_level,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,231796,quality,Epic,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,231796,inventory_type,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,231796,class_id,12,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,231796,subclass_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,231796,material,2,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,231796,icon_id,135201,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,248006,name,Militia Sword,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,248006,item_level,12,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,248006,required_level,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,248006,quality,Uncommon,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,248006,inventory_type,21,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,248006,class_id,2,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,248006,subclass_id,7,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,248006,material,2,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,248006,icon_id,132321,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,250531,name,Acolyte's Silvered Chain Helm,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,250531,item_level,25,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,250531,required_level,20,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,250531,quality,Rare,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,250531,inventory_type,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,250531,class_id,4,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,250531,subclass_id,3,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,250531,material,5,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,250531,icon_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,251917,name,Falorne's Homemade Tart,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,251917,item_level,5,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,251917,required_level,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,251917,quality,Common,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,251917,inventory_type,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,251917,class_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,251917,subclass_id,8,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,251917,material,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,251917,icon_id,2066016,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,252885,name,Pattern: Tooled Leather Bracers,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,252885,description,Teaches you how to craft Tooled Leather Bracers.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,252885,item_level,59,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,252885,required_level,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,252885,quality,Uncommon,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,252885,inventory_type,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,252885,class_id,9,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,252885,subclass_id,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,252885,material,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,252885,icon_id,134942,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,254134,name,Pattern: Mooncloth Reagent Bag,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,254134,description,Teaches you how to craft Mooncloth Reagent Bag.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,254134,item_level,60,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,254134,required_level,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,254134,quality,Uncommon,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,254134,inventory_type,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,254134,class_id,9,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,254134,subclass_id,2,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,254134,material,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,254134,icon_id,134939,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,263418,name,Shadowsong Family Signet,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,263418,item_level,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,263418,required_level,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,263418,quality,Common,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,263418,inventory_type,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,263418,class_id,12,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,263418,subclass_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,263418,material,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,263418,icon_id,4638422,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,268344,name,Saltwater Murloc Eye,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,268344,item_level,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,268344,required_level,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,268344,quality,Common,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,268344,inventory_type,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,268344,class_id,12,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,268344,subclass_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,268344,material,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,268344,icon_id,136155,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,271762,name,Al'Aketh Zealot's Leggings,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,271762,item_level,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,271762,required_level,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,271762,quality,Common,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,271762,inventory_type,7,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,271762,class_id,4,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,271762,subclass_id,5,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,271762,material,7,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,271762,icon_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,272609,name,Premier Linked Greaves,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,272609,item_level,60,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,272609,required_level,55,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,272609,quality,Rare,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,272609,inventory_type,8,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,272609,class_id,4,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,272609,subclass_id,3,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,272609,material,5,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,272609,icon_id,132541,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,273401,name,Premier Marshal's Dreamhide Legguards,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,273401,item_level,70,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,273401,required_level,60,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,273401,quality,Epic,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,273401,inventory_type,7,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,273401,class_id,4,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,273401,subclass_id,2,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,273401,material,8,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,273401,icon_id,134586,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,274045,name,Twisted Earth Totem,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,274045,item_level,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,274045,required_level,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,274045,quality,Common,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,274045,inventory_type,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,274045,class_id,12,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,274045,subclass_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,274045,material,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,274045,icon_id,310733,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,275611,name,Bileblister Girdle,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,275611,item_level,58,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,275611,required_level,53,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,275611,quality,Rare,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,275611,inventory_type,6,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,275611,class_id,4,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,275611,subclass_id,2,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,275611,material,8,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,275611,icon_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,277045,name,Cloudy Windraveled Drapes,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,277045,item_level,35,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,277045,required_level,30,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,277045,quality,Uncommon,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,277045,inventory_type,3,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,277045,class_id,4,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,277045,subclass_id,2,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,277045,material,8,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,277045,icon_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,279307,name,Pattern: Wild Leather Armor Kit,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,279307,description,Teaches you how to craft Wild Leather Armor Kit.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,279307,item_level,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,279307,required_level,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,279307,quality,Epic,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,279307,inventory_type,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,279307,class_id,9,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,279307,subclass_id,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,279307,material,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,279307,icon_id,134941,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,281657,name,Corrupted Riverglades Pendant,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,281657,description,"Once as pure as the rivers that flow through the Riverglades, now defiled.","PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,281657,item_level,41,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,281657,required_level,36,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,281657,quality,Rare,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,281657,inventory_type,2,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,281657,class_id,4,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,281657,subclass_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,281657,material,3,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,281657,icon_id,133298,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,294110,name,Big Bauble Bag,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,294110,item_level,60,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,294110,required_level,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,294110,quality,Rare,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,294110,inventory_type,18,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,294110,class_id,1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,294110,subclass_id,0,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,294110,material,8,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+item,294110,icon_id,133645,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,5,name,Death Touch,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,5,description,Instantly Kills the target.  I hope you feel good about yourself now.....,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,2055,name,Heal,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,2055,subtext,Rank 2,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,2055,description,Heal your target for $s1.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,4229,name,Indomitable Spirit,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,4229,subtext,Rank 8,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,4229,description,Your Spirit is increased by $s1.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,5257,name,Thunderbrew,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,5257,description,Increases Stamina by $s1.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,5257,aura_description,Stamina increased by $w1.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,6515,name,Sharp Weapon +3,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,6515,subtext,Rank 1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,6515,description,A razor edge increases your damage with this weapon by 3.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,7826,name,Fishing Skill +20,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,7826,description,Increased Fishing +$s1.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,9106,name,Increased Intellect 10,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,9106,description,+$s1 Intellect.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,10669,name,Strike of the Scorpok,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,10669,description,Increases Agility by $s1 when consumed. Effect lasts for 60 minutes.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,10669,aura_description,Increases Agility by $s1.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,12020,name,Call of the Grave,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,12020,description,Inflicts $s1 Shadow damage to nearby enemies after $t1 sec.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,12020,aura_description,$s1 Shadow damage inflicted after $t1 sec.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,13868,name,Enchant Gloves - Advanced Herbalism,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,13868,description,Permanently enchant gloves to grant +5 herbalism skill.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,14728,name,Increased Arcane Resist 26,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,14728,description,+$s1 Arcane Resistance.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,15897,name,Increased 1H Sword,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,15897,description,Increased Swords +$s1.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,17152,name,Destiny,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,17152,description,Increases Strength by $s1 for $d.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,17152,aura_description,Strength increased by $s1.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,18137,name,Shadowguard,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,18137,subtext,Rank 1,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,18137,description,"The caster is surrounded by shadows.  When a spell, melee or ranged attack hits the caster, the attacker will be struck for $28377s1 Shadow damage.  Attackers can only be damaged once every few seconds.  This damage causes no threat.  $n charges.  Lasts $d.","PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,18137,aura_description,Causes $s1 Shadow damage to attacker on hit.  This damage causes no threat.  $n charges.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,19692,name,Tame Swoop,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,19692,description,"Begins taming a Swoop to be your companion for 10 minutes.  If you lose the beast's attention for any reason, the taming process will fail.","PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,19692,aura_description,Taming Swoop.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,20732,name,Attack Power 15,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,20732,description,+$s1 Attack Power.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,21949,name,Rend,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,21949,description,Wounds the target causing them to bleed for $o1 damage over $d.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,21949,aura_description,Bleeding for $s1 damage every $t1 sec.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,23447,name,Transporter Malfunction,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,23447,aura_description,TRANSPORTER FAILURE!!!   SPACIAL LOCK NOT ACHIEVED!! LOCATION UNDETERMINED!,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,24667,name,Increase Frost Dam 72,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,24667,description,Increases damage done by Frost spells and effects by up to $s1.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,26155,name,Increase Spell Dam 59,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,26155,description,Increases damage and healing done by magical spells and effects by up to $s1.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,27774,name,The Furious Storm,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,27774,description,Chance on spell cast to increase your damage and healing by up to $27775s1 for $27775d.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,29641,name,Shadow Shot,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,29641,description,Fires a Shadow Shot at the target for $s1 Shadow damage.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,402864,name,Engrave Helm - Eye of the Void,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,402864,description,"Engrave your helm with the Eye of the Void rune:
+
+$@spellicon402789
+$@spelldesc402789","PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,415744,name,Precise Timing,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,415744,description,"Gain the Precision Timing ability:
+
+$@spellicon402922
+$@spelldesc402922","PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,429147,name,Stun,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,429147,aura_description,Stunned.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,437617,name,Demolishing Smash,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,437617,aura_description,Movement speed reduced by $s1%.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,446545,name,Echoes of Insanity,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,446545,description,Healing spells have a chance to increase your healing by up to $s1 for $446541d.  This has no effect outside of areas under the influence of the Nightmare.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,460766,name,Berserker Charge,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,460766,description,"Charges an enemy, inflicting normal damage plus $s3 and stuns the opponent for $d.","PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,467830,name,Hybrid Healing/Spell Dam 15/5,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,467830,description,Increases healing done by up to $s1 and damage done by up to $s2 for all magical spells and effects.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,1213833,name,Damage Shield +20,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,1213833,description,"Permanently cause an item worn on the chest, legs, hands or feet to cause 20 Nature damage to the attacker when struck in combat.  Only usable on items level 45 and above.","PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,1219850,name,Soul of Winter's Grasp,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,1219850,description,"Permanently imbue your shoulders with the Soul of Winter's Grasp:
+
+$@spelldesc468425","PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,1223795,name,Increase Spell Dam Undead 61,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,1223795,description,Increases damage done to Undead by magical spells and effects by up to $s1.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,1232079,name,Channel Insight,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,1232079,description,Combine $s4 Illusion Dust and $s5 Righteous $LOrb:Orbs; at a Mote of Possibility in pursuit of a new discovery.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,1247431,name,Stock Crate,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,1247431,description,"$@spelldesc1308117|cnIQ1:
+- $M3 Silver Ore
+- $M4 Iron Ore","PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,1265046,name,Tendon Rip,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,1265046,subtext,Rank 3,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,1265046,description,Tears at an enemy's legs for $1265040o1 damage over $1265040d and reduces movement speed by $1265040s2% for $1265040d.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,1285371,name,Remove Disguise,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,1285371,description,"Smites an enemy, inflicting Holy damage.","PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,1294769,name,Increased Hit Chance - Ranged - 01,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,1294769,description,Improves your chance to hit with ranged weapons by ${$s1}.1%.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,1305748,name,Fireball,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,1305748,description,Inflicts Fire damage to an enemy.,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,1316058,name,Volunteer's Lucky Seal,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,1316058,aura_description,"In a Forest or Grassland area, all Resistances increased by an additional $w1.","PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,1336382,name,[DNT] Weakened Damage,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22
+spell,1336382,description,Damage reduced by $s1%,"PTR export self-consistency (derived, internal)",file:///home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite,2026-12-22

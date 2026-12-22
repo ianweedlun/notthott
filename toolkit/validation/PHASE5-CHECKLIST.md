@@ -49,7 +49,7 @@ Real-export evidence is in `RUN-LOG-real-export.md` (1.60.1.71542, 156,938,240 b
 - [x] Verify access-log redaction: secret query token absent; path `/api/v1/search` present.
 - [x] Correction intake → review: 200/200, audit shows `approved`; local turnaround 2.0 s with a deliberate 2.2 s delay (1 s audit resolution), not an SLA.
 - [x] Backup/restore drill: 0.17 s copy; served copy manifest and item 25 byte-identical.
-- [x] Rebuild/upgrade comparison: fixture changes build `...71542`→`...71543` and locale `enUS`→`enGB`; manifest diff flags both; row count unchanged; item 25 content diff visible in the record. Fresh re-export: 8.56 s, same manifest counters/build key, spell 87 `Windwalk`; byte size +12,288 and full binary diff TBD. Real upgrade from a new build TBD.
+- [x] Rebuild/upgrade comparison: fixture changes build `...71542`→`...71543` and locale `enUS`→`enGB`; manifest diff flags both; row count unchanged; item 25 content diff visible in the record. Fresh re-export: 8.56 s, same manifest counters/build key, spell 87 `Windwalk`; byte size +12,288 and full binary diff TBD. Real upgrade dry-run done 2026-12-22 on build-only exports (`1.60.1.71542` CDN → `1.60.2.71567` PTR CDN, different build key): 1,160 common tables, 142 changed, +11,707 / −95,958 / ~1,538 rows (2,511 cells), hotfixes 94,580 → 0, `SpellCastTimes` absent from the new export (`no_definition`), independent SQL recount matches, and the derived PTR harness run is 643/643 at exit 0 — see `UPGRADE-DIFF-02-PTR.md` and `VALIDATION-RUN-PTR-1.60.2.md`.
 
 ## 4. Packaging and self-host
 
@@ -57,7 +57,7 @@ Real-export evidence is in `RUN-LOG-real-export.md` (1.60.1.71542, 156,938,240 b
 - [x] `notthott serve --help` exits 0; CLI exit codes verified: `serve --bogus` 2, `item 999999` 3, missing DB 2, normal item 0.
 - [x] DB path, bind host/port, audit path, log path, and secondary source are explicit in `SELF-HOST.md` and `notthott serve --help`.
 - [x] Backup/restore tested (0.17 s; byte-identical manifest/item); audit rotation procedure documented in `SELF-HOST.md`.
-- [x] Rebuild/upgrade: manifest comparison demonstrated on a fixture (build/locale changed; row counts compared; record diff shown). Real upgrade from a new export TBD.
+- [x] Rebuild/upgrade: manifest comparison demonstrated on a fixture (build/locale changed; row counts compared; record diff shown). Real upgrade dry-run done 2026-12-22 (build-only `1.60.1.71542` → PTR `1.60.2.71567`): 1,161 → 1,160 data tables, −84,323 data rows reconciled by arithmetic, item/spell content intact — see `UPGRADE-DIFF-02-PTR.md`.
 - [x] Self-host time recorded: 720.2 ms warm/synthetic; 928.5 ms no-cache install + 133.3 ms real-export readiness. Production TBD.
 - [ ] Clean-env packaging smoke in CI on every push (`.github/workflows/ci.yml` already runs `scripts/smoke_install.sh`); confirm on the next CI run.
 
