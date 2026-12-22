@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from . import ask, fts, gaps as gaps_mod
-from . import annot_cjber, annot_foreverdb, diff_exports, manifest, oracle, schema, server, world_eglink, world_polestar
+from . import annot_cjber, annot_foreverdb, diff_exports, manifest, oracle, schema, server, world_blizzardapi, world_eglink, world_polestar
 
 
 def _dump(obj: Any) -> None:
@@ -236,6 +236,17 @@ def _build_parser() -> argparse.ArgumentParser:
     pd.add_argument("--out", required=True, help="private diff SQLite to write")
     pd.add_argument("--report-json", required=True, help="JSON report to write")
     oracle.add_parser(sub)
+
+    pb = sub.add_parser(
+        "import-blizzardapi",
+        help="private pilot: import Blizzard API static sets into a private SQLite (build-guarded)",
+    )
+    pb.add_argument("--out", required=True, help="private output SQLite path (outside the repo)")
+    pb.add_argument("--cache-dir", required=True, help="private response cache directory (outside the repo)")
+    pb.add_argument("--rps", type=float, default=world_blizzardapi.DEFAULT_RPS,
+                    help="max requests per second (default: %(default)s)")
+    pb.add_argument("--retrieved-at", default=None,
+                    help="ISO timestamp anchoring retrieved_at for live fetches (default: now, UTC)")
     return p
 
 
@@ -337,6 +348,21 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         except (OSError, sqlite3.Error, ValueError) as exc:
             print(f"notthott: import-cjber failed: {exc}", file=sys.stderr)
+            return 2
+
+    if args.command == "import-blizzardapi":
+        try:
+            _dump(
+                world_blizzardapi.import_blizzardapi(
+                    args.out,
+                    args.cache_dir,
+                    rps=args.rps,
+                    retrieved_at=args.retrieved_at,
+                )
+            )
+            return 0
+        except (OSError, sqlite3.Error, ValueError) as exc:
+            print(f"notthott: import-blizzardapi failed: {exc}", file=sys.stderr)
             return 2
 
     if args.command == "diff-exports":
