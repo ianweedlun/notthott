@@ -465,11 +465,28 @@ class QuestHtmlTests(QuestServeMixin, unittest.TestCase):
     def test_full_quest_page(self):
         status, _, body = self._get("/quests/9001")
         self.assertEqual(status, 200)
-        self.assertIn("<h1>Quest 9001 — Synthetic Quest</h1>", body)
-        # plain-language first line before the field grid, naming the people
-        first = "Level 20 quest in zone 10 — given by Synthetic Giver, finished by Synthetic Finisher."
-        self.assertIn(first, body)
+        self.assertIn("<h1>Synthetic Quest</h1>", body)
+        self.assertNotIn("<h1>Quest 9001 —", body)
+        # breadcrumb: parent kind is plain text (no quest list page exists)
+        self.assertIn(
+            '<div class="crumb">Quests<span class="sep">›</span>Synthetic Quest</div>',
+            body,
+        )
+        # plain-language first line before the field grid, naming the people,
+        # with no raw zone ID in it (QA-05 RED-2)
+        first = "Level 20 quest — given by Synthetic Giver, finished by Synthetic Finisher."
+        self.assertIn(f'<p class="firstline">{first}</p>', body)
         self.assertLess(body.index(first), body.index("<h2>Details</h2>"))
+        firstline = body.split('<p class="firstline">', 1)[1].split("</p>", 1)[0]
+        self.assertNotIn("zone 10", firstline)
+        # field grid uses the ported skeleton rows; no layer chips beside labels
+        self.assertIn('<div class="grid record-grid">', body)
+        self.assertIn('<span class="fl">Zone</span>', body)
+        self.assertNotIn('class="source-chip"', body.split("<details>", 1)[0])
+        # inline links get a >=24px hit box; the "Search · JSON" clutter is gone
+        self.assertIn(".fv a { display: inline-flex; align-items: center; min-height: 24px;", body)
+        self.assertNotIn('href="/">Search</a>', body)
+        self.assertIn('<a class="t" href="/api/v1/quests/9001">JSON</a>', body)
         self.assertIn('<p class="badge good">AVAILABLE</p>', body)
         # pin note outside the disclosure, both builds + QuestieDB + IDs not adjusted
         outside = body.split("<details")[0]
@@ -556,6 +573,7 @@ class QuestHtmlTests(QuestServeMixin, unittest.TestCase):
         status, _, body = self._get("/quests/999999")
         self.assertEqual(status, 404)
         self.assertIn("No quest record with ID 999999", body)
+        self.assertIn('<div class="crumb"><a href="/">Home</a></div>', body)
         status, _, _ = self._get("/quests/abc")
         self.assertEqual(status, 400)
         status, _, _ = self._get("/quests/0")

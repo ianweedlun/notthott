@@ -300,6 +300,8 @@ _SHELL_CSS = """
   .frow:hover, .frow.open { background: var(--panel2); }
   .fl { color: #a7adb6; font-size: 13.5px; }
   .fv { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .fv a { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 4px; }
+  .record-grid .frow { cursor: default; }
   .fv.empty { color: var(--muted); font-weight: 400; font-style: italic; }
   .prov { display: none; padding: 2px 18px 14px; margin-top: -1px; }
   .frow.open + .prov { display: flex; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
@@ -1420,7 +1422,6 @@ _QUEST_RELATION_LABELS = {
     "in_group_with": "In group with",
     "exclusive_to": "Exclusive to",
 }
-_QUEST_LAYER_CHIP = {"world": "QuestieDB", "client": "Client export", "derived": "Derived"}
 
 
 def _quest_na_html(prov: dict) -> str:
@@ -1454,20 +1455,23 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
     pin_note = world.get("pin_note") or ""
     pin_html = f'<p class="pin-note">{_qescape(pin_note)}</p>' if pin_note else ""
     if rec["availability"] == "not_available":
-        body = f"<h1>Not available</h1><p>No quest record with ID {ident}.</p>{pin_html}"
+        body = (
+            '<div class="wrap-detail"><div class="crumb"><a href="/">Home</a></div>'
+            f"<h1>Not available</h1><p>No quest record with ID {ident}.</p>{pin_html}</div>"
+        )
         return 404, _html_page(f"quest {ident} not available", body, drawer_html=banner, icons_enabled=icons_enabled)
 
     fields = rec["fields"]
     prov = rec["provenance"]
     title = fields.get("title")
 
-    def chip(field_name: str) -> str:
-        layer = (prov.get(field_name) or {}).get("layer")
-        label = _QUEST_LAYER_CHIP.get(layer or "", "")
-        return f'<span class="source-chip">{_qescape(label)}</span>' if label else ""
-
     def row(label: str, field_name: str, value_html: str) -> str:
-        return f"<tr><th>{_qescape(label)}{chip(field_name)}</th><td>{value_html}</td></tr>"
+        # Layer provenance lives only in the disclosure below, not beside
+        # every row label (QA-05 RED-2).
+        return (
+            f'<div class="frow"><span class="fl">{_qescape(label)}</span>'
+            f'<span class="fv">{value_html}</span></div>'
+        )
 
     def scalar(field_name: str, value: object) -> str:
         if value is None:
@@ -1486,8 +1490,8 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
             bits.append(f"Level {fields['level']} quest")
         else:
             bits.append("Quest")
-        if fields.get("zone_id") is not None:
-            bits.append(f"in zone {fields['zone_id']}")
+        # No raw zone ID in the first line; the zone row in the grid below
+        # says it is not resolved and shown as its raw ID (QA-05 RED-2).
         giver_names = [e["name"] for e in fields["givers"]["npcs"] + fields["givers"]["objects"] + fields["givers"]["items"] if e.get("name")]
         finisher_names = [e["name"] for e in fields["finishers"]["npcs"] + fields["finishers"]["objects"] + fields["finishers"]["items"] if e.get("name")]
         sentence = " ".join(bits)
@@ -1570,14 +1574,22 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
         prov_rows += f"<tr><th>{_qescape(fname)}</th><td>{detail}</td></tr>"
 
     h1_name = _qescape(title) if title else "not available"
+    # No quest list page exists, so the parent kind is plain text (QA-05).
+    crumb = (
+        '<div class="crumb">Quests<span class="sep">›</span>'
+        f"{h1_name}</div>"
+    )
     body = f"""
-<h1>Quest {ident} — {h1_name}</h1>
-<p>{_qescape(first_line)}</p>
+<div class="wrap-detail">
+{crumb}
+<h1>{h1_name}</h1>
+<p class="firstline">{_qescape(first_line)}</p>
 {_badge(rec['availability'])}
 {pin_html}
-<section><h2>Details</h2><table>{''.join(rows)}</table></section>
+<section><h2>Details</h2><div class="grid record-grid">{''.join(rows)}</div></section>
 <details><summary>Where this came from</summary><table>{prov_rows}</table></details>
-<p><a href="/">Search</a> · <a href="/api/v1/quests/{ident}">JSON</a></p>
+<p><a class="t" href="/api/v1/quests/{ident}">JSON</a></p>
+</div>
 """
     page_title = str(title) if title else f"quest {ident}"
     return 200, _html_page(page_title, body, drawer_html=banner, icons_enabled=icons_enabled)
@@ -1592,19 +1604,22 @@ def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str,
     pin_note = world.get("pin_note") or ""
     pin_html = f'<p class="pin-note">{_qescape(pin_note)}</p>' if pin_note else ""
     if rec["availability"] == "not_available":
-        body = f"<h1>Not available</h1><p>No {kind} record with ID {ident}.</p>{pin_html}"
+        body = (
+            '<div class="wrap-detail"><div class="crumb"><a href="/">Home</a></div>'
+            f"<h1>Not available</h1><p>No {kind} record with ID {ident}.</p>{pin_html}</div>"
+        )
         return 404, _html_page(f"{kind} {ident} not available", body, drawer_html=banner, icons_enabled=icons_enabled)
 
     fields = rec["fields"]
     prov = rec["provenance"]
 
-    def chip(field_name: str) -> str:
-        layer = (prov.get(field_name) or {}).get("layer")
-        label = _QUEST_LAYER_CHIP.get(layer or "", "")
-        return f'<span class="source-chip">{_qescape(label)}</span>' if label else ""
-
     def row(label: str, field_name: str, value_html: str) -> str:
-        return f"<tr><th>{_qescape(label)}{chip(field_name)}</th><td>{value_html}</td></tr>"
+        # Layer provenance lives only in the disclosure below, not beside
+        # every row label (QA-05 RED-2).
+        return (
+            f'<div class="frow"><span class="fl">{_qescape(label)}</span>'
+            f'<span class="fv">{value_html}</span></div>'
+        )
 
     def scalar(field_name: str, value: object) -> str:
         if value is None:
@@ -1629,15 +1644,15 @@ def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str,
         )
     else:
         subject = name if name else f"This {kind_label.lower()}"
-        zone_id = fields.get("zone_id")
-        zone_bits = ""
-        if zone_id:
-            zone_bits = f" in zone {zone_id}"
+        # No raw zone ID in the first line; the zone row in the grid below
+        # says it is not resolved and shown as its raw ID (QA-05 RED-2).
         if is_npc:
-            level_bit = f"level {fields['level']} " if fields.get("level") is not None else ""
-            first_line = f"{subject} is a {level_bit}NPC{zone_bits}."
+            if fields.get("level") is not None:
+                first_line = f"{subject} is a level {fields['level']} NPC."
+            else:
+                first_line = f"{subject} is an NPC."
         else:
-            first_line = f"{subject} is an object{zone_bits}."
+            first_line = f"{subject} is an object."
 
     zone_id = fields.get("zone_id")
     if zone_id is None:
@@ -1721,14 +1736,23 @@ def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str,
             detail += f" · {_qescape(p['reason'])}"
         prov_rows += f"<tr><th>{_qescape(fname)}</th><td>{detail}</td></tr>"
 
+    # No NPC/object list page exists, so the parent kind is plain text (QA-05).
+    parent_label = "NPCs" if is_npc else "Objects"
+    crumb = (
+        f'<div class="crumb">{parent_label}<span class="sep">›</span>'
+        f"{display_name}</div>"
+    )
     body = f"""
-<h1>{kind_label} {ident} — {display_name}</h1>
-<p>{_qescape(first_line)}</p>
+<div class="wrap-detail">
+{crumb}
+<h1>{display_name}</h1>
+<p class="firstline">{_qescape(first_line)}</p>
 {_badge(rec['availability'])}
 {pin_html}
-<section><h2>Details</h2><table>{''.join(rows)}</table></section>
+<section><h2>Details</h2><div class="grid record-grid">{''.join(rows)}</div></section>
 <details><summary>Where this came from</summary><table>{prov_rows}</table></details>
-<p><a href="/">Search</a> · <a href="/api/v1/{'npcs' if is_npc else 'objects'}/{ident}">JSON</a></p>
+<p><a class="t" href="/api/v1/{'npcs' if is_npc else 'objects'}/{ident}">JSON</a></p>
+</div>
 """
     page_title = str(name) if name else f"{kind} {ident}"
     return 200, _html_page(page_title, body, drawer_html=banner, icons_enabled=icons_enabled)
