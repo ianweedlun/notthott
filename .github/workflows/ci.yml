@@ -19,6 +19,12 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install LuaJIT (annot_cjber importer reads Lua tables)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq luajit
+          luajit -v
+
       - name: Install toolkit with test extras
         run: |
           python -m pip install --upgrade pip
