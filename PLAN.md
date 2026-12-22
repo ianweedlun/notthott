@@ -211,12 +211,12 @@ Copy into a new session:
 |---|---|---|---|
 | `t_314efa2c` QA round 04: grandma re-attack on round-03 fixes | dwight | running | — |
 | `t_928cd903` QuestieDB Forever world-layer import spike (private sqlite + provenance + NOTICE) | bender | **done** (1f0aaa0; verified 2026-12-22) | — |
-| `t_529d271b` Ask miss recovery (round-03 GREEN-1) + eval rows | bender | running | — |
+| `t_529d271b` Ask miss recovery (round-03 GREEN-1) + eval rows | bender | **done** (51f64ef; verified 2026-12-22) | — |
 | `t_7be4c8a1` "Notthott" name/domain/trademark clearance | fry | ready | — |
 | `t_aeda4c65` Build watcher: detect new Forever live build | default | ready | — |
 | `t_8cab4652` NPC/quest slice brief: acceptance criteria + world data contract | fry | ready | `t_928cd903` |
 | `t_2229d36b` Binding verification of world-layer importer | amy | ready | `t_928cd903` |
-| `t_400d756b` Ask scope v2: spell compare + item rank queries (eval-first) | bender | gated | `t_529d271b` |
+| `t_400d756b` Ask scope v2: spell compare + item rank queries (eval-first) | bender | ready | `t_529d271b` |
 | `t_b09212cf` Build quest/NPC/object detail pages on the world layer | bender | gated | `t_928cd903`, `t_8cab4652` |
 
 **World-layer spike result (verified independently 2026-12-22):** commit `5a68449a`, private DB `/home/ian/notthott-data/world-questie-5a68449a377a.sqlite` — 4,244 quests / 10,119 NPCs / 6,645 objects / 14,889 items / 4,803 relations; provenance (`world:questie`, `1.60.1.69893`, 40-char commit) on every table; 0 skipped; 5 synthetic tests pass. Raw `data/Forever` tables only — QuestieDB corrections are not applied. Client cross-check: `QuestV2` has **6,715** distinct IDs (not the 6,635 in the task card): 3,535 match, 709 world-only, 3,180 client-only. See `WORLD-LAYER-SPIKE.md` and `THIRD_PARTY-NOTICES.md`.
