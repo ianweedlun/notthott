@@ -65,3 +65,27 @@ compare with item 2189,compare.items,item,44;2189,,answered,,,,followup,,2189,,,
 What is the item level of Taming Rod?,item.fact,item,,item_level,ambiguous,,,,clarify,15908;15911;15913;15914;15915;15916;15917;15919;15920;15921;15922;15923;264163;266158;266253;266254;267272;267298,2189,,,1,,,Ambiguity must not commit the new name; session stays on 2189.
 What about the required level?,item.fact,item,2189,required_level,answered,95,,,followup,,2189,,,1,,,Proves the ambiguous turn did not overwrite the session.
 the other one,item.fact,item,44,,answered,,,,followup,,44,,,1,,,'The other one' resolves the other side of the compare pair.
+What is the item level of Tigole's Boomstik?,item.fact,item,2189,item_level,answered,100,,,,,,,,,,Tigole's Boomstik,Dropped final letter in the name; no edit-distance fallback yet.
+What is the required level of Neltharions Tear?,item.fact,item,19379,required_level,answered,60,,,,,,,,,,Neltharions Tear,"Dropped apostrophe; 0 LIKE hits, so this is a gap not a resolution."
+What is the item level of Sun Shadez?,item.fact,item,208424,item_level,answered,100,,,,,,,,,,Sun Shadez,Plural typo; 0 hits without tolerance.
+What is the item level of Tigole's Boomstic?,item.fact,item,2189,item_level,answered,100,,,,,,,,,,Tigole's Boomstic,"Dropped k happens to be a prefix of the true name, so the substring match resolves it; not evidence of typo tolerance."
+What is the item level of Tigoles Boomstick?,item.fact,item,2189,item_level,answered,100,,,,,,,,,,Tigoles Boomstick,Apostrophe dropped; 0 hits. Same gap as the other apostrophe cases.
+What is the ilvl of item 2189?,item.fact,item,2189,item_level,answered,100,,,,,,,,,,Tigole's Boomstick (TEST),
+What is the req level of item 39?,item.fact,item,39,required_level,answered,1,,,,,,,,,,Recruit's Pants,
+What is the quality id of item 39?,item.fact,item,39,quality_id,answered,0,,,,,,,,,,Recruit's Pants,
+What is the type of item 2189?,item.fact,item,2189,inventory_type,answered,21,,,,,,,,,,Tigole's Boomstick (TEST),
+What are the effects of spell 56?,spell.fact,spell,56,description,answered,Stuns target for $d.,,,,,,,,,,Stun,'effects' maps to the spell description field.
+What's the item level of Tigole's Boomstick?,item.fact,item,2189,item_level,answered,100,,,,,,,,,,Tigole's Boomstick (TEST),Contraction plus of-phrase; the ' of ' split recovers the name.
+"Item 2189, what is its item level?",item.fact,item,2189,item_level,answered,100,,,,,,,,,,Tigole's Boomstick (TEST),
+"Spell 56, what does it do?",spell.fact,spell,56,description,answered,Stuns target for $d.,,,,,,,,,,Stun,Leading ID with an appositive; ID resolution beats name parsing.
+Tigole's Boomstick item level?,item.fact,item,2189,item_level,answered,100,,,,,,,,,,Tigole's Boomstick (TEST),Bare leading name with no what-is/tell-me/of cue: not parsed yet.
+Tell me the item level of Sun Shades,item.fact,item,208424,item_level,answered,100,,,,,,,,,,Sun Shades,No question mark; of-phrase still recovers the name.
+Compare Sun Shades and Tigole's Boomstick,compare.items,item,208424;2189,,answered,,,,,,,,,,,Sun Shades | Tigole's Boomstick (TEST),
+Compare item 2189 and item 19379,compare.items,item,2189;19379,,answered,,,,,,,,,,,Tigole's Boomstick (TEST) | Neltharion's Tear,
+Compare item 39 and item 44 and item 121,compare.items,item,,,ambiguous,,,,,44;121,,,,,,Recruit's Pants | Squire's Pants,"Three-way compare is not supported; the parser splits at the first 'and' and returns fail-closed ambiguity over the trailing operands, not a three-way table."
+Compare item 2189 and item 208424,compare.items,item,2189;208424,,answered,,,,new,,208424,,1,1,,Tigole's Boomstick (TEST) | Sun Shades,Chain start for compare follow-ups: stores the pair and commits the right side as the session entity.
+What about the required level?,item.fact,item,208424,required_level,answered,0,,,followup,,208424,,,1,,,Follow-up reuses the right side of the compare pair.
+the other one,item.fact,item,2189,name,answered,Tigole's Boomstick (TEST),,,followup,,2189,,,1,,,Resolves the other side of the stored compare pair.
+What is the item level of Zzyth's Renderpod?,item.fact,item,,item_level,not_found,,,,,,,,,,,Zzyth's Renderpod,"Name with zero hits is explicit not-found, not a guessed item."
+What is the item level of item 888888?,item.fact,item,888888,item_level,not_found,,,,,,,,,,,888888,
+What is the item level of item 999999?,item.fact,item,999999,item_level,not_found,,,,,,,,,,,999999,

@@ -2,42 +2,42 @@
   "db": "/tmp/reexport-spell87/wowf-1.60.1.71542.sqlite",
   "template": "toolkit/validation/ask-eval-02.csv",
   "search_baseline": true,
-  "rows": 66,
-  "passed": 66,
-  "failed": 0,
+  "rows": 90,
+  "passed": 85,
+  "failed": 5,
   "ask_metrics": {
-    "rows": 66,
-    "passed": 66,
-    "failed": 0,
+    "rows": 90,
+    "passed": 85,
+    "failed": 5,
     "parse_failures": 0,
     "deferred_clarifications": 2,
-    "clarification_useful": 16,
-    "false_answers": 0,
+    "clarification_useful": 19,
+    "false_answers": 5,
     "answered_with_unreported_gaps": 0,
     "latency_ms": {
-      "p50": 0.1154,
-      "p95": 5.6932,
-      "max": 8.7181
+      "p50": 0.1458,
+      "p95": 6.1174,
+      "max": 9.7254
     }
   },
   "search_metrics": {
-    "rows": 66,
-    "stateless_rows": 12,
-    "direct_found": 35,
-    "direct_top1": 32,
-    "direct_rows": 39,
+    "rows": 90,
+    "stateless_rows": 14,
+    "direct_found": 46,
+    "direct_top1": 41,
+    "direct_rows": 57,
     "ambiguous_all_found": 5,
     "ambiguous_rows": 5,
     "compare_literal_found": 0,
-    "compare_parts_found": 8,
-    "compare_rows": 10,
-    "turns_total": 159,
-    "turns_per_row": 2.41,
-    "ask_turns": 66,
+    "compare_parts_found": 11,
+    "compare_rows": 14,
+    "turns_total": 207,
+    "turns_per_row": 2.3,
+    "ask_turns": 90,
     "ask_turns_per_row": 1.0,
     "latency_ms": {
-      "p50": 12.0351,
-      "p95": 34.4504
+      "p50": 12.6933,
+      "p95": 35.7402
     }
   },
   "results": [
@@ -52,7 +52,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 8.7181,
+      "latency_ms": 8.7284,
       "failures": [],
       "result": {
         "status": "answered",
@@ -229,7 +229,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.8453
+        "latency_ms": 13.0376
       }
     },
     {
@@ -243,7 +243,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1202,
+      "latency_ms": 0.1573,
       "failures": [],
       "result": {
         "status": "answered",
@@ -420,7 +420,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.2722
+        "latency_ms": 12.7493
       }
     },
     {
@@ -434,7 +434,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1159,
+      "latency_ms": 0.1457,
       "failures": [],
       "result": {
         "status": "answered",
@@ -611,7 +611,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.0542
+        "latency_ms": 12.6786
       }
     },
     {
@@ -625,7 +625,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.109,
+      "latency_ms": 0.1314,
       "failures": [],
       "result": {
         "status": "answered",
@@ -802,7 +802,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.9442
+        "latency_ms": 12.6526
       }
     },
     {
@@ -816,7 +816,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1095,
+      "latency_ms": 0.1329,
       "failures": [],
       "result": {
         "status": "answered",
@@ -993,7 +993,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.1324
+        "latency_ms": 12.706
       }
     },
     {
@@ -1007,7 +1007,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1126,
+      "latency_ms": 0.1356,
       "failures": [],
       "result": {
         "status": "answered",
@@ -1184,7 +1184,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.1344
+        "latency_ms": 12.8634
       }
     },
     {
@@ -1198,7 +1198,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.108,
+      "latency_ms": 0.137,
       "failures": [],
       "result": {
         "status": "answered",
@@ -1375,7 +1375,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.9164
+        "latency_ms": 12.6414
       }
     },
     {
@@ -1389,7 +1389,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1108,
+      "latency_ms": 0.1335,
       "failures": [],
       "result": {
         "status": "answered",
@@ -1566,7 +1566,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.2557
+        "latency_ms": 12.6158
       }
     },
     {
@@ -1580,7 +1580,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1132,
+      "latency_ms": 0.1468,
       "failures": [],
       "result": {
         "status": "answered",
@@ -1757,7 +1757,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.0191
+        "latency_ms": 12.7957
       }
     },
     {
@@ -1771,7 +1771,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1074,
+      "latency_ms": 0.1458,
       "failures": [],
       "result": {
         "status": "answered",
@@ -1948,7 +1948,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.9764
+        "latency_ms": 12.9839
       }
     },
     {
@@ -1962,7 +1962,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1118,
+      "latency_ms": 0.1445,
       "failures": [],
       "result": {
         "status": "answered",
@@ -2139,7 +2139,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.8937
+        "latency_ms": 13.1243
       }
     },
     {
@@ -2153,7 +2153,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1117,
+      "latency_ms": 0.183,
       "failures": [],
       "result": {
         "status": "answered",
@@ -2330,7 +2330,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.9558
+        "latency_ms": 13.2561
       }
     },
     {
@@ -2344,7 +2344,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1114,
+      "latency_ms": 0.152,
       "failures": [],
       "result": {
         "status": "answered",
@@ -2521,7 +2521,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 10.7107
+        "latency_ms": 11.6009
       }
     },
     {
@@ -2535,7 +2535,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1113,
+      "latency_ms": 0.1455,
       "failures": [],
       "result": {
         "status": "answered",
@@ -2712,7 +2712,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 10.6757
+        "latency_ms": 11.8673
       }
     },
     {
@@ -2726,7 +2726,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 4.8482,
+      "latency_ms": 5.5884,
       "failures": [],
       "result": {
         "status": "answered",
@@ -2903,7 +2903,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.0659
+        "latency_ms": 13.5148
       }
     },
     {
@@ -2917,7 +2917,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 4.8838,
+      "latency_ms": 5.612,
       "failures": [],
       "result": {
         "status": "answered",
@@ -3094,7 +3094,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.1563
+        "latency_ms": 12.8556
       }
     },
     {
@@ -3108,7 +3108,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 4.6133,
+      "latency_ms": 5.0175,
       "failures": [],
       "result": {
         "status": "answered",
@@ -3285,7 +3285,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.9538
+        "latency_ms": 12.5905
       }
     },
     {
@@ -3299,7 +3299,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 4.2723,
+      "latency_ms": 4.7096,
       "failures": [],
       "result": {
         "status": "answered",
@@ -3476,7 +3476,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.2083
+        "latency_ms": 11.8039
       }
     },
     {
@@ -3492,7 +3492,7 @@
       ],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.0998,
+      "latency_ms": 0.1342,
       "failures": [],
       "result": {
         "status": "partial",
@@ -3681,7 +3681,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 10.7401
+        "latency_ms": 11.3751
       }
     },
     {
@@ -3700,7 +3700,7 @@
       ],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.0933,
+      "latency_ms": 0.1007,
       "failures": [],
       "result": {
         "status": "partial",
@@ -3922,7 +3922,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 10.8859
+        "latency_ms": 11.2641
       }
     },
     {
@@ -3938,7 +3938,7 @@
         "description"
       ],
       "reason": null,
-      "latency_ms": 0.1117,
+      "latency_ms": 0.128,
       "failures": [],
       "result": {
         "status": "partial",
@@ -4117,7 +4117,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.1798
+        "latency_ms": 12.6139
       }
     },
     {
@@ -4133,7 +4133,7 @@
         "description"
       ],
       "reason": null,
-      "latency_ms": 0.1062,
+      "latency_ms": 0.1223,
       "failures": [],
       "result": {
         "status": "partial",
@@ -4312,7 +4312,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.9805
+        "latency_ms": 12.4296
       }
     },
     {
@@ -4326,7 +4326,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.3698,
+      "latency_ms": 0.3905,
       "failures": [],
       "result": {
         "status": "answered",
@@ -4453,7 +4453,7 @@
         "found": true,
         "top1": false,
         "turns": 2,
-        "latency_ms": 12.0914
+        "latency_ms": 12.5362
       }
     },
     {
@@ -4469,7 +4469,7 @@
         "description"
       ],
       "reason": null,
-      "latency_ms": 0.0813,
+      "latency_ms": 0.0973,
       "failures": [],
       "result": {
         "status": "answered",
@@ -4598,7 +4598,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 10.9761
+        "latency_ms": 11.5404
       }
     },
     {
@@ -4612,7 +4612,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.0769,
+      "latency_ms": 0.0998,
       "failures": [],
       "result": {
         "status": "answered",
@@ -4729,7 +4729,7 @@
         "found": true,
         "top1": false,
         "turns": 2,
-        "latency_ms": 11.2552
+        "latency_ms": 12.0552
       }
     },
     {
@@ -4743,7 +4743,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.0769,
+      "latency_ms": 0.0937,
       "failures": [],
       "result": {
         "status": "answered",
@@ -4870,7 +4870,7 @@
         "found": true,
         "top1": false,
         "turns": 2,
-        "latency_ms": 11.2463
+        "latency_ms": 11.8873
       }
     },
     {
@@ -4886,7 +4886,7 @@
         "aura_description"
       ],
       "reason": null,
-      "latency_ms": 0.0851,
+      "latency_ms": 0.1,
       "failures": [],
       "result": {
         "status": "answered",
@@ -5015,7 +5015,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.5533
+        "latency_ms": 12.4325
       }
     },
     {
@@ -5029,7 +5029,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.0796,
+      "latency_ms": 0.1261,
       "failures": [],
       "result": {
         "status": "answered",
@@ -5146,7 +5146,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.45
+        "latency_ms": 13.6189
       }
     },
     {
@@ -5162,7 +5162,7 @@
         "description"
       ],
       "reason": null,
-      "latency_ms": 0.0828,
+      "latency_ms": 0.1288,
       "failures": [],
       "result": {
         "status": "answered",
@@ -5291,7 +5291,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.491
+        "latency_ms": 13.4623
       }
     },
     {
@@ -5305,7 +5305,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.0747,
+      "latency_ms": 0.1035,
       "failures": [],
       "result": {
         "status": "answered",
@@ -5422,7 +5422,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 10.9161
+        "latency_ms": 11.882
       }
     },
     {
@@ -5439,7 +5439,7 @@
         "aura_description"
       ],
       "reason": null,
-      "latency_ms": 0.0771,
+      "latency_ms": 0.1224,
       "failures": [],
       "result": {
         "status": "partial",
@@ -5569,7 +5569,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.0563
+        "latency_ms": 12.6933
       }
     },
     {
@@ -5587,7 +5587,7 @@
         "aura_description"
       ],
       "reason": null,
-      "latency_ms": 0.0844,
+      "latency_ms": 0.1369,
       "failures": [],
       "result": {
         "status": "partial",
@@ -5738,7 +5738,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 10.9397
+        "latency_ms": 12.2627
       }
     },
     {
@@ -5754,7 +5754,7 @@
         "description"
       ],
       "reason": null,
-      "latency_ms": 0.0803,
+      "latency_ms": 0.1338,
       "failures": [],
       "result": {
         "status": "answered",
@@ -5903,7 +5903,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 10.9397
+        "latency_ms": 11.977
       }
     },
     {
@@ -5920,7 +5920,7 @@
         "description"
       ],
       "reason": null,
-      "latency_ms": 0.0756,
+      "latency_ms": 0.1023,
       "failures": [],
       "result": {
         "status": "answered",
@@ -6070,7 +6070,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.7736
+        "latency_ms": 13.3079
       }
     },
     {
@@ -6086,7 +6086,7 @@
         "aura_description"
       ],
       "reason": null,
-      "latency_ms": 0.0767,
+      "latency_ms": 0.1203,
       "failures": [],
       "result": {
         "status": "answered",
@@ -6215,7 +6215,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.0814
+        "latency_ms": 11.7709
       }
     },
     {
@@ -6229,7 +6229,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "spell_999999_not_found",
-      "latency_ms": 0.0551,
+      "latency_ms": 0.0651,
       "failures": [],
       "result": {
         "status": "not_found",
@@ -6244,7 +6244,7 @@
         "found": false,
         "top1": false,
         "turns": 1,
-        "latency_ms": 10.6611
+        "latency_ms": 11.2368
       }
     },
     {
@@ -6258,7 +6258,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "spell_999999_not_found",
-      "latency_ms": 0.0519,
+      "latency_ms": 0.0598,
       "failures": [],
       "result": {
         "status": "not_found",
@@ -6273,7 +6273,7 @@
         "found": false,
         "top1": false,
         "turns": 1,
-        "latency_ms": 10.6881
+        "latency_ms": 11.3499
       }
     },
     {
@@ -6287,7 +6287,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "spell_not_found",
-      "latency_ms": 8.4735,
+      "latency_ms": 9.038,
       "failures": [],
       "result": {
         "status": "not_found",
@@ -6301,7 +6301,7 @@
         "results": 0,
         "found": false,
         "turns": 1,
-        "latency_ms": 11.3105
+        "latency_ms": 11.8628
       }
     },
     {
@@ -6315,7 +6315,7 @@
       "missing": [],
       "empty_text": null,
       "reason": null,
-      "latency_ms": 0.2782,
+      "latency_ms": 0.3119,
       "failures": [],
       "result": {
         "status": "answered",
@@ -6731,7 +6731,7 @@
         "literal_found": false,
         "parts_found": true,
         "turns": 4,
-        "latency_ms": 35.5927
+        "latency_ms": 37.0163
       }
     },
     {
@@ -6745,7 +6745,7 @@
       "missing": [],
       "empty_text": null,
       "reason": null,
-      "latency_ms": 0.181,
+      "latency_ms": 0.1845,
       "failures": [],
       "result": {
         "status": "answered",
@@ -7161,7 +7161,7 @@
         "literal_found": false,
         "parts_found": true,
         "turns": 4,
-        "latency_ms": 35.4048
+        "latency_ms": 36.3018
       }
     },
     {
@@ -7175,7 +7175,7 @@
       "missing": [],
       "empty_text": null,
       "reason": null,
-      "latency_ms": 0.182,
+      "latency_ms": 0.1874,
       "failures": [],
       "result": {
         "status": "answered",
@@ -7591,7 +7591,7 @@
         "literal_found": false,
         "parts_found": true,
         "turns": 4,
-        "latency_ms": 34.0151
+        "latency_ms": 35.0041
       }
     },
     {
@@ -7605,7 +7605,7 @@
       "missing": [],
       "empty_text": null,
       "reason": null,
-      "latency_ms": 0.1779,
+      "latency_ms": 0.1825,
       "failures": [],
       "result": {
         "status": "answered",
@@ -8021,7 +8021,7 @@
         "literal_found": false,
         "parts_found": true,
         "turns": 4,
-        "latency_ms": 35.6369
+        "latency_ms": 36.7157
       }
     },
     {
@@ -8040,7 +8040,7 @@
       ],
       "empty_text": null,
       "reason": null,
-      "latency_ms": 0.1748,
+      "latency_ms": 0.179,
       "failures": [],
       "result": {
         "status": "partial",
@@ -8471,7 +8471,7 @@
         "literal_found": false,
         "parts_found": true,
         "turns": 4,
-        "latency_ms": 33.3143
+        "latency_ms": 34.7737
       }
     },
     {
@@ -8490,7 +8490,7 @@
       ],
       "empty_text": null,
       "reason": null,
-      "latency_ms": 0.163,
+      "latency_ms": 0.1758,
       "failures": [],
       "result": {
         "status": "partial",
@@ -8919,7 +8919,7 @@
         "literal_found": false,
         "parts_found": true,
         "turns": 4,
-        "latency_ms": 34.3115
+        "latency_ms": 35.2184
       }
     },
     {
@@ -8933,7 +8933,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "compare_entity_not_resolved",
-      "latency_ms": 0.1452,
+      "latency_ms": 0.1435,
       "failures": [],
       "result": {
         "status": "not_found",
@@ -8948,7 +8948,7 @@
         "literal_found": false,
         "parts_found": false,
         "turns": 1,
-        "latency_ms": 34.4504
+        "latency_ms": 34.284
       }
     },
     {
@@ -8962,7 +8962,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "compare_entity_not_resolved",
-      "latency_ms": 0.1018,
+      "latency_ms": 0.1031,
       "failures": [],
       "result": {
         "status": "not_found",
@@ -8977,7 +8977,7 @@
         "literal_found": false,
         "parts_found": false,
         "turns": 1,
-        "latency_ms": 33.3565
+        "latency_ms": 34.1979
       }
     },
     {
@@ -8991,7 +8991,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "mixed_entity_types_not_supported",
-      "latency_ms": 0.0178,
+      "latency_ms": 0.0148,
       "failures": [],
       "result": {
         "status": "clarify",
@@ -9006,7 +9006,7 @@
         "literal_found": false,
         "parts_found": true,
         "turns": 4,
-        "latency_ms": 24.2922
+        "latency_ms": 25.7887
       }
     },
     {
@@ -9020,7 +9020,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "spell_compare_not_supported",
-      "latency_ms": 0.0116,
+      "latency_ms": 0.018,
       "failures": [],
       "result": {
         "status": "clarify",
@@ -9035,7 +9035,7 @@
         "literal_found": false,
         "parts_found": true,
         "turns": 4,
-        "latency_ms": 23.1539
+        "latency_ms": 24.58
       }
     },
     {
@@ -9049,7 +9049,7 @@
       "missing": null,
       "empty_text": null,
       "reason": null,
-      "latency_ms": 5.8727,
+      "latency_ms": 6.1501,
       "failures": [],
       "result": {
         "status": "ambiguous",
@@ -11369,7 +11369,7 @@
         "all_candidates_found": true,
         "any_candidate_found": true,
         "turns": 3,
-        "latency_ms": 12.1429
+        "latency_ms": 12.5265
       }
     },
     {
@@ -11383,7 +11383,7 @@
       "missing": null,
       "empty_text": null,
       "reason": null,
-      "latency_ms": 4.8946,
+      "latency_ms": 5.006,
       "failures": [],
       "result": {
         "status": "ambiguous",
@@ -12039,7 +12039,7 @@
         "all_candidates_found": true,
         "any_candidate_found": true,
         "turns": 3,
-        "latency_ms": 12.2254
+        "latency_ms": 12.3079
       }
     },
     {
@@ -12053,7 +12053,7 @@
       "missing": null,
       "empty_text": null,
       "reason": null,
-      "latency_ms": 4.9342,
+      "latency_ms": 5.0987,
       "failures": [],
       "result": {
         "status": "ambiguous",
@@ -12709,7 +12709,7 @@
         "all_candidates_found": true,
         "any_candidate_found": true,
         "turns": 3,
-        "latency_ms": 12.1252
+        "latency_ms": 12.1531
       }
     },
     {
@@ -12723,7 +12723,7 @@
       "missing": null,
       "empty_text": null,
       "reason": null,
-      "latency_ms": 5.6625,
+      "latency_ms": 5.8572,
       "failures": [],
       "result": {
         "status": "ambiguous",
@@ -15043,7 +15043,7 @@
         "all_candidates_found": true,
         "any_candidate_found": true,
         "turns": 3,
-        "latency_ms": 12.0991
+        "latency_ms": 12.5165
       }
     },
     {
@@ -15057,7 +15057,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "compare_entity_not_resolved",
-      "latency_ms": 5.6932,
+      "latency_ms": 5.9978,
       "failures": [],
       "result": {
         "status": "ambiguous",
@@ -17377,7 +17377,7 @@
         "all_candidates_found": true,
         "any_candidate_found": true,
         "turns": 3,
-        "latency_ms": 12.0351
+        "latency_ms": 12.6519
       }
     },
     {
@@ -17391,7 +17391,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "item_not_found",
-      "latency_ms": 4.2386,
+      "latency_ms": 4.6207,
       "failures": [],
       "result": {
         "status": "not_found",
@@ -17405,7 +17405,7 @@
         "results": 0,
         "found": false,
         "turns": 1,
-        "latency_ms": 11.213
+        "latency_ms": 12.0343
       }
     },
     {
@@ -17419,7 +17419,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1465,
+      "latency_ms": 0.1622,
       "failures": [],
       "result": {
         "status": "answered",
@@ -17564,7 +17564,7 @@
         "results": 0,
         "found": false,
         "turns": 3,
-        "latency_ms": 0.001
+        "latency_ms": 0.0012
       }
     },
     {
@@ -17578,7 +17578,7 @@
       "missing": [],
       "empty_text": null,
       "reason": null,
-      "latency_ms": 0.3157,
+      "latency_ms": 0.337,
       "failures": [],
       "result": {
         "status": "answered",
@@ -18025,7 +18025,7 @@
         "results": 0,
         "found": false,
         "turns": 3,
-        "latency_ms": 0.0009
+        "latency_ms": 0.001
       }
     },
     {
@@ -18244,7 +18244,7 @@
         "results": 0,
         "found": false,
         "turns": 3,
-        "latency_ms": 0.0007
+        "latency_ms": 0.0006
       }
     },
     {
@@ -18258,7 +18258,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1154,
+      "latency_ms": 0.1184,
       "failures": [],
       "result": {
         "status": "answered",
@@ -18477,7 +18477,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1343,
+      "latency_ms": 0.1386,
       "failures": [],
       "result": {
         "status": "answered",
@@ -18704,7 +18704,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1286,
+      "latency_ms": 0.1326,
       "failures": [],
       "result": {
         "status": "answered",
@@ -18925,7 +18925,7 @@
         "results": 0,
         "found": false,
         "turns": 3,
-        "latency_ms": 0.0004
+        "latency_ms": 0.0005
       }
     },
     {
@@ -18939,7 +18939,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1314,
+      "latency_ms": 0.1388,
       "failures": [],
       "result": {
         "status": "answered",
@@ -19201,7 +19201,7 @@
         "results": 0,
         "found": false,
         "turns": 3,
-        "latency_ms": 0.0004
+        "latency_ms": 0.0005
       }
     },
     {
@@ -19215,7 +19215,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1478,
+      "latency_ms": 0.1391,
       "failures": [],
       "result": {
         "status": "answered",
@@ -19466,7 +19466,7 @@
       "missing": [],
       "empty_text": null,
       "reason": null,
-      "latency_ms": 0.2096,
+      "latency_ms": 0.215,
       "failures": [],
       "result": {
         "status": "answered",
@@ -19967,7 +19967,7 @@
       "missing": null,
       "empty_text": null,
       "reason": null,
-      "latency_ms": 5.6895,
+      "latency_ms": 6.1174,
       "failures": [],
       "result": {
         "status": "ambiguous",
@@ -22385,7 +22385,7 @@
         "results": 0,
         "found": false,
         "turns": 3,
-        "latency_ms": 0.0005
+        "latency_ms": 0.0007
       }
     },
     {
@@ -22399,7 +22399,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.167,
+      "latency_ms": 0.1683,
       "failures": [],
       "result": {
         "status": "answered",
@@ -22682,7 +22682,7 @@
         "results": 0,
         "found": false,
         "turns": 3,
-        "latency_ms": 0.0005
+        "latency_ms": 0.0006
       }
     },
     {
@@ -22696,7 +22696,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1533,
+      "latency_ms": 0.1699,
       "failures": [],
       "result": {
         "status": "answered",
@@ -23020,7 +23020,4159 @@
         "results": 0,
         "found": false,
         "turns": 3,
+        "latency_ms": 0.0006
+      }
+    },
+    {
+      "index": 67,
+      "query": "What is the item level of Tigole's Boomstik?",
+      "intent": "item.fact",
+      "expected_status": "answered",
+      "actual_status": "not_found",
+      "session_event": null,
+      "session_entity": null,
+      "missing": null,
+      "empty_text": null,
+      "reason": "item_not_found",
+      "latency_ms": 4.854,
+      "failures": [
+        "status: expected answered, got not_found",
+        "value for item_level: expected '100', got None"
+      ],
+      "result": {
+        "status": "not_found",
+        "intent": "item.fact",
+        "records": [],
+        "reason": "item_not_found",
+        "candidates": []
+      },
+      "search": {
+        "query": "What is the item level of Tigole's Boomstik?",
+        "results": 0,
+        "found": false,
+        "top1": false,
+        "turns": 1,
+        "latency_ms": 12.7002
+      }
+    },
+    {
+      "index": 68,
+      "query": "What is the required level of Neltharions Tear?",
+      "intent": "item.fact",
+      "expected_status": "answered",
+      "actual_status": "not_found",
+      "session_event": null,
+      "session_entity": null,
+      "missing": null,
+      "empty_text": null,
+      "reason": "item_not_found",
+      "latency_ms": 4.9747,
+      "failures": [
+        "status: expected answered, got not_found",
+        "value for required_level: expected '60', got None"
+      ],
+      "result": {
+        "status": "not_found",
+        "intent": "item.fact",
+        "records": [],
+        "reason": "item_not_found",
+        "candidates": []
+      },
+      "search": {
+        "query": "What is the required level of Neltharions Tear?",
+        "results": 0,
+        "found": false,
+        "top1": false,
+        "turns": 1,
+        "latency_ms": 12.4623
+      }
+    },
+    {
+      "index": 69,
+      "query": "What is the item level of Sun Shadez?",
+      "intent": "item.fact",
+      "expected_status": "answered",
+      "actual_status": "not_found",
+      "session_event": null,
+      "session_entity": null,
+      "missing": null,
+      "empty_text": null,
+      "reason": "item_not_found",
+      "latency_ms": 4.8168,
+      "failures": [
+        "status: expected answered, got not_found",
+        "value for item_level: expected '100', got None"
+      ],
+      "result": {
+        "status": "not_found",
+        "intent": "item.fact",
+        "records": [],
+        "reason": "item_not_found",
+        "candidates": []
+      },
+      "search": {
+        "query": "What is the item level of Sun Shadez?",
+        "results": 0,
+        "found": false,
+        "top1": false,
+        "turns": 1,
+        "latency_ms": 12.7585
+      }
+    },
+    {
+      "index": 70,
+      "query": "What is the item level of Tigole's Boomstic?",
+      "intent": "item.fact",
+      "expected_status": "answered",
+      "actual_status": "answered",
+      "session_event": null,
+      "session_entity": null,
+      "missing": [],
+      "empty_text": [],
+      "reason": null,
+      "latency_ms": 5.0534,
+      "failures": [],
+      "result": {
+        "status": "answered",
+        "intent": "item.fact",
+        "records": [
+          {
+            "kind": "item",
+            "id": 2189,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 2,
+              "subclass_id": 4,
+              "material": 2,
+              "icon_id": 135613,
+              "inventory_type": 21,
+              "name": "Tigole's Boomstick (TEST)",
+              "description": "",
+              "item_level": 100,
+              "required_level": 95,
+              "quality_id": 6
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entity": {
+          "kind": "item",
+          "id": 2189,
+          "name": "Tigole's Boomstick (TEST)"
+        },
+        "fields": {
+          "item_level": 100
+        },
+        "missing": [],
+        "empty_text": [],
+        "provenance": {
+          "item_level": {
+            "layer": "client",
+            "source": "client:ItemSparse.ItemLevel",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          }
+        }
+      },
+      "search": {
+        "query": "What is the item level of Tigole's Boomstic?",
+        "results": 1,
+        "found": true,
+        "top1": true,
+        "turns": 2,
+        "latency_ms": 12.4787
+      }
+    },
+    {
+      "index": 71,
+      "query": "What is the item level of Tigoles Boomstick?",
+      "intent": "item.fact",
+      "expected_status": "answered",
+      "actual_status": "not_found",
+      "session_event": null,
+      "session_entity": null,
+      "missing": null,
+      "empty_text": null,
+      "reason": "item_not_found",
+      "latency_ms": 4.7536,
+      "failures": [
+        "status: expected answered, got not_found",
+        "value for item_level: expected '100', got None"
+      ],
+      "result": {
+        "status": "not_found",
+        "intent": "item.fact",
+        "records": [],
+        "reason": "item_not_found",
+        "candidates": []
+      },
+      "search": {
+        "query": "What is the item level of Tigoles Boomstick?",
+        "results": 0,
+        "found": false,
+        "top1": false,
+        "turns": 1,
+        "latency_ms": 13.0031
+      }
+    },
+    {
+      "index": 72,
+      "query": "What is the ilvl of item 2189?",
+      "intent": "item.fact",
+      "expected_status": "answered",
+      "actual_status": "answered",
+      "session_event": null,
+      "session_entity": null,
+      "missing": [],
+      "empty_text": [],
+      "reason": null,
+      "latency_ms": 0.1638,
+      "failures": [],
+      "result": {
+        "status": "answered",
+        "intent": "item.fact",
+        "records": [
+          {
+            "kind": "item",
+            "id": 2189,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 2,
+              "subclass_id": 4,
+              "material": 2,
+              "icon_id": 135613,
+              "inventory_type": 21,
+              "name": "Tigole's Boomstick (TEST)",
+              "description": "",
+              "item_level": 100,
+              "required_level": 95,
+              "quality_id": 6
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entity": {
+          "kind": "item",
+          "id": 2189,
+          "name": "Tigole's Boomstick (TEST)"
+        },
+        "fields": {
+          "item_level": 100
+        },
+        "missing": [],
+        "empty_text": [],
+        "provenance": {
+          "item_level": {
+            "layer": "client",
+            "source": "client:ItemSparse.ItemLevel",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          }
+        }
+      },
+      "search": {
+        "query": "What is the ilvl of item 2189?",
+        "results": 1,
+        "found": true,
+        "top1": true,
+        "turns": 2,
+        "latency_ms": 12.9383
+      }
+    },
+    {
+      "index": 73,
+      "query": "What is the req level of item 39?",
+      "intent": "item.fact",
+      "expected_status": "answered",
+      "actual_status": "answered",
+      "session_event": null,
+      "session_entity": null,
+      "missing": [],
+      "empty_text": [],
+      "reason": null,
+      "latency_ms": 0.1438,
+      "failures": [],
+      "result": {
+        "status": "answered",
+        "intent": "item.fact",
+        "records": [
+          {
+            "kind": "item",
+            "id": 39,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 4,
+              "subclass_id": 1,
+              "material": 7,
+              "icon_id": 134582,
+              "inventory_type": 7,
+              "name": "Recruit's Pants",
+              "description": "",
+              "item_level": 1,
+              "required_level": 1,
+              "quality_id": 0
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entity": {
+          "kind": "item",
+          "id": 39,
+          "name": "Recruit's Pants"
+        },
+        "fields": {
+          "required_level": 1
+        },
+        "missing": [],
+        "empty_text": [],
+        "provenance": {
+          "required_level": {
+            "layer": "client",
+            "source": "client:ItemSparse.RequiredLevel",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          }
+        }
+      },
+      "search": {
+        "query": "What is the req level of item 39?",
+        "results": 3,
+        "found": true,
+        "top1": true,
+        "turns": 2,
+        "latency_ms": 13.1151
+      }
+    },
+    {
+      "index": 74,
+      "query": "What is the quality id of item 39?",
+      "intent": "item.fact",
+      "expected_status": "answered",
+      "actual_status": "answered",
+      "session_event": null,
+      "session_entity": null,
+      "missing": [],
+      "empty_text": [],
+      "reason": null,
+      "latency_ms": 0.2063,
+      "failures": [],
+      "result": {
+        "status": "answered",
+        "intent": "item.fact",
+        "records": [
+          {
+            "kind": "item",
+            "id": 39,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 4,
+              "subclass_id": 1,
+              "material": 7,
+              "icon_id": 134582,
+              "inventory_type": 7,
+              "name": "Recruit's Pants",
+              "description": "",
+              "item_level": 1,
+              "required_level": 1,
+              "quality_id": 0
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entity": {
+          "kind": "item",
+          "id": 39,
+          "name": "Recruit's Pants"
+        },
+        "fields": {
+          "quality_id": 0
+        },
+        "missing": [],
+        "empty_text": [],
+        "provenance": {
+          "quality_id": {
+            "layer": "client",
+            "source": "client:ItemSparse.OverallQualityID",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          }
+        }
+      },
+      "search": {
+        "query": "What is the quality id of item 39?",
+        "results": 3,
+        "found": true,
+        "top1": true,
+        "turns": 2,
+        "latency_ms": 22.5646
+      }
+    },
+    {
+      "index": 75,
+      "query": "What is the type of item 2189?",
+      "intent": "item.fact",
+      "expected_status": "answered",
+      "actual_status": "answered",
+      "session_event": null,
+      "session_entity": null,
+      "missing": [],
+      "empty_text": [],
+      "reason": null,
+      "latency_ms": 0.1348,
+      "failures": [],
+      "result": {
+        "status": "answered",
+        "intent": "item.fact",
+        "records": [
+          {
+            "kind": "item",
+            "id": 2189,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 2,
+              "subclass_id": 4,
+              "material": 2,
+              "icon_id": 135613,
+              "inventory_type": 21,
+              "name": "Tigole's Boomstick (TEST)",
+              "description": "",
+              "item_level": 100,
+              "required_level": 95,
+              "quality_id": 6
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entity": {
+          "kind": "item",
+          "id": 2189,
+          "name": "Tigole's Boomstick (TEST)"
+        },
+        "fields": {
+          "inventory_type": 21
+        },
+        "missing": [],
+        "empty_text": [],
+        "provenance": {
+          "inventory_type": {
+            "layer": "client",
+            "source": "client:ItemSparse.InventoryType",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          }
+        }
+      },
+      "search": {
+        "query": "What is the type of item 2189?",
+        "results": 1,
+        "found": true,
+        "top1": true,
+        "turns": 2,
+        "latency_ms": 13.4412
+      }
+    },
+    {
+      "index": 76,
+      "query": "What are the effects of spell 56?",
+      "intent": "spell.fact",
+      "expected_status": "answered",
+      "actual_status": "answered",
+      "session_event": null,
+      "session_entity": null,
+      "missing": [],
+      "empty_text": [],
+      "reason": null,
+      "latency_ms": 0.0882,
+      "failures": [],
+      "result": {
+        "status": "answered",
+        "intent": "spell.fact",
+        "records": [
+          {
+            "kind": "spell",
+            "id": 56,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "name": "Stun",
+              "subtext": "",
+              "description": "Stuns target for $d.",
+              "aura_description": "Stunned."
+            },
+            "missing": [],
+            "provenance": {
+              "name": {
+                "layer": "client",
+                "source": "client:SpellName.Name_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subtext": {
+                "layer": "client",
+                "source": "client:Spell.NameSubtext_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:Spell.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "aura_description": {
+                "layer": "client",
+                "source": "client:Spell.AuraDescription_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entity": {
+          "kind": "spell",
+          "id": 56,
+          "name": "Stun"
+        },
+        "fields": {
+          "description": "Stuns target for $d."
+        },
+        "missing": [],
+        "empty_text": [],
+        "provenance": {
+          "description": {
+            "layer": "client",
+            "source": "client:Spell.Description_lang",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          }
+        }
+      },
+      "search": {
+        "query": "What are the effects of spell 56?",
+        "results": 20,
+        "found": true,
+        "top1": false,
+        "turns": 2,
+        "latency_ms": 12.878
+      }
+    },
+    {
+      "index": 77,
+      "query": "What's the item level of Tigole's Boomstick?",
+      "intent": "item.fact",
+      "expected_status": "answered",
+      "actual_status": "answered",
+      "session_event": null,
+      "session_entity": null,
+      "missing": [],
+      "empty_text": [],
+      "reason": null,
+      "latency_ms": 5.0136,
+      "failures": [],
+      "result": {
+        "status": "answered",
+        "intent": "item.fact",
+        "records": [
+          {
+            "kind": "item",
+            "id": 2189,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 2,
+              "subclass_id": 4,
+              "material": 2,
+              "icon_id": 135613,
+              "inventory_type": 21,
+              "name": "Tigole's Boomstick (TEST)",
+              "description": "",
+              "item_level": 100,
+              "required_level": 95,
+              "quality_id": 6
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entity": {
+          "kind": "item",
+          "id": 2189,
+          "name": "Tigole's Boomstick (TEST)"
+        },
+        "fields": {
+          "item_level": 100
+        },
+        "missing": [],
+        "empty_text": [],
+        "provenance": {
+          "item_level": {
+            "layer": "client",
+            "source": "client:ItemSparse.ItemLevel",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          }
+        }
+      },
+      "search": {
+        "query": "What's the item level of Tigole's Boomstick?",
+        "results": 1,
+        "found": true,
+        "top1": true,
+        "turns": 2,
+        "latency_ms": 12.5688
+      }
+    },
+    {
+      "index": 78,
+      "query": "Item 2189, what is its item level?",
+      "intent": "item.fact",
+      "expected_status": "answered",
+      "actual_status": "answered",
+      "session_event": null,
+      "session_entity": null,
+      "missing": [],
+      "empty_text": [],
+      "reason": null,
+      "latency_ms": 0.1335,
+      "failures": [],
+      "result": {
+        "status": "answered",
+        "intent": "item.fact",
+        "records": [
+          {
+            "kind": "item",
+            "id": 2189,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 2,
+              "subclass_id": 4,
+              "material": 2,
+              "icon_id": 135613,
+              "inventory_type": 21,
+              "name": "Tigole's Boomstick (TEST)",
+              "description": "",
+              "item_level": 100,
+              "required_level": 95,
+              "quality_id": 6
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entity": {
+          "kind": "item",
+          "id": 2189,
+          "name": "Tigole's Boomstick (TEST)"
+        },
+        "fields": {
+          "item_level": 100
+        },
+        "missing": [],
+        "empty_text": [],
+        "provenance": {
+          "item_level": {
+            "layer": "client",
+            "source": "client:ItemSparse.ItemLevel",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          }
+        }
+      },
+      "search": {
+        "query": "Item 2189, what is its item level?",
+        "results": 1,
+        "found": true,
+        "top1": true,
+        "turns": 2,
+        "latency_ms": 12.551
+      }
+    },
+    {
+      "index": 79,
+      "query": "Spell 56, what does it do?",
+      "intent": "spell.fact",
+      "expected_status": "answered",
+      "actual_status": "answered",
+      "session_event": null,
+      "session_entity": null,
+      "missing": [],
+      "empty_text": [],
+      "reason": null,
+      "latency_ms": 0.0816,
+      "failures": [],
+      "result": {
+        "status": "answered",
+        "intent": "spell.fact",
+        "records": [
+          {
+            "kind": "spell",
+            "id": 56,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "name": "Stun",
+              "subtext": "",
+              "description": "Stuns target for $d.",
+              "aura_description": "Stunned."
+            },
+            "missing": [],
+            "provenance": {
+              "name": {
+                "layer": "client",
+                "source": "client:SpellName.Name_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subtext": {
+                "layer": "client",
+                "source": "client:Spell.NameSubtext_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:Spell.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "aura_description": {
+                "layer": "client",
+                "source": "client:Spell.AuraDescription_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entity": {
+          "kind": "spell",
+          "id": 56,
+          "name": "Stun"
+        },
+        "fields": {
+          "description": "Stuns target for $d.",
+          "aura_description": "Stunned."
+        },
+        "missing": [],
+        "empty_text": [],
+        "provenance": {
+          "description": {
+            "layer": "client",
+            "source": "client:Spell.Description_lang",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          },
+          "aura_description": {
+            "layer": "client",
+            "source": "client:Spell.AuraDescription_lang",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          }
+        }
+      },
+      "search": {
+        "query": "Spell 56, what does it do?",
+        "results": 20,
+        "found": true,
+        "top1": false,
+        "turns": 2,
+        "latency_ms": 12.7531
+      }
+    },
+    {
+      "index": 80,
+      "query": "Tigole's Boomstick item level?",
+      "intent": "item.fact",
+      "expected_status": "answered",
+      "actual_status": "not_found",
+      "session_event": null,
+      "session_entity": null,
+      "missing": null,
+      "empty_text": null,
+      "reason": "item_not_found",
+      "latency_ms": 4.8923,
+      "failures": [
+        "status: expected answered, got not_found",
+        "value for item_level: expected '100', got None"
+      ],
+      "result": {
+        "status": "not_found",
+        "intent": "item.fact",
+        "records": [],
+        "reason": "item_not_found",
+        "candidates": []
+      },
+      "search": {
+        "query": "Tigole's Boomstick item level?",
+        "results": 1,
+        "found": true,
+        "top1": true,
+        "turns": 2,
+        "latency_ms": 12.7184
+      }
+    },
+    {
+      "index": 81,
+      "query": "Tell me the item level of Sun Shades",
+      "intent": "item.fact",
+      "expected_status": "answered",
+      "actual_status": "answered",
+      "session_event": null,
+      "session_entity": null,
+      "missing": [],
+      "empty_text": [],
+      "reason": null,
+      "latency_ms": 4.9344,
+      "failures": [],
+      "result": {
+        "status": "answered",
+        "intent": "item.fact",
+        "records": [
+          {
+            "kind": "item",
+            "id": 208424,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 4,
+              "subclass_id": 1,
+              "material": 3,
+              "icon_id": 133149,
+              "inventory_type": 1,
+              "name": "Sun Shades",
+              "description": "Do not stare directly at bright objects.",
+              "item_level": 100,
+              "required_level": 0,
+              "quality_id": 2
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entity": {
+          "kind": "item",
+          "id": 208424,
+          "name": "Sun Shades"
+        },
+        "fields": {
+          "item_level": 100
+        },
+        "missing": [],
+        "empty_text": [],
+        "provenance": {
+          "item_level": {
+            "layer": "client",
+            "source": "client:ItemSparse.ItemLevel",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          }
+        }
+      },
+      "search": {
+        "query": "Tell me the item level of Sun Shades",
+        "results": 1,
+        "found": true,
+        "top1": true,
+        "turns": 2,
+        "latency_ms": 12.6398
+      }
+    },
+    {
+      "index": 82,
+      "query": "Compare Sun Shades and Tigole's Boomstick",
+      "intent": "compare.items",
+      "expected_status": "answered",
+      "actual_status": "answered",
+      "session_event": null,
+      "session_entity": null,
+      "missing": [],
+      "empty_text": null,
+      "reason": null,
+      "latency_ms": 9.7254,
+      "failures": [],
+      "result": {
+        "status": "answered",
+        "intent": "compare.items",
+        "records": [
+          {
+            "kind": "item",
+            "id": 208424,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 4,
+              "subclass_id": 1,
+              "material": 3,
+              "icon_id": 133149,
+              "inventory_type": 1,
+              "name": "Sun Shades",
+              "description": "Do not stare directly at bright objects.",
+              "item_level": 100,
+              "required_level": 0,
+              "quality_id": 2
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          },
+          {
+            "kind": "item",
+            "id": 2189,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 2,
+              "subclass_id": 4,
+              "material": 2,
+              "icon_id": 135613,
+              "inventory_type": 21,
+              "name": "Tigole's Boomstick (TEST)",
+              "description": "",
+              "item_level": 100,
+              "required_level": 95,
+              "quality_id": 6
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entities": [
+          {
+            "kind": "item",
+            "id": 208424,
+            "name": "Sun Shades"
+          },
+          {
+            "kind": "item",
+            "id": 2189,
+            "name": "Tigole's Boomstick (TEST)"
+          }
+        ],
+        "fields": [
+          "name",
+          "item_level",
+          "quality_id",
+          "required_level",
+          "inventory_type"
+        ],
+        "comparison": [
+          {
+            "name": "Sun Shades",
+            "item_level": 100,
+            "quality_id": 2,
+            "required_level": 0,
+            "inventory_type": 1
+          },
+          {
+            "name": "Tigole's Boomstick (TEST)",
+            "item_level": 100,
+            "quality_id": 6,
+            "required_level": 95,
+            "inventory_type": 21
+          }
+        ],
+        "missing": [],
+        "provenance": [
+          {
+            "name": {
+              "layer": "client",
+              "source": "client:ItemSparse.Display_lang",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "item_level": {
+              "layer": "client",
+              "source": "client:ItemSparse.ItemLevel",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "quality_id": {
+              "layer": "client",
+              "source": "client:ItemSparse.OverallQualityID",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "required_level": {
+              "layer": "client",
+              "source": "client:ItemSparse.RequiredLevel",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "inventory_type": {
+              "layer": "client",
+              "source": "client:ItemSparse.InventoryType",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            }
+          },
+          {
+            "name": {
+              "layer": "client",
+              "source": "client:ItemSparse.Display_lang",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "item_level": {
+              "layer": "client",
+              "source": "client:ItemSparse.ItemLevel",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "quality_id": {
+              "layer": "client",
+              "source": "client:ItemSparse.OverallQualityID",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "required_level": {
+              "layer": "client",
+              "source": "client:ItemSparse.RequiredLevel",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "inventory_type": {
+              "layer": "client",
+              "source": "client:ItemSparse.InventoryType",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            }
+          }
+        ]
+      },
+      "search": {
+        "query": "Compare Sun Shades and Tigole's Boomstick",
+        "results": 2,
+        "literal_found": false,
+        "parts_found": true,
+        "turns": 4,
+        "latency_ms": 35.7402
+      }
+    },
+    {
+      "index": 83,
+      "query": "Compare item 2189 and item 19379",
+      "intent": "compare.items",
+      "expected_status": "answered",
+      "actual_status": "answered",
+      "session_event": null,
+      "session_entity": null,
+      "missing": [],
+      "empty_text": null,
+      "reason": null,
+      "latency_ms": 0.179,
+      "failures": [],
+      "result": {
+        "status": "answered",
+        "intent": "compare.items",
+        "records": [
+          {
+            "kind": "item",
+            "id": 2189,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 2,
+              "subclass_id": 4,
+              "material": 2,
+              "icon_id": 135613,
+              "inventory_type": 21,
+              "name": "Tigole's Boomstick (TEST)",
+              "description": "",
+              "item_level": 100,
+              "required_level": 95,
+              "quality_id": 6
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          },
+          {
+            "kind": "item",
+            "id": 19379,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 4,
+              "subclass_id": 0,
+              "material": 4,
+              "icon_id": 135241,
+              "inventory_type": 12,
+              "name": "Neltharion's Tear",
+              "description": "A silver liquid flows within the impenetrable ebony shell. The item feels pure. It radiates an essence of extreme power.",
+              "item_level": 83,
+              "required_level": 60,
+              "quality_id": 4
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entities": [
+          {
+            "kind": "item",
+            "id": 2189,
+            "name": "Tigole's Boomstick (TEST)"
+          },
+          {
+            "kind": "item",
+            "id": 19379,
+            "name": "Neltharion's Tear"
+          }
+        ],
+        "fields": [
+          "name",
+          "item_level",
+          "quality_id",
+          "required_level",
+          "inventory_type"
+        ],
+        "comparison": [
+          {
+            "name": "Tigole's Boomstick (TEST)",
+            "item_level": 100,
+            "quality_id": 6,
+            "required_level": 95,
+            "inventory_type": 21
+          },
+          {
+            "name": "Neltharion's Tear",
+            "item_level": 83,
+            "quality_id": 4,
+            "required_level": 60,
+            "inventory_type": 12
+          }
+        ],
+        "missing": [],
+        "provenance": [
+          {
+            "name": {
+              "layer": "client",
+              "source": "client:ItemSparse.Display_lang",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "item_level": {
+              "layer": "client",
+              "source": "client:ItemSparse.ItemLevel",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "quality_id": {
+              "layer": "client",
+              "source": "client:ItemSparse.OverallQualityID",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "required_level": {
+              "layer": "client",
+              "source": "client:ItemSparse.RequiredLevel",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "inventory_type": {
+              "layer": "client",
+              "source": "client:ItemSparse.InventoryType",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            }
+          },
+          {
+            "name": {
+              "layer": "client",
+              "source": "client:ItemSparse.Display_lang",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "item_level": {
+              "layer": "client",
+              "source": "client:ItemSparse.ItemLevel",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "quality_id": {
+              "layer": "client",
+              "source": "client:ItemSparse.OverallQualityID",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "required_level": {
+              "layer": "client",
+              "source": "client:ItemSparse.RequiredLevel",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "inventory_type": {
+              "layer": "client",
+              "source": "client:ItemSparse.InventoryType",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            }
+          }
+        ]
+      },
+      "search": {
+        "query": "Compare item 2189 and item 19379",
+        "results": 2,
+        "literal_found": false,
+        "parts_found": true,
+        "turns": 4,
+        "latency_ms": 35.4634
+      }
+    },
+    {
+      "index": 84,
+      "query": "Compare item 39 and item 44 and item 121",
+      "intent": "compare.items",
+      "expected_status": "ambiguous",
+      "actual_status": "ambiguous",
+      "session_event": null,
+      "session_entity": null,
+      "missing": null,
+      "empty_text": null,
+      "reason": "compare_entity_not_resolved",
+      "latency_ms": 0.2358,
+      "failures": [],
+      "result": {
+        "status": "ambiguous",
+        "intent": "compare.items",
+        "records": [],
+        "reason": "compare_entity_not_resolved",
+        "candidates": [
+          {
+            "kind": "item",
+            "id": 44,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 4,
+              "subclass_id": 1,
+              "material": 7,
+              "icon_id": 134582,
+              "inventory_type": 7,
+              "name": "Squire's Pants",
+              "description": "",
+              "item_level": 1,
+              "required_level": 1,
+              "quality_id": 0
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          },
+          {
+            "kind": "item",
+            "id": 121,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 4,
+              "subclass_id": 1,
+              "material": 7,
+              "icon_id": 132539,
+              "inventory_type": 8,
+              "name": "Thug Boots",
+              "description": "",
+              "item_level": 1,
+              "required_level": 0,
+              "quality_id": 1
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ]
+      },
+      "search": {
+        "query": "Compare item 39 and item 44 and item 121",
+        "results": 6,
+        "literal_found": false,
+        "parts_found": false,
+        "turns": 1,
+        "latency_ms": 24.1806
+      }
+    },
+    {
+      "index": 85,
+      "query": "Compare item 2189 and item 208424",
+      "intent": "compare.items",
+      "expected_status": "answered",
+      "actual_status": "answered",
+      "session_event": "new",
+      "session_entity": 208424,
+      "missing": [],
+      "empty_text": null,
+      "reason": null,
+      "latency_ms": 0.2023,
+      "failures": [],
+      "result": {
+        "status": "answered",
+        "intent": "compare.items",
+        "records": [
+          {
+            "kind": "item",
+            "id": 2189,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 2,
+              "subclass_id": 4,
+              "material": 2,
+              "icon_id": 135613,
+              "inventory_type": 21,
+              "name": "Tigole's Boomstick (TEST)",
+              "description": "",
+              "item_level": 100,
+              "required_level": 95,
+              "quality_id": 6
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          },
+          {
+            "kind": "item",
+            "id": 208424,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 4,
+              "subclass_id": 1,
+              "material": 3,
+              "icon_id": 133149,
+              "inventory_type": 1,
+              "name": "Sun Shades",
+              "description": "Do not stare directly at bright objects.",
+              "item_level": 100,
+              "required_level": 0,
+              "quality_id": 2
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entities": [
+          {
+            "kind": "item",
+            "id": 2189,
+            "name": "Tigole's Boomstick (TEST)"
+          },
+          {
+            "kind": "item",
+            "id": 208424,
+            "name": "Sun Shades"
+          }
+        ],
+        "fields": [
+          "name",
+          "item_level",
+          "quality_id",
+          "required_level",
+          "inventory_type"
+        ],
+        "comparison": [
+          {
+            "name": "Tigole's Boomstick (TEST)",
+            "item_level": 100,
+            "quality_id": 6,
+            "required_level": 95,
+            "inventory_type": 21
+          },
+          {
+            "name": "Sun Shades",
+            "item_level": 100,
+            "quality_id": 2,
+            "required_level": 0,
+            "inventory_type": 1
+          }
+        ],
+        "missing": [],
+        "provenance": [
+          {
+            "name": {
+              "layer": "client",
+              "source": "client:ItemSparse.Display_lang",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "item_level": {
+              "layer": "client",
+              "source": "client:ItemSparse.ItemLevel",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "quality_id": {
+              "layer": "client",
+              "source": "client:ItemSparse.OverallQualityID",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "required_level": {
+              "layer": "client",
+              "source": "client:ItemSparse.RequiredLevel",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "inventory_type": {
+              "layer": "client",
+              "source": "client:ItemSparse.InventoryType",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            }
+          },
+          {
+            "name": {
+              "layer": "client",
+              "source": "client:ItemSparse.Display_lang",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "item_level": {
+              "layer": "client",
+              "source": "client:ItemSparse.ItemLevel",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "quality_id": {
+              "layer": "client",
+              "source": "client:ItemSparse.OverallQualityID",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "required_level": {
+              "layer": "client",
+              "source": "client:ItemSparse.RequiredLevel",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "inventory_type": {
+              "layer": "client",
+              "source": "client:ItemSparse.InventoryType",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            }
+          }
+        ],
+        "session": {
+          "version": 1,
+          "entity": {
+            "kind": "item",
+            "id": 208424,
+            "name": "Sun Shades"
+          },
+          "intent": "compare.items",
+          "fields": [],
+          "compare_pair": [
+            2189,
+            208424
+          ],
+          "last_entity_id": 208424,
+          "last_query": "Compare item 2189 and item 208424",
+          "turns": 1,
+          "clarifications": 0,
+          "history": [
+            {
+              "query": "Compare item 2189 and item 208424",
+              "status": "answered",
+              "intent": "compare.items",
+              "event": "new",
+              "entity_id": null,
+              "candidate_ids": []
+            }
+          ]
+        },
+        "session_event": "new"
+      },
+      "search": {
+        "query": "Compare item 2189 and item 208424",
+        "results": 2,
+        "literal_found": false,
+        "parts_found": true,
+        "turns": 4,
+        "latency_ms": 35.7812
+      }
+    },
+    {
+      "index": 86,
+      "query": "What about the required level?",
+      "intent": "item.fact",
+      "expected_status": "answered",
+      "actual_status": "answered",
+      "session_event": "followup",
+      "session_entity": 208424,
+      "missing": [],
+      "empty_text": [],
+      "reason": null,
+      "latency_ms": 0.173,
+      "failures": [],
+      "result": {
+        "status": "answered",
+        "intent": "item.fact",
+        "records": [
+          {
+            "kind": "item",
+            "id": 208424,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 4,
+              "subclass_id": 1,
+              "material": 3,
+              "icon_id": 133149,
+              "inventory_type": 1,
+              "name": "Sun Shades",
+              "description": "Do not stare directly at bright objects.",
+              "item_level": 100,
+              "required_level": 0,
+              "quality_id": 2
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entity": {
+          "kind": "item",
+          "id": 208424,
+          "name": "Sun Shades"
+        },
+        "fields": {
+          "required_level": 0
+        },
+        "missing": [],
+        "empty_text": [],
+        "provenance": {
+          "required_level": {
+            "layer": "client",
+            "source": "client:ItemSparse.RequiredLevel",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          }
+        },
+        "session": {
+          "version": 1,
+          "entity": {
+            "kind": "item",
+            "id": 208424,
+            "name": "Sun Shades"
+          },
+          "intent": "item.fact",
+          "fields": [
+            "required_level"
+          ],
+          "compare_pair": [
+            2189,
+            208424
+          ],
+          "last_entity_id": 208424,
+          "last_query": "What about the required level?",
+          "turns": 2,
+          "clarifications": 0,
+          "history": [
+            {
+              "query": "Compare item 2189 and item 208424",
+              "status": "answered",
+              "intent": "compare.items",
+              "event": "new",
+              "entity_id": null,
+              "candidate_ids": []
+            },
+            {
+              "query": "What about the required level?",
+              "status": "answered",
+              "intent": "item.fact",
+              "event": "followup",
+              "entity_id": 208424,
+              "candidate_ids": []
+            }
+          ]
+        },
+        "session_event": "followup"
+      },
+      "search": {
+        "query": "What about the required level?",
+        "stateless": true,
+        "results": 0,
+        "found": false,
+        "turns": 3,
+        "latency_ms": 0.0006
+      }
+    },
+    {
+      "index": 87,
+      "query": "the other one",
+      "intent": "item.fact",
+      "expected_status": "answered",
+      "actual_status": "answered",
+      "session_event": "followup",
+      "session_entity": 2189,
+      "missing": [],
+      "empty_text": [],
+      "reason": null,
+      "latency_ms": 0.1356,
+      "failures": [],
+      "result": {
+        "status": "answered",
+        "intent": "item.fact",
+        "records": [
+          {
+            "kind": "item",
+            "id": 2189,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 2,
+              "subclass_id": 4,
+              "material": 2,
+              "icon_id": 135613,
+              "inventory_type": 21,
+              "name": "Tigole's Boomstick (TEST)",
+              "description": "",
+              "item_level": 100,
+              "required_level": 95,
+              "quality_id": 6
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entity": {
+          "kind": "item",
+          "id": 2189,
+          "name": "Tigole's Boomstick (TEST)"
+        },
+        "fields": {
+          "name": "Tigole's Boomstick (TEST)",
+          "item_level": 100,
+          "quality_id": 6,
+          "required_level": 95
+        },
+        "missing": [],
+        "empty_text": [],
+        "provenance": {
+          "name": {
+            "layer": "client",
+            "source": "client:ItemSparse.Display_lang",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          },
+          "item_level": {
+            "layer": "client",
+            "source": "client:ItemSparse.ItemLevel",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          },
+          "quality_id": {
+            "layer": "client",
+            "source": "client:ItemSparse.OverallQualityID",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          },
+          "required_level": {
+            "layer": "client",
+            "source": "client:ItemSparse.RequiredLevel",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          }
+        },
+        "session": {
+          "version": 1,
+          "entity": {
+            "kind": "item",
+            "id": 2189,
+            "name": "Tigole's Boomstick (TEST)"
+          },
+          "intent": "item.fact",
+          "fields": [
+            "name",
+            "item_level",
+            "quality_id",
+            "required_level"
+          ],
+          "compare_pair": [
+            2189,
+            208424
+          ],
+          "last_entity_id": 2189,
+          "last_query": "the other one",
+          "turns": 3,
+          "clarifications": 0,
+          "history": [
+            {
+              "query": "Compare item 2189 and item 208424",
+              "status": "answered",
+              "intent": "compare.items",
+              "event": "new",
+              "entity_id": null,
+              "candidate_ids": []
+            },
+            {
+              "query": "What about the required level?",
+              "status": "answered",
+              "intent": "item.fact",
+              "event": "followup",
+              "entity_id": 208424,
+              "candidate_ids": []
+            },
+            {
+              "query": "the other one",
+              "status": "answered",
+              "intent": "item.fact",
+              "event": "followup",
+              "entity_id": 2189,
+              "candidate_ids": []
+            }
+          ]
+        },
+        "session_event": "followup"
+      },
+      "search": {
+        "query": "the other one",
+        "stateless": true,
+        "results": 0,
+        "found": false,
+        "turns": 3,
         "latency_ms": 0.0005
+      }
+    },
+    {
+      "index": 88,
+      "query": "What is the item level of Zzyth's Renderpod?",
+      "intent": "item.fact",
+      "expected_status": "not_found",
+      "actual_status": "not_found",
+      "session_event": null,
+      "session_entity": null,
+      "missing": null,
+      "empty_text": null,
+      "reason": "item_not_found",
+      "latency_ms": 4.069,
+      "failures": [],
+      "result": {
+        "status": "not_found",
+        "intent": "item.fact",
+        "records": [],
+        "reason": "item_not_found",
+        "candidates": []
+      },
+      "search": {
+        "query": "What is the item level of Zzyth's Renderpod?",
+        "results": 0,
+        "found": false,
+        "turns": 1,
+        "latency_ms": 11.1657
+      }
+    },
+    {
+      "index": 89,
+      "query": "What is the item level of item 888888?",
+      "intent": "item.fact",
+      "expected_status": "not_found",
+      "actual_status": "not_found",
+      "session_event": null,
+      "session_entity": null,
+      "missing": null,
+      "empty_text": null,
+      "reason": "item_888888_not_found",
+      "latency_ms": 0.055,
+      "failures": [],
+      "result": {
+        "status": "not_found",
+        "intent": "item.fact",
+        "records": [],
+        "reason": "item_888888_not_found",
+        "candidates": []
+      },
+      "search": {
+        "query": "What is the item level of item 888888?",
+        "results": 0,
+        "found": false,
+        "top1": false,
+        "turns": 1,
+        "latency_ms": 10.7854
+      }
+    },
+    {
+      "index": 90,
+      "query": "What is the item level of item 999999?",
+      "intent": "item.fact",
+      "expected_status": "not_found",
+      "actual_status": "not_found",
+      "session_event": null,
+      "session_entity": null,
+      "missing": null,
+      "empty_text": null,
+      "reason": "item_999999_not_found",
+      "latency_ms": 0.0494,
+      "failures": [],
+      "result": {
+        "status": "not_found",
+        "intent": "item.fact",
+        "records": [],
+        "reason": "item_999999_not_found",
+        "candidates": []
+      },
+      "search": {
+        "query": "What is the item level of item 999999?",
+        "results": 0,
+        "found": false,
+        "top1": false,
+        "turns": 1,
+        "latency_ms": 10.8503
       }
     }
   ]

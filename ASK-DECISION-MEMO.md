@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-22
 **Scope:** Private deterministic spike for `wowf` 1.60.1.71542 / enUS. No public deployment, API, data dump, or asset pack.
-**Evidence:** 66/66 on `ask-eval-02.csv` (run 02), 19/19 engine tests (89/89 full suite with test extras), 0 parse failures, 0 false answers, 0 unreported gaps, p50 0.11 ms / p95 5.66 ms per ask turn. Search baseline: 35/39 direct terms (4 true negatives), 5/5 ambiguous candidate sets, 8/10 compare parts (2 missing-side compares), 2.41 estimated turns vs ask 1.0; exact-ID and item/spell crowding fixes are in `search_merge.py` with 3 new tests.
+**Evidence:** 85/90 on `ask-eval-02.csv` (run 02, 90 rows incl. 24 new typo/synonym/word-order/multi-entity/unknown-term cases), 19/19 engine tests (89/89 full suite with test extras), 0 parse failures, 0 unreported gaps, 5 known parser-gap failures (no typo tolerance; no leading-entity parse without a cue), p50 0.15 ms / p95 6.12 ms per ask turn. Search baseline: 46/57 direct terms (11 misses = 4 true negatives + 3 unknown terms + 4 typo rows), 5/5 ambiguous candidate sets, 11/14 compare parts (2 missing-side compares + the three-way row), 2.30 estimated turns vs ask 1.0 (207); exact-ID and item/spell crowding fixes are in `search_merge.py` with 3 new tests.
 
 ## Decision
 
@@ -20,7 +20,7 @@ This is a spike recommendation, not a public-launch approval. Public launch rema
 | Session state (follow-up, correction, compare pair, ambiguity not committed) | Built | JSON session, explicit events, capped history; export read-only |
 | Compare handling (shared fields, missing sides, mixed/spell deferral) | Built | No one-sided compare; unsupported types clarify |
 | Answer contract (provenance, build/hotfix, gaps, empty text, raw quality IDs) | Built | Reuses `schema.py` read model; `NULL` vs `""` preserved |
-| Eval harness + same-query search baseline | Built | 66 rows, generated from raw SQL, JSON report, exit codes |
+| Eval harness + same-query search baseline | Built | 90 rows (24 new typo/synonym/word-order/multi-entity/unknown-term), generated from raw SQL, JSON report, exit codes; 5 known parser-gap failures documented |
 | GUS frame/slot architecture, one-facit clarification, 3–5 options, clarification cap | Concepts only | No code imported; implemented directly in the small policy |
 | HassIL / Lark / PyDial / Rasa / DialoStack | Not adopted | See options below |
 
@@ -37,7 +37,7 @@ This is a spike recommendation, not a public-launch approval. Public launch rema
 
 ## Maintenance risk and mitigations
 
-- **Parser overfitting / phrase drift.** The regex map is tuned to the 66-row set. Mitigate: keep the golden set in CI, add typo/synonym/word-order rows before expanding, and treat a new phrasing as a parser change with a test, not a silent fallback.
+- **Parser overfitting / phrase drift.** The regex map is tuned to the 90-row set. Mitigation: keep the golden set in CI; the 24 new rows include typo/synonym/word-order and fail closed rather than guessing, with 5 known gaps (no typo tolerance, no leading-entity cue). Treat a new phrasing as a parser change with a test, not a silent fallback; no fuzzy winner has been added.
 - **Entity name collisions.** 18 Taming Rods, 5 map pieces, 78 Fireball spells. Mitigation: candidates, never a fuzzy winner; IDs win; ambiguous compares fail closed.
 - **Schema/read-model drift.** `NULL` vs `""`, missing sparse rows, raw quality IDs. Mitigation: contract tests for empty-vs-NULL, generator expectations from raw SQL, regenerate on a pinned export and review diffs.
 - **Session state bugs.** Ambiguity must not commit; corrections must update the session, not the export. Mitigation: the 12 session rows, the hash-immutability test, and explicit `session_event` in the eval.
@@ -52,6 +52,6 @@ This is a spike recommendation, not a public-launch approval. Public launch rema
 ## Recommendation
 
 1. Ship the custom core as the private spike; keep `AskEngine` as the only parser seam.
-2. Add the 66-row golden set to CI (or a fixture subset) so parser/session regressions fail closed.
+2. Add the 90-row golden set to CI (or a fixture subset) so parser/session regressions fail closed.
 3. Search cap fixes are done (`search_merge.py` + 3 tests): exact IDs are prioritized and item/spell results are balanced. Keep the FTS sidecar numeric-ID lookup as a follow-up; it is optional and not on the default path.
-4. Re-run this memo's evidence after the next 20–30 queries including typos/synonyms; only then consider a parser-library swap.
+4. This run already includes typos/synonyms/word-order and measured 2 gaps; implement the deterministic typo fallback (edit-distance candidate re-run, exactly one candidate, no exact-name collision) and the leading-entity rule, then re-run to 90/90 before considering a parser-library swap.

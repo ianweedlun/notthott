@@ -112,6 +112,33 @@ def item_name_candidates(conn: sqlite3.Connection, name: str) -> list[int]:
     ]
 
 
+def spell_name_candidates(conn: sqlite3.Connection, name: str) -> list[int]:
+    return [
+        int(row["ID"])
+        for row in conn.execute(
+            """
+            SELECT s.ID
+            FROM Spell s
+            JOIN SpellName n ON n.ID = s.ID
+            WHERE n.Name_lang LIKE ? ESCAPE '\\'
+            ORDER BY s.ID
+            """,
+            (_like(name),),
+        )
+    ]
+
+
+def pin_name(conn: sqlite3.Connection, name: str, ident: int, kind: str = "item") -> None:
+    """Assert a display name resolves to exactly one known id.
+
+    The oracle reads the export directly, so a query whose name is ambiguous or
+    bound to the wrong entity fails generation instead of silently pinning a
+    different expected id.
+    """
+    found = item_name_candidates(conn, name) if kind == "item" else spell_name_candidates(conn, name)
+    assert found == [ident], f"name {name!r} should resolve to exactly {ident}, got {found}"
+
+
 def compare_missing(
     left: dict[str, Any] | None, right: dict[str, Any] | None, fields: tuple[str, ...] = COMPARE_FIELDS
 ) -> list[str]:
@@ -195,6 +222,7 @@ def build(conn: sqlite3.Connection) -> list[dict[str, Any]]:
         missing: list[str] | None = None,
         empty: list[str] | None = None,
         notes: str = "",
+        search_term: str | None = None,
     ) -> None:
         row = item_row(conn, ident)
         if status == "not_found":
@@ -207,6 +235,7 @@ def build(conn: sqlite3.Connection) -> list[dict[str, Any]]:
                     entity_id=str(ident),
                     field=field,
                     status="not_found",
+                    search_term=search_term or str(ident),
                     notes=notes,
                 )
             )
@@ -231,7 +260,7 @@ def build(conn: sqlite3.Connection) -> list[dict[str, Any]]:
                 value=value,
                 missing=missing,
                 empty_text=empty,
-                search_term=row["name"] or str(ident),
+                search_term=search_term if search_term is not None else (row["name"] or str(ident)),
                 notes=notes,
             )
         )
@@ -245,6 +274,7 @@ def build(conn: sqlite3.Connection) -> list[dict[str, Any]]:
         missing: list[str] | None = None,
         empty: list[str] | None = None,
         notes: str = "",
+        search_term: str | None = None,
     ) -> None:
         row = spell_row(conn, ident)
         if status == "not_found":
@@ -257,7 +287,7 @@ def build(conn: sqlite3.Connection) -> list[dict[str, Any]]:
                     entity_id=str(ident),
                     field=field,
                     status="not_found",
-                    search_term=str(ident),
+                    search_term=search_term or str(ident),
                     notes=notes,
                 )
             )
@@ -282,7 +312,73 @@ def build(conn: sqlite3.Connection) -> list[dict[str, Any]]:
                 value=value,
                 missing=missing,
                 empty_text=empty,
-                search_term=row["name"] or str(ident),
+                search_term=search_term if search_term is not None else (row["name"] or str(ident)),
+                notes=notes,
+            )
+        )
+
+    def item_named(
+        query: str,
+        name: str,
+        ident: int,
+        field: str,
+        status: str,
+        value: Any = None,
+        missing: list[str] | None = None,
+        empty: list[str] | None = None,
+        notes: str = "",
+        search_term: str | None = None,
+    ) -> None:
+        pin_name(conn, name, ident, "item")
+        item_fact(query, ident, field, status, value, missing, empty, notes, search_term=search_term)
+
+    def spell_named(
+        query: str,
+        name: str,
+        ident: int,
+        field: str,
+        status: str,
+        value: Any = None,
+        missing: list[str] | None = None,
+        empty: list[str] | None = None,
+        notes: str = "",
+        search_term: str | None = None,
+    ) -> None:
+        pin_name(conn, name, ident, "spell")
+        spell_fact(query, ident, field, status, value, missing, empty, notes, search_term=search_term)
+
+    def compare_row(
+        query: str,
+        left: int,
+        right: int,
+        status: str,
+        missing: list[str] | None = None,
+        notes: str = "",
+        chain: bool = False,
+        reset: bool = False,
+        event: str | None = None,
+        session_entity: int | None = None,
+    ) -> None:
+        left_row = item_row(conn, left)
+        right_row = item_row(conn, right)
+        if status == "not_found":
+            assert left_row is None or right_row is None, f"expected a missing side in {query!r}"
+        if missing is None:
+            missing = compare_missing(left_row, right_row)
+        rows.append(
+            _row(
+                query=query,
+                intent="compare.items",
+                kind="item",
+                entity_id=f"{left};{right}",
+                field="",
+                status=status,
+                missing=missing,
+                search_term=f"{left_row['name'] or left} | {right_row['name'] or right}" if left_row and right_row else "",
+                chain=chain,
+                reset=reset,
+                event=event,
+                session_entity=session_entity,
                 notes=notes,
             )
         )
@@ -730,6 +826,191 @@ def build(conn: sqlite3.Connection) -> list[dict[str, Any]]:
                 notes=notes,
             )
         )
+
+    # --- typo cases (expected to resolve to the correctly spelled entity) ----------
+    # search_term carries the typo, i.e. what a user would actually type into
+    # the search box, so the baseline measures the same string the ask row does.
+    item_named(
+        "What is the item level of Tigole's Boomstik?",
+        "Tigole's Boomstick (TEST)",
+        2189,
+        "item_level",
+        "answered",
+        100,
+        notes="Dropped final letter in the name; no edit-distance fallback yet.",
+        search_term="Tigole's Boomstik",
+    )
+    item_named(
+        "What is the required level of Neltharions Tear?",
+        "Neltharion's Tear",
+        19379,
+        "required_level",
+        "answered",
+        60,
+        notes="Dropped apostrophe; 0 LIKE hits, so this is a gap not a resolution.",
+        search_term="Neltharions Tear",
+    )
+    item_named(
+        "What is the item level of Sun Shadez?",
+        "Sun Shades",
+        208424,
+        "item_level",
+        "answered",
+        100,
+        notes="Plural typo; 0 hits without tolerance.",
+        search_term="Sun Shadez",
+    )
+    item_named(
+        "What is the item level of Tigole's Boomstic?",
+        "Tigole's Boomstick (TEST)",
+        2189,
+        "item_level",
+        "answered",
+        100,
+        notes="Dropped k happens to be a prefix of the true name, so the substring "
+        "match resolves it; not evidence of typo tolerance.",
+        search_term="Tigole's Boomstic",
+    )
+    item_named(
+        "What is the item level of Tigoles Boomstick?",
+        "Tigole's Boomstick (TEST)",
+        2189,
+        "item_level",
+        "answered",
+        100,
+        notes="Apostrophe dropped; 0 hits. Same gap as the other apostrophe cases.",
+        search_term="Tigoles Boomstick",
+    )
+
+    # --- synonym / alternative wording ---------------------------------------
+    item_fact("What is the ilvl of item 2189?", 2189, "item_level", "answered", 100)
+    item_fact("What is the req level of item 39?", 39, "required_level", "answered", 1)
+    item_fact("What is the quality id of item 39?", 39, "quality_id", "answered", 0)
+    item_fact("What is the type of item 2189?", 2189, "inventory_type", "answered", 21)
+    spell_fact(
+        "What are the effects of spell 56?",
+        56,
+        "description",
+        "answered",
+        "Stuns target for $d.",
+        notes="'effects' maps to the spell description field.",
+    )
+
+    # --- word order ----------------------------------------------------------
+    item_named(
+        "What's the item level of Tigole's Boomstick?",
+        "Tigole's Boomstick (TEST)",
+        2189,
+        "item_level",
+        "answered",
+        100,
+        notes="Contraction plus of-phrase; the ' of ' split recovers the name.",
+    )
+    item_fact("Item 2189, what is its item level?", 2189, "item_level", "answered", 100)
+    spell_fact(
+        "Spell 56, what does it do?",
+        56,
+        "description",
+        "answered",
+        "Stuns target for $d.",
+        notes="Leading ID with an appositive; ID resolution beats name parsing.",
+    )
+    item_named(
+        "Tigole's Boomstick item level?",
+        "Tigole's Boomstick (TEST)",
+        2189,
+        "item_level",
+        "answered",
+        100,
+        notes="Bare leading name with no what-is/tell-me/of cue: not parsed yet.",
+    )
+    item_named(
+        "Tell me the item level of Sun Shades",
+        "Sun Shades",
+        208424,
+        "item_level",
+        "answered",
+        100,
+        notes="No question mark; of-phrase still recovers the name.",
+    )
+
+    # --- multi-entity ---------------------------------------------------------
+    compare_row("Compare Sun Shades and Tigole's Boomstick", 208424, 2189, "answered")
+    compare_row("Compare item 2189 and item 19379", 2189, 19379, "answered")
+    rows.append(
+        _row(
+            query="Compare item 39 and item 44 and item 121",
+            intent="compare.items",
+            kind="item",
+            entity_id="",
+            field="",
+            status="ambiguous",
+            candidates=[44, 121],
+            search_term="Recruit's Pants | Squire's Pants",
+            notes="Three-way compare is not supported; the parser splits at the "
+            "first 'and' and returns fail-closed ambiguity over the trailing "
+            "operands, not a three-way table.",
+        )
+    )
+    compare_row(
+        "Compare item 2189 and item 208424",
+        2189,
+        208424,
+        "answered",
+        chain=True,
+        reset=True,
+        event="new",
+        session_entity=208424,
+        notes="Chain start for compare follow-ups: stores the pair and commits "
+        "the right side as the session entity.",
+    )
+    rows.append(
+        _row(
+            query="What about the required level?",
+            intent="item.fact",
+            kind="item",
+            entity_id="208424",
+            field="required_level",
+            status="answered",
+            value=0,
+            missing=[],
+            event="followup",
+            session_entity=208424,
+            chain=True,
+            notes="Follow-up reuses the right side of the compare pair.",
+        )
+    )
+    rows.append(
+        _row(
+            query="the other one",
+            intent="item.fact",
+            kind="item",
+            entity_id="2189",
+            field="name",
+            status="answered",
+            value="Tigole's Boomstick (TEST)",
+            event="followup",
+            session_entity=2189,
+            chain=True,
+            notes="Resolves the other side of the stored compare pair.",
+        )
+    )
+
+    # --- unknown terms ---------------------------------------------------------
+    rows.append(
+        _row(
+            query="What is the item level of Zzyth's Renderpod?",
+            intent="item.fact",
+            kind="item",
+            entity_id="",
+            field="item_level",
+            status="not_found",
+            search_term="Zzyth's Renderpod",
+            notes="Name with zero hits is explicit not-found, not a guessed item.",
+        )
+    )
+    item_fact("What is the item level of item 888888?", 888888, "item_level", "not_found")
+    item_fact("What is the item level of item 999999?", 999999, "item_level", "not_found")
 
     return rows
 
