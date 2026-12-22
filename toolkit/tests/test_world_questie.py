@@ -178,6 +178,9 @@ function QuestieQuestFixes:Load()
         [9003] = {
             [questKeys.objectivesText] = {"Corrected objective."},
         },
+        --[[[9001] = { -- commented-out entry (block comment)
+            [questKeys.name] = "Commented Away",
+        },]]
         [9004] = {
             [questKeys.name] = "Rescued Quest",
         },

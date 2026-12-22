@@ -88,11 +88,35 @@ class _LuaParser:
             ch = text[self.pos]
             if ch in " \t\r\n":
                 self.pos += 1
-            elif text.startswith("--", self.pos):  # line comment
-                nl = text.find("\n", self.pos)
-                self.pos = n if nl == -1 else nl + 1
+            elif text.startswith("--", self.pos):  # comment
+                level = self._long_bracket_level(self.pos + 2)
+                if level is not None:
+                    # Block comment --[[ ... ]] (level = number of '='):
+                    # skip to the matching close. A line-comment skip
+                    # would misread the closing line (e.g. ``},]]``) as
+                    # code and truncate the enclosing table.
+                    close = "]" + "=" * level + "]"
+                    end = text.find(close, self.pos + 2 + level + 2)
+                    self.pos = n if end == -1 else end + len(close)
+                else:
+                    nl = text.find("\n", self.pos)
+                    self.pos = n if nl == -1 else nl + 1
             else:
                 break
+
+    def _long_bracket_level(self, pos: int) -> int | None:
+        """If a Lua long bracket ``[==[`` starts at ``pos``, its level."""
+        text, n = self.text, len(self.text)
+        if pos >= n or text[pos] != "[":
+            return None
+        i = pos + 1
+        level = 0
+        while i < n and text[i] == "=":
+            level += 1
+            i += 1
+        if i < n and text[i] == "[":
+            return level
+        return None
 
     def peek(self) -> str:
         self.skip_ws()
@@ -486,8 +510,23 @@ def _brace_block_end(text: str, brace_pos: int) -> int:
                     i += 1
                 i += 1
         elif text.startswith("--", i):
-            nl = text.find("\n", i)
-            i = n if nl == -1 else nl
+            # Line or block (--[[ ]]) comment: neither may contribute braces.
+            level = 0
+            j = i + 2
+            is_block = j < n and text[j] == "["
+            if is_block:
+                k = j + 1
+                while k < n and text[k] == "=":
+                    level += 1
+                    k += 1
+                is_block = k < n and text[k] == "["
+            if is_block:
+                close = "]" + "=" * level + "]"
+                end = text.find(close, k + 1)
+                i = n if end == -1 else end + len(close)
+            else:
+                nl = text.find("\n", i)
+                i = n if nl == -1 else nl
             continue
         elif ch == "{":
             depth += 1
@@ -661,6 +700,8 @@ def parse_corrections_file(
             parser.expect("]")
             parser.expect("=")
             value = parser.parse_value()
+            if value == []:
+                value = {}  # empty correction row: a recorded no-op
             if not isinstance(value, dict):
                 raise parser._fail("correction row is not a keyed table")
             entries[entry_id] = value
