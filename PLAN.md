@@ -219,7 +219,7 @@ Copy into a new session:
 | `t_2229d36b` Binding verification of world-layer importer | amy | ready | `t_928cd903` |
 | `t_400d756b` Ask scope v2: spell compare + item rank queries (eval-first) | bender | **done** (65f3a5a; verified 2026-12-22: run-04 14/14, run-03 9/9, run-02 92/93 → supersession accepted → 93/93) | `t_529d271b` |
 | `t_b09212cf` Quest slice part 1: `--world-db` + loader + quest detail (brief §12; scoped by comment) | bender | **done** (2c02565; verified 2026-12-22: 189 tests, live curl) | brief |
-| `t_3f2f36ef` Quest slice part 2: NPC/object detail + 5-kind search (brief §4.2/§4.3/§8) | bender | running | `t_b09212cf` |
+| `t_3f2f36ef` Quest slice part 2: NPC/object detail + 5-kind search (brief §4.2/§4.3/§8) | bender | **done** (d740ece; verified 2026-12-22: 241 tests, Jitters 4-kind order, npc/object routes live; brief E2 roles discrepancy flagged for amy) | `t_b09212cf` |
 | `t_770e0dc6` Binding verification: quest slice vs brief §9 (A–H) | amy | gated | `t_3f2f36ef` |
 | `t_cd658307` World-layer v2 import: QuestieDB corrections + typed rewards/objectives (new DB file) | bender | gated | `t_3f2f36ef` |
 | `t_3d898332` Zone names v1.1: resolve zone IDs via client AreaTable/QuestSort | bender | gated | `t_3f2f36ef` |
