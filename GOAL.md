@@ -24,7 +24,7 @@ Phases 0–4 are done:
   provenance, correction intake/audit, review queue). Item 25 empty-vs-NULL fix;
   20 tests pass; remaining P1/P2 backlog.
 
-Commits: `ca92c12` (hotfix results), `6226de8` (toolkit spike), `69c54d1` (phase 3 legal gate), `23f945d` (phase 4 spec + item 25 fix).
+Commits: `ca92c12` (hotfix results), `6226de8` (toolkit spike), `69c54d1` (phase 3 legal gate), `23f945d` (phase 4 spec + item 25 fix), `3a20578` (local slice + audit).
 
 Remaining: P1/P2 build backlog, then the phase 5 validate/launch plan. Phase 4 spec + first local slice complete 2026-12-21; 20 tests pass.
 
