@@ -608,7 +608,12 @@ def correction_env(
         keys_with_ops[f"{name}_remove"] = idx - 1000
     for m in re.finditer(r"local\s+(\w+)\s*=\s*([\w.]+)", aliases_text):
         alias, source = m.group(1), m.group(2)
-        if source.endswith("Keys") and source.startswith("QuestieDB."):
+        if source in (
+            "QuestieDB.questKeys",
+            "QuestieDB.npcKeys",
+            "QuestieDB.itemKeys",
+            "QuestieDB.objectKeys",
+        ):
             env[alias] = keys_with_ops
         elif source in _ALIAS_SOURCES and _ALIAS_SOURCES[source] in enums:
             env[alias] = enums[_ALIAS_SOURCES[source]]
@@ -1216,7 +1221,7 @@ def import_world(
             if source_item_id == 0:
                 source_item_id = None
             conn.execute(
-                "INSERT INTO quests VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO quests VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     qid,
                     title,
