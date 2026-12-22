@@ -30,7 +30,7 @@ Phases 0–4 are done:
   smoke passed. Remaining is the real-export validation run and launch evidence, not more
   scaffolding.
 
-Commits: `ca92c12` (hotfix results), `6226de8` (toolkit spike), `69c54d1` (phase 3 legal gate), `23f945d` (phase 4 spec + item 25 fix), `3a20578` (local slice + audit).
+Commits: `ca92c12` (hotfix results), `6226de8` (toolkit spike), `69c54d1` (phase 3 legal gate), `23f945d` (phase 4 spec + item 25 fix), `3a20578` (local slice + audit), `0570bee` (record local slice commit in GOAL.md), `54d54a6` (complete P0/P1/P2: API contract, hardening, validation tooling).
 
 Remaining: run the 50–100 entity validation against a real, permissioned export with
 official-source expectations; record benchmark/load/self-host numbers; update the scorecard;
