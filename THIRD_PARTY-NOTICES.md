@@ -8,22 +8,25 @@ a project of the Questie team. No QuestieDB files are vendored into this
 repository and no QuestieDB database is committed to git: the
 importer reads an external checkout and writes a private SQLite database
 outside the repo. Short sample values taken from that import — quest, NPC and
-object names and objective texts, with IDs, levels, zone IDs, quest-giver and
-finisher links and spawn summaries, used as acceptance fixtures and as QA
-probe evidence — are quoted in project documents, including
-`QUEST-SLICE-BRIEF.md` and `QA-UX-ROUND-05.md` (and earlier reports where a
-probe needed them), and one quest title appears in a
-`toolkit/notthott/server.py` docstring. Those are sampling for tests, QA and
-provenance, not a redistribution of the dataset, and this notice does not
-claim a complete list of every quoted value.
+object names and objective texts, with record facts such as IDs, levels, zone
+IDs, links between records (quest givers, finishers, chains and objective
+targets), spawn coordinates and spawn summaries — are quoted in project
+documents (briefs, spikes and QA reports) as examples, fixtures and evidence,
+including `QUEST-SLICE-BRIEF.md`, `QA-UX-ROUND-05.md`,
+`MAPS-AND-GRAPHICS-BRIEF.md` and `MAP-ART-SPIKE.md`, and one quest title
+appears in a `toolkit/notthott/server.py` docstring. Those are sampling for
+tests, QA and provenance, not a redistribution of the dataset, and this notice
+does not claim a complete list of every quoted value.
 
 - Source repository: <https://github.com/Questie/QuestieDB>
 - Commit imported for this spike:
   `5a68449a377a079b5266ded5ce8bcc132586de17` ("chore(release): bump version to 1.1.16")
 - Data read: `data/Forever` (`foreverQuestDB.lua`, `foreverNpcDB.lua`,
   `foreverObjectDB.lua`, `foreverItemDB.lua`) at that commit; the v2 import
-  (corrections + typed links) additionally reads `src/corrections/Forever/**`
-  and the enum tables, at the same commit.
+  (corrections + typed links) additionally reads the static correction layers
+  under `src/corrections/Forever/**` (the dynamic-provider file
+  `traces/foreverQuestDynamicTraces.lua` is not read) and the enum tables
+  under `src/corrections/enum/`, at the same commit.
 - QuestieDB documents its Forever DBC target as build `1.60.1.69893`
   (UI source `1.60.1.69913`). Our client export is the later build
   `1.60.1.71542`; both are recorded as-is (see `WORLD-LAYER-SPIKE.md`).
@@ -49,11 +52,11 @@ claim a complete list of every quoted value.
 
 This project therefore keeps the private world-layer database outside git
 and does not redistribute QuestieDB's dataset. The only QuestieDB-derived
-values committed to this repository are the short quoted samples noted above
-(acceptance fixtures and QA probe evidence in project documents, and the same
-samples in git history); anything derived from QuestieDB by a consumer must be
-obtained from QuestieDB under its own terms (see the `LICENSE.md` and
-`PROVENANCE.md` at the pinned commit above).
+values committed to this repository are short quoted samples of the kind
+described above and aggregate counts about the import (and the same in git
+history); anything derived from QuestieDB by a consumer must be obtained from
+QuestieDB under its own terms (see the `LICENSE.md` and `PROVENANCE.md` at the
+pinned commit above).
 
 ## EG Link output (Efficient Games) — annotation-layer data source
 
