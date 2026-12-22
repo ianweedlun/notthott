@@ -112,7 +112,7 @@ def _html_page(title: str, body: str) -> str:
   th {{ width: 12rem; font-weight: 600; }}
   .banner {{ border: 1px solid #8884; border-radius: .4rem; padding: .75rem; margin: 1rem 0; display: flex; flex-wrap: wrap; gap: .5rem 1rem; }}
   .badge {{ display: inline-block; padding: .15rem .5rem; border-radius: 999px; font-weight: 700; font-size: .85rem; }}
-  .good {{ background: #1a7f3722; color: #1a7f37; }}
+  .good {{ background: #146c2e22; color: #146c2e; }}
   .warn {{ background: #9a670022; color: #9a6700; }}
   .bad {{ background: #cf222e22; color: #cf222e; }}
   .info {{ background: #0969da22; color: #0969da; }}
