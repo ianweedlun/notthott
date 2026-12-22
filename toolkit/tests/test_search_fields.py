@@ -98,6 +98,7 @@ class SearchHitFieldTests(unittest.TestCase):
                     "kind": "item",
                     "id": 25,
                     "name": "Worn Shortsword",
+                    "path": "/items/25",
                     "quality_id": 1,
                     "icon_id": 135274,
                 }
@@ -134,6 +135,7 @@ class SearchHitFieldTests(unittest.TestCase):
                     "kind": "spell",
                     "id": 2,
                     "name": "Spark",
+                    "path": "/spells/2",
                     "quality_id": None,
                     "icon_id": 12345,
                 }
@@ -230,7 +232,7 @@ class SearchRouteFieldTests(unittest.TestCase):
         self.assertEqual(row["quality_id"], 1)
         self.assertEqual(row["icon_id"], 135274)
         self.assertTrue(
-            all(set(r) == {"kind", "id", "name", "quality_id", "icon_id"} for r in data["results"])
+            all(set(r) == {"kind", "id", "name", "path", "quality_id", "icon_id"} for r in data["results"])
         )
 
     def test_spell_search_row_includes_icon(self):

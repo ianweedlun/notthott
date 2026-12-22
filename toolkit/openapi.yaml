@@ -360,7 +360,7 @@ components:
         then items by tier, then spells). `quality_id` and `icon_id` are
         included so a client can render a result list without fetching each
         record's detail.
-      required: [kind, id, name, quality_id, icon_id]
+      required: [kind, id, name, path, quality_id, icon_id]
       properties:
         kind:
           type: string
@@ -369,6 +369,11 @@ components:
           type: integer
         name:
           type: [string, 'null']
+        path:
+          type: string
+          description: >-
+            Same-origin record URL for this hit (e.g. `/quests/5`), resolved
+            server-side from `kind` so clients need no route map of their own.
         quality_id:
           type: ['null', integer]
           description: >-

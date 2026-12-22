@@ -38,7 +38,21 @@ ITEM_FIELDS = (
     "quality_id",
 )
 SPELL_FIELDS = ("name", "subtext", "description", "aura_description")
+# Single kind -> URL prefix map (RED-1). SSR rows, API `path` fields, and the
+# omnibar dropdown must all agree; the shell JS mirrors this map as ROUTES
+# and prefers the API-provided `path` when present.
+KIND_ROUTES = {
+    "item": "items",
+    "spell": "spells",
+    "quest": "quests",
+    "npc": "npcs",
+    "object": "objects",
+}
 RATE_WINDOW_SECONDS = 60.0
+
+
+def _record_path(kind: str, ident: int | str) -> str:
+    return f"/{KIND_ROUTES.get(kind, f'{kind}s')}/{int(ident)}"
 
 # CORS is deliberately minimal and read-only: the JSON API is public and
 # credential-free, so a wildcard origin is enough. Nothing is emitted for HTML
@@ -200,6 +214,12 @@ _SHELL_CSS = """
   .mode-pill.ask { background: var(--accent-dim); color: var(--accent); border-color: rgba(94,185,138,.35); }
   .omni kbd { font-family: var(--mono); font-size: 11px; color: var(--dim); border: 1px solid var(--line);
     border-radius: 5px; padding: 3px 7px; margin-left: 10px; }
+  .qclear { display: none; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px;
+    border-radius: 999px; border: 1px solid transparent; background: transparent; color: var(--dim);
+    font-size: 16px; line-height: 1; cursor: pointer; font-family: inherit; margin-left: 4px; }
+  .qclear.show { display: inline-flex; }
+  .qclear:hover { color: var(--fg); border-color: var(--line2); }
+  .qclear:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
   .examples { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 18px; }
   .examples.left { justify-content: flex-start; }
   .ex { font-size: 12.5px; color: #b3b8c0; background: var(--panel); border: 1px solid var(--line);
@@ -394,6 +414,8 @@ _SHELL_JS = r"""
     });
   }
   var QUALITY = {0:'#9d9d9d',1:'#ffffff',2:'#1eff00',3:'#3d8fe8',4:'#b06ae8',5:'#ff8000'};
+  var ROUTES = {item: 'items', spell: 'spells', quest: 'quests', npc: 'npcs', object: 'objects'};
+  var ICON_PREFIX = __ICONS_PREFIX__;
   function isQuestion(q) {
     return /\?\s*$/.test(q) || /^\s*(what|who|does|is|how|where|when|which|compare)\b/i.test(q);
   }
@@ -406,10 +428,10 @@ _SHELL_JS = r"""
   function iconTile(iconId, cls) {
     var tile = el('span', cls || 'mtile');
     tile.appendChild(el('span', 'noicon', '?'));
-    if (iconId) {
+    if (iconId && ICON_PREFIX) {
       var im = document.createElement('img');
       im.alt = '';
-      im.src = '/icons/' + encodeURIComponent(iconId) + '.png';
+      im.src = ICON_PREFIX + encodeURIComponent(iconId) + '.png';
       im.addEventListener('error', function () { im.remove(); });
       tile.appendChild(im);
     }
@@ -421,6 +443,7 @@ _SHELL_JS = r"""
     if (!wrap) return;
     var drop = wrap.querySelector('.drop,.minidrop');
     var pill = wrap.querySelector('.mode-pill,.mpill');
+    var clearBtn = wrap.querySelector('.qclear');
     var form = wrap.querySelector('form');
     var timer = null;
     function setPill(q) {
@@ -452,7 +475,7 @@ _SHELL_JS = r"""
       }
       results.slice(0, 8).forEach(function (r) {
         var a = el('a', (drop.classList.contains('minidrop') ? 'mrow' : 'row'));
-        a.href = '/' + (r.kind === 'spell' ? 'spells' : 'items') + '/' + encodeURIComponent(r.id);
+        a.href = r.path || ('/' + (ROUTES[r.kind] || 'items') + '/' + encodeURIComponent(r.id));
         a.appendChild(iconTile(r.icon_id, drop.classList.contains('minidrop') ? 'mtile' : 'ric'));
         var kind = el('span', 'kind' + (r.kind === 'spell' ? ' spell' : ''), r.kind);
         a.appendChild(kind);
@@ -469,7 +492,39 @@ _SHELL_JS = r"""
       drop.classList.add('show');
     }
     setPill(input.value);
+    function syncClear() {
+      if (clearBtn) clearBtn.classList.toggle('show', input.value !== '');
+    }
+    syncClear();
+    // RED-3: select the existing query on focus so re-searching replaces it
+    // instead of appending ("thunderfuryrobes"). Defer via rAF and, for a
+    // re-click on an already-focused field, select on mouseup with
+    // preventDefault so we do not fight the click that sets the caret.
+    input.addEventListener('focus', function () {
+      if (!input.value) return;
+      requestAnimationFrame(function () { input.select(); });
+    });
+    input.addEventListener('mouseup', function (ev) {
+      if (input.value && document.activeElement === input) {
+        ev.preventDefault();
+        input.select();
+      }
+    });
+    if (clearBtn) clearBtn.addEventListener('click', function () {
+      input.value = '';
+      if (timer) clearTimeout(timer);
+      closeDrop(drop);
+      setPill('');
+      syncClear();
+      var hint = document.getElementById('askHint');
+      if (hint) hint.classList.remove('show');
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, '', window.location.pathname);
+      }
+      input.focus();
+    });
     input.addEventListener('input', function () {
+      syncClear();
       var q = input.value;
       setPill(q);
       var hint = document.getElementById('askHint');
@@ -528,18 +583,20 @@ _SHELL_JS = r"""
 """
 
 
-def _html_page(title: str, body: str, *, drawer_html: str = "") -> str:
+def _html_page(title: str, body: str, *, drawer_html: str = "", icons_enabled: bool = False, full_title: bool = False) -> str:
     if not drawer_html:
         drawer_html = (
             '<div class="drawer-inner"><div>Build banner<b>record pages carry the build</b></div>'
             "<div>Provenance<b>shown per record, behind each row</b></div></div>"
         )
+    title_text = escape(title) if full_title else f"{escape(title)} — Notthott"
+    shell_js = _SHELL_JS.replace("__ICONS_PREFIX__", "'/icons/'" if icons_enabled else "''")
     return f"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{escape(title)} — Notthott</title>
+<title>{title_text}</title>
 <style>{_SHELL_CSS}</style>
 </head>
 <body>
@@ -559,7 +616,7 @@ def _html_page(title: str, body: str, *, drawer_html: str = "") -> str:
   <div>Deterministic answers only — no guessing. Every value traces to a row in the pinned export.</div>
   <p class="disclaimer">{escape(_FOOTER_DISCLAIMER)}</p>
 </footer>
-<script>{_SHELL_JS}</script>
+<script>{shell_js}</script>
 </body>
 </html>"""
 
@@ -649,6 +706,7 @@ def _search_row_fields(
 
     hits: list[dict[str, object]] = []
     for kind, ident, name in rows:
+        path = _record_path(kind, ident)
         if kind == "item":
             fields = item_fields.get(int(ident), {"quality_id": None, "icon_id": None})
             hits.append(
@@ -656,6 +714,7 @@ def _search_row_fields(
                     "kind": kind,
                     "id": ident,
                     "name": name,
+                    "path": path,
                     "quality_id": fields["quality_id"],
                     "icon_id": fields["icon_id"],
                 }
@@ -666,6 +725,7 @@ def _search_row_fields(
                     "kind": kind,
                     "id": ident,
                     "name": name,
+                    "path": path,
                     "quality_id": None,
                     "icon_id": spell_icons.get(int(ident)) if kind == "spell" else None,
                 }
@@ -730,6 +790,74 @@ def _world_search_total(wconn: sqlite3.Connection, query: str) -> int:
         (like, query, like, query, like, query),
     ).fetchone()
     return int(row[0])
+
+
+def _world_search_totals_by_kind(wconn: sqlite3.Connection, query: str) -> dict[str, int]:
+    """Per-kind world totals (GREEN-1), same predicate as _world_candidates."""
+    query = query.strip()
+    if not query:
+        return {"quest": 0, "npc": 0, "object": 0}
+    like = f"%{query}%"
+    out: dict[str, int] = {}
+    for kind, table, name_col in (("quest", "quests", "title"), ("npc", "npcs", "name"), ("object", "objects", "name")):
+        row = wconn.execute(
+            f"SELECT COUNT(DISTINCT id) FROM {table} WHERE {name_col} LIKE ? OR CAST(id AS TEXT) = ?",
+            (like, query),
+        ).fetchone()
+        out[kind] = int(row[0])
+    return out
+
+
+def _fts_totals_by_kind(fts_conn: sqlite3.Connection, query: str) -> dict[str, int]:
+    """Per-kind FTS totals, mirroring fts.search_total split by kind."""
+    query = query.strip()
+    if not query:
+        return {"item": 0, "spell": 0}
+    match = '"' + query.replace('"', '""') + '"'
+    is_id = query.isascii() and query.isdigit()
+
+    def count(table: str) -> int:
+        return int(fts_conn.execute(f"SELECT COUNT(DISTINCT id) FROM {table} WHERE {table} MATCH ?", (match,)).fetchone()[0])
+
+    def count_union(name_table: str, id_table: str) -> int:
+        return int(
+            fts_conn.execute(
+                f"SELECT COUNT(*) FROM (SELECT id FROM {name_table} WHERE {name_table} MATCH ? UNION SELECT id FROM {id_table} WHERE {id_table} MATCH ?)",
+                (match, match),
+            ).fetchone()[0]
+        )
+
+    if is_id:
+        return {"item": count_union("items_fts", "item_ids_fts"), "spell": count_union("spells_fts", "spell_ids_fts")}
+    return {"item": count("items_fts"), "spell": count("spells_fts")}
+
+
+def _search_totals_by_kind(
+    conn: sqlite3.Connection, query: str,
+    fts_conn: sqlite3.Connection | None = None,
+    wconn: sqlite3.Connection | None = None,
+) -> dict[str, int]:
+    """Honest per-kind totals before the cap, so search tabs can show
+    'shown of total' per kind and agree with the headline total (GREEN-1)."""
+    query = query.strip()
+    if not query:
+        return {"item": 0, "spell": 0, "quest": 0, "npc": 0, "object": 0}
+    if fts_conn is not None:
+        totals = _fts_totals_by_kind(fts_conn, query)
+    else:
+        like = f"%{query}%"
+        item_row = conn.execute(
+            "SELECT COUNT(DISTINCT i.ID) FROM Item i LEFT JOIN ItemSparse s ON s.ID = i.ID WHERE s.Display_lang LIKE ? OR CAST(i.ID AS TEXT) = ?",
+            (like, query),
+        ).fetchone()
+        spell_row = conn.execute(
+            "SELECT COUNT(DISTINCT s.ID) FROM Spell s LEFT JOIN SpellName n ON n.ID = s.ID WHERE n.Name_lang LIKE ? OR CAST(s.ID AS TEXT) = ?",
+            (like, query),
+        ).fetchone()
+        totals = {"item": int(item_row[0]), "spell": int(spell_row[0])}
+    if wconn is not None:
+        totals.update(_world_search_totals_by_kind(wconn, query))
+    return totals
 
 
 def _search_rows(
@@ -877,13 +1005,13 @@ def _question_like(query: str) -> bool:
     )
 
 
-def _icon_tile_html(icon_id: object, css_class: str = "ric") -> str:
+def _icon_tile_html(icon_id: object, css_class: str = "ric", *, icons_enabled: bool = False) -> str:
     """Icon tile: "?" glyph underlay plus a same-origin image when the export
-    carries an icon file ID. The image is relative (``/icons/...``) so it works
-    behind any reverse proxy; when no ``--icons-dir`` is configured the request
-    404s and the onerror handler removes the image, leaving the honest "?"."""
+    carries an icon file ID *and* icons are configured (``--icons-dir``).
+    When icons are not configured no ``/icons/`` URL is emitted at all, so
+    the browser issues no 404 request and the honest "?" tile shows."""
     inner = '<span class="noicon">?</span>'
-    if isinstance(icon_id, int) and not isinstance(icon_id, bool) and icon_id > 0:
+    if icons_enabled and isinstance(icon_id, int) and not isinstance(icon_id, bool) and icon_id > 0:
         inner += (
             f'<img src="/icons/{icon_id}.png" alt="" '
             'onerror="this.remove()">'
@@ -896,11 +1024,12 @@ def _quality_style(quality_id: object) -> str:
     return f' style="color:{color}"' if color else ""
 
 
-def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connection | None = None, wconn: sqlite3.Connection | None = None) -> str:
+def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connection | None = None, wconn: sqlite3.Connection | None = None, *, icons_enabled: bool = False) -> str:
     form = (
         '<div class="omniwrap"><form class="omni" method="get" action="/search">'
         '<span class="icon" aria-hidden="true">⌕</span>'
         f'<input name="q" value="{escape(query, quote=True)}" placeholder="Search, or ask a question…" autocomplete="off" spellcheck="false" aria-label="Search, or ask">'
+        '<button type="button" class="qclear" aria-label="Clear search" title="Clear search">×</button>'
         f'<button type="button" class="mode-pill{" ask" if _question_like(query) else ""}">{"ASK" if _question_like(query) else "SEARCH"}</button>'
         "<kbd>/</kbd></form>"
         '<div class="drop"></div></div>'
@@ -955,6 +1084,7 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
         return f'<div class="wrap-detail">{crumb}{form}{hint}<div style="margin-top:28px">{nomatch}</div></div>'
 
     hits = _search_row_fields(conn, rows)
+    totals_by_kind = _search_totals_by_kind(conn, query, fts_conn, wconn)
     n_items = sum(1 for h in hits if h["kind"] == "item")
     n_spells = sum(1 for h in hits if h["kind"] == "spell")
     n_quests = sum(1 for h in hits if h["kind"] == "quest")
@@ -977,8 +1107,8 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
         style = _quality_style(hit.get("quality_id")) if kind == "item" else ' style="color:#8fb3e8"'
         dep = '<span class="dep">DEPRECATED</span>' if ask_engine.is_deprecated_name(name) else ""
         row_html.append(
-            f'<a class="srow" data-kind="{escape(kind)}" href="/{escape(kind)}s/{int(hit["id"])}">'
-            f'{_icon_tile_html(hit.get("icon_id"))}'
+            f'<a class="srow" data-kind="{escape(kind)}" href="{escape(str(hit.get("path") or _record_path(kind, int(hit["id"]))))}">'
+            f'{_icon_tile_html(hit.get("icon_id"), icons_enabled=icons_enabled)}'
             f'<span class="kind{" spell" if kind == "spell" else ""}">{escape(kind)}</span>'
             f'<span class="n"{style}>{escape(name)}</span>{dep}'
             f'<span class="id">#{int(hit["id"])}</span></a>'
@@ -990,13 +1120,13 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
     )
     tabs = (
         '<div class="tabs" role="tablist">'
-        f'<button type="button" class="tab on" data-f="all">All<span class="cnt">{len(hits)}</span></button>'
-        f'<button type="button" class="tab" data-f="item">Items<span class="cnt">{n_items}</span></button>'
-        f'<button type="button" class="tab" data-f="spell">Spells<span class="cnt">{n_spells}</span></button>'
+        f'<button type="button" class="tab on" data-f="all">All<span class="cnt">{len(hits)} of {total}</span></button>'
+        f'<button type="button" class="tab" data-f="item">Items<span class="cnt">{n_items} of {totals_by_kind.get("item", n_items)}</span></button>'
+        f'<button type="button" class="tab" data-f="spell">Spells<span class="cnt">{n_spells} of {totals_by_kind.get("spell", n_spells)}</span></button>'
         + (
-            f'<button type="button" class="tab" data-f="quest">Quests<span class="cnt">{n_quests}</span></button>'
-            f'<button type="button" class="tab" data-f="npc">NPCs<span class="cnt">{n_npcs}</span></button>'
-            f'<button type="button" class="tab" data-f="object">Objects<span class="cnt">{n_objects}</span></button>'
+            f'<button type="button" class="tab" data-f="quest">Quests<span class="cnt">{n_quests} of {totals_by_kind.get("quest", n_quests)}</span></button>'
+            f'<button type="button" class="tab" data-f="npc">NPCs<span class="cnt">{n_npcs} of {totals_by_kind.get("npc", n_npcs)}</span></button>'
+            f'<button type="button" class="tab" data-f="object">Objects<span class="cnt">{n_objects} of {totals_by_kind.get("object", n_objects)}</span></button>'
             if wconn is not None else ""
         )
         + "</div>"
@@ -1073,14 +1203,14 @@ def _item_field_display(field: str, value: object, fields: dict) -> str:
     return _fmt(value)
 
 
-def _detail_html(conn: sqlite3.Connection, kind: str, ident: int, rec: dict) -> tuple[int, str]:
+def _detail_html(conn: sqlite3.Connection, kind: str, ident: int, rec: dict, *, icons_enabled: bool = False) -> tuple[int, str]:
     drawer = _banner_html(conn)
     if rec["availability"] == "not_available":
         body = (
             '<div class="wrap-detail"><div class="crumb"><a href="/">Home</a></div>'
             f"<h1>Not available</h1><p>No {escape(kind)} record with ID {ident}.</p></div>"
         )
-        return 404, _html_page(f"{kind} {ident} not available", body, drawer_html=drawer)
+        return 404, _html_page(f"{kind} {ident} not available", body, drawer_html=drawer, icons_enabled=icons_enabled)
 
     fields = rec["fields"]
     prov = rec.get("provenance") or {}
@@ -1108,7 +1238,7 @@ def _detail_html(conn: sqlite3.Connection, kind: str, ident: int, rec: dict) -> 
     # Tooltip hero card: in-game look, raw values only, no build line (that
     # lives in the header Details drawer now).
     h1_style = _quality_style(fields.get("quality_id")) if is_item else ' style="color:#8fb3e8"'
-    icon = _icon_tile_html(fields.get("icon_id") if is_item else None, "tt-icon")
+    icon = _icon_tile_html(fields.get("icon_id") if is_item else None, "tt-icon", icons_enabled=icons_enabled)
     tt_lines = []
     if is_item and fields.get("item_level") is not None:
         tt_lines.append(f'<div class="tt-line">Item Level {escape(str(fields["item_level"]))}</div>')
@@ -1262,7 +1392,8 @@ def _detail_html(conn: sqlite3.Connection, kind: str, ident: int, rec: dict) -> 
 <p><a class="t" href="/api/v1/{escape(kind)}s/{ident}">JSON</a></p>
 </div>
 """
-    return 200, _html_page(f"{kind} {ident}", body, drawer_html=drawer)
+    page_title = str(name) if name and name != "not available" else f"{kind} {ident}"
+    return 200, _html_page(page_title, body, drawer_html=drawer, icons_enabled=icons_enabled)
 
 
 
@@ -1317,14 +1448,14 @@ def _quest_group_html(group: dict, prov: dict) -> str:
     return ", ".join(parts)
 
 
-def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict) -> tuple[int, str]:
+def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enabled: bool = False) -> tuple[int, str]:
     banner = _banner_html(conn)
     world = rec.get("world") or {}
     pin_note = world.get("pin_note") or ""
     pin_html = f'<p class="pin-note">{_qescape(pin_note)}</p>' if pin_note else ""
     if rec["availability"] == "not_available":
         body = f"<h1>Not available</h1><p>No quest record with ID {ident}.</p>{pin_html}"
-        return 404, _html_page(f"quest {ident} not available", body, drawer_html=banner)
+        return 404, _html_page(f"quest {ident} not available", body, drawer_html=banner, icons_enabled=icons_enabled)
 
     fields = rec["fields"]
     prov = rec["provenance"]
@@ -1448,10 +1579,11 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict) -> tuple[int, s
 <details><summary>Where this came from</summary><table>{prov_rows}</table></details>
 <p><a href="/">Search</a> · <a href="/api/v1/quests/{ident}">JSON</a></p>
 """
-    return 200, _html_page(f"quest {ident}", body, drawer_html=banner)
+    page_title = str(title) if title else f"quest {ident}"
+    return 200, _html_page(page_title, body, drawer_html=banner, icons_enabled=icons_enabled)
 
 
-def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str) -> tuple[int, str]:
+def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str, *, icons_enabled: bool = False) -> tuple[int, str]:
     """NPC/object detail page (brief §4.2/§4.3, G6-G9), mirroring _quest_html."""
     is_npc = kind == "npc"
     kind_label = "NPC" if is_npc else "Object"
@@ -1461,7 +1593,7 @@ def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str)
     pin_html = f'<p class="pin-note">{_qescape(pin_note)}</p>' if pin_note else ""
     if rec["availability"] == "not_available":
         body = f"<h1>Not available</h1><p>No {kind} record with ID {ident}.</p>{pin_html}"
-        return 404, _html_page(f"{kind} {ident} not available", body, drawer_html=banner)
+        return 404, _html_page(f"{kind} {ident} not available", body, drawer_html=banner, icons_enabled=icons_enabled)
 
     fields = rec["fields"]
     prov = rec["provenance"]
@@ -1598,7 +1730,8 @@ def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str)
 <details><summary>Where this came from</summary><table>{prov_rows}</table></details>
 <p><a href="/">Search</a> · <a href="/api/v1/{'npcs' if is_npc else 'objects'}/{ident}">JSON</a></p>
 """
-    return 200, _html_page(f"{kind} {ident}", body, drawer_html=banner)
+    page_title = str(name) if name else f"{kind} {ident}"
+    return 200, _html_page(page_title, body, drawer_html=banner, icons_enabled=icons_enabled)
 
 
 def _home_html(conn: sqlite3.Connection, world: bool = False) -> str:
@@ -1615,6 +1748,7 @@ def _home_html(conn: sqlite3.Connection, world: bool = False) -> str:
 <div class="omniwrap"><form class="omni" method="get" action="/search">
 <span class="icon" aria-hidden="true">⌕</span>
 <input name="q" placeholder="Search, or ask a question…" autocomplete="off" spellcheck="false" aria-label="Search, or ask">
+<button type="button" class="qclear" aria-label="Clear search" title="Clear search">×</button>
 <button type="button" class="mode-pill">SEARCH</button><kbd>/</kbd></form>
 <div class="drop"></div>
 <div class="examples">
@@ -1633,6 +1767,7 @@ def _ask_html(conn: sqlite3.Connection, query: str) -> str:
         '<div class="omniwrap" style="margin-top:18px"><form class="omni" method="get" action="/ask">'
         '<span class="icon" aria-hidden="true">⌕</span>'
         f'<input name="q" value="{escape(query, quote=True)}" placeholder="Ask a question…" autocomplete="off" spellcheck="false" aria-label="Ask a question">'
+        '<button type="button" class="qclear" aria-label="Clear search" title="Clear search">×</button>'
         '<button type="button" class="mode-pill ask">ASK</button><kbd>/</kbd></form>'
         '<div class="drop"></div></div>'
     )
@@ -2411,12 +2546,12 @@ class SliceHandler(BaseHTTPRequestHandler):
                 finally:
                     if home_wconn is not None:
                         home_wconn.close()
-                self._send_html(200, _html_page("Notthott", home_body, drawer_html=_banner_html(conn)))
+                self._send_html(200, _html_page("Notthott — ask the Forever reference", home_body, drawer_html=_banner_html(conn), icons_enabled=bool(self.icons_dir), full_title=True))
                 return
 
             if path == "/ask":
                 query = self._one(qs, "q")
-                self._send_html(200, _html_page("Ask", _ask_html(conn, query), drawer_html=_banner_html(conn)))
+                self._send_html(200, _html_page("Ask", _ask_html(conn, query), drawer_html=_banner_html(conn), icons_enabled=bool(self.icons_dir)))
                 return
 
             if path == "/search":
@@ -2426,11 +2561,11 @@ class SliceHandler(BaseHTTPRequestHandler):
                     self._send_html(503, _html_page("Unavailable", "<p>World layer unavailable (world_unavailable).</p>"))
                     return
                 try:
-                    search_body = _search_html(conn, query, fts_conn, search_wconn)
+                    search_body = _search_html(conn, query, fts_conn, search_wconn, icons_enabled=bool(self.icons_dir))
                 finally:
                     if search_wconn is not None:
                         search_wconn.close()
-                self._send_html(200, _html_page("Search", search_body, drawer_html=_banner_html(conn)))
+                self._send_html(200, _html_page("Search", search_body, drawer_html=_banner_html(conn), icons_enabled=bool(self.icons_dir)))
                 return
 
             if path == "/api/v1/search":
@@ -2558,7 +2693,7 @@ class SliceHandler(BaseHTTPRequestHandler):
                     self._send_html(404, _html_page("Not found", "<p>Not found.</p>"))
                     return
                 rec = self._detail_record(conn, kind, ident)
-                status, body = _detail_html(conn, kind, ident, rec)
+                status, body = _detail_html(conn, kind, ident, rec, icons_enabled=bool(self.icons_dir))
                 self._send_html(status, body)
                 return
 
@@ -2578,7 +2713,7 @@ class SliceHandler(BaseHTTPRequestHandler):
                         _html_page("Unavailable", "<p>World layer unavailable (world_unavailable).</p>"),
                     )
                     return
-                status, body = _quest_html(conn, ident, rec)
+                status, body = _quest_html(conn, ident, rec, icons_enabled=bool(self.icons_dir))
                 self._send_html(status, body)
                 return
 
@@ -2599,7 +2734,7 @@ class SliceHandler(BaseHTTPRequestHandler):
                         _html_page("Unavailable", "<p>World layer unavailable (world_unavailable).</p>"),
                     )
                     return
-                status, body = _npc_object_html(conn, ident, rec, kind)
+                status, body = _npc_object_html(conn, ident, rec, kind, icons_enabled=bool(self.icons_dir))
                 self._send_html(status, body)
                 return
 
