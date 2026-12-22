@@ -5,7 +5,7 @@ Status: validation run 02 executed with one explicit acceptance (spell 87). Publ
 ## 1. Scope and evidence
 
 - [x] Pin build (`1.60.1.71542`), locale (`enUS`), hotfix/DBCache state, and tool version: export has 1,161 tables plus `_hotfixes` (172,532 entries); DBCache status `applied` (SHA `5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf`); expected rows timestamped `2026-12-22T01:04:17Z`.
-- [x] Select 50–100 entities: 64 (33 items, 31 spells) with a recorded selection rule (non-placeholder gear/consumables/spells; excludes placeholders and spell 128 whose Wowhead page 404s).
+- [x] Select 50–100 entities: run 03 used 64 (33 items, 31 spells) with a recorded selection rule (non-placeholder gear/consumables/spells; excludes placeholders and spell 128 whose Wowhead page 404s); run 04 expands to 100 (33 items, 67 spells) by adding 36 new ranked spells.
 - [x] Capture an official source per check: source name, URL/quote, retrieved_at in `expected.run01.csv` (97 rows); harness rejects client-export sources and missing `url`/`retrieved_at`.
 - [x] Do not mix layers silently: Wowhead (WotLK) 88 rows, Warcraft Wiki 9 name cross-checks, LineBr 3.3.5a used only for spell-87 triage. Wiki is current retail and was not used for item levels.
 - [x] Fill `expected.template.csv` from sources: `expected.run01.csv` (97 rows, no placeholders).
@@ -13,13 +13,13 @@ Status: validation run 02 executed with one explicit acceptance (spell 87). Publ
 ## 2. Validation harness
 
 - [x] Run `python -m validation.harness` against the read-only export.
-- [x] Confirm 50–100 entities and the expected check count: 64 entities / 97 checks.
+- [x] Confirm 50–100 entities and the expected check count: run 03 was 64 entities / 97 checks; run 04 is 100 entities / 205 checks (33 item names + 33 item levels + 20 item qualities; 67 spell names + 52 spell subtexts).
 - [x] Review every mismatch: run 01/02 spell 87 `Windwalk` vs `Automation Mechanic Immunity` was a WotLK 3.3.5a vs WoW Forever 1.60.1 version mismatch in the expectation, not an export defect; corrected in run 03. No other mismatches.
-- [x] Confirm provenance coverage is reported per check and in the scorecard: 97/97 export provenance; `expected_source_coverage` 2 sources / 97 external rows; `scorecard-run02.md`.
+- [x] Confirm provenance coverage is reported per check and in the scorecard: run 03 was 97/97 export provenance, 2 sources / 97 external rows; run 04 is 205/205 export provenance, 4 sources / 205 external rows; `scorecard-run03.md` and `scorecard-run04.md`.
 - [x] Re-run after acceptance: run 02 exits `0` with 96 match / 1 accepted (`spell:87:name`) / 0 unaccepted. The report carries the acceptance reason and the mismatch CSV carries the row (`status=accepted`); the expected CSV and export were not edited.
-- [x] Exit codes: `0` all non-matches explicitly accepted, `1` unaccepted findings, `2` usage/DB/acceptance error. Run 01 exited `1` before acceptance; run 02 exits `0` with acceptance; run 03 exits `0` with no `--accept`; `2` covered by harness tests (missing URL, client-export source, unknown acceptance, bad reason).
+- [x] Exit codes: `0` all non-matches explicitly accepted, `1` unaccepted findings, `2` usage/DB/acceptance error. Run 01 exited `1` before acceptance; run 02 exits `0` with acceptance; run 03 exits `0` with no `--accept` (97/97); run 04 exits `0` with no `--accept` (100/205); `2` covered by harness tests (missing URL, client-export source, unknown acceptance, bad reason, and the new quality mapping test).
 
-### Run 03 — clean 97/97, no `--accept` (2026-12-22)
+### Run 03 — clean 97/97, no `--accept` (prior baseline, 2026-12-22)
 
 - [x] Fresh re-export from the local install/DBCache: 8.56 s, 1,161 tables, 2,007,670 data rows, 172,532 hotfix entries, same build key/locale/DBCache SHA; spell 87 `Windwalk` with 50%/25% effects. Byte size +12,288 vs the prior file (layout difference; full binary diff TBD).
 - [x] Correct only the expectation/source: `expected.run03.csv` row `spell,87,name` → `Windwalk`, `WoW Forever (wow-forever.gg)`, with URL/retrieved_at. The export was not edited.
@@ -27,9 +27,17 @@ Status: validation run 02 executed with one explicit acceptance (spell 87). Publ
 - [x] Record run 01/02 as historical: their spell 87 triage was a WotLK/Forever version mismatch in the expectation, not an export defect.
 - [x] Fill `scorecard-run03.md`; update the closure/PLAN/GOAL/README. Run 02's acceptance is superseded.
 
+### Run 04 — clean 100/205, no `--accept` (2026-12-22)
+
+- [x] Expand entities: 64 → 100 (33 items, 67 spells) by adding 36 new ranked spells; keep the original 33 items and 31 spells.
+- [x] Add fields: item `quality` for 20/33 items (wow-forever.gg quick facts); spell `subtext` for 52/67 spells (ranked/summon); item `name`/`item_level` and spell `name` remain complete. Document the 13 item-quality and 15 spell-subtext exclusions in `FIELD-SOURCE-MATRIX.md`.
+- [x] Run harness with no `--accept`: 205/205 match, 0 mismatch, 205/205 provenance, 4 sources (Wowhead 87, Wiki 9, WoW Forever item pages 21, class ability lists 88), exit `0`; mismatch CSV header only.
+- [x] Correct one expectation error found on the way: item 44 quality `Common` → `Poor` (wow-forever.gg page and export agree); the export was not edited.
+- [x] Fill `scorecard-run04.md`, `FIELD-SOURCE-MATRIX.md`, and update closure/PLAN/GOAL/README. Run 03 remains the prior clean 64/97 baseline.
+
 ## 3. Performance and load
 
-Real-export evidence is in `RUN-LOG-real-export.md` (1.60.1.71542, 156,938,240 bytes; LIKE search p50 6.110 ms → FTS5 trigram 0.184 ms; 200-request/10-concurrency load p50 237.5 → 221.3 ms, 0 errors, search cap 20, `/api/v1/export` 404). Live measurements are in `PHASE5-MEASUREMENTS-01.md`; run 03 (clean 97/97, no `--accept`) is in `VALIDATION-RUN-03.md` and `scorecard-run03.md`; run 02 is historical.
+Real-export evidence is in `RUN-LOG-real-export.md` (1.60.1.71542, 156,938,240 bytes; LIKE search p50 6.110 ms → FTS5 trigram 0.184 ms; 200-request/10-concurrency load p50 237.5 → 221.3 ms, 0 errors, search cap 20, `/api/v1/export` 404). Live measurements are in `PHASE5-MEASUREMENTS-01.md`; run 03 (clean 97/97, no `--accept`) is in `VALIDATION-RUN-03.md` and `scorecard-run03.md`; run 04 (clean 100/205, no `--accept`) is in `VALIDATION-RUN-04.md` / `scorecard-run04.md` / `FIELD-SOURCE-MATRIX.md`; run 02 is historical.
 
 - [x] Benchmark detail/search on the real export (or a permissioned copy); record p50/p95/max. Item 0.082 ms, spell 0.045 ms; FTS5 search 0.218 ms vs LIKE 6.367 ms (Worn).
 - [x] Review query plans; add suggested indexes only on a copy/permissioned export. Plain indexes do not help leading-wildcard `LIKE`; use the optional FTS5 trigram sidecar (`search-index` + `serve --fts-db`).
@@ -70,10 +78,10 @@ Real-export evidence is in `RUN-LOG-real-export.md` (1.60.1.71542, 156,938,240 b
 
 **Owner go-ahead:** ____________________  Date: __________  Scope: __________
 
-**Launch status:** NO-GO. Run 03 is clean 97/97 with no `--accept` against a fresh re-export; the 64-entity slice is not 100, and the rights gates G1–G8 plus the owner go-ahead remain open. Run 01/02 are historical.
+**Launch status:** NO-GO. Run 04 is clean 100/205 with no `--accept` against a fresh re-export: 205/205 match, 0 mismatch, 205/205 provenance, 4 sources. The 100-entity target is met, but item quality is 20/33 and spell subtext 52/67 with the rest explicitly excluded; rights G1–G8 plus the owner go-ahead remain open. Run 01/02/03 are historical/superseded baselines.
 
 ## 7. Closure
 
 - [x] Inventory P0/P1/P2 and verify claims; account for every finding; record remaining/blocked gates: `PHASE5-CLOSURE.md`.
-- [x] Full suite 66/66 with test extras; focused P0/P1/data-boundary suite 27/27; clean-env packaging smoke; CLI 0/2/3; harness run 01 exit 1 / run 02 exit 0 with acceptance / run 03 exit 0 with no `--accept`.
+- [x] Full suite 67/67 with test extras; focused P0/P1/data-boundary suite 27/27; clean-env packaging smoke; CLI 0/2/3; harness run 01 exit 1 / run 02 exit 0 with acceptance / run 03 exit 0 with no `--accept` / run 04 exit 0 with no `--accept`.
 - [ ] Owner go-ahead and rights G1–G8 remain separate; public launch NO-GO.

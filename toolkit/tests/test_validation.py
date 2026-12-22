@@ -126,6 +126,39 @@ class ValidationHarnessTests(unittest.TestCase):
         self.assertEqual(report["provenance_coverage"]["ratio"], 1.0)
         self.assertEqual(mismatch_path.read_text().strip().splitlines(), ["kind,id,field,expected,actual,source,url,retrieved_at,status,provenance_status"])
 
+    def test_quality_field_maps_client_id(self):
+        expected = Path(self.tmp.name) / "expected.csv"
+        write_expected(
+            expected,
+            [
+                ("item", 25, "quality", "Common"),
+                ("item", 18, "quality", "Uncommon"),
+            ],
+        )
+        report_path = Path(self.tmp.name) / "report.json"
+        mismatch_path = Path(self.tmp.name) / "mismatches.csv"
+        rc = harness.main(
+            [
+                "--db",
+                self.db,
+                "--expected",
+                str(expected),
+                "--out",
+                str(report_path),
+                "--mismatches",
+                str(mismatch_path),
+                "--min-entities",
+                "2",
+                "--max-entities",
+                "2",
+            ]
+        )
+        self.assertEqual(rc, 0)
+        report = json.loads(report_path.read_text())
+        self.assertEqual(report["entities"], 2)
+        self.assertEqual(report["status_counts"].get("match", 0), 2)
+        self.assertEqual(report["mismatches"], [])
+
     def test_mismatch_and_exit_code(self):
         expected = Path(self.tmp.name) / "expected.csv"
         write_expected(expected, self._rows(include_missing=True))

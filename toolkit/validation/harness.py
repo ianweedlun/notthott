@@ -28,6 +28,16 @@ from typing import Any
 
 from notthott import schema
 
+QUALITY_NAMES = {
+    0: "Poor",
+    1: "Common",
+    2: "Uncommon",
+    3: "Rare",
+    4: "Epic",
+    5: "Legendary",
+    6: "Artifact",
+}
+
 ITEM_FIELDS = (
     "class_id",
     "subclass_id",
@@ -39,6 +49,7 @@ ITEM_FIELDS = (
     "item_level",
     "required_level",
     "quality_id",
+    "quality",
 )
 SPELL_FIELDS = ("name", "subtext", "description", "aura_description")
 FIELDS = {"item": ITEM_FIELDS, "spell": SPELL_FIELDS}
@@ -139,8 +150,16 @@ def evaluate(
             if key not in cache:
                 cache[key] = schema.item(conn, ident) if row["kind"] == "item" else schema.spell(conn, ident)
             rec = cache[key]
-            actual = rec["fields"].get(row["field"])
-            provenance = rec["provenance"].get(row["field"], {})
+            if row["field"] == "quality":
+                # quality is a presentation label for the client's OverallQualityID
+                actual = QUALITY_NAMES.get(rec["fields"].get("quality_id"))
+                provenance = {
+                    "status": "available" if actual is not None else "not_available",
+                    "source": "client:ItemSparse.OverallQualityID",
+                }
+            else:
+                actual = rec["fields"].get(row["field"])
+                provenance = rec["provenance"].get(row["field"], {})
             provenance_status = provenance.get("status", "not_available")
             if _norm(actual) != _norm(row["expected"]):
                 status = "mismatch"

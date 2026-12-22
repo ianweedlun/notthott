@@ -26,7 +26,7 @@ Phases 0–4 are done:
   and validation tests, self-host runbook, clean-install packaging smoke + CI, stale/conflict
   source-adapter seam, redacted access logs, per-route rate limits, data-boundary checks, and
   the 50–100 entity harness/benchmark/load tooling plus phase 5 checklist/scorecard templates.
-  Original 20 tests plus contract/negative/validation/data-boundary/FTS5 tests pass (62 total);
+  Original 20 tests plus contract/negative/validation/data-boundary/FTS5 tests pass (67 total);
   clean-install smoke passes and exercises the sidecar. The real 1.60.1.71542 export was
   regenerated and benchmarked/load-tested: search p50 6.110 ms (LIKE) → 0.184 ms (FTS5),
   load p50 237.5 → 221.3 ms, 0 errors.
@@ -41,7 +41,7 @@ Phases 0–4 are done:
   spell 87 `Windwalk` with 50%/25% effects), uses `expected.run03.csv` (only that row changes
   to `Windwalk` / `WoW Forever (wow-forever.gg)` with URL/retrieved_at), and runs with no
   `--accept`: 97 match / 0 mismatch / 0 unaccepted, 97/97 provenance, 3 sources, exit `0`;
-  the mismatch CSV is header-only. The export was not edited. Live measurements for
+  the mismatch CSV is header-only. Run 04 expands the slice to 100 entities / 205 checks (33 item names + 33 item levels + 20 item qualities; 67 spell names + 52 spell subtexts) with no `--accept`: 205 match / 0 mismatch / 0 unaccepted, 205/205 provenance, 4 sources, exit `0`; the mismatch CSV is header-only. It adds item `quality` (20/33) and spell `subtext` (52/67) and documents the 13/15 exclusions in `FIELD-SOURCE-MATRIX.md`; item 44 quality was corrected from `Common` to `Poor` (export not edited). See `VALIDATION-RUN-04.md`, `scorecard-run04.md`, and `FIELD-SOURCE-MATRIX.md`. Live measurements for
   429/redaction/correction turnaround/backup/restore/upgrade fixture/self-host time are
   in `toolkit/validation/PHASE5-MEASUREMENTS-01.md`; `scorecard-run03.md` is filled and
   `scorecard-run01.md`/`scorecard-run02.md` remain historical.
@@ -52,17 +52,16 @@ Phases 0–4 are done:
 
 Commits: `ca92c12` (hotfix results), `6226de8` (toolkit spike), `69c54d1` (phase 3 legal gate), `23f945d` (phase 4 spec + item 25 fix), `3a20578` (local slice + audit), `0570bee` (record local slice commit in GOAL.md), `54d54a6` (complete P0/P1/P2: API contract, hardening, validation tooling), `e86d88c` (optional FTS5 sidecar + real-export benchmark/load evidence), `1b5ad48` (phase 5 run 02 acceptance, measurements, scorecard, docs), `56d9bbe` (record phase 5 commit in GOAL.md), `10859a0` (uptime/incident plan, self-host sections, scorecard status), `4458147` (phase 5 closure evidence inventory), `28d4fa8` (spell 87 re-export + corrected expectation/source; run 03 clean 97/97).
 
-Remaining: expand toward 100 entities and more fields; a real upgrade from a new build/locale
-  (fresh re-export verified 8.56 s with the same manifest counters/build key; full binary
-  diff/next build TBD); production self-host/SLA/uptime data; and keep public launch behind
-  the separate explicit owner go-ahead. P0/P1/P2 tooling and closure are complete
-  (`PHASE5-CLOSURE.md`, commit `4458147`); run 03 is clean 97/97 with no `--accept`, and the
-  remaining items are 100-entity expansion, a real upgrade from a new build, production
-  uptime/SLA data, and the separate owner go-ahead.
+Remaining: a real upgrade from a new build/locale (fresh re-export verified 8.56 s with the
+  same manifest counters/build key; full binary diff/next build TBD); production
+  self-host/SLA/uptime data; and keep public launch behind the separate explicit owner
+  go-ahead. P0/P1/P2 tooling and closure are complete (`PHASE5-CLOSURE.md`, commit
+  `4458147`); run 04 is clean 100/205 with no `--accept`, and the remaining items are a real
+  upgrade from a new build, production uptime/SLA data, and the separate owner go-ahead.
 
 ## Use this in a new session
 
-**This session's objective:** Execute phase 5 validation/launch preparation. P0/P1/P2 tooling, the real-export benchmark/load evidence, validation runs 01–03 (run 03 clean 97/97 with no `--accept` against a fresh re-export; run 01/02 historical), the live measurements, and the filled `scorecard-run03.md` are complete; the remaining work is to expand toward 100 entities and more fields, produce the uptime/incident plan (`SELF-HOST.md` §9; data TBD) and production self-host/SLA numbers, do a real upgrade from a new build/locale (a fresh re-export was verified, but a new build is still TBD), re-check rights (done, unchanged), and await the separate owner go-ahead. One phase per session unless the user asks for more; finish each phase by updating `PLAN.md`/`GOAL.md` and committing. Public launch remains NO-GO without that explicit go-ahead.
+**This session's objective:** Execute phase 5 validation/launch preparation. P0/P1/P2 tooling, the real-export benchmark/load evidence, validation runs 01–04 (run 04 clean 100/205 with no `--accept` against a fresh re-export; run 03 was the prior clean 97/97 baseline; run 01/02 historical), the live measurements, the filled `scorecard-run04.md`, and `FIELD-SOURCE-MATRIX.md` are complete; the remaining work is to produce the uptime/incident plan (`SELF-HOST.md` §9; data TBD) and production self-host/SLA numbers, do a real upgrade from a new build/locale (a fresh re-export was verified, but a new build is still TBD), re-check rights (done, unchanged), and await the separate owner go-ahead. One phase per session unless the user asks for more; finish each phase by updating `PLAN.md`/`GOAL.md` and committing. Public launch remains NO-GO without that explicit go-ahead.
 
 ### Phase 3 — Legal/rights gate (done)
 
@@ -94,7 +93,7 @@ Remaining: expand toward 100 entities and more fields; a real upgrade from a new
    `PLAN.md`; commit. No public deployment; public launch needs a separate explicit owner
    go-ahead.
 
-### Phase 5 — Validation/launch plan (run 01 executed; clean re-run pending)
+### Phase 5 — Validation/launch plan (runs 01–04 executed; run 04 clean 100/205)
 
 1. Plan validation of 50–100 known entities against official sources; measure provenance
    coverage, uptime, correction turnaround, and self-host; announce known gaps; parity
@@ -116,12 +115,17 @@ mismatch CSV, `VALIDATION-RUN-01.md`, and `scorecard-run01.md`; 96 match / 1 mis
 (96/1 accepted/0 unaccepted, exit 0). Run 03 uses a fresh re-export and `expected.run03.csv`
 (only that row changed to `Windwalk` / `WoW Forever (wow-forever.gg)` with URL/time) and passes
 97/97 with no `--accept`: 0 mismatch / 0 unaccepted, 97/97 provenance, 3 sources, exit `0`;
-the export was not edited.
+the export was not edited. Run 04 uses the same fresh re-export and `expected.run04.csv`
+(205 rows / 100 entities) and passes with no `--accept`: 205 match / 0 mismatch / 0 unaccepted,
+205/205 provenance, 4 sources, exit `0`; it adds item `quality` (20/33) and spell `subtext`
+(52/67) and documents the 13/15 exclusions in `FIELD-SOURCE-MATRIX.md`. Item 44 quality was
+corrected from `Common` to `Poor` (export not edited). See `VALIDATION-RUN-04.md`,
+`scorecard-run04.md`, and `FIELD-SOURCE-MATRIX.md`.
 
-Remaining: expand toward 100 entities and more fields; a real upgrade from a new build/locale
-(a fresh re-export was verified, but full binary diff/next build is TBD); fill the scorecard
-(run 03 done, run 01/02 historical); re-check the rights matrix; then await the separate
-explicit owner go-ahead. Do not publish data/art/API before that.
+Remaining: a real upgrade from a new build/locale (a fresh re-export was verified, but full
+binary diff/next build is TBD); fill the scorecard (run 04 done, run 01/02/03 historical or
+prior baseline); re-check the rights matrix; then await the separate explicit owner go-ahead.
+Do not publish data/art/API before that.
 
 **Done when:** each phase has its artifact, `PLAN.md`/`GOAL.md` are updated, work is
 committed, and the next gate is explicit. If scope/version is unclear, stop and ask rather
