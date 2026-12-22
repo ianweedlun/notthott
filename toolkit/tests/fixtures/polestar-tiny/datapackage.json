@@ -1,0 +1,204 @@
+{
+  "name": "polestar-data-forever",
+  "version": "2026.12.1",
+  "clientBuild": "1.60.1.71346",
+  "schemaVersion": 1,
+  "producerCommit": "0000000000000000000000000000000000000000",
+  "resources": [
+    {
+      "name": "quest",
+      "path": "data/quest.jsonl.sample",
+      "format": "jsonl",
+      "bytes": 179,
+      "hash": "sha256:a0400ff2b72a3e7e9897e3d1ac0b01f492ec1dbb8da38279cabfd6cec5a5a287",
+      "schema": "schema/quest.schema.json",
+      "licenses": [
+        {
+          "name": "GPL-3.0-only"
+        }
+      ]
+    },
+    {
+      "name": "quest_start",
+      "path": "data/quest_start.jsonl.sample",
+      "format": "jsonl",
+      "bytes": 42,
+      "hash": "sha256:6ba3d3047254c030b2f087c5c67a86cf8bbcb65303643de31fa9d0361fe09c12",
+      "schema": "schema/quest_start.schema.json",
+      "licenses": [
+        {
+          "name": "GPL-3.0-only"
+        }
+      ]
+    },
+    {
+      "name": "quest_end",
+      "path": "data/quest_end.jsonl.sample",
+      "format": "jsonl",
+      "bytes": 42,
+      "hash": "sha256:4848d0e61f61eebdd998f7cdae53bff4e6032c31fb86071d6fef6a054a2be877",
+      "schema": "schema/quest_end.schema.json",
+      "licenses": [
+        {
+          "name": "GPL-3.0-only"
+        }
+      ]
+    },
+    {
+      "name": "quest_objective",
+      "path": "data/quest_objective.jsonl.sample",
+      "format": "jsonl",
+      "bytes": 134,
+      "hash": "sha256:ced56604e50790fa42108b2c10ed83f65eb62c1227c168a3a50c1eed53adac84",
+      "schema": "schema/quest_objective.schema.json",
+      "licenses": [
+        {
+          "name": "GPL-3.0-only"
+        }
+      ]
+    },
+    {
+      "name": "quest_prereq",
+      "path": "data/quest_prereq.jsonl.sample",
+      "format": "jsonl",
+      "bytes": 64,
+      "hash": "sha256:a93dd34209d14245f9c6849660eab6bdfab30b487e857bcc48bef11ff7bbb865",
+      "schema": "schema/quest_prereq.schema.json",
+      "licenses": [
+        {
+          "name": "GPL-3.0-only"
+        }
+      ]
+    },
+    {
+      "name": "quest_reward",
+      "path": "data/quest_reward.jsonl.sample",
+      "format": "jsonl",
+      "bytes": 109,
+      "hash": "sha256:b53d65e3e7e757da493bbac7bcda5c0e251c6c3c8baadc6f03aee258f692b465",
+      "schema": "schema/quest_reward.schema.json",
+      "licenses": [
+        {
+          "name": "GPL-3.0-only"
+        }
+      ]
+    },
+    {
+      "name": "npc",
+      "path": "data/npc.jsonl.sample",
+      "format": "jsonl",
+      "bytes": 146,
+      "hash": "sha256:ea8455c7ffbff2825a5934ef3be3afad7da3bc33a36d625b229e00376da0964a",
+      "schema": "schema/npc.schema.json",
+      "licenses": [
+        {
+          "name": "GPL-3.0-only"
+        }
+      ]
+    },
+    {
+      "name": "object",
+      "path": "data/object.jsonl.sample",
+      "format": "jsonl",
+      "bytes": 51,
+      "hash": "sha256:9a6d089660465187d7920bc2c176c8e740744dee338f8a49e2f329af4bf9d0cb",
+      "schema": "schema/object.schema.json",
+      "licenses": [
+        {
+          "name": "GPL-3.0-only"
+        }
+      ]
+    },
+    {
+      "name": "spawn",
+      "path": "data/spawn.jsonl.sample",
+      "format": "jsonl",
+      "bytes": 146,
+      "hash": "sha256:feb50fb4822e56c9c06804314943e24079a55f4804043a21dfb19dfaed032114",
+      "schema": "schema/spawn.schema.json",
+      "licenses": [
+        {
+          "name": "GPL-3.0-only"
+        }
+      ]
+    },
+    {
+      "name": "item",
+      "path": "data/item.jsonl.sample",
+      "format": "jsonl",
+      "bytes": 97,
+      "hash": "sha256:0bb85b1b733e2eb7afb4f92f6e2f931b171eb75c8826f3ec9ee19b4620b9881c",
+      "schema": "schema/item.schema.json",
+      "licenses": [
+        {
+          "name": "GPL-3.0-only"
+        }
+      ]
+    },
+    {
+      "name": "item_source",
+      "path": "data/item_source.jsonl.sample",
+      "format": "jsonl",
+      "bytes": 56,
+      "hash": "sha256:be5145b80017fec6e5c46148dacdc672eac0d013581f3b6465e819561bc2386d",
+      "schema": "schema/item_source.schema.json",
+      "licenses": [
+        {
+          "name": "GPL-3.0-only"
+        }
+      ]
+    },
+    {
+      "name": "ui_map",
+      "path": "data/ui_map.jsonl.sample",
+      "format": "jsonl",
+      "bytes": 89,
+      "hash": "sha256:86eaee043143ff325b2295a09b83302592aa7948a60d34a9b5a79c8928194061",
+      "schema": "schema/ui_map.schema.json",
+      "licenses": [
+        {
+          "name": "GPL-3.0-only"
+        }
+      ]
+    },
+    {
+      "name": "mechanic",
+      "path": "data/mechanic.jsonl.sample",
+      "format": "jsonl",
+      "bytes": 73,
+      "hash": "sha256:22fa5b02ada7a1031ee2950f82c440bfa57387126680da61fd0604f57a36d1db",
+      "schema": "schema/mechanic.schema.json",
+      "licenses": [
+        {
+          "name": "CC-BY-4.0"
+        }
+      ]
+    },
+    {
+      "name": "step",
+      "path": "data/step.jsonl.sample",
+      "format": "jsonl",
+      "bytes": 202,
+      "hash": "sha256:ca451b95b979b3106402f7ba4779b2b8237dcab764cfeccd8cc72385c771e541",
+      "schema": "schema/step.schema.json",
+      "licenses": [
+        {
+          "name": "CC-BY-4.0"
+        }
+      ]
+    },
+    {
+      "name": "note",
+      "path": "data/note.jsonl.sample",
+      "format": "jsonl",
+      "bytes": 0,
+      "hash": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "schema": "schema/note.schema.json",
+      "licenses": [
+        {
+          "name": "CC-BY-4.0"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+{"action": "synthetic-action", "count": 2, "id": "9001:s:synthetic", "n": 1, "place": {"map": 0, "x": 1.0, "y": 2.0}, "quest": 9001, "target": 222, "target_kind": "npc", "text": "Synthetic step text."}

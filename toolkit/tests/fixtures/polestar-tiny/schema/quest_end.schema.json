@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "quest_end.schema.json",
+  "title": "quest_end",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "quest",
+    "kind",
+    "id"
+  ],
+  "properties": {
+    "quest": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "quest"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "npc",
+        "object"
+      ]
+    },
+    "id": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "id"
+    }
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "npc.schema.json",
+  "title": "npc",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id"
+  ],
+  "properties": {
+    "id": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "npc id"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "subname": {
+      "type": "string",
+      "minLength": 1
+    },
+    "level_min": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "min"
+    },
+    "level_max": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "max"
+    },
+    "faction_template": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "rank": {
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

@@ -1,9 +1,10 @@
 """Command-line interface: read-only single-record lookups and a manifest.
 
 There is deliberately no bulk/export command: the public product is display-only
-and the spike DBs are private. The one write command, ``world-import``,
-builds a *private* world-layer SQLite from an external QuestieDB checkout;
-it does not export client data.
+and the spike DBs are private. The write commands, ``world-import`` and
+``import-polestar``,
+build *private* world-layer SQLite files from external checkouts/packages;
+they do not export client data.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from . import ask, fts, gaps as gaps_mod
-from . import manifest, schema, server
+from . import manifest, schema, server, world_eglink, world_polestar
 
 
 def _dump(obj: Any) -> None:
@@ -46,6 +47,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "--session",
         default=None,
         help="optional JSON session file to load and update (follow-ups/corrections)",
+    )
+    pk.add_argument(
+        "--world-db",
+        default=None,
+        help="optional world-layer SQLite (read-only; enables the area intent)",
     )
 
     pg = sub.add_parser("gaps", help="list the gap registry")
@@ -100,6 +106,57 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="ISO timestamp recorded as retrieved_at (default: now, UTC)",
     )
+
+    pp = sub.add_parser(
+        "import-polestar",
+        help="import a pinned Polestar forever-db package into a private SQLite file",
+    )
+    pp.add_argument(
+        "--package",
+        default=world_polestar.DEFAULT_PACKAGE_DIR,
+        help="external forever-db package directory (default: %(default)s)",
+    )
+    pp.add_argument("--out", required=True, help="output SQLite path (outside the repo)")
+    pp.add_argument(
+        "--source-commit",
+        default=None,
+        help="release-tag commit recorded as provenance (default: the pinned data-v2026.12.1 commit)",
+    )
+    pp.add_argument(
+        "--retrieved-at",
+        default=None,
+        help="ISO timestamp recorded as retrieved_at (default: now, UTC)",
+    )
+
+    pe = sub.add_parser(
+        "import-eglink",
+        help="import a pinned EG Link output snapshot into a private SQLite file",
+    )
+    pe.add_argument(
+        "--src",
+        default=world_eglink.DEFAULT_SRC_DIR,
+        help="directory holding the 27 snapshot JSON files + index.json (default: %(default)s)",
+    )
+    pe.add_argument(
+        "--out",
+        default=world_eglink.DEFAULT_OUT_PATH,
+        help="output SQLite path, outside the repo (default: %(default)s)",
+    )
+    pe.add_argument(
+        "--source-commit",
+        default=None,
+        help="EG Link commit recorded as provenance (default: the pinned 36695d33 commit)",
+    )
+    pe.add_argument(
+        "--manifest-sha256",
+        default=None,
+        help="expected snapshot manifest sha256 (default: the pinned b839a133 hash)",
+    )
+    pe.add_argument(
+        "--retrieved-at",
+        default=None,
+        help="ISO timestamp recorded as retrieved_at (default: now, UTC)",
+    )
     return p
 
 
@@ -139,6 +196,37 @@ def main(argv: list[str] | None = None) -> int:
             print(f"notthott: world-import failed: {exc}", file=sys.stderr)
             return 2
 
+    if args.command == "import-polestar":
+        try:
+            _dump(
+                world_polestar.import_polestar(
+                    args.package,
+                    args.out,
+                    source_commit=args.source_commit,
+                    retrieved_at=args.retrieved_at,
+                )
+            )
+            return 0
+        except (OSError, sqlite3.Error, ValueError) as exc:
+            print(f"notthott: import-polestar failed: {exc}", file=sys.stderr)
+            return 2
+
+    if args.command == "import-eglink":
+        try:
+            _dump(
+                world_eglink.import_eglink(
+                    args.src,
+                    args.out,
+                    source_commit=args.source_commit,
+                    manifest_sha256=args.manifest_sha256,
+                    retrieved_at=args.retrieved_at,
+                )
+            )
+            return 0
+        except (OSError, sqlite3.Error, ValueError) as exc:
+            print(f"notthott: import-eglink failed: {exc}", file=sys.stderr)
+            return 2
+
     if args.command == "gaps":
         gs = gaps_mod.load_gaps()
         if args.status:
@@ -162,7 +250,19 @@ def main(argv: list[str] | None = None) -> int:
                     except (OSError, json.JSONDecodeError) as exc:
                         print(f"notthott: bad session {args.session}: {exc}", file=sys.stderr)
                         return 2
-            result = ask.ask(conn, args.query, state=state)
+            world_conn = None
+            if getattr(args, "world_db", None):
+                try:
+                    world_conn = sqlite3.connect(f"file:{args.world_db}?mode=ro", uri=True)
+                    world_conn.row_factory = sqlite3.Row
+                except sqlite3.Error as exc:
+                    print(f"notthott: cannot open world db {args.world_db}: {exc}", file=sys.stderr)
+                    return 2
+            try:
+                result = ask.ask(conn, args.query, state=state, world_conn=world_conn)
+            finally:
+                if world_conn is not None:
+                    world_conn.close()
             if args.session:
                 session_path.write_text(
                     json.dumps(result.get("session"), indent=2, ensure_ascii=False) + "\n",

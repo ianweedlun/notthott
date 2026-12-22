@@ -7,6 +7,7 @@ entity resolution returns candidates rather than guessing. Missing data is expli
 from __future__ import annotations
 
 import copy
+import json
 import re
 import sqlite3
 from typing import Any
@@ -1031,6 +1032,338 @@ def _rank_answer(conn: sqlite3.Connection, query: str) -> dict[str, Any]:
     return response
 
 
+# --- Area queries (zone + optional level band over the world layer) -------
+#
+# Deterministic and v1/v2-compatible: only the `quests` columns both world
+# schemas hold are read (id/title/level/zone/objective_text/giver_npcs/
+# source/target_build), plus `npcs(id, name)` for giver display. Zone names
+# come from `AreaTable` in the pinned client export; there is no new import
+# and no side column in v1/v2, so `side` stays null with an explicit gap.
+# A single level N means the band [N-2, N+2]; `levels A-B` means [A, B];
+# a quest matches when its level is inside the band (the overlap rule for a
+# point-level quest). Rows are capped at _MAX_AREA_ROWS with the total always
+# disclosed, ordered by level then ID. Zero matches is an honest not_found
+# with up to two same-continent neighbour suggestions (count in band DESC,
+# zone ID ASC) -- suggestions, never an answer.
+
+_MAX_AREA_ROWS = 50
+_AREA_LEVEL_RADIUS = 2
+_AREA_LEVEL_MIN = 1
+_AREA_LEVEL_MAX = 60
+
+_AREA_ZONE_ID_RE = re.compile(r"\b(?:zone|area)\s+#?(\d+)\b", re.IGNORECASE)
+_AREA_RANGE_RE = re.compile(r"\blevels?\s+(\d+)\s*(?:-|–|—|\bto\b)\s*(\d+)\b", re.IGNORECASE)
+_AREA_LEVEL_RE = re.compile(r"\b(?:level|lvl)\s+(\d+)\b|\bat\s+(\d+)\b", re.IGNORECASE)
+_AREA_GUARD_RE = re.compile(r"\bitem\s+level\b|\bilvl\b", re.IGNORECASE)
+_AREA_FRAGMENT_RES = (
+    re.compile(r"what can i do(?:\s+at\s+(?:level\s+\d+|lvl\s+\d+|\d+))?\s+in\s+(.+)$", re.IGNORECASE),
+    re.compile(r"what(?:'s| is| are)\s+in\s+(.+)$", re.IGNORECASE),
+    re.compile(r"\bquests?\s+(?:are\s+)?(?:in|for)\s+(.+)$", re.IGNORECASE),
+    re.compile(r"^(.+?)\s+quests?\b", re.IGNORECASE),
+)
+_AREA_TAIL_RE = re.compile(r"\s+(?:at\s+|for\s+)?(?:levels?\s+\d+(?:\s*(?:-|–|—|to)\s*\d+)?|lvl\s+\d+|\d+\s*(?:-|–|—)\s*\d+)\s*[?.]*$", re.IGNORECASE)
+
+
+def _area_key(text: str) -> str:
+    """Alphanumeric lowercase key: spaces/punctuation never change identity."""
+    return "".join(ch for ch in text.lower() if ch.isalnum())
+
+
+def _area_pool(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """AreaTable candidate zones: AreaBit > 0 and not a prototype overlay."""
+    try:
+        rows = conn.execute(
+            "SELECT ID, AreaName_lang, ZoneName, ContinentID, ParentAreaID, AreaBit, "
+            "FactionGroupMask, Flags_1 FROM AreaTable "
+            "WHERE AreaName_lang IS NOT NULL AND AreaName_lang != '' "
+            "AND COALESCE(AreaBit, 0) > 0 AND (COALESCE(Flags_1, 0) & 128) = 0 "
+            "ORDER BY ID"
+        ).fetchall()
+    except sqlite3.Error:
+        return []
+    return [dict(row) for row in rows]
+
+
+def _clean_area_fragment(fragment: str) -> str:
+    text = fragment.strip().strip(" ?.\"'")
+    text = _AREA_TAIL_RE.sub("", text).strip(" ?.\"'")
+    text = re.sub(r"^(?:the|a|an)\s+", "", text, flags=re.IGNORECASE)
+    return text.strip(" ?.")
+
+
+def _parse_area_level(query: str) -> tuple[int | None, int | None, int | None, str | None]:
+    """(level_min, level_max, single_level, error_reason) for an area query."""
+    match = _AREA_RANGE_RE.search(query)
+    if match:
+        lo, hi = int(match.group(1)), int(match.group(2))
+        if lo > hi:
+            return None, None, None, "area_level_range_invalid"
+        if not (_AREA_LEVEL_MIN <= lo <= _AREA_LEVEL_MAX and _AREA_LEVEL_MIN <= hi <= _AREA_LEVEL_MAX):
+            return None, None, None, "area_level_out_of_range"
+        return lo, hi, None, None
+    match = _AREA_LEVEL_RE.search(query)
+    if match:
+        level = int(match.group(1) or match.group(2))
+        if not (_AREA_LEVEL_MIN <= level <= _AREA_LEVEL_MAX):
+            return None, None, None, "area_level_out_of_range"
+        return max(_AREA_LEVEL_MIN, level - _AREA_LEVEL_RADIUS), min(_AREA_LEVEL_MAX + _AREA_LEVEL_RADIUS, level + _AREA_LEVEL_RADIUS), level, None
+    return None, None, None, None
+
+
+def _parse_area_query(conn: sqlite3.Connection, query: str) -> dict[str, Any] | None:
+    """Parse an area intent, or None when the query is not one.
+
+    Explicit cues only: a zone/area ID, a quests-in fragment, "what's in X",
+    "what can I do ... in X", or a leading "<zone> quests". An item-level
+    phrase is never an area query.
+    """
+    if _AREA_GUARD_RE.search(query):
+        return None
+    zone_id_match = _AREA_ZONE_ID_RE.search(query)
+    if zone_id_match and re.search(r"\bquests?\b|\bwhat\b|\bin\b", query, re.IGNORECASE):
+        parsed = {"zone_id": int(zone_id_match.group(1)), "fragment": None}
+        parsed["level_min"], parsed["level_max"], parsed["level"], parsed["level_error"] = _parse_area_level(query)
+        return parsed
+    fragment = None
+    for pattern in _AREA_FRAGMENT_RES:
+        match = pattern.search(query.strip())
+        if match:
+            fragment = _clean_area_fragment(match.group(1))
+            break
+    if fragment is None:
+        if not re.search(r"\bquests?\b", query, re.IGNORECASE):
+            return None
+        # "<zone> quests" with a level clause before the zone word is handled
+        # above; anything else carrying "quests" names no zone to resolve.
+        return None
+    # "in zone 44" reached through a fragment pattern.
+    id_match = _AREA_ZONE_ID_RE.fullmatch(fragment) or _AREA_ZONE_ID_RE.search(fragment)
+    parsed = {"zone_id": int(id_match.group(1)) if id_match else None,
+              "fragment": None if id_match else fragment}
+    parsed["level_min"], parsed["level_max"], parsed["level"], parsed["level_error"] = _parse_area_level(query)
+    return parsed
+
+
+def _area_zone_dict(row: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": int(row["ID"]),
+        "name": row.get("AreaName_lang"),
+        "continent_id": row.get("ContinentID"),
+        "parent_area_id": row.get("ParentAreaID"),
+        "faction_group_mask": row.get("FactionGroupMask"),
+    }
+
+
+def _area_quest_zones(world_conn: sqlite3.Connection) -> set[int]:
+    try:
+        return {int(row[0]) for row in world_conn.execute("SELECT DISTINCT zone FROM quests WHERE zone IS NOT NULL")}
+    except sqlite3.Error:
+        return set()
+
+
+def _area_giver_ids(raw: Any) -> list[int]:
+    if not raw:
+        return []
+    try:
+        data = json.loads(raw) if isinstance(raw, str) else raw
+    except (ValueError, TypeError):
+        return []
+    if not isinstance(data, list):
+        return []
+    out = []
+    for value in data:
+        if isinstance(value, int) and not isinstance(value, bool):
+            out.append(value)
+    return out
+
+
+def _area_answer(
+    conn: sqlite3.Connection, query: str, parsed: dict[str, Any],
+    world_conn: sqlite3.Connection | None,
+) -> dict[str, Any]:
+    view: dict[str, Any] = {
+        "kind": "area",
+        "zone": None,
+        "zone_candidates": [],
+        "filters": {"zone_id": parsed.get("zone_id"), "level": parsed.get("level"),
+                    "level_min": parsed.get("level_min"), "level_max": parsed.get("level_max")},
+        "total_matching": None,
+        "cap": _MAX_AREA_ROWS,
+        "by_level_band": [],
+        "rows": [],
+        "suggestions": [],
+        "gaps": [],
+        "source_fragment": parsed.get("fragment"),
+    }
+
+    def finish(status: str, reason: str | None = None) -> dict[str, Any]:
+        response = _base_response("area", status=status, reason=reason)
+        response["view"] = view
+        response["gaps"] = [gap["code"] for gap in view["gaps"]]
+        response["missing"] = []
+        return response
+
+    if parsed.get("level_error"):
+        return finish("clarify", parsed["level_error"])
+    if world_conn is None:
+        view["gaps"] = [{"code": "world_layer_unavailable", "count": None}]
+        return finish("clarify", "area_world_layer_unavailable")
+
+    pool = _area_pool(conn)
+    by_id = {int(row["ID"]): row for row in pool}
+    zone_row: dict[str, Any] | None = None
+    if parsed.get("zone_id") is not None:
+        zone_row = by_id.get(int(parsed["zone_id"]))
+        if zone_row is None:
+            # An explicit ID outside the candidate pool still resolves by ID
+            # when the export holds the row at all.
+            try:
+                raw = conn.execute(
+                    "SELECT ID, AreaName_lang, ZoneName, ContinentID, ParentAreaID, AreaBit, "
+                    "FactionGroupMask, Flags_1 FROM AreaTable WHERE ID = ?", (int(parsed["zone_id"]),)
+                ).fetchone()
+            except sqlite3.Error:
+                raw = None
+            zone_row = dict(raw) if raw is not None else None
+        if zone_row is None:
+            view["total_matching"] = 0
+            return finish("not_found", "area_zone_not_found")
+    else:
+        fragment = parsed.get("fragment") or ""
+        key = _area_key(fragment)
+        exact = [row for row in pool if _area_key(row.get("AreaName_lang") or "") == key
+                 or _area_key(row.get("ZoneName") or "") == key]
+        quest_zones = _area_quest_zones(world_conn)
+        candidates = exact
+        if not candidates:
+            candidates = [row for row in pool if key and key in _area_key(row.get("AreaName_lang") or "")
+                          and int(row["ID"]) in quest_zones]
+        if not candidates:
+            view["total_matching"] = 0
+            return finish("not_found", "area_zone_not_found")
+        candidate_ids = sorted({int(row["ID"]) for row in candidates})
+        if len(candidate_ids) > 1:
+            counts: dict[int, int] = {}
+            try:
+                for zid, n in world_conn.execute("SELECT zone, COUNT(*) FROM quests GROUP BY zone"):
+                    counts[int(zid)] = int(n)
+            except sqlite3.Error:
+                pass
+            view["zone_candidates"] = [
+                {**_area_zone_dict(by_id[zid]), "quest_count": counts.get(zid, 0)}
+                for zid in candidate_ids if zid in by_id
+            ]
+            return finish("ambiguous", "area_zone_ambiguous")
+        zone_row = by_id[candidate_ids[0]]
+
+    zone_id = int(zone_row["ID"])
+    view["zone"] = _area_zone_dict(zone_row)
+    view["filters"]["zone_id"] = zone_id
+    lo, hi = parsed.get("level_min"), parsed.get("level_max")
+    sql = ("SELECT id, title, level, objective_text, giver_npcs, source, target_build "
+           "FROM quests WHERE zone = ?")
+    params: list[Any] = [zone_id]
+    if lo is not None and hi is not None:
+        sql += " AND level BETWEEN ? AND ?"
+        params += [lo, hi]
+    sql += " ORDER BY level ASC, id ASC"
+    try:
+        matched = [dict(row) for row in world_conn.execute(sql, params)]
+    except sqlite3.Error:
+        view["gaps"] = [{"code": "world_layer_unavailable", "count": None}]
+        return finish("clarify", "area_world_layer_unavailable")
+    view["total_matching"] = len(matched)
+
+    bands: dict[tuple[int, int], int] = {}
+    for quest in matched:
+        level = quest.get("level")
+        if isinstance(level, int):
+            start = ((level - 1) // 5) * 5 + 1
+            bands[(start, start + 4)] = bands.get((start, start + 4), 0) + 1
+    view["by_level_band"] = [
+        {"min": start, "max": end, "count": count} for (start, end), count in sorted(bands.items())
+    ]
+
+    quest_cols = set()
+    try:
+        quest_cols = {row[1] for row in world_conn.execute("PRAGMA table_info(quests)")}
+    except sqlite3.Error:
+        pass
+    side_col = "side" if "side" in quest_cols else ("faction" if "faction" in quest_cols else None)
+
+    shown = matched[:_MAX_AREA_ROWS]
+    giver_ids = sorted({gid for quest in shown for gid in _area_giver_ids(quest.get("giver_npcs"))})
+    giver_names: dict[int, Any] = {}
+    if giver_ids:
+        placeholders = ",".join("?" * len(giver_ids))
+        try:
+            for nid, name in world_conn.execute(f"SELECT id, name FROM npcs WHERE id IN ({placeholders})", giver_ids):
+                giver_names[int(nid)] = name
+        except sqlite3.Error:
+            giver_names = {}
+    rows_out = []
+    for quest in shown:
+        givers = _area_giver_ids(quest.get("giver_npcs"))
+        giver = None
+        if givers:
+            giver = {"id": givers[0], "name": giver_names.get(givers[0])}
+        rows_out.append({
+            "id": int(quest["id"]),
+            "title": quest.get("title"),
+            "level": quest.get("level"),
+            "side": quest.get(side_col) if side_col else None,
+            "giver": giver,
+            "giver_ids": givers,
+            "objective_text": quest.get("objective_text") or None,
+            "has_objective_text": bool(quest.get("objective_text")),
+            "provenance": {"source": quest.get("source"), "target_build": quest.get("target_build")},
+        })
+    view["rows"] = rows_out
+
+    gaps: list[dict[str, Any]] = []
+    objective_missing = sum(1 for quest in matched if not quest.get("objective_text"))
+    if objective_missing:
+        gaps.append({"code": "objective_text_missing", "count": objective_missing})
+    giver_missing = sum(1 for quest in matched if not _area_giver_ids(quest.get("giver_npcs")))
+    if giver_missing:
+        gaps.append({"code": "giver_not_recorded", "count": giver_missing})
+    if side_col is None and matched:
+        gaps.append({"code": "side_not_recorded", "count": len(matched)})
+    view["gaps"] = gaps
+
+    if not matched:
+        suggestions: list[dict[str, Any]] = []
+        continent = zone_row.get("ContinentID")
+        band_sql = "SELECT zone, COUNT(*) AS n FROM quests"
+        band_params: list[Any] = []
+        if lo is not None and hi is not None:
+            band_sql += " WHERE level BETWEEN ? AND ?"
+            band_params = [lo, hi]
+        band_sql += " GROUP BY zone"
+        try:
+            counts = {int(zid): int(n) for zid, n in world_conn.execute(band_sql, band_params)}
+        except sqlite3.Error:
+            counts = {}
+        # Neighbour = same continent, top-level zone with quests in the band.
+        pool_by_id = by_id
+        ranked = sorted(
+            (zid for zid, n in counts.items()
+             if zid != zone_id and n > 0 and zid in pool_by_id
+             and pool_by_id[zid].get("ParentAreaID") == 0
+             and pool_by_id[zid].get("ContinentID") == continent),
+            key=lambda zid: (-counts[zid], zid),
+        )
+        for zid in ranked[:2]:
+            suggestions.append({
+                "zone_id": zid,
+                "name": pool_by_id[zid].get("AreaName_lang"),
+                "count_in_band": counts[zid],
+            })
+        view["suggestions"] = suggestions
+        return finish("not_found", "area_no_matches")
+    return finish("answered")
+
+
 _SESSION_VERSION = 1
 _CORRECTION_RE = re.compile(
     r"\b(?:actually|i meant|i was saying|instead|correction|sorry[, ]+i meant)\b",
@@ -1199,12 +1532,15 @@ def _followup_answer(
 
 
 def _dispatch(
-    conn: sqlite3.Connection, text: str, session: dict[str, Any] | None = None
+    conn: sqlite3.Connection, text: str, session: dict[str, Any] | None = None, world_conn: sqlite3.Connection | None = None
 ) -> dict[str, Any]:
     if _is_rank(text):
         return _rank_answer(conn, text)
     if _is_compare(text):
         return _compare_items(conn, text, session)
+    parsed_area = _parse_area_query(conn, text)
+    if parsed_area is not None:
+        return _area_answer(conn, text, parsed_area, world_conn)
     lowered = text.lower()
     if re.search(r"\bspell\b", lowered, flags=re.IGNORECASE):
         return _spell_answer(conn, text)
@@ -1229,7 +1565,8 @@ def _dispatch(
 
 
 def ask(
-    conn: sqlite3.Connection, query: str, state: dict[str, Any] | None = None
+    conn: sqlite3.Connection, query: str, state: dict[str, Any] | None = None,
+    world_conn: sqlite3.Connection | None = None,
 ) -> dict[str, Any]:
     """Answer one deterministic query, optionally updating a short session.
 
@@ -1241,14 +1578,14 @@ def ask(
     if not text:
         return _base_response("unknown", status="error", reason="empty_query")
     if state is None:
-        return _dispatch(conn, text)
+        return _dispatch(conn, text, world_conn=world_conn)
 
     session = copy.deepcopy(state) if isinstance(state, dict) else _new_session()
     if _followup_fragment(text, session) is not None:
         event = "correction" if _CORRECTION_RE.search(text) else "followup"
         response = _followup_answer(conn, text, session, event)
     else:
-        response = _dispatch(conn, text, session)
+        response = _dispatch(conn, text, session, world_conn=world_conn)
         if response.get("status") in ("answered", "partial"):
             uses_session_side = (
                 _is_compare(text)
@@ -1275,8 +1612,9 @@ def ask(
 class AskEngine:
     """Small façade so the spike can swap the parser later without callers changing."""
 
-    def __init__(self, conn: sqlite3.Connection) -> None:
+    def __init__(self, conn: sqlite3.Connection, world_conn: sqlite3.Connection | None = None) -> None:
         self.conn = conn
+        self.world_conn = world_conn
 
     def ask(self, query: str, state: dict[str, Any] | None = None) -> dict[str, Any]:
-        return ask(self.conn, query, state)
+        return ask(self.conn, query, state, world_conn=self.world_conn)

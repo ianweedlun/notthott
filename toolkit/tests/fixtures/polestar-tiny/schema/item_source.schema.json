@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "item_source.schema.json",
+  "title": "item_source",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "item",
+    "kind",
+    "id"
+  ],
+  "properties": {
+    "item": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "item"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "npc",
+        "object",
+        "item"
+      ]
+    },
+    "id": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "id"
+    },
+    "chance": {
+      "type": "number"
+    }
+  }
+}

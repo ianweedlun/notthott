@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "quest.schema.json",
+  "title": "quest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id"
+  ],
+  "properties": {
+    "id": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "quest id"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "level": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "level"
+    },
+    "min_level": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "min"
+    },
+    "races": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "classes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "side": {
+      "type": "integer",
+      "enum": [
+        0,
+        1,
+        2
+      ]
+    },
+    "xp": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "xp"
+    },
+    "money_copper": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "money"
+    },
+    "type": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "zone_area": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "zone"
+    },
+    "repeatable": {
+      "type": "boolean"
+    }
+  }
+}
