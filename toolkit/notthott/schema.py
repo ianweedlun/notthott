@@ -6,6 +6,7 @@ single-record; missing data is reported explicitly rather than filled in.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from typing import Any
 
@@ -206,4 +207,387 @@ def spell(conn: sqlite3.Connection, spell_id: int) -> dict[str, Any]:
             "gaps": gaps,
         }
     )
+    return rec
+
+
+# --- World-layer records (quests in v1; NPC/object records follow in part 2) ---
+#
+# The shared envelope builder below is kind-agnostic about provenance: every
+# field carries its layer/source/build/status, world blocks are read from the
+# world DB's import_meta (never hard-coded), and a NULL source value is
+# reported as not_available with the exact reason codes from
+# QUEST-SLICE-BRIEF.md §5. Reasons that name the QuestieDB commit/builds are
+# assembled from the actual import_meta/client values, so on the pinned pair
+# they reproduce the brief's strings byte-for-byte.
+
+QUEST_CORE_FIELDS = ("title", "level", "zone_id", "objective_text", "givers", "finishers")
+QUEST_FIELDS = (
+    "title", "level", "zone_id", "zone_kind", "objective_text", "description",
+    "givers", "finishers", "related_quests", "linked_items", "rewards",
+    "in_client_questv2",
+)
+
+
+def world_meta(wconn: sqlite3.Connection) -> dict[str, Any]:
+    """Read the world import provenance from import_meta (read-only caller).
+
+    The provenance columns (repeated on every row) are preferred when they
+    agree; the key/value rows are the fallback. Either way the values come
+    from the file, never from constants here.
+    """
+    rows = list(wconn.execute("SELECT key, value, source, source_commit, target_build, retrieved_at FROM import_meta"))
+    values = {row["key"]: row["value"] for row in rows}
+
+    def col(name: str) -> str | None:
+        distinct = {row[name] for row in rows}
+        return distinct.pop() if len(distinct) == 1 else None
+
+    return {
+        "source": col("source") or values.get("source"),
+        "source_commit": col("source_commit") or values.get("source_commit"),
+        "target_build": col("target_build") or values.get("target_build"),
+        "retrieved_at": col("retrieved_at") or values.get("retrieved_at"),
+    }
+
+
+def world_block(wmeta: dict[str, Any], client_version: str | None) -> dict[str, Any]:
+    target = wmeta.get("target_build")
+    mismatch = target != client_version
+    if mismatch:
+        note = (
+            f"World layer: QuestieDB Forever targets build {target}; this client export is build "
+            f"{client_version} — same 1.60.1 line, different build. IDs are not adjusted across the gap."
+        )
+    else:
+        note = (
+            f"World layer: QuestieDB Forever targets build {target}; this client export is build "
+            f"{client_version}. IDs are not adjusted across the gap."
+        )
+    return {
+        "source": wmeta.get("source"),
+        "source_commit": wmeta.get("source_commit"),
+        "target_build": target,
+        "retrieved_at": wmeta.get("retrieved_at"),
+        "pin_mismatch": mismatch,
+        "pin_note": note,
+    }
+
+
+def _world_reasons(wmeta: dict[str, Any], client_version: str | None) -> dict[str, str]:
+    short = (wmeta.get("source_commit") or "")[:8]
+    target = wmeta.get("target_build")
+    return {
+        "world_row_missing": (
+            f"Not in the QuestieDB world import at commit {short}; corrections are not applied in this import."
+        ),
+        "objective_text_missing": (
+            f"QuestieDB's raw Forever entry at commit {short} has no objectives text; "
+            "corrections are not applied in this import."
+        ),
+        "zone_id_missing": "The QuestieDB entry has no zone or sort ID.",
+        "giver_not_recorded": "No creature, object, or item is recorded as starting this quest in the QuestieDB import.",
+        "finisher_not_recorded": "No creature or object is recorded as finishing this quest in the QuestieDB import.",
+        "rewards_not_in_export": (
+            "Rewards are not available: the client export has no per-quest reward rows, and the "
+            "QuestieDB import does not distinguish reward items from related or starting items."
+        ),
+        "zone_name_not_resolved": "Zone names are not resolved in this release; the zone is shown as its raw ID.",
+        "linked_items_untyped": (
+            "QuestieDB links items to quests as rewards, related items, or starting items; "
+            "the import does not distinguish them."
+        ),
+        "not_in_client_questv2": (
+            "This quest is in the QuestieDB import but not in this client export's QuestV2 table "
+            f"(build pin gap: {target} vs {client_version})."
+        ),
+    }
+
+
+def _wprov(layer: str, source: str, build: str | None, status: str,
+           reason_code: str | None = None, reason: str | None = None,
+           locale: str | None = None, exported_at: str | None = None) -> dict[str, Any]:
+    prov: dict[str, Any] = {
+        "layer": layer,
+        "source": source,
+        "build": build,
+        "locale": locale,
+        "exported_at": exported_at,
+        "status": status,
+    }
+    if status == "not_available":
+        prov["reason_code"] = reason_code
+        prov["reason"] = reason
+    return prov
+
+
+def _json_list(raw: Any) -> list:
+    if raw is None:
+        return []
+    try:
+        value = json.loads(raw)
+    except (TypeError, ValueError):
+        return []
+    return value if isinstance(value, list) else []
+
+
+def _starts_triple(raw: Any) -> list[list[int]]:
+    """Normalise a stored starts/ends JSON value to [npcs, objects, items].
+
+    The importer stores Questie's startedBy/finishedBy triple verbatim, e.g.
+    ``[[288]]``, ``[null, [55]]`` or ``[null, null, [16305]]`` (or SQL NULL).
+    """
+    parsed = _json_list(raw)
+    out: list[list[int]] = []
+    for idx in range(3):
+        part = parsed[idx] if idx < len(parsed) else None
+        if part is None:
+            out.append([])
+        elif isinstance(part, list):
+            out.append([int(v) for v in part if isinstance(v, int) and not isinstance(v, bool)])
+        elif isinstance(part, int) and not isinstance(part, bool):
+            out.append([part])
+        else:
+            out.append([])
+    return out
+
+
+def _named(wconn: sqlite3.Connection, table: str, ids: list[int]) -> list[dict[str, Any]]:
+    """[{id, name}] for ids in a world table, sorted by id; missing name -> None."""
+    if not ids:
+        return []
+    col = "title" if table == "quests" else "name"
+    out: list[dict[str, Any]] = []
+    for ident in sorted(set(ids)):
+        row = wconn.execute(f"SELECT {col} AS name FROM {table} WHERE id = ?", (ident,)).fetchone()
+        out.append({"id": ident, "name": row["name"] if row is not None else None})
+    return out
+
+
+def _zone_kind(zone_id: Any) -> str | None:
+    if zone_id is None:
+        return None
+    if zone_id > 0:
+        return "area"
+    if zone_id < 0:
+        return "quest_sort"
+    return "unspecified"
+
+
+def quest(client_conn: sqlite3.Connection, wconn: sqlite3.Connection, quest_id: int) -> dict[str, Any]:
+    """One quest record merging the client export (presence) and world rows.
+
+    Returns a 200-shaped record (available/partial) when the ID exists in
+    either layer, or a 404-shaped not_available record (gaps quest_not_found)
+    when it exists in neither. Raises sqlite3.Error if the world DB is
+    unreadable; the caller maps that to 503 world_unavailable.
+    """
+    m = meta(client_conn)
+    client_version = m.get("build_version")
+    wmeta = world_meta(wconn)
+    block = world_block(wmeta, client_version)
+    reasons = _world_reasons(wmeta, client_version)
+    target_build = wmeta.get("target_build")
+
+    has_questv2 = client_conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'QuestV2'"
+    ).fetchone() is not None
+    in_client = bool(
+        has_questv2
+        and client_conn.execute("SELECT 1 FROM QuestV2 WHERE ID = ?", (quest_id,)).fetchone()
+    )
+
+    row = wconn.execute("SELECT * FROM quests WHERE id = ?", (quest_id,)).fetchone()
+    if row is None and not in_client:
+        rec = _base("quest", quest_id, m)
+        rec.update({
+            "world": block,
+            "layers": {**LAYER_STATUS, "world": "available"},
+            "availability": "not_available",
+            "fields": {},
+            "missing": ["record"],
+            "provenance": {},
+            "gaps": ["quest_not_found"],
+        })
+        return rec
+
+    def na(layer: str, source: str, build: str | None, code: str) -> dict[str, Any]:
+        return _wprov(layer, source, build, "not_available", code, reasons[code])
+
+    def ok(layer: str, source: str, build: str | None) -> dict[str, Any]:
+        return _wprov(layer, source, build, "available")
+
+    fields: dict[str, Any] = {}
+    provenance: dict[str, Any] = {}
+    empty_group = {"npcs": [], "objects": [], "items": []}
+
+    if row is None:
+        # Client-only: every world field unavailable, never guessed (C9).
+        fields = {
+            "title": None, "level": None, "zone_id": None, "zone_kind": None,
+            "objective_text": None, "description": None,
+            "givers": dict(empty_group), "finishers": dict(empty_group),
+            "related_quests": [], "linked_items": [], "rewards": None,
+            "in_client_questv2": True,
+        }
+        # copy empty lists per group so callers cannot alias-mutate
+        fields["givers"] = {"npcs": [], "objects": [], "items": []}
+        fields["finishers"] = {"npcs": [], "objects": [], "items": []}
+        provenance = {
+            "title": na("world", "world:questie quests.title", target_build, "world_row_missing"),
+            "level": na("world", "world:questie quests.level", target_build, "world_row_missing"),
+            "zone_id": na("world", "world:questie quests.zone", target_build, "world_row_missing"),
+            "zone_kind": na("derived", "derived: sign of world:questie quests.zone", None, "world_row_missing"),
+            "objective_text": na("world", "world:questie quests.objective_text", target_build, "world_row_missing"),
+            "description": na("world", "world:questie quests.description", target_build, "world_row_missing"),
+            "givers": na("derived", "derived: world:questie quests.giver_npcs + quests.starts[1] + quests.starts[2] with npcs/objects/items names", None, "world_row_missing"),
+            "finishers": na("derived", "derived: world:questie quests.finisher_npcs + quests.ends[1] + quests.ends[2] with npcs/objects/items names", None, "world_row_missing"),
+            "related_quests": na("derived", "derived: world:questie quest_relations + quests.title", None, "world_row_missing"),
+            "linked_items": na("derived", "derived: world:questie items.quest_ids + items.name", None, "world_row_missing"),
+            "rewards": na("derived", "none: client export has no quest-keyed reward table; world items.quest_ids merges questRewards/relatedQuests/startQuest", None, "rewards_not_in_export"),
+            "in_client_questv2": _wprov("client", "client:QuestV2.ID", client_version, "available",
+                                         locale=m.get("locale"), exported_at=m.get("exported_at")),
+        }
+        gaps = ["world_row_missing", "rewards_not_in_export"]
+        rec = _base("quest", quest_id, m)
+        rec.update({
+            "world": block,
+            "layers": {**LAYER_STATUS, "client": "available", "world": "not_available"},
+            "availability": "partial",
+            "fields": fields,
+            "missing": list(QUEST_CORE_FIELDS),
+            "provenance": provenance,
+            "gaps": gaps,
+        })
+        return rec
+
+    # World row present.
+    fields["title"] = row["title"]
+    fields["level"] = row["level"]
+    fields["zone_id"] = row["zone"]
+    fields["zone_kind"] = _zone_kind(row["zone"])
+    fields["objective_text"] = row["objective_text"]
+    fields["description"] = row["description"]
+
+    starts = _starts_triple(row["starts"])
+    ends = _starts_triple(row["ends"])
+    giver_npc_ids = [int(v) for v in _json_list(row["giver_npcs"]) if isinstance(v, int)]
+    finisher_npc_ids = [int(v) for v in _json_list(row["finisher_npcs"]) if isinstance(v, int)]
+    fields["givers"] = {
+        "npcs": _named(wconn, "npcs", giver_npc_ids),
+        "objects": _named(wconn, "objects", starts[1]),
+        "items": _named(wconn, "items", starts[2]),
+    }
+    fields["finishers"] = {
+        "npcs": _named(wconn, "npcs", finisher_npc_ids),
+        "objects": _named(wconn, "objects", ends[1]),
+        "items": _named(wconn, "items", ends[2]),
+    }
+
+    related: list[dict[str, Any]] = []
+    for rel in wconn.execute(
+        "SELECT relation_type, related_quest_id FROM quest_relations WHERE quest_id = ? "
+        "ORDER BY relation_type, related_quest_id",
+        (quest_id,),
+    ):
+        trow = wconn.execute(
+            "SELECT title FROM quests WHERE id = ?", (rel["related_quest_id"],)
+        ).fetchone()
+        related.append({
+            "relation_type": rel["relation_type"],
+            "id": int(rel["related_quest_id"]),
+            "title": trow["title"] if trow is not None else None,
+        })
+    fields["related_quests"] = related
+
+    linked: list[dict[str, Any]] = []
+    for irow in wconn.execute("SELECT id, name, quest_ids FROM items"):
+        if quest_id in _json_list(irow["quest_ids"]):
+            linked.append({"id": int(irow["id"]), "name": irow["name"]})
+    linked.sort(key=lambda e: e["id"])
+    fields["linked_items"] = linked
+    fields["rewards"] = None
+    fields["in_client_questv2"] = in_client
+
+    def scalar_prov(field_name: str, source: str, code: str) -> dict[str, Any]:
+        if fields[field_name] is None:
+            return na("world", source, target_build, code)
+        return ok("world", source, target_build)
+
+    provenance["title"] = scalar_prov("title", "world:questie quests.title", "world_row_missing")
+    provenance["level"] = scalar_prov("level", "world:questie quests.level", "world_row_missing")
+    provenance["zone_id"] = (
+        na("world", "world:questie quests.zone", target_build, "zone_id_missing")
+        if fields["zone_id"] is None else ok("world", "world:questie quests.zone", target_build)
+    )
+    provenance["zone_kind"] = (
+        na("derived", "derived: sign of world:questie quests.zone", None, "zone_id_missing")
+        if fields["zone_kind"] is None
+        else ok("derived", "derived: sign of world:questie quests.zone", None)
+    )
+    provenance["objective_text"] = scalar_prov(
+        "objective_text", "world:questie quests.objective_text", "objective_text_missing")
+    provenance["description"] = scalar_prov(
+        "description", "world:questie quests.description", "objective_text_missing")
+
+    giver_empty = not any(fields["givers"][k] for k in ("npcs", "objects", "items"))
+    finisher_empty = not any(fields["finishers"][k] for k in ("npcs", "objects", "items"))
+    provenance["givers"] = (
+        na("derived", "derived: world:questie quests.giver_npcs + quests.starts[1] + quests.starts[2] with npcs/objects/items names", None, "giver_not_recorded")
+        if giver_empty else
+        ok("derived", "derived: world:questie quests.giver_npcs + quests.starts[1] + quests.starts[2] with npcs/objects/items names", None)
+    )
+    provenance["finishers"] = (
+        na("derived", "derived: world:questie quests.finisher_npcs + quests.ends[1] + quests.ends[2] with npcs/objects/items names", None, "finisher_not_recorded")
+        if finisher_empty else
+        ok("derived", "derived: world:questie quests.finisher_npcs + quests.ends[1] + quests.ends[2] with npcs/objects/items names", None)
+    )
+    # A related target with no title: still present-empty/list available; the
+    # unresolved entry carries a null title (C10) — provenance stays available
+    # because the relation row itself is recorded.
+    provenance["related_quests"] = ok("derived", "derived: world:questie quest_relations + quests.title", None)
+    provenance["linked_items"] = ok("derived", "derived: world:questie items.quest_ids + items.name", None)
+    provenance["rewards"] = na(
+        "derived",
+        "none: client export has no quest-keyed reward table; world items.quest_ids merges questRewards/relatedQuests/startQuest",
+        None, "rewards_not_in_export")
+    provenance["in_client_questv2"] = _wprov(
+        "client", "client:QuestV2.ID", client_version, "available",
+        locale=m.get("locale"), exported_at=m.get("exported_at"))
+
+    missing: list[str] = []
+    if fields["title"] is None:
+        missing.append("title")
+    if fields["level"] is None:
+        missing.append("level")
+    if fields["zone_id"] is None:
+        missing.append("zone_id")
+    if fields["objective_text"] is None:
+        missing.append("objective_text")
+    if giver_empty:
+        missing.append("givers")
+    if finisher_empty:
+        missing.append("finishers")
+
+    gaps: list[str] = []
+    for fname in QUEST_FIELDS:
+        code = provenance[fname].get("reason_code")
+        if code and code not in gaps:
+            gaps.append(code)
+    if fields["zone_id"] is not None and "zone_name_not_resolved" not in gaps:
+        gaps.append("zone_name_not_resolved")
+    if linked and "linked_items_untyped" not in gaps:
+        gaps.append("linked_items_untyped")
+    if not in_client and "not_in_client_questv2" not in gaps:
+        gaps.append("not_in_client_questv2")
+
+    rec = _base("quest", quest_id, m)
+    rec.update({
+        "world": block,
+        "layers": {**LAYER_STATUS, "client": "available", "world": "available"},
+        "availability": "partial" if missing else "available",
+        "fields": fields,
+        "missing": missing,
+        "provenance": provenance,
+        "gaps": gaps,
+    })
     return rec

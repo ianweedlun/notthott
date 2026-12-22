@@ -95,6 +95,49 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/quests/{questId}:
+    get:
+      operationId: getQuest
+      summary: Read one quest by ID (world layer)
+      description: |
+        Returns the canonical quest record merging the client export (QuestV2
+        presence) and the QuestieDB world layer (`--world-db`), including
+        availability, missing fields, per-field provenance with layer labels,
+        and the world build-pin block. Unknown IDs return HTTP 404 with an
+        explicit `not_available` record. Without a readable `--world-db` the
+        route returns 503 `world_unavailable`, never a fake 404.
+      parameters:
+        - name: questId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Quest record (may be partial)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuestRecord'
+        '400':
+          description: Invalid quest ID (non-integer or less than 1)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown quest ID; body is an explicit `not_available` record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuestRecord'
+        '503':
+          description: World layer unavailable (`world_unavailable`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/search:
     get:
       operationId: search
@@ -422,13 +465,39 @@ components:
         status:
           type: string
           enum: [available, not_available, stale, conflicting]
+        reason_code:
+          type: [string, 'null']
+          description: Stable reason code when `status` is `not_available` (world-layer records).
+        reason:
+          type: [string, 'null']
+          description: Exact human-readable reason when `status` is `not_available`.
+    WorldBlock:
+      type: object
+      description: >-
+        QuestieDB world-layer provenance, read from the world DB's
+        `import_meta`. `pin_mismatch` compares `target_build` with the client
+        export build; `pin_note` names both builds.
+      required: [source, source_commit, target_build, retrieved_at, pin_mismatch, pin_note]
+      properties:
+        source:
+          type: [string, 'null']
+        source_commit:
+          type: [string, 'null']
+        target_build:
+          type: [string, 'null']
+        retrieved_at:
+          type: [string, 'null']
+        pin_mismatch:
+          type: boolean
+        pin_note:
+          type: string
     RecordBase:
       type: object
       required: [kind, id, build, hotfix, exported_at, layers, availability, fields, missing, provenance, gaps]
       properties:
         kind:
           type: string
-          enum: [item, spell]
+          enum: [item, spell, quest]
         id:
           type: integer
         build:
@@ -453,6 +522,8 @@ components:
               type: [string, 'null']
         exported_at:
           type: [string, 'null']
+        world:
+          $ref: '#/components/schemas/WorldBlock'
         layers:
           type: object
           additionalProperties:
@@ -525,6 +596,13 @@ components:
           properties:
             kind:
               const: spell
+    QuestRecord:
+      allOf:
+        - $ref: '#/components/schemas/RecordBase'
+        - type: object
+          properties:
+            kind:
+              const: quest
     Gap:
       type: object
       required: [id]

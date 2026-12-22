@@ -1,7 +1,7 @@
 """Local read-only vertical slice: search, detail, correction intake, audit.
 
 Runs against a private SQLite export. Binds to localhost by default; no bulk
-export and no asset serving. The API surface is limited to the five paths in
+export and no asset serving. The API surface is limited to the paths in
 ``toolkit/openapi.yaml``; anything else under ``/api/v1/`` is a JSON 404.
 """
 
@@ -63,6 +63,7 @@ DEFAULT_RATE_LIMITS = {
     "ask": 30,
     "item_detail": 60,
     "spell_detail": 60,
+    "quest_detail": 60,
     "manifest": 30,
     "correction": 5,
     "admin": 10,
@@ -109,7 +110,11 @@ def _html_page(title: str, body: str) -> str:
   footer {{ margin-top: 3rem; border-top: 1px solid #8884; padding-top: 1rem; color: #666; font-size: .9rem; }}
   table {{ border-collapse: collapse; width: 100%; margin: .5rem 0 1rem; }}
   th, td {{ border-bottom: 1px solid #8884; padding: .45rem .5rem; text-align: left; vertical-align: top; }}
-  th {{ width: 12rem; font-weight: 600; }}
+  th {{ width: 12rem; font-weight: 600; overflow-wrap: anywhere; }}
+  td {{ overflow-wrap: anywhere; }}
+  summary {{ min-height: 24px; padding: .3rem .4rem; cursor: pointer; font-weight: 700; }}
+  .source-chip {{ font-size: .75rem; border: 1px solid #8884; border-radius: 999px; padding: .1rem .45rem; margin-left: .4rem; white-space: nowrap; }}
+  .pin-note {{ border: 1px solid #8884; border-radius: .4rem; padding: .75rem; margin: 1rem 0; }}
   .banner {{ border: 1px solid #8884; border-radius: .4rem; padding: .75rem; margin: 1rem 0; display: flex; flex-wrap: wrap; gap: .5rem 1rem; }}
   .badge {{ display: inline-block; padding: .15rem .5rem; border-radius: 999px; font-weight: 700; font-size: .85rem; }}
   .good {{ background: #146c2e22; color: #146c2e; }}
@@ -491,6 +496,191 @@ def _detail_html(conn: sqlite3.Connection, kind: str, ident: int, rec: dict) -> 
 <p><a href="/">Search</a> · <a href="/api/v1/{kind}s/{ident}">JSON</a></p>
 """
     return 200, _html_page(f"{kind} {ident}", body)
+
+
+
+def _qescape(value: object) -> str:
+    """Escape HTML text without touching apostrophes/quotes.
+
+    Reason strings and titles must survive verbatim in the page body
+    (e.g. "QuestieDB's raw Forever entry ...", "Jitters' Growling Gut");
+    html.escape's default quote escaping would turn ' into &#x27;.
+    Only & < > are escaped, which is sufficient for text nodes (all
+    attribute values on this page are server-generated numeric ids).
+    """
+    return escape(str(value), quote=False)
+
+
+_QUEST_RELATION_LABELS = {
+    "pre_quest_single": "Requires (single)",
+    "pre_quest_group": "Requires (group)",
+    "next_in_chain": "Next in chain",
+    "child_quest": "Child quest",
+    "parent_quest": "Parent quest",
+    "in_group_with": "In group with",
+    "exclusive_to": "Exclusive to",
+}
+_QUEST_LAYER_CHIP = {"world": "QuestieDB", "client": "Client export", "derived": "Derived"}
+
+
+def _quest_na_html(prov: dict) -> str:
+    reason = prov.get("reason") or ""
+    return f'<span class="missing">not available</span>' + (f" — {_qescape(reason)}" if reason else "")
+
+
+def _quest_group_html(group: dict, prov: dict) -> str:
+    if prov.get("status") == "not_available" and prov.get("reason_code") in (
+        "world_row_missing", "giver_not_recorded", "finisher_not_recorded",
+    ):
+        return _quest_na_html(prov)
+    parts: list[str] = []
+    for item in group.get("npcs", []):
+        label = _qescape(item.get("name") or f"NPC {item['id']}")
+        parts.append(f'<a href="/npcs/{item["id"]}">{label}</a>')
+    for item in group.get("objects", []):
+        label = _qescape(item.get("name") or f"Object {item['id']}")
+        parts.append(f'<a href="/objects/{item["id"]}">{label}</a>')
+    for item in group.get("items", []):
+        label = _qescape(item.get("name") or f"Item {item['id']}")
+        parts.append(f'<a href="/items/{item["id"]}">{label}</a>')
+    if not parts:
+        return '<span class="muted">none recorded in the world layer</span>'
+    return ", ".join(parts)
+
+
+def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict) -> tuple[int, str]:
+    banner = _banner_html(conn)
+    world = rec.get("world") or {}
+    pin_note = world.get("pin_note") or ""
+    pin_html = f'<p class="pin-note">{_qescape(pin_note)}</p>' if pin_note else ""
+    if rec["availability"] == "not_available":
+        body = f"<h1>Not available</h1><p>No quest record with ID {ident}.</p>{pin_html}{banner}"
+        return 404, _html_page(f"quest {ident} not available", body)
+
+    fields = rec["fields"]
+    prov = rec["provenance"]
+    title = fields.get("title")
+
+    def chip(field_name: str) -> str:
+        layer = (prov.get(field_name) or {}).get("layer")
+        label = _QUEST_LAYER_CHIP.get(layer or "", "")
+        return f'<span class="source-chip">{_qescape(label)}</span>' if label else ""
+
+    def row(label: str, field_name: str, value_html: str) -> str:
+        return f"<tr><th>{_qescape(label)}{chip(field_name)}</th><td>{value_html}</td></tr>"
+
+    def scalar(field_name: str, value: object) -> str:
+        if value is None:
+            return _quest_na_html(prov.get(field_name) or {})
+        return _qescape(str(value))
+
+    # Plain-language first line, built from names/numbers only.
+    if rec["layers"].get("world") == "not_available":
+        first_line = (
+            "This quest ID is listed in the client export, but the QuestieDB world layer "
+            "has no entry for it, so its details are not available here."
+        )
+    else:
+        bits: list[str] = []
+        if fields.get("level") is not None:
+            bits.append(f"Level {fields['level']} quest")
+        else:
+            bits.append("Quest")
+        if fields.get("zone_id") is not None:
+            bits.append(f"in zone {fields['zone_id']}")
+        giver_names = [e["name"] for e in fields["givers"]["npcs"] + fields["givers"]["objects"] + fields["givers"]["items"] if e.get("name")]
+        finisher_names = [e["name"] for e in fields["finishers"]["npcs"] + fields["finishers"]["objects"] + fields["finishers"]["items"] if e.get("name")]
+        sentence = " ".join(bits)
+        if giver_names:
+            sentence += f" — given by {giver_names[0]}"
+        if finisher_names:
+            sentence += f"{', ' if giver_names else ' — '}finished by {finisher_names[0]}"
+        first_line = sentence + "."
+
+    zone_value: str
+    if fields.get("zone_id") is None:
+        zone_value = _quest_na_html(prov.get("zone_id") or {})
+    elif fields["zone_id"] == 0:
+        zone_value = "Zone not recorded (ID 0)"
+    else:
+        zone_reason = "Zone names are not resolved in this release; the zone is shown as its raw ID."
+        zone_value = f"{fields['zone_id']} — {_qescape(zone_reason)}"
+
+    rows: list[str] = []
+    rows.append(row("Title", "title", scalar("title", title)))
+    rows.append(row("Level", "level", scalar("level", fields.get("level"))))
+    rows.append(row("Zone", "zone_id", zone_value))
+    rows.append(row("Objective", "objective_text", scalar("objective_text", fields.get("objective_text"))))
+    description = fields.get("description")
+    if description is not None and description != fields.get("objective_text"):
+        rows.append(row("Completion text", "description", _qescape(str(description))))
+    rows.append(row("Given by", "givers", _quest_group_html(fields["givers"], prov.get("givers") or {})))
+    rows.append(row("Finished by", "finishers", _quest_group_html(fields["finishers"], prov.get("finishers") or {})))
+
+    related = fields.get("related_quests") or []
+    if (prov.get("related_quests") or {}).get("status") == "not_available":
+        related_html = _quest_na_html(prov.get("related_quests") or {})
+    elif not related:
+        related_html = '<span class="muted">none recorded in the world layer</span>'
+    else:
+        items = []
+        for rel in related:
+            label = _QUEST_RELATION_LABELS.get(rel["relation_type"], "Related quest")
+            name = _qescape(rel.get("title") or f"Quest {rel['id']}")
+            items.append(f'<li>{_qescape(label)}: <a href="/quests/{rel["id"]}">{name}</a></li>')
+        related_html = f"<ul>{''.join(items)}</ul>"
+    rows.append(row("Related quests", "related_quests", related_html))
+
+    linked = fields.get("linked_items") or []
+    if (prov.get("linked_items") or {}).get("status") == "not_available":
+        linked_html = _quest_na_html(prov.get("linked_items") or {})
+    elif not linked:
+        linked_html = '<span class="muted">none recorded in the world layer</span>'
+    else:
+        items = "".join(
+            '<li><a href="/items/%d">%s</a></li>'
+            % (e["id"], _qescape(e.get("name") or f"Item {e['id']}"))
+            for e in linked
+        )
+        caveat = (
+            "QuestieDB links items to quests as rewards, related items, or starting items; "
+            "the import does not distinguish them."
+        )
+        linked_html = f"<ul>{items}</ul><p class=\"muted\">{_qescape(caveat)}</p>"
+    rows.append(row("Linked items", "linked_items", linked_html))
+    rows.append(row("Rewards", "rewards", _quest_na_html(prov.get("rewards") or {})))
+    if fields.get("in_client_questv2"):
+        client_html = "Listed in this client export's QuestV2 table."
+    else:
+        gap_reason = (
+            "This quest is in the QuestieDB import but not in this client export's QuestV2 table "
+            f"(build pin gap: {world.get('target_build')} vs {(rec.get('build') or {}).get('version')})."
+        )
+        client_html = "Not listed in this client export's QuestV2 table. " + _qescape(gap_reason)
+    rows.append(row("In this client export", "in_client_questv2", client_html))
+
+    prov_rows = ""
+    for fname, p in prov.items():
+        detail = (
+            f"{_qescape(p.get('source') or '—')} · layer {_qescape(p.get('layer') or '—')} · "
+            f"build {_qescape(p.get('build') or '—')} · status {_qescape(p.get('status') or '—')}"
+        )
+        if p.get("status") == "not_available" and p.get("reason"):
+            detail += f" · {_qescape(p['reason'])}"
+        prov_rows += f"<tr><th>{_qescape(fname)}</th><td>{detail}</td></tr>"
+
+    h1_name = _qescape(title) if title else "not available"
+    body = f"""
+<h1>Quest {ident} — {h1_name}</h1>
+<p>{_qescape(first_line)}</p>
+{_badge(rec['availability'])}
+{pin_html}
+{banner}
+<section><h2>Details</h2><table>{''.join(rows)}</table></section>
+<details><summary>Where this came from</summary><table>{prov_rows}</table></details>
+<p><a href="/">Search</a> · <a href="/api/v1/quests/{ident}">JSON</a></p>
+"""
+    return 200, _html_page(f"quest {ident}", body)
 
 
 def _read_audit(audit_path: Path) -> list[dict]:
@@ -897,6 +1087,7 @@ class SliceHandler(BaseHTTPRequestHandler):
     log_path = ""
     secondary_db = ""
     fts_db = ""
+    world_db = ""
     rate_limits: dict[str, int] | None = None
     _limiter: RateLimiter
     _status = 200
@@ -975,6 +1166,8 @@ class SliceHandler(BaseHTTPRequestHandler):
             return "item_detail"
         if path.startswith("/api/v1/spells/"):
             return "spell_detail"
+        if path.startswith("/api/v1/quests/"):
+            return "quest_detail"
         if path == "/api/v1/manifest":
             return "manifest"
         if path == "/corrections":
@@ -1013,6 +1206,34 @@ class SliceHandler(BaseHTTPRequestHandler):
         conn = sqlite3.connect(f"file:{self.fts_db}?mode=ro", uri=True)
         conn.row_factory = sqlite3.Row
         return conn
+
+    def _open_world(self) -> sqlite3.Connection | None:
+        """World DB read-only, or None when unconfigured/unreadable (503)."""
+        if not self.world_db:
+            return None
+        conn: sqlite3.Connection | None = None
+        try:
+            conn = sqlite3.connect(f"file:{self.world_db}?mode=ro", uri=True)
+            conn.row_factory = sqlite3.Row
+            # Force a read so a missing/garbage file fails here, not later.
+            conn.execute("SELECT value FROM import_meta LIMIT 1").fetchone()
+        except sqlite3.Error:
+            if conn is not None:
+                conn.close()
+            return None
+        return conn
+
+    def _quest_record(self, conn: sqlite3.Connection, ident: int) -> dict | None:
+        """Quest record, or None when the world layer is unavailable."""
+        wconn = self._open_world()
+        if wconn is None:
+            return None
+        try:
+            return schema.quest(conn, wconn, ident)
+        except sqlite3.Error:
+            return None
+        finally:
+            wconn.close()
 
     def _handle_get(self) -> None:
         parsed = urlparse(self.path)
@@ -1124,6 +1345,23 @@ class SliceHandler(BaseHTTPRequestHandler):
                 self._send_json(rec, status)
                 return
 
+            if path.startswith("/api/v1/quests/"):
+                try:
+                    ident = int(path.rstrip("/").rsplit("/", 1)[1])
+                except ValueError:
+                    self._send_json({"error": "invalid_id"}, 400)
+                    return
+                if ident < 1:
+                    self._send_json({"error": "invalid_id"}, 400)
+                    return
+                rec = self._quest_record(conn, ident)
+                if rec is None:
+                    self._send_json({"error": "world_unavailable"}, 503)
+                    return
+                status = 404 if rec["availability"] == "not_available" else 200
+                self._send_json(rec, status)
+                return
+
             if path.startswith("/api/v1/"):
                 self._send_json({"error": "not_found"}, 404)
                 return
@@ -1137,6 +1375,26 @@ class SliceHandler(BaseHTTPRequestHandler):
                     return
                 rec = self._detail_record(conn, kind, ident)
                 status, body = _detail_html(conn, kind, ident, rec)
+                self._send_html(status, body)
+                return
+
+            if path.startswith("/quests/"):
+                try:
+                    ident = int(path.rstrip("/").rsplit("/", 1)[1])
+                except ValueError:
+                    self._send_html(400, _html_page("Bad request", "<p>Invalid quest ID.</p>"))
+                    return
+                if ident < 1:
+                    self._send_html(400, _html_page("Bad request", "<p>Invalid quest ID.</p>"))
+                    return
+                rec = self._quest_record(conn, ident)
+                if rec is None:
+                    self._send_html(
+                        503,
+                        _html_page("Unavailable", "<p>World layer unavailable (world_unavailable).</p>"),
+                    )
+                    return
+                status, body = _quest_html(conn, ident, rec)
                 self._send_html(status, body)
                 return
 
@@ -1346,6 +1604,7 @@ def make_server(
     log_path: str | Path | None = None,
     secondary_db: str | Path | None = None,
     fts_db: str | Path | None = None,
+    world_db: str | Path | None = None,
 ) -> ThreadingHTTPServer:
     handler = type(
         "SliceHandler",
@@ -1356,6 +1615,7 @@ def make_server(
             "log_path": str(log_path) if log_path else "",
             "secondary_db": str(secondary_db) if secondary_db else "",
             "fts_db": str(fts_db) if fts_db else "",
+            "world_db": str(world_db) if world_db else "",
             "rate_limits": rate_limits,
             "_limiter": RateLimiter(rate_limits or DEFAULT_RATE_LIMITS),
         },
@@ -1388,6 +1648,7 @@ def serve(args: argparse.Namespace) -> int:
         log_path=args.log or None,
         secondary_db=args.secondary_db,
         fts_db=args.fts_db,
+        world_db=getattr(args, "world_db", None),
         rate_limits=rate_limits,
     )
     print(f"Notthott slice listening on http://{args.host}:{args.port} (db={args.db})")
