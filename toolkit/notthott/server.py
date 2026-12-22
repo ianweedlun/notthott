@@ -39,6 +39,23 @@ ITEM_FIELDS = (
 SPELL_FIELDS = ("name", "subtext", "description", "aura_description")
 RATE_WINDOW_SECONDS = 60.0
 
+# CORS is deliberately minimal and read-only: the JSON API is public and
+# credential-free, so a wildcard origin is enough. Nothing is emitted for HTML
+# paths or non-GET methods.
+CORS_ALLOW_ORIGIN = "*"
+CORS_ALLOW_METHODS = "GET, HEAD"
+
+
+def _is_api_path(path: str) -> bool:
+    return path == "/api/v1" or path.startswith("/api/v1/")
+
+
+def _cors_headers(path: str) -> dict[str, str]:
+    if _is_api_path(path):
+        return {"Access-Control-Allow-Origin": CORS_ALLOW_ORIGIN}
+    return {}
+
+
 DEFAULT_RATE_LIMITS = {
     "page": 120,
     "search": 30,
@@ -362,7 +379,8 @@ class SliceHandler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        for key, value in (headers or {}).items():
+        combined = {**_cors_headers(urlparse(self.path).path), **(headers or {})}
+        for key, value in combined.items():
             self.send_header(key, value)
         self.end_headers()
         self.wfile.write(body)
@@ -748,6 +766,25 @@ class SliceHandler(BaseHTTPRequestHandler):
         if not self._allow():
             return
         self._handle_post()
+
+    def do_OPTIONS(self) -> None:
+        """CORS preflight for the public read-only JSON API only."""
+        self._started = time.monotonic()
+        path = urlparse(self.path).path
+        if not _is_api_path(path):
+            self._status = 404
+            self._log_access(404, self._started)
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        self._status = 204
+        self._log_access(204, self._started)
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", CORS_ALLOW_ORIGIN)
+        self.send_header("Access-Control-Allow-Methods", CORS_ALLOW_METHODS)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
 
 def make_server(

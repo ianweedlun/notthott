@@ -319,6 +319,62 @@ class ServerTests(unittest.TestCase):
         self.assertIn("client:ItemSparse.Description_lang", body)
         self.assertIn("AVAILABLE", body)
 
+    def _get_headers(self, path: str) -> tuple[int, dict[str, str]]:
+        url = f"http://127.0.0.1:{self.port}{path}"
+        try:
+            with urllib.request.urlopen(url, timeout=5) as resp:
+                return resp.status, {k.lower(): v for k, v in resp.headers.items()}
+        except urllib.error.HTTPError as exc:
+            headers = {k.lower(): v for k, v in exc.headers.items()}
+            exc.close()
+            return exc.code, headers
+
+    def _options(self, path: str) -> tuple[int, dict[str, str], str]:
+        url = f"http://127.0.0.1:{self.port}{path}"
+        req = urllib.request.Request(url, method="OPTIONS")
+        try:
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                return (
+                    resp.status,
+                    {k.lower(): v for k, v in resp.headers.items()},
+                    resp.read().decode(),
+                )
+        except urllib.error.HTTPError as exc:
+            headers = {k.lower(): v for k, v in exc.headers.items()}
+            body = exc.read().decode()
+            exc.close()
+            return exc.code, headers, body
+
+    def test_cors_allow_origin_on_api_only(self):
+        status, headers = self._get_headers("/api/v1/manifest")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers.get("access-control-allow-origin"), "*")
+        # Read-only public data: never credentialed, never method-advertising.
+        self.assertNotIn("access-control-allow-credentials", headers)
+        self.assertNotIn("access-control-allow-methods", headers)
+
+        for path in ("/", "/spells/1"):
+            status, headers = self._get_headers(path)
+            self.assertEqual(status, 200)
+            self.assertNotIn(
+                "access-control-allow-origin",
+                headers,
+                f"non-API path {path} must not carry CORS",
+            )
+
+    def test_cors_preflight_options(self):
+        status, headers, body = self._options("/api/v1/search?q=worn")
+        self.assertEqual(status, 204)
+        self.assertEqual(headers.get("access-control-allow-origin"), "*")
+        methods = {m.strip() for m in headers.get("access-control-allow-methods", "").split(",") if m.strip()}
+        self.assertEqual(methods, {"GET", "HEAD"})
+        self.assertNotIn("access-control-allow-credentials", headers)
+        self.assertEqual(body, "")
+
+        status, headers, _ = self._options("/search")
+        self.assertEqual(status, 404)
+        self.assertNotIn("access-control-allow-origin", headers)
+
     def test_item_api_empty_description(self):
         status, body = self._get("/api/v1/items/25")
         data = json.loads(body)
