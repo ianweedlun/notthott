@@ -73,6 +73,15 @@ class MergeTieringTests(unittest.TestCase):
         self.assertEqual([(r[0], r[1]) for r in rows],
                          [("item", 900), ("spell", 1), ("spell", 2)])
 
+    def test_deprecated_names_demote_within_tier(self):
+        # The real record outranks its DEPRECATED clone despite the higher ID.
+        rows = merge_search_rows(
+            [("Bolt DEPRECATED", 1), ("Bolt, Real One", 900)], [],
+            "bolt", 10,
+        )
+        self.assertEqual([(r[0], r[1]) for r in rows],
+                         [("item", 900), ("item", 1)])
+
     def test_exact_id_beats_kind_priority(self):
         # A pure-ID query means the user wants that entity, whatever kind.
         rows = merge_search_rows(

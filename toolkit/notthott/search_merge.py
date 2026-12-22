@@ -50,12 +50,14 @@ def merge_search_rows(
             if key not in best or row[0] > best[key][0]:
                 best[key] = row
 
-    def _rank(row: tuple[int, int, str, str | None]) -> tuple[int, int, int, int]:
-        # Exact-ID first, then items before spells, then tier, then stable ID.
+    def _rank(row: tuple[int, int, str, str | None]) -> tuple[int, int, int, int, int]:
+        # Exact-ID first, then items before spells, then tier (with deprecated
+        # names demoted inside their tier), then stable ID.
         return (
             0 if row[0] == 4 else 1,          # exact-ID matches outrank kind
             0 if row[2] == "item" else 1,     # items-first across tiers (D1)
             -row[0],                          # exact name > prefix > substring
+            1 if (row[3] or "").casefold().startswith("deprecated") or " deprecated" in (row[3] or "").casefold() else 0,
             row[1],                           # stable ID within a tier
         )
 
