@@ -1,0 +1,402 @@
+{
+  "db": "/home/ian/notthott-data/wowf-1.60.1.71542.sqlite",
+  "template": "toolkit/validation/ask-eval-03.csv",
+  "search_baseline": true,
+  "rows": 9,
+  "passed": 9,
+  "failed": 0,
+  "ask_metrics": {
+    "rows": 9,
+    "passed": 9,
+    "failed": 0,
+    "parse_failures": 0,
+    "deferred_clarifications": 0,
+    "clarification_useful": 0,
+    "false_answers": 0,
+    "answered_with_unreported_gaps": 0,
+    "latency_ms": {
+      "p50": 78.3408,
+      "p95": 163.2753,
+      "max": 163.2753
+    }
+  },
+  "search_metrics": {
+    "rows": 9,
+    "stateless_rows": 0,
+    "direct_found": 0,
+    "direct_top1": 0,
+    "direct_rows": 9,
+    "ambiguous_all_found": 0,
+    "ambiguous_rows": 0,
+    "compare_literal_found": 0,
+    "compare_parts_found": 0,
+    "compare_rows": 0,
+    "turns_total": 9,
+    "turns_per_row": 1.0,
+    "ask_turns": 9,
+    "ask_turns_per_row": 1.0,
+    "latency_ms": {
+      "p50": 11.9524,
+      "p95": 12.3324
+    }
+  },
+  "results": [
+    {
+      "index": 1,
+      "query": "how do I get Sun Shades?",
+      "intent": "item.fact",
+      "expected_status": "not_found",
+      "actual_status": "not_found",
+      "session_event": null,
+      "session_entity": null,
+      "missing": null,
+      "empty_text": null,
+      "reason": "item_not_found",
+      "latency_ms": 104.9432,
+      "failures": [],
+      "result": {
+        "status": "not_found",
+        "intent": "item.fact",
+        "records": [],
+        "reason": "item_not_found",
+        "candidates": [],
+        "suggestions": [
+          {
+            "kind": "item",
+            "id": 208424,
+            "name": "Sun Shades"
+          }
+        ]
+      },
+      "search": {
+        "query": "how do I get Sun Shades?",
+        "results": 0,
+        "found": false,
+        "turns": 1,
+        "latency_ms": 12.2636
+      }
+    },
+    {
+      "index": 2,
+      "query": "how do I get spell Fireball?",
+      "intent": "spell.fact",
+      "expected_status": "not_found",
+      "actual_status": "not_found",
+      "session_event": null,
+      "session_entity": null,
+      "missing": null,
+      "empty_text": null,
+      "reason": "spell_not_found",
+      "latency_ms": 93.4973,
+      "failures": [],
+      "result": {
+        "status": "not_found",
+        "intent": "spell.fact",
+        "records": [],
+        "reason": "spell_not_found",
+        "candidates": [],
+        "suggestions": [
+          {
+            "kind": "spell",
+            "id": 133,
+            "name": "Fireball"
+          },
+          {
+            "kind": "spell",
+            "id": 143,
+            "name": "Fireball"
+          },
+          {
+            "kind": "spell",
+            "id": 145,
+            "name": "Fireball"
+          }
+        ]
+      },
+      "search": {
+        "query": "how do I get spell Fireball?",
+        "results": 0,
+        "found": false,
+        "turns": 1,
+        "latency_ms": 11.4479
+      }
+    },
+    {
+      "index": 3,
+      "query": "how do I get Thunderfury?",
+      "intent": "item.fact",
+      "expected_status": "not_found",
+      "actual_status": "not_found",
+      "session_event": null,
+      "session_entity": null,
+      "missing": null,
+      "empty_text": null,
+      "reason": "item_not_found",
+      "latency_ms": 78.3408,
+      "failures": [],
+      "result": {
+        "status": "not_found",
+        "intent": "item.fact",
+        "records": [],
+        "reason": "item_not_found",
+        "candidates": [],
+        "suggestions": [
+          {
+            "kind": "item",
+            "id": 19019,
+            "name": "Thunderfury, Blessed Blade of the Windseeker"
+          },
+          {
+            "kind": "item",
+            "id": 289294,
+            "name": "Thunderfury, Blessed Blade of the Windseeker"
+          }
+        ]
+      },
+      "search": {
+        "query": "how do I get Thunderfury?",
+        "results": 0,
+        "found": false,
+        "turns": 1,
+        "latency_ms": 12.1361
+      }
+    },
+    {
+      "index": 4,
+      "query": "how do I get Sun Shadez?",
+      "intent": "item.fact",
+      "expected_status": "not_found",
+      "actual_status": "not_found",
+      "session_event": null,
+      "session_entity": null,
+      "missing": null,
+      "empty_text": null,
+      "reason": "item_not_found",
+      "latency_ms": 74.1839,
+      "failures": [],
+      "result": {
+        "status": "not_found",
+        "intent": "item.fact",
+        "records": [],
+        "reason": "item_not_found",
+        "candidates": [],
+        "suggestions": [
+          {
+            "kind": "item",
+            "id": 208424,
+            "name": "Sun Shades"
+          }
+        ]
+      },
+      "search": {
+        "query": "how do I get Sun Shadez?",
+        "results": 0,
+        "found": false,
+        "turns": 1,
+        "latency_ms": 11.9524
+      }
+    },
+    {
+      "index": 5,
+      "query": "how do I get spell Firebal?",
+      "intent": "spell.fact",
+      "expected_status": "not_found",
+      "actual_status": "not_found",
+      "session_event": null,
+      "session_entity": null,
+      "missing": null,
+      "empty_text": null,
+      "reason": "spell_not_found",
+      "latency_ms": 65.6434,
+      "failures": [],
+      "result": {
+        "status": "not_found",
+        "intent": "spell.fact",
+        "records": [],
+        "reason": "spell_not_found",
+        "candidates": [],
+        "suggestions": [
+          {
+            "kind": "spell",
+            "id": 133,
+            "name": "Fireball"
+          },
+          {
+            "kind": "spell",
+            "id": 143,
+            "name": "Fireball"
+          },
+          {
+            "kind": "spell",
+            "id": 145,
+            "name": "Fireball"
+          }
+        ]
+      },
+      "search": {
+        "query": "how do I get spell Firebal?",
+        "results": 0,
+        "found": false,
+        "turns": 1,
+        "latency_ms": 11.5766
+      }
+    },
+    {
+      "index": 6,
+      "query": "how do I get Tigole's Boomstik?",
+      "intent": "item.fact",
+      "expected_status": "not_found",
+      "actual_status": "not_found",
+      "session_event": null,
+      "session_entity": null,
+      "missing": null,
+      "empty_text": null,
+      "reason": "item_not_found",
+      "latency_ms": 108.6257,
+      "failures": [],
+      "result": {
+        "status": "not_found",
+        "intent": "item.fact",
+        "records": [],
+        "reason": "item_not_found",
+        "candidates": [],
+        "suggestions": [
+          {
+            "kind": "item",
+            "id": 2189,
+            "name": "Tigole's Boomstick (TEST)"
+          }
+        ]
+      },
+      "search": {
+        "query": "how do I get Tigole's Boomstik?",
+        "results": 0,
+        "found": false,
+        "turns": 1,
+        "latency_ms": 12.3324
+      }
+    },
+    {
+      "index": 7,
+      "query": "how do I get Zzyth's Renderpod?",
+      "intent": "item.fact",
+      "expected_status": "not_found",
+      "actual_status": "not_found",
+      "session_event": null,
+      "session_entity": null,
+      "missing": null,
+      "empty_text": null,
+      "reason": "item_not_found",
+      "latency_ms": 163.2753,
+      "failures": [],
+      "result": {
+        "status": "not_found",
+        "intent": "item.fact",
+        "records": [],
+        "reason": "item_not_found",
+        "candidates": [],
+        "suggestions": []
+      },
+      "search": {
+        "query": "how do I get Zzyth's Renderpod?",
+        "results": 0,
+        "found": false,
+        "turns": 1,
+        "latency_ms": 10.8708
+      }
+    },
+    {
+      "index": 8,
+      "query": "how do I get item 999999?",
+      "intent": "item.fact",
+      "expected_status": "not_found",
+      "actual_status": "not_found",
+      "session_event": null,
+      "session_entity": null,
+      "missing": null,
+      "empty_text": null,
+      "reason": "item_999999_not_found",
+      "latency_ms": 0.0717,
+      "failures": [],
+      "result": {
+        "status": "not_found",
+        "intent": "item.fact",
+        "records": [],
+        "reason": "item_999999_not_found",
+        "candidates": [],
+        "suggestions": []
+      },
+      "search": {
+        "query": "how do I get item 999999?",
+        "results": 0,
+        "found": false,
+        "top1": false,
+        "turns": 1,
+        "latency_ms": 10.7577
+      }
+    },
+    {
+      "index": 9,
+      "query": "how do I get Sun Shadez?",
+      "intent": "item.fact",
+      "expected_status": "not_found",
+      "actual_status": "not_found",
+      "session_event": "not_found",
+      "session_entity": 39,
+      "missing": null,
+      "empty_text": null,
+      "reason": "item_not_found",
+      "latency_ms": 74.2682,
+      "failures": [],
+      "result": {
+        "status": "not_found",
+        "intent": "item.fact",
+        "records": [],
+        "reason": "item_not_found",
+        "candidates": [],
+        "suggestions": [
+          {
+            "kind": "item",
+            "id": 208424,
+            "name": "Sun Shades"
+          }
+        ],
+        "session": {
+          "version": 1,
+          "entity": {
+            "kind": "item",
+            "id": 39,
+            "name": "Recruit's Pants"
+          },
+          "intent": "item.fact",
+          "fields": [
+            "item_level"
+          ],
+          "compare_pair": null,
+          "last_entity_id": 39,
+          "last_query": "how do I get Sun Shadez?",
+          "turns": 2,
+          "clarifications": 0,
+          "history": [
+            {
+              "query": "how do I get Sun Shadez?",
+              "status": "not_found",
+              "intent": "item.fact",
+              "event": "not_found",
+              "entity_id": null,
+              "candidate_ids": []
+            }
+          ]
+        },
+        "session_event": "not_found"
+      },
+      "search": {
+        "query": "how do I get Sun Shadez?",
+        "results": 0,
+        "found": false,
+        "turns": 1,
+        "latency_ms": 11.9572
+      }
+    }
+  ]
+}

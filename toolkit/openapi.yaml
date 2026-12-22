@@ -374,6 +374,15 @@ components:
             a session; empty when no unique candidate qualifies.
           items:
             $ref: '#/components/schemas/AskSuggestion'
+        rank:
+          description: >-
+            Present only when `intent` is `rank.items`: the disclosed metric
+            (always `item_level`), the filters applied, the cap, how many
+            records matched before the cap, whether a tie continues past the
+            cut, and the capped rows. Null for every other intent.
+          anyOf:
+            - $ref: '#/components/schemas/AskRank'
+            - type: 'null'
         session_mode:
           type: string
           description: Always `stateless`; the HTTP ask route carries no session.
@@ -442,6 +451,68 @@ components:
           type: integer
         name:
           type: string
+    AskRank:
+      type: object
+      description: >-
+        A capped deterministic ranking (`rank.items`). The metric is always
+        item level; `total_matching` counts every record passing the filters
+        before the cap, and `tied_at_boundary` is true when another record
+        shares the last shown row's item level. Empty `rows` with
+        `total_matching` 0 is the explicit no-data case.
+      required: [metric, metric_label, direction, cap, tie_break, filters, total_matching, tied_at_boundary, rows]
+      properties:
+        metric:
+          type: string
+          enum: [item_level]
+        metric_label:
+          type: string
+        direction:
+          type: string
+          enum: [desc]
+        cap:
+          type: integer
+        tie_break:
+          type: string
+        filters:
+          $ref: '#/components/schemas/AskRankFilters'
+        total_matching:
+          type: integer
+        tied_at_boundary:
+          type: boolean
+        rows:
+          type: array
+          maxItems: 5
+          items:
+            $ref: '#/components/schemas/AskRankRow'
+    AskRankFilters:
+      type: object
+      description: Filters actually applied, as export enum values; null means unfiltered on that axis.
+      required: [class_id, subclass_id, inventory_type, max_required_level]
+      properties:
+        class_id:
+          type: [integer, 'null']
+        subclass_id:
+          type: [integer, 'null']
+        inventory_type:
+          type: [integer, 'null']
+        max_required_level:
+          type: [integer, 'null']
+    AskRankRow:
+      type: object
+      required: [rank, id, name, item_level, required_level, quality_id]
+      properties:
+        rank:
+          type: integer
+        id:
+          type: integer
+        name:
+          type: string
+        item_level:
+          type: integer
+        required_level:
+          type: [integer, 'null']
+        quality_id:
+          type: [integer, 'null']
     Availability:
       type: string
       enum: [available, partial, not_available, stale, conflicting]

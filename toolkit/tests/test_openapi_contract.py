@@ -356,6 +356,27 @@ class AskRouteTests(unittest.TestCase):
         self.assertIn("Test Sword", data["body"])
         self.assertTrue(data["trace"])
 
+    def test_ask_contract_spell_compare(self):
+        status, data, _ = self._get("/api/v1/ask?q=Compare%20spell%202%20and%20spell%201.")
+        self.assertEqual(status, 200)
+        validate_schema(data, "AskResult", self.components)
+        self.assertEqual(data["intent"], "compare.spells")
+        self.assertTrue(data["main"].startswith("Compare"))
+        self.assertIsNone(data["rank"])
+
+    def test_ask_contract_rank(self):
+        status, data, _ = self._get("/api/v1/ask?q=Highest%20item%20level%20weapons.")
+        self.assertEqual(status, 200)
+        validate_schema(data, "AskResult", self.components)
+        self.assertEqual(data["status"], "answered")
+        self.assertEqual(data["intent"], "rank.items")
+        self.assertEqual(data["main"], "Top item level: Test Sword")
+        rank = data["rank"]
+        self.assertEqual(rank["metric"], "item_level")
+        self.assertEqual(rank["rows"][0]["name"], "Test Sword")
+        self.assertEqual(rank["total_matching"], 2)
+        self.assertFalse(rank["tied_at_boundary"])
+
     def test_ask_not_found_is_200_with_explicit_status(self):
         status, data, _ = self._get("/api/v1/ask?q=What%20is%20the%20item%20level%20of%20Flying%20Pig%3F")
         self.assertEqual(status, 200)

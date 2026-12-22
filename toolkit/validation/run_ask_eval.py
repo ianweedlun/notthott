@@ -58,7 +58,6 @@ PARSE_FAIL_REASONS = {
 }
 DEFERRED_REASONS = {
     "mixed_entity_types_not_supported",
-    "spell_compare_not_supported",
 }
 
 
@@ -83,6 +82,9 @@ def _actual_fields(result: dict) -> dict:
     comparison = result.get("comparison")
     if isinstance(comparison, list) and comparison:
         return comparison[0]
+    rank_rows = (result.get("rank") or {}).get("rows") or []
+    if rank_rows:
+        return rank_rows[0]
     return {}
 
 
@@ -196,7 +198,7 @@ def _search_probe(
     def search(term: str) -> list[int]:
         return [int(ident) for _kind, ident, _name in _search_rows(conn, term, 20)]
 
-    if row.get("intent") == "compare.items":
+    if row.get("intent") in ("compare.items", "compare.spells"):
         if len(terms) == 2:
             left_ids = set(search(terms[0]))
             right_ids = set(search(terms[1]))

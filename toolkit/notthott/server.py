@@ -935,6 +935,16 @@ def _ask_compare_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str
             for f in fields
         ]
         body = "; ".join(pairs) or main
+        differing = result.get("differing_fields") or []
+        if differing:
+            body += f". Differing fields: {', '.join(differing)}."
+        missing_by_side = result.get("missing_by_side") or []
+        notes = []
+        for label, side_missing in zip(("Left", "Right"), missing_by_side):
+            if side_missing:
+                notes.append(f"{label} missing: {', '.join(side_missing)}")
+        if notes:
+            body += " " + "; ".join(notes) + "."
     else:
         main = "Compare"
         body = "The comparison could not be resolved to two items."
@@ -998,6 +1008,39 @@ def _ask_ambiguous_view(result: dict, build: dict, hotfix: dict) -> tuple[str, s
     return main, body, trace
 
 
+def _ask_rank_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
+    rank = result.get("rank") or {}
+    rows = rank.get("rows") or []
+    trace = [f"rank · {rank.get('metric_label') or rank.get('metric')}"]
+    if rank.get("filters"):
+        trace.append(f"filters · {rank['filters']}")
+    trace.append(f"total · {rank.get('total_matching')} matching, cap {rank.get('cap')}")
+    if rank.get("tied_at_boundary"):
+        trace.append("tie · more records share the last shown item level")
+    trace.append(f"build · {build.get('version')}")
+    trace.append(f"hotfix · {hotfix.get('status')}")
+    if not rows:
+        return (
+            "No matches",
+            "No items match those filters in this build. Reported, not guessed.",
+            trace,
+        )
+    top = rows[0]
+    main = f"Top item level: {top.get('name')}"
+    entries = [
+        f"{row.get('rank')}. {row.get('name')} (item level {row.get('item_level')}, required level {row.get('required_level')})"
+        for row in rows
+    ]
+    body = (
+        f"Highest item level first, ties by ID, showing {len(rows)} of {rank.get('total_matching')} matches. "
+        + "; ".join(entries)
+        + "."
+    )
+    if rank.get("tied_at_boundary"):
+        body += " More records tie at the last shown item level."
+    return main, body, trace
+
+
 def _ask_clarify_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
     reason = result.get("reason")
     main = "More detail needed"
@@ -1024,8 +1067,10 @@ def _ask_view(conn: sqlite3.Connection, query: str) -> dict:
     intent = result.get("intent")
     build, hotfix, exported_at = _ask_build(schema.meta(conn))
 
-    if status in ("answered", "partial") and intent == "compare.items":
+    if status in ("answered", "partial") and intent in ("compare.items", "compare.spells"):
         main, body, trace = _ask_compare_view(result, build, hotfix)
+    elif intent == "rank.items" and status in ("answered", "not_found"):
+        main, body, trace = _ask_rank_view(result, build, hotfix)
     elif status in ("answered", "partial") and intent in ("item.fact", "spell.fact"):
         main, body, trace = _ask_fact_view(conn, result, build, hotfix)
     elif status == "not_found":
@@ -1048,6 +1093,7 @@ def _ask_view(conn: sqlite3.Connection, query: str) -> dict:
             {"kind": s.get("kind"), "id": s.get("id"), "name": s.get("name")}
             for s in (result.get("suggestions") or [])
         ],
+        "rank": result.get("rank"),
         "session_mode": "stateless",
         "session_note": (
             "HTTP ask is single-turn; follow-up/correction resolution is CLI-only "
