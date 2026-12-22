@@ -48,6 +48,7 @@ FIELDNAMES = [
     "expected_reason",
     "search_term",
     "notes",
+    "expected_suggestion_ids",
 ]
 
 PARSE_FAIL_REASONS = {
@@ -89,7 +90,7 @@ def _actual_candidates(result: dict) -> list[int]:
     return [int(c["id"]) for c in (result.get("candidates") or []) if "id" in c]
 
 
-def _check_row(row: dict, result: dict) -> list[str]:
+def _check_row(row: dict, result: dict, check_suggestions: bool = False) -> list[str]:
     failures: list[str] = []
     if row["expected_status"] != result["status"]:
         failures.append(f"status: expected {row['expected_status']}, got {result['status']}")
@@ -145,6 +146,25 @@ def _check_row(row: dict, result: dict) -> list[str]:
         if actual_session_entity is None or int(actual_session_entity) != int(expected_session_entity):
             failures.append(
                 f"session entity: expected {expected_session_entity}, got {actual_session_entity}"
+            )
+
+    # Suggested links on a miss (ask-eval-03+): checked only when the template
+    # carries the column, so the run-02 rows keep their exact original checks.
+    # An empty expectation in such a template means "no suggestions".
+    if check_suggestions:
+        expected_suggestions = [
+            part.strip()
+            for part in (row.get("expected_suggestion_ids") or "").split(";")
+            if part.strip()
+        ]
+        actual_suggestions = [
+            f"{s.get('kind')}:{s.get('id')}"
+            for s in (result.get("suggestions") or [])
+            if isinstance(s, dict) and "id" in s
+        ]
+        if actual_suggestions != expected_suggestions:
+            failures.append(
+                f"suggestions: expected {expected_suggestions}, got {actual_suggestions}"
             )
 
     return failures
@@ -293,7 +313,11 @@ def main() -> int:
             if chain:
                 carry = result.get("session")
 
-            failures = _check_row(row, result)
+            failures = _check_row(
+                row,
+                result,
+                check_suggestions="expected_suggestion_ids" in (rows[0] or {}),
+            )
             entry = {
                 "index": index,
                 "query": row["query"],

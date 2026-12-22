@@ -360,6 +360,21 @@ class AskRouteTests(unittest.TestCase):
         self.assertEqual(data["status"], "not_found")
         self.assertIn("No match", data["main"])
         self.assertIn("Reported, not guessed", data["body"])
+        # An unknown term earns no suggestions.
+        self.assertEqual(data["suggestions"], [])
+
+    def test_ask_not_found_suggestions_are_linked_rows(self):
+        # Natural phrasing misses, but the unique near-match is offered as a
+        # suggestion row (kind+id link to the record), never as the answer.
+        status, data, _ = self._get("/api/v1/ask?q=how%20do%20I%20get%20Test%20Swords%3F")
+        self.assertEqual(status, 200)
+        validate_schema(data, "AskResult", self.components)
+        self.assertEqual(data["status"], "not_found")
+        rows = data["suggestions"]
+        self.assertEqual(rows, [{"kind": "item", "id": 18, "name": "Test Sword"}])
+        self.assertLessEqual(len(rows), 3)
+        self.assertIn("Did you mean", data["body"])
+        self.assertIn("Suggestions only", data["body"])
 
     def test_ask_ambiguous_is_200(self):
         conn = sqlite3.connect(self.db)

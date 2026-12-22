@@ -306,6 +306,98 @@ def _fuzzy_lookup(
     return "ok", [], best[0][2]
 
 
+_MAX_SUGGESTIONS = 3
+
+# Natural acquisition phrasings ("how do I get X?") carry no field cue the
+# resolver understands, so the whole sentence misses. The entity tail is
+# recoverable for *suggestions only*: a miss may offer links, never an answer.
+_NATURAL_GET_PREFIX_RE = re.compile(
+    r"^(?:how\s+(?:do|can|would)\s+i\s+(?:get|obtain|find|acquire)"
+    r"|how\s+to\s+(?:get|obtain|find|acquire)"
+    r"|where\s+(?:do|can|would)\s+i\s+(?:get|obtain|find)"
+    r"|where\s+to\s+(?:get|find))\s+(?:the\s+|a\s+|an\s+)?",
+    re.IGNORECASE,
+)
+
+
+def _suggestion_fragment(query: str) -> str:
+    text = query.strip().rstrip("?.")
+    stripped = _NATURAL_GET_PREFIX_RE.sub("", text, count=1).strip()
+    return _name_fragment(stripped if stripped != text else text)
+
+
+def _suggestion_records(
+    conn: sqlite3.Connection, kind: str, hits: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Available, non-DEPRECATED records for ``hits`` as id+name+kind rows."""
+    records = _candidate_records(conn, kind, hits)
+    rows = [
+        {"kind": kind, "id": rec["id"], "name": rec["fields"].get("name")}
+        for rec in records
+        if rec["fields"].get("name") and not is_deprecated_name(rec["fields"].get("name"))
+    ]
+    rows.sort(key=lambda row: row["id"])
+    return rows
+
+
+def _kind_suggestion(
+    conn: sqlite3.Connection, kind: str, fragment: str
+) -> tuple[str, list[dict[str, Any]]]:
+    """One kind's suggestion candidate: ("ok", rows), ("tied", []), or ("none", []).
+
+    The primary path is the existing bounded Levenshtein fallback: a unique
+    distinct name within budget 2 (a tie between distinct names is "tied" and
+    yields nothing). Only when no full name is within budget does the existing
+    substring resolver run, for partial names such as "Thunderfury" — and even
+    then only when every hit carries the same single distinct name.
+    """
+    search = _search_items if kind == "item" else _search_spells
+    if len(fragment) >= _MIN_TYPED_FRAGMENT_LENGTH:
+        status, _candidates, corrected = _fuzzy_lookup(conn, kind, fragment)
+        if status == "ambiguous":
+            return "tied", []
+        if corrected is not None:
+            hits = [
+                hit
+                for hit in search(conn, corrected)
+                if (hit.get("name") or "").casefold() == corrected.casefold()
+            ]
+            rows = _suggestion_records(conn, kind, hits)
+            if rows:
+                return "ok", rows
+    if len(fragment) >= 3:
+        rows = _suggestion_records(conn, kind, search(conn, fragment))
+        distinct = {row["name"].casefold() for row in rows}
+        if len(distinct) == 1:
+            return "ok", rows
+        if len(distinct) > 1:
+            return "tied", []
+    return "none", []
+
+
+def _suggestions(conn: sqlite3.Connection, query: str, kind: str) -> list[dict[str, Any]]:
+    """Bounded tappable suggestions for a miss; never an answer, never a guess.
+
+    Returns at most ``_MAX_SUGGESTIONS`` rows (id+name+kind only) when the
+    dispatched kind yields exactly one distinct name within budget. The other
+    kind is consulted only on a clean miss there (an untyped name may belong to
+    a spell); a tie in either consulted kind returns ``[]`` outright. A bare ID
+    miss or an unknown term also returns ``[]``. Callers attach this to
+    ``not_found`` responses only; it never commits a session entity.
+    """
+    fragment = _suggestion_fragment(query)
+    if not fragment or _bare_id(fragment) is not None:
+        return []
+    other = "spell" if kind == "item" else "item"
+    for candidate_kind in (kind, other):
+        status, rows = _kind_suggestion(conn, candidate_kind, fragment)
+        if status == "tied":
+            return []
+        if status == "ok" and rows:
+            return rows[:_MAX_SUGGESTIONS]
+    return []
+
+
 def _split_leading_field(fragment: str, kind: str) -> str | None:
     """Split "<entity> <field>" into the entity when the field trails the name.
 
@@ -512,6 +604,7 @@ def _base_response(
     status: str = "answered",
     reason: str | None = None,
     candidates: list[dict[str, Any]] | None = None,
+    suggestions: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     response: dict[str, Any] = {
         "status": status,
@@ -519,6 +612,9 @@ def _base_response(
         "records": records or [],
         "reason": reason,
         "candidates": candidates or [],
+        # Tappable links offered on a miss only; empty for every other status.
+        # Suggestions are never presented as the answer and never commit state.
+        "suggestions": suggestions or [],
     }
     if records:
         rec = records[0]
@@ -558,14 +654,26 @@ def _answer_record(
 def _item_answer(conn: sqlite3.Connection, query: str) -> dict[str, Any]:
     resolved = _resolve_one(conn, "item", query)
     if resolved["status"] != "ok":
-        return _base_response("item.fact", status=resolved["status"], reason=resolved.get("reason"), candidates=resolved.get("candidates"))
+        return _base_response(
+            "item.fact",
+            status=resolved["status"],
+            reason=resolved.get("reason"),
+            candidates=resolved.get("candidates"),
+            suggestions=_suggestions(conn, query, "item") if resolved["status"] == "not_found" else None,
+        )
     return _answer_record(conn, "item", resolved["record"], query, "item.fact")
 
 
 def _spell_answer(conn: sqlite3.Connection, query: str) -> dict[str, Any]:
     resolved = _resolve_one(conn, "spell", query)
     if resolved["status"] != "ok":
-        return _base_response("spell.fact", status=resolved["status"], reason=resolved.get("reason"), candidates=resolved.get("candidates"))
+        return _base_response(
+            "spell.fact",
+            status=resolved["status"],
+            reason=resolved.get("reason"),
+            candidates=resolved.get("candidates"),
+            suggestions=_suggestions(conn, query, "spell") if resolved["status"] == "not_found" else None,
+        )
     return _answer_record(conn, "spell", resolved["record"], query, "spell.fact")
 
 

@@ -765,6 +765,16 @@ def _ask_not_found_view(result: dict, query: str, build: dict, hotfix: dict) -> 
     main = f"No match in build {version}"
     body = f'No item or spell matched "{query}" in build {version}. Reported, not guessed.'
     trace = [f"query · {query}", f"build · {version}", f"hotfix · {hotfix.get('status')}"]
+    suggestions = result.get("suggestions") or []
+    if suggestions:
+        labels = []
+        for s in suggestions:
+            label = s.get('name') or f"{s.get('kind')} {s.get('id')}"
+            labels.append(f"{label} ({s.get('kind')} {s.get('id')})")
+        body += f" Did you mean: {'; '.join(labels)}. Suggestions only — not an answer."
+        trace += [
+            f"suggestion · {s.get('kind')} {s.get('id')} — {s.get('name')}" for s in suggestions
+        ]
     if result.get("reason"):
         trace.append(f"reason · {result['reason']}")
     return main, body, trace
@@ -844,6 +854,10 @@ def _ask_view(conn: sqlite3.Connection, query: str) -> dict:
         "body": body,
         "trace": trace,
         "candidates": _ask_candidate_rows(result),
+        "suggestions": [
+            {"kind": s.get("kind"), "id": s.get("id"), "name": s.get("name")}
+            for s in (result.get("suggestions") or [])
+        ],
         "session_mode": "stateless",
         "session_note": (
             "HTTP ask is single-turn; follow-up/correction resolution is CLI-only "

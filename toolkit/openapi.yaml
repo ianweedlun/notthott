@@ -320,6 +320,17 @@ components:
             unless `status` is `ambiguous`.
           items:
             $ref: '#/components/schemas/AskCandidate'
+        suggestions:
+          type: array
+          maxItems: 3
+          description: >-
+            Optional tappable suggestions offered only when `status` is
+            `not_found`: deterministic near-matches (bounded edit distance over
+            item/spell names) rendered as record links (`/items/{id}` or
+            `/spells/{id}`). Suggestions are never the answer and never commit
+            a session; empty when no unique candidate qualifies.
+          items:
+            $ref: '#/components/schemas/AskSuggestion'
         session_mode:
           type: string
           description: Always `stateless`; the HTTP ask route carries no session.
@@ -372,6 +383,22 @@ components:
           description: Client enum name for `quality_id`; null when unknown.
         deprecated:
           type: boolean
+    AskSuggestion:
+      type: object
+      description: >-
+        One tappable suggestion on a `not_found` ask result. `kind` + `id`
+        address the record (`/items/{id}` or `/spells/{id}`) a client links
+        to; the row carries no fields and is never presented as an answer.
+        DEPRECATED-named superseded records are never suggested.
+      required: [kind, id, name]
+      properties:
+        kind:
+          type: string
+          enum: [item, spell]
+        id:
+          type: integer
+        name:
+          type: string
     Availability:
       type: string
       enum: [available, partial, not_available, stale, conflicting]

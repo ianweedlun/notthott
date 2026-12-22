@@ -360,6 +360,68 @@ class AskEngineTests(unittest.TestCase):
         self.assertEqual(ask.ask(conn_b, "What is the item level of Test Blords?")["entity"]["id"], 18)
         self.assertEqual(ask.ask(conn_b, "What is the item level of Test Swords?")["status"], "not_found")
 
+    def test_miss_recovery_suggests_unique_item_from_natural_phrasing(self):
+        # "how do I get X?" has no field cue, so the turn stays not_found; the
+        # unique near-match is offered as a tappable suggestion, never an answer.
+        result = ask.ask(self.conn, "how do I get Test Swords?")
+        self.assertEqual(result["status"], "not_found")
+        self.assertEqual(result["suggestions"], [{"kind": "item", "id": 18, "name": "Test Sword"}])
+        self.assertNotIn("entity", result)
+
+    def test_miss_recovery_suggests_spell_variant(self):
+        conn = sqlite3.connect(self.db)
+        conn.execute(
+            "INSERT INTO Spell(ID, NameSubtext_lang, Description_lang, AuraDescription_lang) "
+            "VALUES (4, '', 'Desc', 'Aura')"
+        )
+        conn.execute("INSERT INTO SpellName(ID, Name_lang) VALUES (4, 'Ember Bolt')")
+        conn.commit()
+        conn.close()
+        result = ask.ask(self.conn, "how do I get spell Ember Bolx?")
+        self.assertEqual(result["status"], "not_found")
+        self.assertEqual(result["intent"], "spell.fact")
+        self.assertEqual(result["suggestions"], [{"kind": "spell", "id": 4, "name": "Ember Bolt"}])
+
+    def test_suggestions_are_capped_at_three(self):
+        for ident in (40, 41, 42, 43, 44):
+            self._insert_item(ident, "Capped Blade", 5)
+        result = ask.ask(self.conn, "how do I get Capped Blades?")
+        self.assertEqual(result["status"], "not_found")
+        self.assertEqual([s["id"] for s in result["suggestions"]], [40, 41, 42])
+        self.assertTrue(all(set(s) == {"kind", "id", "name"} for s in result["suggestions"]))
+
+    def test_suggestion_tie_yields_no_suggestion(self):
+        # "Test Swordx" is equidistant (1) from "Test Sword" and "Test Swords":
+        # a best-distance tie between distinct names must suggest nothing.
+        self._insert_item(27, "Test Swords", 6)
+        result = ask.ask(self.conn, "how do I get Test Swordx?")
+        self.assertEqual(result["status"], "not_found")
+        self.assertEqual(result["suggestions"], [])
+
+    def test_unknown_term_yields_no_suggestions(self):
+        result = ask.ask(self.conn, "how do I get Flying Pig?")
+        self.assertEqual(result["status"], "not_found")
+        self.assertEqual(result["suggestions"], [])
+
+    def test_partial_name_suggestion_never_offers_deprecated(self):
+        self._insert_item(29, "Moonfury Blade", 7)
+        self._insert_item(30, "Moonfury Blade DEPRECATED", 7)
+        result = ask.ask(self.conn, "how do I get Moonfury?")
+        self.assertEqual(result["status"], "not_found")
+        self.assertEqual(result["suggestions"], [{"kind": "item", "id": 29, "name": "Moonfury Blade"}])
+
+    def test_suggestion_does_not_commit_session(self):
+        state = self._session("What is the item level of item 25?")
+        result = ask.ask(self.conn, "how do I get Test Swords?", state=state)
+        self.assertEqual(result["status"], "not_found")
+        self.assertEqual([s["id"] for s in result["suggestions"]], [18])
+        self.assertEqual(result["session"]["entity"]["id"], 25)
+
+    def test_answered_response_carries_no_suggestions(self):
+        result = ask.ask(self.conn, "What is the item level of item 25?")
+        self.assertEqual(result["status"], "answered")
+        self.assertEqual(result["suggestions"], [])
+
 
 if __name__ == "__main__":
     unittest.main()
