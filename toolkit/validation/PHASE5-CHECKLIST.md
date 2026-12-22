@@ -14,14 +14,22 @@ Status: validation run 02 executed with one explicit acceptance (spell 87). Publ
 
 - [x] Run `python -m validation.harness` against the read-only export.
 - [x] Confirm 50–100 entities and the expected check count: 64 entities / 97 checks.
-- [x] Review every mismatch: spell 87 `Windwalk` vs `Automation Mechanic Immunity`; triaged as export ID/name defect, not a source error; no other mismatches.
+- [x] Review every mismatch: run 01/02 spell 87 `Windwalk` vs `Automation Mechanic Immunity` was a WotLK 3.3.5a vs WoW Forever 1.60.1 version mismatch in the expectation, not an export defect; corrected in run 03. No other mismatches.
 - [x] Confirm provenance coverage is reported per check and in the scorecard: 97/97 export provenance; `expected_source_coverage` 2 sources / 97 external rows; `scorecard-run02.md`.
 - [x] Re-run after acceptance: run 02 exits `0` with 96 match / 1 accepted (`spell:87:name`) / 0 unaccepted. The report carries the acceptance reason and the mismatch CSV carries the row (`status=accepted`); the expected CSV and export were not edited.
-- [x] Exit codes: `0` all non-matches explicitly accepted, `1` unaccepted findings, `2` usage/DB/acceptance error. Run 01 exited `1` before acceptance; run 02 exits `0` with acceptance; `2` covered by harness tests (missing URL, client-export source, unknown acceptance, bad reason).
+- [x] Exit codes: `0` all non-matches explicitly accepted, `1` unaccepted findings, `2` usage/DB/acceptance error. Run 01 exited `1` before acceptance; run 02 exits `0` with acceptance; run 03 exits `0` with no `--accept`; `2` covered by harness tests (missing URL, client-export source, unknown acceptance, bad reason).
+
+### Run 03 — clean 97/97, no `--accept` (2026-12-22)
+
+- [x] Fresh re-export from the local install/DBCache: 8.56 s, 1,161 tables, 2,007,670 data rows, 172,532 hotfix entries, same build key/locale/DBCache SHA; spell 87 `Windwalk` with 50%/25% effects. Byte size +12,288 vs the prior file (layout difference; full binary diff TBD).
+- [x] Correct only the expectation/source: `expected.run03.csv` row `spell,87,name` → `Windwalk`, `WoW Forever (wow-forever.gg)`, with URL/retrieved_at. The export was not edited.
+- [x] Run harness with no `--accept`: 97/97 match, 0 mismatch, 97/97 provenance, 3 sources (Wowhead 87, Wiki 9, WoW Forever 1), exit `0`; mismatch CSV header only.
+- [x] Record run 01/02 as historical: their spell 87 triage was a WotLK/Forever version mismatch in the expectation, not an export defect.
+- [x] Fill `scorecard-run03.md`; update the closure/PLAN/GOAL/README. Run 02's acceptance is superseded.
 
 ## 3. Performance and load
 
-Real-export evidence is in `RUN-LOG-real-export.md` (1.60.1.71542, 156,938,240 bytes; LIKE search p50 6.110 ms → FTS5 trigram 0.184 ms; 200-request/10-concurrency load p50 237.5 → 221.3 ms, 0 errors, search cap 20, `/api/v1/export` 404). Live measurements are in `PHASE5-MEASUREMENTS-01.md`; run 02 is in `VALIDATION-RUN-02.md` and `scorecard-run02.md`.
+Real-export evidence is in `RUN-LOG-real-export.md` (1.60.1.71542, 156,938,240 bytes; LIKE search p50 6.110 ms → FTS5 trigram 0.184 ms; 200-request/10-concurrency load p50 237.5 → 221.3 ms, 0 errors, search cap 20, `/api/v1/export` 404). Live measurements are in `PHASE5-MEASUREMENTS-01.md`; run 03 (clean 97/97, no `--accept`) is in `VALIDATION-RUN-03.md` and `scorecard-run03.md`; run 02 is historical.
 
 - [x] Benchmark detail/search on the real export (or a permissioned copy); record p50/p95/max. Item 0.082 ms, spell 0.045 ms; FTS5 search 0.218 ms vs LIKE 6.367 ms (Worn).
 - [x] Review query plans; add suggested indexes only on a copy/permissioned export. Plain indexes do not help leading-wildcard `LIKE`; use the optional FTS5 trigram sidecar (`search-index` + `serve --fts-db`).
@@ -32,7 +40,7 @@ Real-export evidence is in `RUN-LOG-real-export.md` (1.60.1.71542, 156,938,240 b
 - [x] Verify access-log redaction: secret query token absent; path `/api/v1/search` present.
 - [x] Correction intake → review: 200/200, audit shows `approved`; local turnaround 2.0 s with a deliberate 2.2 s delay (1 s audit resolution), not an SLA.
 - [x] Backup/restore drill: 0.17 s copy; served copy manifest and item 25 byte-identical.
-- [x] Rebuild/upgrade comparison: fixture changes build `...71542`→`...71543` and locale `enUS`→`enGB`; manifest diff flags both; row count unchanged; item 25 content diff visible in the record. Real re-export/rebuild TBD.
+- [x] Rebuild/upgrade comparison: fixture changes build `...71542`→`...71543` and locale `enUS`→`enGB`; manifest diff flags both; row count unchanged; item 25 content diff visible in the record. Fresh re-export: 8.56 s, same manifest counters/build key, spell 87 `Windwalk`; byte size +12,288 and full binary diff TBD. Real upgrade from a new build TBD.
 
 ## 4. Packaging and self-host
 
@@ -62,10 +70,10 @@ Real-export evidence is in `RUN-LOG-real-export.md` (1.60.1.71542, 156,938,240 b
 
 **Owner go-ahead:** ____________________  Date: __________  Scope: __________
 
-**Launch status:** NO-GO. Validation run 02 is clean with one accepted known export defect (spell 87); the dataset is not clean until that is fixed/re-exported or formally accepted by the data owner, and the rights gates G1–G8 plus the owner go-ahead remain open.
+**Launch status:** NO-GO. Run 03 is clean 97/97 with no `--accept` against a fresh re-export; the 64-entity slice is not 100, and the rights gates G1–G8 plus the owner go-ahead remain open. Run 01/02 are historical.
 
 ## 7. Closure
 
 - [x] Inventory P0/P1/P2 and verify claims; account for every finding; record remaining/blocked gates: `PHASE5-CLOSURE.md`.
-- [x] Full suite 66/66 with test extras; focused P0/P1/data-boundary suite 27/27; clean-env packaging smoke; CLI 0/2/3; harness run 01 exit 1 / run 02 exit 0 with acceptance.
+- [x] Full suite 66/66 with test extras; focused P0/P1/data-boundary suite 27/27; clean-env packaging smoke; CLI 0/2/3; harness run 01 exit 1 / run 02 exit 0 with acceptance / run 03 exit 0 with no `--accept`.
 - [ ] Owner go-ahead and rights G1–G8 remain separate; public launch NO-GO.

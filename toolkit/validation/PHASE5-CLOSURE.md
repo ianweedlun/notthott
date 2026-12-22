@@ -11,6 +11,7 @@ evidence inventory, not a launch approval. Public launch remains **NO-GO**.
 - CLI: `serve --help` 0; `serve --bogus` 2; `item 25` 0; `item 999999` 3; missing DB 2.
 - Harness run 01 without acceptance → exit **1** (96 match / 1 mismatch).
 - Harness run 02 with `--accept "spell:87:name=<reason>"` → exit **0** (96 match / 1 accepted / 0 unaccepted, 97/97 provenance).
+- Harness run 03 against a fresh re-export with a corrected expectation/source and no `--accept` → exit **0** (97 match / 0 mismatch / 97/97 provenance, 3 sources). The spell 87 row was corrected from the WotLK/Cata expectation to the Forever source; the export was not edited.
 - `git diff --check` clean; worktree clean before this closure doc.
 
 ## P0 — slice/OpenAPI/negative tests
@@ -40,29 +41,37 @@ evidence inventory, not a launch approval. Public launch remains **NO-GO**.
 
 | Item | Status | Evidence |
 |---|---|---|
-| 50–100 entity harness: expected vs official sources, provenance coverage, mismatch report | Done + verified | `validation/harness.py`: 50–100 entities, per-row external source/URL/retrieved_at, rejects client-export provenance, export provenance + `expected_source_coverage`, mismatch CSV, `--accept` with reasons, exit 0/1/2. Run 01: 64 entities/97 checks, 96/1, exit 1. Run 02: 96/1 accepted/0 unaccepted, 97/97, exit 0. |
+| 50–100 entity harness: expected vs official sources, provenance coverage, mismatch report | Done + verified | `validation/harness.py`: 50–100 entities, per-row external source/URL/retrieved_at, rejects client-export provenance, export provenance + `expected_source_coverage`, mismatch CSV, `--accept` with reasons, exit 0/1/2. Run 01: 64/97, 96/1, exit 1. Run 02: 96/1 accepted/0 unaccepted, 97/97, exit 0 (historical). Run 03 (fresh re-export, corrected expectation/source, no `--accept`): 97/97, 0 mismatch, 97/97 provenance, 3 sources, exit 0; the export was not edited. |
 | Index/optimize capped search; benchmark detail/search on real export; load test without bulk | Done + verified | `benchmark.py` and `loadtest.py`; real 1.60.1.71542 evidence in `RUN-LOG-real-export.md` (LIKE p50 6.110 ms → FTS5 0.184 ms; load p50 237.5 → 221.3 ms, 0 errors, cap 20, `/api/v1/export` 404). Live measurements in `PHASE5-MEASUREMENTS-01.md`. |
-| Phase 5 checklist and scorecard template (provenance, uptime, correction turnaround, self-host time, known gaps) | Done + verified | `PHASE5-CHECKLIST.md` (run 01/02 + measurements, uptime plan prepared), `scorecard-template.md`, `scorecard-run01.md`, `scorecard-run02.md` (filled, with TBD/limits), `PHASE5-MEASUREMENTS-01.md`. |
+| Phase 5 checklist and scorecard template (provenance, uptime, correction turnaround, self-host time, known gaps) | Done + verified | `PHASE5-CHECKLIST.md` (run 01/02 historical + run 03 clean 97/97 + measurements, uptime plan prepared), `scorecard-template.md`, `scorecard-run01.md`, `scorecard-run02.md` (filled, historical/superseded), `scorecard-run03.md` (clean 97/97), `PHASE5-MEASUREMENTS-01.md`. |
 | Update `PLAN.md`; commit | Done + verified | `PLAN.md`/GOAL updated; commits `1b5ad48`, `56d9bbe`, `10859a0`; this closure doc follows. |
 | Public launch behind separate explicit owner go-ahead; rights re-check before publish | NO-GO / blocked on owner | Rights matrix re-checked 2026-12-22, unchanged; G1–G8 open. No owner go-ahead recorded. No data/art/API published. |
 
 ## Remaining or blocked (not P0/P1/P2 code gaps)
 
-- **Spell 87:** accepted for run 02 with key `spell:87:name` and a reason, not fixed. Fix/re-export or obtain a named data-owner acceptance. This is the only validation finding; 0 unaccepted and 0 unprovenanced.
+- **Spell 87:** resolved as a source/version issue, not an export defect. Forever 1.60.1 spell 87 is `Windwalk` (50% haste / 25% speed); the original expected row used WotLK 3.3.5a `Automation Mechanic Immunity`. A fresh re-export confirms `Windwalk`; `expected.run03.csv` corrects only that row to a Forever source, and run 03 passes 97/97 with no `--accept` (exit 0). Run 01/02 are historical. No export row was edited.
 - **Expansion to 100 entities / more fields:** 64 entities is inside the required 50–100 range; expansion is not started. It would need a written field/source matrix and a fresh harness run.
-- **Real rebuild/upgrade:** the local install/DBCache spike inputs are no longer present, so the current evidence is a metadata + one-row fixture, not a real re-export. Blocked on a new export; the manifest comparison method is documented and tested.
+- **Real rebuild/upgrade:** a fresh re-export from the local install/DBCache was verified (8.56 s, same manifest counters/build key, spell 87 `Windwalk`; byte size +12,288, full binary diff TBD). A real upgrade from a new build/locale is still TBD; the manifest comparison method is documented and tested.
 - **Production uptime/SLA and self-host numbers:** plan prepared (`SELF-HOST.md` §9); actual uptime/incident/production-load data requires a deployment. Marked TBD with closure paths.
 - **Owner go-ahead / rights G1–G8:** not recorded/cleared; public launch remains NO-GO. This is a separate human/owner gate, not a code gap.
 
 ## Findings accounting
 
-- 1 validation finding: `spell:87:name` (export `Windwalk` vs expected `Automation Mechanic Immunity`), triaged as an export ID/name defect, accepted for run 02 with a reason. It is not a fix and the dataset is not clean.
-- 0 unaccepted findings; 0 `match_without_provenance`; 97/97 export provenance; 97/97 external expected rows.
-- The expected CSV and export were not edited to clear the finding.
+- Historical finding: `spell:87:name` (export `Windwalk` vs expected
+  `Automation Mechanic Immunity`). Triage corrected: the expected row was WotLK
+  3.3.5a data for a Forever 1.60.1 build, not an export defect. Run 03 corrects
+  only the expectation/source and passes 97/97 with no `--accept`.
+- Run 03: 0 unaccepted findings; 0 mismatches; 0
+  `match_without_provenance`; 97/97 export provenance; 97/97 external expected
+  rows; 3 sources (Wowhead 87, Wiki 9, WoW Forever 1).
+- The original expected CSV and export were not edited to clear the finding. Run
+  03 uses a new `expected.run03.csv` with the one corrected row; the export was
+  not edited.
 
 ## Closure rule
 
-This phase is **code-complete and evidence-complete for P0/P1/P2**, with the
-remaining items above explicitly accepted, blocked, or remaining. It is not a
-launch approval: the owner go-ahead and G1–G8 clearance are separate and still
-open.
+This phase is **code-complete and evidence-complete for P0/P1/P2**. Run 03 is a
+clean 97/97 validation against a fresh re-export with no `--accept`; the
+64-entity slice is not 100, and the remaining items above are explicitly
+accepted, blocked, or remaining. It is not a launch approval: the owner go-ahead
+and G1–G8 clearance are separate and still open.

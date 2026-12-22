@@ -33,33 +33,36 @@ Phases 0–4 are done:
 - Validation run 01 (2026-12-22) executed against the real export with 97 sourced rows for
   64 entities (33 items, 31 spells): 96 match / 1 mismatch, 97/97 export provenance,
   97/97 external expected rows across 2 sources (Wowhead 88, Warcraft Wiki 9). The mismatch is
-  spell 87: export `Windwalk` vs expected `Automation Mechanic Immunity`, triaged as an
-  export ID/name defect, not a source error. Harness exit `1` was the correct finding.
+  spell 87: export `Windwalk` vs expected `Automation Mechanic Immunity`. The expected row was
+  WotLK 3.3.5a data for a Forever 1.60.1 build, not an export defect; run 01 is historical.
   Run 02 re-ran the same slice with an explicit `--accept "spell:87:name=<reason>"`:
-  96 match / 1 accepted / 0 unaccepted, 97/97 provenance, exit `0`. The acceptance is
-  recorded in `validation-report-run02.json` and `mismatches-run02.csv`; the expected CSV
-  and export were not edited. Spell 87 remains an export defect pending re-export or a
-  named data-owner acceptance, so the dataset is not clean. Live measurements for
+  96 match / 1 accepted / 0 unaccepted, 97/97 provenance, exit `0`; historical/superseded.
+  Run 03 re-exports from the local install/DBCache (8.56 s, same manifest counters/build key;
+  spell 87 `Windwalk` with 50%/25% effects), uses `expected.run03.csv` (only that row changes
+  to `Windwalk` / `WoW Forever (wow-forever.gg)` with URL/retrieved_at), and runs with no
+  `--accept`: 97 match / 0 mismatch / 0 unaccepted, 97/97 provenance, 3 sources, exit `0`;
+  the mismatch CSV is header-only. The export was not edited. Live measurements for
   429/redaction/correction turnaround/backup/restore/upgrade fixture/self-host time are
-  in `toolkit/validation/PHASE5-MEASUREMENTS-01.md`; `scorecard-run02.md` is filled.
+  in `toolkit/validation/PHASE5-MEASUREMENTS-01.md`; `scorecard-run03.md` is filled and
+  `scorecard-run01.md`/`scorecard-run02.md` remain historical.
   The rights matrix was re-checked 2026-12-22 and is unchanged: public launch NO-GO
   (G1–G8 open). See `VALIDATION-RUN-01.md`, `VALIDATION-RUN-02.md`,
-  `expected.run01.csv`, both reports, both mismatch CSVs, and both scorecards.
+  `VALIDATION-RUN-03.md`, `expected.run01.csv`, `expected.run03.csv`, all reports and
+  mismatch CSVs, and all scorecards.
 
 Commits: `ca92c12` (hotfix results), `6226de8` (toolkit spike), `69c54d1` (phase 3 legal gate), `23f945d` (phase 4 spec + item 25 fix), `3a20578` (local slice + audit), `0570bee` (record local slice commit in GOAL.md), `54d54a6` (complete P0/P1/P2: API contract, hardening, validation tooling), `e86d88c` (optional FTS5 sidecar + real-export benchmark/load evidence), `1b5ad48` (phase 5 run 02 acceptance, measurements, scorecard, docs), `56d9bbe` (record phase 5 commit in GOAL.md), `10859a0` (uptime/incident plan, self-host sections, scorecard status), `4458147` (phase 5 closure evidence inventory).
 
-Remaining: fix/re-export spell 87 or record a named data-owner acceptance (the run 02
-  acceptance is a run artifact, not a data fix); expand toward 100 entities and more fields;
-  produce the uptime/incident plan (`SELF-HOST.md` §9; data still TBD) and production
-  self-host/SLA numbers; do a real rebuild/upgrade from a new export; and keep public launch
-  behind the separate explicit owner go-ahead. P0/P1/P2 tooling and closure are complete
-  (`PHASE5-CLOSURE.md`, commit `4458147`); the remaining items are spell 87 fix/owner
-  acceptance, 100-entity expansion, a real rebuild/upgrade, production uptime/SLA data,
-  and the separate owner go-ahead.
+Remaining: expand toward 100 entities and more fields; a real upgrade from a new build/locale
+  (fresh re-export verified 8.56 s with the same manifest counters/build key; full binary
+  diff/next build TBD); production self-host/SLA/uptime data; and keep public launch behind
+  the separate explicit owner go-ahead. P0/P1/P2 tooling and closure are complete
+  (`PHASE5-CLOSURE.md`, commit `4458147`); run 03 is clean 97/97 with no `--accept`, and the
+  remaining items are 100-entity expansion, a real upgrade from a new build, production
+  uptime/SLA data, and the separate owner go-ahead.
 
 ## Use this in a new session
 
-**This session's objective:** Execute phase 5 validation/launch preparation. P0/P1/P2 tooling, the real-export benchmark/load evidence, validation runs 01–02, the live measurements, and the filled scorecard are complete; the remaining work is to fix/re-export spell 87 or record a named data-owner acceptance, expand toward 100 entities and more fields, produce the uptime/incident plan (`SELF-HOST.md` §9; data TBD) and production self-host/SLA numbers, do a real rebuild/upgrade, re-check rights (done, unchanged), and await the separate owner go-ahead. One phase per session unless the user asks for more; finish each phase by updating `PLAN.md`/`GOAL.md` and committing. Public launch remains NO-GO without that explicit go-ahead.
+**This session's objective:** Execute phase 5 validation/launch preparation. P0/P1/P2 tooling, the real-export benchmark/load evidence, validation runs 01–03 (run 03 clean 97/97 with no `--accept` against a fresh re-export; run 01/02 historical), the live measurements, and the filled `scorecard-run03.md` are complete; the remaining work is to expand toward 100 entities and more fields, produce the uptime/incident plan (`SELF-HOST.md` §9; data TBD) and production self-host/SLA numbers, do a real upgrade from a new build/locale (a fresh re-export was verified, but a new build is still TBD), re-check rights (done, unchanged), and await the separate owner go-ahead. One phase per session unless the user asks for more; finish each phase by updating `PLAN.md`/`GOAL.md` and committing. Public launch remains NO-GO without that explicit go-ahead.
 
 ### Phase 3 — Legal/rights gate (done)
 
@@ -108,12 +111,17 @@ Real-export evidence: 1.60.1.71542, 156,938,240 bytes; LIKE search p50 6.110 ms 
 load p50 237.5 → 221.3 ms with 0 errors; see `toolkit/validation/RUN-LOG-real-export.md`.
 Validation run 01 (2026-12-22): `expected.run01.csv` (97 rows / 64 entities), report and
 mismatch CSV, `VALIDATION-RUN-01.md`, and `scorecard-run01.md`; 96 match / 1 mismatch
-(spell 87 export `Windwalk` vs expected `Automation Mechanic Immunity`, triaged as an export
-ID/name defect), 97/97 export provenance, 97/97 external expected rows, exit `1` by design.
+(spell 87 export `Windwalk` vs expected `Automation Mechanic Immunity`), 97/97 export provenance,
+97/97 external expected rows, exit `1` by design. Run 02 with explicit acceptance is historical
+(96/1 accepted/0 unaccepted, exit 0). Run 03 uses a fresh re-export and `expected.run03.csv`
+(only that row changed to `Windwalk` / `WoW Forever (wow-forever.gg)` with URL/time) and passes
+97/97 with no `--accept`: 0 mismatch / 0 unaccepted, 97/97 provenance, 3 sources, exit `0`;
+the export was not edited.
 
-Remaining: fix/re-export spell 87 or explicitly accept it, re-run to `97/97` and exit `0`;
-expand toward 100 entities and more fields; fill the scorecard; re-check the rights matrix;
-then await the separate explicit owner go-ahead. Do not publish data/art/API before that.
+Remaining: expand toward 100 entities and more fields; a real upgrade from a new build/locale
+(a fresh re-export was verified, but full binary diff/next build is TBD); fill the scorecard
+(run 03 done, run 01/02 historical); re-check the rights matrix; then await the separate
+explicit owner go-ahead. Do not publish data/art/API before that.
 
 **Done when:** each phase has its artifact, `PLAN.md`/`GOAL.md` are updated, work is
 committed, and the next gate is explicit. If scope/version is unclear, stop and ask rather

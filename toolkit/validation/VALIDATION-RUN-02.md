@@ -1,5 +1,9 @@
 # Validation run 02 — real 64-entity slice with explicit acceptance
 
+Status: historical. The acceptance was based on a WotLK 3.3.5a vs WoW Forever
+1.60.1 version mismatch in the expectation, not an export defect. Run 03 corrects
+the expectation/source and passes 97/97 with no `--accept`.
+
 Date: 2026-12-22. Build: `wowf` `1.60.1.71542`, locale `enUS`, schema_version `2`.
 Export: `/tmp/nt-real-export/wowf-1.60.1.71542.sqlite` (156,938,240 bytes, read-only; 1,161 tables plus `_hotfixes` with 172,532 entries; `dbcache_status=applied`).
 Expected: `validation/expected.run01.csv` (97 rows; 64 distinct entities).
@@ -36,11 +40,12 @@ recorded with its reason in the report; the mismatch CSV carries the row with
 | Export provenance available | 97/97 (ratio 1.0) |
 | Exit code | 0 |
 
-The acceptance key is `spell:87:name`. The export's `SpellName` for ID 87 is
-`Windwalk`; Wowhead WotLK and LineBr 3.3.5a identify ID 87 as
-`Automation Mechanic Immunity`. `Windwalk` is a different spell/enchant, not the
-same ID. This is triaged as an **export ID/name mapping defect**, not a source
-error. The harness did not edit the expected CSV and did not edit the export.
+The acceptance key was `spell:87:name`. The export's `SpellName` for ID 87 is
+`Windwalk`; Wowhead WotLK/LineBr 3.3.5a identify ID 87 as
+`Automation Mechanic Immunity`. That is a game-version mismatch: Forever 1.60.1
+uses `Windwalk` at 87 (50% melee haste / 25% speed), while WotLK 3.3.5a uses
+`Automation Mechanic Immunity`. The export is correct; the expectation/source
+was corrected in run 03. Run 02's acceptance is historical and superseded.
 
 ## What this proves
 
@@ -50,7 +55,8 @@ error. The harness did not edit the expected CSV and did not edit the export.
 - It can separate an unexplained finding (exit 1) from a documented, accepted
   defect (exit 0) without hiding the row: the acceptance appears in the report
   and the mismatch CSV with its accepted status (the report carries the reason).
-- It caught a real ID/name discrepancy that copying the export would have hidden.
+- It caught a source-version mismatch (WotLK 3.3.5a vs WoW Forever 1.60.1)
+  that copying the export would have hidden.
 
 ## Limits / known gaps
 
@@ -58,9 +64,10 @@ error. The harness did not edit the expected CSV and did not edit the export.
 - Items cover `name` and `item_level` only; spells cover `name` only. The schema
   also supports item class/subclass/material/icon/inventory/description/required
   level and spell subtext/description/aura description; those are not in this run.
-- Spell 87 remains an export defect. Acceptance is for this validation run, not a
-  data fix. A re-export or a recorded data-owner correction is still required
-  before the dataset can be called clean.
+- The original spell 87 acceptance was based on a WotLK/Forever version mismatch
+  in the expectation; the export is correct. Run 03 corrected the expectation to
+  `Windwalk` / WoW Forever (wow-forever.gg) and passes 97/97 with no `--accept`.
+  Run 02 is historical and superseded.
 - The export has 172,532 `_hotfixes` entries and `dbcache_status=applied`, but no
   DBCache.bin replay inside the export; hotfix provenance is the recorded entry
   counts, not a re-executed patch.
@@ -73,10 +80,8 @@ error. The harness did not edit the expected CSV and did not edit the export.
 
 ## Next
 
-1. Fix/re-export spell 87, or keep it as an explicitly accepted known export defect
-   with the data owner named; re-run and require 0 unaccepted findings.
-2. Expand toward 100 entities and more fields using a written field/source matrix;
-   source gaps stay explicit, never blank placeholders.
-3. Update `scorecard-run02.md`, the phase 5 checklist, `PLAN.md`, and `GOAL.md`.
-4. Public launch remains NO-GO pending the rights matrix re-check and the separate
-   explicit owner go-ahead.
+1. Run 03 corrects the expectation/source and passes `97/97` with exit `0`
+   (no `--accept`) against a fresh re-export.
+2. Expand toward 100 entities and more fields with a written field/source matrix;
+   keep game build/version explicit per row.
+3. For launch: record the separate owner go-ahead and re-check rights G1–G8.

@@ -1,5 +1,9 @@
 # Phase 5 scorecard — validation run 01
 
+> Historical: the spell 87 mismatch was a WotLK 3.3.5a vs WoW Forever 1.60.1
+> version mismatch in the expectation, not an export defect. Run 03 is the clean
+> 97/97, no-`--accept` result.
+
 Date: 2026-12-22. Build: `wowf` `1.60.1.71542`, `enUS`, schema_version `2`.
 Evidence: `VALIDATION-RUN-01.md`, `validation-report-run01.json`,
 `mismatches-run01.csv`, `expected.run01.csv`.
@@ -22,7 +26,7 @@ Fill from actual runs; `TBD` means not measured.
 | Rebuild/upgrade manifest diff | explicit changed counts/gaps | not measured | TBD | manifest comparison |
 | Correction turnaround (open → reviewed) | TBD | not measured | TBD | audit log sample |
 | Uptime / incident note | TBD | not measured | TBD | monitoring/incident log |
-| Known gaps | explicit, non-hidden | spell 87 export defect; 64 curated entities; item name/level only; spell name only; hotfix entries recorded (172,532) but no DBCache replay; no uptime/self-host/correction measurements; strict Blizzard-official API not available | OPEN | run log, harness schema |
+| Known gaps | explicit, non-hidden | historical spell 87 WotLK/Forever version mismatch (corrected in run 03); 64 curated entities; item name/level only; spell name only; hotfix entries recorded (172,532) but no DBCache replay; no uptime/self-host/correction measurements; strict Blizzard-official API not available | OPEN | run log, harness schema |
 | Rights matrix re-check | complete before publish | TBD / not re-checked in this run | NO-GO | legal matrix |
 | Separate owner go-ahead | recorded | not recorded | NO-GO | launch record |
 

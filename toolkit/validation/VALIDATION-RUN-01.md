@@ -1,5 +1,9 @@
 # Validation run 01 — real 64-entity slice
 
+Status: historical. Its spell 87 triage was corrected by run 03: the mismatch was
+a WotLK 3.3.5a vs WoW Forever 1.60.1 version mismatch in the expectation, not an
+export defect. Run 03 is the clean 97/97, no-`--accept` result.
+
 Date: 2026-12-22T01:04:17Z
 Build: `wowf` `1.60.1.71542`, locale `enUS`, schema_version `2`, product `wowf`, source `local`, defs_origin `embedded`, defs commit `3a7954cfb8ee4f1132c83cd1859753294ee8964b`.
 Export: `/tmp/nt-real-export/wowf-1.60.1.71542.sqlite` (156,938,240 bytes, opened read-only). It has 1,161 tables plus `_hotfixes` (172,532 entries: 46,826 upserts, 13,315 deletes, 37,493 reverts, 74,898 ignored); DBCache status is `applied` with SHA `5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf`.
@@ -68,13 +72,16 @@ does not change the public-launch position.
 
 `spell 87 / name`: expected `Automation Mechanic Immunity`, actual `Windwalk`.
 
-- Wowhead WotLK and LineBr 3.3.5a both identify spell 87 as
-  `Automation Mechanic Immunity`.
-- The export's `Windwalk` is a different spell/enchant, not the same ID.
-- Triage: **export data defect / ID-name mapping**, not a source error. Do not
-  overwrite the expected value with the export, and do not edit the export in
-  this validation run. The data owner should fix/re-export spell 87 or record
-  it as a known defect; then re-run and expect `97/97` checks and exit 0.
+- Wowhead WotLK 3.3.5a and LineBr 3.3.5a identify spell 87 as
+  `Automation Mechanic Immunity` (a QAE/immunity spell).
+- WoW Forever 1.60.1 spell 87 is `Windwalk` (attack speed +50%, movement speed
+  +25%). A fresh `forever-db` re-export from the local install/DBCache also
+  returns `Windwalk` with the same effects.
+- Triage: **expected-source version mismatch**, not an export defect. The original
+  expectation used WotLK/Cata IDs for a Forever build. The export is correct; the
+  expectation/source was corrected in `expected.run03.csv` to
+  `Windwalk` / WoW Forever (wow-forever.gg). Run 03 re-runs with no `--accept`
+  and passes 97/97, exit 0. Run 01/02 remain historical.
 
 No other mismatches were found.
 
@@ -82,9 +89,9 @@ No other mismatches were found.
 
 - The harness can consume a real 64-entity / 97-check expected file with two
   external sources, reject client-export provenance, and report source coverage.
-- It caught a real ID/name discrepancy that a copy-the-export workflow would
-  have hidden.
-- It reports `97/97` export provenance coverage and a clean mismatch CSV.
+- It caught a source-version mismatch (WotLK 3.3.5a vs WoW Forever 1.60.1)
+  that a copy-the-export workflow would have hidden.
+- It reports `97/97` export provenance coverage and a mismatch CSV.
 
 ## Limits / known gaps
 
@@ -105,9 +112,8 @@ No other mismatches were found.
 
 ## Next
 
-1. Fix/re-export spell 87, or explicitly accept it as a known export defect.
-2. Re-run; require `97/97` checks and exit 0 before calling this validation set clean.
-3. Expand toward 100 entities and more fields using a written field/source
-   matrix; source gaps stay explicit gaps, never blank placeholders.
-4. Update `scorecard-run01.md` and the phase 5 checklist; public launch remains
-   NO-GO pending the rights re-check and separate owner go-ahead.
+1. Run 03 corrects the expectation/source and passes `97/97` with exit `0`
+   (no `--accept`) against a fresh re-export.
+2. Expand toward 100 entities and more fields with a written field/source matrix;
+   keep game build/version explicit per row.
+3. For launch: record the separate owner go-ahead and re-check rights G1–G8.

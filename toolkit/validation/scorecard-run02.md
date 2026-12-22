@@ -1,6 +1,11 @@
 # Phase 5 scorecard — validation run 02 (2026-12-22)
 
-Build: `wowf` `1.60.1.71542`, `enUS`, schema_version `2`.
+> **Superseded by run 03.** The spell 87 acceptance was based on a WotLK 3.3.5a
+> vs WoW Forever 1.60.1 version mismatch in the expectation, not an export defect.
+> Run 03 corrects the expectation/source and passes 97/97 with no `--accept` on a
+> fresh re-export. This file remains as historical run 02 evidence.
+
+Date: 2026-12-22. Build: `wowf` `1.60.1.71542`, `enUS`, schema_version `2`.
 Evidence: `VALIDATION-RUN-02.md`, `validation-report-run02.json`,
 `mismatches-run02.csv`, `expected.run01.csv`, `PHASE5-MEASUREMENTS-01.md`,
 `VALIDATION-RUN-01.md`, `RUN-LOG-real-export.md`.
@@ -24,13 +29,14 @@ Evidence: `VALIDATION-RUN-02.md`, `validation-report-run02.json`,
 | Rebuild/upgrade manifest diff | explicit changed counts/gaps | build `...71542`→`...71543`, locale `enUS`→`enGB` detected; row count unchanged 2,007,670; fixture item 25 name changed | PASS (mechanism); real upgrade/rebuild TBD | `PHASE5-MEASUREMENTS-01.md` |
 | Correction turnaround (open → reviewed) | TBD | 2.0 s local (deliberate 2.2 s delay; 1 s audit resolution); review `approved` | PASS (flow); production SLA TBD | `PHASE5-MEASUREMENTS-01.md` |
 | Uptime / incident note | TBD | Plan prepared in `SELF-HOST.md` §9; no uptime data (single session, localhost) | PLAN PREPARED / DATA TBD | `SELF-HOST.md` §9; monitoring/incident log required |
-| Known gaps | explicit, non-hidden | spell 87 accepted, not fixed; 64 curated entities; item name/level only; spell name only; 172,532 hotfix entries recorded but no DBCache replay; no uptime/prod SLA; upgrade fixture only; strict Blizzard-official API unavailable | OPEN | run 02 log, measurements, harness schema |
+| Known gaps | explicit, non-hidden | historical spell 87 acceptance (superseded by run 03); 64 curated entities; item name/level only; spell name only; 172,532 hotfix entries recorded but no DBCache replay; no uptime/prod SLA; upgrade fixture only; strict Blizzard-official API unavailable | OPEN | run 02 log, measurements, harness schema |
 | Rights matrix re-check | complete before publish | re-checked 2026-12-22; unchanged; public launch NO-GO (G1–G8 open) | NO-GO | `LEGAL-GATE.md`, `notthott-legal-rights-matrix.md` |
 | Separate owner go-ahead | recorded | not recorded | NO-GO | launch record required |
 
-**Bottom line:** run 02 is a clean validation execution with one explicit, documented
-acceptance for a known export defect — 96 matches, 1 accepted, 0 unaccepted,
-97/97 provenance, exit 0. It is not a clean dataset: spell 87 still needs a
-re-export or a named data-owner acceptance, and the 64-entity slice is not 100.
-Public launch remains **NO-GO** until G1–G8 clear and a separate explicit owner
-go-ahead is recorded.
+**Bottom line (historical):** run 02 was a clean validation execution with one
+explicit acceptance — 96 matches, 1 accepted, 0 unaccepted, 97/97 provenance,
+exit 0. That acceptance was based on a WotLK/Forever version mismatch in the
+expectation, not an export defect. Run 03 corrects the expectation/source and
+passes 97/97 with no `--accept` on a fresh re-export; see `scorecard-run03.md`.
+The 64-entity slice is not 100, and public launch remains **NO-GO** until G1–G8
+clear and a separate explicit owner go-ahead is recorded.

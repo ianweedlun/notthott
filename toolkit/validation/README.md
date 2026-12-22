@@ -45,20 +45,25 @@ with guesses. A mismatch is a finding, not a reason to edit the export. The
 report includes `expected_source_coverage` (rows by source and external-row
 count) alongside export provenance coverage.
 
-**Real runs 01–02 (2026-12-22).** `expected.run01.csv` has 97 rows for 64 entities
+**Real runs 01–03 (2026-12-22).** `expected.run01.csv` has 97 rows for 64 entities
 (33 items, 31 spells), using Wowhead WotLK for 88 rows and Warcraft Wiki for
 9 name cross-checks. Run 01: 96 match / 1 mismatch, 97/97 export provenance,
 97/97 external expected rows, exit `1` because spell 87 in the export is named
 `Windwalk` while Wowhead/LineBr identify ID 87 as
-`Automation Mechanic Immunity` — triaged as an export data/ID-mapping defect,
-not a source error. Run 02 re-runs the same slice with
+`Automation Mechanic Immunity`. Run 02 re-runs the same slice with
 `--accept "spell:87:name=<reason>"`: 96 match / 1 accepted / 0 unaccepted,
-97/97 provenance, exit `0`. The acceptance is recorded in
-`validation-report-run02.json` and `mismatches-run02.csv`; the expected CSV and
-export were not edited. See `VALIDATION-RUN-01.md`, `VALIDATION-RUN-02.md`,
-`scorecard-run01.md`, and `scorecard-run02.md`. Spell 87 is still an export
-defect: fix/re-export it or keep it as a formally accepted known gap; do not
-call the dataset clean yet.
+97/97 provenance, exit `0`. Both are historical: the acceptance was based on a
+WotLK 3.3.5a vs WoW Forever 1.60.1 version mismatch in the expectation, not an
+export defect. Run 03 re-exports from the local install/DBCache (8.56 s, same
+manifest counters/build key; spell 87 `Windwalk` with 50%/25% effects) and uses
+`expected.run03.csv`, which changes only that row to `Windwalk` /
+`WoW Forever (wow-forever.gg)` with URL/retrieved_at. With no `--accept`, run 03
+passes 97/97 match, 0 mismatch, 97/97 export provenance, 97/97 external expected
+rows, 3 sources, exit `0`; the mismatch CSV is header-only. The original expected
+CSV, `expected.run03.csv`, and the export preserve their roles: run 01/02 remain
+historical, run 03 is the clean result. See `VALIDATION-RUN-03.md`,
+`VALIDATION-RUN-01.md`, `VALIDATION-RUN-02.md`, `scorecard-run01.md`,
+`scorecard-run02.md`, and `scorecard-run03.md`.
 
 ## Benchmark
 
@@ -112,12 +117,14 @@ load traffic; the export path is a single negative check that must be 404.
 ## Phase 5 checklist and scorecard
 
 - `PHASE5-CHECKLIST.md` — validation, performance, packaging, observability,
-  data-boundary, and launch gates; run 02 and the live measurements are marked.
+  data-boundary, and launch gates; run 01/02 historical, run 03 clean 97/97,
+  and the live measurements are marked.
 - `PHASE5-CLOSURE.md` — P0/P1/P2 evidence inventory, verification commands,
   findings accounting, and remaining/blocked launch gates.
 - `scorecard-template.md` — provenance coverage, uptime, correction turnaround,
   self-host time, known gaps, and the explicit owner go-ahead field.
-- `scorecard-run02.md` — filled from run 02 plus `PHASE5-MEASUREMENTS-01.md`.
+- `scorecard-run03.md` — clean 97/97 run 03, fresh re-export, no `--accept`;
+  `scorecard-run01.md` and `scorecard-run02.md` remain historical.
 - `PHASE5-MEASUREMENTS-01.md` — raw 429/redaction/correction/backup/upgrade/self-host
   measurements and their limits.
 
