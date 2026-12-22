@@ -1364,6 +1364,352 @@ def _area_answer(
     return finish("answered")
 
 
+# --- World entity facts (quest / npc / object over the world layer) --------
+#
+# Deterministic, cue-driven: a singular `quest`, `npc`, or `object` word selects
+# the kind (plural `quests` stays area territory). Resolution is exact ID or
+# LIKE substring over the world table, never a fuzzy auto-resolve; a typo is a
+# not_found with kind-aware suggestions. Records come from schema.quest/npc/
+# game_object so build, gaps and per-field provenance stay identical.
+
+_WORLD_KINDS = ("quest", "npc", "object")
+_WORLD_CUE_RES = {
+    "quest": re.compile(r"\bquest\b", re.IGNORECASE),
+    "npc": re.compile(r"\bnpc\b", re.IGNORECASE),
+    "object": re.compile(r"\bobject\b", re.IGNORECASE),
+}
+_WORLD_TABLES = {"quest": "quests", "npc": "npcs", "object": "objects"}
+_WORLD_NAME_COLUMNS = {"quest": "title", "npc": "name", "object": "name"}
+_WORLD_ID_RE = re.compile(r"^#?(\d+)$")
+_WORLD_FIELD_TAIL_RE = re.compile(
+    r"^(?P<name>.+?)\s+(?P<field>level|zone|objectives?|giver|finisher|related|name)$",
+    re.IGNORECASE,
+)
+
+_WORLD_FIELD_PATTERNS = {
+    "quest": {
+        "title": r"\b(?:name|title)\b",
+        "level": r"\blevel\b",
+        "zone_name": r"\bzone\b",
+        "objective_text": r"\bobjectives?\b",
+        "givers": r"\bgivers?\b",
+        "finishers": r"\bfinishers?\b",
+        "related_quests": r"\brelated\b",
+    },
+    "npc": {
+        "name": r"\bname\b",
+        "level": r"\blevel\b",
+        "zone_name": r"\bzone\b",
+        "gives_quests": r"\bgives?\b|\bgiven\b|\bstarts?\b",
+        "finishes_quests": r"\bfinishes?\b|\bfinished\b",
+    },
+    "object": {
+        "name": r"\bname\b",
+        "zone_name": r"\bzone\b",
+        "linked_quests": r"\blinked\b|\bquests?\b",
+    },
+}
+_WORLD_DEFAULT_FIELDS = {
+    "quest": ("title", "level", "zone_name", "objective_text", "givers", "finishers"),
+    "npc": ("name", "level", "zone_name", "gives_quests", "finishes_quests"),
+    "object": ("name", "zone_name", "linked_quests"),
+}
+
+# Per-world-conn name index cache: (id(conn), kind) -> (conn ref, entries).
+# sqlite3.Connection is not weak-referenceable, so the connection reference is
+# held alongside the cached rows to keep its id from being reused.
+_WORLD_NAME_INDEX_CACHE: dict[
+    tuple[int, str], tuple[Any, list[tuple[int, str, str]]]
+] = {}
+
+
+def _world_cues(text: str) -> list[str]:
+    return [kind for kind in _WORLD_KINDS if _WORLD_CUE_RES[kind].search(text)]
+
+
+def _world_fragment(text: str, kind: str) -> str:
+    match = _WORLD_CUE_RES[kind].search(text)
+    after = text[match.end() :] if match else text
+    after = after.strip().rstrip(" ?.!,")
+    after = re.sub(r"\s+in$", "", after, flags=re.IGNORECASE).strip()
+    # Strip a lowercase article, never a capitalized title word: "the Old
+    # Lion Statue" is cleaned, "The Tome of Divinity" keeps its title.
+    after = re.sub(r"^the\s+", "", after)
+    return after.strip(" ?.!,")
+
+
+def _world_record(
+    conn: sqlite3.Connection,
+    world_conn: sqlite3.Connection,
+    kind: str,
+    ident: int,
+) -> dict[str, Any]:
+    if kind == "quest":
+        return schema.quest(conn, world_conn, ident)
+    if kind == "npc":
+        return schema.npc(conn, world_conn, ident)
+    return schema.game_object(conn, world_conn, ident)
+
+
+def _search_world(
+    world_conn: sqlite3.Connection, kind: str, fragment: str
+) -> list[dict[str, Any]]:
+    table = _WORLD_TABLES[kind]
+    column = _WORLD_NAME_COLUMNS[kind]
+    try:
+        rows = world_conn.execute(
+            f"SELECT id, {column} AS name FROM {table} "
+            f"WHERE {column} LIKE ? ESCAPE '\\' ORDER BY id",
+            (_like_pattern(fragment),),
+        ).fetchall()
+    except sqlite3.Error:
+        return []
+    return [{"id": int(row[0]), "name": row[1]} for row in rows]
+
+
+def _world_name_index(
+    world_conn: sqlite3.Connection, kind: str
+) -> list[tuple[int, str, str]]:
+    key = (id(world_conn), kind)
+    cached = _WORLD_NAME_INDEX_CACHE.get(key)
+    if cached is not None and cached[0] is world_conn:
+        return cached[1]
+    table = _WORLD_TABLES[kind]
+    column = _WORLD_NAME_COLUMNS[kind]
+    try:
+        rows = world_conn.execute(
+            f"SELECT id, {column} AS name FROM {table} "
+            f"WHERE {column} IS NOT NULL ORDER BY id"
+        ).fetchall()
+    except sqlite3.Error:
+        rows = []
+    index = [
+        (int(row[0]), _name_key(row[1]), row[1])
+        for row in rows
+        if isinstance(row[1], str) and row[1].strip()
+    ]
+    _WORLD_NAME_INDEX_CACHE[key] = (world_conn, index)
+    return index
+
+
+def _world_suggestions(
+    world_conn: sqlite3.Connection, kind: str, fragment: str
+) -> list[dict[str, Any]]:
+    """Kind-aware miss suggestions: at most three id+name+kind rows, never a guess."""
+    fragment = fragment.strip()
+    if not fragment or _WORLD_ID_RE.match(fragment):
+        return []
+    index = _world_name_index(world_conn, kind)
+    if len(fragment) >= _MIN_TYPED_FRAGMENT_LENGTH:
+        key = _name_key(fragment)
+        best_distance: int | None = None
+        best: list[tuple[int, str, str]] = []
+        for ident, name_key, name in index:
+            if abs(len(key) - len(name_key)) > _MAX_EDIT_DISTANCE:
+                continue
+            distance = _edit_distance_within(key, name_key, _MAX_EDIT_DISTANCE)
+            if distance > _MAX_EDIT_DISTANCE:
+                continue
+            if best_distance is None or distance < best_distance:
+                best_distance = distance
+                best = [(ident, name_key, name)]
+            elif distance == best_distance:
+                best.append((ident, name_key, name))
+        if best:
+            distinct = {name.casefold() for _ident, _key, name in best}
+            if len(distinct) > 1:
+                return []
+            target = best[0][2].casefold()
+            rows = [
+                {"kind": kind, "id": ident, "name": name}
+                for ident, _name_key_value, name in index
+                if name.casefold() == target
+            ]
+            rows.sort(key=lambda row: row["id"])
+            return rows[:_MAX_SUGGESTIONS]
+    if len(fragment) >= 3:
+        hits = _search_world(world_conn, kind, fragment)
+        rows = [
+            {"kind": kind, "id": hit["id"], "name": hit["name"]}
+            for hit in hits
+            if isinstance(hit.get("name"), str) and hit["name"].strip()
+        ]
+        distinct = {row["name"].casefold() for row in rows}
+        if len(distinct) == 1:
+            rows.sort(key=lambda row: row["id"])
+            return rows[:_MAX_SUGGESTIONS]
+        if len(distinct) > 1:
+            return []
+    return []
+
+
+def _world_candidate_records(
+    conn: sqlite3.Connection,
+    world_conn: sqlite3.Connection,
+    kind: str,
+    hits: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    records = []
+    for hit in hits:
+        rec = _world_record(conn, world_conn, kind, hit["id"])
+        if rec["availability"] != "not_available":
+            records.append(rec)
+    return records
+
+
+def _resolve_world_id(
+    conn: sqlite3.Connection,
+    world_conn: sqlite3.Connection,
+    kind: str,
+    ident: int,
+) -> dict[str, Any]:
+    rec = _world_record(conn, world_conn, kind, ident)
+    if rec["availability"] == "not_available":
+        return {"status": "not_found", "reason": f"{kind}_{ident}_not_found", "fragment": None}
+    return {"status": "ok", "record": rec}
+
+
+def _resolve_world_fragment(
+    conn: sqlite3.Connection,
+    world_conn: sqlite3.Connection,
+    kind: str,
+    fragment: str,
+) -> dict[str, Any]:
+    hits = _search_world(world_conn, kind, fragment)
+    if len(hits) == 1:
+        rec = _world_record(conn, world_conn, kind, hits[0]["id"])
+        if rec["availability"] == "not_available":
+            return {"status": "not_found", "reason": f"{kind}_not_found", "fragment": fragment}
+        return {"status": "ok", "record": rec}
+    if len(hits) > 1:
+        return {
+            "status": "ambiguous",
+            "candidates": _world_candidate_records(conn, world_conn, kind, hits),
+        }
+    return {"status": "not_found", "reason": f"{kind}_not_found", "fragment": fragment}
+
+
+def _resolve_world(
+    conn: sqlite3.Connection,
+    world_conn: sqlite3.Connection,
+    kind: str,
+    query: str,
+) -> dict[str, Any]:
+    fragment = _world_fragment(query, kind)
+    if not fragment:
+        return {"status": "not_found", "reason": f"{kind}_not_found", "fragment": None}
+    bare = _WORLD_ID_RE.match(fragment)
+    if bare:
+        return _resolve_world_id(conn, world_conn, kind, int(bare.group(1)))
+    resolved = _resolve_world_fragment(conn, world_conn, kind, fragment)
+    if resolved["status"] != "not_found":
+        return resolved
+    # A trailing field phrase ("<name> level") is not part of the name; retried
+    # only on a literal miss and only as an exact/substring lookup, never fuzzy.
+    match = _WORLD_FIELD_TAIL_RE.match(fragment)
+    if match:
+        leading = match.group("name").strip(" ?.")
+        if leading and leading != fragment:
+            bare = _WORLD_ID_RE.match(leading)
+            resolved = (
+                _resolve_world_id(conn, world_conn, kind, int(bare.group(1)))
+                if bare
+                else _resolve_world_fragment(conn, world_conn, kind, leading)
+            )
+            if resolved["status"] != "not_found":
+                return resolved
+    return resolved
+
+
+def _select_world_fields(query: str, kind: str) -> tuple[str, ...]:
+    table = _WORLD_FIELD_PATTERNS[kind]
+    selected = [
+        field
+        for field, pattern in table.items()
+        if re.search(pattern, query, flags=re.IGNORECASE)
+    ]
+    if not selected:
+        return _WORLD_DEFAULT_FIELDS[kind]
+    return tuple(field for field in table if field in selected)
+
+
+def _world_prov_unavailable(prov: Any) -> bool:
+    if not isinstance(prov, dict):
+        return True
+    return prov.get("availability") == "not_available" or prov.get("status") == "not_available"
+
+
+def _world_answer_record(
+    conn: sqlite3.Connection,
+    world_conn: sqlite3.Connection,
+    kind: str,
+    rec: dict[str, Any],
+    query: str,
+    intent: str,
+) -> dict[str, Any]:
+    fields = _select_world_fields(query, kind)
+    values = {field: rec["fields"].get(field) for field in fields}
+    # Object answers expose the raw zone ID alongside the resolved zone name;
+    # the eval rows assert it (zone 0 on an unresolved zone is a real value).
+    if kind == "object" and "zone_name" in fields:
+        values["zone_id"] = rec["fields"].get("zone_id")
+    missing = [
+        field
+        for field in fields
+        if rec["fields"].get(field) is None
+        or _world_prov_unavailable(rec["provenance"].get(field))
+    ]
+    empty_text = [
+        field
+        for field in fields
+        if isinstance(rec["fields"].get(field), str) and not rec["fields"][field].strip()
+    ]
+    if missing:
+        status = "partial"
+    elif any(values[field] not in (None, "") for field in fields):
+        status = "answered"
+    else:
+        status = "partial"
+    response = _base_response(intent, [rec], status=status)
+    entity_name = rec["fields"].get("title") if kind == "quest" else rec["fields"].get("name")
+    response.update(
+        {
+            "entity": {"kind": kind, "id": rec["id"], "name": entity_name},
+            "fields": values,
+            "missing": missing,
+            "empty_text": empty_text,
+            "provenance": {field: rec["provenance"].get(field) for field in fields},
+            "world": rec.get("world"),
+        }
+    )
+    return response
+
+
+def _world_answer(
+    conn: sqlite3.Connection,
+    world_conn: sqlite3.Connection,
+    kind: str,
+    query: str,
+) -> dict[str, Any]:
+    intent = f"{kind}.fact"
+    resolved = _resolve_world(conn, world_conn, kind, query)
+    if resolved["status"] != "ok":
+        suggestions = None
+        if resolved["status"] == "not_found":
+            fragment = resolved.get("fragment")
+            if fragment is None:
+                fragment = _world_fragment(query, kind)
+            suggestions = _world_suggestions(world_conn, kind, fragment)
+        return _base_response(
+            intent,
+            status=resolved["status"],
+            reason=resolved.get("reason"),
+            candidates=resolved.get("candidates"),
+            suggestions=suggestions,
+        )
+    return _world_answer_record(conn, world_conn, kind, resolved["record"], query, intent)
+
+
 _SESSION_VERSION = 1
 _CORRECTION_RE = re.compile(
     r"\b(?:actually|i meant|i was saying|instead|correction|sorry[, ]+i meant)\b",
@@ -1385,7 +1731,8 @@ _FOLLOWUP_CUES = (
 _FIELD_ONLY_RE = re.compile(
     r"^(?:(?:its|the|my)\s+)?(?:item\s+)?(?:level|quality(?:\s+id)?|required\s+level|name|"
     r"inventory(?:\s+type)?|class(?:\s+id)?|subclass(?:\s+id)?|material|icon(?:\s+id)?|"
-    r"description|details|flavor|subtext|aura(?:\s+description)?|effects?|stats?|spell\s+data)"
+    r"description|details|flavor|subtext|aura(?:\s+description)?|effects?|stats?|spell\s+data|"
+    r"objectives?|giver|finisher|zone|related|title)"
     r"(?:\s+(?:of|for)\s+(?:it|that|this))?$",
     re.IGNORECASE,
 )
@@ -1508,7 +1855,11 @@ def _touch_session(
 
 
 def _followup_answer(
-    conn: sqlite3.Connection, text: str, session: dict[str, Any], event: str
+    conn: sqlite3.Connection,
+    text: str,
+    session: dict[str, Any],
+    event: str,
+    world_conn: sqlite3.Connection | None = None,
 ) -> dict[str, Any]:
     entity = session.get("entity") or {}
     frag = _followup_fragment(text, session) or ""
@@ -1523,6 +1874,14 @@ def _followup_answer(
         return _answer_record(conn, other_kind, rec, text, f"{other_kind}.fact")
     kind = entity.get("kind")
     ident = entity.get("id")
+    if kind in _WORLD_KINDS and ident is not None:
+        intent = f"{kind}.fact"
+        if world_conn is None:
+            return _base_response(intent, status="clarify", reason="world_layer_unavailable")
+        rec = _world_record(conn, world_conn, kind, int(ident))
+        if rec["availability"] == "not_available":
+            return _base_response(intent, status="not_found", reason=f"{kind}_{int(ident)}_not_found")
+        return _world_answer_record(conn, world_conn, kind, rec, text, intent)
     if kind not in ("item", "spell") or ident is None:
         return _base_response("unknown", status="clarify", reason="session_entity_missing")
     rec = schema.item(conn, int(ident)) if kind == "item" else schema.spell(conn, int(ident))
@@ -1538,6 +1897,14 @@ def _dispatch(
         return _rank_answer(conn, text)
     if _is_compare(text):
         return _compare_items(conn, text, session)
+    world_cues = _world_cues(text)
+    if len(world_cues) > 1:
+        return _base_response("unknown", status="clarify", reason="kind_ambiguous")
+    if len(world_cues) == 1:
+        kind = world_cues[0]
+        if world_conn is None:
+            return _base_response(f"{kind}.fact", status="clarify", reason="world_layer_unavailable")
+        return _world_answer(conn, world_conn, kind, text)
     parsed_area = _parse_area_query(conn, text)
     if parsed_area is not None:
         return _area_answer(conn, text, parsed_area, world_conn)
@@ -1583,7 +1950,7 @@ def ask(
     session = copy.deepcopy(state) if isinstance(state, dict) else _new_session()
     if _followup_fragment(text, session) is not None:
         event = "correction" if _CORRECTION_RE.search(text) else "followup"
-        response = _followup_answer(conn, text, session, event)
+        response = _followup_answer(conn, text, session, event, world_conn=world_conn)
     else:
         response = _dispatch(conn, text, session, world_conn=world_conn)
         if response.get("status") in ("answered", "partial"):
