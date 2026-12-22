@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sqlite3
 import sys
@@ -22,7 +23,7 @@ from pathlib import Path
 from threading import Lock
 from urllib.parse import parse_qs, quote, urlparse
 
-from . import ask as ask_engine, fts, manifest, schema, sources
+from . import ask as ask_engine, fts, manifest, quest_guide, schema, sources
 
 MAX_RESULTS = 20
 ITEM_FIELDS = (
@@ -1740,7 +1741,7 @@ def _quest_group_html(group: dict, prov: dict) -> str:
     return ", ".join(parts)
 
 
-def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enabled: bool = False) -> tuple[int, str]:
+def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enabled: bool = False, guide: dict | None = None) -> tuple[int, str]:
     banner = _banner_html(conn)
     world = rec.get("world") or {}
     pin_note = world.get("pin_note") or ""
@@ -1864,6 +1865,22 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
             detail += f" · {_qescape(p['reason'])}"
         prov_rows += f"<tr><th>{_qescape(fname)}</th><td>{detail}</td></tr>"
 
+    guide_html = ""
+    guide_prov_rows = ""
+    if guide is not None:
+        guide_html = quest_guide.render_guide_html(guide)
+        for fname, gp in (guide.get("provenance") or {}).items():
+            detail = (
+                f"{_qescape(gp.get('source') or '—')} · layer {_qescape(gp.get('layer') or '—')} · "
+                f"build {_qescape(gp.get('target_build') or '—')}"
+            )
+            for alt in gp.get("alternatives") or []:
+                detail += (
+                    f"<br>Other layer (not shown above): {_qescape(alt.get('layer') or '—')} · "
+                    f"{_qescape(alt.get('source') or '')} · {_qescape(alt.get('value'))}"
+                )
+            guide_prov_rows += f"<tr><th>guide.{_qescape(fname)}</th><td>{detail}</td></tr>"
+
     h1_name = _qescape(title) if title else "not available"
     # No quest list page exists, so the parent kind is plain text (QA-05).
     crumb = (
@@ -1878,7 +1895,8 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
 {_badge(rec['availability'])}
 {pin_html}
 <section><h2>Details</h2><div class="grid record-grid">{''.join(rows)}</div></section>
-<details><summary>Where this came from</summary><table>{prov_rows}</table></details>
+{guide_html}
+<details><summary>Where this came from</summary><table>{prov_rows}{guide_prov_rows}</table></details>
 <p><a class="t" href="/api/v1/quests/{ident}">JSON</a></p>
 </div>
 """
@@ -2773,6 +2791,8 @@ class SliceHandler(BaseHTTPRequestHandler):
     secondary_db = ""
     fts_db = ""
     world_db = ""
+    polestar_db = ""
+    eglink_db = ""
     icons_dir = ""
     rate_limits: dict[str, int] | None = None
     _limiter: RateLimiter
@@ -2951,6 +2971,42 @@ class SliceHandler(BaseHTTPRequestHandler):
     def _quest_record(self, conn: sqlite3.Connection, ident: int) -> dict | None:
         """Quest record, or None when the world layer is unavailable."""
         return self._world_record(conn, "quest", ident)
+
+    def _open_layer(self, path: str) -> sqlite3.Connection | None:
+        if not path:
+            return None
+        conn = None
+        try:
+            conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+            conn.row_factory = sqlite3.Row
+            conn.execute("SELECT 1").fetchone()
+            return conn
+        except sqlite3.Error:
+            if conn is not None:
+                conn.close()
+            return None
+
+    def _quest_guide(self, ident: int, rec: dict) -> dict | None:
+        """Synthesised guide (quest_guide) or None on any layer failure."""
+        conns = []
+        try:
+            wconn = self._open_world()
+            if wconn is None:
+                return None
+            conns.append(wconn)
+            pconn = self._open_layer(self.polestar_db)
+            econn = self._open_layer(self.eglink_db)
+            for c in (pconn, econn):
+                if c is not None:
+                    conns.append(c)
+            return quest_guide.build_guide(
+                wconn, ident, polestar=pconn, eglink=econn,
+                fields=rec.get("fields"))
+        except (sqlite3.Error, TypeError, ValueError, KeyError):
+            return None
+        finally:
+            for c in conns:
+                c.close()
 
     def _handle_get(self) -> None:
         parsed = urlparse(self.path)
@@ -3210,6 +3266,24 @@ class SliceHandler(BaseHTTPRequestHandler):
                 self._send_html(status, body)
                 return
 
+            if path.startswith("/zones/"):
+                try:
+                    zone_id = int(path.rstrip("/").rsplit("/", 1)[1])
+                except ValueError:
+                    self._send_html(400, _html_page("Bad request", "<p>Invalid zone ID.</p>"))
+                    return
+                wconn = self._open_world() if self.world_db else None
+                if wconn is None:
+                    self._send_html(503, _html_page("Unavailable", "<p>World layer unavailable (world_unavailable).</p>"))
+                    return
+                try:
+                    zone_body = quest_guide.render_zone_html(
+                        zone_id, quest_guide.zone_quests(wconn, zone_id))
+                finally:
+                    wconn.close()
+                self._send_html(200, _html_page(f"zone {zone_id}", zone_body, drawer_html=_banner_html(conn), icons_enabled=bool(self.icons_dir)))
+                return
+
             if path.startswith("/quests/"):
                 try:
                     ident = int(path.rstrip("/").rsplit("/", 1)[1])
@@ -3226,7 +3300,8 @@ class SliceHandler(BaseHTTPRequestHandler):
                         _html_page("Unavailable", "<p>World layer unavailable (world_unavailable).</p>"),
                     )
                     return
-                status, body = _quest_html(conn, ident, rec, icons_enabled=bool(self.icons_dir))
+                guide = self._quest_guide(ident, rec) if rec["availability"] != "not_available" else None
+                status, body = _quest_html(conn, ident, rec, icons_enabled=bool(self.icons_dir), guide=guide)
                 self._send_html(status, body)
                 return
 
@@ -3457,7 +3532,13 @@ def make_server(
     fts_db: str | Path | None = None,
     world_db: str | Path | None = None,
     icons_dir: str | Path | None = None,
+    polestar_db: str | Path | None = None,
+    eglink_db: str | Path | None = None,
 ) -> ThreadingHTTPServer:
+    if polestar_db is None:
+        polestar_db = os.environ.get("NOTTHOTT_POLESTAR_DB") or None
+    if eglink_db is None:
+        eglink_db = os.environ.get("NOTTHOTT_EGLINK_DB") or None
     handler = type(
         "SliceHandler",
         (SliceHandler,),
@@ -3468,6 +3549,8 @@ def make_server(
             "secondary_db": str(secondary_db) if secondary_db else "",
             "fts_db": str(fts_db) if fts_db else "",
             "world_db": str(world_db) if world_db else "",
+            "polestar_db": str(polestar_db) if polestar_db else "",
+            "eglink_db": str(eglink_db) if eglink_db else "",
             "icons_dir": str(icons_dir) if icons_dir else "",
             "rate_limits": rate_limits,
             "_limiter": RateLimiter(rate_limits or DEFAULT_RATE_LIMITS),
@@ -3503,6 +3586,8 @@ def serve(args: argparse.Namespace) -> int:
         fts_db=args.fts_db,
         world_db=getattr(args, "world_db", None),
         icons_dir=getattr(args, "icons_dir", None),
+        polestar_db=getattr(args, "polestar_db", None),
+        eglink_db=getattr(args, "eglink_db", None),
         rate_limits=rate_limits,
     )
     print(f"Notthott slice listening on http://{args.host}:{args.port} (db={args.db})")
