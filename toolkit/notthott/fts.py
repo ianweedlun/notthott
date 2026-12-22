@@ -129,6 +129,14 @@ def search(
         return []
     limit = max(1, min(int(limit), MAX_RESULTS))
     match = _phrase(query)
+    # Candidate selection: the FTS tables rank by their own relevance (`rank`,
+    # bm25/trigram) and the survivors are then tiered by merge_search_rows, the
+    # same helper the default LIKE path uses (`server._search_rows`). The LIKE
+    # path additionally pushes the exact/prefix/substring tiering into its SQL
+    # ORDER BY so its per-type LIMIT keeps the best-tier candidates; the FTS
+    # path deliberately does not, because its `rank` ordering already reflects
+    # match quality and re-tiering the candidate pool here would change the
+    # sidecar's query cost. The final ordering is identical either way.
     item_candidates = _matches(fts_conn, "items_fts", match, limit)
     spell_candidates = _matches(fts_conn, "spells_fts", match, limit)
     if _is_id_query(query):

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -91,13 +92,14 @@ class ContractTests(unittest.TestCase):
                 data = {}
             return exc.code, data, body
 
-    def test_surface_is_exactly_the_four_implemented_paths(self):
+    def test_surface_is_exactly_the_implemented_paths(self):
         self.assertEqual(
             set(self.spec["paths"]),
             {
                 "/api/v1/items/{itemId}",
                 "/api/v1/spells/{spellId}",
                 "/api/v1/search",
+                "/api/v1/ask",
                 "/api/v1/manifest",
             },
         )
@@ -111,6 +113,8 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(set(spell), {"200", "400", "404", "503"})
         search = self.spec["paths"]["/api/v1/search"]["get"]["responses"]
         self.assertEqual(set(search), {"200", "400", "429", "503"})
+        ask = self.spec["paths"]["/api/v1/ask"]["get"]["responses"]
+        self.assertEqual(set(ask), {"200", "400", "429", "503"})
         manifest = self.spec["paths"]["/api/v1/manifest"]["get"]["responses"]
         self.assertEqual(set(manifest), {"200", "503"})
 
@@ -233,6 +237,107 @@ class ContractTests(unittest.TestCase):
             httpd.shutdown()
             httpd.server_close()
             thread.join(timeout=5)
+
+
+class AskRouteTests(unittest.TestCase):
+    def setUp(self):
+        if yaml is None or validate is None:
+            raise unittest.SkipTest("install test extras: pip install -e './toolkit[test]'")
+        self.spec = yaml.safe_load(OPENAPI.read_text(encoding="utf-8"))
+        self.components = self.spec["components"]["schemas"]
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = str(Path(self.tmp.name) / "export.sqlite")
+        make_db(self.db)
+        self.audit = str(Path(self.tmp.name) / "corrections.jsonl")
+        self.log = str(Path(self.tmp.name) / "access.jsonl")
+        self.httpd = make_server(self.db, self.audit, "127.0.0.1", 0, log_path=self.log)
+        self.port = self.httpd.server_address[1]
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        self.thread.join(timeout=5)
+        self.tmp.cleanup()
+
+    def _get(self, path: str) -> tuple[int, dict, str]:
+        url = f"http://127.0.0.1:{self.port}{path}"
+        try:
+            with urllib.request.urlopen(url, timeout=5) as resp:
+                body = resp.read().decode()
+                return resp.status, (json.loads(body) if body else {}), body
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode()
+            exc.close()
+            try:
+                data = json.loads(body) if body else {}
+            except json.JSONDecodeError:
+                data = {}
+            return exc.code, data, body
+
+    def test_ask_contract_item_fact(self):
+        status, data, _ = self._get("/api/v1/ask?q=What%20is%20the%20item%20level%20of%20Worn%20Shortsword%3F")
+        self.assertEqual(status, 200)
+        validate_schema(data, "AskResult", self.components)
+        self.assertEqual(data["status"], "answered")
+        self.assertEqual(data["intent"], "item.fact")
+        self.assertEqual(data["main"], "Item level 2")
+        self.assertIn("Worn Shortsword", data["body"])
+        self.assertEqual(data["session_mode"], "stateless")
+        self.assertEqual(data["build"]["version"], "1.60.1.71542")
+        self.assertTrue(data["trace"])
+        self.assertTrue(all(isinstance(chip, str) for chip in data["trace"]))
+
+    def test_ask_contract_compare(self):
+        status, data, _ = self._get("/api/v1/ask?q=Compare%20item%2018%20and%20item%2025.")
+        self.assertEqual(status, 200)
+        validate_schema(data, "AskResult", self.components)
+        self.assertEqual(data["status"], "answered")
+        self.assertEqual(data["intent"], "compare.items")
+        self.assertTrue(data["main"].startswith("Compare"))
+        self.assertIn("Test Sword", data["body"])
+        self.assertTrue(data["trace"])
+
+    def test_ask_not_found_is_200_with_explicit_status(self):
+        status, data, _ = self._get("/api/v1/ask?q=What%20is%20the%20item%20level%20of%20Flying%20Pig%3F")
+        self.assertEqual(status, 200)
+        validate_schema(data, "AskResult", self.components)
+        self.assertEqual(data["status"], "not_found")
+        self.assertIn("No match", data["main"])
+        self.assertIn("Reported, not guessed", data["body"])
+
+    def test_ask_ambiguous_is_200(self):
+        conn = sqlite3.connect(self.db)
+        conn.execute(
+            "INSERT INTO Item(ID, ClassID, SubclassID, Material, InventoryType, IconFileDataID) "
+            "VALUES (26, 2, 7, 1, 21, 1)"
+        )
+        conn.execute(
+            "INSERT INTO ItemSparse(ID, Display_lang, Description_lang, ItemLevel, RequiredLevel, "
+            "OverallQualityID, InventoryType) VALUES (26, 'Worn Shortsword', '', 3, 1, 1, 21)"
+        )
+        conn.commit()
+        conn.close()
+        status, data, _ = self._get("/api/v1/ask?q=What%20is%20the%20item%20level%20of%20Worn%20Shortsword%3F")
+        self.assertEqual(status, 200)
+        validate_schema(data, "AskResult", self.components)
+        self.assertEqual(data["status"], "ambiguous")
+        self.assertIn("possible matches", data["main"])
+
+    def test_ask_missing_or_blank_q_is_400(self):
+        for path in ("/api/v1/ask", "/api/v1/ask?q=", "/api/v1/ask?q=%20%20"):
+            status, data, _ = self._get(path)
+            self.assertEqual(status, 400, path)
+            self.assertEqual(data["error"], "query_required", path)
+
+    def test_ask_is_deterministic(self):
+        path = "/api/v1/ask?q=What%20is%20the%20item%20level%20of%20item%2025%3F"
+        first_status, _, first_body = self._get(path)
+        second_status, _, second_body = self._get(path)
+        self.assertEqual(first_status, 200)
+        self.assertEqual(second_status, 200)
+        self.assertEqual(first_body, second_body)
 
 
 if __name__ == "__main__":

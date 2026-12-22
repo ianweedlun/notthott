@@ -1,7 +1,7 @@
 """Local read-only vertical slice: search, detail, correction intake, audit.
 
 Runs against a private SQLite export. Binds to localhost by default; no bulk
-export and no asset serving. The API surface is limited to the four paths in
+export and no asset serving. The API surface is limited to the five paths in
 ``toolkit/openapi.yaml``; anything else under ``/api/v1/`` is a JSON 404.
 """
 
@@ -21,7 +21,7 @@ from pathlib import Path
 from threading import Lock
 from urllib.parse import parse_qs, urlparse
 
-from . import fts, manifest, schema, sources
+from . import ask as ask_engine, fts, manifest, schema, sources
 
 MAX_RESULTS = 20
 ITEM_FIELDS = (
@@ -59,6 +59,7 @@ def _cors_headers(path: str) -> dict[str, str]:
 DEFAULT_RATE_LIMITS = {
     "page": 120,
     "search": 30,
+    "ask": 30,
     "item_detail": 60,
     "spell_detail": 60,
     "manifest": 30,
@@ -165,7 +166,14 @@ def _search_rows(
         return []
     limit = max(1, min(int(limit), MAX_RESULTS))
     like = f"%{query}%"
+    prefix = f"{query}%"
 
+    # The per-type candidate query caps at *limit* before merge_search_rows
+    # re-scores, so the ORDER BY must already express the result tiering
+    # (exact ID > exact name > name prefix > name substring) or lower-ID
+    # substring matches can crowd a best-tier record out of the cap. merge
+    # re-scores the survivors and keeps the same tiering; SQLite LIKE is
+    # ASCII case-insensitive, matching the casefold used there.
     item_candidates = [
         (row["name"], int(row["id"]))
         for row in conn.execute(
@@ -173,10 +181,14 @@ def _search_rows(
             SELECT COALESCE(s.Display_lang, '') AS name, i.ID AS id
             FROM Item i LEFT JOIN ItemSparse s ON s.ID = i.ID
             WHERE s.Display_lang LIKE ? OR CAST(i.ID AS TEXT) = ?
-            ORDER BY (CAST(i.ID AS TEXT) = ?) DESC, (s.Display_lang = ?) DESC, (s.Display_lang LIKE ?) DESC, i.ID
+            ORDER BY
+              (CAST(i.ID AS TEXT) = ?) DESC,
+              (lower(COALESCE(s.Display_lang, '')) = lower(?)) DESC,
+              (COALESCE(s.Display_lang, '') LIKE ?) DESC,
+              i.ID
             LIMIT ?
             """,
-            (like, query, query, query, like, limit),
+            (like, query, query, query, prefix, limit),
         )
     ]
     spell_candidates = [
@@ -186,10 +198,14 @@ def _search_rows(
             SELECT COALESCE(n.Name_lang, '') AS name, s.ID AS id
             FROM Spell s LEFT JOIN SpellName n ON n.ID = s.ID
             WHERE n.Name_lang LIKE ? OR CAST(s.ID AS TEXT) = ?
-            ORDER BY (CAST(s.ID AS TEXT) = ?) DESC, (n.Name_lang = ?) DESC, (n.Name_lang LIKE ?) DESC, s.ID
+            ORDER BY
+              (CAST(s.ID AS TEXT) = ?) DESC,
+              (lower(COALESCE(n.Name_lang, '')) = lower(?)) DESC,
+              (COALESCE(n.Name_lang, '') LIKE ?) DESC,
+              s.ID
             LIMIT ?
             """,
-            (like, query, query, query, like, limit),
+            (like, query, query, query, prefix, limit),
         )
     ]
     return merge_search_rows(item_candidates, spell_candidates, query, limit)
@@ -333,6 +349,188 @@ def _admin_html(audit_path: Path) -> str:
     )
 
 
+_ASK_FIELD_LABELS = {
+    "name": "Name",
+    "item_level": "Item level",
+    "required_level": "Required level",
+    "quality_id": "Quality ID",
+    "inventory_type": "Inventory type",
+    "class_id": "Class ID",
+    "subclass_id": "Subclass ID",
+    "material": "Material",
+    "icon_id": "Icon ID",
+    "description": "Description",
+    "subtext": "Subtext",
+    "aura_description": "Aura description",
+}
+
+
+def _ask_label(field: str) -> str:
+    return _ASK_FIELD_LABELS.get(field, field.replace("_", " ").capitalize())
+
+
+def _ask_value(value: object) -> str:
+    if value is None:
+        return "not available"
+    if value == "":
+        return "(empty)"
+    return str(value)
+
+
+def _ask_build(meta: dict[str, str]) -> tuple[dict, dict, object]:
+    build = {
+        "version": meta.get("build_version"),
+        "build_key": meta.get("build_key") or None,
+        "locale": meta.get("locale"),
+        "source": meta.get("source"),
+    }
+    hotfix = {
+        "status": meta.get("dbcache_status") or "missing",
+        "dbcache_sha256": meta.get("dbcache_sha256") or None,
+    }
+    return build, hotfix, meta.get("exported_at")
+
+
+def _ask_fact_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
+    entity = result.get("entity") or {}
+    kind = entity.get("kind") or "record"
+    ident = entity.get("id")
+    name = entity.get("name") or f"{kind} {ident}"
+    fields = result.get("fields") or {}
+    notable = [(field, value) for field, value in fields.items() if field != "name"]
+    main = "; ".join(f"{_ask_label(f)} {_ask_value(v)}" for f, v in notable) or name
+
+    sentence = f"{name} — {kind} {ident}."
+    if result.get("status") == "partial":
+        missing = result.get("missing") or []
+        empty_text = result.get("empty_text") or []
+        if missing:
+            sentence += f" Not present in this build: {', '.join(missing)}."
+        if empty_text:
+            sentence += f" Present but empty: {', '.join(empty_text)}."
+
+    trace = [f"{kind} · {ident}"]
+    for field, prov in (result.get("provenance") or {}).items():
+        source = prov.get("source") if isinstance(prov, dict) else None
+        trace.append(f"field · {field} ← {source or 'unknown'}")
+    for gap in result.get("gaps") or []:
+        trace.append(f"gap · {gap}")
+    trace.append(f"build · {build.get('version')}")
+    trace.append(f"hotfix · {hotfix.get('status')}")
+    return main, sentence, trace
+
+
+def _ask_compare_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
+    entities = result.get("entities") or []
+    names = [e.get("name") or f"{e.get('kind')} {e.get('id')}" for e in entities]
+    comparison = result.get("comparison") or []
+    fields = result.get("fields") or []
+    if len(entities) == 2 and len(comparison) == 2:
+        main = f"Compare {names[0]} vs {names[1]}"
+        pairs = [
+            f"{_ask_label(f)}: {_ask_value(comparison[0].get(f))} vs {_ask_value(comparison[1].get(f))}"
+            for f in fields
+        ]
+        body = "; ".join(pairs) or main
+    else:
+        main = "Compare"
+        body = "The comparison could not be resolved to two items."
+
+    trace = [f"{e.get('kind')} · {e.get('id')}" for e in entities]
+    for prov in result.get("provenance") or []:
+        if isinstance(prov, dict):
+            for field, p in prov.items():
+                source = p.get("source") if isinstance(p, dict) else None
+                trace.append(f"field · {field} ← {source or 'unknown'}")
+    trace.append(f"build · {build.get('version')}")
+    trace.append(f"hotfix · {hotfix.get('status')}")
+    return main, body, trace
+
+
+def _ask_not_found_view(result: dict, query: str, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
+    version = build.get("version") or "this build"
+    main = f"No match in build {version}"
+    body = f'No item or spell matched "{query}" in build {version}. Reported, not guessed.'
+    trace = [f"query · {query}", f"build · {version}", f"hotfix · {hotfix.get('status')}"]
+    if result.get("reason"):
+        trace.append(f"reason · {result['reason']}")
+    return main, body, trace
+
+
+def _ask_ambiguous_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
+    candidates = result.get("candidates") or []
+    labels = [
+        f"{c.get('name')} (#{c.get('id')})" if c.get("name") else f"#{c.get('id')}"
+        for c in candidates
+    ]
+    version = build.get("version") or "this build"
+    main = f"{len(candidates)} possible matches"
+    if labels:
+        body = "Ambiguous name; candidates: " + ", ".join(labels) + f". In build {version}."
+    else:
+        body = f"Ambiguous name; no candidate details in build {version}."
+    trace = [f"candidate · {label}" for label in labels]
+    trace.append(f"build · {version}")
+    trace.append(f"hotfix · {hotfix.get('status')}")
+    return main, body, trace
+
+
+def _ask_clarify_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
+    reason = result.get("reason")
+    main = "More detail needed"
+    body = "The query could not be answered as asked; rephrase with a clearer entity or comparison."
+    trace = [f"build · {build.get('version')}", f"hotfix · {hotfix.get('status')}"]
+    if reason:
+        body += f" Reason: {reason}."
+        trace.append(f"reason · {reason}")
+    return main, body, trace
+
+
+def _ask_view(conn: sqlite3.Connection, query: str) -> dict:
+    """Project the deterministic ask engine onto a stable JSON shape.
+
+    The HTTP route is single-turn and stateless: it calls ``ask.ask`` with no
+    session, so there is no follow-up/correction carry-over between requests
+    (that lives in the CLI ``--session`` state). The engine is imported
+    unchanged; this only shapes its result into ``main``/``body``/``trace`` and
+    the build/provenance fields the other routes already carry. A miss is data,
+    not an HTTP error, so the caller still returns 200.
+    """
+    result = ask_engine.ask(conn, query)
+    status = result.get("status")
+    intent = result.get("intent")
+    build, hotfix, exported_at = _ask_build(schema.meta(conn))
+
+    if status in ("answered", "partial") and intent == "compare.items":
+        main, body, trace = _ask_compare_view(result, build, hotfix)
+    elif status in ("answered", "partial") and intent in ("item.fact", "spell.fact"):
+        main, body, trace = _ask_fact_view(result, build, hotfix)
+    elif status == "not_found":
+        main, body, trace = _ask_not_found_view(result, query, build, hotfix)
+    elif status == "ambiguous":
+        main, body, trace = _ask_ambiguous_view(result, build, hotfix)
+    else:
+        main, body, trace = _ask_clarify_view(result, build, hotfix)
+
+    return {
+        "query": query,
+        "status": status,
+        "intent": intent,
+        "reason": result.get("reason"),
+        "main": main,
+        "body": body,
+        "trace": trace,
+        "session_mode": "stateless",
+        "session_note": (
+            "HTTP ask is single-turn; follow-up/correction resolution is CLI-only "
+            "(--session). No LLM or freeform generation is used."
+        ),
+        "build": build,
+        "hotfix": hotfix,
+        "exported_at": exported_at,
+    }
+
+
 class RateLimiter:
     """Small sliding-window limiter, per client IP and route."""
 
@@ -433,6 +631,8 @@ class SliceHandler(BaseHTTPRequestHandler):
     def _route_key(self, path: str) -> str:
         if path == "/api/v1/search":
             return "search"
+        if path == "/api/v1/ask":
+            return "ask"
         if path.startswith("/api/v1/items/"):
             return "item_detail"
         if path.startswith("/api/v1/spells/"):
@@ -558,6 +758,14 @@ class SliceHandler(BaseHTTPRequestHandler):
 
             if path == "/api/v1/manifest":
                 self._send_json(manifest.build_manifest(conn))
+                return
+
+            if path == "/api/v1/ask":
+                query = self._one(qs, "q")
+                if not query.strip():
+                    self._send_json({"error": "query_required"}, 400)
+                    return
+                self._send_json(_ask_view(conn, query))
                 return
 
             if path.startswith("/api/v1/items/") or path.startswith("/api/v1/spells/"):

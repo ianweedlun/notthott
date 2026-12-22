@@ -1,14 +1,15 @@
 openapi: 3.1.0
 info:
   title: Notthott Read API
-  version: 0.2.0
+  version: 0.3.0
   description: |
     Read-only single-record API for the local Notthott vertical slice.
 
     The surface is deliberately small: item detail, spell detail, capped search,
-    and the export/build/hotfix manifest. There is no bulk export, no download
-    path, no asset serving, and no write endpoint. Corrections are separate
-    HTML/admin intake and append-only audit; they never change the source export.
+    a deterministic ask projection, and the export/build/hotfix manifest. There
+    is no bulk export, no download path, no asset serving, and no write endpoint.
+    Corrections are separate HTML/admin intake and append-only audit; they never
+    change the source export.
 
     Missing data is explicit. A record can be `available`, `partial`,
     `not_available`, `stale`, or `conflicting`; missing fields are named and
@@ -140,6 +141,53 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/ask:
+    get:
+      operationId: ask
+      summary: Ask one deterministic item/spell question
+      description: |
+        Runs the deterministic ask engine over the pinned export: item facts,
+        spell facts, and item comparisons. There is no LLM and no freeform
+        generation — the answer is a rule-based projection of the record fields
+        and their provenance, so the same query always yields the same body.
+
+        The HTTP route is single-turn and stateless: there is no cross-request
+        session, so follow-up and correction resolution (the CLI `--session`
+        state) is not available here. A query with no match is still HTTP 200
+        with an explicit `not_found` status in the body — a miss is data, not an
+        HTTP error. A missing or blank `q` is a 400.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        '200':
+          description: Answer payload (`answered`, `partial`, `ambiguous`, `clarify`, or `not_found`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AskResult'
+        '400':
+          description: Missing/blank `q`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Per-route rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Source export unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/manifest:
     get:
       operationId: getManifest
@@ -206,6 +254,59 @@ components:
           maxItems: 20
           items:
             $ref: '#/components/schemas/SearchHit'
+    AskResult:
+      type: object
+      required: [query, status, intent, main, body, trace, session_mode, build, hotfix, exported_at]
+      properties:
+        query:
+          type: string
+        status:
+          type: string
+          description: Engine status; a miss is `not_found` with HTTP 200.
+          enum: [answered, partial, ambiguous, clarify, not_found, error]
+        intent:
+          type: [string, 'null']
+        reason:
+          type: [string, 'null']
+        main:
+          type: string
+          description: Headline claim (the omnibar mock reads `claim|answer|main`).
+        body:
+          type: string
+          description: Plain-language one-line body.
+        trace:
+          type: array
+          description: Human-readable provenance chips (entity, field sources, build, hotfix).
+          items:
+            type: string
+        session_mode:
+          type: string
+          description: Always `stateless`; the HTTP ask route carries no session.
+          enum: [stateless]
+        session_note:
+          type: string
+        build:
+          type: object
+          required: [version, locale]
+          properties:
+            version:
+              type: [string, 'null']
+            build_key:
+              type: [string, 'null']
+            locale:
+              type: [string, 'null']
+            source:
+              type: [string, 'null']
+        hotfix:
+          type: object
+          required: [status]
+          properties:
+            status:
+              type: string
+            dbcache_sha256:
+              type: [string, 'null']
+        exported_at:
+          type: [string, 'null']
     Availability:
       type: string
       enum: [available, partial, not_available, stale, conflicting]
