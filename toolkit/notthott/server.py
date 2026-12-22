@@ -93,61 +93,477 @@ def _badge(status: str) -> str:
     return f'<p class="badge {tone}">{escape(status.upper())}</p>'
 
 
-def _html_page(title: str, body: str) -> str:
+_FOOTER_DISCLAIMER = (
+    "Notthott is an independent fan project. Not affiliated with, endorsed by, "
+    "or sponsored by Blizzard Entertainment, Inc. World of Warcraft and "
+    "Blizzard Entertainment are trademarks or registered trademarks of "
+    "Blizzard Entertainment, Inc. in the U.S. and/or other countries."
+)
+
+_QUALITY_COLORS = {
+    0: "#9d9d9d", 1: "#ffffff", 2: "#1eff00",
+    3: "#3d8fe8", 4: "#b06ae8", 5: "#ff8000",
+}
+
+_SHELL_CSS = """
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    color-scheme: dark;
+    --bg: #0d0e11; --panel: #14161a; --panel2: #181a1f; --fg: #e8e9ec; --muted: #9aa0a8;
+    --dim: #8f959e; --line: #23262c; --line2: #2e3239;
+    --accent: #5eb98a; --accent-dim: rgba(94,185,138,.12); --amber: #c9a86a; --amber-dim: rgba(201,168,106,.1);
+    --spell: #8fb3e8; --radius: 12px;
+    --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, monospace;
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); }
+  nav.top { border-bottom: 1px solid var(--line); background: rgba(13,14,17,.92); position: sticky; top: 0; z-index: 40; }
+  .nav-inner { max-width: 1040px; margin: 0 auto; padding: 0 24px; min-height: 52px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .logo { font-weight: 700; font-size: 16px; letter-spacing: -.02em; color: var(--fg); text-decoration: none; padding: 10px 2px; }
+  .logo em { color: var(--accent); font-style: normal; }
+  .miniwrap { position: relative; width: 300px; margin-left: 8px; }
+  .minibar { display: flex; align-items: center; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 999px; padding: 4px 6px 4px 14px; transition: border-color .15s; min-height: 36px; }
+  .minibar:focus-within { border-color: var(--accent); outline: 1px solid rgba(94,185,138,.35); outline-offset: 2px; }
+  .minibar input { flex: 1; background: transparent; border: 0; outline: 0; color: var(--fg); font-size: 13.5px; font-family: inherit; padding: 6px 0; min-width: 0; min-height: 24px; }
+  .minibar input::placeholder { color: #868b93; }
+  .mpill { font-size: 11px; font-weight: 700; letter-spacing: .06em; border-radius: 999px; padding: 6px 12px; min-height: 24px;
+    background: var(--panel2); color: var(--dim); border: 1px solid var(--line); cursor: pointer; font-family: inherit; white-space: nowrap; }
+  .mpill.ask { background: var(--accent-dim); color: var(--accent); border-color: rgba(94,185,138,.35); }
+  .minidrop { position: absolute; top: calc(100% + 8px); left: 0; right: 0; min-width: 320px; background: var(--panel);
+    border: 1px solid var(--line2); border-radius: 12px; overflow: hidden; display: none;
+    box-shadow: 0 24px 64px rgba(0,0,0,.5); z-index: 50; text-align: left; }
+  .drop { position: absolute; top: calc(100% + 8px); left: 0; right: 0; background: var(--panel);
+    border: 1px solid var(--line2); border-radius: var(--radius); overflow: hidden; display: none;
+    box-shadow: 0 24px 64px rgba(0,0,0,.5); z-index: 50; }
+  .minidrop.show, .drop.show { display: block; }
+  .mrow, .row { display: flex; align-items: center; gap: 12px; padding: 11px 16px; color: inherit;
+    text-decoration: none; border-bottom: 1px solid var(--line); cursor: pointer; min-height: 24px; }
+  .mrow:last-child, .row:last-child { border-bottom: 0; }
+  .mrow:hover, .row:hover { background: var(--panel2); }
+  .mrow:focus-visible, .row:focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
+  .maskrow, .ask-row { background: linear-gradient(90deg, var(--accent-dim), transparent 70%); }
+  .ask-row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; cursor: pointer; text-decoration: none;
+    border-bottom: 1px solid var(--line); min-height: 24px; color: var(--fg); }
+  .mtag, .ask-row .tag { font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--accent);
+    border: 1px solid rgba(94,185,138,.4); border-radius: 5px; padding: 3px 8px; text-transform: uppercase; }
+  .mgo, .ask-row .go { margin-left: auto; color: var(--accent); font-size: 12.5px; }
+  .mtile, .ric { width: 20px; height: 20px; border-radius: 4px; flex: none; position: relative; overflow: hidden;
+    background: linear-gradient(180deg, #23262c, #1a1d22); border: 1px solid var(--line2); display: block; }
+  .mtile .noicon, .ric .noicon { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center;
+    color: var(--dim); font-size: 12px; font-weight: 700; line-height: 1; }
+  .mtile img, .ric img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .mkind, .row .kind { font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); flex: none; }
+  .row .kind.spell { color: var(--spell); }
+  .mname, .row .n { flex: 1; font-size: 14px; font-weight: 550; min-width: 0; overflow-wrap: anywhere; }
+  .mid, .row .id { font-family: var(--mono); font-size: 11px; color: var(--muted); flex: none; margin-left: auto; }
+  .mempty, .empty-row { padding: 12px 16px; font-size: 13px; color: var(--muted); }
+  .mviewall, .viewall { display: block; text-align: center; padding: 10px; font-size: 12.5px; font-weight: 650;
+    color: var(--accent); text-decoration: none; background: var(--panel2); min-height: 24px; }
+  .mviewall:hover, .viewall:hover { background: rgba(94,185,138,.1); }
+  .build-chip { font-family: var(--mono); font-size: 12px; color: var(--muted); background: transparent; border: 1px solid var(--line);
+    border-radius: 6px; padding: 6px 10px; min-height: 28px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; margin-left: auto; }
+  .build-chip:hover { color: var(--fg); border-color: var(--line2); }
+  .pulse { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
+  nav .navlinks { display: flex; align-items: center; gap: 14px; }
+  nav .navlinks a { color: #b6bbc3; font-size: 13.5px; text-decoration: none; padding: 10px 2px; min-height: 24px; }
+  nav .navlinks a:hover { color: var(--fg); }
+  nav .navlinks .nolink { color: var(--muted); font-size: 13.5px; padding: 10px 2px; cursor: default; }
+  nav .navlinks .on { color: var(--accent); cursor: default; }
+  .drawer { max-height: 0; overflow: hidden; transition: max-height .25s ease; background: var(--panel); }
+  .drawer.open { max-height: 220px; border-bottom: 1px solid var(--line); }
+  .drawer-inner { padding: 14px 24px; max-width: 1040px; margin: 0 auto; display: flex; gap: 40px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+  .drawer-inner b { color: var(--fg); display: block; font-size: 13px; margin-top: 2px; font-weight: 600; overflow-wrap: anywhere; }
+  main { max-width: 1040px; margin: 0 auto; padding: 36px 24px 48px; }
+  .wrap-home { max-width: 680px; margin: 0 auto; }
+  .wrap-detail { max-width: 860px; margin: 0 auto; }
+  .wrap-wide { max-width: 1000px; margin: 0 auto; }
+  .hero-h { font-family: Georgia, "Times New Roman", serif; font-size: 38px; font-weight: 500; letter-spacing: -.5px; text-align: center; margin-top: 48px; }
+  .hero-h em { color: var(--accent); font-style: italic; }
+  .sub { text-align: center; color: #a7adb6; margin-top: 10px; font-size: 15px; }
+  .sub.left { text-align: left; }
+  h1 { font-size: 28px; font-weight: 650; letter-spacing: -.02em; }
+  h2 { font-size: 16px; font-weight: 650; }
+  .omniwrap { position: relative; max-width: 620px; margin: 34px auto 0; }
+  .omni { display: flex; align-items: center; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 999px; padding: 5px 6px 5px 22px; transition: border-color .15s; min-height: 44px; }
+  .omni:focus-within { border-color: var(--accent); outline: 1px solid rgba(94,185,138,.35); outline-offset: 3px; }
+  .omni .icon { color: var(--dim); font-size: 15px; width: 20px; flex: none; }
+  .omni input { flex: 1; background: transparent; border: 0; outline: 0; font-size: 16.5px; color: var(--fg);
+    font-family: inherit; padding: 10px 4px; min-width: 0; min-height: 24px; }
+  .omni input::placeholder { color: #868b93; }
+  .mode-pill { font-size: 11.5px; font-weight: 600; letter-spacing: .04em; border-radius: 999px; padding: 6px 12px; min-height: 24px;
+    background: var(--panel2); color: var(--dim); border: 1px solid var(--line); transition: all .15s; white-space: nowrap; cursor: pointer; font-family: inherit; }
+  .mode-pill.ask { background: var(--accent-dim); color: var(--accent); border-color: rgba(94,185,138,.35); }
+  .omni kbd { font-family: var(--mono); font-size: 11px; color: var(--dim); border: 1px solid var(--line);
+    border-radius: 5px; padding: 3px 7px; margin-left: 10px; }
+  .examples { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 18px; }
+  .examples.left { justify-content: flex-start; }
+  .ex { font-size: 12.5px; color: #b3b8c0; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 999px; padding: 7px 14px; min-height: 28px; cursor: pointer; transition: all .12s; font-family: inherit; text-decoration: none; display: inline-flex; align-items: center; }
+  .ex:hover { color: var(--accent); border-color: var(--accent); }
+  .ex.q { color: var(--accent); border-color: rgba(94,185,138,.3); }
+  .ask-hint { display: none; margin-top: 10px; font-size: 13px; color: var(--muted);
+    border: 1px solid rgba(94,185,138,.3); background: var(--accent-dim); border-radius: 8px; padding: 10px 14px; }
+  .ask-hint.show { display: block; }
+  .crumb { font-size: 13px; color: #a7adb6; }
+  .crumb a { color: #b6bbc3; text-decoration: none; display: inline-block; padding: 8px 4px; min-height: 24px; }
+  .crumb a:hover { color: var(--accent); }
+  .crumb .sep { margin: 0 7px; color: var(--line2); }
+  .rhead { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-top: 26px; }
+  .rcount { font-size: 17px; font-weight: 650; }
+  .rcount .n { color: var(--accent); font-variant-numeric: tabular-nums; }
+  .rmeta { color: var(--dim); font-size: 12.5px; }
+  .tabs { display: flex; gap: 2px; margin-top: 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .tab { font-size: 13px; font-weight: 600; color: var(--muted); padding: 8px 14px; min-height: 28px; border-radius: 7px 7px 0 0;
+    cursor: pointer; border: 1px solid transparent; border-bottom: 0; background: transparent; font-family: inherit; text-decoration: none; display: inline-flex; align-items: center; }
+  .tab:hover { color: var(--fg); }
+  .tab.on { color: var(--accent); background: var(--panel2); border-color: var(--line2); }
+  .tab .cnt { font-family: var(--mono); font-size: 11px; color: var(--dim); margin-left: 5px; }
+  .tab.on .cnt { color: var(--accent); }
+  .results { margin-top: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); overflow: hidden; }
+  .srow { display: flex; align-items: center; gap: 12px; padding: 11px 18px; border-bottom: 1px solid var(--line);
+    color: inherit; text-decoration: none; min-height: 24px; }
+  .srow:last-child { border-bottom: 0; }
+  .srow:hover { background: var(--panel2); }
+  .srow .kind { font-family: var(--mono); font-size: 11px; color: var(--dim); border: 1px solid var(--line);
+    border-radius: 5px; padding: 3px 7px; text-transform: uppercase; letter-spacing: .05em; min-width: 46px; text-align: center; flex: none; }
+  .srow .kind.spell { color: var(--spell); border-color: #2b3a52; }
+  .srow .n { font-size: 14.5px; font-weight: 550; min-width: 0; overflow-wrap: anywhere; }
+  .srow .id { font-family: var(--mono); font-size: 11.5px; color: var(--dim); margin-left: auto; flex: none; }
+  .dep { font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--amber);
+    border: 1px solid rgba(201,168,106,.4); border-radius: 5px; padding: 2px 7px; flex: none; }
+  .capnote { margin-top: 14px; font-size: 13px; color: var(--muted); border: 1px solid var(--line);
+    background: var(--panel); border-radius: 8px; padding: 11px 15px; }
+  .state .t { font-size: 17px; font-weight: 650; margin-top: 8px; }
+  .state .m { font-size: 14px; color: var(--muted); margin-top: 8px; line-height: 1.7; }
+  .hero-detail { display: flex; gap: 36px; margin-top: 20px; align-items: flex-start; flex-wrap: wrap; scroll-margin-top: 64px; }
+  .ttcard { width: 320px; flex: none; padding: 13px 15px 12px;
+    background: linear-gradient(180deg, #131519, #0e0f13); border: 1px solid #6b5f4a; border-radius: 4px;
+    box-shadow: 0 12px 32px rgba(0,0,0,.45); font-size: 13px; line-height: 1.45; }
+  .ttcard .tt-head { display: flex; gap: 10px; align-items: flex-start; }
+  .ttcard .tt-icon { width: 40px; height: 40px; border-radius: 6px; border: 1px solid #6b5f4a; flex: none;
+    position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center;
+    color: #8a8172; font-size: 20px; font-weight: 700; background: linear-gradient(180deg, #23262c, #1a1d22); }
+  .ttcard .tt-icon img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .ttcard h1 { font-size: 15.5px; font-weight: 650; padding-right: 6px; }
+  .ttcard .tt-type { color: #b6bbc3; font-size: 12.5px; margin-top: 3px; }
+  .ttcard .tt-line { color: var(--fg); margin-top: 3px; }
+  .ttcard .tt-line.req { color: var(--amber); }
+  .ttcard .tt-desc { color: #d6d9de; margin-top: 6px; white-space: pre-line; overflow-wrap: anywhere; }
+  .ttcard .tt-aura { color: #7fd48f; margin-top: 6px; white-space: pre-line; }
+  .ttcard .tt-partial { color: var(--amber); font-size: 12px; margin-top: 5px; font-style: italic; }
+  .titleblock { flex: 1; min-width: 260px; }
+  .titlecard { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  .idchip { font-family: var(--mono); font-size: 13px; color: var(--muted); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; }
+  .idchip.spell { color: var(--spell); }
+  .typeline { color: var(--muted); font-size: 14.5px; margin-top: 6px; }
+  .firstline { margin-top: 10px; font-size: 15px; color: var(--fg); }
+  .banner-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; align-items: baseline; }
+  .b { font-family: var(--mono); font-size: 12px; padding: 2px 0; color: #8f959e; }
+  .b b { color: #c8ccd3; font-weight: 600; }
+  .b.ok { color: #8fd8ab; } .b.ok b { color: #8fd8ab; }
+  .b.warn { color: var(--amber); } .b.warn b { color: var(--amber); }
+  .badge { display: inline-block; padding: 3px 10px; min-height: 24px; border-radius: 999px; font-weight: 700; font-size: 12px; margin-top: 10px; }
+  .good { background: rgba(94,185,138,.16); color: #8fd8ab; }
+  .warn { background: var(--amber-dim); color: var(--amber); }
+  .bad { background: rgba(224,110,110,.14); color: #f0a3a3; }
+  .info { background: rgba(143,179,232,.14); color: var(--spell); }
+  .grid { margin-top: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); overflow: hidden; }
+  .srchint { margin-top: 18px; font-size: 12.5px; color: var(--dim); }
+  .frow { display: grid; grid-template-columns: 180px 1fr; gap: 6px 16px; align-items: center;
+    padding: 13px 18px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .frow:hover, .frow.open { background: var(--panel2); }
+  .fl { color: #a7adb6; font-size: 13.5px; }
+  .fv { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .fv.empty { color: var(--muted); font-weight: 400; font-style: italic; }
+  .prov { display: none; padding: 2px 18px 14px; margin-top: -1px; }
+  .frow.open + .prov { display: flex; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+  .prov span { font-family: var(--mono); font-size: 11px; color: var(--muted); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; overflow-wrap: anywhere; }
+  .prov span b { color: var(--fg); font-weight: 600; }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0 16px; }
+  th, td { border-bottom: 1px solid var(--line); padding: 9px 12px; text-align: left; vertical-align: top; font-size: 13.5px; overflow-wrap: anywhere; }
+  th { color: #a7adb6; font-weight: 600; width: 13rem; }
+  .source-chip { font-size: 11px; font-family: var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; margin-left: 8px; white-space: nowrap; }
+  .pin-note { border: 1px solid rgba(201,168,106,.35); background: var(--amber-dim); color: var(--amber);
+    border-radius: 8px; padding: 11px 14px; margin: 14px 0; font-size: 13px; }
+  .missing-note, .empty-note { margin-top: 16px; border: 1px solid rgba(201,168,106,.3); background: var(--amber-dim);
+    border-radius: var(--radius); padding: 14px 18px; font-size: 13.5px; color: var(--amber); }
+  .empty-note { border-color: var(--line2); background: var(--panel); color: var(--muted); }
+  .missing-note b, .empty-note b { color: var(--fg); }
+  .effects { margin-top: 26px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); overflow: hidden; }
+  .effects-head { padding: 13px 18px; border-bottom: 1px solid var(--line); display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .effects-head .hint { font-size: 12px; color: var(--dim); }
+  .erow { display: grid; grid-template-columns: 130px 1fr auto; gap: 6px 16px; align-items: center;
+    padding: 12px 18px; border-bottom: 1px solid var(--line); }
+  .erow:last-child { border-bottom: 0; }
+  .erow .tok { font-family: var(--mono); font-size: 13px; color: var(--spell); }
+  .erow .val { font-size: 13.5px; overflow-wrap: anywhere; }
+  .erow .val.unres { color: var(--muted); font-style: italic; }
+  .cta { margin-top: 30px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .cbtn { background: var(--panel); color: var(--fg); border: 1px solid var(--line2); border-radius: 999px;
+    padding: 9px 20px; min-height: 32px; font-size: 13.5px; cursor: pointer; font-weight: 600; font-family: inherit; text-decoration: none; display: inline-flex; align-items: center; }
+  .cbtn:hover { border-color: var(--accent); color: var(--accent); }
+  .ctatext { color: var(--dim); font-size: 12.5px; }
+  .answer { max-width: 860px; margin: 26px auto 0; }
+  .card { background: var(--panel); border: 1px solid var(--line2); border-radius: var(--radius); padding: 26px 28px; margin-top: 18px; }
+  .qecho { font-size: 13px; color: var(--dim); font-style: italic; overflow-wrap: anywhere; }
+  .a-main { font-size: 22px; font-weight: 650; margin-top: 10px; overflow-wrap: anywhere; }
+  .a-body { margin-top: 8px; font-size: 14.5px; color: var(--muted); overflow-wrap: anywhere; }
+  .trace { margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--line2); display: flex; gap: 8px; flex-wrap: wrap; }
+  .t { display: inline-block; font-family: var(--mono); font-size: 11px; color: var(--muted); background: var(--panel2);
+    border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; text-decoration: none; min-height: 24px; overflow-wrap: anywhere; }
+  a.t:hover { border-color: var(--line2); color: var(--fg); }
+  .missbox { margin-top: 12px; font-size: 13px; color: var(--amber); background: var(--amber-dim);
+    border: 1px solid rgba(201,168,106,.25); border-radius: 8px; padding: 10px 14px; }
+  .cands { margin-top: 16px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .cand { display: flex; align-items: center; gap: 12px; padding: 11px 16px; border-bottom: 1px solid var(--line);
+    color: inherit; text-decoration: none; min-height: 24px; flex-wrap: wrap; }
+  .cand:last-child { border-bottom: 0; }
+  .cand:hover { background: var(--panel2); }
+  .cand .meta { font-family: var(--mono); font-size: 11.5px; color: var(--dim); }
+  details { margin-top: 18px; }
+  summary { min-height: 28px; padding: 6px 10px; cursor: pointer; font-weight: 650; font-size: 13.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  summary:hover { color: var(--fg); }
+  .fcard { margin-top: 20px; }
+  .fcard .hint { font-size: 12.5px; color: var(--dim); margin-top: 6px; }
+  .fgrid { display: grid; gap: 16px; margin-top: 18px; }
+  .frow2 { display: grid; grid-template-columns: 170px 1fr; gap: 8px 18px; align-items: start; }
+  .lbl { font-size: 13.5px; font-weight: 600; color: #a7adb6; padding-top: 8px; }
+  .lbl .req, .lbl .opt { color: var(--dim); font-weight: 400; font-size: 12px; }
+  .ctl input, .ctl select, .ctl textarea { width: 100%; background: var(--panel2); color: var(--fg); border: 1px solid var(--line);
+    border-radius: 8px; padding: 9px 12px; min-height: 32px; font-family: inherit; font-size: 14px; }
+  .ctl textarea { min-height: 72px; resize: vertical; }
+  .ctl input:focus, .ctl select:focus, .ctl textarea:focus { outline: 1px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+  .curval { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; font-size: 13.5px; min-height: 32px; overflow-wrap: anywhere; }
+  .factions { display: flex; align-items: center; gap: 14px; margin-top: 20px; flex-wrap: wrap; }
+  .primary { background: var(--accent); color: #0b1f15; border: 1px solid var(--accent); border-radius: 999px; padding: 9px 20px; min-height: 32px; font-weight: 700; font-size: 13.5px; cursor: pointer; font-family: inherit; }
+  .fhint { color: var(--dim); font-size: 12.5px; }
+  .steps { display: grid; gap: 12px; margin-top: 14px; }
+  .step { display: flex; gap: 12px; font-size: 13.5px; color: var(--muted); }
+  .step i { font-style: normal; flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line2);
+    color: var(--accent); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
+  .step b { color: var(--fg); display: block; }
+  .two-col { display: grid; grid-template-columns: 1.5fr 1fr; gap: 22px; align-items: start; }
+  .muted { color: var(--muted); }
+  .missing { color: #f0a3a3; }
+  .empty { color: var(--muted); font-style: italic; }
+  .error { color: #f0a3a3; }
+  footer { border-top: 1px solid var(--line); margin-top: 56px; padding-top: 22px; text-align: center;
+    color: var(--dim); font-size: 12.5px; }
+  footer .disclaimer { max-width: 72ch; margin: 12px auto 0; line-height: 1.6; }
+  li { margin-left: 1.2rem; }
+  li a { display: inline-block; padding: 6px 4px; }
+  .inline-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .inline-form select, .inline-form input { background: var(--panel2); color: var(--fg); border: 1px solid var(--line);
+    border-radius: 8px; padding: 7px 10px; min-height: 28px; font-family: inherit; font-size: 13px; }
+  @media (max-width: 720px) {
+    .nav-inner { flex-wrap: wrap; padding: 8px 16px; gap: 4px 12px; }
+    .miniwrap { flex: 1 1 200px; width: auto; margin-left: 0; }
+    .minidrop { min-width: 0; }
+    main { padding: 24px 16px 40px; }
+    .hero-h { font-size: 30px; margin-top: 24px; }
+    .omni kbd { display: none; }
+    .hero-detail { scroll-margin-top: 140px; }
+    .ttcard { width: 100%; max-width: 320px; }
+    .titleblock { min-width: 0; }
+    .frow { grid-template-columns: 1fr; }
+    .frow2 { grid-template-columns: 1fr; }
+    .erow { grid-template-columns: 110px 1fr; }
+    .erow .srcwrap { grid-column: 1 / -1; }
+    .two-col { grid-template-columns: 1fr; }
+    .card { padding: 20px 18px; }
+    .srow, .row, .mrow { flex-wrap: wrap; }
+    th { width: auto; }
+  }
+"""
+
+_SHELL_JS = r"""
+(function () {
+  var drawer = document.getElementById('drawer');
+  var btn = document.getElementById('buildBtn');
+  if (btn && drawer) {
+    btn.addEventListener('click', function () {
+      var open = drawer.classList.toggle('open');
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+  }
+  var QUALITY = {0:'#9d9d9d',1:'#ffffff',2:'#1eff00',3:'#3d8fe8',4:'#b06ae8',5:'#ff8000'};
+  function isQuestion(q) {
+    return /\?\s*$/.test(q) || /^\s*(what|who|does|is|how|where|when|which|compare)\b/i.test(q);
+  }
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function iconTile(iconId, cls) {
+    var tile = el('span', cls || 'mtile');
+    tile.appendChild(el('span', 'noicon', '?'));
+    if (iconId) {
+      var im = document.createElement('img');
+      im.alt = '';
+      im.src = '/icons/' + encodeURIComponent(iconId) + '.png';
+      im.addEventListener('error', function () { im.remove(); });
+      tile.appendChild(im);
+    }
+    return tile;
+  }
+  function closeDrop(drop) { if (drop) drop.classList.remove('show'); }
+  function wire(input) {
+    var wrap = input.closest('.omniwrap,.miniwrap');
+    if (!wrap) return;
+    var drop = wrap.querySelector('.drop,.minidrop');
+    var pill = wrap.querySelector('.mode-pill,.mpill');
+    var form = wrap.querySelector('form');
+    var timer = null;
+    function setPill(q) {
+      if (!pill) return;
+      var ask = isQuestion(q);
+      pill.textContent = ask ? 'ASK' : 'SEARCH';
+      pill.classList.toggle('ask', ask);
+      pill.setAttribute('aria-label', ask ? 'Ask this question' : 'Search');
+    }
+    function go(q) {
+      q = q.trim();
+      if (!q) return;
+      if (isQuestion(q)) { window.location.href = '/ask?q=' + encodeURIComponent(q); }
+      else { window.location.href = '/search?q=' + encodeURIComponent(q); }
+    }
+    function render(q, results) {
+      if (!drop) return;
+      drop.textContent = '';
+      if (isQuestion(q)) {
+        var ar = el('a', 'ask-row');
+        ar.href = '/ask?q=' + encodeURIComponent(q);
+        ar.appendChild(el('span', 'tag', 'Ask'));
+        ar.appendChild(el('span', 'q', '\u201C' + q + '\u201D'));
+        ar.appendChild(el('span', 'go', 'answer \u21B5'));
+        drop.appendChild(ar);
+      }
+      if (!results.length) {
+        drop.appendChild(el('div', 'empty-row', 'No matches in this build.'));
+      }
+      results.slice(0, 8).forEach(function (r) {
+        var a = el('a', (drop.classList.contains('minidrop') ? 'mrow' : 'row'));
+        a.href = '/' + (r.kind === 'spell' ? 'spells' : 'items') + '/' + encodeURIComponent(r.id);
+        a.appendChild(iconTile(r.icon_id, drop.classList.contains('minidrop') ? 'mtile' : 'ric'));
+        var kind = el('span', 'kind' + (r.kind === 'spell' ? ' spell' : ''), r.kind);
+        a.appendChild(kind);
+        var name = el('span', 'n', r.name || ('#' + r.id));
+        if (r.kind === 'item' && QUALITY[r.quality_id]) name.style.color = QUALITY[r.quality_id];
+        if (r.kind === 'spell') name.style.color = '#8fb3e8';
+        a.appendChild(name);
+        a.appendChild(el('span', 'id', '#' + r.id));
+        drop.appendChild(a);
+      });
+      var va = el('a', 'viewall', 'View all search results \u2192');
+      va.href = '/search?q=' + encodeURIComponent(q);
+      drop.appendChild(va);
+      drop.classList.add('show');
+    }
+    setPill(input.value);
+    input.addEventListener('input', function () {
+      var q = input.value;
+      setPill(q);
+      var hint = document.getElementById('askHint');
+      if (hint) hint.classList.toggle('show', isQuestion(q));
+      if (timer) clearTimeout(timer);
+      if (!q.trim()) { closeDrop(drop); return; }
+      timer = setTimeout(function () {
+        fetch('/api/v1/search?q=' + encodeURIComponent(q.trim()) + '&limit=8')
+          .then(function (r) { return r.ok ? r.json() : { results: [] }; })
+          .then(function (data) { if (input.value === q) render(q, data.results || []); })
+          .catch(function () { /* dropdown is a preview; the page still submits */ });
+      }, 150);
+    });
+    input.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') closeDrop(drop);
+      if (ev.key === 'Enter' && !form) { ev.preventDefault(); go(input.value); }
+    });
+    if (pill) pill.addEventListener('click', function () { go(input.value); });
+    if (form) form.addEventListener('submit', function (ev) {
+      if (isQuestion(input.value)) { ev.preventDefault(); go(input.value); }
+    });
+    document.addEventListener('click', function (ev) {
+      if (!wrap.contains(ev.target)) closeDrop(drop);
+    });
+  }
+  document.querySelectorAll('.omni input, .minibar input').forEach(wire);
+  document.querySelectorAll('.ex[data-q]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var hero = document.querySelector('.omniwrap input');
+      if (!hero) return;
+      hero.value = b.getAttribute('data-q');
+      hero.dispatchEvent(new Event('input', { bubbles: true }));
+      hero.focus();
+    });
+  });
+  document.addEventListener('keydown', function (ev) {
+    var tag = (ev.target && ev.target.tagName) || '';
+    if (ev.key === '/' && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+      var first = document.querySelector('.omni input, .minibar input');
+      if (first) { ev.preventDefault(); first.focus(); }
+    }
+  });
+  document.querySelectorAll('.frow').forEach(function (row) {
+    row.addEventListener('click', function () { row.classList.toggle('open'); });
+  });
+  document.querySelectorAll('.tab[data-f]').forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      document.querySelectorAll('.tab[data-f]').forEach(function (t) { t.classList.toggle('on', t === tab); });
+      var f = tab.getAttribute('data-f');
+      document.querySelectorAll('.srow[data-kind]').forEach(function (r) {
+        r.style.display = (f === 'all' || r.getAttribute('data-kind') === f) ? '' : 'none';
+      });
+    });
+  });
+})();
+"""
+
+
+def _html_page(title: str, body: str, *, drawer_html: str = "") -> str:
+    if not drawer_html:
+        drawer_html = (
+            '<div class="drawer-inner"><div>Build banner<b>record pages carry the build</b></div>'
+            "<div>Provenance<b>shown per record, behind each row</b></div></div>"
+        )
     return f"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{escape(title)} — Notthott</title>
-<style>
-  :root {{ color-scheme: light dark; }}
-  body {{ font: 16px/1.5 system-ui, sans-serif; margin: 0; padding: 0 1rem 3rem; }}
-  header {{ display: flex; gap: 1rem; align-items: baseline; padding: 1rem 0; border-bottom: 1px solid #8884; }}
-  header a {{ font-weight: 700; text-decoration: none; }}
-  header span {{ color: #666; }}
-  main {{ max-width: 62rem; margin: 1rem auto; }}
-  footer {{ margin-top: 3rem; border-top: 1px solid #8884; padding-top: 1rem; color: #666; font-size: .9rem; }}
-  table {{ border-collapse: collapse; width: 100%; margin: .5rem 0 1rem; }}
-  th, td {{ border-bottom: 1px solid #8884; padding: .45rem .5rem; text-align: left; vertical-align: top; }}
-  th {{ width: 12rem; font-weight: 600; overflow-wrap: anywhere; }}
-  td {{ overflow-wrap: anywhere; }}
-  summary {{ min-height: 24px; padding: .3rem .4rem; cursor: pointer; font-weight: 700; }}
-  .source-chip {{ font-size: .75rem; border: 1px solid #8884; border-radius: 999px; padding: .1rem .45rem; margin-left: .4rem; white-space: nowrap; }}
-  .pin-note {{ border: 1px solid #8884; border-radius: .4rem; padding: .75rem; margin: 1rem 0; }}
-  .banner {{ border: 1px solid #8884; border-radius: .4rem; padding: .75rem; margin: 1rem 0; display: flex; flex-wrap: wrap; gap: .5rem 1rem; }}
-  .badge {{ display: inline-block; padding: .15rem .5rem; border-radius: 999px; font-weight: 700; font-size: .85rem; }}
-  .good {{ background: #146c2e22; color: #146c2e; }}
-  .warn {{ background: #9a670022; color: #9a6700; }}
-  .bad {{ background: #cf222e22; color: #cf222e; }}
-  .info {{ background: #0969da22; color: #0969da; }}
-  .missing {{ color: #cf222e; }}
-  .empty {{ color: #666; font-style: italic; }}
-  form {{ display: grid; gap: .6rem; max-width: 40rem; }}
-  label {{ display: grid; gap: .25rem; font-weight: 600; }}
-  input, select, textarea {{ font: inherit; padding: .4rem; }}
-  textarea {{ min-height: 5rem; }}
-  button {{ font: inherit; padding: .5rem .9rem; cursor: pointer; }}
-  .muted {{ color: #666; }}
-  .error {{ color: #cf222e; }}
-  /* WCAG 2.5.8 (AA): every pointer target at least 24px tall. Body text is
-     16px/1.5 (24px line box), so vertical padding lifts links clear of 24px. */
-  a {{ display: inline-block; padding: .3rem .4rem; }}
-  li a {{ display: block; padding: .35rem .4rem; }}
-  header a {{ padding: .3rem .4rem; }}
-</style>
+<style>{_SHELL_CSS}</style>
 </head>
 <body>
-<header><a href="/">Notthott</a> <span>vertical slice · local read-only</span></header>
+<nav class="top">
+  <div class="nav-inner">
+    <a class="logo" href="/">Notth<em>ott</em></a>
+    <div class="miniwrap"><div class="minibar"><input type="text" placeholder="Search, or ask…" autocomplete="off" spellcheck="false" aria-label="Search, or ask"><button type="button" class="mpill" aria-label="Search">SEARCH</button></div><div class="minidrop"></div></div>
+    <span class="navlinks"><a href="/search">Items</a><span class="nolink">Spells</span><a href="/ask">Ask</a><a href="/corrections">Corrections</a><span class="nolink">Sources</span></span>
+    <button type="button" class="build-chip" id="buildBtn" aria-expanded="false" aria-controls="drawer"><span class="pulse"></span>Details</button>
+  </div>
+  <div class="drawer" id="drawer">{drawer_html}</div>
+</nav>
 <main>
 {body}
 </main>
-<footer>Single-record reads. No bulk export. Build/locale/hotfix provenance is shown per record.</footer>
+<footer>
+  <div>Deterministic answers only — no guessing. Every value traces to a row in the pinned export.</div>
+  <p class="disclaimer">{escape(_FOOTER_DISCLAIMER)}</p>
+</footer>
+<script>{_SHELL_JS}</script>
 </body>
 </html>"""
 
 
 def _banner_html(conn: sqlite3.Connection) -> str:
+    """Build metadata for the header Details drawer (behind disclosure)."""
     m = schema.meta(conn)
     build = m.get("build_version") or "unknown"
     key = m.get("build_key") or "—"
@@ -158,13 +574,15 @@ def _banner_html(conn: sqlite3.Connection) -> str:
     exported = m.get("exported_at") or "—"
     tool = f"forever-db {m.get('tool_version')}" if m.get("tool_version") else "—"
     return (
-        '<section class="banner"><strong>Build banner</strong>'
-        f"<span>{build}</span><span>{escape(key)}</span><span>{escape(locale)}</span>"
-        f"<span>DBCache: {escape(status)} {sha}</span>"
-        f"<span>exported {escape(exported)}</span><span>{escape(tool)}</span>"
-        "</section>"
+        '<div class="drawer-inner">'
+        f"<div>Build banner<b>{escape(build)}</b></div>"
+        f"<div>Build key<b>{escape(key)}</b></div>"
+        f"<div>Locale<b>{escape(locale)}</b></div>"
+        f"<div>Hotfix state<b>{escape(status)} · {escape(sha)}</b></div>"
+        f"<div>Exported<b>{escape(exported)}</b></div>"
+        f"<div>Tool<b>{escape(tool)}</b></div>"
+        "</div>"
     )
-
 
 from .search_merge import merge_search_rows
 
@@ -335,36 +753,128 @@ def _search_total(conn: sqlite3.Connection, query: str) -> int:
     return int(row[0])
 
 
+def _question_like(query: str) -> bool:
+    """True when the omnibar should treat the text as a question (ask engine)."""
+    q = query.strip()
+    return bool(q) and (
+        q.endswith("?")
+        or re.match(r"(what|who|does|is|how|where|when|which|compare)\b", q, re.I) is not None
+    )
+
+
+def _icon_tile_html(icon_id: object, css_class: str = "ric") -> str:
+    """Icon tile: "?" glyph underlay plus a same-origin image when the export
+    carries an icon file ID. The image is relative (``/icons/...``) so it works
+    behind any reverse proxy; when no ``--icons-dir`` is configured the request
+    404s and the onerror handler removes the image, leaving the honest "?"."""
+    inner = '<span class="noicon">?</span>'
+    if isinstance(icon_id, int) and not isinstance(icon_id, bool) and icon_id > 0:
+        inner += (
+            f'<img src="/icons/{icon_id}.png" alt="" '
+            'onerror="this.remove()">'
+        )
+    return f'<span class="{css_class}">{inner}</span>'
+
+
+def _quality_style(quality_id: object) -> str:
+    color = _QUALITY_COLORS.get(quality_id) if isinstance(quality_id, int) else None
+    return f' style="color:{color}"' if color else ""
+
+
 def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connection | None = None) -> str:
     form = (
-        '<form method="get" action="/search">'
-        "<label>Search items/spells"
-        f'<input name="q" value="{escape(query)}" placeholder="name or ID" autofocus>'
-        "</label><button type=\"submit\">Search</button></form>"
+        '<div class="omniwrap"><form class="omni" method="get" action="/search">'
+        '<span class="icon" aria-hidden="true">⌕</span>'
+        f'<input name="q" value="{escape(query, quote=True)}" placeholder="Search, or ask a question…" autocomplete="off" spellcheck="false" aria-label="Search, or ask">'
+        f'<button type="button" class="mode-pill{" ask" if _question_like(query) else ""}">{"ASK" if _question_like(query) else "SEARCH"}</button>'
+        "<kbd>/</kbd></form>"
+        '<div class="drop"></div></div>'
+    )
+    hint = (
+        '<div class="ask-hint show">That reads like a <b>question</b> — the omnibar above answers '
+        "these from the pinned export, with sources. This page shows <b>search</b> results only.</div>"
+        if _question_like(query) else '<div class="ask-hint" id="askHint"></div>'
+    )
+    # Live question hint target for pages where the query is not (yet) a question.
+    hint = hint.replace('class="ask-hint"', 'class="ask-hint" id="askHint"', 1) if 'id="askHint"' not in hint else hint
+    crumb = (
+        '<div class="crumb"><a href="/">Home</a><span class="sep">›</span>Search'
+        + (f'<span class="sep">›</span><span class="here">“{escape(query)}”</span>' if query.strip() else "")
+        + "</div>"
     )
     if not query.strip():
-        return form + '<p class="muted">Search by name or ID. Results are capped at 20; there is no bulk export.</p>'
+        idle = (
+            '<div class="state"><div class="t">The full list behind the omnibar.</div>'
+            '<p class="m">Same engine, same ranking — up to <b>20 rows</b> per query, every value '
+            "traced to the pinned export. Quests are not searchable in this build and are absent "
+            'rather than faked.</p><div class="examples left">'
+            '<button type="button" class="ex" data-q="thunder">thunder</button>'
+            '<button type="button" class="ex" data-q="thunderfury">thunderfury</button>'
+            '<button type="button" class="ex" data-q="worn">worn</button>'
+            '<button type="button" class="ex" data-q="19019">19019</button>'
+            "</div></div>"
+        )
+        return f'<div class="wrap-detail">{crumb}{form}{hint}<div style="margin-top:28px">{idle}</div></div>'
 
     rows = fts.search(fts_conn, query, MAX_RESULTS) if fts_conn is not None else _search_rows(conn, query)
-    if not rows:
-        return form + "<p>No matches.</p>"
-
-    # Same honest total the JSON API reports (`total`/`capped`): `len(rows)` is
-    # only the capped page, so say "showing X of Y" rather than a bare count.
     total = fts.search_total(fts_conn, query) if fts_conn is not None else _search_total(conn, query)
+    if not rows:
+        nomatch = (
+            '<div class="state"><div class="t">No matches.</div>'
+            '<p class="m">Check spelling. Try fewer letters — the search matches numbers first, '
+            "then exact names, then names starting with what you typed, then names containing it."
+            '</p><div class="examples left">'
+            '<button type="button" class="ex" data-q="thunderfury">thunderfury</button>'
+            '<button type="button" class="ex" data-q="worn">worn</button>'
+            "</div></div>"
+        )
+        return f'<div class="wrap-detail">{crumb}{form}{hint}<div style="margin-top:28px">{nomatch}</div></div>'
+
+    hits = _search_row_fields(conn, rows)
+    n_items = sum(1 for h in hits if h["kind"] == "item")
+    n_spells = sum(1 for h in hits if h["kind"] == "spell")
     if total > len(rows):
         summary = (
-            f"<p>Showing <strong>{len(rows)}</strong> of <strong>{total}</strong> "
-            f"matching records (cap {MAX_RESULTS}). Refine the search to narrow it down.</p>"
+            f"Showing <strong>{len(rows)}</strong> of <strong>{total}</strong> matching records "
+            f"— at most {MAX_RESULTS} are shown per search. Refine the search to narrow it down."
         )
     else:
-        summary = f"<p><strong>{total}</strong> result{'s' if total != 1 else ''} — the complete match set.</p>"
+        summary = (
+            f"<strong>{total}</strong> matching record{'s' if total != 1 else ''} in the export — "
+            "this is the complete match set, not the first page of a longer list."
+        )
+    row_html = []
+    for hit in hits:
+        kind = str(hit["kind"])
+        name = str(hit["name"] or "—")
+        style = _quality_style(hit.get("quality_id")) if kind == "item" else ' style="color:#8fb3e8"'
+        dep = '<span class="dep">DEPRECATED</span>' if ask_engine.is_deprecated_name(name) else ""
+        row_html.append(
+            f'<a class="srow" data-kind="{escape(kind)}" href="/{escape(kind)}s/{int(hit["id"])}">'
+            f'{_icon_tile_html(hit.get("icon_id"))}'
+            f'<span class="kind{" spell" if kind == "spell" else ""}">{escape(kind)}</span>'
+            f'<span class="n"{style}>{escape(name)}</span>{dep}'
+            f'<span class="id">#{int(hit["id"])}</span></a>'
+        )
+    head = (
+        '<div class="rhead"><span class="rcount"><span class="n">' + str(total) + "</span> result"
+        + ("s" if total != 1 else "")
+        + '</span><span class="rmeta">Reported from the pinned export, not guessed.</span></div>'
+    )
+    tabs = (
+        '<div class="tabs" role="tablist">'
+        f'<button type="button" class="tab on" data-f="all">All<span class="cnt">{len(hits)}</span></button>'
+        f'<button type="button" class="tab" data-f="item">Items<span class="cnt">{n_items}</span></button>'
+        f'<button type="button" class="tab" data-f="spell">Spells<span class="cnt">{n_spells}</span></button>'
+        "</div>"
+    )
+    return (
+        f'<div class="wrap-detail">{crumb}{form}{hint}{head}{tabs}'
+        f'<div class="results">{"".join(row_html)}</div>'
+        f'<div class="capnote">{summary}</div></div>'
+    )
 
-    items = []
-    for kind, ident, name in rows:
-        url = f"/{kind}s/{ident}"
-        items.append(f'<li><a href="{url}">{escape(kind.title())} {ident} — {escape(name or "—")}</a></li>')
-    return form + summary + f"<ul>{''.join(items)}</ul>"
+
 
 
 # Human-readable names for the two Item enums a lay reader meets on the HTML
@@ -398,6 +908,15 @@ _ITEM_SUBCLASS_NAMES = {
 }
 
 
+_INVENTORY_TYPE_NAMES = {
+    1: "Head", 2: "Neck", 3: "Shoulder", 4: "Shirt", 5: "Chest", 6: "Waist",
+    7: "Legs", 8: "Feet", 9: "Wrist", 10: "Hands", 11: "Finger", 12: "Trinket",
+    13: "One-Hand", 14: "Shield", 15: "Ranged", 16: "Back", 17: "Two-Hand",
+    18: "Bag", 19: "Tabard", 20: "Robe", 21: "Main Hand", 22: "Off Hand",
+    23: "Holdable", 24: "Ammo", 25: "Thrown",
+}
+
+
 def _item_field_display(field: str, value: object, fields: dict) -> str:
     """HTML display text for one item field: decoded enums, honest level 0."""
     if field == "class_id" and isinstance(value, int):
@@ -406,6 +925,9 @@ def _item_field_display(field: str, value: object, fields: dict) -> str:
     if field == "subclass_id" and isinstance(value, int):
         per_class = _ITEM_SUBCLASS_NAMES.get(fields.get("class_id"))
         name = per_class.get(value) if per_class else None
+        return f"{name} ({value})" if name else str(value)
+    if field == "inventory_type" and isinstance(value, int):
+        name = _INVENTORY_TYPE_NAMES.get(value)
         return f"{name} ({value})" if name else str(value)
     if field == "quality_id" and value is not None:
         name = ask_engine.quality_name(value)
@@ -419,83 +941,197 @@ def _item_field_display(field: str, value: object, fields: dict) -> str:
 
 
 def _detail_html(conn: sqlite3.Connection, kind: str, ident: int, rec: dict) -> tuple[int, str]:
-    banner = _banner_html(conn)
+    drawer = _banner_html(conn)
     if rec["availability"] == "not_available":
-        body = f"<h1>Not available</h1><p>No {escape(kind)} record with ID {ident}.</p>{banner}"
-        return 404, _html_page(f"{kind} {ident} not available", body)
-
-    fields = ITEM_FIELDS if kind == "item" else SPELL_FIELDS
-    if kind == "item":
-        # Lay-reader order on the shareable page: what it is and what level it
-        # needs come before the raw classification ids (now decoded in place).
-        fields = (
-            "name", "description", "item_level", "required_level", "quality_id",
-            "class_id", "subclass_id", "inventory_type", "material", "icon_id",
+        body = (
+            '<div class="wrap-detail"><div class="crumb"><a href="/">Home</a></div>'
+            f"<h1>Not available</h1><p>No {escape(kind)} record with ID {ident}.</p></div>"
         )
+        return 404, _html_page(f"{kind} {ident} not available", body, drawer_html=drawer)
+
+    fields = rec["fields"]
+    prov = rec.get("provenance") or {}
+    name = fields.get("name") or "not available"
+    is_item = kind == "item"
+
+    def display(field: str, value: object) -> str:
+        if value is None:
+            return '<span class="missing">not in export</span>'
+        if value == "":
+            return '<span class="empty">empty — present, no text</span>'
+        if is_item:
+            return _item_field_display(field, value, fields)
+        return escape(str(value))
+
+    class_word = _ITEM_CLASS_NAMES.get(fields.get("class_id")) if is_item else None
+    subclass_word = None
+    if is_item:
+        per_class = _ITEM_SUBCLASS_NAMES.get(fields.get("class_id"))
+        subclass_word = per_class.get(fields.get("subclass_id")) if per_class else None
+    inv_word = _INVENTORY_TYPE_NAMES.get(fields.get("inventory_type")) if is_item else None
+    type_parts = [w for w in (class_word, subclass_word, inv_word) if w]
+    type_line = " · ".join(type_parts) if type_parts else ("Item" if is_item else "Spell")
+
+    # Tooltip hero card: in-game look, raw values only, no build line (that
+    # lives in the header Details drawer now).
+    h1_style = _quality_style(fields.get("quality_id")) if is_item else ' style="color:#8fb3e8"'
+    icon = _icon_tile_html(fields.get("icon_id") if is_item else None, "tt-icon")
+    tt_lines = []
+    if is_item and fields.get("item_level") is not None:
+        tt_lines.append(f'<div class="tt-line">Item Level {escape(str(fields["item_level"]))}</div>')
+    if is_item and fields.get("required_level") is not None:
+        req = fields["required_level"]
+        req_text = "No minimum level" if req == 0 else f"Requires Level {req}"
+        tt_lines.append(f'<div class="tt-line req">{escape(req_text)}</div>')
+    desc = fields.get("description")
+    if desc:
+        tt_lines.append(f'<div class="tt-desc">{escape(str(desc))}</div>')
+    if not is_item and fields.get("aura_description"):
+        tt_lines.append(f'<div class="tt-aura">{escape(str(fields["aura_description"]))}</div>')
+    if rec["availability"] == "partial" or rec.get("missing"):
+        tt_lines.append('<div class="tt-partial">Some fields are not in this export — see below.</div>')
+    ttcard = (
+        '<div class="ttcard"><div class="tt-head">' + icon
+        + f"<h1{h1_style}>{escape(str(name))}</h1></div>"
+        + f'<div class="tt-type">{escape(type_line)}</div>'
+        + "".join(tt_lines) + "</div>"
+    )
+
+    # Plain-language first line beside the hero.
+    if is_item:
+        bits = []
+        if fields.get("item_level") is not None:
+            bits.append(f"Item Level {fields['item_level']}")
+        if fields.get("required_level") is not None:
+            bits.append("no minimum level" if fields["required_level"] == 0 else f"requires level {fields['required_level']}")
+        first = f"{name} — {escape(type_line)}" + (f", {', '.join(bits)}." if bits else ".")
+    else:
+        sub = fields.get("subtext")
+        first = escape(str(name)) + (f" — {escape(str(sub))}." if sub else " — a spell in this export.")
+
     field_labels = {
         "name": "Name", "description": "Description", "item_level": "Item level",
         "required_level": "Required level", "quality_id": "Quality",
         "class_id": "Class", "subclass_id": "Subclass",
         "inventory_type": "Inventory type", "material": "Material", "icon_id": "Icon file ID",
+        "subtext": "Subtext", "aura_description": "Aura description",
     }
-    field_rows = "".join(
-        f"<tr><th>{escape(field_labels.get(f, f))}</th><td>"
-        f"{_item_field_display(f, rec['fields'].get(f), rec['fields']) if kind == 'item' else _fmt(rec['fields'].get(f))}"
-        f"</td></tr>"
-        for f in fields
-    )
-    prov_rows = "".join(
-        "<tr>"
-        f"<th>{escape(f)}</th>"
-        f"<td>{escape(p.get('source') or '—')}</td>"
-        f"<td>{escape(p.get('status') or '—')}</td>"
-        f"<td>{escape(p.get('build') or '—')}</td>"
-        f"<td>{escape(p.get('locale') or '—')}</td>"
-        "</tr>"
-        for f, p in rec["provenance"].items()
-    )
-    missing = ", ".join(rec.get("missing") or []) or "—"
-    gaps = ", ".join(rec.get("gaps") or []) or "—"
-    name = rec["fields"].get("name") or "not available"
+    if is_item:
+        grid_fields = ("name", "description", "item_level", "required_level", "quality_id",
+                       "class_id", "subclass_id", "inventory_type")
+    else:
+        grid_fields = ("name", "subtext", "description", "aura_description")
+    grid_rows = ""
+    for f in grid_fields:
+        p = prov.get(f) or {}
+        prov_spans = "".join(
+            f"<span>{escape(label)} <b>{escape(str(p.get(key) or '—'))}</b></span>"
+            for label, key in (("source", "source"), ("status", "status"), ("build", "build"), ("locale", "locale"))
+        )
+        grid_rows += (
+            f'<div class="frow"><span class="fl">{escape(field_labels.get(f, f))}</span>'
+            f'<span class="fv">{display(f, fields.get(f))}</span></div>'
+            f'<div class="prov">{prov_spans}</div>'
+        )
+
+    # Full provenance behind one disclosure — including the raw Material /
+    # Icon file ID values, which stay out of the primary grid (RED-6b).
+    prov_rows = ""
+    for f, p in prov.items():
+        value_text = _item_field_display(f, fields.get(f), fields) if is_item else _fmt(fields.get(f))
+        prov_rows += (
+            f"<tr><th>{escape(f)}</th><td>{value_text}</td>"
+            f"<td>{escape(p.get('source') or '—')}</td><td>{escape(p.get('status') or '—')}</td>"
+            f"<td>{escape(p.get('build') or '—')}</td><td>{escape(p.get('locale') or '—')}</td></tr>"
+        )
 
     extra = ""
     conflicts = rec.get("conflicts") or []
     if conflicts:
         rows = "".join(
-            "<tr>"
-            f"<td>{escape(c.get('field', '—'))}</td>"
-            f"<td>{_fmt(c.get('client'))}</td>"
-            f"<td>{_fmt(c.get('secondary'))}</td>"
-            "</tr>"
-            for c in conflicts
+            f"<tr><td>{escape(c.get('field', '—'))}</td><td>{_fmt(c.get('client'))}</td>"
+            f"<td>{_fmt(c.get('secondary'))}</td></tr>" for c in conflicts
         )
         extra += (
-            "<section><h2>Secondary source conflicts</h2>"
-            "<table><tr><th>Field</th><th>Client</th><th>Secondary</th></tr>"
-            f"{rows}</table>"
-            "<p class=\"muted\">The client value remains primary; review the secondary value and open a correction.</p>"
-            "</section>"
+            "<section><h2>Secondary source conflicts</h2><table><tr><th>Field</th><th>Client</th>"
+            f"<th>Secondary</th></tr>{rows}</table>"
+            '<p class="muted">The client value remains primary; review the secondary value and open a correction.</p></section>'
         )
     stale = rec.get("stale") or {}
     if stale.get("reasons"):
         extra += (
             "<section><h2>Stale secondary source</h2>"
             f"<p>{escape('; '.join(stale.get('reasons') or []))}</p>"
-            "<p class=\"muted\">The client value remains primary; do not treat the secondary snapshot as current.</p>"
-            "</section>"
+            '<p class="muted">The client value remains primary; do not treat the secondary snapshot as current.</p></section>'
         )
 
+    effects_html = ""
+    if not is_item:
+        tokens: list[str] = []
+        # finditer over the joined text keeps token order and full token text
+        joined = "\n".join(str(fields.get(f) or "") for f in ("description", "subtext", "aura_description"))
+        seen: set[str] = set()
+        for m in ask_engine._PLACEHOLDER_RE.finditer(joined):
+            if m.group(0) not in seen:
+                seen.add(m.group(0))
+                tokens.append(m.group(0))
+        values = ask_engine.spell_effect_values(conn, ident)
+        erows = ""
+        for tok in tokens:
+            if tok in values:
+                erows += f'<div class="erow"><span class="tok">{escape(tok)}</span><span class="val">{escape(values[tok])}</span></div>'
+            else:
+                erows += f'<div class="erow"><span class="tok">{escape(tok)}</span><span class="val unres">not resolved in this view</span></div>'
+        if tokens:
+            effects_html = (
+                '<div class="effects"><div class="effects-head"><h2>Template variables</h2>'
+                f'<span class="hint">{len(tokens)} shown of {len(tokens)} template variables found</span></div>'
+                + erows
+                + '<details><summary>Where this came from</summary><p class="muted">Resolved values come from '
+                  "client:SpellEffect rows for this spell. Anything not listed there is shown as not resolved "
+                  "rather than guessed.</p></details></div>"
+            )
+
+    missing_note = ""
+    if rec.get("missing"):
+        missing_note = (
+            '<div class="missing-note"><b>Some fields are not in this export.</b> '
+            f"Missing: {escape(', '.join(rec.get('missing') or []))}. "
+            f"Gaps: {escape(', '.join(rec.get('gaps') or []) or '—')}.</div>"
+        )
+
+    crumb_parts = [f'<a href="/search">{"Items" if is_item else "Spells"}</a>']
+    if is_item and class_word:
+        crumb_parts.append(f'<span class="sep">›</span>{escape(class_word)}')
+    crumb_parts.append(f'<span class="sep">›</span>{escape(str(name))}')
+    crumb = f'<div class="crumb">{"".join(crumb_parts)}</div>'
+
+    correction_field = "description" if is_item else "description"
     body = f"""
-<h1>{escape(kind.title())} {ident} — {escape(name)}</h1>
+<div class="wrap-detail">
+{crumb}
+<div class="hero-detail">
+{ttcard}
+<div class="titleblock">
+<div class="titlecard"><span class="idchip{' spell' if not is_item else ''}">{escape(kind)} · {ident}</span></div>
+<div class="typeline">{escape(type_line)}</div>
+<p class="firstline">{first}</p>
 {_badge(rec['availability'])}
-{banner}
+</div>
+</div>
 {extra}
-<section><h2>Fields</h2><table>{field_rows}</table></section>
-<section><h2>Missing / gaps</h2><p><strong>Missing:</strong> {escape(missing)}<br><strong>Gaps:</strong> {escape(gaps)}</p></section>
-<section><h2>Provenance</h2><table><tr><th>Field</th><th>Source</th><th>Status</th><th>Build</th><th>Locale</th></tr>{prov_rows}</table></section>
-<p><a href="/">Search</a> · <a href="/api/v1/{kind}s/{ident}">JSON</a></p>
+<p class="srchint">Where this came from — select any row to see its source.</p>
+<div class="grid">{grid_rows}</div>
+{effects_html}
+{missing_note}
+<details><summary>Where this came from</summary><table><tr><th>Field</th><th>Value</th><th>Source</th><th>Status</th><th>Build</th><th>Locale</th></tr>{prov_rows}</table></details>
+<div class="cta"><a class="cbtn" href="/corrections?kind={escape(kind)}&amp;id={ident}&amp;field={escape(correction_field)}">Something wrong? Propose a correction</a><span class="ctatext">A person reviews it first — nothing on this page changes on its own.</span></div>
+<p><a class="t" href="/api/v1/{escape(kind)}s/{ident}">JSON</a></p>
+</div>
 """
-    return 200, _html_page(f"{kind} {ident}", body)
+    return 200, _html_page(f"{kind} {ident}", body, drawer_html=drawer)
+
+
 
 
 
@@ -554,8 +1190,8 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict) -> tuple[int, s
     pin_note = world.get("pin_note") or ""
     pin_html = f'<p class="pin-note">{_qescape(pin_note)}</p>' if pin_note else ""
     if rec["availability"] == "not_available":
-        body = f"<h1>Not available</h1><p>No quest record with ID {ident}.</p>{pin_html}{banner}"
-        return 404, _html_page(f"quest {ident} not available", body)
+        body = f"<h1>Not available</h1><p>No quest record with ID {ident}.</p>{pin_html}"
+        return 404, _html_page(f"quest {ident} not available", body, drawer_html=banner)
 
     fields = rec["fields"]
     prov = rec["provenance"]
@@ -675,12 +1311,146 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict) -> tuple[int, s
 <p>{_qescape(first_line)}</p>
 {_badge(rec['availability'])}
 {pin_html}
-{banner}
 <section><h2>Details</h2><table>{''.join(rows)}</table></section>
 <details><summary>Where this came from</summary><table>{prov_rows}</table></details>
 <p><a href="/">Search</a> · <a href="/api/v1/quests/{ident}">JSON</a></p>
 """
-    return 200, _html_page(f"quest {ident}", body)
+    return 200, _html_page(f"quest {ident}", body, drawer_html=banner)
+
+
+def _home_html(conn: sqlite3.Connection) -> str:
+    srchint = "Search by name or ID, or ask a question. Answers cite the build row they came from — reported, not guessed."
+    return f"""
+<div class="wrap-home">
+<h1 class="hero-h">Don’t search. <em>Ask.</em></h1>
+<p class="sub">Or do search — the bar below does both, and always tells you where the answer came from.</p>
+<div class="omniwrap"><form class="omni" method="get" action="/search">
+<span class="icon" aria-hidden="true">⌕</span>
+<input name="q" placeholder="Search, or ask a question…" autocomplete="off" spellcheck="false" aria-label="Search, or ask">
+<button type="button" class="mode-pill">SEARCH</button><kbd>/</kbd></form>
+<div class="drop"></div>
+<div class="examples">
+<button type="button" class="ex" data-q="thunderfury">thunderfury</button>
+<button type="button" class="ex" data-q="worn shortsword">worn shortsword</button>
+<button type="button" class="ex q" data-q="what is the item level of Thunderfury?">“what is the item level of Thunderfury?”</button>
+<button type="button" class="ex q" data-q="compare Worn Shortsword and Worn Wooden Shield">“compare Worn Shortsword and Worn Wooden Shield”</button>
+</div></div>
+<p class="srchint" style="text-align:center">{srchint}</p>
+</div>
+"""
+
+
+def _ask_html(conn: sqlite3.Connection, query: str) -> str:
+    form = (
+        '<div class="omniwrap" style="margin-top:18px"><form class="omni" method="get" action="/ask">'
+        '<span class="icon" aria-hidden="true">⌕</span>'
+        f'<input name="q" value="{escape(query, quote=True)}" placeholder="Ask a question…" autocomplete="off" spellcheck="false" aria-label="Ask a question">'
+        '<button type="button" class="mode-pill ask">ASK</button><kbd>/</kbd></form>'
+        '<div class="drop"></div></div>'
+    )
+    examples = (
+        '<div class="examples left">'
+        '<button type="button" class="ex q" data-q="what is the item level of Worn Shortsword?">what is the item level of Worn Shortsword?</button>'
+        '<button type="button" class="ex q" data-q="does spell 87 exist?">does spell 87 exist?</button>'
+        '<button type="button" class="ex q" data-q="compare Worn Shortsword and Worn Wooden Shield">compare Worn Shortsword and Worn Wooden Shield</button>'
+        "</div>"
+    )
+    crumb = '<div class="crumb"><a href="/">Home</a><span class="sep">›</span>Ask</div>'
+    head = crumb + "<h1>Ask</h1>" + form
+    if not query.strip():
+        return (
+            f'<div class="wrap-detail">{head}{examples}'
+            '<p class="muted" style="margin-top:18px">Ask below and the answer lands here — echoed '
+            "question, answer, and where it came from. Each question stands on its own.</p></div>"
+        )
+    view = _ask_view(conn, query)
+    cand_html = ""
+    candidates = view.get("candidates") or []
+    if candidates:
+        rows = ""
+        for c in candidates:
+            kind = str(c.get("kind") or "item")
+            style = _quality_style(c.get("quality_id")) if kind == "item" else ' style="color:#8fb3e8"'
+            meta = [f"#{c.get('id')}"]
+            if c.get("item_level") is not None:
+                meta.append(f"item level {c['item_level']}")
+            if c.get("quality"):
+                meta.append(f"quality {c['quality']}")
+            dep = '<span class="dep">DEPRECATED</span>' if c.get("deprecated") else ""
+            rows += (
+                f'<a class="cand" href="/{escape(kind)}s/{int(c["id"])}">'
+                f'<span class="n"{style}>{escape(str(c.get("name") or ""))}</span>{dep}'
+                f'<span class="meta">{" · ".join(escape(m) for m in meta)}</span></a>'
+            )
+        cand_html = f'<div class="cands">{rows}</div>'
+    sugg_html = ""
+    suggestions = view.get("suggestions") or []
+    if suggestions:
+        links = ", ".join(
+            f'<a href="/{escape(str(sg.get("kind")))}s/{int(sg["id"])}">{escape(str(sg.get("name") or sg.get("id")))}</a>'
+            for sg in suggestions
+        )
+        sugg_html = f'<div class="missbox">Did you mean: {links}. Suggestions only — not an answer.</div>'
+    trace_html = "".join(f'<span class="t">{escape(str(t))}</span>' for t in view.get("trace") or [])
+    card = (
+        '<div class="card"><div class="qecho">“' + escape(query) + '”</div>'
+        + f'<div class="a-main">{escape(str(view.get("main") or ""))}</div>'
+        + f'<div class="a-body">{escape(str(view.get("body") or ""))}</div>'
+        + cand_html + sugg_html
+        + '<details><summary>Where this came from</summary><div class="trace">'
+        + trace_html
+        + f'</div><p class="muted" style="margin-top:10px">{escape(str(view.get("session_note") or ""))}</p></details>'
+        + "</div>"
+    )
+    return f'<div class="wrap-detail">{head}{examples}{card}</div>'
+
+
+def _corrections_html(params: dict) -> str:
+    kind = params.get("kind", "item")
+    if kind not in ("item", "spell"):
+        kind = "item"
+    ident = params.get("id", "")
+    field = params.get("field", "")
+    sel_item = " selected" if kind == "item" else ""
+    sel_spell = " selected" if kind == "spell" else ""
+    return f"""
+<div class="wrap-wide">
+<div class="crumb"><span>Admin</span><span class="sep">›</span><span>Corrections</span></div>
+<h1>Corrections</h1>
+<p class="sub left">Structured proposals go in, a human decides, and every decision is appended to an audit log. No value on a record page is ever rewritten in place.</p>
+<details><summary>How this works</summary>
+<p class="muted" style="margin-top:10px">Every proposal is kept permanently; nothing is overwritten; the export itself is not changed. A reviewer sees each proposal first — nothing on the record page changes on its own.</p>
+</details>
+<div class="tabs"><a class="tab on" href="/corrections">Propose</a><a class="tab" href="/admin/corrections">Review queue</a></div>
+<div class="two-col">
+<div class="card fcard">
+<h2>Propose a correction</h2>
+<p class="hint">One field per proposal. Every submission is recorded with the value it was compared against.</p>
+<form method="post" action="/corrections">
+<div class="fgrid">
+<div class="frow2"><label class="lbl" for="f-kind">Record</label><div class="ctl"><select id="f-kind" name="kind"><option value="item"{sel_item}>Item</option><option value="spell"{sel_spell}>Spell</option></select></div></div>
+<div class="frow2"><label class="lbl" for="f-id">Record ID</label><div class="ctl"><input id="f-id" name="id" type="number" min="1" required value="{escape(str(ident), quote=True)}"></div></div>
+<div class="frow2"><label class="lbl" for="f-field">Field</label><div class="ctl"><input id="f-field" name="field" required value="{escape(str(field), quote=True)}" placeholder="item: description / spell: description"></div></div>
+<div class="frow2"><label class="lbl" for="f-current">Current value <span class="opt">optional</span></label><div class="ctl"><input id="f-current" name="current"></div></div>
+<div class="frow2"><label class="lbl" for="f-proposed">Proposed value <span class="req">required</span></label><div class="ctl"><textarea id="f-proposed" name="proposed" required></textarea></div></div>
+<div class="frow2"><label class="lbl" for="f-evidence">Source <span class="req">required</span></label><div class="ctl"><textarea id="f-evidence" name="evidence" required placeholder="URL or quote supporting the change"></textarea></div></div>
+<div class="frow2"><label class="lbl" for="f-notes">Note <span class="opt">optional</span></label><div class="ctl"><textarea id="f-notes" name="notes"></textarea></div></div>
+</div>
+<div class="factions"><button class="primary" type="submit">Send for review</button><span class="fhint">Nothing is applied on submit. A reviewer sees it first.</span></div>
+</form>
+</div>
+<aside class="card fcard">
+<h2>What happens next</h2>
+<div class="steps">
+<div class="step"><i>1</i><div><b>Recorded</b>Appended to the audit log with the current value it was compared against.</div></div>
+<div class="step"><i>2</i><div><b>Reviewed</b>A human approves or rejects it, always with a written note.</div></div>
+<div class="step"><i>3</i><div><b>Applied at export</b>Approved values only reach the site after the next export cycle, with the new provenance attached.</div></div>
+</div>
+<p class="muted" style="margin-top:16px">The export row is never edited in place, and nothing changes on a record page on its own.</p>
+</aside>
+</div>
+</div>
+"""
 
 
 def _read_audit(audit_path: Path) -> list[dict]:
@@ -1134,6 +1904,7 @@ class SliceHandler(BaseHTTPRequestHandler):
     secondary_db = ""
     fts_db = ""
     world_db = ""
+    icons_dir = ""
     rate_limits: dict[str, int] | None = None
     _limiter: RateLimiter
     _status = 200
@@ -1167,6 +1938,16 @@ class SliceHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         for key, value in (headers or {}).items():
             self.send_header(key, value)
+        self.end_headers()
+        self.wfile.write(data)
+
+
+    def _send_bytes(self, status: int, data: bytes, content_type: str) -> None:
+        self._status = status
+        self._log_access(status, self._started)
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
 
@@ -1310,19 +2091,31 @@ class SliceHandler(BaseHTTPRequestHandler):
                         self._send_html(503, _html_page("Unavailable", "<p>Search index unavailable.</p>"))
                     return
 
+            icons_match = re.fullmatch(r"/icons/(\d+)\.png", path)
+            if icons_match:
+                icon_file = None
+                if self.icons_dir:
+                    candidate = Path(self.icons_dir) / f"{icons_match.group(1)}.png"
+                    if candidate.is_file():
+                        icon_file = candidate
+                if icon_file is None:
+                    self._send_html(404, _html_page("Not found", "<p>Not found.</p>"))
+                    return
+                self._send_bytes(200, icon_file.read_bytes(), "image/png")
+                return
+
             if path == "/":
-                body = (
-                    "<h1>Notthott vertical slice</h1>"
-                    "<p>Read-only item/spell reference for one pinned build. "
-                    "Search by name or ID; detail pages show provenance and explicit gaps.</p>"
-                    + _search_html(conn, "", fts_conn)
-                )
-                self._send_html(200, _html_page("Notthott", body))
+                self._send_html(200, _html_page("Notthott", _home_html(conn), drawer_html=_banner_html(conn)))
+                return
+
+            if path == "/ask":
+                query = self._one(qs, "q")
+                self._send_html(200, _html_page("Ask", _ask_html(conn, query), drawer_html=_banner_html(conn)))
                 return
 
             if path == "/search":
                 query = self._one(qs, "q")
-                self._send_html(200, _html_page("Search", _search_html(conn, query, fts_conn)))
+                self._send_html(200, _html_page("Search", _search_html(conn, query, fts_conn), drawer_html=_banner_html(conn)))
                 return
 
             if path == "/api/v1/search":
@@ -1445,27 +2238,16 @@ class SliceHandler(BaseHTTPRequestHandler):
                 return
 
             if path == "/corrections":
-                body = (
-                    "<h1>Corrections</h1>"
-                    "<p class=\"muted\">Submit a correction proposal. It is recorded as open; "
-                    "it does not change the source database or an oracle.</p>"
-                    '<form method="post" action="/corrections">'
-                    "<label>Kind<select name=\"kind\"><option value=\"item\">Item</option>"
-                    "<option value=\"spell\">Spell</option></select></label>"
-                    "<label>Record ID<input name=\"id\" type=\"number\" min=\"1\" required></label>"
-                    "<label>Field<input name=\"field\" required "
-                    "placeholder=\"item: description / spell: description\"></label>"
-                    "<label>Current value (optional)<input name=\"current\"></label>"
-                    "<label>Proposed value<textarea name=\"proposed\" required></textarea></label>"
-                    "<label>Evidence (URL or quote)<textarea name=\"evidence\" required></textarea></label>"
-                    "<label>Notes<textarea name=\"notes\"></textarea></label>"
-                    "<button type=\"submit\">Submit correction</button></form>"
-                )
-                self._send_html(200, _html_page("Corrections", body))
+                params = {
+                    "kind": self._one(qs, "kind", "item"),
+                    "id": self._one(qs, "id"),
+                    "field": self._one(qs, "field"),
+                }
+                self._send_html(200, _html_page("Corrections", _corrections_html(params), drawer_html=_banner_html(conn)))
                 return
 
             if path == "/admin/corrections":
-                self._send_html(200, _html_page("Corrections", _admin_html(Path(self.audit_path))))
+                self._send_html(200, _html_page("Corrections", _admin_html(Path(self.audit_path)), drawer_html=_banner_html(conn)))
                 return
 
             self._send_html(404, _html_page("Not found", "<p>Not found.</p>"))
@@ -1651,6 +2433,7 @@ def make_server(
     secondary_db: str | Path | None = None,
     fts_db: str | Path | None = None,
     world_db: str | Path | None = None,
+    icons_dir: str | Path | None = None,
 ) -> ThreadingHTTPServer:
     handler = type(
         "SliceHandler",
@@ -1662,6 +2445,7 @@ def make_server(
             "secondary_db": str(secondary_db) if secondary_db else "",
             "fts_db": str(fts_db) if fts_db else "",
             "world_db": str(world_db) if world_db else "",
+            "icons_dir": str(icons_dir) if icons_dir else "",
             "rate_limits": rate_limits,
             "_limiter": RateLimiter(rate_limits or DEFAULT_RATE_LIMITS),
         },
@@ -1695,6 +2479,7 @@ def serve(args: argparse.Namespace) -> int:
         secondary_db=args.secondary_db,
         fts_db=args.fts_db,
         world_db=getattr(args, "world_db", None),
+        icons_dir=getattr(args, "icons_dir", None),
         rate_limits=rate_limits,
     )
     print(f"Notthott slice listening on http://{args.host}:{args.port} (db={args.db})")

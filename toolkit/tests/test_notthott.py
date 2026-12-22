@@ -312,7 +312,8 @@ class ServerTests(unittest.TestCase):
     def test_home_and_item_detail(self):
         status, body = self._get("/")
         self.assertEqual(status, 200)
-        self.assertIn("Notthott vertical slice", body)
+        self.assertIn("Don’t search.", body)
+        self.assertIn("<em>Ask.</em>", body)
         status, body = self._get("/items/25")
         self.assertEqual(status, 200)
         self.assertIn("Worn Shortsword", body)
@@ -328,8 +329,8 @@ class ServerTests(unittest.TestCase):
         self.assertIn("Weapon (2)", body)
         self.assertIn("Sword (7)", body)
         self.assertIn("Common (1)", body)
-        self.assertLess(body.index("Item level"), body.index("<th>Class</th>"))
-        self.assertLess(body.index("<th>Name</th>"), body.index("<th>Class</th>"))
+        self.assertLess(body.index(">Item level<"), body.index(">Class<"))
+        self.assertLess(body.index(">Name<"), body.index(">Class<"))
 
     def test_required_level_zero_says_no_minimum(self):
         # Round-03 YELLOW #9: export stores 0 for e.g. items 4977/6802; the

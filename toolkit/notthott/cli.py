@@ -60,6 +60,7 @@ def _build_parser() -> argparse.ArgumentParser:
     ps.add_argument("--secondary-db", default=None, help="optional second read-only export for stale/conflict checks")
     ps.add_argument("--fts-db", default=None, help="optional FTS5 sidecar index for capped search")
     ps.add_argument("--world-db", default=None, help="optional QuestieDB world-layer SQLite (read-only; enables quest detail)")
+    ps.add_argument("--icons-dir", default=None, help="optional directory of <fileDataID>.png icons served same-origin at /icons/ (display-only client art; default none)")
     ps.add_argument(
         "--rate-limits",
         default=None,
