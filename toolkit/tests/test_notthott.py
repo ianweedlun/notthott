@@ -4,7 +4,11 @@ import json
 import sqlite3
 import sys
 import tempfile
+import threading
 import unittest
+import urllib.error
+import urllib.parse
+import urllib.request
 from contextlib import redirect_stdout
 from pathlib import Path
 
@@ -12,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from notthott import gaps, manifest, schema
 from notthott.cli import _build_parser, main
+from notthott.server import make_server
 
 
 def make_db(path: str) -> None:
@@ -252,6 +257,170 @@ class ToolkitTests(unittest.TestCase):
         sub = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
         self.assertNotIn("export", sub.choices)
         self.assertNotIn("bulk", sub.choices)
+
+
+class ServerTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = str(Path(self.tmp.name) / "export.sqlite")
+        make_db(self.db)
+        self.audit = str(Path(self.tmp.name) / "corrections.jsonl")
+        self.httpd = make_server(self.db, self.audit, "127.0.0.1", 0)
+        self.port = self.httpd.server_address[1]
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        self.thread.join(timeout=5)
+        self.tmp.cleanup()
+
+    def _get(self, path: str) -> tuple[int, str]:
+        url = f"http://127.0.0.1:{self.port}{path}"
+        try:
+            with urllib.request.urlopen(url, timeout=5) as resp:
+                return resp.status, resp.read().decode()
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode()
+            exc.close()
+            return exc.code, body
+
+    def _post(self, path: str, data: dict[str, str]) -> tuple[int, str]:
+        url = f"http://127.0.0.1:{self.port}{path}"
+        req = urllib.request.Request(
+            url,
+            data=urllib.parse.urlencode(data).encode(),
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                return resp.status, resp.read().decode()
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode()
+            exc.close()
+            return exc.code, body
+
+    def _audit_entries(self) -> list[dict]:
+        path = Path(self.audit)
+        if not path.exists():
+            return []
+        return [json.loads(line) for line in path.read_text().splitlines() if line]
+
+    def test_home_and_item_detail(self):
+        status, body = self._get("/")
+        self.assertEqual(status, 200)
+        self.assertIn("Notthott vertical slice", body)
+        status, body = self._get("/items/25")
+        self.assertEqual(status, 200)
+        self.assertIn("Worn Shortsword", body)
+        self.assertIn("Build banner", body)
+        self.assertIn("client:ItemSparse.Description_lang", body)
+        self.assertIn("AVAILABLE", body)
+
+    def test_item_api_empty_description(self):
+        status, body = self._get("/api/v1/items/25")
+        data = json.loads(body)
+        self.assertEqual(status, 200)
+        self.assertEqual(data["availability"], "available")
+        self.assertEqual(data["fields"]["description"], "")
+        self.assertEqual(data["missing"], [])
+        self.assertEqual(data["gaps"], [])
+        self.assertEqual(data["provenance"]["description"]["status"], "available")
+
+    def test_spell_states_and_not_found(self):
+        status, body = self._get("/api/v1/spells/1")
+        data = json.loads(body)
+        self.assertEqual(status, 200)
+        self.assertEqual(data["availability"], "available")
+        self.assertEqual(data["fields"]["description"], "")
+
+        status, body = self._get("/api/v1/spells/3")
+        data = json.loads(body)
+        self.assertEqual(status, 200)
+        self.assertEqual(data["availability"], "partial")
+        self.assertIn("spell_text_missing", data["gaps"])
+
+        status, body = self._get("/api/v1/items/999")
+        data = json.loads(body)
+        self.assertEqual(status, 404)
+        self.assertEqual(data["availability"], "not_available")
+
+    def test_search_cap(self):
+        status, body = self._get("/api/v1/search?q=Worn&limit=21")
+        self.assertEqual(status, 400)
+        data = json.loads(body)
+        self.assertEqual(data["error"], "limit_exceeds_max")
+
+        status, body = self._get("/api/v1/search?q=Worn")
+        data = json.loads(body)
+        self.assertEqual(status, 200)
+        self.assertGreaterEqual(data["count"], 1)
+        self.assertTrue(any(r["id"] == 25 and r["kind"] == "item" for r in data["results"]))
+
+        status, body = self._get("/api/v1/search?q=a")
+        data = json.loads(body)
+        self.assertEqual(status, 200)
+        self.assertLessEqual(data["count"], 20)
+
+    def test_correction_intake_audit_review(self):
+        status, body = self._post(
+            "/corrections",
+            {
+                "kind": "item",
+                "id": "25",
+                "field": "description",
+                "current": "",
+                "proposed": "A worn shortsword.",
+                "evidence": "https://example.com/quote",
+                "notes": "test",
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertIn("Correction recorded", body)
+
+        entries = self._audit_entries()
+        self.assertEqual(len(entries), 1)
+        audit_id = entries[0]["audit_id"]
+        self.assertEqual(entries[0]["proposed"], "A worn shortsword.")
+
+        status, body = self._post(
+            "/corrections",
+            {
+                "kind": "item",
+                "id": "25",
+                "field": "description",
+                "current": "wrong",
+                "proposed": "X",
+                "evidence": "e",
+            },
+        )
+        self.assertEqual(status, 400)
+
+        status, body = self._post(
+            "/corrections",
+            {"kind": "item", "id": "25", "field": "description", "proposed": "X", "evidence": ""},
+        )
+        self.assertEqual(status, 400)
+
+        status, body = self._get("/admin/corrections")
+        self.assertEqual(status, 200)
+        self.assertIn(audit_id, body)
+
+        status, body = self._post(
+            f"/admin/corrections/{audit_id}/review",
+            {"status": "approved", "note": "ok"},
+        )
+        self.assertIn(status, (200, 303))
+
+        status, body = self._get("/admin/corrections")
+        self.assertEqual(status, 200)
+        self.assertIn("approved", body)
+
+        entries = self._audit_entries()
+        reviews = [e for e in entries if "review" in e]
+        self.assertEqual(len(reviews), 1)
+        self.assertEqual(reviews[0]["review"]["status"], "approved")
 
 
 if __name__ == "__main__":

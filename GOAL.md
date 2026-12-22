@@ -19,22 +19,22 @@ Phases 0–4 are done:
 - Legal/rights gate — complete 2026-12-21: matrix
   `/home/ian/wow-kb/notthott-legal-rights-matrix.md`, committed summary `LEGAL-GATE.md`;
   owner says it is not a blocker for private work; public launch is a separate go-ahead.
-- Phase 4 vertical-slice spec — complete 2026-12-21: `VERTICAL-SLICE.md` (scope,
-  core/optional fields, availability/provenance, API/CLI, corrections/audit, self-host,
-  acceptance criteria, backlog). Item 25 empty-vs-NULL fix in `toolkit/`; 15 tests pass;
-  build backlog next.
+- Phase 4 vertical-slice spec + first local slice — complete 2026-12-21: `VERTICAL-SLICE.md`,
+  `toolkit/notthott/server.py`, `notthott serve` (capped search, detail pages, banner,
+  provenance, correction intake/audit, review queue). Item 25 empty-vs-NULL fix;
+  20 tests pass; remaining P1/P2 backlog.
 
 Commits: `ca92c12` (hotfix results), `6226de8` (toolkit spike), `69c54d1` (phase 3 legal gate), `23f945d` (phase 4 spec + item 25 fix).
 
-Remaining: phase 5 validate/launch plan; build execution from the phase 4 backlog. Phase 4 spec complete 2026-12-21; item 25 fix in `toolkit/`.
+Remaining: P1/P2 build backlog, then the phase 5 validate/launch plan. Phase 4 spec + first local slice complete 2026-12-21; 20 tests pass.
 
 ## Use this in a new session
 
-**This session's objective:** Drive `PLAN.md` from phase 5 onward, in order. The phase 3
-legal gate is complete and the phase 4 vertical-slice spec is done; the legal gate is not a
-blocker for private work, and public launch needs a separate explicit go-ahead. Do not skip
-the build backlog to plan validation. One phase per session unless the user asks for more;
-finish each phase by updating `PLAN.md`/`GOAL.md` and committing.
+**This session's objective:** Drive `PLAN.md` from the phase 4 build backlog (P1/P2) and
+then phase 5. The phase 3 legal gate is complete and the phase 4 spec/first local slice
+are done; the legal gate is not a blocker for private work, and public launch needs a
+separate explicit go-ahead. One phase per session unless the user asks for more; finish
+each phase by updating `PLAN.md`/`GOAL.md` and committing.
 
 ### Phase 3 — Legal/rights gate (done)
 

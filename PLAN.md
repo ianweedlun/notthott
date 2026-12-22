@@ -126,7 +126,10 @@ Open legal items: public-display basis for client data; art/icon policy; API dis
 1. **Local install/DBCache hotfix spike — done 2026-12-21** (see §4 and the manifest).
 2. **Schema/toolkit spike — done 2026-12-21** (see §4b, `toolkit/`, spike report).
 3. **Legal gate — complete 2026-12-21.** Asset-by-asset matrix at `/home/ian/wow-kb/notthott-legal-rights-matrix.md`, summary `LEGAL-GATE.md`, and go/no-go in §10. Owner has since stated the legal gate is not a blocker for phase 4/private work; public launch remains a separate explicit go-ahead.
-4. **Vertical slice — spec complete 2026-12-21** (`VERTICAL-SLICE.md`: scope, core/optional fields, availability/provenance, API/CLI, corrections/audit, self-host, acceptance criteria, backlog). Item 25's empty-description fix is in `toolkit/`; build backlog next; no guides/comments/bulk data.
+4. **Vertical slice — spec + first local slice built 2026-12-21** (`VERTICAL-SLICE.md`;
+   `toolkit/notthott/server.py`, `notthott serve`: capped search, detail pages, banner,
+   provenance, correction intake/audit, review queue; 20 tests pass). Remaining backlog:
+   P1 packaging/stale-conflict/observability, P2 validation harness; no public deployment.
 5. **Validate/launch** — 50–100 known entities against official sources; measure provenance coverage, uptime, correction turnaround, self-host; announce known gaps; parity scorecard later, not a launch excuse.
 
 ## 9. Open decisions

@@ -71,6 +71,21 @@ fields named explicitly and `gaps: ["item_sparse_missing"]`. A missing ID return
 
 Without it, the manifest's `export` fields are `null` with an explicit note — never invented.
 
+## Local slice (read-only)
+
+```sh
+cd toolkit
+python -m notthott serve --db /path/to/export.sqlite --host 127.0.0.1 --port 8000 \
+  --audit corrections.jsonl
+```
+
+Serves `/` and `/search?q=` (capped at 20), `/items/{id}` and `/spells/{id}` detail pages
+with the build/locale/hotfix banner and field provenance, `/api/v1/items/{id}`,
+`/api/v1/spells/{id}`, `/api/v1/search?q=&limit=20`, and `/api/v1/manifest`.
+`/corrections` appends a proposal to the JSONL audit log; `/admin/corrections` shows the
+queue and can append an approved/rejected review entry. Original audit entries are never
+modified. No bulk/export paths and no asset serving.
+
 ## Tests
 
 ```sh
@@ -84,13 +99,13 @@ with and without a summary, exit codes, and the absence of a bulk/export command
 
 ## Privacy and limits
 
-- `.gitignore` excludes `*.sqlite`/`*.db`; keep exports private until the legal/rights gate.
+- `.gitignore` excludes `*.sqlite`/`*.db`; keep exports private and do not distribute them.
 - `api` and `world` layers are not implemented; do not read them as available.
 - `forever-db` v0.2.0 does not export per-table skipped/hotfix-change reports; the gap
   `tool_no_per_table_reports` records that limitation.
-- This is not legal clearance, a public API, or a vertical slice. See PLAN.md phases 3–5.
+- This is not legal clearance, a public API, or a public service. See PLAN.md phases 3–5.
 
 ## Next
 
-Phase 3 legal/rights matrix, then the phase 4 vertical slice (one build, item/spell,
-search/detail/provenance/corrections) using this read model.
+The phase 4 vertical-slice spec and first local slice are in place (`server.py`,
+`notthott serve`). Remaining: build backlog items 7–12, then the phase 5 validation plan.

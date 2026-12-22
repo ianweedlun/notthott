@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from . import gaps as gaps_mod
-from . import manifest, schema
+from . import manifest, schema, server
 
 
 def _dump(obj: Any) -> None:
@@ -39,11 +39,20 @@ def _build_parser() -> argparse.ArgumentParser:
 
     pg = sub.add_parser("gaps", help="list the gap registry")
     pg.add_argument("--status", help="filter by status (e.g. open, accepted, tool-limitation)")
+
+    ps = sub.add_parser("serve", help="serve the local read-only vertical slice")
+    ps.add_argument("--db", required=True, help="path to the SQLite export")
+    ps.add_argument("--host", default="127.0.0.1", help="bind host (default: localhost)")
+    ps.add_argument("--port", type=int, default=8000, help="bind port (default: 8000)")
+    ps.add_argument("--audit", default="corrections.jsonl", help="correction audit log path")
     return p
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
+
+    if args.command == "serve":
+        return server.serve(args)
 
     if args.command == "gaps":
         gs = gaps_mod.load_gaps()

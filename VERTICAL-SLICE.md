@@ -136,9 +136,27 @@ No `export`, `bulk`, `dump`, or asset-pack subcommand. Exit codes: 0 success, 2 
 - Correction auth: anonymous token vs account; spam/rate policy.
 - Self-host data boundary: what an operator may run with their own export.
 
-## 10. Definition of done for phase 4
+## 10. First implementation slice (2026-12-21)
+
+Built:
+
+- `toolkit/notthott/server.py` and `notthott serve`: local read-only slice on 127.0.0.1 by default.
+- Capped search (≤20) across items/spells, detail pages with build/locale/hotfix banner,
+  field provenance, missing/gaps, and availability badges; JSON API with 404/400 contracts.
+- Correction intake with validation (kind/ID/field/current/evidence), append-only JSONL
+  audit log, and an admin review queue that appends approved/rejected entries without
+  modifying originals.
+- 20 tests pass, including item 25 with an empty description, spell empty-vs-NULL states,
+  search cap, correction validation, audit, and review. Smoke-tested against the real
+  hotfix export: item 25 available, search capped, detail page served.
+
+Remaining from the backlog: P1 self-host packaging/docs cleanup, `stale`/`conflicting`
+logic, observability/data-boundary checks; P2 validation harness (phase 5).
+
+## 11. Definition of done for phase 4
 
 - This spec, acceptance criteria, and backlog are committed.
 - `PLAN.md` updated with phase 4 status and the item 25 fix.
-- 15/15 toolkit tests pass; item 25 returns `available` on the real hotfix export.
+- 20/20 toolkit tests pass; item 25 returns `available` on the real hotfix export; the
+  first local slice runs with `notthott serve`.
 - Implementation backlog is explicit; no public deployment.
