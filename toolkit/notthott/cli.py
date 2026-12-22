@@ -2,7 +2,7 @@
 
 There is deliberately no bulk/export command: the public product is display-only
 and the spike DBs are private. The write commands, ``world-import`` and
-``import-polestar``,
+``import-polestar``, ``import-foreverdb``,
 build *private* world-layer SQLite files from external checkouts/packages;
 they do not export client data.
 """
@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from . import ask, fts, gaps as gaps_mod
-from . import annot_cjber, manifest, schema, server, world_eglink, world_polestar
+from . import annot_cjber, annot_foreverdb, manifest, schema, server, world_eglink, world_polestar
 
 
 def _dump(obj: Any) -> None:
@@ -159,6 +159,46 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="ISO timestamp recorded as retrieved_at (default: now, UTC)",
     )
+
+    pf = sub.add_parser(
+        "import-foreverdb",
+        help="import the named ForeverDB addon delta subset into a private SQLite file",
+    )
+    pf.add_argument(
+        "--src",
+        default=annot_foreverdb.DEFAULT_SRC,
+        help="external forever.json.gz artifact (default: %(default)s)",
+    )
+    pf.add_argument(
+        "--out",
+        default=annot_foreverdb.default_out_path(),
+        help="output SQLite path, outside the repo (default: %(default)s)",
+    )
+    pf.add_argument(
+        "--source-commit",
+        default=None,
+        help="commit recorded as provenance (default: the pinned c739c0ab commit)",
+    )
+    pf.add_argument(
+        "--expected-sha256",
+        default=annot_foreverdb.EXPECTED_SHA256,
+        help="expected artifact sha256 (default: the pinned 939f51a1 hash)",
+    )
+    pf.add_argument(
+        "--expected-data-hash",
+        default=annot_foreverdb.DATA_HASH,
+        help="expected meta.hash (default: the pinned 0c26da723291724e)",
+    )
+    pf.add_argument(
+        "--expected-meta-build",
+        default=annot_foreverdb.META_BUILD,
+        help="expected meta.build (default: the pinned 2026-12-22)",
+    )
+    pf.add_argument(
+        "--retrieved-at",
+        default=None,
+        help="ISO timestamp recorded as retrieved_at (default: now, UTC)",
+    )
     pc = sub.add_parser(
         "import-cjber",
         help="import the five cjber annotation layers into a private SQLite file",
@@ -251,6 +291,24 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         except (OSError, sqlite3.Error, ValueError) as exc:
             print(f"notthott: import-eglink failed: {exc}", file=sys.stderr)
+            return 2
+
+    if args.command == "import-foreverdb":
+        try:
+            _dump(
+                annot_foreverdb.import_foreverdb(
+                    args.src,
+                    args.out,
+                    source_commit=args.source_commit,
+                    expected_sha256=args.expected_sha256,
+                    expected_data_hash=args.expected_data_hash,
+                    expected_build=args.expected_meta_build,
+                    retrieved_at=args.retrieved_at,
+                )
+            )
+            return 0
+        except (OSError, sqlite3.Error, ValueError) as exc:
+            print(f"notthott: import-foreverdb failed: {exc}", file=sys.stderr)
             return 2
 
     if args.command == "import-cjber":

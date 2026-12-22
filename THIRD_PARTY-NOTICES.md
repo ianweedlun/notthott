@@ -165,6 +165,85 @@ committed to this repository are the synthetic miniature fixture rows under
 data). Anything derived from Polestar `forever-db` by a consumer must be
 obtained from Polestar under its own terms above.
 
+## ForeverDB addon (`foreverfraddons/forever-db`) — annotation-layer data source (`annot:foreverdb-addon`)
+
+The private `annot:foreverdb-addon` layer is imported from the merged
+ForeverDB database of [foreverfraddons/forever-db](https://github.com/foreverfraddons/forever-db)
+(the project behind the CurseForge **ForeverDB** addon, project 1807282;
+not `foreverdb.net` and not the Polestar `forever-db` package above). No
+ForeverDB files are vendored into this repository and no ForeverDB
+database is committed to git: the importer
+(`toolkit/notthott/annot_foreverdb.py`, CLI `import-foreverdb`) reads an
+external `forever.json.gz` artifact and writes a private SQLite database
+outside the repo (`/home/ian/notthott-data/annot-foreverdb-c739c0ab.sqlite`).
+It is an annotation layer, never an oracle; source not recorded per field
+(the artifact records only a per-entity source badge for `item`/`npc`/
+`obj`/`quest`, never which source supplied a given field), and it never
+replaces the client export (tier 0) or `world:questie`.
+
+- Source repository / pin: `foreverfraddons/forever-db@c739c0abd6a98f0e31c386e0c980b3390ca6abd8`
+  (release tag `v2026.12.22.302`; the rolling `latest` release is *not*
+  the pin). Artifact `forever.json.gz` sha256
+  `939f51a1ed5f7631f6b1d846d6a086f279ff295ff356447a597c4ba79632efee`;
+  in-artifact `meta.hash = 0c26da723291724e`, `meta.build = 2026-12-22`,
+  `meta.schema = 1`; target client build `1.60.1.71542`
+  (`sbuild.build`/`legacy.build`).
+- Data read: the named delta subset only — `drop`+`seen`+`seenr`,
+  `iprice`+`vp`+`vlim`+`rprice`, `idis`+`dloot`+`drule`,
+  `trainer`+`tspell`+`prank`+`ptrn`,
+  `recipe`+`skt`+`sla`+`smake`+`rmade`+`gnode`,
+  `ftime`+`ftimeEst`+`tcost`, `legacy`+`lcrit`+`explore`,
+  `qrep`+`nrep`+`krep`+`rep*` (reputation tables), and `qtext` stored as
+  a text annotation only, never as primary text. Rows are stored verbatim
+  (`entity_key` + `value_json`) with provenance columns added; no values
+  are altered and no field semantics are invented for the artifact's
+  positional arrays. The client-extract duplicate tables
+  (`crit`/`ctree`/`area`/`taxi`/`iset`/`bpet`/`toy`/`spell` …) are not
+  imported into this layer.
+
+### Licensing status (per the source repo's `LICENSE-DATA.txt` and component licence files)
+
+- **GPL-3.0**: the merged ForeverDB data as a whole (licence texts in
+  `ForeverDB/LICENSE-GPL.txt` and `LICENSE-DATA.txt` in the source repo).
+  CC BY-SA 4.0 is listed by Creative Commons as one-way compatible with
+  GPLv3 (not with AGPLv3), so this data file's licence stays GPL-3.0,
+  separate from this site's own code licence; the data is not relicensed
+  as “AGPL-3.0 only”.
+- **CC BY-SA 4.0**: the Drop Tables component (loot counts, money,
+  skinning, kill spots; including Blackthornes Farmer MIT, EG Link
+  CC BY 4.0 and Everloot CC BY-SA 4.0 elements). Attribution string
+  (verbatim from the source): “Drop Tables contributors,
+  https://github.com/valcheffnet/DropTables”.
+- **MIT**: AllTheThings, pfQuest and InFlight components.
+- Other named upstream components in the merged data: QuestieDB (GPL-3.0),
+  VMaNGOS (GPL-2.0-or-later, used under GPLv3) / cMaNGOS classic-db
+  (GPL-3.0), LegacyForever / Shortest Path Forever (GPL-3.0-or-later),
+  and in-game recordings merged by the project under its GPL-3.0.
+- **Kovarel note (excluded)**: the source's Kovarel reputation reference
+  is “used with Kovarel's permission (December 2026)” — permission given
+  to that project, not to us, with no scope text published. This import
+  therefore **excludes the Kovarel tables entirely** (`kovrep` and any
+  other `kov*` table) by default; `kxp`, `gold` and `skin` are likewise
+  excluded from this layer.
+- Client tables/terrain/texts and other game facts are Blizzard
+  Entertainment's and are not covered by any of the above licences.
+
+Attribution string for this layer: *“Data from ForeverDB addon
+(foreverfraddons/forever-db @ c739c0abd6a98f0e31c386e0c980b3390ca6abd8,
+release v2026.12.22.302, data hash 0c26da723291724e, build 2026-12-22,
+target client build 1.60.1.71542); merged data GPL-3.0, Drop Tables
+component CC BY-SA 4.0 (‘Drop Tables contributors,
+https://github.com/valcheffnet/DropTables’), AllTheThings/pfQuest/
+InFlight components MIT; Kovarel tables excluded. Changes: reformatted
+into SQLite verbatim per-key JSON with provenance columns; subset only;
+no values altered. Annotation layer, never an oracle; source not
+recorded per field. Game names/texts are Blizzard Entertainment's.”*
+
+This project therefore keeps the private `annot:foreverdb-addon`
+database outside git and redistributes no ForeverDB dataset; anything
+derived from it by a consumer must be obtained from the source above
+under its own terms.
+
 ## cjber addon cluster (`cjber/skillup-forever`, `cjber/tweaks-forever`) — annotation-layer data source (`annot:cjber`)
 
 The private `annot:cjber` layer is imported from the generated
@@ -254,3 +333,38 @@ This project therefore keeps the private `annot:cjber` database
 outside git and redistributes no cjber dataset; anything derived
 from it by a consumer must be obtained from the sources above
 under their own terms.
+## WoWDBDefs (`wowdev/WoWDBDefs`) — schema definitions, validation only
+
+The pinned WoWDBDefs checkout is consumed as the schema source of
+truth for validation and metadata (not as a data layer): the
+exporter (`forever-db`) already embeds a generated definitions
+snapshot at export time (recorded in each export's `_meta` as
+`defs_wowdbdefs_commit` / `defs_generated_at` / `defs_sha256`), and
+`toolkit/validation/check_defs_coverage.py` parses the pinned
+`.dbd` files to check an export's `_tables`/`_columns` coverage
+(tables with a defined layout, columns matched, renamed columns,
+FK additions/differences, missing FK targets, `no_definition`
+rows). No definitions data is vendored into this repository; the
+pinned checkout lives outside the repo
+(`/home/ian/notthott-external/WoWDBDefs`).
+
+- Source repository / pin: `wowdev/WoWDBDefs@8121761b42268d411e6bc2a3c9294e0c93c609e3`
+  (2026-12-19, "Update SpellCastTimes.dbd"; `manifest.json` sha256
+  `212f048090155e4370e93038d084d9bd6da1315c6ae6e34c6615c20d6ed589ba`).
+- **CC BY-SA 4.0** (the repo's "Data License"): the `definitions/`
+  subfolder — and, conservatively, `meta/` and `manifest.json`,
+  which `LICENSE.md` does not name explicitly. Derived definitions
+  or schema metadata shared outside this repo must stay under
+  CC BY-SA 4.0 (or a Creative Commons compatible licence such as
+  GPLv3; AGPL-3.0 is *not* CC-listed as compatible) with attribution
+  and an indication of changes — never relicensed as AGPL-only.
+- **BSD-3-Clause** (the repo's "Code License"): the `code/` and
+  `exedumper/` subfolders. This project's parser is its own
+  stdlib implementation mirroring the format; no upstream code is
+  copied.
+
+Attribution string: *“Definitions from WoWDBDefs contributors,
+https://github.com/wowdev/WoWDBDefs @
+8121761b42268d411e6bc2a3c9294e0c93c609e3, CC BY-SA 4.0. Changes:
+parsed for validation/coverage comparison only; not redistributed
+in this repository.”*
