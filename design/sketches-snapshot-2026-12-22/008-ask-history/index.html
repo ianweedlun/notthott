@@ -1,0 +1,677 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notthott — Ask history</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0d0e11; --panel: #14161a; --panel2: #181a1f;
+    --fg: #e8e9ec; --muted: #9aa0a8; --dim: #8f959e;
+    --line: #23262c; --line2: #2e3239;
+    --accent: #5eb98a; --accent-dim: rgba(94,185,138,.12);
+    --amber: #c9a86a; --amber-dim: rgba(201,168,106,.08); --amber-line: rgba(201,168,106,.28);
+    --spell: #8fb3e8;
+    --radius: 12px;
+    --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, monospace;
+  }
+  html { scrollbar-color: #2e3239 #0d0e11; }
+  html, body { height: 100%; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.55; -webkit-font-smoothing: antialiased;
+    display: flex; flex-direction: column; overflow: hidden; }
+
+  /* --- nav --- */
+  nav.top { flex: none; border-bottom: 1px solid var(--line); background: var(--bg); z-index: 30; }
+  .nav-inner { max-width: 1040px; margin: 0 auto; padding: 0 24px; height: 52px; display: flex; align-items: center; gap: 16px; }
+  .logo { font-weight: 700; font-size: 16px; letter-spacing: -.02em; }
+  .logo em { color: var(--accent); font-style: normal; }
+  .build-chip { font-family: var(--mono); font-size: 12px; color: var(--muted); border: 1px solid var(--line);
+    border-radius: 6px; padding: 3px 9px; display: inline-flex; align-items: center; gap: 7px; cursor: pointer;
+    background: transparent; transition: color .12s, border-color .12s; white-space: nowrap; }
+  .build-chip:hover { color: var(--fg); border-color: var(--line2); }
+  .build-chip:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+  .pulse { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  .spacer { flex: 1; }
+  nav a { color: #b6bbc3; font-size: 13.5px; text-decoration: none; padding: 6px 2px; }
+  nav a:hover { color: var(--fg); }
+  nav .nolink { color: #9aa0a8; font-size: 13.5px; padding: 6px 2px; cursor: default; }
+  nav span[aria-current] { color: var(--fg); }
+  nav a[aria-current] { color: var(--fg); }
+  .drawer { max-height: 0; overflow: hidden; transition: max-height .25s ease; background: var(--panel); }
+  .drawer.open { max-height: 180px; border-bottom: 1px solid var(--line); }
+  .drawer-inner { padding: 16px 24px; max-width: 1040px; margin: 0 auto; display: flex; gap: 40px;
+    font-size: 12.5px; color: var(--muted); flex-wrap: wrap; }
+  .drawer-inner b { color: var(--fg); display: block; font-size: 13px; margin-top: 2px; font-weight: 600;
+    font-family: var(--mono); }
+
+  /* --- page --- */
+  main { flex: 1 1 auto; overflow-y: auto; min-height: 0; }
+  .page { max-width: 720px; margin: 0 auto; padding: 44px 24px 8px; }
+  .eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--dim); display: flex; align-items: center; gap: 8px; }
+  .eyebrow .seg { color: var(--accent); }
+  h1 { font-size: 28px; font-weight: 650; letter-spacing: -.02em; margin-top: 10px; }
+  .sub { color: #a7adb6; font-size: 14.5px; margin-top: 8px; max-width: 58ch; }
+
+  /* --- limitation callout (quiet amber, item-page honesty pattern) --- */
+  .limit { margin-top: 22px; border: 1px solid var(--amber-line); background: var(--amber-dim);
+    border-radius: var(--radius); padding: 14px 16px 13px; }
+  .limit summary { cursor: pointer; }
+  .limit summary:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+  .limit-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .ltag { font-family: var(--mono); font-size: 12px; color: var(--amber); border: 1px solid var(--amber-line);
+    border-radius: 999px; padding: 2px 9px; letter-spacing: .04em; }
+  .limit-title { font-size: 13.5px; font-weight: 600; color: #dcc79a; }
+  .limit p { font-size: 13px; color: #cbbda0; margin-top: 7px; max-width: 70ch; }
+  .limit code { font-family: var(--mono); font-size: 12px; color: #e6dcc6; background: rgba(0,0,0,.22);
+    border: 1px solid rgba(201,168,106,.2); border-radius: 5px; padding: 2px 7px; }
+  .limit code.cmd { display: inline-block; margin-top: 9px; }
+  .limit-note { font-family: var(--mono); font-size: 12px; color: #b3a68b; margin-top: 9px;
+    padding-top: 8px; border-top: 1px solid rgba(201,168,106,.16); }
+
+  /* --- session bar --- */
+  .sessionbar { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin: 26px 0 4px;
+    padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .sb-item { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .sb-item b { color: var(--fg); font-weight: 650; font-family: var(--mono); font-size: 12.5px; }
+  #cOther { display: flex; gap: 18px; }
+  .sb-right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+  .modecode { font-family: var(--mono); font-size: 12px; color: var(--dim); border: 1px solid var(--line);
+    border-radius: 5px; padding: 2px 8px; }
+  .clear { background: transparent; border: 1px solid var(--line); color: var(--muted); border-radius: 999px;
+    font-size: 12px; padding: 4px 12px; cursor: pointer; font-family: inherit; transition: color .12s, border-color .12s; }
+  .clear:hover { color: var(--fg); border-color: var(--line2); }
+  .clear:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+
+  /* --- turn list --- */
+  .turns { margin-top: 26px; }
+  .turn { display: grid; grid-template-columns: 42px 1fr; }
+  .rail { position: relative; display: flex; justify-content: center; }
+  .rail::after { content: ''; position: absolute; left: 50%; top: 24px; bottom: -34px; width: 1px;
+    background: var(--line2); }
+  .turn:last-child .rail::after { display: none; }
+  .tnum { font-family: var(--mono); font-size: 12px; color: var(--dim); background: var(--bg);
+    padding: 3px 4px; position: relative; z-index: 1; font-variant-numeric: tabular-nums; }
+  .tbody { padding-bottom: 34px; min-width: 0; }
+  .qline { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  .qecho { font-size: 13px; color: var(--dim); font-style: italic; flex: 1 1 260px; min-width: 0;
+    overflow-wrap: anywhere; }
+  .stamps { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+  .stamp { font-family: var(--mono); font-size: 12px; color: var(--muted); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 5px; padding: 2px 7px; white-space: nowrap;
+    font-variant-numeric: tabular-nums; }
+  .stamp.warn { color: var(--amber); border-color: var(--amber-line); background: var(--amber-dim); }
+
+  /* --- answer card (anatomy from sketch 004) --- */
+  .card { margin-top: 10px; background: var(--panel); border: 1px solid var(--line2); border-radius: var(--radius);
+    padding: 18px 20px 16px; animation: rise .18s ease; }
+  .card.miss { border-color: var(--amber-line); background: linear-gradient(180deg, rgba(201,168,106,.045), transparent 60%), var(--panel); }
+  .card.pending { border-style: dashed; }
+  .card-top { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+  .status { font-family: var(--mono); font-size: 12px; letter-spacing: .06em; text-transform: uppercase;
+    border-radius: 999px; padding: 2px 9px; border: 1px solid var(--line); color: var(--muted); }
+  .status.ok { color: var(--accent); border-color: rgba(94,185,138,.35); background: var(--accent-dim); }
+  .status.warn { color: var(--amber); border-color: var(--amber-line); background: var(--amber-dim); }
+  .status.ask { color: var(--dim); }
+  .intent { font-family: var(--mono); font-size: 12px; color: var(--dim); }
+  .card-top .stamps-inline { margin-left: auto; display: flex; gap: 7px; flex-wrap: wrap; }
+  .card .stamp { background: var(--panel2); border-color: var(--line2); }
+  .a-main { font-size: 20px; font-weight: 650; letter-spacing: -.01em; margin-top: 9px; white-space: pre-line;
+    overflow-wrap: anywhere; }
+  .a-main.dim { color: var(--dim); font-weight: 500; font-size: 15px; }
+  .a-body { margin-top: 7px; font-size: 14px; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; }
+  .a-body .ent { font-weight: 600; }
+  /* Long engine payloads (e.g. an ambiguous candidate list) are clamped with a
+     disclosure control — the full engine text stays one click away. */
+  .a-body.clamped, .missbox.clamped { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical;
+    overflow: hidden; }
+  .showmore { background: transparent; border: 0; color: var(--accent); font-size: 12.5px; font-weight: 600;
+    cursor: pointer; padding: 6px 0 0; font-family: inherit; display: block; }
+  .showmore:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .showmore:focus-visible { outline: 1px solid var(--accent); outline-offset: 3px; }
+  .morechips { font-family: var(--mono); font-size: 12px; color: var(--muted); background: var(--panel2);
+    border: 1px dashed var(--line2); border-radius: 6px; padding: 3px 9px; cursor: pointer; }
+  .morechips:hover { color: var(--fg); border-style: solid; }
+  .morechips:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+  .missbox { margin-top: 10px; font-size: 12.5px; color: var(--amber); background: rgba(201,168,106,.07);
+    border: 1px solid rgba(201,168,106,.22); border-radius: 8px; padding: 9px 12px; white-space: pre-line;
+    overflow-wrap: anywhere; }
+  /* Ambiguous ask: structured candidates[] rendered as linked record rows. */
+  .cands { margin-top: 12px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .cand { display: flex; align-items: center; gap: 10px; padding: 9px 13px; color: inherit;
+    text-decoration: none; background: var(--panel2); border-bottom: 1px solid var(--line); }
+  .cand:last-child { border-bottom: 0; }
+  .cand:hover { background: var(--panel); }
+  .cand:focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
+  .cand .tk2 { font-family: var(--mono); font-size: 12px; color: var(--dim); border: 1px solid var(--line);
+    border-radius: 5px; padding: 2px 7px; text-transform: uppercase; letter-spacing: .05em; flex: none; }
+  .cand .tk2.spell { color: var(--spell); border-color: #2b3a52; }
+  .cand .cn { font-size: 13.5px; font-weight: 550; min-width: 0; }
+  .cand .meta { font-family: var(--mono); font-size: 11px; color: var(--dim); flex: none; }
+  .cand .cid { font-family: var(--mono); font-size: 11.5px; color: var(--dim); margin-left: auto; flex: none; }
+  .cand .dep { font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .06em;
+    color: var(--amber); border: 1px solid var(--amber-line); border-radius: 5px; padding: 2px 7px; flex: none; }
+  .trace { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line2); display: flex; gap: 7px; flex-wrap: wrap; }
+  .t { display: inline-block; font-family: var(--mono); font-size: 12px; color: var(--muted); background: var(--panel2);
+    border: 1px solid var(--line); border-radius: 6px; padding: 3px 9px; max-width: 100%; overflow-wrap: anywhere;
+    text-decoration: none; }
+  a.t:hover { border-color: var(--line2); color: var(--fg); }
+  a.t:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+  .t .tk { color: var(--dim); }
+  .t.k-spell .tk { color: var(--spell); }
+  .t.k-item .tk { color: #b0b6be; }
+  .t.k-warn .tk, .t.k-warn .tv { color: var(--amber); }
+  .t.k-ok .tk { color: var(--accent); }
+  .t .tv { color: #c8cdd4; }
+  .uinote { margin-top: 12px; display: flex; gap: 9px; align-items: flex-start; font-size: 12px;
+    color: #cbbda0; border-top: 1px solid rgba(201,168,106,.16); padding-top: 10px; }
+  .uinote .utag { font-family: var(--mono); font-size: 12px; color: var(--amber); border: 1px solid var(--amber-line);
+    border-radius: 4px; padding: 1px 6px; flex: none; letter-spacing: .04em; }
+  @keyframes rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+  /* --- empty state --- */
+  .empty { margin-top: 26px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel);
+    padding: 26px 24px 22px; }
+  .empty h2 { font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+  .empty p { font-size: 13.5px; color: var(--muted); margin-top: 6px; max-width: 60ch; }
+  .examples { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+  .ex { font-size: 12.5px; color: #b3b8c0; background: var(--panel2); border: 1px solid var(--line);
+    border-radius: 999px; padding: 6px 13px; cursor: pointer; transition: color .12s, border-color .12s;
+    font-family: inherit; text-align: left; }
+  .ex:hover { color: var(--accent); border-color: rgba(94,185,138,.5); }
+  .ex:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+  .runall { margin-top: 16px; background: transparent; border: 0; color: var(--accent); font-size: 12.5px;
+    font-weight: 600; cursor: pointer; font-family: inherit; padding: 2px 0; }
+  .runall:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .runall:focus-visible { outline: 1px solid var(--accent); outline-offset: 3px; }
+  .runall[disabled] { color: var(--dim); cursor: default; text-decoration: none; }
+
+  footer { padding: 4px 0 28px; color: var(--dim); font-size: 12px; text-align: center; }
+  footer b { color: var(--muted); font-weight: 600; }
+
+  /* --- persistent composer (in flow, never an overlay) --- */
+  .composer { flex: none; background: var(--bg); border-top: 1px solid var(--line); }
+  .composer-inner { max-width: 720px; margin: 0 auto; padding: 14px 24px 0; }
+  .cbar { display: flex; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--line2);
+    border-radius: 999px; padding: 4px 6px 4px 18px; transition: border-color .15s, outline-color .15s;
+    outline: 1px solid transparent; }
+  .cbar:focus-within { border-color: var(--accent); outline-color: rgba(94,185,138,.32); outline-offset: 2px; }
+  .cbar .cicon { color: var(--dim); font-size: 15px; width: 18px; flex: none; }
+  .cbar input { flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: var(--fg);
+    font-family: inherit; font-size: 15.5px; padding: 10px 2px; }
+  .cbar input::placeholder { color: #868b93; }
+  .mode-pill { font-size: 12px; font-weight: 700; letter-spacing: .06em; color: var(--accent);
+    background: var(--accent-dim); border: 1px solid rgba(94,185,138,.35); border-radius: 999px;
+    padding: 4px 10px; flex: none; }
+  .send { background: var(--accent); color: #0b1510; border: 1px solid transparent; border-radius: 999px;
+    font-size: 12.5px; font-weight: 700; padding: 7px 15px; cursor: pointer; font-family: inherit; flex: none;
+    transition: opacity .12s; }
+  .send:hover { opacity: .9; }
+  .send:focus-visible { outline: 1px solid var(--accent); outline-offset: 3px; }
+  .send[disabled] { opacity: .45; cursor: default; }
+  .chint { font-family: var(--mono); font-size: 12px; color: var(--dim); text-align: center; padding: 8px 0 12px;
+    display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; }
+  .chint kbd { font-family: var(--mono); font-size: 12px; color: var(--muted); border: 1px solid var(--line2);
+    border-radius: 4px; padding: 1px 5px; }
+  .chint .sep { color: #3a3e46; }
+  @media (max-width: 700px) {
+    .bc-soft, .bc-rest { display: none; }
+    nav a, nav .nolink { display: none; }
+  }
+  @media (max-width: 620px) {
+    .turn { grid-template-columns: 30px 1fr; }
+    .stamps { margin-left: 0; }
+    h1 { font-size: 24px; }
+    .page { padding: 28px 18px 8px; }
+    .composer-inner { padding: 12px 18px 0; }
+    .sb-right { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+  <nav class="top">
+    <div class="nav-inner">
+      <span class="logo">Notth<em>ott</em></span>
+      <button class="build-chip" id="buildBtn" aria-expanded="false" aria-controls="drawer">
+        <span class="pulse"></span>Details
+      </button>
+      <span class="spacer"></span>
+      <a href="../007-search-results/index.html">Items</a><span class="nolink">Spells</span><span class="nolink" aria-current="page">Ask</span><span class="nolink">Sources</span>
+    </div>
+    <div class="drawer" id="drawer"><div class="drawer-inner">
+      <div>Build<b id="dBuild">1.60.1.71542</b></div>
+      <div>Locale<b id="dLocale">enUS</b></div>
+      <div>Hotfix state<b id="dHotfix">applied</b></div>
+      <div>Export<b id="dExport">—</b></div>
+      <div>Ask engine<b>deterministic · no LLM</b></div>
+      <div>Session<b>stateless over HTTP</b></div>
+    </div></div>
+  </nav>
+
+  <main>
+   <div class="page">
+    <h1>Ask history</h1>
+    <p class="sub">Every question this page sent, in order, with the answer and the build it was read from.
+      The log below is this page's own record — nothing in it is carried into the next answer.</p>
+
+    <details class="limit">
+      <summary class="limit-head">
+        <span class="ltag">single-turn</span>
+        <span class="limit-title">How this works — each question stands on its own</span>
+      </summary>
+      <p>Each question here is answered on its own, from the pinned export. Follow-ups
+        (“and the other one?”, “what about the shield?”) can't carry over on this page —
+        the command-line tool keeps that conversation.</p>
+      <p>For the technically minded: each question is a fresh request to <code>GET /api/v1/ask?q=…</code>, and the session-carrying form is:</p>
+      <code class="cmd">notthott ask "&lt;question&gt;" --session session.json</code>
+      <div class="limit-note" id="engineNote">engine: “HTTP ask is single-turn; follow-up/correction resolution is CLI-only (--session). No LLM or freeform generation is used.”</div>
+    </details>
+
+    <div class="sessionbar">
+      <span class="sb-item"><b id="cTurns">0</b> questions</span>
+      <span class="sb-item"><b id="cAnswered">0</b> answered</span>
+      <span class="sb-item"><b id="cMiss">0</b> not found</span>
+      <span id="cOther"></span>
+      <div class="sb-right">
+        <span class="modecode">each question stands on its own</span>
+        <button class="clear" id="clearBtn">Clear log</button>
+      </div>
+    </div>
+
+    <section id="empty">
+      <div class="empty">
+        <h2>No turns yet.</h2>
+        <p>Ask below and the turn lands here — echoed question, answer card, provenance chips, build stamp.
+          Nothing is pre-filled: every card on this page comes from the export.</p>
+        <div class="examples">
+          <button class="ex" data-q="what is the item level of Worn Shortsword?">what is the item level of Worn Shortsword?</button>
+          <button class="ex" data-q="does spell 87 exist?">does spell 87 exist?</button>
+          <button class="ex" data-q="compare Worn Shortsword and Worn Wooden Shield">compare Worn Shortsword and Worn Wooden Shield</button>
+        </div>
+        <button class="runall" id="runAll">Run the three examples →</button>
+      </div>
+    </section>
+
+    <div class="turns" id="turns" role="log" aria-live="polite" aria-label="Ask turns"></div>
+
+    <footer>
+      Deterministic answers only — no AI guessing. Every turn cites the build row it came from.<br>
+      <b id="footMeta">WoW: Forever 1.60.1.71542 · enUS · hotfixes applied</b> · independent fan project
+    </footer>
+   </div>
+  </main>
+
+  <form class="composer" id="composer" autocomplete="off">
+    <div class="composer-inner">
+      <div class="cbar">
+        <span class="cicon" aria-hidden="true">⌕</span>
+        <input id="q" type="text" placeholder="Ask a question — one turn, answered from this build only"
+               aria-label="Ask a question" spellcheck="false">
+        <span class="mode-pill">ASK</span>
+        <button class="send" id="send" type="submit">Ask ↵</button>
+      </div>
+      <div class="chint">
+        <span>deterministic · no LLM</span><span class="sep">·</span>
+        <span>each question answered independently</span><span class="sep">·</span>
+        <span><kbd>/</kbd> to focus</span>
+      </div>
+    </div>
+  </form>
+
+<script>
+  // Live export API. Opened as file:// there is no hostname; fall back to the LAN demo server.
+  const API = (location.protocol === 'file:' || !location.hostname)
+    ? 'http://10.0.1.104:8123'
+    : 'http://' + location.hostname + ':8123';
+
+  const QUAL_COLORS = {0:'#9d9d9d',1:'#ffffff',2:'#1eff00',3:'#3d8fe8',4:'#b06ae8',5:'#ff8000'};
+  const state = { turns: [], baselineBuild: null, seq: 0 };
+  const detailCache = {};
+
+  // Every interpolated value — user text, engine text, ids — passes through esc().
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  // Plain-words display for reason codes (RED-6): item_not_found etc. stay
+  // in the API response; the chip a reader sees speaks plainly.
+  function plainReason(r){
+    const s = String(r);
+    if (s === 'item_not_found') return 'no matching item';
+    if (s === 'spell_not_found') return 'no matching spell';
+    const m = s.match(/^(item|spell)_(\d+)_not_found$/);
+    if (m) return `${m[1]} ${m[2]} is not in the export`;
+    if (s === 'entity_not_parsed') return 'no item or spell could be read from the question';
+    if (s === 'empty_query') return 'the question was empty';
+    if (/_not_supported$/.test(s)) return 'not supported: ' + s.replace(/_not_supported$/, '').replace(/_/g, ' ');
+    return s.replace(/_/g, ' ');
+  }
+  const el = id => document.getElementById(id);
+
+  // A follow-up/correction phrased like the CLI session would resolve.
+  const FOLLOWUP_RE = /^(and|also|what about|how about|then|now|same for|the other)\b|^(it|its|that|these|those|they)\b|\bthe other one\b|\bthat one\b|\bthis one\b/i;
+  const CORRECTION_RE = /\b(no,|actually|i meant|i said)\b/i;
+  function looksLikeFollowup(text) {
+    const t = text.trim();
+    if (t.split(/\s+/).length > 10) return null;
+    if (CORRECTION_RE.test(t)) return 'correction';
+    if (FOLLOWUP_RE.test(t)) return 'followup';
+    return null;
+  }
+
+  // -- trace chip: "field · item_level ← client:ItemSparse.ItemLevel" -----------------
+  // An entity chip ("item · 19019" / "spell · 87") links to that record, so an
+  // answer is one click from the thing it answered about.
+  function recordURL(kind, id) {
+    const dir = kind === 'spell' ? '../006-spell-detail/' : '../005-item-detail/';
+    return dir + 'index.html?id=' + encodeURIComponent(id);
+  }
+
+  function chipHTML(raw) {
+    const s = String(raw);
+    const i = s.indexOf(' · ');
+    const kind = i > 0 ? s.slice(0, i) : '';
+    const rest = i > 0 ? s.slice(i + 3) : s;
+    const k = kind.toLowerCase();
+    const cls = k === 'spell' ? 'k-spell' : k === 'item' ? 'k-item'
+      : (k === 'reason' || k === 'error') ? 'k-warn'
+      : (k === 'hotfix') ? 'k-ok' : '';
+    const ent = (/^(item|spell)$/.test(k) && /^\d+$/.test(rest.trim())) ? rest.trim() : null;
+    const shown = k === 'reason' ? plainReason(rest) : rest;
+    const open = ent ? `<a class="t ${cls}" href="${recordURL(k, ent)}">` : `<span class="t ${cls}">`;
+    const close = ent ? '</a>' : '</span>';
+    return `${open}${kind ? `<span class="tk">${esc(kind)}</span> · ` : ''}<span class="tv">${esc(shown)}</span>${close}`;
+  }
+
+  // Ambiguous answers carry a structured candidates[] ({kind,id,name,
+  // item_level,quality_id,quality,deprecated}); render each as a real anchor
+  // row to its record page (005 for items, 006 for spells) — the candidate
+  // trace chips stay as they are, this is additive. Every interpolated value
+  // passes through esc() (kind/id validated below), so API text is inert.
+  function candidatesHTML(list) {
+    if (!Array.isArray(list)) return '';
+    const rows = [];
+    for (const c of list) {
+      if (!c || typeof c !== 'object') continue;
+      const kind = String(c.kind || '').toLowerCase();
+      const id = Number(c.id);
+      if ((kind !== 'item' && kind !== 'spell') || !Number.isInteger(id) || id <= 0) continue;
+      if (typeof c.name !== 'string' || !c.name) continue;
+      const meta = [];
+      if (c.item_level != null && Number.isFinite(Number(c.item_level)))
+        meta.push(`item level ${esc(Number(c.item_level))}`);
+      if (typeof c.quality === 'string' && c.quality) meta.push(esc(c.quality));
+      const color = kind === 'spell' ? 'var(--spell)'
+        : (c.quality_id != null && QUAL_COLORS[Number(c.quality_id)]) || null;
+      rows.push(
+        `<a class="cand" href="${esc(recordURL(kind, id))}">` +
+        `<span class="tk2${kind === 'spell' ? ' spell' : ''}">${esc(kind)}</span>` +
+        `<span class="cn"${color ? ` style="color:${esc(color)}"` : ''}>${esc(c.name)}</span>` +
+        (meta.length ? `<span class="meta">${meta.join(' · ')}</span>` : '') +
+        (c.deprecated === true ? `<span class="dep">DEPRECATED</span>` : '') +
+        `<span class="cid">#${esc(id)}</span></a>`);
+    }
+    return rows.length ? `<div class="cands">${rows.join('')}</div>` : '';
+  }
+
+  // -- turn shell --------------------------------------------------------------------
+  function turnShell(q, idx) {
+    const t = document.createElement('article');
+    t.className = 'turn';
+    t.innerHTML =
+      `<div class="rail"><span class="tnum">T${idx}</span></div>` +
+      `<div class="tbody">` +
+        `<div class="qline"><p class="qecho">“${esc(q)}”</p><div class="stamps"></div></div>` +
+        `<div class="card pending">` +
+          `<div class="card-top"><span class="status ask">asking</span></div>` +
+          `<p class="a-main dim">Reading the export…</p>` +
+        `</div>` +
+      `</div>`;
+    return t;
+  }
+
+  function stampHTML(data, ms) {
+    const time = new Date().toLocaleTimeString([], { hour12: false });
+    const build = data && data.build && data.build.version ? data.build.version : null;
+    const hot = data && data.hotfix && data.hotfix.status ? data.hotfix.status : null;
+    // Build/hotfix stamp goes on the card (ties the answer to the build it came
+    // from); the time+latency stamp stays on the question line. A build that
+    // differs from the log's first turn is flagged rather than flattened.
+    let buildStamp;
+    if (build) {
+      const changed = state.baselineBuild && build !== state.baselineBuild;
+      buildStamp = `<span class="stamp ${changed ? 'warn' : ''}"${changed
+        ? ` title="Answered from ${esc(build)}; the log started on ${esc(state.baselineBuild)}"` : ''}>${esc(build)}${hot ? ' · hotfix ' + esc(hot) : ''}</span>`;
+    } else {
+      buildStamp = `<span class="stamp warn">no build returned</span>`;
+    }
+    return {
+      q: `<span class="stamp">${time}${Number.isFinite(ms) ? ' · ' + ms + ' ms' : ''}</span>`,
+      build: buildStamp,
+    };
+  }
+
+  // -- render one turn ---------------------------------------------------------------
+  function fillTurn(turnEl, q, data, ms, err) {
+    const card = turnEl.querySelector('.card');
+    const stamps = stampHTML(err ? null : data, ms);
+    turnEl.querySelector('.stamps').innerHTML = stamps.q;
+
+    let status = 'error', label = 'unreachable', intent = '', main = '', body = '', trace = [], candidates = [];
+    if (err) {
+      main = 'Export API unreachable';
+      body = `No answer shown rather than guessed. ${API} did not respond (${String(err.message || err)}).`;
+    } else {
+      status = String(data.status || 'unknown');
+      label = status === 'not_found' ? 'not found' : status === 'answered' ? 'answered' : status;
+      intent = data.intent ? String(data.intent) : '';
+      main = typeof data.main === 'string' ? data.main : '';
+      body = typeof data.body === 'string' ? data.body : '';
+      trace = Array.isArray(data.trace) ? data.trace : [];
+      candidates = Array.isArray(data.candidates) ? data.candidates : [];
+      if (data.session_note) el('engineNote').textContent = 'engine: “' + data.session_note + '”';
+    }
+
+    const ok = status === 'answered';
+    const miss = status === 'not_found';
+    card.className = 'card' + (miss ? ' miss' : '') + (err ? ' miss' : '');
+    card.innerHTML =
+      `<div class="card-top">` +
+        `<span class="status ${ok ? 'ok' : 'warn'}">${esc(label)}</span>` +
+        `${intent ? `<span class="intent">${esc(intent)}</span>` : ''}` +
+        `<span class="stamps-inline">${stamps.build}</span>` +
+      `</div>` +
+      `<p class="a-main${main ? '' : ' dim'}">${main ? esc(main) : 'No claim returned'}</p>` +
+      (body ? (miss || err ? `<div class="missbox">${esc(body)}</div>` : `<p class="a-body">${esc(body)}</p>`) : '') +
+      candidatesHTML(candidates) +
+      (trace.length ? `<div class="trace">${trace.map(chipHTML).join('')}</div>` : '');
+
+    const kind = looksLikeFollowup(q);
+    if (kind) {
+      const note = document.createElement('div');
+      note.className = 'uinote';
+      note.innerHTML = `<span class="utag">note</span><span>${kind === 'correction'
+        ? 'Reads like a correction. Corrections update session slots in the CLI; here the text was sent as a new question, so the engine answered what it literally parsed.'
+        : 'Reads like a follow-up. Over HTTP there is no previous turn to resolve it against, so it was sent as a fresh question — restate the entity if the answer looks off.'}</span>`;
+      card.appendChild(note);
+    }
+
+    colorEntities(card, trace);
+    disclose(card);
+    state.turns.push({ q, status: err ? 'error' : status });
+    el('empty').style.display = 'none';
+    updateCounters();
+  }
+
+  // -- disclosure for oversized engine payloads --------------------------------------
+  // A 64-candidate ambiguous answer is real engine output; it is clamped behind a
+  // control instead of being dumped or hidden. Nothing is dropped: the full text
+  // and every trace row stay one click away.
+  function disclose(card) {
+    const bodyEl = card.querySelector('.a-body') || card.querySelector('.missbox');
+    if (bodyEl && bodyEl.textContent.length > 420) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'showmore';
+      btn.textContent = 'Show the full engine text';
+      bodyEl.classList.add('clamped');
+      btn.addEventListener('click', () => { bodyEl.classList.remove('clamped'); btn.remove(); });
+      bodyEl.after(btn);
+    }
+    const chips = [...card.querySelectorAll('.trace .t')];
+    if (chips.length > 16) {
+      const extra = chips.slice(16);
+      extra.forEach(c => { c.style.display = 'none'; });
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'morechips';
+      btn.textContent = `+${extra.length} more trace rows`;
+      btn.addEventListener('click', () => { extra.forEach(c => { c.style.display = ''; }); btn.remove(); });
+      card.querySelector('.trace').appendChild(btn);
+    }
+    const candRows = [...card.querySelectorAll('.cands .cand')];
+    if (candRows.length > 16) {
+      const extra = candRows.slice(16);
+      extra.forEach(c => { c.style.display = 'none'; });
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'morechips';
+      btn.textContent = `+${extra.length} more candidates`;
+      btn.addEventListener('click', () => { extra.forEach(c => { c.style.display = ''; }); btn.remove(); });
+      card.querySelector('.cands').after(btn);
+    }
+  }
+
+  // -- prose coloring from the trace (item quality / spell blue) ---------------------
+  function paint(el0, name, color) {
+    const txt = el0.textContent;
+    if (!txt.includes(name)) return;
+    const needle = esc(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    el0.innerHTML = esc(txt).replace(new RegExp(needle, 'g'),
+      `<span class="ent" style="color:${color}">${esc(name)}</span>`);
+  }
+
+  async function detail(kind, id) {
+    const key = kind + ':' + id;
+    if (detailCache[key] !== undefined) return detailCache[key];
+    try {
+      const resp = await fetch(`${API}/api/v1/${kind}s/${id}`, { headers: { Accept: 'application/json' } });
+      if (!resp.ok) return (detailCache[key] = null);
+      return (detailCache[key] = await resp.json());
+    } catch (e) { return (detailCache[key] = null); }
+  }
+
+  async function colorEntities(card, trace) {
+    const ents = [];
+    for (const raw of trace) {
+      const m = String(raw).match(/^(item|spell) · (\d+)$/);
+      if (m && !ents.some(e => e.kind === m[1] && e.id === m[2])) ents.push({ kind: m[1], id: m[2] });
+    }
+    const targets = [card.querySelector('.a-main'), card.querySelector('.a-body')].filter(Boolean);
+    if (!targets.length) return;
+    for (const e of ents.slice(0, 2)) {
+      const d = await detail(e.kind, e.id);
+      const name = d && d.fields && typeof d.fields.name === 'string' ? d.fields.name : null;
+      if (!name) continue;
+      let color = e.kind === 'spell' ? 'var(--spell)' : 'var(--fg)';
+      if (e.kind === 'item' && d.fields.quality_id != null && QUAL_COLORS[d.fields.quality_id])
+        color = QUAL_COLORS[d.fields.quality_id];
+      targets.forEach(t => paint(t, name, color));
+    }
+  }
+
+  function updateCounters() {
+    const n = state.turns.length;
+    el('cTurns').textContent = String(n);
+    el('cAnswered').textContent = String(state.turns.filter(t => t.status === 'answered').length);
+    el('cMiss').textContent = String(state.turns.filter(t => t.status === 'not_found').length);
+    // Ambiguous/clarify/error turns are their own states — counted by name rather
+    // than folded into "answered", so the tally always adds up to the turn count.
+    const other = {};
+    state.turns.forEach(t => {
+      if (t.status !== 'answered' && t.status !== 'not_found') other[t.status] = (other[t.status] || 0) + 1;
+    });
+    el('cOther').innerHTML = Object.entries(other)
+      .map(([k, v]) => `<span class="sb-item"><b>${v}</b> ${esc(k === 'error' ? 'unreachable' : k)}</span>`).join('');
+  }
+
+  // -- ask ---------------------------------------------------------------------------
+  async function ask(text) {
+    const q = text.trim();
+    if (!q) return;
+    const idx = ++state.seq;
+    const turnEl = turnShell(q, idx);
+    el('turns').appendChild(turnEl);
+    el('empty').style.display = 'none';
+    turnEl.scrollIntoView({ behavior: 'smooth', block: 'end' });
+
+    const t0 = performance.now();
+    try {
+      const resp = await fetch(`${API}/api/v1/ask?q=${encodeURIComponent(q)}`, { headers: { Accept: 'application/json' } });
+      const ms = Math.round(performance.now() - t0);
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      const data = await resp.json();
+      if (data.build && data.build.version && !state.baselineBuild) state.baselineBuild = data.build.version;
+      fillTurn(turnEl, q, data, ms, null);
+      syncBuild(data);
+    } catch (e) {
+      fillTurn(turnEl, q, null, null, e);
+    }
+  }
+
+  // Build chip + drawer reflect the build actually answering.
+  let buildSynced = false;
+  function syncBuild(data) {
+    if (buildSynced || !data || !data.build) return;
+    buildSynced = true;
+    const hot = data.hotfix ? String(data.hotfix.status) : '—';
+    el('dBuild').textContent = data.build.version;
+    el('dLocale').textContent = data.build.locale;
+    el('dHotfix').textContent = hot;
+    el('dExport').textContent = data.exported_at ? String(data.exported_at) : '—';
+  }
+
+  // -- wiring ------------------------------------------------------------------------
+  el('composer').addEventListener('submit', e => {
+    e.preventDefault();
+    const v = el('q').value;
+    el('q').value = '';
+    ask(v);
+  });
+  // Round-03 #3: Enter must submit here as it does on 004/007. Implicit form
+  // submission did not fire in the QA harness (and must not be relied on), so
+  // handle Enter explicitly and route it through the same submit path.
+  el('q').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.isComposing && !e.shiftKey) {
+      e.preventDefault();
+      el('composer').requestSubmit();
+    }
+  });
+  el('clearBtn').addEventListener('click', () => {
+    state.turns = []; state.seq = 0; state.baselineBuild = null;
+    el('turns').innerHTML = '';
+    el('empty').style.display = '';
+    updateCounters();
+    el('q').focus();
+  });
+  document.querySelectorAll('.ex').forEach(b => b.addEventListener('click', () => { el('q').value = b.dataset.q; ask(b.dataset.q); el('q').value = ''; }));
+  el('runAll').addEventListener('click', async () => {
+    const btn = el('runAll');
+    btn.disabled = true;
+    const qs = [...document.querySelectorAll('.ex')].map(b => b.dataset.q);
+    for (const q of qs) { await ask(q); await new Promise(r => setTimeout(r, 250)); }
+    btn.disabled = false;
+  });
+  el('buildBtn').addEventListener('click', () => {
+    const open = el('drawer').classList.toggle('open');
+    el('buildBtn').setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === '/' && document.activeElement !== el('q')) { e.preventDefault(); el('q').focus(); }
+  });
+  // Arriving with ?q= (e.g. the record-page mini-omnibar's ASK pill): ask it once.
+  const startQ = new URLSearchParams(location.search).get('q');
+  if (startQ && startQ.trim()) { el('q').value = startQ; el('composer').requestSubmit(); }
+  el('q').focus();
+</script>
+</body>
+</html>

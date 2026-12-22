@@ -8,7 +8,7 @@
 
 **Goal:** Prove that a narrow, task-based ask engine can answer common item/spell questions and comparisons with explicit provenance, honest gaps, and useful clarification — while staying faster and more predictable than search for known-item lookups.
 
-**In scope:** Three core intents — `item.fact`, `spell.fact`, `compare.items` — plus follow-up corrections and a search fallback.
+**In scope:** Five core intents — `item.fact`, `spell.fact`, `compare.items`, `compare.spells`, `rank.items` — plus follow-up corrections and a search fallback.
 
 **Out of scope:** Guides, comments, forums, NPC/quest content, “best/optimal” recommendations without a metric and data, combat DPS/spell-effect claims unless they exist in the data, bulk export, asset packs/downloads, public deployment, and any LLM/neural answer generation. Client art/icons/screenshots are optional and only under the owner’s risk-accepted public-art scope; they remain outside repo/build/source distributions.
 
@@ -19,8 +19,10 @@
 | `item.fact` | “What is the item level of Recruit’s Pants?” / “Tell me about item 39.” | Entity (ID/name/alias); optional field (`item_level`, `quality_id`, `required_level`, `name`, `inventory_type`, `class_id`, `subclass_id`, `description`, etc.) | Return the requested field(s) from the canonical item read model, or say which fields are unavailable. |
 | `spell.fact` | “What does spell 56 do?” / “Tell me about Stun.” | Entity (spell ID/name/rank if resolvable); optional field (`name`, `subtext`, `description`, `aura_description`) | Return requested spell text; if multiple ranks/names resolve, ask or show candidates. Do not invent rank/level/combat stats not present. |
 | `compare.items` | “Compare Recruit’s Pants and Squire’s Pants.” | Two item entities; optional shared fields (`item_level`, `quality_id`, `required_level`, `name`, `inventory_type`, etc.) | Compare only fields available for both. If only one common field exists, say the comparison is limited. No unsupported stats. |
+| `compare.spells` | “Compare spell 56 and spell 67.” | Two spell entities (both sides spell-cued; an uncued pair keeps the item default, one cue clarifies as mixed) | Mirror of `compare.items` over (`name`, `subtext`, `description`, `aura_description`). Record both values, `differing_fields`, `missing_by_side` (NULL per side), and `empty_text_by_side` (`""` is valid empty text). A side with no content text is `partial`. Ambiguity/miss on either side is explicit, never a one-sided answer. |
+| `rank.items` | “Highest item level weapons.” / “Best plate chest for level 40.” | Optional class (weapon/armor), proficiency (cloth/leather/mail/plate), one slot word, optional `level N` cap (`RequiredLevel <= N`) | Deterministic SQL order by `ItemLevel DESC, ID ASC`, cap 5, DEPRECATED-named records excluded. The response discloses metric (always item level — “best” never silently means a stat), filters, cap, `total_matching` before the cap, and `tied_at_boundary`. Item-only. Unsupported metrics (DPS…), unsupported filters (weapon-type words), and spell ranks clarify with a named reason; zero matches is an explicit `not_found`, never invented rows. |
 
-Spell compare is deferred. “Best” and upgrade-path intents are deferred until a metric/relationship data layer exists.
+Spell compare and bounded item ranks landed in ask scope v2 (`ASK-EVAL-RUN-04.md`): `compare.spells` and `rank.items` as tabled above. Stat-weighted “best” intents remain out of scope until a metric exists in the data; the rank intent clarifies rather than substitutes.
 
 ## 3. Parser, entity resolution, and dialogue
 
@@ -55,7 +57,7 @@ Search-first omnibar remains primary. Ask is a side panel or inline mode. Clarif
 
 ## 7. Scaffold status (2026-12-22)
 
-`notthott ask --db <export.sqlite> "<query>"` returns a JSON result. Implemented: rule-based intent detection, ID/name resolution, candidate lists for ambiguous names, item/spell fact extraction, item comparison, partial-gap status, and build/hotfix provenance. `toolkit/tests/test_ask.py` covers 11 synthetic cases; full suite is 78/78.
+`notthott ask --db <export.sqlite> "<query>"` returns a JSON result. Implemented: rule-based intent detection, ID/name resolution, candidate lists for ambiguous names, item/spell fact extraction, item and spell comparison, bounded item ranks, partial-gap status, and build/hotfix provenance. `toolkit/tests/test_ask.py` covers the synthetic cases; see `ASK-EVAL-RUN-04.md` for the latest full-suite count.
 `run_ask_eval.py` runs the template and writes a JSON report; run 01 is 16/16
 on the fresh export with `ASK-EVAL-RUN-01.md`. Next: expand the eval to 50–100
 queries, add follow-up/correction state, and compare against search before

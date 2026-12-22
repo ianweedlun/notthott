@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notthott — Item detail (design language round 2)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0d0e11; --panel: #14161a; --panel2: #181a1f;    --fg: #e8e9ec; --muted: #9aa0a8;
+    --dim: #8f959e; --line: #23262c; --line2: #2e3239;
+    --accent: #5eb98a; --accent-dim: rgba(94,185,138,.12); --amber: #c9a86a; --amber-dim: rgba(201,168,106,.1);
+    --radius: 12px;
+    --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, monospace;
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  nav.top { border-bottom: 1px solid var(--line); background: rgba(13,14,17,.85); backdrop-filter: blur(8px); position: sticky; top: 0; z-index: 10; }
+  .nav-inner { max-width: 1000px; margin: 0 auto; padding: 0 24px; height: 52px; display: flex; align-items: center; gap: 14px; }
+  .logo { font-weight: 700; font-size: 15px; letter-spacing: -.02em; }
+  .logo em { color: var(--accent); font-style: normal; }
+  .minibar { display: flex; align-items: center; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 999px; padding: 4px 6px 4px 14px; width: 300px; margin-left: 14px; transition: border-color .15s; }
+  .minibar:focus-within { border-color: var(--accent); }
+  .minibar input { flex: 1; background: transparent; border: 0; outline: 0; color: var(--fg); font-size: 13.5px; font-family: inherit; padding: 4px 0; min-width: 0; }
+  .minibar input::placeholder { color: #868b93; }
+  .minibar .mpill { font-size: 11px; font-weight: 700; letter-spacing: .06em; border-radius: 999px; padding: 3px 9px;
+    background: var(--panel2); color: var(--dim); border: 1px solid var(--line); cursor: pointer; font-family: inherit; white-space: nowrap; }
+  .minibar .mpill.ask { background: var(--accent-dim); color: var(--accent); border-color: rgba(94,185,138,.35); }
+  .miniwrap { position: relative; width: 300px; margin-left: 14px; }
+  .miniwrap .minibar { width: 100%; margin-left: 0; }
+  .minidrop { position: absolute; top: calc(100% + 8px); left: 0; right: 0; min-width: 350px; background: var(--panel);
+    border: 1px solid var(--line2); border-radius: 12px; overflow: hidden; display: none;
+    box-shadow: 0 24px 64px rgba(0,0,0,.5); z-index: 30; text-align: left; }
+  .minidrop.show { display: block; }
+  .minidrop .mrow { display: flex; align-items: center; gap: 10px; padding: 10px 14px; color: inherit;
+    text-decoration: none; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .minidrop .mrow:last-child { border-bottom: 0; }
+  .minidrop .mrow:hover, .minidrop .mrow.sel { background: var(--panel2); }
+  .minidrop .maskrow { background: linear-gradient(90deg, var(--accent-dim), transparent 70%); }
+  .minidrop .mtag { font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--accent);
+    border: 1px solid rgba(94,185,138,.4); border-radius: 5px; padding: 2px 8px; text-transform: uppercase; }
+  .minidrop .mqtext { font-size: 13.5px; color: var(--fg); }
+  .minidrop .mgo { margin-left: auto; color: var(--accent); font-size: 12.5px; }
+  .minidrop .mtile { width: 20px; height: 20px; border-radius: 4px; flex: none; position: relative; overflow: hidden;
+    background: linear-gradient(180deg, #23262c, #1a1d22); border: 1px solid var(--line2); }
+  .minidrop .mtile .noicon { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center;
+    color: var(--dim); font-size: 12px; font-weight: 700; line-height: 1; }
+  .minidrop .mtile img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .minidrop .mkind { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); flex: none; }
+  .minidrop .mname { flex: 1; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .minidrop .mid { font-family: var(--mono); font-size: 11px; color: var(--muted); flex: none; }
+  .minidrop .mempty { padding: 12px 14px; font-size: 12.5px; color: var(--muted); }
+  .minidrop .mviewall { display: block; text-align: center; padding: 9px; font-size: 12.5px; font-weight: 650;
+    color: var(--accent); text-decoration: none; background: var(--panel2); }
+  .minidrop .mviewall:hover { background: rgba(94,185,138,.1); }
+  .build-chip { font-family: var(--mono); font-size: 12px; color: var(--muted); background: transparent; border: 1px solid var(--line);
+    border-radius: 6px; padding: 3px 8px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; margin-left: auto; }
+  .build-chip:hover { color: var(--fg); border-color: var(--line2); }
+  .pulse { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  .drawer { max-height: 0; overflow: hidden; transition: max-height .25s ease; background: var(--panel); }
+  .drawer.open { max-height: 150px; border-bottom: 1px solid var(--line); }
+  .drawer-inner { padding: 14px 24px; max-width: 1000px; margin: 0 auto; display: flex; gap: 40px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+  .drawer-inner b { color: var(--fg); display: block; font-size: 13px; margin-top: 2px; font-weight: 600; }
+  main { max-width: 860px; margin: 0 auto; padding: 36px 24px 80px; }
+  .crumb { font-size: 13px; color: #a7adb6; }
+  .crumb a { color: #b6bbc3; text-decoration: none; display: inline-block; padding: 5px 3px; }
+  .crumb a:hover { color: var(--accent); }
+  .crumb .sep { margin: 0 7px; color: var(--line2); }
+  /* title block */
+  .hero { display: flex; gap: 36px; margin-top: 20px; align-items: flex-start; flex-wrap: wrap; scroll-margin-top: 64px; }
+  .ttcard { width: 320px; flex: none; padding: 13px 15px 12px;
+    background: linear-gradient(180deg, #131519, #0e0f13); border: 1px solid #6b5f4a; border-radius: 4px;
+    box-shadow: 0 12px 32px rgba(0,0,0,.45); font-size: 13px; line-height: 1.45; }
+  .ttcard .tt-head { display: flex; gap: 10px; align-items: flex-start; }
+  .ttcard .tt-icon { width: 40px; height: 40px; border-radius: 6px; border: 1px solid #6b5f4a; flex: none;
+    position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center;
+    color: #8a8172; font-size: 20px; font-weight: 700; background: linear-gradient(180deg, #23262c, #1a1d22); }
+  .ttcard .tt-icon img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .ttcard h1 { font-size: 15.5px; font-weight: 650; padding-right: 6px; color: var(--qcolor, var(--muted)); }
+  h1.partial { color: var(--muted); }
+  .ttcard .tt-type { color: #b6bbc3; font-size: 12.5px; margin-top: 3px; }
+  .ttcard .tt-line { color: var(--fg); margin-top: 3px; }
+  .ttcard .tt-line.req { color: var(--amber); }
+  .ttcard .tt-desc { color: #d6d9de; margin-top: 6px; white-space: pre-line; }
+  .ttcard .tt-partial { color: var(--amber); font-size: 12px; margin-top: 5px; font-style: italic; }
+  .ttcard .tt-prov { font-family: var(--mono); font-size: 11px; color: #a0a6ae; margin-top: 9px;
+    padding-top: 7px; border-top: 1px solid #6b5f4a; }
+  .titleblock { flex: 1; min-width: 260px; }
+  .titlecard { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  .idchip { font-family: var(--mono); font-size: 13px; color: var(--muted); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 6px; padding: 3px 9px; }
+  .typeline { color: var(--muted); font-size: 14.5px; margin-top: 4px; }
+  /* status banner */
+  /* status strip: one quiet line — the field grid is the hero, not the metadata */
+  .banner { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; align-items: baseline; }
+  .b { font-family: var(--mono); font-size: 12px; padding: 2px 0; border-radius: 0;
+    background: transparent; border: 0; color: #8f959e; }
+  .b b { color: #c8ccd3; font-weight: 600; }
+  .b.ok { color: #8fd8ab; }
+  .b.ok b { color: #8fd8ab; }
+  .b.warn { color: var(--amber); }
+  .b.warn b { color: var(--amber); }
+  .b.off b { color: #8f959e; }
+  /* field grid */
+  .grid { margin-top: 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); overflow: hidden; }
+  .srchint { margin-top: 16px; font-size: 12px; color: var(--dim); }
+  .switchwrap { display: flex; align-items: center; gap: 10px; }
+  .switchwrap .switchlabel { font-size: 12px; color: var(--dim); margin-top: 14px; }
+  .frow { display: grid; grid-template-columns: 180px 1fr; gap: 16px; align-items: center;
+    padding: 13px 18px; border-bottom: 1px solid var(--line); cursor: pointer; transition: background .12s; }
+  .frow:last-child { border-bottom: 0; }
+  .frow:hover { background: var(--panel2); }
+  .frow.open { background: var(--panel2); }
+  .fl { color: #a7adb6; font-size: 13.5px; }
+  .fv { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .fv.empty { color: #9aa0a8; font-weight: 400; font-style: italic; }
+  .src { font-family: var(--mono); font-size: 11px; color: var(--muted); background: var(--panel2);
+    border: 1px solid var(--line); border-radius: 6px; padding: 3px 9px; white-space: nowrap; }
+  .src.miss { color: var(--amber); border-color: rgba(201,168,106,.3); background: var(--amber-dim); }
+  .prov { display: none; padding: 0 18px 14px 18px; margin-top: -1px; }
+  .frow.open + .prov { display: flex; gap: 10px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 14px; }
+  .prov span { font-family: var(--mono); font-size: 11px; color: var(--muted); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; }
+  .prov span b { color: var(--fg); font-weight: 600; }
+  .missing-note { margin-top: 16px; border: 1px solid rgba(201,168,106,.3); background: var(--amber-dim);
+    border-radius: var(--radius); padding: 14px 18px; font-size: 13.5px; color: var(--amber); display: none; }
+  .missing-note.show { display: block; }
+  .missing-note b { font-weight: 700; }
+  /* correction */
+  .cta { margin-top: 30px; display: flex; align-items: center; gap: 14px; }
+  .cbtn { background: var(--panel); color: var(--fg); border: 1px solid var(--line2); border-radius: 999px;
+    padding: 9px 20px; font-size: 13.5px; cursor: pointer; font-weight: 600; transition: all .12s; }
+  .cbtn:hover { border-color: var(--accent); color: var(--accent); }
+  .ctatext { color: var(--dim); font-size: 12.5px; }
+  .modal { display: none; position: fixed; inset: 0; background: rgba(6,7,9,.7); z-index: 50; align-items: center; justify-content: center; }
+  .modal.show { display: flex; }
+  .sheet { width: 420px; background: var(--panel); border: 1px solid var(--line2); border-radius: var(--radius); padding: 26px; }
+  .sheet h2 { font-size: 16px; font-weight: 650; }
+  .sheet p { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+  .sheet select, .sheet textarea { width: 100%; margin-top: 14px; background: var(--panel2); color: var(--fg);
+    border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; font-family: inherit; font-size: 13.5px; }
+  .sheet textarea { height: 70px; resize: none; }
+  .sheet .actions { display: flex; gap: 10px; margin-top: 18px; justify-content: flex-end; }
+  .primary { background: var(--accent); color: #0b1f15; border: 0; border-radius: 999px; padding: 9px 20px; font-weight: 700; font-size: 13.5px; cursor: pointer; }
+  .ghost { background: transparent; color: var(--muted); border: 0; font-size: 13.5px; cursor: pointer; }
+  .sent { display: none; margin-top: 12px; font-size: 13px; color: var(--accent); background: var(--accent-dim);
+    border: 1px solid rgba(94,185,138,.35); border-radius: 8px; padding: 9px 13px; }
+  .sent.show { display: block; }
+  /* sample switcher: real links, one URL per record (switching is a navigation,
+     so middle-click, ⌘-click and Back all work) */
+  .switcher { position: static; display: inline-flex; gap: 4px; background: var(--panel); border: 1px solid var(--line2);
+    border-radius: 999px; padding: 6px; margin-top: 14px; }
+  .switcher a { font-family: var(--mono); font-size: 11.5px; color: var(--muted); padding: 5px 11px; border-radius: 999px;
+    cursor: pointer; text-decoration: none; }
+  .switcher a:hover { color: var(--fg); }
+  .switcher a:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+  .switcher a.on { background: var(--accent-dim); color: var(--accent); }
+  footer { max-width: 860px; margin: 0 auto; padding: 0 24px 40px; color: var(--dim); font-size: 12px; }
+  /* RED-4 responsive: wrap the header, stack the field grid (label above value,
+     provenance chip below the value) so nothing needs horizontal scroll at 390px */
+  @media (max-width: 720px) {
+    .nav-inner { flex-wrap: wrap; height: auto; padding: 10px 16px; gap: 10px; }
+    .minibar { flex: 1 1 170px; width: auto; min-width: 0; margin-left: 0; }
+    .build-chip { margin-left: 0; }
+    main { padding: 24px 16px 56px; }
+    .ttcard { width: 100%; max-width: 320px; }
+    .titleblock { min-width: 0; }
+    .frow { grid-template-columns: 1fr; gap: 3px; align-items: start; padding: 11px 14px; }
+    .src { justify-self: start; white-space: normal; overflow-wrap: anywhere; margin-top: 3px; }
+    .prov { padding: 0 14px 12px; }
+    .cta { flex-wrap: wrap; }
+    .sheet { width: min(420px, calc(100vw - 32px)); }
+    footer { padding: 0 16px 32px; }
+  }
+</style>
+</head>
+<body>
+  <nav class="top"><div class="nav-inner">
+    <span class="logo">Notth<em>ott</em></span>
+    <div class="miniwrap"><div class="minibar"><input id="mq" type="text" placeholder="Search, or ask…" autocomplete="off" spellcheck="false" aria-label="Search, or ask"><button type="button" class="mpill" id="mpill" aria-label="Search">SEARCH</button></div><div class="minidrop" id="mdrop"></div></div>
+    <button type="button" class="build-chip" id="buildBtn" aria-expanded="false" aria-controls="drawer"><span class="pulse"></span>Details</button>
+  </div>
+  <div class="drawer" id="drawer"><div class="drawer-inner">
+    <div>Build<b>1.60.1.71542</b></div><div>Hotfix state<b>applied · 172,532 entries</b></div>
+    <div>Locale<b>enUS</b></div><div>Exported<b>2026-12-22T01:34:11Z</b></div>
+    <div>Export<b>2,007,670 rows · 2026-12-22</b></div><div>Layers<b>client ✓ · api not wired · world not wired</b></div>
+  </div></div></nav>
+
+  <main>
+    <div class="crumb"><a href="../007-search-results/index.html">Items</a><span class="sep">›</span><span id="crumb-class">Weapon</span><span class="sep">›</span><span id="crumb-here">—</span></div>
+    <div class="hero">
+      <div class="ttcard" id="ttcard"></div>
+      <div class="titleblock">
+        <div class="titlecard">
+          <span class="idchip">item · <span id="iid">—</span></span>
+        </div>
+        <div class="typeline" id="itype">—</div>
+        <div class="banner" id="banner"></div>
+      </div>
+    </div>
+    <p class="srchint">Where this came from — select any row to see its source.</p>
+    <div class="grid" id="grid"></div>
+    <div class="missing-note" id="missnote"></div>
+    <div class="cta">
+      <button class="cbtn" id="cbtn">Something wrong? Propose a correction</button>
+      <span class="ctatext">A person reviews it first — nothing on this page changes on its own.</span>
+    </div>
+  </main>
+
+  <div class="modal" id="modal"><div class="sheet">
+    <h2>Propose a correction</h2>
+    <p>Structured proposals only. Every entry is audit-logged and reviewed; the export is never edited in place.</p>
+    <select id="cfield"></select>
+    <textarea id="cnote" placeholder="Proposed value and your source (URL or in-game observation)…"></textarea>
+    <div class="actions"><button class="ghost" id="ccancel">Cancel</button><button class="primary" id="csend">Send for review</button></div>
+    <div class="sent" id="sent">Proposal #4 recorded — status: awaiting review. Nothing on this page changed.</div>
+  </div></div>
+
+
+  <footer>
+    <div class="switchwrap"><span class="switchlabel">Demo records:</span>
+    <div class="switcher" id="switcher">
+      <a href="index.html?id=19019" data-id="19019">19019</a>
+      <a href="index.html?id=25" data-id="25">25</a>
+      <a href="index.html?id=17" data-id="17">17 · partial</a>
+    </div></div>
+    <div>Independent fan project · every value on this page traces to a row in the pinned export · build 1.60.1.71542 · enUS · hotfixes applied</div>
+  </footer>
+
+<script>
+  // Trimmed snapshots regenerated from the live export API (/api/v1/items/{id})
+  // on 2026-12-22. Each record below is fetched live on load; the snapshot is the
+  // strict fallback when the API is unreachable, and the banner says which is shown.
+  const SNAP = {
+  19019: {name:"Thunderfury, Blessed Blade of the Windseeker", class_id:2, subclass_id:7, quality_id:5, item_level:80, required_level:60, inventory_type:13, icon_id:135349, material:1, description:"", id:19019, availability:"available", missing:[],
+    provenance:{name:{source:"client:ItemSparse.Display_lang"}, class_id:{source:"client:Item.ClassID"}, subclass_id:{source:"client:Item.SubclassID"}, quality_id:{source:"client:ItemSparse.OverallQualityID"}, item_level:{source:"client:ItemSparse.ItemLevel"}, required_level:{source:"client:ItemSparse.RequiredLevel"}, inventory_type:{source:"client:ItemSparse.InventoryType"}, icon_id:{source:"client:Item.IconFileDataID"}, material:{source:"client:Item.Material"}, description:{source:"client:ItemSparse.Description_lang"}}},
+  25: {name:"Worn Shortsword", class_id:2, subclass_id:7, quality_id:1, item_level:2, required_level:1, inventory_type:21, icon_id:135274, material:1, description:"", id:25, availability:"available", missing:[],
+    provenance:{name:{source:"client:ItemSparse.Display_lang"}, class_id:{source:"client:Item.ClassID"}, subclass_id:{source:"client:Item.SubclassID"}, quality_id:{source:"client:ItemSparse.OverallQualityID"}, item_level:{source:"client:ItemSparse.ItemLevel"}, required_level:{source:"client:ItemSparse.RequiredLevel"}, inventory_type:{source:"client:ItemSparse.InventoryType"}, icon_id:{source:"client:Item.IconFileDataID"}, material:{source:"client:Item.Material"}, description:{source:"client:ItemSparse.Description_lang"}}},
+  17: {name:null, class_id:4, subclass_id:4, quality_id:null, item_level:null, required_level:null, inventory_type:4, icon_id:132759, material:6, description:null, id:17, availability:"partial", missing:["name", "description", "item_level", "required_level", "quality_id"],
+    provenance:{name:{source:"client:ItemSparse.Display_lang"}, class_id:{source:"client:Item.ClassID"}, subclass_id:{source:"client:Item.SubclassID"}, quality_id:{source:"client:ItemSparse.OverallQualityID"}, item_level:{source:"client:ItemSparse.ItemLevel"}, required_level:{source:"client:ItemSparse.RequiredLevel"}, inventory_type:{source:"client:Item.InventoryType"}, icon_id:{source:"client:Item.IconFileDataID"}, material:{source:"client:Item.Material"}, description:{source:"client:ItemSparse.Description_lang"}}}
+};
+  const QUAL = {0:["Poor","#9d9d9d"],1:["Common","#ffffff"],2:["Uncommon","#1eff00"],3:["Rare","#3d8fe8"],4:["Epic","#b06ae8"],5:["Legendary","#ff8000"]};
+  const CLS = {2:["Weapon"],4:["Consumable"]};
+  const LABELS = {name:"Name", item_level:"Item level", required_level:"Required level", quality_id:"Quality",
+    class_id:"Class", subclass_id:"Subclass", inventory_type:"Inventory type", icon_id:"Icon file ID", material:"Material"};
+  const BUILD = {v:"1.60.1.71542", loc:"enUS", hf:"applied", exp:"2026-12-22T01:34:11Z"};
+  // icon sidecar over risk-accepted client art (display-only, outside the repo)
+  const ICON_BASE = 'http://10.0.1.104:8125/';
+  // N1: only FDIDs the sidecar is known to hold (icons-map.json) are requested;
+  // any other item shows the deliberate "?" glyph tile instead of a blank box.
+  const KNOWN_ICON_FDIDS = new Set([135349, 135274, 132759, 136018, 135863, 136235]);
+  function knownIcon(fdid) {{ return fdid != null && fdid !== '' && KNOWN_ICON_FDIDS.has(Number(fdid)); }}
+
+  function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function render(it){
+    document.getElementById('iid').textContent = it.id;
+    // in-game tooltip card is the page hero — same fields as Wowhead's tooltip,
+    // only real export values, plus the provenance footer
+    const tc = document.getElementById('ttcard');
+    // name colour comes from the record's own quality, never a fixed default
+    const q = it.quality_id != null ? QUAL[it.quality_id] : null;
+    tc.style.setProperty('--qcolor', q ? q[1] : 'var(--muted)');
+    let tth = `<div class="tt-head">` +
+      `<span class="tt-icon" aria-hidden="true">?${knownIcon(it.icon_id) ? `<img src="${ICON_BASE}${esc(it.icon_id)}.png" alt="" onerror="this.remove()">` : ''}</span>` +
+      `<h1 id="iname" class="${it.name ? '' : 'partial'}">${it.name ? esc(it.name) : 'Unnamed item'}</h1></div>`;
+    const cls = CLS[it.class_id] || ["—"];
+    const sub = it.class_id === 2 && it.subclass_id === 7 ? "Sword" : "subclass " + it.subclass_id;
+    tth += `<div class="tt-type">${cls[0]} · ${sub}${it.quality_id != null && QUAL[it.quality_id] ? " · " + QUAL[it.quality_id][0] : ""}</div>`;
+    if (it.item_level != null) tth += `<div class="tt-line">Item Level ${it.item_level}</div>`;
+    if (it.required_level != null) tth += `<div class="tt-line req">${it.required_level === 0 ? 'No minimum level — the export reports 0' : `Requires Level ${it.required_level}`}</div>`;
+    if (it.description) tth += `<div class="tt-desc">"${esc(it.description)}"</div>`;
+    if (it.missing.length) tth += `<div class="tt-partial">${it.missing.length} field${it.missing.length > 1 ? 's' : ''} not in export</div>`;
+    tth += `<div class="tt-prov">Pinned export · build ${BUILD.v} · hotfixes ${BUILD.hf}</div>`;
+    tc.innerHTML = tth;
+    document.getElementById('crumb-class').textContent = cls[0];
+    document.getElementById('crumb-here').textContent = it.name || "item " + it.id;
+    document.getElementById('itype').textContent =
+      `${cls[0]} · ${sub} · ${it.quality_id != null && QUAL[it.quality_id] ? QUAL[it.quality_id][0] : "quality unknown"}${it.item_level ? " · item level " + it.item_level : ""}`;
+    // banner
+    const source = SOURCE[it.id] || 'snapshot';
+    const ban = document.getElementById('banner');
+    ban.innerHTML =
+      `<span class="b ${it.availability === 'available' ? 'ok' : 'warn'}">record <b>${it.availability}</b></span>
+       <span class="b ${source === 'live' ? 'ok' : 'warn'}">source <b>${source === 'live' ? 'live data' : 'saved copy'}</b></span>`;
+    // field grid
+    const keys = ["name","item_level","required_level","quality_id","class_id","subclass_id","inventory_type","icon_id","material"];
+    const grid = document.getElementById('grid');
+    grid.innerHTML = keys.map(k => {
+      const v = it[k];
+      const miss = it.missing.includes(k);
+      const src = it.provenance[k] ? it.provenance[k].source : null;
+      const shown = k === "required_level" && v === 0 ? "0 — no minimum level"
+        : k === "quality_id" && v != null ? QUAL[v][0]
+        : k === "class_id" && v != null ? (CLS[v] ? CLS[v][0] : "code " + v)
+        : k === "subclass_id" && v != null ? ((it.class_id === 2 && v === 7) ? "Sword" : "code " + v)
+        : v;
+      return `<div class="frow" data-k="${k}">
+        <span class="fl">${LABELS[k]}</span>
+        <span class="fv ${v == null ? 'empty' : ''}">${v == null ? (miss ? 'not in export' : 'null') : esc(shown)}</span>
+      </div>
+      <div class="prov">
+        <span>layer <b>client</b></span><span>source <b>${src ? esc(src) : '—'}</b></span>${(k === "class_id" || k === "subclass_id") && v != null ? `<span>code <b>${esc(v)}</b></span>` : ''}
+        <span>build <b>${BUILD.v}</b></span><span>hotfixes <b>${BUILD.hf}</b></span><span>status <b>${miss ? 'missing' : 'available'}</b></span>
+      </div>`;
+    }).join('');
+    grid.querySelectorAll('.frow').forEach(r => r.addEventListener('click', () => r.classList.toggle('open')));
+    // missing note
+    const mn = document.getElementById('missnote');
+    if (it.missing.length) {
+      mn.innerHTML = `<b>${it.missing.length} field${it.missing.length > 1 ? 's' : ''} missing on this record.</b>
+        ${esc(it.missing.join(', '))} — this item has no entry for those fields in build ${BUILD.v}, so the export cannot
+        carry them. We show the gap instead of guessing. World-layer data (if ever wired) would be labeled, not merged silently.`;
+      mn.classList.add('show');
+    } else mn.classList.remove('show');
+    // correction form field list
+    document.getElementById('cfield').innerHTML = keys.map(k => `<option>${LABELS[k]}</option>`).join('');
+  }
+  const API_BASE = 'http://10.0.1.104:8123/api/v1/items/';
+  const SOURCE = {};   // record id -> 'live' | 'snapshot'; flipped only on a successful fetch
+  // -- record routing (?id=) -------------------------------------------------
+  // Every record has a URL and the switcher is real links, so a switch is a
+  // navigation: Back returns to the previous record, ⌘/middle-click opens two
+  // records side by side, and a deep link lands on that record.
+  const ID_PARAM = new URLSearchParams(location.search).get('id');
+  let currentId = ID_PARAM || '19019';
+  function markSwitcher(id){
+    document.querySelectorAll('.switcher a').forEach(a =>
+      a.classList.toggle('on', a.dataset.id === String(id)));
+  }
+  function show(id){
+    currentId = String(id);
+    markSwitcher(currentId);
+    render(SNAP[currentId]);
+  }
+  // A deep link can name a record outside this sketch's pinned samples (every
+  // search row links here): ask the live export once, then say so honestly.
+  async function load(id){
+    if (SNAP[id]) { show(id); return; }
+    try {
+      const resp = await fetch(API_BASE + encodeURIComponent(id), { headers: { Accept: 'application/json' } });
+      if (resp.ok) {
+        const j = await resp.json();
+        if (j && j.fields) {
+          SNAP[id] = mergeApi({ id: Number(id), missing: [], provenance: {}, availability: j.availability || 'available' }, j);
+          SOURCE[id] = 'live';
+          show(id);
+          return;
+        }
+      }
+    } catch (e) { /* fall through to the honest state */ }
+    renderMissing(id);
+  }
+  function renderMissing(id){
+    currentId = String(id);
+    markSwitcher(id);
+    document.getElementById('iid').textContent = id;
+    document.getElementById('crumb-here').textContent = 'item ' + id;
+    document.getElementById('ttcard').innerHTML =
+      `<div class="tt-head"><h1 class="partial">Item ${esc(id)} is not in this export</h1></div>` +
+      `<div class="tt-line">The API returned no record for this id, so nothing is shown rather than guessed.</div>` +
+      `<div class="tt-prov">Pinned export · build ${BUILD.v} · hotfixes ${BUILD.hf}</div>`;
+    document.getElementById('itype').textContent = 'item · unavailable';
+    document.getElementById('banner').innerHTML =
+      `<span class="b warn">record <b>unavailable</b></span><span class="b off">checked the export · <b>no item ${esc(id)}</b></span>`;
+    document.getElementById('grid').innerHTML = '';
+    document.getElementById('missnote').classList.remove('show');
+  }
+  document.getElementById('buildBtn').addEventListener('click', () => { const b = document.getElementById('buildBtn'), d = document.getElementById('drawer'); b.setAttribute('aria-expanded', d.classList.toggle('open') ? 'true' : 'false'); });
+  document.getElementById('cbtn').addEventListener('click', () => document.getElementById('modal').classList.add('show'));
+  document.getElementById('ccancel').addEventListener('click', () => document.getElementById('modal').classList.remove('show'));
+  document.getElementById('csend').addEventListener('click', () => document.getElementById('sent').classList.add('show'));
+  document.getElementById('modal').addEventListener('click', e => { if (e.target.id === 'modal') e.target.classList.remove('show'); });
+
+  // -- mini omnibar (#mq): same path as 004/007 — live search dropdown over
+  // /api/v1/search, rows are real record links, Enter opens the selected/top
+  // row (or the full results page), question-like text goes to Ask (008),
+  // '/' focuses the box. The pill is the mode indicator + submit button.
+  const MQ_API = (location.protocol === 'file:' || !location.hostname)
+    ? 'http://10.0.1.104:8123' : 'http://' + location.hostname + ':8123';
+  const MQ_KNOWN_ICONS = new Set([135349, 135274, 132759, 136018, 135863, 136235]); // N1: only these FDIDs are ever requested
+  const mq = document.getElementById('mq'), md = document.getElementById('mdrop'), mpill = document.getElementById('mpill');
+  const mqIsQ = v => /\?/.test(v) || /^(what|who|which|does|is|are|how|when|where|compare)\b/i.test(v.trim());
+  let mqTimer = null, mqSeq = 0, mqSel = -1, mqLast = '';
+  function mqHref(kind, id){
+    return (kind === 'spell' ? '../006-spell-detail/' : '../005-item-detail/') + 'index.html?id=' + encodeURIComponent(id);
+  }
+  function mqSubmit(){
+    const v = mq.value.trim();
+    if (!v) { mq.focus(); return; }
+    location.href = mqIsQ(v)
+      ? '../008-ask-history/index.html?q=' + encodeURIComponent(v)
+      : '../007-search-results/index.html?q=' + encodeURIComponent(v);
+  }
+  function mqIconImg(r){
+    const fdid = r.icon_id;
+    return (fdid != null && fdid !== '' && MQ_KNOWN_ICONS.has(Number(fdid)))
+      ? `<img src="${ICON_BASE}${esc(fdid)}.png" alt="" onerror="this.remove()">` : '';
+  }
+  async function mqRender(v){
+    const askQ = v.trim() !== '' && mqIsQ(v);
+    mpill.textContent = askQ ? 'ASK' : 'SEARCH';
+    mpill.classList.toggle('ask', askQ);
+    mpill.setAttribute('aria-label', askQ ? 'Ask this question' : 'Search');
+    const mine = ++mqSeq;
+    if (v.trim() === '') { md.innerHTML = ''; md.classList.remove('show'); mqLast = ''; return; }
+    let rows = [], failed = false;
+    try {
+      const resp = await fetch(`${MQ_API}/api/v1/search?q=${encodeURIComponent(v)}&limit=8`,
+        { headers: { Accept: 'application/json' } });
+      if (!resp.ok) throw new Error('search ' + resp.status);
+      const data = await resp.json();
+      rows = Array.isArray(data.results) ? data.results : [];
+    } catch (e) { failed = true; }
+    if (mine !== mqSeq) return;
+    let html = '';
+    if (askQ) html += `<div class="mrow maskrow" id="maskRow"><span class="mtag">Ask</span>` +
+      `<span class="mqtext">${esc(v.replace(/\?+$/, ''))}?</span><span class="mgo">answer ↵</span></div>`;
+    html += rows.map(r =>
+      `<a class="mrow" href="${esc(mqHref(r.kind, r.id))}">` +
+      `<span class="mtile" aria-hidden="true"><span class="noicon">?</span>${mqIconImg(r)}</span>` +
+      `<span class="mkind">${esc(r.kind)}</span><span class="mname">${esc(r.name || '—')}</span>` +
+      `<span class="mid">#${esc(r.id)}</span></a>`).join('');
+    if (!rows.length && !askQ) {
+      html += failed
+        ? `<div class="mempty">Export API unreachable at <b>${esc(MQ_API)}</b> — nothing shown rather than guessed.</div>`
+        : `<div class="mempty">No match for <b>“${esc(v)}”</b> in this build — reported, not guessed.</div>`;
+    }
+    if (rows.length) html += `<a class="mviewall" href="../007-search-results/index.html?q=${encodeURIComponent(v)}">View all search results →</a>`;
+    md.innerHTML = html;
+    mqSel = -1; mqLast = v;
+    md.classList.add('show');
+    const ar = document.getElementById('maskRow');
+    if (ar) ar.addEventListener('mousedown', e => { e.preventDefault(); mqSubmit(); });
+  }
+  mq.addEventListener('input', e => {
+    clearTimeout(mqTimer);
+    const v = e.target.value;
+    mqTimer = setTimeout(() => mqRender(v), 150);
+  });
+  mq.addEventListener('focus', e => mqRender(e.target.value));
+  mq.addEventListener('keydown', e => {
+    const rows = Array.from(md.querySelectorAll('a.mrow'));
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (!rows.length) return;
+      e.preventDefault();
+      mqSel = mqSel < 0 ? (e.key === 'ArrowDown' ? 0 : rows.length - 1)
+        : Math.min(rows.length - 1, Math.max(0, mqSel + (e.key === 'ArrowDown' ? 1 : -1)));
+      rows.forEach((r, i) => r.classList.toggle('sel', i === mqSel));
+      rows[mqSel].scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    if (e.key === 'Escape') { md.classList.remove('show'); return; }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (mqSel >= 0 && rows[mqSel]) { location.href = rows[mqSel].href; return; }
+      if (mqLast !== mq.value) {
+        clearTimeout(mqTimer);
+        mqRender(mq.value).then(() => {
+          const first = md.querySelector('a.mrow');
+          if (first && !mqIsQ(mq.value)) location.href = first.href; else mqSubmit();
+        });
+        return;
+      }
+      const first = md.querySelector('a.mrow');
+      if (first && !mqIsQ(mq.value)) location.href = first.href; else mqSubmit();
+    }
+  });
+  mpill.addEventListener('click', () => mqSubmit());
+  document.addEventListener('click', e => { if (!e.target.closest('.miniwrap')) md.classList.remove('show'); });
+  document.addEventListener('keydown', e => {
+    if (e.key === '/' && document.activeElement !== mq && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) {
+      e.preventDefault(); mq.focus();
+    }
+  });
+
+  // attempt live first for every switcher record; the regenerated snapshot is the
+  // strict fallback, and the banner labels which one is on screen
+  function mergeApi(snap, j){
+    return { ...snap, ...j.fields, availability: j.availability || snap.availability,
+      missing: j.missing || snap.missing, provenance: Object.fromEntries(
+        Object.entries(j.provenance || {}).map(([k,p]) => [k, {source: p.source}])) };
+  }
+  Object.keys(SNAP).forEach(id => {
+    SOURCE[id] = 'snapshot';
+    fetch(API_BASE + id)
+      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(j => {
+        SNAP[id] = mergeApi(SNAP[id], j);
+        SOURCE[id] = 'live';
+        if (currentId === id) render(SNAP[id]);
+      })
+      .catch(() => console.info('live API unavailable for ' + id + ' — using regenerated snapshot'));
+  });
+  load(currentId).then(() => {
+    // A mid-page switch lands back on the tooltip hero, not mid-document.
+    if (ID_PARAM) document.querySelector('.hero').scrollIntoView({ block: 'start' });
+  });
+</script>
+</body>
+</html>

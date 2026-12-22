@@ -145,7 +145,7 @@ Open legal items: public-display basis for client data; art/icon policy; API dis
 - **Public-display basis:** unresolved. Need written Blizzard permission/fansite agreement, or a different data strategy (registered API-only or original/user-generated only). This is the critical path.
 - **API auth/rate limits and public API terms:** public API blocked. Any API must be a registered, compliant Application under the 2019-10-01 ToU: 36,000 calls/hour, 30-day maximum TTL, dynamic data, no premium/charges/monetization, privacy policy, breach notice, attribution, no Blizzard trademark in title/URL.
 - **Annotation license:** CC BY 4.0 proposed; contributor agreement required; annotations never override oracles. Not settled.
-- **Code license:** repo is AGPL-3.0; MIT/Apache-2.0 is proposed. Decision required before shipping; AGPL has a network source obligation. Update `LICENSE`/`pyproject.toml`/NOTICE accordingly.
+- **Code license:** decided 2026-12-22 — **AGPL-3.0** (owner). Rationale on record: people may improve the code and run their own copy, but must not keep their changes to themselves (AGPL §13 network source obligation). `LICENSE` stays AGPL-3.0; `toolkit/pyproject.toml` declares `AGPL-3.0-only`; MIT/Apache-2.0 is no longer proposed. World-layer data keeps its own attribution in `THIRD_PARTY-NOTICES.md`; the code license does not relicence Blizzard client data or client art.
 - **Donation policy and self-host data boundary:** no monetization tied to data; donations later only with review. Self-host code/schema; data only under a separate license/permission; no bulk export.
 - **Art/icon policy:** optional icons/screenshots under owner risk acceptance; outside repo/build/source; no asset pack/downloads; text-only fallback.
 - **Name/domain/trademark:** "Notthott" is in use by the owner's other projects; clearance search and domain check required; avoid Blizzard marks in title/URL; non-endorsement disclaimer.
@@ -196,3 +196,53 @@ Copy into a new session:
 **Next:** phase 5 launch readiness; the ask parser gaps are closed, so any further query-type expansion (ranks/builds, spell compare, NPC/quest) should re-run the 90-row set first and extend it with new rows rather than loosen the existing expectations. Run 04 already covers 100 entities/210 checks; the upgrade dry-run from a new build/locale is done (build-only `1.60.1.71542` → `1.60.2.71567`, see `UPGRADE-DIFF-02-PTR.md`; a full binary diff of the next build remains), production self-host/SLA numbers remain, and the rights matrix re-check was completed 2026-12-22. Ask is at 90/90 with no known gaps. No LLM/freeform generation; no bulk/export paths; art remains outside repo/build/source distributions.
 
 **Guardrails:** deterministic only; explicit gaps; no silent entity guessing; no bulk export; keep spike DB private; launch decisions rest with the owner.
+
+## 15. World-layer decision + sprint plan (2026-12-22)
+
+### World layer: QuestieDB Forever flavor (owner decision)
+
+- **Chosen:** `github.com/Questie/QuestieDB` — its `data/Forever` flavor is the only community dataset on the 1.60.x line (quests, NPCs, items, objects, spawns, quest relations, trace-derived corrections). Its docs target DBC `1.60.1.69893` / UI `1.60.1.69913`; our export is `1.60.1.71542` — same patch line, different build. The world layer must carry that pin mismatch visibly (provenance, not a hidden assumption).
+- **Rejected:** `pfQuest` (MIT code, public archive, 1.12 / 2.4.3 data only, VMaNGOS/CMaNGOS-derived database). Adopting it would put 1.12 data on a 1.60.1 site and break the no-mixed-build rule; MIT is one-way compatible with AGPL, not a license match, and covers code, not data.
+- **License posture (honest):** QuestieDB's `LICENSE.md` is a disclaimer — GPLv3 covers named consenting contributors; 100+ historic contributors never licensed anything ("when in doubt, all rights reserved"). We consume the data to build a private sqlite outside git, never vendor their files, and ship `THIRD_PARTY-NOTICES.md` with attribution, pinned commit, and the caveat. Underlying quest text/names are Blizzard content — same owner-accepted position as the rest of the site (factual caveat, not a new gate).
+
+### Board — cards in flight (cut 2026-12-22)
+
+| Card | Role | State | Depends on |
+|---|---|---|---|
+| `t_314efa2c` QA round 04: grandma re-attack on round-03 fixes | dwight | **done** (report committed 98960a2; 5/6 round-03 REDs dead) | — |
+| `t_928cd903` QuestieDB Forever world-layer import spike (private sqlite + provenance + NOTICE) | bender | **done** (1f0aaa0; verified 2026-12-22) | — |
+| `t_529d271b` Ask miss recovery (round-03 GREEN-1) + eval rows | bender | **done** (51f64ef; verified 2026-12-22) | — |
+| `t_7be4c8a1` "Notthott" name/domain/trademark clearance | fry | **done** (53ae925; `NAME-CLEARANCE.md`) | — |
+| `t_0840814c` Root README.md: overview + disclaimers (NAME-CLEARANCE §4) | bender | ready | — |
+| `t_aeda4c65` Build watcher: detect new Forever live build | default | ready | — |
+| `t_8cab4652` NPC/quest slice brief: acceptance criteria + world data contract | fry | **done** (f427148; `QUEST-SLICE-BRIEF.md`) | `t_928cd903` |
+| `t_2229d36b` Binding verification of world-layer importer | amy | ready | `t_928cd903` |
+| `t_400d756b` Ask scope v2: spell compare + item rank queries (eval-first) | bender | **done** (65f3a5a; verified 2026-12-22: run-04 14/14, run-03 9/9, run-02 92/93 → supersession accepted → 93/93) | `t_529d271b` |
+| `t_b09212cf` Quest slice part 1: `--world-db` + loader + quest detail (brief §12; scoped by comment) | bender | **done** (2c02565; verified 2026-12-22: 189 tests, live curl) | brief |
+| `t_3f2f36ef` Quest slice part 2: NPC/object detail + 5-kind search (brief §4.2/§4.3/§8) | bender | **done** (d740ece; verified 2026-12-22: 241 tests, Jitters 4-kind order, npc/object routes live; brief E2 roles discrepancy flagged for amy) | `t_b09212cf` |
+| `t_770e0dc6` Binding verification: quest slice vs brief §9 (A–H) | amy | gated | `t_3f2f36ef` |
+| `t_cd658307` World-layer v2 import: QuestieDB corrections + typed rewards/objectives (new DB file) | bender | gated | `t_3f2f36ef` |
+| `t_3d898332` Zone names v1.1: resolve zone IDs via client AreaTable/QuestSort | bender | gated | `t_3f2f36ef` |
+| `t_fd83c9c0` Port the locked sketch design into the built-in server pages (single origin, proxy-safe) | bender | **done** (6b980c0; verified 2026-12-22: 241 tests, live curl home/item/spell/search, disclaimer + no LAN IP, RED-A/6b fixes) | `t_b09212cf` |
+| `t_ac51ea2a` QA round 05: grandma sign-off on the ported server pages via the proxy | dwight | gated | `t_fd83c9c0` + `t_4efa121f` (restart) |
+| `t_a92f26c4` Page-type census (`PAGES.md`): candidate page types from export + world layer, ranked by demand/data backing | fry | ready | — |
+| `t_4efa121f` Ops: restart demo :8123 on merged code with `--world-db` + update heal watchdog (outside repo) | default | gated | `t_3f2f36ef`, `t_fd83c9c0` |
+
+**Name clearance (verified 2026-12-22, `NAME-CLEARANCE.md`):** collision risk low — every exact-name repo/domain found is owner-controlled (`notthott`, `notthott-addon`, earlier `notthott-1`), only unrelated exact handle is a dormant Twitch channel. No "Notthott" mark in USPTO/EUIPO/WIPO; the old US THOTT mark (serial 78596503, class 041, likely Thottbot's) is DEAD/ABANDONED (2006); one live THOTT-root class-041 mark: THOTT VIRTUAL MEDIA (India). No Blizzard mark in the name/domain. TLD fact: `.bot` is managed by Amazon Registry Services (IANA), not Google Registry (corrected from the earlier comparison). Owner keeps the name — report is informational only. Required follow-ups cut: README + footer disclaimer on the design port (`t_fd83c9c0`), root README card `t_0840814c`.
+
+**QA round 04 (dwight, report on disk at repo root — card still finishing/committing at 2026-12-22 12:35 EST):** 5 of 6 round-03 REDs **DEAD** in a real browser (header search/ASK pill, AA Rare/Epic as rendered, zero `href="#"`, 390px no overflow, 11px floor). Two remain: **RED-A** record pages auto-scroll on `?id` so the phone title hides under the 119px sticky header and the breadcrumb is hidden at every width; **RED-6b** three raw numbers (`Inventory type 13`, `Material 1`, `Icon file ID 135349`) + `client:SpellEffect` chips + build/hotfix footer line + "shorter stem" typo copy still in the default view. YELLOW: sub-24px pill/button/input controls, server badge 2.65:1 in dark scheme, 008 micro-labels. Fixes folded into the design port (`t_fd83c9c0`) with a QA-05 sign-off card gated on it.
+
+**Demo vs sketches (2026-12-22):** the `:8123` server (the surface a reverse proxy exposes) renders its own plain `_html_page` slice; the locked dark design exists only in the untracked `sketches/004-009` prototypes (hardcoded `10.0.1.104:8123`/`:8125`). `t_fd83c9c0` closes that gap so the public demo is the designed site on one origin.
+
+**Brief decisions (orchestrator, 2026-12-22, recorded in QUEST-SLICE-BRIEF.md §11):** v1 ships **raw** world tables with corrections as a separate v2 card; typed rewards/objectives go in the v2 import card; zone-name resolution is a small v1.1 card (raw "zone 10" is round-03 jargon); name conflicts show both layer names and flag `name_conflict`. The slice is split into two cards (quests first per §12, then NPC/object + search) so one worker doesn't hold the whole 842-line brief at once.
+
+**World-layer spike result (verified independently 2026-12-22):** commit `5a68449a`, private DB `/home/ian/notthott-data/world-questie-5a68449a377a.sqlite` — 4,244 quests / 10,119 NPCs / 6,645 objects / 14,889 items / 4,803 relations; provenance (`world:questie`, `1.60.1.69893`, 40-char commit) on every table; 0 skipped; 5 synthetic tests pass. Raw `data/Forever` tables only — QuestieDB corrections are not applied. Client cross-check: `QuestV2` has **6,715** distinct IDs (not the 6,635 in the task card): 3,535 match, 709 world-only, 3,180 client-only. See `WORLD-LAYER-SPIKE.md` and `THIRD_PARTY-NOTICES.md`.
+
+**Owner calls still open (PLAN §9):** when the public `notthott.bot` cutover happens (the machine behind `notthott.weedlun.me` is already reachable — see below).
+
+**Settled (owner, 2026-12-22):** public name **notthott** is kept (owner: humorous name, "like Dumb Starbucks"; `NAME-CLEARANCE.md` is informational only). Code license is **AGPL-3.0** — improve and self-host freely, but hosted forks must publish their source (PLAN §9). Public domain **notthott.bot** (owned). **Hosting decided:** the same reverse proxy that fronts `notthott.weedlun.me` (10.0.1.2 → this host `:8123`); no VPS move.
+
+**Reverse-proxy check (verified from the host, 2026-12-22):**
+- `https://notthott.weedlun.me` resolves to 10.0.1.2 (the proxy) and **already serves the built-in `:8123` app over HTTPS**: `/` 200 (our plain `_html_page`, 2,721 b), `/api/v1/manifest` 200 JSON (1,435 b, build `1.60.1.71542`), `/api/v1/search?q=thunderfury` 200 JSON, `/items/19019` 200 HTML. Host header/paths are proxy-safe.
+- `hermes.weedlun.me` resolves to 10.0.1.104 (this host) and hits the host's **default nginx on :80** ("Welcome to nginx!", 404 on `/api/v1/*`, no TLS) — not the demo. The demo URL is `notthott.weedlun.me`.
+- Note: the proxy means the **plain slice is publicly reachable now**; the designed site arrives with `t_fd83c9c0`.

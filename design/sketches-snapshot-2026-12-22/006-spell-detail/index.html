@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notthott — Spell detail (design language round 2)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0d0e11; --panel: #14161a; --panel2: #181a1f; --fg: #e8e9ec; --muted: #9aa0a8;
+    --dim: #8f959e; --line: #23262c; --line2: #2e3239;
+    --accent: #5eb98a; --accent-dim: rgba(94,185,138,.12); --amber: #c9a86a; --amber-dim: rgba(201,168,106,.1);
+    --spell-blue: #8fb3e8; --radius: 12px;
+    --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, monospace;
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  nav.top { border-bottom: 1px solid var(--line); background: rgba(13,14,17,.85); backdrop-filter: blur(8px); position: sticky; top: 0; z-index: 10; }
+  .nav-inner { max-width: 1000px; margin: 0 auto; padding: 0 24px; height: 52px; display: flex; align-items: center; gap: 14px; }
+  .logo { font-weight: 700; font-size: 15px; letter-spacing: -.02em; }
+  .logo em { color: var(--accent); font-style: normal; }
+  .minibar { display: flex; align-items: center; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 999px; padding: 4px 6px 4px 14px; width: 300px; margin-left: 14px; }
+  .minibar:focus-within { border-color: var(--accent); }
+  .minibar input { flex: 1; background: transparent; border: 0; outline: 0; color: var(--fg); font-size: 13.5px; font-family: inherit; padding: 4px 0; min-width: 0; }
+  .minibar input::placeholder { color: #868b93; }
+  .minibar .mpill { font-size: 11px; font-weight: 700; letter-spacing: .06em; border-radius: 999px; padding: 3px 9px;
+    background: var(--panel2); color: var(--dim); border: 1px solid var(--line); cursor: pointer; font-family: inherit; white-space: nowrap; }
+  .minibar .mpill.ask { background: var(--accent-dim); color: var(--accent); border-color: rgba(94,185,138,.35); }
+  .miniwrap { position: relative; width: 300px; margin-left: 14px; }
+  .miniwrap .minibar { width: 100%; margin-left: 0; }
+  .minidrop { position: absolute; top: calc(100% + 8px); left: 0; right: 0; min-width: 350px; background: var(--panel);
+    border: 1px solid var(--line2); border-radius: 12px; overflow: hidden; display: none;
+    box-shadow: 0 24px 64px rgba(0,0,0,.5); z-index: 30; text-align: left; }
+  .minidrop.show { display: block; }
+  .minidrop .mrow { display: flex; align-items: center; gap: 10px; padding: 10px 14px; color: inherit;
+    text-decoration: none; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .minidrop .mrow:last-child { border-bottom: 0; }
+  .minidrop .mrow:hover, .minidrop .mrow.sel { background: var(--panel2); }
+  .minidrop .maskrow { background: linear-gradient(90deg, var(--accent-dim), transparent 70%); }
+  .minidrop .mtag { font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--accent);
+    border: 1px solid rgba(94,185,138,.4); border-radius: 5px; padding: 2px 8px; text-transform: uppercase; }
+  .minidrop .mqtext { font-size: 13.5px; color: var(--fg); }
+  .minidrop .mgo { margin-left: auto; color: var(--accent); font-size: 12.5px; }
+  .minidrop .mtile { width: 20px; height: 20px; border-radius: 4px; flex: none; position: relative; overflow: hidden;
+    background: linear-gradient(180deg, #23262c, #1a1d22); border: 1px solid var(--line2); }
+  .minidrop .mtile .noicon { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center;
+    color: var(--dim); font-size: 12px; font-weight: 700; line-height: 1; }
+  .minidrop .mtile img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .minidrop .mkind { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); flex: none; }
+  .minidrop .mname { flex: 1; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .minidrop .mid { font-family: var(--mono); font-size: 11px; color: var(--muted); flex: none; }
+  .minidrop .mempty { padding: 12px 14px; font-size: 12.5px; color: var(--muted); }
+  .minidrop .mviewall { display: block; text-align: center; padding: 9px; font-size: 12.5px; font-weight: 650;
+    color: var(--accent); text-decoration: none; background: var(--panel2); }
+  .minidrop .mviewall:hover { background: rgba(94,185,138,.1); }
+  .build-chip { font-family: var(--mono); font-size: 12px; color: var(--muted); background: transparent; border: 1px solid var(--line);
+    border-radius: 6px; padding: 3px 8px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; margin-left: auto; }
+  .build-chip:hover { color: var(--fg); border-color: var(--line2); }
+  .pulse { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  .drawer { max-height: 0; overflow: hidden; transition: max-height .25s ease; background: var(--panel); }
+  .drawer.open { max-height: 150px; border-bottom: 1px solid var(--line); }
+  .drawer-inner { padding: 14px 24px; max-width: 1000px; margin: 0 auto; display: flex; gap: 40px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+  .drawer-inner b { color: var(--fg); display: block; font-size: 13px; margin-top: 2px; font-weight: 600; }
+  main { max-width: 860px; margin: 0 auto; padding: 36px 24px 60px; }
+  .crumb { font-size: 13px; color: #a7adb6; }
+  .crumb a { color: #b6bbc3; text-decoration: none; display: inline-block; padding: 5px 3px; }
+  .crumb a:hover { color: var(--accent); }
+  .crumb .sep { margin: 0 7px; color: var(--line2); }
+  .hero { display: flex; gap: 36px; margin-top: 20px; align-items: flex-start; flex-wrap: wrap; scroll-margin-top: 64px; }
+  .ttcard { width: 320px; flex: none; padding: 13px 15px 12px;
+    background: linear-gradient(180deg, #131519, #0e0f13); border: 1px solid #6b5f4a; border-radius: 4px;
+    box-shadow: 0 12px 32px rgba(0,0,0,.45); font-size: 13px; line-height: 1.45; }
+  .ttcard .tt-head { display: flex; gap: 10px; align-items: flex-start; }
+  .ttcard .tt-icon { width: 40px; height: 40px; border-radius: 6px; border: 1px solid #6b5f4a; flex: none;
+    position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center;
+    color: #8a8172; font-size: 20px; font-weight: 700; background: linear-gradient(180deg, #23262c, #1a1d22); }
+  .ttcard .tt-icon img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .ttcard h1 { font-size: 15.5px; font-weight: 650; padding-right: 6px; color: var(--spell-blue); }
+  .ttcard .tt-sub { color: var(--amber); font-size: 12.5px; font-style: italic; margin-top: 2px; }
+  .ttcard .tt-desc { color: #d6d9de; margin-top: 6px; white-space: pre-line; }
+  .ttcard .tt-aura { color: #7fd48f; margin-top: 6px; white-space: pre-line; }
+  .ttcard .tt-empty { color: #9aa0a8; font-style: italic; margin-top: 6px; }
+  .ttcard .tt-prov { font-family: var(--mono); font-size: 11px; color: #a0a6ae; margin-top: 9px;
+    padding-top: 7px; border-top: 1px solid #6b5f4a; }
+  .titleblock { flex: 1; min-width: 260px; }
+  .titlecard { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  .idchip { font-family: var(--mono); font-size: 13px; color: var(--spell-blue); background: var(--panel);
+    border: 1px solid #2b3a52; border-radius: 6px; padding: 3px 9px; }
+  .typeline { color: var(--muted); font-size: 14.5px; margin-top: 4px; }
+  .banner { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; align-items: baseline; }
+  .b { font-family: var(--mono); font-size: 12px; padding: 2px 0; color: #8f959e; }
+  .b b { color: #c8ccd3; font-weight: 600; }
+  .b.ok { color: #8fd8ab; } .b.ok b { color: #8fd8ab; }
+  .b.warn { color: var(--amber); } .b.warn b { color: var(--amber); }
+  /* field grid */
+  .grid { margin-top: 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); overflow: hidden; }
+  .srchint { margin-top: 16px; font-size: 12px; color: var(--dim); }
+  .switchwrap { display: flex; align-items: center; gap: 10px; }
+  .switchwrap .switchlabel { font-size: 12px; color: var(--dim); margin-top: 14px; }
+  .frow { display: grid; grid-template-columns: 180px 1fr; gap: 16px; align-items: center;
+    padding: 13px 18px; border-bottom: 1px solid var(--line); cursor: pointer; transition: background .12s; }
+  .frow:last-child { border-bottom: 0; }
+  .frow:hover { background: var(--panel2); }
+  .frow.open { background: var(--panel2); }
+  .fl { color: #a7adb6; font-size: 13.5px; }
+  .fv { font-size: 14.5px; font-weight: 500; }
+  .fv.empty { color: #9aa0a8; font-weight: 400; font-style: italic; }
+  .src { font-family: var(--mono); font-size: 11px; color: var(--muted); background: var(--panel2);
+    border: 1px solid var(--line); border-radius: 6px; padding: 3px 9px; white-space: nowrap; }
+  .src.miss { color: var(--amber); border-color: rgba(201,168,106,.3); background: var(--amber-dim); }
+  .src.empty-src { color: #8f959e; }
+  .prov { display: none; padding: 0 18px 14px 18px; margin-top: -1px; }
+  .frow.open + .prov { display: flex; gap: 10px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 14px; }
+  .prov span { font-family: var(--mono); font-size: 11px; color: var(--muted); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; }
+  .prov span b { color: var(--fg); font-weight: 600; }
+  /* template variables panel — the spell-specific element */
+  .effects { margin-top: 26px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); overflow: hidden; }
+  .effects-head { padding: 13px 18px; border-bottom: 1px solid var(--line); display: flex; align-items: baseline; gap: 12px; }
+  .effects-head h2 { font-size: 14px; font-weight: 650; }
+  .effects-head .hint { font-size: 12px; color: var(--dim); }
+  .erow { display: grid; grid-template-columns: 130px 1fr auto; gap: 16px; align-items: center;
+    padding: 12px 18px; border-bottom: 1px solid var(--line); }
+  .erow:last-child { border-bottom: 0; }
+  .placeholder { font-family: var(--mono); font-size: 13px; color: var(--spell-blue); }
+  .resolved { font-size: 14.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .resolved.none { color: #9aa0a8; font-weight: 400; font-style: italic; }
+  .esrc { font-family: var(--mono); font-size: 11px; color: var(--muted); background: var(--panel2);
+    border: 1px solid var(--line); border-radius: 6px; padding: 3px 9px; white-space: nowrap; }
+  .esrc.none { color: var(--amber); border-color: rgba(201,168,106,.3); background: var(--amber-dim); }
+  .empty-note { margin-top: 16px; border: 1px solid var(--line2); background: var(--panel);
+    border-radius: var(--radius); padding: 14px 18px; font-size: 13.5px; color: var(--muted); display: none; }
+  .empty-note.show { display: block; }
+  .empty-note b { color: var(--fg); }
+  .cta { margin-top: 30px; display: flex; align-items: center; gap: 14px; }
+  .cbtn { background: var(--panel); color: var(--fg); border: 1px solid var(--line2); border-radius: 999px;
+    padding: 9px 20px; font-size: 13.5px; cursor: pointer; font-weight: 600; transition: all .12s; }
+  .cbtn:hover { border-color: var(--accent); color: var(--accent); }
+  .ctatext { color: var(--dim); font-size: 12.5px; }
+  footer { max-width: 860px; margin: 0 auto; padding: 0 24px 40px; color: var(--dim); font-size: 12px; }
+  .switcher { display: inline-flex; gap: 4px; background: var(--panel); border: 1px solid var(--line2);
+    border-radius: 999px; padding: 6px; margin-top: 14px; }
+  .switcher a { font-family: var(--mono); font-size: 11.5px; color: var(--muted); padding: 5px 11px; border-radius: 999px;
+    cursor: pointer; text-decoration: none; }
+  .switcher a:hover { color: var(--fg); }
+  .switcher a:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+  .switcher a.on { background: var(--accent-dim); color: var(--accent); }
+  /* RED-4 responsive: wrap the header, stack field/effect grids (label above
+     value, provenance chip below the value) so nothing needs h-scroll at 390px */
+  @media (max-width: 720px) {
+    .nav-inner { flex-wrap: wrap; height: auto; padding: 10px 16px; gap: 10px; }
+    .minibar { flex: 1 1 170px; width: auto; min-width: 0; margin-left: 0; }
+    .build-chip { margin-left: 0; }
+    main { padding: 24px 16px 56px; }
+    .ttcard { width: 100%; max-width: 320px; }
+    .titleblock { min-width: 0; }
+    .frow, .erow { grid-template-columns: 1fr; gap: 3px; align-items: start; padding: 11px 14px; }
+    .src, .esrc { justify-self: start; white-space: normal; overflow-wrap: anywhere; margin-top: 3px; }
+    .prov { padding: 0 14px 12px; }
+    .cta { flex-wrap: wrap; }
+    footer { padding: 0 16px 32px; }
+  }
+</style>
+</head>
+<body>
+  <nav class="top"><div class="nav-inner">
+    <span class="logo">Notth<em>ott</em></span>
+    <div class="miniwrap"><div class="minibar"><input id="mq" type="text" placeholder="Search, or ask…" autocomplete="off" spellcheck="false" aria-label="Search, or ask"><button type="button" class="mpill" id="mpill" aria-label="Search">SEARCH</button></div><div class="minidrop" id="mdrop"></div></div>
+    <button type="button" class="build-chip" id="buildBtn" aria-expanded="false" aria-controls="drawer"><span class="pulse"></span>Details</button>
+  </div>
+  <div class="drawer" id="drawer"><div class="drawer-inner">
+    <div>Build<b>1.60.1.71542</b></div><div>Hotfix state<b>applied · 172,532 entries</b></div>
+    <div>Locale<b>enUS</b></div><div>Exported<b>2026-12-22T01:34:11Z</b></div>
+    <div>Export<b>2,007,670 rows · 2026-12-22</b></div><div>Layers<b>client ✓ · api not wired · world not wired</b></div>
+  </div></div></nav>
+
+  <main>
+    <div class="crumb"><span>Spells</span><span class="sep">›</span><span id="crumb-here">—</span></div>
+    <div class="hero">
+      <div class="ttcard" id="ttcard"></div>
+      <div class="titleblock">
+        <div class="titlecard">
+          <span class="idchip">spell · <span id="sid">—</span></span>
+        </div>
+        <div class="typeline" id="stype">—</div>
+        <div class="banner" id="banner"></div>
+      </div>
+    </div>
+    <p class="srchint">Where this came from — select any row to see its source.</p>
+    <div class="grid" id="grid"></div>
+    <div class="effects" id="effects"></div>
+    <div class="empty-note" id="emptynote"></div>
+    <div class="cta">
+      <button class="cbtn" id="cbtn">Something wrong? Propose a correction</button>
+      <span class="ctatext">A person reviews it first — nothing on this page changes on its own.</span>
+    </div>
+  </main>
+
+  <footer>
+    <div class="switchwrap"><span class="switchlabel">Demo records:</span>
+    <div class="switcher" id="switcher">
+      <a href="index.html?id=21992" data-id="21992">21992 · templated</a>
+      <a href="index.html?id=87" data-id="87">87 · resolved</a>
+      <a href="index.html?id=1" data-id="1">1 · empty</a>
+    </div></div>
+    <div>Independent fan project · every value on this page traces to a row in the pinned export · build 1.60.1.71542 · enUS · hotfixes applied</div>
+  </footer>
+
+<script>
+  // Trimmed snapshots regenerated from the live export API (/api/v1/spells/{id})
+  // on 2026-12-22. Every record is fetched live on load; the snapshot is the strict
+  // fallback when the API is unreachable, and the banner says which one is shown.
+  const SNAP = {
+  21992: {name:"Thunderfury", subtext:"", description:"Blasts your enemy with lightning, dealing $s2 Nature damage and then jumping to additional nearby enemies.  Each jump reduces that victim's Nature resistance by $s1. Affects $x1 targets. Your primary target is also consumed by a cyclone, slowing its attack speed by $27648s1% for $d.", aura_description:"Nature resistance reduced by $s1.",
+    id:21992, availability:"available", missing:[],
+    provenance:{name:{source:"client:SpellName.Name_lang"}, subtext:{source:"client:Spell.NameSubtext_lang"}, description:{source:"client:Spell.Description_lang"}, aura_description:{source:"client:Spell.AuraDescription_lang"}}},
+  87: {name:"Windwalk", subtext:"", description:"Attack speed increased by $s1%\r\nMovement speed increased by $s2%", aura_description:"Attack speed increased by $s1%\r\nMovement speed increased by $s2%",
+    id:87, availability:"available", missing:[],
+    provenance:{name:{source:"client:SpellName.Name_lang"}, subtext:{source:"client:Spell.NameSubtext_lang"}, description:{source:"client:Spell.Description_lang"}, aura_description:{source:"client:Spell.AuraDescription_lang"}}},
+  1: {name:"Word of Recall (OLD)", subtext:"", description:"", aura_description:"",
+    id:1, availability:"available", missing:[],
+    provenance:{name:{source:"client:SpellName.Name_lang"}, subtext:{source:"client:Spell.NameSubtext_lang"}, description:{source:"client:Spell.Description_lang"}, aura_description:{source:"client:Spell.AuraDescription_lang"}}}
+};
+  // Template variables are not exposed by the record endpoint: placeholders come from
+  // the exported text, resolved scalars from a different table (SpellEffect), labeled.
+  const EFFECTS = {
+    21992: [{ph:"$s1", v:null, note:"resistance reduction", src:"client:SpellEffect"},
+             {ph:"$s2", v:null, note:"Nature damage", src:"client:SpellEffect"},
+             {ph:"$x1", v:null, note:"targets affected", src:"client:SpellEffect"}],
+    87: [{ph:"$s1", v:"50%", note:"attack speed", src:"client:SpellEffect"},
+         {ph:"$s2", v:"25%", note:"movement speed", src:"client:SpellEffect"}],
+    1: [],
+  };
+  const BUILD = {v:"1.60.1.71542", loc:"enUS", hf:"applied", exp:"2026-12-22T01:34:11Z"};
+  // icon sidecar over risk-accepted client art (display-only, outside the repo).
+  // The spell API does not expose its icon field; FDIDs come from the extraction map.
+  const ICON_BASE = 'http://10.0.1.104:8125/';
+  const ICONS = { 21992: 136018, 87: 135863, 1: 136235 };
+  const SRC = {name:"client:SpellName.Name_lang", subtext:"client:Spell.NameSubtext_lang",
+    description:"client:Spell.Description_lang", aura_description:"client:Spell.AuraDescription_lang"};
+
+  function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function row(label, val, src, cls){
+    const empty = val === "";
+    return `<div class="frow" data-k="${esc(label)}">
+      <span class="fl">${esc(label)}</span>
+      <span class="fv ${empty ? 'empty' : ''}">${empty ? 'empty — present, no text' : esc(val)}</span>
+    </div>
+    <div class="prov">
+      <span>layer <b>client</b></span><span>source <b>${esc(src)}</b></span>
+      <span>build <b>${BUILD.v}</b></span><span>hotfixes <b>${BUILD.hf}</b></span><span>status <b>available${empty ? ' · empty' : ''}</b></span>
+    </div>`;
+  }
+  function render(sp){
+    document.getElementById('sid').textContent = sp.id;
+    const effects = EFFECTS[sp.id] || [];
+    // in-game tooltip card as the page hero — raw template text (never
+    // silently resolved), empty shown as empty, provenance footer
+    const tc = document.getElementById('ttcard');
+    const icon = `<span class="tt-icon" aria-hidden="true">?${ICONS[sp.id] ? `<img src="${ICON_BASE}${esc(ICONS[sp.id])}.png" alt="" onerror="this.remove()">` : ''}</span>`;
+    let tth = `<div class="tt-head">${icon}<h1 id="sname">${sp.name ? esc(sp.name) : 'Unnamed spell'}</h1></div>`;
+    if (sp.subtext) tth += `<div class="tt-sub">${esc(sp.subtext)}</div>`;
+    if (sp.description) tth += `<div class="tt-desc">${esc(sp.description)}</div>`;
+    else if (sp.description === "") tth += `<div class="tt-empty">No description text.</div>`;
+    if (sp.aura_description) tth += `<div class="tt-aura">${esc(sp.aura_description)}</div>`;
+    tth += `<div class="tt-prov">Pinned export · build ${BUILD.v} · hotfixes ${BUILD.hf}</div>`;
+    tc.innerHTML = tth;
+    document.getElementById('crumb-here').textContent = sp.name || "spell " + sp.id;
+    // Count every distinct $placeholder in the spell text, not just the rows
+    // this view resolves: 21992's text carries 5 ($s1 $s2 $x1 $27648s1 $d)
+    // while EFFECTS only lists 3, so the headline must say "3 shown of 5".
+    const foundPlaceholders = [...new Set(
+      [sp.subtext, sp.description, sp.aura_description].filter(Boolean)
+        .join(' ').match(/\$[A-Za-z0-9]+/g) || [])];
+    const varCount = effects.length === foundPlaceholders.length
+      ? `${effects.length} template variable${effects.length === 1 ? '' : 's'}`
+      : `${effects.length} shown of ${foundPlaceholders.length} template variables found`;
+    document.getElementById('stype').textContent =
+      `Spell · ${varCount} · subtext ${sp.subtext ? '"' + sp.subtext + '"' : "empty"}`;
+    const source = SOURCE[sp.id] || 'snapshot';
+    document.getElementById('banner').innerHTML =
+      `<span class="b ok">record <b>${sp.availability}</b></span>
+       <span class="b ${source === 'live' ? 'ok' : 'warn'}">source <b>${source === 'live' ? 'live data' : 'saved copy'}</b></span>`;
+    document.getElementById('grid').innerHTML =
+      row("Name", sp.name, SRC.name) +
+      row("Subtext", sp.subtext, SRC.subtext) +
+      row("Description", sp.description, SRC.description) +
+      row("Aura description", sp.aura_description, SRC.aura_description);
+    document.querySelectorAll('#grid .frow').forEach(r => r.addEventListener('click', () => r.classList.toggle('open')));
+    // effects panel
+    const ef = document.getElementById('effects');
+    if (effects.length) {
+      ef.innerHTML = `<div class="effects-head"><h2>Template variables</h2>
+        <span class="hint">the description text stores placeholders; resolved scalars come from a different table and are labeled, never merged silently${foundPlaceholders.length !== effects.length ? ` · ${foundPlaceholders.length} distinct placeholders in the text (${foundPlaceholders.join(' ')}); the rest are not listed in this view` : ''}</span></div>` +
+        effects.map(e => `<div class="erow">
+          <span class="placeholder">${esc(e.ph)}</span>
+          <span class="resolved ${e.v == null ? 'none' : ''}">${e.v == null ? 'not resolved in this view' : esc(e.v) + ' — ' + esc(e.note)}</span>
+          <span class="esrc ${e.v == null ? 'none' : ''}">${esc(e.src)}</span>
+        </div>`).join('');
+    } else {
+      ef.innerHTML = `<div class="effects-head"><h2>Template variables</h2>
+        <span class="hint">none — this spell's text carries no placeholders</span></div>`;
+    }
+    // empty note
+    const en = document.getElementById('emptynote');
+    if (sp.description === "") {
+      en.innerHTML = `<b>Empty is not missing.</b> This spell's description is an empty string in the export — the field exists,
+        the client stores "", and we render that distinction rather than a blank space or an invented summary.
+        Compare item 17, where fields are genuinely absent from the export.`;
+      en.classList.add('show');
+    } else en.classList.remove('show');
+  }
+  const API_BASE = 'http://10.0.1.104:8123/api/v1/spells/';
+  const SOURCE = {};   // record id -> 'live' | 'snapshot'; flipped only on a successful fetch
+  // -- record routing (?id=) -------------------------------------------------
+  // Every spell has a URL and the switcher is real links, so switching is a
+  // navigation: Back returns to the previous spell, ⌘/middle-click opens two
+  // records side by side, and a deep link lands on that record.
+  const ID_PARAM = new URLSearchParams(location.search).get('id');
+  let currentId = ID_PARAM || '21992';
+  function markSwitcher(id){
+    document.querySelectorAll('#switcher [data-id]').forEach(x =>
+      x.classList.toggle('on', x.dataset.id === String(id)));
+  }
+  function show(id){
+    currentId = String(id);
+    markSwitcher(currentId);
+    render(SNAP[currentId]);
+  }
+  // A deep link can name a spell outside this sketch's pinned samples (every
+  // search row links here): ask the live export once, then say so honestly.
+  async function load(id){
+    if (SNAP[id]) { show(id); return; }
+    try {
+      const resp = await fetch(API_BASE + encodeURIComponent(id), { headers: { Accept: 'application/json' } });
+      if (resp.ok) {
+        const j = await resp.json();
+        if (j && j.fields) {
+          SNAP[id] = mergeApi({ id: Number(id), missing: [], provenance: {}, availability: j.availability || 'available' }, j);
+          SOURCE[id] = 'live';
+          show(id);
+          return;
+        }
+      }
+    } catch (e) { /* fall through to the honest state */ }
+    renderMissing(id);
+  }
+  function renderMissing(id){
+    currentId = String(id);
+    markSwitcher(id);
+    document.getElementById('sid').textContent = id;
+    document.getElementById('crumb-here').textContent = 'spell ' + id;
+    document.getElementById('ttcard').innerHTML =
+      `<div class="tt-head"><h1>Spell ${esc(id)} is not in this export</h1></div>` +
+      `<div class="tt-empty">The API returned no record for this id, so nothing is shown rather than guessed.</div>` +
+      `<div class="tt-prov">Pinned export · build ${BUILD.v} · hotfixes ${BUILD.hf}</div>`;
+    document.getElementById('stype').textContent = 'spell · unavailable';
+    document.getElementById('banner').innerHTML =
+      `<span class="b warn">record <b>unavailable</b></span><span class="b off">checked the export · <b>no spell ${esc(id)}</b></span>`;
+    document.getElementById('grid').innerHTML = '';
+    document.getElementById('effects').innerHTML = '';
+    document.getElementById('emptynote').classList.remove('show');
+  }
+  document.querySelectorAll('#switcher [data-id]').forEach(el => {
+    // real links navigate (one URL per record); anything else switches in place
+    el.addEventListener('click', () => { if (el.tagName !== 'A') show(el.dataset.id); });
+  });
+  document.getElementById('buildBtn').addEventListener('click', () => { const b = document.getElementById('buildBtn'), d = document.getElementById('drawer'); b.setAttribute('aria-expanded', d.classList.toggle('open') ? 'true' : 'false'); });
+
+  // -- mini omnibar (#mq): same path as 004/007 — live search dropdown over
+  // /api/v1/search, rows are real record links, Enter opens the selected/top
+  // row (or the full results page), question-like text goes to Ask (008),
+  // '/' focuses the box. The pill is the mode indicator + submit button.
+  const MQ_API = (location.protocol === 'file:' || !location.hostname)
+    ? 'http://10.0.1.104:8123' : 'http://' + location.hostname + ':8123';
+  const MQ_KNOWN_ICONS = new Set([135349, 135274, 132759, 136018, 135863, 136235]); // N1: only these FDIDs are ever requested
+  const mq = document.getElementById('mq'), md = document.getElementById('mdrop'), mpill = document.getElementById('mpill');
+  const mqIsQ = v => /\?/.test(v) || /^(what|who|which|does|is|are|how|when|where|compare)\b/i.test(v.trim());
+  let mqTimer = null, mqSeq = 0, mqSel = -1, mqLast = '';
+  function mqHref(kind, id){
+    return (kind === 'spell' ? '../006-spell-detail/' : '../005-item-detail/') + 'index.html?id=' + encodeURIComponent(id);
+  }
+  function mqSubmit(){
+    const v = mq.value.trim();
+    if (!v) { mq.focus(); return; }
+    location.href = mqIsQ(v)
+      ? '../008-ask-history/index.html?q=' + encodeURIComponent(v)
+      : '../007-search-results/index.html?q=' + encodeURIComponent(v);
+  }
+  function mqIconImg(r){
+    const fdid = r.icon_id;
+    return (fdid != null && fdid !== '' && MQ_KNOWN_ICONS.has(Number(fdid)))
+      ? `<img src="${ICON_BASE}${esc(fdid)}.png" alt="" onerror="this.remove()">` : '';
+  }
+  async function mqRender(v){
+    const askQ = v.trim() !== '' && mqIsQ(v);
+    mpill.textContent = askQ ? 'ASK' : 'SEARCH';
+    mpill.classList.toggle('ask', askQ);
+    mpill.setAttribute('aria-label', askQ ? 'Ask this question' : 'Search');
+    const mine = ++mqSeq;
+    if (v.trim() === '') { md.innerHTML = ''; md.classList.remove('show'); mqLast = ''; return; }
+    let rows = [], failed = false;
+    try {
+      const resp = await fetch(`${MQ_API}/api/v1/search?q=${encodeURIComponent(v)}&limit=8`,
+        { headers: { Accept: 'application/json' } });
+      if (!resp.ok) throw new Error('search ' + resp.status);
+      const data = await resp.json();
+      rows = Array.isArray(data.results) ? data.results : [];
+    } catch (e) { failed = true; }
+    if (mine !== mqSeq) return;
+    let html = '';
+    if (askQ) html += `<div class="mrow maskrow" id="maskRow"><span class="mtag">Ask</span>` +
+      `<span class="mqtext">${esc(v.replace(/\?+$/, ''))}?</span><span class="mgo">answer ↵</span></div>`;
+    html += rows.map(r =>
+      `<a class="mrow" href="${esc(mqHref(r.kind, r.id))}">` +
+      `<span class="mtile" aria-hidden="true"><span class="noicon">?</span>${mqIconImg(r)}</span>` +
+      `<span class="mkind">${esc(r.kind)}</span><span class="mname">${esc(r.name || '—')}</span>` +
+      `<span class="mid">#${esc(r.id)}</span></a>`).join('');
+    if (!rows.length && !askQ) {
+      html += failed
+        ? `<div class="mempty">Export API unreachable at <b>${esc(MQ_API)}</b> — nothing shown rather than guessed.</div>`
+        : `<div class="mempty">No match for <b>“${esc(v)}”</b> in this build — reported, not guessed.</div>`;
+    }
+    if (rows.length) html += `<a class="mviewall" href="../007-search-results/index.html?q=${encodeURIComponent(v)}">View all search results →</a>`;
+    md.innerHTML = html;
+    mqSel = -1; mqLast = v;
+    md.classList.add('show');
+    const ar = document.getElementById('maskRow');
+    if (ar) ar.addEventListener('mousedown', e => { e.preventDefault(); mqSubmit(); });
+  }
+  mq.addEventListener('input', e => {
+    clearTimeout(mqTimer);
+    const v = e.target.value;
+    mqTimer = setTimeout(() => mqRender(v), 150);
+  });
+  mq.addEventListener('focus', e => mqRender(e.target.value));
+  mq.addEventListener('keydown', e => {
+    const rows = Array.from(md.querySelectorAll('a.mrow'));
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (!rows.length) return;
+      e.preventDefault();
+      mqSel = mqSel < 0 ? (e.key === 'ArrowDown' ? 0 : rows.length - 1)
+        : Math.min(rows.length - 1, Math.max(0, mqSel + (e.key === 'ArrowDown' ? 1 : -1)));
+      rows.forEach((r, i) => r.classList.toggle('sel', i === mqSel));
+      rows[mqSel].scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    if (e.key === 'Escape') { md.classList.remove('show'); return; }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (mqSel >= 0 && rows[mqSel]) { location.href = rows[mqSel].href; return; }
+      if (mqLast !== mq.value) {
+        clearTimeout(mqTimer);
+        mqRender(mq.value).then(() => {
+          const first = md.querySelector('a.mrow');
+          if (first && !mqIsQ(mq.value)) location.href = first.href; else mqSubmit();
+        });
+        return;
+      }
+      const first = md.querySelector('a.mrow');
+      if (first && !mqIsQ(mq.value)) location.href = first.href; else mqSubmit();
+    }
+  });
+  mpill.addEventListener('click', () => mqSubmit());
+  document.addEventListener('click', e => { if (!e.target.closest('.miniwrap')) md.classList.remove('show'); });
+  document.addEventListener('keydown', e => {
+    if (e.key === '/' && document.activeElement !== mq && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) {
+      e.preventDefault(); mq.focus();
+    }
+  });
+
+  // attempt live first for every switcher record; the regenerated snapshot is the
+  // strict fallback, and the banner labels which one is on screen
+  function mergeApi(snap, j){
+    return { ...snap, ...j.fields, availability: j.availability || snap.availability,
+      missing: j.missing || snap.missing, provenance: Object.fromEntries(
+        Object.entries(j.provenance || {}).map(([k,p]) => [k, {source: p.source}])) };
+  }
+  Object.keys(SNAP).forEach(id => {
+    SOURCE[id] = 'snapshot';
+    fetch(API_BASE + id)
+      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(j => {
+        SNAP[id] = mergeApi(SNAP[id], j);
+        SOURCE[id] = 'live';
+        if (currentId === id) render(SNAP[id]);
+      })
+      .catch(() => console.info('live API unavailable for ' + id + ' — using regenerated snapshot'));
+  });
+  load(currentId).then(() => {
+    // A mid-page switch lands back on the tooltip hero, not mid-document.
+    if (ID_PARAM) document.querySelector('.hero').scrollIntoView({ block: 'start' });
+  });
+</script>
+</body>
+</html>

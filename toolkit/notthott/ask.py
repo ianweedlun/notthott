@@ -1,4 +1,4 @@
-"""Deterministic ask-engine spike: item/spell facts and item comparisons.
+"""Deterministic ask-engine spike: item/spell facts, comparisons, and ranks.
 
 No LLM, no freeform generation. The parser is deliberately small and rule-based;
 entity resolution returns candidates rather than guessing. Missing data is explicit.
@@ -43,6 +43,7 @@ DEFAULT_COMPARE_FIELDS = (
     "required_level",
     "inventory_type",
 )
+DEFAULT_SPELL_COMPARE_FIELDS = ("name", "subtext", "description", "aura_description")
 
 _ITEM_ID_RE = re.compile(r"\bitem\s*(?:#)?(\d+)\b", re.IGNORECASE)
 _SPELL_ID_RE = re.compile(r"\bspell\s*(?:#)?(\d+)\b", re.IGNORECASE)
@@ -306,6 +307,98 @@ def _fuzzy_lookup(
     return "ok", [], best[0][2]
 
 
+_MAX_SUGGESTIONS = 3
+
+# Natural acquisition phrasings ("how do I get X?") carry no field cue the
+# resolver understands, so the whole sentence misses. The entity tail is
+# recoverable for *suggestions only*: a miss may offer links, never an answer.
+_NATURAL_GET_PREFIX_RE = re.compile(
+    r"^(?:how\s+(?:do|can|would)\s+i\s+(?:get|obtain|find|acquire)"
+    r"|how\s+to\s+(?:get|obtain|find|acquire)"
+    r"|where\s+(?:do|can|would)\s+i\s+(?:get|obtain|find)"
+    r"|where\s+to\s+(?:get|find))\s+(?:the\s+|a\s+|an\s+)?",
+    re.IGNORECASE,
+)
+
+
+def _suggestion_fragment(query: str) -> str:
+    text = query.strip().rstrip("?.")
+    stripped = _NATURAL_GET_PREFIX_RE.sub("", text, count=1).strip()
+    return _name_fragment(stripped if stripped != text else text)
+
+
+def _suggestion_records(
+    conn: sqlite3.Connection, kind: str, hits: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Available, non-DEPRECATED records for ``hits`` as id+name+kind rows."""
+    records = _candidate_records(conn, kind, hits)
+    rows = [
+        {"kind": kind, "id": rec["id"], "name": rec["fields"].get("name")}
+        for rec in records
+        if rec["fields"].get("name") and not is_deprecated_name(rec["fields"].get("name"))
+    ]
+    rows.sort(key=lambda row: row["id"])
+    return rows
+
+
+def _kind_suggestion(
+    conn: sqlite3.Connection, kind: str, fragment: str
+) -> tuple[str, list[dict[str, Any]]]:
+    """One kind's suggestion candidate: ("ok", rows), ("tied", []), or ("none", []).
+
+    The primary path is the existing bounded Levenshtein fallback: a unique
+    distinct name within budget 2 (a tie between distinct names is "tied" and
+    yields nothing). Only when no full name is within budget does the existing
+    substring resolver run, for partial names such as "Thunderfury" — and even
+    then only when every hit carries the same single distinct name.
+    """
+    search = _search_items if kind == "item" else _search_spells
+    if len(fragment) >= _MIN_TYPED_FRAGMENT_LENGTH:
+        status, _candidates, corrected = _fuzzy_lookup(conn, kind, fragment)
+        if status == "ambiguous":
+            return "tied", []
+        if corrected is not None:
+            hits = [
+                hit
+                for hit in search(conn, corrected)
+                if (hit.get("name") or "").casefold() == corrected.casefold()
+            ]
+            rows = _suggestion_records(conn, kind, hits)
+            if rows:
+                return "ok", rows
+    if len(fragment) >= 3:
+        rows = _suggestion_records(conn, kind, search(conn, fragment))
+        distinct = {row["name"].casefold() for row in rows}
+        if len(distinct) == 1:
+            return "ok", rows
+        if len(distinct) > 1:
+            return "tied", []
+    return "none", []
+
+
+def _suggestions(conn: sqlite3.Connection, query: str, kind: str) -> list[dict[str, Any]]:
+    """Bounded tappable suggestions for a miss; never an answer, never a guess.
+
+    Returns at most ``_MAX_SUGGESTIONS`` rows (id+name+kind only) when the
+    dispatched kind yields exactly one distinct name within budget. The other
+    kind is consulted only on a clean miss there (an untyped name may belong to
+    a spell); a tie in either consulted kind returns ``[]`` outright. A bare ID
+    miss or an unknown term also returns ``[]``. Callers attach this to
+    ``not_found`` responses only; it never commits a session entity.
+    """
+    fragment = _suggestion_fragment(query)
+    if not fragment or _bare_id(fragment) is not None:
+        return []
+    other = "spell" if kind == "item" else "item"
+    for candidate_kind in (kind, other):
+        status, rows = _kind_suggestion(conn, candidate_kind, fragment)
+        if status == "tied":
+            return []
+        if status == "ok" and rows:
+            return rows[:_MAX_SUGGESTIONS]
+    return []
+
+
 def _split_leading_field(fragment: str, kind: str) -> str | None:
     """Split "<entity> <field>" into the entity when the field trails the name.
 
@@ -512,6 +605,7 @@ def _base_response(
     status: str = "answered",
     reason: str | None = None,
     candidates: list[dict[str, Any]] | None = None,
+    suggestions: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     response: dict[str, Any] = {
         "status": status,
@@ -519,6 +613,9 @@ def _base_response(
         "records": records or [],
         "reason": reason,
         "candidates": candidates or [],
+        # Tappable links offered on a miss only; empty for every other status.
+        # Suggestions are never presented as the answer and never commit state.
+        "suggestions": suggestions or [],
     }
     if records:
         rec = records[0]
@@ -558,14 +655,26 @@ def _answer_record(
 def _item_answer(conn: sqlite3.Connection, query: str) -> dict[str, Any]:
     resolved = _resolve_one(conn, "item", query)
     if resolved["status"] != "ok":
-        return _base_response("item.fact", status=resolved["status"], reason=resolved.get("reason"), candidates=resolved.get("candidates"))
+        return _base_response(
+            "item.fact",
+            status=resolved["status"],
+            reason=resolved.get("reason"),
+            candidates=resolved.get("candidates"),
+            suggestions=_suggestions(conn, query, "item") if resolved["status"] == "not_found" else None,
+        )
     return _answer_record(conn, "item", resolved["record"], query, "item.fact")
 
 
 def _spell_answer(conn: sqlite3.Connection, query: str) -> dict[str, Any]:
     resolved = _resolve_one(conn, "spell", query)
     if resolved["status"] != "ok":
-        return _base_response("spell.fact", status=resolved["status"], reason=resolved.get("reason"), candidates=resolved.get("candidates"))
+        return _base_response(
+            "spell.fact",
+            status=resolved["status"],
+            reason=resolved.get("reason"),
+            candidates=resolved.get("candidates"),
+            suggestions=_suggestions(conn, query, "spell") if resolved["status"] == "not_found" else None,
+        )
     return _answer_record(conn, "spell", resolved["record"], query, "spell.fact")
 
 
@@ -595,31 +704,45 @@ def _session_item_record(conn: sqlite3.Connection, session: dict[str, Any]) -> d
     return rec if rec["availability"] != "not_available" else None
 
 
-def _compare_items(
-    conn: sqlite3.Connection, query: str, session: dict[str, Any] | None = None
+def _compare_entities(
+    conn: sqlite3.Connection,
+    query: str,
+    kind: str,
+    session: dict[str, Any] | None = None,
+    *,
+    parts: tuple[str, str] | None = None,
 ) -> dict[str, Any]:
+    """Shared two-entity compare for items and spells.
+
+    Only fields both records carry in the read model are compared. The
+    response records, per field, both values, which side is missing it
+    (``missing_by_side``; a ``None`` value), which side carries it as empty
+    text (``empty_text_by_side``; ``""`` is a valid value, never a gap), and
+    ``differing_fields`` (fields whose two values differ). A spell side with
+    no content text at all makes the comparison ``partial``, mirroring
+    ``spell.fact``; an item comparison is ``partial`` exactly when a field is
+    missing on either side, as before.
+    """
     session = session or {}
-    parts = _split_compare(query)
+    intent = "compare.items" if kind == "item" else "compare.spells"
+    fields = DEFAULT_COMPARE_FIELDS if kind == "item" else DEFAULT_SPELL_COMPARE_FIELDS
+    if parts is None:
+        parts = _split_compare(query)
     if parts is None:
         # A single-side compare after a turn ("compare with item 44") reuses the
         # session entity for the missing side; never guess which side it was.
+        # Item-only: spell session reuse is not guessed at.
         ids = _ids(query, "item") + _ids(query, "spell")
         session_entity = session.get("entity") or {}
-        if len(ids) == 1 and session_entity.get("kind") == "item" and session_entity.get("id") is not None:
+        if kind == "item" and len(ids) == 1 and session_entity.get("kind") == "item" and session_entity.get("id") is not None:
             rest = re.sub(r"^\s*(?:please\s+)?compare\s+(?:with\s+)?", "", query, flags=re.IGNORECASE).strip()
             parts = (f"item {int(session_entity['id'])}", rest)
         else:
-            return _base_response("compare.items", status="clarify", reason="compare_entities_not_parsed")
+            return _base_response(intent, status="clarify", reason="compare_entities_not_parsed")
     left_query, right_query = parts
-    left_is_spell = bool(re.search(r"\bspell\b", left_query, re.IGNORECASE))
-    right_is_spell = bool(re.search(r"\bspell\b", right_query, re.IGNORECASE))
-    if left_is_spell and right_is_spell:
-        return _base_response("compare.items", status="clarify", reason="spell_compare_not_supported")
-    if left_is_spell != right_is_spell:
-        return _base_response("compare.items", status="clarify", reason="mixed_entity_types_not_supported")
-    left: dict[str, Any] = _resolve_one(conn, "item", left_query)
-    right: dict[str, Any] = _resolve_one(conn, "item", right_query)
-    if (left["status"] != "ok" or right["status"] != "ok") and session.get("entity", {}).get("kind") == "item":
+    left: dict[str, Any] = _resolve_one(conn, kind, left_query)
+    right: dict[str, Any] = _resolve_one(conn, kind, right_query)
+    if kind == "item" and (left["status"] != "ok" or right["status"] != "ok") and session.get("entity", {}).get("kind") == "item":
         reused = _session_item_record(conn, session)
         if reused is not None:
             if left["status"] != "ok":
@@ -628,36 +751,281 @@ def _compare_items(
                 right = {"status": "ok", "record": reused}
     if left["status"] != "ok" or right["status"] != "ok":
         return _base_response(
-            "compare.items",
+            intent,
             status=left["status"] if left["status"] != "ok" else right["status"],
             reason="compare_entity_not_resolved",
             candidates=(left.get("candidates") or []) + (right.get("candidates") or []),
         )
     recs: list[dict[str, Any]] = [left["record"], right["record"]]
-    values = [{field: rec["fields"].get(field) for field in DEFAULT_COMPARE_FIELDS} for rec in recs]
+    values = [{field: rec["fields"].get(field) for field in fields} for rec in recs]
     missing = [
         field
-        for field in DEFAULT_COMPARE_FIELDS
+        for field in fields
         if values[0].get(field) is None or values[1].get(field) is None
     ]
+    missing_by_side = [
+        [field for field in fields if values[0].get(field) is None],
+        [field for field in fields if values[1].get(field) is None],
+    ]
+    empty_text_by_side = [
+        [field for field in fields if isinstance(values[0].get(field), str) and not values[0][field].strip()],
+        [field for field in fields if isinstance(values[1].get(field), str) and not values[1][field].strip()],
+    ]
+    differing_fields = [field for field in fields if values[0].get(field) != values[1].get(field)]
+    status = "answered"
+    if missing:
+        status = "partial"
+    if kind == "spell":
+        content = [field for field in fields if field != "name"]
+        for side in range(2):
+            if all(values[side].get(field) in (None, "") for field in content):
+                status = "partial"
     response = _base_response(
-        "compare.items",
+        intent,
         recs,
-        status="partial" if missing else "answered",
+        status=status,
     )
     response.update(
         {
             "entities": [
-                {"kind": "item", "id": rec["id"], "name": rec["fields"].get("name")}
+                {"kind": kind, "id": rec["id"], "name": rec["fields"].get("name")}
                 for rec in recs
             ],
-            "fields": DEFAULT_COMPARE_FIELDS,
+            "fields": list(fields),
             "comparison": values,
             "missing": missing,
+            "missing_by_side": missing_by_side,
+            "empty_text": [field for field in fields if field in empty_text_by_side[0] or field in empty_text_by_side[1]],
+            "empty_text_by_side": empty_text_by_side,
+            "differing_fields": differing_fields,
             "provenance": [
-                {field: rec["provenance"].get(field) for field in DEFAULT_COMPARE_FIELDS}
+                {field: rec["provenance"].get(field) for field in fields}
                 for rec in recs
             ],
+        }
+    )
+    return response
+
+
+def _compare_items(
+    conn: sqlite3.Connection, query: str, session: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """Dispatch a compare query to the item or spell comparison.
+
+    Both sides must carry the same explicit kind cue (``spell`` on both
+    sides for spells); an uncued pair keeps the existing item default, and
+    exactly one spell cue is an explicit mixed-type clarification, never a
+    guess at the uncued side's kind.
+    """
+    parts = _split_compare(query)
+    if parts is None:
+        return _compare_entities(conn, query, "item", session)
+    left_query, right_query = parts
+    left_is_spell = bool(re.search(r"\bspell\b", left_query, re.IGNORECASE))
+    right_is_spell = bool(re.search(r"\bspell\b", right_query, re.IGNORECASE))
+    if left_is_spell and right_is_spell:
+        return _compare_entities(conn, query, "spell", session, parts=parts)
+    if left_is_spell != right_is_spell:
+        return _base_response("compare.items", status="clarify", reason="mixed_entity_types_not_supported")
+    return _compare_entities(conn, query, "item", session, parts=parts)
+
+
+# --- Rank queries (item-only, deterministic SQL over the export) -------------
+#
+# A rank answer is a capped, fully disclosed ordering: the metric is always
+# ItemLevel (the only numeric ranking column the read model holds), ties break
+# by ID, and the response states the cap, the total number of matches before
+# the cap, every filter applied, and whether a tie continues past the cut.
+# "Best" is accepted as a cue but is always disclosed as "highest item level";
+# a metric the export does not hold (DPS and friends) is an explicit
+# clarification, never a silent substitution. Weapon-type words (sword, axe,
+# ...) are outside the bounded vocabulary because one word spans several
+# SubclassIDs in the data; guessing a subclass would be inventing a filter.
+
+_MAX_RANK_ROWS = 5
+
+# Item.ClassID values: 2 = Weapon, 4 = Armor. Within Armor, SubclassID is the
+# proficiency: 1 cloth, 2 leather, 3 mail, 4 plate.
+_RANK_ARMOR_SUBCLASS = {"cloth": 1, "leather": 2, "mail": 3, "plate": 4}
+# Slot words -> ItemSparse.InventoryType (client enum values).
+_RANK_SLOTS = {
+    "head": 1,
+    "neck": 2,
+    "shoulder": 3,
+    "shoulders": 3,
+    "chest": 5,
+    "waist": 6,
+    "belt": 6,
+    "legs": 7,
+    "feet": 8,
+    "boots": 8,
+    "wrist": 9,
+    "bracers": 9,
+    "hands": 10,
+    "gloves": 10,
+    "ring": 11,
+    "trinket": 12,
+    "shield": 14,
+    "cloak": 16,
+    "back": 16,
+    "robe": 20,
+}
+_RANK_UNSUPPORTED_METRIC_RE = re.compile(
+    r"\b(?:dps|hps|damage|stats?|rating|ratings|power|score|speed|healing|threat)\b",
+    re.IGNORECASE,
+)
+_RANK_UNSUPPORTED_FILTER_RE = re.compile(
+    r"\b(?:swords?|axes|axe|maces?|daggers?|bows?|staves|staff|guns?|polearms?|fists?|wands?|crossbows?|thrown|two[-\s]hand(?:ed)?|one[-\s]hand(?:ed)?)\b",
+    re.IGNORECASE,
+)
+_RANK_SUPERLATIVE_RE = re.compile(r"(?<![\w-])(?:highest|top|best)(?![\w-])", re.IGNORECASE)
+_RANK_CUE_WORDS = (
+    r"item\s+level|ilvl|weapons?|armor|armour|items?|spells?|dps|"
+    r"cloth|leather|mail|plate|"
+    r"head|neck|shoulders?|chest|waist|belt|legs|feet|boots|wrist|bracers|"
+    r"hands|gloves|ring|trinket|shield|cloak|back|robe"
+)
+_RANK_CUE_RE = re.compile(rf"\b(?:{_RANK_CUE_WORDS})\b", re.IGNORECASE)
+
+
+def _is_rank(text: str) -> bool:
+    return bool(_RANK_SUPERLATIVE_RE.search(text) and _RANK_CUE_RE.search(text))
+
+
+def _rank_answer(conn: sqlite3.Connection, query: str) -> dict[str, Any]:
+    """Answer a bounded rank query, or say explicitly why it cannot.
+
+    Supported filters are a class word (weapon/armor/item), a cloth/leather/
+    mail/plate proficiency, one slot word, and a ``level N`` cap meaning
+    ``RequiredLevel <= N``. Anything outside that vocabulary clarifies with a
+    named reason; spells are item-only out of scope.
+    """
+    lowered = query.lower()
+    if re.search(r"\bspells?\b", lowered):
+        return _base_response("rank.items", status="clarify", reason="rank_spells_not_supported")
+    if _RANK_UNSUPPORTED_METRIC_RE.search(query):
+        return _base_response("rank.items", status="clarify", reason="rank_metric_not_available")
+    if _RANK_UNSUPPORTED_FILTER_RE.search(query):
+        return _base_response("rank.items", status="clarify", reason="rank_filter_not_supported")
+
+    class_id: int | None = None
+    subclass_id: int | None = None
+    for word, subclass in _RANK_ARMOR_SUBCLASS.items():
+        if re.search(rf"\b{word}\b", lowered):
+            class_id, subclass_id = 4, subclass
+            break
+    if class_id is None and re.search(r"\bweapons?\b", lowered):
+        class_id = 2
+    elif class_id is None and re.search(r"\barmo[u]?r\b", lowered):
+        class_id = 4
+
+    inventory_type: int | None = None
+    for word, slot in _RANK_SLOTS.items():
+        if re.search(rf"\b{word}\b", lowered):
+            inventory_type = slot
+            break
+
+    # A level cap is a "level N" that is not the metric phrase "item level":
+    # strip the metric phrases first so their "level" cannot be mistaken.
+    stripped = re.sub(r"\bitem\s+level\b|\bilvl\b", "", lowered)
+    cap_match = re.search(r"\blevel\s+(\d+)\b", stripped)
+    max_required_level = int(cap_match.group(1)) if cap_match else None
+
+    has_filter = (
+        class_id is not None
+        or inventory_type is not None
+        or bool(re.search(r"\bitems?\b", lowered))
+        or bool(re.search(r"\bitem\s+level\b|\bilvl\b", lowered))
+    )
+    if not has_filter:
+        return _base_response("rank.items", status="clarify", reason="rank_filter_not_supported")
+
+    clauses = [
+        "s.ItemLevel IS NOT NULL",
+        "s.Display_lang IS NOT NULL",
+        "s.Display_lang NOT LIKE '%DEPRECATED%'",
+    ]
+    params: list[Any] = []
+    if class_id is not None:
+        clauses.append("i.ClassID = ?")
+        params.append(class_id)
+    if subclass_id is not None:
+        clauses.append("i.SubclassID = ?")
+        params.append(subclass_id)
+    if inventory_type is not None:
+        clauses.append("s.InventoryType = ?")
+        params.append(inventory_type)
+    if max_required_level is not None:
+        clauses.append("s.RequiredLevel IS NOT NULL AND s.RequiredLevel <= ?")
+        params.append(max_required_level)
+    where = " AND ".join(clauses)
+    total = conn.execute(
+        f"SELECT COUNT(*) FROM Item i JOIN ItemSparse s ON s.ID = i.ID WHERE {where}", params
+    ).fetchone()[0]
+    rank_info: dict[str, Any] = {
+        "metric": "item_level",
+        "metric_label": "highest item level",
+        "direction": "desc",
+        "cap": _MAX_RANK_ROWS,
+        "tie_break": "ItemLevel DESC, ID ASC",
+        "filters": {
+            "class_id": class_id,
+            "subclass_id": subclass_id,
+            "inventory_type": inventory_type,
+            "max_required_level": max_required_level,
+        },
+        "total_matching": int(total),
+        "tied_at_boundary": False,
+        "rows": [],
+    }
+    if not total:
+        response = _base_response("rank.items", status="not_found", reason="rank_no_matches")
+        response["rank"] = rank_info
+        return response
+    fetched = conn.execute(
+        f"""
+        SELECT s.ID AS id, s.Display_lang AS name, s.ItemLevel AS item_level,
+               s.RequiredLevel AS required_level, s.OverallQualityID AS quality_id
+        FROM Item i JOIN ItemSparse s ON s.ID = i.ID
+        WHERE {where}
+        ORDER BY s.ItemLevel DESC, s.ID ASC
+        LIMIT ?
+        """,
+        [*params, _MAX_RANK_ROWS + 1],
+    ).fetchall()
+    rows = fetched[:_MAX_RANK_ROWS]
+    if len(fetched) > _MAX_RANK_ROWS and fetched[_MAX_RANK_ROWS]["item_level"] == rows[-1]["item_level"]:
+        rank_info["tied_at_boundary"] = True
+    rank_info["rows"] = [
+        {
+            "rank": index + 1,
+            "id": row["id"],
+            "name": row["name"],
+            "item_level": row["item_level"],
+            "required_level": row["required_level"],
+            "quality_id": row["quality_id"],
+        }
+        for index, row in enumerate(rows)
+    ]
+    m = schema.meta(conn)
+    response = _base_response("rank.items", status="answered")
+    response.update(
+        {
+            "entities": [
+                {"kind": "item", "id": row["id"], "name": row["name"]} for row in rank_info["rows"]
+            ],
+            "missing": [],
+            "rank": rank_info,
+            "build": {
+                "version": m.get("build_version"),
+                "build_key": m.get("build_key") or None,
+                "locale": m.get("locale"),
+                "source": m.get("source"),
+            },
+            "hotfix": {
+                "status": m.get("dbcache_status") or "missing",
+                "dbcache_sha256": m.get("dbcache_sha256") or None,
+            },
         }
     )
     return response
@@ -770,7 +1138,7 @@ def _touch_session(
     state["last_query"] = query
     if response.get("status") in ("ambiguous", "clarify"):
         state["clarifications"] = int(state.get("clarifications", 0)) + 1
-    if commit:
+    if commit and response.get("intent") != "rank.items":
         entity = response.get("entity")
         if isinstance(entity, dict) and entity.get("id") is not None:
             state["entity"] = {
@@ -815,10 +1183,11 @@ def _followup_answer(
         pair = [int(value) for value in session["compare_pair"]]
         last = session.get("last_entity_id")
         other = pair[0] if last == pair[1] else pair[1]
-        rec = schema.item(conn, other)
+        other_kind = (session.get("entity") or {}).get("kind") or "item"
+        rec = schema.item(conn, other) if other_kind == "item" else schema.spell(conn, other)
         if rec["availability"] == "not_available":
-            return _base_response("item.fact", status="not_found", reason=f"item_{other}_not_found")
-        return _answer_record(conn, "item", rec, text, "item.fact")
+            return _base_response(f"{other_kind}.fact", status="not_found", reason=f"{other_kind}_{other}_not_found")
+        return _answer_record(conn, other_kind, rec, text, f"{other_kind}.fact")
     kind = entity.get("kind")
     ident = entity.get("id")
     if kind not in ("item", "spell") or ident is None:
@@ -832,6 +1201,8 @@ def _followup_answer(
 def _dispatch(
     conn: sqlite3.Connection, text: str, session: dict[str, Any] | None = None
 ) -> dict[str, Any]:
+    if _is_rank(text):
+        return _rank_answer(conn, text)
     if _is_compare(text):
         return _compare_items(conn, text, session)
     lowered = text.lower()

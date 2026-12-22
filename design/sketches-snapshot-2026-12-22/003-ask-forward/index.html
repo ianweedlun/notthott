@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notthott — Ask-forward variant</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #fbfaf8; --fg: #1d1d1b; --muted: #6f6f69; --line: #e6e4de; --card: #fff;
+    --accent: #7c4a21; --accent-soft: #f6efe6; --radius: 12px;
+    --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, monospace;
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.6; -webkit-font-smoothing: antialiased; }
+  header { max-width: 760px; margin: 0 auto; padding: 72px 24px 24px; text-align: center; }
+  .wordmark { font-size: 15px; letter-spacing: .14em; text-transform: uppercase; color: #4a4a44; font-weight: 600; }
+  h1 { font-family: Georgia, "Times New Roman", serif; font-size: 34px; font-weight: 500;
+    letter-spacing: -.5px; margin-top: 18px; }
+  h1 em { color: var(--accent); }
+  /* --- the ask bar IS the site --- */
+  .askwrap { max-width: 620px; margin: 30px auto 0; padding: 0 24px; }
+  .askbar { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line);
+    border-radius: 999px; padding: 6px 8px 6px 20px; box-shadow: 0 2px 6px rgba(29,29,27,.04), 0 16px 40px rgba(29,29,27,.06);
+    transition: box-shadow .15s, border-color .15s; }
+  .askbar:focus-within { border-color: var(--accent); box-shadow: 0 2px 6px rgba(29,29,27,.05), 0 16px 44px rgba(124,74,33,.13); }
+  .askbar input { flex: 1; border: 0; outline: 0; background: transparent; font-size: 16.5px; font-family: inherit; color: var(--fg); }
+  .askbar input::placeholder { color: #a8a8a0; }
+  .askbar button { border: 0; background: var(--accent); color: #fff; border-radius: 999px;
+    padding: 10px 22px; font-size: 14.5px; cursor: pointer; font-weight: 600; transition: transform .1s; }
+  .askbar button:hover { transform: translateY(1px); }
+  .examples { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 16px; }
+  .ex { font-size: 13px; color: #44423c; background: #f0ede6; border: 1px solid var(--line);
+    border-radius: 999px; padding: 6px 14px; cursor: pointer; transition: all .12s; }
+  .ex:hover { border-style: solid; border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  /* --- answer card --- */
+  .answer { max-width: 620px; margin: 8px auto 0; padding: 0 24px; }
+  .card { display: none; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 26px 28px; text-align: left; box-shadow: 0 16px 40px rgba(29,29,27,.07); animation: rise .25s ease; }
+  .card.show { display: block; }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .qecho { font-size: 13px; color: var(--muted); font-style: italic; }
+  .a-main { font-size: 21px; font-weight: 650; margin-top: 10px; }
+  .a-main small { font-size: 14px; color: var(--muted); font-weight: 500; }
+  .a-body { margin-top: 8px; font-size: 14.5px; color: var(--fg); }
+  .trace { margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--line);
+    font-size: 12px; color: var(--muted); display: flex; gap: 16px; flex-wrap: wrap; }
+  .trace b { color: var(--fg); }
+  .caveat { margin-top: 10px; font-size: 12.5px; color: var(--accent); background: var(--accent-soft);
+    border-radius: 8px; padding: 8px 12px; display: none; }
+  .caveat.show { display: block; }
+  footer { max-width: 760px; margin: 80px auto 0; padding: 24px; border-top: 1px solid var(--line);
+    text-align: center; color: var(--muted); font-size: 12.5px; }
+</style>
+</head>
+<body>
+  <header>
+    <div class="wordmark">Notthott</div>
+    <h1>Don’t search. <em>Ask.</em></h1>
+  </header>
+
+  <div class="askwrap">
+    <div class="askbar">
+      <input id="q" type="text" placeholder="What do you want to know?" autocomplete="off">
+      <button id="go">Ask</button>
+    </div>
+    <div class="examples">
+      <span class="ex" data-q="what is the item level of Thunderfury?">“what is the item level of Thunderfury?”</span>
+      <span class="ex" data-q="compare Worn Shortsword and Worn Wooden Shield">“compare Worn Shortsword and Worn Wooden Shield”</span>
+      <span class="ex" data-q="does spell 87 exist?">“does spell 87 exist?”</span>
+    </div>
+  </div>
+
+  <div class="answer">
+    <div class="card" id="card">
+      <div class="qecho" id="echo"></div>
+      <div class="a-main" id="main"></div>
+      <div class="a-body" id="body"></div>
+      <div class="caveat" id="caveat"></div>
+      <div class="trace" id="trace"></div>
+    </div>
+  </div>
+
+  <footer>
+    Deterministic answers only — no AI guessing. Every reply cites the exact build row it came from:<br>
+    <b>WoW: Forever 1.60.1.71542 · enUS · hotfixes applied · exported 2026-12-22</b>
+  </footer>
+
+<script>
+  const q = document.getElementById('q');
+  const answers = {
+    thunderfury: { main: 'Item level 80', body: 'Thunderfury, Blessed Blade of the Windseeker — item 19019, legendary one-hand sword.',
+      trace: ['item · <b>19019</b>', 'source <b>client DB2 · ItemSparse</b>', 'build <b>1.60.1.71542</b>', 'hotfixes <b>applied</b>'] },
+    windwalk: { main: 'Windwalk — spell 87', body: 'Two effects recorded in this build: 50% and 25% movement-speed modifiers.',
+      trace: ['spell · <b>87</b>', 'source <b>client DB2 · SpellEffects</b>', 'build <b>1.60.1.71542</b>', 'hotfixes <b>applied</b>'] },
+    'worn shortsword': { main: 'Item level 2 · requires level 1', body: 'Worn Shortsword — item 25, poor-quality one-hand sword. Starting weapon.',
+      trace: ['item · <b>25</b>', 'source <b>client DB2 · Item/ItemSparse</b>', 'build <b>1.60.1.71542</b>', 'retrieved <b>2026-12-22</b>'] },
+    default: { main: 'Not found', body: 'No item or spell in build 1.60.1.71542 matches that. We report the miss rather than guess.',
+      trace: ['build <b>1.60.1.71542</b>', 'checked <b>Item · ItemSparse · Spell · SpellName</b>'], caveat: true }
+  };
+  function answer(v){
+    const k = Object.keys(answers).find(k => v.toLowerCase().includes(k)) || 'default';
+    const a = answers[k];
+    document.getElementById('echo').textContent = '“' + v + '”';
+    document.getElementById('main').textContent = a.main;
+    document.getElementById('body').textContent = a.body;
+    document.getElementById('trace').innerHTML = a.trace.map(t => '<span>' + t + '</span>').join('');
+    document.getElementById('caveat').classList.toggle('show', !!a.caveat);
+    document.getElementById('card').classList.add('show');
+  }
+  document.getElementById('go').addEventListener('click', () => q.value.trim() && answer(q.value.trim()));
+  q.addEventListener('keydown', e => { if(e.key === 'Enter' && q.value.trim()) answer(q.value.trim()); });
+  document.querySelectorAll('.ex').forEach(e => e.addEventListener('click', () => { q.value = e.dataset.q; answer(e.dataset.q); }));
+</script>
+</body>
+</html>

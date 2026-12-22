@@ -98,6 +98,9 @@ class ContractTests(unittest.TestCase):
             {
                 "/api/v1/items/{itemId}",
                 "/api/v1/spells/{spellId}",
+                "/api/v1/quests/{questId}",
+                "/api/v1/npcs/{npcId}",
+                "/api/v1/objects/{objectId}",
                 "/api/v1/search",
                 "/api/v1/ask",
                 "/api/v1/manifest",
@@ -111,6 +114,14 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(set(detail), {"200", "400", "404", "503"})
         spell = self.spec["paths"]["/api/v1/spells/{spellId}"]["get"]["responses"]
         self.assertEqual(set(spell), {"200", "400", "404", "503"})
+        quest = self.spec["paths"]["/api/v1/quests/{questId}"]["get"]["responses"]
+        self.assertEqual(set(quest), {"200", "400", "404", "503"})
+        npc = self.spec["paths"]["/api/v1/npcs/{npcId}"]["get"]["responses"]
+        self.assertEqual(set(npc), {"200", "400", "404", "503"})
+        obj = self.spec["paths"]["/api/v1/objects/{objectId}"]["get"]["responses"]
+        self.assertEqual(set(obj), {"200", "400", "404", "503"})
+        hit_kind = self.components["SearchHit"]["properties"]["kind"]["enum"]
+        self.assertEqual(hit_kind, ["item", "spell", "quest", "npc", "object"])
         search = self.spec["paths"]["/api/v1/search"]["get"]["responses"]
         self.assertEqual(set(search), {"200", "400", "429", "503"})
         ask = self.spec["paths"]["/api/v1/ask"]["get"]["responses"]
@@ -353,6 +364,27 @@ class AskRouteTests(unittest.TestCase):
         self.assertIn("Test Sword", data["body"])
         self.assertTrue(data["trace"])
 
+    def test_ask_contract_spell_compare(self):
+        status, data, _ = self._get("/api/v1/ask?q=Compare%20spell%202%20and%20spell%201.")
+        self.assertEqual(status, 200)
+        validate_schema(data, "AskResult", self.components)
+        self.assertEqual(data["intent"], "compare.spells")
+        self.assertTrue(data["main"].startswith("Compare"))
+        self.assertIsNone(data["rank"])
+
+    def test_ask_contract_rank(self):
+        status, data, _ = self._get("/api/v1/ask?q=Highest%20item%20level%20weapons.")
+        self.assertEqual(status, 200)
+        validate_schema(data, "AskResult", self.components)
+        self.assertEqual(data["status"], "answered")
+        self.assertEqual(data["intent"], "rank.items")
+        self.assertEqual(data["main"], "Top item level: Test Sword")
+        rank = data["rank"]
+        self.assertEqual(rank["metric"], "item_level")
+        self.assertEqual(rank["rows"][0]["name"], "Test Sword")
+        self.assertEqual(rank["total_matching"], 2)
+        self.assertFalse(rank["tied_at_boundary"])
+
     def test_ask_not_found_is_200_with_explicit_status(self):
         status, data, _ = self._get("/api/v1/ask?q=What%20is%20the%20item%20level%20of%20Flying%20Pig%3F")
         self.assertEqual(status, 200)
@@ -360,6 +392,21 @@ class AskRouteTests(unittest.TestCase):
         self.assertEqual(data["status"], "not_found")
         self.assertIn("No match", data["main"])
         self.assertIn("Reported, not guessed", data["body"])
+        # An unknown term earns no suggestions.
+        self.assertEqual(data["suggestions"], [])
+
+    def test_ask_not_found_suggestions_are_linked_rows(self):
+        # Natural phrasing misses, but the unique near-match is offered as a
+        # suggestion row (kind+id link to the record), never as the answer.
+        status, data, _ = self._get("/api/v1/ask?q=how%20do%20I%20get%20Test%20Swords%3F")
+        self.assertEqual(status, 200)
+        validate_schema(data, "AskResult", self.components)
+        self.assertEqual(data["status"], "not_found")
+        rows = data["suggestions"]
+        self.assertEqual(rows, [{"kind": "item", "id": 18, "name": "Test Sword"}])
+        self.assertLessEqual(len(rows), 3)
+        self.assertIn("Did you mean", data["body"])
+        self.assertIn("Suggestions only", data["body"])
 
     def test_ask_ambiguous_is_200(self):
         conn = sqlite3.connect(self.db)

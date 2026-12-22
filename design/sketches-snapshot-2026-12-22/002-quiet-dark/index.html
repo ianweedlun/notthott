@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notthott — Quiet dark variant</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0d0e11; --panel: #14161a; --fg: #e8e9ec; --muted: #8b8f98; --line: #23262c;
+    --accent: #5eb98a; --accent-dim: #1d2b24; --radius: 10px;
+    --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, monospace;
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  nav.top { border-bottom: 1px solid var(--line); background: rgba(13,14,17,.85); backdrop-filter: blur(8px);
+    position: sticky; top: 0; z-index: 5; }
+  .nav-inner { max-width: 1040px; margin: 0 auto; padding: 0 24px; height: 52px; display: flex; align-items: center; gap: 18px; }
+  .logo { font-weight: 700; font-size: 16px; letter-spacing: -.02em; }
+  .logo em { color: var(--accent); font-style: normal; }
+  .build-chip { font-family: var(--mono); font-size: 12px; color: var(--muted); border: 1px solid var(--line);
+    border-radius: 6px; padding: 3px 9px; display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+  .build-chip:hover { color: var(--fg); border-color: #3a3f47; }
+  .pulse { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  nav .spacer { flex: 1; }
+  nav a { color: var(--muted); font-size: 13.5px; text-decoration: none; padding: 6px 2px; }
+  nav a:hover { color: var(--fg); }
+  nav .nolink { color: var(--muted); font-size: 13.5px; padding: 6px 2px; cursor: default; }
+  main { max-width: 680px; margin: 0 auto; padding: 96px 24px 80px; }
+  h1 { font-size: 15px; color: var(--muted); font-weight: 500; margin-bottom: 14px; }
+  h1 b { color: var(--fg); }
+  .omni { display: flex; align-items: center; background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius); transition: border-color .15s, box-shadow .15s; }
+  .omni:focus-within { border-color: var(--accent); outline: 2px solid var(--accent-dim); outline-offset: -1px; }
+  .omni input { flex: 1; background: transparent; border: 0; outline: 0; padding: 17px 4px 17px 18px;
+    font-size: 17px; color: var(--fg); font-family: inherit; }
+  .omni input::placeholder { color: #9aa0a8; }
+  .omni kbd { font-family: var(--mono); font-size: 11px; color: var(--muted); border: 1px solid var(--line);
+    border-radius: 5px; padding: 2px 7px; margin-right: 14px; }
+  .hints { margin-top: 14px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .hint { font-size: 13px; color: #a8adb5; border: 1px solid var(--line); background: var(--panel);
+    border-radius: 999px; padding: 6px 14px; cursor: pointer; transition: all .12s; }
+  .hint:hover { color: var(--accent); border-color: var(--accent); }
+  section.recent { margin-top: 56px; }
+  section.recent h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 14px; }
+  .row { display: flex; justify-content: space-between; align-items: center; padding: 13px 16px;
+    border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; cursor: pointer; transition: all .12s; }
+  .row:hover { border-color: #3a3f47; background: var(--panel); }
+  .row .n { font-weight: 550; font-size: 14.5px; }
+  .row .k { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .row .fresh { font-size: 12px; color: var(--accent); font-family: var(--mono); }
+  footer { border-top: 1px solid var(--line); margin-top: 60px; padding-top: 20px; color: var(--muted); font-size: 12.5px;
+    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+  /* build drawer */
+  .drawer { max-height: 0; overflow: hidden; transition: max-height .25s ease; background: var(--panel);
+    border-bottom: 1px solid transparent; }
+  .drawer.open { max-height: 160px; border-bottom: 1px solid var(--line); }
+  .drawer-inner { padding: 16px 24px; max-width: 1040px; margin: 0 auto; display: flex; gap: 40px;
+    font-size: 12.5px; color: var(--muted); flex-wrap: wrap; }
+  .drawer-inner div b { color: var(--fg); display: block; font-size: 13.5px; margin-top: 2px; }
+  /* RED-4 responsive (QA-UX-ROUND-03): wrap the header so nav stays reachable */
+  @media (max-width: 720px) {
+    .nav-inner { flex-wrap: wrap; height: auto; padding: 10px 16px; gap: 6px 12px; }
+    main { padding: 56px 16px 56px; }
+    .omni input { min-width: 0; }
+    .row { flex-wrap: wrap; gap: 4px 12px; }
+    .row .n { min-width: 0; overflow-wrap: anywhere; }
+  }
+</style>
+</head>
+<body>
+  <nav class="top">
+    <div class="nav-inner">
+      <span class="logo">Notth<em>ott</em></span>
+      <span class="build-chip" id="buildBtn"><span class="pulse"></span> Forever · 1.60.1.71542 · enUS · hotfixes applied</span>
+      <span class="spacer"></span>
+      <a href="../007-search-results/index.html">Items</a><span class="nolink">Spells</span><a href="../008-ask-history/index.html">Ask</a><span class="nolink">Sources</span>
+    </div>
+    <div class="drawer" id="drawer"><div class="drawer-inner">
+      <div>Build<b>1.60.1.71542</b></div>
+      <div>Hotfix state<b>applied · 172,532 entries</b></div>
+      <div>Export<b>2,007,670 rows · 2026-12-22</b></div>
+      <div>Tool<b>forever-db v0.2.0</b></div>
+      <div>Locale<b>enUS</b></div>
+    </div></div>
+  </nav>
+
+  <main>
+    <h1>The Forever reference that <b>shows its work</b>.</h1>
+    <div class="omni">
+      <input id="q" type="text" placeholder="Search items, spells, or an ID…" autocomplete="off">
+      <kbd>/</kbd>
+    </div>
+    <div class="hints">
+      <span class="hint" data-q="thunderfury">thunderfury</span>
+      <span class="hint" data-q="windwalk">windwalk</span>
+      <span class="hint" data-q="19019">item 19019</span>
+      <span class="hint" data-q="worn shortsword">worn shortsword</span>
+    </div>
+
+    <section class="recent">
+      <h2>Freshness ledger</h2>
+      <div class="row"><span><span class="n">ItemSparse</span> &nbsp;<span class="k">19,420 rows</span></span><span class="fresh">in sync · build 1.60.1.71542</span></div>
+      <div class="row"><span><span class="n">Spell</span> &nbsp;<span class="k">32,566 rows</span></span><span class="fresh">in sync · build 1.60.1.71542</span></div>
+      <div class="row"><span><span class="n">QuestV2</span> &nbsp;<span class="k">6,635 rows — flags only</span></span><span class="fresh" style="color:#c9a86a">partial · quest text not in client data</span></div>
+    </section>
+
+    <footer>
+      <span>Independent fan project. Not affiliated with Blizzard Entertainment.</span>
+      <span>Every page states its build, locale, and hotfix state.</span>
+    </footer>
+  </main>
+
+<script>
+  const q = document.getElementById('q');
+  document.querySelectorAll('.hint').forEach(h => h.addEventListener('click', () => { q.value = h.dataset.q; q.focus(); }));
+  document.addEventListener('keydown', e => { if(e.key === '/' && document.activeElement !== q){ e.preventDefault(); q.focus(); } });
+  document.getElementById('buildBtn').addEventListener('click', () => document.getElementById('drawer').classList.toggle('open'));
+</script>
+</body>
+</html>

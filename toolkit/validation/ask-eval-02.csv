@@ -46,7 +46,7 @@ Compare item 121 and item 17.,compare.items,item,121;17,,partial,,name;item_leve
 Compare item 25 and item 999999.,compare.items,item,25;999999,,not_found,,,,,,,,,,,Worn Shortsword | 999999,
 Compare item 999999 and item 1000000.,compare.items,item,999999;1000000,,not_found,,,,,,,,,,,999999 | 1000000,
 Compare item 39 and spell 56.,compare.items,item,,,clarify,,,,,,,,,,mixed_entity_types_not_supported,Recruit's Pants | Stun,Spell compare is deferred; mixed types must not fall through to an item lookup.
-Compare spell 56 and spell 67.,compare.items,item,,,clarify,,,,,,,,,,spell_compare_not_supported,Stun | Vindication,"Spell compare is out of scope; explicit deferral, not a silent item match."
+Compare spell 56 and spell 67.,compare.spells,spell,56;67,,answered,,,,,,,,,,,Stun | Vindication,Superseded by ask scope v2 (eval run 04): spell compare is implemented; this expectation changed from clarify/spell_compare_not_supported by orchestrator decision 2026-12-22. Every other run-02 row byte-identical. See ASK-EVAL-RUN-04-SUPERSESSION.md.
 What is the item level of Taming Rod?,item.fact,item,,item_level,ambiguous,,,,,15908;15911;15913;15914;15915;15916;15917;15919;15920;15921;15922;15923;264163;266158;266253;266254;267272;267298,,,,,,Taming Rod,
 What is the item level of Top-Right Map Piece?,item.fact,item,,item_level,ambiguous,,,,,203784;207109;208035;208213;208601,,,,,,Top-Right Map Piece,
 What is the name of Top-Left Map Piece?,item.fact,item,,name,ambiguous,,,,,203785;207108;208036;208215;208602,,,,,,Top-Left Map Piece,

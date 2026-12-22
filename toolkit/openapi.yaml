@@ -95,11 +95,140 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/quests/{questId}:
+    get:
+      operationId: getQuest
+      summary: Read one quest by ID (world layer)
+      description: |
+        Returns the canonical quest record merging the client export (QuestV2
+        presence) and the QuestieDB world layer (`--world-db`), including
+        availability, missing fields, per-field provenance with layer labels,
+        and the world build-pin block. Unknown IDs return HTTP 404 with an
+        explicit `not_available` record. Without a readable `--world-db` the
+        route returns 503 `world_unavailable`, never a fake 404.
+      parameters:
+        - name: questId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Quest record (may be partial)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuestRecord'
+        '400':
+          description: Invalid quest ID (non-integer or less than 1)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown quest ID; body is an explicit `not_available` record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuestRecord'
+        '503':
+          description: World layer unavailable (`world_unavailable`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/npcs/{npcId}:
+    get:
+      operationId: getNpc
+      summary: Read one NPC by ID (world layer)
+      description: |
+        Returns the canonical NPC record merging the client export
+        (`Creature` name) and the QuestieDB world layer (`--world-db`),
+        including name_conflict, spawn summary (no coordinates), and
+        gives/finishes quest reverse lookups. Unknown IDs return HTTP 404
+        with an explicit `not_available` record. Without a readable
+        `--world-db` the route returns 503 `world_unavailable`.
+      parameters:
+        - name: npcId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: NPC record (may be partial)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NpcRecord'
+        '400':
+          description: Invalid NPC ID (non-integer or less than 1)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown NPC ID; body is an explicit `not_available` record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NpcRecord'
+        '503':
+          description: World layer unavailable (`world_unavailable`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/objects/{objectId}:
+    get:
+      operationId: getObject
+      summary: Read one game object by ID (world layer)
+      description: |
+        Returns the canonical object record merging the client export
+        (`GameObjects` name) and the QuestieDB world layer (`--world-db`),
+        including name_conflict, spawn summary (no coordinates), and
+        linked quests with starts/ends roles. Unknown IDs return HTTP 404
+        with an explicit `not_available` record. Without a readable
+        `--world-db` the route returns 503 `world_unavailable`.
+      parameters:
+        - name: objectId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Object record (may be partial)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ObjectRecord'
+        '400':
+          description: Invalid object ID (non-integer or less than 1)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown object ID; body is an explicit `not_available` record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ObjectRecord'
+        '503':
+          description: World layer unavailable (`world_unavailable`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/search:
     get:
       operationId: search
-      summary: Search items and spells by name or ID
-      description: Capped search across item and spell names/IDs. Returns at most 20 results. `total` reports every matching record in the export and `capped` says whether the cap cut the list; the cap itself is unchanged. A missing/blank `q` or a `limit` outside 1..20 is a 400. `limit=21` or higher is rejected rather than truncated.
+      summary: Search items, spells, quests, NPCs, and objects by name or ID
+      description: Capped search across item, spell, and (when `--world-db` is set) quest/NPC/object names/IDs. Returns at most 20 results. `total` reports every matching record across all kinds and `capped` says whether the cap cut the list; the cap itself is unchanged. A missing/blank `q` or a `limit` outside 1..20 is a 400. `limit=21` or higher is rejected rather than truncated. With `--world-db` given but unreadable, returns 503 `world_unavailable`.
       parameters:
         - name: q
           in: query
@@ -235,7 +364,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [item, spell]
+          enum: [item, spell, quest, npc, object]
         id:
           type: integer
         name:
@@ -245,7 +374,7 @@ components:
           description: >-
             Item quality from `ItemSparse.OverallQualityID`. Null when the item
             has no ItemSparse row (unknown, not zero), and always null for
-            spells.
+            spells and world kinds (quest/npc/object).
         icon_id:
           type: ['null', integer]
           description: >-
@@ -320,6 +449,26 @@ components:
             unless `status` is `ambiguous`.
           items:
             $ref: '#/components/schemas/AskCandidate'
+        suggestions:
+          type: array
+          maxItems: 3
+          description: >-
+            Optional tappable suggestions offered only when `status` is
+            `not_found`: deterministic near-matches (bounded edit distance over
+            item/spell names) rendered as record links (`/items/{id}` or
+            `/spells/{id}`). Suggestions are never the answer and never commit
+            a session; empty when no unique candidate qualifies.
+          items:
+            $ref: '#/components/schemas/AskSuggestion'
+        rank:
+          description: >-
+            Present only when `intent` is `rank.items`: the disclosed metric
+            (always `item_level`), the filters applied, the cap, how many
+            records matched before the cap, whether a tie continues past the
+            cut, and the capped rows. Null for every other intent.
+          anyOf:
+            - $ref: '#/components/schemas/AskRank'
+            - type: 'null'
         session_mode:
           type: string
           description: Always `stateless`; the HTTP ask route carries no session.
@@ -372,6 +521,84 @@ components:
           description: Client enum name for `quality_id`; null when unknown.
         deprecated:
           type: boolean
+    AskSuggestion:
+      type: object
+      description: >-
+        One tappable suggestion on a `not_found` ask result. `kind` + `id`
+        address the record (`/items/{id}` or `/spells/{id}`) a client links
+        to; the row carries no fields and is never presented as an answer.
+        DEPRECATED-named superseded records are never suggested.
+      required: [kind, id, name]
+      properties:
+        kind:
+          type: string
+          enum: [item, spell]
+        id:
+          type: integer
+        name:
+          type: string
+    AskRank:
+      type: object
+      description: >-
+        A capped deterministic ranking (`rank.items`). The metric is always
+        item level; `total_matching` counts every record passing the filters
+        before the cap, and `tied_at_boundary` is true when another record
+        shares the last shown row's item level. Empty `rows` with
+        `total_matching` 0 is the explicit no-data case.
+      required: [metric, metric_label, direction, cap, tie_break, filters, total_matching, tied_at_boundary, rows]
+      properties:
+        metric:
+          type: string
+          enum: [item_level]
+        metric_label:
+          type: string
+        direction:
+          type: string
+          enum: [desc]
+        cap:
+          type: integer
+        tie_break:
+          type: string
+        filters:
+          $ref: '#/components/schemas/AskRankFilters'
+        total_matching:
+          type: integer
+        tied_at_boundary:
+          type: boolean
+        rows:
+          type: array
+          maxItems: 5
+          items:
+            $ref: '#/components/schemas/AskRankRow'
+    AskRankFilters:
+      type: object
+      description: Filters actually applied, as export enum values; null means unfiltered on that axis.
+      required: [class_id, subclass_id, inventory_type, max_required_level]
+      properties:
+        class_id:
+          type: [integer, 'null']
+        subclass_id:
+          type: [integer, 'null']
+        inventory_type:
+          type: [integer, 'null']
+        max_required_level:
+          type: [integer, 'null']
+    AskRankRow:
+      type: object
+      required: [rank, id, name, item_level, required_level, quality_id]
+      properties:
+        rank:
+          type: integer
+        id:
+          type: integer
+        name:
+          type: string
+        item_level:
+          type: integer
+        required_level:
+          type: [integer, 'null']
+        quality_id:
+          type: [integer, 'null']
     Availability:
       type: string
       enum: [available, partial, not_available, stale, conflicting]
@@ -395,13 +622,39 @@ components:
         status:
           type: string
           enum: [available, not_available, stale, conflicting]
+        reason_code:
+          type: [string, 'null']
+          description: Stable reason code when `status` is `not_available` (world-layer records).
+        reason:
+          type: [string, 'null']
+          description: Exact human-readable reason when `status` is `not_available`.
+    WorldBlock:
+      type: object
+      description: >-
+        QuestieDB world-layer provenance, read from the world DB's
+        `import_meta`. `pin_mismatch` compares `target_build` with the client
+        export build; `pin_note` names both builds.
+      required: [source, source_commit, target_build, retrieved_at, pin_mismatch, pin_note]
+      properties:
+        source:
+          type: [string, 'null']
+        source_commit:
+          type: [string, 'null']
+        target_build:
+          type: [string, 'null']
+        retrieved_at:
+          type: [string, 'null']
+        pin_mismatch:
+          type: boolean
+        pin_note:
+          type: string
     RecordBase:
       type: object
       required: [kind, id, build, hotfix, exported_at, layers, availability, fields, missing, provenance, gaps]
       properties:
         kind:
           type: string
-          enum: [item, spell]
+          enum: [item, spell, quest, npc, object]
         id:
           type: integer
         build:
@@ -426,6 +679,8 @@ components:
               type: [string, 'null']
         exported_at:
           type: [string, 'null']
+        world:
+          $ref: '#/components/schemas/WorldBlock'
         layers:
           type: object
           additionalProperties:
@@ -498,6 +753,27 @@ components:
           properties:
             kind:
               const: spell
+    QuestRecord:
+      allOf:
+        - $ref: '#/components/schemas/RecordBase'
+        - type: object
+          properties:
+            kind:
+              const: quest
+    NpcRecord:
+      allOf:
+        - $ref: '#/components/schemas/RecordBase'
+        - type: object
+          properties:
+            kind:
+              const: npc
+    ObjectRecord:
+      allOf:
+        - $ref: '#/components/schemas/RecordBase'
+        - type: object
+          properties:
+            kind:
+              const: object
     Gap:
       type: object
       required: [id]

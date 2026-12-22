@@ -192,6 +192,118 @@ class AskEngineTests(unittest.TestCase):
         self.assertEqual(result["status"], "clarify")
         self.assertEqual(result["reason"], "mixed_entity_types_not_supported")
 
+    def test_spell_compare_records_differing_fields_and_empty_side(self):
+        result = ask.ask(self.conn, "Compare spell 2 and spell 1.")
+        self.assertEqual(result["intent"], "compare.spells")
+        self.assertEqual([e["id"] for e in result["entities"]], [2, 1])
+        self.assertEqual([e["kind"] for e in result["entities"]], ["spell", "spell"])
+        # Spell 1 carries "" everywhere: valid empty text, no missing field,
+        # but a side with no content at all makes the comparison partial.
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(result["missing_by_side"], [[], []])
+        self.assertIn("description", result["empty_text_by_side"][1])
+        self.assertEqual(result["empty_text_by_side"][0], [])
+        self.assertEqual(
+            set(result["differing_fields"]),
+            {"name", "subtext", "description", "aura_description"},
+        )
+
+    def test_spell_compare_missing_side_is_partial(self):
+        result = ask.ask(self.conn, "Compare spell 2 and spell 3.")
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(result["missing_by_side"][0], [])
+        self.assertEqual(
+            set(result["missing_by_side"][1]),
+            {"subtext", "description", "aura_description"},
+        )
+        self.assertEqual(set(result["missing"]), set(result["missing_by_side"][1]))
+
+    def test_spell_compare_not_found_is_explicit(self):
+        result = ask.ask(self.conn, "Compare spell 999 and spell 2.")
+        self.assertEqual(result["status"], "not_found")
+        self.assertEqual(result["intent"], "compare.spells")
+        self.assertEqual(result["reason"], "compare_entity_not_resolved")
+        self.assertEqual(result["suggestions"], [])
+
+    def test_spell_compare_ambiguous_never_guesses(self):
+        conn = sqlite3.connect(self.db)
+        conn.execute("INSERT INTO Spell(ID, NameSubtext_lang, Description_lang, AuraDescription_lang) VALUES (4, 'Sub2', 'Desc2', 'Aura2')")
+        conn.execute("INSERT INTO SpellName(ID, Name_lang) VALUES (4, 'Spark')")
+        conn.commit()
+        conn.close()
+        result = ask.ask(self.conn, "Compare spell Spark and spell 2.")
+        self.assertEqual(result["status"], "ambiguous")
+        self.assertEqual(result["reason"], "compare_entity_not_resolved")
+        self.assertIn(4, {c["id"] for c in result["candidates"]})
+
+    def test_item_compare_records_differing_fields(self):
+        result = ask.ask(self.conn, "Compare item 18 and item 25.")
+        self.assertEqual(result["status"], "answered")
+        self.assertIn("item_level", result["differing_fields"])
+        self.assertNotIn("inventory_type", result["differing_fields"])
+        self.assertEqual(result["missing_by_side"], [[], []])
+
+    def test_rank_weapons_cap_tie_break_and_total(self):
+        for ident in range(40, 46):
+            self._insert_item(ident, f"Ranky {ident}", 10)
+        result = ask.ask(self.conn, "Highest item level weapons.")
+        self.assertEqual(result["intent"], "rank.items")
+        self.assertEqual(result["status"], "answered")
+        self.assertEqual([e["id"] for e in result["entities"]], [40, 41, 42, 43, 44])
+        rank = result["rank"]
+        self.assertEqual(rank["metric"], "item_level")
+        self.assertEqual(rank["cap"], 5)
+        self.assertEqual(rank["total_matching"], 8)
+        self.assertTrue(rank["tied_at_boundary"])
+        self.assertEqual(rank["rows"][0]["item_level"], 10)
+        self.assertEqual(rank["filters"]["class_id"], 2)
+
+    def test_rank_level_cap_filters_plate_chest(self):
+        conn = sqlite3.connect(self.db)
+        for ident, ilvl, req in ((30, 9, 50), (31, 7, 10)):
+            conn.execute(
+                "INSERT INTO Item(ID, ClassID, SubclassID, Material, InventoryType, IconFileDataID) VALUES (?, 4, 4, 0, 5, 1)",
+                (ident,),
+            )
+            conn.execute(
+                "INSERT INTO ItemSparse(ID, Display_lang, Description_lang, ItemLevel, RequiredLevel, OverallQualityID, InventoryType) VALUES (?, ?, '', ?, ?, 1, 5)",
+                (ident, f"Plate Chest {ident}", ilvl, req),
+            )
+        conn.commit()
+        conn.close()
+        result = ask.ask(self.conn, "Best plate chest for level 40.")
+        self.assertEqual(result["status"], "answered")
+        self.assertEqual([e["id"] for e in result["entities"]], [31])
+        self.assertEqual(result["rank"]["filters"]["subclass_id"], 4)
+        self.assertEqual(result["rank"]["filters"]["inventory_type"], 5)
+        self.assertEqual(result["rank"]["filters"]["max_required_level"], 40)
+        self.assertEqual(result["rank"]["metric_label"], "highest item level")
+
+    def test_rank_no_matches_is_explicit(self):
+        result = ask.ask(self.conn, "Best plate ring for level 40.")
+        self.assertEqual(result["status"], "not_found")
+        self.assertEqual(result["reason"], "rank_no_matches")
+        self.assertEqual(result["rank"]["total_matching"], 0)
+
+    def test_rank_unsupported_metric_filter_and_spells_clarify(self):
+        metric = ask.ask(self.conn, "Highest DPS weapons.")
+        self.assertEqual((metric["status"], metric["reason"]), ("clarify", "rank_metric_not_available"))
+        spells = ask.ask(self.conn, "Best spell for level 40.")
+        self.assertEqual((spells["status"], spells["reason"]), ("clarify", "rank_spells_not_supported"))
+        swords = ask.ask(self.conn, "Highest item level swords.")
+        self.assertEqual((swords["status"], swords["reason"]), ("clarify", "rank_filter_not_supported"))
+
+    def test_rank_does_not_commit_session_entity(self):
+        state = self._session("What is the item level of item 25?")
+        result = ask.ask(self.conn, "Highest item level weapons.", state=state)
+        self.assertEqual(result["status"], "answered")
+        self.assertEqual(result["session"]["entity"]["id"], 25)
+        self.assertIsNone(result["session"]["compare_pair"])
+
+    def test_hyphenated_top_name_is_not_a_rank_query(self):
+        result = ask.ask(self.conn, "What is the item level of Top-Right Map Piece?")
+        self.assertEqual(result["intent"], "item.fact")
+
     def test_untyped_what_does_defaults_to_spell(self):
         result = ask.ask(self.conn, "What does the Flying Pig do?")
         self.assertEqual(result["status"], "not_found")
@@ -359,6 +471,68 @@ class AskEngineTests(unittest.TestCase):
         self.assertEqual(ask.ask(self.conn, "What is the item level of Test Swords?")["entity"]["id"], 18)
         self.assertEqual(ask.ask(conn_b, "What is the item level of Test Blords?")["entity"]["id"], 18)
         self.assertEqual(ask.ask(conn_b, "What is the item level of Test Swords?")["status"], "not_found")
+
+    def test_miss_recovery_suggests_unique_item_from_natural_phrasing(self):
+        # "how do I get X?" has no field cue, so the turn stays not_found; the
+        # unique near-match is offered as a tappable suggestion, never an answer.
+        result = ask.ask(self.conn, "how do I get Test Swords?")
+        self.assertEqual(result["status"], "not_found")
+        self.assertEqual(result["suggestions"], [{"kind": "item", "id": 18, "name": "Test Sword"}])
+        self.assertNotIn("entity", result)
+
+    def test_miss_recovery_suggests_spell_variant(self):
+        conn = sqlite3.connect(self.db)
+        conn.execute(
+            "INSERT INTO Spell(ID, NameSubtext_lang, Description_lang, AuraDescription_lang) "
+            "VALUES (4, '', 'Desc', 'Aura')"
+        )
+        conn.execute("INSERT INTO SpellName(ID, Name_lang) VALUES (4, 'Ember Bolt')")
+        conn.commit()
+        conn.close()
+        result = ask.ask(self.conn, "how do I get spell Ember Bolx?")
+        self.assertEqual(result["status"], "not_found")
+        self.assertEqual(result["intent"], "spell.fact")
+        self.assertEqual(result["suggestions"], [{"kind": "spell", "id": 4, "name": "Ember Bolt"}])
+
+    def test_suggestions_are_capped_at_three(self):
+        for ident in (40, 41, 42, 43, 44):
+            self._insert_item(ident, "Capped Blade", 5)
+        result = ask.ask(self.conn, "how do I get Capped Blades?")
+        self.assertEqual(result["status"], "not_found")
+        self.assertEqual([s["id"] for s in result["suggestions"]], [40, 41, 42])
+        self.assertTrue(all(set(s) == {"kind", "id", "name"} for s in result["suggestions"]))
+
+    def test_suggestion_tie_yields_no_suggestion(self):
+        # "Test Swordx" is equidistant (1) from "Test Sword" and "Test Swords":
+        # a best-distance tie between distinct names must suggest nothing.
+        self._insert_item(27, "Test Swords", 6)
+        result = ask.ask(self.conn, "how do I get Test Swordx?")
+        self.assertEqual(result["status"], "not_found")
+        self.assertEqual(result["suggestions"], [])
+
+    def test_unknown_term_yields_no_suggestions(self):
+        result = ask.ask(self.conn, "how do I get Flying Pig?")
+        self.assertEqual(result["status"], "not_found")
+        self.assertEqual(result["suggestions"], [])
+
+    def test_partial_name_suggestion_never_offers_deprecated(self):
+        self._insert_item(29, "Moonfury Blade", 7)
+        self._insert_item(30, "Moonfury Blade DEPRECATED", 7)
+        result = ask.ask(self.conn, "how do I get Moonfury?")
+        self.assertEqual(result["status"], "not_found")
+        self.assertEqual(result["suggestions"], [{"kind": "item", "id": 29, "name": "Moonfury Blade"}])
+
+    def test_suggestion_does_not_commit_session(self):
+        state = self._session("What is the item level of item 25?")
+        result = ask.ask(self.conn, "how do I get Test Swords?", state=state)
+        self.assertEqual(result["status"], "not_found")
+        self.assertEqual([s["id"] for s in result["suggestions"]], [18])
+        self.assertEqual(result["session"]["entity"]["id"], 25)
+
+    def test_answered_response_carries_no_suggestions(self):
+        result = ask.ask(self.conn, "What is the item level of item 25?")
+        self.assertEqual(result["status"], "answered")
+        self.assertEqual(result["suggestions"], [])
 
 
 if __name__ == "__main__":

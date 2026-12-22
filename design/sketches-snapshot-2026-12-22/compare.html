@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Notthott sketch round 001 — compare</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "Segoe UI", sans-serif; background: #1a1b1e; color: #e8e9ec; padding: 14px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 12px; align-items: center; flex-wrap: wrap; }
+  .tab { padding: 8px 16px; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 600;
+    background: #24262b; color: #9aa0a8; border: 1px solid transparent; }
+  .tab.active { background: #2f3238; color: #fff; border-color: #3a3f47; }
+  .note { font-size: 12.5px; color: #8b8f98; margin-left: auto; }
+  iframe { width: 100%; height: calc(100vh - 62px); border: 1px solid #2a2d33; border-radius: 10px; background: #fff; }
+</style>
+</head>
+<body>
+  <div class="tabs">
+    <span class="tab active" data-src="001-editorial-trust-strip/index.html">A · Editorial trust-strip</span>
+    <span class="tab" data-src="002-quiet-dark/index.html">B · Quiet dark</span>
+    <span class="tab" data-src="003-ask-forward/index.html">C · Ask-forward</span>
+    <span class="note">click through each — omnibar, chips, build chip / drawer all work</span>
+  </div>
+  <iframe id="frame" src="001-editorial-trust-strip/index.html"></iframe>
+<script>
+  document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+    t.classList.add('active');
+    document.getElementById('frame').src = t.dataset.src;
+  }));
+</script>
+</body>
+</html>

@@ -1,0 +1,640 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notthott — Search results (design language round: search page)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0d0e11; --panel: #14161a; --panel2: #181a1f;    --fg: #e8e9ec; --muted: #9aa0a8;
+    --dim: #8f959e; --line: #23262c; --line2: #2e3239;
+    --accent: #5eb98a; --accent-dim: rgba(94,185,138,.12); --amber: #c9a86a; --amber-dim: rgba(201,168,106,.1);
+    --spell: #8fb3e8;
+    --radius: 12px; --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, monospace;
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  nav.top { border-bottom: 1px solid var(--line); background: rgba(13,14,17,.85); backdrop-filter: blur(8px);
+    position: sticky; top: 0; z-index: 10; }
+  .nav-inner { max-width: 1040px; margin: 0 auto; padding: 0 24px; height: 52px; display: flex; align-items: center; gap: 16px; }
+  .logo { font-weight: 700; font-size: 16px; letter-spacing: -.02em; }
+  .logo em { color: var(--accent); font-style: normal; }
+  .build-chip { font-family: var(--mono); font-size: 12px; color: var(--muted); background: transparent; border: 1px solid var(--line);
+    border-radius: 6px; padding: 3px 9px; display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+  .build-chip:hover { color: var(--fg); border-color: var(--line2); }
+  .pulse { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  nav .spacer { flex: 1; }
+  nav a { color: #b6bbc3; font-size: 13.5px; text-decoration: none; padding: 6px 2px; }
+  nav a:hover { color: var(--fg); }
+  nav .nolink { color: #9aa0a8; font-size: 13.5px; padding: 6px 2px; cursor: default; }
+  .drawer { max-height: 0; overflow: hidden; transition: max-height .25s ease; background: var(--panel); }
+  .drawer.open { max-height: 160px; border-bottom: 1px solid var(--line); }
+  .drawer-inner { padding: 16px 24px; max-width: 1040px; margin: 0 auto; display: flex; gap: 44px;
+    font-size: 12.5px; color: var(--muted); flex-wrap: wrap; }
+  .drawer-inner b { color: var(--fg); display: block; font-size: 13.5px; margin-top: 2px; font-weight: 600; }
+
+  main { max-width: 860px; margin: 0 auto; padding: 36px 24px 80px; }
+  .crumb { font-size: 13px; color: #a7adb6; }
+  .crumb a { color: #b6bbc3; text-decoration: none; display: inline-block; padding: 5px 3px; }
+  .crumb a:hover { color: var(--accent); }
+  .crumb .sep { margin: 0 7px; color: var(--line2); }
+  .crumb .here { color: var(--fg); font-weight: 550; }
+
+  /* --- omnibar (same interaction as home; drives this page live) --- */
+  .omniwrap { position: relative; margin-top: 22px; }
+  .omni { display: flex; align-items: center; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 999px; padding: 4px 6px 4px 20px; transition: border-color .15s; }
+  .omni:focus-within { border-color: var(--accent); outline: 1px solid rgba(94,185,138,.35); outline-offset: 3px; }
+  .omni .icon { color: var(--dim); font-size: 15px; width: 20px; }
+  .omni input { flex: 1; background: transparent; border: 0; outline: 0; font-size: 16px; color: var(--fg);
+    font-family: inherit; padding: 11px 4px; }
+  .omni input::placeholder { color: #868b93; }
+  /* × clear control: visible whenever the field holds a query (round-03 #1),
+     >=24px hit box. Typing a new query after clicking back in used to append
+     to the old one ("thunderfuryworn shortsword" -> 0 results). */
+  .qclear { display: none; flex: none; align-items: center; justify-content: center;
+    min-width: 28px; height: 28px; border-radius: 999px; border: 1px solid var(--line);
+    background: var(--panel2); color: var(--muted); font-size: 14px; line-height: 1;
+    cursor: pointer; font-family: inherit; padding: 0; }
+  .qclear.show { display: inline-flex; }
+  .qclear:hover { color: var(--fg); border-color: var(--line2); }
+  .qclear:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+  /* DEPRECATED inside a result name: quiet superseded label (round-03 #8). */
+  .row .n .dep { font-family: var(--mono); font-size: 11px; font-weight: 700;
+    letter-spacing: .06em; color: var(--dim); border: 1px solid var(--line2);
+    border-radius: 5px; padding: 1px 6px; margin-left: 8px; vertical-align: 2px;
+    white-space: nowrap; cursor: help; }
+  .mode-pill { font-size: 11.5px; font-weight: 600; letter-spacing: .04em; border-radius: 999px; padding: 5px 12px;
+    background: var(--panel2); color: var(--dim); border: 1px solid var(--line); transition: all .15s; white-space: nowrap; }
+  .mode-pill.ask { background: var(--accent-dim); color: var(--accent); border-color: rgba(94,185,138,.35); }
+  .omni kbd { font-family: var(--mono); font-size: 11px; color: var(--dim); border: 1px solid var(--line);
+    border-radius: 5px; padding: 2px 7px; margin-left: 10px; }
+  .ask-hint { display: none; margin-top: 10px; font-size: 13px; color: var(--muted);
+    background: var(--accent-dim); border: 1px solid rgba(94,185,138,.3); border-radius: 8px; padding: 9px 14px; }
+  .ask-hint.show { display: block; }
+  .ask-hint b { color: var(--accent); font-weight: 650; }
+  .ask-hint a { color: var(--accent); }
+
+  /* --- results header --- */
+  .rhead { margin-top: 30px; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .rcount { font-size: 17px; font-weight: 650; }
+  .rcount .n { font-variant-numeric: tabular-nums; }
+  .rmeta { font-size: 12.5px; color: var(--dim); }
+  .rmeta b { color: var(--muted); font-weight: 600; }
+
+  /* --- kind tabs (same grammar as the omnibar dropdown) --- */
+  .tabs { display: flex; gap: 2px; margin-top: 16px; border-bottom: 1px solid var(--line); }
+  .tab { font-size: 13px; font-weight: 600; color: var(--muted); padding: 7px 14px; border-radius: 7px 7px 0 0;
+    cursor: pointer; border: 1px solid transparent; border-bottom: 0; }
+  .tab:hover { color: var(--fg); }
+  .tab.on { color: var(--accent); background: var(--panel2); border-color: var(--line2); }
+  .tab .cnt { font-family: var(--mono); font-size: 11px; color: var(--dim); margin-left: 4px; }
+  .tab.on .cnt { color: var(--accent); }
+
+  /* --- result list --- */
+  .list { border: 1px solid var(--line); border-top: 0; border-radius: 0 0 var(--radius) var(--radius);
+    background: var(--panel); overflow: hidden; }
+  .row { display: flex; align-items: center; gap: 13px; padding: 12px 18px; border-bottom: 1px solid var(--line);
+    cursor: pointer; transition: background .12s; color: inherit; text-decoration: none; }
+  .row:last-child { border-bottom: 0; }
+  .row:hover { background: var(--panel2); }
+  .row:focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
+  /* Icon tile: the tile is the neutral fallback, so an unmapped or 404ing
+     entity is a quiet square, never a broken image box. Visible by default. */
+  .row .ric { width: 20px; height: 20px; border-radius: 4px; display: block; flex: none; overflow: hidden;
+    background: linear-gradient(180deg, #23262c, #1a1d22); border: 1px solid var(--line2); }
+  .row .ric { position: relative; }
+  .row .ric .noicon { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center;
+    color: var(--dim); font-size: 12px; font-weight: 700; line-height: 1; }
+  .row .ric img { display: block; width: 100%; height: 100%; position: absolute; inset: 0; }
+  .row .kind { font-family: var(--mono); font-size: 12px; color: var(--dim); border: 1px solid var(--line);
+    border-radius: 5px; padding: 2px 7px; text-transform: uppercase; letter-spacing: .05em; min-width: 46px;
+    text-align: center; flex: none; }
+  .row .kind.spell { color: var(--spell); border-color: #2b3a52; }
+  .row .main { min-width: 0; }
+  .row .n { font-size: 14.5px; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .sub { font-size: 12px; color: var(--dim); margin-top: 1px; white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; min-height: 0; }
+  .row .sub:empty { display: none; }
+  .row .id { font-family: var(--mono); font-size: 11.5px; color: var(--dim); margin-left: auto; flex: none; }
+
+  /* cap / provenance note under the list */
+  .capnote { margin-top: 12px; font-size: 12.5px; color: var(--muted); line-height: 1.6; }
+  .capnote b { color: var(--fg); font-weight: 600; }
+  .capnote code { font-family: var(--mono); font-size: 11.5px; color: var(--amber); background: var(--amber-dim);
+    border: 1px solid rgba(201,168,106,.25); border-radius: 5px; padding: 1px 6px; }
+
+  /* --- states --- */
+  .state { border: 1px solid var(--line2); border-radius: var(--radius); background: var(--panel);
+    padding: 44px 28px; text-align: center; margin-top: 16px; }
+  .state .t { font-size: 17px; font-weight: 650; }
+  .state .t q { color: var(--accent); }
+  .state .m { font-size: 13.5px; color: var(--muted); margin-top: 8px; line-height: 1.7; }
+  .state .m b { color: var(--fg); font-weight: 600; }
+  .state .checked { margin-top: 18px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  .state .checked span { font-family: var(--mono); font-size: 11px; color: var(--muted); background: var(--panel2);
+    border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; }
+  .state .examples { margin-top: 18px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  .ex { font-size: 12.5px; color: #b3b8c0; background: var(--panel2); border: 1px solid var(--line);
+    border-radius: 999px; padding: 6px 14px; cursor: pointer; transition: all .12s; }
+  .ex:hover { color: var(--accent); border-color: var(--accent); }
+  .ex.clear { color: var(--dim); border-style: dashed; }
+  .ex.clear:hover { color: var(--fg); border-color: var(--line2); }
+  .state.loading .t { color: var(--muted); font-weight: 550; }
+  .state.error .t { color: var(--amber); }
+  .state .why { margin-top: 14px; font-size: 12.5px; color: var(--amber); background: var(--amber-dim);
+    border: 1px solid rgba(201,168,106,.25); border-radius: 8px; padding: 9px 13px; display: inline-block; }
+
+  footer { max-width: 860px; margin: 0 auto; padding: 0 24px 40px; color: var(--dim); font-size: 12px;
+    line-height: 1.7; }
+  footer b { color: var(--muted); font-weight: 600; }
+
+  /* --- in-game style tooltip (hover a result row) — same card as 004/005 --- */
+  .tt { position: fixed; z-index: 60; width: 280px; display: none; padding: 10px 12px 9px;
+    background: linear-gradient(180deg, #131519, #0e0f13); border: 1px solid #6b5f4a; border-radius: 4px;
+    box-shadow: 0 12px 32px rgba(0,0,0,.55); font-size: 13px; line-height: 1.45; pointer-events: none; }
+  .tt.show { display: block; }
+  .tt .tt-head { display: flex; gap: 10px; align-items: flex-start; }
+  .tt .tt-icon { width: 36px; height: 36px; border-radius: 6px; border: 1px solid #6b5f4a; flex: none;
+    position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center;
+    color: #8a8172; font-size: 18px; font-weight: 700; background: linear-gradient(180deg, #23262c, #1a1d22); }
+  .tt .tt-icon img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .tt .tt-name { font-size: 14.5px; font-weight: 650; padding-right: 6px; }
+  .tt .tt-sub { color: var(--amber); font-size: 12.5px; font-style: italic; }
+  .tt .tt-type { color: #b6bbc3; font-size: 12.5px; margin-top: 3px; }
+  .tt .tt-line { color: var(--fg); margin-top: 3px; }
+  .tt .tt-line.req { color: var(--amber); }
+  .tt .tt-desc { color: #d6d9de; margin-top: 6px; white-space: pre-line; }
+  .tt .tt-aura { color: #7fd48f; margin-top: 6px; white-space: pre-line; }
+  .tt .tt-prov { font-family: var(--mono); font-size: 11px; color: #a0a6ae; margin-top: 8px;
+    padding-top: 7px; border-top: 1px solid #6b5f4a; }
+  .tt .tt-partial { color: var(--amber); font-size: 12px; margin-top: 5px; font-style: italic; }
+  /* RED-4 responsive (QA-UX-ROUND-03): wrap the header so the nav stays reachable,
+     drop the '/' kbd hint (clipped at 390px), and let result rows wrap — the name
+     span is inline at desktop widths, so at phone widths it must become a block
+     and wrap inside .main instead of running over the #id chip */
+  @media (max-width: 720px) {
+    .nav-inner { flex-wrap: wrap; height: auto; padding: 10px 16px; gap: 6px 12px; }
+    main { padding: 24px 16px 56px; }
+    .omni input { min-width: 0; }
+    .omni kbd { display: none; }
+    .row { flex-wrap: wrap; }
+    .row .main { flex: 1 1 150px; min-width: 0; }
+    .row .n { display: block; white-space: normal; overflow-wrap: anywhere; }
+    .row .sub { white-space: normal; overflow-wrap: anywhere; }
+    .tt { max-width: calc(100vw - 16px); }
+    footer { padding: 0 16px 32px; }
+  }
+</style>
+</head>
+<body>
+  <nav class="top">
+    <div class="nav-inner">
+      <span class="logo">Notth<em>ott</em></span>
+      <button type="button" class="build-chip" id="buildBtn" aria-expanded="false" aria-controls="drawer"><span class="pulse"></span>Details</button>
+      <span class="spacer"></span>
+      <a href="../007-search-results/index.html">Items</a><span class="nolink">Spells</span><a href="../008-ask-history/index.html">Ask</a><span class="nolink">Sources</span>
+    </div>
+    <div class="drawer" id="drawer"><div class="drawer-inner">
+      <div>Build<b>1.60.1.71542</b></div><div>Locale<b>enUS</b></div>
+      <div>Hotfix state<b>applied · 172,532 entries</b></div>
+      <div>Export<b>2,007,670 rows · 2026-12-22</b></div>
+      <div>Tool<b>forever-db v0.2.0</b></div>
+      <div>Ask engine<b>deterministic · no LLM</b></div>
+    </div></div>
+  </nav>
+
+  <main>
+    <div class="crumb"><a href="../004-dark-ask-omnibar/index.html">Home</a><span class="sep">›</span>Search<span class="sep">›</span><span class="here" id="crumb-q">—</span></div>
+
+    <div class="omniwrap">
+      <div class="omni">
+        <span class="icon">⌕</span>
+        <input id="q" type="text" placeholder="Search items and spells…" autocomplete="off" spellcheck="false">
+        <button class="qclear" id="qclear" type="button" aria-label="Clear search" title="Clear search">×</button>
+        <span class="mode-pill" id="mode">SEARCH</span>
+        <kbd>/</kbd>
+      </div>
+      <div class="ask-hint" id="askHint">That reads like a <b>question</b> — the home omnibar answers these
+        deterministically (ask engine, no guessing). This page shows <b>search</b> results only.</div>
+    </div>
+
+    <div class="rhead" id="rhead" style="display:none">
+      <span class="rcount"><span class="n" id="rcount-n">0</span> result<span id="rcount-s">s</span></span>
+      <span class="rmeta">Reported from the pinned export, not guessed.</span>
+    </div>
+
+    <div class="tabs" id="tabs" style="display:none">
+      <span class="tab on" data-f="all">All <span class="cnt" id="cnt-all">0</span></span>
+      <span class="tab" data-f="item">Items <span class="cnt" id="cnt-item">0</span></span>
+      <span class="tab" data-f="spell">Spells <span class="cnt" id="cnt-spell">0</span></span>
+    </div>
+
+    <div id="body">
+      <div class="state" id="idle">
+        <div class="t">The full list behind the omnibar dropdown.</div>
+        <div class="m">Same engine, same ranking — up to <b>20 rows</b> per query, every value traced to the pinned
+          export. Quests are not searchable in this build and are absent rather than faked.</div>
+        <div class="examples">
+          <span class="ex" data-q="thunder">thunder</span>
+          <span class="ex" data-q="thunderfury">thunderfury</span>
+          <span class="ex" data-q="worn">worn</span>
+          <span class="ex" data-q="19019">19019</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="capnote" id="capnote" style="display:none"></div>
+  </main>
+
+  <footer>
+    Deterministic answers only — no AI guessing. Every value on this page traces to a row in the pinned export.<br>
+    <b>WoW: Forever 1.60.1.71542 · enUS · hotfixes applied · exported 2026-12-22</b> · independent fan project
+  </footer>
+
+<script>
+  // Live export API (read-only: /api/v1/{search,items,spells,manifest}, CORS on).
+  // Opened as file:// there is no hostname, so fall back to the LAN demo server.
+  const API = (location.protocol === 'file:' || !location.hostname)
+    ? 'http://10.0.1.104:8123'
+    : 'http://' + location.hostname + ':8123';
+  // Icon sidecar: static server over risk-accepted client art (display-only,
+  // outside the repo). Item icons come from the item API's icon_id; the spell
+  // API does not expose its icon field, so spell FDIDs come from the sidecar's
+  // extraction map (icons-map.json), fetched once at load with a fallback.
+  const ICONS = (location.protocol === 'file:' || !location.hostname)
+    ? 'http://10.0.1.104:8125/' : 'http://' + location.hostname + ':8125/';
+  const SPELL_ICONS = { 21992: 136018, 87: 135863, 1: 136235 };
+  // N1: the sidecar holds only the FDIDs in icons-map.json (135349, 135274, 132759, 136018, 135863, 136235 today).
+  // Only request those; every other entity gets the deliberate "?" glyph tile
+  // below instead of a blank box + a 404. Bulk extraction is an owner decision.
+  const KNOWN_ICON_FDIDS = new Set([135349, 135274, 132759, 136018, 135863, 136235]);
+  function knownIcon(fdid) { return fdid != null && fdid !== '' && KNOWN_ICON_FDIDS.has(Number(fdid)); }
+  (async () => {
+    try {
+      const r = await fetch(ICONS + 'icons-map.json', { headers: { Accept: 'application/json' } });
+      if (!r.ok) return;
+      const m = await r.json();
+      (m.icons || []).forEach(i => {
+        if (i.fileDataID != null) KNOWN_ICON_FDIDS.add(Number(i.fileDataID));
+        if (i.kind === 'spell') SPELL_ICONS[i.entity_id] = i.fileDataID;
+      });
+      if (typeof decorateRows === 'function') decorateRows();
+    } catch (e) { /* fallback map stays */ }
+  })();
+
+  const BUILD = '1.60.1.71542';
+  const RESULT_LIMIT = 20; // hard server cap — the API honors limit=? up to this
+  const DEBOUNCE_MS = 150;
+
+  // Records are real pages with `?id=` URLs (005 items, 006 spells). Rows are
+  // real anchors, so middle-click / ⌘-click / Enter all open the record.
+  function recordHref(kind, id){
+    const dir = kind === 'spell' ? '../006-spell-detail/' : '../005-item-detail/';
+    return dir + 'index.html?id=' + encodeURIComponent(id);
+  }
+
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const isQuestion = v => /\?/.test(v) || /^(what|who|which|does|is|are|how|when|where|compare|which)\b/i.test(v.trim());
+
+  const q = document.getElementById('q'), mode = document.getElementById('mode');
+  const body = document.getElementById('body'), rhead = document.getElementById('rhead');
+  const tabs = document.getElementById('tabs'), capnote = document.getElementById('capnote');
+  const askHint = document.getElementById('askHint');
+  let seq = 0, timer = null, currentRows = [], lastRendered = null;
+
+  // -- search --------------------------------------------------------------
+  async function searchRows(v){
+    const resp = await fetch(`${API}/api/v1/search?q=${encodeURIComponent(v)}&limit=${RESULT_LIMIT}`,
+      { headers: { Accept: 'application/json' } });
+    if (!resp.ok) throw new Error(`search ${resp.status}`);
+    const data = await resp.json();
+    const rows = Array.isArray(data.results) ? data.results : [];
+    // `count` is the capped page size; `total` is every matching record in the
+    // export (the API reports it since 2026-12-22) and `capped` says the cap
+    // actually cut the list. Fall back to count for an older server.
+    const count = Number.isInteger(data.count) ? data.count : rows.length;
+    const total = Number.isInteger(data.total) ? data.total : count;
+    return { count, total, capped: data.capped === true, rows, limit: data.limit };
+  }
+
+  function staticState(kind, html){ body.innerHTML = `<div class="state ${kind}">${html}</div>`; }
+
+  function loadingState(v){
+    staticState('loading', `<div class="t">Searching build ${esc(BUILD)} for “${esc(v)}”…</div>
+      <div class="m">Checking items and spells in the pinned export…</div>`);
+  }
+
+  function errorState(v){
+    staticState('error', `<div class="t">Export API unreachable.</div>
+      <div class="m">Expected live data at <b>${esc(API)}</b> — nothing is shown rather than guessed.</div>
+      <div class="why">The search page renders only what the pinned export reports. No cached staging, no invented rows.</div>`);
+  }
+
+  function emptyState(v){
+    staticState('', `<div class="t">No match for <q>${esc(v)}</q> in build ${esc(BUILD)}.</div>
+      <div class="m"><b>0 results</b> · reported, not guessed. Check spelling, or try a shorter stem —
+        ranking is exact number → exact name → names starting with it → names containing it.</div>
+      <div class="checked"><span>checked · <b>items</b></span><span>checked · <b>spells</b></span></div>
+      <div class="examples">
+        <span class="ex" data-q="thunder">thunder</span>
+        <span class="ex" data-q="worn">worn</span>
+        <span class="ex" data-q="19019">19019</span>
+        <span class="ex clear" data-clear="1">Clear search</span>
+      </div>`);
+    bindExamples();
+  }
+
+  function nameHTML(name){
+    // Round-03 #8: a name that itself says DEPRECATED gets a quiet label with
+    // the explanation attached, instead of unexplained bold text in the name.
+    return esc(name || '—').replace(/\bDEPRECATED\b/i, m =>
+      `<span class="dep" title="Superseded — the export marks this record deprecated; prefer the non-deprecated version" aria-label="deprecated, superseded">${m}</span>`);
+  }
+  function rowHTML(h){
+    return `<a class="row" href="${esc(recordHref(h.kind, h.id))}" data-ttkind="${esc(h.kind)}" data-ttid="${esc(h.id)}"
+      data-q="${h.quality_id != null ? esc(h.quality_id) : ''}" data-icon="${h.icon_id != null ? esc(h.icon_id) : ''}">
+      <span class="ric" aria-hidden="true"><span class="noicon">?</span></span>
+      <span class="kind ${h.kind === 'spell' ? 'spell' : ''}">${esc(h.kind)}</span>
+      <span class="main"><span class="n">${nameHTML(h.name)}</span><div class="sub"></div></span>
+      <span class="id">#${esc(h.id)}</span></a>`;
+  }
+
+  function renderResults(v, rows, count, total, capped){
+    currentRows = rows;
+    document.getElementById('crumb-q').textContent = '“' + v + '”';
+    const kinds = { item: 0, spell: 0 };
+    rows.forEach(r => { if (kinds[r.kind] != null) kinds[r.kind]++; });
+    document.getElementById('rcount-n').textContent = count;
+    document.getElementById('rcount-s').textContent = count === 1 ? '' : 's';
+    document.getElementById('cnt-all').textContent = rows.length;
+    document.getElementById('cnt-item').textContent = kinds.item;
+    document.getElementById('cnt-spell').textContent = kinds.spell;
+    rhead.style.display = ''; tabs.style.display = '';
+
+    body.innerHTML = `<div class="list">${rows.map(rowHTML).join('')}</div>`;
+
+    // Honest cap note: `count` is the capped page, `total` is every matching
+    // record in the export, `capped` says the cap actually cut the list.
+    if (capped) {
+      capnote.style.display = '';
+      capnote.innerHTML = `Showing <b>${esc(count)}</b> of <b>${esc(total)}</b> matching records — at most
+        <b>${RESULT_LIMIT}</b> are shown per search. If what you want isn't here, refine the search
+        (ranking: exact number → exact name → names starting with it → names containing it).`;
+    } else {
+      capnote.style.display = '';
+      capnote.innerHTML = `<b>${esc(total)}</b> matching record${total === 1 ? '' : 's'} in the export — this is the complete
+        match set, not the first page of a longer list.`;
+    }
+
+    tabs.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+      tabs.querySelectorAll('.tab').forEach(x => x.classList.remove('on'));
+      t.classList.add('on');
+      const f = t.dataset.f;
+      body.querySelectorAll('.row[data-ttkind]').forEach(r =>
+        r.style.display = (f === 'all' || r.dataset.ttkind === f) ? '' : 'none');
+    }));
+    attachRowTooltips();
+    decorateRows();
+  }
+
+  async function run(v){
+    askHint.classList.toggle('show', v.trim() !== '' && isQuestion(v));
+    mode.textContent = (v.trim() !== '' && isQuestion(v)) ? 'ASK' : 'SEARCH';
+    mode.classList.toggle('ask', mode.textContent === 'ASK');
+    const mine = ++seq;
+    if (v.trim() === '') {
+      rhead.style.display = 'none'; tabs.style.display = 'none'; capnote.style.display = 'none';
+      document.getElementById('crumb-q').textContent = '—';
+      body.innerHTML = '';
+      body.appendChild(idleShell());
+      lastRendered = '';
+      return;
+    }
+    loadingState(v);
+    try {
+      const out = await searchRows(v);
+      if (mine !== seq) return;
+      if (!out.rows.length) {
+        rhead.style.display = 'none'; tabs.style.display = 'none'; capnote.style.display = 'none';
+        document.getElementById('crumb-q').textContent = '“' + v + '”';
+        emptyState(v);
+      } else {
+        renderResults(v, out.rows, out.count, out.total, out.capped);
+      }
+      lastRendered = v;
+    } catch (e) {
+      if (mine !== seq) return;
+      rhead.style.display = 'none'; tabs.style.display = 'none'; capnote.style.display = 'none';
+      errorState(v);
+      lastRendered = v;
+    }
+  }
+
+  // Rebuild the idle card on the fly (the original is replaced by innerHTML).
+  function idleShell(){
+    const d = document.createElement('div');
+    d.className = 'state';
+    d.innerHTML = `<div class="t">The full list behind the omnibar dropdown.</div>
+      <div class="m">Same engine, same ranking — up to <b>20 rows</b> per query, every value traced to the pinned
+        export. Quests are not searchable in this build and are absent rather than faked.</div>
+      <div class="examples">
+        <span class="ex" data-q="thunder">thunder</span>
+        <span class="ex" data-q="thunderfury">thunderfury</span>
+        <span class="ex" data-q="worn">worn</span>
+        <span class="ex" data-q="19019">19019</span>
+      </div>`;
+    bindExamples(d);
+    return d;
+  }
+  function bindExamples(root){
+    (root || document).querySelectorAll('.ex').forEach(x => x.addEventListener('click', () => {
+      if (x.dataset.clear) { q.value = ''; history.replaceState(null, '', location.pathname); run(''); q.focus(); return; }
+      q.value = x.dataset.q;
+      history.replaceState(null, '', '?q=' + encodeURIComponent(q.value));
+      run(q.value);
+    }));
+  }
+  bindExamples(document.getElementById('idle'));
+
+  // Round-03 #1: returning to the field must not append to the old query.
+  // Select-all on focus (re-clicking a focused field re-selects too, since the
+  // click itself moves the caret), plus an explicit × that clears in one click.
+  const qclear = document.getElementById('qclear');
+  function syncClearBtn(){ qclear.classList.toggle('show', q.value !== ''); }
+  q.addEventListener('focus', () => { if (q.value) q.select(); });
+  q.addEventListener('mousedown', () => { if (document.activeElement === q && q.value) q.select(); });
+  qclear.addEventListener('click', () => {
+    q.value = ''; clearTimeout(timer);
+    history.replaceState(null, '', location.pathname);
+    syncClearBtn(); run(''); q.focus();
+  });
+  syncClearBtn();
+
+  q.addEventListener('input', e => {
+    syncClearBtn();
+    const v = e.target.value;
+    history.replaceState(null, '', v.trim() ? '?q=' + encodeURIComponent(v) : location.pathname);
+    clearTimeout(timer);
+    timer = setTimeout(() => run(v), DEBOUNCE_MS);
+  });
+  function activateFirstRow(e){
+    // Enter opens the top result; ArrowDown hands the keyboard to the list
+    // (rows are real links, so Tab/Enter work from there natively).
+    const firstRow = body.querySelector('.row[data-ttkind]');
+    if (firstRow) {
+      e.preventDefault();
+      if (e.metaKey || e.ctrlKey) window.open(firstRow.href, '_blank', 'noopener');
+      else location.href = firstRow.href;
+      return true;
+    }
+    return false;
+  }
+  q.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { q.value = ''; clearTimeout(timer); run(''); return; }
+    if (e.key === 'ArrowDown') {
+      const firstRow = body.querySelector('.row[data-ttkind]');
+      if (firstRow) { e.preventDefault(); firstRow.focus(); }
+      return;
+    }
+    if (e.key === 'Enter') {
+      // Never act inside the 150ms debounce window: render the newest text
+      // first, then open the top row.
+      if (lastRendered !== q.value) {
+        e.preventDefault();
+        clearTimeout(timer);
+        run(q.value).then(() => activateFirstRow(e));
+        return;
+      }
+      activateFirstRow(e);
+    }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === '/' && document.activeElement !== q && !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) {
+      e.preventDefault(); q.focus();
+    }
+  });
+  document.getElementById('buildBtn').addEventListener('click', () => { const b = document.getElementById('buildBtn'), d = document.getElementById('drawer'); b.setAttribute('aria-expanded', d.classList.toggle('open') ? 'true' : 'false'); });
+
+  // -- in-game style tooltips (copied pattern from 004, same card look) -----
+  const QUAL_COLORS = {0:'#9d9d9d',1:'#ffffff',2:'#1eff00',3:'#3d8fe8',4:'#b06ae8',5:'#ff8000'};
+  const QUAL_NAMES  = {0:'Poor',1:'Common',2:'Uncommon',3:'Rare',4:'Epic',5:'Legendary'};
+  const tt = document.createElement('div'); tt.className = 'tt'; document.body.appendChild(tt);
+  let ttTimer = null, ttSeq = 0;
+  const ttCache = {};
+
+  function ttHTML(kind, d){
+    const f = d.fields || {}, miss = (d.missing || []);
+    const fdid = kind === 'item' ? f.icon_id : SPELL_ICONS[d.id];
+    const icon = `<span class="tt-icon" aria-hidden="true">?${knownIcon(fdid) ? `<img src="${ICONS}${esc(fdid)}.png" alt="" onerror="this.remove()">` : ''}</span>`;
+    const B = 'pinned export · build 1.60.1.71542 · hotfixes applied · icon from the game client';
+    if (kind === 'item') {
+      const name = f.name != null ? f.name : 'Unnamed item';
+      const qc = f.quality_id != null ? (QUAL_COLORS[f.quality_id] || 'var(--fg)') : 'var(--muted)';
+      let s = `<div class="tt-head">${icon}<div class="tt-name" style="color:${qc}">${esc(name)}</div></div>`;
+      if (f.class_id === 2) s += `<div class="tt-type">Weapon${f.subclass_id === 7 ? ' · Sword' : ''}${f.quality_id != null && QUAL_NAMES[f.quality_id] ? ' · ' + QUAL_NAMES[f.quality_id] : ''}</div>`;
+      else if (f.class_id === 4) s += `<div class="tt-type">Consumable</div>`;
+      if (f.item_level != null) s += `<div class="tt-line">Item Level ${esc(f.item_level)}</div>`;
+      if (f.required_level != null) s += `<div class="tt-line req">${Number(f.required_level) === 0 ? 'No minimum level — the export reports 0' : `Requires Level ${esc(f.required_level)}`}</div>`;
+      if (typeof f.description === 'string' && f.description !== '') s += `<div class="tt-desc">"${esc(f.description)}"</div>`;
+      if (miss.length) s += `<div class="tt-partial">${miss.length} field${miss.length > 1 ? 's' : ''} not in export</div>`;
+      return s + `<div class="tt-prov">${B}</div>`;
+    }
+    let s = `<div class="tt-head">${icon}<div class="tt-name" style="color:#e8e9ec">${esc(f.name != null ? f.name : 'Unnamed spell')}</div></div>`;
+    if (f.subtext) s += `<div class="tt-sub">${esc(f.subtext)}</div>`;
+    if (typeof f.description === 'string' && f.description !== '') s += `<div class="tt-desc">${esc(f.description)}</div>`;
+    if (typeof f.aura_description === 'string' && f.aura_description !== '') s += `<div class="tt-aura">${esc(f.aura_description)}</div>`;
+    return s + `<div class="tt-prov">${B}</div>`;
+  }
+
+  function ttPlace(ev){
+    const pad = 12, w = 292;
+    let x = ev.clientX + pad, y = ev.clientY + pad;
+    const r = tt.getBoundingClientRect();
+    if (x + w > window.innerWidth - 8) x = Math.max(8, ev.clientX - w - pad);
+    if (y + r.height > window.innerHeight - 8) y = Math.max(8, window.innerHeight - r.height - 8);
+    tt.style.left = x + 'px'; tt.style.top = y + 'px';
+  }
+
+  async function ttShow(kind, id, ev){
+    const mine = ++ttSeq;
+    const key = kind + ':' + id;
+    let d;
+    if (ttCache[key]) d = ttCache[key];
+    else {
+      try {
+        const resp = await fetch(`${API}/api/v1/${kind}s/${id}`, { headers: { Accept: 'application/json' } });
+        if (!resp.ok) return;
+        d = ttCache[key] = await resp.json();
+      } catch (e) { return; }
+    }
+    if (mine !== ttSeq) return;
+    tt.innerHTML = ttHTML(kind, d);
+    tt.classList.add('show');
+    ttPlace(ev);
+  }
+
+  // Colour and icon come straight from the search payload (`quality_id` /
+  // `icon_id`, live since 76898d0) in the same pass as the rows — no waterfall,
+  // so nothing pops in late and a rate-limited detail read can no longer strip
+  // a row's icon/colour. Spells keep the spell-blue grammar.
+  function decorateRows(){
+    body.querySelectorAll('.row[data-ttkind]').forEach(r => {
+      const kind = r.dataset.ttkind, n = r.querySelector('.n');
+      if (kind === 'spell') {
+        if (n) n.style.color = '#8fb3e8';
+      } else if (r.dataset.q !== '' && n) {
+        const qid = Number(r.dataset.q);
+        if (QUAL_COLORS[qid]) n.style.color = QUAL_COLORS[qid];
+      }
+      setRowIcon(r, r.dataset.icon || (kind === 'spell' ? SPELL_ICONS[r.dataset.ttid] : null));
+    });
+  }
+
+  // Hover (and keyboard focus) is the only path that reads a detail record:
+  // one fetch per entity, cached and sequence-guarded. Rows never fetch detail,
+  // so a 20-row query cannot trip the 60/min item-detail limit, and the only
+  // per-row requests are the icon images themselves.
+
+  // The tile is visible by default and the icon is only REMOVED on error — the
+  // old version cleared its own inline `display` on load, letting
+  // `.ric { display:none }` win again, so fetched icons never painted. An
+  // unmapped or 404ing entity keeps the neutral tile, never a broken box.
+  function setRowIcon(row, fdid){
+    const tile = row.querySelector('.ric');
+    if (!tile || !knownIcon(fdid)) return; // unknown FDID: keep the "?" glyph, issue no request
+    if (tile.dataset.fdid === String(fdid)) return;
+    tile.dataset.fdid = String(fdid);
+    let img = tile.querySelector('img');
+    if (!img) { img = document.createElement('img'); img.alt = ''; tile.appendChild(img); }
+    img.onerror = () => { img.remove(); };
+    img.src = `${ICONS}${fdid}.png`;
+  }
+
+  function attachRowTooltips(){
+    body.querySelectorAll('.row[data-ttkind]').forEach(r => {
+      r.addEventListener('mouseenter', ev => {
+        clearTimeout(ttTimer);
+        ttTimer = setTimeout(() => ttShow(r.dataset.ttkind, r.dataset.ttid, ev), 130);
+      });
+      r.addEventListener('mousemove', ev => { if (tt.classList.contains('show')) ttPlace(ev); });
+      r.addEventListener('mouseleave', () => { clearTimeout(ttTimer); ttSeq++; tt.classList.remove('show'); });
+      // Keyboard path: rows are real links, so Tab reaches them and the same
+      // tooltip opens on focus.
+      r.addEventListener('focus', () => {
+        ttSeq++;
+        const b = r.getBoundingClientRect();
+        ttShow(r.dataset.ttkind, r.dataset.ttid, { clientX: b.left + 16, clientY: b.bottom + 4 });
+      });
+      r.addEventListener('blur', () => { clearTimeout(ttTimer); ttSeq++; tt.classList.remove('show'); });
+    });
+  }
+  document.addEventListener('scroll', () => tt.classList.remove('show'), true);
+
+  // Initial state from ?q= (the omnibar's "View all search results →" target).
+  const start = new URLSearchParams(location.search).get('q');
+  if (start) { q.value = start; syncClearBtn(); run(start); }
+</script>
+</body>
+</html>

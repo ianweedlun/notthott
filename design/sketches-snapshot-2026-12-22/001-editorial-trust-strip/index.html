@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notthott — Editorial trust-strip variant</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #fcfcfa; --fg: #1c1c1a; --muted: #6b6b66; --line: #e7e5e0;
+    --accent: #0a5c3c; --accent-soft: #eef5f0; --card: #ffffff; --radius: 10px;
+    --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, monospace;
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  /* --- trust strip: the argument of this variant --- */
+  .trust { border-bottom: 1px solid var(--line); background: var(--card); }
+  .trust-inner { max-width: 960px; margin: 0 auto; padding: 10px 24px; display: flex;
+    gap: 22px; align-items: center; font-size: 12.5px; color: var(--muted); flex-wrap: wrap; }
+  .trust b { color: var(--fg); font-weight: 600; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+    display: inline-block; margin-right: 6px; vertical-align: 1px; }
+  .trust .sep { color: var(--line); }
+  header.hero { max-width: 720px; margin: 0 auto; padding: 88px 24px 40px; text-align: center; }
+  .wordmark { font-size: 38px; font-weight: 700; letter-spacing: -0.03em; }
+  .wordmark span { color: var(--accent); }
+  .tagline { margin-top: 10px; color: #55554f; font-size: 17px; }
+  /* --- omnibar --- */
+  .omni-wrap { max-width: 640px; margin: 36px auto 0; padding: 0 24px; position: relative; }
+  .omni { display: flex; align-items: center; border: 1px solid var(--line); border-radius: var(--radius);
+    background: var(--card); box-shadow: 0 1px 2px rgba(28,28,26,.04), 0 8px 24px rgba(28,28,26,.05);
+    transition: border-color .15s, box-shadow .15s; }
+  .omni:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), 0 8px 24px rgba(28,28,26,.06); }
+  .omni kbd { font-family: var(--mono); font-size: 11px; color: var(--muted); border: 1px solid var(--line);
+    border-radius: 5px; padding: 2px 7px; margin: 0 4px 0 0; }
+  .omni input { flex: 1; border: 0; outline: 0; padding: 16px 8px 16px 16px; font-size: 17px;
+    background: transparent; color: var(--fg); font-family: inherit; }
+  .omni input::placeholder { color: #6b6b66; }
+  .results { position: absolute; top: calc(100% + 6px); left: 24px; right: 24px; background: var(--card);
+    border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 12px 32px rgba(28,28,26,.10);
+    display: none; text-align: left; overflow: hidden; }
+  .results.show { display: block; }
+  .r-row { display: flex; justify-content: space-between; padding: 11px 16px; cursor: pointer; border-bottom: 1px solid var(--line); }
+  .r-row:last-child { border-bottom: 0; }
+  .r-row:hover { background: var(--accent-soft); }
+  .r-row .name { font-weight: 600; }
+  .r-row .kind { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+  .r-empty { padding: 12px 16px; color: var(--muted); font-size: 14px; }
+  .chips { margin-top: 16px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  .chip { font-size: 13px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px;
+    padding: 5px 13px; cursor: pointer; background: var(--card); transition: all .12s; }
+  .chip:hover { border-color: var(--accent); color: var(--accent); }
+  /* --- provenance panel demo --- */
+  .panel { max-width: 720px; margin: 64px auto 0; padding: 0 24px 96px; }
+  .panel h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted);
+    text-align: center; margin-bottom: 18px; }
+  .record { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+  .record h2 { font-size: 20px; font-weight: 650; }
+  .record .meta { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .kv { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; margin-top: 18px; }
+  .kv div { padding: 9px 0; border-bottom: 1px dashed var(--line); font-size: 14.5px; display: flex; justify-content: space-between; }
+  .kv span:first-child { color: var(--muted); }
+  .kv span:last-child { font-weight: 550; font-variant-numeric: tabular-nums; }
+  .prov { margin-top: 16px; font-size: 12px; color: var(--muted); display: flex; gap: 14px; flex-wrap: wrap; }
+  .prov span { display: inline-flex; align-items: center; }
+  .note { margin-top: 18px; background: var(--accent-soft); border: 1px solid #d6e6dc; border-radius: 8px;
+    padding: 10px 14px; font-size: 13px; color: var(--accent); }
+</style>
+</head>
+<body>
+  <div class="trust"><div class="trust-inner">
+    <span><span class="dot"></span><b>WoW: Forever</b> build <b>1.60.1.71542</b></span>
+    <span class="sep">·</span>
+    <span>locale <b>enUS</b></span>
+    <span class="sep">·</span>
+    <span>hotfixes <b>applied</b> <b>172,532 entries</b></span>
+    <span class="sep">·</span>
+    <span>exported <b>2026-12-22</b>, 2,007,670 rows</span>
+    <span class="sep">·</span>
+    <span>how this data was built</span>
+  </div></div>
+
+  <header class="hero">
+    <div class="wordmark">Notth<span>ott</span></div>
+    <p class="tagline">A reference for WoW: Forever that shows its work. Every field, every source, every gap — stated plainly.</p>
+    <div class="omni-wrap">
+      <div class="omni">
+        <input id="q" type="text" placeholder="Search items or spells…" autocomplete="off">
+        <kbd>/</kbd><kbd>↵</kbd>
+      </div>
+      <div class="results" id="results"></div>
+      <div class="chips">
+        <span class="chip" data-q="thunderfury">Thunderfury</span>
+        <span class="chip" data-q="worn shortsword">Worn Shortsword</span>
+        <span class="chip" data-q="windwalk">Windwalk</span>
+      </div>
+    </div>
+  </header>
+
+  <section class="panel">
+    <h3>What a record looks like here</h3>
+    <div class="record">
+      <h2>Worn Shortsword</h2>
+      <div class="meta">Item 25 · One-Hand · Sword</div>
+      <div class="kv">
+        <div><span>Item level</span><span>2</span></div>
+        <div><span>Required level</span><span>1</span></div>
+        <div><span>Quality</span><span>Poor</span></div>
+        <div><span>Class</span><span>Weapon</span></div>
+      </div>
+      <div class="prov">
+        <span>Source: <b>client DB2</b></span>
+        <span>Build: <b>1.60.1.71542</b></span>
+        <span>Hotfix state: <b>applied</b></span>
+        <span>Retrieved: <b>2026-12-22 09:02 EST</b></span>
+      </div>
+      <div class="note">Every value on this page traces to a row in a pinned export. Nothing is inferred, and missing fields say so.</div>
+    </div>
+  </section>
+
+<script>
+  const data = [
+    {name:"Worn Shortsword", kind:"item · 25"},
+    {name:"Thunderfury, Blessed Blade of the Windseeker", kind:"item · 19019"},
+    {name:"Thunderfury", kind:"spell · 21992"},
+    {name:"Windwalk", kind:"spell · 87"},
+    {name:"Worn Wooden Shield", kind:"item · 23"},
+  ];
+  const q = document.getElementById('q'), res = document.getElementById('results');
+  const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  function render(v){
+    const hits = data.filter(d => d.name.toLowerCase().includes(v.toLowerCase()) || d.kind.includes(v));
+    // static dataset rows are trusted; user input v is escaped via esc() before interpolation
+    res.innerHTML = v === '' ? '' :
+      (hits.length ? hits.map(h=>`<div class="r-row"><span class="name">${h.name}</span><span class="kind">${h.kind}</span></div>`).join('')
+      : `<div class="r-empty">No match for “${esc(v)}” in build 1.60.1.71542 — and we won’t pretend otherwise.</div>`);
+    res.classList.toggle('show', v !== '');
+  }
+  q.addEventListener('input', e => render(e.target.value));
+  q.addEventListener('focus', e => render(e.target.value));
+  document.addEventListener('click', e => { if(!e.target.closest('.omni-wrap')) res.classList.remove('show'); });
+  document.querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => { q.value = c.dataset.q; render(c.dataset.q); q.focus(); }));
+  document.addEventListener('keydown', e => { if(e.key === '/' && document.activeElement !== q){ e.preventDefault(); q.focus(); } });
+</script>
+</body>
+</html>

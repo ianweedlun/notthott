@@ -6,6 +6,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import unittest.mock
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -14,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from notthott import gaps, manifest, schema
+from notthott import gaps, manifest, schema, server as server_mod
 from notthott.cli import _build_parser, main
 from notthott.server import make_server
 
@@ -311,13 +312,53 @@ class ServerTests(unittest.TestCase):
     def test_home_and_item_detail(self):
         status, body = self._get("/")
         self.assertEqual(status, 200)
-        self.assertIn("Notthott vertical slice", body)
+        self.assertIn("Don’t search.", body)
+        self.assertIn("<em>Ask.</em>", body)
         status, body = self._get("/items/25")
         self.assertEqual(status, 200)
         self.assertIn("Worn Shortsword", body)
         self.assertIn("Build banner", body)
         self.assertIn("client:ItemSparse.Description_lang", body)
         self.assertIn("AVAILABLE", body)
+
+    def test_item_detail_decodes_enums_and_orders_fields(self):
+        # Round-03 YELLOW #7: the shareable HTML page decodes class/subclass
+        # (raw id kept alongside) and leads with name/levels, not raw ids.
+        status, body = self._get("/items/25")
+        self.assertEqual(status, 200)
+        self.assertIn("Weapon (2)", body)
+        self.assertIn("Sword (7)", body)
+        self.assertIn("Common (1)", body)
+        self.assertLess(body.index(">Item level<"), body.index(">Class<"))
+        self.assertLess(body.index(">Name<"), body.index(">Class<"))
+
+    def test_required_level_zero_says_no_minimum(self):
+        # Round-03 YELLOW #9: export stores 0 for e.g. items 4977/6802; the
+        # HTML page must not print a bare "Requires Level 0".
+        self.assertEqual(
+            server_mod._item_field_display("required_level", 0, {}),
+            "0 (no minimum level)",
+        )
+        self.assertEqual(server_mod._item_field_display("required_level", 5, {}), "5")
+
+    def test_search_html_showing_of_total(self):
+        # Round-03 YELLOW #6: HTML /search reports the real total like the API
+        # ('Showing X of Y'), and a complete set when the cap did not cut it.
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "fixture.sqlite"
+            make_db(str(db))
+            conn = sqlite3.connect(str(db))
+            conn.row_factory = sqlite3.Row  # _search_rows indexes rows by name
+            try:
+                with unittest.mock.patch.object(server_mod, "MAX_RESULTS", 1):
+                    body = server_mod._search_html(conn, "o")
+                self.assertIn("Showing <strong>1</strong> of <strong>3</strong>", body)
+                self.assertNotIn("result(s), cap", body)
+                complete = server_mod._search_html(conn, "Worn")
+                self.assertIn("complete match set", complete)
+                self.assertNotIn("result(s), cap", complete)
+            finally:
+                conn.close()
 
     def _get_headers(self, path: str) -> tuple[int, dict[str, str]]:
         url = f"http://127.0.0.1:{self.port}{path}"
