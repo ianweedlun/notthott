@@ -1,0 +1,2 @@
+kind,id,field,expected,actual,source,url,retrieved_at,status,provenance_status
+spell,87,name,Automation Mechanic Immunity,Windwalk,Wowhead (WotLK),https://www.wowhead.com/wotlk/spell=87,2026-12-22T01:04:17Z,mismatch,available

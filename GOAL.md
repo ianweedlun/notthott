@@ -4,7 +4,7 @@
 
 Make Notthott reproducible and shippable without pretending completeness. It is a provenance-first Forever reference product, not a perfect Wowhead replacement. The public layer is free, noncommercial, and display-only; code/community annotations can be open; Blizzard data/art are not open-licensed or redistributed without review/permission.
 
-## Current state (2026-12-21)
+## Current state (2026-12-22)
 
 Phases 0–4 are done:
 
@@ -26,28 +26,38 @@ Phases 0–4 are done:
   and validation tests, self-host runbook, clean-install packaging smoke + CI, stale/conflict
   source-adapter seam, redacted access logs, per-route rate limits, data-boundary checks, and
   the 50–100 entity harness/benchmark/load tooling plus phase 5 checklist/scorecard templates.
-  Original 20 tests plus contract/negative/validation/data-boundary/FTS5 tests pass (58 total);
+  Original 20 tests plus contract/negative/validation/data-boundary/FTS5 tests pass (62 total);
   clean-install smoke passes and exercises the sidecar. The real 1.60.1.71542 export was
   regenerated and benchmarked/load-tested: search p50 6.110 ms (LIKE) → 0.184 ms (FTS5),
-  load p50 237.5 → 221.3 ms, 0 errors. Remaining is the official-source 50–100 entity validation
-  run and launch evidence, not more scaffolding.
+  load p50 237.5 → 221.3 ms, 0 errors.
+- Validation run 01 (2026-12-22) executed against the real export with 97 sourced rows for
+  64 entities (33 items, 31 spells): 96 match / 1 mismatch, 97/97 export provenance,
+  97/97 external expected rows across 2 sources (Wowhead 88, Warcraft Wiki 9). The mismatch is
+  spell 87: export `Windwalk` vs expected `Automation Mechanic Immunity`, triaged as an
+  export ID/name defect, not a source error. Harness exit `1` was the correct finding.
+  Run 02 re-ran the same slice with an explicit `--accept "spell:87:name=<reason>"`:
+  96 match / 1 accepted / 0 unaccepted, 97/97 provenance, exit `0`. The acceptance is
+  recorded in `validation-report-run02.json` and `mismatches-run02.csv`; the expected CSV
+  and export were not edited. Spell 87 remains an export defect pending re-export or a
+  named data-owner acceptance, so the dataset is not clean. Live measurements for
+  429/redaction/correction turnaround/backup/restore/upgrade fixture/self-host time are
+  in `toolkit/validation/PHASE5-MEASUREMENTS-01.md`; `scorecard-run02.md` is filled.
+  The rights matrix was re-checked 2026-12-22 and is unchanged: public launch NO-GO
+  (G1–G8 open). See `VALIDATION-RUN-01.md`, `VALIDATION-RUN-02.md`,
+  `expected.run01.csv`, both reports, both mismatch CSVs, and both scorecards.
 
 Commits: `ca92c12` (hotfix results), `6226de8` (toolkit spike), `69c54d1` (phase 3 legal gate), `23f945d` (phase 4 spec + item 25 fix), `3a20578` (local slice + audit), `0570bee` (record local slice commit in GOAL.md), `54d54a6` (complete P0/P1/P2: API contract, hardening, validation tooling), `e86d88c` (optional FTS5 sidecar + real-export benchmark/load evidence).
 
-Remaining: run the 50–100 entity validation against a real, permissioned export with
-official-source expectations (the harness is tested on a synthetic 60-entity fixture);
-update the scorecard; re-check the rights matrix; and keep public launch behind the separate
-explicit owner go-ahead. P0/P1/P2 scaffolding and the real-export benchmark/load evidence
-are complete.
+Remaining: fix/re-export spell 87 or record a named data-owner acceptance (the run 02
+  acceptance is a run artifact, not a data fix); expand toward 100 entities and more fields;
+  add an uptime/incident plan and production self-host/SLA numbers; do a real rebuild/upgrade
+  from a new export; and keep public launch behind the separate explicit owner go-ahead.
+  P0/P1/P2 tooling, the real-export benchmark/load evidence, runs 01–02, the measurements,
+  and the filled scorecard are complete.
 
 ## Use this in a new session
 
-**This session's objective:** Execute phase 5 validation/launch preparation. The P0/P1/P2
-phase 4 backlog and tooling are complete; the remaining work is the real 50–100 entity
-validation run against a permissioned export with official-source expectations, benchmark/load
-evidence, the scorecard, rights re-check, and the separate owner go-ahead gate. One phase per
-session unless the user asks for more; finish each phase by updating `PLAN.md`/`GOAL.md` and
-committing. Public launch remains NO-GO without that explicit go-ahead.
+**This session's objective:** Execute phase 5 validation/launch preparation. P0/P1/P2 tooling, the real-export benchmark/load evidence, validation runs 01–02, the live measurements, and the filled scorecard are complete; the remaining work is to fix/re-export spell 87 or record a named data-owner acceptance, expand toward 100 entities and more fields, add an uptime/incident plan and production self-host/SLA numbers, do a real rebuild/upgrade, re-check rights (done, unchanged), and await the separate owner go-ahead. One phase per session unless the user asks for more; finish each phase by updating `PLAN.md`/`GOAL.md` and committing. Public launch remains NO-GO without that explicit go-ahead.
 
 ### Phase 3 — Legal/rights gate (done)
 
@@ -79,7 +89,7 @@ committing. Public launch remains NO-GO without that explicit go-ahead.
    `PLAN.md`; commit. No public deployment; public launch needs a separate explicit owner
    go-ahead.
 
-### Phase 5 — Validation/launch plan (tooling complete; run pending)
+### Phase 5 — Validation/launch plan (run 01 executed; clean re-run pending)
 
 1. Plan validation of 50–100 known entities against official sources; measure provenance
    coverage, uptime, correction turnaround, and self-host; announce known gaps; parity
@@ -87,18 +97,21 @@ committing. Public launch remains NO-GO without that explicit go-ahead.
 2. Output: validation/launch checklist and scorecard template; update `PLAN.md`; commit.
 
 Implemented 2026-12-21: `toolkit/validation/harness.py` (50–100 entities, provenance coverage,
-mismatch CSV/JSON, exit 0/1/2), `benchmark.py` (detail/capped search, query plans, index
-recommendations, optional `--fts-db` comparison), `loadtest.py` (read-only routes, cap ≤20,
-`/api/v1/export` 404 negative check, optional `--fts-db`), `expected.template.csv`,
+expected-source coverage, mismatch CSV/JSON, exit 0/1/2), `benchmark.py` (detail/capped search,
+query plans, index recommendations, optional `--fts-db` comparison), `loadtest.py` (read-only
+routes, cap ≤20, `/api/v1/export` 404 negative check, optional `--fts-db`), `expected.template.csv`,
 `PHASE5-CHECKLIST.md`, and `scorecard-template.md`. Added `notthott/fts.py` + `search-index`
 CLI + `serve --fts-db` (trigram FTS5 sidecar, read-only export, 503 on a bad index).
 Real-export evidence: 1.60.1.71542, 156,938,240 bytes; LIKE search p50 6.110 ms → FTS5 0.184 ms;
 load p50 237.5 → 221.3 ms with 0 errors; see `toolkit/validation/RUN-LOG-real-export.md`.
+Validation run 01 (2026-12-22): `expected.run01.csv` (97 rows / 64 entities), report and
+mismatch CSV, `VALIDATION-RUN-01.md`, and `scorecard-run01.md`; 96 match / 1 mismatch
+(spell 87 export `Windwalk` vs expected `Automation Mechanic Immunity`, triaged as an export
+ID/name defect), 97/97 export provenance, 97/97 external expected rows, exit `1` by design.
 
-Remaining: run the harness on a real permissioned export with 50–100 filled official-source
-rows (the harness is tested on a synthetic 60-entity fixture); fill the scorecard; re-check the
-rights matrix; then await the separate explicit owner go-ahead. Do not publish data/art/API
-before that.
+Remaining: fix/re-export spell 87 or explicitly accept it, re-run to `97/97` and exit `0`;
+expand toward 100 entities and more fields; fill the scorecard; re-check the rights matrix;
+then await the separate explicit owner go-ahead. Do not publish data/art/API before that.
 
 **Done when:** each phase has its artifact, `PLAN.md`/`GOAL.md` are updated, work is
 committed, and the next gate is explicit. If scope/version is unclear, stop and ask rather

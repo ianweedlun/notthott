@@ -56,6 +56,16 @@ def write_expected(path: Path, rows: list[tuple[str, int, str, str]]) -> None:
             writer.writerow([kind, ident, field, expected, "synthetic fixture", "https://example.invalid", "2026-12-21T00:00:00Z"])
 
 
+def write_raw_expected(
+    path: Path,
+    rows: list[list[str]],
+) -> None:
+    with path.open("w", newline="", encoding="utf-8") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(["kind", "id", "field", "expected", "source", "url", "retrieved_at"])
+        writer.writerows(rows)
+
+
 class ValidationHarnessTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -141,6 +151,77 @@ class ValidationHarnessTests(unittest.TestCase):
         self.assertEqual(report["mismatches"][0]["id"], 17)
         self.assertIn("item,17,name", mismatch_path.read_text().splitlines()[1])
 
+    def test_expected_source_coverage_reported(self):
+        expected = Path(self.tmp.name) / "expected.csv"
+        write_expected(expected, self._rows())
+        report_path = Path(self.tmp.name) / "report.json"
+        mismatch_path = Path(self.tmp.name) / "mismatches.csv"
+        rc = harness.main(
+            [
+                "--db", self.db,
+                "--expected", str(expected),
+                "--out", str(report_path),
+                "--mismatches", str(mismatch_path),
+            ]
+        )
+        self.assertEqual(rc, 0)
+        report = json.loads(report_path.read_text())
+        coverage = report["expected_source_coverage"]
+        self.assertEqual(coverage["total"], 59)
+        self.assertEqual(coverage["by_source"]["synthetic fixture"], 59)
+        self.assertEqual(coverage["distinct_sources"], 1)
+        self.assertEqual(coverage["external_rows"], 59)
+
+    def test_run01_csv_shape(self):
+        path = Path(__file__).resolve().parents[1] / "validation" / "expected.run01.csv"
+        rows = harness.read_expected(str(path))
+        entities = {(row["kind"], row["id"]) for row in rows}
+        self.assertEqual(len(rows), 97)
+        self.assertEqual(len(entities), 64)
+        self.assertTrue(50 <= len(entities) <= 100)
+        self.assertTrue(all(row["url"] and row["retrieved_at"] for row in rows))
+        self.assertFalse(
+            any(
+                row["source"].startswith(("client:", "export", "local export"))
+                for row in rows
+            )
+        )
+        sources = {row["source"] for row in rows}
+        self.assertTrue(any("Wowhead" in source for source in sources))
+        self.assertTrue(any("Wiki" in source for source in sources))
+
+    def test_missing_url_is_rejected(self):
+        expected = Path(self.tmp.name) / "expected.csv"
+        write_raw_expected(
+            expected,
+            [["item", "25", "name", "Worn Shortsword", "synthetic fixture", "", "2026-12-21T00:00:00Z"]],
+        )
+        rc = harness.main(
+            [
+                "--db", self.db,
+                "--expected", str(expected),
+                "--out", str(Path(self.tmp.name) / "r.json"),
+                "--mismatches", str(Path(self.tmp.name) / "m.csv"),
+            ]
+        )
+        self.assertEqual(rc, 2)
+
+    def test_client_export_source_is_rejected(self):
+        expected = Path(self.tmp.name) / "expected.csv"
+        write_raw_expected(
+            expected,
+            [["item", "25", "name", "Worn Shortsword", "client:ItemSparse.Display_lang", "https://example.invalid", "2026-12-21T00:00:00Z"]],
+        )
+        rc = harness.main(
+            [
+                "--db", self.db,
+                "--expected", str(expected),
+                "--out", str(Path(self.tmp.name) / "r.json"),
+                "--mismatches", str(Path(self.tmp.name) / "m.csv"),
+            ]
+        )
+        self.assertEqual(rc, 2)
+
     def test_entity_count_bounds(self):
         expected = Path(self.tmp.name) / "expected.csv"
         write_expected(expected, self._rows(include_missing=False)[:10])
@@ -157,6 +238,99 @@ class ValidationHarnessTests(unittest.TestCase):
             ]
         )
         self.assertEqual(rc, 2)
+
+    def test_accept_known_mismatch_and_exit_zero(self):
+        expected = Path(self.tmp.name) / "expected.csv"
+        write_expected(expected, self._rows(include_missing=True))
+        report_path = Path(self.tmp.name) / "report.json"
+        mismatch_path = Path(self.tmp.name) / "mismatches.csv"
+        rc = harness.main(
+            [
+                "--db",
+                self.db,
+                "--expected",
+                str(expected),
+                "--out",
+                str(report_path),
+                "--mismatches",
+                str(mismatch_path),
+                "--accept",
+                "item:17:name=known synthetic fixture mismatch",
+            ]
+        )
+        self.assertEqual(rc, 0)
+        report = json.loads(report_path.read_text())
+        self.assertEqual(report["status_counts"].get("accepted", 0), 1)
+        self.assertEqual(report["status_counts"].get("mismatch", 0), 0)
+        self.assertEqual(len(report["accepted"]), 1)
+        self.assertEqual(report["accepted"][0]["key"], "item:17:name")
+        self.assertEqual(report["accepted"][0]["acceptance_reason"], "known synthetic fixture mismatch")
+        self.assertEqual(report["unaccepted_mismatches"], [])
+        rows = list(csv.DictReader(mismatch_path.open(newline="", encoding="utf-8")))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["status"], "accepted")
+        self.assertEqual(rows[0]["id"], "17")
+
+    def test_accept_requires_reason(self):
+        expected = Path(self.tmp.name) / "expected.csv"
+        write_expected(expected, self._rows(include_missing=True))
+        rc = harness.main(
+            [
+                "--db",
+                self.db,
+                "--expected",
+                str(expected),
+                "--out",
+                str(Path(self.tmp.name) / "r.json"),
+                "--mismatches",
+                str(Path(self.tmp.name) / "m.csv"),
+                "--accept",
+                "item:17:name",
+            ]
+        )
+        self.assertEqual(rc, 2)
+
+    def test_accept_unknown_check_is_rejected(self):
+        expected = Path(self.tmp.name) / "expected.csv"
+        write_expected(expected, self._rows(include_missing=False))
+        rc = harness.main(
+            [
+                "--db",
+                self.db,
+                "--expected",
+                str(expected),
+                "--out",
+                str(Path(self.tmp.name) / "r.json"),
+                "--mismatches",
+                str(Path(self.tmp.name) / "m.csv"),
+                "--accept",
+                "item:999999:name=no such check",
+            ]
+        )
+        self.assertEqual(rc, 2)
+
+    def test_accept_does_not_hide_unaccepted(self):
+        expected = Path(self.tmp.name) / "expected.csv"
+        write_expected(expected, self._rows(include_missing=True) + [("item", 18, "name", "Wrong")])
+        rc = harness.main(
+            [
+                "--db",
+                self.db,
+                "--expected",
+                str(expected),
+                "--out",
+                str(Path(self.tmp.name) / "r.json"),
+                "--mismatches",
+                str(Path(self.tmp.name) / "m.csv"),
+                "--accept",
+                "item:17:name=known synthetic fixture mismatch",
+            ]
+        )
+        self.assertEqual(rc, 1)
+        report = json.loads((Path(self.tmp.name) / "r.json").read_text())
+        self.assertEqual(report["status_counts"].get("accepted", 0), 1)
+        self.assertEqual(report["status_counts"].get("mismatch", 0), 1)
+        self.assertEqual(len(report["unaccepted_mismatches"]), 1)
 
     def test_template_generator(self):
         path = Path(self.tmp.name) / "template.csv"

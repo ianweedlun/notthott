@@ -18,8 +18,14 @@ item,25,name,Worn Shortsword,Blizzard client DB2,https://...,2026-12-21T...
 - Checks every expected field; reports `match`, `mismatch`, or
   `match_without_provenance`.
 - Provenance coverage counts fields whose provenance status is `available`.
-- Writes a JSON report and a mismatch CSV. Exit codes: `0` clean, `1` mismatches
-  or unprovenanced matches, `2` usage/DB error.
+- Writes a JSON report and a mismatch CSV. Exit codes: `0` clean or every
+  non-match explicitly accepted, `1` unaccepted findings or unprovenanced
+  matches, `2` usage/DB/acceptance error.
+- `--accept kind:id:field=reason` explicitly accepts one known failing check
+  (repeatable, non-empty reason required). The acceptance key and reason are in
+  the report; the mismatch CSV carries the row with `status=accepted`. It never
+  edits the expected CSV or the export. An unknown acceptance key is a usage
+  error (exit 2), so a typo cannot silently clear a finding.
 - The export is opened read-only. The template is `expected.template.csv`; fill
   it from official sources before running. Do not run placeholders as data.
 
@@ -32,9 +38,27 @@ python -m validation.harness \
   --mismatches mismatches.csv
 ```
 
-Source rules: one official source per check, recorded URL and retrieval time;
-do not mix client DB2 and API layers silently; do not fill gaps with guesses.
-A mismatch is a finding, not a reason to edit the export.
+Source rules: one external source per check, recorded URL and retrieval time;
+the harness rejects client-export sources and rows missing `url` or
+`retrieved_at`; do not mix client DB2 and API layers silently; do not fill gaps
+with guesses. A mismatch is a finding, not a reason to edit the export. The
+report includes `expected_source_coverage` (rows by source and external-row
+count) alongside export provenance coverage.
+
+**Real runs 01–02 (2026-12-22).** `expected.run01.csv` has 97 rows for 64 entities
+(33 items, 31 spells), using Wowhead WotLK for 88 rows and Warcraft Wiki for
+9 name cross-checks. Run 01: 96 match / 1 mismatch, 97/97 export provenance,
+97/97 external expected rows, exit `1` because spell 87 in the export is named
+`Windwalk` while Wowhead/LineBr identify ID 87 as
+`Automation Mechanic Immunity` — triaged as an export data/ID-mapping defect,
+not a source error. Run 02 re-runs the same slice with
+`--accept "spell:87:name=<reason>"`: 96 match / 1 accepted / 0 unaccepted,
+97/97 provenance, exit `0`. The acceptance is recorded in
+`validation-report-run02.json` and `mismatches-run02.csv`; the expected CSV and
+export were not edited. See `VALIDATION-RUN-01.md`, `VALIDATION-RUN-02.md`,
+`scorecard-run01.md`, and `scorecard-run02.md`. Spell 87 is still an export
+defect: fix/re-export it or keep it as a formally accepted known gap; do not
+call the dataset clean yet.
 
 ## Benchmark
 
@@ -88,9 +112,12 @@ load traffic; the export path is a single negative check that must be 404.
 ## Phase 5 checklist and scorecard
 
 - `PHASE5-CHECKLIST.md` — validation, performance, packaging, observability,
-  data-boundary, and launch gates.
+  data-boundary, and launch gates; run 02 and the live measurements are marked.
 - `scorecard-template.md` — provenance coverage, uptime, correction turnaround,
   self-host time, known gaps, and the explicit owner go-ahead field.
+- `scorecard-run02.md` — filled from run 02 plus `PHASE5-MEASUREMENTS-01.md`.
+- `PHASE5-MEASUREMENTS-01.md` — raw 429/redaction/correction/backup/upgrade/self-host
+  measurements and their limits.
 
 Public launch remains NO-GO until the rights matrix is re-checked and a separate
 explicit owner go-ahead is recorded. This tooling does not change that.
