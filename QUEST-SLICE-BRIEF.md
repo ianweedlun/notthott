@@ -412,7 +412,7 @@ the skill:
 - **Plain-language first line** before the field grid: one sentence stating
   what the record is (e.g. "Level 20 quest in zone 10 — given by Jitters,
   finished by Chef Grual."), using names not raw enum tokens or reason codes.
-- **Field grid is the hero**: label · value · source chip per row; each row's
+- **Field grid is the hero**: label · value per row *(amended 2026-12-22: after QA-05 the per-row source chips moved into the `Where this came from` disclosure — the grid is label · value; the disclosure lists every field's source string)*; each row's
   full provenance (layer, source, build, status, reason) is behind a
   **`Where this came from`** disclosure (`<details><summary>Where this came
   from</summary>…</details>`) — provenance is not a second wall of tables in
@@ -659,6 +659,9 @@ measurements.
   `[{"id":37,"title":"Find the Lost Guards","role":"starts"},{"id":45,"title":"Discover Rolf's Fate","role":"starts"}]`;
   object 56 `linked_quests` =
   `[{"id":45,"title":"Discover Rolf's Fate","role":"ends"},{"id":71,"title":"Report to Thomas","role":"ends"}]`.
+  *Corrected 2026-12-22 (amy, t_770e0dc6): the roles above are transposed in this brief — raw
+  rows: quest 37 `ends=[null,[55]]`, quest 71 `starts=[null,[56]]`; the API implementation per
+  §4.3 (object 55 → quest 37 role `ends`; object 56 → quest 71 role `starts`) is correct.*
 - **E3 (object 38)** `spawns: null`, `missing: ["spawns"]`, reason
   `spawns_missing`, `zone_id: 0`, `zone_kind: "unspecified"`,
   `linked_quests: []` (present-empty, not missing), `availability: "partial"`;
@@ -721,6 +724,10 @@ measurements.
   applicable) and its layer/build/status; the page body outside the
   disclosure contains both `"1.60.1.69893"` and `"1.60.1.71542"`, the word
   `"QuestieDB"`, and the statement that IDs are not adjusted.
+- **G1a (amends G1, 2026-12-22 after QA-05 RED-2):** the `<h1>` is the record name/title
+  only (the design port's plain-language heading — QA round 5 required the title without an ID
+  prefix). The record ID must still be visible on the page outside the `<h1>` (record meta line or
+  Details fact row, e.g. `ID 5`); the G1 ID check moves there. Everything else in G1 stands.
 - **G2** Quest 5 page: contains `"Jitters' Growling Gut"`, `20`, `10`,
   `"Speak with Chef Grual."`, `"Jitters"` as a link to `/npcs/288`,
   `"Chef Grual"` as a link to `/npcs/272`, links to `/quests/93` and
@@ -759,7 +766,10 @@ measurements.
   heading levels start at `<h1>` and do not skip; at 390px viewport
   `document.scrollingElement.scrollWidth <= 390`; no zero-offset chromatic
   glow shadows (`box-shadow` with 0 0 and a colored blur is absent); focus
-  styles use outline/border.
+  styles use outline/border. *Clarified 2026-12-22 (after amy found violations): word-bearing
+  labels incl. `a.t` "JSON", `button.mpill` "SEARCH", `button.mode-pill`, search kind/count labels
+  must be ≥ 12px; `/search` needs a level-1 heading; long headings/tokens wrap
+  (`overflow-wrap`) so `scrollWidth <= 390` holds for the longest record names.*
 - **G12** Following the links from `/search?q=Jitters` to `/quests/5`,
   `/npcs/288`, `/items/2560`, and from `/search?q=Old+Lion+Statue` to
   `/objects/31` all return 200.
