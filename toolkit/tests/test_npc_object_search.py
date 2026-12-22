@@ -623,6 +623,7 @@ class OpenApiWorldRecordTests(NpcObjectSearchBase):
                 "/api/v1/quests/{questId}", "/api/v1/npcs/{npcId}",
                 "/api/v1/objects/{objectId}", "/api/v1/search",
                 "/api/v1/ask", "/api/v1/manifest",
+                "/api/v1/openapi.json", "/embed/tooltips.js", "/embed",
             },
         )
         try:
