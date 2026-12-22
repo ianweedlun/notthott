@@ -42,6 +42,7 @@ Real-export evidence is in `RUN-LOG-real-export.md` (1.60.1.71542, 156,938,240 b
 - [x] Benchmark detail/search on the real export (or a permissioned copy); record p50/p95/max. Item 0.082 ms, spell 0.045 ms; FTS5 search 0.218 ms vs LIKE 6.367 ms (Worn).
 - [x] Review query plans; add suggested indexes only on a copy/permissioned export. Plain indexes do not help leading-wildcard `LIKE`; use the optional FTS5 trigram sidecar (`search-index` + `serve --fts-db`).
 - [x] Run the load test; confirm all search counts ≤ 20 and zero unexpected errors: 0/200 errors, p50 221.3 ms, p95 451.173 ms, max 484.011 ms, cap 20, `/api/v1/export` 404.
+- [x] Sustained 25×300 s runs (capacity with raised limits; shipped defaults): see `PHASE5-MEASUREMENTS-02.md`. Capacity: 8,294 × 200, 0 errors/429, p50 791 ms, p95 1,313 ms, 27.59 req/s. Defaults: 922,813 requests, 921,897 × 429, 916 × 200, matching the per-60 s per-IP budgets. Local load only, not an SLA.
 - [x] Confirm `/api/v1/export` and bulk/asset paths still return 404 during the load test.
 - [x] Record latency/error results in the scorecard; no bulk behavior introduced.
 - [x] Verify per-route rate limit: fresh server, 30 × 200 then 429 with `Retry-After: 60` on `/api/v1/search`.

@@ -220,7 +220,13 @@ extended.
 This is a single-node local slice; no SLA is implied. Track and alert on:
 
 - Availability: `/api/v1/manifest` returns 200; alert after 3 consecutive failures or any 5xx burst.
-- Latency: p95 detail/search; investigate sustained p95 above the local budget (the measured real-export p95 was 451 ms under load; set the budget per deployment).
+- Latency: p95 detail/search; investigate sustained p95 above the local budget.
+  The 200-request/10-concurrency run measured 451 ms p95. The 25-concurrency/
+  300 s capacity run (raised rate limits) measured 1,312 ms p95 overall, with
+  `/api/v1/manifest` at 1,339 ms p95 because it counts every table per request.
+  With the shipped per-IP limits, 25 concurrent clients from one IP get 429 by
+  design (~3.05 req/s aggregate sustained), so that run is not a capacity
+  number. Set the budget per deployment; see `PHASE5-MEASUREMENTS-02.md`.
 - Errors: 5xx rate, 429 rate, and 503 cases (DB/index unavailable). A 503 is a health signal, not a silent fallback.
 - Corrections: open count, age of oldest open correction, review lag, and audit write failures.
 - Data boundary: backup/restore drill results, audit log integrity, and any unexpected export/asset route (must be 404).
