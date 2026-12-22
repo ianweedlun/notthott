@@ -1,7 +1,9 @@
 """Command-line interface: read-only single-record lookups and a manifest.
 
 There is deliberately no bulk/export command: the public product is display-only
-and the spike DBs are private.
+and the spike DBs are private. The one write command, ``world-import``,
+builds a *private* world-layer SQLite from an external QuestieDB checkout;
+it does not export client data.
 """
 
 from __future__ import annotations
@@ -66,6 +68,36 @@ def _build_parser() -> argparse.ArgumentParser:
     si = sub.add_parser("search-index", help="build an optional FTS5 sidecar for capped search")
     si.add_argument("--db", required=True, help="path to the SQLite export")
     si.add_argument("--out", required=True, help="path to the writable FTS5 sidecar database")
+
+    pw = sub.add_parser(
+        "world-import",
+        help="import QuestieDB Forever world data into a private SQLite file",
+    )
+    pw.add_argument(
+        "--source-dir",
+        default="/home/ian/notthott-external/questiedb",
+        help="external QuestieDB checkout (default: %(default)s)",
+    )
+    pw.add_argument(
+        "--out",
+        default=None,
+        help="output SQLite path (default: /home/ian/notthott-data/world-questie-<short-sha>.sqlite)",
+    )
+    pw.add_argument(
+        "--source-commit",
+        default=None,
+        help="override the QuestieDB commit recorded as provenance (default: git HEAD of --source-dir)",
+    )
+    pw.add_argument(
+        "--client-db",
+        default=None,
+        help="optional client export SQLite to cross-check IDs against (coverage report)",
+    )
+    pw.add_argument(
+        "--retrieved-at",
+        default=None,
+        help="ISO timestamp recorded as retrieved_at (default: now, UTC)",
+    )
     return p
 
 
@@ -81,6 +113,28 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         except (OSError, sqlite3.Error, ValueError) as exc:
             print(f"notthott: cannot build search index: {exc}", file=sys.stderr)
+            return 2
+
+    if args.command == "world-import":
+        from . import world_questie
+
+        try:
+            commit = world_questie.resolve_source_commit(
+                Path(args.source_dir), args.source_commit
+            )
+            out = args.out or str(world_questie.default_out_path(commit))
+            _dump(
+                world_questie.import_world(
+                    args.source_dir,
+                    out,
+                    source_commit=commit,
+                    retrieved_at=args.retrieved_at,
+                    client_db=args.client_db,
+                )
+            )
+            return 0
+        except (OSError, sqlite3.Error, ValueError) as exc:
+            print(f"notthott: world-import failed: {exc}", file=sys.stderr)
             return 2
 
     if args.command == "gaps":
