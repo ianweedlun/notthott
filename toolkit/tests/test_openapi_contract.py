@@ -99,6 +99,8 @@ class ContractTests(unittest.TestCase):
                 "/api/v1/items/{itemId}",
                 "/api/v1/spells/{spellId}",
                 "/api/v1/quests/{questId}",
+                "/api/v1/npcs/{npcId}",
+                "/api/v1/objects/{objectId}",
                 "/api/v1/search",
                 "/api/v1/ask",
                 "/api/v1/manifest",
@@ -114,6 +116,12 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(set(spell), {"200", "400", "404", "503"})
         quest = self.spec["paths"]["/api/v1/quests/{questId}"]["get"]["responses"]
         self.assertEqual(set(quest), {"200", "400", "404", "503"})
+        npc = self.spec["paths"]["/api/v1/npcs/{npcId}"]["get"]["responses"]
+        self.assertEqual(set(npc), {"200", "400", "404", "503"})
+        obj = self.spec["paths"]["/api/v1/objects/{objectId}"]["get"]["responses"]
+        self.assertEqual(set(obj), {"200", "400", "404", "503"})
+        hit_kind = self.components["SearchHit"]["properties"]["kind"]["enum"]
+        self.assertEqual(hit_kind, ["item", "spell", "quest", "npc", "object"])
         search = self.spec["paths"]["/api/v1/search"]["get"]["responses"]
         self.assertEqual(set(search), {"200", "400", "429", "503"})
         ask = self.spec["paths"]["/api/v1/ask"]["get"]["responses"]

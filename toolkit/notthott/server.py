@@ -64,6 +64,8 @@ DEFAULT_RATE_LIMITS = {
     "item_detail": 60,
     "spell_detail": 60,
     "quest_detail": 60,
+    "npc_detail": 60,
+    "object_detail": 60,
     "manifest": 30,
     "correction": 5,
     "admin": 10,
@@ -665,14 +667,74 @@ def _search_row_fields(
                     "id": ident,
                     "name": name,
                     "quality_id": None,
-                    "icon_id": spell_icons.get(int(ident)),
+                    "icon_id": spell_icons.get(int(ident)) if kind == "spell" else None,
                 }
             )
     return hits
 
 
+def _world_candidates(
+    wconn: sqlite3.Connection, query: str, limit: int
+) -> dict[str, list[tuple[str | None, int]]]:
+    """Per-kind world candidates with the same tier ORDER BY as item/spell.
+
+    Cap-before-merge: each kind's SQL is limited to ``limit`` after ordering
+    by exact ID, exact name, prefix, then ID, so a best-tier world record
+    cannot be crowded out by lower-ID substring matches. ``COALESCE`` keeps
+    NULL names from breaking ordering; empty names match only via exact ID
+    (for a non-empty query), mirroring the item/spell branches.
+    """
+    like = f"%{query}%"
+    prefix = f"{query}%"
+    out: dict[str, list[tuple[str | None, int]]] = {}
+    for kind, table, name_col in (
+        ("quest", "quests", "title"),
+        ("npc", "npcs", "name"),
+        ("object", "objects", "name"),
+    ):
+        out[kind] = [
+            (row["name"], int(row["id"]))
+            for row in wconn.execute(
+                f"""
+                SELECT COALESCE({name_col}, '') AS name, id
+                FROM {table}
+                WHERE {name_col} LIKE ? OR CAST(id AS TEXT) = ?
+                ORDER BY
+                  (CAST(id AS TEXT) = ?) DESC,
+                  (lower(COALESCE({name_col}, '')) = lower(?)) DESC,
+                  (COALESCE({name_col}, '') LIKE ?) DESC,
+                  id
+                LIMIT ?
+                """,
+                (like, query, query, query, prefix, limit),
+            )
+        ]
+    return out
+
+
+def _world_search_total(wconn: sqlite3.Connection, query: str) -> int:
+    query = query.strip()
+    if not query:
+        return 0
+    like = f"%{query}%"
+    row = wconn.execute(
+        """
+        SELECT
+          (SELECT COUNT(DISTINCT id) FROM quests
+            WHERE title LIKE ? OR CAST(id AS TEXT) = ?)
+        + (SELECT COUNT(DISTINCT id) FROM npcs
+            WHERE name LIKE ? OR CAST(id AS TEXT) = ?)
+        + (SELECT COUNT(DISTINCT id) FROM objects
+            WHERE name LIKE ? OR CAST(id AS TEXT) = ?)
+        """,
+        (like, query, like, query, like, query),
+    ).fetchone()
+    return int(row[0])
+
+
 def _search_rows(
-    conn: sqlite3.Connection, query: str, limit: int = MAX_RESULTS
+    conn: sqlite3.Connection, query: str, limit: int = MAX_RESULTS,
+    wconn: sqlite3.Connection | None = None,
 ) -> list[tuple[str, int, str | None]]:
     query = query.strip()
     if not query:
@@ -721,10 +783,21 @@ def _search_rows(
             (like, query, query, query, prefix, limit),
         )
     ]
+    if wconn is not None:
+        world = _world_candidates(wconn, query, limit)
+        return merge_search_rows(
+            item_candidates, spell_candidates, query, limit,
+            quest_candidates=world["quest"],
+            npc_candidates=world["npc"],
+            object_candidates=world["object"],
+        )
     return merge_search_rows(item_candidates, spell_candidates, query, limit)
 
 
-def _search_total(conn: sqlite3.Connection, query: str) -> int:
+def _search_total(
+    conn: sqlite3.Connection, query: str,
+    wconn: sqlite3.Connection | None = None,
+) -> int:
     """Count every distinct matching row, before the result cap.
 
     ``count`` in the search response is the size of the capped page, so a client
@@ -750,7 +823,49 @@ def _search_total(conn: sqlite3.Connection, query: str) -> int:
         """,
         (like, query, like, query),
     ).fetchone()
-    return int(row[0])
+    total = int(row[0])
+    if wconn is not None:
+        total += _world_search_total(wconn, query)
+    return total
+
+
+def _merged_search_rows(
+    conn: sqlite3.Connection, query: str, limit: int,
+    fts_conn: sqlite3.Connection | None = None,
+    wconn: sqlite3.Connection | None = None,
+) -> list[tuple[str, int, str | None]]:
+    """Search rows across client (+ optional FTS) and world kinds.
+
+    Without FTS this is ``_search_rows`` (LIKE path, world candidates merged
+    in SQL-cap order). With FTS, the FTS item/spell page is split back into
+    per-kind candidates and re-merged with the world candidates through the
+    same fair-share rule, so world hits are not lost behind the FTS cap.
+    """
+    if fts_conn is None:
+        return _search_rows(conn, query, limit, wconn)
+    base = fts.search(fts_conn, query, limit)
+    if wconn is None:
+        return base
+    by_kind: dict[str, list[tuple[str | None, int]]] = {}
+    for kind, ident, name in base:
+        by_kind.setdefault(kind, []).append((name, ident))
+    world = _world_candidates(wconn, query.strip(), limit)
+    for kind, candidates in world.items():
+        by_kind.setdefault(kind, []).extend(candidates)
+    return merge_search_rows(candidates_by_kind=by_kind, query=query.strip(), limit=limit)
+
+
+def _merged_search_total(
+    conn: sqlite3.Connection, query: str,
+    fts_conn: sqlite3.Connection | None = None,
+    wconn: sqlite3.Connection | None = None,
+) -> int:
+    if fts_conn is not None:
+        total = fts.search_total(fts_conn, query)
+        if wconn is not None:
+            total += _world_search_total(wconn, query)
+        return total
+    return _search_total(conn, query, wconn)
 
 
 def _question_like(query: str) -> bool:
@@ -781,7 +896,7 @@ def _quality_style(quality_id: object) -> str:
     return f' style="color:{color}"' if color else ""
 
 
-def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connection | None = None) -> str:
+def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connection | None = None, wconn: sqlite3.Connection | None = None) -> str:
     form = (
         '<div class="omniwrap"><form class="omni" method="get" action="/search">'
         '<span class="icon" aria-hidden="true">⌕</span>'
@@ -803,11 +918,20 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
         + "</div>"
     )
     if not query.strip():
+        if wconn is not None:
+            idle_text = (
+                "traced to the pinned export. Search covers items, spells, quests, NPCs, "
+                "and objects — quests, NPCs, and objects come from the QuestieDB world layer."
+            )
+        else:
+            idle_text = (
+                "traced to the pinned export. Quests are not searchable in this build and are absent "
+                'rather than faked.'
+            )
         idle = (
             '<div class="state"><div class="t">The full list behind the omnibar.</div>'
             '<p class="m">Same engine, same ranking — up to <b>20 rows</b> per query, every value '
-            "traced to the pinned export. Quests are not searchable in this build and are absent "
-            'rather than faked.</p><div class="examples left">'
+            f'{idle_text}</p><div class="examples left">'
             '<button type="button" class="ex" data-q="thunder">thunder</button>'
             '<button type="button" class="ex" data-q="thunderfury">thunderfury</button>'
             '<button type="button" class="ex" data-q="worn">worn</button>'
@@ -816,8 +940,8 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
         )
         return f'<div class="wrap-detail">{crumb}{form}{hint}<div style="margin-top:28px">{idle}</div></div>'
 
-    rows = fts.search(fts_conn, query, MAX_RESULTS) if fts_conn is not None else _search_rows(conn, query)
-    total = fts.search_total(fts_conn, query) if fts_conn is not None else _search_total(conn, query)
+    rows = _merged_search_rows(conn, query, MAX_RESULTS, fts_conn, wconn)
+    total = _merged_search_total(conn, query, fts_conn, wconn)
     if not rows:
         nomatch = (
             '<div class="state"><div class="t">No matches.</div>'
@@ -833,6 +957,9 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
     hits = _search_row_fields(conn, rows)
     n_items = sum(1 for h in hits if h["kind"] == "item")
     n_spells = sum(1 for h in hits if h["kind"] == "spell")
+    n_quests = sum(1 for h in hits if h["kind"] == "quest")
+    n_npcs = sum(1 for h in hits if h["kind"] == "npc")
+    n_objects = sum(1 for h in hits if h["kind"] == "object")
     if total > len(rows):
         summary = (
             f"Showing <strong>{len(rows)}</strong> of <strong>{total}</strong> matching records "
@@ -866,7 +993,13 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
         f'<button type="button" class="tab on" data-f="all">All<span class="cnt">{len(hits)}</span></button>'
         f'<button type="button" class="tab" data-f="item">Items<span class="cnt">{n_items}</span></button>'
         f'<button type="button" class="tab" data-f="spell">Spells<span class="cnt">{n_spells}</span></button>'
-        "</div>"
+        + (
+            f'<button type="button" class="tab" data-f="quest">Quests<span class="cnt">{n_quests}</span></button>'
+            f'<button type="button" class="tab" data-f="npc">NPCs<span class="cnt">{n_npcs}</span></button>'
+            f'<button type="button" class="tab" data-f="object">Objects<span class="cnt">{n_objects}</span></button>'
+            if wconn is not None else ""
+        )
+        + "</div>"
     )
     return (
         f'<div class="wrap-detail">{crumb}{form}{hint}{head}{tabs}'
@@ -1318,8 +1451,163 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict) -> tuple[int, s
     return 200, _html_page(f"quest {ident}", body, drawer_html=banner)
 
 
-def _home_html(conn: sqlite3.Connection) -> str:
-    srchint = "Search by name or ID, or ask a question. Answers cite the build row they came from — reported, not guessed."
+def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str) -> tuple[int, str]:
+    """NPC/object detail page (brief §4.2/§4.3, G6-G9), mirroring _quest_html."""
+    is_npc = kind == "npc"
+    kind_label = "NPC" if is_npc else "Object"
+    banner = _banner_html(conn)
+    world = rec.get("world") or {}
+    pin_note = world.get("pin_note") or ""
+    pin_html = f'<p class="pin-note">{_qescape(pin_note)}</p>' if pin_note else ""
+    if rec["availability"] == "not_available":
+        body = f"<h1>Not available</h1><p>No {kind} record with ID {ident}.</p>{pin_html}"
+        return 404, _html_page(f"{kind} {ident} not available", body, drawer_html=banner)
+
+    fields = rec["fields"]
+    prov = rec["provenance"]
+
+    def chip(field_name: str) -> str:
+        layer = (prov.get(field_name) or {}).get("layer")
+        label = _QUEST_LAYER_CHIP.get(layer or "", "")
+        return f'<span class="source-chip">{_qescape(label)}</span>' if label else ""
+
+    def row(label: str, field_name: str, value_html: str) -> str:
+        return f"<tr><th>{_qescape(label)}{chip(field_name)}</th><td>{value_html}</td></tr>"
+
+    def scalar(field_name: str, value: object) -> str:
+        if value is None:
+            return _quest_na_html(prov.get(field_name) or {})
+        return _qescape(str(value))
+
+    def name_value(value: object) -> str:
+        if value is None:
+            return _quest_na_html(prov.get("name") or {})
+        if value == "":
+            return '<span class="empty">empty — present, no text</span>'
+        return _qescape(str(value))
+
+    name = fields.get("name")
+    display_name = _qescape(name) if name else ("empty — present, no text" if name == "" else "not available")
+
+    # Plain-language first line, built from names/numbers only.
+    if rec["layers"].get("world") == "not_available":
+        first_line = (
+            f"This {kind_label.lower()} ID is listed in the client export, but the QuestieDB world layer "
+            "has no entry for it, so its details are not available here."
+        )
+    else:
+        subject = name if name else f"This {kind_label.lower()}"
+        zone_id = fields.get("zone_id")
+        zone_bits = ""
+        if zone_id:
+            zone_bits = f" in zone {zone_id}"
+        if is_npc:
+            level_bit = f"level {fields['level']} " if fields.get("level") is not None else ""
+            first_line = f"{subject} is a {level_bit}NPC{zone_bits}."
+        else:
+            first_line = f"{subject} is an object{zone_bits}."
+
+    zone_id = fields.get("zone_id")
+    if zone_id is None:
+        zone_value = _quest_na_html(prov.get("zone_id") or {})
+    elif zone_id == 0:
+        zone_value = "Zone not recorded (ID 0)"
+    else:
+        zone_reason = "Zone names are not resolved in this release; the zone is shown as its raw ID."
+        zone_value = f"{zone_id} — {_qescape(zone_reason)}"
+
+    spawns = fields.get("spawns")
+    if spawns is None:
+        spawns_value = _quest_na_html(prov.get("spawns") or {})
+    else:
+        zones = spawns.get("zones") or []
+        if len(zones) == 1:
+            spawns_value = f"{spawns['point_count']} spawn points in zone {zones[0]}"
+        elif zones:
+            spawns_value = f"{spawns['point_count']} spawn points in zones {', '.join(str(z) for z in zones)}"
+        else:
+            spawns_value = f"{spawns['point_count']} spawn points"
+
+    rows: list[str] = []
+    rows.append(row("Name", "name", name_value(name)))
+    client_name = fields.get("client_name")
+    if client_name is None:
+        client_value = _quest_na_html(prov.get("client_name") or {})
+    elif client_name == "":
+        client_value = '<span class="empty">empty — present, no text</span>'
+    else:
+        client_value = _qescape(str(client_name))
+    rows.append(row("Client export name", "client_name", client_value))
+    if fields.get("name_conflict"):
+        conflict_reason = (
+            "The world and client layers give different names; both are shown and "
+            "neither is silently preferred."
+        )
+        conflict_value = _qescape(conflict_reason)
+    else:
+        conflict_value = '<span class="muted">no name conflict recorded</span>'
+    rows.append(row("Name conflict", "name_conflict", conflict_value))
+    if is_npc:
+        rows.append(row("Level", "level", scalar("level", fields.get("level"))))
+    rows.append(row("Zone", "zone_id", zone_value))
+    rows.append(row("Spawns", "spawns", spawns_value))
+
+    def quest_list(field_name: str, entries: list, role_labels: dict | None = None) -> str:
+        if (prov.get(field_name) or {}).get("status") == "not_available":
+            return _quest_na_html(prov.get(field_name) or {})
+        if not entries:
+            return '<span class="muted">none recorded in the world layer</span>'
+        items = []
+        for e in entries:
+            label = _qescape(e.get("title") or f"Quest {e['id']}")
+            suffix = ""
+            if role_labels is not None:
+                suffix = f" ({_qescape(role_labels.get(e.get('role'), e.get('role') or 'linked'))})"
+            items.append(f'<li><a href="/quests/{e["id"]}">{label}</a>{suffix}</li>')
+        return f"<ul>{''.join(items)}</ul>"
+
+    if is_npc:
+        rows.append(row("Gives quests", "gives_quests", quest_list("gives_quests", fields.get("gives_quests") or [])))
+        rows.append(row("Finishes quests", "finishes_quests", quest_list("finishes_quests", fields.get("finishes_quests") or [])))
+    else:
+        role_labels = {
+            "starts": "starts",
+            "ends": "ends",
+            "starts_and_ends": "starts and ends",
+            "unclassified": "linked",
+        }
+        rows.append(row("Linked quests", "linked_quests",
+                        quest_list("linked_quests", fields.get("linked_quests") or [], role_labels)))
+
+    prov_rows = ""
+    for fname, p in prov.items():
+        detail = (
+            f"{_qescape(p.get('source') or '—')} · layer {_qescape(p.get('layer') or '—')} · "
+            f"build {_qescape(p.get('build') or '—')} · status {_qescape(p.get('status') or '—')}"
+        )
+        if p.get("status") == "not_available" and p.get("reason"):
+            detail += f" · {_qescape(p['reason'])}"
+        prov_rows += f"<tr><th>{_qescape(fname)}</th><td>{detail}</td></tr>"
+
+    body = f"""
+<h1>{kind_label} {ident} — {display_name}</h1>
+<p>{_qescape(first_line)}</p>
+{_badge(rec['availability'])}
+{pin_html}
+<section><h2>Details</h2><table>{''.join(rows)}</table></section>
+<details><summary>Where this came from</summary><table>{prov_rows}</table></details>
+<p><a href="/">Search</a> · <a href="/api/v1/{'npcs' if is_npc else 'objects'}/{ident}">JSON</a></p>
+"""
+    return 200, _html_page(f"{kind} {ident}", body, drawer_html=banner)
+
+
+def _home_html(conn: sqlite3.Connection, world: bool = False) -> str:
+    srchint = (
+        "Search covers items, spells, quests, NPCs, and objects by name or ID, or ask a question. "
+        "Answers cite the build row they came from — reported, not guessed."
+        if world else
+        "Search by name or ID, or ask a question. Answers cite the build row they came from — reported, not guessed."
+    )
     return f"""
 <div class="wrap-home">
 <h1 class="hero-h">Don’t search. <em>Ask.</em></h1>
@@ -1995,6 +2283,10 @@ class SliceHandler(BaseHTTPRequestHandler):
             return "spell_detail"
         if path.startswith("/api/v1/quests/"):
             return "quest_detail"
+        if path.startswith("/api/v1/npcs/"):
+            return "npc_detail"
+        if path.startswith("/api/v1/objects/"):
+            return "object_detail"
         if path == "/api/v1/manifest":
             return "manifest"
         if path == "/corrections":
@@ -2050,17 +2342,25 @@ class SliceHandler(BaseHTTPRequestHandler):
             return None
         return conn
 
-    def _quest_record(self, conn: sqlite3.Connection, ident: int) -> dict | None:
-        """Quest record, or None when the world layer is unavailable."""
+    def _world_record(self, conn: sqlite3.Connection, kind: str, ident: int) -> dict | None:
+        """World-layer record for quest/npc/object, or None when unavailable (503)."""
         wconn = self._open_world()
         if wconn is None:
             return None
         try:
-            return schema.quest(conn, wconn, ident)
+            if kind == "quest":
+                return schema.quest(conn, wconn, ident)
+            if kind == "npc":
+                return schema.npc(conn, wconn, ident)
+            return schema.game_object(conn, wconn, ident)
         except sqlite3.Error:
             return None
         finally:
             wconn.close()
+
+    def _quest_record(self, conn: sqlite3.Connection, ident: int) -> dict | None:
+        """Quest record, or None when the world layer is unavailable."""
+        return self._world_record(conn, "quest", ident)
 
     def _handle_get(self) -> None:
         parsed = urlparse(self.path)
@@ -2105,7 +2405,13 @@ class SliceHandler(BaseHTTPRequestHandler):
                 return
 
             if path == "/":
-                self._send_html(200, _html_page("Notthott", _home_html(conn), drawer_html=_banner_html(conn)))
+                home_wconn = self._open_world() if self.world_db else None
+                try:
+                    home_body = _home_html(conn, world=home_wconn is not None)
+                finally:
+                    if home_wconn is not None:
+                        home_wconn.close()
+                self._send_html(200, _html_page("Notthott", home_body, drawer_html=_banner_html(conn)))
                 return
 
             if path == "/ask":
@@ -2115,7 +2421,16 @@ class SliceHandler(BaseHTTPRequestHandler):
 
             if path == "/search":
                 query = self._one(qs, "q")
-                self._send_html(200, _html_page("Search", _search_html(conn, query, fts_conn), drawer_html=_banner_html(conn)))
+                search_wconn = self._open_world() if self.world_db else None
+                if self.world_db and search_wconn is None:
+                    self._send_html(503, _html_page("Unavailable", "<p>World layer unavailable (world_unavailable).</p>"))
+                    return
+                try:
+                    search_body = _search_html(conn, query, fts_conn, search_wconn)
+                finally:
+                    if search_wconn is not None:
+                        search_wconn.close()
+                self._send_html(200, _html_page("Search", search_body, drawer_html=_banner_html(conn)))
                 return
 
             if path == "/api/v1/search":
@@ -2140,8 +2455,20 @@ class SliceHandler(BaseHTTPRequestHandler):
                         400,
                     )
                     return
-                rows = fts.search(fts_conn, query, limit) if fts_conn is not None else _search_rows(conn, query, limit)
-                total = fts.search_total(fts_conn, query) if fts_conn is not None else _search_total(conn, query)
+                wconn = self._open_world() if self.world_db else None
+                if self.world_db and wconn is None:
+                    self._send_json({"error": "world_unavailable"}, 503)
+                    return
+                try:
+                    rows = _merged_search_rows(conn, query, limit, fts_conn, wconn)
+                    total = _merged_search_total(conn, query, fts_conn, wconn)
+                except sqlite3.Error:
+                    if wconn is not None:
+                        wconn.close()
+                    self._send_json({"error": "world_unavailable"}, 503)
+                    return
+                if wconn is not None:
+                    wconn.close()
                 self._send_json(
                     {
                         "query": query,
@@ -2201,6 +2528,24 @@ class SliceHandler(BaseHTTPRequestHandler):
                 self._send_json(rec, status)
                 return
 
+            if path.startswith("/api/v1/npcs/") or path.startswith("/api/v1/objects/"):
+                kind = "npc" if path.startswith("/api/v1/npcs/") else "object"
+                try:
+                    ident = int(path.rstrip("/").rsplit("/", 1)[1])
+                except ValueError:
+                    self._send_json({"error": "invalid_id"}, 400)
+                    return
+                if ident < 1:
+                    self._send_json({"error": "invalid_id"}, 400)
+                    return
+                rec = self._world_record(conn, kind, ident)
+                if rec is None:
+                    self._send_json({"error": "world_unavailable"}, 503)
+                    return
+                status = 404 if rec["availability"] == "not_available" else 200
+                self._send_json(rec, status)
+                return
+
             if path.startswith("/api/v1/"):
                 self._send_json({"error": "not_found"}, 404)
                 return
@@ -2234,6 +2579,27 @@ class SliceHandler(BaseHTTPRequestHandler):
                     )
                     return
                 status, body = _quest_html(conn, ident, rec)
+                self._send_html(status, body)
+                return
+
+            if path.startswith("/npcs/") or path.startswith("/objects/"):
+                kind = "npc" if path.startswith("/npcs/") else "object"
+                try:
+                    ident = int(path.rstrip("/").rsplit("/", 1)[1])
+                except ValueError:
+                    self._send_html(400, _html_page("Bad request", f"<p>Invalid {kind} ID.</p>"))
+                    return
+                if ident < 1:
+                    self._send_html(400, _html_page("Bad request", f"<p>Invalid {kind} ID.</p>"))
+                    return
+                rec = self._world_record(conn, kind, ident)
+                if rec is None:
+                    self._send_html(
+                        503,
+                        _html_page("Unavailable", "<p>World layer unavailable (world_unavailable).</p>"),
+                    )
+                    return
+                status, body = _npc_object_html(conn, ident, rec, kind)
                 self._send_html(status, body)
                 return
 

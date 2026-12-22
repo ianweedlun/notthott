@@ -138,11 +138,97 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/npcs/{npcId}:
+    get:
+      operationId: getNpc
+      summary: Read one NPC by ID (world layer)
+      description: |
+        Returns the canonical NPC record merging the client export
+        (`Creature` name) and the QuestieDB world layer (`--world-db`),
+        including name_conflict, spawn summary (no coordinates), and
+        gives/finishes quest reverse lookups. Unknown IDs return HTTP 404
+        with an explicit `not_available` record. Without a readable
+        `--world-db` the route returns 503 `world_unavailable`.
+      parameters:
+        - name: npcId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: NPC record (may be partial)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NpcRecord'
+        '400':
+          description: Invalid NPC ID (non-integer or less than 1)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown NPC ID; body is an explicit `not_available` record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NpcRecord'
+        '503':
+          description: World layer unavailable (`world_unavailable`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/objects/{objectId}:
+    get:
+      operationId: getObject
+      summary: Read one game object by ID (world layer)
+      description: |
+        Returns the canonical object record merging the client export
+        (`GameObjects` name) and the QuestieDB world layer (`--world-db`),
+        including name_conflict, spawn summary (no coordinates), and
+        linked quests with starts/ends roles. Unknown IDs return HTTP 404
+        with an explicit `not_available` record. Without a readable
+        `--world-db` the route returns 503 `world_unavailable`.
+      parameters:
+        - name: objectId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Object record (may be partial)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ObjectRecord'
+        '400':
+          description: Invalid object ID (non-integer or less than 1)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown object ID; body is an explicit `not_available` record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ObjectRecord'
+        '503':
+          description: World layer unavailable (`world_unavailable`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/search:
     get:
       operationId: search
-      summary: Search items and spells by name or ID
-      description: Capped search across item and spell names/IDs. Returns at most 20 results. `total` reports every matching record in the export and `capped` says whether the cap cut the list; the cap itself is unchanged. A missing/blank `q` or a `limit` outside 1..20 is a 400. `limit=21` or higher is rejected rather than truncated.
+      summary: Search items, spells, quests, NPCs, and objects by name or ID
+      description: Capped search across item, spell, and (when `--world-db` is set) quest/NPC/object names/IDs. Returns at most 20 results. `total` reports every matching record across all kinds and `capped` says whether the cap cut the list; the cap itself is unchanged. A missing/blank `q` or a `limit` outside 1..20 is a 400. `limit=21` or higher is rejected rather than truncated. With `--world-db` given but unreadable, returns 503 `world_unavailable`.
       parameters:
         - name: q
           in: query
@@ -278,7 +364,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [item, spell]
+          enum: [item, spell, quest, npc, object]
         id:
           type: integer
         name:
@@ -288,7 +374,7 @@ components:
           description: >-
             Item quality from `ItemSparse.OverallQualityID`. Null when the item
             has no ItemSparse row (unknown, not zero), and always null for
-            spells.
+            spells and world kinds (quest/npc/object).
         icon_id:
           type: ['null', integer]
           description: >-
@@ -568,7 +654,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [item, spell, quest]
+          enum: [item, spell, quest, npc, object]
         id:
           type: integer
         build:
@@ -674,6 +760,20 @@ components:
           properties:
             kind:
               const: quest
+    NpcRecord:
+      allOf:
+        - $ref: '#/components/schemas/RecordBase'
+        - type: object
+          properties:
+            kind:
+              const: npc
+    ObjectRecord:
+      allOf:
+        - $ref: '#/components/schemas/RecordBase'
+        - type: object
+          properties:
+            kind:
+              const: object
     Gap:
       type: object
       required: [id]

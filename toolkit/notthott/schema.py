@@ -300,6 +300,10 @@ def _world_reasons(wmeta: dict[str, Any], client_version: str | None) -> dict[st
             "This quest is in the QuestieDB import but not in this client export's QuestV2 table "
             f"(build pin gap: {target} vs {client_version})."
         ),
+        "spawns_missing": "The QuestieDB entry records no spawn points.",
+        "client_row_missing_creature": "Not present in this client export's Creature table.",
+        "client_row_missing_gameobjects": "Not present in this client export's GameObjects table.",
+        "name_conflict": "The world and client layers give different names; both are shown and neither is silently preferred.",
     }
 
 
@@ -591,3 +595,298 @@ def quest(client_conn: sqlite3.Connection, wconn: sqlite3.Connection, quest_id: 
         "gaps": gaps,
     })
     return rec
+
+
+# --- NPC / object world records (brief §4.2/§4.3, fixtures D/E) ---
+
+NPC_CORE_FIELDS = ("name", "level", "zone_id", "spawns")
+OBJECT_CORE_FIELDS = ("name", "zone_id", "spawns")
+NPC_FIELDS = (
+    "name", "client_name", "name_conflict", "level", "zone_id", "zone_kind",
+    "spawns", "gives_quests", "finishes_quests",
+)
+OBJECT_FIELDS = (
+    "name", "client_name", "name_conflict", "zone_id", "zone_kind",
+    "spawns", "linked_quests",
+)
+
+
+def _client_named(conn: sqlite3.Connection, table: str, ident: int) -> tuple[bool, Any]:
+    """(row_present, Name_lang) from a client table, table-absence tolerant."""
+    has = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)
+    ).fetchone()
+    if has is None:
+        return False, None
+    row = conn.execute(f"SELECT Name_lang FROM {table} WHERE ID = ?", (ident,)).fetchone()
+    if row is None:
+        return False, None
+    return True, row["Name_lang"]
+
+
+def _spawns_summary(raw: Any) -> dict[str, Any] | None:
+    """{point_count, zones} from stored spawns JSON; never coordinates."""
+    if raw is None:
+        return None
+    try:
+        parsed = json.loads(raw)
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(parsed, dict):
+        return None
+    zones: list[int] = []
+    point_count = 0
+    for key, points in parsed.items():
+        try:
+            zones.append(int(key))
+        except (TypeError, ValueError):
+            continue
+        if isinstance(points, list):
+            point_count += len(points)
+    zones.sort()
+    return {"point_count": point_count, "zones": zones}
+
+
+def _npc_object(client_conn: sqlite3.Connection, wconn: sqlite3.Connection,
+                kind: str, ident: int) -> dict[str, Any]:
+    """Shared NPC/object record builder (brief §4.2/§4.3).
+
+    ``kind`` is ``"npc"`` or ``"object"``. Returns a 404-shaped
+    ``not_available`` record when the ID is in neither layer.
+    """
+    is_npc = kind == "npc"
+    world_table = "npcs" if is_npc else "objects"
+    client_table = "Creature" if is_npc else "GameObjects"
+    field_names = NPC_FIELDS if is_npc else OBJECT_FIELDS
+    core_fields = NPC_CORE_FIELDS if is_npc else OBJECT_CORE_FIELDS
+    client_missing_key = (
+        "client_row_missing_creature" if is_npc else "client_row_missing_gameobjects"
+    )
+
+    m = meta(client_conn)
+    client_version = m.get("build_version")
+    wmeta = world_meta(wconn)
+    block = world_block(wmeta, client_version)
+    reasons = _world_reasons(wmeta, client_version)
+    target_build = wmeta.get("target_build")
+
+    client_present, client_name = _client_named(client_conn, client_table, ident)
+    if client_name is None:
+        client_present = False
+    row = wconn.execute(f"SELECT * FROM {world_table} WHERE id = ?", (ident,)).fetchone()
+
+    if row is None and not client_present:
+        rec = _base(kind, ident, m)
+        rec.update({
+            "world": block,
+            "layers": {**LAYER_STATUS, "world": "available"},
+            "availability": "not_available",
+            "fields": {},
+            "missing": ["record"],
+            "provenance": {},
+            "gaps": [f"{kind}_not_found"],
+        })
+        return rec
+
+    def na(layer: str, source: str, build: str | None, code: str,
+           reason_text: str | None = None) -> dict[str, Any]:
+        return _wprov(layer, source, build, "not_available", code,
+                      reasons[code] if reason_text is None else reason_text)
+
+    def ok(layer: str, source: str, build: str | None) -> dict[str, Any]:
+        return _wprov(layer, source, build, "available")
+
+    client_source = f"client:{client_table}.Name_lang"
+    world_name_source = f"world:questie {world_table}.name"
+    zone_source = f"world:questie {world_table}.zone"
+    spawns_source = (
+        f"derived: world:questie {world_table}.spawns JSON "
+        "(point_count and zones only; no coordinates exposed)"
+    )
+    conflict_source = f"derived: world:questie {world_table}.name vs {client_source} (byte comparison)"
+
+    def client_ok() -> dict[str, Any]:
+        return _wprov("client", client_source, client_version, "available",
+                      locale=m.get("locale"), exported_at=m.get("exported_at"))
+
+    fields: dict[str, Any] = {}
+    provenance: dict[str, Any] = {}
+
+    if row is None:
+        # Client-only partial (D7/E8): name from client, world fields missing.
+        fields["name"] = client_name
+        fields["client_name"] = client_name
+        fields["name_conflict"] = False
+        if is_npc:
+            fields["level"] = None
+        fields["zone_id"] = None
+        fields["zone_kind"] = None
+        fields["spawns"] = None
+        if is_npc:
+            fields["gives_quests"] = []
+            fields["finishes_quests"] = []
+        else:
+            fields["linked_quests"] = []
+        provenance["name"] = client_ok()
+        provenance["client_name"] = client_ok()
+        provenance["name_conflict"] = ok("derived", conflict_source, None)
+        if is_npc:
+            provenance["level"] = na("world", f"world:questie {world_table}.level", target_build, "world_row_missing")
+        provenance["zone_id"] = na("world", zone_source, target_build, "world_row_missing")
+        provenance["zone_kind"] = na("derived", f"derived: sign of {zone_source}", None, "world_row_missing")
+        provenance["spawns"] = na("derived", spawns_source, None, "world_row_missing")
+        if is_npc:
+            provenance["gives_quests"] = na("derived", "derived: world:questie quests.giver_npcs + quests.title", None, "world_row_missing")
+            provenance["finishes_quests"] = na("derived", "derived: world:questie quests.finisher_npcs + quests.title", None, "world_row_missing")
+        else:
+            provenance["linked_quests"] = na(
+                "derived",
+                "derived: world:questie objects.quest_ids + quests.title + quests.starts[1] + quests.ends[1]",
+                None, "world_row_missing")
+        missing = [f for f in core_fields if fields[f] is None]
+        gaps: list[str] = []
+        for fname in field_names:
+            code = provenance[fname].get("reason_code")
+            if code and code not in gaps:
+                gaps.append(code)
+        rec = _base(kind, ident, m)
+        rec.update({
+            "world": block,
+            "layers": {**LAYER_STATUS, "client": "available", "world": "not_available"},
+            "availability": "partial",
+            "fields": fields,
+            "missing": missing,
+            "provenance": provenance,
+            "gaps": gaps,
+        })
+        return rec
+
+    # World row present. Empty string name is present, never missing.
+    world_name = row["name"]
+    name_conflict = bool(
+        world_name is not None and client_present and client_name is not None
+        and world_name != client_name
+    )
+    if world_name is not None:
+        fields["name"] = world_name
+        provenance["name"] = ok("world", world_name_source, target_build)
+    elif client_present:
+        fields["name"] = client_name
+        provenance["name"] = client_ok()
+    else:
+        fields["name"] = None
+        provenance["name"] = na("world", world_name_source, target_build, "world_row_missing")
+
+    fields["client_name"] = client_name if client_present else None
+    provenance["client_name"] = (
+        client_ok() if client_present
+        else na("client", client_source, client_version, "client_row_missing", reasons[client_missing_key])
+    )
+    fields["name_conflict"] = name_conflict
+    provenance["name_conflict"] = ok("derived", conflict_source, None)
+
+    if is_npc:
+        fields["level"] = row["level"]
+        provenance["level"] = (
+            na("world", f"world:questie {world_table}.level", target_build, "world_row_missing")
+            if fields["level"] is None else ok("world", f"world:questie {world_table}.level", target_build)
+        )
+    fields["zone_id"] = row["zone"]
+    fields["zone_kind"] = _zone_kind(row["zone"])
+    provenance["zone_id"] = (
+        na("world", zone_source, target_build, "zone_id_missing")
+        if fields["zone_id"] is None else ok("world", zone_source, target_build)
+    )
+    provenance["zone_kind"] = (
+        na("derived", f"derived: sign of {zone_source}", None, "zone_id_missing")
+        if fields["zone_kind"] is None else ok("derived", f"derived: sign of {zone_source}", None)
+    )
+
+    fields["spawns"] = _spawns_summary(row["spawns"])
+    provenance["spawns"] = (
+        na("derived", spawns_source, None, "spawns_missing")
+        if fields["spawns"] is None else ok("derived", spawns_source, None)
+    )
+
+    if is_npc:
+        gives: list[dict[str, Any]] = []
+        finishes: list[dict[str, Any]] = []
+        for qrow in wconn.execute(
+            "SELECT id, title, giver_npcs, finisher_npcs FROM quests ORDER BY id"
+        ):
+            qid = int(qrow["id"])
+            if ident in [int(v) for v in _json_list(qrow["giver_npcs"]) if isinstance(v, int) and not isinstance(v, bool)]:
+                gives.append({"id": qid, "title": qrow["title"]})
+            if ident in [int(v) for v in _json_list(qrow["finisher_npcs"]) if isinstance(v, int) and not isinstance(v, bool)]:
+                finishes.append({"id": qid, "title": qrow["title"]})
+        fields["gives_quests"] = gives
+        fields["finishes_quests"] = finishes
+        provenance["gives_quests"] = ok(
+            "derived", "derived: world:questie quests.giver_npcs + quests.title", None)
+        provenance["finishes_quests"] = ok(
+            "derived", "derived: world:questie quests.finisher_npcs + quests.title", None)
+    else:
+        linked: list[dict[str, Any]] = []
+        for qid in sorted({int(v) for v in _json_list(row["quest_ids"]) if isinstance(v, int) and not isinstance(v, bool)}):
+            qrow = wconn.execute(
+                "SELECT title, starts, ends FROM quests WHERE id = ?", (qid,)
+            ).fetchone()
+            if qrow is None:
+                linked.append({"id": qid, "title": None, "role": "unclassified"})
+                continue
+            starts = _starts_triple(qrow["starts"])[1]
+            ends = _starts_triple(qrow["ends"])[1]
+            is_start = ident in starts
+            is_end = ident in ends
+            if is_start and is_end:
+                role = "starts_and_ends"
+            elif is_start:
+                role = "starts"
+            elif is_end:
+                role = "ends"
+            else:
+                role = "unclassified"
+            linked.append({"id": qid, "title": qrow["title"], "role": role})
+        fields["linked_quests"] = linked
+        provenance["linked_quests"] = ok(
+            "derived",
+            "derived: world:questie objects.quest_ids + quests.title + quests.starts[1] + quests.ends[1]",
+            None)
+
+    missing = [f for f in core_fields if fields.get(f) is None]
+    gaps = []
+    for fname in field_names:
+        code = provenance[fname].get("reason_code")
+        if code and code not in gaps:
+            gaps.append(code)
+    if fields["zone_id"] is not None and "zone_name_not_resolved" not in gaps:
+        gaps.append("zone_name_not_resolved")
+    if name_conflict and "name_conflict" not in gaps:
+        gaps.append("name_conflict")
+
+    rec = _base(kind, ident, m)
+    rec.update({
+        "world": block,
+        "layers": {**LAYER_STATUS, "client": "available", "world": "available"},
+        "availability": "partial" if missing else "available",
+        "fields": fields,
+        "missing": missing,
+        "provenance": provenance,
+        "gaps": gaps,
+    })
+    return rec
+
+
+def npc(client_conn: sqlite3.Connection, wconn: sqlite3.Connection, npc_id: int) -> dict[str, Any]:
+    """One NPC record (brief §4.2). See ``quest`` for the contract."""
+    return _npc_object(client_conn, wconn, "npc", npc_id)
+
+
+def game_object(client_conn: sqlite3.Connection, wconn: sqlite3.Connection, object_id: int) -> dict[str, Any]:
+    """One object record (brief §4.3). See ``quest`` for the contract."""
+    return _npc_object(client_conn, wconn, "object", object_id)
+
+
+# Aliases for callers that prefer record-shaped names.
+object_record = game_object
+world_object = game_object
