@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "spawn.schema.json",
+  "title": "spawn",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "id",
+    "map",
+    "n",
+    "x",
+    "y"
+  ],
+  "properties": {
+    "kind": {
+      "type": "string",
+      "enum": [
+        "npc",
+        "object"
+      ]
+    },
+    "id": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "id"
+    },
+    "map": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "n": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "n"
+    },
+    "x": {
+      "type": "number"
+    },
+    "y": {
+      "type": "number"
+    },
+    "z": {
+      "type": "number"
+    }
+  }
+}

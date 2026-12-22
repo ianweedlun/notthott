@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ui_map.schema.json",
+  "title": "ui_map",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "ui_map",
+    "map",
+    "left",
+    "right",
+    "top",
+    "bottom"
+  ],
+  "properties": {
+    "ui_map": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "ui_map"
+    },
+    "map": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "left": {
+      "type": "number"
+    },
+    "right": {
+      "type": "number"
+    },
+    "top": {
+      "type": "number"
+    },
+    "bottom": {
+      "type": "number"
+    }
+  }
+}

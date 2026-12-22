@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "note.schema.json",
+  "title": "note",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "quest",
+    "id",
+    "kind",
+    "text"
+  ],
+  "properties": {
+    "quest": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "quest"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "timer",
+        "spawn",
+        "danger",
+        "requirement",
+        "tip"
+      ]
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "place": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "map",
+        "x",
+        "y"
+      ],
+      "properties": {
+        "map": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      }
+    },
+    "confidence": {
+      "type": "string",
+      "enum": [
+        "unconfirmed"
+      ]
+    }
+  }
+}

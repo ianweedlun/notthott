@@ -1,0 +1,31 @@
+{
+  "dataset": "polestar-data-forever",
+  "clientBuild": "1.60.1.71346",
+  "schemaVersion": 1,
+  "version": "2026.12.1",
+  "producerCommit": "0000000000000000000000000000000000000000",
+  "counts": {
+    "quest": 2,
+    "quest_start": 1,
+    "quest_end": 1,
+    "quest_objective": 2,
+    "quest_prereq": 1,
+    "quest_reward": 2,
+    "npc": 2,
+    "object": 1,
+    "spawn": 2,
+    "item": 2,
+    "item_source": 1,
+    "ui_map": 1,
+    "mechanic": 1,
+    "step": 1,
+    "note": 0
+  },
+  "coverage": [
+    {
+      "of": 2,
+      "what": "quests published",
+      "with": 2
+    }
+  ]
+}

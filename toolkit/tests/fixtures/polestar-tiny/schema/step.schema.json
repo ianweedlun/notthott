@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "step.schema.json",
+  "title": "step",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "quest",
+    "n",
+    "id",
+    "action"
+  ],
+  "properties": {
+    "quest": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "quest"
+    },
+    "n": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "n"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "action": {
+      "type": "string",
+      "minLength": 1
+    },
+    "target_kind": {
+      "type": "string",
+      "minLength": 1
+    },
+    "target": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "target"
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "count"
+    },
+    "place": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "map",
+        "x",
+        "y"
+      ],
+      "properties": {
+        "map": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      }
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "confidence": {
+      "type": "string",
+      "enum": [
+        "unconfirmed"
+      ]
+    }
+  }
+}

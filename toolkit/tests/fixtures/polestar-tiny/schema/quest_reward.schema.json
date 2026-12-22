@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "quest_reward.schema.json",
+  "title": "quest_reward",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "quest",
+    "kind",
+    "id"
+  ],
+  "properties": {
+    "quest": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "quest"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "item",
+        "choice",
+        "rep"
+      ]
+    },
+    "id": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "id"
+    },
+    "count": {
+      "type": "integer"
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "item.schema.json",
+  "title": "item",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id"
+  ],
+  "properties": {
+    "id": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "item id"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "quest_item": {
+      "type": "boolean"
+    }
+  }
+}

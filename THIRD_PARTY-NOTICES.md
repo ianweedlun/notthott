@@ -54,3 +54,73 @@ values committed to this repository are the short quoted samples noted above
 samples in git history); anything derived from QuestieDB by a consumer must be
 obtained from QuestieDB under its own terms (see the `LICENSE.md` and
 `PROVENANCE.md` at the pinned commit above).
+
+## Polestar `forever-db` — world-layer data source (`world:polestar`)
+
+The private `world:polestar` layer is imported from the Polestar
+`forever-db` data package ("Polestar quest data for World of Warcraft:
+Forever") of [Polestar-Guides/polestar](https://github.com/Polestar-Guides/polestar).
+No Polestar package files are vendored into this repository and no Polestar
+database is committed to git: the importer
+(`toolkit/notthott/world_polestar.py`) reads an external copy of the pinned
+release package and writes a private SQLite database outside the repo
+(`/home/ian/notthott-data/world-polestar-2026.12.1.sqlite`). The package is
+consumed as a separate layer (`world:polestar`); it does not replace the
+Questie world layer above.
+
+- Source repository: <https://github.com/Polestar-Guides/polestar>
+- Pin: release tag **`data-v2026.12.1`** = commit
+  `ca47a79499df17026c035db02f5f7e173740856e` (release published 2026-12-09;
+  package version `2026.12.1`, `schemaVersion` 1, `clientBuild`
+  `1.60.1.71346`). The release zip `forever-db-2026.12.1.zip` and
+  `SHA256SUMS` were verified against the release, and all 15
+  `datapackage.json` sha256/size entries verify against the package files.
+  Do not pin the `next` branch, whose corrections drift between releases.
+- Data read: the 15 JSONL tables `data/{quest, quest_start, quest_end,
+  quest_objective, quest_prereq, quest_reward, npc, object, spawn, item,
+  item_source, ui_map, mechanic, step, note}.jsonl`, validated against the
+  bundled JSON Schemas (`schema/*.schema.json`) at import time.
+- Our client export is the later build `1.60.1.71542`; both builds are
+  recorded as-is (Polestar rows carry `target_build='1.60.1.71346'`).
+
+### Licensing status (per Polestar's own `forever-db/LICENSE`,
+`forever-db/LICENSE-CC-BY-4.0.txt`, `forever-db/datapackage.json`,
+`forever-db/NOTICE.md`)
+
+- **GPL-3.0-only** (`forever-db/LICENSE`): the core database tables
+  `quest`, `quest_start`, `quest_end`, `quest_objective`, `quest_prereq`,
+  `quest_reward`, `npc`, `object`, `spawn`, `item`, `item_source` and
+  `ui_map`.
+- **CC BY 4.0** (`forever-db/LICENSE-CC-BY-4.0.txt`): Polestar's own layer —
+  `mechanic`, `step` and `note`, the schemas, the corrections' notes and
+  sources, and the docs.
+- **The game's own words are excluded from both licences.** Per Polestar's
+  NOTICE/README, the game's own text is limited to names, titles and the
+  quest objective lines the corrections carry; that text is Blizzard
+  Entertainment's and neither licence covers it.
+- **Upstream credit chain** that must be preserved if the package or a
+  derivative is redistributed (per Polestar's `NOTICE.md`): EG Link output
+  (CC BY 4.0), CMaNGOS classic-db (GPL-3.0), VMaNGOS values through pfQuest
+  and Factoruide (GPL-2.0-or-later), ForeverTDB (GPL-2.0), QuestieDB
+  (GPL-3.0 per maintainer; historic corpus caveat), client tables, pfQuest
+  (MIT, licence text carried in NOTICE).
+
+### Attribution strings
+
+- Core tables: *"Core data from Polestar `forever-db` 2026.12.1 (client build
+  1.60.1.71346), © Polestar Guides, licensed GPL-3.0-only. Source:
+  https://github.com/Polestar-Guides/polestar/tree/data-v2026.12.1/forever-db
+  (accessed 2026-12-22). Names, titles and quest objective lines are Blizzard
+  Entertainment's and are not covered by this licence."*
+- Own layer: *"Mechanics, steps, notes and schemas from Polestar
+  `forever-db` 2026.12.1 by Polestar Guides, licensed CC BY 4.0
+  (https://creativecommons.org/licenses/by/4.0/). Source:
+  https://github.com/Polestar-Guides/polestar/tree/data-v2026.12.1/forever-db
+  (accessed 2026-12-22). Changes: none."*
+
+This project therefore keeps the private `world:polestar` database outside
+git and redistributes no Polestar dataset: the only Polestar-derived values
+committed to this repository are the synthetic miniature fixture rows under
+`toolkit/tests/fixtures/polestar-tiny/` (hand-written test data, not package
+data). Anything derived from Polestar `forever-db` by a consumer must be
+obtained from Polestar under its own terms above.

@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "quest_objective.schema.json",
+  "title": "quest_objective",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "quest",
+    "n",
+    "kind"
+  ],
+  "properties": {
+    "quest": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "quest"
+    },
+    "n": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "n"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "kill",
+        "item",
+        "object",
+        "event",
+        "talk"
+      ]
+    },
+    "target": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "target"
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "count"
+    }
+  }
+}

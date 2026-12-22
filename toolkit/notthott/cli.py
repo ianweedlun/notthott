@@ -1,9 +1,10 @@
 """Command-line interface: read-only single-record lookups and a manifest.
 
 There is deliberately no bulk/export command: the public product is display-only
-and the spike DBs are private. The one write command, ``world-import``,
-builds a *private* world-layer SQLite from an external QuestieDB checkout;
-it does not export client data.
+and the spike DBs are private. The write commands, ``world-import`` and
+``import-polestar``,
+build *private* world-layer SQLite files from external checkouts/packages;
+they do not export client data.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from . import ask, fts, gaps as gaps_mod
-from . import manifest, schema, server
+from . import manifest, schema, server, world_polestar
 
 
 def _dump(obj: Any) -> None:
@@ -100,6 +101,27 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="ISO timestamp recorded as retrieved_at (default: now, UTC)",
     )
+
+    pp = sub.add_parser(
+        "import-polestar",
+        help="import a pinned Polestar forever-db package into a private SQLite file",
+    )
+    pp.add_argument(
+        "--package",
+        default=world_polestar.DEFAULT_PACKAGE_DIR,
+        help="external forever-db package directory (default: %(default)s)",
+    )
+    pp.add_argument("--out", required=True, help="output SQLite path (outside the repo)")
+    pp.add_argument(
+        "--source-commit",
+        default=None,
+        help="release-tag commit recorded as provenance (default: the pinned data-v2026.12.1 commit)",
+    )
+    pp.add_argument(
+        "--retrieved-at",
+        default=None,
+        help="ISO timestamp recorded as retrieved_at (default: now, UTC)",
+    )
     return p
 
 
@@ -137,6 +159,21 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         except (OSError, sqlite3.Error, ValueError) as exc:
             print(f"notthott: world-import failed: {exc}", file=sys.stderr)
+            return 2
+
+    if args.command == "import-polestar":
+        try:
+            _dump(
+                world_polestar.import_polestar(
+                    args.package,
+                    args.out,
+                    source_commit=args.source_commit,
+                    retrieved_at=args.retrieved_at,
+                )
+            )
+            return 0
+        except (OSError, sqlite3.Error, ValueError) as exc:
+            print(f"notthott: import-polestar failed: {exc}", file=sys.stderr)
             return 2
 
     if args.command == "gaps":
