@@ -49,6 +49,7 @@ starts `notthott serve`, checks item/spell/manifest/search, and verifies
 | Audit path | `--audit` | `corrections.jsonl` | Append-only JSONL corrections/reviews |
 | Access log | `--log` | stderr | JSONL: ts/method/path/status/latency_ms/client |
 | Secondary source | `--secondary-db` | none | Optional read-only second export for stale/conflict checks |
+| Per-route rate limits | `--rate-limits` | shipped defaults | Optional JSON object (`route: requests per 60 s`), e.g. `{"search": 100000}`. Load-test/ops override only; the shipped per-IP defaults stay the default and are the documented ceiling. |
 
 Bind example:
 

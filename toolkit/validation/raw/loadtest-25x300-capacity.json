@@ -1,0 +1,151 @@
+{
+  "label": "capacity-25x300-like",
+  "generated_at": "2026-12-22T05:50:10+00:00",
+  "tool": "validation.loadtest.run_soak",
+  "python": "3.14.8",
+  "server_command": [
+    "/tmp/notthott-test-oAnQ/venv/bin/python",
+    "-m",
+    "notthott",
+    "serve",
+    "--db",
+    "/tmp/reexport-spell87/wowf-1.60.1.71542.sqlite",
+    "--audit",
+    "/home/ian/.hermes/cache/scratch/tmphxxgqkf7/corrections.jsonl",
+    "--log",
+    "/home/ian/.hermes/cache/scratch/tmphxxgqkf7/access.jsonl",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "50343",
+    "--rate-limits",
+    "{\"item_detail\": 100000, \"manifest\": 100000, \"page\": 100000, \"search\": 100000, \"spell_detail\": 100000}"
+  ],
+  "db": {
+    "path": "/tmp/reexport-spell87/wowf-1.60.1.71542.sqlite",
+    "bytes": 156950528,
+    "sha256_before": "102cabc069801d1e7f14e8ce724942aef7732db54469e50b475b935b3cc5ca42",
+    "sha256_after": "102cabc069801d1e7f14e8ce724942aef7732db54469e50b475b935b3cc5ca42",
+    "read_only_unchanged": true
+  },
+  "config": {
+    "duration_s": 300.0,
+    "actual_duration_s": 300.622,
+    "concurrency": 25,
+    "mix": {
+      "manifest": 0.25,
+      "item_detail": 0.25,
+      "spell_detail": 0.25,
+      "search": 0.25
+    },
+    "rate_limits": {
+      "page": 100000,
+      "search": 100000,
+      "item_detail": 100000,
+      "spell_detail": 100000,
+      "manifest": 100000,
+      "correction": 5,
+      "admin": 10
+    },
+    "rate_limits_raised": true,
+    "fail_on_429": true,
+    "fts_backend": "like",
+    "search_term": "Worn",
+    "forbidden_paths_checked": [
+      "/api/v1/export",
+      "/api/v1/bulk",
+      "/api/v1/assets/icon.png"
+    ]
+  },
+  "requests_made": 8294,
+  "achieved_rps": 27.59,
+  "status_counts": {
+    "200": 8294
+  },
+  "route_status_counts": {
+    "item_detail": {
+      "requests": 2065,
+      "status_counts": {
+        "200": 2065
+      },
+      "latency_ms": {
+        "n": 2065,
+        "p50": 776.347,
+        "p95": 808.582,
+        "max": 876.339,
+        "mean": 773.371
+      }
+    },
+    "manifest": {
+      "requests": 2083,
+      "status_counts": {
+        "200": 2083
+      },
+      "latency_ms": {
+        "n": 2083,
+        "p50": 1290.896,
+        "p95": 1339.51,
+        "max": 1439.419,
+        "mean": 1285.832
+      }
+    },
+    "search": {
+      "requests": 2073,
+      "status_counts": {
+        "200": 2073
+      },
+      "latency_ms": {
+        "n": 2073,
+        "p50": 801.421,
+        "p95": 835.105,
+        "max": 878.888,
+        "mean": 797.712
+      }
+    },
+    "spell_detail": {
+      "requests": 2073,
+      "status_counts": {
+        "200": 2073
+      },
+      "latency_ms": {
+        "n": 2073,
+        "p50": 765.134,
+        "p95": 798.642,
+        "max": 851.873,
+        "mean": 762.171
+      }
+    }
+  },
+  "latency_ms": {
+    "n": 8294,
+    "p50": 791.375,
+    "p95": 1312.539,
+    "max": 1439.419,
+    "mean": 905.358
+  },
+  "latency_ms_ok": {
+    "n": 8294,
+    "p50": 791.375,
+    "p95": 1312.539,
+    "max": 1439.419,
+    "mean": 905.358
+  },
+  "errors": 0,
+  "server_errors": 0,
+  "rate_limited": 0,
+  "error_rate": 0.0,
+  "search_counts_max": 20,
+  "search_cap_violations": 0,
+  "search_counts_within_cap": true,
+  "forbidden_paths_status": {
+    "/api/v1/export": 404,
+    "/api/v1/bulk": 404,
+    "/api/v1/assets/icon.png": 404
+  },
+  "forbidden_negative_check": {
+    "path": "/api/v1/export",
+    "status": 404
+  },
+  "forbidden_requests_made": 0,
+  "ok": true
+}

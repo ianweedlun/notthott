@@ -57,6 +57,11 @@ def _build_parser() -> argparse.ArgumentParser:
     ps.add_argument("--log", default="", help="structured JSONL access log path (default: stderr)")
     ps.add_argument("--secondary-db", default=None, help="optional second read-only export for stale/conflict checks")
     ps.add_argument("--fts-db", default=None, help="optional FTS5 sidecar index for capped search")
+    ps.add_argument(
+        "--rate-limits",
+        default=None,
+        help='optional JSON object of route->requests per 60s (load-test/ops override; defaults are the shipped per-IP limits)',
+    )
 
     si = sub.add_parser("search-index", help="build an optional FTS5 sidecar for capped search")
     si.add_argument("--db", required=True, help="path to the SQLite export")

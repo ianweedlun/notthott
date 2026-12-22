@@ -111,8 +111,39 @@ python -m validation.loadtest \
   --out loadtest.json
 ```
 
-It never requests `/api/v1/export`, `/api/v1/bulk`, or `/api/v1/assets/*` as
-load traffic; the export path is a single negative check that must be 404.
+For a duration-based soak against a real `notthott serve` subprocess (separate
+process, real port, real access log), use `--duration` instead of `--requests`:
+
+```sh
+python -m validation.loadtest \
+  --db /path/to/export.sqlite \
+  --duration 300 --concurrency 25 \
+  --out loadtest-soak.json \
+  --csv loadtest-soak.csv
+```
+
+The default mix is 25% each of `/api/v1/manifest`, `/api/v1/items/25`,
+`/api/v1/spells/1`, and `/api/v1/search?q=Worn&limit=20`. Only those four read
+routes are requested; `/api/v1/export`, `/api/v1/bulk`, and
+`/api/v1/assets/icon.png` are never load traffic and are checked once afterwards
+for a 404. Every 200 search response must report `count <= 20`.
+
+Rate limits default to the shipped per-IP budgets (search 30, manifest 30,
+item/spell detail 60, page 120 per 60 s). At 25 concurrent synthetic clients
+from one IP those budgets are the binding constraint and 429s are expected; that
+is a rate-limit result, not a server error. To measure DB/HTTP capacity instead,
+pass an explicit override (recorded in the report):
+
+```sh
+python -m validation.loadtest \
+  --db /path/to/export.sqlite --duration 300 --concurrency 25 \
+  --rate-limits '{"page":100000,"search":100000,"item_detail":100000,"spell_detail":100000,"manifest":100000}' \
+  --fail-on-429 --out loadtest-capacity.json
+```
+
+`--fail-on-429` makes any 429 a non-zero exit; without it, 429s are reported but
+do not fail the run. See `PHASE5-MEASUREMENTS-02.md` for the recorded 25×300 s
+runs and their limits.
 
 ## Phase 5 checklist and scorecard
 

@@ -405,6 +405,26 @@ class BenchmarkLoadTests(unittest.TestCase):
         self.assertEqual(report["forbidden_negative_check"]["status"], 404)
         self.assertEqual(report["forbidden_requests_made"], 0)
 
+    def test_soak_short_duration_is_read_only_and_capped(self):
+        report = loadtest.run_soak(
+            self.db,
+            duration_s=2,
+            concurrency=4,
+            rate_limits={
+                "page": 100_000,
+                "search": 100_000,
+                "item_detail": 100_000,
+                "spell_detail": 100_000,
+                "manifest": 100_000,
+            },
+            label="test",
+        )
+        self.assertEqual(report["errors"], 0)
+        self.assertTrue(report["search_counts_within_cap"])
+        self.assertEqual(report["forbidden_paths_status"]["/api/v1/export"], 404)
+        self.assertTrue(report["db"]["read_only_unchanged"])
+        self.assertGreater(report["requests_made"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

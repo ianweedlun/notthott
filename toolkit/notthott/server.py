@@ -778,6 +778,22 @@ def make_server(
 
 
 def serve(args: argparse.Namespace) -> int:
+    rate_limits = None
+    if getattr(args, "rate_limits", None):
+        try:
+            parsed = json.loads(args.rate_limits)
+        except json.JSONDecodeError as exc:
+            print(f"notthott: invalid --rate-limits JSON: {exc}", file=sys.stderr)
+            return 2
+        if (
+            not isinstance(parsed, dict)
+            or not parsed
+            or not all(isinstance(v, int) and v > 0 for v in parsed.values())
+        ):
+            print("notthott: --rate-limits must be a non-empty JSON object of positive integers", file=sys.stderr)
+            return 2
+        rate_limits = parsed
+
     httpd = make_server(
         args.db,
         args.audit,
@@ -786,6 +802,7 @@ def serve(args: argparse.Namespace) -> int:
         log_path=args.log or None,
         secondary_db=args.secondary_db,
         fts_db=args.fts_db,
+        rate_limits=rate_limits,
     )
     print(f"Notthott slice listening on http://{args.host}:{args.port} (db={args.db})")
     try:
