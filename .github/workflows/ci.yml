@@ -8,6 +8,11 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
+      # The remote is SHA-256; the runner's default Git repo is SHA-1 and cannot
+      # fetch a commit SHA shallowly. Initialize the checkout repo as SHA-256.
+      - name: Configure Git object format
+        run: git config --global init.defaultObjectFormat sha256
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
