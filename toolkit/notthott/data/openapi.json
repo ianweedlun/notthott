@@ -447,7 +447,7 @@
       "get": {
         "operationId": "getManifest",
         "summary": "Get the export/build/hotfix manifest",
-        "description": "Canonical build/locale/hotfix/tool/export/table/gap counters. Export counters are null with an explicit note when no summary was supplied.",
+        "description": "Canonical build/locale/hotfix/tool/export/table/gap counters plus the deployed code SHA block (`code.sha`/`code.short`/`code.source`). Export counters are null with an explicit note when no summary was supplied.",
         "responses": {
           "200": {
             "description": "Canonical manifest",
@@ -1895,6 +1895,7 @@
         "type": "object",
         "required": [
           "schema_version",
+          "code",
           "product",
           "build",
           "hotfix",
@@ -1907,6 +1908,33 @@
         "properties": {
           "schema_version": {
             "type": "integer"
+          },
+          "code": {
+            "type": "object",
+            "required": [
+              "sha",
+              "short",
+              "source"
+            ],
+            "properties": {
+              "sha": {
+                "type": "string",
+                "description": "Full deployed code commit hex (40/64), or empty string when unknown."
+              },
+              "short": {
+                "type": "string",
+                "description": "First 7 chars of sha, or empty string when unknown."
+              },
+              "source": {
+                "type": "string",
+                "enum": [
+                  "env",
+                  "git",
+                  "unknown"
+                ],
+                "description": "env = NOTTHOTT_CODE_SHA, git = rev-parse HEAD at the package repo root, unknown = neither resolved."
+              }
+            }
           },
           "product": {
             "type": [

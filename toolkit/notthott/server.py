@@ -947,8 +947,12 @@ def _html_page(title: str, body: str, *, drawer_html: str = "", icons_enabled: b
 </html>"""
 
 
-def _banner_html(conn: sqlite3.Connection) -> str:
+def _banner_html(conn: sqlite3.Connection, code: dict[str, str] | None = None) -> str:
     """Build metadata for the header Details drawer (behind disclosure)."""
+    if code is None:
+        code = manifest.resolve_code_sha()
+    code_short = code.get("short") or "unknown"
+    code_title = code.get("sha") or ""
     m = schema.meta(conn)
     build = m.get("build_version") or "unknown"
     key = m.get("build_key") or "—"
@@ -962,6 +966,7 @@ def _banner_html(conn: sqlite3.Connection) -> str:
         '<div class="drawer-inner">'
         f"<div>Build banner<b>{escape(build)}</b></div>"
         f"<div>Build key<b>{escape(key)}</b></div>"
+        f'<div>Code<b title="{escape(code_title, quote=True)}">{escape(code_short)}</b></div>'
         f"<div>Locale<b>{escape(locale)}</b></div>"
         f"<div>Hotfix state<b>{escape(status)} · {escape(sha)}</b></div>"
         f"<div>Exported<b>{escape(exported)}</b></div>"
@@ -1529,8 +1534,8 @@ def _item_field_display(field: str, value: object, fields: dict) -> str:
     return _fmt(value)
 
 
-def _detail_html(conn: sqlite3.Connection, kind: str, ident: int, rec: dict, *, icons_enabled: bool = False) -> tuple[int, str]:
-    drawer = _banner_html(conn)
+def _detail_html(conn: sqlite3.Connection, kind: str, ident: int, rec: dict, *, icons_enabled: bool = False, code: dict[str, str] | None = None) -> tuple[int, str]:
+    drawer = _banner_html(conn, code)
     if rec["availability"] == "not_available":
         body = (
             '<div class="wrap-detail"><div class="crumb"><a href="/">Home</a></div>'
@@ -1804,8 +1809,8 @@ def _quest_group_html(group: dict, prov: dict) -> str:
     return ", ".join(parts)
 
 
-def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enabled: bool = False, guide: dict | None = None) -> tuple[int, str]:
-    banner = _banner_html(conn)
+def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enabled: bool = False, guide: dict | None = None, code: dict[str, str] | None = None) -> tuple[int, str]:
+    banner = _banner_html(conn, code)
     world = rec.get("world") or {}
     pin_note = world.get("pin_note") or ""
     pin_html = f'<p class="pin-note">{_qescape(pin_note)}</p>' if pin_note else ""
@@ -1963,11 +1968,11 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
     return 200, _html_page(page_title, body, drawer_html=banner, icons_enabled=icons_enabled)
 
 
-def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str, *, icons_enabled: bool = False) -> tuple[int, str]:
+def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str, *, icons_enabled: bool = False, code: dict[str, str] | None = None) -> tuple[int, str]:
     """NPC/object detail page (brief §4.2/§4.3, G6-G9), mirroring _quest_html."""
     is_npc = kind == "npc"
     kind_label = "NPC" if is_npc else "Object"
-    banner = _banner_html(conn)
+    banner = _banner_html(conn, code)
     world = rec.get("world") or {}
     pin_note = world.get("pin_note") or ""
     pin_html = f'<p class="pin-note">{_qescape(pin_note)}</p>' if pin_note else ""
@@ -2840,6 +2845,7 @@ class RateLimiter:
 
 
 class SliceHandler(BaseHTTPRequestHandler):
+    code_sha: dict[str, str] | None = None  # resolved once in make_server
     db_path = ""
     audit_path = ""
     log_path = ""
@@ -3104,7 +3110,7 @@ class SliceHandler(BaseHTTPRequestHandler):
             if docs_conn is not None:
                 try:
                     build_version = schema.meta(docs_conn).get("build_version") or build_version
-                    drawer_html = _banner_html(docs_conn)
+                    drawer_html = _banner_html(docs_conn, getattr(self, "code_sha", None))
                 except sqlite3.Error:
                     pass
                 finally:
@@ -3158,7 +3164,7 @@ class SliceHandler(BaseHTTPRequestHandler):
                 finally:
                     if home_wconn is not None:
                         home_wconn.close()
-                self._send_html(200, _html_page("Notthott — ask the Forever reference", home_body, drawer_html=_banner_html(conn), icons_enabled=bool(self.icons_dir), full_title=True))
+                self._send_html(200, _html_page("Notthott — ask the Forever reference", home_body, drawer_html=_banner_html(conn, getattr(self, "code_sha", None)), icons_enabled=bool(self.icons_dir), full_title=True))
                 return
 
             if path == "/ask":
@@ -3169,7 +3175,7 @@ class SliceHandler(BaseHTTPRequestHandler):
                 finally:
                     if ask_wconn is not None:
                         ask_wconn.close()
-                self._send_html(200, _html_page("Ask", ask_body, drawer_html=_banner_html(conn), icons_enabled=bool(self.icons_dir)))
+                self._send_html(200, _html_page("Ask", ask_body, drawer_html=_banner_html(conn, getattr(self, "code_sha", None)), icons_enabled=bool(self.icons_dir)))
                 return
 
             if path == "/search":
@@ -3183,7 +3189,7 @@ class SliceHandler(BaseHTTPRequestHandler):
                 finally:
                     if search_wconn is not None:
                         search_wconn.close()
-                self._send_html(200, _html_page("Search", search_body, drawer_html=_banner_html(conn), icons_enabled=bool(self.icons_dir)))
+                self._send_html(200, _html_page("Search", search_body, drawer_html=_banner_html(conn, getattr(self, "code_sha", None)), icons_enabled=bool(self.icons_dir)))
                 return
 
             if path == "/api/v1/search":
@@ -3238,7 +3244,7 @@ class SliceHandler(BaseHTTPRequestHandler):
                 return
 
             if path == "/api/v1/manifest":
-                self._send_json(manifest.build_manifest(conn))
+                self._send_json(manifest.build_manifest(conn, code=getattr(self, "code_sha", None)))
                 return
 
             if path == "/api/v1/ask":
@@ -3309,7 +3315,7 @@ class SliceHandler(BaseHTTPRequestHandler):
                     self._send_html(404, _html_page("Not found", "<p>Not found.</p>"))
                     return
                 rec = self._detail_record(conn, kind, ident)
-                status, body = _detail_html(conn, kind, ident, rec, icons_enabled=bool(self.icons_dir))
+                status, body = _detail_html(conn, kind, ident, rec, icons_enabled=bool(self.icons_dir), code=getattr(self, "code_sha", None))
                 self._send_html(status, body)
                 return
 
@@ -3332,7 +3338,7 @@ class SliceHandler(BaseHTTPRequestHandler):
                         zone_id, quest_guide.zone_quests(wconn, zone_id))
                 finally:
                     wconn.close()
-                self._send_html(200, _html_page(f"zone {zone_id}", zone_body, drawer_html=_banner_html(conn), icons_enabled=bool(self.icons_dir)))
+                self._send_html(200, _html_page(f"zone {zone_id}", zone_body, drawer_html=_banner_html(conn, getattr(self, "code_sha", None)), icons_enabled=bool(self.icons_dir)))
                 return
 
             if path.startswith("/quests/"):
@@ -3352,7 +3358,7 @@ class SliceHandler(BaseHTTPRequestHandler):
                     )
                     return
                 guide = self._quest_guide(ident, rec) if rec["availability"] != "not_available" else None
-                status, body = _quest_html(conn, ident, rec, icons_enabled=bool(self.icons_dir), guide=guide)
+                status, body = _quest_html(conn, ident, rec, icons_enabled=bool(self.icons_dir), guide=guide, code=getattr(self, "code_sha", None))
                 self._send_html(status, body)
                 return
 
@@ -3373,7 +3379,7 @@ class SliceHandler(BaseHTTPRequestHandler):
                         _html_page("Unavailable", "<p>World layer unavailable (world_unavailable).</p>"),
                     )
                     return
-                status, body = _npc_object_html(conn, ident, rec, kind, icons_enabled=bool(self.icons_dir))
+                status, body = _npc_object_html(conn, ident, rec, kind, icons_enabled=bool(self.icons_dir), code=getattr(self, "code_sha", None))
                 self._send_html(status, body)
                 return
 
@@ -3383,11 +3389,11 @@ class SliceHandler(BaseHTTPRequestHandler):
                     "id": self._one(qs, "id"),
                     "field": self._one(qs, "field"),
                 }
-                self._send_html(200, _html_page("Corrections", _corrections_html(params), drawer_html=_banner_html(conn)))
+                self._send_html(200, _html_page("Corrections", _corrections_html(params), drawer_html=_banner_html(conn, getattr(self, "code_sha", None))))
                 return
 
             if path == "/admin/corrections":
-                self._send_html(200, _html_page("Corrections", _admin_html(Path(self.audit_path)), drawer_html=_banner_html(conn)))
+                self._send_html(200, _html_page("Corrections", _admin_html(Path(self.audit_path)), drawer_html=_banner_html(conn, getattr(self, "code_sha", None))))
                 return
 
             self._send_html(404, _html_page("Not found", "<p>Not found.</p>"))
@@ -3585,7 +3591,10 @@ def make_server(
     icons_dir: str | Path | None = None,
     polestar_db: str | Path | None = None,
     eglink_db: str | Path | None = None,
+    code_sha: dict[str, str] | None = None,
 ) -> ThreadingHTTPServer:
+    if code_sha is None:
+        code_sha = manifest.resolve_code_sha()
     if polestar_db is None:
         polestar_db = os.environ.get("NOTTHOTT_POLESTAR_DB") or None
     if eglink_db is None:
@@ -3603,6 +3612,7 @@ def make_server(
             "polestar_db": str(polestar_db) if polestar_db else "",
             "eglink_db": str(eglink_db) if eglink_db else "",
             "icons_dir": str(icons_dir) if icons_dir else "",
+            "code_sha": code_sha,
             "rate_limits": rate_limits,
             "_limiter": RateLimiter(rate_limits or DEFAULT_RATE_LIMITS),
         },
