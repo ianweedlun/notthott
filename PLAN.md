@@ -1,6 +1,6 @@
 # Notthott — Project Plan
 
-**Status:** phase 4 vertical slice complete for private/local work; P0/P1/P2 tooling implemented; validation run 02 executed (64 entities/97 checks, 96 match + 1 explicitly accepted known export defect, 0 unaccepted, 97/97 provenance, exit 0). Public launch NO-GO pending G1–G8, a re-checked rights matrix, and a separate explicit owner go-ahead.
+**Status:** phase 4 vertical slice complete for private/local work; P0/P1/P2 tooling implemented and closed with an evidence inventory; validation run 02 executed (64 entities/97 checks, 96 match + 1 explicitly accepted known export defect, 0 unaccepted, 97/97 provenance, exit 0). Public launch NO-GO pending G1–G8, a re-checked rights matrix, and a separate explicit owner go-ahead.
 **Last updated:** 2026-12-22
 **Owner:** IanWeedlun / Notthott  
 **Scope:** WoW: Forever only. No Retail/Classic mixing.
@@ -194,4 +194,5 @@ Verification: `python -m unittest discover -s tests` passes 66/66 with test extr
 - `toolkit/validation/benchmark.py` and `loadtest.py` measure detail/capped search latency and load the read-only routes without bulk behavior; the load test checks `/api/v1/export` remains 404. Both support `--fts-db` / `serve --fts-db` for an optional trigram sidecar.
 - The optional FTS5 sidecar (`notthott search-index` + `serve --fts-db`) builds a read-only `id`/`name` index; the export stays untouched, and a missing/unreadable sidecar returns 503 instead of stale search results. Real 1.60.1.71542 evidence is in `toolkit/validation/RUN-LOG-real-export.md` (search p50 6.110 → 0.184 ms; load p50 237.5 → 221.3 ms, 0 errors).
 - `toolkit/validation/PHASE5-CHECKLIST.md` is updated with run 01/run 02 evidence and the live measurements; `scorecard-run02.md` is filled from them. Remaining: fix/re-export spell 87 or keep a named acceptance, expand toward 100 entities and more fields, a real rebuild/upgrade, production self-host/SLA numbers, and the separate owner go-ahead. The uptime/incident plan is prepared in `SELF-HOST.md` §9 (data still TBD).
+- `toolkit/validation/PHASE5-CLOSURE.md` inventories P0/P1/P2, records 66/66 full-suite and 27/27 focused verification, the clean smoke, CLI 0/2/3, harness exit paths, findings accounting (1 accepted, 0 unaccepted), and the remaining/blocked launch gates; closure commit `4458147`.
 - Public launch is **NO-GO**. It requires the rights matrix re-check and a separate explicit owner go-ahead. If it happens, re-check data/art/API rights before publishing anything.

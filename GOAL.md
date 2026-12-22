@@ -46,14 +46,16 @@ Phases 0–4 are done:
   (G1–G8 open). See `VALIDATION-RUN-01.md`, `VALIDATION-RUN-02.md`,
   `expected.run01.csv`, both reports, both mismatch CSVs, and both scorecards.
 
-Commits: `ca92c12` (hotfix results), `6226de8` (toolkit spike), `69c54d1` (phase 3 legal gate), `23f945d` (phase 4 spec + item 25 fix), `3a20578` (local slice + audit), `0570bee` (record local slice commit in GOAL.md), `54d54a6` (complete P0/P1/P2: API contract, hardening, validation tooling), `e86d88c` (optional FTS5 sidecar + real-export benchmark/load evidence), `1b5ad48` (phase 5 run 02 acceptance, measurements, scorecard, docs).
+Commits: `ca92c12` (hotfix results), `6226de8` (toolkit spike), `69c54d1` (phase 3 legal gate), `23f945d` (phase 4 spec + item 25 fix), `3a20578` (local slice + audit), `0570bee` (record local slice commit in GOAL.md), `54d54a6` (complete P0/P1/P2: API contract, hardening, validation tooling), `e86d88c` (optional FTS5 sidecar + real-export benchmark/load evidence), `1b5ad48` (phase 5 run 02 acceptance, measurements, scorecard, docs), `56d9bbe` (record phase 5 commit in GOAL.md), `10859a0` (uptime/incident plan, self-host sections, scorecard status), `4458147` (phase 5 closure evidence inventory).
 
 Remaining: fix/re-export spell 87 or record a named data-owner acceptance (the run 02
   acceptance is a run artifact, not a data fix); expand toward 100 entities and more fields;
   produce the uptime/incident plan (`SELF-HOST.md` §9; data still TBD) and production
   self-host/SLA numbers; do a real rebuild/upgrade from a new export; and keep public launch
-  behind the separate explicit owner go-ahead. P0/P1/P2 tooling, the real-export
-  benchmark/load evidence, runs 01–02, the measurements, and the filled scorecard are complete.
+  behind the separate explicit owner go-ahead. P0/P1/P2 tooling and closure are complete
+  (`PHASE5-CLOSURE.md`, commit `4458147`); the remaining items are spell 87 fix/owner
+  acceptance, 100-entity expansion, a real rebuild/upgrade, production uptime/SLA data,
+  and the separate owner go-ahead.
 
 ## Use this in a new session
 
