@@ -70,7 +70,17 @@ def build_manifest(
     conn: sqlite3.Connection,
     summary: dict | None = None,
     code: dict[str, str] | None = None,
+    *,
+    world_available: bool | None = None,
+    api_available: bool | None = None,
 ) -> dict[str, Any]:
+    """Canonical client-export manifest.
+
+    ``world_available``/``api_available`` let the serving process report
+    the layers it actually has wired (YELLOW-07-1: the manifest must not
+    claim ``not_wired`` while the site serves world-layer data). The CLI
+    passes neither, keeping the export-only defaults.
+    """
     m = _meta(conn)
     summary = summary or {}
     tables = [
@@ -131,7 +141,12 @@ def build_manifest(
             "hotfix_rows": hotfix_rows,
             "all_rows": data_rows + meta_rows + hotfix_rows,
         },
-        "layers": {"client": "available", "api": "not_wired", "world": "not_wired", "derived": "available"},
+        "layers": {
+            "client": "available",
+            "api": "available" if api_available else "not_wired",
+            "world": "available" if world_available else "not_wired",
+            "derived": "available",
+        },
         "gaps": {
             "total": len(gaps),
             "open": sum(1 for g in gaps if g["status"] == "open"),

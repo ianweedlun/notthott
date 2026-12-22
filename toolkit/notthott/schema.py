@@ -231,7 +231,8 @@ QUEST_FIELDS = (
 # v2 tables/columns; a v1 DB keeps the exact v1 field set above).
 QUEST_V2_FIELDS = (
     "objectives_text_lines", "related_quest_items", "start_items",
-    "reputation_reward", "source_item_id", "required_source_items",
+    "reputation_reward", "reputation_reward_named", "source_item_id",
+    "source_item", "required_source_items", "required_source_items_named",
 )
 REWARDS_V2_CAVEAT = (
     "Reward items are typed links derived from QuestieDB "
@@ -515,6 +516,31 @@ def _resolve_zone_name(client_conn: sqlite3.Connection, zone_id: Any) -> tuple[s
     return row["SortName_lang"], "client:QuestSort.SortName_lang"
 
 
+def _faction_name(client_conn: sqlite3.Connection, faction_id: Any) -> str | None:
+    """Faction display name from the client layer (``Faction.Name_lang``).
+
+    Any absence (no table/column/row, empty name, non-int ID) stays
+    unresolved (None) — callers render the ID with an explicit
+    "(name not resolved)" note instead of a bare ``faction <id>``.
+    """
+    try:
+        fid = int(faction_id)
+    except (TypeError, ValueError):
+        return None
+    cols = _table_columns(client_conn, "Faction")
+    if "ID" not in cols or "Name_lang" not in cols:
+        return None
+    try:
+        row = client_conn.execute(
+            "SELECT Name_lang FROM Faction WHERE ID = ?", (fid,)
+        ).fetchone()
+    except sqlite3.Error:
+        return None
+    if row is None or not row[0]:
+        return None
+    return row[0]
+
+
 def _zone_name_fields(client_conn: sqlite3.Connection, zone_id: Any,
                       m: dict[str, str], reasons: dict[str, str],
                       world_row_missing: bool = False) -> tuple[str | None, str | None, dict[str, Any]]:
@@ -618,10 +644,13 @@ def quest(client_conn: sqlite3.Connection, wconn: sqlite3.Connection, quest_id: 
             fields["start_items"] = []
         if v2["reputation_reward"]:
             fields["reputation_reward"] = None
+            fields["reputation_reward_named"] = None
         if v2["source_item_id"]:
             fields["source_item_id"] = None
+            fields["source_item"] = None
         if v2["required_source_items"]:
             fields["required_source_items"] = None
+            fields["required_source_items_named"] = None
         # copy empty lists per group so callers cannot alias-mutate
         fields["givers"] = {"npcs": [], "objects": [], "items": []}
         fields["finishers"] = {"npcs": [], "objects": [], "items": []}
@@ -650,10 +679,13 @@ def quest(client_conn: sqlite3.Connection, wconn: sqlite3.Connection, quest_id: 
             provenance["start_items"] = na("world", "world:questie start_items", target_build, "world_row_missing")
         if v2["reputation_reward"]:
             provenance["reputation_reward"] = na("world", "world:questie quests.reputation_reward", target_build, "world_row_missing")
+            provenance["reputation_reward_named"] = na("derived", "derived: client Faction.Name_lang names for world:questie quests.reputation_reward faction ids", None, "world_row_missing")
         if v2["source_item_id"]:
             provenance["source_item_id"] = na("world", "world:questie quests.source_item_id", target_build, "world_row_missing")
+            provenance["source_item"] = na("derived", "derived: world:questie items.name for quests.source_item_id", None, "world_row_missing")
         if v2["required_source_items"]:
             provenance["required_source_items"] = na("world", "world:questie quests.required_source_items", target_build, "world_row_missing")
+            provenance["required_source_items_named"] = na("derived", "derived: world:questie items.name for quests.required_source_items", None, "world_row_missing")
         gaps = ["world_row_missing"] if is_v2 else ["world_row_missing", "rewards_not_in_export"]
         rec = _base("quest", quest_id, m)
         rec.update({
@@ -738,8 +770,24 @@ def quest(client_conn: sqlite3.Connection, wconn: sqlite3.Connection, quest_id: 
             else _json_list(row["reputation_reward"])
         )
         fields["reputation_reward"] = rep or None
+        fields["reputation_reward_named"] = (
+            None if not rep else [
+                {
+                    "faction_id": int(pair[0]),
+                    "faction_name": _faction_name(client_conn, pair[0]),
+                    "amount": pair[1],
+                }
+                for pair in rep
+                if isinstance(pair, (list, tuple)) and len(pair) == 2
+                and isinstance(pair[0], int) and not isinstance(pair[0], bool)
+            ] or None
+        )
     if v2["source_item_id"]:
         fields["source_item_id"] = row["source_item_id"]
+        fields["source_item"] = (
+            None if row["source_item_id"] is None
+            else _named(wconn, "items", [int(row["source_item_id"])])[0]
+        )
     if v2["required_source_items"]:
         req = (
             None if row["required_source_items"] is None
@@ -747,6 +795,9 @@ def quest(client_conn: sqlite3.Connection, wconn: sqlite3.Connection, quest_id: 
                   if isinstance(v, int) and not isinstance(v, bool)]
         )
         fields["required_source_items"] = req or None
+        fields["required_source_items_named"] = (
+            None if not req else _named(wconn, "items", req)
+        )
     fields["in_client_questv2"] = in_client
 
     def scalar_prov(field_name: str, source: str, code: str) -> dict[str, Any]:
@@ -813,14 +864,26 @@ def quest(client_conn: sqlite3.Connection, wconn: sqlite3.Connection, quest_id: 
         provenance["reputation_reward"] = scalar_prov(
             "reputation_reward", "world:questie quests.reputation_reward",
             "reputation_reward_not_recorded")
+        provenance["reputation_reward_named"] = (
+            na("derived", "derived: client Faction.Name_lang names for world:questie quests.reputation_reward faction ids", None, "reputation_reward_not_recorded")
+            if fields["reputation_reward_named"] is None else
+            ok("derived", "derived: client Faction.Name_lang names for world:questie quests.reputation_reward faction ids", client_version))
     if v2["source_item_id"]:
         provenance["source_item_id"] = scalar_prov(
             "source_item_id", "world:questie quests.source_item_id",
             "source_item_not_recorded")
+        provenance["source_item"] = (
+            na("derived", "derived: world:questie items.name for quests.source_item_id", None, "source_item_not_recorded")
+            if fields["source_item"] is None else
+            ok("derived", "derived: world:questie items.name for quests.source_item_id", target_build))
     if v2["required_source_items"]:
         provenance["required_source_items"] = scalar_prov(
             "required_source_items", "world:questie quests.required_source_items",
             "required_source_items_not_recorded")
+        provenance["required_source_items_named"] = (
+            na("derived", "derived: world:questie items.name for quests.required_source_items", None, "required_source_items_not_recorded")
+            if fields["required_source_items_named"] is None else
+            ok("derived", "derived: world:questie items.name for quests.required_source_items", target_build))
     provenance["in_client_questv2"] = _wprov(
         "client", "client:QuestV2.ID", client_version, "available",
         locale=m.get("locale"), exported_at=m.get("exported_at"))
@@ -891,8 +954,13 @@ def _client_named(conn: sqlite3.Connection, table: str, ident: int) -> tuple[boo
     return True, row["Name_lang"]
 
 
-def _spawns_summary(raw: Any) -> dict[str, Any] | None:
-    """{point_count, zones} from stored spawns JSON; never coordinates."""
+def _spawns_summary(raw: Any, client_conn: sqlite3.Connection | None = None) -> dict[str, Any] | None:
+    """{point_count, zones, zone_names} from stored spawns JSON; never coordinates.
+
+    ``zone_names`` maps each zone ID (as a string, JSON-style) to its
+    client AreaTable/QuestSort name, or None when unresolved — so the
+    reading path never prints a bare ``in zone <id>``.
+    """
     if raw is None:
         return None
     try:
@@ -911,7 +979,11 @@ def _spawns_summary(raw: Any) -> dict[str, Any] | None:
         if isinstance(points, list):
             point_count += len(points)
     zones.sort()
-    return {"point_count": point_count, "zones": zones}
+    zone_names = {
+        str(z): (_resolve_zone_name(client_conn, z)[0] if client_conn is not None else None)
+        for z in zones
+    }
+    return {"point_count": point_count, "zones": zones, "zone_names": zone_names}
 
 
 def _npc_object(client_conn: sqlite3.Connection, wconn: sqlite3.Connection,
@@ -1081,10 +1153,12 @@ def _npc_object(client_conn: sqlite3.Connection, wconn: sqlite3.Connection,
     provenance["zone_name"] = _zn_prov
     provenance["zone_name_source"] = _zn_prov
 
-    fields["spawns"] = _spawns_summary(row["spawns"])
+    fields["spawns"] = _spawns_summary(row["spawns"], client_conn)
+    # YELLOW-07-3: the spawns JSON comes from world-layer rows, so its
+    # provenance carries the world target build, not a blank.
     provenance["spawns"] = (
-        na("derived", spawns_source, None, "spawns_missing")
-        if fields["spawns"] is None else ok("derived", spawns_source, None)
+        na("derived", spawns_source, target_build, "spawns_missing")
+        if fields["spawns"] is None else ok("derived", spawns_source, target_build)
     )
 
     if is_npc:

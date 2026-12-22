@@ -89,13 +89,24 @@ def _norm_text(value: Any) -> str | None:
     return text or None
 
 
-def _prov(layer: str, source: str, build: Any, alternatives: list | None = None) -> dict:
-    return {
+def _prov(layer: str, source: str, build: Any, alternatives: list | None = None,
+          caveat: str | None = None) -> dict:
+    prov = {
         "layer": layer,
         "source": source,
         "target_build": build,
         "alternatives": alternatives or [],
     }
+    if caveat:
+        prov["caveat"] = caveat
+    return prov
+
+
+# Mirrors schema.REWARDS_V2_CAVEAT (kept local: this module stays standalone).
+_QUESTIE_REWARDS_CAVEAT = (
+    "Reward items are typed links derived from QuestieDB "
+    "(world:questie quest_rewards), not from the client export."
+)
 
 
 def _row_prov(row: sqlite3.Row | None, layer: str, source: str) -> dict:
@@ -388,12 +399,20 @@ def build_guide(
         except sqlite3.Error:
             rows = []
         for r in rows:
-            rewards.append({"kind": "item", "id": r["item_id"], "count": 1,
+            # v2 quest_rewards has no quantity column: count stays None,
+            # never an invented 1 (RED-07-3).
+            rewards.append({"kind": "item", "id": r["item_id"], "count": None,
                             "name": _name(wconn, polestar, "item", r["item_id"]),
                             "layer": "world:questie"})
         rep = _json(_col(v2row, "reputation_reward")) if v2row is not None else None
+        rep_names = {
+            e.get("faction_id"): e.get("faction_name")
+            for e in ((fields or {}).get("reputation_reward_named") or [])
+            if isinstance(e, dict)
+        }
         for faction, amount in rep or []:
             rewards.append({"kind": "rep", "id": faction, "count": amount,
+                            "name": rep_names.get(faction),
                             "layer": "world:questie"})
         if rewards:
             rewards_layer = "world:questie"
@@ -456,6 +475,9 @@ def build_guide(
     elif proow is not None and _col(proow, "zone_area"):
         zone_id, zone_layer = int(_col(proow, "zone_area")), "world:polestar"
     map_url = f"/zones/{zone_id}#quest-{quest_id}" if zone_id and zone_id > 0 else None
+    # Zone display name resolved by the quest record (client AreaTable);
+    # the guide never prints a bare "zone <id>" (RED-07-2).
+    zone_name = (fields or {}).get("zone_name")
 
     # --- checklist -------------------------------------------------------------
     checklist = []
@@ -478,8 +500,11 @@ def build_guide(
                             alternatives["objectives"]),
         "steps": _prov("world:polestar" if steps else "none",
                        "world:polestar step (action/target/count only; prose not used)", None),
-        "rewards": _prov(rewards_layer or "none",
-                         "guide rewards (see module precedence)", None),
+        "rewards": _prov(
+            rewards_layer or "none",
+            "guide rewards (see module precedence)",
+            _col(v2row, "target_build") if rewards_layer == "world:questie" else None,
+            caveat=_QUESTIE_REWARDS_CAVEAT if rewards_layer == "world:questie" else None),
         "prerequisites": _prov("world:polestar" if prereqs else "none",
                                "world:polestar quest_prereq + world:questie chain", None),
         "givers": _prov(givers[0]["layer"] if givers else "none",
@@ -502,6 +527,7 @@ def build_guide(
         "givers": givers,
         "finishers": finishers,
         "zone_id": zone_id,
+        "zone_name": zone_name,
         "zone_layer": zone_layer,
         "show_on_map_url": map_url,
         "checklist": checklist,
@@ -646,9 +672,14 @@ def render_guide_html(guide: dict[str, Any]) -> str:
     parts = ['<section id="guide"><h2>Guide &amp; checklist</h2>']
 
     if guide["show_on_map_url"]:
+        zone_name = guide.get("zone_name")
+        if zone_name:
+            zone_phrase = f"zone page for {_esc(zone_name)} (ID {guide['zone_id']})"
+        else:
+            zone_phrase = f"zone page for zone {guide['zone_id']} (name not resolved)"
         parts.append(
             f'<p><a href="{_esc(guide["show_on_map_url"])}">Show on map</a> '
-            f'<span class="muted">(zone page for zone {guide["zone_id"]}; '
+            f'<span class="muted">({zone_phrase}; '
             f'map art is not available yet — the zone page lists its quests)</span></p>')
     else:
         parts.append('<p class="muted">Show on map: not available — no zone recorded for this quest.</p>')
@@ -712,23 +743,44 @@ def render_guide_html(guide: dict[str, Any]) -> str:
 
     parts.append("<h3>Rewards</h3>")
     if guide["rewards"]:
+        # QuestieDB v2 item/rep rewards are the same typed rows the Details
+        # section lists once; the guide points there instead of re-listing
+        # them (RED-07-3). Other layers' rewards (Polestar typed counts,
+        # money) are guide-only data and stay listed with their real counts.
+        questie_typed = [r for r in guide["rewards"]
+                         if r.get("layer") == "world:questie"
+                         and r["kind"] in ("item", "rep")]
+        others = [r for r in guide["rewards"]
+                  if id(r) not in {id(x) for x in questie_typed}]
+        if questie_typed:
+            parts.append(
+                '<p class="muted">Rewards are listed once, in the Details '
+                'section above. ' + _esc(_QUESTIE_REWARDS_CAVEAT) + "</p>")
         items = []
-        for r in guide["rewards"]:
+        for r in others:
             if r["kind"] == "money":
                 copper = int(r["count"])
                 label = f"{copper // 10000}g {(copper // 100) % 100}s {copper % 100}c ({copper} copper)"
             elif r["kind"] == "rep":
-                label = f"Reputation with faction {r['id']}: +{r['count']}"
+                rname = r.get("name")
+                if rname:
+                    label = f"Reputation with {_esc(rname)} (faction ID {r['id']}): +{r['count']}"
+                else:
+                    label = f"Reputation with faction {r['id']} (name not resolved): +{r['count']}"
             elif r["kind"] == "choice":
-                iname = r.get('name') or ("Item %s" % r['id'])
+                iname = r.get('name') or ("Item %s (name not resolved)" % r['id'])
                 label = "Choice of: %s ×%s" % (_esc(iname), r['count'])
                 items.append(f"<li>{label}</li>")
                 continue
             else:
-                iname = r.get('name') or ("Item %s" % r['id'])
-                label = "%s ×%s" % (_esc(iname), r['count'])
+                iname = r.get('name') or ("Item %s (name not resolved)" % r['id'])
+                if r.get("count") is None:
+                    label = "%s" % (_esc(iname),)
+                else:
+                    label = "%s ×%s" % (_esc(iname), r['count'])
             items.append(f"<li>{label}</li>")
-        parts.append(f"<ul>{''.join(items)}</ul>")
+        if items:
+            parts.append(f"<ul>{''.join(items)}</ul>")
     else:
         parts.append('<p class="muted">No typed rewards recorded in the layers behind this guide.</p>')
 

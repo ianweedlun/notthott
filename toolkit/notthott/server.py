@@ -15,7 +15,7 @@ import sqlite3
 import sys
 import time
 import uuid
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 from datetime import datetime, timezone
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -335,6 +335,7 @@ _SHELL_CSS = """
   .fl { color: #a7adb6; font-size: 13.5px; }
   .fv { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .fv a { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 4px; }
+  #guide a { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 4px; }
   .record-grid .frow { cursor: default; }
   .fv.empty { color: var(--muted); font-weight: 400; font-style: italic; }
   .prov { display: none; padding: 2px 18px 14px; margin-top: -1px; }
@@ -363,7 +364,6 @@ _SHELL_CSS = """
   .zone-pin-table { min-width: 560px; }
   .zone-pin-table th, .zone-pin-table td { font-size: 12px; }
   .source-chip { font-size: 12px; font-family: var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; margin-left: 8px; white-space: nowrap; }
-  .record-provenance { border-top: 1px solid var(--line); margin-top: 22px; padding-top: 10px; }
   .pin-note { color: var(--muted); padding: 0; margin: 0; font-size: 12.5px; overflow-wrap: anywhere; }
   .missing-note, .empty-note { margin-top: 16px; border: 1px solid rgba(201,168,106,.3); background: var(--amber-dim);
     border-radius: var(--radius); padding: 14px 18px; font-size: 13.5px; color: var(--amber); }
@@ -1762,6 +1762,7 @@ _QUEST_RELATION_LABELS = {
     "parent_quest": "Parent quest",
     "in_group_with": "In group with",
     "exclusive_to": "Exclusive to",
+    "breadcrumb": "Leads to",
 }
 
 
@@ -1797,6 +1798,29 @@ def _zone_phrase(fields: dict) -> str:
     return ""
 
 
+def _pin_prov_row(pin_html: str) -> str:
+    """Build pin-note as a row inside the (closed) provenance disclosure.
+
+    RED-07-1: the pin note must not sit visible in the default reading
+    path — it lives inside "Where this came from" like every other
+    provenance detail.
+    """
+    return f'<tr><th>build pin</th><td>{pin_html}</td></tr>' if pin_html else ""
+
+
+def _pin_details(pin_html: str) -> str:
+    """Pin note wrapped in a closed disclosure (404 pages have no table)."""
+    if not pin_html:
+        return ""
+    return f"<details><summary>Where this came from</summary>{pin_html}</details>"
+
+
+def _named_item_link(entry: dict) -> str:
+    """Item link by resolved name; bare IDs only with an explicit note."""
+    label = entry.get("name") or f"Item {entry['id']} (name not resolved)"
+    return f'<a href="/items/{entry["id"]}">{_qescape(label)}</a>'
+
+
 def _quest_group_html(group: dict, prov: dict) -> str:
     if prov.get("status") == "not_available" and prov.get("reason_code") in (
         "world_row_missing", "giver_not_recorded", "finisher_not_recorded",
@@ -1822,11 +1846,10 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
     world = rec.get("world") or {}
     pin_note = world.get("pin_note") or ""
     pin_html = f'<p class="pin-note">{_qescape(pin_note)}</p>' if pin_note else ""
-    pin_footer = f'<div class="record-provenance">{pin_html}</div>' if pin_html else ""
     if rec["availability"] == "not_available":
         body = (
             '<div class="wrap-detail"><div class="crumb"><a href="/">Home</a></div>'
-            f"<h1>Not available</h1><p>No quest record with ID {ident}.</p>{pin_html}</div>"
+            f"<h1>Not available</h1><p>No quest record with ID {ident}.</p>{_pin_details(pin_html)}</div>"
         )
         return 404, _html_page(f"quest {ident} not available", body, drawer_html=banner, icons_enabled=icons_enabled)
 
@@ -1896,10 +1919,16 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
     elif not related:
         related_html = '<span class="muted">none recorded in the world layer</span>'
     else:
+        # YELLOW-07-2: several relations can share one title (and a parent
+        # can share this page's title); disambiguate those with the quest
+        # ID so identical rows never read as accidental duplicates.
+        title_counts = Counter(rel.get("title") for rel in related if rel.get("title"))
         items = []
         for rel in related:
             label = _QUEST_RELATION_LABELS.get(rel["relation_type"], "Related quest")
             name = _qescape(rel.get("title") or f"Quest {rel['id']}")
+            if rel.get("title") and (title_counts[rel["title"]] > 1 or rel["title"] == title):
+                name += f" (ID {rel['id']})"
             items.append(f'<li>{_qescape(label)}: <a href="/quests/{rel["id"]}">{name}</a></li>')
         related_html = f"<ul>{''.join(items)}</ul>"
     rows.append(row("Related quests", "related_quests", related_html))
@@ -1920,7 +1949,12 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
             "the import does not distinguish them."
         )
         linked_html = f"<ul>{items}</ul><p class=\"muted\">{_qescape(caveat)}</p>"
-    rows.append(row("Linked items", "linked_items", linked_html))
+    # RED-07-3: on v2 the typed Rewards/Related/Start rows already list
+    # these items distinguished, so the untyped Linked-items union (and
+    # its now-false "does not distinguish" caveat) is not re-shown beside
+    # them. The API field stays for v1 compat.
+    if (prov.get("rewards") or {}).get("status") != "available":
+        rows.append(row("Linked items", "linked_items", linked_html))
 
     def typed_items_html(entries, field_name, caveat=None):
         p = prov.get(field_name) or {}
@@ -1930,7 +1964,7 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
             return '<span class="muted">none recorded in the world layer</span>'
         items = "".join(
             '<li><a href="/items/%d">%s</a></li>'
-            % (e["id"], _qescape(e.get("name") or f"Item {e['id']}"))
+            % (e["id"], _qescape(e.get("name") or f"Item {e['id']} (name not resolved)"))
             for e in entries
         )
         html = f"<ul>{items}</ul>"
@@ -1955,25 +1989,40 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
         rows.append(row(
             "Start items", "start_items",
             typed_items_html(fields.get("start_items") or [], "start_items")))
-    reputation = fields.get("reputation_reward")
+    reputation = fields.get("reputation_reward_named") or fields.get("reputation_reward")
     if reputation:
-        rep_text = ", ".join(
-            f"faction {pair[0]}: {pair[1]}"
-            for pair in reputation
-            if isinstance(pair, (list, tuple)) and len(pair) == 2
-        )
-        if rep_text:
+        pieces = []
+        for pair in reputation:
+            if isinstance(pair, dict):
+                fid, amount, fname = pair.get("faction_id"), pair.get("amount"), pair.get("faction_name")
+            elif isinstance(pair, (list, tuple)) and len(pair) == 2:
+                fid, amount, fname = pair[0], pair[1], None
+            else:
+                continue
+            if fname:
+                pieces.append(f"{fname} (faction ID {fid}): {amount}")
+            else:
+                pieces.append(f"faction {fid} (name not resolved): {amount}")
+        if pieces:
             rows.append(row("Reputation reward", "reputation_reward",
-                            _qescape(rep_text)))
+                            _qescape(", ".join(pieces))))
+    source_item = fields.get("source_item")
     source_item_id = fields.get("source_item_id")
-    if source_item_id is not None:
+    if source_item is not None:
+        rows.append(row("Source item", "source_item_id", _named_item_link(source_item)))
+    elif source_item_id is not None:
         rows.append(row(
             "Source item", "source_item_id",
-            f'<a href="/items/{source_item_id}">Item {source_item_id}</a>'))
+            _named_item_link({"id": source_item_id, "name": None})))
+    required_named = fields.get("required_source_items_named")
     required_items = fields.get("required_source_items")
-    if required_items:
+    if required_named:
+        req_html = "".join(f"<li>{_named_item_link(e)}</li>" for e in required_named)
+        rows.append(row("Required source items", "required_source_items",
+                        f"<ul>{req_html}</ul>"))
+    elif required_items:
         req_html = "".join(
-            f'<li><a href="/items/{iid}">Item {iid}</a></li>'
+            f'<li>{_named_item_link({"id": iid, "name": None})}</li>'
             for iid in required_items
         )
         rows.append(row("Required source items", "required_source_items",
@@ -2009,6 +2058,8 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
                 f"{_qescape(gp.get('source') or '—')} · layer {_qescape(gp.get('layer') or '—')} · "
                 f"build {_qescape(gp.get('target_build') or '—')}"
             )
+            if gp.get("caveat"):
+                detail += f" · {_qescape(gp['caveat'])}"
             for alt in gp.get("alternatives") or []:
                 detail += (
                     f"<br>Other layer (not shown above): {_qescape(alt.get('layer') or '—')} · "
@@ -2030,8 +2081,7 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
 {_badge(rec['availability'])}
 <section><h2>Details</h2><div class="grid record-grid">{''.join(rows)}</div></section>
 {guide_html}
-<details><summary>Where this came from</summary><table>{prov_rows}{guide_prov_rows}</table></details>
-{pin_footer}
+<details><summary>Where this came from</summary><table>{prov_rows}{guide_prov_rows}{_pin_prov_row(pin_html)}</table></details>
 <p><a class="t" href="/api/v1/quests/{ident}">JSON</a></p>
 </div>
 """
@@ -2047,11 +2097,10 @@ def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str,
     world = rec.get("world") or {}
     pin_note = world.get("pin_note") or ""
     pin_html = f'<p class="pin-note">{_qescape(pin_note)}</p>' if pin_note else ""
-    pin_footer = f'<div class="record-provenance">{pin_html}</div>' if pin_html else ""
     if rec["availability"] == "not_available":
         body = (
             '<div class="wrap-detail"><div class="crumb"><a href="/">Home</a></div>'
-            f"<h1>Not available</h1><p>No {kind} record with ID {ident}.</p>{pin_html}</div>"
+            f"<h1>Not available</h1><p>No {kind} record with ID {ident}.</p>{_pin_details(pin_html)}</div>"
         )
         return 404, _html_page(f"{kind} {ident} not available", body, drawer_html=banner, icons_enabled=icons_enabled)
 
@@ -2107,10 +2156,16 @@ def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str,
         spawns_value = _quest_na_html(prov.get("spawns") or {})
     else:
         zones = spawns.get("zones") or []
+        zone_names = spawns.get("zone_names") or {}
+
+        def zone_label(z: int) -> str:
+            zname = zone_names.get(str(z))
+            return f"{zname} (ID {z})" if zname else f"zone {z} (name not resolved)"
+
         if len(zones) == 1:
-            spawns_value = f"{spawns['point_count']} spawn points in zone {zones[0]}"
+            spawns_value = f"{spawns['point_count']} spawn points in {zone_label(zones[0])}"
         elif zones:
-            spawns_value = f"{spawns['point_count']} spawn points in zones {', '.join(str(z) for z in zones)}"
+            spawns_value = f"{spawns['point_count']} spawn points in {', '.join(zone_label(z) for z in zones)}"
         else:
             spawns_value = f"{spawns['point_count']} spawn points"
 
@@ -2189,8 +2244,7 @@ def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str,
 <p class="firstline">{_qescape(first_line)}</p>
 {_badge(rec['availability'])}
 <section><h2>Details</h2><div class="grid record-grid">{''.join(rows)}</div></section>
-<details><summary>Where this came from</summary><table>{prov_rows}</table></details>
-{pin_footer}
+<details><summary>Where this came from</summary><table>{prov_rows}{_pin_prov_row(pin_html)}</table></details>
 <p><a class="t" href="/api/v1/{'npcs' if is_npc else 'objects'}/{ident}">JSON</a></p>
 </div>
 """
@@ -3389,7 +3443,18 @@ class SliceHandler(BaseHTTPRequestHandler):
                 return
 
             if path == "/api/v1/manifest":
-                self._send_json(manifest.build_manifest(conn, code=getattr(self, "code_sha", None)))
+                # YELLOW-07-1: report the layers this process actually has
+                # wired (world openable, API being served), never a stale
+                # hard-coded "not_wired" while world data is served.
+                manifest_wconn = self._open_world() if self.world_db else None
+                try:
+                    self._send_json(manifest.build_manifest(
+                        conn, code=getattr(self, "code_sha", None),
+                        world_available=manifest_wconn is not None,
+                        api_available=True))
+                finally:
+                    if manifest_wconn is not None:
+                        manifest_wconn.close()
                 return
 
             if path == "/api/v1/ask":

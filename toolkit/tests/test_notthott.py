@@ -228,6 +228,22 @@ class ToolkitTests(unittest.TestCase):
         self.assertIsNone(m["export"]["skipped_rows"])
         self.assertIn("not provided", m["export"]["note"])
 
+    def test_manifest_layers_reflect_wiring_when_served(self):
+        # YELLOW-07-1: export-only defaults stay not_wired; a serving
+        # process reports the layers it actually has.
+        conn = schema.connect(self.db)
+        try:
+            bare = manifest.build_manifest(conn)
+            wired = manifest.build_manifest(
+                conn, world_available=True, api_available=True)
+        finally:
+            conn.close()
+        self.assertEqual(bare["layers"]["world"], "not_wired")
+        self.assertEqual(bare["layers"]["api"], "not_wired")
+        self.assertEqual(wired["layers"]["world"], "available")
+        self.assertEqual(wired["layers"]["api"], "available")
+        self.assertEqual(wired["layers"]["client"], "available")
+
     def test_cli_item_json(self):
         buf = io.StringIO()
         with redirect_stdout(buf):
