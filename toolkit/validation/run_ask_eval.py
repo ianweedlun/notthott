@@ -153,7 +153,7 @@ def _check_row(row: dict, result: dict, check_suggestions: bool = False, check_a
 
     expected_session_entity = (row.get("expected_session_entity") or "").strip()
     if expected_session_entity:
-        actual_session_entity = (result.get("session") or {}).get("entity", {}).get("id")
+        actual_session_entity = ((result.get("session") or {}).get("entity") or {}).get("id")
         if actual_session_entity is None or int(actual_session_entity) != int(expected_session_entity):
             failures.append(
                 f"session entity: expected {expected_session_entity}, got {actual_session_entity}"
@@ -386,7 +386,7 @@ def main() -> int:
                 "expected_status": row["expected_status"],
                 "actual_status": result["status"],
                 "session_event": result.get("session_event"),
-                "session_entity": (result.get("session") or {}).get("entity", {}).get("id"),
+                "session_entity": ((result.get("session") or {}).get("entity") or {}).get("id"),
                 "missing": result.get("missing"),
                 "empty_text": result.get("empty_text"),
                 "reason": result.get("reason"),

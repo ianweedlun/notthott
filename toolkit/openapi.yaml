@@ -510,9 +510,10 @@ components:
           description: >-
             Optional tappable suggestions offered only when `status` is
             `not_found`: deterministic near-matches (bounded edit distance over
-            item/spell names) rendered as record links (`/items/{id}` or
-            `/spells/{id}`). Suggestions are never the answer and never commit
-            a session; empty when no unique candidate qualifies.
+            item, spell, quest, NPC, and object names) rendered as record links
+            (`/items/ID`, `/spells/ID`, `/quests/ID`, `/npcs/ID`, or
+            `/objects/ID`). Suggestions are never the answer and never commit a
+            session; empty when no unique candidate qualifies.
           items:
             $ref: '#/components/schemas/AskSuggestion'
         rank:
@@ -555,14 +556,16 @@ components:
     AskCandidate:
       type: object
       description: >-
-        One disambiguation row. `kind` + `id` address the record
-        (`/items/{id}` or `/spells/{id}`); `deprecated` marks a name the export
-        itself labels DEPRECATED, which clients should show as superseded.
+        One disambiguation row. `kind` + `id` address the record: an item, a
+        spell, a quest, an NPC, or an object (`/items/ID`, `/spells/ID`,
+        `/quests/ID`, `/npcs/ID`, or `/objects/ID`); `deprecated` marks a name
+        the export itself labels DEPRECATED, which clients should show as
+        superseded.
       required: [kind, id, name, deprecated]
       properties:
         kind:
           type: string
-          enum: [item, spell]
+          enum: [item, spell, quest, npc, object]
         id:
           type: integer
         name:
@@ -580,14 +583,16 @@ components:
       type: object
       description: >-
         One tappable suggestion on a `not_found` ask result. `kind` + `id`
-        address the record (`/items/{id}` or `/spells/{id}`) a client links
-        to; the row carries no fields and is never presented as an answer.
-        DEPRECATED-named superseded records are never suggested.
+        address the record a client links to: an item, a spell, a quest, an
+        NPC, or an object (`/items/ID`, `/spells/ID`, `/quests/ID`,
+        `/npcs/ID`, or `/objects/ID`); the row carries no fields and is never
+        presented as an answer. DEPRECATED-named superseded records are never
+        suggested.
       required: [kind, id, name]
       properties:
         kind:
           type: string
-          enum: [item, spell]
+          enum: [item, spell, quest, npc, object]
         id:
           type: integer
         name:
