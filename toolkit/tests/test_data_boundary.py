@@ -1,5 +1,5 @@
 """Data-boundary gates: no bulk/export/assets, no SQLite/audit artifacts committed,
-no client-art serving."""
+client art outside repo/build/source; no downloads/asset packs."""
 
 from __future__ import annotations
 

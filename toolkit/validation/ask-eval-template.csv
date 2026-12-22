@@ -1,0 +1,17 @@
+query,intent,entity_kind,entity_id,field,expected_status,expected_value,expected_missing,notes
+"What is the item level of item 39?",item.fact,item,39,item_level,answered,1,,Direct ID lookup.
+"Tell me about item 39.",item.fact,item,39,name,answered,,,Default item summary; fill in fields after first run.
+"What is the quality of item 44?",item.fact,item,44,quality_id,answered,,,quality_id is a numeric ID, not a display label.
+"What is the required level of item 44?",item.fact,item,44,required_level,answered,,,Check missing-field behavior if absent.
+"Compare item 39 and item 44.",compare.items,item,39;44,all_shared,answered,,,Compare only shared available fields.
+"What does spell 56 do?",spell.fact,spell,56,description,answered,,,Dynamic parameters may appear as $d.
+"Tell me about spell 67.",spell.fact,spell,67,name,answered,,,Description is empty but aura/subtext/name are present.
+"What is the name of spell 143?",spell.fact,spell,143,name,answered,,,Name-only lookup.
+"What is the item level of item 121?",item.fact,item,121,item_level,answered,,,Private-export check.
+"What is the item level of item 999999?",item.fact,item,999999,item_level,not_found,,,Missing record should be explicit, not guessed.
+"What does spell 999999 do?",spell.fact,spell,999999,description,not_found,,,Missing spell should be explicit.
+"What is the item level of Worn Shortsword?",item.fact,item,25,item_level,answered,,,Name resolution; duplicate names should return candidates.
+"Compare item 17 and item 25.",compare.items,item,17;25,all_shared,partial,,,Missing sparse fields should appear in missing.
+"What does spell 3 do?",spell.fact,spell,3,description,partial,,,Missing spell text should be explicit.
+"Tell me about spell 3.",spell.fact,spell,3,subtext,partial,,,Default summary should include all available text fields.
+"Compare item 25 and item 999999.",compare.items,item,25;999999,all_shared,not_found,,,One missing entity should not silently compare only one side.

@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from . import fts, gaps as gaps_mod
+from . import ask, fts, gaps as gaps_mod
 from . import manifest, schema, server
 
 
@@ -36,6 +36,10 @@ def _build_parser() -> argparse.ArgumentParser:
     ps = sub.add_parser("spell", help="read one spell by ID")
     ps.add_argument("--db", required=True, help="path to the SQLite export")
     ps.add_argument("id", type=int)
+
+    pk = sub.add_parser("ask", help="ask a deterministic item/spell question")
+    pk.add_argument("--db", required=True, help="path to the SQLite export")
+    pk.add_argument("query")
 
     pg = sub.add_parser("gaps", help="list the gap registry")
     pg.add_argument("--status", help="filter by status (e.g. open, accepted, tool-limitation)")
@@ -75,6 +79,21 @@ def main(argv: list[str] | None = None) -> int:
             gs = [g for g in gs if g["status"] == args.status]
         _dump(gs)
         return 0
+
+    if args.command == "ask":
+        try:
+            conn = schema.connect(args.db)
+        except sqlite3.Error as exc:
+            print(f"notthott: cannot open {args.db}: {exc}", file=sys.stderr)
+            return 2
+        try:
+            _dump(ask.ask(conn, args.query))
+            return 0
+        except sqlite3.Error as exc:
+            print(f"notthott: query failed: {exc}", file=sys.stderr)
+            return 2
+        finally:
+            conn.close()
 
     try:
         conn = schema.connect(args.db)

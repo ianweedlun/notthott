@@ -19,7 +19,7 @@
 
 - Guides, comments, forums, user-generated content beyond corrections.
 - NPC/quest reference (QuestV2 is an ID/flags stub; use a labeled world layer later).
-- Bulk export, data dumps, asset packs, client art/icons.
+- Bulk export, data dumps, asset packs; client art optional display-only under owner risk acceptance, outside repo/build/source.
 - Private-server functionality, modded clients, or anything that changes the game.
 - Public deployment. A public launch needs a separate explicit owner go-ahead.
 
@@ -121,7 +121,7 @@ No `export`, `bulk`, `dump`, or asset-pack subcommand. Exit codes: 0 success, 2 
 7. Self-host docs, packaging, and a minimal read-only server; stop/rotate instructions.
 8. `stale`/`conflicting` logic: build/locale comparison; thin API adapter if/when used.
 9. Error handling and observability: structured logs, rate limits, no data dumps in logs.
-10. Data-boundary checks: no bulk/export paths, no asset endpoints, no client-art serving.
+10. Data-boundary checks: no bulk/export paths, no asset endpoints, client art outside repo/build/source; no downloads/asset packs.
 
 **P2**
 

@@ -9,7 +9,7 @@
 
 Build an open-source, Wowhead-like Forever database/reference product that is honest about provenance and coverage. It uses Blizzard game data and official sources as oracles, with community data as annotations/leads. It cannot perfectly replace Wowhead and must not claim perfect completeness.
 
-The public product is a free, noncommercial display layer and API. The open core is a toolkit for research, theorycrafting, and contributing. Blizzard-derived data and client art are display-only by default until legal review/permission; code and community annotations can be openly licensed.
+The public product is a free, noncommercial display layer and API. The open core is a toolkit for research, theorycrafting, and contributing. Blizzard-derived data are display-only until legal review/permission. Client art is optional display-only under the owner’s recorded risk acceptance, kept outside repo/build/source distributions; no asset pack/downloads. Code and community annotations can be openly licensed.
 
 **Launch wedge:** a narrow, useful vertical slice on the current Forever build — item/spell search and detail with build/locale/hotfix status, field-level provenance, and a structured correction flow. No freeform guides, comments, bulk downloads, or asset packs at launch.
 
@@ -96,7 +96,7 @@ Read-only, noncommercial display for the pinned build:
 - Corrections: structured report, audit log, human review; no direct production writes; contributors cannot override oracle fields.
 - No ads, premium features, or paywalled core. Optional donations/grants later; no donation interstitials for API-dependent features.
 - No asset pack, downloadable Blizzard dataset, or bulk client-data export at launch.
-- Open code and community annotations; Blizzard data/art display-only. No client textures/models/asset pack without rights review.
+- Open code and community annotations; Blizzard data display-only. Client art optional under owner risk acceptance outside repo/build/source; no textures/models/asset pack/downloads.
 - Independent fan project; no implied Blizzard/Wowhead endorsement. Check name/domain/trademark risk.
 
 **Display rules:** every page shows build/locale/hotfix status; field-level source/status; explicit `not available`/`stale`/`conflicting`; no fake completeness; no Wowhead-replacement claim.
@@ -147,7 +147,7 @@ Open legal items: public-display basis for client data; art/icon policy; API dis
 - **Annotation license:** CC BY 4.0 proposed; contributor agreement required; annotations never override oracles. Not settled.
 - **Code license:** repo is AGPL-3.0; MIT/Apache-2.0 is proposed. Decision required before shipping; AGPL has a network source obligation. Update `LICENSE`/`pyproject.toml`/NOTICE accordingly.
 - **Donation policy and self-host data boundary:** no monetization tied to data; donations later only with review. Self-host code/schema; data only under a separate license/permission; no bulk export.
-- **Art/icon policy:** text-only default; no client art/icons/assets or asset pack without permission; approved assets/screenshots only with a license.
+- **Art/icon policy:** optional icons/screenshots under owner risk acceptance; outside repo/build/source; no asset pack/downloads; text-only fallback.
 - **Name/domain/trademark:** "Notthott" is in use by the owner's other projects; clearance search and domain check required; avoid Blizzard marks in title/URL; non-endorsement disclaimer.
 - **Data strategy:** choose (a) written permission for client data, (b) registered API-only, or (c) original/user-generated only; no silent mixing.
 
@@ -171,7 +171,7 @@ Copy into a new session:
 
 > Make Notthott reproducible and shippable without pretending completeness. The local install/DBCache hotfix spike, schema/toolkit spike, and legal/rights gate are done; the legal gate is not a blocker for private work, and public launch requires a separate explicit go-ahead. Drive `PLAN.md` from the phase 4 vertical slice in order. One phase per session unless the user asks for more; finish by updating `PLAN.md`/`GOAL.md` and committing. Do not publish bulk Blizzard data or an asset pack. Definition of done: a manifest with build/locale/hotfix/tool/definitions, tested hotfix upserts/deletes/reverts, a schema/toolkit spike with the item 25 empty-vs-NULL fix, a legal/rights matrix with a go/no-go, and a vertical-slice spec with acceptance criteria and backlog.
 
-**Guardrails:** no fake completeness; no bulk client data/asset packs; display-only by default; spike before public site; community annotations never override oracles; stop and ask when scope/legal/version is unclear.
+**Guardrails:** no fake completeness; no bulk client data/asset packs; data display-only; art optional under owner risk acceptance outside repo/build/source; spike before public site; community annotations never override oracles; stop and ask when scope/legal/version is unclear.
 
 ## 12. Phase 4 completion record (2026-12-21)
 
@@ -185,7 +185,7 @@ Copy into a new session:
 | P2 validation/launch | Done (tooling); runs 01–04 executed | `toolkit/validation/` harness (50–100 entities, provenance coverage, expected-source coverage, mismatch report, `--accept` with reasons, exit 0/1/2), benchmark, load test, template, checklist, scorecard; optional FTS5 trigram sidecar; real-export run log; run 01 `expected.run01.csv` (64 entities/97 checks), report/mismatches, `VALIDATION-RUN-01.md`, `scorecard-run01.md`; run 02 re-run with `spell:87:name` accepted (96 match/1 accepted/0 unaccepted, exit 0; historical — the acceptance was based on a WotLK/Forever version mismatch in the expectation, not an export defect); run 03 against a fresh re-export with a corrected expectation/source and no `--accept` (97 match/0 mismatch/0 unaccepted, 97/97 provenance, 3 sources, exit 0), plus `expected.run03.csv`; `PHASE5-MEASUREMENTS-01.md` (429, redaction, correction turnaround, backup/restore, upgrade fixture, self-host timing); `scorecard-run03.md` (run 01/02 remain historical), `expected.run04.csv` (210 rows / 100 entities), run 04 no-`--accept` result (210 match / 0 mismatch / 210/210 provenance, 4 sources, exit 0), `VALIDATION-RUN-04.md` / `scorecard-run04.md`, `FIELD-SOURCE-MATRIX.md` (8 item-quality and 15 spell-subtext exclusions documented), `PLAN.md` updated |
 | Commit | Done in this run | P0/P1/P2 changes committed and pushed to `origin/main`; follow-up commit records this run |
 
-Verification: `python -m unittest discover -s tests` passes 67/67 with test extras (62 before the acceptance tests; +1 for the new quality-field test); `bash scripts/smoke_install.sh` passes from a clean venv and exercises the FTS sidecar; `notthott serve --help` exits 0 and CLI exit codes are 0/2/3 as required. Real-export evidence: 1.60.1.71542 (156,938,240 bytes), LIKE search p50 6.110 ms vs FTS5 0.184 ms, load p50 237.5 → 221.3 ms with 0 errors; live 429/redaction/correction/backup/upgrade/self-host measurements are in `toolkit/validation/PHASE5-MEASUREMENTS-01.md`.
+Verification: `python -m unittest discover -s tests` passes 78/78 with test extras (67 before the ask-engine scaffold; +11 for `test_ask.py`); `bash scripts/smoke_install.sh` passes from a clean venv and exercises the FTS sidecar; `notthott serve --help` exits 0 and CLI exit codes are 0/2/3 as required. Real-export evidence: 1.60.1.71542 (156,938,240 bytes), LIKE search p50 6.110 ms vs FTS5 0.184 ms, load p50 237.5 → 221.3 ms with 0 errors; live 429/redaction/correction/backup/upgrade/self-host measurements are in `toolkit/validation/PHASE5-MEASUREMENTS-01.md`.
 
 ## 13. Phase 5 validation/launch readiness
 
@@ -197,3 +197,11 @@ Verification: `python -m unittest discover -s tests` passes 67/67 with test extr
 - `toolkit/validation/PHASE5-CHECKLIST.md` is updated with run 01/02 historical, run 03 clean 97/97, run 04 clean 100/210, and the live measurements; `scorecard-run04.md` and `FIELD-SOURCE-MATRIX.md` are filled; `scorecard-run01.md`/`scorecard-run02.md` are historical. Remaining: a real upgrade from a new build/locale (fresh re-export verified 8.56 s with the same manifest counters/build key; full binary diff/next build TBD), production self-host/SLA numbers, and the separate owner go-ahead. The uptime/incident plan is prepared in `SELF-HOST.md` §9 (data still TBD).
 - `toolkit/validation/PHASE5-CLOSURE.md` inventories P0/P1/P2, records 67/67 full-suite and 27/27 focused verification, the clean smoke, CLI 0/2/3, harness exit paths, findings accounting (historical WotLK/Forever spell 87 source mismatch; run 03 clean 97/97; run 04 clean 100/210 with the item 44 quality correction), and the remaining/blocked launch gates; closure commit `4458147` plus `c285968` and `91955ca`.
 - Public launch is **NO-GO**. It requires the rights matrix re-check and a separate explicit owner go-ahead. If it happens, re-check data/art/API rights before publishing anything.
+
+## 14. Ask-engine spike (in progress)
+
+**Status:** Spec and scaffold started 2026-12-22. `ASK-ENGINE-SPIKE-SPEC.md` defines `item.fact`, `spell.fact`, and `compare.items`; `toolkit/notthott/ask.py` provides a deterministic rule-based prototype; `toolkit/tests/test_ask.py` covers 11 synthetic cases; `toolkit/validation/ask-eval-template.csv` is the eval starter; `toolkit/validation/run_ask_eval.py` runs it against a private export. Full suite passes 78/78; run 01 is 16/16 with `ASK-EVAL-RUN-01.md`. Public art is separately tracked in `ART-AND-TAKEDOWN-POLICY.md` and `OWNER-RISK-ACCEPTANCE-ART.md`.
+
+**Next:** expand the eval to a real 50–100 query set, add follow-up/correction state, build a search baseline, then decide custom-vs-reuse for the parser/dialogue core. No LLM/freeform generation; no bulk/export paths; art remains outside repo/build/source distributions.
+
+**Guardrails:** deterministic only; explicit gaps; no silent entity guessing; no bulk export; keep spike DB private; public launch still requires the separate owner decision and rights review.

@@ -65,7 +65,7 @@ Real-export evidence is in `RUN-LOG-real-export.md` (1.60.1.71542, 156,938,240 b
 - [x] Structured access logs include status/latency/path; no query strings, record data, or bodies (verified with a secret token).
 - [x] Per-route rate limits active; 429 and `Retry-After` verified.
 - [x] 400/404/503 contracts match the OpenAPI document (contract tests pass with test extras).
-- [x] No bulk/export/asset endpoints; no SQLite/audit files committed; no client-art serving; data-boundary CI check passes.
+- [x] No bulk/export/asset endpoints; no SQLite/audit files committed; client art outside repo/build/source; data-boundary CI check passes.
 - [x] Data-boundary check runs in CI and locally (`tests/test_data_boundary.py`, skipped only when test extras are absent).
 
 ## 6. Launch gates

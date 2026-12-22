@@ -1,0 +1,37 @@
+# Art Inclusion and Takedown Policy — Public Site
+
+**Status:** Owner-approved operational policy. Not legal advice and not a license or clearance from Blizzard.  
+**Scope:** Public Notthott site displaying selected client artwork/icons/screenshots from `wowf` `1.60.1.71542` (enUS).  
+**Owner risk position:** Public display is treated as permitted by community practice; no written Blizzard permission or fansite agreement has been obtained. The owner accepts the risk for the scope below.
+
+## 1. Inclusion
+
+- Art is limited to selected icons and screenshots used illustratively to identify or explain game content. No textures, models, or broader asset packs.
+- Art is chosen for a specific informational purpose, not decoration, and is kept minimal.
+- Prefer unmodified assets. Do not crop, recolor, composite, or annotate artwork in a way that alters it.
+- Each asset must be listed with source, build/locale, and the page(s) where it appears.
+- New assets require owner approval before inclusion.
+
+## 2. Storage and serving
+
+- Art is stored outside the project repository, build artifacts, source distributions, and distributable packages.
+- Art is served separately from the licensed code. The project’s code license (e.g., AGPL/GPL) does not cover Blizzard artwork and must not be represented as covering it.
+- No download buttons, ZIP/asset bundles, bulk exports, or third-party redistribution. Images are served for page display only.
+- Include attribution and a “not endorsed by Blizzard” notice where appropriate.
+
+## 3. Takedown
+
+- Request channel: `[email/form/contact]`.
+- Acknowledge requests promptly, targeting acknowledgment within 2 business days and removal/pause within [24/48] hours where feasible.
+- On a request, remove or pause the affected asset/page unless the owner documents a confirmed rights basis. Preserve a record of the request, action, and date.
+- Update affected pages to the text-only fallback if art remains disputed or removed.
+- Do not restore art without owner review and, where applicable, written confirmation.
+
+## 4. Fallback and review
+
+- Pages must remain useful with text-only content; art is illustrative, not required for the core information.
+- Re-check rights before adding new assets, changing scope, or going public if this policy was not already in place.
+- Owner review is required for any exception.
+
+**Owner:** ____________________  **Date:** ____________  
+**Next review:** ____________

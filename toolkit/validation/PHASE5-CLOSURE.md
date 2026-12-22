@@ -36,7 +36,7 @@ evidence inventory, not a launch approval. Public launch remains **NO-GO**.
 | Packaging: install, console script, serve from clean env; CI smoke | Done + verified | `scripts/smoke_install.sh` passes from a clean venv (twice, including this closure); `.github/workflows/ci.yml` installs `[test]`, runs unit tests, smoke, and compileall. |
 | Stale/conflicting logic per record; source-adapter seam; fixtures | Done + verified | `notthott/sources.py` adapter seam + `merge_records`; optional `--secondary-db`; tests for stale on build change, conflicting field keeping client primary, no-secondary unchanged; stale/conflict server tests. |
 | Structured access logs (status/latency/path, no record data); per-route limits; 429 and redaction | Done + verified | JSONL `ts/method/path/status/latency_ms/client`; search limit 30/60 s: 30×200 then 429 with `Retry-After: 60`; secret query token absent from log, path present. Other route limits documented in `SELF-HOST.md`/code. |
-| Data-boundary checks/CI: no bulk/export/asset endpoints, no SQLite/audit committed, no client-art serving | Done + verified | `tests/test_data_boundary.py` (404s, OpenAPI forbidden paths, no static/asset serving, no `.sqlite`/`.jsonl` tracked) runs in CI with test extras; `git ls-files` clean. |
+| Data-boundary checks/CI: no bulk/export/asset endpoints, no SQLite/audit committed, client art outside repo/build/source | Done + verified | `tests/test_data_boundary.py` (404s, OpenAPI forbidden paths, no static/asset serving, no `.sqlite`/`.jsonl` tracked) runs in CI with test extras; `git ls-files` clean. |
 
 ## P2 — validation/launch
 

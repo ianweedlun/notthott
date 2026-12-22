@@ -1,0 +1,2651 @@
+{
+  "db": "/tmp/reexport-spell87/wowf-1.60.1.71542.sqlite",
+  "template": "/home/ian/projects/notthott/toolkit/validation/ask-eval-template.csv",
+  "rows": 16,
+  "passed": 16,
+  "failed": 0,
+  "results": [
+    {
+      "query": "What is the item level of item 39?",
+      "intent": "item.fact",
+      "expected_status": "answered",
+      "actual_status": "answered",
+      "failures": [],
+      "result": {
+        "status": "answered",
+        "intent": "item.fact",
+        "records": [
+          {
+            "kind": "item",
+            "id": 39,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 4,
+              "subclass_id": 1,
+              "material": 7,
+              "icon_id": 134582,
+              "inventory_type": 7,
+              "name": "Recruit's Pants",
+              "description": "",
+              "item_level": 1,
+              "required_level": 1,
+              "quality_id": 0
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entity": {
+          "kind": "item",
+          "id": 39,
+          "name": "Recruit's Pants"
+        },
+        "fields": {
+          "item_level": 1
+        },
+        "missing": [],
+        "empty_text": [],
+        "provenance": {
+          "item_level": {
+            "layer": "client",
+            "source": "client:ItemSparse.ItemLevel",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          }
+        }
+      }
+    },
+    {
+      "query": "Tell me about item 39.",
+      "intent": "item.fact",
+      "expected_status": "answered",
+      "actual_status": "answered",
+      "failures": [],
+      "result": {
+        "status": "answered",
+        "intent": "item.fact",
+        "records": [
+          {
+            "kind": "item",
+            "id": 39,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 4,
+              "subclass_id": 1,
+              "material": 7,
+              "icon_id": 134582,
+              "inventory_type": 7,
+              "name": "Recruit's Pants",
+              "description": "",
+              "item_level": 1,
+              "required_level": 1,
+              "quality_id": 0
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entity": {
+          "kind": "item",
+          "id": 39,
+          "name": "Recruit's Pants"
+        },
+        "fields": {
+          "name": "Recruit's Pants",
+          "item_level": 1,
+          "quality_id": 0,
+          "required_level": 1
+        },
+        "missing": [],
+        "empty_text": [],
+        "provenance": {
+          "name": {
+            "layer": "client",
+            "source": "client:ItemSparse.Display_lang",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          },
+          "item_level": {
+            "layer": "client",
+            "source": "client:ItemSparse.ItemLevel",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          },
+          "quality_id": {
+            "layer": "client",
+            "source": "client:ItemSparse.OverallQualityID",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          },
+          "required_level": {
+            "layer": "client",
+            "source": "client:ItemSparse.RequiredLevel",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          }
+        }
+      }
+    },
+    {
+      "query": "What is the quality of item 44?",
+      "intent": "item.fact",
+      "expected_status": "answered",
+      "actual_status": "answered",
+      "failures": [],
+      "result": {
+        "status": "answered",
+        "intent": "item.fact",
+        "records": [
+          {
+            "kind": "item",
+            "id": 44,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 4,
+              "subclass_id": 1,
+              "material": 7,
+              "icon_id": 134582,
+              "inventory_type": 7,
+              "name": "Squire's Pants",
+              "description": "",
+              "item_level": 1,
+              "required_level": 1,
+              "quality_id": 0
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entity": {
+          "kind": "item",
+          "id": 44,
+          "name": "Squire's Pants"
+        },
+        "fields": {
+          "quality_id": 0
+        },
+        "missing": [],
+        "empty_text": [],
+        "provenance": {
+          "quality_id": {
+            "layer": "client",
+            "source": "client:ItemSparse.OverallQualityID",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          }
+        }
+      }
+    },
+    {
+      "query": "What is the required level of item 44?",
+      "intent": "item.fact",
+      "expected_status": "answered",
+      "actual_status": "answered",
+      "failures": [],
+      "result": {
+        "status": "answered",
+        "intent": "item.fact",
+        "records": [
+          {
+            "kind": "item",
+            "id": 44,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 4,
+              "subclass_id": 1,
+              "material": 7,
+              "icon_id": 134582,
+              "inventory_type": 7,
+              "name": "Squire's Pants",
+              "description": "",
+              "item_level": 1,
+              "required_level": 1,
+              "quality_id": 0
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entity": {
+          "kind": "item",
+          "id": 44,
+          "name": "Squire's Pants"
+        },
+        "fields": {
+          "required_level": 1
+        },
+        "missing": [],
+        "empty_text": [],
+        "provenance": {
+          "required_level": {
+            "layer": "client",
+            "source": "client:ItemSparse.RequiredLevel",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          }
+        }
+      }
+    },
+    {
+      "query": "Compare item 39 and item 44.",
+      "intent": "compare.items",
+      "expected_status": "answered",
+      "actual_status": "answered",
+      "failures": [],
+      "result": {
+        "status": "answered",
+        "intent": "compare.items",
+        "records": [
+          {
+            "kind": "item",
+            "id": 39,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 4,
+              "subclass_id": 1,
+              "material": 7,
+              "icon_id": 134582,
+              "inventory_type": 7,
+              "name": "Recruit's Pants",
+              "description": "",
+              "item_level": 1,
+              "required_level": 1,
+              "quality_id": 0
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          },
+          {
+            "kind": "item",
+            "id": 44,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 4,
+              "subclass_id": 1,
+              "material": 7,
+              "icon_id": 134582,
+              "inventory_type": 7,
+              "name": "Squire's Pants",
+              "description": "",
+              "item_level": 1,
+              "required_level": 1,
+              "quality_id": 0
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entities": [
+          {
+            "kind": "item",
+            "id": 39,
+            "name": "Recruit's Pants"
+          },
+          {
+            "kind": "item",
+            "id": 44,
+            "name": "Squire's Pants"
+          }
+        ],
+        "fields": [
+          "name",
+          "item_level",
+          "quality_id",
+          "required_level",
+          "inventory_type"
+        ],
+        "comparison": [
+          {
+            "name": "Recruit's Pants",
+            "item_level": 1,
+            "quality_id": 0,
+            "required_level": 1,
+            "inventory_type": 7
+          },
+          {
+            "name": "Squire's Pants",
+            "item_level": 1,
+            "quality_id": 0,
+            "required_level": 1,
+            "inventory_type": 7
+          }
+        ],
+        "missing": [],
+        "provenance": [
+          {
+            "name": {
+              "layer": "client",
+              "source": "client:ItemSparse.Display_lang",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "item_level": {
+              "layer": "client",
+              "source": "client:ItemSparse.ItemLevel",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "quality_id": {
+              "layer": "client",
+              "source": "client:ItemSparse.OverallQualityID",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "required_level": {
+              "layer": "client",
+              "source": "client:ItemSparse.RequiredLevel",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "inventory_type": {
+              "layer": "client",
+              "source": "client:ItemSparse.InventoryType",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            }
+          },
+          {
+            "name": {
+              "layer": "client",
+              "source": "client:ItemSparse.Display_lang",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "item_level": {
+              "layer": "client",
+              "source": "client:ItemSparse.ItemLevel",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "quality_id": {
+              "layer": "client",
+              "source": "client:ItemSparse.OverallQualityID",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "required_level": {
+              "layer": "client",
+              "source": "client:ItemSparse.RequiredLevel",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "inventory_type": {
+              "layer": "client",
+              "source": "client:ItemSparse.InventoryType",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "query": "What does spell 56 do?",
+      "intent": "spell.fact",
+      "expected_status": "answered",
+      "actual_status": "answered",
+      "failures": [],
+      "result": {
+        "status": "answered",
+        "intent": "spell.fact",
+        "records": [
+          {
+            "kind": "spell",
+            "id": 56,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "name": "Stun",
+              "subtext": "",
+              "description": "Stuns target for $d.",
+              "aura_description": "Stunned."
+            },
+            "missing": [],
+            "provenance": {
+              "name": {
+                "layer": "client",
+                "source": "client:SpellName.Name_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subtext": {
+                "layer": "client",
+                "source": "client:Spell.NameSubtext_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:Spell.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "aura_description": {
+                "layer": "client",
+                "source": "client:Spell.AuraDescription_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entity": {
+          "kind": "spell",
+          "id": 56,
+          "name": "Stun"
+        },
+        "fields": {
+          "description": "Stuns target for $d.",
+          "aura_description": "Stunned."
+        },
+        "missing": [],
+        "empty_text": [],
+        "provenance": {
+          "description": {
+            "layer": "client",
+            "source": "client:Spell.Description_lang",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          },
+          "aura_description": {
+            "layer": "client",
+            "source": "client:Spell.AuraDescription_lang",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          }
+        }
+      }
+    },
+    {
+      "query": "Tell me about spell 67.",
+      "intent": "spell.fact",
+      "expected_status": "answered",
+      "actual_status": "answered",
+      "failures": [],
+      "result": {
+        "status": "answered",
+        "intent": "spell.fact",
+        "records": [
+          {
+            "kind": "spell",
+            "id": 67,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "name": "Vindication",
+              "subtext": "Rank 1",
+              "description": "",
+              "aura_description": "Strength and Agility reduced by $s1%."
+            },
+            "missing": [],
+            "provenance": {
+              "name": {
+                "layer": "client",
+                "source": "client:SpellName.Name_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subtext": {
+                "layer": "client",
+                "source": "client:Spell.NameSubtext_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:Spell.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "aura_description": {
+                "layer": "client",
+                "source": "client:Spell.AuraDescription_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entity": {
+          "kind": "spell",
+          "id": 67,
+          "name": "Vindication"
+        },
+        "fields": {
+          "name": "Vindication",
+          "subtext": "Rank 1",
+          "description": "",
+          "aura_description": "Strength and Agility reduced by $s1%."
+        },
+        "missing": [],
+        "empty_text": [
+          "description"
+        ],
+        "provenance": {
+          "name": {
+            "layer": "client",
+            "source": "client:SpellName.Name_lang",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          },
+          "subtext": {
+            "layer": "client",
+            "source": "client:Spell.NameSubtext_lang",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          },
+          "description": {
+            "layer": "client",
+            "source": "client:Spell.Description_lang",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          },
+          "aura_description": {
+            "layer": "client",
+            "source": "client:Spell.AuraDescription_lang",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          }
+        }
+      }
+    },
+    {
+      "query": "What is the name of spell 143?",
+      "intent": "spell.fact",
+      "expected_status": "answered",
+      "actual_status": "answered",
+      "failures": [],
+      "result": {
+        "status": "answered",
+        "intent": "spell.fact",
+        "records": [
+          {
+            "kind": "spell",
+            "id": 143,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "name": "Fireball",
+              "subtext": "Rank 2",
+              "description": "Hurls a fiery ball that causes $s1 Fire damage and an additional $o2 Fire damage over $d.",
+              "aura_description": "$s2 Fire damage every $t2 seconds."
+            },
+            "missing": [],
+            "provenance": {
+              "name": {
+                "layer": "client",
+                "source": "client:SpellName.Name_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subtext": {
+                "layer": "client",
+                "source": "client:Spell.NameSubtext_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:Spell.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "aura_description": {
+                "layer": "client",
+                "source": "client:Spell.AuraDescription_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entity": {
+          "kind": "spell",
+          "id": 143,
+          "name": "Fireball"
+        },
+        "fields": {
+          "name": "Fireball"
+        },
+        "missing": [],
+        "empty_text": [],
+        "provenance": {
+          "name": {
+            "layer": "client",
+            "source": "client:SpellName.Name_lang",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          }
+        }
+      }
+    },
+    {
+      "query": "What is the item level of item 121?",
+      "intent": "item.fact",
+      "expected_status": "answered",
+      "actual_status": "answered",
+      "failures": [],
+      "result": {
+        "status": "answered",
+        "intent": "item.fact",
+        "records": [
+          {
+            "kind": "item",
+            "id": 121,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 4,
+              "subclass_id": 1,
+              "material": 7,
+              "icon_id": 132539,
+              "inventory_type": 8,
+              "name": "Thug Boots",
+              "description": "",
+              "item_level": 1,
+              "required_level": 0,
+              "quality_id": 1
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entity": {
+          "kind": "item",
+          "id": 121,
+          "name": "Thug Boots"
+        },
+        "fields": {
+          "item_level": 1
+        },
+        "missing": [],
+        "empty_text": [],
+        "provenance": {
+          "item_level": {
+            "layer": "client",
+            "source": "client:ItemSparse.ItemLevel",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          }
+        }
+      }
+    },
+    {
+      "query": "What is the item level of item 999999?",
+      "intent": "item.fact",
+      "expected_status": "not_found",
+      "actual_status": "not_found",
+      "failures": [],
+      "result": {
+        "status": "not_found",
+        "intent": "item.fact",
+        "records": [],
+        "reason": "item_999999_not_found",
+        "candidates": []
+      }
+    },
+    {
+      "query": "What does spell 999999 do?",
+      "intent": "spell.fact",
+      "expected_status": "not_found",
+      "actual_status": "not_found",
+      "failures": [],
+      "result": {
+        "status": "not_found",
+        "intent": "spell.fact",
+        "records": [],
+        "reason": "spell_999999_not_found",
+        "candidates": []
+      }
+    },
+    {
+      "query": "What is the item level of Worn Shortsword?",
+      "intent": "item.fact",
+      "expected_status": "answered",
+      "actual_status": "answered",
+      "failures": [],
+      "result": {
+        "status": "answered",
+        "intent": "item.fact",
+        "records": [
+          {
+            "kind": "item",
+            "id": 25,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 2,
+              "subclass_id": 7,
+              "material": 1,
+              "icon_id": 135274,
+              "inventory_type": 21,
+              "name": "Worn Shortsword",
+              "description": "",
+              "item_level": 2,
+              "required_level": 1,
+              "quality_id": 1
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entity": {
+          "kind": "item",
+          "id": 25,
+          "name": "Worn Shortsword"
+        },
+        "fields": {
+          "item_level": 2
+        },
+        "missing": [],
+        "empty_text": [],
+        "provenance": {
+          "item_level": {
+            "layer": "client",
+            "source": "client:ItemSparse.ItemLevel",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          }
+        }
+      }
+    },
+    {
+      "query": "Compare item 17 and item 25.",
+      "intent": "compare.items",
+      "expected_status": "partial",
+      "actual_status": "partial",
+      "failures": [],
+      "result": {
+        "status": "partial",
+        "intent": "compare.items",
+        "records": [
+          {
+            "kind": "item",
+            "id": 17,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "partial",
+            "fields": {
+              "class_id": 4,
+              "subclass_id": 4,
+              "material": 6,
+              "icon_id": 132759,
+              "inventory_type": 4,
+              "name": null,
+              "description": null,
+              "item_level": null,
+              "required_level": null,
+              "quality_id": null
+            },
+            "missing": [
+              "name",
+              "description",
+              "item_level",
+              "required_level",
+              "quality_id"
+            ],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:Item.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "not_available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "not_available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "not_available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "not_available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "not_available"
+              }
+            },
+            "gaps": [
+              "item_sparse_missing"
+            ]
+          },
+          {
+            "kind": "item",
+            "id": 25,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 2,
+              "subclass_id": 7,
+              "material": 1,
+              "icon_id": 135274,
+              "inventory_type": 21,
+              "name": "Worn Shortsword",
+              "description": "",
+              "item_level": 2,
+              "required_level": 1,
+              "quality_id": 1
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [
+          "item_sparse_missing"
+        ],
+        "availability": "partial",
+        "entities": [
+          {
+            "kind": "item",
+            "id": 17,
+            "name": null
+          },
+          {
+            "kind": "item",
+            "id": 25,
+            "name": "Worn Shortsword"
+          }
+        ],
+        "fields": [
+          "name",
+          "item_level",
+          "quality_id",
+          "required_level",
+          "inventory_type"
+        ],
+        "comparison": [
+          {
+            "name": null,
+            "item_level": null,
+            "quality_id": null,
+            "required_level": null,
+            "inventory_type": 4
+          },
+          {
+            "name": "Worn Shortsword",
+            "item_level": 2,
+            "quality_id": 1,
+            "required_level": 1,
+            "inventory_type": 21
+          }
+        ],
+        "missing": [
+          "name",
+          "item_level",
+          "quality_id",
+          "required_level"
+        ],
+        "provenance": [
+          {
+            "name": {
+              "layer": "client",
+              "source": "client:ItemSparse.Display_lang",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "not_available"
+            },
+            "item_level": {
+              "layer": "client",
+              "source": "client:ItemSparse.ItemLevel",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "not_available"
+            },
+            "quality_id": {
+              "layer": "client",
+              "source": "client:ItemSparse.OverallQualityID",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "not_available"
+            },
+            "required_level": {
+              "layer": "client",
+              "source": "client:ItemSparse.RequiredLevel",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "not_available"
+            },
+            "inventory_type": {
+              "layer": "client",
+              "source": "client:Item.InventoryType",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            }
+          },
+          {
+            "name": {
+              "layer": "client",
+              "source": "client:ItemSparse.Display_lang",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "item_level": {
+              "layer": "client",
+              "source": "client:ItemSparse.ItemLevel",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "quality_id": {
+              "layer": "client",
+              "source": "client:ItemSparse.OverallQualityID",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "required_level": {
+              "layer": "client",
+              "source": "client:ItemSparse.RequiredLevel",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            },
+            "inventory_type": {
+              "layer": "client",
+              "source": "client:ItemSparse.InventoryType",
+              "build": "1.60.1.71542",
+              "locale": "enUS",
+              "tool": "forever-db v0.2.0",
+              "exported_at": "2026-12-22T01:34:11Z",
+              "status": "available"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "query": "What does spell 3 do?",
+      "intent": "spell.fact",
+      "expected_status": "partial",
+      "actual_status": "partial",
+      "failures": [],
+      "result": {
+        "status": "partial",
+        "intent": "spell.fact",
+        "records": [
+          {
+            "kind": "spell",
+            "id": 3,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "name": "Word of Mass Recall (OLD)",
+              "subtext": "",
+              "description": "",
+              "aura_description": ""
+            },
+            "missing": [],
+            "provenance": {
+              "name": {
+                "layer": "client",
+                "source": "client:SpellName.Name_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subtext": {
+                "layer": "client",
+                "source": "client:Spell.NameSubtext_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:Spell.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "aura_description": {
+                "layer": "client",
+                "source": "client:Spell.AuraDescription_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entity": {
+          "kind": "spell",
+          "id": 3,
+          "name": "Word of Mass Recall (OLD)"
+        },
+        "fields": {
+          "description": "",
+          "aura_description": ""
+        },
+        "missing": [],
+        "empty_text": [
+          "description",
+          "aura_description"
+        ],
+        "provenance": {
+          "description": {
+            "layer": "client",
+            "source": "client:Spell.Description_lang",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          },
+          "aura_description": {
+            "layer": "client",
+            "source": "client:Spell.AuraDescription_lang",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          }
+        }
+      }
+    },
+    {
+      "query": "Tell me about spell 3.",
+      "intent": "spell.fact",
+      "expected_status": "partial",
+      "actual_status": "partial",
+      "failures": [],
+      "result": {
+        "status": "partial",
+        "intent": "spell.fact",
+        "records": [
+          {
+            "kind": "spell",
+            "id": 3,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "name": "Word of Mass Recall (OLD)",
+              "subtext": "",
+              "description": "",
+              "aura_description": ""
+            },
+            "missing": [],
+            "provenance": {
+              "name": {
+                "layer": "client",
+                "source": "client:SpellName.Name_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subtext": {
+                "layer": "client",
+                "source": "client:Spell.NameSubtext_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:Spell.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "aura_description": {
+                "layer": "client",
+                "source": "client:Spell.AuraDescription_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entity": {
+          "kind": "spell",
+          "id": 3,
+          "name": "Word of Mass Recall (OLD)"
+        },
+        "fields": {
+          "name": "Word of Mass Recall (OLD)",
+          "subtext": "",
+          "description": "",
+          "aura_description": ""
+        },
+        "missing": [],
+        "empty_text": [
+          "subtext",
+          "description",
+          "aura_description"
+        ],
+        "provenance": {
+          "name": {
+            "layer": "client",
+            "source": "client:SpellName.Name_lang",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          },
+          "subtext": {
+            "layer": "client",
+            "source": "client:Spell.NameSubtext_lang",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          },
+          "description": {
+            "layer": "client",
+            "source": "client:Spell.Description_lang",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          },
+          "aura_description": {
+            "layer": "client",
+            "source": "client:Spell.AuraDescription_lang",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          }
+        }
+      }
+    },
+    {
+      "query": "Compare item 25 and item 999999.",
+      "intent": "compare.items",
+      "expected_status": "not_found",
+      "actual_status": "not_found",
+      "failures": [],
+      "result": {
+        "status": "not_found",
+        "intent": "compare.items",
+        "records": [],
+        "reason": "compare_entity_not_resolved",
+        "candidates": []
+      }
+    }
+  ]
+}

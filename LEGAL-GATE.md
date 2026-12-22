@@ -28,7 +28,7 @@ The plan's earlier line that the Legal FAQ "supports a noncommercial, fansite-st
 |---|---|---|
 | G1 Written permission/fansite agreement for public client-data display and derived data | Blizzard or authorized program covers public display, derived data, API, art/screenshots, duration, revocation, territory, attribution | No public client-data site/API |
 | G2 Data strategy | Choose and document: written permission, registered API-only, or original/user-generated only; no silent mixing | Private/local only |
-| G3 Art/icon policy | Text-only default; approved assets/screenshots only with license; no asset pack | Text-only or no public pages |
+| G3 Art/icon policy | Art optional under owner risk acceptance; approved icons/screenshots only; outside repo/build/source; no asset pack/downloads | Takedown/rollback or no public pages |
 | G4 API compliance | Registered app; full ToU; rate limits; no premium/monetization; privacy policy; breach notice; attribution; deletion/revocation | No public API |
 | G5 Licenses | Contributor agreement (CC BY 4.0 proposed); code license decision; schema license; third-party notices | No public code/annotation release under a clear license |
 | G6 Name/domain/trademark | Clearance search; domain check; avoid Blizzard marks; disclaimer | Another name/domain |
@@ -39,7 +39,7 @@ The plan's earlier line that the Legal FAQ "supports a noncommercial, fansite-st
 
 **May:** design/build privately with the private spike DB or synthetic fixtures; implement the canonical read model, provenance, availability, correction flow, audit log, and self-host docs; use public official sources for validation with short quotes; keep spike DBs private.
 
-**Must not:** publish a site/API/data dump/art pack; serve client-derived data publicly; claim "display-only" as a legal basis; use client art/icons/assets; provide bulk export; let annotations override oracles.
+**Must not:** publish a site/API/data dump/art pack; serve client-derived data publicly; claim "display-only" as a legal basis; serve client art from repo/build/source or without owner approval; provide bulk export; let annotations override oracles.
 
 Text-only pages reduce art/icon exposure but do **not** solve the client-data display question. Names, levels, and item text are still client data.
 
