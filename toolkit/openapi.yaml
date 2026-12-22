@@ -1,24 +1,37 @@
 openapi: 3.1.0
 info:
-  title: Notthott Read API (spike)
-  version: 0.1.0
+  title: Notthott Read API
+  version: 0.2.0
   description: |
-    Read-only single-record API spike. No bulk export, no asset pack, no writes.
-    The api and world layers are not wired; missing data is explicit.
-    This is a stub for the phase 4 vertical slice, not a public service.
+    Read-only single-record API for the local Notthott vertical slice.
+
+    The surface is deliberately small: item detail, spell detail, capped search,
+    and the export/build/hotfix manifest. There is no bulk export, no download
+    path, no asset serving, and no write endpoint. Corrections are separate
+    HTML/admin intake and append-only audit; they never change the source export.
+
+    Missing data is explicit. A record can be `available`, `partial`,
+    `not_available`, `stale`, or `conflicting`; missing fields are named and
+    carry provenance. `stale`/`conflicting` come from an optional secondary
+    source adapter, never from invented values.
+
+    This is a private/local slice, not a public service. Public launch remains
+    a separate explicit owner decision after the rights matrix is re-checked.
 servers:
-  - url: https://example.invalid/v1
+  - url: https://example.invalid
 paths:
-  /items/{itemId}:
+  /api/v1/items/{itemId}:
     get:
       operationId: getItem
       summary: Read one item by ID
+      description: Returns the canonical item record, including availability, missing fields, provenance, and gaps. Unknown IDs return HTTP 404 with an explicit `not_available` record.
       parameters:
         - name: itemId
           in: path
           required: true
           schema:
             type: integer
+            minimum: 1
       responses:
         '200':
           description: Item record (may be partial)
@@ -26,18 +39,36 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ItemRecord'
+        '400':
+          description: Invalid item ID (non-integer or less than 1)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
-          description: Unknown item ID
-  /spells/{spellId}:
+          description: Unknown item ID; body is an explicit `not_available` record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemRecord'
+        '503':
+          description: Source export unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/spells/{spellId}:
     get:
       operationId: getSpell
       summary: Read one spell by ID
+      description: Returns the canonical spell record, including availability, missing text fields, provenance, and gaps. Unknown IDs return HTTP 404 with an explicit `not_available` record.
       parameters:
         - name: spellId
           in: path
           required: true
           schema:
             type: integer
+            minimum: 1
       responses:
         '200':
           description: Spell record (may be partial)
@@ -45,31 +76,75 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SpellRecord'
-        '404':
-          description: Unknown spell ID
-  /gaps:
-    get:
-      operationId: listGaps
-      summary: List the gap registry
-      parameters:
-        - name: status
-          in: query
-          required: false
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Gap entries
+        '400':
+          description: Invalid spell ID (non-integer or less than 1)
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Gap'
-  /manifest:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown spell ID; body is an explicit `not_available` record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpellRecord'
+        '503':
+          description: Source export unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/search:
+    get:
+      operationId: search
+      summary: Search items and spells by name or ID
+      description: Capped search across item and spell names/IDs. Returns at most 20 results. A missing/blank `q` or a `limit` outside 1..20 is a 400. `limit=21` or higher is rejected rather than truncated.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: limit
+          in: query
+          required: false
+          description: Maximum results, capped at 20.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+            default: 20
+      responses:
+        '200':
+          description: Up to `limit` results (default 20)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResult'
+        '400':
+          description: Missing/blank `q`, non-integer `limit`, or `limit` outside 1..20
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Per-route rate limit exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Source export unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/manifest:
     get:
       operationId: getManifest
       summary: Get the export/build/hotfix manifest
+      description: Canonical build/locale/hotfix/tool/export/table/gap counters. Export counters are null with an explicit note when no summary was supplied.
       responses:
         '200':
           description: Canonical manifest
@@ -77,87 +152,227 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Manifest'
+        '503':
+          description: Source export unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 components:
   schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: Stable machine-readable error code.
+        detail:
+          type: string
+          description: Optional human-readable detail. Never contains record data.
+        max:
+          type: integer
+          description: Maximum allowed value for a limit error.
+        retry_after:
+          type: integer
+          description: Seconds to wait before retrying a rate-limited request.
+    SearchHit:
+      type: object
+      required: [kind, id]
+      properties:
+        kind:
+          type: string
+          enum: [item, spell]
+        id:
+          type: integer
+        name:
+          type: [string, 'null']
+    SearchResult:
+      type: object
+      required: [query, limit, count, results]
+      properties:
+        query:
+          type: string
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 20
+        count:
+          type: integer
+          minimum: 0
+          maximum: 20
+        results:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/SearchHit'
     Availability:
       type: string
       enum: [available, partial, not_available, stale, conflicting]
     Provenance:
       type: object
+      required: [layer, source, status]
       properties:
-        layer: {type: string}
-        source: {type: string}
-        build: {type: string}
-        locale: {type: string}
-        tool: {type: string}
-        exported_at: {type: string}
-        status: {type: string, enum: [available, not_available, stale, conflicting]}
+        layer:
+          type: string
+          enum: [client, api, world, derived]
+        source:
+          type: string
+        build:
+          type: [string, 'null']
+        locale:
+          type: [string, 'null']
+        tool:
+          type: [string, 'null']
+        exported_at:
+          type: [string, 'null']
+        status:
+          type: string
+          enum: [available, not_available, stale, conflicting]
     RecordBase:
       type: object
+      required: [kind, id, build, hotfix, exported_at, layers, availability, fields, missing, provenance, gaps]
       properties:
-        kind: {type: string}
-        id: {type: integer}
+        kind:
+          type: string
+          enum: [item, spell]
+        id:
+          type: integer
         build:
           type: object
+          required: [version, locale]
           properties:
-            version: {type: string}
-            build_key: {type: [string, 'null']}
-            locale: {type: string}
-            source: {type: string}
+            version:
+              type: [string, 'null']
+            build_key:
+              type: [string, 'null']
+            locale:
+              type: [string, 'null']
+            source:
+              type: [string, 'null']
         hotfix:
           type: object
+          required: [status]
           properties:
-            status: {type: string}
-            dbcache_sha256: {type: [string, 'null']}
-        exported_at: {type: [string, 'null']}
+            status:
+              type: string
+            dbcache_sha256:
+              type: [string, 'null']
+        exported_at:
+          type: [string, 'null']
         layers:
           type: object
-          additionalProperties: {type: string}
-        availability: {$ref: '#/components/schemas/Availability'}
-        fields: {type: object}
+          additionalProperties:
+            type: string
+        availability:
+          $ref: '#/components/schemas/Availability'
+        fields:
+          type: object
+          additionalProperties: true
         missing:
           type: array
-          items: {type: string}
+          items:
+            type: string
         provenance:
           type: object
           additionalProperties:
             $ref: '#/components/schemas/Provenance'
         gaps:
           type: array
-          items: {type: string}
+          items:
+            type: string
+        conflicts:
+          type: array
+          description: Present when a secondary source disagrees with the client source. Client values remain primary.
+          items:
+            $ref: '#/components/schemas/Conflict'
+        stale:
+          type: object
+          description: Present when a secondary source is older/different on build/locale/hotfix.
+          properties:
+            reasons:
+              type: array
+              items:
+                type: string
+        secondary:
+          type: object
+          description: Metadata from the optional secondary source adapter; never merged into client fields silently.
+          properties:
+            build:
+              type: object
+            hotfix:
+              type: object
+            exported_at:
+              type: [string, 'null']
+        secondary_fields:
+          type: object
+          additionalProperties: true
+          description: Secondary source values, shown for review when a conflict exists.
+    Conflict:
+      type: object
+      required: [field, client, secondary]
+      properties:
+        field:
+          type: string
+        client:
+          description: Client/source value; may be null.
+        secondary:
+          description: Secondary source value; may be null.
     ItemRecord:
       allOf:
         - $ref: '#/components/schemas/RecordBase'
         - type: object
           properties:
-            kind: {const: item}
+            kind:
+              const: item
     SpellRecord:
       allOf:
         - $ref: '#/components/schemas/RecordBase'
         - type: object
           properties:
-            kind: {const: spell}
+            kind:
+              const: spell
     Gap:
       type: object
+      required: [id]
       properties:
-        id: {type: string}
-        title: {type: string}
-        layer: {type: string}
-        scope: {type: string}
-        status: {type: string}
-        evidence: {type: string}
-        impact: {type: string}
-        workaround: {type: string}
-        next_step: {type: string}
+        id:
+          type: string
+        title:
+          type: string
+        layer:
+          type: string
+        scope:
+          type: string
+        status:
+          type: string
+        evidence:
+          type: string
+        impact:
+          type: string
+        workaround:
+          type: string
+        next_step:
+          type: string
     Manifest:
       type: object
+      required: [schema_version, product, build, hotfix, tool, export, tables, layers, gaps]
       properties:
-        schema_version: {type: integer}
-        product: {type: string}
-        build: {type: object}
-        hotfix: {type: object}
-        tool: {type: object}
-        export: {type: object}
-        tables: {type: object}
-        layers: {type: object}
-        gaps: {type: object}
+        schema_version:
+          type: integer
+        product:
+          type: [string, 'null']
+        build:
+          type: object
+        hotfix:
+          type: object
+        tool:
+          type: object
+        export:
+          type: object
+        tables:
+          type: object
+        layers:
+          type: object
+        gaps:
+          type: object

@@ -7,3 +7,10 @@ __pycache__/
 *.sqlite
 *.sqlite3
 *.db
+build/
+dist/
+*.egg-info/
+.venv/
+venv/
+access.jsonl
+corrections.jsonl

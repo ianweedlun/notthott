@@ -45,6 +45,8 @@ def _build_parser() -> argparse.ArgumentParser:
     ps.add_argument("--host", default="127.0.0.1", help="bind host (default: localhost)")
     ps.add_argument("--port", type=int, default=8000, help="bind port (default: 8000)")
     ps.add_argument("--audit", default="corrections.jsonl", help="correction audit log path")
+    ps.add_argument("--log", default="", help="structured JSONL access log path (default: stderr)")
+    ps.add_argument("--secondary-db", default=None, help="optional second read-only export for stale/conflict checks")
     return p
 
 

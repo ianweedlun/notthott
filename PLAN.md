@@ -1,6 +1,6 @@
 # Notthott — Project Plan
 
-**Status:** draft v0.2 (phase 3 legal gate complete; phase 4 next)  
+**Status:** phase 4 vertical slice complete for private/local work; P0/P1/P2 tooling implemented; phase 5 validation/launch templates ready. Public launch NO-GO pending a separate explicit owner go-ahead and a re-checked rights matrix.
 **Last updated:** 2026-12-21  
 **Owner:** IanWeedlun / Notthott  
 **Scope:** WoW: Forever only. No Retail/Classic mixing.
@@ -126,10 +126,16 @@ Open legal items: public-display basis for client data; art/icon policy; API dis
 1. **Local install/DBCache hotfix spike — done 2026-12-21** (see §4 and the manifest).
 2. **Schema/toolkit spike — done 2026-12-21** (see §4b, `toolkit/`, spike report).
 3. **Legal gate — complete 2026-12-21.** Asset-by-asset matrix at `/home/ian/wow-kb/notthott-legal-rights-matrix.md`, summary `LEGAL-GATE.md`, and go/no-go in §10. Owner has since stated the legal gate is not a blocker for phase 4/private work; public launch remains a separate explicit go-ahead.
-4. **Vertical slice — spec + first local slice built 2026-12-21** (`VERTICAL-SLICE.md`;
-   `toolkit/notthott/server.py`, `notthott serve`: capped search, detail pages, banner,
-   provenance, correction intake/audit, review queue; 20 tests pass). Remaining backlog:
-   P1 packaging/stale-conflict/observability, P2 validation harness; no public deployment.
+4. **Vertical slice — implemented 2026-12-21** (`VERTICAL-SLICE.md`; `toolkit/notthott/server.py`,
+   `notthott serve`: capped search, detail pages, banner, provenance, correction intake/audit,
+   review queue; 20 original tests). P0 added OpenAPI parity/negative tests, spell/not-found
+   detail tests, review validation, and `serve --help`/exit-code checks. P1 added the self-host
+   runbook, clean-install packaging smoke + CI, stale/conflict merging with a source-adapter seam,
+   structured redacted access logs, per-route rate limits, and data-boundary checks/CI. P2 added
+   the 50–100 entity harness, benchmark/load tooling, phase 5 checklist/scorecard templates, and
+   this plan update. Remaining: run the harness against a real permissioned export with
+   official-source expectations, record benchmark/load numbers, and keep public launch behind
+   a separate explicit owner go-ahead. No public deployment.
 5. **Validate/launch** — 50–100 known entities against official sources; measure provenance coverage, uptime, correction turnaround, self-host; announce known gaps; parity scorecard later, not a launch excuse.
 
 ## 9. Open decisions
@@ -165,3 +171,24 @@ Copy into a new session:
 > Make Notthott reproducible and shippable without pretending completeness. The local install/DBCache hotfix spike, schema/toolkit spike, and legal/rights gate are done; the legal gate is not a blocker for private work, and public launch requires a separate explicit go-ahead. Drive `PLAN.md` from the phase 4 vertical slice in order. One phase per session unless the user asks for more; finish by updating `PLAN.md`/`GOAL.md` and committing. Do not publish bulk Blizzard data or an asset pack. Definition of done: a manifest with build/locale/hotfix/tool/definitions, tested hotfix upserts/deletes/reverts, a schema/toolkit spike with the item 25 empty-vs-NULL fix, a legal/rights matrix with a go/no-go, and a vertical-slice spec with acceptance criteria and backlog.
 
 **Guardrails:** no fake completeness; no bulk client data/asset packs; display-only by default; spike before public site; community annotations never override oracles; stop and ask when scope/legal/version is unclear.
+
+## 12. Phase 4 completion record (2026-12-21)
+
+| Work | Status | Evidence |
+|---|---|---|
+| P0 OpenAPI surface | Done | `toolkit/openapi.yaml` exposes only `/api/v1/items/{itemId}`, `/api/v1/spells/{spellId}`, `/api/v1/search`, `/api/v1/manifest`; 400/404/503 documented (429 on search); old root paths removed |
+| P0 contract parity | Done | `tests/test_openapi_contract.py`: exact paths, schemas, search cap, 400/404/429/503 real responses |
+| P0 negative/validation | Done | `/api/v1/export`, `/bulk`, `/assets/*` 404; `limit=0`, missing/blank `q`, non-integer limit 400; no-op corrections 400; spell/not-found detail pages; review status/nonexistent validation; `serve --help` and exit 0/2/3 |
+| P1 self-host/packaging | Done | `SELF-HOST.md`; `scripts/smoke_install.sh`; `.github/workflows/ci.yml`; clean venv install + console script + serve smoke passed |
+| P1 stale/conflict/observability | Done | `notthott/sources.py` adapter seam + `merge_records`; optional `--secondary-db`; JSONL access logs (path only, no query/body) with latency/status; per-route rate limits and 429/`Retry-After`; data-boundary tests |
+| P2 validation/launch | Done | `toolkit/validation/` harness (50–100 entities, provenance coverage, mismatch report), benchmark, load test, template, checklist, scorecard; `PLAN.md` updated |
+| Commit | Done in this run | P0/P1/P2 changes committed; push remains blocked until `gh` auth/SSH is available |
+
+Verification: `python -m unittest discover -s tests` passes 53/53; `bash scripts/smoke_install.sh` passes from a clean venv; `notthott serve --help` exits 0.
+
+## 13. Phase 5 validation/launch readiness
+
+- `toolkit/validation/harness.py` validates 50–100 entities against expected values read from official sources, reports provenance coverage and mismatches, and exits 0/1/2.
+- `toolkit/validation/benchmark.py` and `loadtest.py` measure detail/capped search latency and load the read-only routes without bulk behavior; the load test checks `/api/v1/export` remains 404.
+- `toolkit/validation/PHASE5-CHECKLIST.md` and `scorecard-template.md` define the remaining evidence: entity selection, official-source capture, mismatch triage, benchmark/load numbers, self-host/backup/restore, uptime, correction turnaround, known gaps, rights re-check, and the separate owner go-ahead.
+- Public launch is **NO-GO**. It requires the rights matrix re-check and a separate explicit owner go-ahead. If it happens, re-check data/art/API rights before publishing anything.

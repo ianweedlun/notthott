@@ -1,0 +1,29 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install toolkit with test extras
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e "./toolkit[test]"
+
+      - name: Unit tests
+        run: cd toolkit && python -m unittest discover -s tests -v
+
+      - name: Clean-env packaging smoke
+        run: bash scripts/smoke_install.sh
+
+      - name: Compile
+        run: python -m compileall -q toolkit/notthott toolkit/validation

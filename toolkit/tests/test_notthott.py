@@ -265,7 +265,8 @@ class ServerTests(unittest.TestCase):
         self.db = str(Path(self.tmp.name) / "export.sqlite")
         make_db(self.db)
         self.audit = str(Path(self.tmp.name) / "corrections.jsonl")
-        self.httpd = make_server(self.db, self.audit, "127.0.0.1", 0)
+        self.log = str(Path(self.tmp.name) / "access.jsonl")
+        self.httpd = make_server(self.db, self.audit, "127.0.0.1", 0, log_path=self.log)
         self.port = self.httpd.server_address[1]
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
         self.thread.start()

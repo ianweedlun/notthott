@@ -9,11 +9,14 @@ description = "Read-only schema/CLI/SDK spike for the Notthott Forever reference
 requires-python = ">=3.10"
 dependencies = []
 
+[project.optional-dependencies]
+test = ["PyYAML>=6", "jsonschema>=4"]
+
 [project.scripts]
 notthott = "notthott.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["notthott*"]
+include = ["notthott*", "validation*"]
 
 [tool.setuptools.package-data]
 notthott = ["data/*.json"]

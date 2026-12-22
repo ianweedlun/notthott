@@ -1,23 +1,27 @@
 """Local read-only vertical slice: search, detail, correction intake, audit.
 
 Runs against a private SQLite export. Binds to localhost by default; no bulk
-export and no asset serving.
+export and no asset serving. The API surface is limited to the four paths in
+``toolkit/openapi.yaml``; anything else under ``/api/v1/`` is a JSON 404.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import sqlite3
 import sys
+import time
 import uuid
-import argparse
+from collections import defaultdict, deque
 from datetime import datetime, timezone
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Lock
 from urllib.parse import parse_qs, urlparse
 
-from . import manifest, schema
+from . import manifest, schema, sources
 
 MAX_RESULTS = 20
 ITEM_FIELDS = (
@@ -33,6 +37,17 @@ ITEM_FIELDS = (
     "quality_id",
 )
 SPELL_FIELDS = ("name", "subtext", "description", "aura_description")
+RATE_WINDOW_SECONDS = 60.0
+
+DEFAULT_RATE_LIMITS = {
+    "page": 120,
+    "search": 30,
+    "item_detail": 60,
+    "spell_detail": 60,
+    "manifest": 30,
+    "correction": 5,
+    "admin": 10,
+}
 
 
 def _now() -> str:
@@ -185,8 +200,7 @@ def _search_html(conn: sqlite3.Connection, query: str) -> str:
     return form + f"<p><strong>{len(rows)}</strong> result(s), cap {MAX_RESULTS}.</p><ul>{''.join(items)}</ul>"
 
 
-def _detail_html(conn: sqlite3.Connection, kind: str, ident: int) -> tuple[int, str]:
-    rec = schema.item(conn, ident) if kind == "item" else schema.spell(conn, ident)
+def _detail_html(conn: sqlite3.Connection, kind: str, ident: int, rec: dict) -> tuple[int, str]:
     banner = _banner_html(conn)
     if rec["availability"] == "not_available":
         body = f"<h1>Not available</h1><p>No {escape(kind)} record with ID {ident}.</p>{banner}"
@@ -209,10 +223,39 @@ def _detail_html(conn: sqlite3.Connection, kind: str, ident: int) -> tuple[int, 
     missing = ", ".join(rec.get("missing") or []) or "—"
     gaps = ", ".join(rec.get("gaps") or []) or "—"
     name = rec["fields"].get("name") or "not available"
+
+    extra = ""
+    conflicts = rec.get("conflicts") or []
+    if conflicts:
+        rows = "".join(
+            "<tr>"
+            f"<td>{escape(c.get('field', '—'))}</td>"
+            f"<td>{_fmt(c.get('client'))}</td>"
+            f"<td>{_fmt(c.get('secondary'))}</td>"
+            "</tr>"
+            for c in conflicts
+        )
+        extra += (
+            "<section><h2>Secondary source conflicts</h2>"
+            "<table><tr><th>Field</th><th>Client</th><th>Secondary</th></tr>"
+            f"{rows}</table>"
+            "<p class=\"muted\">The client value remains primary; review the secondary value and open a correction.</p>"
+            "</section>"
+        )
+    stale = rec.get("stale") or {}
+    if stale.get("reasons"):
+        extra += (
+            "<section><h2>Stale secondary source</h2>"
+            f"<p>{escape('; '.join(stale.get('reasons') or []))}</p>"
+            "<p class=\"muted\">The client value remains primary; do not treat the secondary snapshot as current.</p>"
+            "</section>"
+        )
+
     body = f"""
 <h1>{escape(kind.title())} {ident} — {escape(name)}</h1>
 {_badge(rec['availability'])}
 {banner}
+{extra}
 <section><h2>Fields</h2><table>{field_rows}</table></section>
 <section><h2>Missing / gaps</h2><p><strong>Missing:</strong> {escape(missing)}<br><strong>Gaps:</strong> {escape(gaps)}</p></section>
 <section><h2>Provenance</h2><table><tr><th>Field</th><th>Source</th><th>Status</th><th>Build</th><th>Locale</th></tr>{prov_rows}</table></section>
@@ -274,28 +317,85 @@ def _admin_html(audit_path: Path) -> str:
     )
 
 
+class RateLimiter:
+    """Small sliding-window limiter, per client IP and route."""
+
+    def __init__(self, limits: dict[str, int], window: float = RATE_WINDOW_SECONDS):
+        self.limits = limits
+        self.window = window
+        self._hits: dict[str, deque[float]] = defaultdict(deque)
+        self._lock = Lock()
+
+    def allow(self, key: str, limit: int) -> tuple[bool, int]:
+        now = time.monotonic()
+        with self._lock:
+            hits = self._hits[key]
+            while hits and now - hits[0] >= self.window:
+                hits.popleft()
+            if len(hits) < limit:
+                hits.append(now)
+                return True, 0
+            retry = max(1, int(self.window - (now - hits[0])) + 1)
+            return False, retry
+
+
 class SliceHandler(BaseHTTPRequestHandler):
     db_path = ""
     audit_path = ""
+    log_path = ""
+    secondary_db = ""
+    rate_limits: dict[str, int] | None = None
+    _limiter: RateLimiter
+    _status = 200
+    _retry_after = 0
+    _started = 0.0
 
     def log_message(self, format: str, *args: object) -> None:
-        sys.stderr.write("%s - %s\n" % (self.address_string(), format % args))
+        # Structured access logs are emitted in _log_access; suppress the default
+        # combined log so request bodies/query strings never reach the log.
+        return
 
-    def _send_json(self, obj: object, status: int = 200) -> None:
+    def _send_json(self, obj: object, status: int = 200, headers: dict[str, str] | None = None) -> None:
+        self._status = status
+        self._log_access(status, self._started)
         body = json.dumps(obj, indent=2, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
         self.end_headers()
         self.wfile.write(body)
 
-    def _send_html(self, status: int, body: str) -> None:
+    def _send_html(self, status: int, body: str, headers: dict[str, str] | None = None) -> None:
+        self._status = status
+        self._log_access(status, self._started)
         data = body.encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
         self.end_headers()
         self.wfile.write(data)
+
+    def _log_access(self, status: int, started: float) -> None:
+        # Path only: never the query string (search terms) or the response body.
+        record = {
+            "ts": _now(),
+            "method": self.command,
+            "path": urlparse(self.path).path,
+            "status": status,
+            "latency_ms": round((time.monotonic() - started) * 1000, 2),
+            "client": self.client_address[0],
+        }
+        line = json.dumps(record, sort_keys=True)
+        if self.log_path:
+            Path(self.log_path).parent.mkdir(parents=True, exist_ok=True)
+            with Path(self.log_path).open("a", encoding="utf-8") as fh:
+                fh.write(line + "\n")
+        else:
+            sys.stderr.write(line + "\n")
 
     def _form(self) -> dict[str, list[str]]:
         try:
@@ -312,14 +412,59 @@ class SliceHandler(BaseHTTPRequestHandler):
         values = qs.get(key)
         return values[0] if values else default
 
-    def do_GET(self) -> None:
+    def _route_key(self, path: str) -> str:
+        if path == "/api/v1/search":
+            return "search"
+        if path.startswith("/api/v1/items/"):
+            return "item_detail"
+        if path.startswith("/api/v1/spells/"):
+            return "spell_detail"
+        if path == "/api/v1/manifest":
+            return "manifest"
+        if path == "/corrections":
+            return "correction"
+        if path.startswith("/admin/corrections"):
+            return "admin"
+        return "page"
+
+    def _allow(self) -> bool:
+        path = urlparse(self.path).path
+        route = self._route_key(path)
+        limits = {**DEFAULT_RATE_LIMITS, **(self.rate_limits or {})}
+        limit = limits.get(route, DEFAULT_RATE_LIMITS["page"])
+        ok, retry = self._limiter.allow(f"{self.client_address[0]}:{route}", limit)
+        if not ok:
+            self._retry_after = retry
+            headers = {"Retry-After": str(retry)}
+            if path.startswith("/api/v1/"):
+                self._send_json({"error": "rate_limited", "retry_after": retry}, 429, headers)
+            else:
+                self._send_html(429, _html_page("Rate limited", "<p>Too many requests. Retry shortly.</p>"), headers)
+            return False
+        return True
+
+    def _detail_record(self, conn: sqlite3.Connection, kind: str, ident: int) -> dict:
+        rec = schema.item(conn, ident) if kind == "item" else schema.spell(conn, ident)
+        if self.secondary_db:
+            try:
+                secondary = sources.SecondarySource(self.secondary_db).get(conn, kind, ident)
+            except sqlite3.Error:
+                secondary = None
+            rec = sources.merge_records(rec, secondary)
+        return rec
+
+    def _handle_get(self) -> None:
         parsed = urlparse(self.path)
         path = parsed.path
         qs = parse_qs(parsed.query)
+
         try:
             conn = schema.connect(self.db_path)
-        except sqlite3.Error as exc:
-            self._send_html(500, _html_page("Server error", f"<p>Cannot open database: {escape(str(exc))}</p>"))
+        except sqlite3.Error:
+            if path.startswith("/api/v1/"):
+                self._send_json({"error": "unavailable", "detail": "database unavailable"}, 503)
+            else:
+                self._send_html(503, _html_page("Unavailable", "<p>Database unavailable.</p>"))
             return
 
         try:
@@ -338,15 +483,27 @@ class SliceHandler(BaseHTTPRequestHandler):
                 self._send_html(200, _html_page("Search", _search_html(conn, query)))
                 return
 
-            if path.startswith("/api/v1/search"):
+            if path == "/api/v1/search":
                 query = self._one(qs, "q")
+                if not query.strip():
+                    self._send_json({"error": "query_required"}, 400)
+                    return
                 try:
                     limit = int(self._one(qs, "limit", "20"))
                 except ValueError:
                     self._send_json({"error": "invalid_limit"}, 400)
                     return
-                if limit < 1 or limit > MAX_RESULTS:
-                    self._send_json({"error": "limit_exceeds_max", "max": MAX_RESULTS}, 400)
+                if limit < 1:
+                    self._send_json(
+                        {"error": "limit_out_of_range", "min": 1, "max": MAX_RESULTS},
+                        400,
+                    )
+                    return
+                if limit > MAX_RESULTS:
+                    self._send_json(
+                        {"error": "limit_exceeds_max", "max": MAX_RESULTS},
+                        400,
+                    )
                     return
                 rows = _search_rows(conn, query, limit)
                 self._send_json(
@@ -366,26 +523,23 @@ class SliceHandler(BaseHTTPRequestHandler):
                 self._send_json(manifest.build_manifest(conn))
                 return
 
-            if path.startswith("/api/v1/items/"):
+            if path.startswith("/api/v1/items/") or path.startswith("/api/v1/spells/"):
+                kind = "item" if path.startswith("/api/v1/items/") else "spell"
                 try:
                     ident = int(path.rsplit("/", 1)[1])
                 except ValueError:
                     self._send_json({"error": "invalid_id"}, 400)
                     return
-                rec = schema.item(conn, ident)
+                if ident < 1:
+                    self._send_json({"error": "invalid_id"}, 400)
+                    return
+                rec = self._detail_record(conn, kind, ident)
                 status = 404 if rec["availability"] == "not_available" else 200
                 self._send_json(rec, status)
                 return
 
-            if path.startswith("/api/v1/spells/"):
-                try:
-                    ident = int(path.rsplit("/", 1)[1])
-                except ValueError:
-                    self._send_json({"error": "invalid_id"}, 400)
-                    return
-                rec = schema.spell(conn, ident)
-                status = 404 if rec["availability"] == "not_available" else 200
-                self._send_json(rec, status)
+            if path.startswith("/api/v1/"):
+                self._send_json({"error": "not_found"}, 404)
                 return
 
             if path.startswith("/items/") or path.startswith("/spells/"):
@@ -395,7 +549,8 @@ class SliceHandler(BaseHTTPRequestHandler):
                 except ValueError:
                     self._send_html(404, _html_page("Not found", "<p>Not found.</p>"))
                     return
-                status, body = _detail_html(conn, kind, ident)
+                rec = self._detail_record(conn, kind, ident)
+                status, body = _detail_html(conn, kind, ident, rec)
                 self._send_html(status, body)
                 return
 
@@ -427,7 +582,7 @@ class SliceHandler(BaseHTTPRequestHandler):
         finally:
             conn.close()
 
-    def do_POST(self) -> None:
+    def _handle_post(self) -> None:
         parsed = urlparse(self.path)
         path = parsed.path
         qs = self._form()
@@ -461,8 +616,8 @@ class SliceHandler(BaseHTTPRequestHandler):
 
             try:
                 conn = schema.connect(self.db_path)
-            except sqlite3.Error as exc:
-                self._send_html(500, _html_page("Server error", f"<p>Cannot open database: {escape(str(exc))}</p>"))
+            except sqlite3.Error:
+                self._send_html(503, _html_page("Unavailable", "<p>Database unavailable.</p>"))
                 return
             try:
                 rec = schema.item(conn, ident) if kind == "item" else schema.spell(conn, ident)
@@ -483,7 +638,7 @@ class SliceHandler(BaseHTTPRequestHandler):
                         ),
                     )
                     return
-                if not current_raw and current_norm == proposed:
+                if proposed == current_norm:
                     self._send_html(
                         400,
                         _html_page("Bad request", "<p class=\"error\">Proposed value equals the current value.</p>"),
@@ -554,7 +709,24 @@ class SliceHandler(BaseHTTPRequestHandler):
             self.end_headers()
             return
 
+        if path.startswith("/api/v1/"):
+            self._send_json({"error": "not_found"}, 404)
+            return
         self._send_html(404, _html_page("Not found", "<p>Not found.</p>"))
+
+    def do_GET(self) -> None:
+        self._started = time.monotonic()
+        self._status = 200
+        if not self._allow():
+            return
+        self._handle_get()
+
+    def do_POST(self) -> None:
+        self._started = time.monotonic()
+        self._status = 200
+        if not self._allow():
+            return
+        self._handle_post()
 
 
 def make_server(
@@ -562,17 +734,35 @@ def make_server(
     audit_path: str | Path,
     host: str = "127.0.0.1",
     port: int = 8000,
+    *,
+    rate_limits: dict[str, int] | None = None,
+    log_path: str | Path | None = None,
+    secondary_db: str | Path | None = None,
 ) -> ThreadingHTTPServer:
     handler = type(
         "SliceHandler",
         (SliceHandler,),
-        {"db_path": str(db_path), "audit_path": str(audit_path)},
+        {
+            "db_path": str(db_path),
+            "audit_path": str(audit_path),
+            "log_path": str(log_path) if log_path else "",
+            "secondary_db": str(secondary_db) if secondary_db else "",
+            "rate_limits": rate_limits,
+            "_limiter": RateLimiter(rate_limits or DEFAULT_RATE_LIMITS),
+        },
     )
     return ThreadingHTTPServer((host, port), handler)
 
 
 def serve(args: argparse.Namespace) -> int:
-    httpd = make_server(args.db, args.audit, args.host, args.port)
+    httpd = make_server(
+        args.db,
+        args.audit,
+        args.host,
+        args.port,
+        log_path=args.log or None,
+        secondary_db=args.secondary_db,
+    )
     print(f"Notthott slice listening on http://{args.host}:{args.port} (db={args.db})")
     try:
         httpd.serve_forever()

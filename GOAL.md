@@ -21,20 +21,30 @@ Phases 0–4 are done:
   owner says it is not a blocker for private work; public launch is a separate go-ahead.
 - Phase 4 vertical-slice spec + first local slice — complete 2026-12-21: `VERTICAL-SLICE.md`,
   `toolkit/notthott/server.py`, `notthott serve` (capped search, detail pages, banner,
-  provenance, correction intake/audit, review queue). Item 25 empty-vs-NULL fix;
-  20 tests pass; remaining P1/P2 backlog.
+  provenance, correction intake/audit, review queue). Item 25 empty-vs-NULL fix.
+- P0/P1/P2 phase 4 backlog — complete 2026-12-21: OpenAPI surface/contract parity, negative
+  and validation tests, self-host runbook, clean-install packaging smoke + CI, stale/conflict
+  source-adapter seam, redacted access logs, per-route rate limits, data-boundary checks, and
+  the 50–100 entity harness/benchmark/load tooling plus phase 5 checklist/scorecard templates.
+  Original 20 tests plus contract/negative/validation/data-boundary tests pass (53 total); clean-install
+  smoke passed. Remaining is the real-export validation run and launch evidence, not more
+  scaffolding.
 
 Commits: `ca92c12` (hotfix results), `6226de8` (toolkit spike), `69c54d1` (phase 3 legal gate), `23f945d` (phase 4 spec + item 25 fix), `3a20578` (local slice + audit).
 
-Remaining: P1/P2 build backlog, then the phase 5 validate/launch plan. Phase 4 spec + first local slice complete 2026-12-21; 20 tests pass.
+Remaining: run the 50–100 entity validation against a real, permissioned export with
+official-source expectations; record benchmark/load/self-host numbers; update the scorecard;
+re-check the rights matrix; and keep public launch behind the separate explicit owner
+go-ahead. P0/P1/P2 scaffolding is complete.
 
 ## Use this in a new session
 
-**This session's objective:** Drive `PLAN.md` from the phase 4 build backlog (P1/P2) and
-then phase 5. The phase 3 legal gate is complete and the phase 4 spec/first local slice
-are done; the legal gate is not a blocker for private work, and public launch needs a
-separate explicit go-ahead. One phase per session unless the user asks for more; finish
-each phase by updating `PLAN.md`/`GOAL.md` and committing.
+**This session's objective:** Execute phase 5 validation/launch preparation. The P0/P1/P2
+phase 4 backlog and tooling are complete; the remaining work is the real 50–100 entity
+validation run against a permissioned export with official-source expectations, benchmark/load
+evidence, the scorecard, rights re-check, and the separate owner go-ahead gate. One phase per
+session unless the user asks for more; finish each phase by updating `PLAN.md`/`GOAL.md` and
+committing. Public launch remains NO-GO without that explicit go-ahead.
 
 ### Phase 3 — Legal/rights gate (done)
 
@@ -66,12 +76,21 @@ each phase by updating `PLAN.md`/`GOAL.md` and committing.
    `PLAN.md`; commit. No public deployment; public launch needs a separate explicit owner
    go-ahead.
 
-### Phase 5 — Validation/launch plan (after phase 4)
+### Phase 5 — Validation/launch plan (tooling complete; run pending)
 
 1. Plan validation of 50–100 known entities against official sources; measure provenance
    coverage, uptime, correction turnaround, and self-host; announce known gaps; parity
    scorecard later, not a launch excuse.
 2. Output: validation/launch checklist and scorecard template; update `PLAN.md`; commit.
+
+Implemented 2026-12-21: `toolkit/validation/harness.py` (50–100 entities, provenance coverage,
+mismatch CSV/JSON, exit 0/1/2), `benchmark.py` (detail/capped search, query plans, index
+recommendations), `loadtest.py` (read-only routes, cap ≤20, `/api/v1/export` 404 negative
+check), `expected.template.csv`, `PHASE5-CHECKLIST.md`, and `scorecard-template.md`.
+
+Remaining: run the harness on a real permissioned export with 50–100 filled official-source
+rows; record benchmark/load/self-host numbers; fill the scorecard; re-check the rights matrix;
+then await the separate explicit owner go-ahead. Do not publish data/art/API before that.
 
 **Done when:** each phase has its artifact, `PLAN.md`/`GOAL.md` are updated, work is
 committed, and the next gate is explicit. If scope/version is unclear, stop and ask rather
