@@ -212,7 +212,8 @@ Copy into a new session:
 | `t_314efa2c` QA round 04: grandma re-attack on round-03 fixes | dwight | running | — |
 | `t_928cd903` QuestieDB Forever world-layer import spike (private sqlite + provenance + NOTICE) | bender | **done** (1f0aaa0; verified 2026-12-22) | — |
 | `t_529d271b` Ask miss recovery (round-03 GREEN-1) + eval rows | bender | **done** (51f64ef; verified 2026-12-22) | — |
-| `t_7be4c8a1` "Notthott" name/domain/trademark clearance | fry | ready | — |
+| `t_7be4c8a1` "Notthott" name/domain/trademark clearance | fry | **done** (53ae925; `NAME-CLEARANCE.md`) | — |
+| `t_0840814c` Root README.md: overview + disclaimers (NAME-CLEARANCE §4) | bender | ready | — |
 | `t_aeda4c65` Build watcher: detect new Forever live build | default | ready | — |
 | `t_8cab4652` NPC/quest slice brief: acceptance criteria + world data contract | fry | **done** (f427148; `QUEST-SLICE-BRIEF.md`) | `t_928cd903` |
 | `t_2229d36b` Binding verification of world-layer importer | amy | ready | `t_928cd903` |
@@ -222,7 +223,12 @@ Copy into a new session:
 | `t_770e0dc6` Binding verification: quest slice vs brief §9 (A–H) | amy | gated | `t_3f2f36ef` |
 | `t_cd658307` World-layer v2 import: QuestieDB corrections + typed rewards/objectives (new DB file) | bender | gated | `t_3f2f36ef` |
 | `t_3d898332` Zone names v1.1: resolve zone IDs via client AreaTable/QuestSort | bender | gated | `t_3f2f36ef` |
-| `t_fd83c9c0` Port the locked sketch design into the built-in server pages (single origin, proxy-safe) | bender | gated | `t_b09212cf` |
+| `t_fd83c9c0` Port the locked sketch design into the built-in server pages (single origin, proxy-safe) | bender | ready (quest slice part 1 landed, 2c02565; QA-04 + disclaimer requirements added by comment) | `t_b09212cf` |
+| `t_ac51ea2a` QA round 05: grandma sign-off on the ported server pages via the proxy | dwight | gated | `t_fd83c9c0` |
+
+**Name clearance (verified 2026-12-22, `NAME-CLEARANCE.md`):** collision risk low — every exact-name repo/domain found is owner-controlled (`notthott`, `notthott-addon`, earlier `notthott-1`), only unrelated exact handle is a dormant Twitch channel. No "Notthott" mark in USPTO/EUIPO/WIPO; the old US THOTT mark (serial 78596503, class 041, likely Thottbot's) is DEAD/ABANDONED (2006); one live THOTT-root class-041 mark: THOTT VIRTUAL MEDIA (India). No Blizzard mark in the name/domain. TLD fact: `.bot` is managed by Amazon Registry Services (IANA), not Google Registry (corrected from the earlier comparison). Owner keeps the name — report is informational only. Required follow-ups cut: README + footer disclaimer on the design port (`t_fd83c9c0`), root README card `t_0840814c`.
+
+**QA round 04 (dwight, report on disk at repo root — card still finishing/committing at 2026-12-22 12:35 EST):** 5 of 6 round-03 REDs **DEAD** in a real browser (header search/ASK pill, AA Rare/Epic as rendered, zero `href="#"`, 390px no overflow, 11px floor). Two remain: **RED-A** record pages auto-scroll on `?id` so the phone title hides under the 119px sticky header and the breadcrumb is hidden at every width; **RED-6b** three raw numbers (`Inventory type 13`, `Material 1`, `Icon file ID 135349`) + `client:SpellEffect` chips + build/hotfix footer line + "shorter stem" typo copy still in the default view. YELLOW: sub-24px pill/button/input controls, server badge 2.65:1 in dark scheme, 008 micro-labels. Fixes folded into the design port (`t_fd83c9c0`) with a QA-05 sign-off card gated on it.
 
 **Demo vs sketches (2026-12-22):** the `:8123` server (the surface a reverse proxy exposes) renders its own plain `_html_page` slice; the locked dark design exists only in the untracked `sketches/004-009` prototypes (hardcoded `10.0.1.104:8123`/`:8125`). `t_fd83c9c0` closes that gap so the public demo is the designed site on one origin.
 
