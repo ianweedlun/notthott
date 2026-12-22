@@ -230,6 +230,11 @@ Copy into a new session:
 
 **World-layer spike result (verified independently 2026-12-22):** commit `5a68449a`, private DB `/home/ian/notthott-data/world-questie-5a68449a377a.sqlite` — 4,244 quests / 10,119 NPCs / 6,645 objects / 14,889 items / 4,803 relations; provenance (`world:questie`, `1.60.1.69893`, 40-char commit) on every table; 0 skipped; 5 synthetic tests pass. Raw `data/Forever` tables only — QuestieDB corrections are not applied. Client cross-check: `QuestV2` has **6,715** distinct IDs (not the 6,635 in the task card): 3,535 match, 709 world-only, 3,180 client-only. See `WORLD-LAYER-SPIKE.md` and `THIRD_PARTY-NOTICES.md`.
 
-**Owner calls still open (PLAN §9):** public host + deploy timing (PLAN §8 still says no public deployment), and the name/trademark decision informed by `NAME-CLEARANCE.md` when it lands.
+**Owner calls still open (PLAN §9):** when the public `notthott.bot` cutover happens (the machine behind `notthott.weedlun.me` is already reachable — see below).
 
-**Settled (owner, 2026-12-22):** public domain is **notthott.bot** (owned; use when there is something to show publicly). Owning the domain is not trademark clearance — `t_7be4c8a1` keeps the trademark + collision check and dropped the domain-availability step. Code license is **AGPL-3.0** — improve and self-host freely, but hosted forks must publish their source (PLAN §9).
+**Settled (owner, 2026-12-22):** public name **notthott** is kept (owner: humorous name, "like Dumb Starbucks"; `NAME-CLEARANCE.md` is informational only). Code license is **AGPL-3.0** — improve and self-host freely, but hosted forks must publish their source (PLAN §9). Public domain **notthott.bot** (owned). **Hosting decided:** the same reverse proxy that fronts `notthott.weedlun.me` (10.0.1.2 → this host `:8123`); no VPS move.
+
+**Reverse-proxy check (verified from the host, 2026-12-22):**
+- `https://notthott.weedlun.me` resolves to 10.0.1.2 (the proxy) and **already serves the built-in `:8123` app over HTTPS**: `/` 200 (our plain `_html_page`, 2,721 b), `/api/v1/manifest` 200 JSON (1,435 b, build `1.60.1.71542`), `/api/v1/search?q=thunderfury` 200 JSON, `/items/19019` 200 HTML. Host header/paths are proxy-safe.
+- `hermes.weedlun.me` resolves to 10.0.1.104 (this host) and hits the host's **default nginx on :80** ("Welcome to nginx!", 404 on `/api/v1/*`, no TLS) — not the demo. The demo URL is `notthott.weedlun.me`.
+- Note: the proxy means the **plain slice is publicly reachable now**; the designed site arrives with `t_fd83c9c0`.
