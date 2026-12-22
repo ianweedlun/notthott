@@ -1,0 +1,1377 @@
+"""Notthott Oracle v1: deterministic synthesis of the pinned world layers.
+
+Implements ORACLE.md rules v1 exactly (see the module-level RULES table whose
+comments cite the first-party gap evidence from CLIENT-COVERAGE.md, card
+t_b95976f5, beside every world-layer assignment). Inputs are private SQLite
+files outside the repo, opened read-only; the output is a private oracle
+SQLite, also outside the repo (repo writes are refused).
+
+Precedence (ORACLE.md): client export > Blizzard API > QuestieDB v2 >
+Polestar > EG Link. The Blizzard API layer is an optional input
+(``--api``): rules v1 reserves its tier-0 slot ahead of QuestieDB v2, but
+the pilot API layer (achievements / item-sets / talents / playable-class)
+serves no quests/npcs/objects/items field, so a supplied API layer is
+pinned and counted in meta and simply contributes no field values in v1.
+No API call is ever made from here.
+
+Normalisation: trailing-whitespace trim only (``str.rstrip``); ``""`` is a
+present empty value and is never collapsed into NULL (missing). One
+documented encoding decode applies to EG Link *text* fields only: EG Link
+stores line breaks as the literal token ``$B`` and CRLF endings (the same
+decode the toolkit already applies to annotation text in
+``quest_guide._norm_text``), so EG text is decoded to real newlines before
+the trailing-trim comparison. That decode is what makes the EG-vs-Questie
+objective-text comparison reproduce the measured 72 conflicts
+(DEEP-SPIKE-EG-LINK.md §3.1); without it the raw encodings differ on 257.
+No fuzzy matching, no derived XP (EG ``xp`` and Polestar ``xp`` are omitted
+from the output entirely), and no per-ID overrides.
+
+Rule-hit definitions that reproduce the spike ledger sizes (ORACLE.md
+"Conflicts ledger" + DEEP-SPIKE-POLESTAR-FOREVER-DB.md §8 +
+DEEP-SPIKE-EG-LINK.md §3.1/§5) are documented per field below; the build
+report returned by :func:`build_oracle` contains counts only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import sqlite3
+from collections import Counter, defaultdict
+from pathlib import Path
+from typing import Any, Iterable
+
+ORACLE_RULES_VERSION = "1"
+
+LAYER_CLIENT = "client"
+LAYER_API = "blizzard_api"
+LAYER_QUESTIE = "world:questie"
+LAYER_POLESTAR = "world:polestar"
+LAYER_EGLINK = "world:eglink"
+
+# Tie-break order when a field has no field-specific rule (ORACLE.md §2).
+TIER_ORDER = (LAYER_CLIENT, LAYER_API, LAYER_QUESTIE, LAYER_POLESTAR, LAYER_EGLINK)
+
+MISSING = object()  # sentinel: no value in that layer (distinct from "" / [])
+
+
+class OracleError(ValueError):
+    """Raised for bad inputs or a refused output path."""
+
+
+# ---------------------------------------------------------------------------
+# Small helpers
+# ---------------------------------------------------------------------------
+
+def _ro(path: str | Path) -> sqlite3.Connection:
+    p = Path(path)
+    if not p.is_file():
+        raise OracleError(f"input layer not found: {p}")
+    conn = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def _sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _repo_root() -> Path:
+    return Path(__file__).resolve().parents[2]
+
+
+def _refuse_repo_write(out_path: Path, inputs: Iterable[Path]) -> None:
+    resolved = out_path.resolve()
+    repo = _repo_root()
+    if resolved == repo or repo in resolved.parents:
+        raise OracleError(
+            f"refusing to write the oracle sqlite into the repo ({resolved}); "
+            "the private oracle DB lives outside the repo"
+        )
+    for parent in resolved.parents:
+        if (parent / ".git").exists():
+            raise OracleError(
+                f"refusing to write the oracle sqlite into a git worktree ({resolved})"
+            )
+    for src in inputs:
+        if src.resolve() == resolved:
+            raise OracleError(f"refusing to overwrite an input layer: {resolved}")
+
+
+def _norm_text(value: Any) -> Any:
+    """Trailing-whitespace trim only; non-strings pass through unchanged."""
+    return value.rstrip() if isinstance(value, str) else value
+
+
+def _decode_eg_text(value: Any) -> Any:
+    """Decode EG Link's $B/CRLF line-break encoding, then trailing-trim."""
+    if not isinstance(value, str):
+        return value
+    return value.replace("$B", "\n").replace("\r\n", "\n").replace("\r", "\n").rstrip()
+
+
+def _json_list(value: Any) -> list | None:
+    if value is None:
+        return None
+    if isinstance(value, list):
+        return value
+    if isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+        except (TypeError, ValueError):
+            return None
+        return parsed if isinstance(parsed, list) else None
+    return None
+
+
+def _json_obj(value: Any) -> dict | None:
+    if value is None:
+        return None
+    if isinstance(value, dict):
+        return value
+    if isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+        except (TypeError, ValueError):
+            return None
+        return parsed if isinstance(parsed, dict) else None
+    return None
+
+
+def _canon(obj: Any) -> str:
+    return json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def _ledger_value(value: Any) -> str:
+    if isinstance(value, str):
+        return value
+    return _canon(value)
+
+
+_LEVEL_RE = re.compile(r"^(\d+)(?:-(\d+))?$")
+
+
+def _parse_level_range(value: Any) -> tuple[int, int] | None:
+    """Questie NPC level text ('12' or '12-14') -> (min, max)."""
+    if value is None:
+        return None
+    m = _LEVEL_RE.match(str(value).strip())
+    if not m:
+        return None
+    lo = int(m.group(1))
+    return (lo, int(m.group(2)) if m.group(2) else lo)
+
+
+# EG Link objective kind names -> Polestar quest_objective kind names.
+# Vocabulary mapping only; target/count comparison needs no mapping.
+_EG_KIND_MAP = {
+    "monster": "kill",
+    "talkTo": "talk",
+    "gameObject": "object",
+    "areaTrigger": "event",
+    "areaTriggerEnter": "event",
+    "criteriaTree": "event",
+}
+
+
+def _eg_objectives(rows_value: Any) -> list[dict[str, Any]] | None:
+    """EG objectives_json -> canonical typed objectives (kind mapped)."""
+    objs = _json_list(rows_value)
+    if objs is None:
+        return None
+    out: list[dict[str, Any]] = []
+    for i, o in enumerate(objs):
+        if not isinstance(o, dict):
+            continue
+        kind = o.get("type")
+        kind = _EG_KIND_MAP.get(kind, kind) if kind else "unidentified"
+        out.append({
+            "n": i + 1,
+            "kind": kind,
+            "target": o.get("objectId"),
+            "count": o.get("amount"),
+        })
+    return out
+
+
+class _Ledger:
+    def __init__(self) -> None:
+        self.rows: list[tuple] = []
+        self.counts: Counter = Counter()  # (kind, field, other_layer) -> n
+
+    def add(self, kind: str, ident: int, field: str,
+            chosen_layer: str, chosen_value: Any, chosen_build: str | None,
+            other_layer: str, other_value: Any, other_build: str | None) -> None:
+        self.rows.append((
+            kind, ident, field,
+            chosen_layer, _ledger_value(chosen_value), chosen_build,
+            other_layer, _ledger_value(other_value), other_build,
+            ORACLE_RULES_VERSION,
+        ))
+        self.counts[(kind, field, other_layer)] += 1
+
+
+class _Chooser:
+    """Per-kind accumulator for chosen-by-source counts."""
+
+    def __init__(self) -> None:
+        self.counts: Counter = Counter()  # (table, field, layer) -> n
+
+    def note(self, table: str, field: str, layer: str | None) -> None:
+        self.counts[(table, field, layer or "missing") ] += 1
+
+
+def _pick(candidates: list[tuple[str, Any]]) -> tuple[Any, str | None]:
+    """First present (non-MISSING) candidate wins; order is the rule order."""
+    for layer, value in candidates:
+        if value is not MISSING:
+            return value, layer
+    return None, None
+
+
+def _ledger_others(ledger: _Ledger, kind: str, ident: int, field: str,
+                   chosen_layer: str | None, chosen_cmp: Any, chosen_build: Any,
+                   others: Iterable[tuple[str, Any, Any]]) -> None:
+    """One ledger row per non-chosen layer whose comparable value differs.
+
+    ``others`` yields (layer, comparable_value_or_MISSING, build); the
+    ledger stores the comparable value (canonical for sets).
+    """
+    if chosen_layer is None:
+        return
+    for layer, value, build in others:
+        if layer == chosen_layer or value is MISSING:
+            continue
+        if value != chosen_cmp:
+            ledger.add(kind, ident, field, chosen_layer, chosen_cmp, chosen_build,
+                       layer, value, build)
+
+
+# ---------------------------------------------------------------------------
+# Layer loaders (read-only; only the columns the oracle consumes)
+# ---------------------------------------------------------------------------
+
+def _client_meta(conn: sqlite3.Connection) -> dict[str, str]:
+    try:
+        return {r["key"]: r["value"] for r in conn.execute("SELECT key, value FROM _meta")}
+    except sqlite3.Error:
+        return {}
+
+
+def _meta_map(conn: sqlite3.Connection) -> dict[str, str]:
+    try:
+        return {r["key"]: r["value"] for r in conn.execute("SELECT key, value FROM import_meta")}
+    except sqlite3.Error:
+        return {}
+
+
+def _load_layer(path: str | Path | None, required_tables: Iterable[str]) -> sqlite3.Connection | None:
+    if path is None:
+        return None
+    conn = _ro(path)
+    present = {r[0] for r in conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table'")}
+    missing = [t for t in required_tables if t not in present]
+    if missing:
+        conn.close()
+        raise OracleError(f"{path}: missing required table(s): {', '.join(missing)}")
+    return conn
+
+
+def _pin(path: Path | None, build: str | None, retrieved_at: str | None,
+         counts: dict[str, int]) -> dict[str, Any]:
+    if path is None:
+        return {"present": False}
+    return {
+        "present": True,
+        "path": str(path),
+        "sha256": _sha256(path),
+        "size_bytes": path.stat().st_size,
+        "build": build,
+        "retrieved_at": retrieved_at,
+        "tables": counts,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Output schema
+# ---------------------------------------------------------------------------
+
+_SCHEMA = """
+CREATE TABLE quests (
+    id INTEGER PRIMARY KEY,
+    title TEXT, title_src TEXT,
+    level INTEGER, level_src TEXT,
+    zone INTEGER, zone_src TEXT,
+    zone_name TEXT, zone_name_src TEXT,
+    side INTEGER, side_src TEXT,
+    min_level INTEGER, min_level_src TEXT,
+    races TEXT, races_src TEXT,
+    classes INTEGER, classes_src TEXT,
+    type INTEGER, type_src TEXT,
+    description TEXT, description_src TEXT,
+    objective_text TEXT, objective_text_src TEXT,
+    givers TEXT, givers_src TEXT,
+    finishers TEXT, finishers_src TEXT,
+    prereq TEXT, prereq_src TEXT,
+    typed_objectives TEXT, typed_objectives_src TEXT,
+    item_rewards TEXT, item_rewards_src TEXT,
+    reputation_rewards TEXT, reputation_rewards_src TEXT,
+    money INTEGER, money_src TEXT,
+    present_in TEXT NOT NULL
+);
+CREATE TABLE npcs (
+    id INTEGER PRIMARY KEY,
+    name TEXT, name_src TEXT,
+    level_min INTEGER, level_max INTEGER, level_src TEXT,
+    zone INTEGER, zone_src TEXT,
+    subname TEXT, subname_src TEXT,
+    spawns TEXT, spawn_count INTEGER, spawn_src TEXT,
+    present_in TEXT NOT NULL
+);
+CREATE TABLE objects (
+    id INTEGER PRIMARY KEY,
+    name TEXT, name_src TEXT,
+    type INTEGER, type_src TEXT,
+    zone INTEGER, zone_src TEXT,
+    quest_ids TEXT, quest_ids_src TEXT,
+    spawns TEXT, spawn_count INTEGER, spawn_src TEXT,
+    present_in TEXT NOT NULL
+);
+CREATE TABLE items (
+    id INTEGER PRIMARY KEY,
+    name TEXT, name_src TEXT,
+    quality INTEGER, quality_src TEXT,
+    item_level INTEGER, item_level_src TEXT,
+    required_level INTEGER, required_level_src TEXT,
+    inventory_type INTEGER, inventory_type_src TEXT,
+    sell_price INTEGER, sell_price_src TEXT,
+    buy_price INTEGER, buy_price_src TEXT,
+    icon_id INTEGER, icon_src TEXT,
+    present_in TEXT NOT NULL
+);
+CREATE TABLE oracle_conflicts (
+    kind TEXT NOT NULL,
+    entity_id INTEGER NOT NULL,
+    field TEXT NOT NULL,
+    chosen_layer TEXT NOT NULL,
+    chosen_value TEXT,
+    chosen_build TEXT,
+    other_layer TEXT NOT NULL,
+    other_value TEXT,
+    other_build TEXT,
+    rules_version TEXT NOT NULL
+);
+CREATE INDEX oracle_conflicts_by_entity ON oracle_conflicts(kind, entity_id);
+CREATE TABLE oracle_meta (key TEXT PRIMARY KEY, value TEXT);
+"""
+
+
+# ---------------------------------------------------------------------------
+# Per-kind synthesis
+# ---------------------------------------------------------------------------
+
+def _starts_triple(value: Any) -> tuple[list[int], list[int], list[int]]:
+    """Questie starts/ends positional triple -> (npc ids, object ids, item ids)."""
+    parsed = _json_list(value)
+    out: list[list[int]] = [[], [], []]
+    if parsed is None:
+        return ([], [], [])
+    for idx in range(min(3, len(parsed))):
+        cell = parsed[idx]
+        if isinstance(cell, list):
+            out[idx] = [int(v) for v in cell if isinstance(v, int)]
+    return (out[0], out[1], out[2])
+
+
+def _typed_links(raw: Any) -> list[dict[str, Any]]:
+    """(npcs, objects, items) triple -> canonical typed link list."""
+    npcs, objects, items = raw
+    links = (
+        [{"kind": "npc", "id": i} for i in npcs]
+        + [{"kind": "object", "id": i} for i in objects]
+        + [{"kind": "item", "id": i} for i in items]
+    )
+    return sorted(links, key=lambda d: (d["kind"], d["id"]))
+
+
+def _zone_name(zone: int | None, area_names: dict[int, str],
+               sort_names: dict[int, str]) -> tuple[str | None, str | None]:
+    """Zone name is client-primary (AreaTable; negative zones -> QuestSort)."""
+    if zone is None or zone == 0:
+        return None, None
+    if zone > 0:
+        name = area_names.get(zone)
+    else:
+        name = sort_names.get(abs(zone))
+    return (name, LAYER_CLIENT) if name is not None else (None, None)
+
+
+def _build_quests(ctx: dict[str, Any], ledger: _Ledger, chooser: _Chooser) -> list[tuple]:
+    q = ctx["questie_quests"]
+    p = ctx["polestar_quests"]
+    e = ctx["eglink_quests"]
+    builds = ctx["builds"]
+    area_names, sort_names = ctx["area_names"], ctx["sort_names"]
+    ids = set(q) | set(p) | set(e)
+    rows: list[tuple] = []
+    for qid in sorted(ids):
+        qr, pr, er = q.get(qid), p.get(qid), e.get(qid)
+        present = [layer for layer, row in
+                   ((LAYER_QUESTIE, qr), (LAYER_POLESTAR, pr), (LAYER_EGLINK, er))
+                   if row is not None]
+        vals: dict[str, Any] = {}
+        srcs: dict[str, str | None] = {}
+
+        def choose(field: str, cands: list[tuple[str, Any]]) -> None:
+            value, layer = _pick(cands)
+            vals[field] = value
+            srcs[field] = layer
+            chooser.note("quests", field, layer)
+
+        # title: QuestieDB v2 -> Polestar -> EG (client gap: QuestV2 has no
+        # title column; QuestV2CliTask is 0 rows — CLIENT-COVERAGE §2).
+        choose("title", [
+            (LAYER_QUESTIE, *_scal(qr, "title")),
+            (LAYER_POLESTAR, *_scal(pr, "title")),
+            (LAYER_EGLINK, *_scal(er, "title")),
+        ])
+        if vals["title"] is not None:
+            vals["title"] = _norm_text(vals["title"])
+        _ledger_others(
+            ledger, "quest", qid, "title", srcs["title"], vals["title"], builds.get(srcs["title"]),
+            [(layer, _norm_text(v) if v is not MISSING else MISSING, builds.get(layer))
+             for layer, v in ((LAYER_QUESTIE, _scal(qr, "title")[0]),
+                              (LAYER_POLESTAR, _scal(pr, "title")[0]),
+                              (LAYER_EGLINK, _scal(er, "title")[0]))])
+
+        # level: QuestieDB v2 -> Polestar -> EG (same client gap as title).
+        choose("level", [
+            (LAYER_QUESTIE, *_num(qr, "level")),
+            (LAYER_POLESTAR, *_num(pr, "level")),
+            (LAYER_EGLINK, *_num(er, "level")),
+        ])
+        _ledger_others(
+            ledger, "quest", qid, "level", srcs["level"], vals["level"], builds.get(srcs["level"]),
+            [(layer, v, builds.get(layer)) for layer, v in (
+                (LAYER_QUESTIE, _num(qr, "level")[0]),
+                (LAYER_POLESTAR, _num(pr, "level")[0]),
+                (LAYER_EGLINK, _num(er, "level")[0]))])
+
+        # zone: QuestieDB v2 raw zone (0 = missing) -> Polestar zone_area ->
+        # EG zone_area_id. The zone *name* is client-primary (AreaTable /
+        # QuestSort), resolved from the chosen zone id.
+        def _zone(row: Any, key: str) -> Any:
+            if row is None:
+                return MISSING
+            v = row.get(key)
+            return MISSING if v is None or v == 0 else v
+        choose("zone", [
+            (LAYER_QUESTIE, _zone(qr, "zone")),
+            (LAYER_POLESTAR, _zone(pr, "zone_area")),
+            (LAYER_EGLINK, _zone(er, "zone_area_id")),
+        ])
+        # Zone ledger compares area ids only: a negative Questie zone is a
+        # QuestSort bucket (different id space than Polestar zone_area / EG
+        # zone_area_id), so negative-vs-positive is not a disagreement.
+        _ledger_others(
+            ledger, "quest", qid, "zone",
+            srcs["zone"] if isinstance(vals["zone"], int) and vals["zone"] > 0 else None,
+            vals["zone"], builds.get(srcs["zone"]),
+            [(layer, v if (v is not MISSING and isinstance(v, int) and v > 0) else MISSING,
+              builds.get(layer))
+             for layer, v in ((LAYER_QUESTIE, _zone(qr, "zone")),
+                              (LAYER_POLESTAR, _zone(pr, "zone_area")),
+                              (LAYER_EGLINK, _zone(er, "zone_area_id")) )])
+        zone_name, zone_name_src = _zone_name(vals["zone"], area_names, sort_names)
+        vals["zone_name"], srcs["zone_name"] = zone_name, zone_name_src
+        chooser.note("quests", "zone_name", zone_name_src)
+
+        # side / races / classes / min_level / type: Polestar primary
+        # (QuestieDB v2 does not carry these; client gap: QuestV2 has no
+        # such columns and QuestInfo is unjoinable — CLIENT-COVERAGE §2).
+        # Fill follows the general fill rule: min_level/type from EG where
+        # Polestar lacks them; races from the EG hex raceMask where Polestar
+        # lacks it. Side and classes exist only in Polestar.
+        choose("side", [(LAYER_POLESTAR, *_num(pr, "side"))])
+        choose("min_level", [
+            (LAYER_POLESTAR, *_num(pr, "min_level")),
+            (LAYER_EGLINK, *_num(er, "min_level")),
+        ])
+        races_eg = MISSING
+        if er is not None and er.get("race_mask") is not None:
+            try:
+                races_eg = int(str(er["race_mask"]).strip(), 16)
+            except ValueError:
+                races_eg = MISSING
+        choose("races", [
+            (LAYER_POLESTAR, *_num(pr, "races")),
+            (LAYER_EGLINK, races_eg),
+        ])
+        if vals["races"] is not None:
+            # 64-bit race masks can exceed SQLite INTEGER; store decimal text.
+            vals["races"] = str(vals["races"])
+        choose("classes", [(LAYER_POLESTAR, *_num(pr, "classes"))])
+        choose("type", [
+            (LAYER_POLESTAR, *_num(pr, "type")),
+            (LAYER_EGLINK, *_num(er, "quest_type")),
+        ])
+
+        # description: EG Link (server-observed, exact build) primary.
+        # Fill is the QuestieDB v2 description column, which the v2 importer
+        # stores from triggerText (world_questie importer mapping) — a
+        # different text than EG's server description, so the two are NOT
+        # ledger-compared (incomparable fields, like spawn representations).
+        desc_eg = _decode_eg_text(er.get("description")) if er is not None else MISSING
+        if er is not None and er.get("description") is None:
+            desc_eg = MISSING
+        choose("description", [
+            (LAYER_EGLINK, desc_eg),
+            (LAYER_QUESTIE, *_text(qr, "description")),
+        ])
+        if isinstance(vals["description"], str) and srcs["description"] == LAYER_QUESTIE:
+            vals["description"] = _norm_text(vals["description"])
+
+        # objective_text: EG Link where present -> QuestieDB v2 -> honest
+        # NULL. "" (present-empty) is chosen, never filled over.
+        obj_eg = _decode_eg_text(er.get("objectives_text")) if er is not None else MISSING
+        if er is not None and er.get("objectives_text") is None:
+            obj_eg = MISSING
+        choose("objective_text", [
+            (LAYER_EGLINK, obj_eg),
+            (LAYER_QUESTIE, *_text(qr, "objective_text")),
+        ])
+        if isinstance(vals["objective_text"], str) and srcs["objective_text"] == LAYER_QUESTIE:
+            vals["objective_text"] = _norm_text(vals["objective_text"])
+        q_obj = _norm_text(qr.get("objective_text")) if qr is not None else MISSING
+        if qr is not None and qr.get("objective_text") is None:
+            q_obj = MISSING
+        _ledger_others(
+            ledger, "quest", qid, "objective_text", srcs["objective_text"],
+            vals["objective_text"], builds.get(srcs["objective_text"]),
+            [(LAYER_QUESTIE, q_obj, builds.get(LAYER_QUESTIE)),
+             (LAYER_EGLINK, obj_eg, builds.get(LAYER_EGLINK))])
+
+        # givers / finishers: QuestieDB v2 typed starts/ends primary ->
+        # Polestar quest_start/quest_end -> (EG Link imports no starts/ends
+        # columns, so no EG fill exists in v1). An all-empty typed set is
+        # "lacks the value" for fill purposes. The ledger compares the
+        # NPC-only sets (the spike's giver-24/finisher-13 definition):
+        # both layers non-empty and differing.
+        for field, qkey, ptable, ledger_field in (
+            ("givers", "starts", "quest_start", "giver_npcs"),
+            ("finishers", "ends", "quest_end", "finisher_npcs"),
+        ):
+            q_links = _typed_links(_starts_triple(qr.get(qkey))) if qr is not None else []
+            if qr is None:
+                q_has = MISSING
+            else:
+                q_has = q_links  # may be [] (present row, no links)
+            p_links = ctx["polestar_links"].get((ptable, qid), [])
+            choose(field, [
+                (LAYER_QUESTIE, q_has if q_links else MISSING),
+                (LAYER_POLESTAR, p_links if p_links else MISSING),
+            ])
+            # NPC-only ledger pair (both non-empty, differing).
+            q_npcs = {d["id"] for d in q_links if d["kind"] == "npc"}
+            p_npcs = {d["id"] for d in p_links if d["kind"] == "npc"}
+            if srcs[field] == LAYER_QUESTIE and q_npcs and p_npcs and q_npcs != p_npcs:
+                ledger.add("quest", qid, ledger_field, LAYER_QUESTIE, sorted(q_npcs),
+                           builds.get(LAYER_QUESTIE), LAYER_POLESTAR, sorted(p_npcs),
+                           builds.get(LAYER_POLESTAR))
+
+        # prerequisites: Polestar quest_prereq only (EG quest_prerequisites
+        # is ignored per ORACLE.md — derived order, unreliable; QuestieDB
+        # relations carry no any/all/breadcrumb semantics).
+        pre = ctx["polestar_prereq"].get(qid)
+        choose("prereq", [(LAYER_POLESTAR, pre if pre else MISSING)])
+
+        # typed objectives: Polestar quest_objective primary -> EG
+        # objectives[] where Polestar has none. Ledger conflict = the
+        # (target, count) sets differ (the spike's 492 definition);
+        # kind-name-only differences are counted in meta, not ledgered.
+        p_objs = ctx["polestar_objectives"].get(qid)
+        e_objs = _eg_objectives(er.get("objectives_json")) if er is not None else None
+        choose("typed_objectives", [
+            (LAYER_POLESTAR, p_objs if p_objs else MISSING),
+            (LAYER_EGLINK, e_objs if e_objs else MISSING),
+        ])
+        if p_objs and e_objs:
+            p_tc = sorted({(o["target"], o["count"]) for o in p_objs}, key=_tc_key)
+            e_tc = sorted({(o["target"], o["count"]) for o in e_objs}, key=_tc_key)
+            if p_tc != e_tc:
+                ledger.add("quest", qid, "typed_objectives", LAYER_POLESTAR,
+                           [list(t) for t in p_tc], builds.get(LAYER_POLESTAR),
+                           LAYER_EGLINK, [list(t) for t in e_tc], builds.get(LAYER_EGLINK))
+            elif _triples(p_objs) != _triples(e_objs):
+                ctx["meta_counters"]["typed_objectives_kind_only_diff"] += 1
+
+        # item/choice rewards: Polestar quest_reward primary -> QuestieDB v2
+        # quest_rewards pairs where Polestar has no item/choice row. Questie
+        # carries no count, so filled rows store count=None (never invented).
+        p_rew = ctx["polestar_rewards"].get(qid)
+        q_rew = ctx["questie_rewards"].get(qid)
+        choose("item_rewards", [
+            (LAYER_POLESTAR, p_rew if p_rew else MISSING),
+            (LAYER_QUESTIE, q_rew if q_rew else MISSING),
+        ])
+        # Ledger scope = quests present in both quest tables (the spike's
+        # shared-quest definition, §8.2: identical pair sets, 0 conflicts).
+        if p_rew and q_rew and qr is not None and pr is not None:
+            p_ids = sorted({d["id"] for d in p_rew})
+            q_ids = sorted({d["id"] for d in q_rew})
+            if p_ids != q_ids:
+                ledger.add("quest", qid, "item_rewards", LAYER_POLESTAR, p_ids,
+                           builds.get(LAYER_POLESTAR), LAYER_QUESTIE, q_ids,
+                           builds.get(LAYER_QUESTIE))
+
+        # reputation rewards: QuestieDB v2 multi-faction list primary (no
+        # fill). Ledger vs Polestar per-row rep where both are present and
+        # the faction->amount maps differ (the spike's 1,850 definition).
+        # EG carries faction+tier only (no amount): incomparable, skipped.
+        q_rep = None
+        if qr is not None:
+            parsed = _json_list(qr.get("reputation_reward"))
+            if parsed:
+                # Amounts may be floats (e.g. 6.25) in the v2 list; keep as-is.
+                q_rep = [{"faction": a, "amount": b} for a, b in parsed
+                         if isinstance(a, int) and not isinstance(a, bool)
+                         and isinstance(b, (int, float)) and not isinstance(b, bool)]
+        choose("reputation_rewards", [
+            (LAYER_QUESTIE, q_rep if q_rep else MISSING),
+        ])
+        p_rep = ctx["polestar_rep"].get(qid)
+        if q_rep and p_rep:
+            q_map = {d["faction"]: d["amount"] for d in q_rep}
+            if q_map != p_rep:
+                ledger.add("quest", qid, "reputation_rewards", LAYER_QUESTIE,
+                           sorted(q_map.items()), builds.get(LAYER_QUESTIE),
+                           LAYER_POLESTAR, sorted(p_rep.items()), builds.get(LAYER_POLESTAR))
+
+        # money: EG Link observed money primary -> Polestar money_copper
+        # fill. (XP is omitted entirely: EG xp is derived, Polestar partly
+        # rounded — ORACLE.md "XP | omitted".)
+        eg_money = MISSING
+        if er is not None:
+            rewards = _json_obj(er.get("rewards_json")) or {}
+            if rewards.get("money") is not None:
+                eg_money = rewards["money"]
+        choose("money", [
+            (LAYER_EGLINK, eg_money),
+            (LAYER_POLESTAR, *_num(pr, "money_copper")),
+        ])
+        _ledger_others(
+            ledger, "quest", qid, "money", srcs["money"], vals["money"], builds.get(srcs["money"]),
+            [(LAYER_EGLINK, eg_money, builds.get(LAYER_EGLINK)),
+             (LAYER_POLESTAR, _num(pr, "money_copper")[0], builds.get(LAYER_POLESTAR))])
+
+        def j(field: str) -> str | None:
+            v = vals[field]
+            return None if v is None else _canon(v)
+
+        rows.append((
+            qid,
+            vals["title"], srcs["title"],
+            vals["level"], srcs["level"],
+            vals["zone"], srcs["zone"],
+            vals["zone_name"], srcs["zone_name"],
+            vals["side"], srcs["side"],
+            vals["min_level"], srcs["min_level"],
+            vals["races"], srcs["races"],
+            vals["classes"], srcs["classes"],
+            vals["type"], srcs["type"],
+            vals["description"], srcs["description"],
+            vals["objective_text"], srcs["objective_text"],
+            j("givers"), srcs["givers"],
+            j("finishers"), srcs["finishers"],
+            j("prereq"), srcs["prereq"],
+            j("typed_objectives"), srcs["typed_objectives"],
+            j("item_rewards"), srcs["item_rewards"],
+            j("reputation_rewards"), srcs["reputation_rewards"],
+            vals["money"], srcs["money"],
+            _canon(present),
+        ))
+    return rows
+
+
+def _scal(row: Any, key: str) -> tuple[Any]:
+    """Scalar text candidate: (value_or_MISSING,)."""
+    if row is None:
+        return (MISSING,)
+    v = row.get(key)
+    return (MISSING if v is None else v,)
+
+
+def _text(row: Any, key: str) -> tuple[Any]:
+    return _scal(row, key)
+
+
+def _num(row: Any, key: str) -> tuple[Any]:
+    return _scal(row, key)
+
+
+def _tc_key(t: tuple) -> tuple:
+    return tuple(-1 if v is None else v for v in t)
+
+
+def _triples(objs: list[dict[str, Any]]) -> set[tuple]:
+    return {(o["kind"], o["target"], o["count"]) for o in objs}
+
+
+def _spawn_payload(q_spawns: Any, p_spawns: list | None,
+                   q_layer: str, p_layer: str) -> tuple[str | None, int, str | None]:
+    """Questie spawns (zone-% points) primary; Polestar only where zero.
+
+    Representations differ (Questie {map: [[x,y],...]} zone-percent vs
+    Polestar yard{x,y,z} rows), so spawn sets are not ledger-compared;
+    the chosen payload records its source layer.
+    """
+    q_points: list[dict[str, Any]] = []
+    parsed = _json_obj(q_spawns)
+    if parsed:
+        for map_id, pts in parsed.items():
+            if isinstance(pts, list):
+                for pt in pts:
+                    if isinstance(pt, list) and len(pt) >= 2:
+                        q_points.append({"map": int(map_id), "x": pt[0], "y": pt[1], "z": None})
+    q_points.sort(key=lambda d: (d["map"], d["x"], d["y"]))
+    if q_points:
+        return _canon(q_points), len(q_points), q_layer
+    if p_spawns:
+        return _canon(p_spawns), len(p_spawns), p_layer
+    return None, 0, None
+
+
+def _build_npcs(ctx: dict[str, Any], ledger: _Ledger, chooser: _Chooser) -> list[tuple]:
+    q, p = ctx["questie_npcs"], ctx["polestar_npcs"]
+    e_cd, e_npc = ctx["eglink_creatures"], ctx["eglink_npcs"]
+    c_name, c_level = ctx["client_creature_names"], ctx["client_creature_levels"]
+    builds = ctx["builds"]
+    ids = set(q) | set(p) | set(e_cd) | set(e_npc) | set(c_name)
+    rows: list[tuple] = []
+    for nid in sorted(ids):
+        qr, pr = q.get(nid), p.get(nid)
+        er = e_cd.get(nid)
+        en = e_npc.get(nid)
+        present = [layer for layer, row in (
+            (LAYER_QUESTIE, qr), (LAYER_POLESTAR, pr), (LAYER_EGLINK, er or en),
+            (LAYER_CLIENT, c_name.get(nid))) if row is not None]
+
+        def scal_of(row: Any, key: str) -> Any:
+            if row is None or row.get(key) is None:
+                return MISSING
+            return row[key]
+
+        # name: QuestieDB v2 -> Polestar -> EG creature_details -> EG npcs
+        # -> client Creature fill (client gap measured: 86/10,119 scoped
+        # names — CLIENT-COVERAGE §2; audit keeps world primary).
+        name, name_src = _pick([
+            (LAYER_QUESTIE, scal_of(qr, "name")),
+            (LAYER_POLESTAR, scal_of(pr, "name")),
+            (LAYER_EGLINK, scal_of(er, "name") if er is not None else scal_of(en, "name")),
+            (LAYER_CLIENT, c_name.get(nid, MISSING)),
+        ])
+        if isinstance(name, str):
+            name = _norm_text(name)
+        chooser.note("npcs", "name", name_src)
+        _ledger_others(
+            ledger, "npc", nid, "name", name_src, name, builds.get(name_src),
+            [(LAYER_QUESTIE, _norm_text(v) if v is not MISSING else MISSING, builds.get(LAYER_QUESTIE))
+             for v in [scal_of(qr, "name")]]
+            + [(LAYER_POLESTAR, _norm_text(v) if v is not MISSING else MISSING, builds.get(LAYER_POLESTAR))
+               for v in [scal_of(pr, "name")]]
+            + [(LAYER_EGLINK, _norm_text(v) if v is not MISSING else MISSING, builds.get(LAYER_EGLINK))
+               for v in [scal_of(er, "name") if er is not None else MISSING]]
+            + [(LAYER_CLIENT, _norm_text(v) if v is not MISSING else MISSING, builds.get(LAYER_CLIENT))
+               for v in [c_name.get(nid, MISSING)]])
+
+        # level range: QuestieDB v2 level text -> Polestar min/max ->
+        # client CreatureDifficulty fill -> EG npcs levels list fill.
+        q_range = _parse_level_range(qr.get("level")) if qr is not None else None
+        p_range = None
+        if pr is not None and pr.get("level_min") is not None and pr.get("level_max") is not None:
+            p_range = (pr["level_min"], pr["level_max"])
+        c_range = c_level.get(nid)
+        e_range = None
+        if en is not None:
+            levels = _json_list(en.get("levels_json"))
+            ints = [v for v in (levels or []) if isinstance(v, int)]
+            if ints:
+                e_range = (min(ints), max(ints))
+        level, level_src = _pick([
+            (LAYER_QUESTIE, q_range if q_range is not None else MISSING),
+            (LAYER_POLESTAR, p_range if p_range is not None else MISSING),
+            (LAYER_CLIENT, c_range if c_range is not None else MISSING),
+            (LAYER_EGLINK, e_range if e_range is not None else MISSING),
+        ])
+        chooser.note("npcs", "level", level_src)
+        if level_src == LAYER_QUESTIE and q_range is not None and p_range is not None \
+                and q_range != p_range:
+            ledger.add("npc", nid, "level", LAYER_QUESTIE, list(q_range),
+                       builds.get(LAYER_QUESTIE), LAYER_POLESTAR, list(p_range),
+                       builds.get(LAYER_POLESTAR))
+
+        zone, zone_src = (qr.get("zone"), LAYER_QUESTIE) if qr is not None and qr.get("zone") is not None \
+            else (None, None)
+        chooser.note("npcs", "zone", zone_src)
+        subname, subname_src = _pick([(LAYER_POLESTAR, scal_of(pr, "subname"))])
+        if isinstance(subname, str):
+            subname = _norm_text(subname)
+        chooser.note("npcs", "subname", subname_src)
+
+        spawns, spawn_count, spawn_src = _spawn_payload(
+            qr.get("spawns") if qr is not None else None,
+            ctx["polestar_spawns"].get(("npc", nid)),
+            LAYER_QUESTIE, LAYER_POLESTAR)
+        chooser.note("npcs", "spawns", spawn_src)
+        # Spike-scope fill counter: Questie row present but zero spawns.
+        if spawn_src == LAYER_POLESTAR and qr is not None:
+            ctx["meta_counters"]["spawn_fill_polestar_npcs"] += 1
+
+        rows.append((
+            nid, name, name_src,
+            level[0] if level else None, level[1] if level else None, level_src,
+            zone, zone_src, subname, subname_src,
+            spawns, spawn_count, spawn_src, _canon(present),
+        ))
+    return rows
+
+
+def _build_objects(ctx: dict[str, Any], ledger: _Ledger, chooser: _Chooser) -> list[tuple]:
+    q, p = ctx["questie_objects"], ctx["polestar_objects"]
+    e, c_name = ctx["eglink_objects"], ctx["client_object_names"]
+    builds = ctx["builds"]
+    ids = set(q) | set(p) | set(e) | set(c_name)
+    rows: list[tuple] = []
+    for oid in sorted(ids):
+        qr, pr, er = q.get(oid), p.get(oid), e.get(oid)
+        present = [layer for layer, row in (
+            (LAYER_QUESTIE, qr), (LAYER_POLESTAR, pr), (LAYER_EGLINK, er),
+            (LAYER_CLIENT, c_name.get(oid))) if row is not None]
+
+        def scal_of(row: Any, key: str) -> Any:
+            if row is None or row.get(key) is None:
+                return MISSING
+            return row[key]
+
+        # name: QuestieDB v2 -> Polestar -> EG object_details -> client
+        # GameObjects fill (client gap: 642/6,645 — CLIENT-COVERAGE §2).
+        name, name_src = _pick([
+            (LAYER_QUESTIE, scal_of(qr, "name")),
+            (LAYER_POLESTAR, scal_of(pr, "name")),
+            (LAYER_EGLINK, scal_of(er, "name")),
+            (LAYER_CLIENT, c_name.get(oid, MISSING)),
+        ])
+        if isinstance(name, str):
+            name = _norm_text(name)
+        chooser.note("objects", "name", name_src)
+        for layer, row in ((LAYER_QUESTIE, qr), (LAYER_POLESTAR, pr), (LAYER_EGLINK, er)):
+            v = scal_of(row, "name")
+            if name_src and layer != name_src and v is not MISSING \
+                    and _norm_text(v) != name:
+                ledger.add("object", oid, "name", name_src, name, builds.get(name_src),
+                           layer, _norm_text(v), builds.get(layer))
+
+        otype, type_src = _pick([
+            (LAYER_POLESTAR, scal_of(pr, "type")),
+            (LAYER_EGLINK, scal_of(er, "type")),
+        ])
+        chooser.note("objects", "type", type_src)
+
+        zone, zone_src = (qr.get("zone"), LAYER_QUESTIE) if qr is not None and qr.get("zone") is not None \
+            else (None, None)
+        chooser.note("objects", "zone", zone_src)
+
+        # quest links: QuestieDB v2 objects.quest_ids primary -> Polestar
+        # start/end object links fill where Questie has none. Ledger = the
+        # spike's 23 (link sets differ, empty-vs-nonempty included).
+        q_links = sorted({v for v in (_json_list(qr.get("quest_ids")) or []) if isinstance(v, int)}) \
+            if qr is not None else []
+        p_links = sorted(ctx["polestar_object_links"].get(oid, []))
+        if q_links:
+            quest_ids, quest_ids_src = q_links, LAYER_QUESTIE
+        elif p_links:
+            quest_ids, quest_ids_src = p_links, LAYER_POLESTAR
+        elif qr is not None:
+            quest_ids, quest_ids_src = [], LAYER_QUESTIE
+        else:
+            quest_ids, quest_ids_src = None, None
+        chooser.note("objects", "quest_ids", quest_ids_src)
+        if ctx.get("polestar_present") and quest_ids_src == LAYER_QUESTIE and q_links != p_links and (q_links or p_links):
+            ledger.add("object", oid, "quest_links", LAYER_QUESTIE, q_links,
+                       builds.get(LAYER_QUESTIE), LAYER_POLESTAR, p_links,
+                       builds.get(LAYER_POLESTAR))
+
+        spawns, spawn_count, spawn_src = _spawn_payload(
+            qr.get("spawns") if qr is not None else None,
+            ctx["polestar_spawns"].get(("object", oid)),
+            LAYER_QUESTIE, LAYER_POLESTAR)
+        chooser.note("objects", "spawns", spawn_src)
+        if spawn_src == LAYER_POLESTAR and qr is not None:
+            ctx["meta_counters"]["spawn_fill_polestar_objects"] += 1
+
+        rows.append((
+            oid, name, name_src, otype, type_src, zone, zone_src,
+            _canon(quest_ids) if quest_ids is not None else None, quest_ids_src,
+            spawns, spawn_count, spawn_src, _canon(present),
+        ))
+    return rows
+
+
+def _build_items(ctx: dict[str, Any], ledger: _Ledger, chooser: _Chooser) -> list[tuple]:
+    sparse, icon = ctx["client_item_sparse"], ctx["client_item_icon"]
+    q, p = ctx["questie_items"], ctx["polestar_items"]
+    builds = ctx["builds"]
+    ids = set(sparse) | set(icon) | set(q) | set(p)
+    rows: list[tuple] = []
+    fields = (
+        ("quality", "OverallQualityID"),
+        ("item_level", "ItemLevel"),
+        ("required_level", "RequiredLevel"),
+        ("inventory_type", "InventoryType"),
+        ("sell_price", "SellPrice"),
+        ("buy_price", "BuyPrice"),
+    )
+    for iid in sorted(ids):
+        sr, qr, pr = sparse.get(iid), q.get(iid), p.get(iid)
+        present = [layer for layer, row in (
+            (LAYER_CLIENT, sr or icon.get(iid)), (LAYER_QUESTIE, qr),
+            (LAYER_POLESTAR, pr)) if row is not None]
+
+        def scal_of(row: Any, key: str) -> Any:
+            if row is None or row.get(key) is None:
+                return MISSING
+            return row[key]
+
+        # name: client ItemSparse primary -> QuestieDB v2 -> Polestar
+        # (the 667 name-fill items: in Item but no ItemSparse row —
+        # CLIENT-COVERAGE §2). Other client fields have no world fill.
+        name, name_src = _pick([
+            (LAYER_CLIENT, scal_of(sr, "Display_lang")),
+            (LAYER_QUESTIE, scal_of(qr, "name")),
+            (LAYER_POLESTAR, scal_of(pr, "name")),
+        ])
+        if isinstance(name, str):
+            name = _norm_text(name)
+        chooser.note("items", "name", name_src)
+        for layer, row in ((LAYER_QUESTIE, qr), (LAYER_POLESTAR, pr)):
+            v = scal_of(row, "name")
+            if name_src and layer != name_src and v is not MISSING and _norm_text(v) != name:
+                ledger.add("item", iid, "name", name_src, name, builds.get(name_src),
+                           layer, _norm_text(v), builds.get(layer))
+
+        vals: dict[str, Any] = {}
+        srcs: dict[str, str | None] = {}
+        for field, col in fields:
+            v, src = _pick([(LAYER_CLIENT, scal_of(sr, col))])
+            vals[field], srcs[field] = v, src
+            chooser.note("items", field, src)
+        icon_id, icon_src = _pick([(LAYER_CLIENT, icon.get(iid, MISSING))])
+        chooser.note("items", "icon_id", icon_src)
+
+        rows.append((
+            iid, name, name_src,
+            vals["quality"], srcs["quality"],
+            vals["item_level"], srcs["item_level"],
+            vals["required_level"], srcs["required_level"],
+            vals["inventory_type"], srcs["inventory_type"],
+            vals["sell_price"], srcs["sell_price"],
+            vals["buy_price"], srcs["buy_price"],
+            icon_id, icon_src,
+            _canon(present),
+        ))
+    return rows
+
+
+# ---------------------------------------------------------------------------
+# Build
+# ---------------------------------------------------------------------------
+
+def build_oracle(*, client: str | Path | None = None,
+                 questie: str | Path | None = None,
+                 polestar: str | Path | None = None,
+                 eglink: str | Path | None = None,
+                 api: str | Path | None = None,
+                 out: str | Path,
+                 generated_at: str) -> dict[str, Any]:
+    """Build the private oracle sqlite; returns a counts-only report dict."""
+    out_path = Path(out)
+    in_paths = {name: (Path(p) if p is not None else None) for name, p in (
+        ("client", client), ("questie", questie), ("polestar", polestar),
+        ("eglink", eglink), ("api", api))}
+    _refuse_repo_write(out_path, [p for p in in_paths.values() if p is not None])
+
+    conns: dict[str, sqlite3.Connection | None] = {}
+    try:
+        conns["client"] = _load_layer(in_paths["client"], (
+            "ItemSparse", "Item", "AreaTable", "QuestSort", "Creature"))
+        conns["questie"] = _load_layer(in_paths["questie"], (
+            "quests", "npcs", "objects", "items", "quest_rewards"))
+        conns["polestar"] = _load_layer(in_paths["polestar"], (
+            "quest", "quest_start", "quest_end", "quest_objective",
+            "quest_prereq", "quest_reward", "npc", "object", "item", "spawn"))
+        conns["eglink"] = _load_layer(in_paths["eglink"], (
+            "quests", "creature_details", "object_details"))
+        conns["api"] = _load_layer(in_paths["api"], ("entities",))
+        ctx, pins = _gather(conns, in_paths)
+    except BaseException:
+        for c in conns.values():
+            if c is not None:
+                c.close()
+        raise
+
+    ledger = _Ledger()
+    chooser = _Chooser()
+    try:
+        quest_rows = _build_quests(ctx, ledger, chooser)
+        npc_rows = _build_npcs(ctx, ledger, chooser)
+        object_rows = _build_objects(ctx, ledger, chooser)
+        item_rows = _build_items(ctx, ledger, chooser)
+    finally:
+        for c in conns.values():
+            if c is not None:
+                c.close()
+
+    chosen_counts: dict[str, Counter] = defaultdict(Counter)
+    for (table, field, layer), n in chooser.counts.items():
+        chosen_counts[f"{table}.{field}"][layer] = n
+    conflict_counts: dict[str, Counter] = defaultdict(Counter)
+    for (kind, field, other), n in ledger.counts.items():
+        conflict_counts[f"{kind}.{field}"][other] = n
+
+    meta_extra = {
+        "typed_objectives_kind_only_diff": ctx["meta_counters"]["typed_objectives_kind_only_diff"],
+        "spawn_fill_polestar_npcs": ctx["meta_counters"]["spawn_fill_polestar_npcs"],
+        "spawn_fill_polestar_objects": ctx["meta_counters"]["spawn_fill_polestar_objects"],
+    }
+
+    tmp_path = out_path.with_suffix(out_path.suffix + ".tmp")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        if tmp_path.exists():
+            tmp_path.unlink()
+        conn = sqlite3.connect(f"file:{tmp_path}?mode=rwc", uri=True)
+        try:
+            with conn:
+                conn.executescript(_SCHEMA)
+                conn.executemany(
+                    "INSERT INTO quests VALUES (%s)" % ",".join("?" * 38), quest_rows)
+                conn.executemany(
+                    "INSERT INTO npcs VALUES (%s)" % ",".join("?" * 14), npc_rows)
+                conn.executemany(
+                    "INSERT INTO objects VALUES (%s)" % ",".join("?" * 13), object_rows)
+                conn.executemany(
+                    "INSERT INTO items VALUES (%s)" % ",".join("?" * 18), item_rows)
+                conn.executemany(
+                    "INSERT INTO oracle_conflicts VALUES (?,?,?,?,?,?,?,?,?,?)", ledger.rows)
+                meta = {
+                    "rules_version": ORACLE_RULES_VERSION,
+                    "generated_at": generated_at,
+                    "inputs_json": _canon(pins),
+                    "layers_json": _canon({
+                        "client": "present" if pins["client"]["present"] else "absent",
+                        "blizzard_api": "present" if pins["api"]["present"] else "absent",
+                        "world:questie": "present" if pins["questie"]["present"] else "absent",
+                        "world:polestar": "present" if pins["polestar"]["present"] else "absent",
+                        "world:eglink": "present" if pins["eglink"]["present"] else "absent",
+                    }),
+                    "blizzard_api_note": (
+                        "absent" if not pins["api"]["present"] else
+                        "present; pilot endpoints serve no "
+                        "quests/npcs/objects/items field in rules v1"),
+                    "tie_break_order": _canon(list(TIER_ORDER)),
+                    "chosen_counts_json": _canon(
+                        {k: dict(sorted(v.items())) for k, v in sorted(chosen_counts.items())}),
+                    "rule_hits_json": _canon(
+                        {k: dict(sorted(v.items())) for k, v in sorted(chosen_counts.items())}),
+                    "conflict_counts_json": _canon(
+                        {k: dict(sorted(v.items())) for k, v in sorted(conflict_counts.items())}),
+                    "conflict_total": str(len(ledger.rows)),
+                    "meta_counters_json": _canon(meta_extra),
+                    "rows_json": _canon({
+                        "quests": len(quest_rows), "npcs": len(npc_rows),
+                        "objects": len(object_rows), "items": len(item_rows),
+                        "oracle_conflicts": len(ledger.rows)}),
+                }
+                conn.executemany(
+                    "INSERT INTO oracle_meta VALUES (?,?)", sorted(meta.items()))
+        finally:
+            conn.close()
+        tmp_path.replace(out_path)
+    except BaseException:
+        if tmp_path.exists():
+            tmp_path.unlink()
+        raise
+
+    return {
+        "out": str(out_path),
+        "size_bytes": out_path.stat().st_size,
+        "rules_version": ORACLE_RULES_VERSION,
+        "rows": {"quests": len(quest_rows), "npcs": len(npc_rows),
+                 "objects": len(object_rows), "items": len(item_rows),
+                 "oracle_conflicts": len(ledger.rows)},
+        "chosen_counts": {k: dict(sorted(v.items())) for k, v in sorted(chosen_counts.items())},
+        "conflict_counts": {k: dict(sorted(v.items())) for k, v in sorted(conflict_counts.items())},
+        "meta_counters": meta_extra,
+        "layers": {
+            "client": "present" if pins["client"]["present"] else "absent",
+            "blizzard_api": "present" if pins["api"]["present"] else "absent",
+            "world:questie": "present" if pins["questie"]["present"] else "absent",
+            "world:polestar": "present" if pins["polestar"]["present"] else "absent",
+            "world:eglink": "present" if pins["eglink"]["present"] else "absent",
+        },
+    }
+
+
+def _gather(conns: dict[str, sqlite3.Connection | None],
+            in_paths: dict[str, Path | None]) -> tuple[dict[str, Any], dict[str, Any]]:
+    ctx: dict[str, Any] = {"meta_counters": Counter()}
+    builds: dict[str, str | None] = {}
+    pins: dict[str, Any] = {}
+
+    def table_rows(conn: sqlite3.Connection | None, sql: str) -> list[dict[str, Any]]:
+        if conn is None:
+            return []
+        return [dict(r) for r in conn.execute(sql)]
+
+    def count_tables(conn: sqlite3.Connection | None) -> dict[str, int]:
+        if conn is None:
+            return {}
+        out: dict[str, int] = {}
+        for (name,) in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'").fetchall():
+            if not name.startswith("sqlite_"):
+                out[name] = conn.execute(f'SELECT count(*) FROM "{name}"').fetchone()[0]
+        return out
+
+    # --- client layer -------------------------------------------------------
+    conn = conns["client"]
+    if conn is not None:
+        meta = _client_meta(conn)
+        builds[LAYER_CLIENT] = meta.get("build_version")
+        ctx["area_names"] = {r["ID"]: r["AreaName_lang"] for r in table_rows(
+            conn, "SELECT ID, AreaName_lang FROM AreaTable WHERE AreaName_lang IS NOT NULL")}
+        ctx["sort_names"] = {}
+        if _has_table(conn, "QuestSort"):
+            ctx["sort_names"] = {r["ID"]: r["SortName_lang"] for r in table_rows(
+                conn, "SELECT ID, SortName_lang FROM QuestSort WHERE SortName_lang IS NOT NULL")}
+        ctx["client_item_sparse"] = {
+            r["ID"]: r for r in table_rows(conn,
+            "SELECT ID, Display_lang, OverallQualityID, ItemLevel, RequiredLevel,"
+            " InventoryType, SellPrice, BuyPrice FROM ItemSparse")}
+        ctx["client_item_icon"] = {
+            r["ID"]: r["IconFileDataID"] for r in table_rows(
+                conn, "SELECT ID, IconFileDataID FROM Item WHERE IconFileDataID IS NOT NULL")}
+        ctx["client_creature_names"] = {
+            r["ID"]: r["Name_lang"] for r in table_rows(
+                conn, "SELECT ID, Name_lang FROM Creature WHERE Name_lang IS NOT NULL")}
+        ctx["client_creature_levels"] = {}
+        if _has_table(conn, "CreatureDifficulty"):
+            for r in table_rows(conn, "SELECT ID, MinLevel, MaxLevel FROM CreatureDifficulty"):
+                lo, hi = r.get("MinLevel"), r.get("MaxLevel")
+                if lo and hi:
+                    ctx["client_creature_levels"][r["ID"]] = (lo, hi)
+        ctx["client_object_names"] = {}
+        if _has_table(conn, "GameObjects"):
+            ctx["client_object_names"] = {
+                r["ID"]: r["Name_lang"] for r in table_rows(
+                    conn, "SELECT ID, Name_lang FROM GameObjects WHERE Name_lang IS NOT NULL")}
+        pins["client"] = _pin(in_paths["client"], builds[LAYER_CLIENT],
+                              meta.get("exported_at"), count_tables(conn))
+    else:
+        ctx.update(area_names={}, sort_names={}, client_item_sparse={},
+                   client_item_icon={}, client_creature_names={},
+                   client_creature_levels={}, client_object_names={})
+        builds[LAYER_CLIENT] = None
+        pins["client"] = _pin(None, None, None, {})
+
+    # --- QuestieDB v2 layer -------------------------------------------------
+    conn = conns["questie"]
+    if conn is not None:
+        meta = _meta_map(conn)
+        builds[LAYER_QUESTIE] = meta.get("target_build")
+        ctx["questie_quests"] = {r["id"]: r for r in table_rows(conn,
+            "SELECT id, title, level, zone, objective_text, description, starts,"
+            " ends, giver_npcs, finisher_npcs, reputation_reward FROM quests")}
+        ctx["questie_npcs"] = {r["id"]: r for r in table_rows(
+            conn, "SELECT id, name, zone, spawns, level FROM npcs")}
+        ctx["questie_objects"] = {r["id"]: r for r in table_rows(
+            conn, "SELECT id, name, zone, spawns, quest_ids FROM objects")}
+        ctx["questie_items"] = {r["id"]: r for r in table_rows(
+            conn, "SELECT id, name FROM items")}
+        rewards: dict[int, list[dict[str, Any]]] = defaultdict(list)
+        for r in table_rows(conn, "SELECT quest_id, item_id FROM quest_rewards"):
+            rewards[r["quest_id"]].append(
+                {"kind": "item", "id": r["item_id"], "count": None})
+        ctx["questie_rewards"] = {k: sorted(v, key=lambda d: d["id"]) for k, v in rewards.items()}
+        pins["questie"] = _pin(in_paths["questie"], builds[LAYER_QUESTIE],
+                                meta.get("retrieved_at"), count_tables(conn))
+    else:
+        ctx.update(questie_quests={}, questie_npcs={}, questie_objects={},
+                   questie_items={}, questie_rewards={})
+        builds[LAYER_QUESTIE] = None
+        pins["questie"] = _pin(None, None, None, {})
+
+    # --- Polestar layer -----------------------------------------------------
+    conn = conns["polestar"]
+    ctx["polestar_present"] = conn is not None
+    if conn is not None:
+        meta = _meta_map(conn)
+        builds[LAYER_POLESTAR] = meta.get("target_build")
+        ctx["polestar_quests"] = {r["id"]: r for r in table_rows(conn,
+            "SELECT id, title, level, min_level, races, classes, side, type,"
+            " zone_area, money_copper FROM quest")}
+        ctx["polestar_npcs"] = {r["id"]: r for r in table_rows(
+            conn, "SELECT id, name, subname, level_min, level_max FROM npc")}
+        ctx["polestar_objects"] = {r["id"]: r for r in table_rows(
+            conn, "SELECT id, name, type FROM object")}
+        ctx["polestar_items"] = {r["id"]: r for r in table_rows(
+            conn, "SELECT id, name FROM item")}
+        links: dict[tuple[str, int], list[dict[str, Any]]] = defaultdict(list)
+        obj_links: dict[int, set[int]] = defaultdict(set)
+        for table, kind_col in (("quest_start", "quest_start"), ("quest_end", "quest_end")):
+            for r in table_rows(conn, f"SELECT quest, kind, id FROM {table}"):
+                links[(kind_col, r["quest"])].append({"kind": r["kind"], "id": r["id"]})
+                if r["kind"] == "object":
+                    obj_links[r["id"]].add(r["quest"])
+        ctx["polestar_links"] = {
+            k: sorted(v, key=lambda d: (d["kind"], d["id"])) for k, v in links.items()}
+        ctx["polestar_object_links"] = {k: sorted(v) for k, v in obj_links.items()}
+        objectives: dict[int, list[dict[str, Any]]] = defaultdict(list)
+        for r in table_rows(conn,
+                "SELECT quest, n, kind, target, count FROM quest_objective ORDER BY quest, n"):
+            objectives[r["quest"]].append(
+                {"n": r["n"], "kind": r["kind"], "target": r["target"], "count": r["count"]})
+        ctx["polestar_objectives"] = dict(objectives)
+        prereq: dict[int, list[dict[str, Any]]] = defaultdict(list)
+        for r in table_rows(conn,
+                "SELECT quest, pre, mode, breadcrumb FROM quest_prereq ORDER BY quest, pre"):
+            prereq[r["quest"]].append(
+                {"quest": r["pre"], "mode": r["mode"], "breadcrumb": bool(r["breadcrumb"])})
+        ctx["polestar_prereq"] = dict(prereq)
+        rewards_p: dict[int, list[dict[str, Any]]] = defaultdict(list)
+        rep: dict[int, dict[int, int]] = defaultdict(dict)
+        for r in table_rows(conn, "SELECT quest, kind, id, count FROM quest_reward"):
+            if r["kind"] == "rep":
+                rep[r["quest"]][r["id"]] = r["count"]
+            else:
+                rewards_p[r["quest"]].append(
+                    {"kind": r["kind"], "id": r["id"], "count": r["count"]})
+        ctx["polestar_rewards"] = {
+            k: sorted(v, key=lambda d: (d["kind"], d["id"])) for k, v in rewards_p.items()}
+        ctx["polestar_rep"] = dict(rep)
+        spawns: dict[tuple[str, int], list[dict[str, Any]]] = defaultdict(list)
+        for r in table_rows(conn, "SELECT kind, id, map, x, y, z FROM spawn"):
+            kind = "npc" if r["kind"] == "npc" else "object" if r["kind"] == "object" else None
+            if kind:
+                spawns[(kind, r["id"])].append(
+                    {"map": r["map"], "x": r["x"], "y": r["y"], "z": r["z"]})
+        ctx["polestar_spawns"] = {
+            k: sorted(v, key=lambda d: (d["map"], d["x"], d["y"])) for k, v in spawns.items()}
+        pins["polestar"] = _pin(in_paths["polestar"], builds[LAYER_POLESTAR],
+                                 meta.get("retrieved_at"), count_tables(conn))
+    else:
+        ctx.update(polestar_quests={}, polestar_npcs={}, polestar_objects={},
+                   polestar_items={}, polestar_links={}, polestar_object_links={},
+                   polestar_objectives={}, polestar_prereq={}, polestar_rewards={},
+                   polestar_rep={}, polestar_spawns={})
+        builds[LAYER_POLESTAR] = None
+        pins["polestar"] = _pin(None, None, None, {})
+
+    # --- EG Link layer ------------------------------------------------------
+    conn = conns["eglink"]
+    if conn is not None:
+        meta = _meta_map(conn)
+        builds[LAYER_EGLINK] = meta.get("target_build")
+        ctx["eglink_quests"] = {r["quest_id"]: r for r in table_rows(conn,
+            "SELECT quest_id, title, level, min_level, quest_type, race_mask,"
+            " zone_area_id, description, objectives_text, objectives_json,"
+            " rewards_json FROM quests")}
+        ctx["eglink_creatures"] = {r["creature_id"]: r for r in table_rows(
+            conn, "SELECT creature_id, name FROM creature_details")}
+        ctx["eglink_objects"] = {r["object_id"]: r for r in table_rows(
+            conn, "SELECT object_id, name, type FROM object_details")}
+        ctx["eglink_npcs"] = {r["id"]: r for r in table_rows(
+            conn, "SELECT id, name, levels_json FROM npcs")} if _has_table(conn, "npcs") else {}
+        pins["eglink"] = _pin(in_paths["eglink"], builds[LAYER_EGLINK],
+                               meta.get("retrieved_at"), count_tables(conn))
+    else:
+        ctx.update(eglink_quests={}, eglink_creatures={}, eglink_objects={}, eglink_npcs={})
+        builds[LAYER_EGLINK] = None
+        pins["eglink"] = _pin(None, None, None, {})
+
+    # --- Blizzard API layer (reserved tier; contributes no v1 fields) -------
+    conn = conns["api"]
+    builds[LAYER_API] = None
+    if conn is not None:
+        meta = _meta_map(conn)
+        builds[LAYER_API] = meta.get("build")
+        endpoints = {r[0]: r[1] for r in conn.execute(
+            "SELECT endpoint, count(*) FROM entities GROUP BY endpoint")}
+        pin = _pin(in_paths["api"], builds[LAYER_API], meta.get("retrieved_at"),
+                   count_tables(conn))
+        pin["endpoints"] = dict(sorted(endpoints.items()))
+        pins["api"] = pin
+    else:
+        pins["api"] = _pin(None, None, None, {})
+
+    ctx["builds"] = builds
+    return ctx, pins
+
+
+def _has_table(conn: sqlite3.Connection, name: str) -> bool:
+    return conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)
+    ).fetchone() is not None
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+def add_parser(sub: argparse._SubParsersAction) -> None:
+    parser = sub.add_parser(
+        "oracle", help="build the private oracle sqlite (ORACLE.md rules v1)")
+    nested = parser.add_subparsers(dest="oracle_command", required=True)
+    build = nested.add_parser(
+        "build", help="merge the pinned layers into one oracle sqlite")
+    build.add_argument("--client", help="client export SQLite (tier 0)")
+    build.add_argument("--questie", help="world:questie v2 SQLite")
+    build.add_argument("--polestar", help="world:polestar SQLite")
+    build.add_argument("--eglink", help="world:eglink SQLite")
+    build.add_argument("--api", help="optional world:blizzardapi SQLite (tier 0, reserved)")
+    build.add_argument("--out", required=True, help="private oracle SQLite to write")
+    build.add_argument("--generated-at",
+                       help="generated_at stamp for oracle_meta "
+                            "(default: latest input retrieved_at pin, else 'unknown')")
+
+
+def _default_generated_at(paths: dict[str, Path | None]) -> str:
+    stamps: list[str] = []
+    for path in paths.values():
+        if path is None or not path.is_file():
+            continue
+        try:
+            conn = _ro(path)
+            try:
+                if _has_table(conn, "import_meta"):
+                    for (value,) in conn.execute(
+                            "SELECT value FROM import_meta WHERE key='retrieved_at'"):
+                        if value:
+                            stamps.append(value)
+                if _has_table(conn, "_meta"):
+                    for (value,) in conn.execute(
+                            "SELECT value FROM _meta WHERE key='exported_at'"):
+                        if value:
+                            stamps.append(value)
+            finally:
+                conn.close()
+        except sqlite3.Error:
+            continue
+    return max(stamps) if stamps else "unknown"

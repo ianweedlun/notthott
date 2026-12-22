@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from . import ask, fts, gaps as gaps_mod
-from . import annot_cjber, annot_foreverdb, diff_exports, manifest, schema, server, world_eglink, world_polestar
+from . import annot_cjber, annot_foreverdb, diff_exports, manifest, oracle, schema, server, world_eglink, world_polestar
 
 
 def _dump(obj: Any) -> None:
@@ -234,6 +234,7 @@ def _build_parser() -> argparse.ArgumentParser:
     pd.add_argument("--era", required=True, help="Classic Era export SQLite (read-only)")
     pd.add_argument("--out", required=True, help="private diff SQLite to write")
     pd.add_argument("--report-json", required=True, help="JSON report to write")
+    oracle.add_parser(sub)
     return p
 
 
@@ -349,6 +350,24 @@ def main(argv: list[str] | None = None) -> int:
             "runtime_seconds": report["runtime_seconds"],
             "diff_sqlite_bytes": report["diff_sqlite_bytes"],
         })
+        return 0
+
+    if args.command == "oracle":
+        paths = {
+            "client": args.client, "questie": args.questie,
+            "polestar": args.polestar, "eglink": args.eglink, "api": args.api,
+        }
+        generated_at = args.generated_at or oracle._default_generated_at(
+            {k: (Path(v) if v else None) for k, v in paths.items()})
+        try:
+            report = oracle.build_oracle(
+                client=args.client, questie=args.questie,
+                polestar=args.polestar, eglink=args.eglink, api=args.api,
+                out=args.out, generated_at=generated_at)
+        except (OSError, OverflowError, sqlite3.Error, ValueError) as exc:
+            print(f"notthott: oracle build failed: {exc}", file=sys.stderr)
+            return 2
+        _dump(report)
         return 0
 
     if args.command == "gaps":
