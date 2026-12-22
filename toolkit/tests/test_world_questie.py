@@ -177,6 +177,7 @@ function QuestieQuestFixes:Load()
         },
         [9003] = {
             [questKeys.objectivesText] = {"Corrected objective."},
+            [questKeys.reputationReward] = {{22, 22}},
         },
         --[[[9001] = { -- commented-out entry (block comment)
             [questKeys.name] = "Commented Away",
@@ -194,6 +195,17 @@ function QuestieQuestFixes:LoadFactionFixes()
     local questKeys = QuestieDB.questKeys
     return {
         [9001] = { [questKeys.name] = "Faction Variant" },
+    }
+end
+"""
+
+GENERATED_REPUTATION_LUA = """local QuestieClassicQuestReputationFixes = QuestieLoader:CreateModule("QuestieClassicQuestReputationFixes")
+local QuestieDB = QuestieLoader:ImportModule("QuestieDB")
+
+function QuestieClassicQuestReputationFixes:Load()
+    local questKeys = QuestieDB.questKeys
+    return {
+        [9003] = { [questKeys.reputationReward] = {{11, 11}} },
     }
 end
 """
@@ -231,6 +243,12 @@ function ForeverQuestTraces:Load()
         [9001] = {
             [questKeys.reputationReward] = {{47,50}},
             [questKeys.objectivesText_add] = {"Extra line."},
+        },
+        [9003] = {
+            [questKeys.objectivesText] = nil,
+        },
+        [9004] = {
+            [questKeys.reputationReward] = {},
         },
     }
 end
@@ -285,6 +303,7 @@ def write_fixture(root: Path) -> Path:
     legacy = corrections / "Forever" / "legacy"
     legacy.mkdir(parents=True)
     (legacy / "classicQuestFixes.lua").write_text(LEGACY_QUEST_FIXES_LUA, encoding="utf-8")
+    (legacy / "classicQuestReputationFixes.lua").write_text(GENERATED_REPUTATION_LUA, encoding="utf-8")
     (legacy / "itemStartFixes.lua").write_text(ITEM_START_FIXES_LUA, encoding="utf-8")
     generated = corrections / "Forever" / "generated"
     generated.mkdir(parents=True)
@@ -473,6 +492,26 @@ class WorldQuestieTests(unittest.TestCase):
                     [("world:questie", COMMIT, "1.60.1.69893", RETRIEVED)],
                     table,
                 )
+        finally:
+            conn.close()
+
+    def test_generated_legacy_before_authored_and_nil_is_noop(self):
+        # A: generated classicQuestReputationFixes ({{11,11}} for 9003)
+        # applies BEFORE authored classicQuestFixes ({{22,22}}), so the
+        # authored value wins. B: traces ``[objectivesText] = nil`` for
+        # 9003 is a Lua no-op, so the corrected objective text stays.
+        self._import()
+        conn = sqlite3.connect(str(self.out))
+        try:
+            row = conn.execute(
+                "SELECT reputation_reward, objective_text FROM quests WHERE id = 9003"
+            ).fetchone()
+            self.assertEqual(row, ("[[22, 22]]", "Corrected objective."))
+            # An explicit ``{}`` is the delete: stored as NULL, not '[]'.
+            rep = conn.execute(
+                "SELECT reputation_reward FROM quests WHERE id = 9004"
+            ).fetchone()[0]
+            self.assertIsNone(rep)
         finally:
             conn.close()
 

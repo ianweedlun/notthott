@@ -15,9 +15,9 @@ world-layer values (names, objective text, coordinates).
 | | |
 | --- | --- |
 | Source | QuestieDB, <https://github.com/Questie/QuestieDB> |
-| Clone (outside the repo) | `/home/ian/notthott-external/questiedb` |
+| Clone (outside the repo) | `/home/ian/notthott-data/questiedb-clean-5a68449a377a` (fresh clean clone at the pin) |
 | Full commit SHA | `5a68449a377a079b5266ded5ce8bcc132586de17` |
-| Retrieved at | `2026-12-22T18:15:56.435393+00:00` |
+| Retrieved at | `2026-12-22T19:22:47.003299+00:00` |
 | `target_build` (every row) | `1.60.1.69893` |
 | Output DB | `/home/ian/notthott-data/world-questie-5a68449a377a-v2.sqlite` (10.4 MB, private, never in git) |
 | v1 DB | `/home/ian/notthott-data/world-questie-5a68449a377a.sqlite` — untouched (never overwritten; the importer now refuses the v1 default path) |
@@ -37,8 +37,11 @@ fixtures) cannot be checked and is recorded as such.
 ## What was applied
 
 Static correction layers in upstream order, applied to entities present
-in the raw `data/Forever` tables: inherited legacy baseline (Era window,
-incl. the generated reputation and item-start sets) → generated
+in the raw `data/Forever` tables: inherited legacy baseline (Era window)
+— within it the generated sets (`classicQuestReputationFixes`,
+`itemStartFixes`, loadOrder 2) **before** the authored `classic*Fixes`
+(loadOrder 11; `register.lua`: `band = generated and 1 or 10`, so hand
+fixes win) → generated
 delta-base → generated traces (entity + relation) → authored Forever
 fixes. Correction semantics mirror upstream `tablePatch`: plain
 replacement, `_add`/`_remove` merges (flat lists deduped in order;
@@ -46,6 +49,9 @@ grouped fields `startedBy`/`finishedBy`/`objectives` merged per group;
 spawn/waypoint maps merged per zone; `triggerEnd` atomic), the
 item-start layer's `noOverwrites` option, and `0` as the explicit
 "no quest" sentinel on single-ID fields (no relation row is produced).
+`[key] = nil` in a correction literal is a no-op (Lua: the key never
+enters the table); `{}` is the delete. An empty `reputationReward`
+table is therefore stored as NULL, not `'[]'`.
 Dotted enum constants (`zoneIDs.*`, `raceIDs.*`, `factionIDs.*`,
 `sortKeys.*`, flags, professions, icons, phases, waypoint presets) are
 resolved from the checkout's own `src/corrections/enum` tables; `l10n(...)`
@@ -59,12 +65,12 @@ counted and **not** materialised as a new row — see Limits):
 
 | Layer (provider) | Entity | Seen | Applied | Changed | Absent | Parse errors |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| legacy `classicQuestReputationFixes:Load` | quests | 4,254 | 4,242 | 3,706 | 12 | 0 |
+| legacy `itemStartFixes:LoadAutomaticQuestStarts` (no-overwrites) | items | 452 | 202 | 202 | 250 | 0 |
 | legacy `classicQuestFixes:Load` | quests | 1,844 | 1,831 | 1,798 | 13 | 0 |
 | legacy `classicNPCFixes:Load` | npcs | 985 | 982 | 964 | 3 | 0 |
 | legacy `classicItemFixes:Load` | items | 405 | 395 | 391 | 10 | 0 |
 | legacy `classicObjectFixes:Load` | objects | 139 | 118 | 114 | 21 | 0 |
-| legacy `classicQuestReputationFixes:Load` | quests | 4,254 | 4,242 | 3,702 | 12 | 0 |
-| legacy `itemStartFixes:LoadAutomaticQuestStarts` (no-overwrites) | items | 452 | 202 | 201 | 250 | 0 |
 | generated `foreverBaseNpc:Load` | npcs | 5,839 | 407 | 407 | 5,432 | 0 |
 | generated `foreverBaseObject:Load` | objects | 636 | 4 | 4 | 632 | 0 |
 | generated `foreverBaseQuest:Load` | quests | 1,738 | 60 | 60 | 1,678 | 0 |
@@ -79,9 +85,9 @@ counted and **not** materialised as a new row — see Limits):
 | authored `foreverObjectFixes:Load` | objects | 206 | 24 | 23 | 182 | 0 |
 | authored `foreverItemFixes:Load` | items | 316 | 86 | 84 | 230 | 0 |
 
-Totals per entity (all layers): quests 9,819 entries applied / 7,441 row
+Totals per entity (all layers): quests 9,819 entries applied / 7,445 row
 changes / 5,249 absent-ID entries; npcs 8,182 / 1,649 / 8,344; objects
-986 / 143 / 1,512; items 10,041 / 4,350 / 12,079. Zero parse errors and
+986 / 143 / 1,512; items 10,041 / 4,351 / 12,079. Zero parse errors and
 zero skipped rows in the final run. (An early run silently truncated the
 authored quest layer at a `--[[ ]]` block comment; the parser now skips
 block comments properly — guarded by a synthetic-fixture test — and the
@@ -132,6 +138,11 @@ New quest columns (raw JSON/values post-correction; all v1 columns kept):
 | `source_item_id` | quest `sourceItemId` (0 stored as NULL) | 1,025 |
 | `required_source_items` | quest `requiredSourceItems` | 115 |
 
+`reputation_reward` non-NULL is genuinely 2,644: 1,599 quests have an
+empty corrected table there, and those are stored as NULL (upstream
+reads `{}` as removed), not as `'[]'` — so `IS NOT NULL` means a reward
+exists. No quest stores `'[]'` in this column.
+
 ## Delta vs v1
 
 Entity counts are unchanged (corrections modify rows, they do not add
@@ -151,11 +162,13 @@ databases on ID):
 | objects | 139 | name 6, zone 44, spawns 115, quest_ids 27 |
 | items | 2,077 | name 1,658, quest_ids 423 |
 
-`quest_relations`: 4,803 → 6,447 rows. Corrections populate four
+`quest_relations`: 4,803 → 6,451 rows. Corrections populate four
 relation types that were empty in the raw import (`breadcrumb` 220,
 `breadcrumb_for` 215, `available_until_completed` 20,
 `available_starting_with` 6) and grow `next_in_chain` (1,431 → 1,931)
-and `exclusive_to` (632 → 1,157), among others.
+and `exclusive_to` (632 → 1,157), among others. `in_group_with` is 202
+(raw 204): the four relations a `[key] = nil` literal used to drop
+(quests 558↔4822 and 915↔925, both directions) are present again.
 
 **The 592 null-`objective_text` quests: 0 were filled by corrections.**
 Measured join: none of the 592 v1-null quest IDs has objective text in
@@ -208,17 +221,18 @@ cd /home/ian/projects/notthott/toolkit
 
 ## Verification
 
-- `tests/test_world_questie.py`: 8 synthetic-fixture tests pass (no real
-  QuestieDB values in tests); covers correction ordering, `_add` merges,
+- `tests/test_world_questie.py`: 9 synthetic-fixture tests pass (no real
+  QuestieDB values in tests); covers correction ordering, the
+  generated-before-authored legacy provider order, `[key] = nil` as a
+  no-op (vs `{}` as the delete, with an empty `reputationReward` stored
+  as NULL), `_add` merges,
   the `0` sentinel, no-overwrites item starts, enum/arithmetic/`l10n`
   resolution, block comments, `\ddd` UTF-8 decoding, dirty-worktree
   refusal, v1-overwrite refusal, typed links, and provenance on every
   table including the new ones.
-- Full suite at the importer commits in a clean detached worktree:
-  244 tests OK. (A concurrent sibling card's uncommitted `server.py`/
-  `openapi.yaml` edits in the shared checkout fail 2 OpenAPI-contract
-  tests there; those files are untouched by this card and the suite is
-  green at the committed tree.)
+- Full `.venv` suite green at this commit (verified in a clean detached
+  worktree of the commit; the shared checkout carries sibling cards'
+  uncommitted edits, so its count differs).
 - Real import cross-checked: entity counts equal raw entry counts;
   per-layer `seen` counts match independent line/entry counts of the
   provider files; v1↔v2 join measured every delta number above;
