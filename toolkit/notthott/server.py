@@ -158,6 +158,90 @@ def _banner_html(conn: sqlite3.Connection) -> str:
 from .search_merge import merge_search_rows
 
 
+def _search_row_fields(
+    conn: sqlite3.Connection, rows: list[tuple[str, int, str | None]]
+) -> list[dict[str, object]]:
+    """Build the JSON search hits, adding the display fields clients need.
+
+    Ranking/capping stays in ``search_merge.merge_search_rows`` (which speaks
+    ``(kind, id, name)``); this only decorates the final capped page with the
+    two fields the site used to fetch a whole detail record per row for:
+
+    * ``quality_id`` — from ``ItemSparse.ItemSparseOverallQualityID``. Null when
+      the item has no sparse row: quality is unknown, not a guess.
+    * ``icon_id`` — items use ``Item.IconFileDataID``; spells use
+      ``SpellMisc.SpellIconFileDataID``. The export has no SpellIcon table, but
+      SpellMisc carries the FDID keyed by SpellID and the pinned export has one
+      distinct icon per spell, so it is a single grouped lookup rather than a
+      per-row detail fetch. If a slim export lacks SpellMisc, spell icons are
+      reported as null instead of failing the route.
+
+    Both lookups are batched over the capped page. A stored 0 FileDataID is the
+    client's "no icon" sentinel, not a usable file ID, so it is reported as
+    null rather than as a fake icon.
+    """
+    item_ids = [ident for kind, ident, _name in rows if kind == "item"]
+    spell_ids = [ident for kind, ident, _name in rows if kind == "spell"]
+
+    item_fields: dict[int, dict[str, object]] = {}
+    if item_ids:
+        marks = ",".join("?" * len(item_ids))
+        for row in conn.execute(
+            f"""
+            SELECT i.ID AS id, i.IconFileDataID AS icon_id, s.OverallQualityID AS quality_id
+            FROM Item i LEFT JOIN ItemSparse s ON s.ID = i.ID
+            WHERE i.ID IN ({marks})
+            """,
+            item_ids,
+        ):
+            item_fields[int(row["id"])] = {
+                "quality_id": row["quality_id"],
+                "icon_id": row["icon_id"] or None,
+            }
+
+    spell_icons: dict[int, object] = {}
+    if spell_ids:
+        has_spell_misc = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'SpellMisc'"
+        ).fetchone()
+        if has_spell_misc:
+            marks = ",".join("?" * len(spell_ids))
+            # MAX() collapses the extra DifficultyID rows some spells carry;
+            # the pinned export has one distinct icon per spell, so this is
+            # deterministic rather than a choice between competing icons.
+            for row in conn.execute(
+                f"SELECT SpellID AS id, MAX(SpellIconFileDataID) AS icon_id "
+                f"FROM SpellMisc WHERE SpellID IN ({marks}) GROUP BY SpellID",
+                spell_ids,
+            ):
+                spell_icons[int(row["id"])] = row["icon_id"] or None
+
+    hits: list[dict[str, object]] = []
+    for kind, ident, name in rows:
+        if kind == "item":
+            fields = item_fields.get(int(ident), {"quality_id": None, "icon_id": None})
+            hits.append(
+                {
+                    "kind": kind,
+                    "id": ident,
+                    "name": name,
+                    "quality_id": fields["quality_id"],
+                    "icon_id": fields["icon_id"],
+                }
+            )
+        else:
+            hits.append(
+                {
+                    "kind": kind,
+                    "id": ident,
+                    "name": name,
+                    "quality_id": None,
+                    "icon_id": spell_icons.get(int(ident)),
+                }
+            )
+    return hits
+
+
 def _search_rows(
     conn: sqlite3.Connection, query: str, limit: int = MAX_RESULTS
 ) -> list[tuple[str, int, str | None]]:
@@ -748,10 +832,7 @@ class SliceHandler(BaseHTTPRequestHandler):
                         "query": query,
                         "limit": limit,
                         "count": len(rows),
-                        "results": [
-                            {"kind": kind, "id": ident, "name": name}
-                            for kind, ident, name in rows
-                        ],
+                        "results": _search_row_fields(conn, rows),
                     }
                 )
                 return

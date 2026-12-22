@@ -160,6 +160,16 @@ class ContractTests(unittest.TestCase):
         validate_schema(data, "SearchResult", self.components)
         self.assertLessEqual(data["count"], 20)
         self.assertTrue(any(r["id"] == 25 and r["kind"] == "item" for r in data["results"]))
+        # Display fields ride along so clients need no per-result detail fetch.
+        row = next(r for r in data["results"] if r["kind"] == "item" and r["id"] == 25)
+        self.assertEqual(row["quality_id"], 1)
+        self.assertEqual(row["icon_id"], 135274)
+        self.assertTrue(
+            all(
+                set(r) == {"kind", "id", "name", "quality_id", "icon_id"}
+                for r in data["results"]
+            )
+        )
 
         for path, code in (
             ("/api/v1/search", 400),
@@ -171,6 +181,24 @@ class ContractTests(unittest.TestCase):
             status, data, _ = self._get(path)
             self.assertEqual(status, code, path)
             self.assertIn("error", data)
+
+    def test_search_hit_declares_quality_and_icon(self):
+        hit = self.components["SearchHit"]
+        self.assertEqual(
+            set(hit["required"]), {"kind", "id", "name", "quality_id", "icon_id"}
+        )
+        self.assertIn("null", hit["properties"]["quality_id"]["type"])
+        self.assertIn("null", hit["properties"]["icon_id"]["type"])
+
+    def test_search_quality_is_null_without_sparse_row(self):
+        # Item 17 exists in Item but has no ItemSparse row: quality is unknown,
+        # so the hit carries null and still validates against the schema.
+        status, data, _ = self._get("/api/v1/search?q=17")
+        self.assertEqual(status, 200)
+        validate_schema(data, "SearchResult", self.components)
+        row = next(r for r in data["results"] if r["kind"] == "item" and r["id"] == 17)
+        self.assertIsNone(row["quality_id"])
+        self.assertIsNone(row["icon_id"])
 
     def test_manifest_contract(self):
         status, data, _ = self._get("/api/v1/manifest")

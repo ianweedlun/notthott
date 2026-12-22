@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Notthott Read API
-  version: 0.3.0
+  version: 0.4.0
   description: |
     Read-only single-record API for the local Notthott vertical slice.
 
@@ -226,7 +226,12 @@ components:
           description: Seconds to wait before retrying a rate-limited request.
     SearchHit:
       type: object
-      required: [kind, id]
+      description: |
+        One ranked search result. `results` order is the ranking (exact ID,
+        then items by tier, then spells). `quality_id` and `icon_id` are
+        included so a client can render a result list without fetching each
+        record's detail.
+      required: [kind, id, name, quality_id, icon_id]
       properties:
         kind:
           type: string
@@ -235,6 +240,19 @@ components:
           type: integer
         name:
           type: [string, 'null']
+        quality_id:
+          type: ['null', integer]
+          description: >-
+            Item quality from `ItemSparse.OverallQualityID`. Null when the item
+            has no ItemSparse row (unknown, not zero), and always null for
+            spells.
+        icon_id:
+          type: ['null', integer]
+          description: >-
+            FileDataID of the row's icon. Items use `Item.IconFileDataID`;
+            spells use `SpellMisc.SpellIconFileDataID` (the export has no
+            SpellIcon table). Null means "no icon": the export's 0 sentinel is
+            reported as null rather than as a fake file ID.
     SearchResult:
       type: object
       required: [query, limit, count, results]
