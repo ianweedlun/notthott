@@ -33,6 +33,11 @@ def merge_search_rows(
 ) -> list[tuple[str, int, str | None]]:
     """Return (kind, id, name) rows capped at *limit*.
 
+    Ordering (owner decision D1, 2026-12-22, "items-first across tiers"):
+    exact-ID matches of either kind first (typing an ID means you want that
+    entity), then items by tier, then spells by tier — a query like
+    "thunderfury" surfaces the item ahead of its identically-named proc spells.
+
     Both entity types get up to half the cap when both have matches, then the
     remaining slots are filled from the globally best candidates. A type with
     no matches does not crowd out the other.
@@ -45,10 +50,16 @@ def merge_search_rows(
             if key not in best or row[0] > best[key][0]:
                 best[key] = row
 
-    scored = sorted(
-        best.values(),
-        key=lambda row: (-row[0], row[1], 0 if row[2] == "item" else 1),
-    )
+    def _rank(row: tuple[int, int, str, str | None]) -> tuple[int, int, int, int]:
+        # Exact-ID first, then items before spells, then tier, then stable ID.
+        return (
+            0 if row[0] == 4 else 1,          # exact-ID matches outrank kind
+            0 if row[2] == "item" else 1,     # items-first across tiers (D1)
+            -row[0],                          # exact name > prefix > substring
+            row[1],                           # stable ID within a tier
+        )
+
+    scored = sorted(best.values(), key=_rank)
     item_sorted = [row for row in scored if row[2] == "item"]
     spell_sorted = [row for row in scored if row[2] == "spell"]
     half = max(1, limit // 2)
@@ -68,5 +79,5 @@ def merge_search_rows(
             selected.append(row)
             seen.add(key)
 
-    selected.sort(key=lambda row: (-row[0], row[1], 0 if row[2] == "item" else 1))
+    selected.sort(key=_rank)
     return [(row[2], row[1], row[3]) for row in selected[:limit]]

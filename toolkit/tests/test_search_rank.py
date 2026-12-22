@@ -63,6 +63,24 @@ class MergeTieringTests(unittest.TestCase):
         rows = merge_search_rows([("Bolt b", 8), ("Bolt a", 3)], [], "bolt", 10)
         self.assertEqual([r[1] for r in rows], [3, 8])
 
+    def test_items_first_across_tiers(self):
+        # D1 option C: a prefix item outranks an exact-name spell — users
+        # typing a name overwhelmingly want the item (Wowhead behavior).
+        rows = merge_search_rows(
+            [("Bolted Blade", 900)], [("Bolt", 1), ("Bolted", 2)],
+            "bolt", 10,
+        )
+        self.assertEqual([(r[0], r[1]) for r in rows],
+                         [("item", 900), ("spell", 1), ("spell", 2)])
+
+    def test_exact_id_beats_kind_priority(self):
+        # A pure-ID query means the user wants that entity, whatever kind.
+        rows = merge_search_rows(
+            [("87 Talisman", 5)], [("Windwalk", 87)],
+            "87", 10,
+        )
+        self.assertEqual(rows[0], ("spell", 87, "Windwalk"))
+
 
 class SearchRowTieringTests(unittest.TestCase):
     def setUp(self):
