@@ -1,14 +1,20 @@
 """Optional FTS5 sidecar index for capped search.
 
 The export stays read-only. Build a sidecar SQLite database with trigram FTS5
-tables so substring searches can use an index instead of a leading-wildcard
-full scan:
+tables for substring name search plus small unicode61 tables that index record
+IDs directly, so numeric queries find items/spells by ID even when a record has
+no sparse display name:
 
-    items_fts(id UNINDEXED, name)
-    spells_fts(id UNINDEXED, name)
+    items_fts(id UNINDEXED, name)        -- trigram, name substring
+    spells_fts(id UNINDEXED, name)       -- trigram, name substring
+    item_ids_fts(id, name UNINDEXED)     -- unicode61, exact ID token
+    spell_ids_fts(id, name UNINDEXED)    -- unicode61, exact ID token
 
-Trigram tokenization supports phrase/substring MATCH. Rebuild the sidecar when
-the source export changes; it is derived data, not a second source of truth.
+Trigram tokenization cannot index 1-2 character tokens, so IDs live in their
+own tables with a tokenizer that can. A query that is entirely digits is matched
+against both the name and ID tables, mirroring the LIKE path's ID branch. Rebuild
+the sidecar when the source export changes; it is derived data, not a second
+source of truth.
 """
 
 from __future__ import annotations
@@ -26,8 +32,12 @@ SCHEMA = """
 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
 DROP TABLE IF EXISTS items_fts;
 DROP TABLE IF EXISTS spells_fts;
+DROP TABLE IF EXISTS item_ids_fts;
+DROP TABLE IF EXISTS spell_ids_fts;
 CREATE VIRTUAL TABLE items_fts USING fts5(id UNINDEXED, name, tokenize='trigram');
 CREATE VIRTUAL TABLE spells_fts USING fts5(id UNINDEXED, name, tokenize='trigram');
+CREATE VIRTUAL TABLE item_ids_fts USING fts5(id, name UNINDEXED, tokenize='unicode61');
+CREATE VIRTUAL TABLE spell_ids_fts USING fts5(id, name UNINDEXED, tokenize='unicode61');
 """
 
 
@@ -50,14 +60,20 @@ def build_index(db_path: str | Path, index_path: str | Path) -> dict[str, Any]:
     dst = sqlite3.connect(tmp)
     try:
         dst.executescript(SCHEMA)
+        # Read from Item/Spell (the record tables) so IDs exist even when a
+        # record has no sparse display name; fall back to an empty name.
         item_rows = src.execute(
-            "SELECT ID, Display_lang FROM ItemSparse WHERE Display_lang IS NOT NULL"
+            "SELECT i.ID, COALESCE(s.Display_lang, '') "
+            "FROM Item i LEFT JOIN ItemSparse s ON s.ID = i.ID"
         ).fetchall()
         spell_rows = src.execute(
-            "SELECT ID, Name_lang FROM SpellName WHERE Name_lang IS NOT NULL"
+            "SELECT s.ID, COALESCE(n.Name_lang, '') "
+            "FROM Spell s LEFT JOIN SpellName n ON n.ID = s.ID"
         ).fetchall()
         dst.executemany("INSERT INTO items_fts(id, name) VALUES (?, ?)", item_rows)
         dst.executemany("INSERT INTO spells_fts(id, name) VALUES (?, ?)", spell_rows)
+        dst.executemany("INSERT INTO item_ids_fts(id, name) VALUES (?, ?)", item_rows)
+        dst.executemany("INSERT INTO spell_ids_fts(id, name) VALUES (?, ?)", spell_rows)
         row = src.execute("SELECT value FROM _meta WHERE key = 'build_version'").fetchone()
         build = row[0] if row else ""
         dst.execute(
@@ -68,6 +84,8 @@ def build_index(db_path: str | Path, index_path: str | Path) -> dict[str, Any]:
         counts = {
             "items": dst.execute("SELECT count(*) FROM items_fts").fetchone()[0],
             "spells": dst.execute("SELECT count(*) FROM spells_fts").fetchone()[0],
+            "item_ids": dst.execute("SELECT count(*) FROM item_ids_fts").fetchone()[0],
+            "spell_ids": dst.execute("SELECT count(*) FROM spell_ids_fts").fetchone()[0],
             "source_build": row[0] if row else None,
         }
     finally:
@@ -83,6 +101,23 @@ def _phrase(query: str) -> str:
     return '"' + query.replace('"', '""') + '"'
 
 
+def _matches(
+    fts_conn: sqlite3.Connection, table: str, match: str, limit: int
+) -> list[tuple[str | None, int]]:
+    return [
+        (row["name"], int(row["id"]))
+        for row in fts_conn.execute(
+            f"SELECT id, name FROM {table} WHERE {table} MATCH ? ORDER BY rank LIMIT ?",
+            (match, limit),
+        )
+    ]
+
+
+def _is_id_query(query: str) -> bool:
+    # ASCII digits only; Unicode digits are not record IDs in the export.
+    return query.isascii() and query.isdigit()
+
+
 def search(
     fts_conn: sqlite3.Connection,
     query: str,
@@ -94,20 +129,13 @@ def search(
         return []
     limit = max(1, min(int(limit), MAX_RESULTS))
     match = _phrase(query)
-    item_candidates = [
-        (row["name"], int(row["id"]))
-        for row in fts_conn.execute(
-            f"SELECT id, name FROM items_fts WHERE items_fts MATCH ? ORDER BY rank LIMIT ?",
-            (match, limit),
-        )
-    ]
-    spell_candidates = [
-        (row["name"], int(row["id"]))
-        for row in fts_conn.execute(
-            f"SELECT id, name FROM spells_fts WHERE spells_fts MATCH ? ORDER BY rank LIMIT ?",
-            (match, limit),
-        )
-    ]
+    item_candidates = _matches(fts_conn, "items_fts", match, limit)
+    spell_candidates = _matches(fts_conn, "spells_fts", match, limit)
+    if _is_id_query(query):
+        # Exact-ID lookup for numeric queries; the ID tables use a tokenizer
+        # that can index 1-2 character tokens, unlike trigram.
+        item_candidates += _matches(fts_conn, "item_ids_fts", match, limit)
+        spell_candidates += _matches(fts_conn, "spell_ids_fts", match, limit)
     return merge_search_rows(item_candidates, spell_candidates, query, limit)
 
 

@@ -135,8 +135,8 @@ uses bulk behavior and checks `/api/v1/export` is still 404. See
 
 The default capped search is a leading-wildcard `LIKE` scan, which is simple but
 does not scale with name length. `notthott search-index` builds an optional
-trigram FTS5 sidecar (derived data, 8 MB for the current 1.60.1.71542 export)
-and `serve --fts-db` uses it for `/api/v1/search` and `/search` when present:
+FTS5 sidecar (derived data, ~11 MB for the current 1.60.1.71542 export) and
+`serve --fts-db` uses it for `/api/v1/search` and `/search` when present:
 
 ```sh
 notthott search-index --db export.sqlite --out index.sqlite
@@ -144,7 +144,11 @@ notthott serve --db export.sqlite --fts-db index.sqlite ...
 ```
 
 The export stays read-only; the sidecar contains only `id`/`name` for items and
-spells. Rebuild it when the export changes (including a restore) and restart
+spells. Trigram tables handle substring name search; small unicode61 ID tables
+index every item/spell ID so numeric queries return records by ID even when they
+have no sparse display name (e.g. item 17). A query that is entirely digits is
+matched against both the name and ID tables, matching the LIKE path's ID branch.
+Rebuild it when the export changes (including a restore) and restart
 the service. If the sidecar is missing or unreadable, search returns `503` rather
 than silently serving stale results. Without `--fts-db`, behavior is unchanged.
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -56,6 +57,34 @@ class FTSIndexTests(unittest.TestCase):
         self.assertLessEqual(len(rows), 20)
         self.assertIn(("item", 25, "Worn Shortsword"), rows)
 
+    def test_build_includes_ids(self):
+        counts = fts.build_index(self.db, self.index)
+        self.assertEqual(counts["item_ids"], counts["items"])
+        self.assertEqual(counts["spell_ids"], counts["spells"])
+        conn = fts.open_index(self.index)
+        try:
+            rows = fts.search(conn, "17", 20)
+        finally:
+            conn.close()
+        # Item 17 has no ItemSparse row, so only the ID table can find it.
+        self.assertIn(("item", 17, ""), rows)
+
+    def test_fts_finds_spell_id_without_name(self):
+        conn = sqlite3.connect(self.db)
+        conn.execute(
+            "INSERT INTO Spell(ID, NameSubtext_lang, Description_lang, AuraDescription_lang) "
+            "VALUES (77, '', '', '')"
+        )
+        conn.commit()
+        conn.close()
+        fts.build_index(self.db, self.index)
+        conn = fts.open_index(self.index)
+        try:
+            rows = fts.search(conn, "77", 20)
+        finally:
+            conn.close()
+        self.assertIn(("spell", 77, ""), rows)
+
     def test_server_uses_fts_and_caps(self):
         fts.build_index(self.db, self.index)
         httpd = make_server(self.db, str(Path(self.tmp.name) / "audit.jsonl"), "127.0.0.1", 0, fts_db=self.index)
@@ -71,6 +100,42 @@ class FTSIndexTests(unittest.TestCase):
             status, data = self._get(port, "/api/v1/search?q=Test%20Null")
             self.assertEqual(status, 200)
             self.assertTrue(any(r["id"] == 3 and r["kind"] == "spell" for r in data["results"]))
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+            thread.join(timeout=5)
+
+    def test_server_fts_returns_numeric_ids(self):
+        conn = sqlite3.connect(self.db)
+        conn.execute(
+            "INSERT INTO Spell(ID, NameSubtext_lang, Description_lang, AuraDescription_lang) "
+            "VALUES (77, '', '', '')"
+        )
+        conn.commit()
+        conn.close()
+        fts.build_index(self.db, self.index)
+        httpd = make_server(self.db, str(Path(self.tmp.name) / "audit.jsonl"), "127.0.0.1", 0, fts_db=self.index)
+        port = httpd.server_address[1]
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        try:
+            status, data = self._get(port, "/api/v1/search?q=17")
+            self.assertEqual(status, 200)
+            self.assertTrue(
+                any(r["id"] == 17 and r["kind"] == "item" for r in data["results"]),
+                "FTS sidecar must return item 17 by ID",
+            )
+
+            status, data = self._get(port, "/api/v1/search?q=77")
+            self.assertEqual(status, 200)
+            self.assertTrue(
+                any(r["id"] == 77 and r["kind"] == "spell" for r in data["results"]),
+                "FTS sidecar must return a spell by ID even without a name",
+            )
+
+            status, data = self._get(port, "/api/v1/search?q=Worn")
+            self.assertEqual(status, 200)
+            self.assertTrue(any(r["id"] == 25 and r["kind"] == "item" for r in data["results"]))
         finally:
             httpd.shutdown()
             httpd.server_close()
