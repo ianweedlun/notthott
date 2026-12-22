@@ -313,3 +313,40 @@ hint prints success — then merge manually when `mergeStateStatus` is CLEAN); t
 walks or `--nav grid`; never recreate).
 
 **Next-session goal**: `GOAL-NEXT.md` (copy-paste ready).
+
+## 17. Owner rulings — 2026-12-22 evening (clarify session)
+
+Recorded from the clarify exercise (polestar layer, next-6, EG Link, policy):
+
+- **Synthesis, not option menus (direction).** Owner on conflict display / reputation source / objectives /
+  EG storage / rewards.xp: *"We need to chat about differences between our data set and those of others. I
+  want a synthesis, not every option shown."* → Pages show ONE synthesised value per field via a
+  deterministic, documented precedence (draft below, pending owner confirm); differences appear only in the
+  "Where this came from" drawer; never a multi-option menu on the reading path.
+- **Polestar attribution (ruled):** include both layers — GPL-3.0 core tables + CC BY 4.0 own layer
+  (mechanics, steps, notes) with attribution.
+- **Polestar re-pin cadence (ruled):** every data release (vYYYY.M.P).
+- **Next-6 (ruled):** all six. Cut now: maps v0 `t_777c1c74` (gated on art spike `t_00336dc1` + zones
+  `t_3d898332`), ask `area` intent `t_be66434d` (12 eval rows first), free API + embeds `t_60a11b5d`;
+  layered world already carded (`t_2a1bd3d0`); quest guide + checklist `t_ea5f4e0f` (gated on imports).
+- **Open Diff (ruled):** wait for a live-build-to-live-build diff before publishing anything; do not publish
+  the live-vs-PTR dry-run. Classic Era 1.15.x export acquisition approved `t_a73ed88c` (private, pinned,
+  build-only).
+- **Maps v0 pin layers (ruled):** quest givers + flight masters + dungeon entrances + innkeepers/vendors +
+  named POIs (AreaPOI) where data allows, with layer filter chips + plain pin table fallback.
+- **Quest guide v1 (ruled):** structure only from Polestar's CC BY 4.0 prose (step order, targets, counts);
+  no verbatim quoting in v1.
+- **EG Link attribution string (ruled):** approve report §2 string ("EG Link · N players · collected … ·
+  build 1.60.1.71542 · CC BY 4.0") in the provenance panel + footer.
+- **EG Link re-pin (ruled):** pin commit SHA at import; re-pin only on build change or monthly.
+- **EG Link sparse sets (ruled):** import now (trainers 15, vendors 68, npcs, loot 545), labelled with per-row
+  `sources` counts + windows/kills.
+- **Provisional (synthesis family, pending chat):** one synthesised value per field — default field
+  precedence: (1) pinned client export 1.60.1.71542 + hotfixes is the oracle wherever it stores the field;
+  (2) world fields: QuestieDB v2 as base; Polestar fills typed objectives targets/counts, prereqs, rewards,
+  spawns where missing; EG Link supplies server-observed quest text/money and fills sparse sets; item
+  sources from Polestar (chance labelled); (3) our v2 rep list primary, Polestar rep in drawer; EG derived
+  `xp` omitted (observed money only); (4) differences always written in the provenance drawer, not as
+  selectable options. Owner to confirm the precedence table in chat.
+- **Cards added this session:** `t_777c1c74` maps v0 · `t_be66434d` ask area · `t_60a11b5d` API+embeds ·
+  `t_a73ed88c` Classic Era export · `t_ea5f4e0f` quest guide+checklist.
