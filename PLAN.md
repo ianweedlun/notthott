@@ -209,7 +209,7 @@ Copy into a new session:
 
 | Card | Role | State | Depends on |
 |---|---|---|---|
-| `t_314efa2c` QA round 04: grandma re-attack on round-03 fixes | dwight | running | — |
+| `t_314efa2c` QA round 04: grandma re-attack on round-03 fixes | dwight | **done** (report committed 98960a2; 5/6 round-03 REDs dead) | — |
 | `t_928cd903` QuestieDB Forever world-layer import spike (private sqlite + provenance + NOTICE) | bender | **done** (1f0aaa0; verified 2026-12-22) | — |
 | `t_529d271b` Ask miss recovery (round-03 GREEN-1) + eval rows | bender | **done** (51f64ef; verified 2026-12-22) | — |
 | `t_7be4c8a1` "Notthott" name/domain/trademark clearance | fry | **done** (53ae925; `NAME-CLEARANCE.md`) | — |
