@@ -181,6 +181,58 @@ def make_world_db(path: str) -> None:
         conn.close()
 
 
+def make_world_db_v2(path: str) -> None:
+    """v1 synthetic world DB upgraded in place to the v2 schema (synthetic)."""
+    make_world_db(path)
+    conn = sqlite3.connect(path)
+    try:
+        conn.execute("ALTER TABLE quests ADD COLUMN objectives_text_lines TEXT")
+        conn.execute("ALTER TABLE quests ADD COLUMN objectives TEXT")
+        conn.execute("ALTER TABLE quests ADD COLUMN reputation_reward TEXT")
+        conn.execute("ALTER TABLE quests ADD COLUMN source_item_id INTEGER")
+        conn.execute("ALTER TABLE quests ADD COLUMN required_source_items TEXT")
+        for table in ("quest_rewards", "related_quests_items", "start_items"):
+            conn.execute(
+                f"CREATE TABLE {table} (item_id INTEGER NOT NULL, quest_id INTEGER NOT NULL,"
+                " source TEXT NOT NULL, source_commit TEXT NOT NULL,"
+                " target_build TEXT NOT NULL, retrieved_at TEXT NOT NULL,"
+                " PRIMARY KEY (quest_id, item_id))"
+            )
+        conn.executemany(
+            "INSERT INTO quest_rewards VALUES (?, ?, ?, ?, ?, ?)",
+            [(777, 9001, *PROV), (778, 9001, *PROV)],
+        )
+        conn.executemany(
+            "INSERT INTO related_quests_items VALUES (?, ?, ?, ?, ?, ?)",
+            [(778, 9001, *PROV)],
+        )
+        conn.executemany(
+            "INSERT INTO start_items VALUES (?, ?, ?, ?, ?, ?)",
+            [(777, 9006, *PROV)],
+        )
+        conn.execute(
+            "UPDATE quests SET objectives_text_lines = ?, objectives = ?,"
+            " reputation_reward = ?, source_item_id = ?, required_source_items = ?"
+            " WHERE id = 9001",
+            (json.dumps(["Do the synthetic thing.", "Then report back."]),
+             "[[[111]]]", "[[67, 25]]", 777, "[778]"),
+        )
+        # 9002 keeps a NULL joined objective_text but gains lines (synthetic
+        # edge: lines present, joined text absent); objective_text_missing stays.
+        conn.execute(
+            "UPDATE quests SET objectives_text_lines = ? WHERE id = 9002",
+            (json.dumps(["Lines without joined objective text."]),),
+        )
+        # 9003 stores an empty lines list: no lines recorded, reported null.
+        conn.execute(
+            "UPDATE quests SET objectives_text_lines = ? WHERE id = 9003",
+            ("[]",),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def world_reason(code: str) -> str:
     return {
         "world_row_missing": f"Not in the QuestieDB world import at commit {SHORT}; corrections are not applied in this import.",
@@ -196,13 +248,14 @@ def world_reason(code: str) -> str:
 
 class QuestServeMixin:
     world_db_arg: str | None = None  # overridden per class
+    world_builder = None  # overridden by v2 fixtures
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.db = str(Path(self.tmp.name) / "export.sqlite")
         make_client_db(self.db)
         self.world = str(Path(self.tmp.name) / "world.sqlite")
-        make_world_db(self.world)
+        (self.world_builder or make_world_db)(self.world)
         self.audit = str(Path(self.tmp.name) / "corrections.jsonl")
         self.log = str(Path(self.tmp.name) / "access.jsonl")
         self._servers: list = []
@@ -284,6 +337,11 @@ class QuestApiTests(QuestServeMixin, unittest.TestCase):
         ])
         self.assertIsNone(f["rewards"])
         self.assertTrue(f["in_client_questv2"])
+        for v2_field in ("objectives_text_lines", "related_quest_items",
+                         "start_items", "reputation_reward", "source_item_id",
+                         "required_source_items"):
+            self.assertNotIn(v2_field, f, v2_field)
+            self.assertNotIn(v2_field, data["provenance"], v2_field)
         self.assertNotIn("zone_name_not_resolved", data["gaps"])
         self.assertIn("rewards_not_in_export", data["gaps"])
         self.assertIn("linked_items_untyped", data["gaps"])
@@ -708,6 +766,147 @@ class QuestHtmlTests(QuestServeMixin, unittest.TestCase):
         self.assertEqual(status, 400)
         status, _, _ = self._get("/quests/0")
         self.assertEqual(status, 400)
+
+
+class QuestV2Tests(QuestServeMixin, unittest.TestCase):
+    """World-layer v2 analogues of C1/C2/C4/C9 on a synthetic v2 DB."""
+
+    world_db_arg = "default-world"
+    world_builder = staticmethod(make_world_db_v2)
+
+    def test_v2_typed_rewards_and_fields(self):
+        status, data, _ = self._get("/api/v1/quests/9001")
+        self.assertEqual(status, 200)
+        f, prov = data["fields"], data["provenance"]
+        self.assertEqual(set(prov), set(f))
+        self.assertEqual(f["rewards"], [
+            {"id": 777, "name": "Synthetic Item"},
+            {"id": 778, "name": "Linked Only Item"},
+        ])
+        rp = prov["rewards"]
+        self.assertEqual(rp["layer"], "world")
+        self.assertEqual(rp["source"], "world:questie quest_rewards")
+        self.assertEqual(rp["build"], TARGET_BUILD)
+        self.assertEqual(rp["status"], "available")
+        self.assertIn("typed links derived from QuestieDB", rp["caveat"])
+        self.assertIn("not from the client export", rp["caveat"])
+        self.assertNotIn("rewards_not_in_export", data["gaps"])
+        # linked_items stays the untyped union, caveat + gap unchanged
+        self.assertEqual(f["linked_items"], [
+            {"id": 777, "name": "Synthetic Item"},
+            {"id": 778, "name": "Linked Only Item"},
+        ])
+        self.assertIn("linked_items_untyped", data["gaps"])
+        self.assertEqual(f["related_quest_items"],
+                         [{"id": 778, "name": "Linked Only Item"}])
+        self.assertEqual(prov["related_quest_items"]["source"],
+                         "world:questie related_quests_items")
+        self.assertEqual(f["start_items"], [])
+        self.assertEqual(prov["start_items"]["source"], "world:questie start_items")
+        self.assertEqual(f["objectives_text_lines"],
+                         ["Do the synthetic thing.", "Then report back."])
+        self.assertEqual(prov["objectives_text_lines"]["source"],
+                         "world:questie quests.objectives_text_lines")
+        self.assertEqual(prov["objectives_text_lines"]["status"], "available")
+        self.assertEqual(f["reputation_reward"], [[67, 25]])
+        self.assertEqual(prov["reputation_reward"]["status"], "available")
+        self.assertEqual(f["source_item_id"], 777)
+        self.assertEqual(f["required_source_items"], [778])
+        self.assertEqual(data["missing"], [])
+
+    def test_v2_objective_lines_with_null_objective_text(self):
+        status, data, _ = self._get("/api/v1/quests/9002")
+        self.assertEqual(status, 200)
+        f = data["fields"]
+        self.assertIsNone(f["objective_text"])
+        self.assertEqual(f["objectives_text_lines"],
+                         ["Lines without joined objective text."])
+        # objective_text_missing stays: raw joined text is still NULL
+        self.assertIn("objective_text", data["missing"])
+        self.assertIn("objective_text_missing", data["gaps"])
+        self.assertIn("even after the v2 corrections",
+                      data["provenance"]["objective_text"]["reason"])
+
+    def test_v2_empty_rewards_is_present_empty(self):
+        status, data, _ = self._get("/api/v1/quests/9004")
+        self.assertEqual(status, 200)
+        self.assertEqual(data["fields"]["rewards"], [])
+        self.assertEqual(data["provenance"]["rewards"]["status"], "available")
+        self.assertIsNone(data["fields"]["objectives_text_lines"])
+        self.assertEqual(
+            data["provenance"]["objectives_text_lines"]["reason_code"],
+            "objective_text_missing")
+        self.assertIsNone(data["fields"]["reputation_reward"])
+        self.assertEqual(
+            data["provenance"]["reputation_reward"]["reason_code"],
+            "reputation_reward_not_recorded")
+        self.assertIsNone(data["fields"]["source_item_id"])
+        self.assertNotIn("reputation_reward_not_recorded", data["gaps"])
+        # stored empty lines list is reported as null, not []
+        status, data3, _ = self._get("/api/v1/quests/9003")
+        self.assertEqual(status, 200)
+        self.assertIsNone(data3["fields"]["objectives_text_lines"])
+        self.assertEqual(
+            data3["provenance"]["objectives_text_lines"]["status"],
+            "not_available")
+
+    def test_v2_client_only_has_no_rewards_gap(self):
+        status, data, _ = self._get("/api/v1/quests/9005")
+        self.assertEqual(status, 200)
+        f, prov = data["fields"], data["provenance"]
+        self.assertEqual(set(prov), set(f))
+        self.assertIsNone(f["rewards"])
+        self.assertEqual(prov["rewards"]["source"], "world:questie quest_rewards")
+        self.assertEqual(prov["rewards"]["reason_code"], "world_row_missing")
+        self.assertEqual(f["related_quest_items"], [])
+        self.assertEqual(f["start_items"], [])
+        self.assertIsNone(f["objectives_text_lines"])
+        self.assertIsNone(f["reputation_reward"])
+        self.assertNotIn("rewards_not_in_export", data["gaps"])
+        self.assertIn("world_row_missing", data["gaps"])
+
+    def test_v2_start_items_typed(self):
+        status, data, _ = self._get("/api/v1/quests/9006")
+        self.assertEqual(status, 200)
+        self.assertEqual(data["fields"]["start_items"],
+                         [{"id": 777, "name": "Synthetic Item"}])
+        self.assertEqual(data["fields"]["rewards"], [])
+
+    def test_v2_record_validates_against_openapi(self):
+        if yaml is None:
+            raise unittest.SkipTest("install test extras: pip install -e './toolkit[test]'")
+        from test_openapi_contract import validate_schema
+        spec = yaml.safe_load(
+            (Path(__file__).resolve().parents[1] / "openapi.yaml").read_text(encoding="utf-8")
+        )
+        status, data, _ = self._get("/api/v1/quests/9001")
+        self.assertEqual(status, 200)
+        validate_schema(data, "QuestRecord", spec["components"]["schemas"])
+
+    def test_v2_quest_page(self):
+        status, _, body = self._get("/quests/9001")
+        self.assertEqual(status, 200)
+        self.assertIn("Do the synthetic thing.", body)
+        self.assertIn("Then report back.", body)
+        self.assertIn("typed links derived from QuestieDB", body)
+        self.assertIn("not from the client export", body)
+        self.assertIn("Related quest items", body)
+        self.assertIn("Start items", body)
+        self.assertIn("Reputation reward", body)
+        self.assertIn("faction 67: 25", body)
+        self.assertIn("Source item", body)
+        self.assertNotIn(world_reason("rewards_not_in_export"), body)
+        inside = body.split("<details", 1)[1]
+        for field_name in ("rewards", "related_quest_items", "start_items",
+                           "objectives_text_lines", "reputation_reward",
+                           "source_item_id", "required_source_items"):
+            self.assertIn(field_name, inside, field_name)
+        self.assertIn("world:questie quest_rewards", inside)
+
+    def test_v2_objective_lines_page_when_objective_text_null(self):
+        status, _, body = self._get("/quests/9002")
+        self.assertEqual(status, 200)
+        self.assertIn("Lines without joined objective text.", body)
 
 
 if __name__ == "__main__":

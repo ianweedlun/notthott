@@ -227,6 +227,16 @@ QUEST_FIELDS = (
     "givers", "finishers", "related_quests", "linked_items", "rewards",
     "in_client_questv2",
 )
+# Optional world-layer v2 fields (present only when the world DB carries the
+# v2 tables/columns; a v1 DB keeps the exact v1 field set above).
+QUEST_V2_FIELDS = (
+    "objectives_text_lines", "related_quest_items", "start_items",
+    "reputation_reward", "source_item_id", "required_source_items",
+)
+REWARDS_V2_CAVEAT = (
+    "Reward items are typed links derived from QuestieDB "
+    "(world:questie quest_rewards), not from the client export."
+)
 
 
 def world_meta(wconn: sqlite3.Connection) -> dict[str, Any]:
@@ -289,17 +299,30 @@ def world_block(wmeta: dict[str, Any], client_version: str | None) -> dict[str, 
     }
 
 
-def _world_reasons(wmeta: dict[str, Any], client_version: str | None) -> dict[str, str]:
+def _world_reasons(wmeta: dict[str, Any], client_version: str | None,
+                   v2: bool = False) -> dict[str, str]:
     short = (wmeta.get("source_commit") or "")[:8]
     target = wmeta.get("target_build")
-    return {
-        "world_row_missing": (
+    if v2:
+        world_missing = (
+            f"Not in the QuestieDB world import at commit {short}; "
+            "the v2 corrections applied in this import assign it no row."
+        )
+        objective_missing = (
+            f"QuestieDB's Forever entry at commit {short} has no objectives text, "
+            "even after the v2 corrections applied in this import."
+        )
+    else:
+        world_missing = (
             f"Not in the QuestieDB world import at commit {short}; corrections are not applied in this import."
-        ),
-        "objective_text_missing": (
+        )
+        objective_missing = (
             f"QuestieDB's raw Forever entry at commit {short} has no objectives text; "
             "corrections are not applied in this import."
-        ),
+        )
+    return {
+        "world_row_missing": world_missing,
+        "objective_text_missing": objective_missing,
         "zone_id_missing": "The QuestieDB entry has no zone or sort ID.",
         "giver_not_recorded": "No creature, object, or item is recorded as starting this quest in the QuestieDB import.",
         "finisher_not_recorded": "No creature or object is recorded as finishing this quest in the QuestieDB import.",
@@ -312,6 +335,9 @@ def _world_reasons(wmeta: dict[str, Any], client_version: str | None) -> dict[st
             "QuestieDB links items to quests as rewards, related items, or starting items; "
             "the import does not distinguish them."
         ),
+        "reputation_reward_not_recorded": "The QuestieDB entry records no reputation reward for this quest.",
+        "source_item_not_recorded": "The QuestieDB entry records no source item for this quest.",
+        "required_source_items_not_recorded": "The QuestieDB entry records no required source items for this quest.",
         "not_in_client_questv2": (
             "This quest is in the QuestieDB import but not in this client export's QuestV2 table "
             f"(build pin gap: {target} vs {client_version})."
@@ -325,7 +351,8 @@ def _world_reasons(wmeta: dict[str, Any], client_version: str | None) -> dict[st
 
 def _wprov(layer: str, source: str, build: str | None, status: str,
            reason_code: str | None = None, reason: str | None = None,
-           locale: str | None = None, exported_at: str | None = None) -> dict[str, Any]:
+           locale: str | None = None, exported_at: str | None = None,
+           caveat: str | None = None) -> dict[str, Any]:
     prov: dict[str, Any] = {
         "layer": layer,
         "source": source,
@@ -337,6 +364,8 @@ def _wprov(layer: str, source: str, build: str | None, status: str,
     if status == "not_available":
         prov["reason_code"] = reason_code
         prov["reason"] = reason
+    if caveat is not None:
+        prov["caveat"] = caveat
     return prov
 
 
@@ -395,6 +424,44 @@ def _zone_kind(zone_id: Any) -> str | None:
 
 def _table_columns(conn: sqlite3.Connection, table: str) -> set[str]:
     return {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+
+
+def _world_v2_features(wconn: sqlite3.Connection) -> dict[str, bool]:
+    """Feature-detect world-layer v2 by schema, never by filename.
+
+    v2 adds the typed link tables (quest_rewards / related_quests_items /
+    start_items) and the quests columns objectives_text_lines, objectives,
+    reputation_reward, source_item_id, required_source_items. Each feature
+    is detected independently so a partial DB degrades per-field.
+    """
+    tables = {
+        r[0] for r in wconn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        )
+    }
+    qcols = _table_columns(wconn, "quests") if "quests" in tables else set()
+    return {
+        "quest_rewards": "quest_rewards" in tables,
+        "related_quests_items": "related_quests_items" in tables,
+        "start_items": "start_items" in tables,
+        "objectives_text_lines": "objectives_text_lines" in qcols,
+        "objectives": "objectives" in qcols,
+        "reputation_reward": "reputation_reward" in qcols,
+        "source_item_id": "source_item_id" in qcols,
+        "required_source_items": "required_source_items" in qcols,
+    }
+
+
+def _typed_item_links(wconn: sqlite3.Connection, table: str,
+                      quest_id: int) -> list[dict[str, Any]]:
+    """[{id, name}] from a v2 typed link table, sorted by item id."""
+    ids = [
+        int(r[0]) for r in wconn.execute(
+            f"SELECT item_id FROM {table} WHERE quest_id = ? ORDER BY item_id",
+            (quest_id,),
+        )
+    ]
+    return _named(wconn, "items", ids)
 
 
 def _resolve_zone_name(client_conn: sqlite3.Connection, zone_id: Any) -> tuple[str | None, str | None]:
@@ -496,7 +563,9 @@ def quest(client_conn: sqlite3.Connection, wconn: sqlite3.Connection, quest_id: 
     client_version = m.get("build_version")
     wmeta = world_meta(wconn)
     block = world_block(wmeta, client_version)
-    reasons = _world_reasons(wmeta, client_version)
+    v2 = _world_v2_features(wconn)
+    is_v2 = v2["quest_rewards"]
+    reasons = _world_reasons(wmeta, client_version, v2=is_v2)
     target_build = wmeta.get("target_build")
 
     has_questv2 = client_conn.execute(
@@ -541,6 +610,18 @@ def quest(client_conn: sqlite3.Connection, wconn: sqlite3.Connection, quest_id: 
             "related_quests": [], "linked_items": [], "rewards": None,
             "in_client_questv2": True,
         }
+        if v2["objectives_text_lines"]:
+            fields["objectives_text_lines"] = None
+        if v2["related_quests_items"]:
+            fields["related_quest_items"] = []
+        if v2["start_items"]:
+            fields["start_items"] = []
+        if v2["reputation_reward"]:
+            fields["reputation_reward"] = None
+        if v2["source_item_id"]:
+            fields["source_item_id"] = None
+        if v2["required_source_items"]:
+            fields["required_source_items"] = None
         # copy empty lists per group so callers cannot alias-mutate
         fields["givers"] = {"npcs": [], "objects": [], "items": []}
         fields["finishers"] = {"npcs": [], "objects": [], "items": []}
@@ -557,11 +638,23 @@ def quest(client_conn: sqlite3.Connection, wconn: sqlite3.Connection, quest_id: 
             "finishers": na("derived", "derived: world:questie quests.finisher_npcs + quests.ends[1] + quests.ends[2] with npcs/objects/items names", None, "world_row_missing"),
             "related_quests": na("derived", "derived: world:questie quest_relations + quests.title", None, "world_row_missing"),
             "linked_items": na("derived", "derived: world:questie items.quest_ids + items.name", None, "world_row_missing"),
-            "rewards": na("derived", "none: client export has no quest-keyed reward table; world items.quest_ids merges questRewards/relatedQuests/startQuest", None, "rewards_not_in_export"),
+            "rewards": na("derived", "none: client export has no quest-keyed reward table; world items.quest_ids merges questRewards/relatedQuests/startQuest", None, "rewards_not_in_export") if not is_v2 else na("world", "world:questie quest_rewards", target_build, "world_row_missing"),
             "in_client_questv2": _wprov("client", "client:QuestV2.ID", client_version, "available",
                                          locale=m.get("locale"), exported_at=m.get("exported_at")),
         }
-        gaps = ["world_row_missing", "rewards_not_in_export"]
+        if v2["objectives_text_lines"]:
+            provenance["objectives_text_lines"] = na("world", "world:questie quests.objectives_text_lines", target_build, "world_row_missing")
+        if v2["related_quests_items"]:
+            provenance["related_quest_items"] = na("world", "world:questie related_quests_items", target_build, "world_row_missing")
+        if v2["start_items"]:
+            provenance["start_items"] = na("world", "world:questie start_items", target_build, "world_row_missing")
+        if v2["reputation_reward"]:
+            provenance["reputation_reward"] = na("world", "world:questie quests.reputation_reward", target_build, "world_row_missing")
+        if v2["source_item_id"]:
+            provenance["source_item_id"] = na("world", "world:questie quests.source_item_id", target_build, "world_row_missing")
+        if v2["required_source_items"]:
+            provenance["required_source_items"] = na("world", "world:questie quests.required_source_items", target_build, "world_row_missing")
+        gaps = ["world_row_missing"] if is_v2 else ["world_row_missing", "rewards_not_in_export"]
         rec = _base("quest", quest_id, m)
         rec.update({
             "world": block,
@@ -622,7 +715,38 @@ def quest(client_conn: sqlite3.Connection, wconn: sqlite3.Connection, quest_id: 
             linked.append({"id": int(irow["id"]), "name": irow["name"]})
     linked.sort(key=lambda e: e["id"])
     fields["linked_items"] = linked
-    fields["rewards"] = None
+    if is_v2:
+        fields["rewards"] = _typed_item_links(wconn, "quest_rewards", quest_id)
+    else:
+        fields["rewards"] = None
+    if v2["related_quests_items"]:
+        fields["related_quest_items"] = _typed_item_links(
+            wconn, "related_quests_items", quest_id)
+    if v2["start_items"]:
+        fields["start_items"] = _typed_item_links(wconn, "start_items", quest_id)
+    if v2["objectives_text_lines"]:
+        raw_lines = row["objectives_text_lines"]
+        lines = (
+            None if raw_lines is None
+            else [s for s in _json_list(raw_lines) if isinstance(s, str)]
+        )
+        # An empty stored list records no lines; report it as null, not [].
+        fields["objectives_text_lines"] = lines or None
+    if v2["reputation_reward"]:
+        rep = (
+            None if row["reputation_reward"] is None
+            else _json_list(row["reputation_reward"])
+        )
+        fields["reputation_reward"] = rep or None
+    if v2["source_item_id"]:
+        fields["source_item_id"] = row["source_item_id"]
+    if v2["required_source_items"]:
+        req = (
+            None if row["required_source_items"] is None
+            else [int(v) for v in _json_list(row["required_source_items"])
+                  if isinstance(v, int) and not isinstance(v, bool)]
+        )
+        fields["required_source_items"] = req or None
     fields["in_client_questv2"] = in_client
 
     def scalar_prov(field_name: str, source: str, code: str) -> dict[str, Any]:
@@ -665,10 +789,38 @@ def quest(client_conn: sqlite3.Connection, wconn: sqlite3.Connection, quest_id: 
     # because the relation row itself is recorded.
     provenance["related_quests"] = ok("derived", "derived: world:questie quest_relations + quests.title", None)
     provenance["linked_items"] = ok("derived", "derived: world:questie items.quest_ids + items.name", None)
-    provenance["rewards"] = na(
-        "derived",
-        "none: client export has no quest-keyed reward table; world items.quest_ids merges questRewards/relatedQuests/startQuest",
-        None, "rewards_not_in_export")
+    if is_v2:
+        provenance["rewards"] = _wprov(
+            "world", "world:questie quest_rewards", target_build, "available",
+            caveat=REWARDS_V2_CAVEAT)
+    else:
+        provenance["rewards"] = na(
+            "derived",
+            "none: client export has no quest-keyed reward table; world items.quest_ids merges questRewards/relatedQuests/startQuest",
+            None, "rewards_not_in_export")
+    if v2["related_quests_items"]:
+        provenance["related_quest_items"] = ok(
+            "world", "world:questie related_quests_items", target_build)
+    if v2["start_items"]:
+        provenance["start_items"] = ok("world", "world:questie start_items", target_build)
+    if v2["objectives_text_lines"]:
+        provenance["objectives_text_lines"] = (
+            ok("world", "world:questie quests.objectives_text_lines", target_build)
+            if fields["objectives_text_lines"] is not None else
+            na("world", "world:questie quests.objectives_text_lines", target_build,
+               "objective_text_missing"))
+    if v2["reputation_reward"]:
+        provenance["reputation_reward"] = scalar_prov(
+            "reputation_reward", "world:questie quests.reputation_reward",
+            "reputation_reward_not_recorded")
+    if v2["source_item_id"]:
+        provenance["source_item_id"] = scalar_prov(
+            "source_item_id", "world:questie quests.source_item_id",
+            "source_item_not_recorded")
+    if v2["required_source_items"]:
+        provenance["required_source_items"] = scalar_prov(
+            "required_source_items", "world:questie quests.required_source_items",
+            "required_source_items_not_recorded")
     provenance["in_client_questv2"] = _wprov(
         "client", "client:QuestV2.ID", client_version, "available",
         locale=m.get("locale"), exported_at=m.get("exported_at"))
@@ -782,7 +934,9 @@ def _npc_object(client_conn: sqlite3.Connection, wconn: sqlite3.Connection,
     client_version = m.get("build_version")
     wmeta = world_meta(wconn)
     block = world_block(wmeta, client_version)
-    reasons = _world_reasons(wmeta, client_version)
+    reasons = _world_reasons(
+        wmeta, client_version,
+        v2=_world_v2_features(wconn)["quest_rewards"])
     target_build = wmeta.get("target_build")
 
     client_present, client_name = _client_named(client_conn, client_table, ident)

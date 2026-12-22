@@ -1865,7 +1865,12 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
     rows.append(row("Title", "title", scalar("title", title)))
     rows.append(row("Level", "level", scalar("level", fields.get("level"))))
     rows.append(row("Zone", "zone_id", zone_value))
-    rows.append(row("Objective", "objective_text", scalar("objective_text", fields.get("objective_text"))))
+    obj_lines = fields.get("objectives_text_lines")
+    if obj_lines:
+        objective_html = "<br>".join(_qescape(line) for line in obj_lines)
+    else:
+        objective_html = scalar("objective_text", fields.get("objective_text"))
+    rows.append(row("Objective", "objective_text", objective_html))
     description = fields.get("description")
     if description is not None and description != fields.get("objective_text"):
         rows.append(row("Completion text", "description", _qescape(str(description))))
@@ -1903,7 +1908,63 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
         )
         linked_html = f"<ul>{items}</ul><p class=\"muted\">{_qescape(caveat)}</p>"
     rows.append(row("Linked items", "linked_items", linked_html))
-    rows.append(row("Rewards", "rewards", _quest_na_html(prov.get("rewards") or {})))
+
+    def typed_items_html(entries, field_name, caveat=None):
+        p = prov.get(field_name) or {}
+        if p.get("status") == "not_available":
+            return _quest_na_html(p)
+        if not entries:
+            return '<span class="muted">none recorded in the world layer</span>'
+        items = "".join(
+            '<li><a href="/items/%d">%s</a></li>'
+            % (e["id"], _qescape(e.get("name") or f"Item {e['id']}"))
+            for e in entries
+        )
+        html = f"<ul>{items}</ul>"
+        if caveat:
+            html += f'<p class="muted">{_qescape(caveat)}</p>'
+        return html
+
+    rewards_prov = prov.get("rewards") or {}
+    if rewards_prov.get("status") == "not_available":
+        rewards_html = _quest_na_html(rewards_prov)
+    else:
+        rewards_html = typed_items_html(
+            fields.get("rewards") or [], "rewards",
+            caveat=rewards_prov.get("caveat"))
+    rows.append(row("Rewards", "rewards", rewards_html))
+    if "related_quest_items" in fields:
+        rows.append(row(
+            "Related quest items", "related_quest_items",
+            typed_items_html(fields.get("related_quest_items") or [],
+                             "related_quest_items")))
+    if "start_items" in fields:
+        rows.append(row(
+            "Start items", "start_items",
+            typed_items_html(fields.get("start_items") or [], "start_items")))
+    reputation = fields.get("reputation_reward")
+    if reputation:
+        rep_text = ", ".join(
+            f"faction {pair[0]}: {pair[1]}"
+            for pair in reputation
+            if isinstance(pair, (list, tuple)) and len(pair) == 2
+        )
+        if rep_text:
+            rows.append(row("Reputation reward", "reputation_reward",
+                            _qescape(rep_text)))
+    source_item_id = fields.get("source_item_id")
+    if source_item_id is not None:
+        rows.append(row(
+            "Source item", "source_item_id",
+            f'<a href="/items/{source_item_id}">Item {source_item_id}</a>'))
+    required_items = fields.get("required_source_items")
+    if required_items:
+        req_html = "".join(
+            f'<li><a href="/items/{iid}">Item {iid}</a></li>'
+            for iid in required_items
+        )
+        rows.append(row("Required source items", "required_source_items",
+                        f"<ul>{req_html}</ul>"))
     if fields.get("in_client_questv2"):
         client_html = "Listed in this client export's QuestV2 table."
     else:
@@ -1922,6 +1983,8 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
         )
         if p.get("status") == "not_available" and p.get("reason"):
             detail += f" · {_qescape(p['reason'])}"
+        if p.get("caveat"):
+            detail += f" · {_qescape(p['caveat'])}"
         prov_rows += f"<tr><th>{_qescape(fname)}</th><td>{detail}</td></tr>"
 
     guide_html = ""
