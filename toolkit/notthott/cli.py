@@ -40,6 +40,11 @@ def _build_parser() -> argparse.ArgumentParser:
     pk = sub.add_parser("ask", help="ask a deterministic item/spell question")
     pk.add_argument("--db", required=True, help="path to the SQLite export")
     pk.add_argument("query")
+    pk.add_argument(
+        "--session",
+        default=None,
+        help="optional JSON session file to load and update (follow-ups/corrections)",
+    )
 
     pg = sub.add_parser("gaps", help="list the gap registry")
     pg.add_argument("--status", help="filter by status (e.g. open, accepted, tool-limitation)")
@@ -87,7 +92,22 @@ def main(argv: list[str] | None = None) -> int:
             print(f"notthott: cannot open {args.db}: {exc}", file=sys.stderr)
             return 2
         try:
-            _dump(ask.ask(conn, args.query))
+            state = None
+            if args.session:
+                session_path = Path(args.session)
+                if session_path.exists():
+                    try:
+                        state = json.loads(session_path.read_text(encoding="utf-8"))
+                    except (OSError, json.JSONDecodeError) as exc:
+                        print(f"notthott: bad session {args.session}: {exc}", file=sys.stderr)
+                        return 2
+            result = ask.ask(conn, args.query, state=state)
+            if args.session:
+                session_path.write_text(
+                    json.dumps(result.get("session"), indent=2, ensure_ascii=False) + "\n",
+                    encoding="utf-8",
+                )
+            _dump(result)
             return 0
         except sqlite3.Error as exc:
             print(f"notthott: query failed: {exc}", file=sys.stderr)

@@ -1,0 +1,67 @@
+query,intent,entity_kind,entity_id,field,expected_status,expected_value,expected_missing,expected_empty_text,expected_event,expected_candidate_ids,expected_session_entity,setup,reset,chain,expected_reason,search_term,notes
+What is the item level of item 2189?,item.fact,item,2189,item_level,answered,100,,,,,,,,,,Tigole's Boomstick (TEST),
+What is the required level of item 2189?,item.fact,item,2189,required_level,answered,95,,,,,,,,,,Tigole's Boomstick (TEST),
+What is the quality of item 2189?,item.fact,item,2189,quality_id,answered,6,,,,,,,,,,Tigole's Boomstick (TEST),
+What is the name of item 2189?,item.fact,item,2189,name,answered,Tigole's Boomstick (TEST),,,,,,,,,,Tigole's Boomstick (TEST),
+What is the inventory type of item 2189?,item.fact,item,2189,inventory_type,answered,21,,,,,,,,,,Tigole's Boomstick (TEST),
+What is the item level of item 39?,item.fact,item,39,item_level,answered,1,,,,,,,,,,Recruit's Pants,
+What is the required level of item 44?,item.fact,item,44,required_level,answered,1,,,,,,,,,,Squire's Pants,
+What is the quality of item 44?,item.fact,item,44,quality_id,answered,0,,,,,,,,,,Squire's Pants,
+What is the item level of item 121?,item.fact,item,121,item_level,answered,1,,,,,,,,,,Thug Boots,
+What is the required level of item 121?,item.fact,item,121,required_level,answered,0,,,,,,,,,,Thug Boots,
+What is the name of item 208424?,item.fact,item,208424,name,answered,Sun Shades,,,,,,,,,,Sun Shades,
+What is the description of item 208424?,item.fact,item,208424,description,answered,Do not stare directly at bright objects.,,,,,,,,,,Sun Shades,
+What is the item level of item 13727?,item.fact,item,13727,item_level,answered,100,,,,,,,,,,[PH] Brilliant Dawn Gloves,
+What is the required level of item 13727?,item.fact,item,13727,required_level,answered,100,,,,,,,,,,[PH] Brilliant Dawn Gloves,
+What is the item level of Sun Shades?,item.fact,item,208424,item_level,answered,100,,,,,,,,,,Sun Shades,
+What is the required level of Sun Shades?,item.fact,item,208424,required_level,answered,0,,,,,,,,,,Sun Shades,
+What is the quality of Neltharion's Tear?,item.fact,item,19379,quality_id,answered,4,,,,,,,,,,Neltharion's Tear,
+What is the item level of Pure Elementium Band?,item.fact,item,19382,item_level,answered,83,,,,,,,,,,Pure Elementium Band,
+What is the item level of item 17?,item.fact,item,17,item_level,partial,,item_level,,,,,,,,,17,
+Tell me about item 17.,item.fact,item,17,,partial,,name;item_level;quality_id;required_level,,,,,,,,,17,No ItemSparse row: every default summary field is missing.
+What is the description of item 39?,item.fact,item,39,description,partial,,,description,,,,,,,,Recruit's Pants,"Empty string is an explicit no-text value, not a NULL gap."
+What is the description of item 2189?,item.fact,item,2189,description,partial,,,description,,,,,,,,Tigole's Boomstick (TEST),Same empty-text semantics on a known item.
+What does spell 56 do?,spell.fact,spell,56,description,answered,Stuns target for $d.,,,,,,,,,,Stun,Effect text plus aura; both present.
+What does spell 67 do?,spell.fact,spell,67,aura_description,answered,Strength and Agility reduced by $s1%.,,,,,,,,,,Vindication,Description is an explicit empty string; aura carries the effect.
+What is the name of spell 143?,spell.fact,spell,143,name,answered,Fireball,,,,,,,,,,Fireball,
+What does spell 143 do?,spell.fact,spell,143,description,answered,Hurls a fiery ball that causes $s1 Fire damage and an additional $o2 Fire damage over $d.,,,,,,,,,,Fireball,
+What does spell 5 do?,spell.fact,spell,5,description,answered,Instantly Kills the target.  I hope you feel good about yourself now.....,,,,,,,,,,Death Touch,Description-only spell; aura is an explicit empty string.
+What is the name of spell 720?,spell.fact,spell,720,name,answered,Entangle,,,,,,,,,,Entangle,
+What is the aura description of spell 720?,spell.fact,spell,720,aura_description,answered,Entangled,,,,,,,,,,Entangle,
+What is the subtext of spell 67?,spell.fact,spell,67,subtext,answered,Rank 1,,,,,,,,,,Vindication,
+What does spell 3 do?,spell.fact,spell,3,description,partial,,,description;aura_description,,,,,,,,Word of Mass Recall (OLD),"All selected spell text is empty; partial with empty_text, not a fabricated gap."
+Tell me about spell 3.,spell.fact,spell,3,,partial,,,subtext;description;aura_description,,,,,,,,3,Name is present but not substantive for an 'about' query.
+Tell me about spell 67.,spell.fact,spell,67,,answered,,,description,,,,,,,,Vindication,Aura and subtext present; description is an explicit empty string.
+Tell me about spell 720.,spell.fact,spell,720,,answered,,,subtext;description,,,,,,,,Entangle,Aura present; subtext/description are explicit empty strings.
+What does spell 45 do?,spell.fact,spell,45,description,answered,Knocks nearby enemies back.,,,,,,,,,,War Stomp,Second description-only spell.
+What does spell 999999 do?,spell.fact,spell,999999,description,not_found,,,,,,,,,,,999999,
+What is the name of spell 999999?,spell.fact,spell,999999,name,not_found,,,,,,,,,,,999999,
+What does the Flying Pig do?,spell.fact,spell,,,not_found,,,,,,,,,,,Flying Pig,Name search with zero hits must be explicit.
+Compare item 39 and item 44.,compare.items,item,39;44,,answered,,,,,,,,,,,Recruit's Pants | Squire's Pants,
+Compare item 2189 and item 208424.,compare.items,item,2189;208424,,answered,,,,,,,,,,,Tigole's Boomstick (TEST) | Sun Shades,
+Compare item 13727 and item 2189.,compare.items,item,13727;2189,,answered,,,,,,,,,,,[PH] Brilliant Dawn Gloves | Tigole's Boomstick (TEST),
+Compare item 208424 and item 19379.,compare.items,item,208424;19379,,answered,,,,,,,,,,,Sun Shades | Neltharion's Tear,
+Compare item 17 and item 25.,compare.items,item,17;25,,partial,,name;item_level;quality_id;required_level,,,,,,,,,17 | Worn Shortsword,
+Compare item 121 and item 17.,compare.items,item,121;17,,partial,,name;item_level;quality_id;required_level,,,,,,,,,Thug Boots | 17,
+Compare item 25 and item 999999.,compare.items,item,25;999999,,not_found,,,,,,,,,,,Worn Shortsword | 999999,
+Compare item 999999 and item 1000000.,compare.items,item,999999;1000000,,not_found,,,,,,,,,,,999999 | 1000000,
+Compare item 39 and spell 56.,compare.items,item,,,clarify,,,,,,,,,,mixed_entity_types_not_supported,Recruit's Pants | Stun,Spell compare is deferred; mixed types must not fall through to an item lookup.
+Compare spell 56 and spell 67.,compare.items,item,,,clarify,,,,,,,,,,spell_compare_not_supported,Stun | Vindication,"Spell compare is out of scope; explicit deferral, not a silent item match."
+What is the item level of Taming Rod?,item.fact,item,,item_level,ambiguous,,,,,15908;15911;15913;15914;15915;15916;15917;15919;15920;15921;15922;15923;264163;266158;266253;266254;267272;267298,,,,,,Taming Rod,
+What is the item level of Top-Right Map Piece?,item.fact,item,,item_level,ambiguous,,,,,203784;207109;208035;208213;208601,,,,,,Top-Right Map Piece,
+What is the name of Top-Left Map Piece?,item.fact,item,,name,ambiguous,,,,,203785;207108;208036;208215;208602,,,,,,Top-Left Map Piece,
+Tell me about Taming Rod.,item.fact,item,,,ambiguous,,,,,15908;15911;15913;15914;15915;15916;15917;15919;15920;15921;15922;15923;264163;266158;266253;266254;267272;267298,,,,,,Taming Rod,
+Compare Taming Rod and item 25.,compare.items,item,,,ambiguous,,,,,15908;15911;15913;15914;15915;15916;15917;15919;15920;15921;15922;15923;264163;266158;266253;266254;267272;267298,,,,,,Taming Rod,"Left side ambiguous; right side resolves, but the comparison does not silently pick a winner."
+What is the item level of Unicorns?,item.fact,item,,item_level,not_found,,,,,,,,,,,Unicorns,"Zero name hits, explicit not-found."
+What about its aura?,spell.fact,spell,56,aura_description,answered,Stunned.,,,followup,,56,"{""version"": 1, ""entity"": {""kind"": ""spell"", ""id"": 56, ""name"": ""Stun""}, ""intent"": ""spell.fact"", ""fields"": [""description""], ""compare_pair"": null, ""last_entity_id"": 56, ""last_query"": null, ""turns"": 1, ""clarifications"": 0, ""history"": []}",,,,,Follow-up reuses the last spell and adjusts the field.
+Compare with item 44,compare.items,item,39;44,,answered,,,,followup,,44,"{""version"": 1, ""entity"": {""kind"": ""item"", ""id"": 39, ""name"": ""Recruit's Pants""}, ""intent"": ""item.fact"", ""fields"": [""item_level""], ""compare_pair"": null, ""last_entity_id"": 39, ""last_query"": null, ""turns"": 1, ""clarifications"": 0, ""history"": []}",,,,,Single-side compare reuses the session item for the missing side.
+"Actually, what about the required level?",item.fact,item,39,required_level,answered,1,,,correction,,39,"{""version"": 1, ""entity"": {""kind"": ""item"", ""id"": 39, ""name"": ""Recruit's Pants""}, ""intent"": ""item.fact"", ""fields"": [""item_level""], ""compare_pair"": null, ""last_entity_id"": 39, ""last_query"": null, ""turns"": 1, ""clarifications"": 0, ""history"": []}",,,,,Correction without a new entity updates the field slot on the same entity.
+What is the item level of item 39?,item.fact,item,39,item_level,answered,1,,,new,,39,,1,1,,,Chain start: resets any prior session.
+What is the required level?,item.fact,item,39,required_level,answered,1,,,followup,,39,,,1,,,Follow-up reuses item 39 and adjusts the field.
+What about the quality?,item.fact,item,39,quality_id,answered,0,,,followup,,39,,,1,,,Another field adjustment on the same entity.
+"Actually, I meant item 44.",item.fact,item,44,,answered,,,,correction,,44,,,1,,,Correction with a new entity replaces the session entity.
+What about the required level?,item.fact,item,44,required_level,answered,1,,,followup,,44,,,1,,,Follow-up after a correction uses the corrected entity.
+compare with item 2189,compare.items,item,44;2189,,answered,,,,followup,,2189,,,1,,,Single-side compare reuses the corrected entity and stores the pair.
+What is the item level of Taming Rod?,item.fact,item,,item_level,ambiguous,,,,clarify,15908;15911;15913;15914;15915;15916;15917;15919;15920;15921;15922;15923;264163;266158;266253;266254;267272;267298,2189,,,1,,,Ambiguity must not commit the new name; session stays on 2189.
+What about the required level?,item.fact,item,2189,required_level,answered,95,,,followup,,2189,,,1,,,Proves the ambiguous turn did not overwrite the session.
+the other one,item.fact,item,44,,answered,,,,followup,,44,,,1,,,'The other one' resolves the other side of the compare pair.

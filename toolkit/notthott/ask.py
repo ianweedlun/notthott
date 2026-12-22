@@ -6,6 +6,7 @@ entity resolution returns candidates rather than guessing. Missing data is expli
 
 from __future__ import annotations
 
+import copy
 import re
 import sqlite3
 from typing import Any
@@ -222,18 +223,23 @@ def _base_response(
     return response
 
 
-def _item_answer(conn: sqlite3.Connection, query: str) -> dict[str, Any]:
-    resolved = _resolve_one(conn, "item", query)
-    if resolved["status"] != "ok":
-        return _base_response("item.fact", status=resolved["status"], reason=resolved.get("reason"), candidates=resolved.get("candidates"))
-    rec = resolved["record"]
-    fields = _select_fields(query, "item")
+def _answer_record(
+    conn: sqlite3.Connection,
+    kind: str,
+    rec: dict[str, Any],
+    query: str,
+    intent: str,
+) -> dict[str, Any]:
+    fields = _select_fields(query, kind)
     values, missing = _values(rec, fields)
     empty_text = _empty_text(rec, fields)
-    response = _base_response("item.fact", [rec], status=_status(rec, fields, missing))
+    content_fields = fields
+    if kind == "spell" and len(fields) > 1:
+        content_fields = tuple(field for field in fields if field != "name") or fields
+    response = _base_response(intent, [rec], status=_status(rec, fields, missing, content_fields))
     response.update(
         {
-            "entity": {"kind": "item", "id": rec["id"], "name": rec["fields"].get("name")},
+            "entity": {"kind": kind, "id": rec["id"], "name": rec["fields"].get("name")},
             "fields": values,
             "missing": missing,
             "empty_text": empty_text,
@@ -241,30 +247,20 @@ def _item_answer(conn: sqlite3.Connection, query: str) -> dict[str, Any]:
         }
     )
     return response
+
+
+def _item_answer(conn: sqlite3.Connection, query: str) -> dict[str, Any]:
+    resolved = _resolve_one(conn, "item", query)
+    if resolved["status"] != "ok":
+        return _base_response("item.fact", status=resolved["status"], reason=resolved.get("reason"), candidates=resolved.get("candidates"))
+    return _answer_record(conn, "item", resolved["record"], query, "item.fact")
 
 
 def _spell_answer(conn: sqlite3.Connection, query: str) -> dict[str, Any]:
     resolved = _resolve_one(conn, "spell", query)
     if resolved["status"] != "ok":
         return _base_response("spell.fact", status=resolved["status"], reason=resolved.get("reason"), candidates=resolved.get("candidates"))
-    rec = resolved["record"]
-    fields = _select_fields(query, "spell")
-    values, missing = _values(rec, fields)
-    empty_text = _empty_text(rec, fields)
-    content_fields = fields
-    if len(fields) > 1:
-        content_fields = tuple(field for field in fields if field != "name") or fields
-    response = _base_response("spell.fact", [rec], status=_status(rec, fields, missing, content_fields))
-    response.update(
-        {
-            "entity": {"kind": "spell", "id": rec["id"], "name": rec["fields"].get("name")},
-            "fields": values,
-            "missing": missing,
-            "empty_text": empty_text,
-            "provenance": {field: rec["provenance"].get(field) for field in fields},
-        }
-    )
-    return response
+    return _answer_record(conn, "spell", resolved["record"], query, "spell.fact")
 
 
 def _split_compare(query: str) -> tuple[str, str] | None:
@@ -285,13 +281,45 @@ def _split_compare(query: str) -> tuple[str, str] | None:
     return parts[0].strip(" ?."), parts[1].strip(" ?.")
 
 
-def _compare_items(conn: sqlite3.Connection, query: str) -> dict[str, Any]:
+def _session_item_record(conn: sqlite3.Connection, session: dict[str, Any]) -> dict[str, Any] | None:
+    entity = session.get("entity") or {}
+    if entity.get("kind") != "item" or entity.get("id") is None:
+        return None
+    rec = schema.item(conn, int(entity["id"]))
+    return rec if rec["availability"] != "not_available" else None
+
+
+def _compare_items(
+    conn: sqlite3.Connection, query: str, session: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    session = session or {}
     parts = _split_compare(query)
     if parts is None:
-        return _base_response("compare.items", status="clarify", reason="compare_entities_not_parsed")
+        # A single-side compare after a turn ("compare with item 44") reuses the
+        # session entity for the missing side; never guess which side it was.
+        ids = _ids(query, "item") + _ids(query, "spell")
+        session_entity = session.get("entity") or {}
+        if len(ids) == 1 and session_entity.get("kind") == "item" and session_entity.get("id") is not None:
+            rest = re.sub(r"^\s*(?:please\s+)?compare\s+(?:with\s+)?", "", query, flags=re.IGNORECASE).strip()
+            parts = (f"item {int(session_entity['id'])}", rest)
+        else:
+            return _base_response("compare.items", status="clarify", reason="compare_entities_not_parsed")
     left_query, right_query = parts
-    left = _resolve_one(conn, "item", left_query)
-    right = _resolve_one(conn, "item", right_query)
+    left_is_spell = bool(re.search(r"\bspell\b", left_query, re.IGNORECASE))
+    right_is_spell = bool(re.search(r"\bspell\b", right_query, re.IGNORECASE))
+    if left_is_spell and right_is_spell:
+        return _base_response("compare.items", status="clarify", reason="spell_compare_not_supported")
+    if left_is_spell != right_is_spell:
+        return _base_response("compare.items", status="clarify", reason="mixed_entity_types_not_supported")
+    left: dict[str, Any] = _resolve_one(conn, "item", left_query)
+    right: dict[str, Any] = _resolve_one(conn, "item", right_query)
+    if (left["status"] != "ok" or right["status"] != "ok") and session.get("entity", {}).get("kind") == "item":
+        reused = _session_item_record(conn, session)
+        if reused is not None:
+            if left["status"] != "ok":
+                left = {"status": "ok", "record": reused}
+            if right["status"] != "ok":
+                right = {"status": "ok", "record": reused}
     if left["status"] != "ok" or right["status"] != "ok":
         return _base_response(
             "compare.items",
@@ -299,7 +327,7 @@ def _compare_items(conn: sqlite3.Connection, query: str) -> dict[str, Any]:
             reason="compare_entity_not_resolved",
             candidates=(left.get("candidates") or []) + (right.get("candidates") or []),
         )
-    recs = [left["record"], right["record"]]
+    recs: list[dict[str, Any]] = [left["record"], right["record"]]
     values = [{field: rec["fields"].get(field) for field in DEFAULT_COMPARE_FIELDS} for rec in recs]
     missing = [
         field
@@ -329,17 +357,240 @@ def _compare_items(conn: sqlite3.Connection, query: str) -> dict[str, Any]:
     return response
 
 
-def ask(conn: sqlite3.Connection, query: str) -> dict[str, Any]:
-    """Answer one deterministic query. Returns a JSON-serializable dict."""
+_SESSION_VERSION = 1
+_CORRECTION_RE = re.compile(
+    r"\b(?:actually|i meant|i was saying|instead|correction|sorry[, ]+i meant)\b",
+    re.IGNORECASE,
+)
+_CORRECTION_LEAD_RE = re.compile(r"^\s*(?:actually|correction|instead)\b[, ]\s*", re.IGNORECASE)
+_FOLLOWUP_CUES = (
+    "and what about",
+    "what about",
+    "how about",
+    "tell me more",
+    "what's it",
+    "what is it",
+    "and it",
+    "also",
+    "and the other one",
+    "the other one",
+)
+_FIELD_ONLY_RE = re.compile(
+    r"^(?:(?:its|the|my)\s+)?(?:item\s+)?(?:level|quality(?:\s+id)?|required\s+level|name|"
+    r"inventory(?:\s+type)?|class(?:\s+id)?|subclass(?:\s+id)?|material|icon(?:\s+id)?|"
+    r"description|details|flavor|subtext|aura(?:\s+description)?|effects?|stats?|spell\s+data)"
+    r"(?:\s+(?:of|for)\s+(?:it|that|this))?$",
+    re.IGNORECASE,
+)
+_FRAG_STRIP_RE = re.compile(
+    r"^(?:(?:can you\s+)?(?:tell me\s+)?(?:what(?:'s| is| are)?|how(?:'s| is)?)\s+(?:about\s+)?)",
+    re.IGNORECASE,
+)
+
+
+def _is_compare(text: str) -> bool:
+    lowered = text.lower()
+    return (
+        lowered.startswith("compare ")
+        or " compare " in lowered
+        or " versus " in lowered
+        or " vs " in lowered
+    )
+
+
+def _new_session() -> dict[str, Any]:
+    return {
+        "version": _SESSION_VERSION,
+        "entity": None,
+        "intent": None,
+        "fields": [],
+        "compare_pair": None,
+        "last_entity_id": None,
+        "last_query": None,
+        "turns": 0,
+        "clarifications": 0,
+        "history": [],
+    }
+
+
+def _clean_followup_fragment(fragment: str) -> str:
+    text = fragment.strip().strip(" ?.")
+    for _ in range(3):
+        cleaned = _FRAG_STRIP_RE.sub("", text, count=1).strip()
+        if cleaned == text:
+            break
+        text = cleaned
+    return text
+
+
+def _followup_fragment(text: str, session: dict[str, Any]) -> str | None:
+    """Return the follow-up fragment when the query reuses the session entity.
+
+    Only explicit follow-up cues or a bare field phrase qualify. A new name
+    ("what about Taming Rod?") is not a follow-up and must resolve normally.
+    """
+    if not session or not (session.get("entity") or {}).get("id"):
+        return None
+    working = _CORRECTION_LEAD_RE.sub("", text).strip()
+    if _ids(working, "item") or _ids(working, "spell"):
+        return None
+    if _is_compare(working):
+        return None
+    lowered = working.lower()
+    if lowered in {"the other one", "other one", "and the other one"}:
+        return "the other one"
+    cue = next((item for item in _FOLLOWUP_CUES if lowered.startswith(item)), None)
+    if cue is None:
+        frag = _clean_followup_fragment(lowered)
+        return frag if _FIELD_ONLY_RE.match(frag) else None
+    frag = _clean_followup_fragment(lowered[len(cue) :])
+    if frag in {"it", "that one", "this one", "same", "more", "there"}:
+        return frag
+    if _FIELD_ONLY_RE.match(frag):
+        return frag
+    return None
+
+
+def _touch_session(
+    session: dict[str, Any],
+    event: str,
+    response: dict[str, Any],
+    query: str,
+    *,
+    commit: bool = True,
+) -> dict[str, Any]:
+    state = copy.deepcopy(session)
+    state["turns"] = int(state.get("turns", 0)) + 1
+    state["last_query"] = query
+    if response.get("status") in ("ambiguous", "clarify"):
+        state["clarifications"] = int(state.get("clarifications", 0)) + 1
+    if commit:
+        entity = response.get("entity")
+        if isinstance(entity, dict) and entity.get("id") is not None:
+            state["entity"] = {
+                "kind": entity.get("kind"),
+                "id": int(entity["id"]),
+                "name": entity.get("name"),
+            }
+            state["last_entity_id"] = int(entity["id"])
+        entities = response.get("entities")
+        if isinstance(entities, list) and entities:
+            state["compare_pair"] = [int(e["id"]) for e in entities if e.get("id") is not None]
+            last = entities[-1]
+            state["entity"] = {"kind": last.get("kind"), "id": int(last["id"]), "name": last.get("name")}
+            state["last_entity_id"] = int(last["id"])
+        if response.get("intent"):
+            state["intent"] = response["intent"]
+        if isinstance(response.get("fields"), dict) and response["fields"]:
+            state["fields"] = list(response["fields"].keys())
+    history = state.setdefault("history", [])
+    history.append(
+        {
+            "query": query,
+            "status": response.get("status"),
+            "intent": response.get("intent"),
+            "event": event,
+            "entity_id": (response.get("entity") or {}).get("id")
+            if isinstance(response.get("entity"), dict)
+            else None,
+            "candidate_ids": [c.get("id") for c in (response.get("candidates") or [])][:20],
+        }
+    )
+    del history[:-20]
+    return state
+
+
+def _followup_answer(
+    conn: sqlite3.Connection, text: str, session: dict[str, Any], event: str
+) -> dict[str, Any]:
+    entity = session.get("entity") or {}
+    frag = _followup_fragment(text, session) or ""
+    if frag in {"the other one", "other one"} and session.get("compare_pair"):
+        pair = [int(value) for value in session["compare_pair"]]
+        last = session.get("last_entity_id")
+        other = pair[0] if last == pair[1] else pair[1]
+        rec = schema.item(conn, other)
+        if rec["availability"] == "not_available":
+            return _base_response("item.fact", status="not_found", reason=f"item_{other}_not_found")
+        return _answer_record(conn, "item", rec, text, "item.fact")
+    kind = entity.get("kind")
+    ident = entity.get("id")
+    if kind not in ("item", "spell") or ident is None:
+        return _base_response("unknown", status="clarify", reason="session_entity_missing")
+    rec = schema.item(conn, int(ident)) if kind == "item" else schema.spell(conn, int(ident))
+    if rec["availability"] == "not_available":
+        return _base_response(f"{kind}.fact", status="not_found", reason=f"{kind}_{int(ident)}_not_found")
+    return _answer_record(conn, kind, rec, text, f"{kind}.fact")
+
+
+def _dispatch(
+    conn: sqlite3.Connection, text: str, session: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    if _is_compare(text):
+        return _compare_items(conn, text, session)
+    lowered = text.lower()
+    if re.search(r"\bspell\b", lowered, flags=re.IGNORECASE):
+        return _spell_answer(conn, text)
+    if re.search(r"\bitem\b", lowered, flags=re.IGNORECASE):
+        return _item_answer(conn, text)
+    # "What does X do?" with no type keyword: try spells first (effects are the
+    # common reading), and only fall back to an item when the spell lookup is a
+    # clean miss and the name resolves to exactly one item. Ambiguity is never
+    # collapsed by this fallback.
+    if re.search(r"\bwhat does\b.*\bdo\b", lowered, flags=re.IGNORECASE):
+        spell = _spell_answer(conn, text)
+        if spell["status"] != "not_found":
+            return spell
+        fragment = _name_fragment(text)
+        items = _search_items(conn, fragment) if fragment else []
+        if len(items) == 1:
+            return _item_answer(conn, text)
+        return spell
+    return _item_answer(conn, text)
+
+
+def ask(
+    conn: sqlite3.Connection, query: str, state: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """Answer one deterministic query, optionally updating a short session.
+
+    Without ``state`` the call is stateless (the v1 CLI default). With a session
+    dict, a follow-up reuses the last entity only when the query carries no new
+    entity; a correction updates the session slots. The export is never written.
+    """
     text = query.strip()
     if not text:
         return _base_response("unknown", status="error", reason="empty_query")
-    lowered = text.lower()
-    if lowered.startswith("compare ") or " compare " in lowered or " versus " in lowered or " vs " in lowered:
-        return _compare_items(conn, text)
-    if re.search(r"\bspell\b", text, flags=re.IGNORECASE):
-        return _spell_answer(conn, text)
-    return _item_answer(conn, text)
+    if state is None:
+        return _dispatch(conn, text)
+
+    session = copy.deepcopy(state) if isinstance(state, dict) else _new_session()
+    if _followup_fragment(text, session) is not None:
+        event = "correction" if _CORRECTION_RE.search(text) else "followup"
+        response = _followup_answer(conn, text, session, event)
+    else:
+        response = _dispatch(conn, text, session)
+        if response.get("status") in ("answered", "partial"):
+            uses_session_side = (
+                _is_compare(text)
+                and len(_ids(text, "item")) + len(_ids(text, "spell")) == 1
+                and (session.get("entity") or {}).get("kind") == "item"
+            )
+            event = "correction" if _CORRECTION_RE.search(text) else ("followup" if uses_session_side else "new")
+        elif response.get("status") in ("ambiguous", "clarify"):
+            event = "clarify"
+        else:
+            event = "not_found"
+
+    if response.get("status") in ("answered", "partial"):
+        session = _touch_session(session, event, response, text)
+    else:
+        # Ambiguous/not-found/clarify must not commit an entity the user did
+        # not confirm; the session keeps its last committed entity.
+        session = _touch_session(session, event, response, text, commit=False)
+    response["session"] = session
+    response["session_event"] = event
+    return response
 
 
 class AskEngine:
@@ -348,5 +599,5 @@ class AskEngine:
     def __init__(self, conn: sqlite3.Connection) -> None:
         self.conn = conn
 
-    def ask(self, query: str) -> dict[str, Any]:
-        return ask(self.conn, query)
+    def ask(self, query: str, state: dict[str, Any] | None = None) -> dict[str, Any]:
+        return ask(self.conn, query, state)

@@ -1,21 +1,68 @@
 #!/usr/bin/env python3
-"""Run the ask-engine eval template against a private SQLite export."""
+"""Run the ask-engine eval against a private SQLite export.
+
+Each row is one deterministic turn. Rows with `chain=1` inherit the previous
+row's returned session; `reset=1` starts a fresh session; `setup` injects an
+explicit session JSON. A correction or follow-up must update the session, never
+the export or an expected CSV.
+
+The runner also runs the capped search endpoint on the same query strings and
+records whether search can find the expected entity/entities, so the report can
+compare task success, turns, and latency like-for-like.
+
+Exit codes: 0 clean, 1 unaccepted eval/search findings, 2 usage/DB error.
+"""
 
 from __future__ import annotations
 
 import argparse
 import csv
 import json
+import re
 import sys
+import time
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from notthott import ask, schema  # noqa: E402
+from notthott.server import _search_rows  # noqa: E402
+
+FIELDNAMES = [
+    "query",
+    "intent",
+    "entity_kind",
+    "entity_id",
+    "field",
+    "expected_status",
+    "expected_value",
+    "expected_missing",
+    "expected_empty_text",
+    "expected_event",
+    "expected_candidate_ids",
+    "expected_session_entity",
+    "setup",
+    "reset",
+    "chain",
+    "expected_reason",
+    "search_term",
+    "notes",
+]
+
+PARSE_FAIL_REASONS = {
+    "entity_not_parsed",
+    "compare_entities_not_parsed",
+    "session_entity_missing",
+}
+DEFERRED_REASONS = {
+    "mixed_entity_types_not_supported",
+    "spell_compare_not_supported",
+}
 
 
 def _ids(value: str) -> list[int]:
-    return [int(part.strip()) for part in value.split(";") if part.strip()]
+    return [int(part.strip()) for part in (value or "").split(";") if part.strip()]
 
 
 def _actual_ids(result: dict) -> list[int]:
@@ -38,6 +85,10 @@ def _actual_fields(result: dict) -> dict:
     return {}
 
 
+def _actual_candidates(result: dict) -> list[int]:
+    return [int(c["id"]) for c in (result.get("candidates") or []) if "id" in c]
+
+
 def _check_row(row: dict, result: dict) -> list[str]:
     failures: list[str] = []
     if row["expected_status"] != result["status"]:
@@ -52,8 +103,15 @@ def _check_row(row: dict, result: dict) -> list[str]:
         actual_ids = _actual_ids(result)
         if actual_ids != expected_ids:
             failures.append(f"entity ids: expected {expected_ids}, got {actual_ids}")
+    elif row["expected_status"] == "ambiguous":
+        expected_candidates = _ids(row.get("expected_candidate_ids", ""))
+        actual_candidates = _actual_candidates(result)
+        if expected_candidates and sorted(actual_candidates) != sorted(expected_candidates):
+            failures.append(
+                f"candidate ids: expected {sorted(expected_candidates)}, got {sorted(actual_candidates)}"
+            )
 
-    expected_missing = [part.strip() for part in row.get("expected_missing", "").split(";") if part.strip()]
+    expected_missing = [part.strip() for part in (row.get("expected_missing") or "").split(";") if part.strip()]
     missing = result.get("missing") or []
     if expected_missing:
         if set(expected_missing) != set(missing):
@@ -61,15 +119,123 @@ def _check_row(row: dict, result: dict) -> list[str]:
     elif result["status"] == "answered" and missing:
         failures.append(f"missing: expected none, got {missing}")
 
-    expected_value = row.get("expected_value", "").strip()
+    expected_empty = [part.strip() for part in (row.get("expected_empty_text") or "").split(";") if part.strip()]
+    if expected_empty:
+        actual_empty = result.get("empty_text") or []
+        if set(expected_empty) != set(actual_empty):
+            failures.append(f"empty_text: expected {sorted(expected_empty)}, got {sorted(actual_empty)}")
+
+    expected_value = (row.get("expected_value") or "").strip()
     if expected_value:
-        fields = _actual_fields(result)
-        field = row.get("field", "")
-        actual = fields.get(field)
+        actual = _actual_fields(result).get(row.get("field", ""))
         if str(actual) != expected_value:
-            failures.append(f"value for {field}: expected {expected_value!r}, got {actual!r}")
+            failures.append(f"value for {row.get('field')}: expected {expected_value!r}, got {actual!r}")
+
+    expected_event = (row.get("expected_event") or "").strip()
+    if expected_event and result.get("session_event") != expected_event:
+        failures.append(f"session_event: expected {expected_event}, got {result.get('session_event')}")
+
+    expected_reason = (row.get("expected_reason") or "").strip()
+    if expected_reason and result.get("reason") != expected_reason:
+        failures.append(f"reason: expected {expected_reason!r}, got {result.get('reason')!r}")
+
+    expected_session_entity = (row.get("expected_session_entity") or "").strip()
+    if expected_session_entity:
+        actual_session_entity = (result.get("session") or {}).get("entity", {}).get("id")
+        if actual_session_entity is None or int(actual_session_entity) != int(expected_session_entity):
+            failures.append(
+                f"session entity: expected {expected_session_entity}, got {actual_session_entity}"
+            )
 
     return failures
+
+
+def _search_probe(
+    conn: Any, query: str, row: dict
+) -> dict[str, Any]:
+    """Measure the capped search endpoint on the entity term(s) for this row.
+
+    The search box is a name/ID box, not a question parser. `search_term` is the
+    term a user would type (name or ID); compare rows carry two terms separated
+    by "|". Stateful rows with no term (follow-ups/corrections) are marked
+    stateless: search has no dialogue state, so the user must re-type the entity.
+    """
+    started = time.perf_counter()
+    terms = [part.strip() for part in (row.get("search_term") or "").split("|") if part.strip()]
+    if not terms and (row.get("chain") == "1" or row.get("setup")):
+        latency_ms = (time.perf_counter() - started) * 1000.0
+        return {
+            "query": query,
+            "stateless": True,
+            "results": 0,
+            "found": False,
+            "turns": 3,
+            "latency_ms": round(latency_ms, 4),
+        }
+
+    def search(term: str) -> list[int]:
+        return [int(ident) for _kind, ident, _name in _search_rows(conn, term, 20)]
+
+    if row.get("intent") == "compare.items":
+        if len(terms) == 2:
+            left_ids = set(search(terms[0]))
+            right_ids = set(search(terms[1]))
+            literal_ids = _ids(row.get("entity_id", ""))
+            needed = set(literal_ids) | set(_ids(row.get("expected_candidate_ids", "")))
+            return {
+                "query": query,
+                "results": len(left_ids | right_ids),
+                "literal_found": bool(literal_ids)
+                and all(ident in search(query) for ident in literal_ids),
+                "parts_found": bool(left_ids and right_ids)
+                and all(ident in (left_ids | right_ids) for ident in needed),
+                "turns": 4 if (
+                    bool(left_ids and right_ids)
+                    and all(ident in (left_ids | right_ids) for ident in needed)
+                ) else 1,
+                "latency_ms": round((time.perf_counter() - started) * 1000.0, 4),
+            }
+
+    if len(terms) == 1:
+        ids = search(terms[0])
+        expected_candidates = _ids(row.get("expected_candidate_ids", ""))
+        if expected_candidates:
+            return {
+                "query": query,
+                "results": len(ids),
+                "all_candidates_found": all(ident in ids for ident in expected_candidates),
+                "any_candidate_found": any(ident in ids for ident in expected_candidates),
+                "turns": 3,
+                "latency_ms": round((time.perf_counter() - started) * 1000.0, 4),
+            }
+        expected_single = _ids(row.get("entity_id", ""))
+        if expected_single:
+            return {
+                "query": query,
+                "results": len(ids),
+                "found": expected_single[0] in ids,
+                "top1": bool(ids and ids[0] == expected_single[0]),
+                "turns": 2 if expected_single[0] in ids else 1,
+                "latency_ms": round((time.perf_counter() - started) * 1000.0, 4),
+            }
+
+    return {
+        "query": query,
+        "results": 0,
+        "found": False,
+        "turns": 1,
+        "latency_ms": round((time.perf_counter() - started) * 1000.0, 4),
+    }
+
+
+def _percentile(values: list[float], pct: float) -> float | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    if len(ordered) == 1:
+        return round(ordered[0], 4)
+    index = min(len(ordered) - 1, max(0, round((len(ordered) - 1) * pct)))
+    return round(ordered[index], 4)
 
 
 def main() -> int:
@@ -77,52 +243,207 @@ def main() -> int:
     parser.add_argument("--db", required=True, help="private spike SQLite export")
     parser.add_argument("--template", default=str(Path(__file__).with_name("ask-eval-template.csv")))
     parser.add_argument("--out", default=None, help="optional JSON report path")
+    parser.add_argument("--no-search-baseline", action="store_true", help="skip the same-query search probe")
     args = parser.parse_args()
 
-    rows = list(csv.DictReader(Path(args.template).open(newline="", encoding="utf-8")))
+    path = Path(args.template)
+    try:
+        rows = list(csv.DictReader(path.open(newline="", encoding="utf-8")))
+    except OSError as exc:
+        print(f"ask-eval: cannot read {path}: {exc}", file=sys.stderr)
+        return 2
+
+    missing_columns = [name for name in FIELDNAMES if name not in (rows[0] if rows else {})]
+    if missing_columns and rows:
+        # The starter template predates session columns; tolerate absent optional
+        # columns but never silently accept a row that lacks a required assertion.
+        required = {"query", "expected_status"}
+        missing_required = sorted(required - set(rows[0]))
+        if missing_required:
+            print(f"ask-eval: {path} is missing required columns: {missing_required}", file=sys.stderr)
+            return 2
+
     try:
         conn = schema.connect(args.db)
     except Exception as exc:  # noqa: BLE001 - CLI should report a clean error
         print(f"ask-eval: cannot open {args.db}: {exc}", file=sys.stderr)
         return 2
 
-    results = []
+    results: list[dict[str, Any]] = []
+    carry: dict[str, Any] | None = None
     try:
-        for row in rows:
-            result = ask.ask(conn, row["query"])
+        for index, row in enumerate(rows, 1):
+            row = {name: (row.get(name) or "") for name in FIELDNAMES}
+            reset = row.get("reset") == "1"
+            chain = row.get("chain") == "1"
+            setup = json.loads(row["setup"]) if row.get("setup") else None
+
+            if reset:
+                carry = None
+            if chain:
+                if carry is None:
+                    carry = ask._new_session()
+                row_state = setup if setup is not None else carry
+            else:
+                row_state = setup
+
+            started = time.perf_counter()
+            result = ask.ask(conn, row["query"], state=row_state)
+            latency_ms = (time.perf_counter() - started) * 1000.0
+            if chain:
+                carry = result.get("session")
+
             failures = _check_row(row, result)
-            results.append(
-                {
-                    "query": row["query"],
-                    "intent": row.get("intent"),
-                    "expected_status": row["expected_status"],
-                    "actual_status": result["status"],
-                    "failures": failures,
-                    "result": result,
-                }
-            )
+            entry = {
+                "index": index,
+                "query": row["query"],
+                "intent": row.get("intent", ""),
+                "expected_status": row["expected_status"],
+                "actual_status": result["status"],
+                "session_event": result.get("session_event"),
+                "session_entity": (result.get("session") or {}).get("entity", {}).get("id"),
+                "missing": result.get("missing"),
+                "empty_text": result.get("empty_text"),
+                "reason": result.get("reason"),
+                "latency_ms": round(latency_ms, 4),
+                "failures": failures,
+                "result": result,
+            }
+            if not args.no_search_baseline:
+                entry["search"] = _search_probe(conn, row["query"], row)
+            results.append(entry)
     finally:
         conn.close()
 
     failed = [item for item in results if item["failures"]]
-    report = {
-        "db": args.db,
-        "template": args.template,
+    parse_failures: list[dict[str, Any]] = []
+    for item, row in zip(results, rows):
+        if item["actual_status"] not in ("error", "clarify"):
+            continue
+        if item["intent"] != (row.get("intent") or ""):
+            parse_failures.append(item)
+        elif item.get("reason") in PARSE_FAIL_REASONS:
+            parse_failures.append(item)
+
+    deferred = [
+        item
+        for item in results
+        if item["actual_status"] == "clarify" and item.get("reason") in DEFERRED_REASONS
+    ]
+    clarification_useful = [
+        item
+        for item in results
+        if item["failures"]
+        == []
+        and (
+            (item["expected_status"] == "ambiguous" and (item["result"].get("candidates") or []))
+            or item.get("session_event") in ("followup", "correction")
+        )
+    ]
+    false_answers = [
+        item
+        for item in results
+        if any("value for" in failure or "missing: expected none" in failure for failure in item["failures"])
+    ]
+    gap_rows = [
+        item
+        for item in results
+        if (item["actual_status"] == "answered" and item.get("missing"))
+        or (item["actual_status"] == "partial" and not item.get("missing") and not item.get("empty_text"))
+    ]
+
+    ask_metrics = {
         "rows": len(results),
         "passed": len(results) - len(failed),
         "failed": len(failed),
+        "parse_failures": len(parse_failures),
+        "deferred_clarifications": len(deferred),
+        "clarification_useful": len(clarification_useful),
+        "false_answers": len(false_answers),
+        "answered_with_unreported_gaps": len(gap_rows),
+        "latency_ms": {
+            "p50": _percentile([item["latency_ms"] for item in results], 0.50),
+            "p95": _percentile([item["latency_ms"] for item in results], 0.95),
+            "max": round(max((item["latency_ms"] for item in results), default=0.0), 4),
+        },
+    }
+
+    search_items = [item["search"] for item in results if "search" in item]
+    searched = [item for item in search_items if not item.get("stateless")]
+    stateless = [item for item in search_items if item.get("stateless")]
+    search_metrics: dict[str, Any] = {"rows": len(search_items), "stateless_rows": len(stateless)}
+    if searched:
+        direct = [s for s in searched if "found" in s and "all_candidates_found" not in s and "literal_found" not in s]
+        ambiguous = [s for s in searched if "all_candidates_found" in s]
+        compare = [s for s in searched if "literal_found" in s]
+        search_metrics.update(
+            {
+                "direct_found": sum(1 for s in direct if s.get("found")),
+                "direct_top1": sum(1 for s in direct if s.get("top1")),
+                "direct_rows": len(direct),
+                "ambiguous_all_found": sum(1 for s in ambiguous if s.get("all_candidates_found")),
+                "ambiguous_rows": len(ambiguous),
+                "compare_literal_found": sum(1 for s in compare if s.get("literal_found")),
+                "compare_parts_found": sum(1 for s in compare if s.get("parts_found")),
+                "compare_rows": len(compare),
+                "turns_total": sum(s.get("turns", 0) for s in search_items),
+                "turns_per_row": round(
+                    sum(s.get("turns", 0) for s in search_items) / len(search_items), 2
+                )
+                if search_items
+                else 0,
+                "ask_turns": len(results),
+                "ask_turns_per_row": 1.0,
+                "latency_ms": {
+                    "p50": _percentile([s["latency_ms"] for s in searched], 0.50),
+                    "p95": _percentile([s["latency_ms"] for s in searched], 0.95),
+                },
+            }
+        )
+
+    report = {
+        "db": args.db,
+        "template": str(path),
+        "search_baseline": not args.no_search_baseline,
+        "rows": len(results),
+        "passed": len(results) - len(failed),
+        "failed": len(failed),
+        "ask_metrics": ask_metrics,
+        "search_metrics": search_metrics,
         "results": results,
     }
     if args.out:
-        Path(args.out).write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        Path(args.out).write_text(
+            json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
 
-    for index, item in enumerate(results, 1):
+    for item in results:
         marker = "FAIL" if item["failures"] else "OK  "
-        print(f"{marker} {index:02d} {item['expected_status']:10} -> {item['actual_status']:10} | {item['query']}")
+        print(
+            f"{marker} {item['index']:02d} {item['expected_status']:10} -> {item['actual_status']:10} "
+            f"| {item['query']}"
+        )
         for failure in item["failures"]:
             print(f"      {failure}")
 
-    print(f"\n{len(results) - len(failed)}/{len(results)} passed; {len(failed)} failed")
+    print(
+        f"\n{len(results) - len(failed)}/{len(results)} passed; {len(failed)} failed\n"
+        f"parse_failures={ask_metrics['parse_failures']} "
+        f"deferred_clarifications={ask_metrics['deferred_clarifications']} "
+        f"clarification_useful={ask_metrics['clarification_useful']} "
+        f"false_answers={ask_metrics['false_answers']} "
+        f"answered_with_unreported_gaps={ask_metrics['answered_with_unreported_gaps']}"
+    )
+    if searched:
+        print(
+            f"search: direct {search_metrics.get('direct_found', 0)}/{search_metrics.get('direct_rows', 0)} found, "
+            f"top1 {search_metrics.get('direct_top1', 0)}/{search_metrics.get('direct_rows', 0)}, "
+            f"ambiguous all-found {search_metrics.get('ambiguous_all_found', 0)}/{search_metrics.get('ambiguous_rows', 0)}, "
+            f"compare literal {search_metrics.get('compare_literal_found', 0)}/{search_metrics.get('compare_rows', 0)}, "
+            f"compare parts {search_metrics.get('compare_parts_found', 0)}/{search_metrics.get('compare_rows', 0)}"
+        )
+    if stateless:
+        print(f"search: {len(stateless)} stateful rows have no search term (search has no dialogue state)")
     return 1 if failed else 0
 
 

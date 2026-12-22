@@ -31,12 +31,20 @@ Make Notthott a working, provenance-first WoW Forever reference and ask experien
 - Current scaffold: `toolkit/notthott/ask.py`
 - Eval runner: `toolkit/validation/run_ask_eval.py`
 - Run 01: 16/16 on the fresh export; `toolkit/validation/ASK-EVAL-RUN-01.md`
+- Run 02: 66/66 on the expanded set; `toolkit/validation/ASK-EVAL-RUN-02.md`
+- Decision memo: `ASK-DECISION-MEMO.md`
 
-## First actions
+## Completion record (2026-12-22)
 
-1. Add minimal session state for follow-ups and corrections.
-2. Expand the eval to 50–100 queries and run it against the private export.
-3. Build the search baseline and record failures/mismatches.
-4. Write the decision memo and report measurements.
+All six done-when items are complete for the private spike.
 
-Stop after the decision memo and report; do not start the public site/UI yet.
+1. `notthott ask` handles item/spell facts and item comparisons by ID/name, returns candidates for ambiguous entities, emits explicit partial/not-found states, includes build/hotfix provenance, and never silently guesses.
+2. Follow-up/correction session state works: follow-ups reuse the last entity and adjust fields; corrections update the session, not the oracle/export (hash-immutability test); ambiguity does not commit; "the other one" resolves the pair's other side.
+3. The eval is expanded to 66 queries (within the 50–100 target) covering known-item, ambiguous, missing-data, not-found, comparison, deferred spell-compare, and 12 follow-up/correction turns, and runs with `toolkit/validation/run_ask_eval.py`.
+4. A search baseline is measured on the same queries: direct 32/39, ambiguous 5/5, compare parts 6/10, plus latency and 2.27 vs 1.0 estimated turns. The report (`ASK-EVAL-RUN-02.md`) records task success, entity/slot accuracy, parse failures (0), clarification usefulness (16), false answers/gaps (0/0), and time/turns versus search.
+5. `ASK-DECISION-MEMO.md` recommends the custom deterministic core over PyDial/Rasa/DialoStack, records built vs concepts-only, and states maintenance risk and the parser seam.
+6. The test suite is green: 86/86 with test extras in a clean venv (72 run + 2 skipped without extras). No expected CSV/export was edited to hide a mismatch; the eval generator reads raw SQL and regenerates from the pinned export.
+
+**Artifacts:** `ASK-EVAL-RUN-02.md`, `toolkit/validation/ask-eval-02.csv`, `toolkit/validation/ask-eval-report-02.json`, `toolkit/validation/make_ask_eval.py`, `toolkit/validation/run_ask_eval.py`, `toolkit/notthott/ask.py`, `toolkit/tests/test_ask.py`, `PLAN.md` §14, this record.
+
+Public launch remains **NO-GO** pending the G1–G8 rights/risk review and a separate explicit owner go-ahead. Stop point reached.

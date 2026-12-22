@@ -121,6 +121,88 @@ class AskEngineTests(unittest.TestCase):
         self.assertEqual(payload["status"], "answered")
         self.assertEqual(payload["fields"]["item_level"], 2)
 
+    def _session(self, query: str) -> dict:
+        return ask.ask(self.conn, query, state=ask._new_session())["session"]
+
+    def test_followup_reuses_entity_and_adjusts_field(self):
+        state = self._session("What is the item level of item 25?")
+        result = ask.ask(self.conn, "What is the required level?", state=state)
+        self.assertEqual(result["status"], "answered")
+        self.assertEqual(result["session_event"], "followup")
+        self.assertEqual(result["entity"]["id"], 25)
+        self.assertEqual(result["fields"]["required_level"], 1)
+        self.assertEqual(result["session"]["entity"]["id"], 25)
+
+    def test_correction_updates_session_not_export(self):
+        import hashlib
+        from pathlib import Path
+
+        before = hashlib.sha256(Path(self.db).read_bytes()).hexdigest()
+        state = self._session("What is the item level of item 25?")
+        result = ask.ask(self.conn, "Actually, I meant item 18.", state=state)
+        after = hashlib.sha256(Path(self.db).read_bytes()).hexdigest()
+        self.assertEqual(result["status"], "answered")
+        self.assertEqual(result["session_event"], "correction")
+        self.assertEqual(result["entity"]["id"], 18)
+        self.assertEqual(result["session"]["entity"]["id"], 18)
+        self.assertEqual(before, after, "correction must not write the export")
+
+    def test_ambiguous_does_not_commit_session(self):
+        conn = sqlite3.connect(self.db)
+        conn.execute(
+            "INSERT INTO Item(ID, ClassID, SubclassID, Material, InventoryType, IconFileDataID) "
+            "VALUES (26, 2, 7, 1, 21, 1)"
+        )
+        conn.execute(
+            "INSERT INTO ItemSparse(ID, Display_lang, Description_lang, ItemLevel, RequiredLevel, "
+            "OverallQualityID, InventoryType) VALUES (26, 'Worn Shortsword', '', 3, 1, 1, 21)"
+        )
+        conn.commit()
+        conn.close()
+
+        state = self._session("What is the item level of item 25?")
+        ambiguous = ask.ask(self.conn, "What is the item level of Worn Shortsword?", state=state)
+        self.assertEqual(ambiguous["status"], "ambiguous")
+        self.assertEqual({c["id"] for c in ambiguous["candidates"]}, {25, 26})
+        self.assertEqual(ambiguous["session"]["entity"]["id"], 25)
+
+        followup = ask.ask(self.conn, "What about the required level?", state=ambiguous["session"])
+        self.assertEqual(followup["status"], "answered")
+        self.assertEqual(followup["entity"]["id"], 25)
+        self.assertEqual(followup["fields"]["required_level"], 1)
+
+    def test_compare_followup_reuses_session_entity(self):
+        state = self._session("What is the item level of item 25?")
+        result = ask.ask(self.conn, "compare with item 18", state=state)
+        self.assertEqual(result["status"], "answered")
+        self.assertEqual(result["session_event"], "followup")
+        self.assertEqual([e["id"] for e in result["entities"]], [25, 18])
+        self.assertEqual(result["session"]["compare_pair"], [25, 18])
+
+    def test_correction_without_entity_updates_field(self):
+        state = self._session("What is the item level of item 25?")
+        result = ask.ask(self.conn, "Actually, what about the required level?", state=state)
+        self.assertEqual(result["status"], "answered")
+        self.assertEqual(result["session_event"], "correction")
+        self.assertEqual(result["entity"]["id"], 25)
+        self.assertEqual(result["fields"]["required_level"], 1)
+
+    def test_mixed_type_compare_is_explicit(self):
+        result = ask.ask(self.conn, "Compare item 25 and spell 2.")
+        self.assertEqual(result["status"], "clarify")
+        self.assertEqual(result["reason"], "mixed_entity_types_not_supported")
+
+    def test_untyped_what_does_defaults_to_spell(self):
+        result = ask.ask(self.conn, "What does the Flying Pig do?")
+        self.assertEqual(result["status"], "not_found")
+        self.assertEqual(result["intent"], "spell.fact")
+
+    def test_stateless_has_no_session(self):
+        result = ask.ask(self.conn, "What is the item level of item 25?")
+        self.assertEqual(result["status"], "answered")
+        self.assertNotIn("session", result)
+        self.assertNotIn("session_event", result)
+
 
 if __name__ == "__main__":
     unittest.main()
