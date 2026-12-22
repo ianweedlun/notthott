@@ -164,3 +164,93 @@ committed to this repository are the synthetic miniature fixture rows under
 `toolkit/tests/fixtures/polestar-tiny/` (hand-written test data, not package
 data). Anything derived from Polestar `forever-db` by a consumer must be
 obtained from Polestar under its own terms above.
+
+## cjber addon cluster (`cjber/skillup-forever`, `cjber/tweaks-forever`) — annotation-layer data source (`annot:cjber`)
+
+The private `annot:cjber` layer is imported from the generated
+`Data/*.lua` tables of
+[cjber/skillup-forever](https://github.com/cjber/skillup-forever) and
+[cjber/tweaks-forever](https://github.com/cjber/tweaks-forever), pinned
+in `DEEP-SPIKE-CJBER-ADDON-DATA.md` (Appendix A). No cjber files are
+vendored into this repository and no cjber database is committed to
+git: the importer (`toolkit/notthott/annot_cjber.py`, CLI
+`import-cjber`) reads the two external clones, verifies each imported
+file's sha256 against the spike's Appendix A pins, validates the rows
+against the pinned client export (build `1.60.1.71542`), and writes a
+private SQLite database outside the repo
+(`/home/ian/notthott-data/annot-cjber-<date>.sqlite`). It is an
+annotation layer, never an oracle, and never replaces a tier-0 client
+value; disagreements are shown with both provenances.
+
+- Source repositories / pins:
+  `cjber/skillup-forever@feecf5ed6a482a13654ef7246588465832d4ce9a`
+  (`Data/Thresholds.lua` sha256
+  `dc230d431df67c52c93f2ab01da487c03db7dfb6a754e36d36d383233c0d21d4`,
+  `Data/Trainer.lua` sha256
+  `f358c3d8e6d93abdf037458516cf76e492d5911ea6fab42c5f190344d36d2cb0`)
+  and
+  `cjber/tweaks-forever@109698d4c5ecee59986edc5d12827778ea29ffdb`
+  (`Data/ClassSpells.lua` sha256
+  `470b039e1c97294b74c1ba5b478a80e48737968574aa3fe33ef52c36eb9ce9ec`,
+  `Data/ZoneLevels.lua` sha256
+  `f34c748d1efe57c9c7082b923ba6d9b06ea2961f62fe4a7777272b4de46f5c95`,
+  `Data/DungeonEntrances.lua` sha256
+  `382f53efe4fb6faf0b02303c9375f9d36d27ec434f80a3b6390562f1b052d76e`);
+  all target client build `1.60.1.71542`.
+- Data read: only the five layers the spike (§9) verdicts consume —
+  SkillUp `Thresholds` (2,524 rows; yellow/grey are client extracts,
+  `orange_source` labels derived vs client orange per row), SkillUp
+  `Trainer` (trainer sets/fees/ranks/rank quests/levels/abilities),
+  Tweaks `ClassSpells` (1,202 spells, 222 trainer NPCs; `PetFamilies`
+  in the same file is excluded), Tweaks `ZoneLevels` (42 rows), and
+  Tweaks `DungeonEntrances` (25 entrances, 38 curated zone rows,
+  42 pins over 22 maps). `Recipes`/`Vendor`/`Tools`/`Sources`/
+  `RecipeScout*`/`ForeverQuests`/`Overlays`/`CampBenefits`/
+  `DungeonMapArt` (and Legacy/Explore, whose path depends on the
+  owner/ForeverDB decision) are not imported.
+- **GPL-3.0-or-later**: the cjber addon repositories and their
+  generated tables (each repo's `LICENSE` is the full GNU GPL v3 text;
+  the TOCs declare `GPL-3.0-or-later`). This project's own code is
+  AGPL-3.0; GPLv3/AGPLv3 §13 permit combining the two, but no cjber
+  generator code is copied — the importer re-implements the Lua-table
+  load and the client joins itself.
+- **GPL-3.0 (CMaNGOS classic-db, labelled server-derived facts)**:
+  SkillUp `Trainer` fees/sets/ranks/quests derive from CMaNGOS
+  classic-db `22b51464f1625f6ef6275771de1f5466c6f5d19e`
+  (`npc_trainer`/`quest_template`, Classic 1.12 server data with
+  SkillUp's Forever adjustments), and Tweaks `ClassSpells` fees/levels
+  from CMaNGOS classic-db
+  `ec4f596146be6467ea93c57397858e329e2db852`. These rows are stored
+  with `derivation = server_classicdb` and a low-confidence label;
+  only their spell IDs / skill lines are client-verified at import.
+- **LGPL-2.1 (LibPeriodicTable)**: present upstream only as an input
+  to SkillUp's excluded `VendorPrices` seller list (pinned
+  `130c6a9f73671f4ba80d17caa95f2f4cf3dbf81c` in the spike); no
+  LibPeriodicTable-derived table is imported into this layer.
+- **Warcraft Wiki CC BY-SA 4.0 (facts only)**: the 40 original-game
+  `ZoneLevels` ranges (attribution string stored per row:
+  “Warcraft Wiki CC BY-SA 4.0 (facts only) —
+  https://warcraft.wiki.gg/wiki/Zones_by_level_(original)”). The 2
+  Forever-zone ranges (2521, 2548) are client-derived
+  (`AreaTable.ExplorationLevel` min/max) and labelled as such.
+- Client-derived values (threshold bands, dungeon projections, spell
+  and skill-line IDs) remain Blizzard Entertainment game data and are
+  not covered by any of the above licences.
+
+Attribution string for this layer: *“Data from cjber SkillUp Forever
+(cjber/skillup-forever @ feecf5ed6a482a13654ef7246588465832d4ce9a) and
+Tweaks Forever (cjber/tweaks-forever @
+109698d4c5ecee59986edc5d12827778ea29ffdb), target build 1.60.1.71542;
+generated tables GPL-3.0-or-later; trainer/class fees labelled
+server-derived facts from CMaNGOS classic-db (GPL-3.0, pins
+22b51464 / ec4f5961); 40 zone ranges Warcraft Wiki CC BY-SA 4.0
+(facts only). Changes: reformatted into typed SQLite tables with
+per-row provenance (source_name, source_commit, source_build,
+retrieved_at, derivation, confidence, label); five layers only;
+annotation layer, never an oracle. Game names/texts are Blizzard
+Entertainment's.”*
+
+This project therefore keeps the private `annot:cjber` database
+outside git and redistributes no cjber dataset; anything derived
+from it by a consumer must be obtained from the sources above
+under their own terms.

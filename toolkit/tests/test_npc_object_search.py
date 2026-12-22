@@ -304,7 +304,7 @@ class NpcDetailTests(NpcObjectSearchBase):
         self.assertEqual(rec["availability"], "not_available")
         self.assertEqual(rec["missing"], ["record"])
         self.assertEqual(rec["gaps"], ["npc_not_found"])
-        for bad in ("abc", "0", "-3"):
+        for bad in ("abc", "0", "-3", "99999999999999999999"):
             status, data, _ = self._get(f"/api/v1/npcs/{bad}")
             self.assertEqual(status, 400, bad)
             self.assertEqual(data, {"error": "invalid_id"})
@@ -335,11 +335,19 @@ class NpcDetailTests(NpcObjectSearchBase):
                        "world:questie npcs.zone", "world:questie npcs.spawns",
                        "client:Creature.Name_lang"):
             self.assertIn(source, disclosure)
+        # G1a: ID visible in the Details grid, outside h1 and disclosure
+        self.assertIn('<span class="fl">ID</span><span class="fv">222</span>', html)
+        self.assertLess(html.index('<span class="fl">ID</span>'), html.index("<details>"))
         outside = html[:html.index("<details>")]
-        self.assertIn(TARGET_BUILD, outside)
-        self.assertIn(CLIENT_BUILD, outside)
-        self.assertIn("QuestieDB", outside)
-        self.assertIn("IDs are not adjusted", outside)
+        self.assertNotIn(TARGET_BUILD, html.split("<h2>Details</h2>")[0])
+        # pin note sits in the record-provenance footer after the disclosure,
+        # still outside it (G1 strings intact)
+        self.assertGreater(html.index('class="record-provenance"'), html.index("</details>"))
+        footer = html.split('class="record-provenance"', 1)[1]
+        self.assertIn(TARGET_BUILD, footer)
+        self.assertIn(CLIENT_BUILD, footer)
+        self.assertIn("QuestieDB", footer)
+        self.assertIn("IDs are not adjusted", footer)
         self.assertIn("Not present in this client export's Creature table.", html)
         self.assertNotIn("<img", html)
         self.assertNotIn("<canvas", html)
@@ -427,7 +435,7 @@ class ObjectDetailTests(NpcObjectSearchBase):
         self.assertEqual(status, 404)
         self.assertEqual(rec["gaps"], ["object_not_found"])
         self.assertEqual(rec["missing"], ["record"])
-        for bad in ("abc", "0"):
+        for bad in ("abc", "0", "99999999999999999999"):
             status, data, _ = self._get(f"/api/v1/objects/{bad}")
             self.assertEqual((status, data), (400, {"error": "invalid_id"}))
 
@@ -455,10 +463,16 @@ class ObjectDetailTests(NpcObjectSearchBase):
                        "world:questie objects.quest_ids",
                        "client:GameObjects.Name_lang"):
             self.assertIn(source, disclosure)
-        outside = html[:html.index("<details>")]
-        self.assertIn(TARGET_BUILD, outside)
-        self.assertIn(CLIENT_BUILD, outside)
-        self.assertIn("IDs are not adjusted", outside)
+        # G1a: ID visible in the Details grid, outside h1 and disclosure
+        self.assertIn('<span class="fl">ID</span><span class="fv">555</span>', html)
+        self.assertLess(html.index('<span class="fl">ID</span>'), html.index("<details>"))
+        self.assertNotIn(TARGET_BUILD, html.split("<h2>Details</h2>")[0])
+        self.assertGreater(html.index('class="record-provenance"'), html.index("</details>"))
+        footer = html.split('class="record-provenance"', 1)[1]
+        self.assertIn(TARGET_BUILD, footer)
+        self.assertIn(CLIENT_BUILD, footer)
+        self.assertIn("QuestieDB", footer)
+        self.assertIn("IDs are not adjusted", footer)
 
 
 class WorldUnavailableTests(NpcObjectSearchBase):
