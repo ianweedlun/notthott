@@ -24,7 +24,7 @@ Phases 0–4 are done:
   acceptance criteria, backlog). Item 25 empty-vs-NULL fix in `toolkit/`; 15 tests pass;
   build backlog next.
 
-Commits: `ca92c12` (hotfix results), `6226de8` (toolkit spike), `69c54d1` (phase 3 legal gate).
+Commits: `ca92c12` (hotfix results), `6226de8` (toolkit spike), `69c54d1` (phase 3 legal gate), `23f945d` (phase 4 spec + item 25 fix).
 
 Remaining: phase 5 validate/launch plan; build execution from the phase 4 backlog. Phase 4 spec complete 2026-12-21; item 25 fix in `toolkit/`.
 
