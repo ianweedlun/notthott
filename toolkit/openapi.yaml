@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
   title: Notthott Read API
-  version: 0.4.0
+  version: 0.5.0
   description: |
-    Read-only single-record API for the local Notthott vertical slice.
+    Read-only single-record API for the Notthott vertical slice.
 
     The surface is deliberately small: item detail, spell detail, capped search,
     a deterministic ask projection, and the export/build/hotfix manifest. There
@@ -16,8 +16,11 @@ info:
     carry provenance. `stale`/`conflicting` come from an optional secondary
     source adapter, never from invented values.
 
-    This is a private/local slice, not a public service. Public launch remains
-    a separate explicit owner decision after the rights matrix is re-checked.
+    This spec is served publicly at `/api/v1/openapi.json` (generated from
+    `toolkit/openapi.yaml`). The JSON API is read-only and credential-free:
+    CORS allows `GET`/`HEAD` only, with no cookies, API keys, or analytics.
+    Embeddable tooltips are served at `/embed/tooltips.js` with docs at
+    `/embed`; versioning promise: `v1` is frozen, additive only.
 servers:
   - url: https://example.invalid
 paths:
@@ -335,6 +338,53 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/openapi.json:
+    get:
+      operationId: getOpenapiSpec
+      summary: Get this OpenAPI spec as JSON
+      description: >-
+        Serves this document, generated from `toolkit/openapi.yaml` into the
+        packaged `notthott/data/openapi.json`. A static route: it does not
+        depend on the export database.
+      responses:
+        '200':
+          description: OpenAPI 3.1 document
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+  /embed/tooltips.js:
+    get:
+      operationId: getEmbedTooltipsScript
+      summary: Get the embeddable tooltip script
+      description: >-
+        Vanilla-JS tooltip script for the five live kinds. Consumers mark
+        links with `data-notthott="item:19019"` (kind:id); on hover/focus/tap
+        the script fetches that record's JSON from the script's own origin
+        (`/api/v1/<kind>s/<id>`, credential-free) and renders a tooltip with
+        the record name, quality colour from the data, key facts, an honest
+        provenance line, and the attribution link. No cookies, no analytics,
+        no API key.
+      responses:
+        '200':
+          description: JavaScript tooltip script
+          content:
+            text/javascript:
+              schema:
+                type: string
+  /embed:
+    get:
+      operationId: getEmbedDocs
+      summary: Read the embed/tooltip docs page
+      description: Human-readable usage docs for `/embed/tooltips.js`, with live examples for the five kinds.
+      responses:
+        '200':
+          description: Docs page
+          content:
+            text/html:
+              schema:
+                type: string
 components:
   schemas:
     Error:

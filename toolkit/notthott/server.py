@@ -56,7 +56,8 @@ def _record_path(kind: str, ident: int | str) -> str:
 
 # CORS is deliberately minimal and read-only: the JSON API is public and
 # credential-free, so a wildcard origin is enough. Nothing is emitted for HTML
-# paths or non-GET methods.
+# paths or non-GET methods. The embed script is public static JS and carries
+# the same GET/HEAD-only CORS so cross-origin pages may load and call it.
 CORS_ALLOW_ORIGIN = "*"
 CORS_ALLOW_METHODS = "GET, HEAD"
 
@@ -65,8 +66,12 @@ def _is_api_path(path: str) -> bool:
     return path == "/api/v1" or path.startswith("/api/v1/")
 
 
+def _is_cors_path(path: str) -> bool:
+    return _is_api_path(path) or path == "/embed/tooltips.js"
+
+
 def _cors_headers(path: str) -> dict[str, str]:
-    if _is_api_path(path):
+    if _is_cors_path(path):
         return {"Access-Control-Allow-Origin": CORS_ALLOW_ORIGIN}
     return {}
 
@@ -592,6 +597,283 @@ _SHELL_JS = r"""
   });
 })();
 """
+
+# Attribution carried by every embed tooltip (FEATURES §6.6, owner ruling Q6).
+# The script prefers the build version from the fetched record itself and
+# falls back to this pinned-build string when a record carries no build.
+EMBED_ATTRIBUTION = "Data: Notthott · WoW: Forever 1.60.1.71542"
+
+_EMBED_JS = r"""
+(function () {
+  'use strict';
+  var KINDS = { item: 'items', spell: 'spells', quest: 'quests', npc: 'npcs', object: 'objects' };
+  var QUALITY = { 0: '#9d9d9d', 1: '#ffffff', 2: '#1eff00', 3: '#3d8fe8', 4: '#b06ae8', 5: '#ff8000', 6: '#e6cc80', 7: '#00ccff' };
+  var FALLBACK_ATTRIBUTION = 'Data: Notthott · WoW: Forever 1.60.1.71542';
+  var base = '';
+  try {
+    var script = document.currentScript;
+    if (script && script.src) base = new URL(script.src).origin;
+  } catch (e) { /* fall through to the page origin */ }
+  if (!base) base = window.location.origin;
+
+  var style = document.createElement('style');
+  style.textContent =
+    '.notthott-tip{position:fixed;z-index:9999;max-width:min(320px,calc(100vw - 16px));' +
+    'background:linear-gradient(180deg,#131519,#0e0f13);border:1px solid #6b5f4a;border-radius:4px;' +
+    'box-shadow:0 12px 32px rgba(0,0,0,.45);color:#e8e9ec;padding:10px 12px;' +
+    'font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;text-align:left}' +
+    '.notthott-tip .nt-kind{font:700 10px ui-monospace,Menlo,monospace;letter-spacing:.08em;' +
+    'text-transform:uppercase;color:#9aa0a8}' +
+    '.notthott-tip .nt-name{font-size:15px;font-weight:650;margin-top:2px;overflow-wrap:anywhere}' +
+    '.notthott-tip .nt-fact{color:#d6d9de;margin-top:4px;overflow-wrap:anywhere;white-space:pre-line}' +
+    '.notthott-tip .nt-missing{color:#c9a86a;font-size:12px;font-style:italic;margin-top:4px}' +
+    '.notthott-tip .nt-prov{border-top:1px solid #23262c;font-size:11px;margin-top:8px;padding-top:6px}' +
+    '.notthott-tip .nt-prov a{color:#5eb98a;text-decoration:none}' +
+    '.notthott-tip .nt-prov a:hover{text-decoration:underline}';
+  document.head.appendChild(style);
+
+  var tip = document.createElement('div');
+  tip.className = 'notthott-tip';
+  tip.id = 'notthott-tip';
+  tip.setAttribute('role', 'tooltip');
+  tip.hidden = true;
+  document.body.appendChild(tip);
+
+  var cache = {};
+  var current = null;
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  function parseSpec(elmt) {
+    var raw = elmt.getAttribute('data-notthott') || '';
+    var parts = raw.split(':');
+    if (parts.length !== 2) return null;
+    var kind = parts[0].trim();
+    var id = parts[1].trim();
+    if (!KINDS[kind] || !/^\d+$/.test(id)) return null;
+    return { kind: kind, id: id };
+  }
+
+  function factsFor(rec) {
+    var f = rec.fields || {};
+    var out = [];
+    function line(v) { if (v != null && v !== '') out.push(String(v)); }
+    if (rec.kind === 'item') {
+      if (f.item_level != null) line('Item Level ' + f.item_level);
+      if (f.required_level != null) line(f.required_level === 0 ? 'No minimum level' : 'Requires Level ' + f.required_level);
+      line(f.description);
+    } else if (rec.kind === 'spell') {
+      line(f.subtext); line(f.description); line(f.aura_description);
+    } else if (rec.kind === 'quest') {
+      if (f.level != null) line('Level ' + f.level + ' quest');
+      line(f.objective_text);
+      if (f.zone_id != null) line('Zone ID ' + f.zone_id + ' (name not resolved)');
+    } else if (rec.kind === 'npc') {
+      if (f.level != null && f.level !== '') line('Level ' + f.level);
+      if (f.zone_id != null) line('Zone ID ' + f.zone_id + ' (name not resolved)');
+      if (f.spawns && f.spawns.point_count != null) line(f.spawns.point_count + ' spawn point(s) recorded');
+      if (f.gives_quests && f.gives_quests.length) line('Gives ' + f.gives_quests.length + ' quest(s)');
+    } else if (rec.kind === 'object') {
+      if (f.zone_id != null) line('Zone ID ' + f.zone_id + ' (name not resolved)');
+      if (f.spawns && f.spawns.point_count != null) line(f.spawns.point_count + ' spawn point(s) recorded');
+      if (f.linked_quests && f.linked_quests.length) line('Linked to ' + f.linked_quests.length + ' quest(s)');
+    } else {
+      line(f.name || f.title); line(f.description || f.objective_text);
+    }
+    return out;
+  }
+
+  function recordUrl(rec) {
+    return base + '/' + (KINDS[rec.kind] || 'items') + '/' + encodeURIComponent(rec.id);
+  }
+
+  function render(rec, anchor) {
+    tip.textContent = '';
+    var f = rec.fields || {};
+    tip.appendChild(el('div', 'nt-kind', rec.kind + ' · ' + rec.id));
+    var name;
+    if (rec.availability === 'not_available') {
+      name = 'Not available in this build';
+    } else {
+      name = f.name || f.title || (rec.kind + ' ' + rec.id);
+    }
+    var nameEl = el('div', 'nt-name', String(name));
+    if (rec.kind === 'item' && QUALITY[f.quality_id]) nameEl.style.color = QUALITY[f.quality_id];
+    if (rec.kind === 'spell') nameEl.style.color = '#8fb3e8';
+    tip.appendChild(nameEl);
+    if (rec.availability === 'not_available') {
+      tip.appendChild(el('div', 'nt-fact', 'No ' + rec.kind + ' record with ID ' + rec.id + ' in this build.'));
+    } else {
+      factsFor(rec).forEach(function (fact) { tip.appendChild(el('div', 'nt-fact', fact)); });
+      if (rec.missing && rec.missing.length) {
+        tip.appendChild(el('div', 'nt-missing', 'Some fields are not available in this build.'));
+      }
+    }
+    var build = rec.build && rec.build.version;
+    var attribution = build ? 'Data: Notthott · WoW: Forever ' + build : FALLBACK_ATTRIBUTION;
+    var link = el('a', null, attribution);
+    link.href = recordUrl(rec);
+    var prov = el('div', 'nt-prov');
+    prov.appendChild(link);
+    tip.appendChild(prov);
+    tip.hidden = false;
+    anchor.setAttribute('aria-describedby', tip.id);
+    position(anchor);
+  }
+
+  function position(anchor) {
+    var rect = anchor.getBoundingClientRect();
+    var w = tip.offsetWidth;
+    var h = tip.offsetHeight;
+    var left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - w - 8));
+    var top = rect.bottom + 8;
+    if (top + h > window.innerHeight - 8) top = rect.top - h - 8;
+    if (top < 8) top = 8;
+    tip.style.left = left + 'px';
+    tip.style.top = top + 'px';
+  }
+
+  function hide() {
+    if (current) current.removeAttribute('aria-describedby');
+    current = null;
+    tip.hidden = true;
+  }
+
+  function fetchRecord(spec) {
+    var key = spec.kind + ':' + spec.id;
+    if (!cache[key]) {
+      var url = base + '/api/v1/' + KINDS[spec.kind] + '/' + encodeURIComponent(spec.id);
+      cache[key] = fetch(url, { credentials: 'omit' })
+        .then(function (r) { return r.json(); })
+        .catch(function () {
+          return { kind: spec.kind, id: Number(spec.id), availability: 'not_available', fields: {}, build: null };
+        });
+    }
+    return cache[key];
+  }
+
+  function show(anchor) {
+    var spec = parseSpec(anchor);
+    if (!spec) return;
+    if (anchor.tagName !== 'A' && !anchor.hasAttribute('tabindex')) {
+      anchor.setAttribute('tabindex', '0');
+    }
+    current = anchor;
+    fetchRecord(spec).then(function (rec) {
+      if (current === anchor) render(rec, anchor);
+    });
+  }
+
+  function anchorFor(ev) {
+    var t = ev.target;
+    if (!t || !t.closest) return null;
+    return t.closest('[data-notthott]');
+  }
+
+  function init() { /* delegation below needs no per-element wiring */ }
+
+  // Event delegation: links present at load and links added later both work.
+  document.addEventListener('mouseover', function (ev) {
+    var anchor = anchorFor(ev);
+    if (anchor && anchor !== current) show(anchor);
+  });
+  document.addEventListener('mouseout', function (ev) {
+    var anchor = anchorFor(ev);
+    if (anchor && (!ev.relatedTarget || !anchor.contains(ev.relatedTarget))) hide();
+  });
+  document.addEventListener('focusin', function (ev) {
+    var anchor = anchorFor(ev);
+    if (anchor) show(anchor);
+  });
+  document.addEventListener('focusout', function (ev) {
+    var anchor = anchorFor(ev);
+    if (anchor && (!ev.relatedTarget || !anchor.contains(ev.relatedTarget))) hide();
+  });
+  document.addEventListener('click', function (ev) {
+    var anchor = anchorFor(ev);
+    if (!anchor) return;
+    var coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    if (coarse && current !== anchor) { ev.preventDefault(); show(anchor); }
+  });
+
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') hide();
+  });
+  window.addEventListener('resize', hide);
+  window.addEventListener('scroll', hide, true);
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+"""
+
+_EMBED_PRE_STYLE = (
+    ' style="overflow:auto;background:var(--panel);border:1px solid var(--line);'
+    'border-radius:8px;padding:14px 16px;font-size:13px;line-height:1.6"'
+)
+
+
+def _embed_html(build_version: str) -> str:
+    """Docs page for the embed script (FEATURES §6.6). Static apart from the
+    build string, which comes from the export meta when the DB is readable."""
+    attribution = f"Data: Notthott · WoW: Forever {escape(build_version)}"
+    usage = escape(
+        '<script src="https://notthott.example/embed/tooltips.js" defer></script>\n'
+        '<a href="https://notthott.example/items/19019" data-notthott="item:19019">Thunderfury</a>\n'
+        '<a href="https://notthott.example/spells/1" data-notthott="spell:1">A spell</a>\n'
+        '<a href="https://notthott.example/quests/9001" data-notthott="quest:9001">A quest</a>\n'
+        '<a href="https://notthott.example/npcs/111" data-notthott="npc:111">An NPC</a>\n'
+        '<a href="https://notthott.example/objects/555" data-notthott="object:555">An object</a>'
+    )
+    rows = "".join(
+        f"<tr><th>{escape(kind)}</th><td><code>data-notthott=\"{escape(kind)}:19019\"</code></td>"
+        f"<td><code>/api/v1/{escape(plural)}/&#123;id&#125;</code> → <code>/{escape(plural)}/&#123;id&#125;</code></td></tr>"
+        for kind, plural in KIND_ROUTES.items()
+    )
+    body = f"""
+<div class="wrap-detail">
+<div class="crumb"><a href="/">Home</a><span class="sep">›</span>Embed</div>
+<h1 style="margin-top:20px">Embeddable tooltips</h1>
+<p style="margin-top:10px;font-size:15px">Mark any link with a <code>data-notthott</code>
+attribute and load one script. Hovering, focusing, or (on touch screens) tapping the
+link shows a tooltip fetched from this server's read-only JSON API: the record name
+(coloured by the item quality in the data), key facts, and an honest provenance line.
+No API key, no cookies, no analytics.</p>
+<pre{_EMBED_PRE_STYLE}><code>{usage}</code></pre>
+<h2 style="margin-top:26px">The five kinds</h2>
+<table><tr><th>Kind</th><th>Attribute value</th><th>JSON → record page</th></tr>{rows}</table>
+<h2 style="margin-top:26px">How it behaves</h2>
+<ul style="margin-top:10px;font-size:14px;line-height:1.8">
+<li>Shows on <b>hover</b> and on <b>keyboard focus</b>; <b>Escape</b> hides it. On touch
+screens the first tap shows the tooltip and the next tap follows the link.</li>
+<li>Works at 390px wide: the tooltip is capped at the viewport width and kept on screen.</li>
+<li>Fetches <code>GET /api/v1/&lt;kind&gt;s/&lt;id&gt;</code> from the same origin that served
+<code>tooltips.js</code>, with credentials omitted. CORS is <code>GET</code>/<code>HEAD</code> only.</li>
+<li>An unknown ID renders an explicit “Not available in this build” tooltip — never invented data.</li>
+</ul>
+<h2 style="margin-top:26px">Attribution</h2>
+<p style="margin-top:10px;font-size:14px">Every tooltip carries this line, linked to the record page:</p>
+<p style="margin-top:8px;font-size:14px"><b>{attribution}</b></p>
+<p style="margin-top:10px;font-size:14px">Keep it. The full machine-readable contract is at
+<a href="/api/v1/openapi.json">/api/v1/openapi.json</a>.</p>
+<h2 style="margin-top:26px">Try it here</h2>
+<p style="margin-top:10px;font-size:14px">This live example uses the same script and the same
+<code>item:19019</code> pattern:
+<a href="/items/19019" data-notthott="item:19019">Thunderfury, Blessed Blade of the Windseeker</a>
+(hover, focus, or tap). Unknown IDs say so:
+<a href="/items/999999999" data-notthott="item:999999999">an unknown item ID</a>.</p>
+</div>
+<script src="/embed/tooltips.js" defer></script>
+"""
+    return body
 
 
 def _html_page(title: str, body: str, *, drawer_html: str = "", icons_enabled: bool = False, full_title: bool = False) -> str:
@@ -2514,7 +2796,8 @@ class SliceHandler(BaseHTTPRequestHandler):
         for key, value in combined.items():
             self.send_header(key, value)
         self.end_headers()
-        self.wfile.write(body)
+        if self.command != "HEAD":
+            self.wfile.write(body)
 
     def _send_html(self, status: int, body: str, headers: dict[str, str] | None = None) -> None:
         self._status = status
@@ -2526,17 +2809,25 @@ class SliceHandler(BaseHTTPRequestHandler):
         for key, value in (headers or {}).items():
             self.send_header(key, value)
         self.end_headers()
-        self.wfile.write(data)
+        if self.command != "HEAD":
+            self.wfile.write(data)
 
 
-    def _send_bytes(self, status: int, data: bytes, content_type: str) -> None:
+    def _send_bytes(
+        self, status: int, data: bytes, content_type: str,
+        headers: dict[str, str] | None = None,
+    ) -> None:
         self._status = status
         self._log_access(status, self._started)
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
+        combined = {**_cors_headers(urlparse(self.path).path), **(headers or {})}
+        for key, value in combined.items():
+            self.send_header(key, value)
         self.end_headers()
-        self.wfile.write(data)
+        if self.command != "HEAD":
+            self.wfile.write(data)
 
     def _log_access(self, status: int, started: float) -> None:
         # Path only: never the query string (search terms) or the response body.
@@ -2666,6 +2957,52 @@ class SliceHandler(BaseHTTPRequestHandler):
         path = parsed.path
         qs = parse_qs(parsed.query)
         fts_conn: sqlite3.Connection | None = None
+
+        # Static public routes (FEATURES §6.6): no DB dependency, so a spec
+        # or script request never 503s with the export. The OpenAPI JSON is
+        # the packaged file generated from toolkit/openapi.yaml (see
+        # toolkit/scripts/generate_openapi_json.py); the runtime stays
+        # stdlib-only, so no YAML parser is needed here.
+        if path == "/api/v1/openapi.json":
+            spec_path = Path(__file__).with_name("data") / "openapi.json"
+            try:
+                spec_bytes = spec_path.read_bytes()
+            except OSError:
+                self._send_json({"error": "unavailable", "detail": "openapi spec unavailable"}, 503)
+                return
+            self._send_bytes(
+                200, spec_bytes, "application/json; charset=utf-8",
+                {"Cache-Control": "public, max-age=300"},
+            )
+            return
+
+        if path == "/embed/tooltips.js":
+            self._send_bytes(
+                200, _EMBED_JS.encode("utf-8"), "text/javascript; charset=utf-8",
+                {"Cache-Control": "public, max-age=300"},
+            )
+            return
+
+        if path == "/embed":
+            build_version = "1.60.1.71542"
+            drawer_html = ""
+            try:
+                docs_conn = schema.connect(self.db_path)
+            except sqlite3.Error:
+                docs_conn = None
+            if docs_conn is not None:
+                try:
+                    build_version = schema.meta(docs_conn).get("build_version") or build_version
+                    drawer_html = _banner_html(docs_conn)
+                except sqlite3.Error:
+                    pass
+                finally:
+                    docs_conn.close()
+            self._send_html(
+                200,
+                _html_page("Embed tooltips", _embed_html(build_version), drawer_html=drawer_html),
+            )
+            return
 
         try:
             conn = schema.connect(self.db_path)
@@ -3072,6 +3409,15 @@ class SliceHandler(BaseHTTPRequestHandler):
             return
         self._handle_get()
 
+    def do_HEAD(self) -> None:
+        # GET/HEAD are the only public API methods (CORS contract); the
+        # _send_* helpers suppress the body for HEAD.
+        self._started = time.monotonic()
+        self._status = 200
+        if not self._allow():
+            return
+        self._handle_get()
+
     def do_POST(self) -> None:
         self._started = time.monotonic()
         self._status = 200
@@ -3083,7 +3429,7 @@ class SliceHandler(BaseHTTPRequestHandler):
         """CORS preflight for the public read-only JSON API only."""
         self._started = time.monotonic()
         path = urlparse(self.path).path
-        if not _is_api_path(path):
+        if not _is_cors_path(path):
             self._status = 404
             self._log_access(404, self._started)
             self.send_response(404)
