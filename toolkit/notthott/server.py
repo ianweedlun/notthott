@@ -295,6 +295,35 @@ def _search_rows(
     return merge_search_rows(item_candidates, spell_candidates, query, limit)
 
 
+def _search_total(conn: sqlite3.Connection, query: str) -> int:
+    """Count every distinct matching row, before the result cap.
+
+    ``count`` in the search response is the size of the capped page, so a client
+    cannot tell a complete 20-row result from the first page of 282. This is the
+    honest corpus total: the same predicate as ``_search_rows`` (name substring
+    or exact ID, items plus spells) without the LIMIT, counted by distinct
+    entity because ranking de-duplicates on ``(kind, id)``. The cap semantics in
+    ``_search_rows``/``MAX_RESULTS`` are untouched.
+    """
+    query = query.strip()
+    if not query:
+        return 0
+    like = f"%{query}%"
+    row = conn.execute(
+        """
+        SELECT
+          (SELECT COUNT(DISTINCT i.ID)
+             FROM Item i LEFT JOIN ItemSparse s ON s.ID = i.ID
+            WHERE s.Display_lang LIKE ? OR CAST(i.ID AS TEXT) = ?)
+        + (SELECT COUNT(DISTINCT s.ID)
+             FROM Spell s LEFT JOIN SpellName n ON n.ID = s.ID
+            WHERE n.Name_lang LIKE ? OR CAST(s.ID AS TEXT) = ?)
+        """,
+        (like, query, like, query),
+    ).fetchone()
+    return int(row[0])
+
+
 def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connection | None = None) -> str:
     form = (
         '<form method="get" action="/search">'
@@ -827,11 +856,17 @@ class SliceHandler(BaseHTTPRequestHandler):
                     )
                     return
                 rows = fts.search(fts_conn, query, limit) if fts_conn is not None else _search_rows(conn, query, limit)
+                total = fts.search_total(fts_conn, query) if fts_conn is not None else _search_total(conn, query)
                 self._send_json(
                     {
                         "query": query,
                         "limit": limit,
                         "count": len(rows),
+                        # Honest counts: `count` is the capped page, `total` is
+                        # every matching record in the export, `capped` says the
+                        # cap actually cut the result set. No paging is added.
+                        "total": total,
+                        "capped": total > len(rows),
                         "results": _search_row_fields(conn, rows),
                     }
                 )

@@ -147,6 +147,50 @@ def search(
     return merge_search_rows(item_candidates, spell_candidates, query, limit)
 
 
+def _count_matches(fts_conn: sqlite3.Connection, table: str, match: str) -> int:
+    return int(
+        fts_conn.execute(
+            f"SELECT COUNT(DISTINCT id) FROM {table} WHERE {table} MATCH ?",
+            (match,),
+        ).fetchone()[0]
+    )
+
+
+def _count_union(
+    fts_conn: sqlite3.Connection, name_table: str, id_table: str, match: str
+) -> int:
+    """Distinct ids matching a numeric query in either the name or ID table."""
+    return int(
+        fts_conn.execute(
+            f"SELECT COUNT(*) FROM ("
+            f"SELECT id FROM {name_table} WHERE {name_table} MATCH ? "
+            f"UNION SELECT id FROM {id_table} WHERE {id_table} MATCH ?)",
+            (match, match),
+        ).fetchone()[0]
+    )
+
+
+def search_total(fts_conn: sqlite3.Connection, query: str) -> int:
+    """Count every matching entry in the sidecar, before the result cap.
+
+    The mirror of ``search`` without the per-type LIMIT: distinct ids per kind,
+    with the numeric-ID tables folded into a UNION so an entity reachable by
+    both name and ID is counted once. ``limit``/``MAX_RESULTS`` are unchanged;
+    this only reports how many rows the cap hid.
+    """
+    query = query.strip()
+    if not query:
+        return 0
+    match = _phrase(query)
+    if _is_id_query(query):
+        items = _count_union(fts_conn, "items_fts", "item_ids_fts", match)
+        spells = _count_union(fts_conn, "spells_fts", "spell_ids_fts", match)
+    else:
+        items = _count_matches(fts_conn, "items_fts", match)
+        spells = _count_matches(fts_conn, "spells_fts", match)
+    return items + spells
+
+
 def open_index(index_path: str | Path) -> sqlite3.Connection:
     conn = sqlite3.connect(f"file:{Path(index_path)}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row

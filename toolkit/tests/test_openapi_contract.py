@@ -190,6 +190,32 @@ class ContractTests(unittest.TestCase):
         self.assertIn("null", hit["properties"]["quality_id"]["type"])
         self.assertIn("null", hit["properties"]["icon_id"]["type"])
 
+    def test_search_reports_uncapped_total_and_capped(self):
+        # 2 matches exist for "Test" in the fixture export; limit=1 hides one.
+        status, data, _ = self._get("/api/v1/search?q=Test&limit=1")
+        self.assertEqual(status, 200)
+        validate_schema(data, "SearchResult", self.components)
+        self.assertEqual(data["count"], 1)
+        self.assertEqual(len(data["results"]), 1)
+        self.assertEqual(data["total"], 2)
+        self.assertTrue(data["capped"])
+
+        status, data, _ = self._get("/api/v1/search?q=Worn")
+        self.assertEqual(status, 200)
+        validate_schema(data, "SearchResult", self.components)
+        self.assertEqual(data["total"], 1)
+        self.assertEqual(data["total"], data["count"])
+        self.assertFalse(data["capped"])
+
+    def test_search_result_declares_total_and_capped(self):
+        schema = self.components["SearchResult"]
+        self.assertEqual(
+            set(schema["required"]),
+            {"query", "limit", "count", "total", "capped", "results"},
+        )
+        self.assertEqual(schema["properties"]["total"]["type"], "integer")
+        self.assertEqual(schema["properties"]["capped"]["type"], "boolean")
+
     def test_search_quality_is_null_without_sparse_row(self):
         # Item 17 exists in Item but has no ItemSparse row: quality is unknown,
         # so the hit carries null and still validates against the schema.

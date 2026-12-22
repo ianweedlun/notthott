@@ -85,6 +85,18 @@ class FTSIndexTests(unittest.TestCase):
             conn.close()
         self.assertIn(("spell", 77, ""), rows)
 
+    def test_search_total_counts_uncapped_matches(self):
+        fts.build_index(self.db, self.index)
+        conn = fts.open_index(self.index)
+        try:
+            self.assertEqual(fts.search_total(conn, "Worn"), 1)
+            self.assertEqual(fts.search_total(conn, "Test"), 2)
+            self.assertEqual(fts.search_total(conn, "17"), 1)
+            self.assertEqual(fts.search_total(conn, "zzzz"), 0)
+            self.assertEqual(fts.search_total(conn, "  "), 0)
+        finally:
+            conn.close()
+
     def test_server_uses_fts_and_caps(self):
         fts.build_index(self.db, self.index)
         httpd = make_server(self.db, str(Path(self.tmp.name) / "audit.jsonl"), "127.0.0.1", 0, fts_db=self.index)
@@ -95,7 +107,16 @@ class FTSIndexTests(unittest.TestCase):
             status, data = self._get(port, "/api/v1/search?q=Worn")
             self.assertEqual(status, 200)
             self.assertLessEqual(data["count"], 20)
-            self.assertTrue(any(r["id"] == 25 and r["kind"] == "item" for r in data["results"]))
+            self.assertEqual(data["total"], 1)
+            self.assertFalse(data["capped"])
+            self.assertTrue(any(r["kind"] == "item" and r["id"] == 25 for r in data["results"]))
+
+            # "Test" matches 2 records; limit=1 must report the cap cut.
+            status, data = self._get(port, "/api/v1/search?q=Test&limit=1")
+            self.assertEqual(status, 200)
+            self.assertEqual(data["count"], 1)
+            self.assertEqual(data["total"], 2)
+            self.assertTrue(data["capped"])
 
             status, data = self._get(port, "/api/v1/search?q=Test%20Null")
             self.assertEqual(status, 200)

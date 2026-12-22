@@ -25,7 +25,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from test_notthott import make_db  # noqa: E402
 
 from notthott import schema  # noqa: E402
-from notthott.server import _search_row_fields, _search_rows, make_server  # noqa: E402
+from notthott.server import (  # noqa: E402
+    _search_row_fields,
+    _search_rows,
+    _search_total,
+    make_server,
+)
 
 
 def add_spell_misc(db: str, rows: list[tuple[int, int]]) -> None:
@@ -158,6 +163,14 @@ class SearchHitFieldTests(unittest.TestCase):
         self.assertEqual(rows[0]["quality_id"], None)
         self.assertEqual(rows[0]["icon_id"], None)
 
+    def test_search_total_counts_every_match_before_the_cap(self):
+        # Items + spells, distinct entities, name substring or exact ID.
+        self.assertEqual(_search_total(self.conn, "Test"), 2)  # Test Sword + Test Null
+        self.assertEqual(_search_total(self.conn, "17"), 1)  # item by ID, no sparse row
+        self.assertEqual(_search_total(self.conn, "sword"), 2)  # Worn Shortsword + Test Sword
+        self.assertEqual(_search_total(self.conn, "zzzz"), 0)
+        self.assertEqual(_search_total(self.conn, "  "), 0)
+
 
 class SlimExportSpellIconTests(unittest.TestCase):
     """A slim export without SpellMisc must not fail the search route."""
@@ -241,6 +254,26 @@ class SearchRouteFieldTests(unittest.TestCase):
             [(r["kind"], r["id"], r["name"]) for r in data["results"]],
             [(kind, ident, name) for kind, ident, name in expected],
         )
+
+    def test_route_reports_uncapped_total_and_capped_flag(self):
+        # The fixture has 2 matches for "Test" (Test Sword + Test Null), so a
+        # limit of 1 reports one row and says the cap cut the set.
+        status, data = self._get("/api/v1/search?q=Test&limit=1")
+        self.assertEqual(status, 200)
+        self.assertEqual(data["count"], 1)
+        self.assertEqual(len(data["results"]), 1)
+        self.assertEqual(data["total"], 2)
+        self.assertTrue(data["capped"])
+
+        # A complete result set is not capped, and total equals count.
+        status, data = self._get("/api/v1/search?q=Worn")
+        self.assertEqual(status, 200)
+        self.assertEqual(data["count"], 1)
+        self.assertEqual(data["total"], 1)
+        self.assertFalse(data["capped"])
+
+        # Total is honest beyond the hard 20 row cap.
+        self.assertEqual(data["limit"], 20)
 
 
 if __name__ == "__main__":

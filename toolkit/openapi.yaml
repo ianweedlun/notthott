@@ -99,7 +99,7 @@ paths:
     get:
       operationId: search
       summary: Search items and spells by name or ID
-      description: Capped search across item and spell names/IDs. Returns at most 20 results. A missing/blank `q` or a `limit` outside 1..20 is a 400. `limit=21` or higher is rejected rather than truncated.
+      description: Capped search across item and spell names/IDs. Returns at most 20 results. `total` reports every matching record in the export and `capped` says whether the cap cut the list; the cap itself is unchanged. A missing/blank `q` or a `limit` outside 1..20 is a 400. `limit=21` or higher is rejected rather than truncated.
       parameters:
         - name: q
           in: query
@@ -118,7 +118,7 @@ paths:
             default: 20
       responses:
         '200':
-          description: Up to `limit` results (default 20)
+          description: Up to `limit` results (default 20), with the uncapped match count in `total`
           content:
             application/json:
               schema:
@@ -255,7 +255,7 @@ components:
             reported as null rather than as a fake file ID.
     SearchResult:
       type: object
-      required: [query, limit, count, results]
+      required: [query, limit, count, total, capped, results]
       properties:
         query:
           type: string
@@ -267,6 +267,20 @@ components:
           type: integer
           minimum: 0
           maximum: 20
+          description: Number of rows returned on this page (`<= limit`).
+        total:
+          type: integer
+          minimum: 0
+          description: >-
+            Every distinct item and spell matching the query in the pinned
+            export, before the cap. `count` may be smaller; `total` is the
+            honest corpus count, not a guess (e.g. a `sword` query reports the
+            full match set, not 20).
+        capped:
+          type: boolean
+          description: >-
+            True when the 20-row (or `limit`) cap cut the result set, i.e.
+            `total > count`. The cap itself is unchanged; there is no paging.
         results:
           type: array
           maxItems: 20
