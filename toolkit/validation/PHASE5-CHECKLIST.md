@@ -1,6 +1,6 @@
 # Phase 5 validation/launch checklist
 
-Status: validation run 02 executed with one explicit acceptance (spell 87). Public launch remains **NO-GO** until the rights matrix is re-checked (done, unchanged) and a separate explicit owner go-ahead is recorded.
+Status: validation run 02 executed with one explicit acceptance (spell 87). Launch decisions rest with the owner; the legal-gate structure was removed by owner decision on 2026-12-22 (`OWNER-RISK-ACCEPTANCE-LAUNCH.md`).
 
 ## 1. Scope and evidence
 
@@ -69,20 +69,16 @@ Real-export evidence is in `RUN-LOG-real-export.md` (1.60.1.71542, 156,938,240 b
 - [x] No bulk/export/asset endpoints; no SQLite/audit files committed; client art outside repo/build/source; data-boundary CI check passes.
 - [x] Data-boundary check runs in CI and locally (`tests/test_data_boundary.py`, skipped only when test extras are absent).
 
-## 6. Launch gates
+## 6. Launch readiness
 
-- [x] Re-check the rights matrix for data, art, API, and name/domain before any public publish: re-checked 2026-12-22; unchanged; G1–G8 remain open; public launch NO-GO.
+- [x] Rights re-check 2026-12-22: unchanged; no public-display right found (reference: `PLAN.md` §7; the gate structure was removed by owner decision, `OWNER-RISK-ACCEPTANCE-LAUNCH.md`).
 - [x] Correction turnaround and audit review process measured locally (open → approved, 2.0 s with deliberate delay); production SLA and audit rotation drill remain TBD.
 - [x] Uptime/incident plan and known-gaps list prepared (`SELF-HOST.md` §9); uptime/incident data not measured (TBD).
-- [ ] Separate explicit owner go-ahead recorded in this checklist or the launch record.
-- [ ] Only after the go-ahead: publish data/art/API under the cleared rights basis.
 
-**Owner go-ahead:** ____________________  Date: __________  Scope: __________
-
-**Launch status:** NO-GO. Run 04 is clean 100/210 with no `--accept` against a fresh re-export: 210/210 match, 0 mismatch, 210/210 provenance, 4 sources. The 100-entity target is met, but item quality is 25/33 and spell subtext 52/67 with the rest explicitly excluded; rights G1–G8 plus the owner go-ahead remain open. Run 01/02/03 are historical/superseded baselines.
+**Launch readiness:** Run 04 is clean 100/210 with no `--accept` against a fresh re-export: 210/210 match, 0 mismatch, 210/210 provenance, 4 sources. The 100-entity target is met, but item quality is 25/33 and spell subtext 52/67 with the rest explicitly excluded. Launch decisions rest with the owner. Run 01/02/03 are historical/superseded baselines.
 
 ## 7. Closure
 
 - [x] Inventory P0/P1/P2 and verify claims; account for every finding; record remaining/blocked gates: `PHASE5-CLOSURE.md`.
 - [x] Full suite 67/67 with test extras; focused P0/P1/data-boundary suite 27/27; clean-env packaging smoke; CLI 0/2/3; harness run 01 exit 1 / run 02 exit 0 with acceptance / run 03 exit 0 with no `--accept` / run 04 exit 0 with no `--accept`.
-- [ ] Owner go-ahead and rights G1–G8 remain separate; public launch NO-GO.
+- [x] Legal-gate structure removed by owner decision 2026-12-22; launch decisions rest with the owner (`OWNER-RISK-ACCEPTANCE-LAUNCH.md`).

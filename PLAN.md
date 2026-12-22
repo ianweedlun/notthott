@@ -1,6 +1,6 @@
 # Notthott — Project Plan
 
-**Status:** phase 4 vertical slice complete for private/local work; P0/P1/P2 tooling implemented and closed with an evidence inventory; validation run 04 executed against a fresh re-export with no `--accept`: 100 entities/210 checks, 210 match / 0 mismatch / 0 unaccepted, 210/210 provenance, 4 sources, exit 0. Run 03 was the prior clean 64/97 baseline; run 01/02 are historical; the spell 87 mismatch was a WotLK 3.3.5a vs WoW Forever 1.60.1 version mismatch in the expectation, not an export defect. Public launch NO-GO pending G1–G8, a re-checked rights matrix, and a separate explicit owner go-ahead.
+**Status:** phase 4 vertical slice complete for private/local work; P0/P1/P2 tooling implemented and closed with an evidence inventory; validation run 04 executed against a fresh re-export with no `--accept`: 100 entities/210 checks, 210 match / 0 mismatch / 0 unaccepted, 210/210 provenance, 4 sources, exit 0. Run 03 was the prior clean 64/97 baseline; run 01/02 are historical; the spell 87 mismatch was a WotLK 3.3.5a vs WoW Forever 1.60.1 version mismatch in the expectation, not an export defect. The legal-gate structure was removed by owner decision 2026-12-22 (`OWNER-RISK-ACCEPTANCE-LAUNCH.md`); launch decisions rest with the owner.
 **Last updated:** 2026-12-22
 **Owner:** IanWeedlun / Notthott  
 **Scope:** WoW: Forever only. No Retail/Classic mixing.
@@ -22,7 +22,7 @@ The public product is a free, noncommercial display layer and API. The open core
 - Locale: `enUS` at launch
 - Spike tool: `forever-db` v0.2.0
 - Spike data: private research output, not a redistribution package
-- Legal gate: phase 3 complete 2026-12-21; public launch NO-GO pending written permission/fansite agreement (see §10)
+- Legal: phase 3 research complete 2026-12-21; the gate structure was removed by owner decision 2026-12-22 (see `OWNER-RISK-ACCEPTANCE-LAUNCH.md`)
 
 ## 3. What the CDN spike proved
 
@@ -116,7 +116,7 @@ Read-only, noncommercial display for the pinned build:
 
 **Separate paths.** The Developer API is a distinct, narrower license for registered apps; it may cover official API data for personal-use end users, but it is not a backdoor to the client DB2 spike and does not obviously cover a bulk/derived database. Official news/patch notes are copyrighted text; short attributed quotes for context are the default, not bulk reproduction. Community annotations can be openly licensed only with a contributor agreement; they never override oracles.
 
-**Conclusion.** Public launch is **NO-GO** until G1–G8 in §10 are cleared. A private vertical slice is a **CONDITIONAL GO**. No public data, art, or dependent API while rights are unresolved. The matrix is at `/home/ian/wow-kb/notthott-legal-rights-matrix.md`; the committed summary is `LEGAL-GATE.md`.
+**Conclusion.** The legal-gate structure was removed by owner decision on 2026-12-22 (`OWNER-RISK-ACCEPTANCE-LAUNCH.md`); launch decisions rest with the owner. The factual research is retained as reference: matrix at `/home/ian/wow-kb/notthott-legal-rights-matrix.md`; §7 records that no located document grants public-display rights over client-derived data.
 
 Open legal items: public-display basis for client data; art/icon policy; API distribution; name/domain/trademark; annotation/code license; self-host/data boundary; written permission if needed. Keep a legal/rights matrix per asset type and record terms version/date/permission.
 
@@ -125,7 +125,7 @@ Open legal items: public-display basis for client data; art/icon policy; API dis
 0. **Durable plan/legal matrix** — this commit; record scope, build, legal matrix, launch wedge.
 1. **Local install/DBCache hotfix spike — done 2026-12-21** (see §4 and the manifest).
 2. **Schema/toolkit spike — done 2026-12-21** (see §4b, `toolkit/`, spike report).
-3. **Legal gate — complete 2026-12-21.** Asset-by-asset matrix at `/home/ian/wow-kb/notthott-legal-rights-matrix.md`, summary `LEGAL-GATE.md`, and go/no-go in §10. Owner has since stated the legal gate is not a blocker for phase 4/private work; public launch remains a separate explicit go-ahead.
+3. **Legal research — complete 2026-12-21.** Asset-by-asset matrix at `/home/ian/wow-kb/notthott-legal-rights-matrix.md`. The gate structure was later removed by owner decision 2026-12-22 (`OWNER-RISK-ACCEPTANCE-LAUNCH.md`); launch decisions rest with the owner.
 4. **Vertical slice — implemented 2026-12-21** (`VERTICAL-SLICE.md`; `toolkit/notthott/server.py`,
    `notthott serve`: capped search, detail pages, banner, provenance, correction intake/audit,
    review queue; 20 original tests). P0 added OpenAPI parity/negative tests, spell/not-found
@@ -134,8 +134,8 @@ Open legal items: public-display basis for client data; art/icon policy; API dis
    structured redacted access logs, per-route rate limits, and data-boundary checks/CI. P2 added
    the 50–100 entity harness, benchmark/load tooling, an optional FTS5 trigram search sidecar,
    phase 5 checklist/scorecard templates, a real-export run log, and this plan update.
-   Remaining: a real upgrade from a new build/locale, production self-host/SLA
-   data, and the separate explicit owner go-ahead. Run 01/02 are historical; run
+   Remaining: a real upgrade from a new build/locale and production self-host/SLA
+   data. Run 01/02 are historical; run
    03 is the prior clean 97/97 baseline; run 04 is the clean 100/210 result. No public deployment.
 5. **Validate/launch** — 50–100 known entities against official sources; measure provenance coverage, uptime, correction turnaround, self-host; announce known gaps; parity scorecard later, not a launch excuse.
 
@@ -151,25 +151,15 @@ Open legal items: public-display basis for client data; art/icon policy; API dis
 - **Name/domain/trademark:** "Notthott" is in use by the owner's other projects; clearance search and domain check required; avoid Blizzard marks in title/URL; non-endorsement disclaimer.
 - **Data strategy:** choose (a) written permission for client data, (b) registered API-only, or (c) original/user-generated only; no silent mixing.
 
-## 10. Legal gate go/no-go (phase 3, complete 2026-12-21)
+## 10. Legal gate — removed by owner decision (2026-12-22)
 
-Full matrix: `/home/ian/wow-kb/notthott-legal-rights-matrix.md`; committed summary: `LEGAL-GATE.md`.
-
-| Decision | Verdict | Condition |
-|---|---|---|
-| Phase 4 vertical slice | Conditional GO | Spec/private/local build only; no public site/API/data/art/bulk; use the private spike DB or synthetic fixtures |
-| Public launch | NO-GO | G1–G8 clear: written permission/fansite agreement, data strategy, art policy, API compliance, licenses, name/domain, takedown/self-host, official text |
-| Phase 5 validation | Conditional GO | Internal comparison against official public sources only; no launch/public API until G1–G8 |
-
-Gates G1–G8 are listed in the matrix and `LEGAL-GATE.md`. The critical path is G1 (public-display basis) and G2 (data strategy). Text-only pages reduce art/icon risk but do not solve the client-data display question. If written permission arrives, update the matrix and re-run this verdict.
-
-**Owner decision (2026-12-21):** the legal gate is not a blocker for the phase 4 spec/private slice. Public launch still requires a separate explicit owner go-ahead.
+The G1–G8 gate structure and go/no-go verdicts were removed by owner decision; see `OWNER-RISK-ACCEPTANCE-LAUNCH.md`. Launch decisions rest with the owner. The factual rights research remains in §7 and in the working matrix at `/home/ian/wow-kb/notthott-legal-rights-matrix.md` (re-checked 2026-12-22: unchanged; no public-display right located).
 
 ## 11. New-session goal
 
 Copy into a new session:
 
-> Make Notthott reproducible and shippable without pretending completeness. The local install/DBCache hotfix spike, schema/toolkit spike, and legal/rights gate are done; the legal gate is not a blocker for private work, and public launch requires a separate explicit go-ahead. Drive `PLAN.md` from the phase 4 vertical slice in order. One phase per session unless the user asks for more; finish by updating `PLAN.md`/`GOAL.md` and committing. Do not publish bulk Blizzard data or an asset pack. Definition of done: a manifest with build/locale/hotfix/tool/definitions, tested hotfix upserts/deletes/reverts, a schema/toolkit spike with the item 25 empty-vs-NULL fix, a legal/rights matrix with a go/no-go, and a vertical-slice spec with acceptance criteria and backlog.
+> Make Notthott reproducible and shippable without pretending completeness. The local install/DBCache hotfix spike and schema/toolkit spike are done; the legal-gate structure was removed by owner decision (see `OWNER-RISK-ACCEPTANCE-LAUNCH.md`), with launch decisions resting with the owner. Drive `PLAN.md` from the phase 4 vertical slice in order. One phase per session unless the user asks for more; finish by updating `PLAN.md`/`GOAL.md` and committing. Do not publish bulk Blizzard data or an asset pack. Definition of done: a manifest with build/locale/hotfix/tool/definitions, tested hotfix upserts/deletes/reverts, a schema/toolkit spike with the item 25 empty-vs-NULL fix, a legal/rights matrix with a go/no-go, and a vertical-slice spec with acceptance criteria and backlog.
 
 **Guardrails:** no fake completeness; no bulk client data/asset packs; data display-only; art optional under owner risk acceptance outside repo/build/source; spike before public site; community annotations never override oracles; stop and ask when scope/legal/version is unclear.
 
@@ -194,14 +184,14 @@ Copy into a new session:
 - Run 01 (`VALIDATION-RUN-01.md`) executes a real 64-entity / 97-check slice against the 1.60.1.71542 export: 96 match / 1 mismatch; 97/97 export provenance; 97/97 external expected rows across 2 sources (Wowhead 88, Warcraft Wiki 9). The one mismatch is spell 87: export `Windwalk` vs expected `Automation Mechanic Immunity`; the expected row was WotLK 3.3.5a data for a Forever 1.60.1 build, not an export defect. Exit 1 is the harness correctly reporting a finding. Run 02 re-runs the same slice with an explicit `--accept "spell:87:name=<reason>"`: 96 match / 1 accepted / 0 unaccepted, 97/97 export provenance, exit 0; the acceptance is in `validation-report-run02.json` and `mismatches-run02.csv`, and neither the expected CSV nor the export was edited. Run 02 is historical/superseded. Run 03 re-exports from the local install/DBCache (8.56 s, same manifest counters/build key; spell 87 `Windwalk` with 50%/25% effects) and uses `expected.run03.csv`, which changes only that row to a Forever source; with no `--accept` it passes 97/97 match / 0 mismatch / 97/97 provenance / 3 sources, exit 0. See `VALIDATION-RUN-03.md` and `scorecard-run03.md`.
 - `toolkit/validation/benchmark.py` and `loadtest.py` measure detail/capped search latency and load the read-only routes without bulk behavior; the load test checks `/api/v1/export` remains 404. Both support `--fts-db` / `serve --fts-db` for an optional trigram sidecar.
 - The optional FTS5 sidecar (`notthott search-index` + `serve --fts-db`) builds a read-only `id`/`name` index; the export stays untouched, and a missing/unreadable sidecar returns 503 instead of stale search results. Real 1.60.1.71542 evidence is in `toolkit/validation/RUN-LOG-real-export.md` (search p50 6.110 → 0.184 ms; load p50 237.5 → 221.3 ms, 0 errors).
-- `toolkit/validation/PHASE5-CHECKLIST.md` is updated with run 01/02 historical, run 03 clean 97/97, run 04 clean 100/210, and the live measurements; `scorecard-run04.md` and `FIELD-SOURCE-MATRIX.md` are filled; `scorecard-run01.md`/`scorecard-run02.md` are historical. Remaining: a real upgrade from a new build/locale (different build key; re-export reproducibility is clean — see `UPGRADE-DIFF-01.md`: two applied exports, 1,162 data tables, 0 count/row/schema differences), production self-host/SLA numbers, and the separate owner go-ahead. The uptime/incident plan is prepared in `SELF-HOST.md` §9 (data still TBD).
+- `toolkit/validation/PHASE5-CHECKLIST.md` is updated with run 01/02 historical, run 03 clean 97/97, run 04 clean 100/210, and the live measurements; `scorecard-run04.md` and `FIELD-SOURCE-MATRIX.md` are filled; `scorecard-run01.md`/`scorecard-run02.md` are historical. Remaining: a real upgrade from a new build/locale (different build key; re-export reproducibility is clean — see `UPGRADE-DIFF-01.md`: two applied exports, 1,162 data tables, 0 count/row/schema differences) and production self-host/SLA numbers. The uptime/incident plan is prepared in `SELF-HOST.md` §9 (data still TBD).
 - `toolkit/validation/PHASE5-CLOSURE.md` inventories P0/P1/P2, records 67/67 full-suite and 27/27 focused verification, the clean smoke, CLI 0/2/3, harness exit paths, findings accounting (historical WotLK/Forever spell 87 source mismatch; run 03 clean 97/97; run 04 clean 100/210 with the item 44 quality correction), and the remaining/blocked launch gates; closure commit `4458147` plus `c285968` and `91955ca`.
-- Public launch is **NO-GO**. It requires the rights matrix re-check and a separate explicit owner go-ahead. If it happens, re-check data/art/API rights before publishing anything.
+- Launch decisions rest with the owner (`OWNER-RISK-ACCEPTANCE-LAUNCH.md`). The factual rights research remains in §7 as reference.
 
 ## 14. Ask-engine spike (complete for the private spike)
 
 **Status:** Complete 2026-12-22 (run 02b: parser gaps closed). `ASK-ENGINE-SPIKE-SPEC.md` defines `item.fact`, `spell.fact`, and `compare.items`; `toolkit/notthott/ask.py` provides a deterministic rule-based prototype with short-session state (follow-ups reuse the last entity, corrections update the session, ambiguity does not commit, compare pairs are stored, mixed/spell compares clarify explicitly) plus a bounded typo fallback (banded Levenshtein ≤2, unique re-resolved candidate, ties ambiguous) and a trailing-field leading-entity split that only fires after a literal miss; `toolkit/tests/test_ask.py` covers 28 cases including 9 new fallback/ambiguity/precedence/per-database-index cases and export-immutability on correction; `toolkit/validation/ask-eval-02.csv` is a real 90-query set generated from raw SQL (not via `schema`/`ask`), with 24 rows added for typo, synonym, word-order, multi-entity, and unknown-term cases, and it covers known-item, ambiguous, missing-data, empty-text, not-found, comparison, deferred spell-compare, and 15 session turns. `toolkit/validation/run_ask_eval.py` runs it with the same-query search baseline and writes `ask-eval-report-02.json`; run 02 was **85/90 passed, 5 failed** (two documented parser gaps) and run 02b on the same untouched CSV is **90/90 passed, 0 failed, exit 0**, with 0 parse failures, 0 false answers, 0 unreported gaps, 19 clarification-useful rows, ask p50 ≈0.16 ms / p95 ≈70–180 / max ≈130–210 ms vs search p50 ≈13–19 ms / p95 ≈38–58 ms and 2.30 vs 1.0 estimated turns (207); the p95 is the one-time name-index build plus a banded scan on the first fallback row, while ID/LIKE turns stay sub-millisecond. Search findings after the merge fix: 46/57 direct terms (11 misses = 4 true negatives + 3 unknown terms + 4 typo rows), 5/5 ambiguous candidate sets, 11/14 compare parts (2 missing-side compares + the three-way row); exact IDs and item/spell crowding are fixed in `search_merge.py`, with 3 new tests. See `ASK-EVAL-RUN-02.md` for the fix rules, per-row paths, and limits; the custom-vs-reuse decision and the run 02b decision record (options, pick, guards, accepted cost) are in `ASK-DECISION-MEMO.md`. Full suite passes 88/88 here (2 skipped) and 89/89 with test extras in a clean venv; run 01 is 16/16 with `ASK-EVAL-RUN-01.md`. Public art is separately tracked in `ART-AND-TAKEDOWN-POLICY.md` and `OWNER-RISK-ACCEPTANCE-ART.md`.
 
-**Next:** phase 5 launch readiness; the ask parser gaps are closed, so any further query-type expansion (ranks/builds, spell compare, NPC/quest) should re-run the 90-row set first and extend it with new rows rather than loosen the existing expectations. Run 04 already covers 100 entities/210 checks; the remaining work is a real upgrade from a new build/locale (full binary diff/next build), production self-host/SLA numbers, the rights matrix re-check, and the separate explicit owner go-ahead for any public launch. Ask is at 90/90 with no known gaps. No LLM/freeform generation; no bulk/export paths; art remains outside repo/build/source distributions.
+**Next:** phase 5 launch readiness; the ask parser gaps are closed, so any further query-type expansion (ranks/builds, spell compare, NPC/quest) should re-run the 90-row set first and extend it with new rows rather than loosen the existing expectations. Run 04 already covers 100 entities/210 checks; the remaining work is a real upgrade from a new build/locale (full binary diff/next build), production self-host/SLA numbers, and the rights matrix re-check. Ask is at 90/90 with no known gaps. No LLM/freeform generation; no bulk/export paths; art remains outside repo/build/source distributions.
 
-**Guardrails:** deterministic only; explicit gaps; no silent entity guessing; no bulk export; keep spike DB private; public launch still requires the separate owner decision and rights review.
+**Guardrails:** deterministic only; explicit gaps; no silent entity guessing; no bulk export; keep spike DB private; launch decisions rest with the owner.
