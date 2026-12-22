@@ -32,7 +32,7 @@ Phases 0–4 are done:
   load p50 237.5 → 221.3 ms, 0 errors. Remaining is the official-source 50–100 entity validation
   run and launch evidence, not more scaffolding.
 
-Commits: `ca92c12` (hotfix results), `6226de8` (toolkit spike), `69c54d1` (phase 3 legal gate), `23f945d` (phase 4 spec + item 25 fix), `3a20578` (local slice + audit), `0570bee` (record local slice commit in GOAL.md), `54d54a6` (complete P0/P1/P2: API contract, hardening, validation tooling).
+Commits: `ca92c12` (hotfix results), `6226de8` (toolkit spike), `69c54d1` (phase 3 legal gate), `23f945d` (phase 4 spec + item 25 fix), `3a20578` (local slice + audit), `0570bee` (record local slice commit in GOAL.md), `54d54a6` (complete P0/P1/P2: API contract, hardening, validation tooling), `e86d88c` (optional FTS5 sidecar + real-export benchmark/load evidence).
 
 Remaining: run the 50–100 entity validation against a real, permissioned export with
 official-source expectations (the harness is tested on a synthetic 60-entity fixture);
