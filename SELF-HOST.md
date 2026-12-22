@@ -253,3 +253,35 @@ Known gaps: single node, no TLS/reverse proxy configured here, no uptime history
 The legal-gate structure (G1–G8) was removed by owner decision on 2026-12-22;
 see `OWNER-RISK-ACCEPTANCE-LAUNCH.md`. Launch decisions rest with the owner.
 This runbook does not grant rights or clear a public deployment.
+
+## 12. Free API + embeddable tooltips (v0)
+
+The read API is public and credential-free: no API key, no cookies, no
+analytics. CORS allows `GET`/`HEAD` only. The machine-readable contract is
+served at `/api/v1/openapi.json` (generated from `toolkit/openapi.yaml`; after
+editing the YAML, regenerate with
+`python toolkit/scripts/generate_openapi_json.py` — the contract tests fail
+if the generated JSON drifts).
+
+Embed tooltips on any page by loading the script and marking links with a
+`data-notthott="kind:id"` attribute (five live kinds: `item`, `spell`,
+`quest`, `npc`, `object`):
+
+```html
+<script src="https://notthott.example/embed/tooltips.js" defer></script>
+<a href="https://notthott.example/items/19019" data-notthott="item:19019">Thunderfury</a>
+<a href="https://notthott.example/spells/1" data-notthott="spell:1">A spell</a>
+<a href="https://notthott.example/quests/9001" data-notthott="quest:9001">A quest</a>
+<a href="https://notthott.example/npcs/111" data-notthott="npc:111">An NPC</a>
+<a href="https://notthott.example/objects/555" data-notthott="object:555">An object</a>
+```
+
+On hover/focus (first tap on touch screens) the script fetches that record's
+JSON (`GET /api/v1/<kind>s/<id>`) from the same origin that served
+`tooltips.js`, credentials omitted, and renders the name (quality-coloured
+for items, from the record's own `quality_id`), key facts, and the
+attribution line linked to the record page:
+`Data: Notthott · WoW: Forever 1.60.1.71542`. An unknown ID renders an
+explicit "Not available in this build" tooltip. Self-hosters keep the shipped
+per-route rate limits; the script caches per page load and makes no other
+requests. Docs page: `/embed`.
