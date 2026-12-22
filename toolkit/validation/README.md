@@ -54,6 +54,21 @@ The capped search stays at `LIMIT 20`. If the plans show full scans, create the
 suggested indexes on a copy or a permissioned export; do not add a bulk/export
 endpoint to chase latency.
 
+The default leading-wildcard path is replaced by an optional FTS5 trigram sidecar
+when `--fts-db` is supplied (or when the server is started with `serve --fts-db`):
+
+```sh
+python -m notthott search-index --db /path/to/export.sqlite --out /path/to/index.sqlite
+python -m validation.benchmark \
+  --db /path/to/export.sqlite --fts-db /path/to/index.sqlite \
+  --iterations 50 --out benchmark-fts.json
+```
+
+The sidecar is derived data (`id`/`name` only) and must be rebuilt when the export
+changes. On the real 1.60.1.71542 export, `Worn` search went from 6.110 ms p50
+(LIKE) to 0.184 ms p50 (FTS5); see `RUN-LOG-real-export.md`. Without the sidecar,
+behavior is unchanged.
+
 ## Load test
 
 `validation/loadtest.py` hammers the read-only routes (manifest, item detail,

@@ -21,7 +21,7 @@ from pathlib import Path
 from threading import Lock
 from urllib.parse import parse_qs, urlparse
 
-from . import manifest, schema, sources
+from . import fts, manifest, schema, sources
 
 MAX_RESULTS = 20
 ITEM_FIELDS = (
@@ -179,7 +179,7 @@ def _search_rows(
     return rows[:limit]
 
 
-def _search_html(conn: sqlite3.Connection, query: str) -> str:
+def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connection | None = None) -> str:
     form = (
         '<form method="get" action="/search">'
         "<label>Search items/spells"
@@ -189,7 +189,7 @@ def _search_html(conn: sqlite3.Connection, query: str) -> str:
     if not query.strip():
         return form + '<p class="muted">Search by name or ID. Results are capped at 20; there is no bulk export.</p>'
 
-    rows = _search_rows(conn, query)
+    rows = fts.search(fts_conn, query, MAX_RESULTS) if fts_conn is not None else _search_rows(conn, query)
     if not rows:
         return form + "<p>No matches.</p>"
 
@@ -344,6 +344,7 @@ class SliceHandler(BaseHTTPRequestHandler):
     audit_path = ""
     log_path = ""
     secondary_db = ""
+    fts_db = ""
     rate_limits: dict[str, int] | None = None
     _limiter: RateLimiter
     _status = 200
@@ -453,10 +454,16 @@ class SliceHandler(BaseHTTPRequestHandler):
             rec = sources.merge_records(rec, secondary)
         return rec
 
+    def _open_fts(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(f"file:{self.fts_db}?mode=ro", uri=True)
+        conn.row_factory = sqlite3.Row
+        return conn
+
     def _handle_get(self) -> None:
         parsed = urlparse(self.path)
         path = parsed.path
         qs = parse_qs(parsed.query)
+        fts_conn: sqlite3.Connection | None = None
 
         try:
             conn = schema.connect(self.db_path)
@@ -468,19 +475,32 @@ class SliceHandler(BaseHTTPRequestHandler):
             return
 
         try:
+            if self.fts_db:
+                try:
+                    fts_conn = self._open_fts()
+                except sqlite3.Error:
+                    if path.startswith("/api/v1/"):
+                        self._send_json(
+                            {"error": "unavailable", "detail": "search index unavailable"},
+                            503,
+                        )
+                    else:
+                        self._send_html(503, _html_page("Unavailable", "<p>Search index unavailable.</p>"))
+                    return
+
             if path == "/":
                 body = (
                     "<h1>Notthott vertical slice</h1>"
                     "<p>Read-only item/spell reference for one pinned build. "
                     "Search by name or ID; detail pages show provenance and explicit gaps.</p>"
-                    + _search_html(conn, "")
+                    + _search_html(conn, "", fts_conn)
                 )
                 self._send_html(200, _html_page("Notthott", body))
                 return
 
             if path == "/search":
                 query = self._one(qs, "q")
-                self._send_html(200, _html_page("Search", _search_html(conn, query)))
+                self._send_html(200, _html_page("Search", _search_html(conn, query, fts_conn)))
                 return
 
             if path == "/api/v1/search":
@@ -505,7 +525,7 @@ class SliceHandler(BaseHTTPRequestHandler):
                         400,
                     )
                     return
-                rows = _search_rows(conn, query, limit)
+                rows = fts.search(fts_conn, query, limit) if fts_conn is not None else _search_rows(conn, query, limit)
                 self._send_json(
                     {
                         "query": query,
@@ -580,6 +600,8 @@ class SliceHandler(BaseHTTPRequestHandler):
 
             self._send_html(404, _html_page("Not found", "<p>Not found.</p>"))
         finally:
+            if fts_conn is not None:
+                fts_conn.close()
             conn.close()
 
     def _handle_post(self) -> None:
@@ -738,6 +760,7 @@ def make_server(
     rate_limits: dict[str, int] | None = None,
     log_path: str | Path | None = None,
     secondary_db: str | Path | None = None,
+    fts_db: str | Path | None = None,
 ) -> ThreadingHTTPServer:
     handler = type(
         "SliceHandler",
@@ -747,6 +770,7 @@ def make_server(
             "audit_path": str(audit_path),
             "log_path": str(log_path) if log_path else "",
             "secondary_db": str(secondary_db) if secondary_db else "",
+            "fts_db": str(fts_db) if fts_db else "",
             "rate_limits": rate_limits,
             "_limiter": RateLimiter(rate_limits or DEFAULT_RATE_LIMITS),
         },
@@ -762,6 +786,7 @@ def serve(args: argparse.Namespace) -> int:
         args.port,
         log_path=args.log or None,
         secondary_db=args.secondary_db,
+        fts_db=args.fts_db,
     )
     print(f"Notthott slice listening on http://{args.host}:{args.port} (db={args.db})")
     try:

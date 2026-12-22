@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from . import gaps as gaps_mod
+from . import fts, gaps as gaps_mod
 from . import manifest, schema, server
 
 
@@ -47,6 +47,11 @@ def _build_parser() -> argparse.ArgumentParser:
     ps.add_argument("--audit", default="corrections.jsonl", help="correction audit log path")
     ps.add_argument("--log", default="", help="structured JSONL access log path (default: stderr)")
     ps.add_argument("--secondary-db", default=None, help="optional second read-only export for stale/conflict checks")
+    ps.add_argument("--fts-db", default=None, help="optional FTS5 sidecar index for capped search")
+
+    si = sub.add_parser("search-index", help="build an optional FTS5 sidecar for capped search")
+    si.add_argument("--db", required=True, help="path to the SQLite export")
+    si.add_argument("--out", required=True, help="path to the writable FTS5 sidecar database")
     return p
 
 
@@ -55,6 +60,14 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "serve":
         return server.serve(args)
+
+    if args.command == "search-index":
+        try:
+            _dump(fts.build_index(args.db, args.out))
+            return 0
+        except (OSError, sqlite3.Error, ValueError) as exc:
+            print(f"notthott: cannot build search index: {exc}", file=sys.stderr)
+            return 2
 
     if args.command == "gaps":
         gs = gaps_mod.load_gaps()

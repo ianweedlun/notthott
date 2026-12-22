@@ -185,7 +185,21 @@ bash scripts/smoke_install.sh
 Then restart the service and re-run the manifest comparison against the previous
 release. If the DB changed, the manifest diff is the upgrade record.
 
-## 7. Secondary source / stale-conflict checks
+## 7. Optional FTS5 sidecar
+
+Build a derived trigram index and point the server at it:
+
+```sh
+notthott search-index --db export.sqlite --out index.sqlite
+notthott serve --db export.sqlite --fts-db index.sqlite ...
+```
+
+The index is derived data: back up the export, not a hand-maintained index, and
+rebuild the index after restoring the export or after any export change. If the
+sidecar is missing/unreadable, search returns `503` instead of falling back to
+stale results. The default LIKE path remains available when `--fts-db` is omitted.
+
+## 8. Secondary source / stale-conflict checks
 
 Optional:
 

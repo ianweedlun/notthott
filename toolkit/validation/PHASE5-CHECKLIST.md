@@ -22,10 +22,12 @@ re-checked and a separate explicit owner go-ahead is recorded.
 
 ## 3. Performance and load
 
-- [ ] Benchmark detail/search on the real export (or a permissioned copy); record p50/p95/max.
-- [ ] Review query plans; add suggested indexes only on a copy/permissioned export.
-- [ ] Run the load test; confirm all search counts ≤ 20 and zero unexpected errors.
-- [ ] Confirm `/api/v1/export` and bulk/asset paths still return 404 during the load test.
+Real-export evidence is in `RUN-LOG-real-export.md` (1.60.1.71542, 156,938,240 bytes; LIKE search p50 6.110 ms → FTS5 trigram 0.184 ms; 200-request/10-concurrency load p50 237.5 → 221.3 ms, 0 errors, search cap 20, `/api/v1/export` 404). It does not satisfy the 50–100 official-source validation in sections 1–2.
+
+- [x] Benchmark detail/search on the real export (or a permissioned copy); record p50/p95/max.
+- [x] Review query plans; add suggested indexes only on a copy/permissioned export. Plain indexes do not help leading-wildcard `LIKE`; use the optional FTS5 trigram sidecar (`search-index` + `serve --fts-db`).
+- [x] Run the load test; confirm all search counts ≤ 20 and zero unexpected errors.
+- [x] Confirm `/api/v1/export` and bulk/asset paths still return 404 during the load test.
 - [ ] Record latency/error results in the scorecard; no bulk behavior introduced.
 
 ## 4. Packaging and self-host

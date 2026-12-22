@@ -36,7 +36,7 @@ def _one(port: int, path: str) -> tuple[int, float, str]:
         return exc.code, time.perf_counter() - started, body
 
 
-def run_load(db_path: str, requests: int, concurrency: int, search_term: str) -> dict:
+def run_load(db_path: str, requests: int, concurrency: int, search_term: str, fts_db: str | None = None) -> dict:
     with tempfile.TemporaryDirectory() as tmp:
         audit = str(Path(tmp) / "corrections.jsonl")
         log = str(Path(tmp) / "access.jsonl")
@@ -53,6 +53,7 @@ def run_load(db_path: str, requests: int, concurrency: int, search_term: str) ->
                 "manifest": 100_000,
             },
             log_path=log,
+            fts_db=fts_db,
         )
         port = httpd.server_address[1]
         thread = threading.Thread(target=httpd.serve_forever, daemon=True)
@@ -90,6 +91,7 @@ def run_load(db_path: str, requests: int, concurrency: int, search_term: str) ->
             return {
                 "requests": requests,
                 "concurrency": concurrency,
+                "search_backend": "fts5" if fts_db else "like",
                 "status_counts": {str(s): statuses.count(s) for s in sorted(set(statuses))},
                 "latency_ms": {
                     "p50": round(pct(0.50) * 1000, 3),
@@ -116,10 +118,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--requests", type=int, default=100)
     parser.add_argument("--concurrency", type=int, default=10)
     parser.add_argument("--search-term", default="Worn")
+    parser.add_argument("--fts-db", default=None, help="optional FTS5 sidecar for the load test")
     parser.add_argument("--out", default="loadtest.json")
     args = parser.parse_args(argv)
 
-    report = run_load(args.db, args.requests, args.concurrency, args.search_term)
+    report = run_load(args.db, args.requests, args.concurrency, args.search_term, args.fts_db)
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))

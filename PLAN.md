@@ -132,10 +132,11 @@ Open legal items: public-display basis for client data; art/icon policy; API dis
    detail tests, review validation, and `serve --help`/exit-code checks. P1 added the self-host
    runbook, clean-install packaging smoke + CI, stale/conflict merging with a source-adapter seam,
    structured redacted access logs, per-route rate limits, and data-boundary checks/CI. P2 added
-   the 50–100 entity harness, benchmark/load tooling, phase 5 checklist/scorecard templates, and
-   this plan update. Remaining: run the harness against a real permissioned export with
-   official-source expectations, record benchmark/load numbers, and keep public launch behind
-   a separate explicit owner go-ahead. No public deployment.
+   the 50–100 entity harness, benchmark/load tooling, an optional FTS5 trigram search sidecar,
+   phase 5 checklist/scorecard templates, a real-export run log, and this plan update. Remaining:
+   run the harness against a real permissioned export with official-source expectations, update
+   the scorecard, and keep public launch behind a separate explicit owner go-ahead. No public
+   deployment.
 5. **Validate/launch** — 50–100 known entities against official sources; measure provenance coverage, uptime, correction turnaround, self-host; announce known gaps; parity scorecard later, not a launch excuse.
 
 ## 9. Open decisions
@@ -181,14 +182,15 @@ Copy into a new session:
 | P0 negative/validation | Done | `/api/v1/export`, `/bulk`, `/assets/*` 404; `limit=0`, missing/blank `q`, non-integer limit 400; no-op corrections 400; spell/not-found detail pages; review status/nonexistent validation; `serve --help` and exit 0/2/3 |
 | P1 self-host/packaging | Done | `SELF-HOST.md`; `scripts/smoke_install.sh`; `.github/workflows/ci.yml`; clean venv install + console script + serve smoke passed |
 | P1 stale/conflict/observability | Done | `notthott/sources.py` adapter seam + `merge_records`; optional `--secondary-db`; JSONL access logs (path only, no query/body) with latency/status; per-route rate limits and 429/`Retry-After`; data-boundary tests |
-| P2 validation/launch | Done | `toolkit/validation/` harness (50–100 entities, provenance coverage, mismatch report), benchmark, load test, template, checklist, scorecard; `PLAN.md` updated |
-| Commit | Done in this run | P0/P1/P2 changes committed; push remains blocked until `gh` auth/SSH is available |
+| P2 validation/launch | Done | `toolkit/validation/` harness (50–100 entities, provenance coverage, mismatch report), benchmark, load test, template, checklist, scorecard; optional FTS5 trigram sidecar (`search-index` + `serve --fts-db`); real-export run log; `PLAN.md` updated |
+| Commit | Done in this run | P0/P1/P2 changes committed and pushed to `origin/main`; follow-up commit records this run |
 
-Verification: `python -m unittest discover -s tests` passes 53/53; `bash scripts/smoke_install.sh` passes from a clean venv; `notthott serve --help` exits 0.
+Verification: `python -m unittest discover -s tests` passes 58/58; `bash scripts/smoke_install.sh` passes from a clean venv and exercises the FTS sidecar; `notthott serve --help` exits 0. Real-export evidence: 1.60.1.71542 (156,938,240 bytes), LIKE search p50 6.110 ms vs FTS5 0.184 ms, load p50 237.5 → 221.3 ms with 0 errors; see `toolkit/validation/RUN-LOG-real-export.md`.
 
 ## 13. Phase 5 validation/launch readiness
 
 - `toolkit/validation/harness.py` validates 50–100 entities against expected values read from official sources, reports provenance coverage and mismatches, and exits 0/1/2.
-- `toolkit/validation/benchmark.py` and `loadtest.py` measure detail/capped search latency and load the read-only routes without bulk behavior; the load test checks `/api/v1/export` remains 404.
-- `toolkit/validation/PHASE5-CHECKLIST.md` and `scorecard-template.md` define the remaining evidence: entity selection, official-source capture, mismatch triage, benchmark/load numbers, self-host/backup/restore, uptime, correction turnaround, known gaps, rights re-check, and the separate owner go-ahead.
+- `toolkit/validation/benchmark.py` and `loadtest.py` measure detail/capped search latency and load the read-only routes without bulk behavior; the load test checks `/api/v1/export` remains 404. Both support `--fts-db` / `serve --fts-db` for an optional trigram sidecar.
+- The optional FTS5 sidecar (`notthott search-index` + `serve --fts-db`) builds a read-only `id`/`name` index; the export stays untouched, and a missing/unreadable sidecar returns 503 instead of stale search results. Real 1.60.1.71542 evidence is in `toolkit/validation/RUN-LOG-real-export.md` (search p50 6.110 → 0.184 ms; load p50 237.5 → 221.3 ms, 0 errors).
+- `toolkit/validation/PHASE5-CHECKLIST.md` and `scorecard-template.md` define the remaining evidence: entity selection, official-source capture, mismatch triage, self-host/backup/restore, uptime, correction turnaround, known gaps, rights re-check, and the separate owner go-ahead.
 - Public launch is **NO-GO**. It requires the rights matrix re-check and a separate explicit owner go-ahead. If it happens, re-check data/art/API rights before publishing anything.

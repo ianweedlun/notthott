@@ -9,12 +9,13 @@ VENV="${1:-${TMPDIR:-/tmp}/notthott-smoke-venv}"
 DB="$(mktemp -t notthott-smoke-XXXX.sqlite)"
 AUDIT="$(mktemp -t notthott-smoke-XXXX.jsonl)"
 LOG="$(mktemp -t notthott-smoke-XXXX.log)"
+FTS="$(mktemp -t notthott-fts-XXXX.sqlite)"
 PORT="${NOTTHOTT_SMOKE_PORT:-8765}"
 PID=""
 
 cleanup() {
   if [[ -n "$PID" ]]; then kill "$PID" 2>/dev/null || true; wait "$PID" 2>/dev/null || true; fi
-  rm -f "$DB" "$AUDIT" "$LOG"
+  rm -f "$DB" "$AUDIT" "$LOG" "$FTS" "$FTS.tmp"
 }
 trap cleanup EXIT
 
@@ -34,6 +35,7 @@ fi
 "$VENV/bin/notthott" serve --help | grep -q -- "--db"
 "$VENV/bin/notthott" serve --help | grep -q -- "--log"
 "$VENV/bin/notthott" serve --help | grep -q -- "--secondary-db"
+"$VENV/bin/notthott" serve --help | grep -q -- "--fts-db"
 
 PYTHONPATH="$TOOLKIT:$TOOLKIT/tests" "$PY" -c "from test_notthott import make_db; make_db('$DB')"
 
@@ -43,7 +45,11 @@ PYTHONPATH="$TOOLKIT:$TOOLKIT/tests" "$PY" -c "from test_notthott import make_db
 grep -q 'Worn Shortsword' "$LOG"
 grep -q 'Word of Recall (OLD)' "$LOG"
 
-"$VENV/bin/notthott" serve --db "$DB" --host 127.0.0.1 --port "$PORT" --audit "$AUDIT" --log "$LOG" >> "$LOG" 2>&1 &
+"$VENV/bin/notthott" search-index --db "$DB" --out "$FTS" >> "$LOG"
+grep -q '"items"' "$LOG"
+grep -q '"spells"' "$LOG"
+
+"$VENV/bin/notthott" serve --db "$DB" --host 127.0.0.1 --port "$PORT" --audit "$AUDIT" --log "$LOG" --fts-db "$FTS" >> "$LOG" 2>&1 &
 PID=$!
 
 for _ in $(seq 1 100); do
@@ -54,6 +60,7 @@ done
 curl -fsS "http://127.0.0.1:$PORT/api/v1/items/25" | grep -q 'Worn Shortsword'
 curl -fsS "http://127.0.0.1:$PORT/api/v1/spells/1" | grep -q 'Word of Recall (OLD)'
 curl -fsS "http://127.0.0.1:$PORT/api/v1/search?q=Worn" | grep -q '"count"'
+curl -fsS "http://127.0.0.1:$PORT/api/v1/search?q=Worn" | grep -q 'Worn Shortsword'
 
 status=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/api/v1/export")
 test "$status" = "404"

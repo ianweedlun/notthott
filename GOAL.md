@@ -26,16 +26,19 @@ Phases 0–4 are done:
   and validation tests, self-host runbook, clean-install packaging smoke + CI, stale/conflict
   source-adapter seam, redacted access logs, per-route rate limits, data-boundary checks, and
   the 50–100 entity harness/benchmark/load tooling plus phase 5 checklist/scorecard templates.
-  Original 20 tests plus contract/negative/validation/data-boundary tests pass (53 total); clean-install
-  smoke passed. Remaining is the real-export validation run and launch evidence, not more
-  scaffolding.
+  Original 20 tests plus contract/negative/validation/data-boundary/FTS5 tests pass (58 total);
+  clean-install smoke passes and exercises the sidecar. The real 1.60.1.71542 export was
+  regenerated and benchmarked/load-tested: search p50 6.110 ms (LIKE) → 0.184 ms (FTS5),
+  load p50 237.5 → 221.3 ms, 0 errors. Remaining is the official-source 50–100 entity validation
+  run and launch evidence, not more scaffolding.
 
 Commits: `ca92c12` (hotfix results), `6226de8` (toolkit spike), `69c54d1` (phase 3 legal gate), `23f945d` (phase 4 spec + item 25 fix), `3a20578` (local slice + audit), `0570bee` (record local slice commit in GOAL.md), `54d54a6` (complete P0/P1/P2: API contract, hardening, validation tooling).
 
 Remaining: run the 50–100 entity validation against a real, permissioned export with
-official-source expectations; record benchmark/load/self-host numbers; update the scorecard;
-re-check the rights matrix; and keep public launch behind the separate explicit owner
-go-ahead. P0/P1/P2 scaffolding is complete.
+official-source expectations (the harness is tested on a synthetic 60-entity fixture);
+update the scorecard; re-check the rights matrix; and keep public launch behind the separate
+explicit owner go-ahead. P0/P1/P2 scaffolding and the real-export benchmark/load evidence
+are complete.
 
 ## Use this in a new session
 
@@ -85,12 +88,17 @@ committing. Public launch remains NO-GO without that explicit go-ahead.
 
 Implemented 2026-12-21: `toolkit/validation/harness.py` (50–100 entities, provenance coverage,
 mismatch CSV/JSON, exit 0/1/2), `benchmark.py` (detail/capped search, query plans, index
-recommendations), `loadtest.py` (read-only routes, cap ≤20, `/api/v1/export` 404 negative
-check), `expected.template.csv`, `PHASE5-CHECKLIST.md`, and `scorecard-template.md`.
+recommendations, optional `--fts-db` comparison), `loadtest.py` (read-only routes, cap ≤20,
+`/api/v1/export` 404 negative check, optional `--fts-db`), `expected.template.csv`,
+`PHASE5-CHECKLIST.md`, and `scorecard-template.md`. Added `notthott/fts.py` + `search-index`
+CLI + `serve --fts-db` (trigram FTS5 sidecar, read-only export, 503 on a bad index).
+Real-export evidence: 1.60.1.71542, 156,938,240 bytes; LIKE search p50 6.110 ms → FTS5 0.184 ms;
+load p50 237.5 → 221.3 ms with 0 errors; see `toolkit/validation/RUN-LOG-real-export.md`.
 
 Remaining: run the harness on a real permissioned export with 50–100 filled official-source
-rows; record benchmark/load/self-host numbers; fill the scorecard; re-check the rights matrix;
-then await the separate explicit owner go-ahead. Do not publish data/art/API before that.
+rows (the harness is tested on a synthetic 60-entity fixture); fill the scorecard; re-check the
+rights matrix; then await the separate explicit owner go-ahead. Do not publish data/art/API
+before that.
 
 **Done when:** each phase has its artifact, `PLAN.md`/`GOAL.md` are updated, work is
 committed, and the next gate is explicit. If scope/version is unclear, stop and ask rather

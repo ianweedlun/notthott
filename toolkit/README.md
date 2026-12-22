@@ -111,8 +111,8 @@ items and spells, missing-field reporting, provenance, the gap registry, manifes
 with and without a summary, exit codes, the absence of a bulk/export command, OpenAPI/server
 parity (paths, schemas, 400/404/429/503), forbidden routes, search validation, no-op
 corrections, review validation, rate-limit 429, redacted access logs, stale/conflict merging,
-CLI `serve --help` and exit codes 0/2/3, the 50–100 entity harness, benchmark/load behavior,
-and the data-boundary gates.
+CLI `serve --help` and exit codes 0/2/3, FTS5 sidecar build/capped search/503, the 50–100
+entity harness, benchmark/load behavior (including `--fts-db`), and the data-boundary gates.
 
 Clean-env packaging check:
 
@@ -131,6 +131,23 @@ mismatch CSV/JSON), a read-only benchmark for detail/capped search, and a load t
 uses bulk behavior and checks `/api/v1/export` is still 404. See
 `validation/PHASE5-CHECKLIST.md` and `validation/scorecard-template.md`.
 
+## Optional FTS5 sidecar
+
+The default capped search is a leading-wildcard `LIKE` scan, which is simple but
+does not scale with name length. `notthott search-index` builds an optional
+trigram FTS5 sidecar (derived data, 8 MB for the current 1.60.1.71542 export)
+and `serve --fts-db` uses it for `/api/v1/search` and `/search` when present:
+
+```sh
+notthott search-index --db export.sqlite --out index.sqlite
+notthott serve --db export.sqlite --fts-db index.sqlite ...
+```
+
+The export stays read-only; the sidecar contains only `id`/`name` for items and
+spells. Rebuild it when the export changes (including a restore) and restart
+the service. If the sidecar is missing or unreadable, search returns `503` rather
+than silently serving stale results. Without `--fts-db`, behavior is unchanged.
+
 ## Privacy and limits
 
 - `.gitignore` excludes `*.sqlite`/`*.db`; keep exports private and do not distribute them.
@@ -143,7 +160,10 @@ uses bulk behavior and checks `/api/v1/export` is still 404. See
 ## Next
 
 The phase 4 vertical slice, P0 contract/negative tests, P1 self-host/packaging/stale-log
-work, and the P2 validation/launch tooling are in place. Remaining: run the 50–100 entity
-validation against a real, permissioned export with official-source expectations; record
-benchmark/load numbers; update the scorecard; and keep public launch behind the separate
-explicit owner go-ahead.
+work, and the P2 validation/launch tooling are in place. The current 1.60.1.71542
+export was regenerated locally and benchmarked/load-tested with the default LIKE
+path and the optional FTS5 trigram path (search p50 6.11 ms → 0.184 ms; 200-request
+load p50 237.5 → 221.3 ms, all 200 requests OK). Remaining: run the 50–100 entity
+validation against real official-source expectations (the current run uses a
+synthetic 60-entity fixture), record the scorecard, and keep public launch behind
+the separate explicit owner go-ahead.
