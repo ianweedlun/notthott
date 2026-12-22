@@ -259,3 +259,57 @@ Copy into a new session:
 - `https://notthott.weedlun.me` resolves to 10.0.1.2 (the proxy) and **already serves the built-in `:8123` app over HTTPS**: `/` 200 (our plain `_html_page`, 2,721 b), `/api/v1/manifest` 200 JSON (1,435 b, build `1.60.1.71542`), `/api/v1/search?q=thunderfury` 200 JSON, `/items/19019` 200 HTML. Host header/paths are proxy-safe.
 - `hermes.weedlun.me` resolves to 10.0.1.104 (this host) and hits the host's **default nginx on :80** ("Welcome to nginx!", 404 on `/api/v1/*`, no TLS) — not the demo. The demo URL is `notthott.weedlun.me`.
 - Note: the proxy means the **plain slice is publicly reachable now**; the designed site arrives with `t_fd83c9c0`.
+
+---
+
+## 16. Session handoff — 2026-12-22 (end of day)
+
+**State.** `origin/main` = `5b2d878` (PR #5: world-layer v2 import `1a3ad8f/aa04e5c/5989fe8` + report `051fa14`;
+QA-05 RED-1+RED-3 fix `a075325`; QA-05 RED-2 record skeleton `e657bcc`; `TOOLS-LANDSCAPE.md` `c3f8844`;
+research plan `822917e`) plus this PR (`DEEP-SPIKE-POLESTAR-FOREVER-DB.md` `d5d22e7` + this section +
+`GOAL-NEXT.md`). Local suite: **255 tests OK** (`toolkit/.venv`, ~76 s). Demo deployed from `5b2d878` with
+`/home/ian/notthott-serve/deploy.sh 5b2d878` — 7/7 smoke checks 200, proxy `https://notthott.weedlun.me` 200;
+unit and heal scripts still point `--world-db` at the **v1** world DB until `t_368b2ea9`.
+
+**Committed research assets (2026-12-22).** `TOOLS-LANDSCAPE.md` (44-entry inventory, 7-option deep-spike
+shortlist, 20-item not-worth list) · `DEEP-SPIKE-POLESTAR-FOREVER-DB.md` (verdict: consume `world:polestar`
+as a separate layer — pin `data-v2026.12.1` / `ca47a794…`; 15 tables / 230,774 rows; fills typed objectives,
+99,745 spawns + ui_map frames, 38,105 item sources; conflicts measured and listed) · `PAGES.md` ·
+`WORLD-LAYER-SPIKE-V2.md` · `QUEST-SLICE-BRIEF.md` · `QA-UX-ROUND-03..05.md` · `NAME-CLEARANCE.md`.
+
+**Beat-foreverdb.net (owner directive 2026-12-22).** Direct competitor `foreverdb.net` (Wowhead-clone
+feature surface: maps, quest guides+checklists, vendors/trainers/drops, dungeons, calculators, sim, armory,
+paid API $5.99/mo; data = client + player recordings "seen in WoW Forever" + Classic CMaNGOS speculation +
+AllTheThings). Our five wedges: (1) trust as a feature — field-level provenance, visible layer conflicts, no
+unlabelled speculation; (2) deterministic ask answers WITH graphics (map pins, chain DAG, route, tables);
+(3) **The Diff** — Forever-vs-Classic per-record badges + build-to-build changelog/buffs-nerfs from pinned
+exports (our diff machinery already exists); (4) OpenMap-class maps (OpenMap MIT code reference,
+World-of-MapCraft method only, UiMapAssignment/UiMapXMapArt/WorldMapOverlay/AreaPOI tables on hand);
+(5) open AGPL self-host + free JSON API/tooltips. Depth gap closes via the stage-2 imports.
+`FEATURES.md` brief (`t_4d21c9c8`, fry) carries the parity matrix + next-6.
+
+**Board queue for the next session** (assignees: fry briefs · bender implements · amy binding verifies ·
+dwight QA · default ops/orchestrator):
+- running: `t_8c949926` EG Link spike (fry) · `t_4d21c9c8` FEATURES.md (fry) · `t_770e0dc6` amy quest-slice verify.
+- ready: `t_99d0bf36` amy v2 verify · `t_01cc470a` amy NOTICE check-4 re-verify · `t_888fc35f` import
+  `world:polestar` (bender) · `t_bdde2d30` maps+graphics brief (fry) · `t_730fafaf` guidance brief (fry) ·
+  `t_69dfe8f9` cascette-rs · `t_d80e08b5` ForeverDB merged · `t_bf9ea66d` WoWDBDefs · `t_419e7b04` cjber data
+  (fry) · `t_9cca483c` QA-06 (dwight, deployed `5b2d878`) · `t_db3a2a90` item sets (bender) · `t_0c673218`
+  ask v3 (bender) · `t_0840814c` README (bender) · zones v1.1 `t_3d898332` · build watcher `t_aeda4c65`.
+- gated: `t_00336dc1` map art+projection spike ← `t_bdde2d30` · `t_bc14deda` Forge hands-on ← `t_730fafaf` ·
+  `t_253fb08a` wire world v2 ← `t_99d0bf36` (t_46e46559 done) · `t_2a1bd3d0` wire `world:polestar` ←
+  `t_253fb08a` + `t_888fc35f` · `t_368b2ea9` ops switch unit+heal to v2 + deploy ← `t_253fb08a` ·
+  `t_7b064947` QA-07 (typed data live) ← `t_368b2ea9` · `t_8ad85a71` dungeons ← `t_3d898332`.
+
+**Owner decisions open** (recorded in `GOAL-NEXT.md`): polestar conflict display, reputation display source,
+objective text vs typed structure, CC BY 4.0 own-layer scope, polestar re-pin cadence.
+
+**Ops facts learned today**: `gh` needs `export GH_CONFIG_DIR=/home/ian/.config/gh` (XDG_CONFIG_HOME is the
+bot-desktop xdg); after `gh pr merge --auto` verify `autoMergeRequest` (it can be null even when the command's
+hint prints success — then merge manually when `mergeStateStatus` is CLEAN); the server venv is
+`toolkit/.venv` (not repo root); the local Wine client at `/home/ian/Games/battlenet/...` is 1.60.1.71542 /
+`wowf` with `DBCache.bin`, and Questie bundle `v12.22.0+v1.1.16` + QuestieDB `1.1.16` are installed in
+`_forever_/Interface/AddOns`; Leffe's nav maps are private (asks via Polestar/Fitz; use the data pack's saved
+walks or `--nav grid`; never recreate).
+
+**Next-session goal**: `GOAL-NEXT.md` (copy-paste ready).
