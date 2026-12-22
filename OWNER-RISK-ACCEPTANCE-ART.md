@@ -12,8 +12,8 @@ The owner decides that Notthott may display selected client artwork/icons/screen
 
 ## 2. Scope
 
-- **Assets:** selected icons/screenshots; **plus, by the 2026-12-22 extension below, client world-map textures** — no models, no other textures, no broader asset packs. Kept outside the project repo, build artifacts, and any distributable package.
-- **Extension — 2026-12-22 (owner-approved in session):** *"Owner risk acceptance extended 2026-12-22 to client world-map textures: served display-only from a sidecar outside the repository, never committed or packaged, no downloads/asset packs, paused on takedown."* Applies to zone/world map art derived from the pinned client build (`wowf` `1.60.1.71542`) on the same terms as icons/screenshots: sidecar `/home/ian/notthott-maps` served same-origin at `/map-art/`, never in the repo, build, or any package.
+- **Assets:** **any client artwork that can be extracted or derived from the pinned client data** — icons, world-map textures/tiles and composed zone/world maps, UI atlases, models/renders, screenshots — no broader asset packs. Kept outside the project repo, build artifacts, and any distributable package.
+- **Extension — 2026-12-22 (owner-approved in session; broad scope, supersedes the icons/screenshots-only limit and the earlier world-map-textures extension):** *"Any artwork we can pull from the client data is allowed to be used."* All client-extracted artwork is in scope on the same terms: display-only, served from a sidecar outside the repository (e.g. `/home/ian/notthott-maps`, `/home/ian/notthott-icons`; same-origin paths such as `/map-art/`, `/icons/`), never committed to git, never built into packages, no downloads or asset packs, paused/removed on takedown or change of terms.
 - **Serving:** assets are stored on [host/storage] and served only through [controlled path/endpoint]. No public downloads, asset pack, redistribution, or bulk export.
 - **Site mode:** Public. This note is a risk acceptance for public display/access, not a legal clearance.
 - **Attribution:** [© Blizzard; source; “not endorsed” disclaimer; build/locale/hotfix context as applicable].
