@@ -203,6 +203,92 @@ class AskEngineTests(unittest.TestCase):
         self.assertNotIn("session", result)
         self.assertNotIn("session_event", result)
 
+    def _insert_item(self, ident: int, name: str, item_level: int) -> None:
+        conn = sqlite3.connect(self.db)
+        conn.execute(
+            "INSERT INTO Item(ID, ClassID, SubclassID, Material, InventoryType, IconFileDataID) "
+            "VALUES (?, 2, 7, 1, 21, 1)",
+            (ident,),
+        )
+        conn.execute(
+            "INSERT INTO ItemSparse(ID, Display_lang, Description_lang, ItemLevel, RequiredLevel, "
+            "OverallQualityID, InventoryType) VALUES (?, ?, '', ?, 1, 1, 21)",
+            (ident, name, item_level),
+        )
+        conn.commit()
+        conn.close()
+
+    def test_typo_fallback_resolves_unique_entity(self):
+        result = ask.ask(self.conn, "What is the item level of Test Swords?")
+        self.assertEqual(result["status"], "answered")
+        self.assertEqual(result["entity"]["id"], 18)
+        self.assertEqual(result["fields"]["item_level"], 5)
+
+    def test_typo_fallback_uses_name_without_annotation(self):
+        # "(TEST)" is a presentation label, not part of the name a user types.
+        self._insert_item(29, "Blazing Ruby (TEST)", 7)
+        result = ask.ask(self.conn, "What is the item level of Blazing Rubi?")
+        self.assertEqual(result["status"], "answered")
+        self.assertEqual(result["entity"]["id"], 29)
+        self.assertEqual(result["fields"]["item_level"], 7)
+
+    def test_typo_tie_returns_ambiguous_with_candidates(self):
+        self._insert_item(27, "Test Swordx", 6)
+        result = ask.ask(self.conn, "What is the item level of Test Swor?")
+        self.assertEqual(result["status"], "ambiguous")
+        self.assertEqual({candidate["id"] for candidate in result["candidates"]}, {18, 27})
+
+    def test_ambiguous_name_is_not_resolved_by_typo_fallback(self):
+        self._insert_item(26, "Worn Shortsword", 3)
+        result = ask.ask(self.conn, "What is the item level of Worn Shortswor?")
+        self.assertEqual(result["status"], "ambiguous")
+        self.assertEqual({candidate["id"] for candidate in result["candidates"]}, {25, 26})
+
+    def test_leading_entity_with_trailing_field(self):
+        result = ask.ask(self.conn, "Test Sword item level?")
+        self.assertEqual(result["status"], "answered")
+        self.assertEqual(result["entity"]["id"], 18)
+        self.assertEqual(result["fields"]["item_level"], 5)
+
+    def test_leading_entity_ambiguous_reports_candidates(self):
+        self._insert_item(26, "Worn Shortsword", 3)
+        result = ask.ask(self.conn, "Worn Shortsword item level?")
+        self.assertEqual(result["status"], "ambiguous")
+        self.assertEqual({candidate["id"] for candidate in result["candidates"]}, {25, 26})
+
+    def test_literal_name_beats_leading_entity_split(self):
+        # An item literally named "Foo item level" must win over splitting the
+        # trailing field off and resolving "Foo".
+        self._insert_item(30, "Foo item level", 7)
+        self._insert_item(31, "Foo", 3)
+        result = ask.ask(self.conn, "What is the item level of Foo item level?")
+        self.assertEqual(result["status"], "answered")
+        self.assertEqual(result["entity"]["id"], 30)
+        self.assertEqual(result["fields"]["item_level"], 7)
+
+    def test_unknown_name_is_not_guessed(self):
+        result = ask.ask(self.conn, "What is the item level of Flying Pig?")
+        self.assertEqual(result["status"], "not_found")
+        self.assertEqual(result["reason"], "item_not_found")
+
+    def test_fuzzy_index_is_per_database_file(self):
+        # Two files with identical row counts but different names must not share
+        # a fuzzy index; the cache key includes the database file.
+        other = tempfile.TemporaryDirectory()
+        self.addCleanup(other.cleanup)
+        db2 = str(Path(other.name) / "export2.sqlite")
+        make_db(db2)
+        raw = sqlite3.connect(db2)
+        raw.execute("UPDATE ItemSparse SET Display_lang = 'Test Blord' WHERE ID = 18")
+        raw.commit()
+        raw.close()
+        conn_b = schema.connect(db2)
+        self.addCleanup(conn_b.close)
+
+        self.assertEqual(ask.ask(self.conn, "What is the item level of Test Swords?")["entity"]["id"], 18)
+        self.assertEqual(ask.ask(conn_b, "What is the item level of Test Blords?")["entity"]["id"], 18)
+        self.assertEqual(ask.ask(conn_b, "What is the item level of Test Swords?")["status"], "not_found")
+
 
 if __name__ == "__main__":
     unittest.main()

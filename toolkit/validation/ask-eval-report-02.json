@@ -3,21 +3,21 @@
   "template": "toolkit/validation/ask-eval-02.csv",
   "search_baseline": true,
   "rows": 90,
-  "passed": 85,
-  "failed": 5,
+  "passed": 90,
+  "failed": 0,
   "ask_metrics": {
     "rows": 90,
-    "passed": 85,
-    "failed": 5,
+    "passed": 90,
+    "failed": 0,
     "parse_failures": 0,
     "deferred_clarifications": 2,
     "clarification_useful": 19,
-    "false_answers": 5,
+    "false_answers": 0,
     "answered_with_unreported_gaps": 0,
     "latency_ms": {
-      "p50": 0.1458,
-      "p95": 6.1174,
-      "max": 9.7254
+      "p50": 0.2253,
+      "p95": 108.5395,
+      "max": 201.855
     }
   },
   "search_metrics": {
@@ -36,8 +36,8 @@
     "ask_turns": 90,
     "ask_turns_per_row": 1.0,
     "latency_ms": {
-      "p50": 12.6933,
-      "p95": 35.7402
+      "p50": 19.3619,
+      "p95": 57.7326
     }
   },
   "results": [
@@ -52,7 +52,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 8.7284,
+      "latency_ms": 19.9909,
       "failures": [],
       "result": {
         "status": "answered",
@@ -229,7 +229,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 13.0376
+        "latency_ms": 32.0852
       }
     },
     {
@@ -243,7 +243,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1573,
+      "latency_ms": 0.2277,
       "failures": [],
       "result": {
         "status": "answered",
@@ -420,7 +420,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.7493
+        "latency_ms": 27.4642
       }
     },
     {
@@ -434,7 +434,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1457,
+      "latency_ms": 3.6388,
       "failures": [],
       "result": {
         "status": "answered",
@@ -611,7 +611,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.6786
+        "latency_ms": 33.3446
       }
     },
     {
@@ -625,7 +625,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1314,
+      "latency_ms": 0.2051,
       "failures": [],
       "result": {
         "status": "answered",
@@ -802,7 +802,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.6526
+        "latency_ms": 19.3936
       }
     },
     {
@@ -816,7 +816,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1329,
+      "latency_ms": 0.2176,
       "failures": [],
       "result": {
         "status": "answered",
@@ -993,7 +993,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.706
+        "latency_ms": 19.1075
       }
     },
     {
@@ -1007,7 +1007,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1356,
+      "latency_ms": 0.2277,
       "failures": [],
       "result": {
         "status": "answered",
@@ -1184,7 +1184,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.8634
+        "latency_ms": 20.631
       }
     },
     {
@@ -1198,7 +1198,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.137,
+      "latency_ms": 0.2091,
       "failures": [],
       "result": {
         "status": "answered",
@@ -1375,7 +1375,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.6414
+        "latency_ms": 19.3267
       }
     },
     {
@@ -1389,7 +1389,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1335,
+      "latency_ms": 0.2163,
       "failures": [],
       "result": {
         "status": "answered",
@@ -1566,7 +1566,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.6158
+        "latency_ms": 19.1674
       }
     },
     {
@@ -1580,7 +1580,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1468,
+      "latency_ms": 0.2123,
       "failures": [],
       "result": {
         "status": "answered",
@@ -1757,7 +1757,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.7957
+        "latency_ms": 18.5039
       }
     },
     {
@@ -1771,7 +1771,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1458,
+      "latency_ms": 0.1563,
       "failures": [],
       "result": {
         "status": "answered",
@@ -1948,7 +1948,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.9839
+        "latency_ms": 12.8523
       }
     },
     {
@@ -1962,7 +1962,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1445,
+      "latency_ms": 0.162,
       "failures": [],
       "result": {
         "status": "answered",
@@ -2139,7 +2139,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 13.1243
+        "latency_ms": 18.7596
       }
     },
     {
@@ -2153,7 +2153,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.183,
+      "latency_ms": 0.2205,
       "failures": [],
       "result": {
         "status": "answered",
@@ -2330,7 +2330,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 13.2561
+        "latency_ms": 19.6222
       }
     },
     {
@@ -2344,7 +2344,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.152,
+      "latency_ms": 0.2157,
       "failures": [],
       "result": {
         "status": "answered",
@@ -2521,7 +2521,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.6009
+        "latency_ms": 17.5408
       }
     },
     {
@@ -2535,7 +2535,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1455,
+      "latency_ms": 0.2279,
       "failures": [],
       "result": {
         "status": "answered",
@@ -2712,7 +2712,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.8673
+        "latency_ms": 17.3653
       }
     },
     {
@@ -2726,7 +2726,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 5.5884,
+      "latency_ms": 7.6106,
       "failures": [],
       "result": {
         "status": "answered",
@@ -2903,7 +2903,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 13.5148
+        "latency_ms": 18.9442
       }
     },
     {
@@ -2917,7 +2917,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 5.612,
+      "latency_ms": 9.2514,
       "failures": [],
       "result": {
         "status": "answered",
@@ -3094,7 +3094,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.8556
+        "latency_ms": 20.4745
       }
     },
     {
@@ -3108,7 +3108,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 5.0175,
+      "latency_ms": 7.2302,
       "failures": [],
       "result": {
         "status": "answered",
@@ -3285,7 +3285,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.5905
+        "latency_ms": 18.8059
       }
     },
     {
@@ -3299,7 +3299,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 4.7096,
+      "latency_ms": 6.927,
       "failures": [],
       "result": {
         "status": "answered",
@@ -3476,7 +3476,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.8039
+        "latency_ms": 17.7331
       }
     },
     {
@@ -3492,7 +3492,7 @@
       ],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1342,
+      "latency_ms": 0.1732,
       "failures": [],
       "result": {
         "status": "partial",
@@ -3681,7 +3681,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.3751
+        "latency_ms": 17.0145
       }
     },
     {
@@ -3700,7 +3700,7 @@
       ],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1007,
+      "latency_ms": 0.1669,
       "failures": [],
       "result": {
         "status": "partial",
@@ -3922,7 +3922,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.2641
+        "latency_ms": 18.5857
       }
     },
     {
@@ -3938,7 +3938,7 @@
         "description"
       ],
       "reason": null,
-      "latency_ms": 0.128,
+      "latency_ms": 0.2106,
       "failures": [],
       "result": {
         "status": "partial",
@@ -4117,7 +4117,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.6139
+        "latency_ms": 19.4985
       }
     },
     {
@@ -4133,7 +4133,7 @@
         "description"
       ],
       "reason": null,
-      "latency_ms": 0.1223,
+      "latency_ms": 0.2021,
       "failures": [],
       "result": {
         "status": "partial",
@@ -4312,7 +4312,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.4296
+        "latency_ms": 20.2166
       }
     },
     {
@@ -4326,7 +4326,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.3905,
+      "latency_ms": 0.5896,
       "failures": [],
       "result": {
         "status": "answered",
@@ -4453,7 +4453,7 @@
         "found": true,
         "top1": false,
         "turns": 2,
-        "latency_ms": 12.5362
+        "latency_ms": 19.3054
       }
     },
     {
@@ -4469,7 +4469,7 @@
         "description"
       ],
       "reason": null,
-      "latency_ms": 0.0973,
+      "latency_ms": 0.1526,
       "failures": [],
       "result": {
         "status": "answered",
@@ -4598,7 +4598,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.5404
+        "latency_ms": 17.9085
       }
     },
     {
@@ -4612,7 +4612,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.0998,
+      "latency_ms": 0.141,
       "failures": [],
       "result": {
         "status": "answered",
@@ -4729,7 +4729,7 @@
         "found": true,
         "top1": false,
         "turns": 2,
-        "latency_ms": 12.0552
+        "latency_ms": 18.0003
       }
     },
     {
@@ -4743,7 +4743,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.0937,
+      "latency_ms": 0.1298,
       "failures": [],
       "result": {
         "status": "answered",
@@ -4870,7 +4870,7 @@
         "found": true,
         "top1": false,
         "turns": 2,
-        "latency_ms": 11.8873
+        "latency_ms": 17.9238
       }
     },
     {
@@ -4886,7 +4886,7 @@
         "aura_description"
       ],
       "reason": null,
-      "latency_ms": 0.1,
+      "latency_ms": 0.1418,
       "failures": [],
       "result": {
         "status": "answered",
@@ -5015,7 +5015,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.4325
+        "latency_ms": 18.2978
       }
     },
     {
@@ -5029,7 +5029,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1261,
+      "latency_ms": 0.1491,
       "failures": [],
       "result": {
         "status": "answered",
@@ -5146,7 +5146,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 13.6189
+        "latency_ms": 21.3371
       }
     },
     {
@@ -5162,7 +5162,7 @@
         "description"
       ],
       "reason": null,
-      "latency_ms": 0.1288,
+      "latency_ms": 0.1831,
       "failures": [],
       "result": {
         "status": "answered",
@@ -5291,7 +5291,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 13.4623
+        "latency_ms": 19.7171
       }
     },
     {
@@ -5305,7 +5305,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1035,
+      "latency_ms": 0.1426,
       "failures": [],
       "result": {
         "status": "answered",
@@ -5422,7 +5422,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.882
+        "latency_ms": 17.7135
       }
     },
     {
@@ -5439,7 +5439,7 @@
         "aura_description"
       ],
       "reason": null,
-      "latency_ms": 0.1224,
+      "latency_ms": 0.1511,
       "failures": [],
       "result": {
         "status": "partial",
@@ -5569,7 +5569,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.6933
+        "latency_ms": 17.9028
       }
     },
     {
@@ -5587,7 +5587,7 @@
         "aura_description"
       ],
       "reason": null,
-      "latency_ms": 0.1369,
+      "latency_ms": 0.1471,
       "failures": [],
       "result": {
         "status": "partial",
@@ -5738,7 +5738,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.2627
+        "latency_ms": 17.7152
       }
     },
     {
@@ -5754,7 +5754,7 @@
         "description"
       ],
       "reason": null,
-      "latency_ms": 0.1338,
+      "latency_ms": 0.1386,
       "failures": [],
       "result": {
         "status": "answered",
@@ -5903,7 +5903,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.977
+        "latency_ms": 19.784
       }
     },
     {
@@ -5920,7 +5920,7 @@
         "description"
       ],
       "reason": null,
-      "latency_ms": 0.1023,
+      "latency_ms": 0.1629,
       "failures": [],
       "result": {
         "status": "answered",
@@ -6070,7 +6070,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 13.3079
+        "latency_ms": 23.5634
       }
     },
     {
@@ -6086,7 +6086,7 @@
         "aura_description"
       ],
       "reason": null,
-      "latency_ms": 0.1203,
+      "latency_ms": 0.1487,
       "failures": [],
       "result": {
         "status": "answered",
@@ -6215,7 +6215,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.7709
+        "latency_ms": 21.6965
       }
     },
     {
@@ -6229,7 +6229,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "spell_999999_not_found",
-      "latency_ms": 0.0651,
+      "latency_ms": 0.1033,
       "failures": [],
       "result": {
         "status": "not_found",
@@ -6244,7 +6244,7 @@
         "found": false,
         "top1": false,
         "turns": 1,
-        "latency_ms": 11.2368
+        "latency_ms": 21.9459
       }
     },
     {
@@ -6258,7 +6258,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "spell_999999_not_found",
-      "latency_ms": 0.0598,
+      "latency_ms": 0.1067,
       "failures": [],
       "result": {
         "status": "not_found",
@@ -6273,7 +6273,7 @@
         "found": false,
         "top1": false,
         "turns": 1,
-        "latency_ms": 11.3499
+        "latency_ms": 18.2391
       }
     },
     {
@@ -6287,7 +6287,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "spell_not_found",
-      "latency_ms": 9.038,
+      "latency_ms": 201.855,
       "failures": [],
       "result": {
         "status": "not_found",
@@ -6301,7 +6301,7 @@
         "results": 0,
         "found": false,
         "turns": 1,
-        "latency_ms": 11.8628
+        "latency_ms": 19.3423
       }
     },
     {
@@ -6315,7 +6315,7 @@
       "missing": [],
       "empty_text": null,
       "reason": null,
-      "latency_ms": 0.3119,
+      "latency_ms": 0.4545,
       "failures": [],
       "result": {
         "status": "answered",
@@ -6731,7 +6731,7 @@
         "literal_found": false,
         "parts_found": true,
         "turns": 4,
-        "latency_ms": 37.0163
+        "latency_ms": 57.7326
       }
     },
     {
@@ -6745,7 +6745,7 @@
       "missing": [],
       "empty_text": null,
       "reason": null,
-      "latency_ms": 0.1845,
+      "latency_ms": 0.3162,
       "failures": [],
       "result": {
         "status": "answered",
@@ -7161,7 +7161,7 @@
         "literal_found": false,
         "parts_found": true,
         "turns": 4,
-        "latency_ms": 36.3018
+        "latency_ms": 69.0807
       }
     },
     {
@@ -7175,7 +7175,7 @@
       "missing": [],
       "empty_text": null,
       "reason": null,
-      "latency_ms": 0.1874,
+      "latency_ms": 0.3645,
       "failures": [],
       "result": {
         "status": "answered",
@@ -7591,7 +7591,7 @@
         "literal_found": false,
         "parts_found": true,
         "turns": 4,
-        "latency_ms": 35.0041
+        "latency_ms": 57.4661
       }
     },
     {
@@ -7605,7 +7605,7 @@
       "missing": [],
       "empty_text": null,
       "reason": null,
-      "latency_ms": 0.1825,
+      "latency_ms": 0.3129,
       "failures": [],
       "result": {
         "status": "answered",
@@ -8021,7 +8021,7 @@
         "literal_found": false,
         "parts_found": true,
         "turns": 4,
-        "latency_ms": 36.7157
+        "latency_ms": 63.2651
       }
     },
     {
@@ -8040,7 +8040,7 @@
       ],
       "empty_text": null,
       "reason": null,
-      "latency_ms": 0.179,
+      "latency_ms": 0.2914,
       "failures": [],
       "result": {
         "status": "partial",
@@ -8471,7 +8471,7 @@
         "literal_found": false,
         "parts_found": true,
         "turns": 4,
-        "latency_ms": 34.7737
+        "latency_ms": 53.5604
       }
     },
     {
@@ -8490,7 +8490,7 @@
       ],
       "empty_text": null,
       "reason": null,
-      "latency_ms": 0.1758,
+      "latency_ms": 0.2873,
       "failures": [],
       "result": {
         "status": "partial",
@@ -8919,7 +8919,7 @@
         "literal_found": false,
         "parts_found": true,
         "turns": 4,
-        "latency_ms": 35.2184
+        "latency_ms": 55.4419
       }
     },
     {
@@ -8933,7 +8933,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "compare_entity_not_resolved",
-      "latency_ms": 0.1435,
+      "latency_ms": 0.239,
       "failures": [],
       "result": {
         "status": "not_found",
@@ -8948,7 +8948,7 @@
         "literal_found": false,
         "parts_found": false,
         "turns": 1,
-        "latency_ms": 34.284
+        "latency_ms": 54.3169
       }
     },
     {
@@ -8962,7 +8962,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "compare_entity_not_resolved",
-      "latency_ms": 0.1031,
+      "latency_ms": 0.1544,
       "failures": [],
       "result": {
         "status": "not_found",
@@ -8977,7 +8977,7 @@
         "literal_found": false,
         "parts_found": false,
         "turns": 1,
-        "latency_ms": 34.1979
+        "latency_ms": 63.4006
       }
     },
     {
@@ -8991,7 +8991,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "mixed_entity_types_not_supported",
-      "latency_ms": 0.0148,
+      "latency_ms": 0.0267,
       "failures": [],
       "result": {
         "status": "clarify",
@@ -9006,7 +9006,7 @@
         "literal_found": false,
         "parts_found": true,
         "turns": 4,
-        "latency_ms": 25.7887
+        "latency_ms": 38.6866
       }
     },
     {
@@ -9020,7 +9020,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "spell_compare_not_supported",
-      "latency_ms": 0.018,
+      "latency_ms": 0.0317,
       "failures": [],
       "result": {
         "status": "clarify",
@@ -9035,7 +9035,7 @@
         "literal_found": false,
         "parts_found": true,
         "turns": 4,
-        "latency_ms": 24.58
+        "latency_ms": 36.5904
       }
     },
     {
@@ -9049,7 +9049,7 @@
       "missing": null,
       "empty_text": null,
       "reason": null,
-      "latency_ms": 6.1501,
+      "latency_ms": 8.9755,
       "failures": [],
       "result": {
         "status": "ambiguous",
@@ -11369,7 +11369,7 @@
         "all_candidates_found": true,
         "any_candidate_found": true,
         "turns": 3,
-        "latency_ms": 12.5265
+        "latency_ms": 19.0217
       }
     },
     {
@@ -11383,7 +11383,7 @@
       "missing": null,
       "empty_text": null,
       "reason": null,
-      "latency_ms": 5.006,
+      "latency_ms": 7.6778,
       "failures": [],
       "result": {
         "status": "ambiguous",
@@ -12039,7 +12039,7 @@
         "all_candidates_found": true,
         "any_candidate_found": true,
         "turns": 3,
-        "latency_ms": 12.3079
+        "latency_ms": 19.3742
       }
     },
     {
@@ -12053,7 +12053,7 @@
       "missing": null,
       "empty_text": null,
       "reason": null,
-      "latency_ms": 5.0987,
+      "latency_ms": 7.9025,
       "failures": [],
       "result": {
         "status": "ambiguous",
@@ -12709,7 +12709,7 @@
         "all_candidates_found": true,
         "any_candidate_found": true,
         "turns": 3,
-        "latency_ms": 12.1531
+        "latency_ms": 23.0148
       }
     },
     {
@@ -12723,7 +12723,7 @@
       "missing": null,
       "empty_text": null,
       "reason": null,
-      "latency_ms": 5.8572,
+      "latency_ms": 9.3314,
       "failures": [],
       "result": {
         "status": "ambiguous",
@@ -15043,7 +15043,7 @@
         "all_candidates_found": true,
         "any_candidate_found": true,
         "turns": 3,
-        "latency_ms": 12.5165
+        "latency_ms": 19.3894
       }
     },
     {
@@ -15057,7 +15057,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "compare_entity_not_resolved",
-      "latency_ms": 5.9978,
+      "latency_ms": 9.1801,
       "failures": [],
       "result": {
         "status": "ambiguous",
@@ -17377,7 +17377,7 @@
         "all_candidates_found": true,
         "any_candidate_found": true,
         "turns": 3,
-        "latency_ms": 12.6519
+        "latency_ms": 22.7818
       }
     },
     {
@@ -17391,7 +17391,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "item_not_found",
-      "latency_ms": 4.6207,
+      "latency_ms": 19.6455,
       "failures": [],
       "result": {
         "status": "not_found",
@@ -17405,7 +17405,7 @@
         "results": 0,
         "found": false,
         "turns": 1,
-        "latency_ms": 12.0343
+        "latency_ms": 18.16
       }
     },
     {
@@ -17419,7 +17419,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1622,
+      "latency_ms": 0.2382,
       "failures": [],
       "result": {
         "status": "answered",
@@ -17564,7 +17564,7 @@
         "results": 0,
         "found": false,
         "turns": 3,
-        "latency_ms": 0.0012
+        "latency_ms": 0.0017
       }
     },
     {
@@ -17578,7 +17578,7 @@
       "missing": [],
       "empty_text": null,
       "reason": null,
-      "latency_ms": 0.337,
+      "latency_ms": 0.4825,
       "failures": [],
       "result": {
         "status": "answered",
@@ -18025,7 +18025,7 @@
         "results": 0,
         "found": false,
         "turns": 3,
-        "latency_ms": 0.001
+        "latency_ms": 0.0014
       }
     },
     {
@@ -18039,7 +18039,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1345,
+      "latency_ms": 0.1918,
       "failures": [],
       "result": {
         "status": "answered",
@@ -18244,7 +18244,7 @@
         "results": 0,
         "found": false,
         "turns": 3,
-        "latency_ms": 0.0006
+        "latency_ms": 0.0009
       }
     },
     {
@@ -18258,7 +18258,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1184,
+      "latency_ms": 0.1713,
       "failures": [],
       "result": {
         "status": "answered",
@@ -18463,7 +18463,7 @@
         "results": 0,
         "found": false,
         "turns": 3,
-        "latency_ms": 0.0005
+        "latency_ms": 0.0007
       }
     },
     {
@@ -18477,7 +18477,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1386,
+      "latency_ms": 0.1905,
       "failures": [],
       "result": {
         "status": "answered",
@@ -18690,7 +18690,7 @@
         "results": 0,
         "found": false,
         "turns": 3,
-        "latency_ms": 0.0005
+        "latency_ms": 0.0007
       }
     },
     {
@@ -18704,7 +18704,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1326,
+      "latency_ms": 0.1925,
       "failures": [],
       "result": {
         "status": "answered",
@@ -18925,7 +18925,7 @@
         "results": 0,
         "found": false,
         "turns": 3,
-        "latency_ms": 0.0005
+        "latency_ms": 0.0007
       }
     },
     {
@@ -18939,7 +18939,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1388,
+      "latency_ms": 0.1912,
       "failures": [],
       "result": {
         "status": "answered",
@@ -19201,7 +19201,7 @@
         "results": 0,
         "found": false,
         "turns": 3,
-        "latency_ms": 0.0005
+        "latency_ms": 0.0007
       }
     },
     {
@@ -19215,7 +19215,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1391,
+      "latency_ms": 0.2068,
       "failures": [],
       "result": {
         "status": "answered",
@@ -19452,7 +19452,7 @@
         "results": 0,
         "found": false,
         "turns": 3,
-        "latency_ms": 0.0005
+        "latency_ms": 0.0008
       }
     },
     {
@@ -19466,7 +19466,7 @@
       "missing": [],
       "empty_text": null,
       "reason": null,
-      "latency_ms": 0.215,
+      "latency_ms": 0.3097,
       "failures": [],
       "result": {
         "status": "answered",
@@ -19953,7 +19953,7 @@
         "results": 0,
         "found": false,
         "turns": 3,
-        "latency_ms": 0.0005
+        "latency_ms": 0.0008
       }
     },
     {
@@ -19967,7 +19967,7 @@
       "missing": null,
       "empty_text": null,
       "reason": null,
-      "latency_ms": 6.1174,
+      "latency_ms": 9.1798,
       "failures": [],
       "result": {
         "status": "ambiguous",
@@ -22385,7 +22385,7 @@
         "results": 0,
         "found": false,
         "turns": 3,
-        "latency_ms": 0.0007
+        "latency_ms": 0.0012
       }
     },
     {
@@ -22399,7 +22399,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1683,
+      "latency_ms": 0.2759,
       "failures": [],
       "result": {
         "status": "answered",
@@ -22682,7 +22682,7 @@
         "results": 0,
         "found": false,
         "turns": 3,
-        "latency_ms": 0.0006
+        "latency_ms": 0.0007
       }
     },
     {
@@ -22696,7 +22696,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1699,
+      "latency_ms": 0.2278,
       "failures": [],
       "result": {
         "status": "answered",
@@ -23020,7 +23020,7 @@
         "results": 0,
         "found": false,
         "turns": 3,
-        "latency_ms": 0.0006
+        "latency_ms": 0.0007
       }
     },
     {
@@ -23028,23 +23028,182 @@
       "query": "What is the item level of Tigole's Boomstik?",
       "intent": "item.fact",
       "expected_status": "answered",
-      "actual_status": "not_found",
+      "actual_status": "answered",
       "session_event": null,
       "session_entity": null,
-      "missing": null,
-      "empty_text": null,
-      "reason": "item_not_found",
-      "latency_ms": 4.854,
-      "failures": [
-        "status: expected answered, got not_found",
-        "value for item_level: expected '100', got None"
-      ],
+      "missing": [],
+      "empty_text": [],
+      "reason": null,
+      "latency_ms": 128.4432,
+      "failures": [],
       "result": {
-        "status": "not_found",
+        "status": "answered",
         "intent": "item.fact",
-        "records": [],
-        "reason": "item_not_found",
-        "candidates": []
+        "records": [
+          {
+            "kind": "item",
+            "id": 2189,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 2,
+              "subclass_id": 4,
+              "material": 2,
+              "icon_id": 135613,
+              "inventory_type": 21,
+              "name": "Tigole's Boomstick (TEST)",
+              "description": "",
+              "item_level": 100,
+              "required_level": 95,
+              "quality_id": 6
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entity": {
+          "kind": "item",
+          "id": 2189,
+          "name": "Tigole's Boomstick (TEST)"
+        },
+        "fields": {
+          "item_level": 100
+        },
+        "missing": [],
+        "empty_text": [],
+        "provenance": {
+          "item_level": {
+            "layer": "client",
+            "source": "client:ItemSparse.ItemLevel",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          }
+        }
       },
       "search": {
         "query": "What is the item level of Tigole's Boomstik?",
@@ -23052,7 +23211,7 @@
         "found": false,
         "top1": false,
         "turns": 1,
-        "latency_ms": 12.7002
+        "latency_ms": 19.3546
       }
     },
     {
@@ -23060,23 +23219,182 @@
       "query": "What is the required level of Neltharions Tear?",
       "intent": "item.fact",
       "expected_status": "answered",
-      "actual_status": "not_found",
+      "actual_status": "answered",
       "session_event": null,
       "session_entity": null,
-      "missing": null,
-      "empty_text": null,
-      "reason": "item_not_found",
-      "latency_ms": 4.9747,
-      "failures": [
-        "status: expected answered, got not_found",
-        "value for required_level: expected '60', got None"
-      ],
+      "missing": [],
+      "empty_text": [],
+      "reason": null,
+      "latency_ms": 128.2449,
+      "failures": [],
       "result": {
-        "status": "not_found",
+        "status": "answered",
         "intent": "item.fact",
-        "records": [],
-        "reason": "item_not_found",
-        "candidates": []
+        "records": [
+          {
+            "kind": "item",
+            "id": 19379,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 4,
+              "subclass_id": 0,
+              "material": 4,
+              "icon_id": 135241,
+              "inventory_type": 12,
+              "name": "Neltharion's Tear",
+              "description": "A silver liquid flows within the impenetrable ebony shell. The item feels pure. It radiates an essence of extreme power.",
+              "item_level": 83,
+              "required_level": 60,
+              "quality_id": 4
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entity": {
+          "kind": "item",
+          "id": 19379,
+          "name": "Neltharion's Tear"
+        },
+        "fields": {
+          "required_level": 60
+        },
+        "missing": [],
+        "empty_text": [],
+        "provenance": {
+          "required_level": {
+            "layer": "client",
+            "source": "client:ItemSparse.RequiredLevel",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          }
+        }
       },
       "search": {
         "query": "What is the required level of Neltharions Tear?",
@@ -23084,7 +23402,7 @@
         "found": false,
         "top1": false,
         "turns": 1,
-        "latency_ms": 12.4623
+        "latency_ms": 19.3311
       }
     },
     {
@@ -23092,23 +23410,182 @@
       "query": "What is the item level of Sun Shadez?",
       "intent": "item.fact",
       "expected_status": "answered",
-      "actual_status": "not_found",
+      "actual_status": "answered",
       "session_event": null,
       "session_entity": null,
-      "missing": null,
-      "empty_text": null,
-      "reason": "item_not_found",
-      "latency_ms": 4.8168,
-      "failures": [
-        "status: expected answered, got not_found",
-        "value for item_level: expected '100', got None"
-      ],
+      "missing": [],
+      "empty_text": [],
+      "reason": null,
+      "latency_ms": 39.4634,
+      "failures": [],
       "result": {
-        "status": "not_found",
+        "status": "answered",
         "intent": "item.fact",
-        "records": [],
-        "reason": "item_not_found",
-        "candidates": []
+        "records": [
+          {
+            "kind": "item",
+            "id": 208424,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 4,
+              "subclass_id": 1,
+              "material": 3,
+              "icon_id": 133149,
+              "inventory_type": 1,
+              "name": "Sun Shades",
+              "description": "Do not stare directly at bright objects.",
+              "item_level": 100,
+              "required_level": 0,
+              "quality_id": 2
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entity": {
+          "kind": "item",
+          "id": 208424,
+          "name": "Sun Shades"
+        },
+        "fields": {
+          "item_level": 100
+        },
+        "missing": [],
+        "empty_text": [],
+        "provenance": {
+          "item_level": {
+            "layer": "client",
+            "source": "client:ItemSparse.ItemLevel",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          }
+        }
       },
       "search": {
         "query": "What is the item level of Sun Shadez?",
@@ -23116,7 +23593,7 @@
         "found": false,
         "top1": false,
         "turns": 1,
-        "latency_ms": 12.7585
+        "latency_ms": 19.3311
       }
     },
     {
@@ -23130,7 +23607,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 5.0534,
+      "latency_ms": 7.4444,
       "failures": [],
       "result": {
         "status": "answered",
@@ -23307,7 +23784,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.4787
+        "latency_ms": 18.9423
       }
     },
     {
@@ -23315,23 +23792,182 @@
       "query": "What is the item level of Tigoles Boomstick?",
       "intent": "item.fact",
       "expected_status": "answered",
-      "actual_status": "not_found",
+      "actual_status": "answered",
       "session_event": null,
       "session_entity": null,
-      "missing": null,
-      "empty_text": null,
-      "reason": "item_not_found",
-      "latency_ms": 4.7536,
-      "failures": [
-        "status: expected answered, got not_found",
-        "value for item_level: expected '100', got None"
-      ],
+      "missing": [],
+      "empty_text": [],
+      "reason": null,
+      "latency_ms": 120.0284,
+      "failures": [],
       "result": {
-        "status": "not_found",
+        "status": "answered",
         "intent": "item.fact",
-        "records": [],
-        "reason": "item_not_found",
-        "candidates": []
+        "records": [
+          {
+            "kind": "item",
+            "id": 2189,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 2,
+              "subclass_id": 4,
+              "material": 2,
+              "icon_id": 135613,
+              "inventory_type": 21,
+              "name": "Tigole's Boomstick (TEST)",
+              "description": "",
+              "item_level": 100,
+              "required_level": 95,
+              "quality_id": 6
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entity": {
+          "kind": "item",
+          "id": 2189,
+          "name": "Tigole's Boomstick (TEST)"
+        },
+        "fields": {
+          "item_level": 100
+        },
+        "missing": [],
+        "empty_text": [],
+        "provenance": {
+          "item_level": {
+            "layer": "client",
+            "source": "client:ItemSparse.ItemLevel",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          }
+        }
       },
       "search": {
         "query": "What is the item level of Tigoles Boomstick?",
@@ -23339,7 +23975,7 @@
         "found": false,
         "top1": false,
         "turns": 1,
-        "latency_ms": 13.0031
+        "latency_ms": 18.9297
       }
     },
     {
@@ -23353,7 +23989,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1638,
+      "latency_ms": 0.2151,
       "failures": [],
       "result": {
         "status": "answered",
@@ -23530,7 +24166,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.9383
+        "latency_ms": 20.3259
       }
     },
     {
@@ -23544,7 +24180,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1438,
+      "latency_ms": 0.2579,
       "failures": [],
       "result": {
         "status": "answered",
@@ -23721,7 +24357,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 13.1151
+        "latency_ms": 19.5966
       }
     },
     {
@@ -23735,7 +24371,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.2063,
+      "latency_ms": 0.2253,
       "failures": [],
       "result": {
         "status": "answered",
@@ -23912,7 +24548,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 22.5646
+        "latency_ms": 19.3619
       }
     },
     {
@@ -23926,7 +24562,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1348,
+      "latency_ms": 0.208,
       "failures": [],
       "result": {
         "status": "answered",
@@ -24103,7 +24739,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 13.4412
+        "latency_ms": 19.254
       }
     },
     {
@@ -24117,7 +24753,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.0882,
+      "latency_ms": 0.151,
       "failures": [],
       "result": {
         "status": "answered",
@@ -24234,7 +24870,7 @@
         "found": true,
         "top1": false,
         "turns": 2,
-        "latency_ms": 12.878
+        "latency_ms": 19.5534
       }
     },
     {
@@ -24248,7 +24884,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 5.0136,
+      "latency_ms": 7.5386,
       "failures": [],
       "result": {
         "status": "answered",
@@ -24425,7 +25061,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.5688
+        "latency_ms": 19.0205
       }
     },
     {
@@ -24439,7 +25075,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1335,
+      "latency_ms": 0.2132,
       "failures": [],
       "result": {
         "status": "answered",
@@ -24616,7 +25252,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.551
+        "latency_ms": 18.9419
       }
     },
     {
@@ -24630,7 +25266,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.0816,
+      "latency_ms": 0.148,
       "failures": [],
       "result": {
         "status": "answered",
@@ -24757,7 +25393,7 @@
         "found": true,
         "top1": false,
         "turns": 2,
-        "latency_ms": 12.7531
+        "latency_ms": 19.0495
       }
     },
     {
@@ -24765,23 +25401,182 @@
       "query": "Tigole's Boomstick item level?",
       "intent": "item.fact",
       "expected_status": "answered",
-      "actual_status": "not_found",
+      "actual_status": "answered",
       "session_event": null,
       "session_entity": null,
-      "missing": null,
-      "empty_text": null,
-      "reason": "item_not_found",
-      "latency_ms": 4.8923,
-      "failures": [
-        "status: expected answered, got not_found",
-        "value for item_level: expected '100', got None"
-      ],
+      "missing": [],
+      "empty_text": [],
+      "reason": null,
+      "latency_ms": 20.6533,
+      "failures": [],
       "result": {
-        "status": "not_found",
+        "status": "answered",
         "intent": "item.fact",
-        "records": [],
-        "reason": "item_not_found",
-        "candidates": []
+        "records": [
+          {
+            "kind": "item",
+            "id": 2189,
+            "build": {
+              "version": "1.60.1.71542",
+              "build_key": "8974db196b2e67b4609f41ce1a88f552",
+              "locale": "enUS",
+              "source": "local"
+            },
+            "hotfix": {
+              "status": "applied",
+              "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+            },
+            "exported_at": "2026-12-22T01:34:11Z",
+            "layers": {
+              "client": "available",
+              "api": "not_wired",
+              "world": "not_wired",
+              "derived": "available"
+            },
+            "availability": "available",
+            "fields": {
+              "class_id": 2,
+              "subclass_id": 4,
+              "material": 2,
+              "icon_id": 135613,
+              "inventory_type": 21,
+              "name": "Tigole's Boomstick (TEST)",
+              "description": "",
+              "item_level": 100,
+              "required_level": 95,
+              "quality_id": 6
+            },
+            "missing": [],
+            "provenance": {
+              "class_id": {
+                "layer": "client",
+                "source": "client:Item.ClassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "subclass_id": {
+                "layer": "client",
+                "source": "client:Item.SubclassID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "material": {
+                "layer": "client",
+                "source": "client:Item.Material",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "icon_id": {
+                "layer": "client",
+                "source": "client:Item.IconFileDataID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "inventory_type": {
+                "layer": "client",
+                "source": "client:ItemSparse.InventoryType",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "name": {
+                "layer": "client",
+                "source": "client:ItemSparse.Display_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "description": {
+                "layer": "client",
+                "source": "client:ItemSparse.Description_lang",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "item_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.ItemLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "required_level": {
+                "layer": "client",
+                "source": "client:ItemSparse.RequiredLevel",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              },
+              "quality_id": {
+                "layer": "client",
+                "source": "client:ItemSparse.OverallQualityID",
+                "build": "1.60.1.71542",
+                "locale": "enUS",
+                "tool": "forever-db v0.2.0",
+                "exported_at": "2026-12-22T01:34:11Z",
+                "status": "available"
+              }
+            },
+            "gaps": []
+          }
+        ],
+        "reason": null,
+        "candidates": [],
+        "build": {
+          "version": "1.60.1.71542",
+          "build_key": "8974db196b2e67b4609f41ce1a88f552",
+          "locale": "enUS",
+          "source": "local"
+        },
+        "hotfix": {
+          "status": "applied",
+          "dbcache_sha256": "5408a3ff9afa7b8eaf4434c7013ff2cdfc9abac6f0e7004cbf187fd14dcf23bf"
+        },
+        "gaps": [],
+        "availability": "available",
+        "entity": {
+          "kind": "item",
+          "id": 2189,
+          "name": "Tigole's Boomstick (TEST)"
+        },
+        "fields": {
+          "item_level": 100
+        },
+        "missing": [],
+        "empty_text": [],
+        "provenance": {
+          "item_level": {
+            "layer": "client",
+            "source": "client:ItemSparse.ItemLevel",
+            "build": "1.60.1.71542",
+            "locale": "enUS",
+            "tool": "forever-db v0.2.0",
+            "exported_at": "2026-12-22T01:34:11Z",
+            "status": "available"
+          }
+        }
       },
       "search": {
         "query": "Tigole's Boomstick item level?",
@@ -24789,7 +25584,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.7184
+        "latency_ms": 19.3493
       }
     },
     {
@@ -24803,7 +25598,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 4.9344,
+      "latency_ms": 7.45,
       "failures": [],
       "result": {
         "status": "answered",
@@ -24980,7 +25775,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 12.6398
+        "latency_ms": 18.8823
       }
     },
     {
@@ -24994,7 +25789,7 @@
       "missing": [],
       "empty_text": null,
       "reason": null,
-      "latency_ms": 9.7254,
+      "latency_ms": 14.4781,
       "failures": [],
       "result": {
         "status": "answered",
@@ -25410,7 +26205,7 @@
         "literal_found": false,
         "parts_found": true,
         "turns": 4,
-        "latency_ms": 35.7402
+        "latency_ms": 55.7564
       }
     },
     {
@@ -25424,7 +26219,7 @@
       "missing": [],
       "empty_text": null,
       "reason": null,
-      "latency_ms": 0.179,
+      "latency_ms": 0.3102,
       "failures": [],
       "result": {
         "status": "answered",
@@ -25840,7 +26635,7 @@
         "literal_found": false,
         "parts_found": true,
         "turns": 4,
-        "latency_ms": 35.4634
+        "latency_ms": 58.0086
       }
     },
     {
@@ -25854,7 +26649,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "compare_entity_not_resolved",
-      "latency_ms": 0.2358,
+      "latency_ms": 0.4017,
       "failures": [],
       "result": {
         "status": "ambiguous",
@@ -26126,7 +26921,7 @@
         "literal_found": false,
         "parts_found": false,
         "turns": 1,
-        "latency_ms": 24.1806
+        "latency_ms": 38.8887
       }
     },
     {
@@ -26140,7 +26935,7 @@
       "missing": [],
       "empty_text": null,
       "reason": null,
-      "latency_ms": 0.2023,
+      "latency_ms": 0.3547,
       "failures": [],
       "result": {
         "status": "answered",
@@ -26585,7 +27380,7 @@
         "literal_found": false,
         "parts_found": true,
         "turns": 4,
-        "latency_ms": 35.7812
+        "latency_ms": 56.2284
       }
     },
     {
@@ -26599,7 +27394,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.173,
+      "latency_ms": 0.2855,
       "failures": [],
       "result": {
         "status": "answered",
@@ -26815,7 +27610,7 @@
         "results": 0,
         "found": false,
         "turns": 3,
-        "latency_ms": 0.0006
+        "latency_ms": 0.0012
       }
     },
     {
@@ -26829,7 +27624,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1356,
+      "latency_ms": 0.2023,
       "failures": [],
       "result": {
         "status": "answered",
@@ -27086,7 +27881,7 @@
         "results": 0,
         "found": false,
         "turns": 3,
-        "latency_ms": 0.0005
+        "latency_ms": 0.0007
       }
     },
     {
@@ -27100,7 +27895,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "item_not_found",
-      "latency_ms": 4.069,
+      "latency_ms": 108.5395,
       "failures": [],
       "result": {
         "status": "not_found",
@@ -27114,7 +27909,7 @@
         "results": 0,
         "found": false,
         "turns": 1,
-        "latency_ms": 11.1657
+        "latency_ms": 18.1644
       }
     },
     {
@@ -27128,7 +27923,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "item_888888_not_found",
-      "latency_ms": 0.055,
+      "latency_ms": 0.121,
       "failures": [],
       "result": {
         "status": "not_found",
@@ -27143,7 +27938,7 @@
         "found": false,
         "top1": false,
         "turns": 1,
-        "latency_ms": 10.7854
+        "latency_ms": 17.6655
       }
     },
     {
@@ -27157,7 +27952,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "item_999999_not_found",
-      "latency_ms": 0.0494,
+      "latency_ms": 0.0989,
       "failures": [],
       "result": {
         "status": "not_found",
@@ -27172,7 +27967,7 @@
         "found": false,
         "top1": false,
         "turns": 1,
-        "latency_ms": 10.8503
+        "latency_ms": 20.3238
       }
     }
   ]

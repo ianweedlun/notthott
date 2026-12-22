@@ -122,6 +122,178 @@ def _candidate_records(conn: sqlite3.Connection, kind: str, candidates: list[dic
     return records
 
 
+_MAX_EDIT_DISTANCE = 2
+_MIN_TYPED_FRAGMENT_LENGTH = 6
+_PARENTHETICAL_QUALIFIER_RE = re.compile(r"\s*\([^()]*\)\s*$")
+
+# Trailing field phrases that can follow a bare leading entity ("<name> item
+# level?"). Only used as a fallback when the literal string has no match, and
+# only the name part is ever resolved.
+_ITEM_FIELD_TAIL_RE = re.compile(
+    r"^(?P<name>.+?)\s+(?P<field>"
+    r"item\s+level|ilvl|itemlevel|required\s+level|req(?:uired)?\s+level|"
+    r"quality(?:\s+id)?|inventory\s+type|class(?:\s+id)?|subclass(?:\s+id)?|"
+    r"material|icon(?:\s+id)?|description|details|flavor|name|stats?|type"
+    r")$",
+    re.IGNORECASE,
+)
+_SPELL_FIELD_TAIL_RE = re.compile(
+    r"^(?P<name>.+?)\s+(?P<field>"
+    r"description|details|effects?|aura(?:\s+description)?|subtext|name"
+    r")$",
+    re.IGNORECASE,
+)
+
+_ITEM_NAME_SQL = (
+    "SELECT i.ID AS id, s.Display_lang AS name FROM Item i "
+    "JOIN ItemSparse s ON s.ID = i.ID WHERE s.Display_lang IS NOT NULL"
+)
+_SPELL_NAME_SQL = (
+    "SELECT s.ID AS id, n.Name_lang AS name FROM Spell s "
+    "JOIN SpellName n ON n.ID = s.ID WHERE n.Name_lang IS NOT NULL"
+)
+# id, comparison key, display name, per kind. Cached per database file and
+# kind; the export is read-only and ask never writes it, and the cached row
+# counts detect a swapped or rewritten file.
+_NAME_INDEX_CACHE: dict[
+    tuple[str, int, int, str], list[tuple[int, str, str]]
+] = {}
+
+
+def _name_index(
+    conn: sqlite3.Connection, kind: str
+) -> list[tuple[int, str, str]]:
+    """id/key/name list for one entity type, built lazily on first fuzzy use."""
+    paths = [row["file"] for row in conn.execute("PRAGMA database_list") if row["file"]]
+    item_count = conn.execute("SELECT COUNT(*) FROM ItemSparse").fetchone()[0]
+    spell_count = conn.execute("SELECT COUNT(*) FROM SpellName").fetchone()[0]
+    # File databases share an index; in-memory connections are their own key.
+    location = sorted(paths)[0] if paths else f"conn:{id(conn)}"
+    key = (location, item_count, spell_count, kind)
+    cached = _NAME_INDEX_CACHE.get(key)
+    if cached is not None:
+        return cached
+    sql = _ITEM_NAME_SQL if kind == "item" else _SPELL_NAME_SQL
+    index = [(row["id"], _name_key(row["name"]), row["name"]) for row in conn.execute(sql)]
+    _NAME_INDEX_CACHE[key] = index
+    return index
+
+
+def _name_key(text: str) -> str:
+    """Lowercase comparison key with trailing parenthetical qualifiers removed.
+
+    Annotations such as "(TEST)" are presentation labels, not part of the name a
+    user types; stripping them from the end keeps a typo from being compared
+    against an annotated name.
+    """
+    key = text.strip().lower()
+    if "(" not in key:
+        return key
+    while True:
+        stripped = _PARENTHETICAL_QUALIFIER_RE.sub("", key).strip()
+        if stripped == key:
+            return key
+        key = stripped
+
+
+def _edit_distance_within(a: str, b: str, max_distance: int) -> int:
+    """Levenshtein distance capped at max_distance + 1.
+
+    Banded with a per-row minimum: once no cell in a row can recover below the
+    budget the true distance is known to exceed it, so the scan stops. The
+    capped value means "too far", never a real distance.
+    """
+    if a == b:
+        return 0
+    if len(a) < len(b):
+        a, b = b, a
+    if len(a) - len(b) > max_distance:
+        return max_distance + 1
+    previous = list(range(len(b) + 1))
+    for i, char_a in enumerate(a, 1):
+        current = [i]
+        row_min = i
+        for j, char_b in enumerate(b, 1):
+            value = min(
+                previous[j] + 1,
+                current[j - 1] + 1,
+                previous[j - 1] + (char_a != char_b),
+            )
+            current.append(value)
+            if value < row_min:
+                row_min = value
+        if row_min > max_distance:
+            return max_distance + 1
+        previous = current
+    return previous[-1]
+
+
+def _fuzzy_lookup(
+    conn: sqlite3.Connection, kind: str, fragment: str
+) -> tuple[str, list[dict[str, Any]], str | None]:
+    """Best typo-corrected name within the edit budget.
+
+    Returns ("ok", [], corrected_name) when exactly one distinct database name
+    is within budget, ("ambiguous", tied_candidates, None) when several distinct
+    names tie at the best distance, and ("none", [], None) when nothing is close
+    enough. The caller re-runs the normal resolver on corrected_name, so a
+    correction is never the answer by itself.
+    """
+    names = _name_index(conn, kind)
+    key = _name_key(fragment)
+    best_distance: int | None = None
+    best: list[tuple[int, str, str]] = []
+    for ident, name_key, name in names:
+        # Cheap length gate before the banded scan: an edit budget of 2 cannot
+        # bridge a longer length difference, and most names fail it.
+        if abs(len(key) - len(name_key)) > _MAX_EDIT_DISTANCE:
+            continue
+        distance = _edit_distance_within(key, name_key, _MAX_EDIT_DISTANCE)
+        if distance > _MAX_EDIT_DISTANCE:
+            continue
+        if best_distance is None or distance < best_distance:
+            best_distance = distance
+            best = [(ident, name_key, name)]
+        elif distance == best_distance:
+            best.append((ident, name_key, name))
+    if best_distance is None:
+        return "none", [], None
+    distinct_names = {name.casefold() for _ident, _key, name in best}
+    if len(distinct_names) > 1:
+        candidates = _candidate_records(
+            conn, kind, [{"id": i, "name": n, "source": "name"} for i, _k, n in best]
+        )
+        return "ambiguous", candidates, None
+    return "ok", [], best[0][2]
+
+
+def _split_leading_field(fragment: str, kind: str) -> str | None:
+    """Split "<entity> <field>" into the entity when the field trails the name.
+
+    Returns None when the fragment does not end in a known field phrase for the
+    entity type, or when what remains is too short to be a name.
+    """
+    pattern = _ITEM_FIELD_TAIL_RE if kind == "item" else _SPELL_FIELD_TAIL_RE
+    match = pattern.match(fragment.strip())
+    if match is None:
+        return None
+    name = match.group("name").strip(" ?.")
+    return name if len(name) >= 4 else None
+
+
+def _resolve_fragment(conn: sqlite3.Connection, kind: str, fragment: str) -> dict[str, Any]:
+    """Run the existing LIKE resolver for one fragment, with no fallbacks."""
+    search = _search_items(conn, fragment) if kind == "item" else _search_spells(conn, fragment)
+    if len(search) == 1:
+        rec = schema.item(conn, search[0]["id"]) if kind == "item" else schema.spell(conn, search[0]["id"])
+        if rec["availability"] == "not_available":
+            return {"status": "not_found", "reason": f"{kind}_not_found"}
+        return {"status": "ok", "record": rec}
+    if len(search) > 1:
+        return {"status": "ambiguous", "candidates": _candidate_records(conn, kind, search)}
+    return {"status": "not_found", "reason": f"{kind}_not_found"}
+
+
 def _resolve_one(
     conn: sqlite3.Connection, kind: str, query: str
 ) -> dict[str, Any]:
@@ -138,14 +310,31 @@ def _resolve_one(
     fragment = _name_fragment(query)
     if not fragment:
         return {"status": "not_found", "reason": "entity_not_parsed"}
-    search = _search_items(conn, fragment) if kind == "item" else _search_spells(conn, fragment)
-    if len(search) == 1:
-        rec = schema.item(conn, search[0]["id"]) if kind == "item" else schema.spell(conn, search[0]["id"])
-        if rec["availability"] == "not_available":
-            return {"status": "not_found", "reason": f"{kind}_not_found"}
-        return {"status": "ok", "record": rec}
-    if len(search) > 1:
-        return {"status": "ambiguous", "candidates": _candidate_records(conn, kind, search)}
+
+    resolved = _resolve_fragment(conn, kind, fragment)
+    if resolved["status"] != "not_found":
+        return resolved
+
+    # "<entity> <field>" with no cue: the trailing field words are not part of
+    # the name. Retried only after the literal string missed, and only a unique
+    # entity is accepted; ambiguity is reported, never resolved by preference.
+    leading = _split_leading_field(fragment, kind)
+    if leading is not None and leading != fragment:
+        resolved = _resolve_fragment(conn, kind, leading)
+        if resolved["status"] != "not_found":
+            return resolved
+
+    # Typo tolerance: nothing within LIKE reach. The correction is a hypothesis
+    # only; the resolver re-run must still yield exactly one entity, and a tie
+    # between distinct names is reported as ambiguous with those candidates.
+    if len(fragment) >= _MIN_TYPED_FRAGMENT_LENGTH:
+        status, candidates, corrected = _fuzzy_lookup(conn, kind, fragment)
+        if status == "ambiguous":
+            return {"status": "ambiguous", "candidates": candidates}
+        if corrected is not None:
+            resolved = _resolve_fragment(conn, kind, corrected)
+            if resolved["status"] != "not_found":
+                return resolved
     return {"status": "not_found", "reason": f"{kind}_not_found"}
 
 
@@ -536,15 +725,17 @@ def _dispatch(
     # "What does X do?" with no type keyword: try spells first (effects are the
     # common reading), and only fall back to an item when the spell lookup is a
     # clean miss and the name resolves to exactly one item. Ambiguity is never
-    # collapsed by this fallback.
+    # collapsed by this fallback, and a typo'd item name still resolves through
+    # the same exactly-one rule as a typed query.
     if re.search(r"\bwhat does\b.*\bdo\b", lowered, flags=re.IGNORECASE):
         spell = _spell_answer(conn, text)
         if spell["status"] != "not_found":
             return spell
-        fragment = _name_fragment(text)
-        items = _search_items(conn, fragment) if fragment else []
-        if len(items) == 1:
-            return _item_answer(conn, text)
+        item = _resolve_one(conn, "item", text)
+        if item["status"] == "ok":
+            return _answer_record(conn, "item", item["record"], text, "item.fact")
+        if item["status"] == "ambiguous":
+            return _base_response("item.fact", status="ambiguous", candidates=item.get("candidates"))
         return spell
     return _item_answer(conn, text)
 
