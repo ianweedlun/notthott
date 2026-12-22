@@ -1243,3 +1243,712 @@ def game_object(client_conn: sqlite3.Connection, wconn: sqlite3.Connection, obje
 # Aliases for callers that prefer record-shaped names.
 object_record = game_object
 world_object = game_object
+
+
+# --- Oracle synthesis records (ORACLE.md; one synthesised value per field) ---
+
+_ORACLE_SRC_BUILD_KEY = {
+    "client": "client",
+    "world:questie": "questie",
+    "world:polestar": "polestar",
+    "world:eglink": "eglink",
+    "blizzard_api": "api",
+}
+
+ORACLE_REASONS: dict[str, str] = {
+    "oracle_row_missing": (
+        "This ID is in the client export but has no row in the Oracle synthesis; "
+        "no single-layer values are substituted at display time."
+    ),
+    "title_not_recorded": "No layer supplies a title for this quest in the Oracle synthesis.",
+    "level_not_recorded": "No layer supplies a level for this quest in the Oracle synthesis.",
+    "zone_not_recorded": "No layer supplies a zone for this record in the Oracle synthesis.",
+    "zone_id_missing": "No layer supplies a zone ID for this record in the Oracle synthesis.",
+    "zone_name_not_resolved": "Zone names are not resolved in this release; the zone is shown as its raw ID.",
+    "side_not_recorded": "No layer supplies a side for this quest in the Oracle synthesis.",
+    "min_level_not_recorded": "No layer supplies a minimum level for this quest in the Oracle synthesis.",
+    "races_not_recorded": "No layer supplies a races mask for this quest in the Oracle synthesis.",
+    "classes_not_recorded": "No layer supplies a classes mask for this quest in the Oracle synthesis.",
+    "type_not_recorded": "No layer supplies a type for this record in the Oracle synthesis.",
+    "description_not_recorded": "No layer supplies description text for this quest in the Oracle synthesis.",
+    "objective_text_missing": (
+        "No layer supplies objective text for this quest in the Oracle synthesis "
+        "(the QuestieDB-null quests stay null unless EG Link supplied the text)."
+    ),
+    "giver_not_recorded": "No layer records a quest giver for this quest in the Oracle synthesis.",
+    "finisher_not_recorded": "No layer records a quest finisher for this quest in the Oracle synthesis.",
+    "prereq_not_recorded": "No layer records prerequisites for this quest in the Oracle synthesis.",
+    "typed_objectives_not_recorded": "No layer supplies typed objectives for this quest in the Oracle synthesis.",
+    "rewards_not_recorded": "No layer records reward items for this quest in the Oracle synthesis.",
+    "reputation_not_recorded": "No layer records a reputation reward for this quest in the Oracle synthesis.",
+    "money_not_recorded": "No layer records a money reward for this quest in the Oracle synthesis.",
+    "name_not_recorded": "No layer supplies a name for this record in the Oracle synthesis.",
+    "subname_not_recorded": "No layer supplies a subname for this NPC in the Oracle synthesis.",
+    "spawns_missing": "No layer records spawn points for this record in the Oracle synthesis.",
+    "quest_links_not_recorded": "No layer records linked quests for this object in the Oracle synthesis.",
+    "xp_not_in_oracle": (
+        "XP is not synthesised in Oracle rules v1: no layer supplies a "
+        "client-export XP value, so none is shown rather than a derived estimate."
+    ),
+    "client_row_missing_creature": "Not present in this client export's Creature table.",
+    "client_row_missing_gameobjects": "Not present in this client export's GameObjects table.",
+    "not_in_client_questv2": (
+        "This quest is in the Oracle synthesis but not in this client "
+        "export's QuestV2 table."
+    ),
+}
+
+
+def _oracle_meta(oconn: sqlite3.Connection) -> dict[str, Any]:
+    """Rules version / generated_at / per-layer builds from oracle_meta."""
+    meta = {r["key"]: r["value"] for r in oconn.execute("SELECT key, value FROM oracle_meta")}
+    builds: dict[str, Any] = {}
+    try:
+        inputs = json.loads(meta.get("inputs_json") or "{}")
+    except (TypeError, ValueError):
+        inputs = {}
+    if isinstance(inputs, dict):
+        for src, key in _ORACLE_SRC_BUILD_KEY.items():
+            entry = inputs.get(key)
+            if isinstance(entry, dict):
+                builds[src] = entry.get("build")
+    return {
+        "rules_version": meta.get("rules_version"),
+        "generated_at": meta.get("generated_at"),
+        "builds": builds,
+    }
+
+
+def _oj(raw: Any) -> tuple[bool, Any]:
+    """(present, value) for an oracle JSON-TEXT column; NULL is missing."""
+    if raw is None:
+        return False, None
+    try:
+        return True, json.loads(raw)
+    except (TypeError, ValueError):
+        return False, None
+
+
+def _oracle_value(raw: Any) -> Any:
+    """Ledger value: JSON-decode when stored as JSON, else the raw value."""
+    if raw is None or not isinstance(raw, str):
+        return raw
+    try:
+        return json.loads(raw)
+    except ValueError:
+        return raw
+
+
+def _oracle_conflicts(oconn: sqlite3.Connection, kind: str, ident: int) -> list[dict[str, Any]]:
+    """Conflicts-ledger rows for one record, oldest layer last per field."""
+    out: list[dict[str, Any]] = []
+    for r in oconn.execute(
+        "SELECT field, chosen_layer, chosen_value, chosen_build, "
+        "other_layer, other_value, other_build FROM oracle_conflicts "
+        "WHERE kind = ? AND entity_id = ? ORDER BY field, other_layer",
+        (kind, ident),
+    ):
+        out.append({
+            "field": r["field"],
+            "chosen_layer": r["chosen_layer"],
+            "chosen_value": _oracle_value(r["chosen_value"]),
+            "chosen_build": r["chosen_build"],
+            "other_layer": r["other_layer"],
+            "other_value": _oracle_value(r["other_value"]),
+            "other_build": r["other_build"],
+        })
+    return out
+
+
+def _oracle_blocks(ometa: dict[str, Any], present_raw: Any,
+                   client_version: str | None) -> tuple[dict[str, Any], dict[str, Any], list[str]]:
+    """(world-shaped pin block, oracle block, present_in layers)."""
+    present_flag, present = _oj(present_raw)
+    present_in: list[str] = present if present_flag and isinstance(present, list) else []
+    rules = ometa.get("rules_version")
+    generated = ometa.get("generated_at")
+    block = {
+        "source": "oracle",
+        "source_commit": None,
+        "target_build": client_version,
+        "retrieved_at": generated,
+        "pin_mismatch": False,
+        "pin_note": (
+            f"Oracle synthesis (rules v{rules or 'unknown'}, generated "
+            f"{generated or 'unknown'}): one synthesised value per field; "
+            "losing layers appear only as conflicts-ledger lines in "
+            "'Where this came from'."
+        ),
+    }
+    oracle = {
+        "rules_version": rules,
+        "generated_at": generated,
+        "present_in": present_in,
+    }
+    return block, oracle, present_in
+
+
+def _oracle_prov(ometa: dict[str, Any], m: dict[str, str], source: str,
+                 src: str | None, present: bool, code: str) -> dict[str, Any]:
+    """Provenance for one oracle field; the layer is the field's *_src."""
+    layer = src or "oracle"
+    build = (ometa.get("builds") or {}).get(src) if src else None
+    if present:
+        return _wprov(
+            layer, source, build, "available",
+            locale=m.get("locale") if src == "client" else None,
+            exported_at=m.get("exported_at") if src == "client" else None,
+        )
+    return _wprov(
+        layer, source, build, "not_available", code, ORACLE_REASONS[code],
+    )
+
+
+def _oracle_named(oconn: sqlite3.Connection, table: str, ids: list[int]) -> list[dict[str, Any]]:
+    """[{id, name}] from an oracle table, sorted by id; missing name -> None."""
+    out: list[dict[str, Any]] = []
+    for ident in sorted(set(ids)):
+        row = oconn.execute(f"SELECT name FROM {table} WHERE id = ?", (ident,)).fetchone()
+        out.append({"id": ident, "name": row["name"] if row is not None else None})
+    return out
+
+
+def _oracle_group(oconn: sqlite3.Connection, raw: Any) -> dict[str, Any]:
+    """Oracle [{id, kind}] giver/finisher list -> {npcs, objects, items}."""
+    _, entries = _oj(raw)
+    grouped = {"npcs": [], "objects": [], "items": []}
+    by_kind = {
+        "npc": ("npcs", "npcs"),
+        "object": ("objects", "objects"),
+        "item": ("items", "items"),
+    }
+    ids_by_group: dict[str, list[int]] = {"npcs": [], "objects": [], "items": []}
+    tables: dict[str, str] = {}
+    if isinstance(entries, list):
+        for e in entries:
+            if not isinstance(e, dict) or not isinstance(e.get("id"), int):
+                continue
+            kind = e.get("kind")
+            if kind not in by_kind:
+                continue
+            group, table = by_kind[kind]
+            ids_by_group[group].append(int(e["id"]))
+            tables[group] = table
+    for group, ids in ids_by_group.items():
+        grouped[group] = _oracle_named(oconn, tables.get(group, group), ids) if ids else []
+    return grouped
+
+
+def _oracle_races(raw: Any) -> int | None:
+    """Races mask stored as decimal TEXT (64-bit masks overflow INTEGER)."""
+    if raw is None:
+        return None
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        return None
+
+
+def _in_client_questv2(client_conn: sqlite3.Connection, quest_id: int) -> bool:
+    has = client_conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'QuestV2'"
+    ).fetchone() is not None
+    return bool(
+        has
+        and client_conn.execute(
+            "SELECT 1 FROM QuestV2 WHERE ID = ?", (quest_id,)).fetchone()
+    )
+
+
+def oracle_quest(client_conn: sqlite3.Connection, oconn: sqlite3.Connection,
+                 quest_id: int) -> dict[str, Any]:
+    """One quest record from the Oracle synthesis (one value per field).
+
+    Same envelope as :func:`quest`; provenance layer is the winning
+    field's ``*_src`` and losing layers surface only in
+    ``oracle_conflicts``. Raises sqlite3.Error on an unreadable oracle
+    DB; the caller maps that to 503.
+    """
+    m = meta(client_conn)
+    client_version = m.get("build_version")
+    ometa = _oracle_meta(oconn)
+    in_client = _in_client_questv2(client_conn, quest_id)
+    row = oconn.execute("SELECT * FROM quests WHERE id = ?", (quest_id,)).fetchone()
+    conflicts = _oracle_conflicts(oconn, "quest", quest_id)
+
+    def prov(field: str, col: str, src: Any, present: bool, code: str) -> dict[str, Any]:
+        return _oracle_prov(ometa, m, f"oracle:quests.{col}", src, present, code)
+
+    if row is None and not in_client:
+        block, oracle, _ = _oracle_blocks(ometa, None, client_version)
+        rec = _base("quest", quest_id, m)
+        rec.update({
+            "world": block,
+            "oracle": oracle,
+            "oracle_conflicts": conflicts,
+            "layers": {**LAYER_STATUS, "client": "available", "world": "available",
+                       "oracle": "available"},
+            "availability": "not_available",
+            "fields": {},
+            "missing": ["record"],
+            "provenance": {},
+            "gaps": ["quest_not_found"],
+        })
+        return rec
+
+    fields: dict[str, Any] = {}
+    provenance: dict[str, Any] = {}
+
+    if row is None:
+        # In the client export but absent from the Oracle synthesis: honest
+        # nulls, never a display-time single-layer fallback.
+        fields = {
+            "title": None, "level": None, "zone_id": None, "zone_kind": None,
+            "zone_name": None, "zone_name_source": None,
+            "side": None, "min_level": None, "races": None, "classes": None,
+            "type": None, "description": None, "objective_text": None,
+            "givers": {"npcs": [], "objects": [], "items": []},
+            "finishers": {"npcs": [], "objects": [], "items": []},
+            "prereq": None, "typed_objectives": None, "rewards": None,
+            "reputation_rewards": None, "money": None, "xp": None,
+            "in_client_questv2": True,
+        }
+        code = "oracle_row_missing"
+        for fname, col in (
+            ("title", "title"), ("level", "level"), ("zone_id", "zone"),
+            ("zone_name", "zone_name"), ("zone_name_source", "zone_name"),
+            ("side", "side"), ("min_level", "min_level"), ("races", "races"),
+            ("classes", "classes"), ("type", "type"),
+            ("description", "description"), ("objective_text", "objective_text"),
+            ("givers", "givers"), ("finishers", "finishers"),
+            ("prereq", "prereq"), ("typed_objectives", "typed_objectives"),
+            ("rewards", "item_rewards"),
+            ("reputation_rewards", "reputation_rewards"), ("money", "money"),
+            ("xp", "xp"),
+        ):
+            provenance[fname] = prov(fname, col, None, False, code)
+        provenance["zone_kind"] = _wprov(
+            "derived", "derived: sign of oracle:quests.zone", None,
+            "not_available", code, ORACLE_REASONS[code])
+        provenance["in_client_questv2"] = _wprov(
+            "client", "client:QuestV2.ID", client_version, "available",
+            locale=m.get("locale"), exported_at=m.get("exported_at"))
+        block, oracle, _ = _oracle_blocks(ometa, None, client_version)
+        rec = _base("quest", quest_id, m)
+        rec.update({
+            "world": block,
+            "oracle": oracle,
+            "oracle_conflicts": conflicts,
+            "layers": {**LAYER_STATUS, "client": "available",
+                       "world": "not_available", "oracle": "available"},
+            "availability": "partial",
+            "fields": fields,
+            "missing": list(QUEST_CORE_FIELDS),
+            "provenance": provenance,
+            "gaps": [code],
+        })
+        return rec
+
+    block, oracle, present_in = _oracle_blocks(ometa, row["present_in"], client_version)
+
+    def scalar(fname: str, col: str, code: str) -> None:
+        fields[fname] = row[col]
+        provenance[fname] = prov(fname, col, row[f"{col}_src"],
+                                 row[col] is not None, code)
+
+    scalar("title", "title", "title_not_recorded")
+    scalar("level", "level", "level_not_recorded")
+    fields["zone_id"] = row["zone"]
+    provenance["zone_id"] = prov("zone_id", "zone", row["zone_src"],
+                                  row["zone"] is not None, "zone_not_recorded")
+    fields["zone_kind"] = _zone_kind(row["zone"])
+    provenance["zone_kind"] = (
+        _wprov("derived", "derived: sign of oracle:quests.zone", None, "available")
+        if row["zone"] is not None else
+        _wprov("derived", "derived: sign of oracle:quests.zone", None,
+               "not_available", "zone_not_recorded", ORACLE_REASONS["zone_not_recorded"])
+    )
+    fields["zone_name"] = row["zone_name"]
+    fields["zone_name_source"] = (
+        "client:AreaTable.AreaName_lang"
+        if row["zone_name"] is not None and row["zone_name_src"] == "client"
+        else (row["zone_name_src"] if row["zone_name"] is not None else None)
+    )
+    zone_name_prov = prov("zone_name", "zone_name", row["zone_name_src"],
+                          row["zone_name"] is not None, "zone_name_not_resolved")
+    provenance["zone_name"] = zone_name_prov
+    provenance["zone_name_source"] = zone_name_prov
+    scalar("side", "side", "side_not_recorded")
+    scalar("min_level", "min_level", "min_level_not_recorded")
+    fields["races"] = _oracle_races(row["races"])
+    provenance["races"] = prov("races", "races", row["races_src"],
+                                fields["races"] is not None, "races_not_recorded")
+    scalar("classes", "classes", "classes_not_recorded")
+    scalar("type", "type", "type_not_recorded")
+    scalar("description", "description", "description_not_recorded")
+    scalar("objective_text", "objective_text", "objective_text_missing")
+    scalar("money", "money", "money_not_recorded")
+
+    for fname, col, code in (
+        ("givers", "givers", "giver_not_recorded"),
+        ("finishers", "finishers", "finisher_not_recorded"),
+    ):
+        fields[fname] = _oracle_group(oconn, row[col])
+        group_empty = not any(fields[fname][k] for k in ("npcs", "objects", "items"))
+        provenance[fname] = prov(fname, col, row[f"{col}_src"],
+                                  not group_empty, code)
+
+    def json_field(fname: str, col: str, code: str) -> None:
+        present_flag, value = _oj(row[col])
+        fields[fname] = value if present_flag else None
+        provenance[fname] = prov(fname, col, row[f"{col}_src"], present_flag, code)
+
+    json_field("prereq", "prereq", "prereq_not_recorded")
+    json_field("typed_objectives", "typed_objectives", "typed_objectives_not_recorded")
+    json_field("reputation_rewards", "reputation_rewards", "reputation_not_recorded")
+
+    rewards_present, reward_entries = _oj(row["item_rewards"])
+    if rewards_present and isinstance(reward_entries, list):
+        fields["rewards"] = [
+            {
+                "id": int(e["id"]),
+                "name": _oracle_named(oconn, "items", [int(e["id"])])[0]["name"],
+                "kind": e.get("kind"),
+                "count": e.get("count"),
+            }
+            for e in reward_entries
+            if isinstance(e, dict) and isinstance(e.get("id"), int)
+        ]
+    else:
+        fields["rewards"] = None
+    provenance["rewards"] = prov("rewards", "item_rewards", row["item_rewards_src"],
+                                  rewards_present, "rewards_not_recorded")
+
+    fields["xp"] = None
+    provenance["xp"] = _wprov(
+        "oracle", "oracle:quests.xp", None, "not_available",
+        "xp_not_in_oracle", ORACLE_REASONS["xp_not_in_oracle"])
+
+    fields["in_client_questv2"] = in_client
+    provenance["in_client_questv2"] = _wprov(
+        "client", "client:QuestV2.ID", client_version, "available",
+        locale=m.get("locale"), exported_at=m.get("exported_at"))
+
+    missing: list[str] = []
+    if fields["title"] is None:
+        missing.append("title")
+    if fields["level"] is None:
+        missing.append("level")
+    if fields["zone_id"] is None:
+        missing.append("zone_id")
+    if fields["objective_text"] is None:
+        missing.append("objective_text")
+    if not any(fields["givers"][k] for k in ("npcs", "objects", "items")):
+        missing.append("givers")
+    if not any(fields["finishers"][k] for k in ("npcs", "objects", "items")):
+        missing.append("finishers")
+
+    gaps: list[str] = []
+    for p in provenance.values():
+        code = p.get("reason_code")
+        if code and code != "xp_not_in_oracle" and code not in gaps:
+            gaps.append(code)
+    if (fields["zone_id"] is not None and fields["zone_name"] is None
+            and "zone_name_not_resolved" not in gaps):
+        gaps.append("zone_name_not_resolved")
+    if not in_client and "not_in_client_questv2" not in gaps:
+        gaps.append("not_in_client_questv2")
+
+    world_available = any(p.startswith("world:") for p in present_in)
+    rec = _base("quest", quest_id, m)
+    rec.update({
+        "world": block,
+        "oracle": oracle,
+        "oracle_conflicts": conflicts,
+        "layers": {**LAYER_STATUS, "client": "available",
+                   "world": "available" if world_available else "not_available",
+                   "oracle": "available"},
+        "availability": "partial" if missing else "available",
+        "fields": fields,
+        "missing": missing,
+        "provenance": provenance,
+        "gaps": gaps,
+    })
+    return rec
+
+
+def _oracle_spawns_summary(raw: Any) -> dict[str, Any] | None:
+    """{point_count, zones} from oracle spawn points; zones are point maps."""
+    present_flag, points = _oj(raw)
+    if not present_flag or not isinstance(points, list):
+        return None
+    zones = sorted({
+        int(p["map"]) for p in points
+        if isinstance(p, dict) and isinstance(p.get("map"), int)
+    })
+    return {"point_count": len(points), "zones": zones}
+
+
+def _oracle_npc_object(client_conn: sqlite3.Connection, oconn: sqlite3.Connection,
+                       kind: str, ident: int) -> dict[str, Any]:
+    """Shared oracle NPC/object builder; see ``oracle_quest`` for the contract."""
+    is_npc = kind == "npc"
+    table = "npcs" if is_npc else "objects"
+    client_table = "Creature" if is_npc else "GameObjects"
+    client_missing_key = (
+        "client_row_missing_creature" if is_npc else "client_row_missing_gameobjects"
+    )
+    core_fields = NPC_CORE_FIELDS if is_npc else OBJECT_CORE_FIELDS
+
+    m = meta(client_conn)
+    client_version = m.get("build_version")
+    ometa = _oracle_meta(oconn)
+    conflicts = _oracle_conflicts(oconn, kind, ident)
+    client_present, client_name = _client_named(client_conn, client_table, ident)
+    if client_name is None:
+        client_present = False
+    client_source = f"client:{client_table}.Name_lang"
+    row = oconn.execute(f"SELECT * FROM {table} WHERE id = ?", (ident,)).fetchone()
+
+    def prov(col: str, src: Any, present: bool, code: str) -> dict[str, Any]:
+        return _oracle_prov(ometa, m, f"oracle:{table}.{col}", src, present, code)
+
+    def client_ok() -> dict[str, Any]:
+        return _wprov("client", client_source, client_version, "available",
+                      locale=m.get("locale"), exported_at=m.get("exported_at"))
+
+    def finish(fields: dict[str, Any], provenance: dict[str, Any],
+               missing: list[str], gaps: list[str], block_present: Any,
+               world_available: bool) -> dict[str, Any]:
+        block, oracle, _ = _oracle_blocks(ometa, block_present, client_version)
+        rec = _base(kind, ident, m)
+        rec.update({
+            "world": block,
+            "oracle": oracle,
+            "oracle_conflicts": conflicts,
+            "layers": {**LAYER_STATUS, "client": "available",
+                       "world": "available" if world_available else "not_available",
+                       "oracle": "available"},
+            "availability": "partial" if missing else "available",
+            "fields": fields,
+            "missing": missing,
+            "provenance": provenance,
+            "gaps": gaps,
+        })
+        return rec
+
+    if row is None and not client_present:
+        block, oracle, _ = _oracle_blocks(ometa, None, client_version)
+        rec = _base(kind, ident, m)
+        rec.update({
+            "world": block,
+            "oracle": oracle,
+            "oracle_conflicts": conflicts,
+            "layers": {**LAYER_STATUS, "client": "available",
+                       "world": "available", "oracle": "available"},
+            "availability": "not_available",
+            "fields": {},
+            "missing": ["record"],
+            "provenance": {},
+            "gaps": [f"{kind}_not_found"],
+        })
+        return rec
+
+    fields: dict[str, Any] = {}
+    provenance: dict[str, Any] = {}
+    code_missing = "oracle_row_missing"
+
+    if row is None:
+        # Client-only: name from the client, oracle fields honestly missing.
+        fields["name"] = client_name
+        fields["client_name"] = client_name
+        fields["name_conflict"] = False
+        if is_npc:
+            fields["level"] = None
+            fields["level_min"] = None
+            fields["level_max"] = None
+            fields["subname"] = None
+        else:
+            fields["type"] = None
+        fields["zone_id"] = None
+        fields["zone_kind"] = None
+        fields["zone_name"] = None
+        fields["zone_name_source"] = None
+        fields["spawns"] = None
+        if is_npc:
+            fields["gives_quests"] = []
+            fields["finishes_quests"] = []
+        else:
+            fields["linked_quests"] = []
+        provenance["name"] = client_ok()
+        provenance["client_name"] = client_ok()
+        provenance["name_conflict"] = _wprov(
+            "derived", f"derived: oracle:{table}.name vs {client_source}", None,
+            "available")
+        na_cols = [("zone_id", "zone"), ("spawns", "spawns")]
+        if is_npc:
+            na_cols += [("level", "level"), ("level_min", "level"),
+                        ("level_max", "level"), ("subname", "subname")]
+        else:
+            na_cols.append(("type", "type"))
+        for fname, col in na_cols:
+            provenance[fname] = prov(col, None, False, code_missing)
+        provenance["zone_kind"] = _wprov(
+            "derived", f"derived: sign of oracle:{table}.zone", None,
+            "not_available", code_missing, ORACLE_REASONS[code_missing])
+        zn_prov = _oracle_prov(ometa, m, "client:AreaTable.AreaName_lang", None,
+                               False, code_missing)
+        provenance["zone_name"] = zn_prov
+        provenance["zone_name_source"] = zn_prov
+        list_cols = ("gives_quests", "finishes_quests") if is_npc else ("linked_quests",)
+        for fname in list_cols:
+            provenance[fname] = _wprov(
+                "derived", f"derived: oracle:quests (kind={'npc' if is_npc else 'object'})",
+                None, "not_available", code_missing, ORACLE_REASONS[code_missing])
+        missing = [f for f in core_fields if fields[f] is None]
+        return finish(fields, provenance, missing, [code_missing], None, False)
+
+    _, oracle, present_in = _oracle_blocks(ometa, row["present_in"], client_version)
+
+    # Name: the oracle value wins; the client name is kept beside it.
+    fields["name"] = row["name"]
+    provenance["name"] = prov("name", row["name_src"], row["name"] is not None,
+                              "name_not_recorded")
+    fields["client_name"] = client_name if client_present else None
+    provenance["client_name"] = (
+        client_ok() if client_present else
+        _wprov("client", client_source, client_version, "not_available",
+               "client_row_missing", ORACLE_REASONS[client_missing_key])
+    )
+    fields["name_conflict"] = bool(
+        row["name"] is not None and client_present and client_name is not None
+        and row["name"] != client_name
+    )
+    provenance["name_conflict"] = _wprov(
+        "derived", f"derived: oracle:{table}.name vs {client_source}", None, "available")
+
+    if is_npc:
+        lo, hi = row["level_min"], row["level_max"]
+        if lo is None and hi is None:
+            level_str = None
+        elif lo is None or hi is None or lo == hi:
+            level_str = str(lo if lo is not None else hi)
+        else:
+            level_str = f"{lo}-{hi}"
+        fields["level"] = level_str
+        fields["level_min"] = lo
+        fields["level_max"] = hi
+        level_prov = prov("level", row["level_src"], level_str is not None,
+                          "level_not_recorded")
+        provenance["level"] = level_prov
+        provenance["level_min"] = level_prov
+        provenance["level_max"] = level_prov
+        fields["subname"] = row["subname"]
+        provenance["subname"] = prov("subname", row["subname_src"],
+                                     row["subname"] is not None,
+                                     "subname_not_recorded")
+    else:
+        fields["type"] = row["type"]
+        provenance["type"] = prov("type", row["type_src"], row["type"] is not None,
+                                  "type_not_recorded")
+
+    fields["zone_id"] = row["zone"]
+    provenance["zone_id"] = prov("zone", row["zone_src"], row["zone"] is not None,
+                                 "zone_not_recorded")
+    fields["zone_kind"] = _zone_kind(row["zone"])
+    provenance["zone_kind"] = (
+        _wprov("derived", f"derived: sign of oracle:{table}.zone", None, "available")
+        if row["zone"] is not None else
+        _wprov("derived", f"derived: sign of oracle:{table}.zone", None,
+               "not_available", "zone_not_recorded", ORACLE_REASONS["zone_not_recorded"])
+    )
+    zn, zn_src, zn_prov = _zone_name_fields(client_conn, row["zone"], m, ORACLE_REASONS)
+    fields["zone_name"] = zn
+    fields["zone_name_source"] = zn_src
+    provenance["zone_name"] = zn_prov
+    provenance["zone_name_source"] = zn_prov
+
+    fields["spawns"] = _oracle_spawns_summary(row["spawns"])
+    provenance["spawns"] = prov("spawns", row["spawn_src"],
+                                fields["spawns"] is not None, "spawns_missing")
+
+    if is_npc:
+        gives: list[dict[str, Any]] = []
+        finishes: list[dict[str, Any]] = []
+        for qrow in oconn.execute("SELECT id, title, givers, finishers FROM quests ORDER BY id"):
+            qid = int(qrow["id"])
+            for col, acc in (("givers", gives), ("finishers", finishes)):
+                _, entries = _oj(qrow[col])
+                if isinstance(entries, list) and any(
+                    isinstance(e, dict) and e.get("kind") == "npc" and e.get("id") == ident
+                    for e in entries
+                ):
+                    acc.append({"id": qid, "title": qrow["title"]})
+        fields["gives_quests"] = gives
+        fields["finishes_quests"] = finishes
+        for fname in ("gives_quests", "finishes_quests"):
+            provenance[fname] = _wprov(
+                "derived",
+                "derived: oracle:quests givers/finishers (kind=npc) + oracle:quests.title",
+                None, "available")
+    else:
+        linked: list[dict[str, Any]] = []
+        links_present, qids = _oj(row["quest_ids"])
+        if not links_present or not isinstance(qids, list):
+            fields["linked_quests"] = []
+            provenance["linked_quests"] = prov(
+                "quest_ids", row["quest_ids_src"], False, "quest_links_not_recorded")
+        else:
+            for qid in sorted({int(v) for v in qids if isinstance(v, int) and not isinstance(v, bool)}):
+                qrow = oconn.execute(
+                    "SELECT title, givers, finishers FROM quests WHERE id = ?", (qid,)
+                ).fetchone()
+                if qrow is None:
+                    linked.append({"id": qid, "title": None, "role": "unclassified"})
+                    continue
+                roles = {}
+                for col, role in (("givers", "starts"), ("finishers", "ends")):
+                    _, entries = _oj(qrow[col])
+                    roles[role] = isinstance(entries, list) and any(
+                        isinstance(e, dict) and e.get("kind") == "object" and e.get("id") == ident
+                        for e in entries
+                    )
+                if roles["starts"] and roles["ends"]:
+                    role = "starts_and_ends"
+                elif roles["starts"]:
+                    role = "starts"
+                elif roles["ends"]:
+                    role = "ends"
+                else:
+                    role = "unclassified"
+                linked.append({"id": qid, "title": qrow["title"], "role": role})
+            fields["linked_quests"] = linked
+            provenance["linked_quests"] = prov(
+                "quest_ids", row["quest_ids_src"], True, "quest_links_not_recorded")
+
+    missing = [f for f in core_fields if fields.get(f) is None]
+    gaps: list[str] = []
+    for p in provenance.values():
+        code = p.get("reason_code")
+        if code and code not in gaps:
+            gaps.append(code)
+    if fields["zone_id"] is not None and fields.get("zone_name") is None \
+            and "zone_name_not_resolved" not in gaps:
+        gaps.append("zone_name_not_resolved")
+    if fields["name_conflict"] and "name_conflict" not in gaps:
+        gaps.append("name_conflict")
+    world_available = any(p.startswith("world:") for p in present_in)
+    return finish(fields, provenance, missing, gaps, row["present_in"], world_available)
+
+
+def oracle_npc(client_conn: sqlite3.Connection, oconn: sqlite3.Connection,
+               npc_id: int) -> dict[str, Any]:
+    """One NPC record from the Oracle synthesis. See ``oracle_quest``."""
+    return _oracle_npc_object(client_conn, oconn, "npc", npc_id)
+
+
+def oracle_object(client_conn: sqlite3.Connection, oconn: sqlite3.Connection,
+                  object_id: int) -> dict[str, Any]:
+    """One object record from the Oracle synthesis. See ``oracle_quest``."""
+    return _oracle_npc_object(client_conn, oconn, "object", object_id)
+
