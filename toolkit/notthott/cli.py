@@ -48,6 +48,11 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="optional JSON session file to load and update (follow-ups/corrections)",
     )
+    pk.add_argument(
+        "--world-db",
+        default=None,
+        help="optional world-layer SQLite (read-only; enables the area intent)",
+    )
 
     pg = sub.add_parser("gaps", help="list the gap registry")
     pg.add_argument("--status", help="filter by status (e.g. open, accepted, tool-limitation)")
@@ -245,7 +250,19 @@ def main(argv: list[str] | None = None) -> int:
                     except (OSError, json.JSONDecodeError) as exc:
                         print(f"notthott: bad session {args.session}: {exc}", file=sys.stderr)
                         return 2
-            result = ask.ask(conn, args.query, state=state)
+            world_conn = None
+            if getattr(args, "world_db", None):
+                try:
+                    world_conn = sqlite3.connect(f"file:{args.world_db}?mode=ro", uri=True)
+                    world_conn.row_factory = sqlite3.Row
+                except sqlite3.Error as exc:
+                    print(f"notthott: cannot open world db {args.world_db}: {exc}", file=sys.stderr)
+                    return 2
+            try:
+                result = ask.ask(conn, args.query, state=state, world_conn=world_conn)
+            finally:
+                if world_conn is not None:
+                    world_conn.close()
             if args.session:
                 session_path.write_text(
                     json.dumps(result.get("session"), indent=2, ensure_ascii=False) + "\n",

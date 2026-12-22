@@ -604,6 +604,165 @@ components:
           type: [integer, 'null']
         quality_id:
           type: [integer, 'null']
+    AskAreaView:
+      type: object
+      description: >-
+        Typed `area` answer: one synthesised zone+level lookup over the
+        world layer. `rows` is capped (see `cap`) with `total_matching`
+        always disclosed; `suggestions` (at most 2) appear only on a zero
+        match; `gaps` name what the world layer does not hold instead of
+        filling it in.
+      required: [kind, zone, zone_candidates, filters, total_matching, cap, by_level_band, rows, suggestions, gaps]
+      properties:
+        kind:
+          type: string
+          enum: [area]
+        zone:
+          anyOf:
+            - $ref: '#/components/schemas/AskAreaZone'
+            - type: 'null'
+        zone_candidates:
+          type: array
+          items:
+            $ref: '#/components/schemas/AskAreaZoneCandidate'
+        filters:
+          $ref: '#/components/schemas/AskAreaFilters'
+        total_matching:
+          type: [integer, 'null']
+        cap:
+          type: integer
+        by_level_band:
+          type: array
+          items:
+            $ref: '#/components/schemas/AskAreaBand'
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/AskAreaRow'
+        suggestions:
+          type: array
+          maxItems: 2
+          items:
+            $ref: '#/components/schemas/AskAreaSuggestion'
+        gaps:
+          type: array
+          items:
+            $ref: '#/components/schemas/AskAreaGap'
+        source_fragment:
+          type: [string, 'null']
+    AskAreaZone:
+      type: object
+      required: [id, name, continent_id, parent_area_id, faction_group_mask]
+      properties:
+        id:
+          type: integer
+        name:
+          type: [string, 'null']
+        continent_id:
+          type: [integer, 'null']
+        parent_area_id:
+          type: [integer, 'null']
+        faction_group_mask:
+          type: [integer, 'null']
+    AskAreaZoneCandidate:
+      type: object
+      required: [id, name, quest_count]
+      properties:
+        id:
+          type: integer
+        name:
+          type: [string, 'null']
+        continent_id:
+          type: [integer, 'null']
+        parent_area_id:
+          type: [integer, 'null']
+        faction_group_mask:
+          type: [integer, 'null']
+        quest_count:
+          type: integer
+    AskAreaFilters:
+      type: object
+      required: [zone_id, level, level_min, level_max]
+      properties:
+        zone_id:
+          type: [integer, 'null']
+        level:
+          type: [integer, 'null']
+          description: Single requested level, when one was asked; its band is level +/- 2.
+        level_min:
+          type: [integer, 'null']
+        level_max:
+          type: [integer, 'null']
+    AskAreaBand:
+      type: object
+      required: [min, max, count]
+      properties:
+        min:
+          type: integer
+        max:
+          type: integer
+        count:
+          type: integer
+    AskAreaRow:
+      type: object
+      required: [id, title, level, side, giver, giver_ids, objective_text, has_objective_text, provenance]
+      properties:
+        id:
+          type: integer
+        title:
+          type: [string, 'null']
+        level:
+          type: [integer, 'null']
+        side:
+          type: [string, 'null']
+          description: World-layer side when recorded; null in world v1/v2 (named as a gap).
+        giver:
+          anyOf:
+            - $ref: '#/components/schemas/AskAreaGiver'
+            - type: 'null'
+        giver_ids:
+          type: array
+          items:
+            type: integer
+        objective_text:
+          type: [string, 'null']
+        has_objective_text:
+          type: boolean
+        provenance:
+          type: object
+          required: [source, target_build]
+          properties:
+            source:
+              type: [string, 'null']
+            target_build:
+              type: [string, 'null']
+    AskAreaGiver:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: integer
+        name:
+          type: [string, 'null']
+    AskAreaSuggestion:
+      type: object
+      required: [zone_id, name, count_in_band]
+      properties:
+        zone_id:
+          type: integer
+        name:
+          type: [string, 'null']
+        count_in_band:
+          type: integer
+    AskAreaGap:
+      type: object
+      required: [code, count]
+      properties:
+        code:
+          type: string
+          enum: [objective_text_missing, giver_not_recorded, side_not_recorded, world_layer_unavailable]
+        count:
+          type: [integer, 'null']
     Availability:
       type: string
       enum: [available, partial, not_available, stale, conflicting]

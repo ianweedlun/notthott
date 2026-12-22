@@ -19,6 +19,7 @@ import argparse
 import csv
 import json
 import re
+import sqlite3
 import sys
 import time
 from pathlib import Path
@@ -49,6 +50,14 @@ FIELDNAMES = [
     "search_term",
     "notes",
     "expected_suggestion_ids",
+    "expected_area_zone_id",
+    "expected_area_count",
+    "expected_area_quest_ids",
+    "expected_area_level_min",
+    "expected_area_level_max",
+    "expected_area_suggestion_zone_ids",
+    "expected_area_gap_codes",
+    "expected_area_candidate_zone_ids",
 ]
 
 PARSE_FAIL_REASONS = {
@@ -92,7 +101,7 @@ def _actual_candidates(result: dict) -> list[int]:
     return [int(c["id"]) for c in (result.get("candidates") or []) if "id" in c]
 
 
-def _check_row(row: dict, result: dict, check_suggestions: bool = False) -> list[str]:
+def _check_row(row: dict, result: dict, check_suggestions: bool = False, check_area: bool = False) -> list[str]:
     failures: list[str] = []
     if row["expected_status"] != result["status"]:
         failures.append(f"status: expected {row['expected_status']}, got {result['status']}")
@@ -150,6 +159,44 @@ def _check_row(row: dict, result: dict, check_suggestions: bool = False) -> list
                 f"session entity: expected {expected_session_entity}, got {actual_session_entity}"
             )
 
+
+    # Typed `area` view (ask-eval-05+): checked only when the template carries
+    # the columns, so run-02/03/04 keep their exact original checks. An empty
+    # expectation means "none/null" for the list/id fields.
+    if check_area:
+        view = result.get("view") if isinstance(result.get("view"), dict) else {}
+        zone = view.get("zone") if isinstance(view.get("zone"), dict) else None
+        def _expect_id_list(column, actual):
+            expected = [part.strip() for part in (row.get(column) or "").split(";") if part.strip()]
+            if [str(a) for a in actual] != expected:
+                failures.append(f"{column}: expected {expected}, got {[str(a) for a in actual]}")
+        expected_zone = (row.get("expected_area_zone_id") or "").strip()
+        actual_zone = "" if zone is None else str(zone.get("id"))
+        if actual_zone != expected_zone:
+            failures.append(f"area zone id: expected {expected_zone!r}, got {actual_zone!r}")
+        expected_count = (row.get("expected_area_count") or "").strip()
+        actual_count = view.get("total_matching")
+        if expected_count:
+            if actual_count is None or int(actual_count) != int(expected_count):
+                failures.append(f"area count: expected {expected_count}, got {actual_count}")
+        elif actual_count is not None and result.get("intent") == "area":
+            failures.append(f"area count: expected none, got {actual_count}")
+        _expect_id_list("expected_area_quest_ids", [r.get("id") for r in (view.get("rows") or []) if isinstance(r, dict)])
+        filters = view.get("filters") or {}
+        for column, key in (("expected_area_level_min", "level_min"), ("expected_area_level_max", "level_max")):
+            expected = (row.get(column) or "").strip()
+            actual = filters.get(key)
+            if expected:
+                if actual is None or int(actual) != int(expected):
+                    failures.append(f"{column}: expected {expected}, got {actual}")
+            elif actual is not None:
+                failures.append(f"{column}: expected none, got {actual}")
+        _expect_id_list("expected_area_suggestion_zone_ids",
+                        [sg.get("zone_id") for sg in (view.get("suggestions") or []) if isinstance(sg, dict)])
+        _expect_id_list("expected_area_gap_codes",
+                        [g.get("code") for g in (view.get("gaps") or []) if isinstance(g, dict)])
+        _expect_id_list("expected_area_candidate_zone_ids",
+                        [cand.get("id") for cand in (view.get("zone_candidates") or []) if isinstance(cand, dict)])
     # Suggested links on a miss (ask-eval-03+): checked only when the template
     # carries the column, so the run-02 rows keep their exact original checks.
     # An empty expectation in such a template means "no suggestions".
@@ -266,6 +313,7 @@ def main() -> int:
     parser.add_argument("--template", default=str(Path(__file__).with_name("ask-eval-template.csv")))
     parser.add_argument("--out", default=None, help="optional JSON report path")
     parser.add_argument("--no-search-baseline", action="store_true", help="skip the same-query search probe")
+    parser.add_argument("--world-db", default=None, help="optional world-layer SQLite (read-only; enables the area intent)")
     args = parser.parse_args()
 
     path = Path(args.template)
@@ -290,6 +338,16 @@ def main() -> int:
     except Exception as exc:  # noqa: BLE001 - CLI should report a clean error
         print(f"ask-eval: cannot open {args.db}: {exc}", file=sys.stderr)
         return 2
+    world_conn = None
+    if args.world_db:
+        try:
+            world_conn = sqlite3.connect(f"file:{args.world_db}?mode=ro", uri=True)
+            world_conn.row_factory = sqlite3.Row
+        except Exception as exc:  # noqa: BLE001
+            print(f"ask-eval: cannot open world db {args.world_db}: {exc}", file=sys.stderr)
+            conn.close()
+            return 2
+    header_keys = set(rows[0]) if rows else set()
 
     results: list[dict[str, Any]] = []
     carry: dict[str, Any] | None = None
@@ -310,7 +368,7 @@ def main() -> int:
                 row_state = setup
 
             started = time.perf_counter()
-            result = ask.ask(conn, row["query"], state=row_state)
+            result = ask.ask(conn, row["query"], state=row_state, world_conn=world_conn)
             latency_ms = (time.perf_counter() - started) * 1000.0
             if chain:
                 carry = result.get("session")
@@ -318,7 +376,8 @@ def main() -> int:
             failures = _check_row(
                 row,
                 result,
-                check_suggestions="expected_suggestion_ids" in (rows[0] or {}),
+                check_suggestions="expected_suggestion_ids" in header_keys,
+                check_area="expected_area_zone_id" in header_keys,
             )
             entry = {
                 "index": index,
@@ -340,6 +399,8 @@ def main() -> int:
             results.append(entry)
     finally:
         conn.close()
+        if world_conn is not None:
+            world_conn.close()
 
     failed = [item for item in results if item["failures"]]
     parse_failures: list[dict[str, Any]] = []

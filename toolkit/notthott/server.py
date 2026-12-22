@@ -20,7 +20,7 @@ from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 from . import ask as ask_engine, fts, manifest, schema, sources
 
@@ -311,6 +311,15 @@ _SHELL_CSS = """
   table { border-collapse: collapse; width: 100%; margin: 10px 0 16px; }
   th, td { border-bottom: 1px solid var(--line); padding: 9px 12px; text-align: left; vertical-align: top; font-size: 13.5px; overflow-wrap: anywhere; }
   th { color: #a7adb6; font-weight: 600; width: 13rem; }
+  .area-bars { margin: 14px 0 6px; }
+  .area-bar-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 11px; }
+  .area-band { min-width: 3.2em; color: var(--muted); font-family: var(--mono); }
+  .area-bar { background: var(--accent-dim); color: var(--accent); border-radius: 4px; padding: 2px 8px; min-width: 2em; font-size: 11px; white-space: nowrap; }
+  .area-tablewrap { overflow-x: auto; }
+  .area-table { min-width: 320px; }
+  .area-sugg { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; font-size: 12px; }
+  .area-sugg a { font-size: 11px; border: 1px solid var(--line2); border-radius: 999px; padding: 4px 10px; text-decoration: none; white-space: nowrap; }
+  .area-gaps { color: var(--muted); font-size: 11px; margin: 8px 0 0; }
   .source-chip { font-size: 11px; font-family: var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; margin-left: 8px; white-space: nowrap; }
   .pin-note { border: 1px solid rgba(201,168,106,.35); background: var(--amber-dim); color: var(--amber);
     border-radius: 8px; padding: 11px 14px; margin: 14px 0; font-size: 13px; }
@@ -1786,7 +1795,7 @@ def _home_html(conn: sqlite3.Connection, world: bool = False) -> str:
 """
 
 
-def _ask_html(conn: sqlite3.Connection, query: str) -> str:
+def _ask_html(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connection | None = None) -> str:
     form = (
         '<div class="omniwrap" style="margin-top:18px"><form class="omni" method="get" action="/ask">'
         '<span class="icon" aria-hidden="true">⌕</span>'
@@ -1810,7 +1819,7 @@ def _ask_html(conn: sqlite3.Connection, query: str) -> str:
             '<p class="muted" style="margin-top:18px">Ask below and the answer lands here — echoed '
             "question, answer, and where it came from. Each question stands on its own.</p></div>"
         )
-    view = _ask_view(conn, query)
+    view = _ask_view(conn, query, world_conn)
     cand_html = ""
     candidates = view.get("candidates") or []
     if candidates:
@@ -1843,7 +1852,7 @@ def _ask_html(conn: sqlite3.Connection, query: str) -> str:
         '<div class="card"><div class="qecho">“' + escape(query) + '”</div>'
         + f'<div class="a-main">{escape(str(view.get("main") or ""))}</div>'
         + f'<div class="a-body">{escape(str(view.get("body") or ""))}</div>'
-        + cand_html + sugg_html
+        + cand_html + sugg_html + _ask_area_html(view.get("view") or {})
         + '<details><summary>Where this came from</summary><div class="trace">'
         + trace_html
         + f'</div><p class="muted" style="margin-top:10px">{escape(str(view.get("session_note") or ""))}</p></details>'
@@ -2269,7 +2278,135 @@ def _ask_clarify_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str
     return main, body, trace
 
 
-def _ask_view(conn: sqlite3.Connection, query: str) -> dict:
+
+def _ask_area_html(view: dict) -> str:
+    """Server-rendered area synthesis: level-band bars + quest table.
+
+    Pure HTML/CSS (no JS dependency): every bar carries its count as text and
+    the table stands alone, so the answer degrades to the table at any width.
+    Zero matches render honest-zero plus neighbour suggestion chips; gaps are
+    named, never filled in.
+    """
+    if not isinstance(view, dict) or view.get("kind") != "area":
+        return ""
+    parts: list[str] = []
+    bands = view.get("by_level_band") or []
+    if bands:
+        peak = max(int(b.get("count") or 0) for b in bands) or 1
+        rows = ""
+        for band in bands:
+            count = int(band.get("count") or 0)
+            width = max(4, round(count * 100 / peak))
+            rows += (
+                f'<div class="area-bar-row"><span class="area-band">{escape(str(band.get("min")))}–{escape(str(band.get("max")))}</span>'
+                f'<span class="area-bar" style="width:{width}%">{count}</span></div>'
+            )
+        parts.append(f'<div class="area-bars" aria-label="Quest count by level band">{rows}</div>')
+    quest_rows = view.get("rows") or []
+    if quest_rows:
+        trs = ""
+        for quest in quest_rows:
+            title = escape(str(quest.get("title") or quest.get("id")))
+            level = quest.get("level")
+            side = quest.get("side") or "not recorded"
+            giver = quest.get("giver") or {}
+            if giver.get("id") is not None:
+                giver_html = f'<a href="/npcs/{int(giver["id"])}">{escape(str(giver.get("name") or giver["id"]))}</a>'
+            else:
+                giver_html = "not recorded"
+            prov = (quest.get("provenance") or {})
+            chip = prov.get("source") or "unknown"
+            if prov.get("target_build"):
+                chip = f"{chip} · {prov['target_build']}"
+            trs += (
+                f'<tr><td><a href="/quests/{int(quest["id"])}">{title}</a></td>'
+                f'<td>{escape(str(level)) if level is not None else "not recorded"}</td>'
+                f'<td>{escape(str(side))}</td><td>{giver_html}</td>'
+                f'<td><span class="source-chip">{escape(str(chip))}</span></td></tr>'
+            )
+        total = view.get("total_matching")
+        caption = f'Quests in this area (showing {len(quest_rows)} of {total}).' if total is not None else "Quests in this area."
+        parts.append(
+            f'<div class="area-tablewrap"><table class="area-table"><caption>{escape(caption)}</caption>'
+            '<thead><tr><th>Title</th><th>Level</th><th>Side</th><th>Giver</th><th>Source</th></tr></thead>'
+            f"<tbody>{trs}</tbody></table></div>"
+        )
+    candidates = view.get("zone_candidates") or []
+    if candidates:
+        links = ", ".join(
+            f'<a href="/ask?q={escape(quote(f"What quests are in zone {int(c["id"])}?", safe=""), quote=True)}">zone {int(c["id"])} — {escape(str(c.get("name") or ""))}</a>'
+            for c in candidates
+        )
+        parts.append(f'<div class="area-sugg">Ambiguous zone name; use an ID: {links}</div>')
+    suggestions = view.get("suggestions") or []
+    if suggestions:
+        filters = view.get("filters") or {}
+        lo, hi = filters.get("level_min"), filters.get("level_max")
+        chips = ""
+        for sugg in suggestions:
+            name = str(sugg.get("name") or f"zone {sugg.get('zone_id')}")
+            if lo is not None and hi is not None:
+                q = f"What quests are in zone {int(sugg['zone_id'])} at levels {lo}-{hi}?"
+            else:
+                q = f"What quests are in zone {int(sugg['zone_id'])}?"
+            chips += f'<a href="/ask?q={escape(quote(q, safe=""), quote=True)}">{escape(name)} ({int(sugg.get("count_in_band") or 0)})</a>'
+        parts.append(f'<div class="area-sugg">Neighbouring zones with quests at this level: {chips}</div>')
+    gaps = view.get("gaps") or []
+    if gaps:
+        labels = {"objective_text_missing": "objective text not recorded", "giver_not_recorded": "giver not recorded",
+                  "side_not_recorded": "side not recorded in the world layer", "world_layer_unavailable": "world layer unavailable"}
+        notes = []
+        for gap in gaps:
+            label = labels.get(str(gap.get("code")), str(gap.get("code")))
+            count = gap.get("count")
+            notes.append(f"{label} ({count} matching)" if count is not None else label)
+        parts.append(f'<p class="area-gaps">Gaps: {escape("; ".join(notes))}.</p>')
+    return "".join(parts)
+
+
+def _ask_area_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
+    view = result.get("view") or {}
+    zone = view.get("zone") or {}
+    filters = view.get("filters") or {}
+    zone_name = zone.get("name") or "this area"
+    band = ""
+    if filters.get("level_min") is not None and filters.get("level_max") is not None:
+        if filters.get("level") is not None:
+            band = f" at levels {filters['level_min']}–{filters['level_max']} (level {filters['level']} ±2)"
+        else:
+            band = f" at levels {filters['level_min']}–{filters['level_max']}"
+    total = view.get("total_matching")
+    trace = [f"area · {zone_name} · {zone.get('id')}"] if zone else ["area · unresolved zone"]
+    gaps = view.get("gaps") or []
+    if gaps:
+        trace.append("gaps · " + ", ".join(f"{g.get('code')} ({g.get('count')})" for g in gaps))
+    trace.append(f"build · {build.get('version')}")
+    trace.append(f"hotfix · {hotfix.get('status')}")
+    status = result.get("status")
+    if status == "ambiguous":
+        names = ", ".join(f"{c.get('name')} (zone {c.get('id')})" for c in (view.get("zone_candidates") or []))
+        return (f"Ambiguous zone: {zone_name}", f"The zone name matches more than one area{band}: {names}. Use a zone ID; no zone was picked.", trace)
+    if status == "clarify":
+        return (f"More detail needed — {zone_name}", f"The area query could not be answered as asked. Reason: {result.get('reason')}.", trace)
+    if status == "not_found":
+        if result.get("reason") == "area_zone_not_found":
+            return (f"No such zone{band}", f"No area in the pinned export matches “{view.get('source_fragment') or zone_name}”. Reported, not guessed.", trace)
+        sugg = ", ".join(str(sg.get("name")) for sg in (view.get("suggestions") or []))
+        body = f"0 quests in {zone_name}{band} in the world layer."
+        if sugg:
+            body += f" Neighbouring zones with quests at this level: {sugg}."
+        return (f"0 quests in {zone_name}{band}", body, trace)
+    main = f"{total} quests in {zone_name}{band}"
+    body = f"{len(view.get('rows') or [])} shown of {total} matching quests in {zone_name}{band}, ordered by level then ID."
+    bands = view.get("by_level_band") or []
+    if bands:
+        body += " By level band: " + ", ".join(f"{b.get('min')}–{b.get('max')}: {b.get('count')}" for b in bands) + "."
+    if gaps:
+        body += " Gaps are listed under the table, not filled in."
+    return main, body, trace
+
+
+def _ask_view(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connection | None = None) -> dict:
     """Project the deterministic ask engine onto a stable JSON shape.
 
     The HTTP route is single-turn and stateless: it calls ``ask.ask`` with no
@@ -2279,12 +2416,14 @@ def _ask_view(conn: sqlite3.Connection, query: str) -> dict:
     the build/provenance fields the other routes already carry. A miss is data,
     not an HTTP error, so the caller still returns 200.
     """
-    result = ask_engine.ask(conn, query)
+    result = ask_engine.ask(conn, query, world_conn=world_conn)
     status = result.get("status")
     intent = result.get("intent")
     build, hotfix, exported_at = _ask_build(schema.meta(conn))
 
-    if status in ("answered", "partial") and intent in ("compare.items", "compare.spells"):
+    if intent == "area":
+        main, body, trace = _ask_area_view(result, build, hotfix)
+    elif status in ("answered", "partial") and intent in ("compare.items", "compare.spells"):
         main, body, trace = _ask_compare_view(result, build, hotfix)
     elif intent == "rank.items" and status in ("answered", "not_found"):
         main, body, trace = _ask_rank_view(result, build, hotfix)
@@ -2311,6 +2450,7 @@ def _ask_view(conn: sqlite3.Connection, query: str) -> dict:
             for s in (result.get("suggestions") or [])
         ],
         "rank": result.get("rank"),
+        "view": result.get("view"),
         "session_mode": "stateless",
         "session_note": (
             "HTTP ask is single-turn; follow-up/correction resolution is CLI-only "
@@ -2575,7 +2715,13 @@ class SliceHandler(BaseHTTPRequestHandler):
 
             if path == "/ask":
                 query = self._one(qs, "q")
-                self._send_html(200, _html_page("Ask", _ask_html(conn, query), drawer_html=_banner_html(conn), icons_enabled=bool(self.icons_dir)))
+                ask_wconn = self._open_world() if self.world_db else None
+                try:
+                    ask_body = _ask_html(conn, query, ask_wconn)
+                finally:
+                    if ask_wconn is not None:
+                        ask_wconn.close()
+                self._send_html(200, _html_page("Ask", ask_body, drawer_html=_banner_html(conn), icons_enabled=bool(self.icons_dir)))
                 return
 
             if path == "/search":
@@ -2652,7 +2798,13 @@ class SliceHandler(BaseHTTPRequestHandler):
                 if not query.strip():
                     self._send_json({"error": "query_required"}, 400)
                     return
-                self._send_json(_ask_view(conn, query))
+                ask_wconn = self._open_world() if self.world_db else None
+                try:
+                    ask_payload = _ask_view(conn, query, ask_wconn)
+                finally:
+                    if ask_wconn is not None:
+                        ask_wconn.close()
+                self._send_json(ask_payload)
                 return
 
             if path.startswith("/api/v1/items/") or path.startswith("/api/v1/spells/"):
