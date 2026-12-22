@@ -145,7 +145,7 @@ Open legal items: public-display basis for client data; art/icon policy; API dis
 - **Public-display basis:** unresolved. Need written Blizzard permission/fansite agreement, or a different data strategy (registered API-only or original/user-generated only). This is the critical path.
 - **API auth/rate limits and public API terms:** public API blocked. Any API must be a registered, compliant Application under the 2019-10-01 ToU: 36,000 calls/hour, 30-day maximum TTL, dynamic data, no premium/charges/monetization, privacy policy, breach notice, attribution, no Blizzard trademark in title/URL.
 - **Annotation license:** CC BY 4.0 proposed; contributor agreement required; annotations never override oracles. Not settled.
-- **Code license:** repo is AGPL-3.0; MIT/Apache-2.0 is proposed. Decision required before shipping; AGPL has a network source obligation. Update `LICENSE`/`pyproject.toml`/NOTICE accordingly.
+- **Code license:** decided 2026-12-22 — **AGPL-3.0** (owner). Rationale on record: people may improve the code and run their own copy, but must not keep their changes to themselves (AGPL §13 network source obligation). `LICENSE` stays AGPL-3.0; `toolkit/pyproject.toml` declares `AGPL-3.0-only`; MIT/Apache-2.0 is no longer proposed. World-layer data keeps its own attribution in `THIRD_PARTY-NOTICES.md`; the code license does not relicence Blizzard client data or client art.
 - **Donation policy and self-host data boundary:** no monetization tied to data; donations later only with review. Self-host code/schema; data only under a separate license/permission; no bulk export.
 - **Art/icon policy:** optional icons/screenshots under owner risk acceptance; outside repo/build/source; no asset pack/downloads; text-only fallback.
 - **Name/domain/trademark:** "Notthott" is in use by the owner's other projects; clearance search and domain check required; avoid Blizzard marks in title/URL; non-endorsement disclaimer.
@@ -219,6 +219,6 @@ Copy into a new session:
 | `t_400d756b` Ask scope v2: spell compare + item rank queries (eval-first) | bender | gated | `t_529d271b` |
 | `t_b09212cf` Build quest/NPC/object detail pages on the world layer | bender | gated | `t_928cd903`, `t_8cab4652` |
 
-**Owner calls still open (PLAN §9):** code license (repo ships AGPL-3.0 today; MIT/Apache-2.0 proposed), public host + deploy timing (PLAN §8 still says no public deployment), and the name/trademark decision informed by `NAME-CLEARANCE.md` when it lands.
+**Owner calls still open (PLAN §9):** public host + deploy timing (PLAN §8 still says no public deployment), and the name/trademark decision informed by `NAME-CLEARANCE.md` when it lands.
 
-**Settled (owner, 2026-12-22):** public domain is **notthott.bot** (owned; use when there is something to show publicly). Owning the domain is not trademark clearance — `t_7be4c8a1` keeps the trademark + collision check and dropped the domain-availability step.
+**Settled (owner, 2026-12-22):** public domain is **notthott.bot** (owned; use when there is something to show publicly). Owning the domain is not trademark clearance — `t_7be4c8a1` keeps the trademark + collision check and dropped the domain-availability step. Code license is **AGPL-3.0** — improve and self-host freely, but hosted forks must publish their source (PLAN §9).
