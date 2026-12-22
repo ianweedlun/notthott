@@ -101,6 +101,7 @@ class ContractTests(unittest.TestCase):
                 "/api/v1/quests/{questId}",
                 "/api/v1/npcs/{npcId}",
                 "/api/v1/objects/{objectId}",
+                "/zones/{zoneId}",
                 "/api/v1/search",
                 "/api/v1/ask",
                 "/api/v1/manifest",
