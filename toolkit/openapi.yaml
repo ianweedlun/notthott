@@ -136,7 +136,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/QuestRecord'
         '503':
-          description: World layer unavailable (`world_unavailable`)
+          description: Layer unavailable (`world_unavailable`, or `oracle_unavailable` when `--oracle` is set but unreadable)
           content:
             application/json:
               schema:
@@ -179,7 +179,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/NpcRecord'
         '503':
-          description: World layer unavailable (`world_unavailable`)
+          description: Layer unavailable (`world_unavailable`, or `oracle_unavailable` when `--oracle` is set but unreadable)
           content:
             application/json:
               schema:
@@ -222,7 +222,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ObjectRecord'
         '503':
-          description: World layer unavailable (`world_unavailable`)
+          description: Layer unavailable (`world_unavailable`, or `oracle_unavailable` when `--oracle` is set but unreadable)
           content:
             application/json:
               schema:
@@ -876,6 +876,16 @@ components:
           type: integer
         name:
           type: [string, 'null']
+        kind:
+          type: [string, 'null']
+          description: >-
+            Oracle mode only: reward kind (`item` or `choice`) for quest
+            `rewards` entries; null/absent in world modes.
+        count:
+          type: [integer, 'null']
+          description: >-
+            Oracle mode only: reward count as recorded by the winning
+            layer; null when that layer records no count (never invented).
     Provenance:
       type: object
       required: [layer, source, status]
@@ -961,6 +971,21 @@ components:
           type: [string, 'null']
         world:
           $ref: '#/components/schemas/WorldBlock'
+        oracle:
+          $ref: '#/components/schemas/OracleBlock'
+          description: >-
+            Present only in oracle mode (`--oracle` set): synthesis rules
+            version, generation time, and the layers that had a row for
+            this ID (`present_in`).
+        oracle_conflicts:
+          type: array
+          description: >-
+            Present only in oracle mode: the conflicts-ledger rows for
+            this record (`oracle_conflicts` in the Oracle DB), one entry
+            per conflicting field/other layer. Empty when the ledger
+            records no conflict for this record.
+          items:
+            $ref: '#/components/schemas/OracleConflictEntry'
         layers:
           type: object
           additionalProperties:
@@ -1019,6 +1044,36 @@ components:
           description: Client/source value; may be null.
         secondary:
           description: Secondary source value; may be null.
+    OracleBlock:
+      type: object
+      required: [rules_version, generated_at, present_in]
+      properties:
+        rules_version:
+          type: [string, 'null']
+        generated_at:
+          type: [string, 'null']
+        present_in:
+          type: array
+          items:
+            type: string
+    OracleConflictEntry:
+      type: object
+      required: [field, chosen_layer, other_layer]
+      properties:
+        field:
+          type: string
+        chosen_layer:
+          type: string
+        chosen_value:
+          description: Synthesised (chosen) value; JSON-decoded when stored as JSON, else the raw value; may be null.
+        chosen_build:
+          type: [string, 'null']
+        other_layer:
+          type: string
+        other_value:
+          description: Losing layer's value; JSON-decoded when stored as JSON, else the raw value; may be null.
+        other_build:
+          type: [string, 'null']
     ItemRecord:
       allOf:
         - $ref: '#/components/schemas/RecordBase'
@@ -1062,6 +1117,20 @@ components:
                 with honest nulls. `linked_items` stays the untyped union
                 in both versions. On a v1 world DB the field set is
                 unchanged: `rewards` is null with `rewards_not_in_export`.
+                With `--oracle` set, the record instead carries the Oracle
+                synthesis: one synthesised value per field for text
+                (`title`, `description`, `objective_text`), typed
+                objectives (`typed_objectives`), `rewards`
+                (`[{id, name, kind, count}]` with `kind` item/choice),
+                `reputation_rewards`, `money`, `prereq`, giver/finisher
+                groups, and `side`/`min_level`/`races`/`classes`/`type`;
+                each provenance `layer` is the winning field's `*_src`.
+                `xp` is always null with an `xp_not_in_oracle` provenance
+                note (XP is not synthesised in rules v1). The world-v2-only
+                fields and `related_quests`/`linked_items` are absent in
+                oracle mode. Honest nulls stay null (e.g. the 648
+                QuestieDB-null objective texts). Losing layers appear only
+                in `oracle_conflicts`.
               properties:
                 zone_id:
                   type: [integer, 'null']
@@ -1160,7 +1229,7 @@ components:
                 layer: positive IDs via AreaTable, negative IDs via
                 QuestSort by absolute value; 0 is unspecified and stays
                 unresolved. Provenance for both zone-name fields is
-                layer `client` at the client export build.
+                layer `client` at the client export build. With `--oracle` set, this record instead carries the Oracle synthesis values (see the `oracle` and `oracle_conflicts` properties on RecordBase; provenance layer is each field's `*_src`).
               properties:
                 zone_id:
                   type: [integer, 'null']
@@ -1187,7 +1256,7 @@ components:
                 layer: positive IDs via AreaTable, negative IDs via
                 QuestSort by absolute value; 0 is unspecified and stays
                 unresolved. Provenance for both zone-name fields is
-                layer `client` at the client export build.
+                layer `client` at the client export build. With `--oracle` set, this record instead carries the Oracle synthesis values (see the `oracle` and `oracle_conflicts` properties on RecordBase; provenance layer is each field's `*_src`).
               properties:
                 zone_id:
                   type: [integer, 'null']

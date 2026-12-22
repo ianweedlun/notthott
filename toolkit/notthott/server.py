@@ -1766,6 +1766,63 @@ _QUEST_RELATION_LABELS = {
 }
 
 
+_ORACLE_ATTRIBUTION = [
+    "Polestar forever-db 2026.12.1 (client build 1.60.1.71346), © Polestar "
+    "Guides: core data licensed GPL-3.0-only; mechanics, steps, notes and "
+    "schemas licensed CC BY 4.0. Source: "
+    "https://github.com/Polestar-Guides/polestar/tree/data-v2026.12.1/forever-db "
+    "(accessed 2026-12-22). Names, titles and quest objective lines are "
+    "Blizzard Entertainment's and are not covered by these licences.",
+    "EG Link: Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0.",
+    "QuestieDB Forever (layer world:questie) as pinned in the Oracle build "
+    "inputs; see THIRD_PARTY-NOTICES.md.",
+    "Values on this page are the Oracle's one synthesised value per field "
+    "(deterministic merge, ORACLE.md); other layers appear only in the "
+    "conflicts ledger below.",
+]
+
+
+def _oracle_value_str(value: object) -> str:
+    if value is None:
+        return "(none)"
+    if isinstance(value, (list, dict)):
+        return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    return str(value)
+
+
+def _oracle_drawer_rows(rec: dict) -> str:
+    """Conflicts-ledger + attribution rows for the provenance drawer.
+
+    Empty outside oracle mode, so non-oracle pages are byte-identical.
+    One line per conflicting field/other layer, never an option menu.
+    """
+    if not rec.get("oracle"):
+        return ""
+    rows = ""
+    conflicts = rec.get("oracle_conflicts") or []
+    if conflicts:
+        for c in conflicts:
+            detail = (
+                f"also in {_qescape(c.get('other_layer') or '—')}: "
+                f"{_qescape(_oracle_value_str(c.get('other_value')))}"
+            )
+            if c.get("other_build"):
+                detail += f" · build {_qescape(str(c['other_build']))}"
+            detail += (
+                f"<br>chosen: {_qescape(c.get('chosen_layer') or '—')}: "
+                f"{_qescape(_oracle_value_str(c.get('chosen_value')))}"
+            )
+            rows += f"<tr><th>{_qescape(c.get('field') or '—')}</th><td>{detail}</td></tr>"
+    else:
+        rows += (
+            "<tr><th>conflicts</th><td>No conflicts recorded for this "
+            "record in the Oracle ledger.</td></tr>"
+        )
+    attribution = "<br>".join(_qescape(part) for part in _ORACLE_ATTRIBUTION)
+    rows += f"<tr><th>attribution</th><td>{attribution}</td></tr>"
+    return rows
+
+
 def _quest_na_html(prov: dict) -> str:
     reason = prov.get("reason") or ""
     return f'<span class="missing">not available</span>' + (f" — {_qescape(reason)}" if reason else "")
@@ -1871,7 +1928,7 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
         return _qescape(str(value))
 
     # Plain-language first line, built from names/numbers only.
-    if rec["layers"].get("world") == "not_available":
+    if rec["layers"].get("world") == "not_available" and not rec.get("oracle"):
         first_line = (
             "This quest ID is listed in the client export, but the QuestieDB world layer "
             "has no entry for it, so its details are not available here."
@@ -1900,6 +1957,16 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
     rows.append(row("ID", "id", str(ident)))
     rows.append(row("Title", "title", scalar("title", title)))
     rows.append(row("Level", "level", scalar("level", fields.get("level"))))
+    if "side" in fields:
+        rows.append(row("Side", "side", scalar("side", fields.get("side"))))
+    if "min_level" in fields:
+        rows.append(row("Minimum level", "min_level", scalar("min_level", fields.get("min_level"))))
+    if "races" in fields:
+        rows.append(row("Races", "races", scalar("races", fields.get("races"))))
+    if "classes" in fields:
+        rows.append(row("Classes", "classes", scalar("classes", fields.get("classes"))))
+    if "type" in fields:
+        rows.append(row("Type", "type", scalar("type", fields.get("type"))))
     rows.append(row("Zone", "zone_id", zone_value))
     obj_lines = fields.get("objectives_text_lines")
     if obj_lines:
@@ -1931,7 +1998,8 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
                 name += f" (ID {rel['id']})"
             items.append(f'<li>{_qescape(label)}: <a href="/quests/{rel["id"]}">{name}</a></li>')
         related_html = f"<ul>{''.join(items)}</ul>"
-    rows.append(row("Related quests", "related_quests", related_html))
+    if "related_quests" in fields:
+        rows.append(row("Related quests", "related_quests", related_html))
 
     linked = fields.get("linked_items") or []
     if (prov.get("linked_items") or {}).get("status") == "not_available":
@@ -1952,8 +2020,9 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
     # RED-07-3: on v2 the typed Rewards/Related/Start rows already list
     # these items distinguished, so the untyped Linked-items union (and
     # its now-false "does not distinguish" caveat) is not re-shown beside
-    # them. The API field stays for v1 compat.
-    if (prov.get("rewards") or {}).get("status") != "available":
+    # them. The API field stays for v1 compat. Oracle records carry
+    # linked_items only when the synthesis includes that field.
+    if "linked_items" in fields and (prov.get("rewards") or {}).get("status") != "available":
         rows.append(row("Linked items", "linked_items", linked_html))
 
     def typed_items_html(entries, field_name, caveat=None):
@@ -1961,12 +2030,18 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
         if p.get("status") == "not_available":
             return _quest_na_html(p)
         if not entries:
-            return '<span class="muted">none recorded in the world layer</span>'
-        items = "".join(
-            '<li><a href="/items/%d">%s</a></li>'
-            % (e["id"], _qescape(e.get("name") or f"Item {e['id']} (name not resolved)"))
-            for e in entries
-        )
+            none_text = (
+                "none recorded in the Oracle synthesis"
+                if rec.get("oracle") else "none recorded in the world layer"
+            )
+            return f'<span class="muted">{none_text}</span>'
+        items = ""
+        for e in entries:
+            suffix = " (choice)" if e.get("kind") == "choice" else ""
+            items += (
+                '<li><a href="/items/%d">%s</a>%s</li>'
+                % (e["id"], _qescape(e.get("name") or f"Item {e['id']} (name not resolved)"), suffix)
+            )
         html = f"<ul>{items}</ul>"
         if caveat:
             html += f'<p class="muted">{_qescape(caveat)}</p>'
@@ -1980,6 +2055,62 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
             fields.get("rewards") or [], "rewards",
             caveat=rewards_prov.get("caveat"))
     rows.append(row("Rewards", "rewards", rewards_html))
+    if "typed_objectives" in fields:
+        tobj = fields.get("typed_objectives") or []
+        if (prov.get("typed_objectives") or {}).get("status") == "not_available":
+            tobj_html = _quest_na_html(prov.get("typed_objectives") or {})
+        elif not tobj:
+            tobj_html = '<span class="muted">none recorded in the Oracle synthesis</span>'
+        else:
+            parts = []
+            for e in tobj:
+                if not isinstance(e, dict):
+                    continue
+                text = f"{e.get('kind')} {e.get('target')}"
+                if e.get("count") is not None:
+                    text += f" ×{e['count']}"
+                parts.append(f"<li>{_qescape(text)}</li>")
+            tobj_html = f"<ul>{''.join(parts)}</ul>"
+        rows.append(row("Objectives (typed)", "typed_objectives", tobj_html))
+    if "prereq" in fields:
+        prereq = fields.get("prereq") or []
+        if (prov.get("prereq") or {}).get("status") == "not_available":
+            prereq_html = _quest_na_html(prov.get("prereq") or {})
+        elif not prereq:
+            prereq_html = '<span class="muted">none recorded in the Oracle synthesis</span>'
+        else:
+            parts = []
+            for e in prereq:
+                if not isinstance(e, dict) or not isinstance(e.get("quest"), int):
+                    continue
+                suffix = ""
+                if e.get("mode"):
+                    suffix += f" ({e['mode']})"
+                if e.get("breadcrumb"):
+                    suffix += " (breadcrumb)"
+                parts.append(
+                    f'<li><a href="/quests/{e["quest"]}">Quest {e["quest"]}</a>'
+                    f"{_qescape(suffix)}</li>"
+                )
+            prereq_html = f"<ul>{''.join(parts)}</ul>"
+        rows.append(row("Prerequisites", "prereq", prereq_html))
+    if "reputation_rewards" in fields:
+        reps = fields.get("reputation_rewards") or []
+        if (prov.get("reputation_rewards") or {}).get("status") == "not_available":
+            reps_html = _quest_na_html(prov.get("reputation_rewards") or {})
+        elif not reps:
+            reps_html = '<span class="muted">none recorded in the Oracle synthesis</span>'
+        else:
+            rep_text = ", ".join(
+                f"faction {e.get('faction')}: {e.get('amount')}"
+                for e in reps if isinstance(e, dict)
+            )
+            reps_html = _qescape(rep_text)
+        rows.append(row("Reputation reward", "reputation_rewards", reps_html))
+    if "money" in fields:
+        rows.append(row("Money reward", "money", scalar("money", fields.get("money"))))
+    if "xp" in fields:
+        rows.append(row("XP", "xp", scalar("xp", fields.get("xp"))))
     if "related_quest_items" in fields:
         rows.append(row(
             "Related quest items", "related_quest_items",
@@ -2048,6 +2179,8 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
         if p.get("caveat"):
             detail += f" · {_qescape(p['caveat'])}"
         prov_rows += f"<tr><th>{_qescape(fname)}</th><td>{detail}</td></tr>"
+
+    prov_rows += _oracle_drawer_rows(rec)
 
     guide_html = ""
     guide_prov_rows = ""
@@ -2131,7 +2264,7 @@ def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str,
     display_name = _qescape(name) if name else ("empty — present, no text" if name == "" else "not available")
 
     # Plain-language first line, built from names/numbers only.
-    if rec["layers"].get("world") == "not_available":
+    if rec["layers"].get("world") == "not_available" and not rec.get("oracle"):
         first_line = (
             f"This {kind_label.lower()} ID is listed in the client export, but the QuestieDB world layer "
             "has no entry for it, so its details are not available here."
@@ -2191,6 +2324,10 @@ def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str,
     rows.append(row("Name conflict", "name_conflict", conflict_value))
     if is_npc:
         rows.append(row("Level", "level", scalar("level", fields.get("level"))))
+    if "subname" in fields:
+        rows.append(row("Subname", "subname", scalar("subname", fields.get("subname"))))
+    if "type" in fields:
+        rows.append(row("Type", "type", scalar("type", fields.get("type"))))
     rows.append(row("Zone", "zone_id", zone_value))
     rows.append(row("Spawns", "spawns", spawns_value))
 
@@ -2198,7 +2335,11 @@ def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str,
         if (prov.get(field_name) or {}).get("status") == "not_available":
             return _quest_na_html(prov.get(field_name) or {})
         if not entries:
-            return '<span class="muted">none recorded in the world layer</span>'
+            none_text = (
+                "none recorded in the Oracle synthesis"
+                if rec.get("oracle") else "none recorded in the world layer"
+            )
+            return f'<span class="muted">{none_text}</span>'
         items = []
         for e in entries:
             label = _qescape(e.get("title") or f"Quest {e['id']}")
@@ -2230,6 +2371,8 @@ def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str,
         if p.get("status") == "not_available" and p.get("reason"):
             detail += f" · {_qescape(p['reason'])}"
         prov_rows += f"<tr><th>{_qescape(fname)}</th><td>{detail}</td></tr>"
+
+    prov_rows += _oracle_drawer_rows(rec)
 
     # No NPC/object list page exists, so the parent kind is plain text (QA-05).
     parent_label = "NPCs" if is_npc else "Objects"
@@ -3021,6 +3164,7 @@ class SliceHandler(BaseHTTPRequestHandler):
     secondary_db = ""
     fts_db = ""
     world_db = ""
+    oracle_db = ""
     polestar_db = ""
     eglink_db = ""
     annot_db = ""
@@ -3184,8 +3328,45 @@ class SliceHandler(BaseHTTPRequestHandler):
             return None
         return conn
 
+    def _open_oracle(self) -> sqlite3.Connection | None:
+        """Oracle DB read-only, or None when unconfigured/unreadable (503)."""
+        if not self.oracle_db:
+            return None
+        conn: sqlite3.Connection | None = None
+        try:
+            conn = sqlite3.connect(f"file:{self.oracle_db}?mode=ro", uri=True)
+            conn.row_factory = sqlite3.Row
+            conn.execute("SELECT value FROM oracle_meta LIMIT 1").fetchone()
+        except sqlite3.Error:
+            if conn is not None:
+                conn.close()
+            return None
+        return conn
+
+    def _layer_unavailable_code(self) -> str:
+        return "oracle_unavailable" if self.oracle_db else "world_unavailable"
+
     def _world_record(self, conn: sqlite3.Connection, kind: str, ident: int) -> dict | None:
-        """World-layer record for quest/npc/object, or None when unavailable (503)."""
+        """World-layer record for quest/npc/object, or None when unavailable (503).
+
+        With --oracle configured the Oracle synthesis replaces the world
+        layer for these records; otherwise behaviour is exactly the
+        --world-db v1/v2 path.
+        """
+        if self.oracle_db:
+            oconn = self._open_oracle()
+            if oconn is None:
+                return None
+            try:
+                if kind == "quest":
+                    return schema.oracle_quest(conn, oconn, ident)
+                if kind == "npc":
+                    return schema.oracle_npc(conn, oconn, ident)
+                return schema.oracle_object(conn, oconn, ident)
+            except (sqlite3.Error, KeyError, TypeError, ValueError):
+                return None
+            finally:
+                oconn.close()
         wconn = self._open_world()
         if wconn is None:
             return None
@@ -3489,7 +3670,7 @@ class SliceHandler(BaseHTTPRequestHandler):
                     return
                 rec = self._quest_record(conn, ident)
                 if rec is None:
-                    self._send_json({"error": "world_unavailable"}, 503)
+                    self._send_json({"error": self._layer_unavailable_code()}, 503)
                     return
                 status = 404 if rec["availability"] == "not_available" else 200
                 self._send_json(rec, status)
@@ -3503,7 +3684,7 @@ class SliceHandler(BaseHTTPRequestHandler):
                     return
                 rec = self._world_record(conn, kind, ident)
                 if rec is None:
-                    self._send_json({"error": "world_unavailable"}, 503)
+                    self._send_json({"error": self._layer_unavailable_code()}, 503)
                     return
                 status = 404 if rec["availability"] == "not_available" else 200
                 self._send_json(rec, status)
@@ -3644,10 +3825,14 @@ class SliceHandler(BaseHTTPRequestHandler):
                 if rec is None:
                     self._send_html(
                         503,
-                        _html_page("Unavailable", "<p>World layer unavailable (world_unavailable).</p>"),
+                        _html_page("Unavailable", "<p>" + ("Oracle layer unavailable (oracle_unavailable)." if self.oracle_db else "World layer unavailable (world_unavailable).") + "</p>"),
                     )
                     return
-                guide = self._quest_guide(ident, rec) if rec["availability"] != "not_available" else None
+                guide = (
+                    self._quest_guide(ident, rec)
+                    if rec["availability"] != "not_available" and not rec.get("oracle")
+                    else None
+                )
                 status, body = _quest_html(conn, ident, rec, icons_enabled=bool(self.icons_dir), guide=guide, code=getattr(self, "code_sha", None))
                 self._send_html(status, body)
                 return
@@ -3666,7 +3851,7 @@ class SliceHandler(BaseHTTPRequestHandler):
                 if rec is None:
                     self._send_html(
                         503,
-                        _html_page("Unavailable", "<p>World layer unavailable (world_unavailable).</p>"),
+                        _html_page("Unavailable", "<p>" + ("Oracle layer unavailable (oracle_unavailable)." if self.oracle_db else "World layer unavailable (world_unavailable).") + "</p>"),
                     )
                     return
                 status, body = _npc_object_html(conn, ident, rec, kind, icons_enabled=bool(self.icons_dir), code=getattr(self, "code_sha", None))
@@ -3878,6 +4063,7 @@ def make_server(
     secondary_db: str | Path | None = None,
     fts_db: str | Path | None = None,
     world_db: str | Path | None = None,
+    oracle_db: str | Path | None = None,
     icons_dir: str | Path | None = None,
     polestar_db: str | Path | None = None,
     eglink_db: str | Path | None = None,
@@ -3903,6 +4089,7 @@ def make_server(
             "secondary_db": str(secondary_db) if secondary_db else "",
             "fts_db": str(fts_db) if fts_db else "",
             "world_db": str(world_db) if world_db else "",
+            "oracle_db": str(oracle_db) if oracle_db else "",
             "polestar_db": str(polestar_db) if polestar_db else "",
             "eglink_db": str(eglink_db) if eglink_db else "",
             "annot_db": str(annot_db) if annot_db else "",
@@ -3942,6 +4129,7 @@ def serve(args: argparse.Namespace) -> int:
         secondary_db=args.secondary_db,
         fts_db=args.fts_db,
         world_db=getattr(args, "world_db", None),
+        oracle_db=getattr(args, "oracle_db", None),
         icons_dir=getattr(args, "icons_dir", None),
         polestar_db=getattr(args, "polestar_db", None),
         eglink_db=getattr(args, "eglink_db", None),
