@@ -217,7 +217,8 @@ class NpcDetailTests(NpcObjectSearchBase):
         self.assertEqual(f["zone_kind"], "area")
         self.assertEqual(f["zone_name"], "Testwood")
         self.assertEqual(f["zone_name_source"], "client:AreaTable.AreaName_lang")
-        self.assertEqual(f["spawns"], {"point_count": 3, "zones": [10, 44]})
+        self.assertEqual(f["spawns"], {"point_count": 3, "zones": [10, 44],
+                                       "zone_names": {"10": "Testwood", "44": "Test Redridge"}})
         self.assertEqual(f["gives_quests"], [
             {"id": 9001, "title": "Synthetic Quest"},
             {"id": 9008, "title": "Unclassified Quest"},
@@ -349,7 +350,8 @@ class NpcDetailTests(NpcObjectSearchBase):
         self.assertNotIn("zone 10", firstline)
         self.assertIn("Zone: Testwood (ID 10)", html)
         self.assertIn("name from the client AreaTable", html)
-        self.assertIn("1 spawn points in zone 10", html)
+        self.assertIn("1 spawn points in Testwood (ID 10)", html)
+        self.assertNotIn("in zone 10", html.split("<details>")[0])
         self.assertIn('<div class="grid record-grid">', html)
         self.assertNotIn('class="source-chip"', html.split("<details>", 1)[0])
         self.assertNotIn('href="/">Search</a>', html)
@@ -366,14 +368,20 @@ class NpcDetailTests(NpcObjectSearchBase):
         self.assertLess(html.index('<span class="fl">ID</span>'), html.index("<details>"))
         outside = html[:html.index("<details>")]
         self.assertNotIn(TARGET_BUILD, html.split("<h2>Details</h2>")[0])
-        # pin note sits in the record-provenance footer after the disclosure,
-        # still outside it (G1 strings intact)
-        self.assertGreater(html.index('class="record-provenance"'), html.index("</details>"))
-        footer = html.split('class="record-provenance"', 1)[1]
-        self.assertIn(TARGET_BUILD, footer)
-        self.assertIn(CLIENT_BUILD, footer)
-        self.assertIn("QuestieDB", footer)
-        self.assertIn("IDs are not adjusted", footer)
+        # pin note sits INSIDE the closed disclosure (RED-07-1), with the
+        # G1 strings intact; YELLOW-07-3: spawns provenance carries the
+        # world build instead of a blank.
+        self.assertNotIn("record-provenance", html)
+        pin_at = html.index('class="pin-note"')
+        disclosure_end = html.index("</details>")
+        self.assertGreater(pin_at, html.index("<details>"))
+        self.assertLess(pin_at, disclosure_end)
+        pin_segment = html[pin_at:disclosure_end]
+        self.assertIn(TARGET_BUILD, pin_segment)
+        self.assertIn(CLIENT_BUILD, pin_segment)
+        self.assertIn("QuestieDB", pin_segment)
+        self.assertIn("IDs are not adjusted", pin_segment)
+        self.assertIn(f"npcs.spawns JSON (point_count and zones only; no coordinates exposed) · layer derived · build {TARGET_BUILD}", html)
         self.assertIn("Not present in this client export's Creature table.", html)
         self.assertNotIn("<img", html)
         self.assertNotIn("<canvas", html)
@@ -390,7 +398,9 @@ class ObjectDetailTests(NpcObjectSearchBase):
         self.assertEqual(rec["fields"]["name"], "Synthetic Object")
         self.assertEqual(rec["fields"]["zone_name"], "Test Vale")
         self.assertEqual(rec["fields"]["zone_name_source"], "client:AreaTable.AreaName_lang")
-        self.assertEqual(rec["fields"]["spawns"], {"point_count": 1, "zones": [12]})
+        self.assertEqual(rec["fields"]["spawns"],
+                         {"point_count": 1, "zones": [12], "zone_names": {"12": "Test Vale"}})
+        self.assertEqual(rec["provenance"]["spawns"]["build"], TARGET_BUILD)
         self.assertEqual(rec["fields"]["linked_quests"], [
             {"id": 9006, "title": "Object Start Quest", "role": "starts"},
             {"id": 9007, "title": "Both Ways Quest", "role": "starts_and_ends"},
@@ -502,8 +512,12 @@ class ObjectDetailTests(NpcObjectSearchBase):
         self.assertIn('<span class="fl">ID</span><span class="fv">555</span>', html)
         self.assertLess(html.index('<span class="fl">ID</span>'), html.index("<details>"))
         self.assertNotIn(TARGET_BUILD, html.split("<h2>Details</h2>")[0])
-        self.assertGreater(html.index('class="record-provenance"'), html.index("</details>"))
-        footer = html.split('class="record-provenance"', 1)[1]
+        self.assertNotIn("record-provenance", html)
+        pin_at = html.index('class="pin-note"')
+        disclosure_end = html.index("</details>")
+        self.assertGreater(pin_at, html.index("<details>"))
+        self.assertLess(pin_at, disclosure_end)
+        footer = html[pin_at:disclosure_end]
         self.assertIn(TARGET_BUILD, footer)
         self.assertIn(CLIENT_BUILD, footer)
         self.assertIn("QuestieDB", footer)

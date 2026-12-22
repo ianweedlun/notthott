@@ -1884,11 +1884,50 @@
                       "items": {}
                     }
                   },
+                  "reputation_reward_named": {
+                    "description": "Reputation reward with faction names resolved from the client `Faction.Name_lang` (null name when unresolved); mirrors `reputation_reward` with honest nulls.",
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "faction_id": {
+                          "type": "integer"
+                        },
+                        "faction_name": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "amount": {
+                          "type": [
+                            "number",
+                            "integer",
+                            "null"
+                          ]
+                        }
+                      }
+                    }
+                  },
                   "source_item_id": {
                     "description": "Source item ID (v2 `quests.source_item_id`); null when none is recorded.",
                     "type": [
                       "integer",
                       "null"
+                    ]
+                  },
+                  "source_item": {
+                    "description": "Source item with its world `items.name` resolved (null name when the item row is absent); v2 only.",
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ItemRef"
+                      },
+                      {
+                        "type": "null"
+                      }
                     ]
                   },
                   "required_source_items": {
@@ -1899,6 +1938,16 @@
                     ],
                     "items": {
                       "type": "integer"
+                    }
+                  },
+                  "required_source_items_named": {
+                    "description": "Required source items with world `items.name` resolved; mirrors `required_source_items` with honest nulls.",
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "$ref": "#/components/schemas/ItemRef"
                     }
                   }
                 }

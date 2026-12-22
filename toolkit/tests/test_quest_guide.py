@@ -322,6 +322,42 @@ class BuildGuideTests(GuideDbMixin, unittest.TestCase):
         self.assertEqual(guide["objectives"][0]["text"], "Slay the dungeon boss.")
         self.assertEqual(guide["rewards"], [])
 
+    def test_v2_rewards_no_invented_count_pointer_and_provenance(self):
+        # RED-07-2/3: v2 quest_rewards has no quantity (never an invented
+        # ×1); faction/zone names come from the quest record fields; the
+        # guide points at the one Details rewards block instead of
+        # re-listing, and guide.rewards provenance carries build + caveat.
+        v = self.ro(self.v2)
+        fields = {
+            "zone_name": "Synthetic Vale",
+            "reputation_reward_named": [
+                {"faction_id": 72, "faction_name": "Synthetic Faction",
+                 "amount": 50}],
+        }
+        guide = quest_guide.build_guide(v, 200, fields=fields)
+        item = next(r for r in guide["rewards"] if r["kind"] == "item")
+        self.assertIsNone(item["count"])
+        rep = next(r for r in guide["rewards"] if r["kind"] == "rep")
+        self.assertEqual(rep["name"], "Synthetic Faction")
+        prov = guide["provenance"]["rewards"]
+        self.assertEqual(prov["target_build"], V2_BUILD)
+        self.assertIn("typed links derived from QuestieDB", prov["caveat"])
+        self.assertIn("not from the client export", prov["caveat"])
+        html = quest_guide.render_guide_html(guide)
+        self.assertIn("listed once, in the Details", html)
+        self.assertIn("typed links derived from QuestieDB", html)
+        self.assertNotIn("Synthetic Widget", html)
+        self.assertNotIn("×1", html)
+        self.assertIn("zone page for Synthetic Vale (ID 12)", html)
+        self.assertNotIn("(zone page for zone 12;", html)
+
+    def test_polestar_rep_without_name_is_explained(self):
+        # RED-07-2 fallback: an unresolved faction ID is never bare.
+        v, p, e = self.ro(self.v2), self.ro(self.pole), self.ro(self.eg)
+        guide = quest_guide.build_guide(v, 200, polestar=p, eglink=e)
+        html = quest_guide.render_guide_html(guide)
+        self.assertIn("Reputation with faction 72 (name not resolved): +150", html)
+
     def test_sample_selection_criteria(self):
         v, p, e = self.ro(self.v2), self.ro(self.pole), self.ro(self.eg)
         samples = quest_guide.select_sample_quests(v, p, e)

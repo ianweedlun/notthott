@@ -30,6 +30,8 @@ except ImportError:  # pragma: no cover - exercised by the test extra
     yaml = None
 
 from test_notthott import make_db  # noqa: E402
+from notthott import schema as _schema  # noqa: E402
+from notthott import server as _server  # noqa: E402
 from notthott.server import make_server  # noqa: E402
 
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
@@ -107,6 +109,11 @@ def make_client_db(path: str) -> None:
         )
         conn.execute("CREATE TABLE QuestSort (ID INTEGER, SortName_lang TEXT)")
         conn.executemany("INSERT INTO QuestSort VALUES (?, ?)", [(5, "Test Sort")])
+        # Synthetic client faction names (column names verbatim from the
+        # real export); 67 is the v2 reputation fixture faction.
+        conn.execute("CREATE TABLE Faction (ID INTEGER, Name_lang TEXT)")
+        conn.executemany("INSERT INTO Faction VALUES (?, ?)",
+                         [(67, "Synthetic Faction")])
         conn.commit()
     finally:
         conn.close()
@@ -338,8 +345,10 @@ class QuestApiTests(QuestServeMixin, unittest.TestCase):
         self.assertIsNone(f["rewards"])
         self.assertTrue(f["in_client_questv2"])
         for v2_field in ("objectives_text_lines", "related_quest_items",
-                         "start_items", "reputation_reward", "source_item_id",
-                         "required_source_items"):
+                         "start_items", "reputation_reward",
+                         "reputation_reward_named", "source_item_id",
+                         "source_item", "required_source_items",
+                         "required_source_items_named"):
             self.assertNotIn(v2_field, f, v2_field)
             self.assertNotIn(v2_field, data["provenance"], v2_field)
         self.assertNotIn("zone_name_not_resolved", data["gaps"])
@@ -644,8 +653,10 @@ class QuestHtmlTests(QuestServeMixin, unittest.TestCase):
         self.assertIn('<div class="grid record-grid">', body)
         self.assertIn('<span class="fl">Zone</span>', body)
         self.assertNotIn('class="source-chip"', body.split("<details>", 1)[0])
-        # inline links get a >=24px hit box; the "Search · JSON" clutter is gone
+        # inline links get a >=24px hit box (Details grid and, RED-07-4,
+        # the Guide section); the "Search · JSON" clutter is gone
         self.assertIn(".fv a { display: inline-flex; align-items: center; min-height: 24px;", body)
+        self.assertIn("#guide a { display: inline-flex; align-items: center; min-height: 24px;", body)
         self.assertNotIn('href="/">Search</a>', body)
         self.assertIn('<a class="t" href="/api/v1/quests/9001">JSON</a>', body)
         self.assertIn('<p class="badge good">AVAILABLE</p>', body)
@@ -653,14 +664,17 @@ class QuestHtmlTests(QuestServeMixin, unittest.TestCase):
         # (Details ID row) and outside the disclosure.
         self.assertIn('<span class="fl">ID</span><span class="fv">9001</span>', body)
         self.assertLess(body.index('<span class="fl">ID</span>'), body.index("<details>"))
-        # pin note: quiet provenance footer AFTER the disclosure (QA-06
-        # RED-06-1), still outside the disclosure with both builds +
-        # QuestieDB + IDs not adjusted (G1).
+        # pin note: INSIDE the closed "Where this came from" disclosure
+        # (RED-07-1), never visible in the default reading path; both
+        # builds + QuestieDB + IDs not adjusted (G1).
         self.assertNotIn(TARGET_BUILD, body.split("<h2>Details</h2>")[0])
-        footer = body.split('class="record-provenance"', 1)[1]
-        self.assertGreater(body.index('class="record-provenance"'), body.index("</details>"))
+        self.assertNotIn("record-provenance", body)
+        pin_at = body.index('class="pin-note"')
+        self.assertGreater(pin_at, body.index("<details>"))
+        self.assertLess(pin_at, body.index("</details>"))
+        pin_segment = body[pin_at:body.index("</details>")]
         for needle in (TARGET_BUILD, CLIENT_BUILD, "QuestieDB", "IDs are not adjusted"):
-            self.assertIn(needle, footer)
+            self.assertIn(needle, pin_segment)
         # links
         self.assertIn('href="/npcs/111"', body)
         self.assertIn('href="/npcs/222"', body)
@@ -809,9 +823,17 @@ class QuestV2Tests(QuestServeMixin, unittest.TestCase):
                          "world:questie quests.objectives_text_lines")
         self.assertEqual(prov["objectives_text_lines"]["status"], "available")
         self.assertEqual(f["reputation_reward"], [[67, 25]])
+        self.assertEqual(f["reputation_reward_named"], [
+            {"faction_id": 67, "faction_name": "Synthetic Faction", "amount": 25}])
         self.assertEqual(prov["reputation_reward"]["status"], "available")
+        self.assertEqual(prov["reputation_reward_named"]["status"], "available")
         self.assertEqual(f["source_item_id"], 777)
+        self.assertEqual(f["source_item"], {"id": 777, "name": "Synthetic Item"})
+        self.assertEqual(prov["source_item"]["status"], "available")
         self.assertEqual(f["required_source_items"], [778])
+        self.assertEqual(f["required_source_items_named"],
+                         [{"id": 778, "name": "Linked Only Item"}])
+        self.assertEqual(prov["required_source_items_named"]["status"], "available")
         self.assertEqual(data["missing"], [])
 
     def test_v2_objective_lines_with_null_objective_text(self):
@@ -893,8 +915,19 @@ class QuestV2Tests(QuestServeMixin, unittest.TestCase):
         self.assertIn("Related quest items", body)
         self.assertIn("Start items", body)
         self.assertIn("Reputation reward", body)
-        self.assertIn("faction 67: 25", body)
+        # RED-07-2: faction/item names resolved in the reading path, never
+        # bare IDs; the ID stays alongside the name as an explained pattern.
+        self.assertIn("Synthetic Faction (faction ID 67): 25", body)
+        self.assertNotIn("faction 67: 25", body)
         self.assertIn("Source item", body)
+        self.assertIn('href="/items/777">Synthetic Item</a>', body)
+        self.assertIn('href="/items/778">Linked Only Item</a>', body)
+        self.assertNotIn(">Item 777<", body)
+        self.assertNotIn(">Item 778<", body)
+        # RED-07-3: one typed Rewards block on v2 — no untyped Linked-items
+        # union and no now-false "does not distinguish" caveat beside it.
+        self.assertNotIn('<span class="fl">Linked items</span>', body)
+        self.assertNotIn("the import does not distinguish them", body)
         self.assertNotIn(world_reason("rewards_not_in_export"), body)
         inside = body.split("<details", 1)[1]
         for field_name in ("rewards", "related_quest_items", "start_items",
@@ -907,6 +940,41 @@ class QuestV2Tests(QuestServeMixin, unittest.TestCase):
         status, _, body = self._get("/quests/9002")
         self.assertEqual(status, 200)
         self.assertIn("Lines without joined objective text.", body)
+
+    def test_breadcrumb_label_and_duplicate_titles(self):  # YELLOW-07-2
+        self.assertEqual(
+            _server._QUEST_RELATION_LABELS.get("breadcrumb"), "Leads to")
+        client = _schema.connect(self.db)
+        world = _schema.connect(self.world)
+        try:
+            rec = _schema.quest(client, world, 9001)
+            rec["fields"]["related_quests"] = [
+                {"relation_type": "breadcrumb", "id": 9007,
+                 "title": "World Only Quest"},
+                {"relation_type": "breadcrumb", "id": 9010,
+                 "title": "World Only Quest"},
+                {"relation_type": "parent_quest", "id": 9009,
+                 "title": "Synthetic Quest"},
+            ]
+            _, body = _server._quest_html(client, 9001, rec)
+        finally:
+            client.close()
+            world.close()
+        self.assertIn(
+            'Leads to: <a href="/quests/9007">World Only Quest (ID 9007)</a>', body)
+        self.assertIn(
+            'Leads to: <a href="/quests/9010">World Only Quest (ID 9010)</a>', body)
+        # A parent sharing this page's title is a different quest: show ID.
+        self.assertIn(
+            'Parent quest: <a href="/quests/9009">Synthetic Quest (ID 9009)</a>', body)
+        self.assertNotIn("Related quest: World Only Quest", body)
+
+    def test_manifest_layers_reflect_wiring(self):  # YELLOW-07-1
+        status, data, _ = self._get("/api/v1/manifest")
+        self.assertEqual(status, 200)
+        self.assertEqual(data["layers"]["world"], "available")
+        self.assertEqual(data["layers"]["api"], "available")
+        self.assertEqual(data["layers"]["client"], "available")
 
 
 if __name__ == "__main__":
