@@ -425,17 +425,20 @@ def parse_entity_file(
 
 CORRECTIONS_ROOT = Path("src") / "corrections"
 
-# Static providers in upstream application order (legacy Era window, then
-# generated delta-base, then generated traces, then authored Forever).
+# Static providers in upstream application order. Within the legacy Era
+# window the generated sets (loadOrder 2) sit BELOW the authored sets
+# (loadOrder 11): src/corrections/register.lua uses ``band = generated
+# and 1 or 10``, so hand fixes win over generated values. Then generated
+# delta-base, generated traces, authored Forever.
 # (relative path under src/corrections, function name, entity table,
 #  no_overwrites)
 CORRECTION_LAYERS: tuple[tuple[str, str, str, bool], ...] = (
+    ("Forever/legacy/classicQuestReputationFixes.lua", "Load", "quests", False),
+    ("Forever/legacy/itemStartFixes.lua", "LoadAutomaticQuestStarts", "items", True),
     ("Forever/legacy/classicQuestFixes.lua", "Load", "quests", False),
     ("Forever/legacy/classicNPCFixes.lua", "Load", "npcs", False),
     ("Forever/legacy/classicItemFixes.lua", "Load", "items", False),
     ("Forever/legacy/classicObjectFixes.lua", "Load", "objects", False),
-    ("Forever/legacy/classicQuestReputationFixes.lua", "Load", "quests", False),
-    ("Forever/legacy/itemStartFixes.lua", "LoadAutomaticQuestStarts", "items", True),
     ("Forever/generated/foreverBaseNpc.lua", "Load", "npcs", False),
     ("Forever/generated/foreverBaseObject.lua", "Load", "objects", False),
     ("Forever/generated/foreverBaseQuest.lua", "Load", "quests", False),
@@ -895,6 +898,10 @@ def apply_correction_layers(
             entries[entity_id] = entry
             before = copy.deepcopy(entry)
             for field_key, operand in fields.items():
+                if operand is None:
+                    # Lua ``[key] = nil`` never enters the table: it is a
+                    # no-op, not a clear (upstream's delete is ``{}``).
+                    continue
                 if not isinstance(field_key, int) or isinstance(field_key, bool):
                     continue
                 if field_key >= 1000:
@@ -1261,6 +1268,14 @@ def import_world(
             source_item_id = _int_or_none(field(entry, qkeys, "sourceItemId"))
             if source_item_id == 0:
                 source_item_id = None
+            reputation_raw = field(entry, qkeys, "reputationReward")
+            # Upstream reads an empty table as "removed"; store it as NULL
+            # so ``reputation_reward IS NOT NULL`` means a reward exists.
+            reputation_json = (
+                None
+                if reputation_raw is None or reputation_raw == [] or reputation_raw == {}
+                else _json_or_none(reputation_raw)
+            )
             conn.execute(
                 "INSERT INTO quests VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
@@ -1276,7 +1291,7 @@ def import_world(
                     json.dumps(finisher_npcs),
                     _json_or_none(objectives_raw),
                     _json_or_none(field(entry, qkeys, "objectives")),
-                    _json_or_none(field(entry, qkeys, "reputationReward")),
+                    reputation_json,
                     source_item_id,
                     _json_or_none(field(entry, qkeys, "requiredSourceItems")),
                     *prov,
