@@ -23,21 +23,18 @@ verifies · dwight QA · default ops/orchestrator · orchestrator pushes PRs).
 
 ## Done when
 
-1. All queued amy verifications closed with a recorded verdict + evidence: quest slice (`t_770e0dc6`),
-   world v2 import (`t_99d0bf36`), NOTICE check 4 re-verify (`t_01cc470a`).
-2. **Typed world data is live**: v2 wiring (`t_253fb08a`) merged, ops deploy (`t_368b2ea9`) done, QA-06
-   (`t_9cca483c`) and QA-07 (`t_7b064947`) signed off; `:8123` serves typed rewards/objectives with
-   provenance on quest pages.
-3. **`world:polestar` imported** (`t_888fc35f`), verified, and wired (`t_2a1bd3d0`) per the owner rulings below.
-4. **Maps v0**: maps brief (`t_bdde2d30`) + art/projection spike (`t_00336dc1`) landed; a zone page renders
-   client zone-map art with correctly projected pins from world spawns, honest coordinates label, art in
-   the sidecar outside the repo.
-5. **Ask with graphics v1**: one deterministic view (`locate` or `area`) on an ask answer, eval rows added
-   first, tests, and a QA sign-off on the deployed demo.
-6. **`FEATURES.md`** (`t_4d21c9c8`) landed with the beat-foreverdb matrix; owner picked the next 6; cards
-   cut for the top items.
-7. Board clean: every ready/running card is done or blocked with a written owner question; `origin/main` ==
-   local `main`; `PLAN.md` updated and committed.
+Status 2026-12-22 evening (see `PLAN.md` §18 for the current roadmap — it supersedes this draft list):
+
+1. All queued amy verifications closed — **done** (quest slice, world v2 import, NOTICE check 4).
+2. Typed world data live — **done** (`#26` wiring + ops deploy; QA-07 fixes `#33`); the Oracle
+   synthesis replaced it on the live pages (`#34`), QA round 10 refused with 5 REDs — fix chain in
+   flight.
+3. `world:polestar` imported, verified, wired — **done** (import + Oracle v1; polestar is an Oracle
+   input layer).
+4. Maps v0 — **done** (`#31`, `/zones/{id}` live).
+5. Ask with graphics v1 (`area` intent) — **built**; QA sign-off on the deployed demo still owed.
+6. `FEATURES.md` landed; owner picked **all six** next features (`PLAN.md` §17) — **done**.
+7. Board clean, `origin/main` == deployed (`check-sha` MATCH), `PLAN.md` updated — **done**.
 
 ## Constraints (carry-overs, do not relax)
 
@@ -54,21 +51,19 @@ verifies · dwight QA · default ops/orchestrator · orchestrator pushes PRs).
   `export GH_CONFIG_DIR=/home/ian/.config/gh`; deploy via `deploy.sh <merged SHA>` after verify.
   Owner ruling: a merge is not landed until it is deployed: after merge run /home/ian/notthott-serve/deploy.sh <origin/main>, then /home/ian/notthott-serve/check-sha.sh must print verdict MATCH.
 
-## Open owner decisions (needed before polestar conflict wiring)
+## Open owner decisions
 
-1. Conflict display on shared IDs: both values + layer chips (recommended) vs prefer one per field.
-2. Reputation display source: our v2 multi-faction list vs Polestar per-row rewards (1,850 quests conflict).
-3. Objectives: keep Questie text (648 honest nulls) + Polestar typed targets/counts for structure (recommended).
-4. Attribution scope: include the CC BY 4.0 own layer (mechanics/steps/notes) in the `world:polestar` import
-   now, or GPL core tables only.
-5. Pin cadence: re-pin `world:polestar` every data release or only when `clientBuild` changes.
+None blocking: the five polestar conflict-wiring questions drafted here were ruled in `PLAN.md` §17
+(synthesis not option menus; reputation = v2 multi-faction primary; objectives = typed structure +
+text fallback; CC BY 4.0 own layer included; re-pin every data release) and the precedence table is
+`ORACLE.md` rules v1. Reconcile `FEATURES.md` §8 only if a new question comes up.
 
-## First moves
+## First moves (current queue — `PLAN.md` §18)
 
-1. `kanban_list` + `git fetch` — see what landed; drain amy verifications first.
-2. When `t_253fb08a` promotes (v2 wiring), review + merge + trigger ops deploy → QA-07.
-3. Collect `FEATURES.md` → present the next-6 to the owner → cut cards for the picks.
-4. Maps brief → art/projection spike → build the v0 zone page map.
-5. As each deep spike lands (EG Link `t_8c949926`, ForeverDB `t_d80e08b5`, WoWDBDefs `t_bf9ea66d`,
-   cjber `t_419e7b04`, cascette-rs `t_69dfe8f9`, guidance `t_730fafaf`), cut import/consume cards when the
-   verdict is "consume", and close the rest.
+1. Fix QA-10 REDs on the Oracle pages/API → land + deploy → QA round 11; the QA triage card keeps
+   the loop closed.
+2. Rebase + verify + land the two dangling surfaces that are already built and tested: dungeons
+   (`cd49f4f`), then item sets (`dead0e65`) — each gets its own QA round on the live URL.
+3. Breadth on held data: reputation pages, spell effect breakdown, search filters, `locate`/`chain`
+   ask intents with graphics, coverage dashboard.
+4. Open beat: Diff page + data-release page on the pinned Forever-vs-Era diff.
