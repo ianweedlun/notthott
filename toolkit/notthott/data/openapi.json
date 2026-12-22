@@ -1375,6 +1375,24 @@
           "conflicting"
         ]
       },
+      "ItemRef": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "Provenance": {
         "type": "object",
         "required": [
@@ -1441,6 +1459,13 @@
               "null"
             ],
             "description": "Exact human-readable reason when `status` is `not_available`."
+          },
+          "caveat": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Plain-language caveat carried with an `available` value (e.g. quest `rewards` on a v2 world DB: QuestieDB-derived typed links, not from the client export)."
           }
         }
       },
@@ -1714,7 +1739,7 @@
               "fields": {
                 "type": "object",
                 "additionalProperties": true,
-                "description": "Includes `zone_id`/`zone_kind` from the world layer plus `zone_name`/`zone_name_source` resolved from the client layer: positive IDs via AreaTable, negative IDs via QuestSort by absolute value; 0 is unspecified and stays unresolved. Provenance for both zone-name fields is layer `client` at the client export build.",
+                "description": "Includes `zone_id`/`zone_kind` from the world layer plus `zone_name`/`zone_name_source` resolved from the client layer: positive IDs via AreaTable, negative IDs via QuestSort by absolute value; 0 is unspecified and stays unresolved. Provenance for both zone-name fields is layer `client` at the client export build. When the world DB is a v2 import (feature-detected by the typed link tables / new quests columns, never by filename), `rewards` is the typed `quest_rewards` list (provenance layer `world`, source `world:questie quest_rewards`, with a `caveat` that these are QuestieDB-derived typed links, not from the client export) and the optional v2 fields `related_quest_items`, `start_items`, `objectives_text_lines`, `reputation_reward`, `source_item_id` and `required_source_items` are present with honest nulls. `linked_items` stays the untyped union in both versions. On a v1 world DB the field set is unchanged: `rewards` is null with `rewards_not_in_export`.",
                 "properties": {
                   "zone_id": {
                     "type": [
@@ -1745,6 +1770,72 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "rewards": {
+                    "description": "Typed reward items on a v2 world DB; null with `rewards_not_in_export` provenance on v1 (and null with `world_row_missing` for a client-only quest).",
+                    "anyOf": [
+                      {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/ItemRef"
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "related_quest_items": {
+                    "description": "Typed related items (v2 `related_quests_items` table); v2 only.",
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/ItemRef"
+                    }
+                  },
+                  "start_items": {
+                    "description": "Typed start items (v2 `start_items` table); v2 only.",
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/ItemRef"
+                    }
+                  },
+                  "objectives_text_lines": {
+                    "description": "Structured objective text lines (v2 `quests.objectives_text_lines`); null when the world row records none. The page renders these lines when present, else `objective_text`.",
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "reputation_reward": {
+                    "description": "Raw reputation reward pairs `[faction_id, amount]` (v2 `quests.reputation_reward`); null when none is recorded.",
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "array",
+                      "items": {}
+                    }
+                  },
+                  "source_item_id": {
+                    "description": "Source item ID (v2 `quests.source_item_id`); null when none is recorded.",
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "required_source_items": {
+                    "description": "Required source item IDs (v2 `quests.required_source_items`); null when none is recorded.",
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "integer"
+                    }
                   }
                 }
               }
