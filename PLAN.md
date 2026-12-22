@@ -364,3 +364,59 @@ Recorded from the clarify exercise (polestar layer, next-6, EG Link, policy):
   (`CLIENT-COVERAGE.md`: discover everything the 1.60.1.71542 client can provide; client tier-0 audit) ·
   `t_1623400a` Blizzard API coverage spike (`BLIZZARD-API-COVERAGE.md`: what the official API serves
   for Forever → Oracle tier-0 rows).
+
+## 18. Roadmap to beat foreverdb.net — from 2026-12-22 evening (owner directive)
+
+**Where we actually stand** (deployed `a4aa5db` == `origin/main`, check-sha MATCH):
+five record kinds live (items, spells, quests, NPCs, objects) reading the owner-approved Oracle
+synthesis (`--oracle`, rules v1: 6,362 quests / 15,829 NPCs / 14,716 objects + conflicts ledger),
+`/zones/{id}` maps v0 with client art from the sidecar, ask v3 + the `area` intent, quest guide +
+checklist v1 (world mode), free JSON API + `/api/v1/openapi.json` + `/embed/tooltips.js`, Diff v0
+engine (`diff-forever-1601-vs-era-1159.sqlite`) with the Classic Era 1.15.9.71313 export pinned
+privately, Blizzard API pilot importer.
+
+**Built but not landed:** dungeons pages (`cd49f4f`: `/dungeons/{mapId}` + API, 49 dungeons / 403
+encounters) and item-sets pages (`dead0e65`: `/item-sets/{id}` + API, 545 sets / 1,516 bonus
+spells) — dangling commits on old bases, never merged (live `/dungeons`, `/item-sets` 404).
+
+**Refused:** QA round 10 against the Oracle (`QA-UX-ROUND-10.md`, target `9f417de`) — 5 REDs (raw
+referenced IDs back in the reading path, raw enum/mask rows, EG Link placeholder text shown as
+quest text on `/quests/349`, false `build pin gap: 1.60.1.71542 vs 1.60.1.71542` on 802 quests,
+OpenAPI `Provenance.layer` enum rejects every oracle record) + 5 YELLOWs. The board cleared with
+no fix cards for it: the refusal had no loop back into the board.
+
+**The honest gap.** We do not win by out-breadthing them (FEATURES.md §2.1/§4: dungeons, vendors/
+trainers, reputation, sets, pets, travel, gear, sim, logs, armory, LFG, changelog, maps). We win on
+five wedges, and only while they are live and true:
+1. provenance-first synthesis — one value per field, conflicts only in the drawer, ledger;
+2. deterministic ask answers **with graphics** (`area`, `locate`, `chain`) — they have none;
+3. an open, pinned, reproducible Diff + data-release page — theirs is closed and curated;
+4. free open API + embeds + AGPL self-host — theirs is $5.99/mo, keyed, watermarked;
+5. map-first record pages (zones + layer-tagged pins, SSR, JS-off fallback).
+
+**Sequence (not a wishlist):**
+- **A. Make the Oracle trustworthy (blocking).** Fix the five QA-10 REDs + the code-level YELLOWs
+  (manifest layers + oracle pin, QuestSort attribution, guide button hit-box), land + deploy, QA
+  round 11 re-attack. A false provenance sentence on 802 quests and an API failing its own
+  published schema cancel wedges 1 and 4 outright.
+- **B. Land what is already built.** Rebase + verify + land the two dangling surfaces — dungeons,
+  then item sets — each followed by its own QA round on the live URL.
+- **C. Breadth on held data**, each surface gated on its own QA round: reputation pages (Faction
+  253 + 2,644 rep-reward quests + 1,850-conflict ledger), spell effect breakdown (SpellEffect
+  44,526; spells are the measured demand floor), search filters (quests by zone/level/side; items
+  by slot/level/quality), `locate` + `chain` ask intents with map/SVG graphics, coverage + gap
+  dashboard.
+- **D. The open beat.** Diff page + data-release page on the pinned Forever-vs-Era diff (owner
+  ruling: publish only a live-build-to-live-build diff; the Era export + diff sqlite now exist),
+  per-record New/Changed badges, API breadth matching the page kinds + versioning.
+
+**Measuring stick.** `FEATURES.md` §4 matrix: a surface is shipped only when it is live, QA-signed
+on the deployed SHA, and the API agrees with the page; flip the row then, with URL + deploy SHA.
+
+**The feedback loop (standing convention).** A QA card is never the end of a chain. Every QA card
+(dwight) is cut together with a gated **triage card** (orchestrator, `parents=[qa card]`):
+- sign-off GREEN → verdict comment, complete, no new cards;
+- REFUSED / WITHHELD → adjudicate every RED (fix in code / amend the brief / accept as not-a-failure,
+  saying which), then cut: fix card (bender) carrying the exact defects + measurements → land +
+  deploy card (orchestrator, gated on the fix) → QA round N+1 (dwight, gated on deploy) → its own
+  triage card (gated on QA N+1). A refusal can no longer leave the board empty.
