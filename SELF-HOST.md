@@ -214,7 +214,23 @@ surfaces the secondary values for review. It never invents a value or silently
 picks a winner. Search and manifest remain primary-source unless explicitly
 extended.
 
-## 8. Troubleshooting
+## 9. Uptime and incident notes
+
+This is a single-node local slice; no SLA is implied. Track and alert on:
+
+- Availability: `/api/v1/manifest` returns 200; alert after 3 consecutive failures or any 5xx burst.
+- Latency: p95 detail/search; investigate sustained p95 above the local budget (the measured real-export p95 was 451 ms under load; set the budget per deployment).
+- Errors: 5xx rate, 429 rate, and 503 cases (DB/index unavailable). A 503 is a health signal, not a silent fallback.
+- Corrections: open count, age of oldest open correction, review lag, and audit write failures.
+- Data boundary: backup/restore drill results, audit log integrity, and any unexpected export/asset route (must be 404).
+
+Incident roles: operator (self-host/restore), reviewer (correction queue), owner (launch/legal/rights). Severity: SEV1 data unavailable or a data-boundary leak; SEV2 degradation or search index 503; SEV3 correction backlog/operational issue.
+
+Rollback: stop the service, point `--db` at the previous export/backup (keep the old export), restart, and verify `/api/v1/manifest` and one known detail record. The audit log is append-only; do not rewrite it. Backups should be encrypted at rest and access-restricted; correction text is sensitive even though the access log contains path only.
+
+Known gaps: single node, no TLS/reverse proxy configured here, no uptime history, no production-scale load test, spell 87 remains an export defect, the validation slice is 64 entities, and hotfix entries have no DBCache replay. Record actual incident/uptime data separately; this section is a plan, not a measurement.
+
+## 10. Troubleshooting
 
 - `503 unavailable`: DB path wrong/unreadable, or the export lacks tables. Fix
   the path/permissions; do not run with a partial DB.
@@ -226,7 +242,7 @@ extended.
 - `notthott item ...` exits `3` for `not_available`, `2` for DB/usage errors,
   `0` on success. `notthott serve --help` exits `0`.
 
-## 9. Public launch
+## 11. Public launch
 
 Public launch remains NO-GO. Before any public data/art/API publication: re-check
 the rights matrix, clear G1–G8 or the applicable basis, record a separate

@@ -56,7 +56,7 @@ Real-export evidence is in `RUN-LOG-real-export.md` (1.60.1.71542, 156,938,240 b
 
 - [x] Re-check the rights matrix for data, art, API, and name/domain before any public publish: re-checked 2026-12-22; unchanged; G1–G8 remain open; public launch NO-GO.
 - [x] Correction turnaround and audit review process measured locally (open → approved, 2.0 s with deliberate delay); production SLA and audit rotation drill remain TBD.
-- [ ] Uptime/incident plan and known-gaps list prepared for a real deployment; uptime/incident data not measured.
+- [x] Uptime/incident plan and known-gaps list prepared (`SELF-HOST.md` §9); uptime/incident data not measured (TBD).
 - [ ] Separate explicit owner go-ahead recorded in this checklist or the launch record.
 - [ ] Only after the go-ahead: publish data/art/API under the cleared rights basis.
 

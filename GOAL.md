@@ -50,14 +50,14 @@ Commits: `ca92c12` (hotfix results), `6226de8` (toolkit spike), `69c54d1` (phase
 
 Remaining: fix/re-export spell 87 or record a named data-owner acceptance (the run 02
   acceptance is a run artifact, not a data fix); expand toward 100 entities and more fields;
-  add an uptime/incident plan and production self-host/SLA numbers; do a real rebuild/upgrade
-  from a new export; and keep public launch behind the separate explicit owner go-ahead.
-  P0/P1/P2 tooling, the real-export benchmark/load evidence, runs 01–02, the measurements,
-  and the filled scorecard are complete.
+  produce the uptime/incident plan (`SELF-HOST.md` §9; data still TBD) and production
+  self-host/SLA numbers; do a real rebuild/upgrade from a new export; and keep public launch
+  behind the separate explicit owner go-ahead. P0/P1/P2 tooling, the real-export
+  benchmark/load evidence, runs 01–02, the measurements, and the filled scorecard are complete.
 
 ## Use this in a new session
 
-**This session's objective:** Execute phase 5 validation/launch preparation. P0/P1/P2 tooling, the real-export benchmark/load evidence, validation runs 01–02, the live measurements, and the filled scorecard are complete; the remaining work is to fix/re-export spell 87 or record a named data-owner acceptance, expand toward 100 entities and more fields, add an uptime/incident plan and production self-host/SLA numbers, do a real rebuild/upgrade, re-check rights (done, unchanged), and await the separate owner go-ahead. One phase per session unless the user asks for more; finish each phase by updating `PLAN.md`/`GOAL.md` and committing. Public launch remains NO-GO without that explicit go-ahead.
+**This session's objective:** Execute phase 5 validation/launch preparation. P0/P1/P2 tooling, the real-export benchmark/load evidence, validation runs 01–02, the live measurements, and the filled scorecard are complete; the remaining work is to fix/re-export spell 87 or record a named data-owner acceptance, expand toward 100 entities and more fields, produce the uptime/incident plan (`SELF-HOST.md` §9; data TBD) and production self-host/SLA numbers, do a real rebuild/upgrade, re-check rights (done, unchanged), and await the separate owner go-ahead. One phase per session unless the user asks for more; finish each phase by updating `PLAN.md`/`GOAL.md` and committing. Public launch remains NO-GO without that explicit go-ahead.
 
 ### Phase 3 — Legal/rights gate (done)
 

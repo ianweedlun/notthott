@@ -23,7 +23,7 @@ Evidence: `VALIDATION-RUN-02.md`, `validation-report-run02.json`,
 | Backup/restore time | TBD | 0.17 s copy; served copy manifest/item 25 byte-identical | PASS (drill) | `PHASE5-MEASUREMENTS-01.md` |
 | Rebuild/upgrade manifest diff | explicit changed counts/gaps | build `...71542`→`...71543`, locale `enUS`→`enGB` detected; row count unchanged 2,007,670; fixture item 25 name changed | PASS (mechanism); real upgrade/rebuild TBD | `PHASE5-MEASUREMENTS-01.md` |
 | Correction turnaround (open → reviewed) | TBD | 2.0 s local (deliberate 2.2 s delay; 1 s audit resolution); review `approved` | PASS (flow); production SLA TBD | `PHASE5-MEASUREMENTS-01.md` |
-| Uptime / incident note | TBD | not measured (single session, localhost) | TBD | monitoring/incident log required |
+| Uptime / incident note | TBD | Plan prepared in `SELF-HOST.md` §9; no uptime data (single session, localhost) | PLAN PREPARED / DATA TBD | `SELF-HOST.md` §9; monitoring/incident log required |
 | Known gaps | explicit, non-hidden | spell 87 accepted, not fixed; 64 curated entities; item name/level only; spell name only; 172,532 hotfix entries recorded but no DBCache replay; no uptime/prod SLA; upgrade fixture only; strict Blizzard-official API unavailable | OPEN | run 02 log, measurements, harness schema |
 | Rights matrix re-check | complete before publish | re-checked 2026-12-22; unchanged; public launch NO-GO (G1–G8 open) | NO-GO | `LEGAL-GATE.md`, `notthott-legal-rights-matrix.md` |
 | Separate owner go-ahead | recorded | not recorded | NO-GO | launch record required |
