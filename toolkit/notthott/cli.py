@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from . import ask, fts, gaps as gaps_mod
-from . import manifest, schema, server, world_eglink, world_polestar
+from . import annot_cjber, manifest, schema, server, world_eglink, world_polestar
 
 
 def _dump(obj: Any) -> None:
@@ -159,6 +159,30 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="ISO timestamp recorded as retrieved_at (default: now, UTC)",
     )
+    pc = sub.add_parser(
+        "import-cjber",
+        help="import the five cjber annotation layers into a private SQLite file",
+    )
+    pc.add_argument(
+        "--src-dir",
+        default=annot_cjber.DEFAULT_SRC_DIR,
+        help="directory holding the skillup-forever/tweaks-forever clones (default: %(default)s)",
+    )
+    pc.add_argument(
+        "--client-db",
+        default=annot_cjber.DEFAULT_CLIENT_DB,
+        help="pinned client export SQLite to validate against (default: %(default)s)",
+    )
+    pc.add_argument(
+        "--out",
+        default=str(annot_cjber.default_out_path()),
+        help="output SQLite path, outside the repo (default: %(default)s)",
+    )
+    pc.add_argument(
+        "--retrieved-at",
+        default=None,
+        help="ISO timestamp recorded as retrieved_at (default: now, UTC)",
+    )
     return p
 
 
@@ -227,6 +251,21 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         except (OSError, sqlite3.Error, ValueError) as exc:
             print(f"notthott: import-eglink failed: {exc}", file=sys.stderr)
+            return 2
+
+    if args.command == "import-cjber":
+        try:
+            _dump(
+                annot_cjber.import_cjber(
+                    args.src_dir,
+                    args.out,
+                    client_db=args.client_db,
+                    retrieved_at=args.retrieved_at,
+                )
+            )
+            return 0
+        except (OSError, sqlite3.Error, ValueError) as exc:
+            print(f"notthott: import-cjber failed: {exc}", file=sys.stderr)
             return 2
 
     if args.command == "gaps":
