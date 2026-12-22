@@ -196,3 +196,27 @@ Copy into a new session:
 **Next:** phase 5 launch readiness; the ask parser gaps are closed, so any further query-type expansion (ranks/builds, spell compare, NPC/quest) should re-run the 90-row set first and extend it with new rows rather than loosen the existing expectations. Run 04 already covers 100 entities/210 checks; the upgrade dry-run from a new build/locale is done (build-only `1.60.1.71542` → `1.60.2.71567`, see `UPGRADE-DIFF-02-PTR.md`; a full binary diff of the next build remains), production self-host/SLA numbers remain, and the rights matrix re-check was completed 2026-12-22. Ask is at 90/90 with no known gaps. No LLM/freeform generation; no bulk/export paths; art remains outside repo/build/source distributions.
 
 **Guardrails:** deterministic only; explicit gaps; no silent entity guessing; no bulk export; keep spike DB private; launch decisions rest with the owner.
+
+## 15. World-layer decision + sprint plan (2026-12-22)
+
+### World layer: QuestieDB Forever flavor (owner decision)
+
+- **Chosen:** `github.com/Questie/QuestieDB` — its `data/Forever` flavor is the only community dataset on the 1.60.x line (quests, NPCs, items, objects, spawns, quest relations, trace-derived corrections). Its docs target DBC `1.60.1.69893` / UI `1.60.1.69913`; our export is `1.60.1.71542` — same patch line, different build. The world layer must carry that pin mismatch visibly (provenance, not a hidden assumption).
+- **Rejected:** `pfQuest` (MIT code, public archive, 1.12 / 2.4.3 data only, VMaNGOS/CMaNGOS-derived database). Adopting it would put 1.12 data on a 1.60.1 site and break the no-mixed-build rule; MIT is one-way compatible with AGPL, not a license match, and covers code, not data.
+- **License posture (honest):** QuestieDB's `LICENSE.md` is a disclaimer — GPLv3 covers named consenting contributors; 100+ historic contributors never licensed anything ("when in doubt, all rights reserved"). We consume the data to build a private sqlite outside git, never vendor their files, and ship `THIRD_PARTY-NOTICES.md` with attribution, pinned commit, and the caveat. Underlying quest text/names are Blizzard content — same owner-accepted position as the rest of the site (factual caveat, not a new gate).
+
+### Board — cards in flight (cut 2026-12-22)
+
+| Card | Role | State | Depends on |
+|---|---|---|---|
+| `t_314efa2c` QA round 04: grandma re-attack on round-03 fixes | dwight | ready | — |
+| `t_928cd903` QuestieDB Forever world-layer import spike (private sqlite + provenance + NOTICE) | bender | ready | — |
+| `t_529d271b` Ask miss recovery (round-03 GREEN-1) + eval rows | bender | ready | — |
+| `t_7be4c8a1` "Notthott" name/domain/trademark clearance | fry | ready | — |
+| `t_aeda4c65` Build watcher: detect new Forever live build | default | ready | — |
+| `t_8cab4652` NPC/quest slice brief: acceptance criteria + world data contract | fry | gated | `t_928cd903` |
+| `t_2229d36b` Binding verification of world-layer importer | amy | gated | `t_928cd903` |
+| `t_400d756b` Ask scope v2: spell compare + item rank queries (eval-first) | bender | gated | `t_529d271b` |
+| `t_b09212cf` Build quest/NPC/object detail pages on the world layer | bender | gated | `t_928cd903`, `t_8cab4652` |
+
+**Owner calls still open (PLAN §9):** code license (repo ships AGPL-3.0 today; MIT/Apache-2.0 proposed), public host/domain + deploy timing (PLAN §8 still says no public deployment), and the name/domain decision informed by `NAME-CLEARANCE.md` when it lands.
