@@ -218,12 +218,12 @@ Copy into a new session:
 | `t_8cab4652` NPC/quest slice brief: acceptance criteria + world data contract | fry | **done** (f427148; `QUEST-SLICE-BRIEF.md`) | `t_928cd903` |
 | `t_2229d36b` Binding verification of world-layer importer | amy | ready | `t_928cd903` |
 | `t_400d756b` Ask scope v2: spell compare + item rank queries (eval-first) | bender | **done** (65f3a5a; verified 2026-12-22: run-04 14/14, run-03 9/9, run-02 92/93 → supersession accepted → 93/93) | `t_529d271b` |
-| `t_b09212cf` Quest slice part 1: `--world-db` + loader + quest detail (brief §12; scoped by comment) | bender | ready | brief |
-| `t_3f2f36ef` Quest slice part 2: NPC/object detail + 5-kind search (brief §4.2/§4.3/§8) | bender | gated | `t_b09212cf` |
+| `t_b09212cf` Quest slice part 1: `--world-db` + loader + quest detail (brief §12; scoped by comment) | bender | **done** (2c02565; verified 2026-12-22: 189 tests, live curl) | brief |
+| `t_3f2f36ef` Quest slice part 2: NPC/object detail + 5-kind search (brief §4.2/§4.3/§8) | bender | running | `t_b09212cf` |
 | `t_770e0dc6` Binding verification: quest slice vs brief §9 (A–H) | amy | gated | `t_3f2f36ef` |
 | `t_cd658307` World-layer v2 import: QuestieDB corrections + typed rewards/objectives (new DB file) | bender | gated | `t_3f2f36ef` |
 | `t_3d898332` Zone names v1.1: resolve zone IDs via client AreaTable/QuestSort | bender | gated | `t_3f2f36ef` |
-| `t_fd83c9c0` Port the locked sketch design into the built-in server pages (single origin, proxy-safe) | bender | ready (quest slice part 1 landed, 2c02565; QA-04 + disclaimer requirements added by comment) | `t_b09212cf` |
+| `t_fd83c9c0` Port the locked sketch design into the built-in server pages (single origin, proxy-safe) | bender | running | `t_b09212cf` |
 | `t_ac51ea2a` QA round 05: grandma sign-off on the ported server pages via the proxy | dwight | gated | `t_fd83c9c0` + `t_4efa121f` (restart) |
 | `t_a92f26c4` Page-type census (`PAGES.md`): candidate page types from export + world layer, ranked by demand/data backing | fry | ready | — |
 | `t_4efa121f` Ops: restart demo :8123 on merged code with `--world-db` + update heal watchdog (outside repo) | default | gated | `t_3f2f36ef`, `t_fd83c9c0` |
