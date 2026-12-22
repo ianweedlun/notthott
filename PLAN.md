@@ -217,7 +217,7 @@ Copy into a new session:
 | `t_aeda4c65` Build watcher: detect new Forever live build | default | ready | — |
 | `t_8cab4652` NPC/quest slice brief: acceptance criteria + world data contract | fry | **done** (f427148; `QUEST-SLICE-BRIEF.md`) | `t_928cd903` |
 | `t_2229d36b` Binding verification of world-layer importer | amy | ready | `t_928cd903` |
-| `t_400d756b` Ask scope v2: spell compare + item rank queries (eval-first) | bender | ready | `t_529d271b` |
+| `t_400d756b` Ask scope v2: spell compare + item rank queries (eval-first) | bender | **done** (65f3a5a; verified 2026-12-22: run-04 14/14, run-03 9/9, run-02 92/93 → supersession accepted → 93/93) | `t_529d271b` |
 | `t_b09212cf` Quest slice part 1: `--world-db` + loader + quest detail (brief §12; scoped by comment) | bender | ready | brief |
 | `t_3f2f36ef` Quest slice part 2: NPC/object detail + 5-kind search (brief §4.2/§4.3/§8) | bender | gated | `t_b09212cf` |
 | `t_770e0dc6` Binding verification: quest slice vs brief §9 (A–H) | amy | gated | `t_3f2f36ef` |
