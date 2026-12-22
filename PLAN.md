@@ -222,6 +222,9 @@ Copy into a new session:
 | `t_770e0dc6` Binding verification: quest slice vs brief §9 (A–H) | amy | gated | `t_3f2f36ef` |
 | `t_cd658307` World-layer v2 import: QuestieDB corrections + typed rewards/objectives (new DB file) | bender | gated | `t_3f2f36ef` |
 | `t_3d898332` Zone names v1.1: resolve zone IDs via client AreaTable/QuestSort | bender | gated | `t_3f2f36ef` |
+| `t_fd83c9c0` Port the locked sketch design into the built-in server pages (single origin, proxy-safe) | bender | gated | `t_b09212cf` |
+
+**Demo vs sketches (2026-12-22):** the `:8123` server (the surface a reverse proxy exposes) renders its own plain `_html_page` slice; the locked dark design exists only in the untracked `sketches/004-009` prototypes (hardcoded `10.0.1.104:8123`/`:8125`). `t_fd83c9c0` closes that gap so the public demo is the designed site on one origin.
 
 **Brief decisions (orchestrator, 2026-12-22, recorded in QUEST-SLICE-BRIEF.md §11):** v1 ships **raw** world tables with corrections as a separate v2 card; typed rewards/objectives go in the v2 import card; zone-name resolution is a small v1.1 card (raw "zone 10" is round-03 jargon); name conflicts show both layer names and flag `name_conflict`. The slice is split into two cards (quests first per §12, then NPC/object + search) so one worker doesn't hold the whole 842-line brief at once.
 
