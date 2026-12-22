@@ -113,6 +113,8 @@ load traffic; the export path is a single negative check that must be 404.
 
 - `PHASE5-CHECKLIST.md` — validation, performance, packaging, observability,
   data-boundary, and launch gates; run 02 and the live measurements are marked.
+- `PHASE5-CLOSURE.md` — P0/P1/P2 evidence inventory, verification commands,
+  findings accounting, and remaining/blocked launch gates.
 - `scorecard-template.md` — provenance coverage, uptime, correction turnaround,
   self-host time, known gaps, and the explicit owner go-ahead field.
 - `scorecard-run02.md` — filled from run 02 plus `PHASE5-MEASUREMENTS-01.md`.

@@ -63,3 +63,9 @@ Real-export evidence is in `RUN-LOG-real-export.md` (1.60.1.71542, 156,938,240 b
 **Owner go-ahead:** ____________________  Date: __________  Scope: __________
 
 **Launch status:** NO-GO. Validation run 02 is clean with one accepted known export defect (spell 87); the dataset is not clean until that is fixed/re-exported or formally accepted by the data owner, and the rights gates G1–G8 plus the owner go-ahead remain open.
+
+## 7. Closure
+
+- [x] Inventory P0/P1/P2 and verify claims; account for every finding; record remaining/blocked gates: `PHASE5-CLOSURE.md`.
+- [x] Full suite 66/66 with test extras; focused P0/P1/data-boundary suite 27/27; clean-env packaging smoke; CLI 0/2/3; harness run 01 exit 1 / run 02 exit 0 with acceptance.
+- [ ] Owner go-ahead and rights G1–G8 remain separate; public launch NO-GO.
