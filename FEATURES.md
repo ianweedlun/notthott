@@ -1,0 +1,682 @@
+# FEATURES.md — Feature roadmap brief: what to build to beat foreverdb.net from an honest base
+
+Status: research brief only (no code, no schema/OpenAPI/eval changes, `PLAN.md` and `PAGES.md` not edited).
+Date: 2026-12-22 (team clock: 2026-12-22 18:31 UTC; all "seen" dates below are that day).
+Task: `t_4d21c9c8` ("what else can you dream up for this project?" + owner directive: beat foreverdb.net).
+Complements `PAGES.md` (page-type census): this file is **feature-level** — jobs, tools, answers and data layers, not page types.
+
+**Claim labels used throughout**
+
+- **V** = verified by us today (URL/page fetched or local SQL/count/command run on 2026-12-22; source named inline).
+- **I** = inference from verified facts (reasoning stated; not directly measured).
+- **S** = speculation / 3-year idea / unverified product hypothesis.
+
+---
+
+## 0. Answer in one paragraph
+
+ForeverDB is not a thin Wowhead clone; it is a broad, actively rebuilt Forever reference with maps, quest guides and
+checklists, dungeons with bosses/levels/entrances/loot, vendors/trainers/reputation/travel, gear/BiS, a sim, logs,
+armory, LFG/guild tools, a build changelog and a paid API (**V**, §2.1). Wowhead also now ships a **Forever** product
+with per-record "Changes" badges, not only Classic (**V**, §2.2). So we do not win by copying their breadth first.
+We win where they are structurally weak or closed: **provenance-first / visible layer conflicts**, **deterministic Ask
+answers WITH graphics**, an **open, reproducible, export-pinned Diff** (they have diffs, but theirs are closed,
+curated and not a public dataset — see §2.5), **open AGPL self-host + free JSON API/OpenAPI/embeds** (their API is paid
+from $5.99/mo and watermarked; their embeds are free), and **one-origin vanilla SSR, 390px, no accounts/ads/tracking**.
+The measured demand floor is still items/spells only (116 eval rows, QA rounds item-only), so every feature below is a
+**demand prior** until eval rows or QA tasks prove it. Recommended next six (ordered): (1) **maps v0 on zone pages**,
+(2) **visible layered world** (`world:polestar` + conflict panels), (3) **Ask-with-graphics `area` intent**,
+(4) **quest guide + checklist v1**, (5) **Open Diff v0 + data releases**, (6) **free API + embeddable tooltips**.
+Full parity matrix, menu, not-copy list and smallest first cards are in §4–§6.
+
+---
+
+## 1. Method, anchors, demand-evidence rules
+
+### 1.1 Anchors
+
+- Live build: WoW: Forever **1.60.1.71542** (enUS, hotfixes applied; live `/api/v1/manifest` seen 2026-12-22:
+  `build_key 8974db196b2e67b4609f41ce1a88f552`, 172,532 hotfix entries, `hotfix.status=applied`).
+- World layer: QuestieDB `5a68449a377a079b5266ded5ce8bcc132586de17`, target build 1.60.1.69893; **v2** private DB
+  `/home/ian/notthott-data/world-questie-5a68449a377a-v2.sqlite` (measured: 4,244 quests / 10,119 NPCs / 6,645
+  objects / 14,889 items / 6,447 quest relations).
+- Client export: `/home/ian/notthott-data/wowf-1.60.1.71542.sqlite` (1,165 tables per `PAGES.md` §2.1; read-only SQL
+  counts run today for every "held" number below).
+- Current surface on main/live (seen today): items, spells, quests, NPCs, objects; `/api/v1/search`, `/api/v1/ask`,
+  `/api/v1/manifest`; ask intents `item.fact`, `spell.fact`, `compare.items`, `compare.spells`, `rank.items` + miss
+  recovery; `openapi.yaml` has 9 paths; `/corrections` + `/admin/corrections` page; `/api/v1/zones/12` and
+  `/openapi.yaml` return 404 today. Maps+graphics brief card `t_bdde2d30`, map art/projection card `t_00336dc1`,
+  world:polestar import `t_888fc35f`, world v2 wiring `t_253fb08a` (gated).
+- Pending stage-2 sources named by the card: EG Link `t_8c949926` (in flight, no report on disk at write time),
+  Polestar `forever-db` `t_36ea6598` (**done**; `DEEP-SPIKE-POLESTAR-FOREVER-DB.md`), WoWDBDefs `t_bf9ea66d`,
+  cjber data `t_419e7b04`, ForeverDB merged `t_d80e08b5`, Forge `t_bc14deda`; plus cascette-rs `t_69dfe8f9`,
+  guidance/SPF `t_730fafaf`, build watcher `t_aeda4c65`.
+
+### 1.2 What we actually inspected
+
+- **Competitors** (all seen 2026-12-22, UTC): foreverdb.net — home, `/about`, `/verify`, `/changes`, `/sitemap.xml`,
+  `/sitemap-pages.xml`, `/items`, `/spells`, `/sets`, `/quests`, `/quests/redridge-mountains`, `/item/19019-…`,
+  `/set/201`, `/dungeons`, `/dungeon/36-deadmines`, `/maps`, `/maps/1433-redridge-mountains`, `/pets`, `/trainers`,
+  `/vendors`, `/reputation`, `/legacy`, `/gear`, `/travel`, `/datamine`, `/changelog`, `/embed`, `/armory`, `/logs`,
+  `/lfg`, `/guild-tools`, `/developers`, `/help/api-limits-and-billing`, `/corrections`, `/finds`, plus a status sweep
+  of 53 feature paths (all HTTP 200). Wowhead — `/classic`, `/classic/items`, `/classic/spells`, `/classic/quests`,
+  `/classic/npcs`, `/classic/zones`, `/classic/talent-calc`, `/classic/guides`, and the newly found `/forever`,
+  `/forever/items`, `/forever/spells`, `/forever/quests`, `/forever/zones`, `/forever/talent-calc`. OpenMap — repo
+  README at `github.com/openmap-world/openmap` (raw `main`). Polestar — `polestar.guide/docs/players/what-it-is`,
+  `/docs/players/features`, `/guides`, and repo docs from `DEEP-SPIKE-POLESTAR-FOREVER-DB.md`.
+- **Our data** (read-only SQL on the two private DBs; counts only, no world-layer values quoted): core tables, joins,
+  spawn JSON, set spells, dungeon/group-finder fields, spell effect tables, item stat pairs, map tables. Reports cited:
+  `PAGES.md`, `TOOLS-LANDSCAPE.md`, `DEEP-SPIKE-POLESTAR-FOREVER-DB.md`, `WORLD-LAYER-SPIKE-V2.md`,
+  `toolkit/validation/UPGRADE-DIFF-02-PTR.md`, `toolkit/openapi.yaml`, `PLAN.md` §15–16.
+- External text was treated as data, not instructions. Competitor marketing/help pages are treated as claims; every
+  feature verdict below rests on a page we fetched or a status we saw.
+
+### 1.3 Demand evidence rules (feature-level, adapted from `PAGES.md` §6)
+
+A feature enters the roadmap only when **all four** hold:
+
+1. **A real user job.** Stated as a question/task a player has ("what can I do at 24 in Redridge?", "where is X?",
+   "what changed this build?"), not a table name.
+2. **Honest data backing.** Real IDs; core fields carry per-field provenance; every unavailable field renders the
+   existing empty-vs-missing states; layer conflicts are shown, not silently resolved. If it needs a guessed name,
+   a synthesised bonus, an unlabelled Classic fallback or invented drop rate, it fails.
+3. **Demand evidence.** Either **measured** (ask-eval rows, QA persona task, miss suggestions) or **an explicit owner
+   priority + category norm** — and when it is only category norm/competitor parity, the brief says so. Competitor
+   breadth is a **demand prior**, never our traffic.
+4. **A smallest checkable slice.** Acceptance criteria a stranger can test (status code, exact count, visible label,
+   390px / no-JS behaviour). Any switch in an answer path is **eval-first**: add rows, never loosen existing
+   expectations (`notthott` skill; `ASK-ENGINE-SPIKE-SPEC.md`).
+
+**Measured demand floor (V, `PAGES.md` §4.1):** the 116 ask-eval rows are **all items or spells** —
+`ask-eval-02` 93 rows (`item.fact` 56, `spell.fact` 20, `compare.items` 16, `compare.spells` 1), `ask-eval-03` 9 miss
+rows, `ask-eval-04` 14 rows (`rank.items` 7, `compare.spells` 6, `compare.items` 1). QA rounds 01–04 are item-first
+persona tasks; QA-05 checked the ported pages/five-kind search, not a new non-item persona task. No eval row or QA
+task yet asks about zones, sets, dungeons, vendors, travel, diffs or maps.
+
+**No traffic telemetry exists to fall back on (V):** `server.py` logs path + status only and deliberately suppresses
+query strings; `/api/v1/ask` is stateless with no click telemetry. A privacy-safe aggregate zero-result miss counter is
+an **open owner decision** (`PAGES.md` §7 #7). Until it exists, "notice missed demand" relies on eval rows, QA tasks
+and bounded ask NOT_FOUND suggestions.
+
+**Consequence for this document:** every new feature below is labelled with its demand basis. "Parity" means
+"No trouble: ForeverDB/Wowhead users expect it"; it does **not** mean "our users asked for it". Before a feature is
+called **wanted**, it needs at least one eval row (answer/ask paths) or one QA persona task (page/tool paths).
+
+---
+
+## 2. Competitor teardowns (all verified 2026-12-22 unless marked)
+
+### 2.1 FOREVERDB (foreverdb.net) — the baseline bar, and where it is weak
+
+**What it is (V):** an independent Forever database + tools site, rebuilt automatically per client build
+(`/about`, `/verify`). Its own framing: items, spells, talents and armor sets read from the installed client with
+hotfixes applied; Blizzard posts/news; Battle.net API since 2026-11-23 for armory/auctions; players' companion-addon
+recordings labelled **Seen in Forever**; Classic Era (CMaNGOS classic-db 1.12.1) fallback labelled **Classic data** /
+**Speculation: Classic data**; QuestieDB fill; AllTheThings cross-check; Shortest Path Forever timetables; drop counts
+from Drop Tables/Blackthornes/EG Link/Everloot; ACHIEVED item stats. Own data published under **GPL-3.0** with an
+attribution term ("Data from ForeverDB.net"); build scripts "available on request"; site is ad-supported.
+
+**Teardown table — what it does, where the data comes from, our verdict**
+
+| ForeverDB surface (seen 2026-12-22) | What it does (observed) | Data origin / labels (observed) | Our verdict |
+| --- | --- | --- | --- |
+| `/items` (V) | Item list, filters (class/slot/level/rarity/stat), "New in Forever"/"Changed from Classic" labels; page states 22,133 items (home says 24,294; `/developers` 24,294) | Client 1.60.1.71542, extracted 2026-12-19; labels New/Changed/Speculation; Classic fallback on sources | **parity needed**; beat on single pinned dataset + field provenance |
+| `/spells` (V) | 32,248 spells, ranks, learn level, rendered tooltips; new/class spells | Client 71542, extracted 2026-12-19 | **parity needed** (we show raw templates today) |
+| `/sets` + `/set/{id}` (V) | 545 sets, pieces, set bonuses and "changed in Forever"; set 201 honestly says pieces' item data is not in the client yet | Client; labels new/changed | **parity needed**; we can show bonus spells (`ItemSetSpell` 1,516 rows, §5A) and the 304-set gap |
+| `/quests` + `/quests/{zone}` (V) | Zone quest guides, steps, Show on map, browser checklist, class/profession chains; 1,818 quests new in Forever; Redridge page: 44 quests, "seen in Forever 44", but "titles, objectives and givers are Classic data until a player sees the quest" | Client + addon recordings + CMaNGOS fallback + QuestieDB fill; every field labelled | **parity needed**; beat on layered, visible provenance |
+| `/dungeons` + `/dungeon/{id}` (V) | Bosses, level range + group size ("Forever client: group finder"), entrance coords, loot with "seen in X of Y kills", clear-time median, attunement/prep kit; Deadmines 17–26, 5 players, 8 bosses | Client (levels/group/boss order/entrance), player logs (drops/clear times), Classic (trash/spawn spots) — labelled | **parity needed**; beat on open data + labels |
+| `/maps` + `/maps/{zone}` (V) | Zone maps with flight masters, towns, instance entrances, rares, services; zone level range is "ForeverDB's estimate" (client has none); inn/stable spots shown as "(Classic spot)" | Client map art/data; derived levels; Classic service positions; player finds for leylines | **parity needed**; attacks: our spawns carry layer + pin; SSR/no-JS fallback |
+| `/vendors` (V) | 1,105 vendors / 2,630 items, prices; "players saw the stock of 1,054 in Forever"; rest Classic until opened | Client prices + addon recordings + Classic fallback | **wait-for-data** (EG Link/ForeverDB merged/cjber) — parity later |
+| `/trainers` (V) | Weapon skills per class/race + where trainers stand; positions Classic until seen | Client class/weapon lists; Classic positions | **wait-for-data** |
+| `/reputation` (V) | 54 factions incl. 14 new, rewards by standing; page footer still build 1.60.1.71346 extracted 2026-12-13 | Client (older build snapshot) | **parity needed**; our Faction 253 + world rep rewards partial |
+| `/pets` (V) | 583 tameable beasts, 65 rares, 19 families, family bonuses | Client + addon recordings | **wait-for-data** / fold into NPC search |
+| `/mounts`, `/events`, `/titles`, `/consumables`, `/camping`, `/races`, `/lore`, `/legacy`, `/macros` (paths 200 V; content partly sampled) | Mount/collectible lists, events, titles, consumables, camping skills, race pages, lore, Legacy calculator (65 challenges / 21 perks), macros | Client + editorial/guides | **skip/wait-for-data** (residue or editorial; Legacy data not in our layers) |
+| `/classes`, talent calculator, `/tier-lists`, `/guides`, `/veterans` (V paths 200; class page links) | 9 class guides, builds, talents, tier lists, beginner guides | Editorial + client + sim | **skip/wait-for-data** for talent calc until data verifies |
+| `/gear`, `/bis`, `/upgrades`, `/resistance-gear` (V gear page, links) | Gear planner with per-spec stat weights, BiS lists by level, "include speculative items" toggle, share code from addon | Derived weights (ForeverDB's own), client items, labelled | **wait-for-data**; no honest stat metric yet |
+| `/travel` (V) | Travel planner: 74 flight masters, 292 flight paths, 14 ships/zeppelins/tram; flight times measured from player flights (sample counts shown) | Client network + recording timings | **wait-for-data** (SPF/EG Link); parity later |
+| `/datamine` (V) | Forever vs Classic: 5,868 new spells, 1,287 changed class spells, 6,472 new items, 3,722 changed items; subpages abilities/spells/removed/items/changed/sets/world | Client 71542 vs Classic Era 1.15.9.69722 | **parity needed**; our beat is open/reproducible diff (not first-to-market) |
+| `/changelog` (V) | Build-by-build changelog across 25 builds (2026-09-29 → 2026-12-19), added/removed/changed per class abilities, talents, spells, items, sets | Client diffs (closed pipeline) | **parity needed**; open diff + API is our wedge |
+| `/changes` + `/buffs-and-nerfs` (V) | Auto-classified buffs/nerfs/trade-offs (as of Dec 19: 7 classes, 15 buffs, 3 nerfs, 11 trade-offs); merges Blizzard post wording with client files and shows "The game files show something different" | Fixed rules from Blizzard posts + client | **parity needed**; they already display some conflict text — do not claim they don't |
+| `/news`, blue tracker, `/finds`, guides (V paths 200) | News articles, official-post tracker, video claims labelled, curated finds | Editorial + Blizzard sources | **skip** (editorial; link to official posts only if ever needed) |
+| `/sim`, `/replay`, `/logs`, `/rankings`, `/leaderboards` (V paths 200; logs page) | DPS sim, combat-log replay, boss rankings (46 reports / 2,589 pulls / 4,804 characters), leaderboards | Sim/derived + uploaded logs | **skip** (see §5E) |
+| `/armory`, `/live`, `/journal`, addon uploader/save import (V) | Character lookup from Blizzard armory + addon uploader; public/private profiles; journal of play | Blizzard API + accounts + recordings | **skip** |
+| `/lfg`, `/guild-tools`, `/recruit`, `/guilds` (V; `/lfg` shows "No open posts right now") | Group finder, guild calendar/sign-ups/soft reserves/loot log/gear check, recruitment | Accounts, Battle.net login, webhooks | **skip** |
+| Companion addon + `/uploader` (V paths 200) | Records quests/items/beasts in game; uploads character data | Players' addon recordings | **skip** (we are web-first; no addon) |
+| `/developers` API (V) | 35 endpoints, 25 builds, 24,294 items, 32,248 spells, 5,596 quests, 1,105 vendors; Standard **$5.99/mo** (10k/day, 60/min), Plus **$14.99** (50k/day, 120/min); "Without an active subscription a new account's keys get no answers"; answers carry invisible key marks; data licence per `sources` field | Client + player recordings; read-only JSON | **beat on terms** (free, open, no key/watermark/self-host); **parity needed** on endpoint breadth |
+| `/embed` tooltips (V) | One-line JS for item/spell tooltips on third-party sites; free, no account/key; no cookies/analytics | Client data | **parity needed** (free both); beat on all 5 kinds + self-host + open source |
+| `/corrections` (V) | Public corrections log: open 1, fixed this month 37, median same-day; entries expose mistakes incl. sim errors | Editorial/community review | **beat on structure** (JSONL + review queue + audit) / **parity needed** on public visibility |
+| Accounts, `/community`, tips/forum, `/leaderboards`, `/guilds` (V paths 200) | Social/community features | Accounts/UGC | **skip** |
+
+**Baseline bar.** For a player coming from ForeverDB, the minimum “this is a real Forever database” feature set is:
+items + spells with rendered tooltips, item sets with bonuses, zone quest guides with steps/checklist/map, dungeons
+with level/group/bosses/entrance/loot, an interactive map with pins/flight paths, vendors/trainers/reputation,
+Forever-vs-Classic labels, a build changelog, search/filters, and a way to embed/lookup data. We are **not** at that
+bar yet outside items/spells/quests/NPCs/objects. The plan above closes it in a defensible order, not all at once.
+
+**Where ForeverDB is weak (all V unless marked)**
+
+1. **Dependence on player recordings and Classic fallback for world data.** Quest givers/enders/objectives, vendor
+   stock, drops and trainer positions come from addon recordings until seen, then CMaNGOS Classic data, labelled.
+   Evidence: `/about`, `/verify`; Redridge quest page ("titles, objectives and givers are Classic data … until a
+   player sees the quest"); `/vendors` (1,054 of 1,105 seen; rest Classic); `/trainers`; `/dungeons` (spawn spots
+   Classic until confirmed); `/travel` (flight times from player flights). This is honest labelling, not hidden
+   data — the weakness is **coverage and trust dependency**, not dishonesty.
+2. **No single pinned data release visible across pages.** Footers show different snapshots: `/items`, `/spells`,
+   `/sets`, `/maps`, `/quests`, `/datamine` say build 1.60.1.71542 extracted 2026-12-19; `/reputation` says
+   build 1.60.1.71346 extracted 2026-12-13. Counts differ across pages on the same day: home 24,294 items vs `/items`
+   22,133 vs `/developers` 24,294; an indexed API article says 23,808 items. A single data-release id + hash per
+   response would make this auditable.
+3. **Closed pipeline + paid API.** Site source/scripts are not a public repo ("available on request", `/about`);
+   API is paid from $5.99/mo, watermarked; embeds are free. Data is GPL-3.0 (attribution) but you cannot self-host
+   the site or run the pipeline. (A localized `/ko/developers` page indexed in search mentions a 5,000/day free tier;
+   the English pages we fetched do not show one — treat free-tier availability as unconfirmed.)
+4. **Single merged truth per field.** Where sources disagree, they state a precedence (QuestieDB wins over CMaNGOS,
+   never over client/players — `/about`) and keep a VMaNGOS cross-check report; they do not show a per-record
+   "QuestieDB vs Polestar vs client" comparison view. **I**: a per-field conflict view is open white space.
+5. **Quality risk in high-effort tools.** The public corrections log documents a DPS simulator that was 15–45% below
+   real logs (13 Dec 2026) and 22 items double-counting an equip bonus; fixed same day. This is transparent, but it
+   shows the liability of sim/BiS surfaces.
+6. **Network-effect features can launch empty.** `/lfg` showed "No open posts right now" on the day.
+7. **Path reach depends on accounts + Battle.net API.** Armory/live/guild tools require logins and external data; Blizzard
+   API terms constrain what can be passed on (their API page says auction/armory data is excluded). Our read-only
+   reference avoids that dependency entirely.
+8. **No deterministic ask/answer surface observed** on the pages fetched (they have search, filters and guides). **I** —
+   a natural-language route could exist unlinked; we did not find one.
+
+### 2.2 Wowhead — Classic surface and the new Forever product
+
+**Verified today (2026-12-22):**
+
+- `/classic` is a news/guide hub, not a DB hub (V). Category statuses measured with browser UA: `/classic/items`,
+  `/classic/spells`, `/classic/quests`, `/classic/npcs`, `/classic/zones`, `/classic/item-sets`, `/classic/factions`,
+  `/classic/professions`, `/classic/skills`, `/classic/talent-calc`, `/classic/guides` = **200**;
+  `/classic/dungeons`, `/classic/raids`, `/classic/mounts` = **404** (matches `PAGES.md` §4.1).
+- **New finding:** the `/classic/items` nav links to a **Forever** product: `https://www.wowhead.com/forever/...`.
+  `/forever` (200; news/blue tracker), `/forever/items`, `/forever/spells`, `/forever/quests`, `/forever/zones`,
+  `/forever/talent-calc` all render (WebFetch 200; plain curl gets 403 on DB pages — bot protection, not absence).
+- **Forever product features observed:** `/forever/items` — 24,407 items, a **Changes** column (`New`,
+  `Updated / Stats changed, Effects changed`, `Updated / Details changed`, `Unchanged`), stat-weighting filter,
+  Item Finder, "Exclude results from Forever PTR 1.60.2". `/forever/spells` — 32,977 spells with change badges
+  (`Faster cast, Values changed +1`, `Reworded`, `Renamed`). `/forever/quests` — 6,337 quests with Changes, rewards,
+  XP, money. `/forever/zones` — New/Unchanged zone rows. `/forever/talent-calc` — talent trees with "Changed levels"
+  markers and a link to a Gear Planner. `/classic/items` has item filters and sources; `/classic/zones` a zone table.
+- **What is not verified here:** comments, model viewer/dressing room and item comparison were not re-checked this
+  pass; do not quote them as verified. Wowhead is closed, ad/login-bearing, ToS prohibits scraping (`PLAN.md` §7).
+
+**Verdict:** Wowhead's Forever product is a **second direct competitor** with change badges already
+(`Changes` column), talent calculator and closed data. We cannot beat its breadth; we can beat its openness and
+provenance (no public API/export/OpenAPI; no field-level source labels visible; ads/login). **Skip** comments,
+editorial guides, model viewer and talent calc; **parity needed** on item/spell/quest filtering and change badges
+(our open Diff is the honest version); **beat** on free API, self-host and deterministic Ask.
+
+### 2.3 OpenMap — the map UX bar (in-game addon)
+
+**Verified from README** (`github.com/openmap-world/openmap`, raw `main`, seen 2026-12-22): seamless stitched world
+map using client map art; minimap blend; zone borders; dungeon/raid entrance pins with level ranges; boats, zeppelins
+and airships with routes; underground/cave/dungeon maps (client art or minimap); flight paths with route + roughly how
+long; search for zone/city/dungeon/flight master; pins and drawing; vendors/spirit healers/rares via Questie; party
+members; window resize/fullscreen. Data origins (README): zone data, dungeon entrances/levels, boat routes and flight
+network from game data files; zone level ranges from Warcraft Wiki; townsfolk/spirit healers from Questie; the repo
+changelog notes 25 dungeons/raids have maps (seen via search 2026-12-22); new Forever dungeons open blank until the
+game has art. Licence: **MIT** code/data/tools
+(art loaded from the game; shipped textures remain Blizzard's). "First release, expect rough edges."
+
+| OpenMap feature (V) | Our web equivalent | Verdict |
+| --- | --- | --- |
+| Seamless world map + minimap blend | One-origin SSR zone map with client art from sidecar; no minimap (web) | **parity needed** on zone maps; skip minimap |
+| Dungeon/raid entrance pins + level ranges | Zone map pins from world objects/spawns; `GroupFinderActivity` levels | **parity needed**; beat on per-pin provenance |
+| Boats/zeppelins/airships routes + flight paths/times | Travel planner from client taxi tables + SPF/EG Link when spiked | **wait-for-data** |
+| Underground/cave maps | Client map art floors if present; not in v0 | **wait-for-data** / skip |
+| Vendors/spirit healers/rares via Questie | World NPC spawns + future vendor/trainer data | **wait-for-data** |
+| Pins/drawing/search/party | Read-only pins/search; no drawing/party (accounts) | **skip** drawing/party |
+| Addon | Not an addon product | **skip** |
+
+### 2.4 Polestar — guide-engine addon; also an open data source
+
+**Verified** (`polestar.guide/docs/players/what-it-is`, updated 2026-12-13; `docs/players/features`; repo README):
+one addon, docs state **293 guides** (69 leveling 1–60 per race, 97 class quest chains/mounts, 12 professions to 300,
+29 reputations, 7 exploration, Legacy challenges, 63 collectible, 3 misc); step-by-step guide engine ("one person at
+a time", self-ticking goals); 3D waypoint arrow with real-path router (started from Shortest Path Forever); travel
+planner; quest markers on world map/minimap/nameplates; party sync; gear advice on tooltips; Lookup ("where any item,
+mount or pet comes from"); dungeon quest journal; rare alerts; talents; GroupFinder; Recorder; QoL. Open-source repo
+(GPL-3.0 code); its `forever-db` data package is GPL-3.0 core + CC BY 4.0 own layer (`DEEP-SPIKE-POLESTAR-FOREVER-DB.md`,
+15 tables / 230,774 rows, pin 2026.12.1, clientBuild 1.60.1.71346).
+
+| Polestar feature (V) | Our web equivalent | Verdict |
+| --- | --- | --- |
+| 293 step guides / guide engine | Quest guide pages + checklist (localStorage) | **parity needed** on quest guide depth; no in-game automation |
+| Waypoint arrow / navigation / travel planner | Ask `locate`/`travel` + zone maps | **beat on web data**; skip in-game arrow |
+| Quest markers/nameplates/party sync | Map pins; no party | **parity needed** on pins; skip party/nameplates |
+| Lookup / Dungeons / Rares | Search + dungeons/rare NPC pages | **parity needed** |
+| Gear advice / talents / GroupFinder | No gear metric; talents residue; skip LFG | **skip/wait-for-data** |
+| `forever-db` open data package | `world:polestar` layer (separate, conflict-visible) | **consume, not compete** (owner decisions pending) |
+| Recorder/community guides | No accounts/UGC | **skip** |
+
+### 2.5 Corrections to the owner's beat hypotheses (honesty box)
+
+The owner directive says ForeverDB has "unmarked Speculation: Classic data silent mixing", that "The Diff" is something
+"nobody else does honestly", and that their API is paid while ours is free. Verified nuance:
+
+1. **Their Classic fallback is labelled, not silent.** `/about`, `/verify`, `/guide/first-dungeon` and item/quest pages
+   use "Speculation: Classic data", "Classic data", "Classic spot", "Seen in Forever". Our claim must be: they
+   **depend** on Classic/player fallbacks for much world data, and we can show **layers and conflicts per field**
+   without a single fallback-heavy truth — not that they hide it.
+2. **"The Diff" is not absent elsewhere.** ForeverDB has `/datamine`, `/changelog` (25 builds) and `/changes`
+   (+`/buffs-and-nerfs`); Wowhead Forever has a `Changes` column (New/Updated/Unchanged) and "Changed levels" in the
+   talent calc (all V). What nobody observed doing: an **open-source, pinned-export, field-level diff across all
+   tables/layers, downloadable as data, queryable by API, with visible conflicts**. Our wedge is openness +
+   reproducibility + field-level granularity + API, not first-to-market.
+3. **Their data is not closed-licensed; their site/API is closed.** Own data is GPL-3.0 with attribution (`/about`);
+   embeds are free (`/embed`). The paid part is the JSON API from $5.99/mo (with key watermarking) and the un-hostable
+   site/pipeline. Our beat: AGPL-3.0 code, self-host, free OpenAPI API with no key/limits/watermark, free embeds for
+   all kinds.
+4. **"Wowhead clone" undersells them.** ForeverDB has deeper tools than the card's page list: BiS/gear planner, sim,
+   logs/replay/rankings, armory, journal/live, LFG, guild tools, recruitment, public API, companion addon and a
+   public corrections log (all V as pages/statuses or page content).
+5. **Their one real structural gap is not quality theatre — it is coverage + trust architecture.** Player-recorded
+   data with sample sizes and Classic fallback is honest but thin in places (1,054/1,105 vendors seen; Classic quest
+   givers/objectives; Classic dungeon spawn spots). Our layered world import (Polestar + EG Link + QuestieDB +
+   client) can be **broader in structured fields** *and* show which layer said what.
+
+---
+
+## 3. Our moat and what a Notthott feature must look like
+
+### 3.1 The six moats (each with today's evidence and its limit)
+
+1. **Provenance-first, visible layers and conflicts.** Every field carries build/locale/hotfix/source; `empty` vs
+   `missing` render differently; conflicts between layers are shown with layer chips, never silently overridden
+   (`notthott` skill; `QUEST-SLICE-BRIEF.md`; `DEEP-SPIKE-POLESTAR-FOREVER-DB.md` §8–9). Today: record envelope,
+   manifest gaps (live manifest: 13 gaps, 6 open, 6 accepted, 1 tool limitation), corrections queue. Limit: we hold
+   one layer live (`world:questie`); conflicts become visible only when `world:polestar`/EG Link are imported.
+2. **Deterministic Ask answers WITH graphics.** No LLM/freeform generation; typed payloads rendered by templates;
+   eval-driven (116 rows, run-04 14/14, run-02/03 supersession closed). Today: item/spell facts, compares, item ranks,
+   miss recovery. Limit: no graphics views yet; no non-item intents; rank is item-level only because no stat metric.
+3. **The Diff, honestly scoped.** Existing `diff_upgrade.py`/`diff_exports.py` and a dated build-only dry-run
+   (`UPGRADE-DIFF-02-PTR.md`: 1,160 common tables, 142 changed, 11,707 added / 95,958 removed / 1,538 modified,
+   2,511 cells; hotfixes 94,580→0; `SpellCastTimes` definition gap). Limit: we hold **no Classic Era export** and no
+   historical live builds, so "new in Forever" and per-build live changelogs need data acquisition (build watcher
+   `t_aeda4c65`, cascette-rs `t_69dfe8f9`/CDN). Do not promise Forever-vs-Classic before that slice exists.
+4. **Open AGPL self-host + free open API/OpenAPI + embeds.** `openapi.yaml` documents 9 paths; API is GET/HEAD with
+   read-only CORS; `SELF-HOST.md`; icons sidecar outside repo; zero paid tiers planned. Limit: OpenAPI is not served
+   publicly yet (`/openapi.yaml` 404); no embed script; API covers only the 5 live kinds.
+5. **Eval-driven.** Every ask change adds eval rows first; never loosen expectations; QA personas for page paths.
+   Limit: eval is 100% items/spells; new intents need rows written before implementation.
+6. **One-origin vanilla SSR, 390px, no-JS baseline, honest empty states.** No SPA/JS dependency for reading; map pins
+   must also be a table/list; 11px floor; AA contrast; icons display-only. Limit: maps and graphics are not built yet.
+
+### 3.2 Feature acceptance gate (all must be true for a card)
+
+- [ ] User job written as a question, with the nearest ForeverDB/Wowhead page named.
+- [ ] Data backing measured (table + row count) or explicitly pending a named spike; no guessed value.
+- [ ] Every field has provenance; unavailable fields render honest empty/missing; layer conflicts visible.
+- [ ] Demand basis labelled: measured (eval/QA) / owner priority + category norm / parity prior. Not "wanted" without
+      eval rows or a QA task.
+- [ ] Deterministic: no LLM, no editorial prose in answer paths; templates only.
+- [ ] Works at 390px and without JS (graphics degrade to table/list; honest alt text).
+- [ ] No accounts, no ads/tracking, no paid tier, no bulk export, no Blizzard art/data in git (sidecar only).
+- [ ] Smallest checkable acceptance: exact URL/status/count/label + tests + QA or eval evidence.
+
+---
+
+## 4. Feature-parity matrix vs foreverdb.net (owner directive #1)
+
+Verdict vocabulary: **we already beat** (a verifiable advantage today or with held data), **parity needed** (they
+have it; we must match or exceed the job), **wait-for-data** (blocked on a named source/spike), **skip** (deliberate
+no), **exists (live)** (we have the surface today, often narrower). Every row is a feature-level comparison, not one
+page vs one page.
+
+| Feature | ForeverDB today (V) | Notthott today / backing | Verdict | Where we win |
+| --- | --- | --- | --- | --- |
+| Item lookup + detail | 22k items, stats, sources, filters | Live; ItemSparse 25,300; provenance per field | **exists (live); parity needed on depth** | Per-field provenance, empty-vs-missing, free API, no ads |
+| Spell lookup + detail | 32k spells, rendered tooltips, ranks | Live; raw templates; SpellEffect 44,526 held | **exists (live); parity needed on rendering** | Template-variables panel; provenance; no edits |
+| Quest lookup + detail | 44–1k quests/zone guides, steps, chain, map | Live detail; world v2 4,244 quests + 6,447 relations | **exists (live); parity needed** | Two layers + conflicts; honest 648 missing objective texts |
+| Zone pages | Map + quest/level guide; derived level range | Data held (AreaTable 1,421; 99/100 resolve) | **parity needed** (carded `t_3d898332`) | Zone names client-sourced; source joins measured |
+| Item sets | 545 sets, bonuses, changed bonuses | ItemSet 545 + **ItemSetSpell 1,516** (new finding) | **parity needed** (carded `t_db3a2a90`) | Bonus spells with thresholds; 304 unnamed sets labelled |
+| Interactive maps + pins | Zone maps, pins, flight/service/rare layers | Tables + 112k spawn points held; art sidecar pattern | **parity needed** (brief `t_bdde2d30`) | SSR/no-JS fallback; layer-tagged pins; open code |
+| Dungeons / raids | 49 dungeons/raids, bosses, levels, loot, entrance | Map 81, DungeonEncounter 403, GroupFinderActivity 116, LFGDungeons 76 | **parity needed** (carded `t_8ad85a71`) | Level/group from client group finder; loot pending labelled |
+| Vendors / trainers | 1,105 vendors, stock/prices; trainers/weapon skills | No client vendor table; pending EG Link/ForeverDB merged | **wait-for-data** | Provenance per row vs their Classic/recording mix |
+| Reputation | 54 factions, rewards by standing | Faction 253; world rep rewards 2,644 quests; Polestar 2,485 quests | **parity needed** | Visible rep-model conflict (1,850 quests) |
+| Pets / mounts / events / titles / consumables | Lists, families, Legacy, camping | Mount 144/CharTitles 41 residue; Creature 190; Holidays 23 | **wait-for-data / skip** | Refuse to ship residue until verified |
+| Spell tooltip resolution | Rendered tooltips | SpellEffect/SpellCastTimes/Cooldowns/Range/Duration held | **parity needed** | Show raw template + resolved values + provenance |
+| Item stat filters | Filters incl. stats/levels; BiS weights | ItemSparse stat pairs 25,298 items; scaling unverified | **wait-for-data** | No invented stat numbers; label unverified |
+| Quest guides + checklist | Steps, Show on map, browser checklist, chains | World v2 relations + Polestar typed objectives/steps | **parity needed** | Layer chips; local-only checklist, no accounts |
+| Forever-vs-Classic labels | `/datamine`, New/Changed labels; Wowhead Changes too | Diff tool; **no Classic Era export** | **parity needed / wait-for-data** | Open, reproducible, field-level diff |
+| Build changelog | 25 builds, entity summaries | `UPGRADE-DIFF-02` dry-run 142/1,160 tables | **parity needed / exists (tool)** | All tables/cells, hashes, downloadable JSON |
+| Buffs & nerfs | Auto from posts + client, conflicts shown | Not built; would be derived from build diff | **wait-for-data** | Reproducible rule + raw values over editorial |
+| Search | Lists/filters across DB | 5-kind search live, ranking tiers, FTS sidecar | **exists (live); parity needed on breadth** | Exact-ID ranking + provenance chips; deterministic |
+| Ask (natural language) | None observed (I) | 5 intents live, 116 eval rows, no LLM | **we already beat** | Deterministic answers with trace; eval-driven |
+| Corrections | Public log, same-day fixes | `POST /corrections`, review queue, JSONL audit | **we already beat** (structure) / parity on public log | Structured field proposals + audit, no silent edits |
+| Free JSON API | 35 endpoints, $5.99/$14.99, key marks | 9 paths, GET/HEAD, no key; OpenAPI | **we already beat** on terms; **parity needed** on breadth | AGPL self-host, no key/limits/watermark |
+| Embeddable tooltips | Free item+spell JS | Not built; API exists | **parity needed** | Free all kinds, no key, self-host, open source |
+| Open source / self-host | Site scripts on request; data GPL-3.0 | AGPL-3.0 repo + `SELF-HOST.md` | **we already beat** | Whole product is forkable |
+| Accounts / social / community | Login, profiles, points, forum | None | **skip** | No accounts, no moderation burden |
+| Ads / affiliate / auction house | Ads, affiliate link, AH prices | None | **we already beat** | No ads/tracking/paid tiers |
+| Companion addon | Addon + uploader | None | **skip** | Web-first; API for others to build |
+| DPS sim / logs / replay / rankings | `/sim`, `/replay`, `/logs`, `/leaderboards` | None; no data | **skip** | Avoid liability/accuracy burden |
+| Armory / live / journal | Battle.net + addon profiles | None; no accounts | **skip** | Avoid external API dependency |
+| LFG / guild tools / recruit | Live (empty on the day) | None | **skip** | Network-effect features not our wedge |
+| News / guides / blue tracker | Editorial + official tracker | None | **skip** | Not editorial; link official sources only if needed |
+
+---
+
+## 5. Feature menu (grouped)
+
+Format: **user job → verdict → data backing (held / pending) → honest limits → effort/phase**. Effort: XS ≤ 1 day,
+S 1–2 days, M 3–5 days, L > 1 week (rough; implementation estimates, not commitments). Phase: 1 = now/current wave,
+2 = next after typed data/maps, 3 = data-dependent, 4+ = later/conditional. Held = measured in the pinned client
+export or world v2 DB on 2026-12-22; pending = named stage-2 card/source not yet consumed.
+
+### A. Lookup depth after the 5 live kinds
+
+| Feature / job | Verdict | Data backing (held / pending) | Honest limits | Effort / phase |
+| --- | --- | --- | --- | --- |
+| **Zones** — "what is zone 44 and what is in it?" | Parity needed; carded `t_3d898332` | Held: `AreaTable` 1,421; world positive zone IDs 99/100 resolve; `QuestSort` 39 (983 quests); counts 3,260 quests / 7,520 NPCs / 4,896 objects; world v2 zone 44 = 36 quests / 118 NPCs / 58 objects | Zone 1585 missing from AreaTable; 1,321 areas have no world content; no map in this card | S / 1 |
+| **Zone level ranges** — "what level is this zone?" | Wait-for-data (derived acceptable) | Pending: cjber Tweaks (`t_419e7b04`, zone ranges from Warcraft Wiki); or derive from quest/NPC levels (label as derived) | Every source is derived; ForeverDB labels theirs "estimate" | S / 2 |
+| **Item sets** — "what is in set 201 and what are the bonuses?" | Parity needed; carded `t_db3a2a90` | Held: `ItemSet` 545 (541 with slots); **`ItemSetSpell` 1,516 rows / 544 sets, 1,507 resolve `SpellName`, thresholds present** (new measurement; corrects `PAGES.md`'s "no bonus text" note); 237/541 sets fully nameable; `Spell` descriptions carry `$s1` templates | 304/541 sets have zero named members; bonus text is spell templates (resolve via §A spell tooltips or show raw + unresolved); no set-bonus values in `ItemSet` itself | S / 1 |
+| **Dungeons / raids** — "what's in Deadmines, what level, how many players, where?" | Parity needed; carded `t_8ad85a71` (gated on zones) | Held: `Map` 81; `DungeonEncounter` 403 across 49 resolved maps (272/403 exact-name NPC matches flagged); **`GroupFinderActivity` 116 with MinLevel/MaxLevelSuggestion/MaxPlayers** (Deadmines ID 799, Map 36: 17–26, 5 players); `LFGDungeons` 76; entrance via world object spawns; loot absent (no `CreatureLoot`; only retail `ItemDisenchantLoot` 54/`ItemSalvageLoot` 527) | Loot/drop rates absent in client; boss↔NPC name match is derived, not identity; MapID 3002 has no Map row; custom/test maps need scope decision | M / 2 |
+| **Dungeon loot / drop sources** — "what drops X?" | Wait-for-data | Pending: Polestar `item_source` 38,105 rows / 1,774 quest-relevant items, 26,525 with `chance`; EG Link `loot` (in flight `t_8c949926`); ForeverDB merged `drop` 11,334 (player-recorded, CC BY-SA component) | No client loot table; sources are partial/quest-relevant or player-recorded; must show sample size/source; never present as complete | M / 3 |
+| **Professions / skills** — "what does Engineering train and what recipes?" | Wait-for-data (partial lookup) | Held: `SkillLine` 154; `SkillLineAbility` 7,854 rows / 130 lines / 6,269 distinct resolving spells; `TradeSkillItem` 3,260 rows has only `ID`+`ItemLevel` (no skill link) | No recipe→skill link; no trainers/costs in client; pending cjber SkillUp (`t_419e7b04`: recipes, colours, costs, trainer routes) + EG Link trainers/vendors | M / 3 |
+| **Vendors / trainers** — "who sells this / who trains this?" | Wait-for-data | Pending: EG Link `vendors`/`trainers` at exact 1.60.1.71542 (CC BY 4.0; recorded/server-answer, not client extract); ForeverDB merged `iprice` 17,618 / trainers; cjber Tweaks trainers/weapon skills (`t_419e7b04`) | None held in client; recorded data needs per-row confidence/sample; prices from client where possible | M / 3 |
+| **Reputation** — "which faction and what rewards?" | Parity needed (partial) | Held: `Faction` 253; `FactionTemplate` 454; `ItemSparse.MinFactionID` 25 factions / 521 rows; world v2 `reputation_reward` 2,644 quests; Polestar rep rows 3,052 / 2,485 quests; **1,850 shared-quest conflicts** measured | No rewards-at-standing table; model conflict needs owner rule (Questie multi-faction list vs Polestar rows); 12 internal faction rows | M / 2–3 |
+| **Mounts / pets / events / titles / consumables** | Wait-for-data / fold-in | Held: `Mount` 144 (residue, 139 source spells); `CharTitles` 41 (residue); `Holidays` 23 / `HolidayNames` 16 / `HolidayDescriptions` 17; `Creature` 190 (137 beasts) + `CreatureFamily` 27; world NPCs for pets; consumables derivable from Item class/subclass; `AreaPOI` 372 | Mount/title rows unverified for 1.60.1; events lack schedule semantics; pets need tameable flags; consumables need taxonomy + effect data | S each / 2–3 (pets/consumables) ; mounts/titles wait |
+| **Spell tooltip resolution / effect breakdown** — "what does spell 21992 actually do?" | Beat opportunity / parity needed | Held: `SpellEffect` 44,526 rows (by `SpellID`), `SpellCastTimes` 73, `SpellCooldowns` 4,589, `SpellRange` 61, `SpellDuration` 137, `SpellRadius` 54, `SpellEffectNames` 342; `Spell` has only 5 columns (no cast-time index) | Need join keys/enums (SpellMisc etc.) mapped via WoWDBDefs `t_bf9ea66d`; unresolved vars must stay explicit; EG Link `tooltip_scan` 1,863 can cross-check | M / 2 |
+| **Item stats / advanced filters** — "show level 30–40 plate chests with Strength" | Wait-for-data (filters partly held) | Held: `ItemSparse` 25,300; basic filters (class/subclass/quality/level/slot) live in data; stat pairs present on 25,298 items; **8,573 items have a non-zero `StatPercentEditor_0`**; item 19019 carries four stat-index/value pairs (indices 3, 7, 51, 55) | Raw stat pairs need enum IDs + scaling curve to become display numbers; no verified formula in our layers; WoWDBDefs/EG Link pending | S–M / 2 (filters) ; stats wait |
+
+### B. Ask-with-graphics + new intents
+
+All intents are **deterministic** typed payloads; each needs **eval rows first** and a rendered view (table/SVG/map)
+that degrades to HTML list without JS.
+
+| Feature / job | Verdict | Data backing | Honest limits | Effort / phase |
+| --- | --- | --- | --- | --- |
+| **`area`** — "what can I do at 24 in Redridge?" / "what is here at 20–30?" | Beat (no competitor ask observed) | Held: world v2 quests (4,244; zone 44=36, level, side); `AreaTable` names; NPC/object counts; no new import | Level/side coverage depends on world layer (pin 69893); objective text missing for 648 quests; no coordinates in this view | M / 1–2 |
+| **`locate`** — "where is quest 5's giver / where is X?" | Beat | Held: world spawns **7,958 NPC rows / 61,902 points + 4,933 object rows / 50,349 points** (spawn JSON keyed by zone id with `[x, y]` pairs); map tables (`UiMap` 60, `UiMapAssignment` 61, `UiMapXMapArt` 60, `UiMapArt` 144, `UiMapArtTile` 1,672, `WorldMapOverlay` 1,081, `WorldMapOverlayTile` 1,739, `AreaPOI` 372, `TaxiNodes` 101, `TaxiPath` 328, `TaxiPathNode` 10,965). Pending: maps brief `t_bdde2d30`, art spike `t_00336dc1`, Polestar `ui_map` frames 59 + world-yard spawns `t_888fc35f` | Spawn coords are zone-keyed pairs; 89 NPCs have a zone field not matching a spawn key (multi-zone); projection from coords to zone map must be verified; Questie pin run 69893 vs client 71542 | M / 2 |
+| **`chain`** — "what is the chain for quest X / what comes before?" | Parity with guides + beat on ask | Held: world v2 `quest_relations` **6,447 rows / 11 types** (`pre_quest_single` 2,438, `next_in_chain` 1,931, `exclusive_to` 1,157, `breadcrumb` 220, `breadcrumb_for` 215, `in_group_with` 198, `pre_quest_group` 178, `child_quest` 43, `parent_quest` 41, `available_until_completed` 20, `available_starting_with` 6); pending Polestar `quest_prereq` 4,684 (mode all/any + breadcrumb) | Relations are sparse/incomplete for Forever-new quests; dynamic layers skipped in v2; render cycle-safe DAG with missing-edge honesty | S–M / 2 |
+| **`compare.<kind>`** — "compare quest A and B / NPC A and B / set A and B" | Parity needed | Held fields for quests, NPCs, objects, zones, sets; existing compare.items/spells engine to generalise | Only compare shared available fields; missing shown per side; needs eval rows for each kind | S–M / 2 |
+| **Drop sources** — "what drops X?" | Wait-for-data | Pending Polestar `item_source` (38,105/1,774 items, 26,525 chance), EG Link loot/drop counts, ForeverDB merged drop 11,334 | Player-recorded; sample sizes required; client has no loot table; never a completion claim | M / 3 |
+| **Travel route** — "how do I get from X to Y?" | Wait-for-data | Held client `TaxiNodes` 101 / `TaxiPath` 328 / `TaxiPathNode` 10,965 (network topology, not boat timetables/walk times); pending SPF guidance spike `t_730fafaf` (flights/times, boats, zeppelins, portals), EG Link `flights` 518 | No walking router/nav mesh in repo (private Leffe maps per PLAN §16); timetable/crowd flight times need sample labels; no "fastest on foot" claim | M–L / 3 |
+| **"What changed?"** — "what changed in this build / what's new in Forever?" | Parity needed; open beat | Client-vs-PTR diff exists (`UPGRADE-DIFF-02-PTR`); **no Classic Era export held**; pending build watcher `t_aeda4c65`, cascette-rs `t_69dfe8f9`, classic export acquisition; EG Link hotfixes 27,748 / item_hotfixes 10,740 (exact build), ForeverDB merged data | Cannot claim Forever-vs-Classic until a Classic 1.15.x export is acquired; hotfix vs build must stay separate; PTR namespace never mixed | M–L / 2–3 |
+| **"Where do I buy/train X?"** | Wait-for-data | Same as vendors/trainers A | Same | M / 3 |
+| **Answer views (the "with graphics" half)** | Beat | Held/served by front end: server-rendered SVG/CSS for chain DAG, level/zone bars, tables; map pins once maps v0 lands; no-JS fallback always present | No JS-generated graphics as sole content; every graphic has alt text + table; 390px check | S–M / 1–2 |
+
+### C. Forever-specific differentiators
+
+| Feature / job | Verdict | Data backing | Honest limits | Effort / phase |
+| --- | --- | --- | --- | --- |
+| **Forever-vs-Classic per-record badges / "New in Forever"** | Parity needed; open beat | Needs a Classic Era 1.15.x export (not held). Engine exists (`diff_upgrade.py`, `diff_exports.py`); PTR dry-run proves it (`UPGRADE-DIFF-02-PTR`: 1,160 common tables, 142 changed, 2,511 cells). ForeverDB uses Classic 1.15.9.69722; Wowhead Forever has `Changes` already | Acquisition dependency + cross-build namespace rule (live vs Classic); per-field diff must be reconcilable (row count arithmetic) like the PTR run | M–L / 3 |
+| **Build-to-build changelog / buffs-and-nerfs** | Parity needed; open beat | Held: two pinned build-only exports (1.60.1.71542 CDN + 1.60.2.71567 PTR CDN) and `diff_upgrade.py`; build watcher `t_aeda4c65` pending | Live vs PTR must be separate products; we do not parse Blizzard forum prose (they do); "buff/nerf" classification is inferential unless values are numeric — start with raw deltas, not verdict labels | M / 2–3 |
+| **Coverage + gap dashboard** — "what do we know, what is missing, from which layer?" | Beat | Held: live manifest gaps (13 total / 6 open / 6 accepted / 1 tool limitation observed; `layers` block stale — see note below), `import_meta`, `gaps.py`, `PAGES.md` census; pending Polestar `index.json` 21 coverage counters + hashes, EG Link `lastCollectedOn` per dataset | Per-row source is absent in Polestar (layer-level only); coverage counters can be gamed if definitions change; must state build + retrieved_at | S–M / 1–2 |
+| **Corrections workflow v2** — "I found a wrong value, here is the source" | Beat / parity on public log | Held: `POST /corrections`, review queue `/admin/corrections`, append-only JSONL with audit_id; CORS GET/HEAD only; source form already server-rendered | Public corrections log (read-only) needs a policy for showing reviewer names/sources; no accounts means no reputation points; browser cross-origin POST is impossible by design | S / 2 |
+| **Data-release changelog** — "what changed in the dataset, not the game?" | Beat | Held: `import_meta`, pinned commits/tags, Polestar `CHANGELOG.md`/release tags, hash checks; re-pin cadence is an owner decision | Needs a written data-release id shown in manifest + pages; no public data release yet | S / 1–2 |
+| **Multi-layer conflict views** — "QuestieDB says X, Polestar says Y, client says Z" | Beat (no comparable view observed) | Measured in `DEEP-SPIKE-POLESTAR-FOREVER-DB.md` §8: 77 ours-only quests removed by Polestar; 7 title conflicts; 1,850 rep conflicts; 24 giver / 13 finisher conflicts; 360 NPC level-range differences; 23 object quest-link conflicts; 1,652 item-name differences (vs our pre-correction raw, not independent); 2,812/2,812 shared item reward pairs identical; 648 objective-text gap unchanged; Polestar adds typed objectives for 2,621 shared quests (466 of the 648) | **No per-row source in Polestar**; many shared values derive from QuestieDB itself (not independent validation); 5 owner decisions must be ruled first (`GOAL-NEXT.md`); do not merge silently | M / 2 |
+| **Observed bug to fix while touching manifest:** live `/api/v1/manifest` says `layers.world: "not_wired"` while `/api/v1/quests/5` and `/api/v1/npcs/1` return 200 with world data (V 2026-12-22) | Bug | server manifest code | Small honesty fix; include when wiring layers | XS / 1 |
+
+### D. Tools
+
+| Tool / job | Verdict | Data backing | Honest limits | Effort / phase |
+| --- | --- | --- | --- | --- |
+| **Checklist / tracker (localStorage)** — "tick off quests in this zone / this chain" | Parity needed | Held quests/NPCs/objects; pure client-side storage; no accounts | Local to one browser; no sync; must show "stored on this device only"; clear-all; works without JS? — checklist needs JS, provide print/table fallback | S / 1–2 |
+| **Embeddable tooltip + JSON API** — "put a Notthott tooltip on my site / call the API" | Beat on terms; parity needed on kinds | Held: `openapi.yaml` 9 paths; API GET/HEAD; live `/api/v1/search`, items/spells/quests/npcs/objects; `/openapi.yaml` currently 404; icon sidecar | No write methods; CORS GET/HEAD only; no robot/abuse scaling; version the API; embed widget needs caching and a no-referrer policy | S–M / 1–2 |
+| **Public OpenAPI endpoint** — "where is the spec?" | Beat | `toolkit/openapi.yaml` exists; serve at `/api/v1/openapi.json` or `/openapi.yaml` | Keep spec and contract tests in sync (existing OpenAPI contract tests) | XS / 1 |
+| **Search filters/query page** — "filter items by slot/level/quality; quests by zone/level/side" | Parity needed | Held ItemSparse fields; world quests zone/level/side; existing search tiers | Stats need verification; no infinite scroll (SSR pagination); show caps/totals honestly | S–M / 1–2 |
+| **Travel planner (web)** | Wait-for-data | Client taxi network + SPF `t_730fafaf` + EG Link flights; no walking mesh | Same as B travel; no ETA claim beyond sourced times | M–L / 3 |
+| **Class/talent calculator** | Wait-for-data | Held `Talent` 432 / `TalentTab` 27 but 0 descriptions, `ClassID` 0, `SpellID` unresolved; pending EG Link `talent_scan` 3,929 and WoWDBDefs `t_bf9ea66d`; WoWhead/ForeverDB already have calculators | No verified tree/edges; high effort; demand unmeasured | L / 4+ |
+| **Gear planner / stat weights** | Wait-for-data / owner call | Held ItemSparse stat pairs (25,298) + items; no verified scaling/enums; Forever Leveling BiS derived and licence unverified; ask spec defers stat-weighted "best" until a metric exists | "Best" without a metric violates ask rules; no sim; would need published, defensible weights and provenance | L / 4+ |
+| **Discord bot** | Skip for now | Our API is enough; someone else can build it | Uptime/moderation/abuse; not core reference | — / 4+ |
+| **Data release watcher** | Enabler (not user-facing) | Cards `t_aeda4c65` (build watcher), `t_69dfe8f9` (cascette-rs) | Needs CDN/product version checks; no keys for listing claimed in `TOOLS-LANDSCAPE.md` but unverified | M / 2 |
+| **RSS/Atom for data releases and diffs** | Parity later (ForeverDB has a news feed; we would feed data changes, not news) | Diff outputs | No editorial feed; only structured release notes | S / 3 |
+
+### E. What we deliberately will NOT build (owner directive #4)
+
+| Not building | Why (reason) | What we do instead |
+| --- | --- | --- |
+| **DPS simulator / downrank calculator** | No verified sim model; public corrections log shows how wrong sims get (15–45% under logs, 22 items double-counted); ongoing tuning liability | Ship raw spell effect values with provenance; leave sim to specialists (wowsims etc.) |
+| **Combat-log replay / logs / rankings / leaderboards** | Requires uploads, accounts, storage and player data; accuracy and privacy burden; not reference data | Open API so the community can build tools; no player data |
+| **Armory / live character profiles / journal** | Requires Blizzard Battle.net API, accounts, retention rules; Blizzard terms limit redistribution; not our wedge | Free record pages; self-host for guilds |
+| **LFG / group finder** | Empty without network effect (`/lfg` empty on the day); needs accounts/moderation | Link out? No; keep reference read-only |
+| **Guild tools / calendar / soft reserves / loot log / recruitment** | Accounts, roles, notifications, Discord/email integration; big product surface | Self-hostable record pages + data API |
+| **Uploader / companion addon** | Needs in-game code, distribution, recording consent; our world layer comes from open datasets | Consume open datasets (Polestar, EG Link, cjber) |
+| **Paid API / ads / affiliate / auction-house data** | Owner decided zero paid tiers/no ads; auction data comes from Blizzard terms and needs accounts | Free OpenAPI API; self-host; no tracking |
+| **Gold-farm / bot / RMT pages** | Not a reference feature; invites abuse/ToS problems | None |
+| **News / blue tracker / editorial guides / tier lists / lore** | Editorial, time-sensitive, subjective or needs credentials; not measured data | Data-release changelog + official-source links only when needed |
+| **Macro database / class how-to guides / BiS recommendations (for now)** | Editorial or requires a verified metric; unmeasured demand; ForeverDB already has these | Structured facts + Ask; revisit BiS only with a published metric |
+| **Comments / forums / community points / user profiles** | Moderation, spam, PII, accounts; not needed for trust | Structured corrections + public audit log |
+| **Map drawing / party sync / nameplate overlays** | In-game interaction we cannot do in a web page; needs accounts/rooms | Zone map pins + table fallback; embeddable map later (dream list) |
+| **Bulk export / asset packs / Blizzard art in repo** | Owner rule (`notthott` skill); 404 paths; art sidecar display-only | Free API for reasonable queries; self-host data pipeline |
+| **Achievements / verified talents / mounts pages (now)** | Client residue — unverified in 1.60.1; shipping would violate provenance-first | Leave out until a live-client or official oracle verifies them |
+
+---
+
+## 6. Recommended next 6 features (ordered; rank = gap closure × attack on a ForeverDB weakness)
+
+Scores: **Gap** 1–5 (how much of the expected ForeverDB baseline this closes), **Attack** 1–5 (how directly it
+exploits a verified ForeverDB weakness: recording/Classic fallback, single merged truth, closed pipeline/paid API,
+missing ask/conflicts). Score = Gap × Attack. Tie-break: dependency readiness (held data/carded prerequisite).
+Each item names the **smallest first card** (checkable), **data held vs pending spike**, **demand evidence needed**
+and **owner decisions**.
+
+| Rank | Feature | Gap | Attack | Score | Why this order |
+| --- | --- | --- | --- | ---: | --- |
+| 1 | **Maps v0 on zone pages** | 5 | 4 | 20 | Biggest visible parity gap; data is already held (112k spawn points + map tables); attacks Classic-spot pins via layer-tagged pins + no-JS table |
+| 2 | **Visible layered world (`world:polestar` + conflict panels)** | 4 | 5 | 20 | Converts the provenance moat into a visible surface; import is measured/carded; attacks single merged truth + Classic fallback dependence |
+| 3 | **Ask-with-graphics `area` intent** | 4 | 5 | 20 | Unique wedge (no competitor ask observed); needs no new data; proves deterministic answer + graphic + eval-first |
+| 4 | **Quest guide + checklist v1** | 5 | 3 | 15 | Closes ForeverDB's strongest content surface; attack rises to 4 if EG Link (`t_8c949926`) confirms exact-build quest text/rewards |
+| 5 | **Open Diff v0 + data-release page** | 3 | 4 | 12 | Parity on "what changed" (they and Wowhead have it); attacks their closed/curated diff with an open, pinned, all-table diff + API |
+| 6 | **Free API + embeddable tooltips + public OpenAPI** | 3 | 4 | 12 | Attacks paid API/watermark/no self-host; quick, mostly held; grows the ecosystem around the reference |
+
+### 6.1 Maps v0 on zone pages
+
+- **Smallest first card:** `/zones/44` (Redridge Mountains) renders the client zone map (art served from the
+  display-only sidecar outside the repo) with pins for **quest givers first** (derived from world quest givers in zone
+  44) plus a plain table of every pin (name, kind, zone-percent coords, layer pin), and a "not all pins shown" rule
+  for >20. Label art `client 1.60.1.71542 (display-only)` and pins `world:questie 5a68449a (target 1.60.1.69893)`.
+  Works at 390px, works with JS disabled, no map tiles/art in git. Unknown zone → 404; zone 1585 → explicit
+  `area_not_in_client_table`; tests for pins/counts; QA persona task "find quest giver X on the Redridge map".
+- **Data held:** `AreaTable` 1,421; `UiMap` 60, `UiMapAssignment` 61, `UiMapXMapArt` 60, `UiMapArt` 144,
+  `UiMapArtTile` 1,672, `WorldMapOverlay` 1,081, `WorldMapOverlayTile` 1,739, `AreaPOI` 372, `TaxiNodes` 101,
+  `TaxiPath` 328, `TaxiPathNode` 10,965; world v2 spawns **7,958 NPCs / 61,902 points** and **4,933 objects /
+  50,349 points**; zone 44 = 36 quests / 118 NPCs / 58 objects. Caveat: 89 NPCs have a zone field whose key is not
+  in their spawn JSON (multi-zone) — render by spawn key, not only the zone column.
+- **Pending:** maps+graphics brief `t_bdde2d30` (projection/art rules), map art/projection spike `t_00336dc1`,
+  `world:polestar` import `t_888fc35f` (world-yard spawns + 59 `ui_map` frames, +185 NPC / +143 object spawn fills),
+  and Polestar confirms/upsets our zone-% interpretation.
+- **Demand evidence needed:** QA task on the deployed page (no eval row; this is a page/tool feature).
+- **Owner decisions:** which pin layers in v0 (quest givers only vs +innkeepers +flight masters +dungeons); whether
+  the sidecar is reachable from the demo (existing icon-sidecar pattern); coordinate wording ("zone map %, from
+  world layer, not in-game yards").
+
+### 6.2 Visible layered world: `world:polestar` + conflict panels
+
+- **Smallest first card:** (a) run the already-carded `world:polestar` import `t_888fc35f` at pin `data-v2026.12.1`
+  / `ca47a794…` (private sqlite, provenance columns, NOTICE); (b) on quest detail, add a conflict block for a small
+  set of sample IDs selected by real criteria (one rep-conflict quest, one of the 77 ours-only/removed quests, one of
+  the 7 title-conflict quests, one quest whose giver/finisher conflicts) showing **both values + layer chips + builds**
+  and never overriding; (c) tests proving no silent preference and honest "Polestar has no row" states.
+- **Data held:** world v2 (4,244/10,119/6,645/14,889; 6,447 relations; 2,978 item-reward rows; 2,644 rep quests;
+  648 objective-text nulls). Polestar measured: 15 tables / 230,774 rows / 14.5 MB; 6,065 quests; 6,053 starts;
+  5,990 ends; 6,114 typed objectives; 4,684 prereqs; 6,058 rewards; 15,310 NPCs; 10,917 objects; 99,745 spawns;
+  26,039 items; 38,105 item sources (1,774 items, 26,525 with chance); 59 `ui_map` frames; 3,290 mechanics; 2,345 steps.
+  Conflicts: 77 removed quests; 7 titles; 1,850 rep; 24/13 giver/finisher; 360 NPC level; 23 object links; 1,652 item
+  names vs our pre-correction raw (not independent); shared item rewards 2,812/2,812 identical; 648 text gap stays.
+- **Pending:** import `t_888fc35f` (ready); wiring `t_2a1bd3d0` (gated on `t_253fb08a` + `t_888fc35f`); owner rules
+  from `GOAL-NEXT.md` (both values vs prefer one; rep display source; text vs typed objectives; CC BY own-layer scope;
+  re-pin cadence).
+- **Demand evidence needed:** QA task "show me where QuestieDB and Polestar disagree for quest X"; add ask eval row
+  later if a `which source` question is exposed.
+- **Owner decisions:** the five open Polestar rulings + whether the conflict panel is visible by default or behind a
+  "sources" disclosure on 390px.
+
+### 6.3 Ask-with-graphics `area` intent
+
+- **Smallest first card:** add **12 eval rows first** (zone+level, zone only, unknown zone, level out of range,
+  ambiguous zone name, uncued "what's in Redridge", existing-intent regression pairs); implement deterministic
+  `area` intent over world v2 quests + `AreaTable` (e.g. zone name/ID + level band → quests whose level band overlaps,
+  side/faction if known, counts); return a typed `view: "area"` payload; render a table (title, level, side, giver,
+  provenance chip) plus a simple server-rendered bar/summary graphic (quest count by level band) that degrades to the
+  table; honest gaps (`objective_text` missing, no giver/finisher); tests + `run_ask_eval.py` green; 390px QA task
+  "what can I do at 24 in Redridge?".
+- **Data held:** world v2 quests (4,244; zone 44 = 36), level, side/giver/finisher, zone ids; AreaTable names; no
+  new import. Sample eval expectations must be generated from raw SQL (not hand-picked), per the repo rule.
+- **Pending:** none for v1; maps v0 adds pin/`locate` synergy later; `world:polestar` adds xp/side/races/classes for
+  richer filters.
+- **Demand evidence needed:** the 12 eval rows **are** the evidence; until they exist and pass, don't call it wanted.
+- **Owner decisions:** view shape (table + bar summary now vs wait for map); whether to answer with a single zone or
+  suggest neighbouring zones when zero matches (recommend honest zero + 2 suggestions as chips).
+
+### 6.4 Quest guide + checklist v1
+
+- **Smallest first card:** extend `/quests/{id}` with a **guide/checklist section** for 5 sample quests chosen by
+  criteria (one with item rewards, one chain of ≥4 via `next_in_chain`, one of the 648 null-objective-text quests, one
+  with Polestar typed objectives/steps after import, one dungeon quest): ordered objective list (text where present;
+  typed target/count from Polestar; explicit "no objective text" state), typed rewards (item/choice/rep/money), prerequisite
+  chain (all/any + breadcrumb), giver/finisher kinds (NPC/object/item), "Show on map" link to the zone page, and a
+  localStorage checklist ("saved on this device only", clear-all). Every field layer-tagged; no accounts; tests + QA
+  task "follow the checklist for quest X".
+- **Data held:** world v2 (`quest_rewards` 2,978, `related_quests_items` 238, `start_items` 206,
+  `objectives_text_lines` 3,654, `objectives` 2,613, `reputation_reward` 2,644, `source_item_id` 1,025,
+  `required_source_items` 115, `quest_relations` 6,447); client `QuestV2` has only 3 columns (6,715 IDs; no text).
+- **Pending:** `world:polestar` import `t_888fc35f` (typed objectives 6,114 rows; steps 2,345 / 1,649 quests;
+  mechanics 3,290; prereq all/any; start/end kinds); EG Link `t_8c949926` **in flight** — `quests.enUS` 5,378,
+  `quest_scan` 6,557, `quests text/objectives/rewards`, `quest_prerequisites` 1,450, exact build 1.60.1.71542, CC BY
+  4.0, player/server-recorded (not an oracle). No findings on disk at write time.
+- **Demand evidence needed:** QA persona task on one quest guide; add eval rows for `chain` later.
+- **Owner decisions:** which quest text source becomes display text (Questie v2 vs EG Link if its spike verdict is
+  consume); whether Polestar's prose steps (CC BY 4.0) are quoted verbatim with attribution or only used as
+  structure; checklist scope (quest / zone / chain).
+
+### 6.5 Open Diff v0 + data releases
+
+- **Smallest first card:** publish a read-only `/changes` page + `/api/v1/changes` from the existing build-only diff
+  between `wowf` 1.60.1.71542 and PTR 1.60.2.71567 (`toolkit/validation/UPGRADE-DIFF-02-PTR.md`, artifacts
+  `/home/ian/wowf-ptr-1.60.2/…`): table list with 142/1,160 changed tables, row added/removed/modified and cell counts,
+  build keys, definitions commit, explicit "live 1.60.1.71542 vs PTR 1.60.2.71567 — separate products, build-only
+  (hotfixes not applied)" banner, the `SpellCastTimes` definitions-gap note, and the hotfix-row explanation
+  (94,580→0 across the build-only boundary). No per-record Forever-vs-Classic claim. Parallel spike: acquire a Classic
+  Era 1.15.x export (cascette-rs `t_69dfe8f9` / build watcher `t_aeda4c65`) so the next slice can show "New in
+  Forever" badges.
+- **Data held:** `diff_upgrade.py`, `diff_exports.py`, verify script, two pinned private exports (71542 CDN,
+  71567 PTR CDN), report; `diff_exports.py` for any pair. Build watcher card `t_aeda4c65` ready.
+- **Pending:** build watcher `t_aeda4c65`; cascette-rs `t_69dfe8f9`; **new** acquisition spike for Classic Era
+  1.15.x (not yet a card — do not invent one here; recommend it).
+- **Demand evidence needed:** QA task "what changed in the PTR?"; add ask row for `what changed` only when a
+  per-record diff exists.
+- **Owner decisions:** is PTR data allowed on the live site behind a namespace label? publish raw per-record JSON or
+  table/cell aggregates only (it is Blizzard data, outside repo)? approve Classic Era acquisition for the Diff.
+
+### 6.6 Free API + embeddable tooltips + public OpenAPI
+
+- **Smallest first card:** (a) serve the OpenAPI spec publicly (`/api/v1/openapi.json`, generated from
+  `toolkit/openapi.yaml`; currently 404); (b) build `/embed/tooltips.js` + `/embed` docs page for the 5 live kinds
+  (links carry `data-notthott="item:19019"` etc.; fetches same-origin JSON on hover/focus, no cookies/analytics, no
+  key; 390px/tap and keyboard behaviour; CORS GET/HEAD only; cache headers); (c) 6 contract tests (spec route, embed
+  script content-type, tooltip JSON for each kind, 404 unknown ID, no write methods). Update `SELF-HOST.md` with an
+  embed example.
+- **Data held:** `openapi.yaml` 9 paths, server routes (5 kinds + search + ask + manifest), icon sidecar, manifest
+  provenance; corrections endpoint is same-origin POST only.
+- **Pending:** none; extend kinds as lookup depth lands.
+- **Demand evidence needed:** QA task embedding the script on a local test page; no eval rows (not an answer path).
+- **Owner decisions:** which kinds in v0 (items/spells/quests/NPCs/objects), required attribution/source link text,
+  API rate policy (recommend none by default; document self-host limits), versioning promise (`v1` frozen; additive
+  only).
+
+---
+
+## 7. Out of scope (what this brief does not do)
+
+- No code, schema, OpenAPI, eval CSV, importer, page or map changes; no new kanban cards (orchestrator cuts after
+  review); `PLAN.md` and `PAGES.md` untouched.
+- No implementation of any of the "not copy" features and no costed estimate for the skipped products.
+- No participation in the `world:polestar` conflict-display decisions or the five open owner rulings; proposals only.
+- No claim that "wanted" is proven for anything beyond items/spells; competitor breadth is a demand prior.
+- No Forever-vs-Classic data analysis: we hold no Classic Era export, so the Diff section covers only the measured
+  live-vs-PTR dry-run.
+- No verification of Wowhead features not fetched today (comments, model viewer, item comparison) — listed as not
+  re-verified, not as facts.
+- No legal re-argument: owner risk acceptances (`OWNER-RISK-*`, `PLAN.md` §7/§10) stand; art/map tiles stay
+  display-only outside the repo.
+
+## 8. Open decisions (owner must rule)
+
+1. **Polestar conflict policy (5 rulings in `GOAL-NEXT.md`):** both values + layer chips vs prefer one per field;
+   reputation display source (our multi-faction list vs Polestar per-row, 1,850 conflicts); objective text vs typed
+   structure; CC BY 4.0 own-layer (mechanics/steps) in scope now or GPL core only; re-pin cadence.
+2. **Map art/projection boundary:** confirm sidecar-hosted client map art (same pattern as icons), which pin layers
+   ship in v0, and coordinate wording.
+3. **PTR on the live site:** may `/changes` expose the 1.60.2 PTR diff behind a visible product/namespace switch?
+4. **Classic Era export acquisition:** approve fetching a Classic Era 1.15.x export (CDN) to make "New in Forever"
+   honest, and the namespace separation.
+5. **EG Link consume scope (when `t_8c949926` lands):** if consume, which datasets become display layers vs
+   cross-checks; recorded-server data must carry row-level confidence labels.
+6. **Quest text/display precedence:** Questie v2 text (+ Polestar typed structure) vs EG Link exact-build text
+   (CC BY 4.0, recorded) — and whether Polestar's CC BY prose steps are displayed.
+7. **Free API policy:** no key / no rate limit? versioning promise? attribution string? embed scope (5 kinds)?
+8. **Miss telemetry:** privacy-safe aggregate zero-result counter outside the path-only access log (`PAGES.md` §7 #7)
+   — still needed to notice demand beyond eval rows.
+9. **Demand proof rule for "wanted":** confirm features without an eval row or QA task stay labelled "demand prior"
+   and are not presented as user-requested.
+10. **Manifest layer status fix:** approve fixing/removing the stale `layers.world: not_wired` field (observed while
+    world routes return 200).
+
+## 9. Smallest first slice (one card proof)
+
+**Ask `area` with graphics** (§6.3) is the smallest card that proves the whole beat strategy end to end with **zero
+new imports**: 12 eval rows → one deterministic `area` intent → one typed answer payload → one server-rendered
+view (table + level-band summary graphic) → provenance chips → 390px/no-JS → QA task "what can I do at 24 in
+Redridge?". It touches the unique wedge (no competitor ask observed), exercises the eval-first rule, and its
+acceptance is checkable (eval rows pass; `/api/v1/ask?q=…` returns structured answer with `view: area`; unknown zone
+is explicit; missing objective text renders as a gap). If the owner wants the visible page gap closed first, the
+**zone 44 map v0** card (§6.1) is the smallest page proof; it is slightly larger because it depends on the maps brief
+and art sidecar. Do not start both as one card.
+
+---
+
+## Appendix A — competitor URLs fetched/checked 2026-12-22 (V)
+
+- ForeverDB: `https://foreverdb.net/` · `/about` · `/verify` · `/changes` · `/sitemap.xml` · `/sitemap-pages.xml` ·
+  `/items` · `/spells` · `/sets` · `/set/201` · `/quests` · `/quests/redridge-mountains` · `/item/19019-thunderfury-blessed-blade-of-the-windseeker` ·
+  `/dungeons` · `/dungeon/36-deadmines` · `/maps` · `/maps/1433-redridge-mountains` · `/pets` · `/trainers` · `/vendors` ·
+  `/reputation` · `/legacy` · `/gear` · `/travel` · `/datamine` · `/changelog` · `/embed` · `/armory` · `/logs` ·
+  `/lfg` · `/guild-tools` · `/developers` · `/help/api-limits-and-billing` · `/corrections` · `/finds`.
+  HTTP 200 sweep on 53 paths: `/items /spells /sets /quests /dungeons /pets /mounts /events /professions /camping
+  /consumables /vendors /reputation /races /trainers /titles /maps /datamine /finds /changelog /changes
+  /buffs-and-nerfs /classes /guides /veterans /lore /legacy /gear /sim /travel /planner /replay /macros /addon
+  /uploader /armory /guild-tools /lfg /embed /discord /logs /news /leaderboards /guilds /community /raids /bis
+  /tier-lists /developers /help/api-limits-and-billing /about /verify /corrections`.
+- Wowhead: `https://www.wowhead.com/classic` · `/classic/items` · `/classic/spells` · `/classic/quests` · `/classic/npcs` ·
+  `/classic/zones` · `/classic/talent-calc` · `/classic/guides` · `/classic/item-sets` · `/classic/factions` ·
+  `/classic/professions` · `/classic/skills` · `/classic/dungeons` (404) · `/classic/raids` (404) · `/classic/mounts` (404) ·
+  `/forever` · `/forever/items` · `/forever/spells` · `/forever/quests` · `/forever/zones` · `/forever/talent-calc` ·
+  `/forever/item-finder` (redirected to `/forever/items/finder`).
+- OpenMap: `https://github.com/openmap-world/openmap` and raw `README.md` (`main`).
+- Polestar: `https://polestar.guide/docs/players/what-it-is` (updated 2026-12-13) · `/docs/players/features` ·
+  `https://polestar.guide/guides` · repo `https://github.com/Polestar-Guides/polestar` (docs/README; detailed pins in
+  `DEEP-SPIKE-POLESTAR-FOREVER-DB.md`).
+
+## Appendix B — local measurements run 2026-12-22 (V; counts only)
+
+- Client export `wowf-1.60.1.71542.sqlite`: `Item` 32,080; `ItemSparse` 25,300; `ItemSet` 545; `ItemSetSpell` 1,516 / 544
+  sets / 1,507 `SpellName` resolves; `Spell` 33,188; `SpellName` 33,191; `SpellEffect` 44,526; `SpellCastTimes` 73;
+  `SpellCooldowns` 4,589; `SpellRange` 61; `SpellDuration` 137; `SpellRadius` 54; `SpellMisc` present (columns not yet
+  mapped); `Map` 81; `DungeonEncounter` 403; `GroupFinderActivity` 116 (Deadmines ID 799: MinLevel 17, Max 26,
+  MaxPlayers 5); `LFGDungeons` 76; `AreaTable` 1,421; `AreaPOI` 372; `Faction` 253; `FactionTemplate` 454; `SkillLine` 154;
+  `SkillLineAbility` 7,854; `TradeSkillItem` 3,260 (cols `ID`, `ItemLevel` only); `Holidays` 23 / `HolidayNames` 16;
+  `Mount` 144; `CharTitles` 41; `Creature` 190; `QuestV2` 6,715 (cols `ID`, `UniqueBitFlag`, `UiQuestDetailsThemeID`);
+  `UiMap` 60; `UiMapAssignment` 61; `UiMapXMapArt` 60; `UiMapArt` 144; `UiMapArtTile` 1,672; `WorldMapOverlay` 1,081;
+  `WorldMapOverlayTile` 1,739; `TaxiNodes` 101; `TaxiPath` 328; `TaxiPathNode` 10,965. No creature/NPC loot table
+  (`ItemDisenchantLoot` 54 / `ItemSalvageLoot` 527 are retail-shaped stubs).
+- World v2 `world-questie-5a68449a377a-v2.sqlite`: quests 4,244; npcs 10,119 (7,958 with spawn JSON, 61,902 points);
+  objects 6,645 (4,933 with spawn JSON, 50,349 points); items 14,889; quest_relations 6,447 (11 types); quest_rewards
+  2,978; related_quests_items 238; start_items 206; objectives_text_lines 3,654; objectives 2,613; reputation_reward
+  2,644; source_item_id 1,025; required_source_items 115; 648 quests with NULL `objective_text`; zone 44 = 36 quests /
+  118 NPCs / 58 objects; 89 NPCs whose `zone` value is not a key in their spawn JSON.
+- Live demo checks: `/api/v1/manifest` 200 (gaps 13 total / 6 open / 6 accepted / 1 tool limitation; layers client
+  available, api not_wired, world not_wired, derived available); `/api/v1/search?q=thunderfury` 200; `/api/v1/ask?q=…`
+  200; `/api/v1/items/19019` 200; `/api/v1/quests/5` 200; `/api/v1/npcs/1` 200; `/api/v1/zones/12` 404;
+  `/openapi.yaml` 404; `/corrections` 200.
+- Reports read: `PAGES.md`, `TOOLS-LANDSCAPE.md`, `DEEP-SPIKE-POLESTAR-FOREVER-DB.md` (esp. §8–11),
+  `WORLD-LAYER-SPIKE-V2.md`, `ASK-ENGINE-SPIKE-SPEC.md`, `PLAN.md` §15–16, `GOAL-NEXT.md`,
+  `toolkit/validation/UPGRADE-DIFF-02-PTR.md`.
+
+*End of brief. No code, schema, OpenAPI, eval CSV, PLAN.md or PAGES.md line was changed. Next step: owner rules the
+open decisions (§8), picks the next six, then the orchestrator cuts cards — start with the smallest first slice in §9.*
