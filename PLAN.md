@@ -219,4 +219,6 @@ Copy into a new session:
 | `t_400d756b` Ask scope v2: spell compare + item rank queries (eval-first) | bender | gated | `t_529d271b` |
 | `t_b09212cf` Build quest/NPC/object detail pages on the world layer | bender | gated | `t_928cd903`, `t_8cab4652` |
 
-**Owner calls still open (PLAN §9):** code license (repo ships AGPL-3.0 today; MIT/Apache-2.0 proposed), public host/domain + deploy timing (PLAN §8 still says no public deployment), and the name/domain decision informed by `NAME-CLEARANCE.md` when it lands.
+**Owner calls still open (PLAN §9):** code license (repo ships AGPL-3.0 today; MIT/Apache-2.0 proposed), public host + deploy timing (PLAN §8 still says no public deployment), and the name/trademark decision informed by `NAME-CLEARANCE.md` when it lands.
+
+**Settled (owner, 2026-12-22):** public domain is **notthott.bot** (owned; use when there is something to show publicly). Owning the domain is not trademark clearance — `t_7be4c8a1` keeps the trademark + collision check and dropped the domain-availability step.
