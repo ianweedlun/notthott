@@ -137,7 +137,7 @@ class PolestarImportTest(unittest.TestCase):
             )
             # Per-table sha256s match the fixture files on disk.
             for table in world_polestar.TABLES:
-                data = (self.package / "data" / f"{table}.jsonl").read_bytes()
+                data = (self.package / "data" / f"{table}.jsonl.sample").read_bytes()
                 self.assertEqual(
                     meta[f"sha256:{table}"], hashlib.sha256(data).hexdigest(), table
                 )
@@ -158,7 +158,7 @@ class PolestarImportTest(unittest.TestCase):
             conn.close()
 
     def test_schema_violation_refuses_with_first_error_verbatim(self):
-        quest_path = self.package / "data" / "quest.jsonl"
+        quest_path = self.package / "data" / "quest.jsonl.sample"
         lines = quest_path.read_text(encoding="utf-8").splitlines()
         bad = json.loads(lines[0])
         bad["level"] = "high"
@@ -167,12 +167,12 @@ class PolestarImportTest(unittest.TestCase):
         with self.assertRaises(ValueError) as ctx:
             self._import()
         message = str(ctx.exception)
-        self.assertIn("quest.jsonl:1:", message)
+        self.assertIn("quest.jsonl.sample:1:", message)
         self.assertIn("$.level: 'high' is not of type 'integer'", message)
         self.assertFalse(self.out.exists())
 
     def test_missing_required_and_extra_property_refused(self):
-        start_path = self.package / "data" / "quest_start.jsonl"
+        start_path = self.package / "data" / "quest_start.jsonl.sample"
         row = json.loads(start_path.read_text(encoding="utf-8").strip())
         del row["kind"]
         start_path.write_text(json.dumps(row) + "\n", encoding="utf-8")
@@ -184,7 +184,7 @@ class PolestarImportTest(unittest.TestCase):
         # Restore, then an enum violation in quest_objective.
         shutil.rmtree(self.package)
         shutil.copytree(FIXTURE, self.package)
-        obj_path = self.package / "data" / "quest_objective.jsonl"
+        obj_path = self.package / "data" / "quest_objective.jsonl.sample"
         rows = [json.loads(x) for x in obj_path.read_text(encoding="utf-8").splitlines()]
         rows[0]["kind"] = "dance"
         obj_path.write_text(
@@ -197,7 +197,7 @@ class PolestarImportTest(unittest.TestCase):
 
     def test_datapackage_hash_mismatch_refused(self):
         # Corrupt a row in a schema-valid way: sha256 gate must refuse.
-        npc_path = self.package / "data" / "npc.jsonl"
+        npc_path = self.package / "data" / "npc.jsonl.sample"
         rows = [json.loads(x) for x in npc_path.read_text(encoding="utf-8").splitlines()]
         rows[0]["name"] = "Synthetic Renamed"
         npc_path.write_text(
@@ -249,7 +249,7 @@ class PolestarImportTest(unittest.TestCase):
         self.assertTrue(self.out.exists())
 
     def test_cli_bad_package_returns_2(self):
-        quest_path = self.package / "data" / "quest.jsonl"
+        quest_path = self.package / "data" / "quest.jsonl.sample"
         quest_path.write_text('{"id": -5}\n', encoding="utf-8")
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
