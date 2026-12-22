@@ -271,6 +271,77 @@ class AskEngineTests(unittest.TestCase):
         self.assertEqual(result["status"], "not_found")
         self.assertEqual(result["reason"], "item_not_found")
 
+    def test_bare_numeric_item_id_in_question_frame(self):
+        # "of 19019" is how an ID-keyed database's heaviest users ask.
+        result = ask.ask(self.conn, "What is the item level of 25?")
+        self.assertEqual(result["status"], "answered")
+        self.assertEqual(result["intent"], "item.fact")
+        self.assertEqual(result["entity"]["id"], 25)
+        self.assertEqual(result["fields"]["item_level"], 2)
+
+    def test_bare_numeric_id_with_trailing_field(self):
+        result = ask.ask(self.conn, "25 item level?")
+        self.assertEqual(result["status"], "answered")
+        self.assertEqual(result["entity"]["id"], 25)
+
+    def test_bare_numeric_spell_id_in_question_frame(self):
+        result = ask.ask(self.conn, "What does 2 do?")
+        self.assertEqual(result["status"], "answered")
+        self.assertEqual(result["intent"], "spell.fact")
+        self.assertEqual(result["entity"]["id"], 2)
+        self.assertEqual(result["fields"]["description"], "Desc")
+
+    def test_bare_numeric_id_missing_is_not_found(self):
+        result = ask.ask(self.conn, "What is the item level of 999?")
+        self.assertEqual(result["status"], "not_found")
+        self.assertEqual(result["reason"], "item_999_not_found")
+
+    def test_ambiguous_candidates_demote_deprecated_record(self):
+        # The export's own DEPRECATED clone must read after the live record.
+        self._insert_item(26, "Worn Shortsword DEPRECATED", 3)
+        result = ask.ask(self.conn, "What is the item level of Worn Shortsword?")
+        self.assertEqual(result["status"], "ambiguous")
+        self.assertEqual([c["id"] for c in result["candidates"]], [25, 26])
+        self.assertEqual(result["candidates"][0]["fields"]["item_level"], 2)
+        self.assertTrue(result["candidates"][1]["fields"]["name"].endswith("DEPRECATED"))
+
+    def test_render_placeholders_inlines_only_resolvable_values(self):
+        text, unresolved = ask.render_placeholders(
+            "Attack speed increased by $s1%; movement speed increased by $s2% over $d.",
+            {"$s1": "50", "$s2": "25"},
+        )
+        self.assertEqual(
+            text,
+            "Attack speed increased by 50%; movement speed increased by 25% over $d.",
+        )
+        self.assertEqual(unresolved, ["$d"])
+
+    def test_spell_effect_values_without_table_resolve_nothing(self):
+        # The synthetic fixture has no SpellEffect table: nothing may be guessed.
+        self.assertEqual(ask.spell_effect_values(self.conn, 2), {})
+
+    def test_spell_effect_values_skip_ambiguous_slots(self):
+        conn = sqlite3.connect(self.db)
+        conn.execute(
+            "CREATE TABLE SpellEffect(SpellID INTEGER, EffectIndex INTEGER, "
+            "EffectBasePointsF REAL, ScalingClass INTEGER)"
+        )
+        conn.executemany(
+            "INSERT INTO SpellEffect(SpellID, EffectIndex, EffectBasePointsF, ScalingClass) "
+            "VALUES (?,?,?,?)",
+            [
+                (2, 0, 50.0, 0),
+                (2, 0, 50.0, 0),  # two difficulty rows that agree
+                (2, 1, 25.0, 0),
+                (2, 1, 30.0, 0),  # disagreement: never pick one
+                (2, 2, 10.0, 1),  # scales per level: not a flat value
+            ],
+        )
+        conn.commit()
+        conn.close()
+        self.assertEqual(ask.spell_effect_values(self.conn, 2), {"$s1": "50"})
+
+
     def test_fuzzy_index_is_per_database_file(self):
         # Two files with identical row counts but different names must not share
         # a fuzzy index; the cache key includes the database file.

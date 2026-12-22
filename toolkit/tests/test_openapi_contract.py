@@ -379,6 +379,81 @@ class AskRouteTests(unittest.TestCase):
         self.assertEqual(data["status"], "ambiguous")
         self.assertIn("possible matches", data["main"])
 
+    def test_ask_ambiguous_candidates_are_linked_rows(self):
+        # A DEPRECATED clone is demoted, never hidden, and every row carries
+        # the name, item level, quality and record key a client needs to link it.
+        conn = sqlite3.connect(self.db)
+        conn.execute(
+            "INSERT INTO Item(ID, ClassID, SubclassID, Material, InventoryType, IconFileDataID) "
+            "VALUES (26, 2, 7, 1, 21, 1)"
+        )
+        conn.execute(
+            "INSERT INTO ItemSparse(ID, Display_lang, Description_lang, ItemLevel, RequiredLevel, "
+            "OverallQualityID, InventoryType) VALUES (26, 'Worn Shortsword DEPRECATED', '', 3, 1, 1, 21)"
+        )
+        conn.commit()
+        conn.close()
+        status, data, _ = self._get("/api/v1/ask?q=What%20is%20the%20item%20level%20of%20Worn%20Shortsword%3F")
+        self.assertEqual(status, 200)
+        validate_schema(data, "AskResult", self.components)
+        self.assertEqual(data["status"], "ambiguous")
+        rows = data["candidates"]
+        self.assertEqual([row["id"] for row in rows], [25, 26])
+        self.assertEqual(rows[0]["kind"], "item")
+        self.assertEqual(rows[0]["name"], "Worn Shortsword")
+        self.assertEqual(rows[0]["item_level"], 2)
+        self.assertEqual(rows[0]["quality_id"], 1)
+        self.assertEqual(rows[0]["quality"], "common")
+        self.assertFalse(rows[0]["deprecated"])
+        self.assertTrue(rows[1]["deprecated"])
+        self.assertIn("item level 2", data["body"])
+        self.assertIn("quality common", data["body"])
+        self.assertIn("DEPRECATED", data["body"])
+
+    def test_ask_multi_field_claim_inlines_spell_effect_values(self):
+        conn = sqlite3.connect(self.db)
+        conn.execute(
+            "CREATE TABLE SpellEffect(SpellID INTEGER, EffectIndex INTEGER, "
+            "EffectBasePointsF REAL, ScalingClass INTEGER)"
+        )
+        conn.execute(
+            "UPDATE Spell SET Description_lang = ?, AuraDescription_lang = ? WHERE ID = 2",
+            (
+                "Attack speed increased by $s1%\r\nMovement speed increased by $s2%",
+            )
+            * 2,
+        )
+        conn.executemany(
+            "INSERT INTO SpellEffect(SpellID, EffectIndex, EffectBasePointsF, ScalingClass) "
+            "VALUES (?,?,?,?)",
+            [(2, 0, 50.0, 0), (2, 1, 25.0, 0)],
+        )
+        conn.commit()
+        conn.close()
+        status, data, _ = self._get("/api/v1/ask?q=Tell%20me%20about%20spell%202.")
+        self.assertEqual(status, 200)
+        validate_schema(data, "AskResult", self.components)
+        self.assertEqual(data["status"], "answered")
+        # One claim: no field labels, no duplicate sentence, numbers inlined.
+        self.assertEqual(
+            data["main"],
+            "Spark — Sub, Attack speed increased by 50%, Movement speed increased by 25%",
+        )
+        self.assertIn("Spark", data["body"])
+        self.assertTrue(any("description" in chip for chip in data["trace"]))
+
+    def test_ask_claim_names_unresolved_placeholder(self):
+        conn = sqlite3.connect(self.db)
+        conn.execute("UPDATE Spell SET Description_lang = 'Stuns for $d.' WHERE ID = 2")
+        conn.commit()
+        conn.close()
+        status, data, _ = self._get("/api/v1/ask?q=What%20does%20spell%202%20do%3F")
+        self.assertEqual(status, 200)
+        self.assertEqual(data["status"], "answered")
+        self.assertIn("Stuns for $d.", data["main"])
+        self.assertIn("(unresolved: $d)", data["main"])
+
+
     def test_ask_missing_or_blank_q_is_400(self):
         for path in ("/api/v1/ask", "/api/v1/ask?q=", "/api/v1/ask?q=%20%20"):
             status, data, _ = self._get(path)

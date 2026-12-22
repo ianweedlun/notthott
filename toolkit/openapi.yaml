@@ -311,6 +311,15 @@ components:
           description: Human-readable provenance chips (entity, field sources, build, hotfix).
           items:
             type: string
+        candidates:
+          type: array
+          description: >-
+            Disambiguation rows, non-DEPRECATED candidates first. Each row
+            carries the name, item level, quality and record key (`kind` + `id`)
+            a client needs to render a linked row without another fetch. Empty
+            unless `status` is `ambiguous`.
+          items:
+            $ref: '#/components/schemas/AskCandidate'
         session_mode:
           type: string
           description: Always `stateless`; the HTTP ask route carries no session.
@@ -339,6 +348,30 @@ components:
               type: [string, 'null']
         exported_at:
           type: [string, 'null']
+    AskCandidate:
+      type: object
+      description: >-
+        One disambiguation row. `kind` + `id` address the record
+        (`/items/{id}` or `/spells/{id}`); `deprecated` marks a name the export
+        itself labels DEPRECATED, which clients should show as superseded.
+      required: [kind, id, name, deprecated]
+      properties:
+        kind:
+          type: string
+          enum: [item, spell]
+        id:
+          type: integer
+        name:
+          type: string
+        item_level:
+          type: [integer, 'null']
+        quality_id:
+          type: [integer, 'null']
+        quality:
+          type: [string, 'null']
+          description: Client enum name for `quality_id`; null when unknown.
+        deprecated:
+          type: boolean
     Availability:
       type: string
       enum: [available, partial, not_available, stale, conflicting]

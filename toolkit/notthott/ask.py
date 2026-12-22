@@ -46,6 +46,41 @@ DEFAULT_COMPARE_FIELDS = (
 
 _ITEM_ID_RE = re.compile(r"\bitem\s*(?:#)?(\d+)\b", re.IGNORECASE)
 _SPELL_ID_RE = re.compile(r"\bspell\s*(?:#)?(\d+)\b", re.IGNORECASE)
+# A fragment that is nothing but an ID ("19019", "item 19019", "#19019").
+_BARE_ID_RE = re.compile(r"^(?:item\s+|spell\s+)?#?(\d+)$", re.IGNORECASE)
+
+# Client ItemQuality enum vocabulary. The export carries only the numeric
+# OverallQualityID; these labels are the client's own enum names, never a value
+# the export does not hold, and an unknown id stays numeric.
+QUALITY_NAMES = {
+    0: "poor",
+    1: "common",
+    2: "uncommon",
+    3: "rare",
+    4: "epic",
+    5: "legendary",
+    6: "artifact",
+    7: "heirloom",
+}
+
+_DEPRECATED_RE = re.compile(r"\bdeprecated\b", re.IGNORECASE)
+
+
+def quality_name(value: Any) -> str | None:
+    """Client enum name for an OverallQualityID, or None when unknown."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return QUALITY_NAMES.get(value)
+
+
+def is_deprecated_name(name: str | None) -> bool:
+    """True when a record's own name marks it DEPRECATED (superseded data)."""
+    return bool(name) and bool(_DEPRECATED_RE.search(name))
+
+
+def _bare_id(text: str) -> int | None:
+    match = _BARE_ID_RE.match(text.strip().rstrip(".?"))
+    return int(match.group(1)) if match else None
 
 
 def _escape_like(value: str) -> str:
@@ -119,6 +154,10 @@ def _candidate_records(conn: sqlite3.Connection, kind: str, candidates: list[dic
         rec = schema.item(conn, candidate["id"]) if kind == "item" else schema.spell(conn, candidate["id"])
         if rec["availability"] != "not_available":
             records.append(rec)
+    # A DEPRECATED name marks a superseded row. Demote (never drop) it so the
+    # live record is the first thing a client renders; everything else keeps
+    # the resolver's order (stable sort).
+    records.sort(key=lambda rec: is_deprecated_name((rec.get("fields") or {}).get("name")))
     return records
 
 
@@ -271,14 +310,17 @@ def _split_leading_field(fragment: str, kind: str) -> str | None:
     """Split "<entity> <field>" into the entity when the field trails the name.
 
     Returns None when the fragment does not end in a known field phrase for the
-    entity type, or when what remains is too short to be a name.
+    entity type, or when what remains is too short to be a name. A numeric
+    remainder is an ID ("19019 item level"), so it is not length-gated.
     """
     pattern = _ITEM_FIELD_TAIL_RE if kind == "item" else _SPELL_FIELD_TAIL_RE
     match = pattern.match(fragment.strip())
     if match is None:
         return None
     name = match.group("name").strip(" ?.")
-    return name if len(name) >= 4 else None
+    if len(name) < 4 and not name.isdigit():
+        return None
+    return name
 
 
 def _resolve_fragment(conn: sqlite3.Connection, kind: str, fragment: str) -> dict[str, Any]:
@@ -294,6 +336,13 @@ def _resolve_fragment(conn: sqlite3.Connection, kind: str, fragment: str) -> dic
     return {"status": "not_found", "reason": f"{kind}_not_found"}
 
 
+def _resolve_id(conn: sqlite3.Connection, kind: str, ident: int) -> dict[str, Any]:
+    rec = schema.item(conn, ident) if kind == "item" else schema.spell(conn, ident)
+    if rec["availability"] == "not_available":
+        return {"status": "not_found", "reason": f"{kind}_{ident}_not_found"}
+    return {"status": "ok", "record": rec}
+
+
 def _resolve_one(
     conn: sqlite3.Connection, kind: str, query: str
 ) -> dict[str, Any]:
@@ -302,14 +351,17 @@ def _resolve_one(
         records = _candidate_records(conn, kind, [{"id": ident} for ident in ids])
         return {"status": "ambiguous", "candidates": records}
     if len(ids) == 1:
-        rec = schema.item(conn, ids[0]) if kind == "item" else schema.spell(conn, ids[0])
-        if rec["availability"] == "not_available":
-            return {"status": "not_found", "reason": f"{kind}_{ids[0]}_not_found"}
-        return {"status": "ok", "record": rec}
+        return _resolve_id(conn, kind, ids[0])
 
     fragment = _name_fragment(query)
     if not fragment:
         return {"status": "not_found", "reason": "entity_not_parsed"}
+
+    # A bare numeric entity ("what is the item level of 19019"): in an ID-keyed
+    # database an all-digits fragment is the ID, not a name.
+    bare = _bare_id(fragment)
+    if bare is not None:
+        return _resolve_id(conn, kind, bare)
 
     resolved = _resolve_fragment(conn, kind, fragment)
     if resolved["status"] != "not_found":
@@ -320,7 +372,12 @@ def _resolve_one(
     # entity is accepted; ambiguity is reported, never resolved by preference.
     leading = _split_leading_field(fragment, kind)
     if leading is not None and leading != fragment:
-        resolved = _resolve_fragment(conn, kind, leading)
+        bare = _bare_id(leading)
+        resolved = (
+            _resolve_id(conn, kind, bare)
+            if bare is not None
+            else _resolve_fragment(conn, kind, leading)
+        )
         if resolved["status"] != "not_found":
             return resolved
 
@@ -373,6 +430,66 @@ def _empty_text(rec: dict[str, Any], fields: tuple[str, ...]) -> list[str]:
         for field in fields
         if isinstance(rec["fields"].get(field), str) and not rec["fields"][field].strip()
     ]
+
+
+# "$s1", "$27648s1" (cross-spell), and bare tokens ($d, $t, ...).
+_PLACEHOLDER_RE = re.compile(r"\$(?:(\d+))?([A-Za-z])(\d+)|\$([A-Za-z])")
+
+
+def spell_effect_values(conn: sqlite3.Connection, spell_id: int) -> dict[str, str]:
+    """Map ``$sN`` to effect base values for one spell, where that is unambiguous.
+
+    ``$sN`` refers to effect slot ``N-1``. A slot is used only when every
+    difficulty row for it agrees on one base-point value and the effect does not
+    scale with level; anything else is left out so the caller can report it as
+    unresolved instead of guessing. An export without SpellEffect resolves
+    nothing.
+    """
+    try:
+        rows = conn.execute(
+            "SELECT EffectIndex, EffectBasePointsF, ScalingClass "
+            "FROM SpellEffect WHERE SpellID = ?",
+            (spell_id,),
+        ).fetchall()
+    except sqlite3.OperationalError:
+        return {}
+    slots: dict[int, list[tuple[Any, Any]]] = {}
+    for row in rows:
+        if row["EffectIndex"] is None:
+            continue
+        slots.setdefault(int(row["EffectIndex"]), []).append(
+            (row["EffectBasePointsF"], row["ScalingClass"])
+        )
+    values: dict[str, str] = {}
+    for index, entries in slots.items():
+        points = {value for value, _scaling in entries}
+        if len(points) != 1 or any(scaling for _value, scaling in entries):
+            continue
+        value = points.pop()
+        if value is None:
+            continue
+        number = float(value)
+        values[f"$s{index + 1}"] = str(int(number)) if number.is_integer() else f"{number:g}"
+    return values
+
+
+def render_placeholders(text: str, values: dict[str, str]) -> tuple[str, list[str]]:
+    """Inline resolvable ``$sN`` values; also return the tokens left unresolved.
+
+    Only same-spell ``$sN`` slots in ``values`` are substituted. Everything else
+    (``$d``, ``$x1``, a cross-spell ``$27648s1``) is kept verbatim and reported,
+    so the caller can say plainly that the value is not resolvable.
+    """
+    unresolved: list[str] = []
+
+    def replace(match: "re.Match[str]") -> str:
+        token = match.group(0)
+        if match.group(2) == "s" and match.group(1) is None and token in values:
+            return values[token]
+        unresolved.append(token)
+        return token
+
+    return _PLACEHOLDER_RE.sub(replace, text), unresolved
 
 
 def _status(

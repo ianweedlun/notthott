@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sqlite3
 import sys
 import time
@@ -490,6 +491,110 @@ def _ask_value(value: object) -> str:
     return str(value)
 
 
+_CLAIM_TEXT_FIELDS = ("subtext", "description", "aura_description")
+
+
+def _claim_label(field: str) -> str:
+    """Lower-case field label for a sentence ("Item level" -> "item level")."""
+    return _ask_label(field).lower().replace(" id", "")
+
+
+def _claim_value(field: str, value: object) -> str:
+    if field == "quality_id":
+        quality = ask_engine.quality_name(value)
+        return quality if quality else f"id {value}"
+    return str(value)
+
+
+def _claim_clause(text: str) -> str:
+    """Collapse engine text to one clause: newlines become commas, no runs of space."""
+    lines = [line.strip() for line in str(text).replace("\r", "\n").split("\n") if line.strip()]
+    return re.sub(r"\s+", " ", ", ".join(lines)).strip()
+
+
+def _ask_claim(conn: sqlite3.Connection, result: dict) -> str | None:
+    """One human sentence for a text or multi-field answer, else None.
+
+    Internal field names, the literal `(empty)` and raw `$sN` placeholders never
+    reach the headline: text fields are printed as sentences (newlines become
+    commas), resolvable spell effect values are substituted, duplicate sentences
+    across fields are printed once, and a value that cannot be resolved is named
+    as unresolved instead of invented. A single numeric field keeps the existing
+    `Item level 100` headline, which is already plain.
+    """
+    entity = result.get("entity") or {}
+    fields = result.get("fields") or {}
+    if len(fields) <= 1 and not any(field in _CLAIM_TEXT_FIELDS for field in fields):
+        return None
+    kind = entity.get("kind") or "record"
+    name = entity.get("name") or fields.get("name") or f"{kind} {entity.get('id')}"
+    effect_values: dict[str, str] = {}
+    if kind == "spell" and entity.get("id") is not None:
+        effect_values = ask_engine.spell_effect_values(conn, int(entity["id"]))
+
+    clauses: list[str] = []
+    seen: set[str] = set()
+    missing: list[str] = []
+    empty: list[str] = []
+    for field, value in fields.items():
+        if field == "name":
+            continue
+        if value is None:
+            missing.append(_claim_label(field))
+            continue
+        if isinstance(value, str) and not value.strip():
+            empty.append(_claim_label(field))
+            continue
+        if field in _CLAIM_TEXT_FIELDS:
+            text, unresolved = ask_engine.render_placeholders(value, effect_values)
+            clause = _claim_clause(text)
+            if unresolved:
+                tokens = ", ".join(dict.fromkeys(unresolved))
+                clause += f" (unresolved: {tokens})"
+            key = clause.casefold()
+            if key in seen:
+                continue
+            seen.add(key)
+            clauses.append(clause)
+            continue
+        clauses.append(f"{_claim_label(field)} {_claim_value(field, value)}")
+
+    if missing:
+        clauses.append(f"{', '.join(missing)} not present in this build")
+    if clauses:
+        return f"{name} — {', '.join(clauses)}"
+    if empty:
+        return f"{name} — {', '.join(empty)} present but empty in this build"
+    return f"{name} — no content for the requested fields in this build"
+
+
+def _ask_candidate_rows(result: dict) -> list[dict]:
+    """Compact disambiguation rows: name, item level, quality, link target.
+
+    The engine already returns candidates non-DEPRECATED first; these rows carry
+    the fields a client needs to render a linked row (`kind` + `id`) without a
+    second fetch.
+    """
+    rows = []
+    for candidate in result.get("candidates") or []:
+        fields = candidate.get("fields") or {}
+        kind = candidate.get("kind") or "item"
+        quality_id = fields.get("quality_id")
+        quality_id = quality_id if isinstance(quality_id, int) else None
+        rows.append(
+            {
+                "kind": kind,
+                "id": candidate.get("id"),
+                "name": fields.get("name") or f"{kind} {candidate.get('id')}",
+                "item_level": fields.get("item_level"),
+                "quality_id": quality_id,
+                "quality": ask_engine.quality_name(quality_id),
+                "deprecated": ask_engine.is_deprecated_name(fields.get("name")),
+            }
+        )
+    return rows
+
+
 def _ask_build(meta: dict[str, str]) -> tuple[dict, dict, object]:
     build = {
         "version": meta.get("build_version"),
@@ -504,14 +609,16 @@ def _ask_build(meta: dict[str, str]) -> tuple[dict, dict, object]:
     return build, hotfix, meta.get("exported_at")
 
 
-def _ask_fact_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
+def _ask_fact_view(conn: sqlite3.Connection, result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
     entity = result.get("entity") or {}
     kind = entity.get("kind") or "record"
     ident = entity.get("id")
     name = entity.get("name") or f"{kind} {ident}"
     fields = result.get("fields") or {}
     notable = [(field, value) for field, value in fields.items() if field != "name"]
-    main = "; ".join(f"{_ask_label(f)} {_ask_value(v)}" for f, v in notable) or name
+    main = _ask_claim(conn, result) or (
+        "; ".join(f"{_ask_label(f)} {_ask_value(v)}" for f, v in notable) or name
+    )
 
     sentence = f"{name} — {kind} {ident}."
     if result.get("status") == "partial":
@@ -533,6 +640,15 @@ def _ask_fact_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, l
     return main, sentence, trace
 
 
+def _ask_compare_value(field: str, value: object) -> str:
+    """Field value in the compare body; enum ids are decoded, never dropped."""
+    if field == "quality_id" and isinstance(value, int) and not isinstance(value, bool):
+        quality = ask_engine.quality_name(value)
+        if quality:
+            return f"{quality} ({value})"
+    return _ask_value(value)
+
+
 def _ask_compare_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
     entities = result.get("entities") or []
     names = [e.get("name") or f"{e.get('kind')} {e.get('id')}" for e in entities]
@@ -541,7 +657,8 @@ def _ask_compare_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str
     if len(entities) == 2 and len(comparison) == 2:
         main = f"Compare {names[0]} vs {names[1]}"
         pairs = [
-            f"{_ask_label(f)}: {_ask_value(comparison[0].get(f))} vs {_ask_value(comparison[1].get(f))}"
+            f"{_claim_label(f).capitalize()}: "
+            f"{_ask_compare_value(f, comparison[0].get(f))} vs {_ask_compare_value(f, comparison[1].get(f))}"
             for f in fields
         ]
         body = "; ".join(pairs) or main
@@ -571,17 +688,27 @@ def _ask_not_found_view(result: dict, query: str, build: dict, hotfix: dict) -> 
 
 
 def _ask_ambiguous_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
-    candidates = result.get("candidates") or []
-    labels = [
-        f"{c.get('name')} (#{c.get('id')})" if c.get("name") else f"#{c.get('id')}"
-        for c in candidates
-    ]
+    rows = _ask_candidate_rows(result)
     version = build.get("version") or "this build"
-    main = f"{len(candidates)} possible matches"
+    main = f"{len(rows)} possible matches"
+    labels = []
+    for row in rows:
+        details = [f"#{row['id']}"]
+        if row.get("item_level") is not None:
+            details.append(f"item level {row['item_level']}")
+        if row.get("quality"):
+            details.append(f"quality {row['quality']}")
+        elif row.get("quality_id") is not None:
+            details.append(f"quality id {row['quality_id']}")
+        if row.get("deprecated"):
+            details.append("DEPRECATED")
+        labels.append(f"{row['name']} ({', '.join(details)})")
     if labels:
-        body = "Ambiguous name; candidates: " + ", ".join(labels) + f". In build {version}."
+        body = "Ambiguous name; candidates: " + "; ".join(labels) + f". In build {version}."
     else:
         body = f"Ambiguous name; no candidate details in build {version}."
+    if any(row.get("deprecated") for row in rows):
+        body += " DEPRECATED records are superseded rows and are listed last."
     trace = [f"candidate · {label}" for label in labels]
     trace.append(f"build · {version}")
     trace.append(f"hotfix · {hotfix.get('status')}")
@@ -617,7 +744,7 @@ def _ask_view(conn: sqlite3.Connection, query: str) -> dict:
     if status in ("answered", "partial") and intent == "compare.items":
         main, body, trace = _ask_compare_view(result, build, hotfix)
     elif status in ("answered", "partial") and intent in ("item.fact", "spell.fact"):
-        main, body, trace = _ask_fact_view(result, build, hotfix)
+        main, body, trace = _ask_fact_view(conn, result, build, hotfix)
     elif status == "not_found":
         main, body, trace = _ask_not_found_view(result, query, build, hotfix)
     elif status == "ambiguous":
@@ -633,6 +760,7 @@ def _ask_view(conn: sqlite3.Connection, query: str) -> dict:
         "main": main,
         "body": body,
         "trace": trace,
+        "candidates": _ask_candidate_rows(result),
         "session_mode": "stateless",
         "session_note": (
             "HTTP ask is single-turn; follow-up/correction resolution is CLI-only "

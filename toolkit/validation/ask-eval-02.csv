@@ -89,3 +89,6 @@ the other one,item.fact,item,2189,name,answered,Tigole's Boomstick (TEST),,,foll
 What is the item level of Zzyth's Renderpod?,item.fact,item,,item_level,not_found,,,,,,,,,,,Zzyth's Renderpod,"Name with zero hits is explicit not-found, not a guessed item."
 What is the item level of item 888888?,item.fact,item,888888,item_level,not_found,,,,,,,,,,,888888,
 What is the item level of item 999999?,item.fact,item,999999,item_level,not_found,,,,,,,,,,,999999,
+What is the item level of 19019?,item.fact,item,19019,item_level,answered,80,,,,,,,,,,19019,Bare numeric ID in a question frame (no 'item' cue).
+What is the item level of Thunderfury?,item.fact,item,,item_level,ambiguous,,,,,17802;19019;289294,,,,,,Thunderfury,Ambiguous name with a DEPRECATED candidate: candidates carry name/ilvl/quality and #17802 is demoted.
+Tell me about spell 87.,spell.fact,spell,87,,answered,,,subtext,,,,,,,,Windwalk,Multi-field headline: description and aura are the same $s1/$s2 text; the route composes one claim.
