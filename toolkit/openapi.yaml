@@ -974,6 +974,26 @@ components:
           properties:
             kind:
               const: quest
+            fields:
+              type: object
+              additionalProperties: true
+              description: >-
+                Includes `zone_id`/`zone_kind` from the world layer plus
+                `zone_name`/`zone_name_source` resolved from the client
+                layer: positive IDs via AreaTable, negative IDs via
+                QuestSort by absolute value; 0 is unspecified and stays
+                unresolved. Provenance for both zone-name fields is
+                layer `client` at the client export build.
+              properties:
+                zone_id:
+                  type: [integer, 'null']
+                zone_kind:
+                  type: [string, 'null']
+                  enum: [area, quest_sort, unspecified, null]
+                zone_name:
+                  type: [string, 'null']
+                zone_name_source:
+                  type: [string, 'null']
     NpcRecord:
       allOf:
         - $ref: '#/components/schemas/RecordBase'
@@ -981,6 +1001,26 @@ components:
           properties:
             kind:
               const: npc
+            fields:
+              type: object
+              additionalProperties: true
+              description: >-
+                Includes `zone_id`/`zone_kind` from the world layer plus
+                `zone_name`/`zone_name_source` resolved from the client
+                layer: positive IDs via AreaTable, negative IDs via
+                QuestSort by absolute value; 0 is unspecified and stays
+                unresolved. Provenance for both zone-name fields is
+                layer `client` at the client export build.
+              properties:
+                zone_id:
+                  type: [integer, 'null']
+                zone_kind:
+                  type: [string, 'null']
+                  enum: [area, quest_sort, unspecified, null]
+                zone_name:
+                  type: [string, 'null']
+                zone_name_source:
+                  type: [string, 'null']
     ObjectRecord:
       allOf:
         - $ref: '#/components/schemas/RecordBase'

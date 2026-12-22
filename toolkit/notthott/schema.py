@@ -222,7 +222,8 @@ def spell(conn: sqlite3.Connection, spell_id: int) -> dict[str, Any]:
 
 QUEST_CORE_FIELDS = ("title", "level", "zone_id", "objective_text", "givers", "finishers")
 QUEST_FIELDS = (
-    "title", "level", "zone_id", "zone_kind", "objective_text", "description",
+    "title", "level", "zone_id", "zone_kind", "zone_name", "zone_name_source",
+    "objective_text", "description",
     "givers", "finishers", "related_quests", "linked_items", "rewards",
     "in_client_questv2",
 )
@@ -392,6 +393,97 @@ def _zone_kind(zone_id: Any) -> str | None:
     return "unspecified"
 
 
+def _table_columns(conn: sqlite3.Connection, table: str) -> set[str]:
+    return {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+
+
+def _resolve_zone_name(client_conn: sqlite3.Connection, zone_id: Any) -> tuple[str | None, str | None]:
+    """(zone_name, source) resolved from the client layer only.
+
+    Positive IDs are AreaTable IDs (``AreaName_lang``, falling back to
+    ``ZoneName``); negative IDs are QuestSort IDs by absolute value
+    (``SortName_lang``). 0/None, a missing table/row, or an empty name
+    stay unresolved (name None). The world zone ID itself is never
+    relabelled: callers keep ``zone_id``/``zone_kind`` unchanged and
+    carry this resolution as a separate client-layer field.
+    """
+    if zone_id is None or zone_id == 0:
+        return None, None
+    if zone_id > 0:
+        if "AreaTable" not in {
+            r[0] for r in client_conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'AreaTable'"
+            )
+        }:
+            return None, "client:AreaTable.AreaName_lang"
+        cols = _table_columns(client_conn, "AreaTable")
+        wanted = [c for c in ("AreaName_lang", "ZoneName") if c in cols]
+        if not wanted or "ID" not in cols:
+            return None, "client:AreaTable.AreaName_lang"
+        row = client_conn.execute(
+            f"SELECT {', '.join(wanted)} FROM AreaTable WHERE ID = ?", (zone_id,)
+        ).fetchone()
+        if row is None:
+            return None, "client:AreaTable.AreaName_lang"
+        for col, source_col in zip(wanted, wanted):
+            value = row[col]
+            if value:
+                return value, f"client:AreaTable.{source_col}"
+        return None, "client:AreaTable.AreaName_lang"
+    # Negative: QuestSort ID is the absolute value.
+    if "QuestSort" not in {
+        r[0] for r in client_conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'QuestSort'"
+        )
+    }:
+        return None, "client:QuestSort.SortName_lang"
+    cols = _table_columns(client_conn, "QuestSort")
+    if "SortName_lang" not in cols or "ID" not in cols:
+        return None, "client:QuestSort.SortName_lang"
+    row = client_conn.execute(
+        "SELECT SortName_lang FROM QuestSort WHERE ID = ?", (abs(zone_id),)
+    ).fetchone()
+    if row is None or not row["SortName_lang"]:
+        return None, "client:QuestSort.SortName_lang"
+    return row["SortName_lang"], "client:QuestSort.SortName_lang"
+
+
+def _zone_name_fields(client_conn: sqlite3.Connection, zone_id: Any,
+                      m: dict[str, str], reasons: dict[str, str],
+                      world_row_missing: bool = False) -> tuple[str | None, str | None, dict[str, Any]]:
+    """(zone_name, zone_name_source, provenance) for a world zone ID.
+
+    Resolved names carry client-layer provenance (real client build).
+    Unresolved nonzero/0 IDs keep the ``zone_name_not_resolved`` reason;
+    a missing zone ID keeps ``zone_id_missing``; a client-only record
+    keeps ``world_row_missing``. The returned provenance dict is meant
+    to be stored under both ``zone_name`` and ``zone_name_source``.
+    """
+    client_version = m.get("build_version")
+    name, source = _resolve_zone_name(client_conn, zone_id)
+    if world_row_missing:
+        prov = _wprov("client", "client:AreaTable.AreaName_lang", client_version,
+                      "not_available", "world_row_missing",
+                      reasons["world_row_missing"],
+                      locale=m.get("locale"), exported_at=m.get("exported_at"))
+        return None, None, prov
+    if name is not None:
+        prov = _wprov("client", source or "client:AreaTable.AreaName_lang",
+                      client_version, "available",
+                      locale=m.get("locale"), exported_at=m.get("exported_at"))
+        return name, source, prov
+    if zone_id is None:
+        code = "zone_id_missing"
+        default_source = "client:AreaTable.AreaName_lang"
+    else:
+        code = "zone_name_not_resolved"
+        default_source = source or "client:AreaTable.AreaName_lang"
+    prov = _wprov("client", default_source, client_version, "not_available",
+                  code, reasons[code],
+                  locale=m.get("locale"), exported_at=m.get("exported_at"))
+    return None, None, prov
+
+
 def quest(client_conn: sqlite3.Connection, wconn: sqlite3.Connection, quest_id: int) -> dict[str, Any]:
     """One quest record merging the client export (presence) and world rows.
 
@@ -443,6 +535,7 @@ def quest(client_conn: sqlite3.Connection, wconn: sqlite3.Connection, quest_id: 
         # Client-only: every world field unavailable, never guessed (C9).
         fields = {
             "title": None, "level": None, "zone_id": None, "zone_kind": None,
+            "zone_name": None, "zone_name_source": None,
             "objective_text": None, "description": None,
             "givers": dict(empty_group), "finishers": dict(empty_group),
             "related_quests": [], "linked_items": [], "rewards": None,
@@ -456,6 +549,8 @@ def quest(client_conn: sqlite3.Connection, wconn: sqlite3.Connection, quest_id: 
             "level": na("world", "world:questie quests.level", target_build, "world_row_missing"),
             "zone_id": na("world", "world:questie quests.zone", target_build, "world_row_missing"),
             "zone_kind": na("derived", "derived: sign of world:questie quests.zone", None, "world_row_missing"),
+            "zone_name": _zone_name_fields(client_conn, None, m, reasons, world_row_missing=True)[2],
+            "zone_name_source": _zone_name_fields(client_conn, None, m, reasons, world_row_missing=True)[2],
             "objective_text": na("world", "world:questie quests.objective_text", target_build, "world_row_missing"),
             "description": na("world", "world:questie quests.description", target_build, "world_row_missing"),
             "givers": na("derived", "derived: world:questie quests.giver_npcs + quests.starts[1] + quests.starts[2] with npcs/objects/items names", None, "world_row_missing"),
@@ -484,6 +579,9 @@ def quest(client_conn: sqlite3.Connection, wconn: sqlite3.Connection, quest_id: 
     fields["level"] = row["level"]
     fields["zone_id"] = row["zone"]
     fields["zone_kind"] = _zone_kind(row["zone"])
+    _zn, _zn_src, _zn_prov = _zone_name_fields(client_conn, row["zone"], m, reasons)
+    fields["zone_name"] = _zn
+    fields["zone_name_source"] = _zn_src
     fields["objective_text"] = row["objective_text"]
     fields["description"] = row["description"]
 
@@ -543,6 +641,8 @@ def quest(client_conn: sqlite3.Connection, wconn: sqlite3.Connection, quest_id: 
         if fields["zone_kind"] is None
         else ok("derived", "derived: sign of world:questie quests.zone", None)
     )
+    provenance["zone_name"] = _zn_prov
+    provenance["zone_name_source"] = _zn_prov
     provenance["objective_text"] = scalar_prov(
         "objective_text", "world:questie quests.objective_text", "objective_text_missing")
     provenance["description"] = scalar_prov(
@@ -592,7 +692,7 @@ def quest(client_conn: sqlite3.Connection, wconn: sqlite3.Connection, quest_id: 
         code = provenance[fname].get("reason_code")
         if code and code not in gaps:
             gaps.append(code)
-    if fields["zone_id"] is not None and "zone_name_not_resolved" not in gaps:
+    if fields["zone_id"] is not None and fields.get("zone_name") is None and "zone_name_not_resolved" not in gaps:
         gaps.append("zone_name_not_resolved")
     if linked and "linked_items_untyped" not in gaps:
         gaps.append("linked_items_untyped")
@@ -618,11 +718,11 @@ NPC_CORE_FIELDS = ("name", "level", "zone_id", "spawns")
 OBJECT_CORE_FIELDS = ("name", "zone_id", "spawns")
 NPC_FIELDS = (
     "name", "client_name", "name_conflict", "level", "zone_id", "zone_kind",
-    "spawns", "gives_quests", "finishes_quests",
+    "zone_name", "zone_name_source", "spawns", "gives_quests", "finishes_quests",
 )
 OBJECT_FIELDS = (
     "name", "client_name", "name_conflict", "zone_id", "zone_kind",
-    "spawns", "linked_quests",
+    "zone_name", "zone_name_source", "spawns", "linked_quests",
 )
 
 
@@ -736,6 +836,8 @@ def _npc_object(client_conn: sqlite3.Connection, wconn: sqlite3.Connection,
             fields["level"] = None
         fields["zone_id"] = None
         fields["zone_kind"] = None
+        fields["zone_name"] = None
+        fields["zone_name_source"] = None
         fields["spawns"] = None
         if is_npc:
             fields["gives_quests"] = []
@@ -749,6 +851,9 @@ def _npc_object(client_conn: sqlite3.Connection, wconn: sqlite3.Connection,
             provenance["level"] = na("world", f"world:questie {world_table}.level", target_build, "world_row_missing")
         provenance["zone_id"] = na("world", zone_source, target_build, "world_row_missing")
         provenance["zone_kind"] = na("derived", f"derived: sign of {zone_source}", None, "world_row_missing")
+        _zn_prov = _zone_name_fields(client_conn, None, m, reasons, world_row_missing=True)[2]
+        provenance["zone_name"] = _zn_prov
+        provenance["zone_name_source"] = _zn_prov
         provenance["spawns"] = na("derived", spawns_source, None, "world_row_missing")
         if is_npc:
             provenance["gives_quests"] = na("derived", "derived: world:questie quests.giver_npcs + quests.title", None, "world_row_missing")
@@ -808,6 +913,9 @@ def _npc_object(client_conn: sqlite3.Connection, wconn: sqlite3.Connection,
         )
     fields["zone_id"] = row["zone"]
     fields["zone_kind"] = _zone_kind(row["zone"])
+    _zn, _zn_src, _zn_prov = _zone_name_fields(client_conn, row["zone"], m, reasons)
+    fields["zone_name"] = _zn
+    fields["zone_name_source"] = _zn_src
     provenance["zone_id"] = (
         na("world", zone_source, target_build, "zone_id_missing")
         if fields["zone_id"] is None else ok("world", zone_source, target_build)
@@ -816,6 +924,8 @@ def _npc_object(client_conn: sqlite3.Connection, wconn: sqlite3.Connection,
         na("derived", f"derived: sign of {zone_source}", None, "zone_id_missing")
         if fields["zone_kind"] is None else ok("derived", f"derived: sign of {zone_source}", None)
     )
+    provenance["zone_name"] = _zn_prov
+    provenance["zone_name_source"] = _zn_prov
 
     fields["spawns"] = _spawns_summary(row["spawns"])
     provenance["spawns"] = (
@@ -874,7 +984,7 @@ def _npc_object(client_conn: sqlite3.Connection, wconn: sqlite3.Connection,
         code = provenance[fname].get("reason_code")
         if code and code not in gaps:
             gaps.append(code)
-    if fields["zone_id"] is not None and "zone_name_not_resolved" not in gaps:
+    if fields["zone_id"] is not None and fields.get("zone_name") is None and "zone_name_not_resolved" not in gaps:
         gaps.append("zone_name_not_resolved")
     if name_conflict and "name_conflict" not in gaps:
         gaps.append("name_conflict")

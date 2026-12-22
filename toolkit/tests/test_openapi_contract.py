@@ -132,6 +132,15 @@ class ContractTests(unittest.TestCase):
         manifest = self.spec["paths"]["/api/v1/manifest"]["get"]["responses"]
         self.assertEqual(set(manifest), {"200", "503"})
 
+    def test_zone_name_fields_documented(self):
+        for schema_name in ("QuestRecord", "NpcRecord", "ObjectRecord"):
+            fields = self.components[schema_name]["allOf"][1]["properties"]["fields"]
+            props = fields["properties"]
+            self.assertEqual(props["zone_name"]["type"], ["string", "null"], schema_name)
+            self.assertEqual(props["zone_name_source"]["type"], ["string", "null"], schema_name)
+            self.assertIn("AreaTable", fields["description"], schema_name)
+            self.assertIn("QuestSort", fields["description"], schema_name)
+
     def test_search_parameters_are_capped(self):
         params = self.spec["paths"]["/api/v1/search"]["get"]["parameters"]
         q = next(p for p in params if p["name"] == "q")

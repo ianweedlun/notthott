@@ -90,8 +90,23 @@ def make_client_db(path: str) -> None:
         )
         conn.executemany(
             "INSERT INTO QuestV2 VALUES (?, 0, 0)",
-            [(9001,), (9002,), (9004,), (9005,), (9006,)],
+            [(9001,), (9002,), (9004,), (9005,), (9006,), (9009,)],
         )
+        # Synthetic client zone tables (column names verbatim from the real
+        # export). ID 331 is deliberately absent: unresolved-zone fixture.
+        conn.execute("CREATE TABLE AreaTable (ID INTEGER, ZoneName TEXT, AreaName_lang TEXT)")
+        conn.executemany(
+            "INSERT INTO AreaTable VALUES (?, ?, ?)",
+            [
+                (10, "Testwood", "Testwood"),
+                (12, "Test Vale", "Test Vale"),
+                (33, "Testshire", "Testshire"),
+                (40, "Test Peaks", "Test Peaks"),
+                (44, "Test Redridge", "Test Redridge"),
+            ],
+        )
+        conn.execute("CREATE TABLE QuestSort (ID INTEGER, SortName_lang TEXT)")
+        conn.executemany("INSERT INTO QuestSort VALUES (?, ?)", [(5, "Test Sort")])
         conn.commit()
     finally:
         conn.close()
@@ -125,6 +140,8 @@ def make_world_db(path: str) -> None:
              "[[111]]", "[[222]]", "[111]", "[222]"),
             (9008, "Unresolved Relation Quest", 5, 9, "Slay the synthetic rat.",
              "Slay the synthetic rat.", "[[111]]", "[[222]]", "[111]", "[222]"),
+            (9009, "Sort Zone Quest", 7, -5, "Sort the synthetic things.",
+             "Sort the synthetic things.", "[[111]]", "[[222]]", "[111]", "[222]"),
         ]
         conn.executemany(
             "INSERT INTO quests VALUES (?,?,?,?,?,?,?,?,?,?, ?,?,?,?)",
@@ -251,6 +268,8 @@ class QuestApiTests(QuestServeMixin, unittest.TestCase):
         self.assertEqual(f["level"], 20)
         self.assertEqual(f["zone_id"], 10)
         self.assertEqual(f["zone_kind"], "area")
+        self.assertEqual(f["zone_name"], "Testwood")
+        self.assertEqual(f["zone_name_source"], "client:AreaTable.AreaName_lang")
         self.assertEqual(f["objective_text"], "Do the synthetic thing.")
         self.assertEqual(f["description"], "Do the synthetic thing.")
         self.assertEqual(f["givers"], {"npcs": [{"id": 111, "name": "Synthetic Giver"}], "objects": [], "items": []})
@@ -265,7 +284,7 @@ class QuestApiTests(QuestServeMixin, unittest.TestCase):
         ])
         self.assertIsNone(f["rewards"])
         self.assertTrue(f["in_client_questv2"])
-        self.assertIn("zone_name_not_resolved", data["gaps"])
+        self.assertNotIn("zone_name_not_resolved", data["gaps"])
         self.assertIn("rewards_not_in_export", data["gaps"])
         self.assertIn("linked_items_untyped", data["gaps"])
         self.assertNotIn("rewards", data["missing"])
@@ -286,6 +305,12 @@ class QuestApiTests(QuestServeMixin, unittest.TestCase):
                 self.assertTrue(prov["reason_code"], name)
                 self.assertTrue(prov["reason"], name)
         self.assertEqual(data["provenance"]["title"]["source"], "world:questie quests.title")
+        for zn_field in ("zone_name", "zone_name_source"):
+            zn_prov = data["provenance"][zn_field]
+            self.assertEqual(zn_prov["layer"], "client", zn_field)
+            self.assertEqual(zn_prov["build"], CLIENT_BUILD, zn_field)
+            self.assertEqual(zn_prov["status"], "available", zn_field)
+            self.assertEqual(zn_prov["source"], "client:AreaTable.AreaName_lang", zn_field)
         self.assertEqual(data["provenance"]["rewards"]["reason_code"], "rewards_not_in_export")
         self.assertEqual(data["provenance"]["rewards"]["reason"], world_reason("rewards_not_in_export"))
         self.assertEqual(data["layers"]["world"], "available")
@@ -319,6 +344,11 @@ class QuestApiTests(QuestServeMixin, unittest.TestCase):
         f = data["fields"]
         self.assertIsNone(f["zone_id"])
         self.assertIsNone(f["zone_kind"])
+        self.assertIsNone(f["zone_name"])
+        self.assertIsNone(f["zone_name_source"])
+        self.assertEqual(data["provenance"]["zone_name"]["reason_code"], "zone_id_missing")
+        self.assertEqual(data["provenance"]["zone_name"]["layer"], "client")
+        self.assertEqual(data["provenance"]["zone_name"]["build"], CLIENT_BUILD)
         self.assertIsNone(f["objective_text"])
         self.assertEqual(f["level"], -1)
         self.assertFalse(f["in_client_questv2"])
@@ -330,6 +360,39 @@ class QuestApiTests(QuestServeMixin, unittest.TestCase):
         self.assertIn("not_in_client_questv2", data["gaps"])
         self.assertEqual(data["availability"], "partial")
         self.assertNotIn("zone_name_not_resolved", data["gaps"])
+
+    def test_sort_zone_resolves_via_questsort(self):
+        status, data, _ = self._get("/api/v1/quests/9009")
+        self.assertEqual(status, 200)
+        f = data["fields"]
+        self.assertEqual(f["zone_id"], -5)
+        self.assertEqual(f["zone_kind"], "quest_sort")
+        self.assertEqual(f["zone_name"], "Test Sort")
+        self.assertEqual(f["zone_name_source"], "client:QuestSort.SortName_lang")
+        self.assertNotIn("zone_name_not_resolved", data["gaps"])
+        prov = data["provenance"]["zone_name"]
+        self.assertEqual((prov["layer"], prov["build"], prov["status"]),
+                         ("client", CLIENT_BUILD, "available"))
+        _, _, body = self._get("/quests/9009")
+        self.assertIn("Zone: Test Sort (ID -5)", body)
+        self.assertIn("name from the client QuestSort", body)
+        self.assertIn("in Test Sort (ID -5)", body)
+
+    def test_unresolved_zone_keeps_caveat(self):
+        status, data, _ = self._get("/api/v1/quests/9002")
+        self.assertEqual(status, 200)
+        f = data["fields"]
+        self.assertEqual(f["zone_id"], 331)
+        self.assertIsNone(f["zone_name"])
+        self.assertIsNone(f["zone_name_source"])
+        self.assertIn("zone_name_not_resolved", data["gaps"])
+        prov = data["provenance"]["zone_name"]
+        self.assertEqual(prov["status"], "not_available")
+        self.assertEqual(prov["reason_code"], "zone_name_not_resolved")
+        self.assertEqual(prov["reason"], world_reason("zone_name_not_resolved"))
+        self.assertEqual(prov["layer"], "client")
+        _, _, body = self._get("/quests/9002")
+        self.assertIn("331 — " + world_reason("zone_name_not_resolved"), body)
 
     def test_no_giver_no_finisher(self):
         status, data, _ = self._get("/api/v1/quests/9004")
@@ -363,6 +426,10 @@ class QuestApiTests(QuestServeMixin, unittest.TestCase):
             self.assertIsNone(data["fields"][name], name)
             self.assertEqual(data["provenance"][name]["reason_code"], "world_row_missing", name)
             self.assertEqual(data["provenance"][name]["reason"], world_reason("world_row_missing"), name)
+        self.assertIsNone(data["fields"]["zone_name"])
+        self.assertIsNone(data["fields"]["zone_name_source"])
+        self.assertEqual(data["provenance"]["zone_name"]["reason_code"], "world_row_missing")
+        self.assertEqual(data["provenance"]["zone_name_source"]["reason_code"], "world_row_missing")
         self.assertEqual(data["fields"]["givers"], {"npcs": [], "objects": [], "items": []})
         self.assertEqual(data["fields"]["related_quests"], [])
         self.assertEqual(data["fields"]["linked_items"], [])
@@ -510,7 +577,7 @@ class QuestHtmlTests(QuestServeMixin, unittest.TestCase):
         )
         # plain-language first line before the field grid, naming the people,
         # with no raw zone ID in it (QA-05 RED-2)
-        first = "Level 20 quest — given by Synthetic Giver, finished by Synthetic Finisher."
+        first = "Level 20 quest in Testwood (ID 10) — given by Synthetic Giver, finished by Synthetic Finisher."
         self.assertIn(f'<p class="firstline">{first}</p>', body)
         self.assertLess(body.index(first), body.index("<h2>Details</h2>"))
         firstline = body.split('<p class="firstline">', 1)[1].split("</p>", 1)[0]
@@ -549,21 +616,24 @@ class QuestHtmlTests(QuestServeMixin, unittest.TestCase):
         # rewards row: not available + exact reason
         self.assertIn("not available", body)
         self.assertIn(world_reason("rewards_not_in_export"), body)
-        # zone raw ID + not-resolved sentence
-        self.assertIn(world_reason("zone_name_not_resolved"), body)
+        # resolved zone: name + raw ID + honest client-layer note, no caveat
+        self.assertIn("Zone: Testwood (ID 10)", body)
+        self.assertIn("name from the client AreaTable (the world layer records only the ID)", body)
+        self.assertNotIn(world_reason("zone_name_not_resolved"), body)
         # no map / coordinates / images
         for forbidden in ("<img", "<canvas", "<svg"):
             self.assertNotIn(forbidden, body)
         # disclosure carries every field key with source/layer/build/status
         self.assertIn("<details><summary>Where this came from</summary>", body)
         inside = body.split("<details", 1)[1]
-        for field_name in ("title", "level", "zone_id", "zone_kind", "objective_text",
+        for field_name in ("title", "level", "zone_id", "zone_kind", "zone_name", "zone_name_source", "objective_text",
                            "description", "givers", "finishers", "related_quests",
                            "linked_items", "rewards", "in_client_questv2"):
             self.assertIn(field_name, inside, field_name)
         self.assertIn("world:questie quests.title", inside)
         self.assertIn("world:questie quests.objective_text", inside)
         self.assertIn("client:QuestV2.ID", inside)
+        self.assertIn("client:AreaTable.AreaName_lang", inside)
         self.assertIn("layer world", inside)
         self.assertIn(TARGET_BUILD, inside)
 
