@@ -223,7 +223,7 @@ Copy into a new session:
 | `t_770e0dc6` Binding verification: quest slice vs brief §9 (A–H) | amy | gated | `t_3f2f36ef` |
 | `t_cd658307` World-layer v2 import: QuestieDB corrections + typed rewards/objectives (new DB file) | bender | gated | `t_3f2f36ef` |
 | `t_3d898332` Zone names v1.1: resolve zone IDs via client AreaTable/QuestSort | bender | gated | `t_3f2f36ef` |
-| `t_fd83c9c0` Port the locked sketch design into the built-in server pages (single origin, proxy-safe) | bender | running | `t_b09212cf` |
+| `t_fd83c9c0` Port the locked sketch design into the built-in server pages (single origin, proxy-safe) | bender | **done** (6b980c0; verified 2026-12-22: 241 tests, live curl home/item/spell/search, disclaimer + no LAN IP, RED-A/6b fixes) | `t_b09212cf` |
 | `t_ac51ea2a` QA round 05: grandma sign-off on the ported server pages via the proxy | dwight | gated | `t_fd83c9c0` + `t_4efa121f` (restart) |
 | `t_a92f26c4` Page-type census (`PAGES.md`): candidate page types from export + world layer, ranked by demand/data backing | fry | ready | — |
 | `t_4efa121f` Ops: restart demo :8123 on merged code with `--world-db` + update heal watchdog (outside repo) | default | gated | `t_3f2f36ef`, `t_fd83c9c0` |
