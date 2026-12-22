@@ -10,6 +10,7 @@ card's acceptance run.
 from __future__ import annotations
 
 import hashlib
+import shutil
 import sqlite3
 import tempfile
 import unittest
@@ -203,6 +204,7 @@ def _write_src(root: Path, *, thresholds: str = THRESHOLDS) -> tuple[Path, dict[
     return root, shas
 
 
+@unittest.skipUnless(shutil.which("luajit"), "luajit not available")
 class ImportCjberSyntheticTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
