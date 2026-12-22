@@ -312,9 +312,22 @@ class NpcDetailTests(NpcObjectSearchBase):
     def test_npc_html_disclosure_and_pin(self):  # G1/G8 analogue
         status, _, html = self._get("/npcs/222")
         self.assertEqual(status, 200)
-        self.assertIn("<h1>NPC 222 — Synthetic Finisher</h1>", html)
-        self.assertIn("level 21 NPC in zone 10", html)
+        self.assertIn("<h1>Synthetic Finisher</h1>", html)
+        self.assertNotIn("<h1>NPC 222 —", html)
+        self.assertIn(
+            '<div class="crumb">NPCs<span class="sep">›</span>Synthetic Finisher</div>',
+            html,
+        )
+        # first line names level/kind with no raw zone ID; the zone/spawn
+        # rows in the grid still carry the raw IDs (QA-05 RED-2)
+        self.assertIn('<p class="firstline">Synthetic Finisher is a level 21 NPC.</p>', html)
+        firstline = html.split('<p class="firstline">', 1)[1].split("</p>", 1)[0]
+        self.assertNotIn("zone", firstline)
         self.assertIn("1 spawn points in zone 10", html)
+        self.assertIn('<div class="grid record-grid">', html)
+        self.assertNotIn('class="source-chip"', html.split("<details>", 1)[0])
+        self.assertNotIn('href="/">Search</a>', html)
+        self.assertIn('<a class="t" href="/api/v1/npcs/222">JSON</a>', html)
         self.assertLess(html.index("level 21 NPC"), html.index("<h2>Details</h2>"))
         self.assertIn("<details><summary>Where this came from</summary>", html)
         disclosure = html[html.index("<details>"):]
@@ -421,7 +434,21 @@ class ObjectDetailTests(NpcObjectSearchBase):
     def test_object_html_disclosure(self):  # G1 analogue
         status, _, html = self._get("/objects/555")
         self.assertEqual(status, 200)
-        self.assertIn("<h1>Object 555 — Synthetic Object</h1>", html)
+        self.assertIn("<h1>Synthetic Object</h1>", html)
+        self.assertNotIn("<h1>Object 555 —", html)
+        self.assertIn(
+            '<div class="crumb">Objects<span class="sep">›</span>Synthetic Object</div>',
+            html,
+        )
+        self.assertIn(
+            '<p class="firstline">Synthetic Object is an object.</p>', html
+        )
+        firstline = html.split('<p class="firstline">', 1)[1].split("</p>", 1)[0]
+        self.assertNotIn("zone", firstline)
+        self.assertIn('<div class="grid record-grid">', html)
+        self.assertNotIn('class="source-chip"', html.split("<details>", 1)[0])
+        self.assertNotIn('href="/">Search</a>', html)
+        self.assertIn('<a class="t" href="/api/v1/objects/555">JSON</a>', html)
         disclosure = html[html.index("<details>"):]
         for source in ("world:questie objects.name", "world:questie objects.zone",
                        "world:questie objects.spawns",

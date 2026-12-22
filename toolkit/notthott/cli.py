@@ -83,7 +83,7 @@ def _build_parser() -> argparse.ArgumentParser:
     pw.add_argument(
         "--out",
         default=None,
-        help="output SQLite path (default: /home/ian/notthott-data/world-questie-<short-sha>.sqlite)",
+        help="output SQLite path (default: /home/ian/notthott-data/world-questie-<short-sha>-v2.sqlite)",
     )
     pw.add_argument(
         "--source-commit",

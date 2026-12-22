@@ -85,7 +85,9 @@ class DesignPortTests(unittest.TestCase):
         status, body = self._get("/items/25", headers={"Host": "hermes.weedlun.me"})
         self.assertEqual(status, 200)
         self.assertIn('href="/api/v1/items/25"', body)
-        self.assertIn('src="/icons/135274.png"', body)
+        # No --icons-dir on this server: no /icons/ request at all (QA-05).
+        self.assertNotIn('src="/icons/', body)
+        self.assertIn('<span class="noicon">?</span>', body)
 
     def test_footer_disclaimer_on_every_page(self):
         for path in PAGES:
@@ -214,6 +216,12 @@ class IconsRouteTests(unittest.TestCase):
     def test_unknown_icon_404(self):
         status, _ctype, _data = self._get_raw("/icons/999999.png")
         self.assertEqual(status, 404)
+
+    def test_detail_page_requests_icon_when_configured(self):
+        url = f"http://127.0.0.1:{self.port}/items/25"
+        with urllib.request.urlopen(url, timeout=5) as resp:
+            body = resp.read().decode()
+        self.assertIn('src="/icons/135274.png"', body)
 
 
 if __name__ == "__main__":

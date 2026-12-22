@@ -177,10 +177,11 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(row["icon_id"], 135274)
         self.assertTrue(
             all(
-                set(r) == {"kind", "id", "name", "quality_id", "icon_id"}
+                set(r) == {"kind", "id", "name", "path", "quality_id", "icon_id"}
                 for r in data["results"]
             )
         )
+        self.assertEqual(row["path"], "/items/25")
 
         for path, code in (
             ("/api/v1/search", 400),
@@ -196,7 +197,7 @@ class ContractTests(unittest.TestCase):
     def test_search_hit_declares_quality_and_icon(self):
         hit = self.components["SearchHit"]
         self.assertEqual(
-            set(hit["required"]), {"kind", "id", "name", "quality_id", "icon_id"}
+            set(hit["required"]), {"kind", "id", "name", "path", "quality_id", "icon_id"}
         )
         self.assertIn("null", hit["properties"]["quality_id"]["type"])
         self.assertIn("null", hit["properties"]["icon_id"]["type"])
