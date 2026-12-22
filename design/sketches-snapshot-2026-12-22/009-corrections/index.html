@@ -1,0 +1,1101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notthott — Corrections (propose · review · audit)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0d0e11; --panel: #14161a; --panel2: #181a1f; --fg: #e8e9ec; --muted: #9aa0a8;
+    --dim: #8f959e; --line: #23262c; --line2: #2e3239;
+    --accent: #5eb98a; --accent-dim: rgba(94,185,138,.12);
+    --amber: #c9a86a; --amber-dim: rgba(201,168,106,.1);
+    --spell: #8fb3e8; --spell-dim: rgba(143,179,232,.1);
+    --legendary: #ff8000; --epic: #b06ae8; --rare: #3d8fe8; --uncommon: #1eff00; --common: #ffffff; --poor: #9d9d9d;
+    --radius: 12px;
+    --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, monospace;
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    background: var(--bg); color: var(--fg); line-height: 1.55; -webkit-font-smoothing: antialiased; }
+  a { color: #b6bbc3; text-decoration: none; }
+  a:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+  button { font-family: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* nav (same anatomy as 005) */
+  nav.top { border-bottom: 1px solid var(--line); background: rgba(13,14,17,.85); backdrop-filter: blur(8px); position: sticky; top: 0; z-index: 10; }
+  .nav-inner { max-width: 1000px; margin: 0 auto; padding: 0 24px; height: 52px; display: flex; align-items: center; gap: 14px; }
+  .logo { font-weight: 700; font-size: 15px; letter-spacing: -.02em; }
+  .logo em { color: var(--accent); font-style: normal; }
+  .navlinks { display: flex; gap: 16px; font-size: 13px; color: var(--dim); margin-left: 6px; }
+  .navlinks a { color: var(--dim); }
+  .navlinks .on { color: var(--fg); }
+  .build-chip { font-family: var(--mono); font-size: 12px; color: var(--muted); background: transparent; border: 1px solid var(--line);
+    border-radius: 6px; padding: 3px 8px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; margin-left: auto; }
+  .build-chip:hover { color: var(--fg); border-color: var(--line2); }
+  .pulse { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  .pulse.warn { background: var(--amber); }
+  .drawer { max-height: 0; overflow: hidden; transition: max-height .25s ease; background: var(--panel); }
+  .drawer.open { max-height: 150px; border-bottom: 1px solid var(--line); }
+  .drawer-inner { padding: 14px 24px; max-width: 1000px; margin: 0 auto; display: flex; gap: 40px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+  .drawer-inner b { color: var(--fg); display: block; font-size: 13px; margin-top: 2px; font-weight: 600; }
+
+  main { max-width: 1000px; margin: 0 auto; padding: 32px 24px 72px; }
+  .crumb { font-size: 13px; color: #a7adb6; }
+  .crumb .sep { margin: 0 7px; color: var(--line2); }
+
+  .pagehead { display: flex; align-items: flex-start; gap: 20px; flex-wrap: wrap; margin-top: 16px; }
+  h1 { font-size: 26px; font-weight: 680; letter-spacing: -.02em; }
+  .pagehead .sub { color: var(--muted); font-size: 13.5px; margin-top: 5px; max-width: 620px; }
+  .strip { display: flex; gap: 14px; flex-wrap: wrap; align-items: baseline; }
+  /* Round-03 #4: developer/guarantee strip sits behind a disclosure, not above
+     the content. Summary is a >=24px target. */
+  .how { margin-top: 14px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; }
+  .how summary { cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 600;
+    min-height: 24px; display: flex; align-items: center; }
+  .how summary:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+  .how .strip { padding-top: 8px; }
+  .b { font-family: var(--mono); font-size: 12px; color: var(--dim); white-space: nowrap; }
+  .b b { color: #c8ccd3; font-weight: 600; }
+  .b.ok b { color: #8fd8ab; }
+  .b.warn { color: var(--amber); }
+  .b.warn b { color: var(--amber); }
+
+  /* tabs */
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-top: 22px; }
+  .tab { background: transparent; border: 0; border-bottom: 2px solid transparent; color: var(--dim);
+    font-size: 13.5px; font-weight: 600; padding: 10px 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+  .tab:hover { color: var(--fg); }
+  .tab.on { color: var(--fg); border-bottom-color: var(--accent); }
+  .tab .n { font-family: var(--mono); font-size: 11px; color: var(--dim); background: var(--panel2);
+    border: 1px solid var(--line); border-radius: 999px; padding: 1px 7px; }
+  .tab.on .n { color: var(--accent); border-color: rgba(94,185,138,.3); background: var(--accent-dim); }
+
+  /* toast — static placement under the tabs, never a floating overlay */
+  .toast { display: none; margin-top: 18px; border-radius: var(--radius); padding: 11px 16px; font-size: 13px;
+    border: 1px solid rgba(94,185,138,.35); background: var(--accent-dim); color: #a7e3c1;
+    align-items: center; gap: 10px; }
+  .toast.show { display: flex; }
+  .toast.warn { border-color: rgba(201,168,106,.35); background: var(--amber-dim); color: var(--amber); }
+  .toast b { color: var(--fg); font-weight: 650; }
+  .toast .x { margin-left: auto; background: transparent; border: 0; color: inherit; opacity: .7; cursor: pointer;
+    font-size: 12px; padding: 2px 6px; }
+  .toast .x:hover { opacity: 1; }
+
+  section.view { display: none; }
+  section.view.on { display: block; }
+
+  /* ---------- view 1: propose */
+  .propose { display: grid; grid-template-columns: minmax(0,1fr) 300px; gap: 24px; margin-top: 24px; align-items: start; }
+  @media (max-width: 860px) { .propose { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+  .fcard { padding: 22px 22px 20px; }
+  h2 { font-size: 15px; font-weight: 650; }
+  .fcard h2 { display: flex; align-items: center; gap: 10px; }
+  .hint { color: var(--muted); font-size: 12.5px; margin-top: 5px; }
+  .fgrid { margin-top: 18px; display: grid; gap: 16px; }
+  .frow2 { display: grid; grid-template-columns: 150px minmax(0,1fr); gap: 14px; align-items: start; }
+  @media (max-width: 620px) { .frow2 { grid-template-columns: 1fr; } }
+  .lbl { font-size: 12.5px; color: #a7adb6; padding-top: 7px; }
+  .lbl .req { color: var(--amber); margin-left: 5px; }
+  .ctl { min-width: 0; }
+  .inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  input[type=text], input[type=url], select, textarea {
+    width: 100%; background: var(--panel2); color: var(--fg); border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px 11px; font-family: inherit; font-size: 13.5px; }
+  input:hover, select:hover, textarea:hover { border-color: var(--line2); }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+  input.mono { font-family: var(--mono); font-size: 13px; }
+  textarea { resize: vertical; min-height: 62px; }
+  .idwrap { width: 130px; flex: none; }
+  .seg { display: inline-flex; background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+  .seg button { background: transparent; border: 0; color: var(--dim); font-size: 12.5px; font-weight: 600;
+    padding: 4px 12px; border-radius: 999px; cursor: pointer; }
+  .seg button.on { background: var(--accent-dim); color: var(--accent); }
+  .lookup { font-family: var(--mono); font-size: 11px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+  .lookup.warn { color: var(--amber); }
+  .curval { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 11px;
+    display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; min-height: 38px; }
+  .curval .v { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .curval .v.empty { color: var(--muted); font-weight: 400; font-style: italic; }
+  .prov-chip { font-family: var(--mono); font-size: 11px; color: var(--muted); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; white-space: nowrap; }
+  .prov-chip.miss { color: var(--amber); border-color: rgba(201,168,106,.3); background: var(--amber-dim); }
+  .err { display: none; margin-top: 7px; font-size: 12.5px; color: var(--amber); align-items: flex-start; gap: 7px; }
+  .err.show { display: flex; }
+  .err .msg { min-width: 0; }
+  .err::before { content: "!"; font-family: var(--mono); font-weight: 700; color: var(--amber);
+    border: 1px solid rgba(201,168,106,.5); border-radius: 50%; width: 15px; height: 15px; flex: none;
+    display: inline-flex; align-items: center; justify-content: center; font-size: 11px; margin-top: 1px; }
+  .bad { border-color: rgba(201,168,106,.55); }
+  .factions { display: flex; align-items: center; gap: 14px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+  .primary { background: var(--accent); color: #0b1f15; border: 0; border-radius: 999px; padding: 9px 20px;
+    font-weight: 700; font-size: 13.5px; cursor: pointer; }
+  .primary:hover { background: #6ec79a; }
+  .primary:disabled { opacity: .5; cursor: not-allowed; }
+  .fhint { color: var(--dim); font-size: 12px; }
+
+  .aside .card { padding: 18px 18px 16px; }
+  .steps { margin-top: 12px; display: grid; gap: 12px; }
+  .step { display: grid; grid-template-columns: 20px 1fr; gap: 10px; font-size: 12.5px; color: var(--muted); }
+  .step i { font-family: var(--mono); font-size: 11px; font-style: normal; color: var(--dim);
+    border: 1px solid var(--line2); border-radius: 50%; width: 20px; height: 20px; display: inline-flex;
+    align-items: center; justify-content: center; }
+  .step b { color: var(--fg); font-weight: 600; display: block; font-size: 12.5px; }
+  .never { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .never h3 { font-size: 12px; font-weight: 650; color: var(--amber); letter-spacing: .02em; text-transform: uppercase; }
+  .never ul { list-style: none; margin-top: 8px; display: grid; gap: 7px; }
+  .never li { font-size: 12.5px; color: var(--muted); padding-left: 15px; position: relative; }
+  .never li::before { content: "—"; position: absolute; left: 0; color: var(--line2); }
+  .aside .net { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line);
+    font-family: var(--mono); font-size: 12px; color: var(--dim); display: grid; gap: 5px; line-height: 1.7; }
+  .aside .net b { color: var(--muted); font-weight: 600; }
+  .aside .net .warnv { color: var(--amber); }
+  .aside .net .okv { color: #8fd8ab; }
+
+  /* ---------- view 2: queue */
+  .qhead { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-top: 24px; }
+  .qhead h2 { font-size: 15.5px; }
+  .qhead .meta { font-size: 12.5px; color: var(--dim); }
+  .qhead .sort { margin-left: auto; font-family: var(--mono); font-size: 12px; color: var(--dim); }
+  .qlist { display: grid; gap: 14px; margin-top: 16px; }
+
+  .qcard { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .qcard.settled { background: #121418; }
+  .qtop { display: flex; align-items: center; gap: 10px; padding: 12px 18px; border-bottom: 1px solid var(--line);
+    font-family: var(--mono); font-size: 11px; color: var(--dim); flex-wrap: wrap; }
+  .kchip { font-family: var(--mono); font-size: 12px; letter-spacing: .06em; padding: 2px 7px; border-radius: 4px;
+    border: 1px solid var(--line2); color: var(--muted); background: var(--panel2); }
+  .kchip.spell { color: var(--spell); border-color: rgba(143,179,232,.35); background: var(--spell-dim); }
+  .aid { color: #a7adb6; }
+  .qtop .grow { margin-left: auto; }
+  .state { font-family: var(--mono); font-size: 12px; letter-spacing: .05em; padding: 2px 8px; border-radius: 999px;
+    border: 1px solid rgba(201,168,106,.35); background: var(--amber-dim); color: var(--amber); }
+  .state.ok { border-color: rgba(94,185,138,.35); background: var(--accent-dim); color: #8fd8ab; }
+  .state.mute { border-color: var(--line2); background: var(--panel2); color: var(--muted); }
+
+  .qbody { padding: 16px 18px 18px; }
+  .rec { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .rec h3 { font-size: 15px; font-weight: 650; }
+  .rec .rid { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .rec .field { font-family: var(--mono); font-size: 11px; color: var(--dim); margin-left: auto; }
+  .cmp { display: grid; grid-template-columns: minmax(0,1fr) 26px minmax(0,1fr); gap: 10px; margin-top: 14px; align-items: stretch; }
+  @media (max-width: 720px) { .cmp { grid-template-columns: 1fr; } .cmp .arrow { display: none; } }
+  .side { border: 1px solid var(--line); border-radius: 10px; padding: 11px 13px; background: var(--panel2); min-width: 0; }
+  .side.prop { border-color: rgba(201,168,106,.3); background: var(--amber-dim); }
+  .side .sl { font-family: var(--mono); font-size: 12px; letter-spacing: .07em; text-transform: uppercase; color: var(--dim); }
+  .side .sv { font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; margin-top: 5px; word-break: break-word; }
+  .side.prop .sv { color: var(--amber); }
+  .side .sv.empty { color: var(--muted); font-weight: 400; font-style: italic; font-size: 13.5px; }
+  .side .sp { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 6px; line-height: 1.6; word-break: break-word; }
+  .arrow { display: flex; align-items: center; justify-content: center; color: var(--dim); font-size: 15px; }
+  .snote { margin-top: 12px; font-size: 12.5px; color: var(--muted); border-left: 2px solid var(--line2); padding-left: 11px; }
+  .snote b { color: #b6bbc3; font-weight: 600; }
+  .ev { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+
+  .review { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .review .rl { font-size: 12px; color: #a7adb6; }
+  .review textarea { margin-top: 7px; min-height: 44px; }
+  .acts { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .act { border-radius: 999px; padding: 7px 16px; font-size: 12.5px; font-weight: 650; cursor: pointer;
+    background: transparent; border: 1px solid var(--line2); color: #b6bbc3; }
+  .act:hover:not(:disabled) { border-color: var(--muted); color: var(--fg); }
+  .act.approve { border-color: rgba(94,185,138,.45); color: #8fd8ab; background: var(--accent-dim); }
+  .act.approve:hover:not(:disabled) { border-color: var(--accent); background: rgba(94,185,138,.18); }
+  .act:disabled { opacity: .45; cursor: not-allowed; }
+  .acts .need { font-size: 11.5px; color: var(--dim); margin-left: 4px; }
+  .verdict { margin-top: 14px; border-radius: 10px; padding: 11px 14px; font-size: 12.5px; line-height: 1.6;
+    border: 1px solid rgba(201,168,106,.3); background: var(--amber-dim); color: var(--amber); }
+  .verdict b { color: var(--fg); font-weight: 650; }
+  .verdict .after { display: block; margin-top: 4px; color: var(--amber); }
+  .verdict .mono { font-family: var(--mono); font-size: 11px; color: var(--muted); display: block; margin-top: 6px; }
+  .verdict.rej { border-color: var(--line2); background: var(--panel2); color: var(--muted); }
+  .verdict.rej b { color: #c8ccd3; }
+
+  /* ---------- view 3: audit */
+  .ahead { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-top: 24px; }
+  .ahead h2 { font-size: 15.5px; }
+  .ahead .meta { font-size: 12.5px; color: var(--dim); max-width: 620px; }
+  .immut { margin-left: auto; font-family: var(--mono); font-size: 11px; letter-spacing: .05em; color: var(--muted);
+    border: 1px solid var(--line2); border-radius: 999px; padding: 3px 10px; }
+  .alog { margin-top: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); overflow: hidden; }
+  .day { display: flex; align-items: baseline; gap: 10px; padding: 9px 18px; background: var(--panel2);
+    border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .day .cnt { color: var(--dim); }
+  .day:first-child { border-top: 0; }
+  .ae { display: grid; grid-template-columns: 52px minmax(0,1fr); gap: 14px; padding: 13px 18px;
+    border-bottom: 1px solid var(--line); }
+  .ae:last-child { border-bottom: 0; }
+  .ae .seq { font-family: var(--mono); font-size: 11px; color: var(--dim); padding-top: 2px; }
+  .ae .aeh { display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap; }
+  .eve { font-family: var(--mono); font-size: 12px; letter-spacing: .05em; padding: 1px 7px; border-radius: 4px;
+    border: 1px solid var(--line2); color: var(--muted); background: var(--panel2); }
+  .eve.sub { color: #a7adb6; }
+  .eve.approved { color: #8fd8ab; border-color: rgba(94,185,138,.35); background: var(--accent-dim); }
+  .eve.rejected { color: var(--muted); }
+  .eve.duplicate { color: var(--spell); border-color: rgba(143,179,232,.3); background: var(--spell-dim); }
+  .ae .ts { font-family: var(--mono); font-size: 11px; color: var(--dim); }
+  .ae .id { font-family: var(--mono); font-size: 11px; color: #a7adb6; }
+  .ae .local { font-family: var(--mono); font-size: 12px; color: var(--amber); border: 1px solid rgba(201,168,106,.3);
+    background: var(--amber-dim); border-radius: 4px; padding: 1px 6px; }
+  .ae .line { font-size: 12.5px; color: #b6bbc3; margin-top: 6px; line-height: 1.65; word-break: break-word; }
+  .ae .line .from { color: var(--muted); }
+  .ae .line .to { color: var(--amber); font-weight: 600; }
+  .ae .line .mono { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .ae.rev { background: #12141a; }
+  .ae.rev .seq { color: var(--dim); }
+  .ae .rnote { font-size: 12.5px; color: var(--muted); margin-top: 6px; padding-left: 11px; border-left: 2px solid var(--line2); }
+  .aend { padding: 14px 18px; font-family: var(--mono); font-size: 11px; color: var(--dim); background: var(--panel2);
+    border-top: 1px solid var(--line); display: flex; gap: 14px; flex-wrap: wrap; }
+  .rawbtn { background: transparent; border: 0; color: var(--muted); font-family: var(--mono); font-size: 12px;
+    cursor: pointer; padding: 0; margin-top: 7px; text-decoration: underline; text-underline-offset: 2px;
+    text-decoration-color: var(--line2); }
+  .rawbtn:hover { color: var(--accent); }
+
+  /* modal — same anatomy as the item page's correction sheet */
+  .modal { display: none; position: fixed; inset: 0; background: rgba(6,7,9,.7); z-index: 50;
+    align-items: center; justify-content: center; padding: 24px; }
+  .modal.show { display: flex; }
+  .sheet { width: 640px; max-width: 100%; background: var(--panel); border: 1px solid var(--line2);
+    border-radius: var(--radius); padding: 22px 24px 20px; }
+  .sheet h2 { font-size: 15.5px; }
+  .sheet .sub2 { font-size: 12.5px; color: var(--muted); margin-top: 5px; }
+  .sheet .raw { margin-top: 14px; font-family: var(--mono); font-size: 12px; line-height: 1.7;
+    background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px;
+    white-space: pre-wrap; word-break: break-word; color: #c8ccd3; max-height: 320px; overflow: auto; }
+  .sheet .readonly { font-size: 12.5px; color: var(--amber); margin-top: 12px; }
+  .sheet .actions { display: flex; justify-content: flex-end; margin-top: 16px; }
+  .ghostbtn { background: var(--panel); color: var(--fg); border: 1px solid var(--line2); border-radius: 999px;
+    padding: 8px 18px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .ghostbtn:hover { border-color: var(--accent); color: var(--accent); }
+  footer { max-width: 1000px; margin: 0 auto; padding: 0 24px 40px; color: var(--dim); font-size: 12px; }
+  footer .sample { color: var(--amber); font-family: var(--mono); font-size: 11px; }
+  /* RED-4 responsive (QA-UX-ROUND-03): wrap the header/nav so the build chip and
+     nav links stay on-screen at phone widths */
+  @media (max-width: 720px) {
+    .nav-inner { flex-wrap: wrap; height: auto; padding: 10px 16px; gap: 6px 12px; }
+    .build-chip { margin-left: 0; }
+    main { padding: 24px 16px 56px; }
+    .tabs { flex-wrap: wrap; }
+  }
+</style>
+</head>
+<body>
+<nav class="top"><div class="nav-inner">
+  <span class="logo">Notth<em>ott</em></span>
+  <div class="navlinks">
+    <a href="../007-search-results/index.html">Items</a><span>Spells</span><a href="../008-ask-history/index.html">Ask</a><span class="on" aria-current="page">Corrections</span>
+  </div>
+  <button type="button" class="build-chip" id="buildBtn" aria-expanded="false" aria-controls="drawer"><span class="pulse"></span>Details</button>
+</div>
+<div class="drawer" id="drawer"><div class="drawer-inner">
+  <div>Build<b>1.60.1.71542</b></div><div>Locale<b>enUS</b></div><div>Hotfix state<b>applied · 172,532 entries</b></div>
+  <div>Export<b>2,007,670 rows · 2026-12-22</b></div><div>Layers<b>client ✓ · api not wired · world not wired</b></div>
+</div></div></nav>
+
+<main>
+  <div class="crumb"><span>Admin</span><span class="sep">›</span><span>Corrections</span></div>
+  <div class="pagehead">
+    <div>
+      <h1>Corrections</h1>
+      <div class="sub">Structured proposals go in, a human decides, and every decision is appended to an audit log.
+        No value on a record page is ever rewritten in place.</div>
+    </div>
+  </div>
+
+  <details class="how">
+    <summary>How this works</summary>
+    <div class="strip">
+      <span class="b ok">every proposal is kept permanently</span>
+      <span class="b">nothing is overwritten</span>
+      <span class="b warn">the export itself is <b>not changed</b></span>
+    </div>
+  </details>
+
+  <div class="tabs" role="tablist">
+    <button class="tab on" role="tab" aria-selected="true" data-view="propose" id="tab-propose">Propose</button>
+    <button class="tab" role="tab" aria-selected="false" data-view="queue" id="tab-queue">Review queue <span class="n" id="n-pending">4</span></button>
+    <button class="tab" role="tab" aria-selected="false" data-view="audit" id="tab-audit">Audit trail <span class="n" id="n-audit">10</span></button>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite">
+    <span id="toast-text"></span>
+    <button class="x" id="toast-x" aria-label="Dismiss">dismiss</button>
+  </div>
+
+  <!-- ================= VIEW 1 — PROPOSE ================= -->
+  <section class="view on" id="view-propose" role="tabpanel" aria-labelledby="tab-propose">
+    <div class="propose">
+      <div class="card fcard">
+        <h2>Propose a correction</h2>
+        <p class="hint">One field per proposal. Every submission is recorded with the value it was compared against.</p>
+
+        <div class="fgrid">
+          <div class="frow2">
+            <label class="lbl" for="f-id">Record</label>
+            <div class="ctl">
+              <div class="inline">
+                <div class="seg" id="seg-kind">
+                  <button type="button" data-kind="item" class="on">Item</button>
+                  <button type="button" data-kind="spell">Spell</button>
+                </div>
+                <div class="idwrap"><input id="f-id" class="mono" type="text" inputmode="numeric" value="19019" aria-label="Record ID"></div>
+                <span class="lookup" id="lookup"><span class="pulse"></span><span id="lookup-text">checking…</span></span>
+              </div>
+              <div class="err" id="e-id">Record ID must be an integer.</div>
+            </div>
+          </div>
+
+          <div class="frow2">
+            <label class="lbl" for="f-field">Field</label>
+            <div class="ctl">
+              <select id="f-field"></select>
+            </div>
+          </div>
+
+          <div class="frow2">
+            <span class="lbl">Current value</span>
+            <div class="ctl">
+              <div class="curval" id="curval"><span class="v empty">—</span></div>
+              <p class="hint" id="curhint">Read from the live export. A proposal that matches this value is rejected because nothing would change.</p>
+            </div>
+          </div>
+
+          <div class="frow2">
+            <label class="lbl" for="f-proposed">Proposed value <span class="req">required</span></label>
+            <div class="ctl">
+              <input id="f-proposed" type="text" placeholder="The value you believe is correct">
+              <div class="err" id="e-proposed">Proposed value is required.</div>
+            </div>
+          </div>
+
+          <div class="frow2">
+            <label class="lbl" for="f-evidence">Source <span class="req">required</span></label>
+            <div class="ctl">
+              <input id="f-evidence" type="text" placeholder="https://… screenshot URL, or an in-game observation">
+              <div class="err" id="e-evidence">A source is required — paste a URL or describe the in-game observation.</div>
+            </div>
+          </div>
+
+          <div class="frow2">
+            <label class="lbl" for="f-notes">Note <span style="color:var(--dim);font-weight:400">optional</span></label>
+            <div class="ctl">
+              <textarea id="f-notes" placeholder="Anything the reviewer should know…"></textarea>
+            </div>
+          </div>
+        </div>
+
+        <div class="factions">
+          <button class="primary" id="f-submit">Send for review</button>
+          <span class="fhint" id="fhint">Nothing is applied on submit. A reviewer sees it first.</span>
+        </div>
+      </div>
+
+      <aside class="aside">
+        <div class="card">
+          <h2>What happens next</h2>
+          <div class="steps">
+            <div class="step"><i>1</i><div><b>Recorded</b>Appended to the audit log with the current value it was compared against.</div></div>
+            <div class="step"><i>2</i><div><b>Reviewed</b>A human approves, rejects, or marks it a duplicate — always with a written note.</div></div>
+            <div class="step"><i>3</i><div><b>Applied at export</b>Approved values only reach the site after the next export cycle, with the new provenance attached.</div></div>
+          </div>
+          <div class="never">
+            <h3>This never happens</h3>
+            <ul>
+              <li>The export row is edited in place.</li>
+              <li>An oracle value changes without a review entry.</li>
+              <li>The item page updates the moment you submit.</li>
+            </ul>
+          </div>
+          <div class="net" id="netinfo">
+            <span>data server · <b>10.0.1.104:8123</b></span>
+            <span>export data · <b class="okv">live</b></span>
+            <span>saving proposals · <b class="warnv" id="writestate">checking…</b></span>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ================= VIEW 2 — REVIEW QUEUE ================= -->
+  <section class="view" id="view-queue" role="tabpanel" aria-labelledby="tab-queue">
+    <div class="qhead">
+      <h2>Pending proposals</h2>
+      <span class="meta" id="qmeta">4 open · oldest 12h</span>
+      <span class="sort">sorted · oldest first</span>
+    </div>
+    <div class="qlist" id="qlist"></div>
+  </section>
+
+  <!-- ================= VIEW 3 — AUDIT TRAIL ================= -->
+  <section class="view" id="view-audit" role="tabpanel" aria-labelledby="tab-audit">
+    <div class="ahead">
+      <h2>Audit trail</h2>
+      <span class="meta">corrections.jsonl — every submission and every review outcome, one line each.
+        Reviews are new lines that reference the original <span style="font-family:var(--mono)">audit_id</span>; the original is never touched.
+        A value absent from the export is logged as an empty string.</span>
+      <span class="immut">immutable</span>
+    </div>
+    <div class="alog" id="alog"></div>
+  </section>
+</main>
+
+<footer>
+  <div>Independent fan project · every value traces to a row in the pinned export · build 1.60.1.71542 · enUS · hotfixes applied</div>
+  <div class="sample" style="margin-top:6px">queue + audit history on this page: sample data (see SAMPLE_DATA comment) · propose form: live GET against the export API</div>
+</footer>
+
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+  <div class="sheet">
+    <h2 id="modal-title">Raw audit line</h2>
+    <p class="sub2">corrections.jsonl — one entry per line, written once. This is the line as it sits in the log.</p>
+    <div class="raw" id="modal-raw"></div>
+    <p class="readonly">Read-only. There is no edit or delete for a logged line — a later review is a new line that references this one.</p>
+    <div class="actions"><button class="ghostbtn" id="modal-close">Close</button></div>
+  </div>
+</div>
+
+<script>
+/* ---------------------------------------------------------------------------
+   LIVE WIRING
+   The export API is public and read-only: CORS is GET/HEAD on /api/v1/* only
+   (server.py: CORS_ALLOW_METHODS). /corrections therefore cannot be written
+   cross-origin — OPTIONS preflight on it returns 404 and the POST response
+   carries no Access-Control-Allow-Origin. The form still targets the real
+   endpoint first: we probe with a JSON POST (which forces a preflight, so the
+   browser aborts before any write reaches the log). If the probe is readable
+   we submit for real; otherwise we fall back to an in-page queue and say so.
+--------------------------------------------------------------------------- */
+const API = 'http://10.0.1.104:8123';
+const CORRECTIONS_URL = API + '/corrections';
+
+const ITEM_FIELDS = ["class_id","subclass_id","inventory_type","material","icon_id","name",
+                     "description","item_level","required_level","quality_id"];
+const SPELL_FIELDS = ["name","subtext","description","aura_description"];
+const LABELS = { name:"Name", description:"Description", subtext:"Subtext", aura_description:"Aura description",
+  item_level:"Item level", required_level:"Required level", quality_id:"Quality", class_id:"Class",
+  subclass_id:"Subclass", inventory_type:"Inventory type", icon_id:"Icon file ID", material:"Material" };
+const QUAL = {0:"Poor",1:"Common",2:"Uncommon",3:"Rare",4:"Epic",5:"Legendary"};
+const QUALC = {0:"#9d9d9d",1:"#ffffff",2:"#1eff00",3:"#3d8fe8",4:"#b06ae8",5:"#ff8000"};
+const BUILD = {v:"1.60.1.71542", loc:"enUS", exp:"2026-12-22T01:34:11Z"};
+
+/* Real snapshots pulled from GET /api/v1/items|spells/{id} on build 1.60.1.71542,
+   trimmed. Live fetch is attempted first; these keep the sketch honest offline. */
+const SNAP = {
+  "item/19019": { availability:"available", missing:[], fields:{ class_id:2, subclass_id:7, material:1, icon_id:135349,
+      inventory_type:13, name:"Thunderfury, Blessed Blade of the Windseeker", description:"", item_level:80,
+      required_level:60, quality_id:5 },
+    provenance:{ item_level:"client:ItemSparse.OverallLevelID", name:"client:ItemSparse.Display_lang",
+      quality_id:"client:ItemSparse.Quality", required_level:"client:ItemSparse.RequiredLevel",
+      inventory_type:"client:ItemSparse.InventoryType" } },
+  "item/25": { availability:"available", missing:[], fields:{ class_id:2, subclass_id:7, material:1, icon_id:135274,
+      inventory_type:21, name:"Worn Shortsword", description:"", item_level:2, required_level:1, quality_id:1 },
+    provenance:{ item_level:"client:ItemSparse.OverallLevelID", name:"client:ItemSparse.Display_lang",
+      inventory_type:"client:ItemSparse.InventoryType" } },
+  "item/17": { availability:"partial", missing:["name","description","item_level","required_level","quality_id"],
+    fields:{ class_id:4, subclass_id:4, material:6, icon_id:132759, inventory_type:4, name:null,
+      description:null, item_level:null, required_level:null, quality_id:null },
+    provenance:{ class_id:"client:Item.ClassID", icon_id:"client:Item.IconFileDataID" } },
+  "spell/87": { availability:"available", missing:[], fields:{ name:"Windwalk", subtext:"",
+      description:"Attack speed increased by $s1%\r\nMovement speed increased by $s2%",
+      aura_description:"Attack speed increased by $s1%\r\nMovement speed increased by $s2%" },
+    provenance:{ name:"client:Spell.Name_lang", description:"client:Spell.Description_lang" } },
+};
+
+/* ---------------------------------------------------------------------------
+   SAMPLE DATA — fabricated for this sketch. Record ids, current values and
+   provenance strings are real (pulled from the live export above); the proposals,
+   submitters, evidence URLs and review notes are invented. Nothing below was
+   ever posted to a real audit log.
+--------------------------------------------------------------------------- */
+const SAMPLE_QUEUE = [
+  { audit_id:"20261222T032011Z-4f9a2c17", timestamp:"2026-12-22T03:20:11Z", kind:"item", id:19019,
+    field:"item_level", current:"80", proposed:"85", submitter:"guest",
+    evidence:"https://example.org/evidence/tf-19019-tooltip.png",
+    notes:"Tooltip on 1.60.1 reads Item Level 85 at level 60. The DB2 row we export says 80.",
+    status:"open" },
+  { audit_id:"20261222T034502Z-a17be309", timestamp:"2026-12-22T03:45:02Z", kind:"item", id:17,
+    field:"name", current:null, proposed:"Training Sword", submitter:"guest",
+    evidence:"https://example.org/evidence/item-17-archive-wiki",
+    notes:"An archived wiki lists this ID as Training Sword. Worth flagging that item 17 has no ItemSparse row at all.",
+    status:"open" },
+  { audit_id:"20261222T041218Z-9cd0f4b1", timestamp:"2026-12-22T04:12:18Z", kind:"spell", id:87,
+    field:"subtext", current:"", proposed:"Rank 1", submitter:"guest",
+    evidence:"https://example.org/evidence/spell-87-rankline.png",
+    notes:"Client shows a rank line under the spell name; the export string is present but empty.",
+    status:"open" },
+  { audit_id:"20261222T051900Z-77ad2e50", timestamp:"2026-12-22T05:19:00Z", kind:"item", id:25,
+    field:"inventory_type", current:"21", proposed:"13", submitter:"guest",
+    evidence:"https://example.org/evidence/worn-shortsword-equipped.png",
+    notes:"Equipped in main hand in the screenshot, which is inventory type 13 — not 21.",
+    status:"open" },
+  /* one already-reviewed card, kept in the list so the post-review state is visible */
+  { audit_id:"20261221T214233Z-1b7ce902", timestamp:"2026-12-21T21:42:33Z", kind:"item", id:19019,
+    field:"required_level", current:"60", proposed:"58", submitter:"guest",
+    evidence:"https://example.org/evidence/tf-19019-require.png",
+    notes:"Character sheet lets a level 58 equip it.",
+    status:"approved", reviewedAt:"2026-12-21T22:04:00Z", reviewer:"editor-01",
+    reviewNote:"Checked against the 1.60.1 client: required_level is 60 in ItemSparse. Screenshot was from a modded client." },
+];
+
+const SAMPLE_AUDIT = [
+  { seq:35, audit_id:"20261221T182204Z-2f81aa44", ts:"2026-12-21T18:22:04Z", type:"submitted",
+    kind:"item", id:19019, field:"required_level", current:"60", proposed:"58",
+    evidence:"https://example.org/evidence/tf-19019-require.png", notes:"Character sheet lets a level 58 equip it." },
+  { seq:36, audit_id:"20261221T214233Z-1b7ce902", ts:"2026-12-21T21:42:33Z", type:"approved",
+    ref:"20261221T182204Z-2f81aa44", reviewer:"editor-01",
+    reviewNote:"Checked against the 1.60.1 client: required_level is 60 in ItemSparse. Screenshot was from a modded client." },
+  { seq:37, audit_id:"20261221T235512Z-6d3e0c8a", ts:"2026-12-21T23:55:12Z", type:"submitted",
+    kind:"spell", id:21992, field:"description", current:"Attack speed increased by $s1%",
+    proposed:"Attack speed increased by 20%", evidence:"https://example.org/evidence/spell-21992.png",
+    notes:"Template never resolves on the page." },
+  { seq:38, audit_id:"20261222T003001Z-c04b7f19", ts:"2026-12-22T00:30:01Z", type:"rejected",
+    ref:"20261221T235512Z-6d3e0c8a", reviewer:"editor-01",
+    reviewNote:"Templates stay raw by design — resolving $s1 here would invent a value the export doesn't carry." },
+  { seq:39, audit_id:"20261222T012210Z-3ae91b77", ts:"2026-12-22T01:22:10Z", type:"submitted",
+    kind:"item", id:25, field:"name", current:"Worn Shortsword", proposed:"Worn Short Sword",
+    evidence:"https://example.org/evidence/worn-shortsword-name.png", notes:"Spacing on the tooltip." },
+  { seq:40, audit_id:"20261222T015844Z-e5a2c310", ts:"2026-12-22T01:58:44Z", type:"duplicate",
+    ref:"20261222T012210Z-3ae91b77", reviewer:"editor-02",
+    reviewNote:"Same request as 20261221T145501Z-9a1c77e0, which is already queued for the next export cycle." },
+  { seq:41, audit_id:"20261222T032011Z-4f9a2c17", ts:"2026-12-22T03:20:11Z", type:"submitted",
+    kind:"item", id:19019, field:"item_level", current:"80", proposed:"85",
+    evidence:"https://example.org/evidence/tf-19019-tooltip.png",
+    notes:"Tooltip on 1.60.1 reads Item Level 85 at level 60. The DB2 row we export says 80." },
+  { seq:42, audit_id:"20261222T034502Z-a17be309", ts:"2026-12-22T03:45:02Z", type:"submitted",
+    kind:"item", id:17, field:"name", current:"", proposed:"Training Sword",
+    evidence:"https://example.org/evidence/item-17-archive-wiki",
+    notes:"An archived wiki lists this ID as Training Sword. Worth flagging that item 17 has no ItemSparse row at all." },
+  { seq:43, audit_id:"20261222T041218Z-9cd0f4b1", ts:"2026-12-22T04:12:18Z", type:"submitted",
+    kind:"spell", id:87, field:"subtext", current:"", proposed:"Rank 1",
+    evidence:"https://example.org/evidence/spell-87-rankline.png",
+    notes:"Client shows a rank line under the spell name; the export string is present but empty." },
+  { seq:44, audit_id:"20261222T051900Z-77ad2e50", ts:"2026-12-22T05:19:00Z", type:"submitted",
+    kind:"item", id:25, field:"inventory_type", current:"21", proposed:"13",
+    evidence:"https://example.org/evidence/worn-shortsword-equipped.png",
+    notes:"Equipped in main hand in the screenshot, which is inventory type 13 — not 21." },
+];
+
+const state = {
+  kind: "item", id: "19019", field: "item_level",
+  records: {},          // live lookups, keyed kind/id
+  queue: [],            // working copy of SAMPLE_QUEUE
+  audit: [],            // working copy of SAMPLE_AUDIT
+  seq: 45,
+  writePath: "probing", // 'live' | 'blocked'
+};
+
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, c =>
+    ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+}
+function el(id) { return document.getElementById(id); }
+function nowISO() { return new Date().toISOString().replace(/\.\d+Z$/, "Z"); }
+function newAuditId() {
+  const t = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z").replace("Z", "Z");
+  const hex = Math.random().toString(16).slice(2, 10);
+  return t + "-" + hex;
+}
+function valueLabel(field, v) {
+  if (v === null || v === undefined || v === "") return null;
+  if (field === "quality_id" && QUAL[v] != null) return v + " · " + QUAL[v];
+  return String(v);
+}
+/* empty ≠ missing is a distinct state: `not in export` (amber, absent from the
+   export) vs `empty — present, no text` (neutral, the row has a blank string). */
+function curState(q) {
+  const missing = q.current === null || q.current === undefined;
+  if (missing) return { cls: "empty", text: "not in export",
+    chip: '<span class="prov-chip miss">field absent from this export</span>' };
+  if (String(q.current) === "") return { cls: "empty", text: "empty — present, no text", chip: null };
+  return { cls: "", text: valueLabel(q.field, q.current), chip: null };
+}
+function displayVal(cur, field) {
+  if (cur === null || cur === undefined) return "not in export";
+  if (String(cur) === "") return "empty";
+  return valueLabel(field, cur) || "empty";
+}
+/* ---------- live record lookup ---------- */
+async function lookup(kind, id) {
+  const key = kind + "/" + id;
+  if (state.records[key]) return state.records[key];
+  const path = kind === "item" ? "items" : "spells";
+  try {
+    const r = await fetch(API + "/api/v1/" + path + "/" + encodeURIComponent(id), { cache: "no-store" });
+    if (!r.ok) throw new Error("http " + r.status);
+    const j = await r.json();
+    const rec = {
+      availability: j.availability,
+      missing: j.missing || [],
+      fields: j.fields || {},
+      provenance: Object.fromEntries(Object.entries(j.provenance || {}).map(([k, p]) => [k, p && p.source ? p.source : String(p)])),
+      live: true,
+    };
+    state.records[key] = rec;
+    return rec;
+  } catch (e) {
+    const snap = SNAP[key];
+    if (snap) { state.records[key] = { ...snap, live: false }; return state.records[key]; }
+    state.records[key] = { availability: "not_available", missing: [], fields: {}, provenance: {}, live: false };
+    return state.records[key];
+  }
+}
+
+/* ---------- propose form ---------- */
+function fillFields() {
+  const fields = state.kind === "item" ? ITEM_FIELDS : SPELL_FIELDS;
+  const sel = el("f-field");
+  sel.innerHTML = fields.map(f => `<option value="${esc(f)}">${esc(LABELS[f] || f)}</option>`).join("");
+  if (fields.includes(state.field)) sel.value = state.field; else { state.field = fields[0]; sel.value = state.field; }
+}
+
+async function refreshCurrent() {
+  const lk = el("lookup"), lt = el("lookup-text"), cv = el("curval");
+  lk.classList.remove("warn");
+  lt.textContent = "looking up…";
+  const rec = await lookup(state.kind, state.id);
+  if (rec.live) { lk.classList.remove("warn"); lt.textContent = "live export"; }
+  else if (rec.availability === "not_available") { lk.classList.add("warn"); lt.textContent = "not in export"; }
+  else { lk.classList.add("warn"); lt.textContent = "snapshot (api offline)"; }
+
+  const v = rec.fields ? rec.fields[state.field] : null;
+  const prov = (rec.provenance && rec.provenance[state.field]) || null;
+  if (rec.availability === "not_available") {
+    cv.innerHTML = `<span class="v empty">no such record</span>`;
+  } else if (v === null || v === undefined) {
+    cv.innerHTML = `<span class="v empty">not in export</span>` +
+      `<span class="prov-chip miss">missing · ${esc((rec.missing || []).length)} field(s) absent</span>`;
+  } else if (v === "") {
+    cv.innerHTML = `<span class="v empty">empty — present, no text</span><span class="prov-chip">${esc(prov || "client")}</span>`;
+  } else {
+    const shown = valueLabel(state.field, v);
+    cv.innerHTML = `<span class="v">${esc(shown)}</span><span class="prov-chip">${esc(prov || "client")}</span>`;
+  }
+  el("curhint").textContent = rec.live
+    ? "Read live from build " + BUILD.v + " just now. A proposal matching this value is rejected because nothing would change."
+    : "Snapshot of build " + BUILD.v + ". A proposal matching this value is rejected because nothing would change.";
+}
+
+function clearErrs() {
+  document.querySelectorAll(".err").forEach(e => e.classList.remove("show"));
+  document.querySelectorAll(".bad").forEach(e => e.classList.remove("bad"));
+}
+function errFor(fieldId, errId, msg) {
+  el(errId).innerHTML = '<span class="msg">' + msg + "</span>";
+  el(errId).classList.add("show");
+  el(fieldId).classList.add("bad");
+}
+
+/* Real submit: probe CORS with a JSON POST (forces a preflight). If the probe
+   is readable, post the form-encoded body and parse the audit id out of the
+   HTML response. If it is blocked, nothing was written — fall back locally. */
+async function postLive(payload) {
+  try {
+    await fetch(CORRECTIONS_URL, {
+      method: "POST", mode: "cors", cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  } catch (e) {
+    return { ok: false, reason: "cors" };
+  }
+  try {
+    const body = new URLSearchParams(payload).toString();
+    const r = await fetch(CORRECTIONS_URL, {
+      method: "POST", mode: "cors", cache: "no-store",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" }, body,
+    });
+    const html = await r.text();
+    if (!r.ok) return { ok: false, reason: "http " + r.status };
+    const m = html.match(/Audit ID:<\/strong>\s*([0-9TZ\-a-f]+)/);
+    return { ok: true, audit_id: m ? m[1] : null };
+  } catch (e) {
+    return { ok: false, reason: "cors" };
+  }
+}
+
+function toast(html, warn) {
+  const t = el("toast");
+  el("toast-text").innerHTML = html;
+  t.classList.toggle("warn", !!warn);
+  t.classList.add("show");
+}
+
+async function submitProposal() {
+  clearErrs();
+  const idRaw = el("f-id").value.trim();
+  const proposed = el("f-proposed").value.trim();
+  const evidence = el("f-evidence").value.trim();
+  const notes = el("f-notes").value.trim();
+  let bad = false;
+
+  if (!/^\d+$/.test(idRaw)) { errFor("f-id", "e-id", "Record ID must be an integer."); bad = true; }
+  let rec = null;
+  if (!bad) {
+    rec = await lookup(state.kind, idRaw);
+    if (rec.availability === "not_available") {
+      errFor("f-id", "e-id", `No ${esc(state.kind)} record with ID ${esc(idRaw)} in build ${esc(BUILD.v)}.`);
+      bad = true;
+    }
+  }
+  if (!proposed) { errFor("f-proposed", "e-proposed", "Proposed value is required."); bad = true; }
+
+  if (rec && proposed) {
+    const raw = rec.fields ? rec.fields[state.field] : null;
+    const cur = (raw === null || raw === undefined) ? "" : String(raw);
+    if (cur === proposed) {
+      const prov = (rec.provenance && rec.provenance[state.field]) || "client";
+      errFor("f-proposed", "e-proposed",
+        `No change: the export already holds <b>${esc(proposed)}</b> for ${esc(LABELS[state.field])} ` +
+        `(<span style="font-family:var(--mono)">${esc(prov)}</span>). A proposal that changes nothing is rejected — by the form and by the server.`);
+      bad = true;
+    }
+  }
+
+  if (!evidence) {
+    errFor("f-evidence", "e-evidence", "A source is required — paste a URL or describe the in-game observation.");
+    bad = true;
+  } else if (/^[\w.+-]+:\/\//.test(evidence) || /^www\./i.test(evidence)) {
+    let okUrl = false;
+    try {
+      const u = new URL(evidence.replace(/^www\./i, "https://"));
+      okUrl = (u.protocol === "http:" || u.protocol === "https:");
+    } catch (e) { okUrl = false; }
+    if (!okUrl) {
+      errFor("f-evidence", "e-evidence",
+        `That isn’t an <span style="font-family:var(--mono)">http(s)</span> link. Fix the URL, or drop the scheme and describe the observation in words.`);
+      bad = true;
+    }
+  } else if (evidence.length < 12) {
+    errFor("f-evidence", "e-evidence", "Describe the source in a few words, or paste a link — a bare fragment isn’t reviewable.");
+    bad = true;
+  }
+
+  if (bad) { toast("Nothing was sent — fix the highlighted fields.", true); return; }
+
+  const btn = el("f-submit");
+  btn.disabled = true; btn.textContent = "Sending…";
+  const curRaw = rec.fields ? rec.fields[state.field] : null;
+  const payload = {
+    kind: state.kind, id: String(idRaw), field: state.field,
+    current: curRaw === null || curRaw === undefined ? "" : String(curRaw),
+    proposed, evidence, notes,
+  };
+
+  const live = await postLive(payload);
+  let auditId, origin;
+  if (live.ok) { auditId = live.audit_id || newAuditId(); origin = "live"; state.writePath = "live"; }
+  else { auditId = newAuditId(); origin = "sketch"; state.writePath = "blocked"; }
+  renderNet();
+
+  const entry = { seq: state.seq++, audit_id: auditId, ts: nowISO(), type: "submitted",
+    kind: payload.kind, id: Number(payload.id), field: payload.field, current: payload.current,
+    proposed: payload.proposed, evidence: payload.evidence, notes: payload.notes, origin };
+  state.audit.push(entry);
+  state.queue.push({ audit_id: auditId, timestamp: entry.ts, kind: payload.kind, id: Number(payload.id),
+    field: payload.field, current: payload.current === "" ? null : payload.current,
+    proposed: payload.proposed, submitter: "you", evidence: payload.evidence, notes: payload.notes,
+    status: "open", origin });
+
+  renderQueue(); renderAudit(); updateCounts();
+  const where = origin === "live"
+    ? "recorded on the live server"
+    : "recorded in this page only — the API's CORS policy is read-only, so the write never reached the server";
+  toast(`Proposal <b>${esc(auditId)}</b> recorded — status: <b>open</b>, awaiting review. ` +
+        `Nothing on the item page changed. <span style="color:var(--dim)">(${esc(where)})</span>`);
+
+  btn.disabled = false; btn.textContent = "Send for review";
+  el("f-proposed").value = ""; el("f-evidence").value = ""; el("f-notes").value = "";
+  el("fhint").textContent = "Recorded as " + auditId + " — see it in the review queue.";
+  el("fhint").style.color = "var(--amber)";
+}
+
+function renderNet() {
+  const w = el("writestate");
+  if (state.writePath === "live") { w.textContent = "live"; w.className = "okv"; }
+  else if (state.writePath === "blocked") { w.textContent = "not available from this page"; w.className = "warnv"; }
+  else { w.textContent = "checking…"; }
+}
+
+/* ---------- review queue ---------- */
+function provenanceFor(kind, id, field) {
+  const key = kind + "/" + id;
+  const rec = state.records[key] || SNAP[key];
+  if (!rec) return null;
+  return (rec.provenance && rec.provenance[field]) || null;
+}
+
+function renderQueue() {
+  const list = el("qlist");
+  list.innerHTML = state.queue.map((q, i) => {
+    const rec = state.records[q.kind + "/" + q.id] || SNAP[q.kind + "/" + q.id] || null;
+    const name = rec && rec.fields && rec.fields.name ? rec.fields.name : null;
+    const nameColor = rec && rec.fields && rec.fields.quality_id != null && QUALC[rec.fields.quality_id]
+      ? QUALC[rec.fields.quality_id] : "var(--fg)";
+    const prov = provenanceFor(q.kind, q.id, q.field);
+    const cs = curState(q);
+    const settled = q.status !== "open";
+
+    let stateChip;
+    if (q.status === "open") stateChip = `<span class="state">pending</span>`;
+    else if (q.status === "approved") stateChip = `<span class="state ok">approved · queued</span>`;
+    else if (q.status === "duplicate") stateChip = `<span class="state mute">duplicate</span>`;
+    else stateChip = `<span class="state mute">rejected</span>`;
+
+    let verdict = "";
+    if (settled) {
+      if (q.status === "approved") {
+        verdict = `<div class="verdict"><b>Approved — queued for the next export cycle.</b>
+          <span class="after">${esc(name || (q.kind + " " + q.id))} / ${esc(LABELS[q.field] || q.field)} still reads
+          <b>${esc(displayVal(q.current, q.field))}</b>. Approving wrote an audit entry, not a new value:
+          the record page and the export row stay exactly as they were until the next cycle applies it.</span>
+          <span class="mono">review entry · ${esc(q.reviewId || "—")} · reviewer ${esc(q.reviewer || "editor-01")}</span></div>`;
+      } else if (q.status === "duplicate") {
+        verdict = `<div class="verdict rej"><b>Marked duplicate.</b> Closed against
+          <span style="font-family:var(--mono)">${esc(q.dupeOf || "—")}</span>. The original proposal stays in the log.
+          <span class="mono">review entry · ${esc(q.reviewId || "—")}</span></div>`;
+      } else {
+        verdict = `<div class="verdict rej"><b>Rejected.</b> No value changed; the proposal and the rejection both stay in the log.
+          <span class="mono">review entry · ${esc(q.reviewId || "—")} · reviewer ${esc(q.reviewer || "editor-01")}</span></div>`;
+      }
+    }
+
+    return `<article class="qcard ${settled ? "settled" : ""}" data-i="${i}">
+      <div class="qtop">
+        <span class="kchip ${q.kind === "spell" ? "spell" : ""}">${q.kind === "spell" ? "SPELL" : "ITEM"}</span>
+        <span class="aid">${esc(q.audit_id)}</span>
+        <span>${esc(q.timestamp.replace("T", " ").replace("Z", "Z"))}</span>
+        ${q.origin === "sketch" ? `<span class="local">this page only</span>` : ""}
+        ${q.origin === "live" ? `<span class="local" style="color:#8fd8ab;border-color:rgba(94,185,138,.35);background:var(--accent-dim)">live write</span>` : ""}
+        <span class="grow"></span>
+        ${stateChip}
+      </div>
+      <div class="qbody">
+        <div class="rec">
+          <h3 style="color:${name ? nameColor : "var(--muted)"}">${esc(name || (q.kind + " " + q.id))}</h3>
+          <span class="rid">${esc(q.kind)} · ${esc(q.id)}</span>
+          <span class="field">field · ${esc(q.field)}</span>
+        </div>
+        <div class="cmp">
+          <div class="side">
+            <div class="sl">current</div>
+            <div class="sv ${cs.cls}">${esc(cs.text)}</div>
+            <div class="sp">${cs.chip || esc(prov || "client")}<br>build ${esc(BUILD.v)} · hotfixes applied</div>
+          </div>
+          <div class="arrow">→</div>
+          <div class="side prop">
+            <div class="sl">proposed</div>
+            <div class="sv">${esc(valueLabel(q.field, q.proposed))}</div>
+            <div class="sp">${esc(q.submitter || "guest")} · ${esc(q.timestamp.slice(0, 10))}</div>
+          </div>
+        </div>
+        ${q.notes ? `<p class="snote"><b>Submitter note</b> — ${esc(q.notes)}</p>` : ""}
+        <div class="ev">source <a href="${esc(q.evidence)}" target="_blank" rel="noopener noreferrer">${esc(q.evidence)}</a></div>
+        ${settled ? verdict : `<div class="review">
+          <label class="rl" for="note-${i}">Review note — required before any verdict</label>
+          <textarea id="note-${i}" data-note="${i}" placeholder="Why this verdict? Cite what you checked…"></textarea>
+          <div class="acts">
+            <button class="act approve" data-act="approved" data-i="${i}" disabled>Approve</button>
+            <button class="act" data-act="rejected" data-i="${i}" disabled>Reject</button>
+            <button class="act" data-act="duplicate" data-i="${i}" disabled>Duplicate</button>
+            <span class="need">add a note to enable the actions</span>
+          </div>
+        </div>`}
+      </div>
+    </article>`;
+  }).join("");
+
+  list.querySelectorAll("textarea[data-note]").forEach(t => {
+    t.addEventListener("input", () => {
+      const i = t.dataset.note;
+      const on = t.value.trim().length >= 3;
+      list.querySelectorAll(`.act[data-i="${i}"]`).forEach(b => { b.disabled = !on; });
+      const need = t.closest(".review").querySelector(".need");
+      need.textContent = on ? "note recorded with the verdict" : "add a note to enable the actions";
+      need.style.color = on ? "var(--dim)" : "var(--dim)";
+    });
+  });
+  list.querySelectorAll(".act").forEach(b => {
+    b.addEventListener("click", () => reviewAction(Number(b.dataset.i), b.dataset.act));
+  });
+  updateCounts();
+}
+
+function reviewAction(i, outcome) {
+  const q = state.queue[i];
+  if (!q || q.status !== "open") return;
+  const noteEl = document.querySelector(`textarea[data-note="${i}"]`);
+  const note = noteEl ? noteEl.value.trim() : "";
+  if (note.length < 3) return;
+
+  const reviewId = newAuditId();
+  const reviewer = "editor-01";
+  q.status = outcome; q.reviewId = reviewId; q.reviewer = reviewer; q.reviewNote = note;
+  q.reviewedAt = nowISO();
+  if (outcome === "duplicate") q.dupeOf = "20261221T145501Z-9a1c77e0";
+
+  state.audit.push({ seq: state.seq++, audit_id: reviewId, ts: q.reviewedAt, type: outcome,
+    ref: q.audit_id, reviewer, reviewNote: note });
+
+  renderQueue(); renderAudit(); updateCounts();
+
+  if (outcome === "approved") {
+    toast(`Approved <b>${esc(q.audit_id)}</b> — queued for the next export cycle. ` +
+          `The record still reads <b>${esc(displayVal(q.current, q.field))}</b>; nothing was overwritten.`);
+  } else if (outcome === "duplicate") {
+    toast(`Marked <b>${esc(q.audit_id)}</b> a duplicate. Original entry untouched.`, true);
+  } else {
+    toast(`Rejected <b>${esc(q.audit_id)}</b>. Both the proposal and the rejection stay in the log.`, true);
+  }
+}
+
+/* ---------- audit trail ---------- */
+function renderAudit() {
+  const log = el("alog");
+  const rows = state.audit.slice().sort((a, b) => a.seq - b.seq);
+  let day = "";
+  let html = "";
+  rows.forEach(e => {
+    const d = e.ts.slice(0, 10);
+    if (d !== day) {
+      day = d;
+      const count = rows.filter(x => x.ts.slice(0, 10) === d).length;
+      html += `<div class="day"><span>${esc(d)}</span><span class="cnt">${count} entr${count === 1 ? "y" : "ies"}</span></div>`;
+    }
+    const isReview = e.type !== "submitted";
+    if (!isReview) {
+      const shownCur = e.current === "" ? "(empty)" : displayVal(e.current, e.field);
+      html += `<div class="ae">
+        <div class="seq">#${String(e.seq).padStart(4, "0")}</div>
+        <div>
+          <div class="aeh">
+            <span class="eve sub">submitted</span>
+            <span class="ts">${esc(e.ts)}</span>
+            <span class="id">${esc(e.audit_id)}</span>
+            ${e.origin === "sketch" ? `<span class="local">this page only</span>` : ""}
+            ${e.origin === "live" ? `<span class="local" style="color:#8fd8ab;border-color:rgba(94,185,138,.35);background:var(--accent-dim)">live write</span>` : ""}
+          </div>
+          <div class="line">${esc(e.kind)} ${esc(e.id)} · ${esc(e.field)}:
+            <span class="from">${esc(shownCur)}</span> → <span class="to">${esc(e.proposed)}</span>
+            · <span class="mono">${esc(e.evidence)}</span></div>
+          ${e.notes ? `<div class="rnote">${esc(e.notes)}</div>` : ""}
+          <button class="rawbtn" data-seq="${e.seq}">raw line</button>
+        </div>
+      </div>`;
+    } else {
+      const tone = e.type === "approved" ? "approved" : (e.type === "duplicate" ? "duplicate" : "rejected");
+      html += `<div class="ae rev">
+        <div class="seq">#${String(e.seq).padStart(4, "0")}</div>
+        <div>
+          <div class="aeh">
+            <span class="eve ${tone}">review · ${esc(e.type)}</span>
+            <span class="ts">${esc(e.ts)}</span>
+            <span class="id">${esc(e.audit_id)}</span>
+            <span class="ts">refs ${esc(e.ref)}</span>
+          </div>
+          <div class="line">reviewer <span class="mono">${esc(e.reviewer)}</span> · no record field was written by this entry</div>
+          <div class="rnote">${esc(e.reviewNote || "(no note supplied)")}</div>
+          <button class="rawbtn" data-seq="${e.seq}">raw line</button>
+        </div>
+      </div>`;
+    }
+  });
+  html += `<div class="aend"><span>end of log</span><span>corrections.jsonl</span>
+    <span>${state.audit.length} entries</span><span>append-only — no edit or delete affordance exists</span></div>`;
+  log.innerHTML = html;
+  log.querySelectorAll(".rawbtn").forEach(b =>
+    b.addEventListener("click", () => openRaw(Number(b.dataset.seq))));
+}
+
+/* the literal line the server would append — shown read-only, never editable */
+function rawLine(e) {
+  let obj;
+  if (e.type === "submitted") {
+    obj = { audit_id: e.audit_id, current: e.current == null ? "" : String(e.current),
+      evidence: e.evidence, field: e.field, id: e.id, kind: e.kind, notes: e.notes || "",
+      proposed: e.proposed, status: "open", submitter: e.origin === "live" ? "local" : "sketch",
+      timestamp: e.ts };
+  } else {
+    obj = { audit_id: e.audit_id, review: { note: e.reviewNote || "", reviewer: e.reviewer,
+      status: e.type, timestamp: e.ts } };
+  }
+  return JSON.stringify(obj);
+}
+function openRaw(seq) {
+  const e = state.audit.find(x => x.seq === seq);
+  if (!e) return;
+  el("modal-raw").textContent = rawLine(e);
+  el("modal").classList.add("show");
+}
+
+function updateCounts() {
+  const pending = state.queue.filter(q => q.status === "open").length;
+  el("n-pending").textContent = pending;
+  el("n-audit").textContent = state.audit.length;
+  const oldest = state.queue.filter(q => q.status === "open").sort((a, b) => a.timestamp.localeCompare(b.timestamp))[0];
+  let meta = pending + " open";
+  if (oldest) {
+    const hrs = Math.max(1, Math.round((Date.now() - new Date(oldest.timestamp).getTime()) / 3600000));
+    meta += " · oldest " + (hrs >= 24 ? Math.round(hrs / 24) + "d" : hrs + "h");
+  }
+  el("qmeta").textContent = meta;
+}
+
+/* ---------- wiring ---------- */
+document.querySelectorAll(".tab").forEach(t => {
+  t.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach(x => { x.classList.remove("on"); x.setAttribute("aria-selected", "false"); });
+    t.classList.add("on"); t.setAttribute("aria-selected", "true");
+    document.querySelectorAll(".view").forEach(v => v.classList.remove("on"));
+    el("view-" + t.dataset.view).classList.add("on");
+    el("toast").classList.remove("show");
+  });
+});
+document.querySelectorAll("#seg-kind button").forEach(b => {
+  b.addEventListener("click", async () => {
+    document.querySelectorAll("#seg-kind button").forEach(x => x.classList.remove("on"));
+    b.classList.add("on");
+    state.kind = b.dataset.kind;
+    fillFields();
+    el("f-id").value = state.kind === "item" ? "19019" : "87";
+    state.id = el("f-id").value;
+    await refreshCurrent();
+  });
+});
+let idTimer = null;
+el("f-id").addEventListener("input", e => {
+  state.id = e.target.value.trim();
+  clearTimeout(idTimer);
+  idTimer = setTimeout(refreshCurrent, 260);
+});
+el("f-field").addEventListener("change", e => { state.field = e.target.value; refreshCurrent(); });
+el("f-proposed").addEventListener("input", () => clearErrs());
+el("f-evidence").addEventListener("input", () => clearErrs());
+el("f-submit").addEventListener("click", submitProposal);
+el("buildBtn").addEventListener("click", () => { const b = el("buildBtn"), d = el("drawer"); b.setAttribute("aria-expanded", d.classList.toggle("open") ? "true" : "false"); });
+el("toast-x").addEventListener("click", () => el("toast").classList.remove("show"));
+el("modal-close").addEventListener("click", () => el("modal").classList.remove("show"));
+el("modal").addEventListener("click", e => { if (e.target.id === "modal") e.target.classList.remove("show"); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") el("modal").classList.remove("show"); });
+
+async function init() {
+  state.queue = SAMPLE_QUEUE.map(q => ({ ...q }));
+  state.audit = SAMPLE_AUDIT.map(a => ({ ...a }));
+  state.seq = Math.max(...state.audit.map(a => a.seq)) + 1;
+  fillFields();
+  renderQueue(); renderAudit(); updateCounts();
+  await refreshCurrent();
+
+  // capability probe: is the write path reachable cross-origin at all?
+  try {
+    await fetch(CORRECTIONS_URL, { method: "POST", mode: "cors", cache: "no-store",
+      headers: { "Content-Type": "application/json" }, body: "{}" });
+    state.writePath = "live";
+  } catch (e) { state.writePath = "blocked"; }
+  renderNet();
+}
+init();
+</script>
+</body>
+</html>
