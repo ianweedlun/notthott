@@ -245,6 +245,10 @@ Copy into a new session:
 
 **Brief decisions (orchestrator, 2026-12-22, recorded in QUEST-SLICE-BRIEF.md §11):** v1 ships **raw** world tables with corrections as a separate v2 card; typed rewards/objectives go in the v2 import card; zone-name resolution is a small v1.1 card (raw "zone 10" is round-03 jargon); name conflicts show both layer names and flag `name_conflict`. The slice is split into two cards (quests first per §12, then NPC/object + search) so one worker doesn't hold the whole 842-line brief at once.
 
+| `t_08d0546f` Tools landscape spike (stage 1): WoW/Forever data toolkits + datasets inventory + shortlist | fry | ready | — |
+| `t_69dfe8f9` Deep spike (stage 2): cascette-rs (NGDP/CASC/CDN, Rust) | fry | gated | `t_08d0546f` |
+| `t_730fafaf` Questing-guidance sources brief = stage-2 deep spike for Polestar `forever-db` + Forge + SPF | fry | ready | — |
+
 **World-layer spike result (verified independently 2026-12-22):** commit `5a68449a`, private DB `/home/ian/notthott-data/world-questie-5a68449a377a.sqlite` — 4,244 quests / 10,119 NPCs / 6,645 objects / 14,889 items / 4,803 relations; provenance (`world:questie`, `1.60.1.69893`, 40-char commit) on every table; 0 skipped; 5 synthetic tests pass. Raw `data/Forever` tables only — QuestieDB corrections are not applied. Client cross-check: `QuestV2` has **6,715** distinct IDs (not the 6,635 in the task card): 3,535 match, 709 world-only, 3,180 client-only. See `WORLD-LAYER-SPIKE.md` and `THIRD_PARTY-NOTICES.md`.
 
 **Owner calls still open (PLAN §9):** when the public `notthott.bot` cutover happens (the machine behind `notthott.weedlun.me` is already reachable — see below).
