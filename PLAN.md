@@ -350,8 +350,17 @@ Recorded from the clarify exercise (polestar layer, next-6, EG Link, policy):
   reputation = v2 multi-faction primary; money = EG observed; xp omitted; tie-break order = client
   export > QuestieDB v2 > Polestar > EG Link with the disagreement logged. Card: `t_8c201020`
   (gated on the two imports) + oracle wiring follow-up.
+- **Client tier-0 (owner, 2026-12-22):** client data is always top of the food chain for the Oracle;
+  discover everything the client can provide → `CLIENT-COVERAGE.md` (`t_b95976f5`); every field assigned
+  to a world layer needs a recorded first-party gap.
+- **Blizzard API tier-0 (owner, 2026-12-22; ORACLE.md rules v1.1):** the official Battle.net API joins
+  tier 0 alongside the client export — first-party source ahead of QuestieDB/Polestar/EG; client wins
+  on fields it stores (API disagreement logged); only probe-confirmed namespaces/fields/build count →
+  `BLIZZARD-API-COVERAGE.md` (`t_1623400a`).
 - **Cards added this session:** `t_777c1c74` maps v0 · `t_be66434d` ask area · `t_60a11b5d` API+embeds ·
   `t_a73ed88c` Classic Era export · `t_ea5f4e0f` quest guide+checklist · `t_8c201020` build the Oracle
   (gated on the two imports) · `t_c3a29539` wire the Oracle (gated on the build + v2 wiring) ·
   `t_2a1bd3d0` archived as superseded by the Oracle design · `t_b95976f5` client-data coverage census
-  (`CLIENT-COVERAGE.md`: discover everything the 1.60.1.71542 client can provide; client tier-0 audit).
+  (`CLIENT-COVERAGE.md`: discover everything the 1.60.1.71542 client can provide; client tier-0 audit) ·
+  `t_1623400a` Blizzard API coverage spike (`BLIZZARD-API-COVERAGE.md`: what the official API serves
+  for Forever → Oracle tier-0 rows).
