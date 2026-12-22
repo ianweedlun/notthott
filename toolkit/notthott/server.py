@@ -125,6 +125,11 @@ def _html_page(title: str, body: str) -> str:
   button {{ font: inherit; padding: .5rem .9rem; cursor: pointer; }}
   .muted {{ color: #666; }}
   .error {{ color: #cf222e; }}
+  /* WCAG 2.5.8 (AA): every pointer target at least 24px tall. Body text is
+     16px/1.5 (24px line box), so vertical padding lifts links clear of 24px. */
+  a {{ display: inline-block; padding: .3rem .4rem; }}
+  li a {{ display: block; padding: .35rem .4rem; }}
+  header a {{ padding: .3rem .4rem; }}
 </style>
 </head>
 <body>
@@ -339,11 +344,73 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
     if not rows:
         return form + "<p>No matches.</p>"
 
+    # Same honest total the JSON API reports (`total`/`capped`): `len(rows)` is
+    # only the capped page, so say "showing X of Y" rather than a bare count.
+    total = fts.search_total(fts_conn, query) if fts_conn is not None else _search_total(conn, query)
+    if total > len(rows):
+        summary = (
+            f"<p>Showing <strong>{len(rows)}</strong> of <strong>{total}</strong> "
+            f"matching records (cap {MAX_RESULTS}). Refine the search to narrow it down.</p>"
+        )
+    else:
+        summary = f"<p><strong>{total}</strong> result{'s' if total != 1 else ''} — the complete match set.</p>"
+
     items = []
     for kind, ident, name in rows:
         url = f"/{kind}s/{ident}"
         items.append(f'<li><a href="{url}">{escape(kind.title())} {ident} — {escape(name or "—")}</a></li>')
-    return form + f"<p><strong>{len(rows)}</strong> result(s), cap {MAX_RESULTS}.</p><ul>{''.join(items)}</ul>"
+    return form + summary + f"<ul>{''.join(items)}</ul>"
+
+
+# Human-readable names for the two Item enums a lay reader meets on the HTML
+# record page (the shareable URL shape). Only well-established DB2 values are
+# decoded; anything unlisted falls back to the raw id, never a guess. The raw
+# numeric id is always shown alongside ("Weapon (2)"), so provenance is intact.
+_ITEM_CLASS_NAMES = {
+    0: "Consumable",
+    1: "Container",
+    2: "Weapon",
+    3: "Gem",
+    4: "Armor",
+    5: "Reagent",
+    6: "Projectile",
+    7: "Trade Goods",
+    8: "Recipe",
+}
+# Subclass meanings are per-class; only Weapon and Armor are decoded, and only
+# the values attested in the pinned export are listed.
+_ITEM_SUBCLASS_NAMES = {
+    2: {  # Weapon
+        0: "Axe", 1: "Axe", 2: "Bow", 3: "Gun", 4: "Mace", 5: "Mace",
+        6: "Polearm", 7: "Sword", 8: "Sword", 10: "Staff", 13: "Fist Weapon",
+        14: "Miscellaneous", 15: "Dagger", 16: "Thrown", 17: "Spear",
+        18: "Crossbow", 19: "Wand",
+    },
+    4: {  # Armor
+        0: "Miscellaneous", 1: "Cloth", 2: "Leather", 3: "Mail", 4: "Plate",
+        6: "Shield", 7: "Libram", 8: "Idol", 9: "Totem",
+    },
+}
+
+
+def _item_field_display(field: str, value: object, fields: dict) -> str:
+    """HTML display text for one item field: decoded enums, honest level 0."""
+    if field == "class_id" and isinstance(value, int):
+        name = _ITEM_CLASS_NAMES.get(value)
+        return f"{name} ({value})" if name else str(value)
+    if field == "subclass_id" and isinstance(value, int):
+        per_class = _ITEM_SUBCLASS_NAMES.get(fields.get("class_id"))
+        name = per_class.get(value) if per_class else None
+        return f"{name} ({value})" if name else str(value)
+    if field == "quality_id" and value is not None:
+        name = ask_engine.quality_name(value)
+        return f"{name.capitalize()} ({value})" if name else str(value)
+    if field == "required_level" and value == 0:
+        # Verified against the export (e.g. items 4977/6802/6829/281289): 0 is
+        # the stored value and reads as "no minimum level", not a level a
+        # player must reach. Say so instead of printing a bare "0".
+        return "0 (no minimum level)"
+    return _fmt(value)
 
 
 def _detail_html(conn: sqlite3.Connection, kind: str, ident: int, rec: dict) -> tuple[int, str]:
@@ -353,8 +420,24 @@ def _detail_html(conn: sqlite3.Connection, kind: str, ident: int, rec: dict) -> 
         return 404, _html_page(f"{kind} {ident} not available", body)
 
     fields = ITEM_FIELDS if kind == "item" else SPELL_FIELDS
+    if kind == "item":
+        # Lay-reader order on the shareable page: what it is and what level it
+        # needs come before the raw classification ids (now decoded in place).
+        fields = (
+            "name", "description", "item_level", "required_level", "quality_id",
+            "class_id", "subclass_id", "inventory_type", "material", "icon_id",
+        )
+    field_labels = {
+        "name": "Name", "description": "Description", "item_level": "Item level",
+        "required_level": "Required level", "quality_id": "Quality",
+        "class_id": "Class", "subclass_id": "Subclass",
+        "inventory_type": "Inventory type", "material": "Material", "icon_id": "Icon file ID",
+    }
     field_rows = "".join(
-        f"<tr><th>{escape(f)}</th><td>{_fmt(rec['fields'].get(f))}</td></tr>" for f in fields
+        f"<tr><th>{escape(field_labels.get(f, f))}</th><td>"
+        f"{_item_field_display(f, rec['fields'].get(f), rec['fields']) if kind == 'item' else _fmt(rec['fields'].get(f))}"
+        f"</td></tr>"
+        for f in fields
     )
     prov_rows = "".join(
         "<tr>"
