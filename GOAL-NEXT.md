@@ -13,7 +13,7 @@ live, maps v0, and one ask-with-graphics view — each behind provenance, eval r
 skill `notthott` (conventions + ops), skills `wow-research` and `wow-data-product` for research/product rules.
 
 Anchors: repo `/home/ian/projects/notthott`; live demo `https://notthott.weedlun.me` → `:8123`
-(deploy: `/home/ian/notthott-serve/deploy.sh <merged SHA>`); private data `/home/ian/notthott-data/`
+(deploy: `/home/ian/notthott-serve/deploy.sh <merged SHA>`; owner ruling: a merge is not landed until it is deployed: after merge run /home/ian/notthott-serve/deploy.sh <origin/main>, then /home/ian/notthott-serve/check-sha.sh must print verdict MATCH); private data `/home/ian/notthott-data/`
 (client export `wowf-1.60.1.71542.sqlite`, `world-questie-5a68449a377a.sqlite` v1,
 `world-questie-5a68449a377a-v2.sqlite` v2, `world-polestar-2026.12.1.sqlite` after `t_888fc35f`);
 icons sidecar `:8125`; map sidecar target `/home/ian/notthott-maps/`; local Wine client
@@ -52,6 +52,7 @@ verifies · dwight QA · default ops/orchestrator · orchestrator pushes PRs).
   retrieved_at, tool).
 - GitHub: push via PR only (`main-gate`: PR + squash + required `test`); `gh` needs
   `export GH_CONFIG_DIR=/home/ian/.config/gh`; deploy via `deploy.sh <merged SHA>` after verify.
+  Owner ruling: a merge is not landed until it is deployed: after merge run /home/ian/notthott-serve/deploy.sh <origin/main>, then /home/ian/notthott-serve/check-sha.sh must print verdict MATCH.
 
 ## Open owner decisions (needed before polestar conflict wiring)
 

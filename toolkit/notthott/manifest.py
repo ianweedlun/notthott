@@ -2,10 +2,53 @@
 
 from __future__ import annotations
 
+import os
+import re
 import sqlite3
-from typing import Any
+import subprocess
+from pathlib import Path
+from typing import Any, Mapping
 
 from . import gaps as gaps_mod
+
+_HEX_SHA_RE = re.compile(r"\A[0-9a-f]{40}(?:[0-9a-f]{24})?\Z")
+
+
+def _code_block(sha: str, source: str) -> dict[str, str]:
+    return {"sha": sha, "short": sha[:7], "source": source}
+
+
+def resolve_code_sha(
+    repo_root: Path | str | None = None,
+    environ: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    """Resolve the deployed code commit once (at startup / per invocation).
+
+    Precedence: ``NOTTHOTT_CODE_SHA`` env (full 40/64-hex) when valid, else
+    ``git rev-parse HEAD`` in the repo root of this package (both the dev
+    checkout and the deploy worktree are git worktrees, so this yields the
+    deployed commit in production), else an explicit unknown block.
+    Every failure is swallowed: callers must start offline/without git.
+    """
+    env = os.environ if environ is None else environ
+    candidate = str(env.get("NOTTHOTT_CODE_SHA") or "").strip().lower()
+    if _HEX_SHA_RE.match(candidate):
+        return _code_block(candidate, "env")
+    root = Path(repo_root) if repo_root is not None else Path(__file__).resolve().parents[2]
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except Exception:
+        return _code_block("", "unknown")
+    sha = (proc.stdout or "").strip().lower()
+    if proc.returncode == 0 and _HEX_SHA_RE.match(sha):
+        return _code_block(sha, "git")
+    return _code_block("", "unknown")
 
 
 def _int(value: Any, default: int = 0) -> int:
@@ -23,7 +66,11 @@ def _count(conn: sqlite3.Connection, table: str) -> int:
     return conn.execute(f'SELECT count(*) FROM "{table}"').fetchone()[0]
 
 
-def build_manifest(conn: sqlite3.Connection, summary: dict | None = None) -> dict[str, Any]:
+def build_manifest(
+    conn: sqlite3.Connection,
+    summary: dict | None = None,
+    code: dict[str, str] | None = None,
+) -> dict[str, Any]:
     m = _meta(conn)
     summary = summary or {}
     tables = [
@@ -45,6 +92,7 @@ def build_manifest(conn: sqlite3.Connection, summary: dict | None = None) -> dic
 
     return {
         "schema_version": 1,
+        "code": code if code is not None else resolve_code_sha(),
         "product": m.get("product"),
         "build": {
             "version": m.get("build_version"),

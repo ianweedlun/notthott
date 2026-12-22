@@ -255,6 +255,17 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(status, 200)
         validate_schema(data, "Manifest", self.components)
         self.assertEqual(data["build"]["version"], "1.60.1.71542")
+        self.assertEqual(set(data["code"]), {"sha", "short", "source"})
+        self.assertIn(data["code"]["source"], {"env", "git", "unknown"})
+        self.assertEqual(data["code"]["short"], data["code"]["sha"][:7])
+        self.assertEqual(data["schema_version"], 1)
+
+    def test_manifest_declares_code_block(self):
+        schema = self.components["Manifest"]
+        self.assertIn("code", schema["required"])
+        code = schema["properties"]["code"]
+        self.assertEqual(set(code["required"]), {"sha", "short", "source"})
+        self.assertEqual(code["properties"]["source"]["enum"], ["env", "git", "unknown"])
 
     def test_invalid_id_is_400(self):
         for path in ("/api/v1/items/notanint", "/api/v1/spells/0", "/api/v1/items/-1"):
