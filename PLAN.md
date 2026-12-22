@@ -341,12 +341,17 @@ Recorded from the clarify exercise (polestar layer, next-6, EG Link, policy):
 - **EG Link re-pin (ruled):** pin commit SHA at import; re-pin only on build change or monthly.
 - **EG Link sparse sets (ruled):** import now (trainers 15, vendors 68, npcs, loot 545), labelled with per-row
   `sources` counts + windows/kills.
-- **Provisional (synthesis family, pending chat):** one synthesised value per field — default field
-  precedence: (1) pinned client export 1.60.1.71542 + hotfixes is the oracle wherever it stores the field;
-  (2) world fields: QuestieDB v2 as base; Polestar fills typed objectives targets/counts, prereqs, rewards,
-  spawns where missing; EG Link supplies server-observed quest text/money and fills sparse sets; item
-  sources from Polestar (chance labelled); (3) our v2 rep list primary, Polestar rep in drawer; EG derived
-  `xp` omitted (observed money only); (4) differences always written in the provenance drawer, not as
-  selectable options. Owner to confirm the precedence table in chat.
+- **Oracle design (owner-approved this session, spec in `ORACLE.md`)** — a derived, deterministic
+  "oracle" layer: committed precedence rules merge the pinned layers into a private
+  `oracle-<rulesver>-<date>.sqlite` (plus a conflicts ledger); raw layers untouched; pages/ask read
+  the oracle. One synthesised value per field; differences only in the provenance drawer. Ruled:
+  quest text = EG Link (exact build 71542) → QuestieDB v2 fallback → honest null; spawns = QuestieDB v2
+  primary, Polestar fills zero-spawn NPCs/objects; item rewards = Polestar primary (v2 check);
+  reputation = v2 multi-faction primary; money = EG observed; xp omitted; tie-break order = client
+  export > QuestieDB v2 > Polestar > EG Link with the disagreement logged. Card: `t_8c201020`
+  (gated on the two imports) + oracle wiring follow-up.
 - **Cards added this session:** `t_777c1c74` maps v0 · `t_be66434d` ask area · `t_60a11b5d` API+embeds ·
-  `t_a73ed88c` Classic Era export · `t_ea5f4e0f` quest guide+checklist.
+  `t_a73ed88c` Classic Era export · `t_ea5f4e0f` quest guide+checklist · `t_8c201020` build the Oracle
+  (gated on the two imports) · `t_c3a29539` wire the Oracle (gated on the build + v2 wiring) ·
+  `t_2a1bd3d0` archived as superseded by the Oracle design · `t_b95976f5` client-data coverage census
+  (`CLIENT-COVERAGE.md`: discover everything the 1.60.1.71542 client can provide; client tier-0 audit).
