@@ -214,10 +214,16 @@ Copy into a new session:
 | `t_529d271b` Ask miss recovery (round-03 GREEN-1) + eval rows | bender | **done** (51f64ef; verified 2026-12-22) | — |
 | `t_7be4c8a1` "Notthott" name/domain/trademark clearance | fry | ready | — |
 | `t_aeda4c65` Build watcher: detect new Forever live build | default | ready | — |
-| `t_8cab4652` NPC/quest slice brief: acceptance criteria + world data contract | fry | ready | `t_928cd903` |
+| `t_8cab4652` NPC/quest slice brief: acceptance criteria + world data contract | fry | **done** (f427148; `QUEST-SLICE-BRIEF.md`) | `t_928cd903` |
 | `t_2229d36b` Binding verification of world-layer importer | amy | ready | `t_928cd903` |
 | `t_400d756b` Ask scope v2: spell compare + item rank queries (eval-first) | bender | ready | `t_529d271b` |
-| `t_b09212cf` Build quest/NPC/object detail pages on the world layer | bender | gated | `t_928cd903`, `t_8cab4652` |
+| `t_b09212cf` Quest slice part 1: `--world-db` + loader + quest detail (brief §12; scoped by comment) | bender | ready | brief |
+| `t_3f2f36ef` Quest slice part 2: NPC/object detail + 5-kind search (brief §4.2/§4.3/§8) | bender | gated | `t_b09212cf` |
+| `t_770e0dc6` Binding verification: quest slice vs brief §9 (A–H) | amy | gated | `t_3f2f36ef` |
+| `t_cd658307` World-layer v2 import: QuestieDB corrections + typed rewards/objectives (new DB file) | bender | gated | `t_3f2f36ef` |
+| `t_3d898332` Zone names v1.1: resolve zone IDs via client AreaTable/QuestSort | bender | gated | `t_3f2f36ef` |
+
+**Brief decisions (orchestrator, 2026-12-22, recorded in QUEST-SLICE-BRIEF.md §11):** v1 ships **raw** world tables with corrections as a separate v2 card; typed rewards/objectives go in the v2 import card; zone-name resolution is a small v1.1 card (raw "zone 10" is round-03 jargon); name conflicts show both layer names and flag `name_conflict`. The slice is split into two cards (quests first per §12, then NPC/object + search) so one worker doesn't hold the whole 842-line brief at once.
 
 **World-layer spike result (verified independently 2026-12-22):** commit `5a68449a`, private DB `/home/ian/notthott-data/world-questie-5a68449a377a.sqlite` — 4,244 quests / 10,119 NPCs / 6,645 objects / 14,889 items / 4,803 relations; provenance (`world:questie`, `1.60.1.69893`, 40-char commit) on every table; 0 skipped; 5 synthetic tests pass. Raw `data/Forever` tables only — QuestieDB corrections are not applied. Client cross-check: `QuestV2` has **6,715** distinct IDs (not the 6,635 in the task card): 3,535 match, 709 world-only, 3,180 client-only. See `WORLD-LAYER-SPIKE.md` and `THIRD_PARTY-NOTICES.md`.
 
