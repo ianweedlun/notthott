@@ -5,9 +5,13 @@
 The private `world` layer (see `WORLD-LAYER-SPIKE.md`) is imported from the
 Forever flavor of [QuestieDB](https://github.com/Questie/QuestieDB),
 a project of the Questie team. No QuestieDB files are vendored into this
-repository, and no data extracted from QuestieDB is committed to git: the
+repository and no QuestieDB database is committed to git: the
 importer reads an external checkout and writes a private SQLite database
-outside the repo.
+outside the repo. Short sample values taken from that import — a handful of
+quest, NPC and object names and objective texts used as acceptance fixtures —
+are quoted in `QUEST-SLICE-BRIEF.md`, and one quest title appears in a
+`toolkit/notthott/server.py` docstring. Those are sampling for tests and
+provenance, not a redistribution of the dataset.
 
 - Source repository: <https://github.com/Questie/QuestieDB>
 - Commit imported for this spike:
@@ -38,6 +42,8 @@ outside the repo.
   used here beyond this factual attribution.
 
 This project therefore keeps the private world-layer database outside git
-and does not redistribute QuestieDB data. Anyone re-running the import must
-obtain QuestieDB themselves under its own terms (see the `LICENSE.md` and
-`PROVENANCE.md` at the pinned commit above).
+and does not redistribute QuestieDB's dataset. The only QuestieDB-derived
+values committed to this repository are the short quoted acceptance samples
+noted above (and the same samples in git history); anything derived from
+QuestieDB by a consumer must be obtained from QuestieDB under its own terms
+(see the `LICENSE.md` and `PROVENANCE.md` at the pinned commit above).
