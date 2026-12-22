@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from . import ask, fts, gaps as gaps_mod
-from . import manifest, schema, server, world_polestar
+from . import manifest, schema, server, world_eglink, world_polestar
 
 
 def _dump(obj: Any) -> None:
@@ -122,6 +122,36 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="ISO timestamp recorded as retrieved_at (default: now, UTC)",
     )
+
+    pe = sub.add_parser(
+        "import-eglink",
+        help="import a pinned EG Link output snapshot into a private SQLite file",
+    )
+    pe.add_argument(
+        "--src",
+        default=world_eglink.DEFAULT_SRC_DIR,
+        help="directory holding the 27 snapshot JSON files + index.json (default: %(default)s)",
+    )
+    pe.add_argument(
+        "--out",
+        default=world_eglink.DEFAULT_OUT_PATH,
+        help="output SQLite path, outside the repo (default: %(default)s)",
+    )
+    pe.add_argument(
+        "--source-commit",
+        default=None,
+        help="EG Link commit recorded as provenance (default: the pinned 36695d33 commit)",
+    )
+    pe.add_argument(
+        "--manifest-sha256",
+        default=None,
+        help="expected snapshot manifest sha256 (default: the pinned b839a133 hash)",
+    )
+    pe.add_argument(
+        "--retrieved-at",
+        default=None,
+        help="ISO timestamp recorded as retrieved_at (default: now, UTC)",
+    )
     return p
 
 
@@ -174,6 +204,22 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         except (OSError, sqlite3.Error, ValueError) as exc:
             print(f"notthott: import-polestar failed: {exc}", file=sys.stderr)
+            return 2
+
+    if args.command == "import-eglink":
+        try:
+            _dump(
+                world_eglink.import_eglink(
+                    args.src,
+                    args.out,
+                    source_commit=args.source_commit,
+                    manifest_sha256=args.manifest_sha256,
+                    retrieved_at=args.retrieved_at,
+                )
+            )
+            return 0
+        except (OSError, sqlite3.Error, ValueError) as exc:
+            print(f"notthott: import-eglink failed: {exc}", file=sys.stderr)
             return 2
 
     if args.command == "gaps":

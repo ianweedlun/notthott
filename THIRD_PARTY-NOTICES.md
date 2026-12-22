@@ -55,6 +55,43 @@ samples in git history); anything derived from QuestieDB by a consumer must be
 obtained from QuestieDB under its own terms (see the `LICENSE.md` and
 `PROVENANCE.md` at the pinned commit above).
 
+## EG Link output (Efficient Games) — annotation-layer data source
+
+The private `world:eglink` layer is imported from the EG Link output
+snapshot published by JIVES CORP / Efficient Games at
+<https://github.com/JIVESCORP/eg-link-output-wowf>. No EG Link files are
+vendored into this repository and no EG Link database is committed to git:
+the importer (`toolkit/notthott/world_eglink.py`) reads an external
+snapshot directory and writes a private SQLite database outside the repo
+(`/home/ian/notthott-data/world-eglink-36695d33.sqlite`).
+
+- Source repository: <https://github.com/JIVESCORP/eg-link-output-wowf>
+- Commit pinned: `36695d3301cdd49d4787ae2cca20547ae95e7a7e`
+  ("Data to 2026-12-22: 758 datasets, 38 sources", 2026-12-22; the source
+  rewrites the same build folder daily, so the commit SHA — never HEAD —
+  is the pin; re-pin only on build change or monthly)
+- Data read: `data/wowf/1.60.1.71542/` (27 JSON files, manifest sha256
+  `b839a1336833f99dbce9d8a3f11b662d22509cb0eafc8b9fd30af9c8716956dc`) plus
+  `data/index.json`, at that commit. Imported: `quests.enUS`,
+  `quest_scan`, `creature_details.enUS`, `object_details.enUS`, `flights`,
+  and the sparse addon sets `trainers`, `vendors`, `npcs`, `loot`.
+  `hotfixes.enUS` / `item_hotfixes.enUS` are reference-only (not imported)
+  and `quest_prerequisites` is ignored.
+- Licence: **CC BY 4.0**. Attribution string (verbatim from the source):
+  `Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0.`
+  Per the source README ("Say so if you changed the data"): we changed the
+  data by reformatting it — JSON records are re-encoded into typed SQLite
+  tables with provenance columns added, and no values are altered.
+- The licence covers Efficient Games' own contribution (selection,
+  structure, compilation and player-contributed observations); it grants
+  no rights in Blizzard's content.
+
+EG Link data is a crowd-recorded annotation layer, never an oracle: rows
+carry per-record `sources` counts (how many players' files contributed)
+and dataset collection dates, and are labelled as such wherever shown.
+Missing values stay missing; `world:eglink` never silently overrides the
+client layer or `world:questie`.
+
 ## Polestar `forever-db` — world-layer data source (`world:polestar`)
 
 The private `world:polestar` layer is imported from the Polestar
