@@ -3,7 +3,7 @@
 Build: `wowf` `1.60.1.71542`, locale `enUS`, schema_version `2`.
 Export: `/tmp/reexport-spell87/wowf-1.60.1.71542.sqlite` (fresh re-export from the
 local install with its DBCache; manifest-equivalent to the validated export).
-Expected: `validation/expected.run04.csv` (205 rows; 100 distinct entities).
+Expected: `validation/expected.run04.csv` (210 rows; 100 distinct entities).
 Report: `validation/validation-report-run04.json`.
 Mismatches: `validation/mismatches-run04.csv` (header only).
 
@@ -19,7 +19,7 @@ matrix.
 |---|---|---|---|---|---|---|---|
 | `name` | item | yes | Warcraft Wiki (current, name cross-check) and/or Wowhead (WotLK), per row | Wiki page or `https://www.wowhead.com/wotlk/item=<id>` | `2026-12-22T01:04:17Z` | 33/33 items | none |
 | `item_level` | item | yes | Wowhead (WotLK) | `https://www.wowhead.com/wotlk/item=<id>` | `2026-12-22T01:04:17Z` | 33/33 items | none |
-| `quality` | item | yes (`quality` maps `OverallQualityID` to `Poor/Common/Uncommon/Rare/Epic/Legendary/Artifact`) | WoW Forever item page | `https://wow-forever.gg/db/items/<id>/` | `2026-12-22T01:04:17Z` | 20/33 items | 13 items: the wow-forever.gg page has no published quick facts, so quality is not externally sourced. IDs: 35, 45, 61, 79, 80, 85, 117, 118, 121, 127, 129, 139, 140 |
+| `quality` | item | yes (`quality` maps `OverallQualityID` to `Poor/Common/Uncommon/Rare/Epic/Legendary/Artifact`) | WoW Forever item page | `https://wow-forever.gg/db/items/<id>/` | `2026-12-22T01:04:17Z` | 25/33 items | 8 items: the wow-forever.gg page has no published quick facts, so quality is not externally sourced. IDs: 35, 45, 61, 79, 80, 85, 117, 118 |
 | `name` | spell | yes | run 03 sources for 31 existing spells; WoW Forever class ability list for 36 new spells | Wiki/Wowhead per run 03 row; `https://wow-forever.gg/db/spells/browse/class/<class>/` for new spells | `2026-12-22T01:04:17Z` | 67/67 spells | none |
 | `subtext` | spell | yes | WoW Forever class ability list (build `1.60.1.71542`) | `https://wow-forever.gg/db/spells/browse/class/<class>/` | `2026-12-22T01:04:17Z` | 52/67 spells | 15 spells: not a ranked/summon spell in Forever. IDs: 45, 65, 71, 75, 81, 87, 89, 96, 101, 107, 113, 130, 131, 134, 136 |
 
@@ -39,9 +39,9 @@ presentation enum, not data copied from the export.
 | item | `quality` | 20 | 20 |
 | spell | `name` | 67 | 67 |
 | spell | `subtext` | 52 | 52 |
-| **total** | | **205** | **100 distinct entities (33 items, 67 spells)** |
+| **total** | | **210** | **100 distinct entities (33 items, 67 spells)** |
 
-Run 04 result: **100 entities / 205 checks / 205 match / 0 mismatch / 0
+Run 04 result: **100 entities / 210 checks / 210 match / 0 mismatch / 0
 unaccepted / 100% expected-source coverage / 100% export provenance / exit 0**.
 The mismatch CSV is header-only. No `--accept` was used.
 
@@ -70,7 +70,7 @@ The mismatch CSV is header-only. No `--accept` was used.
 The run 04 first pass had one expectation error, not an export defect: item 44
 (`Squire's Pants`) was recorded as `Common`, while the wow-forever.gg page and
 the export both say `Poor`. The expected row was corrected to `Poor`; the export
-was not edited. After that correction the run is 205/205 match.
+was not edited. After that correction the run is 210/210 match.
 
 ## Reproduction
 

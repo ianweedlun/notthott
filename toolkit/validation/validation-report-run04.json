@@ -1,26 +1,26 @@
 {
-  "generated_at": "2026-12-22T01:53:02+00:00",
+  "generated_at": "2026-12-22T01:58:18+00:00",
   "db": "/tmp/reexport-spell87/wowf-1.60.1.71542.sqlite",
   "entities": 100,
-  "checks": 205,
+  "checks": 210,
   "status_counts": {
-    "match": 205
+    "match": 210
   },
   "expected_source_coverage": {
-    "total": 205,
+    "total": 210,
     "by_source": {
       "Wowhead (WotLK)": 87,
       "Warcraft Wiki (current, name cross-check)": 9,
-      "WoW Forever (wow-forever.gg)": 21,
+      "WoW Forever (wow-forever.gg)": 26,
       "WoW Forever (wow-forever.gg) class ability list": 88
     },
     "distinct_sources": 4,
-    "external_rows": 205
+    "external_rows": 210
   },
   "provenance_coverage": {
-    "available": 205,
+    "available": 210,
     "not_available": 0,
-    "total": 205,
+    "total": 210,
     "ratio": 1.0
   },
   "mismatches": [],
@@ -1121,6 +1121,20 @@
     },
     {
       "kind": "item",
+      "id": 121,
+      "field": "quality",
+      "expected": "Common",
+      "actual": "Common",
+      "source": "WoW Forever (wow-forever.gg)",
+      "url": "https://wow-forever.gg/db/items/121/",
+      "retrieved_at": "2026-12-22T01:04:17Z",
+      "status": "match",
+      "availability": "available",
+      "provenance_status": "available",
+      "provenance_source": "client:ItemSparse.OverallQualityID"
+    },
+    {
+      "kind": "item",
       "id": 127,
       "field": "item_level",
       "expected": "1",
@@ -1146,6 +1160,20 @@
       "availability": "available",
       "provenance_status": "available",
       "provenance_source": "client:ItemSparse.Display_lang"
+    },
+    {
+      "kind": "item",
+      "id": 127,
+      "field": "quality",
+      "expected": "Common",
+      "actual": "Common",
+      "source": "WoW Forever (wow-forever.gg)",
+      "url": "https://wow-forever.gg/db/items/127/",
+      "retrieved_at": "2026-12-22T01:04:17Z",
+      "status": "match",
+      "availability": "available",
+      "provenance_status": "available",
+      "provenance_source": "client:ItemSparse.OverallQualityID"
     },
     {
       "kind": "item",
@@ -1177,6 +1205,20 @@
     },
     {
       "kind": "item",
+      "id": 129,
+      "field": "quality",
+      "expected": "Common",
+      "actual": "Common",
+      "source": "WoW Forever (wow-forever.gg)",
+      "url": "https://wow-forever.gg/db/items/129/",
+      "retrieved_at": "2026-12-22T01:04:17Z",
+      "status": "match",
+      "availability": "available",
+      "provenance_status": "available",
+      "provenance_source": "client:ItemSparse.OverallQualityID"
+    },
+    {
+      "kind": "item",
       "id": 139,
       "field": "item_level",
       "expected": "1",
@@ -1205,6 +1247,20 @@
     },
     {
       "kind": "item",
+      "id": 139,
+      "field": "quality",
+      "expected": "Poor",
+      "actual": "Poor",
+      "source": "WoW Forever (wow-forever.gg)",
+      "url": "https://wow-forever.gg/db/items/139/",
+      "retrieved_at": "2026-12-22T01:04:17Z",
+      "status": "match",
+      "availability": "available",
+      "provenance_status": "available",
+      "provenance_source": "client:ItemSparse.OverallQualityID"
+    },
+    {
+      "kind": "item",
       "id": 140,
       "field": "item_level",
       "expected": "1",
@@ -1230,6 +1286,20 @@
       "availability": "available",
       "provenance_status": "available",
       "provenance_source": "client:ItemSparse.Display_lang"
+    },
+    {
+      "kind": "item",
+      "id": 140,
+      "field": "quality",
+      "expected": "Common",
+      "actual": "Common",
+      "source": "WoW Forever (wow-forever.gg)",
+      "url": "https://wow-forever.gg/db/items/140/",
+      "retrieved_at": "2026-12-22T01:04:17Z",
+      "status": "match",
+      "availability": "available",
+      "provenance_status": "available",
+      "provenance_source": "client:ItemSparse.OverallQualityID"
     },
     {
       "kind": "spell",

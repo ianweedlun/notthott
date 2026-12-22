@@ -118,12 +118,12 @@ load traffic; the export path is a single negative check that must be 404.
 
 - `FIELD-SOURCE-MATRIX.md` — field-level and coverage-level source matrix for
   run 04, including every field's source/URL pattern/retrieval time, build/locale
-  applicability, and explicit exclusions (13 item-quality, 15 spell-subtext).
-- `VALIDATION-RUN-04.md` / `scorecard-run04.md` — clean 100-entity / 205-check
-  run with no `--accept`: 205/205 match, 100% provenance, 4 sources.
+  applicability, and explicit exclusions (8 item-quality, 15 spell-subtext).
+- `VALIDATION-RUN-04.md` / `scorecard-run04.md` — clean 100-entity / 210-check
+  run with no `--accept`: 210/210 match, 100% provenance, 4 sources.
 - `PHASE5-CHECKLIST.md` — validation, performance, packaging, observability,
   data-boundary, and launch gates; run 01/02 historical, run 03 clean 97/97,
-  run 04 clean 100/205, and the live measurements are marked.
+  run 04 clean 100/210, and the live measurements are marked.
 - `PHASE5-CLOSURE.md` — P0/P1/P2 evidence inventory, verification commands,
   findings accounting, and remaining/blocked launch gates.
 - `scorecard-template.md` — provenance coverage, uptime, correction turnaround,
@@ -133,9 +133,9 @@ load traffic; the export path is a single negative check that must be 404.
 - `PHASE5-MEASUREMENTS-01.md` — raw 429/redaction/correction/backup/upgrade/self-host
   measurements and their limits.
 
-Run 04 is the current clean validation baseline: 100 entities, 205 checks,
-205/205 match, 0 mismatch, 100% provenance, and no `--accept`; it adds item
-`quality` (20/33) and spell `subtext` (52/67) with the field/source matrix. The
+Run 04 is the current clean validation baseline: 100 entities, 210 checks,
+210/210 match, 0 mismatch, 100% provenance, and no `--accept`; it adds item
+`quality` (25/33) and spell `subtext` (52/67) with the field/source matrix. The
 64-entity run 03 remains the earlier clean slice. Public launch remains NO-GO
 until the rights matrix is re-checked and a separate explicit owner go-ahead is
 recorded. This tooling does not change that.

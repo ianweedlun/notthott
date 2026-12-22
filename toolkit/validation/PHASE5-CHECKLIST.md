@@ -13,11 +13,11 @@ Status: validation run 02 executed with one explicit acceptance (spell 87). Publ
 ## 2. Validation harness
 
 - [x] Run `python -m validation.harness` against the read-only export.
-- [x] Confirm 50–100 entities and the expected check count: run 03 was 64 entities / 97 checks; run 04 is 100 entities / 205 checks (33 item names + 33 item levels + 20 item qualities; 67 spell names + 52 spell subtexts).
+- [x] Confirm 50–100 entities and the expected check count: run 03 was 64 entities / 97 checks; run 04 is 100 entities / 210 checks (33 item names + 33 item levels + 25 item qualities; 67 spell names + 52 spell subtexts).
 - [x] Review every mismatch: run 01/02 spell 87 `Windwalk` vs `Automation Mechanic Immunity` was a WotLK 3.3.5a vs WoW Forever 1.60.1 version mismatch in the expectation, not an export defect; corrected in run 03. No other mismatches.
-- [x] Confirm provenance coverage is reported per check and in the scorecard: run 03 was 97/97 export provenance, 2 sources / 97 external rows; run 04 is 205/205 export provenance, 4 sources / 205 external rows; `scorecard-run03.md` and `scorecard-run04.md`.
+- [x] Confirm provenance coverage is reported per check and in the scorecard: run 03 was 97/97 export provenance, 2 sources / 97 external rows; run 04 is 210/210 export provenance, 4 sources / 210 external rows; `scorecard-run03.md` and `scorecard-run04.md`.
 - [x] Re-run after acceptance: run 02 exits `0` with 96 match / 1 accepted (`spell:87:name`) / 0 unaccepted. The report carries the acceptance reason and the mismatch CSV carries the row (`status=accepted`); the expected CSV and export were not edited.
-- [x] Exit codes: `0` all non-matches explicitly accepted, `1` unaccepted findings, `2` usage/DB/acceptance error. Run 01 exited `1` before acceptance; run 02 exits `0` with acceptance; run 03 exits `0` with no `--accept` (97/97); run 04 exits `0` with no `--accept` (100/205); `2` covered by harness tests (missing URL, client-export source, unknown acceptance, bad reason, and the new quality mapping test).
+- [x] Exit codes: `0` all non-matches explicitly accepted, `1` unaccepted findings, `2` usage/DB/acceptance error. Run 01 exited `1` before acceptance; run 02 exits `0` with acceptance; run 03 exits `0` with no `--accept` (97/97); run 04 exits `0` with no `--accept` (100/210); `2` covered by harness tests (missing URL, client-export source, unknown acceptance, bad reason, and the new quality mapping test).
 
 ### Run 03 — clean 97/97, no `--accept` (prior baseline, 2026-12-22)
 
@@ -27,17 +27,17 @@ Status: validation run 02 executed with one explicit acceptance (spell 87). Publ
 - [x] Record run 01/02 as historical: their spell 87 triage was a WotLK/Forever version mismatch in the expectation, not an export defect.
 - [x] Fill `scorecard-run03.md`; update the closure/PLAN/GOAL/README. Run 02's acceptance is superseded.
 
-### Run 04 — clean 100/205, no `--accept` (2026-12-22)
+### Run 04 — clean 100/210, no `--accept` (2026-12-22)
 
 - [x] Expand entities: 64 → 100 (33 items, 67 spells) by adding 36 new ranked spells; keep the original 33 items and 31 spells.
-- [x] Add fields: item `quality` for 20/33 items (wow-forever.gg quick facts); spell `subtext` for 52/67 spells (ranked/summon); item `name`/`item_level` and spell `name` remain complete. Document the 13 item-quality and 15 spell-subtext exclusions in `FIELD-SOURCE-MATRIX.md`.
-- [x] Run harness with no `--accept`: 205/205 match, 0 mismatch, 205/205 provenance, 4 sources (Wowhead 87, Wiki 9, WoW Forever item pages 21, class ability lists 88), exit `0`; mismatch CSV header only.
+- [x] Add fields: item `quality` for 25/33 items (wow-forever.gg quick facts); spell `subtext` for 52/67 spells (ranked/summon); item `name`/`item_level` and spell `name` remain complete. Document the 8 item-quality and 15 spell-subtext exclusions in `FIELD-SOURCE-MATRIX.md`.
+- [x] Run harness with no `--accept`: 210/210 match, 0 mismatch, 210/210 provenance, 4 sources (Wowhead 87, Wiki 9, WoW Forever item pages 26, class ability lists 88), exit `0`; mismatch CSV header only.
 - [x] Correct one expectation error found on the way: item 44 quality `Common` → `Poor` (wow-forever.gg page and export agree); the export was not edited.
 - [x] Fill `scorecard-run04.md`, `FIELD-SOURCE-MATRIX.md`, and update closure/PLAN/GOAL/README. Run 03 remains the prior clean 64/97 baseline.
 
 ## 3. Performance and load
 
-Real-export evidence is in `RUN-LOG-real-export.md` (1.60.1.71542, 156,938,240 bytes; LIKE search p50 6.110 ms → FTS5 trigram 0.184 ms; 200-request/10-concurrency load p50 237.5 → 221.3 ms, 0 errors, search cap 20, `/api/v1/export` 404). Live measurements are in `PHASE5-MEASUREMENTS-01.md`; run 03 (clean 97/97, no `--accept`) is in `VALIDATION-RUN-03.md` and `scorecard-run03.md`; run 04 (clean 100/205, no `--accept`) is in `VALIDATION-RUN-04.md` / `scorecard-run04.md` / `FIELD-SOURCE-MATRIX.md`; run 02 is historical.
+Real-export evidence is in `RUN-LOG-real-export.md` (1.60.1.71542, 156,938,240 bytes; LIKE search p50 6.110 ms → FTS5 trigram 0.184 ms; 200-request/10-concurrency load p50 237.5 → 221.3 ms, 0 errors, search cap 20, `/api/v1/export` 404). Live measurements are in `PHASE5-MEASUREMENTS-01.md`; run 03 (clean 97/97, no `--accept`) is in `VALIDATION-RUN-03.md` and `scorecard-run03.md`; run 04 (clean 100/210, no `--accept`) is in `VALIDATION-RUN-04.md` / `scorecard-run04.md` / `FIELD-SOURCE-MATRIX.md`; run 02 is historical.
 
 - [x] Benchmark detail/search on the real export (or a permissioned copy); record p50/p95/max. Item 0.082 ms, spell 0.045 ms; FTS5 search 0.218 ms vs LIKE 6.367 ms (Worn).
 - [x] Review query plans; add suggested indexes only on a copy/permissioned export. Plain indexes do not help leading-wildcard `LIKE`; use the optional FTS5 trigram sidecar (`search-index` + `serve --fts-db`).
@@ -78,7 +78,7 @@ Real-export evidence is in `RUN-LOG-real-export.md` (1.60.1.71542, 156,938,240 b
 
 **Owner go-ahead:** ____________________  Date: __________  Scope: __________
 
-**Launch status:** NO-GO. Run 04 is clean 100/205 with no `--accept` against a fresh re-export: 205/205 match, 0 mismatch, 205/205 provenance, 4 sources. The 100-entity target is met, but item quality is 20/33 and spell subtext 52/67 with the rest explicitly excluded; rights G1–G8 plus the owner go-ahead remain open. Run 01/02/03 are historical/superseded baselines.
+**Launch status:** NO-GO. Run 04 is clean 100/210 with no `--accept` against a fresh re-export: 210/210 match, 0 mismatch, 210/210 provenance, 4 sources. The 100-entity target is met, but item quality is 25/33 and spell subtext 52/67 with the rest explicitly excluded; rights G1–G8 plus the owner go-ahead remain open. Run 01/02/03 are historical/superseded baselines.
 
 ## 7. Closure
 

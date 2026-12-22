@@ -1,9 +1,9 @@
-# Validation run 04 — 100 entities, 205 checks, clean
+# Validation run 04 — 100 entities, 210 checks, clean
 
 Date: 2026-12-22. Build: `wowf` `1.60.1.71542`, locale `enUS`, schema_version `2`.
 Export: `/tmp/reexport-spell87/wowf-1.60.1.71542.sqlite` (156,950,528 bytes),
 a fresh `forever-db export` from the local install with its DBCache.
-Expected: `validation/expected.run04.csv` (205 rows; 100 distinct entities).
+Expected: `validation/expected.run04.csv` (210 rows; 100 distinct entities).
 Report: `validation/validation-report-run04.json`.
 Mismatches: `validation/mismatches-run04.csv` (header only).
 Field/source matrix: `validation/FIELD-SOURCE-MATRIX.md`.
@@ -20,7 +20,7 @@ Run 03 was 64 entities / 97 checks (33 items × `name` + `item_level`; 31 spells
 The 100 entities are the original 33 items plus 31 original spells (64), plus 36
 new ranked spells (67 spells total). No new item entities were added; the extra
 fields on the existing 33 items and the 36 new spells are what take the check
-count from 97 to 205.
+count from 97 to 210.
 
 ## Command (no `--accept`)
 
@@ -41,12 +41,12 @@ Exit status is `0`.
 | Metric | Value |
 |---|---|
 | Entities | 100 (33 items, 67 spells) |
-| Checks | 205 (33 item names + 33 item levels + 20 item qualities; 67 spell names + 52 spell subtexts) |
-| Match | 205 |
+| Checks | 210 (33 item names + 33 item levels + 25 item qualities; 67 spell names + 52 spell subtexts) |
+| Match | 210 |
 | Mismatch | 0 |
 | Unaccepted findings | 0 |
-| Expected-source coverage | 205/205 external rows; 4 sources: Wowhead (WotLK) 87, Warcraft Wiki 9, WoW Forever item pages 21, WoW Forever class ability lists 88 |
-| Export provenance available | 205/205 (ratio 1.0) |
+| Expected-source coverage | 210/210 external rows; 4 sources: Wowhead (WotLK) 87, Warcraft Wiki 9, WoW Forever item pages 26, WoW Forever class ability lists 88 |
+| Export provenance available | 210/210 (ratio 1.0) |
 | Exit code | 0 |
 
 The mismatch CSV contains only the header: no accepted or unaccepted finding.
@@ -55,8 +55,8 @@ The mismatch CSV contains only the header: no accepted or unaccepted finding.
 
 - The harness supports the new `quality` item field (client
   `ItemSparse.OverallQualityID` mapped to its published label) and the existing
-  spell `subtext` field, and accepts 100 entities / 205 checks.
-- A clean no-`--accept` run reaches 100 entities and 205/205 matches with full
+  spell `subtext` field, and accepts 100 entities / 210 checks.
+- A clean no-`--accept` run reaches 100 entities and 210/210 matches with full
   provenance and full expected-source coverage.
 - The expansion is not an artifact of `--accept`: no acceptance was used, and the
   mismatch CSV is header-only.
@@ -67,7 +67,7 @@ The mismatch CSV contains only the header: no accepted or unaccepted finding.
 ## Known gaps / limits
 
 - 100 curated entities, not a random or statistically representative sample.
-- Item quality is available for 20/33 items; the other 13 items' wow-forever.gg
+- Item quality is available for 25/33 items; the other 8 items' wow-forever.gg
   pages do not publish quick facts, so quality is omitted (not guessed). Item
   `name`/`item_level` remain 33/33.
 - Spell `subtext` is available for 52/67 spells; the other 15 are non-ranked and
