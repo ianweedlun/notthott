@@ -55,13 +55,15 @@ def make_db(path: str) -> None:
         [
             (25, 2, 7, 1, 21, 135274),
             (17, 4, 4, 0, 0, 0),
+            (18, 2, 7, 1, 21, 135274),
         ],
     )
     conn.executemany(
         "INSERT INTO ItemSparse(ID, Display_lang, Description_lang, ItemLevel, RequiredLevel, "
         "OverallQualityID, InventoryType) VALUES (?,?,?,?,?,?,?)",
         [
-            (25, "Worn Shortsword", "A worn shortsword.", 2, 1, 1, 21),
+            (25, "Worn Shortsword", "", 2, 1, 1, 21),
+            (18, "Test Sword", "A test sword.", 5, 5, 2, 21),
         ],
     )
     conn.executemany(
@@ -69,9 +71,10 @@ def make_db(path: str) -> None:
         [
             (1, "", "", ""),
             (2, "Sub", "Desc", "Aura"),
+            (3, None, None, None),
         ],
     )
-    conn.executemany("INSERT INTO SpellName(ID, Name_lang) VALUES (?,?)", [(1, "Word of Recall (OLD)"), (2, "Spark")])
+    conn.executemany("INSERT INTO SpellName(ID, Name_lang) VALUES (?,?)", [(1, "Word of Recall (OLD)"), (2, "Spark"), (3, "Test Null")])
     conn.executemany(
         "INSERT INTO _hotfixes(table_name, record_id, push_id, status, action) VALUES (?,?,?,?,?)",
         [
@@ -100,11 +103,21 @@ class ToolkitTests(unittest.TestCase):
         conn.close()
         self.assertEqual(rec["availability"], "available")
         self.assertEqual(rec["fields"]["name"], "Worn Shortsword")
+        self.assertEqual(rec["fields"]["description"], "")
         self.assertEqual(rec["fields"]["item_level"], 2)
         self.assertEqual(rec["missing"], [])
         self.assertEqual(rec["gaps"], [])
         self.assertEqual(rec["provenance"]["name"]["source"], "client:ItemSparse.Display_lang")
         self.assertEqual(rec["provenance"]["name"]["status"], "available")
+
+    def test_item_empty_description_is_available(self):
+        conn = schema.connect(self.db)
+        rec = schema.item(conn, 25)
+        conn.close()
+        self.assertEqual(rec["availability"], "available")
+        self.assertEqual(rec["fields"]["description"], "")
+        self.assertEqual(rec["missing"], [])
+        self.assertEqual(rec["gaps"], [])
 
     def test_item_partial_without_sparse(self):
         conn = schema.connect(self.db)
@@ -127,12 +140,27 @@ class ToolkitTests(unittest.TestCase):
 
     def test_spell_partial_text(self):
         conn = schema.connect(self.db)
-        rec = schema.spell(conn, 1)
+        rec = schema.spell(conn, 3)
         conn.close()
         self.assertEqual(rec["availability"], "partial")
-        self.assertEqual(rec["fields"]["name"], "Word of Recall (OLD)")
+        self.assertEqual(rec["fields"]["name"], "Test Null")
+        self.assertIsNone(rec["fields"]["subtext"])
+        self.assertIsNone(rec["fields"]["description"])
+        self.assertIsNone(rec["fields"]["aura_description"])
         self.assertEqual(set(rec["missing"]), {"subtext", "description", "aura_description"})
         self.assertEqual(rec["gaps"], ["spell_text_missing"])
+
+    def test_spell_empty_text_is_available(self):
+        conn = schema.connect(self.db)
+        rec = schema.spell(conn, 1)
+        conn.close()
+        self.assertEqual(rec["availability"], "available")
+        self.assertEqual(rec["fields"]["name"], "Word of Recall (OLD)")
+        self.assertEqual(rec["fields"]["subtext"], "")
+        self.assertEqual(rec["fields"]["description"], "")
+        self.assertEqual(rec["fields"]["aura_description"], "")
+        self.assertEqual(rec["missing"], [])
+        self.assertEqual(rec["gaps"], [])
 
     def test_spell_available(self):
         conn = schema.connect(self.db)
@@ -182,7 +210,7 @@ class ToolkitTests(unittest.TestCase):
         self.assertEqual(m["hotfix"]["entries"]["delete"], 1)
         self.assertEqual(m["hotfix"]["entries"]["revert"], 1)
         self.assertEqual(m["hotfix"]["entries"]["ignored"], 1)
-        self.assertEqual(m["tables"]["data_rows"], 7)
+        self.assertEqual(m["tables"]["data_rows"], 11)
         self.assertEqual(m["export"]["skipped_rows"], 595)
         self.assertEqual(m["export"]["runtime_s"], 8.87)
         self.assertEqual(m["gaps"]["total"], 13)

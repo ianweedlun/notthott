@@ -62,7 +62,8 @@ def _prov(source: str, m: dict[str, str], status: str = "available") -> dict[str
 
 
 def _clean(value: Any) -> Any:
-    return value if value not in (None, "") else None
+    """NULL is missing; "" is an explicit no-text value, not a data gap."""
+    return value
 
 
 def _not_found(kind: str, ident: int, m: dict[str, str], gap: str | None) -> dict[str, Any]:
@@ -113,7 +114,7 @@ def item(conn: sqlite3.Connection, item_id: int) -> dict[str, Any]:
     else:
         gaps.append("item_sparse_missing")
 
-    missing = [f for f in ("name", "description", "item_level", "required_level", "quality_id") if fields[f] is None]
+    missing = [f for f in ("class_id", "subclass_id", "name", "description", "item_level", "required_level", "quality_id") if fields[f] is None]
     if "name" in missing and "item_sparse_missing" not in gaps:
         gaps.append("item_name_missing")
 

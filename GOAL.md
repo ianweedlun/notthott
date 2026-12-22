@@ -6,7 +6,7 @@ Make Notthott reproducible and shippable without pretending completeness. It is 
 
 ## Current state (2026-12-21)
 
-Phases 0–3 are done:
+Phases 0–4 are done:
 
 - Durable plan/legal position and this session goal in the repo.
 - Local install/DBCache hotfix spike for `wowf` `1.60.1.71542` (enUS): 46,826 upserts /
@@ -18,20 +18,25 @@ Phases 0–3 are done:
   `/home/ian/wow-kb/notthott-schema-toolkit-spike.md`.
 - Legal/rights gate — complete 2026-12-21: matrix
   `/home/ian/wow-kb/notthott-legal-rights-matrix.md`, committed summary `LEGAL-GATE.md`;
-  public launch NO-GO, phase 4 conditional private GO.
+  owner says it is not a blocker for private work; public launch is a separate go-ahead.
+- Phase 4 vertical-slice spec — complete 2026-12-21: `VERTICAL-SLICE.md` (scope,
+  core/optional fields, availability/provenance, API/CLI, corrections/audit, self-host,
+  acceptance criteria, backlog). Item 25 empty-vs-NULL fix in `toolkit/`; 15 tests pass;
+  build backlog next.
 
 Commits: `ca92c12` (hotfix results), `6226de8` (toolkit spike), `69c54d1` (phase 3 legal gate).
 
-Remaining: phase 4 vertical slice, phase 5 validate/launch. Phase 3 legal/rights gate complete 2026-12-21; public launch NO-GO.
+Remaining: phase 5 validate/launch plan; build execution from the phase 4 backlog. Phase 4 spec complete 2026-12-21; item 25 fix in `toolkit/`.
 
 ## Use this in a new session
 
-**This session's objective:** Drive `PLAN.md` from phase 4 onward, in order. The phase 3
-legal gate is complete; public launch remains NO-GO until G1–G8 clear. Do not skip the
-legal gate to build the vertical slice. One phase per session unless the user asks for more;
+**This session's objective:** Drive `PLAN.md` from phase 5 onward, in order. The phase 3
+legal gate is complete and the phase 4 vertical-slice spec is done; the legal gate is not a
+blocker for private work, and public launch needs a separate explicit go-ahead. Do not skip
+the build backlog to plan validation. One phase per session unless the user asks for more;
 finish each phase by updating `PLAN.md`/`GOAL.md` and committing.
 
-### Phase 3 — Legal/rights gate (first)
+### Phase 3 — Legal/rights gate (done)
 
 1. Inventory asset types: client DB2/hotfix data, client art/icons, screenshots, API/news/
    patch notes, community annotations, code/schema, exported metadata.
@@ -48,7 +53,7 @@ finish each phase by updating `PLAN.md`/`GOAL.md` and committing.
    decisions, and an explicit go/no-go for phase 4. Do not publish data, art, or a dependent
    API while rights are unresolved.
 
-### Phase 4 — Vertical-slice plan (after the legal gate)
+### Phase 4 — Vertical-slice plan (spec complete)
 
 1. Scope one build (`1.60.1.71542`, enUS) and the launch wedge: item/spell search + detail,
    build/locale/hotfix banner, field-level provenance, explicit
@@ -58,7 +63,8 @@ finish each phase by updating `PLAN.md`/`GOAL.md` and committing.
    partial for an empty description), the API/CLI surface, rate limits/no bulk, self-host
    docs, and the correction/review workflow.
 3. Output: vertical-slice spec, acceptance criteria, and implementation backlog; update
-   `PLAN.md`; commit. No public site until the legal gate is clear.
+   `PLAN.md`; commit. No public deployment; public launch needs a separate explicit owner
+   go-ahead.
 
 ### Phase 5 — Validation/launch plan (after phase 4)
 
@@ -68,8 +74,8 @@ finish each phase by updating `PLAN.md`/`GOAL.md` and committing.
 2. Output: validation/launch checklist and scorecard template; update `PLAN.md`; commit.
 
 **Done when:** each phase has its artifact, `PLAN.md`/`GOAL.md` are updated, work is
-committed, and the next gate is explicit. If scope/legal/version is unclear, stop and ask
-rather than fake completeness.
+committed, and the next gate is explicit. If scope/version is unclear, stop and ask rather
+than fake completeness.
 
 ## Do not redo the completed spikes
 
@@ -86,4 +92,4 @@ one-session deliverable.
 
 No fake completeness; no bulk client data/asset packs; display-only by default; spike before
 public site; community annotations never override oracles; stop and ask when scope/legal/
-version is unclear; keep spike DBs private; do not publish until the legal gate clears.
+version is unclear; keep spike DBs private; public launch needs a separate explicit go-ahead.

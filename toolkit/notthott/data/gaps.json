@@ -35,14 +35,14 @@
     },
     {
       "id": "item_name_missing",
-      "title": "Item with empty Display_lang",
+      "title": "Item with NULL Display_lang",
       "layer": "client",
       "scope": "item",
       "status": "open",
       "evidence": "0 rows in the current hotfix export; guard rail for future builds",
       "impact": "Item name is not available; search/detail would show an explicit gap.",
       "workaround": "Return name=null with status not_available and this gap.",
-      "next_step": "Alert if non-zero on a future spike; treat as data-quality issue."
+      "next_step": "Alert if non-zero on a future spike; treat as data-quality issue. Empty Display_lang is an explicit value, not this gap."
     },
     {
       "id": "spell_missing_row",
@@ -57,14 +57,14 @@
     },
     {
       "id": "spell_text_missing",
-      "title": "Spell with empty subtext/description/aura description",
+      "title": "Spell with NULL subtext/description/aura description",
       "layer": "client",
       "scope": "spell",
       "status": "accepted",
-      "evidence": "Spell 1 has a name but empty NameSubtext_lang/Description_lang/AuraDescription_lang",
+      "evidence": "0 rows in the current hotfix export; empty strings are explicit no-text values, not this gap",
       "impact": "Spell text is not available; the spell is still returned as partial.",
       "workaround": "Return available name with explicit missing text fields.",
-      "next_step": "Map text fields in the vertical slice; do not infer text from other tables."
+      "next_step": "Map text fields in the vertical slice; do not infer text from other tables. Treat NULL as missing and empty string as an explicit no-text value."
     },
     {
       "id": "spell_name_missing",
