@@ -391,6 +391,17 @@ class QuestApiTests(QuestServeMixin, unittest.TestCase):
             status, data, _ = self._get(path)
             self.assertEqual(status, 400, path)
             self.assertEqual(data["error"], "invalid_id", path)
+        # A 20-digit id overflows sqlite's int64 bind; it must be a clean
+        # 400 JSON, never a dropped connection (API and HTML routes alike).
+        huge = "99999999999999999999"
+        for path in (f"/api/v1/quests/{huge}", f"/api/v1/npcs/{huge}",
+                     f"/api/v1/objects/{huge}", f"/api/v1/items/{huge}",
+                     f"/api/v1/spells/{huge}", f"/quests/{huge}",
+                     f"/npcs/{huge}", f"/objects/{huge}",
+                     f"/items/{huge}", f"/spells/{huge}", f"/zones/{huge}"):
+            status, data, _ = self._get(path)
+            self.assertEqual(status, 400, path)
+            self.assertEqual(data, {"error": "invalid_id"}, path)
 
     def test_no_world_db_is_503(self):
         _, port = self._start(world_db=None)
@@ -435,6 +446,31 @@ class QuestApiTests(QuestServeMixin, unittest.TestCase):
         self.assertEqual(data["world"]["source_commit"], "ffffffffffffffffffffffffffffffffffffffff")
         self.assertEqual(data["provenance"]["title"]["build"], "9.9.9")
         self.assertIn("9.9.9", data["world"]["pin_note"])
+        # 9.9.9 vs the client build do not share a build line: the note must
+        # not claim they are on the same line (A3, computed not hard-coded).
+        self.assertNotIn("same 9.9.9 line", data["world"]["pin_note"])
+        self.assertNotIn("same 1.60.1 line", data["world"]["pin_note"])
+        self.assertIn("different build line", data["world"]["pin_note"])
+
+    def test_equal_builds_no_pin_mismatch(self):
+        alt = str(Path(self.tmp.name) / "world-equal.sqlite")
+        shutil.copy(self.world, alt)
+        conn = sqlite3.connect(alt)
+        conn.execute(
+            "UPDATE import_meta SET value=?, target_build=? WHERE key='target_build'",
+            (CLIENT_BUILD, CLIENT_BUILD),
+        )
+        conn.execute(
+            "UPDATE import_meta SET target_build=? WHERE key != 'target_build'",
+            (CLIENT_BUILD,),
+        )
+        conn.commit()
+        conn.close()
+        _, port = self._start(world_db=alt)
+        status, data, _ = self._get("/api/v1/quests/9001", port=port)
+        self.assertEqual(status, 200)
+        self.assertFalse(data["world"]["pin_mismatch"])
+        self.assertNotIn("same", data["world"]["pin_note"])
 
     def test_openapi_quest_record_validates(self):
         if yaml is None:
@@ -488,12 +524,18 @@ class QuestHtmlTests(QuestServeMixin, unittest.TestCase):
         self.assertNotIn('href="/">Search</a>', body)
         self.assertIn('<a class="t" href="/api/v1/quests/9001">JSON</a>', body)
         self.assertIn('<p class="badge good">AVAILABLE</p>', body)
-        # pin note outside the disclosure, both builds + QuestieDB + IDs not adjusted
-        outside = body.split("<details")[0]
-        self.assertIn(TARGET_BUILD, outside)
-        self.assertIn(CLIENT_BUILD, outside)
-        self.assertIn("QuestieDB", outside)
-        self.assertIn("IDs are not adjusted", outside)
+        # G1a: h1 is the title only; the record ID is visible outside the h1
+        # (Details ID row) and outside the disclosure.
+        self.assertIn('<span class="fl">ID</span><span class="fv">9001</span>', body)
+        self.assertLess(body.index('<span class="fl">ID</span>'), body.index("<details>"))
+        # pin note: quiet provenance footer AFTER the disclosure (QA-06
+        # RED-06-1), still outside the disclosure with both builds +
+        # QuestieDB + IDs not adjusted (G1).
+        self.assertNotIn(TARGET_BUILD, body.split("<h2>Details</h2>")[0])
+        footer = body.split('class="record-provenance"', 1)[1]
+        self.assertGreater(body.index('class="record-provenance"'), body.index("</details>"))
+        for needle in (TARGET_BUILD, CLIENT_BUILD, "QuestieDB", "IDs are not adjusted"):
+            self.assertIn(needle, footer)
         # links
         self.assertIn('href="/npcs/111"', body)
         self.assertIn('href="/npcs/222"', body)
@@ -534,6 +576,24 @@ class QuestHtmlTests(QuestServeMixin, unittest.TestCase):
             px = float(value) * (16 if unit in ("rem", "em") else 1)
             self.assertGreaterEqual(px, 11, f"font-size {value}{unit}")
         self.assertNotIn("0 0 ", body)  # no zero-offset chromatic glow shorthand
+
+    def test_word_labels_at_least_12px_and_heading_wrap(self):  # G11
+        status, _, body = self._get("/quests/9001")
+        self.assertEqual(status, 200)
+        for selector in (r"\.mpill", r"\.mode-pill", r"\.t", r"\.tab \.cnt",
+                         r"\.srow \.kind", r"\.source-chip"):
+            m = re.search(selector + r"\s*\{[^}]*font-size:\s*([0-9.]+)px", body)
+            self.assertIsNotNone(m, selector)
+            self.assertGreaterEqual(float(m.group(1)), 12, selector)
+        m = re.search(r"h1\s*\{[^}]*\}", body)
+        self.assertIsNotNone(m)
+        self.assertIn("overflow-wrap: anywhere", m.group(0))
+
+    def test_search_has_h1(self):  # G11: heading levels start at h1
+        for path in ("/search", "/search?q=Synthetic"):
+            status, _, body = self._get(path)
+            self.assertEqual(status, 200, path)
+            self.assertIn("<h1>Search</h1>", body, path)
 
     def test_objective_missing_page(self):
         status, _, body = self._get("/quests/9002")

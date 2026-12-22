@@ -250,13 +250,28 @@ def world_meta(wconn: sqlite3.Connection) -> dict[str, Any]:
     }
 
 
+def _build_line(version: object) -> str | None:
+    """First three numeric dot-parts of a build string (``1.60.1``), else None."""
+    if not isinstance(version, str):
+        return None
+    parts = version.split(".")
+    if len(parts) < 3 or not all(part.isdigit() for part in parts[:3]):
+        return None
+    return ".".join(parts[:3])
+
+
 def world_block(wmeta: dict[str, Any], client_version: str | None) -> dict[str, Any]:
     target = wmeta.get("target_build")
     mismatch = target != client_version
     if mismatch:
+        line = _build_line(target)
+        if line is not None and line == _build_line(client_version):
+            relation = f"same {line} line, different build"
+        else:
+            relation = "different build line"
         note = (
             f"World layer: QuestieDB Forever targets build {target}; this client export is build "
-            f"{client_version} — same 1.60.1 line, different build. IDs are not adjusted across the gap."
+            f"{client_version} — {relation}. IDs are not adjusted across the gap."
         )
     else:
         note = (

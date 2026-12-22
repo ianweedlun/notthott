@@ -55,6 +55,34 @@ RATE_WINDOW_SECONDS = 60.0
 def _record_path(kind: str, ident: int | str) -> str:
     return f"/{KIND_ROUTES.get(kind, f'{kind}s')}/{int(ident)}"
 
+
+# sqlite binds only signed 64-bit integers; a longer numeric path id would
+# raise OverflowError at bind time and drop the connection. Guard every
+# path id before it reaches SQL.
+_MAX_SQLITE_INT = 2**63 - 1
+
+
+def _parse_path_id(raw: str) -> int | None:
+    """Positive sqlite-range int for a path segment, else None (invalid)."""
+    if not re.fullmatch(r"[+-]?[0-9]+", raw or ""):
+        return None
+    try:
+        value = int(raw)
+    except (ValueError, OverflowError):
+        return None
+    return value if 1 <= value <= _MAX_SQLITE_INT else None
+
+
+def _numeric_out_of_sqlite_range(raw: str) -> bool:
+    """True when a numeric path segment falls outside the sqlite int64 range."""
+    if not re.fullmatch(r"[+-]?[0-9]+", raw or ""):
+        return False
+    try:
+        value = int(raw)
+    except (ValueError, OverflowError):
+        return True
+    return not (-_MAX_SQLITE_INT - 1 <= value <= _MAX_SQLITE_INT)
+
 # CORS is deliberately minimal and read-only: the JSON API is public and
 # credential-free, so a wildcard origin is enough. Nothing is emitted for HTML
 # paths or non-GET methods. The embed script is public static JS and carries
@@ -150,7 +178,7 @@ _SHELL_CSS = """
   .minibar:focus-within { border-color: var(--accent); outline: 1px solid rgba(94,185,138,.35); outline-offset: 2px; }
   .minibar input { flex: 1; background: transparent; border: 0; outline: 0; color: var(--fg); font-size: 13.5px; font-family: inherit; padding: 6px 0; min-width: 0; min-height: 24px; }
   .minibar input::placeholder { color: #868b93; }
-  .mpill { font-size: 11px; font-weight: 700; letter-spacing: .06em; border-radius: 999px; padding: 6px 12px; min-height: 24px;
+  .mpill { font-size: 12px; font-weight: 700; letter-spacing: .06em; border-radius: 999px; padding: 6px 12px; min-height: 24px;
     background: var(--panel2); color: var(--dim); border: 1px solid var(--line); cursor: pointer; font-family: inherit; white-space: nowrap; }
   .mpill.ask { background: var(--accent-dim); color: var(--accent); border-color: rgba(94,185,138,.35); }
   .minidrop { position: absolute; top: calc(100% + 8px); left: 0; right: 0; min-width: 320px; background: var(--panel);
@@ -168,7 +196,7 @@ _SHELL_CSS = """
   .maskrow, .ask-row { background: linear-gradient(90deg, var(--accent-dim), transparent 70%); }
   .ask-row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; cursor: pointer; text-decoration: none;
     border-bottom: 1px solid var(--line); min-height: 24px; color: var(--fg); }
-  .mtag, .ask-row .tag { font-size: 11px; font-weight: 700; letter-spacing: .08em; color: var(--accent);
+  .mtag, .ask-row .tag { font-size: 12px; font-weight: 700; letter-spacing: .08em; color: var(--accent);
     border: 1px solid rgba(94,185,138,.4); border-radius: 5px; padding: 3px 8px; text-transform: uppercase; }
   .mgo, .ask-row .go { margin-left: auto; color: var(--accent); font-size: 12.5px; }
   .mtile, .ric { width: 20px; height: 20px; border-radius: 4px; flex: none; position: relative; overflow: hidden;
@@ -176,10 +204,10 @@ _SHELL_CSS = """
   .mtile .noicon, .ric .noicon { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center;
     color: var(--dim); font-size: 12px; font-weight: 700; line-height: 1; }
   .mtile img, .ric img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  .mkind, .row .kind { font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); flex: none; }
+  .mkind, .row .kind { font-family: var(--mono); font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); flex: none; }
   .row .kind.spell { color: var(--spell); }
   .mname, .row .n { flex: 1; font-size: 14px; font-weight: 550; min-width: 0; overflow-wrap: anywhere; }
-  .mid, .row .id { font-family: var(--mono); font-size: 11px; color: var(--muted); flex: none; margin-left: auto; }
+  .mid, .row .id { font-family: var(--mono); font-size: 12px; color: var(--muted); flex: none; margin-left: auto; }
   .mempty, .empty-row { padding: 12px 16px; font-size: 13px; color: var(--muted); }
   .mviewall, .viewall { display: block; text-align: center; padding: 10px; font-size: 12.5px; font-weight: 650;
     color: var(--accent); text-decoration: none; background: var(--panel2); min-height: 24px; }
@@ -205,7 +233,7 @@ _SHELL_CSS = """
   .hero-h em { color: var(--accent); font-style: italic; }
   .sub { text-align: center; color: #a7adb6; margin-top: 10px; font-size: 15px; }
   .sub.left { text-align: left; }
-  h1 { font-size: 28px; font-weight: 650; letter-spacing: -.02em; }
+  h1 { font-size: 28px; font-weight: 650; letter-spacing: -.02em; overflow-wrap: anywhere; }
   h2 { font-size: 16px; font-weight: 650; }
   .omniwrap { position: relative; max-width: 620px; margin: 34px auto 0; }
   .omni { display: flex; align-items: center; background: var(--panel); border: 1px solid var(--line);
@@ -215,10 +243,10 @@ _SHELL_CSS = """
   .omni input { flex: 1; background: transparent; border: 0; outline: 0; font-size: 16.5px; color: var(--fg);
     font-family: inherit; padding: 10px 4px; min-width: 0; min-height: 24px; }
   .omni input::placeholder { color: #868b93; }
-  .mode-pill { font-size: 11.5px; font-weight: 600; letter-spacing: .04em; border-radius: 999px; padding: 6px 12px; min-height: 24px;
+  .mode-pill { font-size: 12px; font-weight: 600; letter-spacing: .04em; border-radius: 999px; padding: 6px 12px; min-height: 24px;
     background: var(--panel2); color: var(--dim); border: 1px solid var(--line); transition: all .15s; white-space: nowrap; cursor: pointer; font-family: inherit; }
   .mode-pill.ask { background: var(--accent-dim); color: var(--accent); border-color: rgba(94,185,138,.35); }
-  .omni kbd { font-family: var(--mono); font-size: 11px; color: var(--dim); border: 1px solid var(--line);
+  .omni kbd { font-family: var(--mono); font-size: 12px; color: var(--dim); border: 1px solid var(--line);
     border-radius: 5px; padding: 3px 7px; margin-left: 10px; }
   .qclear { display: none; flex: none; align-items: center; justify-content: center; width: 28px; height: 28px;
     border-radius: 999px; border: 1px solid transparent; background: transparent; color: var(--dim);
@@ -235,7 +263,7 @@ _SHELL_CSS = """
   .ask-hint { display: none; margin-top: 10px; font-size: 13px; color: var(--muted);
     border: 1px solid rgba(94,185,138,.3); background: var(--accent-dim); border-radius: 8px; padding: 10px 14px; }
   .ask-hint.show { display: block; }
-  .crumb { font-size: 13px; color: #a7adb6; }
+  .crumb { font-size: 13px; color: #a7adb6; overflow-wrap: anywhere; }
   .crumb a { color: #b6bbc3; text-decoration: none; display: inline-block; padding: 8px 4px; min-height: 24px; }
   .crumb a:hover { color: var(--accent); }
   .crumb .sep { margin: 0 7px; color: var(--line2); }
@@ -248,19 +276,19 @@ _SHELL_CSS = """
     cursor: pointer; border: 1px solid transparent; border-bottom: 0; background: transparent; font-family: inherit; text-decoration: none; display: inline-flex; align-items: center; }
   .tab:hover { color: var(--fg); }
   .tab.on { color: var(--accent); background: var(--panel2); border-color: var(--line2); }
-  .tab .cnt { font-family: var(--mono); font-size: 11px; color: var(--dim); margin-left: 5px; }
+  .tab .cnt { font-family: var(--mono); font-size: 12px; color: var(--dim); margin-left: 5px; }
   .tab.on .cnt { color: var(--accent); }
   .results { margin-top: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); overflow: hidden; }
   .srow { display: flex; align-items: center; gap: 12px; padding: 11px 18px; border-bottom: 1px solid var(--line);
     color: inherit; text-decoration: none; min-height: 24px; }
   .srow:last-child { border-bottom: 0; }
   .srow:hover { background: var(--panel2); }
-  .srow .kind { font-family: var(--mono); font-size: 11px; color: var(--dim); border: 1px solid var(--line);
+  .srow .kind { font-family: var(--mono); font-size: 12px; color: var(--dim); border: 1px solid var(--line);
     border-radius: 5px; padding: 3px 7px; text-transform: uppercase; letter-spacing: .05em; min-width: 46px; text-align: center; flex: none; }
   .srow .kind.spell { color: var(--spell); border-color: #2b3a52; }
   .srow .n { font-size: 14.5px; font-weight: 550; min-width: 0; overflow-wrap: anywhere; }
-  .srow .id { font-family: var(--mono); font-size: 11.5px; color: var(--dim); margin-left: auto; flex: none; }
-  .dep { font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--amber);
+  .srow .id { font-family: var(--mono); font-size: 12px; color: var(--dim); margin-left: auto; flex: none; }
+  .dep { font-family: var(--mono); font-size: 12px; font-weight: 700; letter-spacing: .06em; color: var(--amber);
     border: 1px solid rgba(201,168,106,.4); border-radius: 5px; padding: 2px 7px; flex: none; }
   .capnote { margin-top: 14px; font-size: 13px; color: var(--muted); border: 1px solid var(--line);
     background: var(--panel); border-radius: 8px; padding: 11px 15px; }
@@ -287,8 +315,8 @@ _SHELL_CSS = """
   .idchip { font-family: var(--mono); font-size: 13px; color: var(--muted); background: var(--panel);
     border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; }
   .idchip.spell { color: var(--spell); }
-  .typeline { color: var(--muted); font-size: 14.5px; margin-top: 6px; }
-  .firstline { margin-top: 10px; font-size: 15px; color: var(--fg); }
+  .typeline { color: var(--muted); font-size: 14.5px; margin-top: 6px; overflow-wrap: anywhere; }
+  .firstline { margin-top: 10px; font-size: 15px; color: var(--fg); overflow-wrap: anywhere; }
   .banner-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; align-items: baseline; }
   .b { font-family: var(--mono); font-size: 12px; padding: 2px 0; color: #8f959e; }
   .b b { color: #c8ccd3; font-weight: 600; }
@@ -311,24 +339,24 @@ _SHELL_CSS = """
   .fv.empty { color: var(--muted); font-weight: 400; font-style: italic; }
   .prov { display: none; padding: 2px 18px 14px; margin-top: -1px; }
   .frow.open + .prov { display: flex; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
-  .prov span { font-family: var(--mono); font-size: 11px; color: var(--muted); background: var(--panel);
+  .prov span { font-family: var(--mono); font-size: 12px; color: var(--muted); background: var(--panel);
     border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; overflow-wrap: anywhere; }
   .prov span b { color: var(--fg); font-weight: 600; }
   table { border-collapse: collapse; width: 100%; margin: 10px 0 16px; }
   th, td { border-bottom: 1px solid var(--line); padding: 9px 12px; text-align: left; vertical-align: top; font-size: 13.5px; overflow-wrap: anywhere; }
   th { color: #a7adb6; font-weight: 600; width: 13rem; }
   .area-bars { margin: 14px 0 6px; }
-  .area-bar-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 11px; }
+  .area-bar-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 12px; }
   .area-band { min-width: 3.2em; color: var(--muted); font-family: var(--mono); }
-  .area-bar { background: var(--accent-dim); color: var(--accent); border-radius: 4px; padding: 2px 8px; min-width: 2em; font-size: 11px; white-space: nowrap; }
+  .area-bar { background: var(--accent-dim); color: var(--accent); border-radius: 4px; padding: 2px 8px; min-width: 2em; font-size: 12px; white-space: nowrap; }
   .area-tablewrap { overflow-x: auto; }
   .area-table { min-width: 320px; }
   .area-sugg { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; font-size: 12px; }
-  .area-sugg a { font-size: 11px; border: 1px solid var(--line2); border-radius: 999px; padding: 4px 10px; text-decoration: none; white-space: nowrap; }
-  .area-gaps { color: var(--muted); font-size: 11px; margin: 8px 0 0; }
-  .source-chip { font-size: 11px; font-family: var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; margin-left: 8px; white-space: nowrap; }
-  .pin-note { border: 1px solid rgba(201,168,106,.35); background: var(--amber-dim); color: var(--amber);
-    border-radius: 8px; padding: 11px 14px; margin: 14px 0; font-size: 13px; }
+  .area-sugg a { font-size: 12px; border: 1px solid var(--line2); border-radius: 999px; padding: 4px 10px; text-decoration: none; white-space: nowrap; }
+  .area-gaps { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
+  .source-chip { font-size: 12px; font-family: var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; margin-left: 8px; white-space: nowrap; }
+  .record-provenance { border-top: 1px solid var(--line); margin-top: 22px; padding-top: 10px; }
+  .pin-note { color: var(--muted); padding: 0; margin: 0; font-size: 12.5px; overflow-wrap: anywhere; }
   .missing-note, .empty-note { margin-top: 16px; border: 1px solid rgba(201,168,106,.3); background: var(--amber-dim);
     border-radius: var(--radius); padding: 14px 18px; font-size: 13.5px; color: var(--amber); }
   .empty-note { border-color: var(--line2); background: var(--panel); color: var(--muted); }
@@ -353,7 +381,7 @@ _SHELL_CSS = """
   .a-main { font-size: 22px; font-weight: 650; margin-top: 10px; overflow-wrap: anywhere; }
   .a-body { margin-top: 8px; font-size: 14.5px; color: var(--muted); overflow-wrap: anywhere; }
   .trace { margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--line2); display: flex; gap: 8px; flex-wrap: wrap; }
-  .t { display: inline-block; font-family: var(--mono); font-size: 11px; color: var(--muted); background: var(--panel2);
+  .t { display: inline-block; font-family: var(--mono); font-size: 12px; color: var(--muted); background: var(--panel2);
     border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; text-decoration: none; min-height: 24px; overflow-wrap: anywhere; }
   a.t:hover { border-color: var(--line2); color: var(--fg); }
   .missbox { margin-top: 12px; font-size: 13px; color: var(--amber); background: var(--amber-dim);
@@ -363,7 +391,7 @@ _SHELL_CSS = """
     color: inherit; text-decoration: none; min-height: 24px; flex-wrap: wrap; }
   .cand:last-child { border-bottom: 0; }
   .cand:hover { background: var(--panel2); }
-  .cand .meta { font-family: var(--mono); font-size: 11.5px; color: var(--dim); }
+  .cand .meta { font-family: var(--mono); font-size: 12px; color: var(--dim); }
   details { margin-top: 18px; }
   summary { min-height: 28px; padding: 6px 10px; cursor: pointer; font-weight: 650; font-size: 13.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
   summary:hover { color: var(--fg); }
@@ -400,8 +428,12 @@ _SHELL_CSS = """
   .inline-form select, .inline-form input { background: var(--panel2); color: var(--fg); border: 1px solid var(--line);
     border-radius: 8px; padding: 7px 10px; min-height: 28px; font-family: inherit; font-size: 13px; }
   @media (max-width: 720px) {
-    .nav-inner { flex-wrap: wrap; padding: 8px 16px; gap: 4px 12px; }
-    .miniwrap { flex: 1 1 200px; width: auto; margin-left: 0; }
+    .nav-inner { flex-wrap: wrap; padding: 6px 12px; gap: 2px 10px; }
+    .logo { padding: 4px 2px; }
+    nav .navlinks { gap: 8px; }
+    nav .navlinks a, nav .navlinks .nolink { font-size: 12.5px; }
+    .minibar { min-height: 32px; }
+    .miniwrap { flex: 1 1 140px; width: auto; margin-left: 0; }
     .minidrop { min-width: 0; }
     main { padding: 24px 16px 40px; }
     .hero-h { font-size: 30px; margin-top: 24px; }
@@ -623,12 +655,12 @@ _EMBED_JS = r"""
     'background:linear-gradient(180deg,#131519,#0e0f13);border:1px solid #6b5f4a;border-radius:4px;' +
     'box-shadow:0 12px 32px rgba(0,0,0,.45);color:#e8e9ec;padding:10px 12px;' +
     'font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;text-align:left}' +
-    '.notthott-tip .nt-kind{font:700 10px ui-monospace,Menlo,monospace;letter-spacing:.08em;' +
+    '.notthott-tip .nt-kind{font:700 12px ui-monospace,Menlo,monospace;letter-spacing:.08em;' +
     'text-transform:uppercase;color:#9aa0a8}' +
     '.notthott-tip .nt-name{font-size:15px;font-weight:650;margin-top:2px;overflow-wrap:anywhere}' +
     '.notthott-tip .nt-fact{color:#d6d9de;margin-top:4px;overflow-wrap:anywhere;white-space:pre-line}' +
     '.notthott-tip .nt-missing{color:#c9a86a;font-size:12px;font-style:italic;margin-top:4px}' +
-    '.notthott-tip .nt-prov{border-top:1px solid #23262c;font-size:11px;margin-top:8px;padding-top:6px}' +
+    '.notthott-tip .nt-prov{border-top:1px solid #23262c;font-size: 12px;margin-top:8px;padding-top:6px}' +
     '.notthott-tip .nt-prov a{color:#5eb98a;text-decoration:none}' +
     '.notthott-tip .nt-prov a:hover{text-decoration:underline}';
   document.head.appendChild(style);
@@ -1361,7 +1393,7 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
             '<button type="button" class="ex" data-q="19019">19019</button>'
             "</div></div>"
         )
-        return f'<div class="wrap-detail">{crumb}{form}{hint}<div style="margin-top:28px">{idle}</div></div>'
+        return f'<div class="wrap-detail">{crumb}<h1>Search</h1>{form}{hint}<div style="margin-top:28px">{idle}</div></div>'
 
     rows = _merged_search_rows(conn, query, MAX_RESULTS, fts_conn, wconn)
     total = _merged_search_total(conn, query, fts_conn, wconn)
@@ -1375,7 +1407,7 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
             '<button type="button" class="ex" data-q="worn">worn</button>'
             "</div></div>"
         )
-        return f'<div class="wrap-detail">{crumb}{form}{hint}<div style="margin-top:28px">{nomatch}</div></div>'
+        return f'<div class="wrap-detail">{crumb}<h1>Search</h1>{form}{hint}<div style="margin-top:28px">{nomatch}</div></div>'
 
     hits = _search_row_fields(conn, rows)
     totals_by_kind = _search_totals_by_kind(conn, query, fts_conn, wconn)
@@ -1426,7 +1458,7 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
         + "</div>"
     )
     return (
-        f'<div class="wrap-detail">{crumb}{form}{hint}{head}{tabs}'
+        f'<div class="wrap-detail">{crumb}<h1>Search</h1>{form}{hint}{head}{tabs}'
         f'<div class="results">{"".join(row_html)}</div>'
         f'<div class="capnote">{summary}</div></div>'
     )
@@ -1644,9 +1676,14 @@ def _detail_html(conn: sqlite3.Connection, kind: str, ident: int, rec: dict, *, 
                 '<div class="effects"><div class="effects-head"><h2>Template variables</h2>'
                 f'<span class="hint">{len(tokens)} shown of {len(tokens)} template variables found</span></div>'
                 + erows
-                + '<details><summary>Where this came from</summary><p class="muted">Resolved values come from '
-                  "client:SpellEffect rows for this spell. Anything not listed there is shown as not resolved "
-                  "rather than guessed.</p></details></div>"
+                + "</div>"
+            )
+            # Template-variable provenance joins the one main disclosure
+            # below (YELLOW-6: no second "Where this came from" flap).
+            prov_rows += (
+                "<tr><th>template variables</th><td>Resolved values come from "
+                "client:SpellEffect rows for this spell. Anything not listed there is shown as not resolved "
+                "rather than guessed.</td><td>client:SpellEffect</td><td>available</td><td>—</td><td>—</td></tr>"
             )
 
     missing_note = ""
@@ -1677,7 +1714,6 @@ def _detail_html(conn: sqlite3.Connection, kind: str, ident: int, rec: dict, *, 
 </div>
 </div>
 {extra}
-<p class="srchint">Where this came from — select any row to see its source.</p>
 <div class="grid">{grid_rows}</div>
 {effects_html}
 {missing_note}
@@ -1746,6 +1782,7 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
     world = rec.get("world") or {}
     pin_note = world.get("pin_note") or ""
     pin_html = f'<p class="pin-note">{_qescape(pin_note)}</p>' if pin_note else ""
+    pin_footer = f'<div class="record-provenance">{pin_html}</div>' if pin_html else ""
     if rec["availability"] == "not_available":
         body = (
             '<div class="wrap-detail"><div class="crumb"><a href="/">Home</a></div>'
@@ -1803,6 +1840,7 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
         zone_value = f"{fields['zone_id']} — {_qescape(zone_reason)}"
 
     rows: list[str] = []
+    rows.append(row("ID", "id", str(ident)))
     rows.append(row("Title", "title", scalar("title", title)))
     rows.append(row("Level", "level", scalar("level", fields.get("level"))))
     rows.append(row("Zone", "zone_id", zone_value))
@@ -1893,10 +1931,10 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
 <h1>{h1_name}</h1>
 <p class="firstline">{_qescape(first_line)}</p>
 {_badge(rec['availability'])}
-{pin_html}
 <section><h2>Details</h2><div class="grid record-grid">{''.join(rows)}</div></section>
 {guide_html}
 <details><summary>Where this came from</summary><table>{prov_rows}{guide_prov_rows}</table></details>
+{pin_footer}
 <p><a class="t" href="/api/v1/quests/{ident}">JSON</a></p>
 </div>
 """
@@ -1912,6 +1950,7 @@ def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str,
     world = rec.get("world") or {}
     pin_note = world.get("pin_note") or ""
     pin_html = f'<p class="pin-note">{_qescape(pin_note)}</p>' if pin_note else ""
+    pin_footer = f'<div class="record-provenance">{pin_html}</div>' if pin_html else ""
     if rec["availability"] == "not_available":
         body = (
             '<div class="wrap-detail"><div class="crumb"><a href="/">Home</a></div>'
@@ -1985,6 +2024,7 @@ def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str,
             spawns_value = f"{spawns['point_count']} spawn points"
 
     rows: list[str] = []
+    rows.append(row("ID", "id", str(ident)))
     rows.append(row("Name", "name", name_value(name)))
     client_name = fields.get("client_name")
     if client_name is None:
@@ -2057,9 +2097,9 @@ def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str,
 <h1>{display_name}</h1>
 <p class="firstline">{_qescape(first_line)}</p>
 {_badge(rec['availability'])}
-{pin_html}
 <section><h2>Details</h2><div class="grid record-grid">{''.join(rows)}</div></section>
 <details><summary>Where this came from</summary><table>{prov_rows}</table></details>
+{pin_footer}
 <p><a class="t" href="/api/v1/{'npcs' if is_npc else 'objects'}/{ident}">JSON</a></p>
 </div>
 """
@@ -3202,12 +3242,8 @@ class SliceHandler(BaseHTTPRequestHandler):
 
             if path.startswith("/api/v1/items/") or path.startswith("/api/v1/spells/"):
                 kind = "item" if path.startswith("/api/v1/items/") else "spell"
-                try:
-                    ident = int(path.rsplit("/", 1)[1])
-                except ValueError:
-                    self._send_json({"error": "invalid_id"}, 400)
-                    return
-                if ident < 1:
+                ident = _parse_path_id(path.rsplit("/", 1)[1])
+                if ident is None:
                     self._send_json({"error": "invalid_id"}, 400)
                     return
                 rec = self._detail_record(conn, kind, ident)
@@ -3216,12 +3252,8 @@ class SliceHandler(BaseHTTPRequestHandler):
                 return
 
             if path.startswith("/api/v1/quests/"):
-                try:
-                    ident = int(path.rstrip("/").rsplit("/", 1)[1])
-                except ValueError:
-                    self._send_json({"error": "invalid_id"}, 400)
-                    return
-                if ident < 1:
+                ident = _parse_path_id(path.rstrip("/").rsplit("/", 1)[1])
+                if ident is None:
                     self._send_json({"error": "invalid_id"}, 400)
                     return
                 rec = self._quest_record(conn, ident)
@@ -3234,12 +3266,8 @@ class SliceHandler(BaseHTTPRequestHandler):
 
             if path.startswith("/api/v1/npcs/") or path.startswith("/api/v1/objects/"):
                 kind = "npc" if path.startswith("/api/v1/npcs/") else "object"
-                try:
-                    ident = int(path.rstrip("/").rsplit("/", 1)[1])
-                except ValueError:
-                    self._send_json({"error": "invalid_id"}, 400)
-                    return
-                if ident < 1:
+                ident = _parse_path_id(path.rstrip("/").rsplit("/", 1)[1])
+                if ident is None:
                     self._send_json({"error": "invalid_id"}, 400)
                     return
                 rec = self._world_record(conn, kind, ident)
@@ -3256,8 +3284,12 @@ class SliceHandler(BaseHTTPRequestHandler):
 
             if path.startswith("/items/") or path.startswith("/spells/"):
                 kind = "item" if path.startswith("/items/") else "spell"
+                raw_id = path.rstrip("/").rsplit("/", 1)[1]
+                if _numeric_out_of_sqlite_range(raw_id):
+                    self._send_json({"error": "invalid_id"}, 400)
+                    return
                 try:
-                    ident = int(path.rstrip("/").rsplit("/", 1)[1])
+                    ident = int(raw_id)
                 except ValueError:
                     self._send_html(404, _html_page("Not found", "<p>Not found.</p>"))
                     return
@@ -3267,8 +3299,12 @@ class SliceHandler(BaseHTTPRequestHandler):
                 return
 
             if path.startswith("/zones/"):
+                raw_id = path.rstrip("/").rsplit("/", 1)[1]
+                if _numeric_out_of_sqlite_range(raw_id):
+                    self._send_json({"error": "invalid_id"}, 400)
+                    return
                 try:
-                    zone_id = int(path.rstrip("/").rsplit("/", 1)[1])
+                    zone_id = int(raw_id)
                 except ValueError:
                     self._send_html(400, _html_page("Bad request", "<p>Invalid zone ID.</p>"))
                     return
@@ -3285,12 +3321,12 @@ class SliceHandler(BaseHTTPRequestHandler):
                 return
 
             if path.startswith("/quests/"):
-                try:
-                    ident = int(path.rstrip("/").rsplit("/", 1)[1])
-                except ValueError:
-                    self._send_html(400, _html_page("Bad request", "<p>Invalid quest ID.</p>"))
+                raw_id = path.rstrip("/").rsplit("/", 1)[1]
+                if _numeric_out_of_sqlite_range(raw_id):
+                    self._send_json({"error": "invalid_id"}, 400)
                     return
-                if ident < 1:
+                ident = _parse_path_id(raw_id)
+                if ident is None:
                     self._send_html(400, _html_page("Bad request", "<p>Invalid quest ID.</p>"))
                     return
                 rec = self._quest_record(conn, ident)
@@ -3307,12 +3343,12 @@ class SliceHandler(BaseHTTPRequestHandler):
 
             if path.startswith("/npcs/") or path.startswith("/objects/"):
                 kind = "npc" if path.startswith("/npcs/") else "object"
-                try:
-                    ident = int(path.rstrip("/").rsplit("/", 1)[1])
-                except ValueError:
-                    self._send_html(400, _html_page("Bad request", f"<p>Invalid {kind} ID.</p>"))
+                raw_id = path.rstrip("/").rsplit("/", 1)[1]
+                if _numeric_out_of_sqlite_range(raw_id):
+                    self._send_json({"error": "invalid_id"}, 400)
                     return
-                if ident < 1:
+                ident = _parse_path_id(raw_id)
+                if ident is None:
                     self._send_html(400, _html_page("Bad request", f"<p>Invalid {kind} ID.</p>"))
                     return
                 rec = self._world_record(conn, kind, ident)
