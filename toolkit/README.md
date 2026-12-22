@@ -130,6 +130,9 @@ via `.github/workflows/ci.yml`.
 mismatch CSV/JSON), a read-only benchmark for detail/capped search, and a load test that never
 uses bulk behavior and checks `/api/v1/export` is still 404. See
 `validation/PHASE5-CHECKLIST.md` and `validation/scorecard-template.md`.
+On a new build: `forever-db defs update` → re-export →
+`validation/check_defs_coverage.py` must report 0 `no_definition` rows
+(build-watch card `t_aeda4c65`).
 
 ## Optional FTS5 sidecar
 

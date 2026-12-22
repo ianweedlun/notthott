@@ -254,3 +254,38 @@ This project therefore keeps the private `annot:cjber` database
 outside git and redistributes no cjber dataset; anything derived
 from it by a consumer must be obtained from the sources above
 under their own terms.
+## WoWDBDefs (`wowdev/WoWDBDefs`) — schema definitions, validation only
+
+The pinned WoWDBDefs checkout is consumed as the schema source of
+truth for validation and metadata (not as a data layer): the
+exporter (`forever-db`) already embeds a generated definitions
+snapshot at export time (recorded in each export's `_meta` as
+`defs_wowdbdefs_commit` / `defs_generated_at` / `defs_sha256`), and
+`toolkit/validation/check_defs_coverage.py` parses the pinned
+`.dbd` files to check an export's `_tables`/`_columns` coverage
+(tables with a defined layout, columns matched, renamed columns,
+FK additions/differences, missing FK targets, `no_definition`
+rows). No definitions data is vendored into this repository; the
+pinned checkout lives outside the repo
+(`/home/ian/notthott-external/WoWDBDefs`).
+
+- Source repository / pin: `wowdev/WoWDBDefs@8121761b42268d411e6bc2a3c9294e0c93c609e3`
+  (2026-12-19, "Update SpellCastTimes.dbd"; `manifest.json` sha256
+  `212f048090155e4370e93038d084d9bd6da1315c6ae6e34c6615c20d6ed589ba`).
+- **CC BY-SA 4.0** (the repo's "Data License"): the `definitions/`
+  subfolder — and, conservatively, `meta/` and `manifest.json`,
+  which `LICENSE.md` does not name explicitly. Derived definitions
+  or schema metadata shared outside this repo must stay under
+  CC BY-SA 4.0 (or a Creative Commons compatible licence such as
+  GPLv3; AGPL-3.0 is *not* CC-listed as compatible) with attribution
+  and an indication of changes — never relicensed as AGPL-only.
+- **BSD-3-Clause** (the repo's "Code License"): the `code/` and
+  `exedumper/` subfolders. This project's parser is its own
+  stdlib implementation mirroring the format; no upstream code is
+  copied.
+
+Attribution string: *“Definitions from WoWDBDefs contributors,
+https://github.com/wowdev/WoWDBDefs @
+8121761b42268d411e6bc2a3c9294e0c93c609e3, CC BY-SA 4.0. Changes:
+parsed for validation/coverage comparison only; not redistributed
+in this repository.”*
