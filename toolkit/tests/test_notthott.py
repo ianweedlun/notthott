@@ -364,6 +364,56 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertLessEqual(data["count"], 20)
 
+    def test_search_short_item_id_not_hidden_by_name_cap(self):
+        status, body = self._get("/api/v1/search?q=17")
+        data = json.loads(body)
+        self.assertEqual(status, 200)
+        self.assertLessEqual(len(data["results"]), 20)
+        self.assertTrue(
+            any(r["id"] == 17 and r["kind"] == "item" for r in data["results"]),
+            "item 17 has no ItemSparse row and must still be found by exact ID",
+        )
+
+    def test_search_short_spell_id_not_hidden_by_name_cap(self):
+        status, body = self._get("/api/v1/search?q=3")
+        data = json.loads(body)
+        self.assertEqual(status, 200)
+        self.assertLessEqual(len(data["results"]), 20)
+        self.assertTrue(
+            any(r["id"] == 3 and r["kind"] == "spell" for r in data["results"]),
+            "spell 3 must still be found by exact ID among name matches",
+        )
+
+    def test_search_spell_not_crowded_by_item_cap(self):
+        # 25 item matches plus one spell: the old items-first cap hid the spell.
+        conn = sqlite3.connect(self.db)
+        conn.executemany(
+            "INSERT INTO Item(ID, ClassID, SubclassID, Material, InventoryType, IconFileDataID) "
+            "VALUES (?,?,?,?,?,?)",
+            [(1000 + i, 1, 1, 1, 1, 1) for i in range(25)],
+        )
+        conn.executemany(
+            "INSERT INTO ItemSparse(ID, Display_lang, Description_lang, ItemLevel, RequiredLevel, "
+            "OverallQualityID, InventoryType) VALUES (?,?,?,?,?,?,?)",
+            [(1000 + i, f"Fire Bolt {i}", "", 1, 1, 1, 1) for i in range(25)],
+        )
+        conn.execute(
+            "INSERT INTO Spell(ID, NameSubtext_lang, Description_lang, AuraDescription_lang) "
+            "VALUES (9001, '', '', '')"
+        )
+        conn.execute("INSERT INTO SpellName(ID, Name_lang) VALUES (9001, 'Fireball')")
+        conn.commit()
+        conn.close()
+
+        status, body = self._get("/api/v1/search?q=Fire")
+        data = json.loads(body)
+        self.assertEqual(status, 200)
+        self.assertLessEqual(len(data["results"]), 20)
+        self.assertTrue(
+            any(r["kind"] == "spell" for r in data["results"]),
+            "a spell must not be hidden behind twenty item matches",
+        )
+
     def test_correction_intake_audit_review(self):
         status, body = self._post(
             "/corrections",

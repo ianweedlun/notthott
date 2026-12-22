@@ -137,6 +137,9 @@ def _banner_html(conn: sqlite3.Connection) -> str:
     )
 
 
+from .search_merge import merge_search_rows
+
+
 def _search_rows(
     conn: sqlite3.Connection, query: str, limit: int = MAX_RESULTS
 ) -> list[tuple[str, int, str | None]]:
@@ -145,38 +148,34 @@ def _search_rows(
         return []
     limit = max(1, min(int(limit), MAX_RESULTS))
     like = f"%{query}%"
-    rows: list[tuple[str, int, str | None]] = []
 
-    for row in conn.execute(
-        """
-        SELECT i.ID AS id, s.Display_lang AS name
-        FROM Item i JOIN ItemSparse s ON s.ID = i.ID
-        WHERE s.Display_lang LIKE ? OR CAST(i.ID AS TEXT) = ?
-        ORDER BY (s.Display_lang = ?) DESC, (s.Display_lang LIKE ?) DESC, i.ID
-        LIMIT ?
-        """,
-        (like, query, query, like, limit),
-    ).fetchall():
-        rows.append(("item", int(row["id"]), row["name"]))
-
-    if len(rows) >= limit:
-        return rows[:limit]
-
-    for row in conn.execute(
-        """
-        SELECT s.ID AS id, n.Name_lang AS name
-        FROM Spell s JOIN SpellName n ON n.ID = s.ID
-        WHERE n.Name_lang LIKE ? OR CAST(s.ID AS TEXT) = ?
-        ORDER BY (n.Name_lang = ?) DESC, (n.Name_lang LIKE ?) DESC, s.ID
-        LIMIT ?
-        """,
-        (like, query, query, like, limit - len(rows)),
-    ).fetchall():
-        rows.append(("spell", int(row["id"]), row["name"]))
-        if len(rows) >= limit:
-            break
-
-    return rows[:limit]
+    item_candidates = [
+        (row["name"], int(row["id"]))
+        for row in conn.execute(
+            """
+            SELECT COALESCE(s.Display_lang, '') AS name, i.ID AS id
+            FROM Item i LEFT JOIN ItemSparse s ON s.ID = i.ID
+            WHERE s.Display_lang LIKE ? OR CAST(i.ID AS TEXT) = ?
+            ORDER BY (CAST(i.ID AS TEXT) = ?) DESC, (s.Display_lang = ?) DESC, (s.Display_lang LIKE ?) DESC, i.ID
+            LIMIT ?
+            """,
+            (like, query, query, query, like, limit),
+        )
+    ]
+    spell_candidates = [
+        (row["name"], int(row["id"]))
+        for row in conn.execute(
+            """
+            SELECT COALESCE(n.Name_lang, '') AS name, s.ID AS id
+            FROM Spell s LEFT JOIN SpellName n ON n.ID = s.ID
+            WHERE n.Name_lang LIKE ? OR CAST(s.ID AS TEXT) = ?
+            ORDER BY (CAST(s.ID AS TEXT) = ?) DESC, (n.Name_lang = ?) DESC, (n.Name_lang LIKE ?) DESC, s.ID
+            LIMIT ?
+            """,
+            (like, query, query, query, like, limit),
+        )
+    ]
+    return merge_search_rows(item_candidates, spell_candidates, query, limit)
 
 
 def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connection | None = None) -> str:

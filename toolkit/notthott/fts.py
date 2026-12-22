@@ -18,6 +18,8 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from .search_merge import merge_search_rows
+
 MAX_RESULTS = 20
 
 SCHEMA = """
@@ -92,18 +94,21 @@ def search(
         return []
     limit = max(1, min(int(limit), MAX_RESULTS))
     match = _phrase(query)
-    rows: list[tuple[str, int, str | None]] = []
-    for table, kind in (("items_fts", "item"), ("spells_fts", "spell")):
+    item_candidates = [
+        (row["name"], int(row["id"]))
         for row in fts_conn.execute(
-            f"SELECT id, name FROM {table} WHERE {table} MATCH ? ORDER BY rank LIMIT ?",
+            f"SELECT id, name FROM items_fts WHERE items_fts MATCH ? ORDER BY rank LIMIT ?",
             (match, limit),
-        ):
-            rows.append((kind, int(row["id"]), row["name"]))
-            if len(rows) >= limit:
-                break
-        if len(rows) >= limit:
-            break
-    return rows[:limit]
+        )
+    ]
+    spell_candidates = [
+        (row["name"], int(row["id"]))
+        for row in fts_conn.execute(
+            f"SELECT id, name FROM spells_fts WHERE spells_fts MATCH ? ORDER BY rank LIMIT ?",
+            (match, limit),
+        )
+    ]
+    return merge_search_rows(item_candidates, spell_candidates, query, limit)
 
 
 def open_index(index_path: str | Path) -> sqlite3.Connection:

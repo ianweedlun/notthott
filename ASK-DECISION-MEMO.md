@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-22
 **Scope:** Private deterministic spike for `wowf` 1.60.1.71542 / enUS. No public deployment, API, data dump, or asset pack.
-**Evidence:** 66/66 on `ask-eval-02.csv` (run 02), 19/19 engine tests (86/86 full suite with test extras), 0 parse failures, 0 false answers, 0 unreported gaps, p50 0.11 ms / p95 5.66 ms per ask turn. Search baseline: 32/39 direct terms, 5/5 ambiguous candidate sets, 6/10 compare parts, 2.27 estimated turns vs ask 1.0.
+**Evidence:** 66/66 on `ask-eval-02.csv` (run 02), 19/19 engine tests (89/89 full suite with test extras), 0 parse failures, 0 false answers, 0 unreported gaps, p50 0.11 ms / p95 5.66 ms per ask turn. Search baseline: 35/39 direct terms (4 true negatives), 5/5 ambiguous candidate sets, 8/10 compare parts (2 missing-side compares), 2.41 estimated turns vs ask 1.0; exact-ID and item/spell crowding fixes are in `search_merge.py` with 3 new tests.
 
 ## Decision
 
@@ -53,5 +53,5 @@ This is a spike recommendation, not a public-launch approval. Public launch rema
 
 1. Ship the custom core as the private spike; keep `AskEngine` as the only parser seam.
 2. Add the 66-row golden set to CI (or a fixture subset) so parser/session regressions fail closed.
-3. Fix the two search-side findings separately (exact short IDs prioritized; spell results not crowded out by the item cap) — they are search baseline findings, not ask-engine blockers.
+3. Search cap fixes are done (`search_merge.py` + 3 tests): exact IDs are prioritized and item/spell results are balanced. Keep the FTS sidecar numeric-ID lookup as a follow-up; it is optional and not on the default path.
 4. Re-run this memo's evidence after the next 20–30 queries including typos/synonyms; only then consider a parser-library swap.

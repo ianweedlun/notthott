@@ -15,29 +15,29 @@
     "false_answers": 0,
     "answered_with_unreported_gaps": 0,
     "latency_ms": {
-      "p50": 0.12,
-      "p95": 5.7383,
-      "max": 8.6752
+      "p50": 0.1154,
+      "p95": 5.6932,
+      "max": 8.7181
     }
   },
   "search_metrics": {
     "rows": 66,
     "stateless_rows": 12,
-    "direct_found": 32,
-    "direct_top1": 26,
+    "direct_found": 35,
+    "direct_top1": 32,
     "direct_rows": 39,
     "ambiguous_all_found": 5,
     "ambiguous_rows": 5,
     "compare_literal_found": 0,
-    "compare_parts_found": 6,
+    "compare_parts_found": 8,
     "compare_rows": 10,
-    "turns_total": 150,
-    "turns_per_row": 2.27,
+    "turns_total": 159,
+    "turns_per_row": 2.41,
     "ask_turns": 66,
     "ask_turns_per_row": 1.0,
     "latency_ms": {
-      "p50": 11.1044,
-      "p95": 31.5534
+      "p50": 12.0351,
+      "p95": 34.4504
     }
   },
   "results": [
@@ -52,7 +52,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 8.6752,
+      "latency_ms": 8.7181,
       "failures": [],
       "result": {
         "status": "answered",
@@ -229,7 +229,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.9853
+        "latency_ms": 12.8453
       }
     },
     {
@@ -243,7 +243,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.12,
+      "latency_ms": 0.1202,
       "failures": [],
       "result": {
         "status": "answered",
@@ -420,7 +420,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.451
+        "latency_ms": 12.2722
       }
     },
     {
@@ -434,7 +434,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.112,
+      "latency_ms": 0.1159,
       "failures": [],
       "result": {
         "status": "answered",
@@ -611,7 +611,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.2458
+        "latency_ms": 12.0542
       }
     },
     {
@@ -625,7 +625,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1053,
+      "latency_ms": 0.109,
       "failures": [],
       "result": {
         "status": "answered",
@@ -802,7 +802,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.1219
+        "latency_ms": 11.9442
       }
     },
     {
@@ -816,7 +816,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1086,
+      "latency_ms": 0.1095,
       "failures": [],
       "result": {
         "status": "answered",
@@ -993,7 +993,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.0987
+        "latency_ms": 12.1324
       }
     },
     {
@@ -1007,7 +1007,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1115,
+      "latency_ms": 0.1126,
       "failures": [],
       "result": {
         "status": "answered",
@@ -1184,7 +1184,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.33
+        "latency_ms": 12.1344
       }
     },
     {
@@ -1198,7 +1198,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1057,
+      "latency_ms": 0.108,
       "failures": [],
       "result": {
         "status": "answered",
@@ -1375,7 +1375,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.084
+        "latency_ms": 11.9164
       }
     },
     {
@@ -1389,7 +1389,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1176,
+      "latency_ms": 0.1108,
       "failures": [],
       "result": {
         "status": "answered",
@@ -1566,7 +1566,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.0363
+        "latency_ms": 12.2557
       }
     },
     {
@@ -1580,7 +1580,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.108,
+      "latency_ms": 0.1132,
       "failures": [],
       "result": {
         "status": "answered",
@@ -1757,7 +1757,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.0742
+        "latency_ms": 12.0191
       }
     },
     {
@@ -1771,7 +1771,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1082,
+      "latency_ms": 0.1074,
       "failures": [],
       "result": {
         "status": "answered",
@@ -1948,7 +1948,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.0699
+        "latency_ms": 11.9764
       }
     },
     {
@@ -1962,7 +1962,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1081,
+      "latency_ms": 0.1118,
       "failures": [],
       "result": {
         "status": "answered",
@@ -2139,7 +2139,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.1087
+        "latency_ms": 11.8937
       }
     },
     {
@@ -2153,7 +2153,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1211,
+      "latency_ms": 0.1117,
       "failures": [],
       "result": {
         "status": "answered",
@@ -2330,7 +2330,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.314
+        "latency_ms": 11.9558
       }
     },
     {
@@ -2344,7 +2344,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1258,
+      "latency_ms": 0.1114,
       "failures": [],
       "result": {
         "status": "answered",
@@ -2521,7 +2521,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 10.1469
+        "latency_ms": 10.7107
       }
     },
     {
@@ -2535,7 +2535,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1163,
+      "latency_ms": 0.1113,
       "failures": [],
       "result": {
         "status": "answered",
@@ -2712,7 +2712,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 10.0476
+        "latency_ms": 10.6757
       }
     },
     {
@@ -2726,7 +2726,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 4.8783,
+      "latency_ms": 4.8482,
       "failures": [],
       "result": {
         "status": "answered",
@@ -2903,7 +2903,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.0881
+        "latency_ms": 12.0659
       }
     },
     {
@@ -2917,7 +2917,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 4.6255,
+      "latency_ms": 4.8838,
       "failures": [],
       "result": {
         "status": "answered",
@@ -3094,7 +3094,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.1285
+        "latency_ms": 12.1563
       }
     },
     {
@@ -3108,7 +3108,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 4.5322,
+      "latency_ms": 4.6133,
       "failures": [],
       "result": {
         "status": "answered",
@@ -3285,7 +3285,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.1172
+        "latency_ms": 11.9538
       }
     },
     {
@@ -3299,7 +3299,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 4.2031,
+      "latency_ms": 4.2723,
       "failures": [],
       "result": {
         "status": "answered",
@@ -3476,7 +3476,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 10.1065
+        "latency_ms": 11.2083
       }
     },
     {
@@ -3492,7 +3492,7 @@
       ],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.0914,
+      "latency_ms": 0.0998,
       "failures": [],
       "result": {
         "status": "partial",
@@ -3678,10 +3678,10 @@
       "search": {
         "query": "What is the item level of item 17?",
         "results": 20,
-        "found": false,
-        "top1": false,
-        "turns": 1,
-        "latency_ms": 9.6534
+        "found": true,
+        "top1": true,
+        "turns": 2,
+        "latency_ms": 10.7401
       }
     },
     {
@@ -3700,7 +3700,7 @@
       ],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.0896,
+      "latency_ms": 0.0933,
       "failures": [],
       "result": {
         "status": "partial",
@@ -3919,10 +3919,10 @@
       "search": {
         "query": "Tell me about item 17.",
         "results": 20,
-        "found": false,
-        "top1": false,
-        "turns": 1,
-        "latency_ms": 9.6814
+        "found": true,
+        "top1": true,
+        "turns": 2,
+        "latency_ms": 10.8859
       }
     },
     {
@@ -3938,7 +3938,7 @@
         "description"
       ],
       "reason": null,
-      "latency_ms": 0.1073,
+      "latency_ms": 0.1117,
       "failures": [],
       "result": {
         "status": "partial",
@@ -4117,7 +4117,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.0466
+        "latency_ms": 12.1798
       }
     },
     {
@@ -4133,7 +4133,7 @@
         "description"
       ],
       "reason": null,
-      "latency_ms": 0.1038,
+      "latency_ms": 0.1062,
       "failures": [],
       "result": {
         "status": "partial",
@@ -4312,7 +4312,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 10.9799
+        "latency_ms": 11.9805
       }
     },
     {
@@ -4326,7 +4326,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.3567,
+      "latency_ms": 0.3698,
       "failures": [],
       "result": {
         "status": "answered",
@@ -4453,7 +4453,7 @@
         "found": true,
         "top1": false,
         "turns": 2,
-        "latency_ms": 11.1044
+        "latency_ms": 12.0914
       }
     },
     {
@@ -4469,7 +4469,7 @@
         "description"
       ],
       "reason": null,
-      "latency_ms": 0.0809,
+      "latency_ms": 0.0813,
       "failures": [],
       "result": {
         "status": "answered",
@@ -4596,9 +4596,9 @@
         "query": "What does spell 67 do?",
         "results": 6,
         "found": true,
-        "top1": false,
+        "top1": true,
         "turns": 2,
-        "latency_ms": 10.1355
+        "latency_ms": 10.9761
       }
     },
     {
@@ -4612,7 +4612,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.0721,
+      "latency_ms": 0.0769,
       "failures": [],
       "result": {
         "status": "answered",
@@ -4729,7 +4729,7 @@
         "found": true,
         "top1": false,
         "turns": 2,
-        "latency_ms": 10.3395
+        "latency_ms": 11.2552
       }
     },
     {
@@ -4743,7 +4743,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.0789,
+      "latency_ms": 0.0769,
       "failures": [],
       "result": {
         "status": "answered",
@@ -4870,7 +4870,7 @@
         "found": true,
         "top1": false,
         "turns": 2,
-        "latency_ms": 10.4513
+        "latency_ms": 11.2463
       }
     },
     {
@@ -4886,7 +4886,7 @@
         "aura_description"
       ],
       "reason": null,
-      "latency_ms": 0.0747,
+      "latency_ms": 0.0851,
       "failures": [],
       "result": {
         "status": "answered",
@@ -5015,7 +5015,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 10.7982
+        "latency_ms": 11.5533
       }
     },
     {
@@ -5029,7 +5029,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.0771,
+      "latency_ms": 0.0796,
       "failures": [],
       "result": {
         "status": "answered",
@@ -5146,7 +5146,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.6811
+        "latency_ms": 12.45
       }
     },
     {
@@ -5162,7 +5162,7 @@
         "description"
       ],
       "reason": null,
-      "latency_ms": 0.0807,
+      "latency_ms": 0.0828,
       "failures": [],
       "result": {
         "status": "answered",
@@ -5291,7 +5291,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.7758
+        "latency_ms": 12.491
       }
     },
     {
@@ -5305,7 +5305,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.0719,
+      "latency_ms": 0.0747,
       "failures": [],
       "result": {
         "status": "answered",
@@ -5420,9 +5420,9 @@
         "query": "What is the subtext of spell 67?",
         "results": 6,
         "found": true,
-        "top1": false,
+        "top1": true,
         "turns": 2,
-        "latency_ms": 10.1908
+        "latency_ms": 10.9161
       }
     },
     {
@@ -5439,7 +5439,7 @@
         "aura_description"
       ],
       "reason": null,
-      "latency_ms": 0.0775,
+      "latency_ms": 0.0771,
       "failures": [],
       "result": {
         "status": "partial",
@@ -5569,7 +5569,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 10.196
+        "latency_ms": 11.0563
       }
     },
     {
@@ -5587,7 +5587,7 @@
         "aura_description"
       ],
       "reason": null,
-      "latency_ms": 0.0749,
+      "latency_ms": 0.0844,
       "failures": [],
       "result": {
         "status": "partial",
@@ -5735,10 +5735,10 @@
       "search": {
         "query": "Tell me about spell 3.",
         "results": 20,
-        "found": false,
-        "top1": false,
-        "turns": 1,
-        "latency_ms": 4.9265
+        "found": true,
+        "top1": true,
+        "turns": 2,
+        "latency_ms": 10.9397
       }
     },
     {
@@ -5754,7 +5754,7 @@
         "description"
       ],
       "reason": null,
-      "latency_ms": 0.0742,
+      "latency_ms": 0.0803,
       "failures": [],
       "result": {
         "status": "answered",
@@ -5901,9 +5901,9 @@
         "query": "Tell me about spell 67.",
         "results": 6,
         "found": true,
-        "top1": false,
+        "top1": true,
         "turns": 2,
-        "latency_ms": 10.1341
+        "latency_ms": 10.9397
       }
     },
     {
@@ -5920,7 +5920,7 @@
         "description"
       ],
       "reason": null,
-      "latency_ms": 0.0759,
+      "latency_ms": 0.0756,
       "failures": [],
       "result": {
         "status": "answered",
@@ -6070,7 +6070,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 11.613
+        "latency_ms": 12.7736
       }
     },
     {
@@ -6086,7 +6086,7 @@
         "aura_description"
       ],
       "reason": null,
-      "latency_ms": 0.0771,
+      "latency_ms": 0.0767,
       "failures": [],
       "result": {
         "status": "answered",
@@ -6215,7 +6215,7 @@
         "found": true,
         "top1": true,
         "turns": 2,
-        "latency_ms": 10.2341
+        "latency_ms": 11.0814
       }
     },
     {
@@ -6229,7 +6229,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "spell_999999_not_found",
-      "latency_ms": 0.0613,
+      "latency_ms": 0.0551,
       "failures": [],
       "result": {
         "status": "not_found",
@@ -6244,7 +6244,7 @@
         "found": false,
         "top1": false,
         "turns": 1,
-        "latency_ms": 9.8641
+        "latency_ms": 10.6611
       }
     },
     {
@@ -6258,7 +6258,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "spell_999999_not_found",
-      "latency_ms": 0.06,
+      "latency_ms": 0.0519,
       "failures": [],
       "result": {
         "status": "not_found",
@@ -6273,7 +6273,7 @@
         "found": false,
         "top1": false,
         "turns": 1,
-        "latency_ms": 9.851
+        "latency_ms": 10.6881
       }
     },
     {
@@ -6287,7 +6287,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "spell_not_found",
-      "latency_ms": 8.5183,
+      "latency_ms": 8.4735,
       "failures": [],
       "result": {
         "status": "not_found",
@@ -6301,7 +6301,7 @@
         "results": 0,
         "found": false,
         "turns": 1,
-        "latency_ms": 10.3276
+        "latency_ms": 11.3105
       }
     },
     {
@@ -6315,7 +6315,7 @@
       "missing": [],
       "empty_text": null,
       "reason": null,
-      "latency_ms": 0.2781,
+      "latency_ms": 0.2782,
       "failures": [],
       "result": {
         "status": "answered",
@@ -6731,7 +6731,7 @@
         "literal_found": false,
         "parts_found": true,
         "turns": 4,
-        "latency_ms": 32.9737
+        "latency_ms": 35.5927
       }
     },
     {
@@ -6745,7 +6745,7 @@
       "missing": [],
       "empty_text": null,
       "reason": null,
-      "latency_ms": 0.1874,
+      "latency_ms": 0.181,
       "failures": [],
       "result": {
         "status": "answered",
@@ -7161,7 +7161,7 @@
         "literal_found": false,
         "parts_found": true,
         "turns": 4,
-        "latency_ms": 32.821
+        "latency_ms": 35.4048
       }
     },
     {
@@ -7175,7 +7175,7 @@
       "missing": [],
       "empty_text": null,
       "reason": null,
-      "latency_ms": 0.1849,
+      "latency_ms": 0.182,
       "failures": [],
       "result": {
         "status": "answered",
@@ -7591,7 +7591,7 @@
         "literal_found": false,
         "parts_found": true,
         "turns": 4,
-        "latency_ms": 31.5534
+        "latency_ms": 34.0151
       }
     },
     {
@@ -7605,7 +7605,7 @@
       "missing": [],
       "empty_text": null,
       "reason": null,
-      "latency_ms": 0.1804,
+      "latency_ms": 0.1779,
       "failures": [],
       "result": {
         "status": "answered",
@@ -8021,7 +8021,7 @@
         "literal_found": false,
         "parts_found": true,
         "turns": 4,
-        "latency_ms": 32.7926
+        "latency_ms": 35.6369
       }
     },
     {
@@ -8040,7 +8040,7 @@
       ],
       "empty_text": null,
       "reason": null,
-      "latency_ms": 0.1648,
+      "latency_ms": 0.1748,
       "failures": [],
       "result": {
         "status": "partial",
@@ -8467,11 +8467,11 @@
       },
       "search": {
         "query": "Compare item 17 and item 25.",
-        "results": 21,
+        "results": 20,
         "literal_found": false,
-        "parts_found": false,
-        "turns": 1,
-        "latency_ms": 30.6225
+        "parts_found": true,
+        "turns": 4,
+        "latency_ms": 33.3143
       }
     },
     {
@@ -8490,7 +8490,7 @@
       ],
       "empty_text": null,
       "reason": null,
-      "latency_ms": 0.165,
+      "latency_ms": 0.163,
       "failures": [],
       "result": {
         "status": "partial",
@@ -8915,11 +8915,11 @@
       },
       "search": {
         "query": "Compare item 121 and item 17.",
-        "results": 22,
+        "results": 21,
         "literal_found": false,
-        "parts_found": false,
-        "turns": 1,
-        "latency_ms": 31.5452
+        "parts_found": true,
+        "turns": 4,
+        "latency_ms": 34.3115
       }
     },
     {
@@ -8933,7 +8933,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "compare_entity_not_resolved",
-      "latency_ms": 0.1376,
+      "latency_ms": 0.1452,
       "failures": [],
       "result": {
         "status": "not_found",
@@ -8948,7 +8948,7 @@
         "literal_found": false,
         "parts_found": false,
         "turns": 1,
-        "latency_ms": 30.7738
+        "latency_ms": 34.4504
       }
     },
     {
@@ -8962,7 +8962,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "compare_entity_not_resolved",
-      "latency_ms": 0.093,
+      "latency_ms": 0.1018,
       "failures": [],
       "result": {
         "status": "not_found",
@@ -8977,7 +8977,7 @@
         "literal_found": false,
         "parts_found": false,
         "turns": 1,
-        "latency_ms": 30.4056
+        "latency_ms": 33.3565
       }
     },
     {
@@ -8991,7 +8991,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "mixed_entity_types_not_supported",
-      "latency_ms": 0.016,
+      "latency_ms": 0.0178,
       "failures": [],
       "result": {
         "status": "clarify",
@@ -9006,7 +9006,7 @@
         "literal_found": false,
         "parts_found": true,
         "turns": 4,
-        "latency_ms": 22.9189
+        "latency_ms": 24.2922
       }
     },
     {
@@ -9020,7 +9020,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "spell_compare_not_supported",
-      "latency_ms": 0.0161,
+      "latency_ms": 0.0116,
       "failures": [],
       "result": {
         "status": "clarify",
@@ -9035,7 +9035,7 @@
         "literal_found": false,
         "parts_found": true,
         "turns": 4,
-        "latency_ms": 21.7696
+        "latency_ms": 23.1539
       }
     },
     {
@@ -9049,7 +9049,7 @@
       "missing": null,
       "empty_text": null,
       "reason": null,
-      "latency_ms": 5.6554,
+      "latency_ms": 5.8727,
       "failures": [],
       "result": {
         "status": "ambiguous",
@@ -11369,7 +11369,7 @@
         "all_candidates_found": true,
         "any_candidate_found": true,
         "turns": 3,
-        "latency_ms": 11.1797
+        "latency_ms": 12.1429
       }
     },
     {
@@ -11383,7 +11383,7 @@
       "missing": null,
       "empty_text": null,
       "reason": null,
-      "latency_ms": 5.0327,
+      "latency_ms": 4.8946,
       "failures": [],
       "result": {
         "status": "ambiguous",
@@ -12039,7 +12039,7 @@
         "all_candidates_found": true,
         "any_candidate_found": true,
         "turns": 3,
-        "latency_ms": 11.3446
+        "latency_ms": 12.2254
       }
     },
     {
@@ -12053,7 +12053,7 @@
       "missing": null,
       "empty_text": null,
       "reason": null,
-      "latency_ms": 4.928,
+      "latency_ms": 4.9342,
       "failures": [],
       "result": {
         "status": "ambiguous",
@@ -12709,7 +12709,7 @@
         "all_candidates_found": true,
         "any_candidate_found": true,
         "turns": 3,
-        "latency_ms": 11.2303
+        "latency_ms": 12.1252
       }
     },
     {
@@ -12723,7 +12723,7 @@
       "missing": null,
       "empty_text": null,
       "reason": null,
-      "latency_ms": 5.7383,
+      "latency_ms": 5.6625,
       "failures": [],
       "result": {
         "status": "ambiguous",
@@ -15043,7 +15043,7 @@
         "all_candidates_found": true,
         "any_candidate_found": true,
         "turns": 3,
-        "latency_ms": 11.2718
+        "latency_ms": 12.0991
       }
     },
     {
@@ -15057,7 +15057,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "compare_entity_not_resolved",
-      "latency_ms": 5.7568,
+      "latency_ms": 5.6932,
       "failures": [],
       "result": {
         "status": "ambiguous",
@@ -17377,7 +17377,7 @@
         "all_candidates_found": true,
         "any_candidate_found": true,
         "turns": 3,
-        "latency_ms": 11.2907
+        "latency_ms": 12.0351
       }
     },
     {
@@ -17391,7 +17391,7 @@
       "missing": null,
       "empty_text": null,
       "reason": "item_not_found",
-      "latency_ms": 4.2441,
+      "latency_ms": 4.2386,
       "failures": [],
       "result": {
         "status": "not_found",
@@ -17405,7 +17405,7 @@
         "results": 0,
         "found": false,
         "turns": 1,
-        "latency_ms": 10.5409
+        "latency_ms": 11.213
       }
     },
     {
@@ -17419,7 +17419,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1439,
+      "latency_ms": 0.1465,
       "failures": [],
       "result": {
         "status": "answered",
@@ -17578,7 +17578,7 @@
       "missing": [],
       "empty_text": null,
       "reason": null,
-      "latency_ms": 0.319,
+      "latency_ms": 0.3157,
       "failures": [],
       "result": {
         "status": "answered",
@@ -18025,7 +18025,7 @@
         "results": 0,
         "found": false,
         "turns": 3,
-        "latency_ms": 0.001
+        "latency_ms": 0.0009
       }
     },
     {
@@ -18039,7 +18039,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1374,
+      "latency_ms": 0.1345,
       "failures": [],
       "result": {
         "status": "answered",
@@ -18258,7 +18258,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1138,
+      "latency_ms": 0.1154,
       "failures": [],
       "result": {
         "status": "answered",
@@ -18477,7 +18477,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1342,
+      "latency_ms": 0.1343,
       "failures": [],
       "result": {
         "status": "answered",
@@ -18690,7 +18690,7 @@
         "results": 0,
         "found": false,
         "turns": 3,
-        "latency_ms": 0.0006
+        "latency_ms": 0.0005
       }
     },
     {
@@ -18704,7 +18704,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1323,
+      "latency_ms": 0.1286,
       "failures": [],
       "result": {
         "status": "answered",
@@ -18939,7 +18939,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1526,
+      "latency_ms": 0.1314,
       "failures": [],
       "result": {
         "status": "answered",
@@ -19201,7 +19201,7 @@
         "results": 0,
         "found": false,
         "turns": 3,
-        "latency_ms": 0.0005
+        "latency_ms": 0.0004
       }
     },
     {
@@ -19215,7 +19215,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1413,
+      "latency_ms": 0.1478,
       "failures": [],
       "result": {
         "status": "answered",
@@ -19466,7 +19466,7 @@
       "missing": [],
       "empty_text": null,
       "reason": null,
-      "latency_ms": 0.212,
+      "latency_ms": 0.2096,
       "failures": [],
       "result": {
         "status": "answered",
@@ -19967,7 +19967,7 @@
       "missing": null,
       "empty_text": null,
       "reason": null,
-      "latency_ms": 5.7137,
+      "latency_ms": 5.6895,
       "failures": [],
       "result": {
         "status": "ambiguous",
@@ -22399,7 +22399,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1691,
+      "latency_ms": 0.167,
       "failures": [],
       "result": {
         "status": "answered",
@@ -22696,7 +22696,7 @@
       "missing": [],
       "empty_text": [],
       "reason": null,
-      "latency_ms": 0.1546,
+      "latency_ms": 0.1533,
       "failures": [],
       "result": {
         "status": "answered",

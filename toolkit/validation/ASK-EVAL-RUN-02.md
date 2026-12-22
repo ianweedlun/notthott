@@ -40,26 +40,30 @@ Assertion coverage in the 66 rows: 34 expected values, 4 expected missing lists,
 
 | Metric | Ask engine | Search baseline (same rows, capped 20) |
 |---|---|---|
-| End-to-end task success | **66/66 (100%)** on the eval | 32/39 direct-term searches found the entity; 5/5 ambiguous candidate sets complete; 6/10 compare parts found; 12 stateful rows have no search term |
+| End-to-end task success | **66/66 (100%)** on the eval | 35/39 direct-term searches found the entity (4 true negatives); 5/5 ambiguous candidate sets complete; 8/10 compare parts found (2 missing-side compares); 12 stateful rows have no search term |
 | Entity / slot accuracy | 34/34 values, 4/4 missing lists, 6/6 empty-text lists, 6/6 candidate sets, 12/12 session events, 2/2 reasons | n/a — search returns IDs/names, not facts or slots |
 | Parse failures | **0** | n/a (no parser) |
 | Clarification usefulness | **16** rows: ambiguous candidate sets returned plus follow-ups/corrections that resolved | n/a |
 | False answers / unreported gaps | **0 / 0** | n/a |
-| Latency p50 / p95 / max | **0.11 / 5.66 / 8.67 ms** | **11.10 / 31.55 ms** (LIKE path) |
-| Turns per query | **1.0** (66 turns) | **2.27 average** (150 estimated turns: search + open, candidate click, or re-type entity for stateful rows) |
+| Latency p50 / p95 / max | **0.11 / 5.66 / 8.67 ms** | **12.04 / 34.45 ms** (LIKE path) |
+| Turns per query | **1.0** (66 turns) | **2.41 average** (159 estimated turns: search + open, candidate click, or re-type entity for stateful rows) |
 
 The latency numbers are per-turn in-process timings on the private export, not network or UI latency. The ask engine's advantage is a primary-key lookup after deterministic parsing; search's advantage is fuzzy/discovery retrieval and does not need a grammar. The search baseline uses the default leading-wildcard `LIKE` path, not the optional FTS5 sidecar.
 
 ## Search baseline: what the misses say
 
-7 direct-term misses out of 39:
+4 direct-term misses out of 39, all correct true negatives: spell 999999 (twice), Flying Pig, and Unicorns return zero results. The ask engine also reports them not-found; this is the expected negative, not a search failure.
 
-- **5 are short-ID cap/ordering cases:** item 17 appears twice (rows 19, 20) and spell 3 once (row 32). Searching the bare ID `"17"`/`"3"` returns 20 name matches before the capped result is returned, so the exact-ID row is not in the top 20. The two compares that include item 17 (rows 43, 44) inherit the same miss when searched by parts. This is a search ordering/cap finding — exact ID matches are not prioritized ahead of leading-wildcard name matches — not an ask failure; ask resolves `item 17` by primary key.
-- **4 are correct true negatives:** spell 999999 (twice), Flying Pig, and Unicorns return zero results. The compare with a missing side (25/999999) and the compare with both sides missing (999999/1000000) also correctly do not report a full compare.
+Compare parts are 8/10. The two misses are compares with a missing side (25/999999 and 999999/1000000); they correctly do not report a full compare. Compare literal searches are 0/10 because the search box is a name/ID box, not a question/comparison parser; searching the two entity terms finds both sides in 8/10.
 
-Compare literal searches are 0/10 because the search box is a name/ID box, not a question/comparison parser; searching the two entity terms finds both sides in 6/10. The four compare-part misses are the two short-ID `17` cases, the missing-side compare, and the both-missing compare.
+Two product-side search defects were fixed in this pass, and they were why the earlier baseline missed known entities:
 
-The 12 stateful rows (follow-ups/corrections) have no search term by construction: search has no dialogue state, so the user would have to re-type the entity. That is the core turns disadvantage measured above (2.27 vs 1.0).
+- exact IDs are prioritized ahead of leading-wildcard name matches, and items with no ItemSparse row are included (item 17 was invisible before);
+- a spell is no longer hidden behind twenty item name matches; both types are scored, de-duplicated, and merged with up to half the cap each.
+
+`toolkit/notthott/search_merge.py` implements the merge; `toolkit/tests/test_notthott.py` covers item 17, spell 3, and a 25-items-plus-one-spell fixture. Ask remains 66/66. The optional FTS sidecar still does not match numeric IDs (IDs are UNINDEXED); use the default LIKE path for ID queries until it indexes IDs.
+
+The 12 stateful rows (follow-ups/corrections) have no search term by construction: search has no dialogue state, so the user would have to re-type the entity. That is the core turns disadvantage measured above (2.41 vs 1.0).
 
 ## Reproduction
 
@@ -82,5 +86,5 @@ The generator reads `Item`/`ItemSparse`/`Spell`/`SpellName` directly; it does no
 
 - 66 queries on one build/locale (1.60.1.71542, enUS); no typo/synonym/word-order stress beyond the set, no ranks/builds beyond the sampled IDs, and no spell compare (deferred).
 - The untyped "What does X do?" path tries spells first and falls back to an item only on a clean spell miss with exactly one item match; ambiguous entity types are not merged.
-- The search baseline exposes two product-side search issues worth fixing separately: exact short IDs are not prioritized ahead of name matches, and a 20-result item cap can suppress spell results for short numeric terms.
+- The LIKE search path now prioritizes exact IDs and merges item/spell candidates; the optional FTS sidecar still does not match numeric IDs (IDs are UNINDEXED), so use LIKE for ID queries until the sidecar indexes them.
 - The eval's expected values are generated from the pinned export; rerunning against a different build/locale must regenerate and review the diff, not patch the CSV.
