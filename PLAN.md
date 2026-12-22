@@ -224,7 +224,9 @@ Copy into a new session:
 | `t_cd658307` World-layer v2 import: QuestieDB corrections + typed rewards/objectives (new DB file) | bender | gated | `t_3f2f36ef` |
 | `t_3d898332` Zone names v1.1: resolve zone IDs via client AreaTable/QuestSort | bender | gated | `t_3f2f36ef` |
 | `t_fd83c9c0` Port the locked sketch design into the built-in server pages (single origin, proxy-safe) | bender | ready (quest slice part 1 landed, 2c02565; QA-04 + disclaimer requirements added by comment) | `t_b09212cf` |
-| `t_ac51ea2a` QA round 05: grandma sign-off on the ported server pages via the proxy | dwight | gated | `t_fd83c9c0` |
+| `t_ac51ea2a` QA round 05: grandma sign-off on the ported server pages via the proxy | dwight | gated | `t_fd83c9c0` + `t_4efa121f` (restart) |
+| `t_a92f26c4` Page-type census (`PAGES.md`): candidate page types from export + world layer, ranked by demand/data backing | fry | ready | — |
+| `t_4efa121f` Ops: restart demo :8123 on merged code with `--world-db` + update heal watchdog (outside repo) | default | gated | `t_3f2f36ef`, `t_fd83c9c0` |
 
 **Name clearance (verified 2026-12-22, `NAME-CLEARANCE.md`):** collision risk low — every exact-name repo/domain found is owner-controlled (`notthott`, `notthott-addon`, earlier `notthott-1`), only unrelated exact handle is a dormant Twitch channel. No "Notthott" mark in USPTO/EUIPO/WIPO; the old US THOTT mark (serial 78596503, class 041, likely Thottbot's) is DEAD/ABANDONED (2006); one live THOTT-root class-041 mark: THOTT VIRTUAL MEDIA (India). No Blizzard mark in the name/domain. TLD fact: `.bot` is managed by Amazon Registry Services (IANA), not Google Registry (corrected from the earlier comparison). Owner keeps the name — report is informational only. Required follow-ups cut: README + footer disclaimer on the design port (`t_fd83c9c0`), root README card `t_0840814c`.
 
