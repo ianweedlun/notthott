@@ -2387,6 +2387,16 @@ def _admin_html(audit_path: Path) -> str:
 
 _ASK_FIELD_LABELS = {
     "name": "Name",
+    "title": "Title",
+    "level": "Level",
+    "zone_name": "Zone",
+    "objective_text": "Objectives",
+    "givers": "Givers",
+    "finishers": "Finishers",
+    "gives_quests": "Gives quests",
+    "finishes_quests": "Finishes quests",
+    "linked_quests": "Linked quests",
+    "related_quests": "Related quests",
     "item_level": "Item level",
     "required_level": "Required level",
     "quality_id": "Quality ID",
@@ -2413,7 +2423,7 @@ def _ask_value(value: object) -> str:
     return str(value)
 
 
-_CLAIM_TEXT_FIELDS = ("subtext", "description", "aura_description")
+_CLAIM_TEXT_FIELDS = ("subtext", "description", "aura_description", "objective_text")
 
 
 def _claim_label(field: str) -> str:
@@ -2425,6 +2435,30 @@ def _claim_value(field: str, value: object) -> str:
     if field == "quality_id":
         quality = ask_engine.quality_name(value)
         return quality if quality else f"id {value}"
+    if isinstance(value, dict):
+        # givers/finishers: {"npcs": [{id,name}], "objects": [...], "items": [...]}
+        names: list[str] = []
+        for entries in value.values():
+            if not isinstance(entries, list):
+                continue
+            for entry in entries:
+                if isinstance(entry, dict):
+                    name = entry.get("name") or entry.get("title")
+                    if name:
+                        names.append(str(name))
+                elif entry not in (None, ""):
+                    names.append(str(entry))
+        return ", ".join(names) if names else "none"
+    if isinstance(value, list):
+        names = []
+        for entry in value:
+            if isinstance(entry, dict):
+                name = entry.get("title") or entry.get("name")
+                if name:
+                    names.append(str(name))
+            elif entry not in (None, ""):
+                names.append(str(entry))
+        return ", ".join(names) if names else "none"
     return str(value)
 
 
@@ -2507,11 +2541,11 @@ def _ask_candidate_rows(result: dict) -> list[dict]:
             {
                 "kind": kind,
                 "id": candidate.get("id"),
-                "name": fields.get("name") or f"{kind} {candidate.get('id')}",
+                "name": fields.get("name") or fields.get("title") or f"{kind} {candidate.get('id')}",
                 "item_level": fields.get("item_level"),
                 "quality_id": quality_id,
                 "quality": ask_engine.quality_name(quality_id),
-                "deprecated": ask_engine.is_deprecated_name(fields.get("name")),
+                "deprecated": ask_engine.is_deprecated_name(fields.get("name") or fields.get("title")),
             }
         )
     return rows
@@ -2552,6 +2586,9 @@ def _ask_fact_view(conn: sqlite3.Connection, result: dict, build: dict, hotfix: 
             sentence += f" Present but empty: {', '.join(empty_text)}."
 
     trace = [f"{kind} · {ident}"]
+    world = result.get("world")
+    if isinstance(world, dict) and world.get("target_build"):
+        trace.append(f"world · {world['target_build']}")
     for field, prov in (result.get("provenance") or {}).items():
         source = prov.get("source") if isinstance(prov, dict) else None
         trace.append(f"field · {field} ← {source or 'unknown'}")
@@ -2611,8 +2648,13 @@ def _ask_compare_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str
 
 def _ask_not_found_view(result: dict, query: str, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
     version = build.get("version") or "this build"
+    noun = {
+        "quest.fact": "quest",
+        "npc.fact": "NPC",
+        "object.fact": "object",
+    }.get(result.get("intent"), "item or spell")
     main = f"No match in build {version}"
-    body = f'No item or spell matched "{query}" in build {version}. Reported, not guessed.'
+    body = f'No {noun} matched "{query}" in build {version}. Reported, not guessed.'
     trace = [f"query · {query}", f"build · {version}", f"hotfix · {hotfix.get('status')}"]
     suggestions = result.get("suggestions") or []
     if suggestions:
@@ -2850,7 +2892,9 @@ def _ask_view(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connecti
         main, body, trace = _ask_compare_view(result, build, hotfix)
     elif intent == "rank.items" and status in ("answered", "not_found"):
         main, body, trace = _ask_rank_view(result, build, hotfix)
-    elif status in ("answered", "partial") and intent in ("item.fact", "spell.fact"):
+    elif status in ("answered", "partial") and intent in (
+        "item.fact", "spell.fact", "quest.fact", "npc.fact", "object.fact"
+    ):
         main, body, trace = _ask_fact_view(conn, result, build, hotfix)
     elif status == "not_found":
         main, body, trace = _ask_not_found_view(result, query, build, hotfix)
