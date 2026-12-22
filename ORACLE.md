@@ -18,6 +18,7 @@ carries the layer and pin it actually came from.
   and remain re-runnable and diffable.
 - **Inputs (pinned, optional — absent layer = skipped in precedence):**
   - client export `wowf-1.60.1.71542.sqlite` — build `1.60.1.71542`, key `8974db19…`, hotfixes applied.
+  - **Blizzard Battle.net API (official, first-party)** — namespace + build + retrieved_at + response hash per call; Forever namespaces are community-reported (`static-forever-*` etc.) and count only where a live probe confirms (card `t_1623400a`); credentials come from the environment only (never in the repo or chat).
   - `world-questie-5a68449a377a-v2.sqlite` — QuestieDB `5a68449a`, target build `1.60.1.69893`, corrections + typed fields.
   - `world-polestar-2026.12.1.sqlite` — Polestar `forever-db` `data-v2026.12.1` / `ca47a794…`, build `1.60.1.71346` (GPL-3.0 core + CC BY 4.0 own layer).
   - `world-eglink-36695d33.sqlite` — EG Link `36695d33…`, build `1.60.1.71542` (CC BY 4.0, crowd-recorded annotation).
@@ -33,19 +34,30 @@ carries the layer and pin it actually came from.
 
 ## Principles
 
-1. **Client export is the oracle wherever the client stores the field — always at the top of the
-   food chain** (build + hotfixes pinned). A community layer never overwrites a client-stored field.
-   **Client-tier-0 rule (owner, 2026-12-22):** every field is first tested against the pinned client
-   export (table.column; rows-with-value / rows-in-scope); a field is assigned to QuestieDB v2,
-   Polestar or EG Link **only with a recorded client-gap** (no table/column, NULL for the in-scope
-   rows, or an unconvertible join). The closing client coverage census (`CLIENT-COVERAGE.md`, card
-   `t_b95976f5`) measures every entity kind and this table bottom-up; when it shows a client source
-   for a field that the table assigns to a world layer, the rule moves to client (rules version bump
-   + History entry). Until the census lands, each world-layer assignment must cite its client-gap
-   evidence and re-check it when the census lands.
+1. **First-party tier 0 — the client export and the official Blizzard Battle.net API — always at
+   the top of the food chain.**
+   - The **client export** (build + hotfixes pinned) is the oracle for every field it stores; no
+     community layer or API call silently overwrites a client-stored field.
+   - The **Blizzard Battle.net API** is an official first-party source **alongside** the client:
+     every field it verifiably serves for our game/namespace enters tier 0 ahead of QuestieDB v2,
+     Polestar and EG Link. Only endpoints a live probe confirms count (Forever namespaces are
+     undocumented — see `BLIZZARD-API-COVERAGE.md`, card `t_1623400a`); each call records namespace,
+     build, retrieved_at and response hash. Where the API contradicts a client-stored field: the
+     client value is displayed and the disagreement is logged — unless the API namespace targets a
+     different build than our pin, in which case it is flagged and not comparable.
+   - **Client-tier-0 rule (owner, 2026-12-22):** every field is first tested against first-party
+     sources — the pinned client export (table.column; rows-with-value / rows-in-scope), then the
+     API where a verified namespace serves it; a field is assigned to QuestieDB v2, Polestar or EG
+     Link **only with a recorded first-party gap** (no table/column, NULL for the in-scope rows, no
+     official endpoint/field, or an unconvertible join). The closing client coverage census
+     (`CLIENT-COVERAGE.md`, card `t_b95976f5`) and API coverage (`BLIZZARD-API-COVERAGE.md`, card
+     `t_1623400a`) measure every entity kind and this table bottom-up; when either shows a
+     first-party source for a field the table assigns to a world layer, the rule moves up (rules
+     version bump + History entry). Until they land, each world-layer assignment must cite its
+     first-party gap evidence and re-check it when they land.
 2. **World fields (the client does not store them)** use the field precedence table below. Fields
    with no field-specific rule use the fixed tie-break order (owner ruling):
-   **client export > QuestieDB v2 > Polestar > EG Link**, and the disagreement is logged.
+   **client export > Blizzard API > QuestieDB v2 > Polestar > EG Link**, and the disagreement is logged.
 3. **Fill order:** when the primary layer lacks the value (absent row, NULL, empty), the next layer
    that has it supplies the value; `*_src` names that layer. An honest empty stays empty, a missing
    value stays missing (`empty` vs `missing` semantics preserved — never collapse them).
@@ -57,6 +69,11 @@ carries the layer and pin it actually came from.
    the corrections workflow). Same inputs + rules version = same output.
 
 ## Field precedence table — rules v1
+
+**First-party status:** the client export sits at tier 0 above; the Blizzard Battle.net API joins tier 0
+alongside it — fields the API verifiably serves are API-primary / API-fill ahead of every world layer
+(coverage pending `BLIZZARD-API-COVERAGE.md`, card `t_1623400a`; add the API rows when it lands). No
+row below may hold a world layer without a recorded first-party gap.
 
 | Field | Primary | Fill / check order | Why / evidence |
 | --- | --- | --- | --- |
@@ -116,3 +133,7 @@ empty-vs-missing behaviour; no page code changed in that card.
   owner added the **client-tier-0 rule**: client data is always top of the food chain for the Oracle;
   discover everything client data can provide → `CLIENT-COVERAGE.md` (card `t_b95976f5`); any field a
   lower tier holds must carry a recorded client-gap.
+- v1.1 — 2026-12-22: owner added the **Blizzard Battle.net API** to tier 0 alongside the client
+  export (first-party official source, ahead of QuestieDB/Polestar/EG; client wins on fields it
+  stores, API disagreements logged, API usable only where a live probe confirms namespace + field +
+  build) → `BLIZZARD-API-COVERAGE.md` (card `t_1623400a`).
