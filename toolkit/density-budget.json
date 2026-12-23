@@ -1,0 +1,85 @@
+{
+  "method": "M",
+  "source": "PAGE-DENSITY-BRIEF.md §1.2 (measured 2026-12-23 against :8123, build wowf 1.60.1.71542 enUS, code 0599567) and §4.1 (gates)",
+  "notes": [
+    "reading gate is the primary budget; DOM is reported, not gated (max_dom null): closing a disclosure leaves its text in the DOM, so a DOM gate cannot verify a distill (brief §1.1/§4.1).",
+    "regression rows: max_reading equals the measured 'now' value ('not an increase' in §4.1), which is also within the stated ≤800 cap.",
+    "the zone map-label cap (600, brief §8 ruling 2) is reported separately from the ≤800 reading gate; all other routes carry a 0 map-label gate (their measured value).",
+    "hard gates apply after their slice (S1/S2/S3); until then density_budget.py reports them as BREACH by design (§4.2 exit 1)."
+  ],
+  "routes": [
+    {
+      "route": "/models/coverage",
+      "gate_type": "hard",
+      "after": "S1",
+      "now": {"reading": 9253, "map_label_words": 0, "hidden_in_closed_details": 0, "dom": 9253, "closed_details": 0},
+      "max_reading": 1500,
+      "max_map_label_words": 0,
+      "max_dom": null
+    },
+    {
+      "route": "/zones/44",
+      "gate_type": "hard",
+      "after": "S2",
+      "now": {"reading": 1002, "map_label_words": 482, "hidden_in_closed_details": 0, "dom": 1484, "closed_details": 0},
+      "max_reading": 800,
+      "max_map_label_words": 600,
+      "max_dom": null
+    },
+    {
+      "route": "/quests/5",
+      "gate_type": "regression",
+      "after": null,
+      "now": {"reading": 471, "map_label_words": 0, "hidden_in_closed_details": 462, "dom": 933, "closed_details": 1},
+      "max_reading": 471,
+      "max_map_label_words": 0,
+      "max_dom": null
+    },
+    {
+      "route": "/npcs/2671",
+      "gate_type": "regression",
+      "after": null,
+      "now": {"reading": 262, "map_label_words": 0, "hidden_in_closed_details": 358, "dom": 620, "closed_details": 1},
+      "max_reading": 262,
+      "max_map_label_words": 0,
+      "max_dom": null
+    },
+    {
+      "route": "/items/19019",
+      "gate_type": "regression",
+      "after": "S3",
+      "now": {"reading": 328, "map_label_words": 0, "hidden_in_closed_details": 75, "dom": 403, "closed_details": 1},
+      "max_reading": 328,
+      "max_map_label_words": 0,
+      "max_dom": null
+    },
+    {
+      "route": "/items/733",
+      "gate_type": "regression",
+      "after": "S3",
+      "now": {"reading": 301, "map_label_words": 0, "hidden_in_closed_details": 70, "dom": 371, "closed_details": 1},
+      "max_reading": 301,
+      "max_map_label_words": 0,
+      "max_dom": null
+    },
+    {
+      "route": "/ask?q=what+is+the+item+level+of+Worn+Shortsword%3F",
+      "label": "/ask answer card",
+      "gate_type": "regression",
+      "after": null,
+      "now": {"reading": 141, "map_label_words": 0, "hidden_in_closed_details": 30, "dom": 171, "closed_details": 1},
+      "max_reading": 141,
+      "max_map_label_words": 0,
+      "max_dom": null
+    },
+    {
+      "route": "/",
+      "gate_type": "guard",
+      "after": null,
+      "now": {"reading": 218, "map_label_words": 0, "hidden_in_closed_details": 0, "dom": 218, "closed_details": 0},
+      "max_reading": 218,
+      "max_map_label_words": 0,
+      "max_dom": null
+    }
+  ]
+}
