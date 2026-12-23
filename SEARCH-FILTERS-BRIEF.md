@@ -230,6 +230,16 @@ Checkable statements; "current" is the 2026-12-23 measurement.
 
 Recommended sequencing: F1–F4 are independent and small; they can ship in one PR if the owner prefers, but each needs its own QA round under the PLAN §18 feedback loop (fix → land/deploy → QA N+1 → triage). F5 only if API parity is wanted. F6 belongs after the stat data card. The stated targets themselves need no card.
 
+Status (2026-12-23): F1–F4 + D5 shipped as one batch (commit 489f09d, PR #88, squash
+79cb2d5; deployed 61e8f3c at QA time). **QA-UX-ROUND-23: PASS** — all ruled semantics
+verified live (level band 0–60 with clamp 1,797 census parity; page-beyond-last 404;
+28 `Unknown zone (ID n)` labels, filter-by-ID intact; slot 0 "Non-equippable" 12,710;
+NULL unknown options 297/507/3 count parity; JS-off parity; no API/OpenAPI change;
+detector CLEAN 8/8). One RED (low): **QA23-RED-1** — the Quest level select renders two
+`value="unknown"` options (`_select` appends the sentinel that the `level_unknown` call
+already passes in `options`); adjudicated 2026-12-23 as fix-in-code. F5 (API parity) cut
+separately and not started.
+
 ---
 
 ## 8. Out of scope
