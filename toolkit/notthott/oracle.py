@@ -333,6 +333,7 @@ CREATE TABLE npcs (
     zone INTEGER, zone_src TEXT,
     subname TEXT, subname_src TEXT,
     spawns TEXT, spawn_count INTEGER, spawn_src TEXT,
+    rare_status TEXT, rare_src TEXT, rare_build TEXT,
     present_in TEXT NOT NULL
 );
 CREATE TABLE objects (
@@ -841,11 +842,26 @@ def _build_npcs(ctx: dict[str, Any], ledger: _Ledger, chooser: _Chooser) -> list
         if spawn_src == LAYER_POLESTAR and qr is not None:
             ctx["meta_counters"]["spawn_fill_polestar_npcs"] += 1
 
+        # Rare annotation (Slice 1, RARE-LAYER-BRIEF §4): a community
+        # annotation layer, never a client field and never an override.
+        # Without the annotation input the honest state is 'unknown'
+        # with no source/build (§8.7); with it, every NPC is 'listed'
+        # (in the curated set) or 'not_listed' (absence from the curated
+        # list is not a "not rare" verdict, §8.9), labelled with the
+        # annotation source/build on every row.
+        if ctx.get("rare_present"):
+            rare_status = "listed" if nid in ctx["rare_ids"] else "not_listed"
+            rare_src, rare_build = ctx["rare_src"], ctx["rare_build"]
+            chooser.note("npcs", "rare_status", rare_src)
+        else:
+            rare_status, rare_src, rare_build = "unknown", None, None
+
         rows.append((
             nid, name, name_src,
             level[0] if level else None, level[1] if level else None, level_src,
             zone, zone_src, subname, subname_src,
-            spawns, spawn_count, spawn_src, _canon(present),
+            spawns, spawn_count, spawn_src,
+            rare_status, rare_src, rare_build, _canon(present),
         ))
     return rows
 
@@ -1000,14 +1016,52 @@ def _build_items(ctx: dict[str, Any], ledger: _Ledger, chooser: _Chooser) -> lis
 # Build
 # ---------------------------------------------------------------------------
 
+def _load_rare_annotation(path: str | Path) -> tuple[set[int], str, str, str | None]:
+    """(listed ids, source, target_build, source_commit) from a rare
+    annotation sqlite built by ``rare_annotation.build_rare_annotation``.
+
+    Refuses a database that is not the pinned community annotation
+    (wrong source label, missing ``rare_npc`` table, or no target
+    build in its manifest) rather than silently synthesising labels.
+    """
+    conn = _ro(path)
+    try:
+        if not _has_table(conn, "rare_npc"):
+            raise OracleError(
+                f"rare annotation db {path} has no rare_npc table")
+        ids = {int(r[0]) for r in conn.execute("SELECT id FROM rare_npc")}
+        meta: dict[str, str] = {}
+        if _has_table(conn, "rare_manifest"):
+            meta = {str(k): str(v) for k, v in
+                    conn.execute("SELECT key, value FROM rare_manifest")}
+    finally:
+        conn.close()
+    source = meta.get("source", "")
+    if source != "community:foreverdb":
+        raise OracleError(
+            f"rare annotation db {path}: source {source!r}, "
+            "expected 'community:foreverdb'")
+    build = meta.get("target_build", "")
+    if not build:
+        raise OracleError(f"rare annotation db {path}: manifest has no target_build")
+    return ids, source, build, meta.get("source_commit")
+
+
 def build_oracle(*, client: str | Path | None = None,
                  questie: str | Path | None = None,
                  polestar: str | Path | None = None,
                  eglink: str | Path | None = None,
                  api: str | Path | None = None,
+                 rare: str | Path | None = None,
                  out: str | Path,
                  generated_at: str) -> dict[str, Any]:
-    """Build the private oracle sqlite; returns a counts-only report dict."""
+    """Build the private oracle sqlite; returns a counts-only report dict.
+
+    ``rare`` is an optional rare-annotation sqlite (see
+    ``notthott.rare_annotation``); when supplied, ``npcs`` gains
+    per-row ``rare_status``/``rare_src``/``rare_build`` labels, and
+    when absent every row is ``unknown`` with no source/build.
+    """
     out_path = Path(out)
     in_paths = {name: (Path(p) if p is not None else None) for name, p in (
         ("client", client), ("questie", questie), ("polestar", polestar),
@@ -1027,6 +1081,16 @@ def build_oracle(*, client: str | Path | None = None,
             "quests", "creature_details", "object_details"))
         conns["api"] = _load_layer(in_paths["api"], ("entities",))
         ctx, pins = _gather(conns, in_paths)
+        if rare is not None:
+            rare_ids, rare_src, rare_build, rare_commit = _load_rare_annotation(rare)
+            ctx.update({
+                "rare_present": True, "rare_ids": rare_ids,
+                "rare_src": rare_src, "rare_build": rare_build,
+                "rare_commit": rare_commit,
+            })
+        else:
+            ctx.update({"rare_present": False, "rare_ids": set(),
+                        "rare_src": None, "rare_build": None, "rare_commit": None})
     except BaseException:
         for c in conns.values():
             if c is not None:
@@ -1070,7 +1134,7 @@ def build_oracle(*, client: str | Path | None = None,
                 conn.executemany(
                     "INSERT INTO quests VALUES (%s)" % ",".join("?" * 38), quest_rows)
                 conn.executemany(
-                    "INSERT INTO npcs VALUES (%s)" % ",".join("?" * 14), npc_rows)
+                    "INSERT INTO npcs VALUES (%s)" % ",".join("?" * 17), npc_rows)
                 conn.executemany(
                     "INSERT INTO objects VALUES (%s)" % ",".join("?" * 13), object_rows)
                 conn.executemany(
@@ -1106,6 +1170,17 @@ def build_oracle(*, client: str | Path | None = None,
                         "objects": len(object_rows), "items": len(item_rows),
                         "oracle_conflicts": len(ledger.rows)}),
                 }
+                if ctx["rare_present"]:
+                    listed = sum(1 for r in npc_rows if r[13] == "listed")
+                    meta.update({
+                        "rare_source": ctx["rare_src"],
+                        "rare_source_commit": ctx["rare_commit"] or "",
+                        "rare_target_build": ctx["rare_build"],
+                        "rare_listed_in_oracle": str(listed),
+                        "rare_status_counts_json": _canon({
+                            "listed": listed,
+                            "not_listed": len(npc_rows) - listed}),
+                    })
                 conn.executemany(
                     "INSERT INTO oracle_meta VALUES (?,?)", sorted(meta.items()))
         finally:
@@ -1116,7 +1191,7 @@ def build_oracle(*, client: str | Path | None = None,
             tmp_path.unlink()
         raise
 
-    return {
+    report = {
         "out": str(out_path),
         "size_bytes": out_path.stat().st_size,
         "rules_version": ORACLE_RULES_VERSION,
@@ -1134,6 +1209,15 @@ def build_oracle(*, client: str | Path | None = None,
             "world:eglink": "present" if pins["eglink"]["present"] else "absent",
         },
     }
+    if ctx["rare_present"]:
+        report["rare"] = {
+            "source": ctx["rare_src"],
+            "source_commit": ctx["rare_commit"],
+            "target_build": ctx["rare_build"],
+            "listed_in_oracle": sum(1 for r in npc_rows if r[13] == "listed"),
+            "not_listed_in_oracle": sum(1 for r in npc_rows if r[13] == "not_listed"),
+        }
+    return report
 
 
 def _gather(conns: dict[str, sqlite3.Connection | None],
@@ -1353,6 +1437,7 @@ def add_parser(sub: argparse._SubParsersAction) -> None:
     build.add_argument("--polestar", help="world:polestar SQLite")
     build.add_argument("--eglink", help="world:eglink SQLite")
     build.add_argument("--api", help="optional world:blizzardapi SQLite (tier 0, reserved)")
+    build.add_argument("--rare", help="optional rare-annotation SQLite (community:foreverdb; adds npcs.rare_status/rare_src/rare_build)")
     build.add_argument("--out", required=True, help="private oracle SQLite to write")
     build.add_argument("--generated-at",
                        help="generated_at stamp for oracle_meta "

@@ -193,14 +193,14 @@ def make_oracle_db(path: str) -> None:
             f"INSERT INTO quests VALUES ({','.join('?' * len(quests[0]))})", quests)
 
         conn.executemany(
-            "INSERT INTO npcs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO npcs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             [
                 (301, "Oracle NPC", Q, 10, 12, Q, 10, Q, "the Tester", P,
                  json.dumps([{"map": 1, "x": 1.0, "y": 2.0, "z": None},
                              {"map": 1, "x": 1.5, "y": 2.5, "z": None}]),
-                 2, Q, json.dumps([Q, P])),
+                 2, Q, "unknown", None, None, json.dumps([Q, P])),
                 (302, "Finisher NPC", Q, 21, 21, Q, None, None, None, None,
-                 None, 0, None, json.dumps([Q])),
+                 None, 0, None, "unknown", None, None, json.dumps([Q])),
             ],
         )
         conn.executemany(
