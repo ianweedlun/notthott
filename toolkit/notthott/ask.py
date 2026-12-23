@@ -2040,6 +2040,449 @@ def _route_answer(
     return finish("answered", None, route_meta, view=view)
 
 
+# --- Quest chain view (ask-graphics Card B, brief section 1.4) -------------
+# Deterministic chain answers over the world layer's quest_relations. The
+# declared edge policy (brief decision row 4) deduplicates mirrored pairs
+# by unordered quest pair: a relation and its declared inverse corroborate
+# one orientation (next_in_chain <-> pre_quest_single both orient
+# prerequisite -> quest; breadcrumb a->b and breadcrumb_for b->a both
+# orient a->b); the orientation corroborated by more relation types wins,
+# ties break toward next_in_chain forward. This is the same policy the
+# eval generator applies independently (make_ask_eval06.py). Solid =
+# next_in_chain/pre_quest_single; dashed = breadcrumb family; every other
+# relation type is a note, never an edge. Relations are the static Questie
+# layer, never verified "requires" (gap: static_relation_layer_only).
+
+_CHAIN_REL_PRIORITY = {"next_in_chain": 0, "pre_quest_single": 1,
+                       "breadcrumb": 2, "breadcrumb_for": 3}
+_CHAIN_STYLE = {"next_in_chain": "solid", "pre_quest_single": "solid",
+                "breadcrumb": "dashed", "breadcrumb_for": "dashed"}
+_CHAIN_AFTER_RE = re.compile(
+    r"(?:what(?:'s| is)?\s+after|what\s+comes\s+after)\s+(.+?)\s*[?.]*$",
+    re.IGNORECASE)
+_CHAIN_BEFORE_RE = re.compile(
+    r"(?:what(?:'s| is)?\s+before|what\s+comes\s+before)\s+(.+?)\s*[?.]*$",
+    re.IGNORECASE)
+_CHAIN_LEADS_RE = re.compile(r"chain\s+leads\s+to\s+(.+?)\s*[?.]*$",
+                             re.IGNORECASE)
+_CHAIN_FOR_RE = re.compile(r"chain\s+(?:for|of)\s+(.+?)\s*[?.]*$",
+                           re.IGNORECASE)
+
+# Per-world-conn quest index cache, same pattern as _WORLD_NAME_INDEX_CACHE.
+_CHAIN_QUEST_CACHE: dict[int, tuple[Any, list[dict[str, Any]]]] = {}
+
+
+def _parse_chain_query(query: str) -> dict[str, Any] | None:
+    """Parse an explicit quest-chain intent, or None when not one.
+
+    Directions: `after` (immediate successors), `before` (immediate
+    predecessors), `leads` ("chain leads to X": the solid chain ending at
+    X, or the forward series when X is a title shared by a whole series).
+    """
+    text = query.strip()
+    for pattern, direction in ((_CHAIN_AFTER_RE, "after"),
+                               (_CHAIN_BEFORE_RE, "before"),
+                               (_CHAIN_LEADS_RE, "leads"),
+                               (_CHAIN_FOR_RE, "leads")):
+        match = pattern.search(text)
+        if match:
+            fragment = match.group(1).strip().strip(" ?.\"'")
+            if fragment:
+                return {"direction": direction, "fragment": fragment}
+    return None
+
+
+def _chain_quest_index(
+    world_conn: sqlite3.Connection,
+) -> list[dict[str, Any]]:
+    key = id(world_conn)
+    cached = _CHAIN_QUEST_CACHE.get(key)
+    if cached is not None and cached[0] is world_conn:
+        return cached[1]
+    try:
+        rows = world_conn.execute(
+            "SELECT id, title, level, zone FROM quests "
+            "WHERE title IS NOT NULL ORDER BY id"
+        ).fetchall()
+    except sqlite3.Error:
+        rows = []
+    index = [{"id": int(r[0]), "title": r[1],
+              "level": r[2], "zone": r[3]} for r in rows]
+    _CHAIN_QUEST_CACHE[key] = (world_conn, index)
+    return index
+
+
+def _chain_oriented(rel_type: str, frm: int, to: int) -> tuple[int, int] | None:
+    if rel_type in ("next_in_chain", "breadcrumb"):
+        return (frm, to)
+    if rel_type == "pre_quest_single":
+        return (to, frm)
+    if rel_type == "breadcrumb_for":
+        return (to, frm)
+    return None
+
+
+def _chain_edges(
+    world_conn: sqlite3.Connection, quest_ids: set[int]
+) -> list[dict[str, Any]]:
+    """Deduplicated oriented edges over both-endpoints-known quests."""
+    try:
+        rows = world_conn.execute(
+            "SELECT quest_id, relation_type, related_quest_id FROM quest_relations"
+        ).fetchall()
+    except sqlite3.Error:
+        return []
+    pairs: dict[tuple[int, int], list[tuple[int, int, str]]] = {}
+    for row in rows:
+        frm, rel, to = row[0], row[1], row[2]
+        if frm is None or to is None:
+            continue
+        frm, to = int(frm), int(to)
+        if frm == to or frm not in quest_ids or to not in quest_ids:
+            continue
+        oriented = _chain_oriented(str(rel), frm, to)
+        if oriented is None:
+            continue
+        pair = (min(frm, to), max(frm, to))
+        pairs.setdefault(pair, []).append((*oriented, str(rel)))
+    edges: list[dict[str, Any]] = []
+    for candidates in pairs.values():
+        by_orientation: dict[tuple[int, int], set[str]] = {}
+        for frm, to, rel in candidates:
+            by_orientation.setdefault((frm, to), set()).add(rel)
+
+        def score(item):
+            (frm, to), rels = item
+            return (-len(rels),
+                    min(_CHAIN_REL_PRIORITY[r] for r in rels),
+                    (frm, to))
+
+        (frm, to), rels = min(by_orientation.items(), key=score)
+        relation = min(rels, key=lambda r: _CHAIN_REL_PRIORITY[r])
+        edges.append({"from": frm, "to": to, "relation": relation,
+                      "style": _CHAIN_STYLE[relation]})
+    edges.sort(key=lambda e: (e["from"], e["to"], e["relation"]))
+    return edges
+
+
+def _chain_item_hits(
+    conn: sqlite3.Connection, fragment: str
+) -> list[dict[str, Any]]:
+    try:
+        rows = conn.execute(
+            "SELECT ID, Display_lang FROM ItemSparse "
+            "WHERE Display_lang LIKE ? ESCAPE '\\' ORDER BY ID",
+            (_like_pattern(fragment),),
+        ).fetchall()
+    except sqlite3.Error:
+        return []
+    return [{"id": int(r[0]), "name": r[1]} for r in rows if r[1]]
+
+
+def _chain_resolve(
+    conn: sqlite3.Connection, world_conn: sqlite3.Connection, fragment: str
+) -> dict[str, Any]:
+    """Resolve a chain fragment to one focus quest, or an honest miss.
+
+    Exact quest-title matches win over substring matches; a title shared
+    by a whole series resolves to its lowest-id quest (the series head).
+    A fragment matching both quests and items is ambiguous, never picked:
+    substring cross-kind matches present the lowest-id candidate per kind
+    (brief row C5: quest 66 vs item 934 for "Stalvan").
+    """
+    text = fragment.strip().strip(" ?.\"'")
+    id_match = re.fullmatch(r"quest\s+#?(\d+)|#?(\d+)", text, re.IGNORECASE)
+    cleaned = re.sub(r"^quest\s+", "", text, flags=re.IGNORECASE).strip()
+    quests = _chain_quest_index(world_conn)
+    by_id = {q["id"]: q for q in quests}
+    if id_match:
+        ident = int(id_match.group(1) or id_match.group(2))
+        focus = by_id.get(ident)
+        if focus is not None:
+            return {"outcome": "ok", "focus": focus, "series": False}
+        return {"outcome": "not_found"}
+    key = _area_key(cleaned)
+    if not key:
+        return {"outcome": "not_found"}
+    exact_q = [q for q in quests if _area_key(q["title"]) == key]
+    item_hits = _chain_item_hits(conn, cleaned)
+    exact_i = [i for i in item_hits if _area_key(i["name"]) == key]
+    if exact_i and exact_q:
+        return {"outcome": "ambiguous", "candidates": [
+            {"kind": "quest", "id": exact_q[0]["id"], "name": exact_q[0]["title"]},
+            *[{"kind": "item", "id": i["id"], "name": i["name"]} for i in exact_i]]}
+    if exact_q:
+        return {"outcome": "ok", "focus": exact_q[0],
+                "series": len(exact_q) > 1}
+    sub_q = [q for q in quests if key in _area_key(q["title"])]
+    sub_i = [i for i in item_hits if key in _area_key(i["name"])]
+    if sub_q and sub_i:
+        return {"outcome": "ambiguous", "candidates": [
+            {"kind": "quest", "id": sub_q[0]["id"], "name": sub_q[0]["title"]},
+            {"kind": "item", "id": sub_i[0]["id"], "name": sub_i[0]["name"]}]}
+    if sub_q:
+        titles = {_area_key(q["title"]) for q in sub_q}
+        if len(sub_q) == 1 or len(titles) == 1:
+            return {"outcome": "ok", "focus": sub_q[0],
+                    "series": len(titles) == 1 and len(sub_q) > 1}
+        return {"outcome": "ambiguous", "candidates": [
+            {"kind": "quest", "id": q["id"], "name": q["title"]} for q in sub_q]}
+    if sub_i:
+        return {"outcome": "ambiguous", "candidates": [
+            {"kind": "item", "id": i["id"], "name": i["name"]} for i in sub_i]}
+    return {"outcome": "not_found"}
+
+
+def _chain_layered(
+    node_ids: list[int], edges: list[dict[str, Any]]
+) -> tuple[dict[int, int], dict[int, int], list[dict[str, Any]], bool]:
+    """(col, row, edges, has_cycle): longest-path layers, ties by quest id.
+
+    If a cycle survives the declared dedupe policy, its lexicographically
+    smallest remaining edge is broken as a dashed back-edge (brief 1.4).
+    """
+    remaining = [dict(e) for e in edges]
+    has_cycle = False
+    broken: list[dict[str, Any]] = []
+    position: dict[int, int] = {}
+    while True:
+        indegree = {n: 0 for n in node_ids}
+        outgoing: dict[int, list[dict[str, Any]]] = {n: [] for n in node_ids}
+        for edge in remaining:
+            if edge["from"] in indegree and edge["to"] in indegree:
+                indegree[edge["to"]] += 1
+                outgoing[edge["from"]].append(edge)
+        ready = sorted(n for n in node_ids if indegree[n] == 0)
+        if not ready and remaining:
+            back = min(remaining, key=lambda e: (e["from"], e["to"], e["relation"]))
+            back = dict(back)
+            back["style"] = "dashed"
+            broken.append(back)
+            remaining.remove([e for e in remaining
+                              if (e["from"], e["to"], e["relation"])
+                              == (back["from"], back["to"], back["relation"])][0])
+            has_cycle = True
+            continue
+        col = {n: 0 for n in node_ids}
+        order: list[int] = []
+        indeg = dict(indegree)
+        queue = list(ready)
+        for node in queue:
+            order.append(node)
+        index = 0
+        while index < len(queue):
+            node = queue[index]
+            index += 1
+            for edge in sorted(outgoing[node], key=lambda e: (e["to"], e["relation"])):
+                nxt = edge["to"]
+                col[nxt] = max(col[nxt], col[node] + 1)
+                indeg[nxt] -= 1
+                if indeg[nxt] == 0:
+                    queue.append(nxt)
+        position = {node: i for i, node in enumerate(order)}
+        break
+    by_col: dict[int, list[int]] = {}
+    for node in node_ids:
+        by_col.setdefault(col[node], []).append(node)
+    row_of: dict[int, int] = {}
+    for layer in by_col.values():
+        for i, node in enumerate(sorted(layer)):
+            row_of[node] = i
+    return col, row_of, sorted([*remaining, *broken],
+                                key=lambda e: (e["from"], e["to"], e["relation"])), has_cycle
+
+
+def _chain_answer(
+    conn: sqlite3.Connection, parsed: dict[str, Any],
+    world_conn: sqlite3.Connection | None,
+) -> dict[str, Any]:
+    direction = parsed["direction"]
+    meta: dict[str, Any] = {"fragment": parsed.get("fragment"),
+                            "direction": direction,
+                            "focus_id": None, "focus_title": None}
+
+    def finish(status: str, reason: str | None = None,
+               view: dict[str, Any] | None = None,
+               candidates: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        response = _base_response("chain", status=status, reason=reason,
+                                  candidates=candidates)
+        response["chain"] = meta
+        response["missing"] = []
+        if view is not None:
+            response["view"] = view
+            response["gaps"] = [g["code"] for g in view["gaps"]]
+            focus = view["focus_quest"]
+            response["entity"] = {"kind": "quest", "id": focus["id"],
+                                  "name": focus.get("title")}
+        else:
+            response["gaps"] = [reason] if reason else []
+        return response
+
+    if world_conn is None:
+        return finish("clarify", "world_layer_unavailable")
+
+    resolved = _chain_resolve(conn, world_conn, parsed["fragment"])
+    if resolved["outcome"] == "ambiguous":
+        return finish("ambiguous", "chain_ambiguous",
+                      candidates=resolved["candidates"])
+    if resolved["outcome"] != "ok":
+        return finish("not_found", "quest_not_found")
+    focus = resolved["focus"]
+    meta["focus_id"], meta["focus_title"] = focus["id"], focus["title"]
+    series = bool(resolved.get("series"))
+
+    quests = {q["id"]: q for q in _chain_quest_index(world_conn)}
+    all_edges = _chain_edges(world_conn, set(quests))
+    outgoing: dict[int, list[dict[str, Any]]] = {}
+    incoming: dict[int, list[dict[str, Any]]] = {}
+    for edge in all_edges:
+        outgoing.setdefault(edge["from"], []).append(edge)
+        incoming.setdefault(edge["to"], []).append(edge)
+
+    specific_gap: str | None = None
+    if direction == "after":
+        chosen = list(outgoing.get(focus["id"], []))
+        node_ids = [focus["id"], *[e["to"] for e in chosen]]
+        if not chosen:
+            specific_gap = "chain_no_successors"
+    elif direction == "before":
+        chosen = list(incoming.get(focus["id"], []))
+        node_ids = [focus["id"], *[e["from"] for e in chosen]]
+        if not chosen:
+            specific_gap = "chain_no_prerequisites"
+    elif series:
+        # The fragment names a whole titled series: the forward solid
+        # chain headed by its first quest (brief row C1).
+        node_set = {focus["id"]}
+        chosen = []
+        frontier = [focus["id"]]
+        while frontier:
+            following = []
+            for node in frontier:
+                for edge in outgoing.get(node, []):
+                    if edge["style"] != "solid":
+                        continue
+                    chosen.append(edge)
+                    if edge["to"] not in node_set:
+                        node_set.add(edge["to"])
+                        following.append(edge["to"])
+            frontier = following
+        node_ids = sorted(node_set)
+        if not chosen:
+            specific_gap = "chain_no_successors"
+    else:
+        # "Chain leads to X": the solid ancestor chain ending at X.
+        node_set = {focus["id"]}
+        chosen = []
+        frontier = [focus["id"]]
+        while frontier:
+            following = []
+            for node in frontier:
+                for edge in incoming.get(node, []):
+                    if edge["style"] != "solid":
+                        continue
+                    chosen.append(edge)
+                    if edge["from"] not in node_set:
+                        node_set.add(edge["from"])
+                        following.append(edge["from"])
+            frontier = following
+        node_ids = sorted(node_set)
+        if not chosen:
+            has_any = bool(outgoing.get(focus["id"]) or incoming.get(focus["id"]))
+            specific_gap = ("chain_no_prerequisites" if has_any
+                            else "chain_no_relations")
+
+    node_ids = sorted(set(node_ids))
+    chosen = sorted({(e["from"], e["to"], e["relation"]): e for e in chosen}.values(),
+                    key=lambda e: (e["from"], e["to"], e["relation"]))
+    col, row_of, edges_out, has_cycle = _chain_layered(node_ids, chosen)
+
+    total_nodes = len(node_ids)
+    layered = sorted(node_ids, key=lambda n: (col[n], row_of[n], n))
+    shown_ids = layered[:VIEW_CHAIN_NODE_CAP]
+    shown_set = set(shown_ids)
+    shown_edges = [e for e in edges_out
+                   if e["from"] in shown_set and e["to"] in shown_set]
+    truncated = total_nodes > len(shown_ids)
+    if len(shown_edges) > 400:
+        shown_edges = shown_edges[:400]
+        truncated = True
+
+    def quest_fields(qid: int) -> dict[str, Any]:
+        q = quests[qid]
+        return {"id": qid, "title": q["title"], "level": q["level"],
+                "zone": q["zone"]}
+
+    nodes_out = [{**quest_fields(n), "col": col[n], "row": row_of[n]}
+                 for n in shown_ids]
+    rows_out: list[dict[str, Any]] = []
+    for node in shown_ids:
+        touching = [e for e in shown_edges
+                    if e["from"] == node or e["to"] == node]
+        rows_out.append({
+            **quest_fields(node),
+            "next": sorted(e["to"] for e in shown_edges if e["from"] == node),
+            "prev": sorted(e["from"] for e in shown_edges if e["to"] == node),
+            "relations": sorted({e["relation"] for e in touching}),
+        })
+
+    chosen_set = {(e["from"], e["to"], e["relation"], e["style"]) for e in chosen}
+    broken_count = sum(
+        1 for e in edges_out
+        if (e["from"], e["to"], e["relation"], e["style"]) not in chosen_set
+    )
+    gap_pairs: list[tuple[str, int]] = []
+    if specific_gap:
+        gap_pairs.append((specific_gap, 1))
+    if has_cycle and broken_count:
+        gap_pairs.append(("chain_cycle", broken_count))
+    gap_pairs.append(("static_relation_layer_only", 1))
+
+    try:
+        wmeta = schema.world_meta(world_conn)
+    except Exception:
+        wmeta = {}
+    prov = "world:questie quest_relations+quests"
+    if wmeta.get("source_commit"):
+        prov += f" {wmeta['source_commit']}"
+    if wmeta.get("target_build"):
+        prov += f" · target {wmeta['target_build']}"
+
+    title = str(focus.get("title") or f"quest {focus['id']}")
+    if direction == "after":
+        names = ", ".join(str(quests[e["to"]]["title"]) for e in chosen) or "none recorded"
+        alt = (f"Quests immediately after {title} (#{focus['id']}): {names}. "
+               "Immediate successors only.")
+    elif direction == "before":
+        names = ", ".join(str(quests[e["from"]]["title"]) for e in chosen) or "none recorded"
+        alt = (f"Quests immediately before {title} (#{focus['id']}): {names}. "
+               "Immediate predecessors only.")
+    elif series:
+        last = layered[-1] if layered else focus["id"]
+        alt = (f"Quest chain {title} from #{focus['id']} to #{last}: "
+               f"{total_nodes} quests in sequence.")
+    else:
+        alt = (f"Quest chain leading to {title} (#{focus['id']}): "
+               f"{total_nodes} quest(s), ending at the focus quest.")
+    alt += " Static world relations, not verified requirements."
+
+    view: dict[str, Any] = {
+        "kind": "chain",
+        "focus_quest": quest_fields(focus["id"]),
+        "nodes": nodes_out,
+        "edges": shown_edges,
+        "has_cycle": has_cycle,
+        "rows": rows_out,
+        "total_matching": total_nodes,
+        "cap": VIEW_CHAIN_NODE_CAP,
+        "alt": alt[:240],
+        "truncated": truncated,
+        "gaps": _view_gap_list(gap_pairs),
+        "provenance": [prov],
+    }
+    return finish("answered", view=view)
+
+
 # --- World entity facts (quest / npc / object over the world layer) --------
 #
 # Deterministic, cue-driven: a singular `quest`, `npc`, or `object` word selects
@@ -2579,6 +3022,12 @@ def _dispatch(
     parsed_route = _parse_route_query(text)
     if parsed_route is not None:
         return _route_answer(conn, parsed_route)
+    # Chain intent likewise preempts the world-cue and item fallbacks: the
+    # Stalvan chain question must never resolve to item 934, and "what's
+    # after quest 5" is a chain view, not a quest fact.
+    parsed_chain = _parse_chain_query(text)
+    if parsed_chain is not None:
+        return _chain_answer(conn, parsed_chain, world_conn)
     world_cues = _world_cues(text)
     if len(world_cues) > 1:
         return _base_response("unknown", status="clarify", reason="kind_ambiguous")
