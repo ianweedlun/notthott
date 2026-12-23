@@ -303,6 +303,8 @@ dwight QA · default ops/orchestrator):
 
 **Owner decisions open** (recorded in `GOAL-NEXT.md`): polestar conflict display, reputation display source,
 objective text vs typed structure, CC BY 4.0 own-layer scope, polestar re-pin cadence.
+*(Amended 2026-12-23: all five were **ruled 2026-12-22 evening** — see §17 below and `ORACLE.md` rules v1;
+the list above predates the rulings and is kept for history.)*
 
 **Ops facts learned today**: `gh` needs `export GH_CONFIG_DIR=/home/ian/.config/gh` (XDG_CONFIG_HOME is the
 bot-desktop xdg); after `gh pr merge --auto` verify `autoMergeRequest` (it can be null even when the command's
@@ -313,6 +315,8 @@ hint prints success — then merge manually when `mergeStateStatus` is CLEAN); t
 walks or `--nav grid`; never recreate).
 
 **Next-session goal**: `GOAL-NEXT.md` (copy-paste ready).
+*(Superseded 2026-12-23: the standing goal now lives in `GOAL.md` — match foreverdb.net on the baseline
+bar, beat it on the five wedges; sequence in §18.)*
 
 ## 17. Owner rulings — 2026-12-22 evening (clarify session)
 
