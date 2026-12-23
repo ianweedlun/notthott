@@ -530,41 +530,284 @@ def _empty_text(rec: dict[str, Any], fields: tuple[str, ...]) -> list[str]:
 # "$s1", "$27648s1" (cross-spell), and bare tokens ($d, $t, ...).
 _PLACEHOLDER_RE = re.compile(r"\$(?:(\d+))?([A-Za-z])(\d+)|\$([A-Za-z])")
 
+# One renderable unit: a whole ${...} arithmetic expression, or one plain
+# token. The expression form must win so its inner tokens are evaluated as
+# arithmetic, not string-replaced one by one.
+_TEMPLATE_UNIT_RE = re.compile(r"\$\{[^}]*\}|\$(?:\d+)?[A-Za-z]\d+|\$[A-Za-z]")
+_PLAIN_TOKEN_RE = re.compile(r"\$(?:(\d+))?([A-Za-z])(\d+)?\Z")
+
+
+def _format_effect_number(number: float) -> str:
+    return str(int(number)) if float(number).is_integer() else f"{number:g}"
+
+
+def _spell_effect_entries(
+    conn: sqlite3.Connection, spell_id: int
+) -> tuple[bool, dict[int, list[tuple[Any, Any, Any, Any]]]]:
+    """Effect rows for one spell grouped by slot.
+
+    Returns ``(present, slots)`` where each entry is
+    ``(EffectBasePointsF, EffectChainTargets, ScalingClass, DifficultyID)``
+    (``None`` for a column the export does not carry). ``present`` is False
+    when there is no usable SpellEffect table or the spell has no rows —
+    the distinction the record page needs for "not in export".
+    """
+    try:
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(SpellEffect)")}
+    except sqlite3.OperationalError:
+        return False, {}
+    if "EffectIndex" not in cols or "EffectBasePointsF" not in cols:
+        return False, {}
+    base = "EffectBasePointsF"
+    chain = "EffectChainTargets" if "EffectChainTargets" in cols else "NULL"
+    scaling = "ScalingClass" if "ScalingClass" in cols else "0"
+    difficulty = "DifficultyID" if "DifficultyID" in cols else "NULL"
+    try:
+        rows = conn.execute(
+            f"SELECT EffectIndex, {base}, {chain}, {scaling}, {difficulty} "
+            "FROM SpellEffect WHERE SpellID = ?",
+            (spell_id,),
+        ).fetchall()
+    except sqlite3.OperationalError:
+        return False, {}
+    slots: dict[int, list[tuple[Any, Any, Any, Any]]] = {}
+    for row in rows:
+        if row[0] is None:
+            continue
+        slots.setdefault(int(row[0]), []).append((row[1], row[2], row[3], row[4]))
+    return bool(slots), slots
+
+
+def _display_entries(
+    entries: list[tuple[Any, Any, Any, Any]],
+) -> list[tuple[Any, Any, Any, Any]]:
+    """Rows at the display difficulty (0 = base/all), per ORACLE 6C+7B.
+
+    When the export carries no DifficultyID every row counts as base, which
+    keeps the pre-existing agreement rule intact for such exports.
+    """
+    shown = [e for e in entries if e[3] is None or int(e[3]) == 0]
+    return shown
+
+
+def _slot_resolution(
+    present: bool,
+    slots: dict[int, list[tuple[Any, Any, Any, Any]]],
+    slot: int,
+    column_pos: int,
+    column_name: str,
+    *,
+    source_spell: int,
+    via_spell: int | None = None,
+    confidence: str = "high",
+) -> dict[str, Any]:
+    """Resolve one effect slot under the strict agreement rule.
+
+    Agreement is required within display difficulty 0 only; a slot that
+    exists solely at other difficulties is unresolved, never picked.
+    """
+    base: dict[str, Any] = {
+        "status": "unresolved", "value": None, "number": None, "state": "",
+        "slot": slot, "rows": 0, "column": column_name,
+        "source_spell": source_spell, "via_spell": via_spell,
+        "confidence": confidence, "sources": [],
+    }
+    if not present:
+        return {**base, "state": "not-in-export"}
+    entries = slots.get(slot)
+    if not entries:
+        return {**base, "state": "slot-absent"}
+    shown = _display_entries(entries)
+    if not shown:
+        return {**base, "state": "ambiguous", "rows": len(entries)}
+    values = {e[column_pos] for e in shown}
+    if len(values) != 1:
+        return {**base, "state": "ambiguous", "rows": len(shown)}
+    if any(e[2] for e in shown):
+        return {**base, "state": "scales", "rows": len(shown)}
+    value = values.pop()
+    if value is None:
+        return {**base, "state": "not-in-export", "rows": len(shown)}
+    number = float(value)
+    return {
+        **base, "status": "resolved", "value": _format_effect_number(number),
+        "number": number, "state": "", "rows": len(shown),
+        "sources": [{
+            "source_spell": source_spell, "via_spell": via_spell,
+            "slot": slot, "rows": len(shown), "column": column_name,
+            "confidence": confidence,
+        }],
+    }
+
+
+def resolve_spell_template(
+    conn: sqlite3.Connection, spell_id: int, tokens: list[str] | tuple[str, ...]
+) -> dict[str, dict[str, Any]]:
+    """Resolve template units found in a spell's text (record page only).
+
+    Covers same-spell ``$sN`` (EffectBasePointsF), ``$xN`` / bare ``$x``
+    (EffectChainTargets of the slot the token names; index 0 for ``$x1``
+    and bare ``$x``), cross-spell ``$<spell>sN`` followed one level deep
+    (ORACLE 3B), and ``${...}`` arithmetic over those. Everything else
+    (``$d`` included) stays unresolved with an honest state; ``$d`` gets
+    its own "duration not wired" state because Q4A is a future step.
+    """
+    cache: dict[int, tuple[bool, dict[int, list[tuple[Any, Any, Any, Any]]]]] = {}
+
+    def slots_for(sid: int) -> tuple[bool, dict[int, list[tuple[Any, Any, Any, Any]]]]:
+        if sid not in cache:
+            cache[sid] = _spell_effect_entries(conn, sid)
+        return cache[sid]
+
+    def plain(token: str, *, depth: int = 0) -> dict[str, Any]:
+        m = _PLAIN_TOKEN_RE.match(token)
+        if not m:
+            return {"status": "unresolved", "value": None, "number": None,
+                    "state": "undefined", "slot": None, "rows": 0, "column": "",
+                    "source_spell": spell_id, "via_spell": None,
+                    "confidence": "high", "sources": []}
+        prefix, letter, num = m.group(1), m.group(2), m.group(3)
+        out: dict[str, Any] = {
+            "status": "unresolved", "value": None, "number": None, "state": "",
+            "slot": None, "rows": 0, "column": "", "source_spell": spell_id,
+            "via_spell": None, "confidence": "high", "sources": [],
+        }
+        if letter == "d":
+            return {**out, "state": "duration"}
+        if letter == "s" and num is not None and int(num) < 1:
+            return {**out, "state": "slot-absent"}
+        if letter == "s" and num is not None and int(num) >= 1:
+            slot = int(num) - 1
+            if prefix is None:
+                present, slots = slots_for(spell_id)
+                return _slot_resolution(present, slots, slot, 0, "EffectBasePointsF",
+                                        source_spell=spell_id)
+            if depth == 0:  # cross-spell: followed exactly one level (3B)
+                target = int(prefix)
+                present, slots = slots_for(target)
+                return _slot_resolution(present, slots, slot, 0, "EffectBasePointsF",
+                                        source_spell=target, via_spell=spell_id)
+            return {**out, "state": "undefined"}
+        if letter == "x" and prefix is None:
+            slot = int(num) - 1 if num is not None else 0
+            if num is not None and int(num) < 1:
+                return {**out, "state": "slot-absent"}
+            present, slots = slots_for(spell_id)
+            # $x1 is the mapped case; $x2/bare $x are medium confidence.
+            confidence = "high" if num == "1" else "lower"
+            return _slot_resolution(present, slots, slot, 1, "EffectChainTargets",
+                                    source_spell=spell_id, confidence=confidence)
+        return {**out, "state": "undefined"}
+
+    def expression(unit: str) -> dict[str, Any]:
+        inner = unit[2:-1]
+        inners = [mm.group(0) for mm in _PLACEHOLDER_RE.finditer(inner)]
+        # Anything left over that is not digits/operators/parens (e.g. the
+        # $<damage> spellings in other expressions) is not evaluable here.
+        scrubbed = _PLACEHOLDER_RE.sub("", inner)
+        if not inners or "$" in scrubbed or "<" in scrubbed or ">" in scrubbed:
+            return {"status": "unresolved", "value": None, "number": None,
+                    "state": "undefined", "slot": None, "rows": 0, "column": "",
+                    "source_spell": spell_id, "via_spell": None,
+                    "confidence": "high", "sources": []}
+        expr = inner
+        sources: list[dict[str, Any]] = []
+        for tok in inners:
+            res = plain(tok)
+            if res["status"] != "resolved":
+                return res
+            sources.extend(res["sources"])
+            expr = expr.replace(tok, repr(res["number"]))
+        try:
+            import ast as _ast
+            import operator as _operator
+            tree = _ast.parse(expr, mode="eval")
+            ops = {_ast.Add: _operator.add, _ast.Sub: _operator.sub,
+                   _ast.Mult: _operator.mul, _ast.Div: _operator.truediv}
+
+            def _eval_node(node: object) -> float:
+                # Whitelist walker: only numeric constants and + - * / ()
+                # can reach here — the export's text never becomes code.
+                if isinstance(node, _ast.Expression):
+                    return _eval_node(node.body)
+                if isinstance(node, _ast.Constant) and isinstance(node.value, (int, float)):
+                    return float(node.value)
+                if isinstance(node, _ast.BinOp) and type(node.op) in ops:
+                    return ops[type(node.op)](_eval_node(node.left), _eval_node(node.right))
+                if isinstance(node, _ast.UnaryOp) and isinstance(node.op, (_ast.USub, _ast.UAdd)):
+                    val = _eval_node(node.operand)
+                    return -val if isinstance(node.op, _ast.USub) else val
+                raise ValueError("unsupported expression")
+
+            number = _eval_node(tree)
+        except Exception:
+            return {"status": "unresolved", "value": None, "number": None,
+                    "state": "expression", "slot": None, "rows": 0, "column": "",
+                    "source_spell": spell_id, "via_spell": None,
+                    "confidence": "high", "sources": []}
+        confidence = "lower" if any(s["confidence"] == "lower" for s in sources) else "high"
+        return {"status": "resolved", "value": _format_effect_number(number),
+                "number": number, "state": "", "slot": None, "rows": 0,
+                "column": "expression", "source_spell": spell_id, "via_spell": None,
+                "confidence": confidence, "sources": sources}
+
+    results: dict[str, dict[str, Any]] = {}
+    for token in tokens:
+        if token in results:
+            continue
+        if token.startswith("${") and token.endswith("}"):
+            results[token] = expression(token)
+        else:
+            results[token] = plain(token)
+    return results
+
+
+def spell_effect_audit_slots(conn: sqlite3.Connection, spell_id: int) -> list[dict[str, Any]]:
+    """Per-slot audit rows (display difficulty) for the template panel."""
+    present, slots = _spell_effect_entries(conn, spell_id)
+    if not present:
+        return []
+    rows: list[dict[str, Any]] = []
+    for index in sorted(slots):
+        entries = slots[index]
+        shown = _display_entries(entries)
+        if not shown:
+            rows.append({"slot": index, "status": "unresolved", "value": None,
+                         "state": "ambiguous", "rows": len(entries)})
+            continue
+        values = {e[0] for e in shown}
+        if len(values) != 1:
+            rows.append({"slot": index, "status": "unresolved", "value": None,
+                         "state": "ambiguous", "rows": len(shown)})
+        elif any(e[2] for e in shown):
+            rows.append({"slot": index, "status": "unresolved", "value": None,
+                         "state": "scales", "rows": len(shown)})
+        else:
+            value = values.pop()
+            rows.append({"slot": index, "status": "resolved",
+                         "value": _format_effect_number(float(value)) if value is not None else None,
+                         "state": "", "rows": len(shown)})
+    return rows
+
 
 def spell_effect_values(conn: sqlite3.Connection, spell_id: int) -> dict[str, str]:
     """Map ``$sN`` to effect base values for one spell, where that is unambiguous.
 
     ``$sN`` refers to effect slot ``N-1``. A slot is used only when every
-    difficulty row for it agrees on one base-point value and the effect does not
-    scale with level; anything else is left out so the caller can report it as
-    unresolved instead of guessing. An export without SpellEffect resolves
-    nothing.
+    display-difficulty (0 = base/all) row for it agrees on one base-point
+    value and the effect does not scale with level; anything else is left
+    out so the caller can report it as unresolved instead of guessing. An
+    export without SpellEffect resolves nothing.
     """
-    try:
-        rows = conn.execute(
-            "SELECT EffectIndex, EffectBasePointsF, ScalingClass "
-            "FROM SpellEffect WHERE SpellID = ?",
-            (spell_id,),
-        ).fetchall()
-    except sqlite3.OperationalError:
+    present, slots = _spell_effect_entries(conn, spell_id)
+    if not present:
         return {}
-    slots: dict[int, list[tuple[Any, Any]]] = {}
-    for row in rows:
-        if row["EffectIndex"] is None:
-            continue
-        slots.setdefault(int(row["EffectIndex"]), []).append(
-            (row["EffectBasePointsF"], row["ScalingClass"])
-        )
     values: dict[str, str] = {}
     for index, entries in slots.items():
-        points = {value for value, _scaling in entries}
-        if len(points) != 1 or any(scaling for _value, scaling in entries):
-            continue
-        value = points.pop()
-        if value is None:
-            continue
-        number = float(value)
-        values[f"$s{index + 1}"] = str(int(number)) if number.is_integer() else f"{number:g}"
+        res = _slot_resolution(True, slots, index, 0, "EffectBasePointsF",
+                               source_spell=spell_id)
+        if res["status"] == "resolved":
+            values[f"$s{index + 1}"] = res["value"]
     return values
 
 
