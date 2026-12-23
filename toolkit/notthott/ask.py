@@ -13,6 +13,7 @@ import sqlite3
 from typing import Any
 
 from . import schema
+from .zone_map import _art_geometry, world_to_uimap_pct
 
 ITEM_FIELDS = {
     "name": r"\bname\b",
@@ -1425,6 +1426,377 @@ def _area_answer(
     return finish("answered")
 
 
+# --- Route queries (directed flight path over client taxi tables) --------
+#
+# Deterministic, client-only: TaxiNodes / TaxiPath / TaxiPathNode from the
+# pinned export, projected with the shared rotated frame
+# (zone_map.world_to_uimap_pct) onto the continent UiMap. A route exists
+# only when a directed path of at most _ROUTE_MAX_LEGS legs exists; no path
+# is an honest not_found (never clarify, never a drawn line). There is no
+# flight time/ETA in the data (TaxiPathNode.Delay is 0 on all but 29 of
+# 10,965 rows) and TaxiPath.Cost is currency, not time -- both are named as
+# gaps, never filled in. Paths referencing missing nodes (14 in the pinned
+# export) and the one path with no path-node rows are skipped, never
+# invented. Legs are chosen by fewest-legs BFS, ties by path id; that is a
+# deterministic search order, not a "fastest/shortest" claim.
+
+_ROUTE_MAX_LEGS = 4
+_ROUTE_VERB = (
+    r"(?:how do i get|how can i get|how to get|get|fly|travel|route|"
+    r"flight(?:\s+path)?|taxi(?:\s+(?:path|route))?)"
+)
+_ROUTE_TO_RE = re.compile(
+    r"(?:^|\b)" + _ROUTE_VERB + r"\s+from\s+(?P<frm>.+?)\s+to\s+(?P<to>.+?)\s*[?.]*$",
+    re.IGNORECASE,
+)
+_ROUTE_BARE_RE = re.compile(r"^from\s+(?P<frm>.+?)\s+to\s+(?P<to>.+?)\s*[?.]*$", re.IGNORECASE)
+_ROUTE_FROM_ONLY_RE = re.compile(
+    r"(?:^|\b)" + _ROUTE_VERB + r"\s+from\s+(?P<frm>.+?)\s*[?.]*$", re.IGNORECASE
+)
+
+
+def _route_clean_fragment(fragment: str) -> str:
+    text = fragment.strip().strip(" ?.\"'")
+    text = re.sub(r"^(?:the|a|an)\s+", "", text, flags=re.IGNORECASE)
+    return text.strip(" ?.")
+
+
+def _parse_route_query(query: str) -> dict[str, Any] | None:
+    """Parse an explicit flight-route intent, or None when not one.
+
+    Requires a route verb plus `from`; a bare `from` with no destination is
+    a route intent missing its destination (clarify), never a guess.
+    """
+    text = query.strip()
+    match = _ROUTE_TO_RE.search(text) or _ROUTE_BARE_RE.match(text)
+    if match:
+        frm = _route_clean_fragment(match.group("frm"))
+        to = _route_clean_fragment(match.group("to"))
+        if frm:
+            return {"from_fragment": frm, "to_fragment": to or None}
+        return None
+    match = _ROUTE_FROM_ONLY_RE.search(text)
+    if match:
+        frm = _route_clean_fragment(match.group("frm"))
+        if frm:
+            return {"from_fragment": frm, "to_fragment": None}
+    return None
+
+
+def _route_nodes(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    try:
+        rows = conn.execute(
+            "SELECT ID, Name_lang, Pos_0, Pos_1, Pos_2, ContinentID "
+            "FROM TaxiNodes ORDER BY ID"
+        ).fetchall()
+    except sqlite3.Error:
+        return []
+    return [dict(row) for row in rows]
+
+
+def _route_resolve_place(
+    nodes: list[dict[str, Any]], fragment: str
+) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
+    """Resolve a typed place to one TaxiNode: (node, candidates).
+
+    Exact full name, then exact head name (before the comma, so
+    "Stormwind" is "Stormwind, Elwynn" and never a Transport node), then a
+    unique substring. Anything else is not_found or ambiguous -- never a
+    guessed node.
+    """
+    key = _area_key(fragment)
+    if not key:
+        return None, []
+
+    def head(node: dict[str, Any]) -> str:
+        return _area_key((node.get("Name_lang") or "").split(",")[0])
+
+    def full(node: dict[str, Any]) -> str:
+        return _area_key(node.get("Name_lang") or "")
+
+    for predicate in (
+        lambda n: full(n) == key,
+        lambda n: head(n) == key,
+    ):
+        hits = [n for n in nodes if predicate(n)]
+        if len(hits) == 1:
+            return hits[0], hits
+        if len(hits) > 1:
+            return None, hits
+    hits = [n for n in nodes if key in head(n) or key in full(n)]
+    if len(hits) == 1:
+        return hits[0], hits
+    return None, hits
+
+
+def _route_adjacency(
+    conn: sqlite3.Connection, node_ids: set[int]
+) -> dict[int, list[tuple[int, int]]]:
+    """Directed edges: from_node -> [(path_id, to_node)] sorted by path id.
+
+    Paths referencing missing nodes, self-loops, and paths with no
+    TaxiPathNode rows are skipped without crashing.
+    """
+    try:
+        with_points = {
+            int(row[0])
+            for row in conn.execute("SELECT DISTINCT PathID FROM TaxiPathNode")
+        }
+        rows = conn.execute(
+            "SELECT ID, FromTaxiNode, ToTaxiNode FROM TaxiPath ORDER BY ID"
+        ).fetchall()
+    except sqlite3.Error:
+        return {}
+    adjacency: dict[int, list[tuple[int, int]]] = {}
+    for row in rows:
+        path_id, frm, to = int(row["ID"]), row["FromTaxiNode"], row["ToTaxiNode"]
+        if frm is None or to is None:
+            continue
+        frm, to = int(frm), int(to)
+        if frm == to or frm not in node_ids or to not in node_ids:
+            continue
+        if path_id not in with_points:
+            continue
+        adjacency.setdefault(frm, []).append((path_id, to))
+    return adjacency
+
+
+def _route_bfs(
+    adjacency: dict[int, list[tuple[int, int]]], src: int, dst: int
+) -> list[tuple[int, int, int]] | None:
+    """Fewest-legs directed path [(path_id, from, to)], ties by path id."""
+    if src == dst:
+        return []
+    from collections import deque
+
+    queue: deque[tuple[int, list[tuple[int, int, int]]]] = deque([(src, [])])
+    seen = {src}
+    while queue:
+        node, path = queue.popleft()
+        if len(path) >= _ROUTE_MAX_LEGS:
+            continue
+        for path_id, nxt in adjacency.get(node, []):
+            if nxt in seen:
+                continue
+            seen.add(nxt)
+            candidate = path + [(path_id, node, nxt)]
+            if nxt == dst:
+                return candidate
+            queue.append((nxt, candidate))
+    return None
+
+
+def _route_continent_map(
+    conn: sqlite3.Connection, continent_id: Any
+) -> dict[str, Any] | None:
+    """Continent UiMap assignment (AreaID 0, MapID = continent) + region."""
+    if continent_id is None:
+        return None
+    queries = (
+        "SELECT a.UiMapID, a.Region_0, a.Region_1, a.Region_3, a.Region_4 "
+        "FROM UiMapAssignment a JOIN UiMap u ON u.ID = a.UiMapID "
+        "WHERE a.AreaID = 0 AND a.MapID = ? AND u.ParentUiMapID = 947 "
+        "ORDER BY a.UiMapID LIMIT 1",
+        "SELECT a.UiMapID, a.Region_0, a.Region_1, a.Region_3, a.Region_4 "
+        "FROM UiMapAssignment a WHERE a.AreaID = 0 AND a.MapID = ? "
+        "ORDER BY a.UiMapID LIMIT 1",
+    )
+    row = None
+    for sql in queries:
+        try:
+            row = conn.execute(sql, (continent_id,)).fetchone()
+        except sqlite3.Error:
+            return None
+        if row is not None:
+            break
+    if row is None:
+        return None
+    uimap_id = int(row["UiMapID"])
+    name = None
+    try:
+        nrow = conn.execute(
+            "SELECT Name_lang FROM UiMap WHERE ID = ?", (uimap_id,)
+        ).fetchone()
+        name = nrow["Name_lang"] if nrow is not None else None
+    except sqlite3.Error:
+        pass
+    return {
+        "id": uimap_id,
+        "name": name,
+        "region": (
+            float(row["Region_0"]), float(row["Region_1"]),
+            float(row["Region_3"]), float(row["Region_4"]),
+        ),
+    }
+
+
+def _route_project(
+    region: tuple[float, float, float, float], world_x: Any, world_y: Any
+) -> list[float]:
+    x_pct, y_pct = world_to_uimap_pct(region, float(world_x), float(world_y))
+    return [round(x_pct, 2), round(y_pct, 2)]
+
+
+def _route_answer(
+    conn: sqlite3.Connection, parsed: dict[str, Any]
+) -> dict[str, Any]:
+    meta = schema.meta(conn)
+    build = meta.get("build_version")
+    prov_label = (
+        f"client TaxiNodes/TaxiPath/TaxiPathNode {build} · client precision"
+        if build else "client TaxiNodes/TaxiPath/TaxiPathNode · client precision"
+    )
+
+    def finish(status: str, reason: str | None, route_meta: dict[str, Any],
+               view: dict[str, Any] | None = None,
+               candidates: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        response = _base_response(
+            "route_flight", status=status, reason=reason, candidates=candidates
+        )
+        response["route"] = route_meta
+        response["missing"] = []
+        if view is not None:
+            response["view"] = view
+            response["gaps"] = [g["code"] for g in view["gaps"]]
+        else:
+            response["gaps"] = [reason] if reason else []
+        return response
+
+    route_meta: dict[str, Any] = {
+        "from_fragment": parsed.get("from_fragment"),
+        "to_fragment": parsed.get("to_fragment"),
+        "from_name": None,
+        "to_name": None,
+    }
+    if not parsed.get("to_fragment"):
+        return finish("clarify", "route_missing_destination", route_meta)
+
+    nodes = _route_nodes(conn)
+    from_node, from_cands = _route_resolve_place(nodes, parsed["from_fragment"])
+    to_node, to_cands = _route_resolve_place(nodes, parsed["to_fragment"])
+    if from_node is not None:
+        route_meta["from_name"] = from_node.get("Name_lang")
+    if to_node is not None:
+        route_meta["to_name"] = to_node.get("Name_lang")
+    if from_node is None and len(from_cands) > 1:
+        return finish("ambiguous", "route_place_ambiguous", route_meta,
+                      candidates=[{"kind": "taxi_node", "id": int(c["ID"]),
+                                   "name": c.get("Name_lang")} for c in from_cands])
+    if from_node is None:
+        return finish("not_found", "route_place_not_found", route_meta)
+    if to_node is None and len(to_cands) > 1:
+        return finish("ambiguous", "route_place_ambiguous", route_meta,
+                      candidates=[{"kind": "taxi_node", "id": int(c["ID"]),
+                                   "name": c.get("Name_lang")} for c in to_cands])
+    if to_node is None:
+        return finish("not_found", "route_place_not_found", route_meta)
+
+    src, dst = int(from_node["ID"]), int(to_node["ID"])
+    adjacency = _route_adjacency(conn, {int(n["ID"]) for n in nodes})
+    legs_path = _route_bfs(adjacency, src, dst)
+    if legs_path is None:
+        return finish("not_found", "route_no_path", route_meta)
+
+    by_id = {int(n["ID"]): n for n in nodes}
+    continents = {by_id[s].get("ContinentID") for _p, s, _t in legs_path}
+    continents |= {by_id[t].get("ContinentID") for _p, _s, t in legs_path}
+    continents.add(from_node.get("ContinentID"))
+    continents.add(to_node.get("ContinentID"))
+    if len(continents) > 1:
+        return finish("not_found", "route_cross_map", route_meta)
+    cmap = _route_continent_map(conn, from_node.get("ContinentID"))
+    if cmap is None:
+        return finish("not_found", "route_cross_map", route_meta)
+    region = cmap["region"]
+
+    legs: list[dict[str, Any]] = []
+    rows_out: list[dict[str, Any]] = []
+    for index, (path_id, frm, to) in enumerate(legs_path, 1):
+        try:
+            prow = conn.execute(
+                "SELECT Cost FROM TaxiPath WHERE ID = ?", (path_id,)
+            ).fetchone()
+            cost = prow["Cost"] if prow is not None else None
+            points_rows = conn.execute(
+                "SELECT Loc_0, Loc_1, Loc_2 FROM TaxiPathNode WHERE PathID = ? "
+                "ORDER BY NodeIndex", (path_id,),
+            ).fetchall()
+        except sqlite3.Error:
+            return finish("not_found", "route_no_path", route_meta)
+        points = [_route_project(region, r["Loc_0"], r["Loc_1"]) for r in points_rows]
+        length = 0.0
+        prev = None
+        for r in points_rows:
+            cur = (float(r["Loc_0"] or 0), float(r["Loc_1"] or 0), float(r["Loc_2"] or 0))
+            if prev is not None:
+                length += sum((a - b) ** 2 for a, b in zip(cur, prev)) ** 0.5
+            prev = cur
+        length = round(length, 1)
+        from_name = by_id[frm].get("Name_lang")
+        to_name = by_id[to].get("Name_lang")
+        legs.append({
+            "path_id": path_id, "from_node": frm, "to_node": to,
+            "cost": cost, "node_count": len(points),
+            "length_yards_3d": length, "points": points,
+        })
+        rows_out.append({
+            "leg": index, "from": from_name, "to": to_name,
+            "path_id": path_id, "cost": cost, "node_count": len(points),
+            "length_yards_3d": length,
+        })
+
+    (layer_w, layer_h), _canvas = _art_geometry(conn, cmap["id"])
+    def endpoint(node: dict[str, Any]) -> dict[str, Any]:
+        pt = _route_project(region, node["Pos_0"], node["Pos_1"])
+        return {"taxi_node": int(node["ID"]), "name": node.get("Name_lang"),
+                "x": pt[0], "y": pt[1]}
+
+    if legs_path:
+        via = [str(by_id[t].get("Name_lang")) for _p, _s, t in legs_path[:-1]]
+        alt = (
+            f"Flight route from {from_node.get('Name_lang')} to "
+            f"{to_node.get('Name_lang')}: {len(legs)} leg(s)"
+            + (f" via {', '.join(via)}" if via else "")
+            + ". No flight time is recorded in the client tables."
+        )
+    else:
+        alt = (f"{from_node.get('Name_lang')} is the destination itself; "
+               "no flight leg needed.")
+    view: dict[str, Any] = {
+        "kind": "route",
+        "mode": "flight",
+        "uimap": {
+            "id": cmap["id"],
+            "name": cmap["name"],
+            "art": {
+                "kind": "sidecar", "key": cmap["id"],
+                "width": layer_w, "height": layer_h,
+                "build": build,
+                "provenance": (
+                    f"client UiMapArt {build} (sidecar; schematic grid when "
+                    "the sidecar is not served)" if build
+                    else "client UiMapArt (sidecar; schematic grid when the "
+                         "sidecar is not served)"
+                ),
+            },
+        },
+        "from": endpoint(from_node),
+        "to": endpoint(to_node),
+        "legs": legs,
+        "rows": rows_out,
+        "total_matching": len(rows_out),
+        "cap": VIEW_ROW_CAP,
+        "alt": alt[:240],
+        "truncated": False,
+        "gaps": _view_gap_list([
+            ("flight_time_unavailable", 1),
+            ("cost_is_currency", 1),
+        ]),
+        "provenance": [prov_label],
+    }
+    return finish("answered", None, route_meta, view=view)
+
+
 # --- World entity facts (quest / npc / object over the world layer) --------
 #
 # Deterministic, cue-driven: a singular `quest`, `npc`, or `object` word selects
@@ -1958,6 +2330,12 @@ def _dispatch(
         return _rank_answer(conn, text)
     if _is_compare(text):
         return _compare_items(conn, text, session)
+    # Route intent preempts the world-cue (quest/npc/object) and item
+    # fallbacks: an explicit "from X to Y" flight question must never
+    # resolve to a quest or an item sharing a place name.
+    parsed_route = _parse_route_query(text)
+    if parsed_route is not None:
+        return _route_answer(conn, parsed_route)
     world_cues = _world_cues(text)
     if len(world_cues) > 1:
         return _base_response("unknown", status="clarify", reason="kind_ambiguous")

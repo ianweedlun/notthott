@@ -1,6 +1,6 @@
 # Ask-with-Graphics Brief — `locate` / `chain` / `route`
 
-**Status:** Research brief (docs only). No code, no eval files, no existing docs edited.
+**Status:** Card A (ask view envelope) DONE — QA round 18 PASS on deployed 1788d26 (2026-12-22, QA-UX-ROUND-18.md, PR #70). Cards B/D wait on owner research cards; Card C route already cut.
 **Date:** 2026-12-22
 **Author:** fry (discovery scout)
 **Deliverable:** this file at repo root (`ASK-GRAPHICS-BRIEF.md`).
