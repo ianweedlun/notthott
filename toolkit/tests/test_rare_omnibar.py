@@ -54,14 +54,21 @@ class RareOmnibarRouteTests(NpcObjectSearchBase):
         finally:
             conn.close()
 
-    def test_ask_and_search_redirect_to_npc_search(self):
-        for route in ("/ask", "/search"):
-            with self.subTest(route=route):
-                path = route + "?q=" + urllib.parse.quote_plus(
-                    "rare mobs in Testwood")
-                status, location, _ = self._raw_get(path)
-                self.assertEqual(status, 302)
-                self.assertEqual(location, "/search?q=Testwood&kind=npc")
+    def test_ask_resolves_intent_search_redirects(self):
+        # Slice 4 supersession (named change): /ask no longer redirects
+        # — "rare mobs in <zone>" resolves to the npc.rare intent (200;
+        # the fixture has no oracle configured, so the intent answers
+        # with its unavailable state, never an item miss). /search
+        # keeps the Slice 1 interim redirect to NPC-kind search.
+        path = "/ask?q=" + urllib.parse.quote_plus("rare mobs in Testwood")
+        status, location, _ = self._raw_get(path)
+        self.assertEqual(status, 200)
+        self.assertIsNone(location)
+
+        path = "/search?q=" + urllib.parse.quote_plus("rare mobs in Testwood")
+        status, location, _ = self._raw_get(path)
+        self.assertEqual(status, 302)
+        self.assertEqual(location, "/search?q=Testwood&kind=npc")
 
     def test_kind_npc_search_marks_npc_tab(self):
         status, _, body = self._get("/search?q=Synthetic&kind=npc")

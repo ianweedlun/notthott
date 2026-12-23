@@ -73,6 +73,11 @@ FIELDNAMES = [
     "expected_view_edge_count",
     "expected_view_gap_codes",
     "expected_view_truncated",
+    # npc.rare list assertions (ask-eval-07+, RARE-LAYER-BRIEF §7.2).
+    "expected_rare_ids",
+    "expected_rare_listed",
+    "expected_rare_drawn",
+    "expected_rare_no_spawn",
 ]
 
 PARSE_FAIL_REASONS = {
@@ -116,7 +121,7 @@ def _actual_candidates(result: dict) -> list[int]:
     return [int(c["id"]) for c in (result.get("candidates") or []) if "id" in c]
 
 
-def _check_row(row: dict, result: dict, check_suggestions: bool = False, check_area: bool = False, check_view: bool = False) -> list[str]:
+def _check_row(row: dict, result: dict, check_suggestions: bool = False, check_area: bool = False, check_view: bool = False, check_rare: bool = False) -> list[str]:
     failures: list[str] = []
     if row["expected_status"] != result["status"]:
         failures.append(f"status: expected {row['expected_status']}, got {result['status']}")
@@ -313,6 +318,22 @@ def _check_row(row: dict, result: dict, check_suggestions: bool = False, check_a
                     failures.append(
                         f"expected_view_truncated: expected {want}, got {view.get('truncated')}"
                     )
+    # npc.rare list view (ask-eval-07+): checked only when the template
+    # carries the columns. IDs assert ordered equality (empty means no
+    # rows); counts assert only when their column is non-empty.
+    if check_rare:
+        view = result.get("view") if isinstance(result.get("view"), dict) else {}
+        expected_ids = [part.strip() for part in (row.get("expected_rare_ids") or "").split(";") if part.strip()]
+        actual_ids = [str(r.get("id")) for r in (view.get("rows") or []) if isinstance(r, dict)]
+        if actual_ids != expected_ids:
+            failures.append(f"expected_rare_ids: expected {expected_ids}, got {actual_ids}")
+        for column, key in (("expected_rare_listed", "listed"),
+                            ("expected_rare_drawn", "drawn"),
+                            ("expected_rare_no_spawn", "no_spawn")):
+            expected = (row.get(column) or "").strip()
+            actual = view.get(key)
+            if expected and (actual is None or int(actual) != int(expected)):
+                failures.append(f"{column}: expected {expected}, got {actual}")
     # Suggested links on a miss (ask-eval-03+): checked only when the template
     # carries the column, so the run-02 rows keep their exact original checks.
     # An empty expectation in such a template means "no suggestions".
@@ -430,6 +451,7 @@ def main() -> int:
     parser.add_argument("--out", default=None, help="optional JSON report path")
     parser.add_argument("--no-search-baseline", action="store_true", help="skip the same-query search probe")
     parser.add_argument("--world-db", default=None, help="optional world-layer SQLite (read-only; enables the area intent)")
+    parser.add_argument("--oracle-db", default=None, help="optional oracle SQLite (read-only; enables the npc.rare intent)")
     args = parser.parse_args()
 
     path = Path(args.template)
@@ -463,6 +485,17 @@ def main() -> int:
             print(f"ask-eval: cannot open world db {args.world_db}: {exc}", file=sys.stderr)
             conn.close()
             return 2
+    oracle_conn = None
+    if args.oracle_db:
+        try:
+            oracle_conn = sqlite3.connect(f"file:{args.oracle_db}?mode=ro", uri=True)
+            oracle_conn.row_factory = sqlite3.Row
+        except Exception as exc:  # noqa: BLE001
+            print(f"ask-eval: cannot open oracle db {args.oracle_db}: {exc}", file=sys.stderr)
+            conn.close()
+            if world_conn is not None:
+                world_conn.close()
+            return 2
     header_keys = set(rows[0]) if rows else set()
 
     results: list[dict[str, Any]] = []
@@ -484,7 +517,7 @@ def main() -> int:
                 row_state = setup
 
             started = time.perf_counter()
-            result = ask.ask(conn, row["query"], state=row_state, world_conn=world_conn)
+            result = ask.ask(conn, row["query"], state=row_state, world_conn=world_conn, oracle_conn=oracle_conn)
             latency_ms = (time.perf_counter() - started) * 1000.0
             if chain:
                 carry = result.get("session")
@@ -495,6 +528,7 @@ def main() -> int:
                 check_suggestions="expected_suggestion_ids" in header_keys,
                 check_area="expected_area_zone_id" in header_keys,
                 check_view="expected_view_kind" in header_keys,
+                check_rare="expected_rare_ids" in header_keys,
             )
             entry = {
                 "index": index,
@@ -518,6 +552,8 @@ def main() -> int:
         conn.close()
         if world_conn is not None:
             world_conn.close()
+        if oracle_conn is not None:
+            oracle_conn.close()
 
     failed = [item for item in results if item["failures"]]
     parse_failures: list[dict[str, Any]] = []

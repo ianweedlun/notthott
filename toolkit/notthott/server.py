@@ -1907,11 +1907,13 @@ def _rare_query_redirect(query: str) -> str | None:
 
     No static example chip for this query exists in the served pages;
     the dead end is the routed query itself: on ``/ask`` it returned
-    ``item_not_found`` and on ``/search`` it matched nothing.  Until
-    the gated ``npc.rare`` ask intent lands (RARE-LAYER-BRIEF §7,
-    Slice 4), route the pattern to the NPC kind of search over the
-    zone text instead of offering a suggestion that cannot resolve.
-    Returns the redirect path, or None when the pattern does not match.
+    ``item_not_found`` and on ``/search`` it matched nothing.  Slice 4
+    (RARE-LAYER-BRIEF §7, owner override) supersedes this redirect on
+    ``/ask``: the query now resolves to the deterministic ``npc.rare``
+    ask intent.  On ``/search`` — entity retrieval, with no rare facet —
+    the pattern still routes to the NPC kind of search over the zone
+    text instead of a suggestion that cannot resolve.  Returns the
+    redirect path, or None when the pattern does not match.
     """
     m = _RARE_QUERY_RE.match(query or "")
     if not m:
@@ -6363,7 +6365,7 @@ def _home_html(conn: sqlite3.Connection, world: bool = False, counts: dict | Non
 """
 
 
-def _ask_html(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connection | None = None, map_art_dir: str = "") -> str:
+def _ask_html(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connection | None = None, map_art_dir: str = "", oracle_conn: sqlite3.Connection | None = None) -> str:
     form = (
         '<div class="omniwrap" style="margin-top:18px"><form class="omni" method="get" action="/ask">'
         '<span class="icon" aria-hidden="true">⌕</span>'
@@ -6387,7 +6389,7 @@ def _ask_html(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connecti
             '<p class="muted" style="margin-top:18px">Ask below and the answer lands here — echoed '
             "question, answer, and where it came from. Each question stands on its own.</p></div>"
         )
-    view, raw_view = _ask_projection(conn, query, world_conn)
+    view, raw_view = _ask_projection(conn, query, world_conn, oracle_conn)
     cand_html = ""
     candidates = view.get("candidates") or []
     if candidates:
@@ -6930,6 +6932,8 @@ def _ask_view_html(view: object, map_art_dir: str = "") -> str:
         return _ask_chain_html(view)
     if view.get("kind") == "map":
         return _ask_map_html(view, map_art_dir)
+    if view.get("kind") == "rare":
+        return _ask_rare_html(view)
     return ""
 
 
@@ -7575,6 +7579,70 @@ def _ask_area_html(view: dict) -> str:
     return "".join(parts)
 
 
+def _ask_rare_html(view: dict) -> str:
+    """Server-rendered `npc.rare` list: one row per listed NPC, linked to
+    its record page. Pure SSR; the annotation is labelled community
+    source + commit/build on every row, and a zero-listed zone renders
+    the measured-zero note instead of an empty table."""
+    if not isinstance(view, dict) or view.get("kind") != "rare":
+        return ""
+    parts: list[str] = []
+    listed = view.get("listed")
+    rows = view.get("rows") or []
+    if isinstance(listed, int):
+        parts.append(
+            f'<p class="rare-counts">{listed} listed / '
+            f'{view.get("drawn")} drawn / {view.get("no_spawn")} no-spawn '
+            "(ForeverDB rarenpc annotation, not client data)</p>")
+    commit = view.get("rare_commit") or ""
+    commit_short = str(commit)[:8] if commit else ""
+    src_line = (f'Source: {escape(str(view.get("rare_src") or "community:foreverdb"))}'
+                + (f' ForeverDB rarenpc commit {escape(commit_short)}' if commit_short else "")
+                + (f' · build {escape(str(view.get("rare_build")))}' if view.get("rare_build") else ""))
+    parts.append(f'<p class="rare-source">{src_line}</p>')
+    if rows:
+        trs = ""
+        for row in rows:
+            prov = row.get("provenance") or {}
+            chip = prov.get("source") or "community:foreverdb"
+            if prov.get("target_build"):
+                chip = f"{chip} · {prov['target_build']}"
+            if prov.get("commit"):
+                chip = f"{chip} · commit {str(prov['commit'])[:8]}"
+            spawns = row.get("spawn_count")
+            spawn_text = (f"{spawns} spawn point(s)"
+                          + (f" ({row['spawn_src']})" if row.get("spawn_src") else "")
+                          if spawns else "no spawn points in the world layer")
+            name = escape(str(row.get("name") or row.get("id")))
+            href = escape(str(row.get("href") or f"/npcs/{row.get('id')}"))
+            trs += (
+                f'<tr><td><a href="{href}">{name}</a></td>'
+                f'<td>{row.get("id")}</td><td>{escape(spawn_text)}</td>'
+                f'<td><span class="source-chip">{escape(str(chip))}</span></td></tr>'
+            )
+        caption = (f"Listed rare NPCs (showing {len(rows)} of {listed})."
+                   if isinstance(listed, int) else "Listed rare NPCs.")
+        parts.append(
+            f'<div class="area-tablewrap"><table class="area-table"><caption>{escape(caption)}</caption>'
+            '<thead><tr><th>NPC</th><th>ID</th><th>Spawns in this zone</th><th>Source</th></tr></thead>'
+            f"<tbody>{trs}</tbody></table></div>")
+    candidates = view.get("zone_candidates") or []
+    if candidates:
+        cand_links = []
+        for c in candidates:
+            cid = int(c.get("id"))
+            cand_q = quote(f"rare mobs in zone {cid}?", safe="")
+            cand_links.append(
+                f'<a href="/ask?q={escape(cand_q, quote=True)}">zone {cid}'
+                f" — {escape(str(c.get('name') or ''))}</a>")
+        links = ", ".join(cand_links)
+        parts.append(f'<div class="area-sugg">Ambiguous zone name; use an ID: {links}</div>')
+    note = view.get("note") or ""
+    if note:
+        parts.append(f'<p class="rare-note">{escape(str(note))}</p>')
+    return "".join(parts)
+
+
 def _ask_area_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
     view = result.get("view") or {}
     zone = view.get("zone") or {}
@@ -7615,6 +7683,46 @@ def _ask_area_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, l
     if gaps:
         body += " Gaps are listed under the table, not filled in."
     return main, body, trace
+
+
+def _ask_rare_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
+    view = result.get("view") or {}
+    zone = view.get("zone") or {}
+    zone_name = zone.get("name") or view.get("source_fragment") or "this zone"
+    listed = view.get("listed")
+    trace = [f"npc.rare · {zone_name} · {zone.get('id')}"] if zone else ["npc.rare · unresolved zone"]
+    for prov in view.get("provenance") or []:
+        trace.append(f"rare · {prov}")
+    gaps = view.get("gaps") or []
+    if gaps:
+        trace.append("gaps · " + ", ".join(f"{g.get('code')} ({g.get('count')})" for g in gaps))
+    trace.append(f"build · {build.get('version')}")
+    trace.append(f"hotfix · {hotfix.get('status')}")
+    status = result.get("status")
+    reason = result.get("reason")
+    if status == "ambiguous":
+        names = ", ".join(f"{c.get('name')} (zone {c.get('id')})" for c in (view.get("zone_candidates") or []))
+        return (f"Ambiguous zone: {zone_name}", f"The zone name matches more than one area: {names}. Use a zone ID; no zone was picked.", trace)
+    if status == "clarify":
+        if reason == "rare_zone_required":
+            return ("Which zone?", "Rare-mob lists are per zone (the ForeverDB rarenpc annotation is zone-assigned in the oracle). Name a zone, e.g. “rare mobs in Elwynn Forest”; no zone was guessed.", trace)
+        if reason in ("rare_status_unavailable", "rare_build_drift"):
+            note = view.get("note") or "Rare status unavailable — annotation layer not built for this build."
+            return ("Rare status unavailable", f"{note} No rare list is shown; this is not a zero.", trace)
+        return (f"More detail needed — {zone_name}", f"The rare query could not be answered as asked. Reason: {reason}.", trace)
+    if status == "not_found":
+        return (f"No such zone: {zone_name}", f"No area in the pinned export matches “{view.get('source_fragment') or zone_name}”. Reported, not guessed.", trace)
+    if listed == 0:
+        return (f"0 listed rare NPCs in {zone_name}", str(view.get("note") or "0 rare NPCs listed in the ForeverDB 414 for this zone; this is a count of the annotation, not a claim that no rare NPCs exist."), trace)
+    commit = str(view.get("rare_commit") or "")[:8]
+    body = (f"{listed} listed / {view.get('drawn')} drawn / {view.get('no_spawn')} no-spawn "
+            "from the ForeverDB rarenpc annotation (community:foreverdb"
+            + (f", commit {commit}" if commit else "")
+            + (f", build {view.get('rare_build')}" if view.get("rare_build") else "")
+            + "); annotation, not client data, and the curated list is not exhaustive.")
+    if (listed or 0) > 20:
+        body += " Showing the first 20 by ID."
+    return (f"{listed} listed rare NPCs in {zone_name}", body, trace)
 
 
 def _ask_route_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
@@ -7899,12 +8007,12 @@ def _ask_chain_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, 
     )
 
 
-def _ask_projection(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connection | None = None) -> tuple[dict, dict | None]:
+def _ask_projection(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connection | None = None, oracle_conn: sqlite3.Connection | None = None) -> tuple[dict, dict | None]:
     """`(http_payload, raw_engine_view)`: the payload applies the §1.1
     envelope rule (`view` null off answered/partial); SSR dispatch renders
     from the raw engine view so area miss chips (candidates/suggestions)
     keep their current behaviour."""
-    result = ask_engine.ask(conn, query, world_conn=world_conn)
+    result = ask_engine.ask(conn, query, world_conn=world_conn, oracle_conn=oracle_conn)
     status = result.get("status")
     intent = result.get("intent")
     build, hotfix, exported_at = _ask_build(schema.meta(conn))
@@ -7917,6 +8025,8 @@ def _ask_projection(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Co
         main, body, trace = _ask_locate_view(result, build, hotfix)
     elif intent == "area":
         main, body, trace = _ask_area_view(result, build, hotfix)
+    elif intent == "npc.rare":
+        main, body, trace = _ask_rare_view(result, build, hotfix)
     elif status in ("answered", "partial") and intent in ("compare.items", "compare.spells"):
         main, body, trace = _ask_compare_view(result, build, hotfix)
     elif intent == "rank.items" and status in ("answered", "not_found"):
@@ -7960,7 +8070,7 @@ def _ask_projection(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Co
     return payload, raw_view
 
 
-def _ask_view(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connection | None = None) -> dict:
+def _ask_view(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connection | None = None, oracle_conn: sqlite3.Connection | None = None) -> dict:
     """Project the deterministic ask engine onto a stable JSON shape.
 
     The HTTP route is single-turn and stateless: it calls ``ask.ask`` with no
@@ -7970,7 +8080,7 @@ def _ask_view(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connecti
     the build/provenance fields the other routes already carry. A miss is data,
     not an HTTP error, so the caller still returns 200.
     """
-    payload, _raw_view = _ask_projection(conn, query, world_conn)
+    payload, _raw_view = _ask_projection(conn, query, world_conn, oracle_conn)
     return payload
 
 
@@ -8732,18 +8842,18 @@ class SliceHandler(BaseHTTPRequestHandler):
 
             if path == "/ask":
                 query = self._one(qs, "q")
-                redirect = _rare_query_redirect(query)
-                if redirect is not None:
-                    self.send_response(302)
-                    self.send_header("Location", redirect)
-                    self.end_headers()
-                    return
+                # Rare Slice 4: "rare mobs in <zone>" resolves via the
+                # npc.rare ask intent (oracle annotation); the Slice 1
+                # interim redirect to npc search applies to /search only.
                 ask_wconn = self._open_world() if self.world_db else None
+                ask_oconn = self._open_oracle() if self.oracle_db else None
                 try:
-                    ask_body = _ask_html(conn, query, ask_wconn, self.map_art_dir)
+                    ask_body = _ask_html(conn, query, ask_wconn, self.map_art_dir, ask_oconn)
                 finally:
                     if ask_wconn is not None:
                         ask_wconn.close()
+                    if ask_oconn is not None:
+                        ask_oconn.close()
                 self._send_html(200, _html_page("Ask", ask_body, drawer_html=_banner_html(conn, getattr(self, "code_sha", None)), icons_enabled=bool(self.icons_dir)))
                 return
 
@@ -8938,11 +9048,14 @@ class SliceHandler(BaseHTTPRequestHandler):
                     self._send_json({"error": "query_required"}, 400)
                     return
                 ask_wconn = self._open_world() if self.world_db else None
+                ask_oconn = self._open_oracle() if self.oracle_db else None
                 try:
-                    ask_payload = _ask_view(conn, query, ask_wconn)
+                    ask_payload = _ask_view(conn, query, ask_wconn, ask_oconn)
                 finally:
                     if ask_wconn is not None:
                         ask_wconn.close()
+                    if ask_oconn is not None:
+                        ask_oconn.close()
                 self._send_json(ask_payload)
                 return
 

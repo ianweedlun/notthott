@@ -14,8 +14,8 @@ from typing import Any
 
 from . import schema
 from .zone_map import (_art_geometry, _flight_area_ids, _flight_pins,
-                       _norm_area_name, resolve_zone, world_source_label,
-                       world_to_uimap_pct)
+                       _norm_area_name, _rare_commit, resolve_zone,
+                       world_source_label, world_to_uimap_pct)
 
 ITEM_FIELDS = {
     "name": r"\bname\b",
@@ -1723,6 +1723,319 @@ def _area_answer(
             })
         view["suggestions"] = suggestions
         return finish("not_found", "area_no_matches")
+    return finish("answered")
+
+
+# --- Rare queries (`npc.rare`, RARE-LAYER-BRIEF §7.2; owner override) ----
+#
+# Deterministic list intent over the Slice 1 community annotation as
+# carried by the oracle `npcs.rare_*` fields (Slice 3): "rare mobs /
+# creatures / monsters / npcs in <zone>". Every row links to /npcs/{id}
+# and carries community:foreverdb + commit/build provenance; the list is
+# a curated annotation count, never a client-rarity or exhaustive-list
+# claim (§8.9). A real zone with zero listed rows answers with an
+# explicit measured zero, an unknown zone is `not_found`, and no zone /
+# out-of-range level / missing or drifted annotation is `clarify` —
+# never an empty or guessed answer.
+
+_RARE_CUE_RE = re.compile(
+    r"\brare\s+(?:mobs|creatures|monsters|npcs?)\b", re.IGNORECASE)
+_RARE_IN_RE = re.compile(
+    r"\brare\s+(?:mobs|creatures|monsters|npcs?)\s+in\s+(.+)$",
+    re.IGNORECASE)
+_RARE_CAP = 20
+
+
+def _parse_rare_query(query: str) -> dict[str, Any] | None:
+    """Parse a `rare mobs in <zone>` intent, or None when not one.
+
+    The rare cue is explicit and requires a mob/npc noun, so an item or
+    spell whose name merely contains "rare" never enters this intent.
+    """
+    if _AREA_GUARD_RE.search(query):
+        return None
+    if not _RARE_CUE_RE.search(query):
+        return None
+    match = _RARE_IN_RE.search(query.strip())
+    fragment = _clean_area_fragment(match.group(1)) if match else None
+    zone_id: int | None = None
+    id_match = _AREA_ZONE_ID_RE.search(fragment) if fragment else None
+    if id_match:
+        zone_id = int(id_match.group(1))
+        fragment = None
+    elif not fragment:
+        id_match = _AREA_ZONE_ID_RE.search(query)
+        if id_match:
+            zone_id = int(id_match.group(1))
+    parsed = {"zone_id": zone_id, "fragment": fragment or None}
+    parsed["level_min"], parsed["level_max"], parsed["level"], \
+        parsed["level_error"] = _parse_area_level(query)
+    return parsed
+
+
+def _rare_spawn_count_in_zone(raw: Any, zone_id: int, fallback: Any) -> int:
+    """Spawn points for ``zone_id`` in an oracle `spawns` payload.
+
+    Questie payloads are ``{zone: [[x, y], ...]}`` dicts; Polestar
+    fallback payloads are flat point lists already attributed to the
+    oracle row's zone. Anything else falls back to the recorded
+    `spawn_count` column (0 when neither is present).
+    """
+    data = raw
+    if isinstance(raw, str):
+        try:
+            data = json.loads(raw)
+        except (ValueError, TypeError):
+            data = None
+    if isinstance(data, dict):
+        points = data.get(str(zone_id))
+        return len(points) if isinstance(points, list) else 0
+    if isinstance(data, list):
+        return len(data)
+    try:
+        return int(fallback) if fallback is not None else 0
+    except (TypeError, ValueError):
+        return 0
+
+
+def _rare_answer(
+    conn: sqlite3.Connection, parsed: dict[str, Any],
+    oracle_conn: sqlite3.Connection | None,
+) -> dict[str, Any]:
+    view: dict[str, Any] = {
+        "kind": "rare",
+        "zone": None,
+        "zone_candidates": [],
+        "filters": {"zone_id": parsed.get("zone_id"),
+                    "level": parsed.get("level"),
+                    "level_min": parsed.get("level_min"),
+                    "level_max": parsed.get("level_max")},
+        "total_matching": None,
+        "cap": _RARE_CAP,
+        "alt": "",
+        "truncated": False,
+        "provenance": [],
+        "rows": [],
+        "gaps": [],
+        "source_fragment": parsed.get("fragment"),
+        "listed": None,
+        "drawn": None,
+        "no_spawn": None,
+        "rare_src": None,
+        "rare_build": None,
+        "rare_commit": "",
+        "note": "",
+    }
+
+    def finish(status: str, reason: str | None = None) -> dict[str, Any]:
+        total = view.get("total_matching")
+        view["truncated"] = bool(
+            isinstance(total, int) and total > len(view.get("rows") or []))
+        provenance = _view_provenance_strings(view.get("rows") or [])
+        if view.get("rare_commit"):
+            provenance.append(
+                f"ForeverDB rarenpc commit {view['rare_commit']}")
+        view["provenance"] = sorted(set(provenance))
+        if not view.get("alt"):
+            zone = view.get("zone") or {}
+            zone_name = (zone.get("name") or view.get("source_fragment")
+                         or "this zone")
+            alt = (f"{total} listed rare NPCs in {zone_name}"
+                   if isinstance(total, int)
+                   else f"Listed rare NPCs in {zone_name}")
+            view["alt"] = alt[:240]
+        response = _base_response("npc.rare", status=status, reason=reason)
+        response["view"] = view
+        response["gaps"] = [gap["code"] for gap in view["gaps"]]
+        response["missing"] = []
+        return response
+
+    if parsed.get("level_error"):
+        return finish("clarify", parsed["level_error"])
+    if parsed.get("zone_id") is None and not parsed.get("fragment"):
+        view["gaps"] = [{"code": "rare_zone_required", "count": None}]
+        return finish("clarify", "rare_zone_required")
+
+    pool = _area_pool(conn)
+    by_id = {int(row["ID"]): row for row in pool}
+    zone_row: dict[str, Any] | None = None
+    if parsed.get("zone_id") is not None:
+        zone_row = by_id.get(int(parsed["zone_id"]))
+        if zone_row is None:
+            try:
+                raw = conn.execute(
+                    "SELECT ID, AreaName_lang, ZoneName, ContinentID, "
+                    "ParentAreaID, AreaBit, FactionGroupMask, Flags_1 "
+                    "FROM AreaTable WHERE ID = ?",
+                    (int(parsed["zone_id"]),)).fetchone()
+            except sqlite3.Error:
+                raw = None
+            zone_row = dict(raw) if raw is not None else None
+        if zone_row is None:
+            view["total_matching"] = 0
+            return finish("not_found", "area_zone_not_found")
+    else:
+        key = _area_key(parsed.get("fragment") or "")
+        exact = [row for row in pool
+                 if _area_key(row.get("AreaName_lang") or "") == key
+                 or _area_key(row.get("ZoneName") or "") == key]
+        candidates = exact or [row for row in pool if key and key in
+                               _area_key(row.get("AreaName_lang") or "")]
+        if not candidates:
+            view["total_matching"] = 0
+            return finish("not_found", "area_zone_not_found")
+        candidate_ids = sorted({int(row["ID"]) for row in candidates})
+        if len(candidate_ids) > 1:
+            # Duplicate AreaTable names exist (zone + prototype sharing
+            # a name); a real map zone carries a UiMap assignment, which
+            # breaks the tie deterministically with client data only.
+            mapped: list[int] = []
+            try:
+                for zid in candidate_ids:
+                    count = conn.execute(
+                        "SELECT COUNT(*) FROM UiMapAssignment "
+                        "WHERE AreaID = ?", (zid,)).fetchone()[0]
+                    if count:
+                        mapped.append(zid)
+            except sqlite3.Error:
+                mapped = []
+            if len(mapped) == 1:
+                candidate_ids = mapped
+            else:
+                view["zone_candidates"] = [
+                    _area_zone_dict(by_id[zid]) for zid in candidate_ids
+                    if zid in by_id]
+                return finish("ambiguous", "area_zone_ambiguous")
+        zone_row = by_id[candidate_ids[0]]
+
+    zone_id = int(zone_row["ID"])
+    view["zone"] = _area_zone_dict(zone_row)
+    view["filters"]["zone_id"] = zone_id
+    zone_name = zone_row.get("AreaName_lang") or str(zone_id)
+
+    # The annotation lives only in the oracle store (Slice 1/3); without
+    # it the honest state is unavailable, never a zero.
+    def unavailable(reason: str) -> dict[str, Any]:
+        view["gaps"] = [{"code": reason, "count": None}]
+        view["note"] = ("Rare status unavailable — annotation layer not "
+                        "built for this build")
+        return finish("clarify", reason)
+
+    if oracle_conn is None:
+        return unavailable("rare_status_unavailable")
+    cols: set[str] = set()
+    try:
+        cols = {str(row[1]) for row in
+                oracle_conn.execute("PRAGMA table_info(npcs)")}
+    except sqlite3.Error:
+        return unavailable("rare_status_unavailable")
+    if not {"rare_status", "rare_src", "rare_build", "zone", "id"} <= cols:
+        return unavailable("rare_status_unavailable")
+    try:
+        built = oracle_conn.execute(
+            "SELECT COUNT(*) FROM npcs WHERE rare_status IN "
+            "('listed', 'not_listed')").fetchone()[0]
+        builds = {str(row[0]) for row in oracle_conn.execute(
+            "SELECT DISTINCT rare_build FROM npcs WHERE rare_build "
+            "IS NOT NULL AND rare_build <> '' AND rare_status IN "
+            "('listed', 'not_listed')")}
+    except sqlite3.Error:
+        return unavailable("rare_status_unavailable")
+    if not built:
+        return unavailable("rare_status_unavailable")
+    try:
+        client_build = (schema.meta(conn) or {}).get("build_version")
+    except Exception:  # noqa: BLE001 - a fixture conn may carry no _meta
+        client_build = None
+    if client_build and builds and client_build not in builds:
+        view["note"] = (
+            "Rare status unavailable — annotation layer built for "
+            f"{', '.join(sorted(builds))}, not this build "
+            f"({client_build}); not shown as zero")
+        return unavailable("rare_build_drift")
+
+    select_cols = ["id", "zone", "rare_src", "rare_build"]
+    for optional in ("name", "spawns", "spawn_count", "spawn_src",
+                     "level_min", "level_max"):
+        if optional in cols:
+            select_cols.append(optional)
+    sql = (f"SELECT {', '.join(select_cols)} FROM npcs WHERE "
+           "rare_status = 'listed' AND zone = ?")
+    params: list[Any] = [zone_id]
+    lo, hi = parsed.get("level_min"), parsed.get("level_max")
+    if lo is not None and hi is not None and \
+            {"level_min", "level_max"} <= cols:
+        # A recorded level range overlaps the asked band; rows with no
+        # recorded level are kept and carry that absence in the row.
+        sql += (" AND (level_min IS NULL OR level_min <= ?) "
+                "AND (level_max IS NULL OR level_max >= ?)")
+        params += [hi, lo]
+    sql += " ORDER BY id"
+    try:
+        matched = [dict(row) for row in oracle_conn.execute(sql, params)]
+    except sqlite3.Error:
+        return unavailable("rare_status_unavailable")
+
+    rows_out = []
+    drawn = 0
+    for row in matched:
+        rare_src = row.get("rare_src") or "community:foreverdb"
+        rare_build = row.get("rare_build") or ""
+        commit = _rare_commit(oracle_conn, rare_build or None)
+        spawn_count = _rare_spawn_count_in_zone(
+            row.get("spawns"), zone_id, row.get("spawn_count"))
+        if spawn_count:
+            drawn += 1
+        rows_out.append({
+            "id": int(row["id"]),
+            "kind": "npc",
+            "name": row.get("name"),
+            "href": f"/npcs/{int(row['id'])}",
+            "zone_id": zone_id,
+            "level_min": row.get("level_min"),
+            "level_max": row.get("level_max"),
+            "spawn_count": spawn_count,
+            "spawn_src": row.get("spawn_src"),
+            "has_spawn_points": bool(spawn_count),
+            "rare_status": "listed",
+            "provenance": {
+                "source": rare_src,
+                "target_build": rare_build or None,
+                "layer": "community:foreverdb",
+                "commit": commit or None,
+            },
+        })
+    listed = len(rows_out)
+    no_spawn = listed - drawn
+    shown, _rows_truncated = _cap_view_rows(rows_out, _RARE_CAP)
+    view["rows"] = shown
+    view["total_matching"] = listed
+    view["listed"] = listed
+    view["drawn"] = drawn
+    view["no_spawn"] = no_spawn
+    first_src = rows_out[0]["provenance"] if rows_out else {}
+    view["rare_src"] = first_src.get("source") or "community:foreverdb"
+    view["rare_build"] = (first_src.get("target_build") or
+                          (sorted(builds)[0] if builds else None))
+    view["rare_commit"] = _rare_commit(oracle_conn, view["rare_build"])
+    if not listed:
+        view["note"] = (
+            "0 rare NPCs listed in the ForeverDB 414 for this zone; "
+            "this is a count of the annotation, not a claim that no "
+            "rare NPCs exist")
+        view["alt"] = (
+            f"0 listed rare NPCs in {zone_name} (annotation count, "
+            "not a claim that no rares exist)")[:240]
+    else:
+        view["alt"] = (
+            f"{listed} listed rare NPCs in {zone_name} "
+            f"({drawn} drawn / {no_spawn} no-spawn; ForeverDB rarenpc "
+            "annotation, not client data)")[:240]
+        if no_spawn:
+            view["note"] = (
+                f"{no_spawn} listed rare NPC"
+                f"{'s' if no_spawn != 1 else ''} with no spawn points "
+                "in the world layer for this zone (shown, not drawn)")
     return finish("answered")
 
 
@@ -3643,7 +3956,8 @@ def _followup_answer(
 
 
 def _dispatch(
-    conn: sqlite3.Connection, text: str, session: dict[str, Any] | None = None, world_conn: sqlite3.Connection | None = None
+    conn: sqlite3.Connection, text: str, session: dict[str, Any] | None = None, world_conn: sqlite3.Connection | None = None,
+    oracle_conn: sqlite3.Connection | None = None,
 ) -> dict[str, Any]:
     if _is_rank(text):
         return _rank_answer(conn, text)
@@ -3667,6 +3981,12 @@ def _dispatch(
     parsed_locate = _parse_locate_query(text)
     if parsed_locate is not None:
         return _locate_answer(conn, parsed_locate, world_conn)
+    # Rare intent likewise preempts the world-cue, area, and item
+    # fallbacks: "rare mobs in Elwynn" is a listed-annotation view over
+    # the oracle, not an npc fact, an area quest list, or an item miss.
+    parsed_rare = _parse_rare_query(text)
+    if parsed_rare is not None:
+        return _rare_answer(conn, parsed_rare, oracle_conn)
     world_cues = _world_cues(text)
     if len(world_cues) > 1:
         return _base_response("unknown", status="clarify", reason="kind_ambiguous")
@@ -3704,6 +4024,7 @@ def _dispatch(
 def ask(
     conn: sqlite3.Connection, query: str, state: dict[str, Any] | None = None,
     world_conn: sqlite3.Connection | None = None,
+    oracle_conn: sqlite3.Connection | None = None,
 ) -> dict[str, Any]:
     """Answer one deterministic query, optionally updating a short session.
 
@@ -3715,14 +4036,14 @@ def ask(
     if not text:
         return _base_response("unknown", status="error", reason="empty_query")
     if state is None:
-        return _dispatch(conn, text, world_conn=world_conn)
+        return _dispatch(conn, text, world_conn=world_conn, oracle_conn=oracle_conn)
 
     session = copy.deepcopy(state) if isinstance(state, dict) else _new_session()
     if _followup_fragment(text, session) is not None:
         event = "correction" if _CORRECTION_RE.search(text) else "followup"
         response = _followup_answer(conn, text, session, event, world_conn=world_conn)
     else:
-        response = _dispatch(conn, text, session, world_conn=world_conn)
+        response = _dispatch(conn, text, session, world_conn=world_conn, oracle_conn=oracle_conn)
         if response.get("status") in ("answered", "partial"):
             uses_session_side = (
                 _is_compare(text)
@@ -3749,9 +4070,10 @@ def ask(
 class AskEngine:
     """Small façade so the spike can swap the parser later without callers changing."""
 
-    def __init__(self, conn: sqlite3.Connection, world_conn: sqlite3.Connection | None = None) -> None:
+    def __init__(self, conn: sqlite3.Connection, world_conn: sqlite3.Connection | None = None, oracle_conn: sqlite3.Connection | None = None) -> None:
         self.conn = conn
         self.world_conn = world_conn
+        self.oracle_conn = oracle_conn
 
     def ask(self, query: str, state: dict[str, Any] | None = None) -> dict[str, Any]:
-        return ask(self.conn, query, state, world_conn=self.world_conn)
+        return ask(self.conn, query, state, world_conn=self.world_conn, oracle_conn=self.oracle_conn)
