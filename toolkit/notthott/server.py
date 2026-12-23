@@ -464,7 +464,7 @@ _SHELL_CSS = """
     main { padding: 24px 16px 40px; }
     .hero-h { font-size: 30px; margin-top: 24px; }
     .omni kbd { display: none; }
-    .hero-detail { scroll-margin-top: 140px; }
+    .hero-detail { scroll-margin-top: 140px; flex-direction: column; }
     .ttcard { width: 100%; max-width: 320px; }
     .titleblock { min-width: 0; }
     .frow { grid-template-columns: 1fr; }
@@ -599,7 +599,9 @@ _SHELL_JS = r"""
         if (r.kind === 'item' && QUALITY[r.quality_id]) name.style.color = QUALITY[r.quality_id];
         if (r.kind === 'spell') name.style.color = '#8fb3e8';
         a.appendChild(name);
-        a.appendChild(el('span', 'id', '#' + r.id));
+        var idSpan = el('span', 'id', '#' + r.id);
+        idSpan.setAttribute('aria-hidden', 'true');
+        a.appendChild(idSpan);
         drop.appendChild(a);
       });
       var va = el('a', 'viewall', 'View all search results \u2192');
@@ -650,6 +652,7 @@ _SHELL_JS = r"""
       if (hint) hint.classList.toggle('show', isQuestion(q));
       if (timer) clearTimeout(timer);
       clearActive();
+      if (drop) drop.textContent = '';
       if (!q.trim()) { closeList(); return; }
       timer = setTimeout(function () {
         fetch('/api/v1/search?q=' + encodeURIComponent(q.trim()) + '&limit=8')
@@ -668,11 +671,11 @@ _SHELL_JS = r"""
       if (ev.key === 'ArrowDown' && opts.length) {
         ev.preventDefault();
         if (!open) { drop.classList.add('show'); input.setAttribute('aria-expanded', 'true'); }
-        setActive(activeIdx + 1);
+        setActive(activeIdx < 0 || activeIdx >= opts.length ? 0 : activeIdx + 1);
       } else if (ev.key === 'ArrowUp' && opts.length) {
         ev.preventDefault();
         if (!open) { drop.classList.add('show'); input.setAttribute('aria-expanded', 'true'); }
-        setActive(activeIdx < 0 ? opts.length - 1 : activeIdx - 1);
+        setActive(activeIdx < 0 || activeIdx >= opts.length ? opts.length - 1 : activeIdx - 1);
       } else if (ev.key === 'Home' && opts.length && open) {
         ev.preventDefault(); setActive(0);
       } else if (ev.key === 'End' && opts.length && open) {
@@ -1537,13 +1540,17 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
         kind = str(hit["kind"])
         name = str(hit["name"] or "—")
         style = _quality_style(hit.get("quality_id")) if kind == "item" else ' style="color:#8fb3e8"'
-        dep = '<span class="dep">DEPRECATED</span>' if ask_engine.is_deprecated_name(name) else ""
+        deprecated = ask_engine.is_deprecated_name(name)
+        dep = '<span class="dep">DEPRECATED</span>' if deprecated else ""
+        display_name = (
+            re.sub(r"[\s,\-–—]*deprecated\s*$", "", name, flags=re.IGNORECASE).strip() or name
+        ) if deprecated else name
         row_html.append(
             f'<li><a class="srow" data-kind="{escape(kind)}" href="{escape(str(hit.get("path") or _record_path(kind, int(hit["id"]))))}">'
             f'{_icon_tile_html(hit.get("icon_id"), icons_enabled=icons_enabled)}'
             f'<span class="kind{" spell" if kind == "spell" else ""}">{escape(kind)}</span>'
-            f'<span class="n"{style}>{escape(name)}</span>{dep}'
-            f'<span class="id">#{int(hit["id"])}</span></a></li>'
+            f'<span class="n"{style}>{escape(display_name)}</span>{dep}'
+            f'<span class="id" aria-hidden="true">#{int(hit["id"])}</span></a></li>'
         )
     head = (
         '<div class="rhead"><span class="rcount"><span class="n">' + str(total) + "</span> result"
@@ -2931,7 +2938,7 @@ def _index_html(kind: str, rows, total, page: int, per_page: int = INDEX_PER_PAG
             f'<li><a class="srow" href="/{plural}/{ident}">'
             f'<span class="kind">{escape(label.upper())}</span>'
             f'<span class="n">{escape(str(name)) if name else "(name not available)"}</span>'
-            f'<span class="id">#{ident}</span></a></li>'
+            f'<span class="id" aria-hidden="true">#{ident}</span></a></li>'
             for ident, name in rows
         )
         listing = f'<ul class="results" role="list" style="margin-top:18px">{rows_html}</ul>'
