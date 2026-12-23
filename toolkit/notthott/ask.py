@@ -1353,9 +1353,20 @@ _AREA_FRAGMENT_RES = (
     re.compile(r"what can i do(?:\s+at\s+(?:level\s+\d+|lvl\s+\d+|\d+))?\s+in\s+(.+)$", re.IGNORECASE),
     re.compile(r"what(?:'s| is| are)\s+in\s+(.+)$", re.IGNORECASE),
     re.compile(r"\bquests?\s+(?:are\s+)?(?:in|for)\s+(.+)$", re.IGNORECASE),
+    # Generalized "... quests ... in <Zone>" ("which quests start in X"):
+    # without this the leading "<word> quests" pattern below captures the
+    # first token ("which") as the zone candidate.
+    re.compile(r"\bquests?\b.*?\b(?:in|for)\s+(.+)$", re.IGNORECASE),
+    # "what is here at 20-30 in <Zone>": a level/range clause between "what"
+    # and "in <Zone>".
+    re.compile(r"\bwhat\b.*?\b(?:at|for)\s+(?:levels?\s+|lvl\s+)?\d+(?:\s*(?:-|–|—|\bto\b)\s*\d+)?\s+in\s+(.+)$", re.IGNORECASE),
     re.compile(r"^(.+?)\s+quests?\b", re.IGNORECASE),
 )
 _AREA_TAIL_RE = re.compile(r"\s+(?:at\s+|for\s+)?(?:levels?\s+\d+(?:\s*(?:-|–|—|to)\s*\d+)?|lvl\s+\d+|\d+\s*(?:-|–|—)\s*\d+)\s*[?.]*$", re.IGNORECASE)
+# Bare "at A-B" ranges ("what is here at 20-30 in ..."): the level parser
+# otherwise reads only the "at A" single level.
+_AREA_AT_RANGE_RE = re.compile(r"\bat\s+(?:levels?\s+|lvl\s+)?(\d+)\s*(?:-|–|—|\bto\b)\s*(\d+)\b", re.IGNORECASE)
+_AREA_TOKEN_RE = re.compile(r"[A-Za-z0-9]+(?:'[A-Za-z]+)?")
 
 
 def _area_key(text: str) -> str:
@@ -1385,9 +1396,52 @@ def _clean_area_fragment(fragment: str) -> str:
     return text.strip(" ?.")
 
 
+def _known_area_fragment(conn: sqlite3.Connection, query: str) -> str | None:
+    """Longest known area name appearing as a cued span in ``query``.
+
+    A span counts only when the token before it is ``in``/``for`` ("...
+    in Elwynn Forest") or the token after it is ``quest``/``quests``
+    ("Elwynn Forest quests"). Longest match wins (most tokens, then
+    longest key, then earliest position), so multi-word zone names beat
+    any single word inside them and the first token of the question is
+    never mistaken for the zone. Returns the canonical pool name, or
+    None when no known name matches — the regex fragments then handle
+    unknown/substring zones exactly as before.
+    """
+    pool = _area_pool(conn)
+    if not pool:
+        return None
+    names: dict[str, str] = {}
+    max_tokens = 1
+    for row in pool:
+        for value in (row.get("AreaName_lang"), row.get("ZoneName")):
+            if not value:
+                continue
+            key = _area_key(value)
+            if key and key not in names:
+                names[key] = value
+                max_tokens = max(max_tokens, len(_AREA_TOKEN_RE.findall(value)))
+    tokens = [m.group(0).lower() for m in _AREA_TOKEN_RE.finditer(query)]
+    best: tuple[int, int, int, str] | None = None  # (tokens, key len, -start, name)
+    for start in range(len(tokens)):
+        for size in range(1, min(max_tokens, len(tokens) - start) + 1):
+            before = tokens[start - 1] if start > 0 else ""
+            after = tokens[start + size] if start + size < len(tokens) else ""
+            if before not in ("in", "for") and not after.startswith("quest"):
+                continue
+            key = _area_key(" ".join(tokens[start:start + size]))
+            name = names.get(key)
+            if name is None:
+                continue
+            candidate = (size, len(key), -start, name)
+            if best is None or candidate[:3] > best[:3]:
+                best = candidate
+    return best[3] if best is not None else None
+
+
 def _parse_area_level(query: str) -> tuple[int | None, int | None, int | None, str | None]:
     """(level_min, level_max, single_level, error_reason) for an area query."""
-    match = _AREA_RANGE_RE.search(query)
+    match = _AREA_RANGE_RE.search(query) or _AREA_AT_RANGE_RE.search(query)
     if match:
         lo, hi = int(match.group(1)), int(match.group(2))
         if lo > hi:
@@ -1418,12 +1472,13 @@ def _parse_area_query(conn: sqlite3.Connection, query: str) -> dict[str, Any] | 
         parsed = {"zone_id": int(zone_id_match.group(1)), "fragment": None}
         parsed["level_min"], parsed["level_max"], parsed["level"], parsed["level_error"] = _parse_area_level(query)
         return parsed
-    fragment = None
-    for pattern in _AREA_FRAGMENT_RES:
-        match = pattern.search(query.strip())
-        if match:
-            fragment = _clean_area_fragment(match.group(1))
-            break
+    fragment = _known_area_fragment(conn, query)
+    if fragment is None:
+        for pattern in _AREA_FRAGMENT_RES:
+            match = pattern.search(query.strip())
+            if match:
+                fragment = _clean_area_fragment(match.group(1))
+                break
     if fragment is None:
         if not re.search(r"\bquests?\b", query, re.IGNORECASE):
             return None

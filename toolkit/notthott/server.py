@@ -50,6 +50,10 @@ KIND_ROUTES = {
     "npc": "npcs",
     "object": "objects",
     "zone": "zones",
+    # reputation is the hub view over factions: its per-record page is the
+    # faction record (/factions/{id} carries the reputation projection).
+    "faction": "factions",
+    "reputation": "factions",
     "item_set": "item-sets",
 }
 RATE_WINDOW_SECONDS = 60.0
@@ -620,7 +624,7 @@ _SHELL_JS = r"""
     });
   }
   var QUALITY = {0:'#9d9d9d',1:'#ffffff',2:'#1eff00',3:'#3d8fe8',4:'#b06ae8',5:'#ff8000'};
-  var ROUTES = {item: 'items', spell: 'spells', quest: 'quests', npc: 'npcs', object: 'objects', zone: 'zones', item_set: 'item-sets', dungeon: 'dungeons'};
+  var ROUTES = {item: 'items', spell: 'spells', quest: 'quests', npc: 'npcs', object: 'objects', zone: 'zones', faction: 'factions', reputation: 'factions', item_set: 'item-sets', dungeon: 'dungeons'};
   var ICON_PREFIX = __ICONS_PREFIX__;
   function isQuestion(q) {
     return /\?\s*$/.test(q) || /^\s*(what|who|does|is|how|where|when|which|compare)\b/i.test(q);
@@ -1485,7 +1489,7 @@ def _search_totals_by_kind(
     'shown of total' per kind and agree with the headline total (GREEN-1)."""
     query = query.strip()
     if not query:
-        return {"item": 0, "spell": 0, "quest": 0, "npc": 0, "object": 0, "item_set": 0, "dungeon": 0, "zone": 0}
+        return {"item": 0, "spell": 0, "quest": 0, "npc": 0, "object": 0, "item_set": 0, "dungeon": 0, "zone": 0, "faction": 0, "reputation": 0}
     if fts_conn is not None:
         totals = _fts_totals_by_kind(fts_conn, query)
     else:
@@ -1504,6 +1508,10 @@ def _search_totals_by_kind(
         totals.update(_world_search_totals_by_kind(wconn, query))
     totals["dungeon"] = _dungeon_search_total(conn, query)
     totals["zone"] = _zone_search_total(conn, query)
+    # faction and reputation are alias kinds over the same Faction rows
+    # (see KIND_ROUTES), so their per-kind totals are the same count.
+    totals["faction"] = _faction_search_total(conn, query)
+    totals["reputation"] = totals["faction"]
     return totals
 
 
@@ -1611,6 +1619,66 @@ def _zone_search_total(conn: sqlite3.Connection, query: str) -> int:
     return int(row[0])
 
 
+def _faction_candidates(
+    conn: sqlite3.Connection, query: str, limit: int
+) -> list[tuple[str | None, int]]:
+    """Faction candidates from the client ``Faction`` table, tier ORDER BY.
+
+    Factions live in the client export (``Faction.Name_lang`` — the same
+    layer the ``/reputation`` hub and ``/factions/{id}`` pages read), not
+    in the world DB. Mirrors ``_zone_candidates``: cap-before-merge, SQL
+    limited to ``limit`` after ordering by exact ID, exact name, prefix,
+    then ID, so a best-tier faction cannot be crowded out by lower-ID
+    substring matches before merge_search_rows. Returns [] when the
+    client table (or its name column) is absent.
+    """
+    query = query.strip()
+    if not query or not _has_table(conn, "Faction"):
+        return []
+    like = f"%{query}%"
+    prefix = f"{query}%"
+    try:
+        return [
+            (row["name"], int(row["id"]))
+            for row in conn.execute(
+                """
+                SELECT COALESCE(Name_lang, '') AS name, ID AS id
+                FROM Faction
+                WHERE Name_lang LIKE ? OR CAST(ID AS TEXT) = ?
+                ORDER BY
+                  (CAST(ID AS TEXT) = ?) DESC,
+                  (lower(COALESCE(Name_lang, '')) = lower(?)) DESC,
+                  (COALESCE(Name_lang, '') LIKE ?) DESC,
+                  ID
+                LIMIT ?
+                """,
+                (like, query, query, query, prefix, limit),
+            )
+        ]
+    except sqlite3.Error:
+        return []
+
+
+def _faction_search_total(conn: sqlite3.Connection, query: str) -> int:
+    """Every Faction row matching *query*, before the cap (uncapped).
+
+    Counts one kind's worth of rows; callers serving both the ``faction``
+    and ``reputation`` alias kinds add it twice (distinct ``(kind, id)``
+    rows, the same accounting ``_search_total`` uses for every kind).
+    """
+    query = query.strip()
+    if not query or not _has_table(conn, "Faction"):
+        return 0
+    try:
+        row = conn.execute(
+            "SELECT COUNT(DISTINCT ID) FROM Faction WHERE Name_lang LIKE ? OR CAST(ID AS TEXT) = ?",
+            (f"%{query}%", query),
+        ).fetchone()
+    except sqlite3.Error:
+        return 0
+    return int(row[0])
+
+
 def _search_rows(
     conn: sqlite3.Connection, query: str, limit: int = MAX_RESULTS,
     wconn: sqlite3.Connection | None = None,
@@ -1673,6 +1741,13 @@ def _search_rows(
     _zone_cands = _zone_candidates(conn, query, limit)
     if _zone_cands:
         by_kind["zone"] = _zone_cands
+    # Faction and its reputation hub-view alias share the Faction feed;
+    # both kinds are carried so each gets its search tab/rows and a
+    # fair-share slot (see KIND_ROUTES / search_merge.KIND_ORDER).
+    _faction_cands = _faction_candidates(conn, query, limit)
+    if _faction_cands:
+        by_kind["faction"] = _faction_cands
+        by_kind["reputation"] = list(_faction_cands)
     if wconn is not None:
         by_kind.update(_world_candidates(wconn, query, limit))
     return merge_search_rows(candidates_by_kind=by_kind, query=query, limit=limit)
@@ -1711,6 +1786,7 @@ def _search_total(
         total = int(row[0])
         total += _dungeon_search_total(conn, query)
         total += _zone_search_total(conn, query)
+        total += 2 * _faction_search_total(conn, query)
         if wconn is not None:
             total += _world_search_total(wconn, query)
         return total
@@ -1729,7 +1805,7 @@ def _search_total(
         """,
         (like, query, like, query, like, query),
     ).fetchone()
-    total = int(row[0]) + _dungeon_search_total(conn, query) + _zone_search_total(conn, query)
+    total = int(row[0]) + _dungeon_search_total(conn, query) + _zone_search_total(conn, query) + 2 * _faction_search_total(conn, query)
     if wconn is not None:
         total += _world_search_total(wconn, query)
     return total
@@ -1766,6 +1842,12 @@ def _merged_search_rows(
     zone = _zone_candidates(conn, query.strip(), limit)
     if zone:
         by_kind.setdefault("zone", []).extend(zone)
+    # Factions likewise bypass the FTS sidecar (client Faction table),
+    # for both the faction and reputation alias kinds.
+    faction = _faction_candidates(conn, query.strip(), limit)
+    if faction:
+        by_kind.setdefault("faction", []).extend(faction)
+        by_kind.setdefault("reputation", []).extend(faction)
     if wconn is not None:
         world = _world_candidates(wconn, query.strip(), limit)
         for kind, candidates in world.items():
@@ -1783,6 +1865,7 @@ def _merged_search_total(
         total += _item_set_search_total(conn, query)
         total += _dungeon_search_total(conn, query)
         total += _zone_search_total(conn, query)
+        total += 2 * _faction_search_total(conn, query)
         if wconn is not None:
             total += _world_search_total(wconn, query)
         return total
@@ -2196,7 +2279,7 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
         if wconn is not None:
             idle_text = (
                 "traced to the pinned export. Search covers items, spells, quests, NPCs, "
-                "objects, zones, and dungeons — quests, NPCs, and objects come from the QuestieDB world layer."
+                "objects, zones, factions, and dungeons — quests, NPCs, and objects come from the QuestieDB world layer."
             )
         else:
             idle_text = (
@@ -2239,6 +2322,8 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
     n_item_sets = sum(1 for h in hits if h["kind"] == "item_set")
     n_dungeons = sum(1 for h in hits if h["kind"] == "dungeon")
     n_zones = sum(1 for h in hits if h["kind"] == "zone")
+    n_factions = sum(1 for h in hits if h["kind"] == "faction")
+    n_reputations = sum(1 for h in hits if h["kind"] == "reputation")
     if total > len(rows):
         summary = (
             f"Showing <strong>{len(rows)}</strong> of <strong>{total}</strong> matching records "
@@ -2290,6 +2375,14 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
         + (
             f'<button type="button" class="tab" data-f="zone">Zones<span class="cnt">{n_zones} of {totals_by_kind.get("zone", n_zones)}</span></button>'
             if n_zones or totals_by_kind.get("zone") else ""
+        )
+        + (
+            f'<button type="button" class="tab" data-f="faction">Factions<span class="cnt">{n_factions} of {totals_by_kind.get("faction", n_factions)}</span></button>'
+            if n_factions or totals_by_kind.get("faction") else ""
+        )
+        + (
+            f'<button type="button" class="tab" data-f="reputation">Reputation<span class="cnt">{n_reputations} of {totals_by_kind.get("reputation", n_reputations)}</span></button>'
+            if n_reputations or totals_by_kind.get("reputation") else ""
         )
         + (
             f'<button type="button" class="tab" data-f="dungeon">Dungeons<span class="cnt">{n_dungeons} of {totals_by_kind.get("dungeon", n_dungeons)}</span></button>'
@@ -5184,6 +5277,80 @@ def _rep_faction_quests(data: dict, fid: int) -> list[dict]:
             "finishers": q["finishers"],
         })
     return rows
+
+
+def _zone_record(conn: sqlite3.Connection, zone_id: int) -> dict | None:
+    """Canonical zone record for GET /api/v1/zones/{id}, or None on 503s.
+
+    Mirrors ``_faction_record``'s shape (``schema._base`` build/hotfix
+    pin, ``fields``/``missing``/``provenance``/``gaps``) over client data
+    only: identity comes from the same ``zone_map.resolve_zone`` the
+    ``/zones/{id}`` HTML page uses (AreaTable, QuestSort fallback for
+    negative ids, UiMapAssignment), plus the proven ``Map.AreaTableID``
+    dungeon join. The HTML page's world-layer quest/pin layers are not
+    embedded here; they stay on the HTML surface. Returns None only when
+    the client read itself fails (absent tables/columns), which the
+    handler surfaces as 503; an unknown id returns the explicit
+    ``not_available`` record (``zone_not_found``) for a 404.
+    """
+    try:
+        meta = schema.meta(conn)
+    except sqlite3.Error:
+        meta = {}
+    try:
+        resolved = zone_map.resolve_zone(conn, zone_id)
+    except sqlite3.Error:
+        return None
+    state = resolved.get("state")
+    if state == "client_tables_missing":
+        return None
+    if state == "area_not_in_client_table":
+        return schema._not_found("zone", zone_id, meta, "zone_not_found")
+    name = resolved.get("zone_name") or None
+    fields: dict = {
+        "name": name,
+        "state": state,
+        "uimap_id": resolved.get("uimap_id"),
+        "uimap_name": resolved.get("uimap_name"),
+        "assignment_area_id": resolved.get("assignment_area_id"),
+    }
+    provenance = {
+        "name": schema._prov("client:AreaTable.AreaName_lang", meta),
+        "uimap_id": schema._prov("client:UiMapAssignment.UiMapID", meta),
+        "uimap_name": schema._prov("client:UiMap.Name_lang", meta),
+        "assignment_area_id": schema._prov(
+            "client:UiMapAssignment.AreaID", meta),
+    }
+    missing: list[str] = []
+    gaps: list[str] = []
+    if name is None:
+        missing.append("name")
+        gaps.append("zone_name_missing")
+    if state == "quest_sort":
+        # Negative QuestSort categories are not places: named, no map.
+        provenance["name"] = schema._prov(
+            "client:QuestSort.SortName_lang", meta)
+        missing.append("uimap_id")
+        gaps.append("quest_sort_category_has_no_map")
+    elif state == "no_uimap":
+        missing.append("uimap_id")
+        gaps.append("no_uimap_assignment")
+    try:
+        fields["dungeons"] = schema.dungeons_for_zone(conn, zone_id)
+    except sqlite3.Error:
+        fields["dungeons"] = []
+        missing.append("dungeons")
+        gaps.append("dungeons_unavailable")
+    provenance["dungeons"] = schema._prov("client:Map.AreaTableID", meta)
+    rec = schema._base("zone", zone_id, meta)
+    rec.update({
+        "availability": "available" if not missing and not gaps else "partial",
+        "fields": fields,
+        "missing": missing,
+        "provenance": provenance,
+        "gaps": gaps,
+    })
+    return rec
 
 
 def _faction_record(data: dict, fid: int) -> dict:
@@ -8492,6 +8659,19 @@ class SliceHandler(BaseHTTPRequestHandler):
                 rec = self._world_record(conn, "dungeon", ident)
                 if rec is None:
                     self._send_json({"error": "world_unavailable"}, 503)
+                    return
+                status = 404 if rec["availability"] == "not_available" else 200
+                self._send_json(rec, status)
+                return
+
+            if path.startswith("/api/v1/zones/"):
+                ident = _parse_path_id(path.rstrip("/").rsplit("/", 1)[1])
+                if ident is None:
+                    self._send_json({"error": "invalid_id"}, 400)
+                    return
+                rec = _zone_record(conn, ident)
+                if rec is None:
+                    self._send_json({"error": "unavailable"}, 503)
                     return
                 status = 404 if rec["availability"] == "not_available" else 200
                 self._send_json(rec, status)

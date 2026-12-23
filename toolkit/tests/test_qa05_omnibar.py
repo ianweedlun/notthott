@@ -32,6 +32,8 @@ EXPECTED_ROUTES = {
     "npc": "npcs",
     "object": "objects",
     "zone": "zones",
+    "faction": "factions",
+    "reputation": "factions",
     "dungeon": "dungeons",
 }
 
@@ -54,6 +56,15 @@ class Qa05Base(unittest.TestCase):
                                                DifficultyID INTEGER, OrderIndex INTEGER);
                 INSERT INTO Map VALUES (36, 'Synthetic Dungeon', 1, 0);
                 INSERT INTO DungeonEncounter VALUES (1, 'Synthetic Dungeon Boss', 36, 0, 0);
+                """
+            )
+            # Local faction rows so the faction/reputation kinds are
+            # exercised by the routing assertions below (shared fixture
+            # untouched); the name collides with no other query here.
+            _conn.executescript(
+                """
+                CREATE TABLE Faction (ID INTEGER, Name_lang TEXT);
+                INSERT INTO Faction VALUES (21, 'Reachwind');
                 """
             )
             _conn.commit()
@@ -126,7 +137,7 @@ class DropdownRoutingTests(Qa05Base):
         self.assertEqual(routes, EXPECTED_ROUTES)
 
         seen_kinds = set()
-        for q in ("Worn", "Test", "Spark", "Synthetic", "Needle"):
+        for q in ("Worn", "Test", "Spark", "Synthetic", "Needle", "Reachwind"):
             data = self._search_json(q)
             _, html = self._get(f"/search?q={urllib.parse.quote(q)}")
             ssr = self._ssr_hrefs(html)
