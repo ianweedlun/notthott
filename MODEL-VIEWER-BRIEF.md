@@ -575,18 +575,30 @@ writes; this brief only scopes them.
 1. **First-set size:** 1,000 item + 500 creature FDIDs (recommended) vs a larger first batch. The
    estimate assumes the recommended split; a 5,948-mesh single pass would add export/verify time and
    store budget, not necessarily person-days.
+   RULED 2026-12-23 (owner): the recommended option above — 1,000 item + 500 creature FDIDs, deterministic
+   rules per §4.
 2. **three.js delivery:** vendored same-origin (recommended; hermetic QA/offline) vs pinned CDN.
    Vendoring adds a `THIRD_PARTY-NOTICES.md` entry and a static vendor path.
+   RULED 2026-12-23 (owner): the recommended option above — vendored same-origin, no CDN; MIT notice added
+   to `THIRD_PARTY-NOTICES.md` by the implementation card.
 3. **`no-model-in-client` timing:** whether the UI may show the task's exact string before the
    install-wide check. Recommendation: no — use `no-model-in-export` / “install-wide check pending”
    until a `CLIENT-DISCOVERY-2.md` row exists.
+   RULED 2026-12-23 (owner): the recommended option above — `no-model-in-export` / "install-wide check
+   pending" until a `CLIENT-DISCOVERY-2.md` ledger row exists; never `no-model-in-client` before the
+   install-wide check.
 4. **Build re-pin:** re-measure the FDID set on 1.60.1.71619 before Slice 1 exports, or start on
    71542 and treat 71619 as a separate re-pin card. The brief is 71542-pinned either way.
+   RULED 2026-12-23 (owner): stay 71542-pinned; 1.60.1.71619 is the separate re-pin card (`t_dc67811b`)
+   — do not re-measure or block the 3D slices on it.
 5. **WMO role:** allow WMO→GLTF as a side pane/blockout (recommended, texture-simplified and
    doodad-free, clearly labelled) or exclude WMO from the viewer entirely until material mapping
    lands.
+   RULED 2026-12-23 (owner): the recommended option above — WMO→GLTF allowed as a labelled side
+   pane/blockout (texture-simplified, doodad-free, clearly labelled).
 6. **390 footer edge:** fix the pre-existing `body-text-viewport-edge` in Slice 3 or carry it with a
    recorded reason (the detector is 0 on the two target routes today).
+   RULED 2026-12-23 (owner): fix the pre-existing `body-text-viewport-edge` in Slice 3; do not carry it.
 
 ---
 
