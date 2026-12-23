@@ -763,17 +763,18 @@ def _rare_pins(oracle: sqlite3.Connection | None,
         drawn_ids.add(nid)
         source = (f"{base_source} · spawns: {spawn_source} "
                   f"({spawn_count} in this zone)")
-        for idx, (x_pct, y_pct) in enumerate(points):
-            pins.append({
-                "layer": "rares", "kind": "rare NPC", "id": nid,
-                "name": name or f"NPC {nid}",
-                "x_pct": x_pct, "y_pct": y_pct,
-                "precision": "approx", "source": source,
-                "href": f"/npcs/{nid}", "point_index": idx,
-                "spawn_count": spawn_count,
-                "rare_status": "listed", "rare_src": rare_src,
-                "rare_build": rare_build, "rare_commit": commit,
-            })
+        cx = sum(p[0] for p in points) / len(points)
+        cy = sum(p[1] for p in points) / len(points)
+        pins.append({
+            "layer": "rares", "kind": "rare NPC", "id": nid,
+            "name": name or f"NPC {nid}",
+            "x_pct": cx, "y_pct": cy,
+            "precision": "approx", "source": source,
+            "href": f"/npcs/{nid}", "point_index": 0,
+            "spawn_count": spawn_count,
+            "rare_status": "listed", "rare_src": rare_src,
+            "rare_build": rare_build, "rare_commit": commit,
+        })
     listed = len(rows)
     info.update({
         "state": "ok" if listed else "zero",
@@ -1164,8 +1165,12 @@ def render_zone_map_html(data: dict[str, Any], selected: set[str],
     def pin_el(layer: dict, pin: dict, cx: float, cy: float, scale: float,
                hit_r: float) -> str:
         letter, fill = _LAYER_STYLE[layer["id"]]
-        title = (f'{pin["name"]} — {pin["kind"]} at {pin["x_pct"]:.2f}%, '
-                 f'{pin["y_pct"]:.2f}% ({pin["precision"]}; {pin["source"]})')
+        if layer["id"] == "rares":
+            title = (f'{pin["name"]} (rare NPC, {pin["x_pct"]:.2f}%, '
+                     f'{pin["y_pct"]:.2f}%; ForeverDB)')
+        else:
+            title = (f'{pin["name"]} — {pin["kind"]} at {pin["x_pct"]:.2f}%, '
+                     f'{pin["y_pct"]:.2f}% ({pin["precision"]}; {pin["source"]})')
         anchor_id = anchor_by_pin[id(pin)]
         is_focused = anchor_id in focused_anchor_ids
         ring = ""
