@@ -365,6 +365,21 @@ Recorded from the clarify exercise (polestar layer, next-6, EG Link, policy):
   `t_1623400a` Blizzard API coverage spike (`BLIZZARD-API-COVERAGE.md`: what the official API serves
   for Forever → Oracle tier-0 rows).
 
+### 3D model viewer brief §10 — ruled 2026-12-23 (clarify session)
+
+Owner adopted ALL 6 `MODEL-VIEWER-BRIEF.md` §10 recommendations wholesale:
+
+- **First-set size (ruled):** 1,000 item + 500 creature FDIDs, deterministic rules per brief §4.
+- **three.js delivery (ruled):** vendored same-origin (no CDN); MIT notice added to
+  `THIRD_PARTY-NOTICES.md` by the implementation card.
+- **no-model wording (ruled):** `no-model-in-export` / "install-wide check pending" until a
+  `CLIENT-DISCOVERY-2.md` ledger row exists — never `no-model-in-client` before the install-wide check.
+- **Build pin (ruled):** stay 71542-pinned; 1.60.1.71619 is the separate re-pin card (`t_dc67811b`) —
+  do not re-measure or block the 3D slices on it.
+- **WMO role (ruled):** WMO→GLTF allowed as a labelled side pane/blockout (texture-simplified,
+  doodad-free, clearly labelled).
+- **390 footer edge (ruled):** fix the pre-existing `body-text-viewport-edge` in Slice 3; do not carry it.
+
 ## 18. Roadmap to beat foreverdb.net — from 2026-12-22 evening (owner directive)
 
 **Where we actually stand** (deployed `a4aa5db` == `origin/main`, check-sha MATCH):
