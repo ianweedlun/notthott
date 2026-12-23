@@ -84,3 +84,20 @@ Evidence basis for the 2026-12-23 zone-level entries: `origin/main` at `ae9e0da`
 - **Evidence the decider will use:** t_80cec1a5 (evidence only): pins=consistent, ask=consistent on deployed sha f7aef874 (check-sha MATCH). The 0-pin mismatch was NOT reproduced on the deployed build; zone 44 and 12 resolve to Redridge Mountains and Elwynn Forest, not Uldaman. ORACLE.md:98 governs spawns.
 - **Conditions:** (a) if Dwight chooses B (amend criterion 3), it takes effect only after amy co-signs; (b) if he chooses A (engineering), it runs through the normal bender card and amy BLESS path; (c) if he finds the premise stale, he must say so, and amy re-verifies on the deployed sha before any criterion change.
 - **Overturn status:** owner may overturn this waiver at any time.
+
+## 2026-12-23 — Uldaman criterion 3 (pin count = ask count): PREMISE STALE (dwight, card t_f0fc62a3)
+
+- **Decider:** dwight (delegated under PLAN §17; owner waiver of the two-refusal rule for the Uldaman criterion-3 lineage only, entry above)
+- **Decision:** PREMISE STALE. The reported mismatch (zone 44 / zone 12 pin layer draws 0 pins while ask reports 8 / 5 drawn) does not reproduce on the deployed sha. Criterion 3 needs no code or criterion change. Amy must re-verify criterion 3 on target 1b5209ca; this entry does not mark it passed.
+- **Deploy gate:** `/home/ian/notthott-serve/check-sha.sh 1b5209ca6245fb010067890f1cae3c0ec35612e2a0168f2f8580d626fc42f30b` → verdict MATCH. deployed_sha = target_sha = manifest_code = 1b5209ca6245fb010067890f1cae3c0ec35612e2a0168f2f8580d626fc42f30b; site_build 1.60.1.71619 (key 2544a6cbf19971cf97258bcc87b3285c); live_http 200.
+- **Evidence (live, read-only GETs, counts only):**
+  - `curl -s https://notthott.weedlun.me/zones/44?pins=rares`: 93 `data-pin-layer="rares"` elements; text "8 listed / 8 drawn / 0 no-spawn". Zone 12: 19 elements; "5 listed / 5 drawn / 0 no-spawn". Both carry `data-pin-build="1.60.1.71619"`.
+  - `curl -s "https://notthott.weedlun.me/ask?q=rare+mobs+in+zone+44%3F"`: "8 listed / 8 drawn / 0 no-spawn", resolves to Redridge Mountains · 44. `…zone+12%3F`: "5 listed / 5 drawn / 0 no-spawn", Elwynn Forest · 12.
+  - Deployed serve command (`ps`, pid 199243): `--db wowf-1.60.1.71619.sqlite --world-db world-questie-5a68449a377a-v2.sqlite --oracle oracle-v1-2026-12-23.sqlite`.
+  - Amy's REFUSE t_29a8bff1 (completion metadata) ran a local server from a fix worktree with `world-blizzardapi` and `oracle-v1.3-2026-12-23`, and the run measured 0 drawn. That is not the deployed configuration (different world DB and oracle version, not the live serve command), so it does not refute the live result.
+- **Code (at 1b5209c):** the zone pin layer reads world-layer spawns (`toolkit/notthott/zone_map.py:634-648`, `_rare_pins`; header cites world:questie zone-% spawns), per ORACLE.md spawn row (line 98: NPC spawns = QuestieDB v2). The ask count reads oracle `npcs.spawns` (`toolkit/notthott/ask.py:1776`, `_rare_spawn_count_in_zone`, called at `:1985`). The two sources are different tables. They agree on the deployed build because both are populated for zone 44 / 12. That agreement is data-dependent, not structural.
+- **Criterion-number note:** the card body calls it "criterion 3". In the lineage's verification cards, the pin-count-equals-ask check is criterion 4 in t_b7489094 and "criterion 3" in t_29a8bff1 (its six-criteria list). This entry treats it as the pin-count-equals-ask check, which is what the premise concerns.
+- **What it changes:** nothing in code, criteria, or verify cards. Records that the mismatch is not current on 1b5209ca.
+- **Watch item (not a defect at this sha):** the two spawn sources are different, so a rebuild with a world DB lacking zone-44/12 spawns would reproduce the 0-drawn state. Unify the source on a future bender card if that happens; not requested here.
+- **Cosign:** amy re-verify of criterion 3 on 1b5209ca REQUIRED (verify card, normal path). No criterion amended, so no co-sign of a criterion change is needed.
+- **Overturn status:** decided by dwight; owner may overturn.
