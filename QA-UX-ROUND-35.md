@@ -307,3 +307,60 @@ zone 12), the count line agrees with the ask engine, `/coverage` headers no long
 is answered "Level 41–51, 5 players" with provenance while disambiguation now points at dungeon
 records. Coverage gate: zero matrix flips, parity pass answered in one interaction, detector baseline
 clean at 26 runs. No new findings against this sha; the successor head owes a fresh pass.
+
+---
+
+## 12. Triage (orchestrator)
+
+_Adjudicated by the orchestrator (`t_91343044`, 2026-12-23). Loop card for QA-UX-ROUND-35._
+
+**Verdict recorded: GREEN — accepted.** Deploy-SHA gate MATCH at open and close with the full 64-hex
+sha `4ea9b0edfffc843a338316c8e67d442e87b59a196003b24502d9b1769559045e` (deploy.commit = target_sha
+= manifest_code; site build 1.60.1.71619, key `2544a6cb…`, enUS, exported 2026-12-23T16:05:06Z).
+0 RED / 0 YELLOW / 0 GAP-RED / 0 GAP-YELLOW; all four re-attacks FIXED (RED-1, YELLOW-2,
+YELLOW-3, GAP-SWEEP-04-YELLOW-1); ruled density gate exit 0; coverage matrix zero flips; parity
+pass answered in 1 interaction; impeccable detector 26 runs / 0 findings. Per PLAN §18
+("sign-off GREEN → verdict comment, complete, no new cards"): the QA-34 REFUSED chain is closed
+out, no rollback and no re-deploy, and **no new fix/land/QA cards are cut** — the successor lanes
+(QA-UX-ROUND-36 + gap sweep 05, QA-UX-ROUND-37 + sweep 06) are already on the board for the
+Diff/data-release wedge, so the feedback loop does not end empty.
+
+### Flip candidates (FEATURES.md §5C dashboard, criteria per QA-34 card body `t_9102da28`)
+
+The QA-34 triage (`QA-GAP-SWEEP-04.md` §Triage) deferred the §5C "Coverage + gap dashboard" row
+flip "to a GREEN round even though the dashboard parity itself passed (100/100 cells, 2
+`media_model` definition diffs stated on-page)". QA-UX-ROUND-35 is that GREEN round. Criteria
+(PLAN.md §4 measuring stick: live, QA-signed on the deployed SHA, API agrees with the page; flip
+with URL + deploy SHA) re-verified this cycle:
+
+| Criterion | Measured (QA-UX-ROUND-35, sha `4ea9b0ed…`) | Holds |
+|---|---|---|
+| Live + URL | `/coverage` + `/api/v1/coverage` at https://notthott.weedlun.me/coverage, 200; build 1.60.1.71619 + `retrieved_at` stated on-page | yes |
+| QA-signed on deployed SHA | this GREEN verdict on `4ea9b0ed…`; detector clean on `/coverage` + `/models/coverage` at 1440×900 and 390×844 | yes |
+| API agrees with page | 100/100 kind×surface cells identical to `GET /api/v1/coverage` `matrix`; `counts` column matches all 10 kinds | yes |
+| Honest limits | build + `retrieved_at` shown; 2 `media_model` definition diffs (kind-level vs 3-record sample) stated on-page | yes |
+
+**Flip executed:** FEATURES.md §5C "Coverage + gap dashboard" Verdict `Beat` → `exists (live)`,
+with URL + deploy sha `4ea9b0ed…` + QA-UX-ROUND-35 name + counts/limits recorded in the row.
+Lands as a docs PR together with this report + footer via `scripts/land.sh`, then deployed.
+
+**Fix card named for the flip (card-body rule "every flip must name its fix card"):** `t_8a086b41`
+(bender, "Coverage + gap dashboard v1: /coverage page + /api/v1/coverage from live deployment
+state") made the surface live. The QA-35 chain that cleared the QA-34 REFUSED gate and made it
+QA-signed: `t_2b82be9a` (rare-pin carpet / /coverage header wrap / omnibar rare-query Ask) +
+`t_fbb7da02` (dungeon-level ask intent), verified `t_0d876984` (amy BLESS `f0f14a02`), landed +
+deployed `t_62e35d1b` (PR #167). YELLOW-2's header `nowrap` (`t_2b82be9a`) is the
+/coverage-specific fix.
+
+**Zero coverage-matrix flips:** 66 OK / 32 N-A / 2 MISSING = 100 cells, no MISSING→OK change vs
+sweep 04, so no matrix flip has a fix-card claim to make. The 2 standing MISSING
+`item.media_model` / `npc.media_model` remain carried as PARTIAL under `t_413a6b35` — cited, not
+re-filed.
+
+**No flips invented (recorded, per card body):** density (PAGE-DENSITY-BRIEF §8 ruled 600-word
+map-label cap; RED-1 fixed, gate exit 0) and `npc.rare` ask intent have **no FEATURES.md §4/§5 row
+of their own** — there is nothing to flip for them. The §5A line-384 spell-tooltip token gap and
+the FEATURES.md §4 "Dungeons / raids … parity needed on depth" (`t_8ad85a71`) gap are cited, not
+re-filed.
+
+**Deploy gate at triage time:** no open `land/*` PRs, no running land card; check-sha MATCH.
