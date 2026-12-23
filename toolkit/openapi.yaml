@@ -348,8 +348,11 @@ paths:
         A member with no name in either layer is returned with `name: null`
         and `name_source: null`, the record is `partial`, and the members
         provenance carries reason code `member_name_missing` — names are
-        never guessed. There is no set-bonus text: `ItemSet` stores none,
-        so none is synthesised. Unknown IDs return HTTP 404 with an explicit
+        never guessed. Set bonuses come from `client:ItemSetSpell` rows
+        grouped by threshold, with bonus spell names resolved from
+        `client:SpellName.Name_lang` (null, with reason code
+        `bonus_spell_name_missing`, when a name does not resolve) — no
+        bonus description text exists in the export, so none is synthesised. Unknown IDs return HTTP 404 with an explicit
         `not_available` record (`item_set_not_found`). The world layer is
         optional here: without it, world-only member names are missing and
         the record is partial rather than unavailable.
@@ -388,7 +391,7 @@ paths:
   /api/v1/search:
     get:
       operationId: search
-      summary: Search items, spells, quests, NPCs, and objects by name or ID
+      summary: Search items, spells, quests, NPCs, objects, and item sets by name or ID
       description: Capped search across item, spell, and (when `--world-db` is set) quest/NPC/object names/IDs. Returns at most 20 results. `total` reports every matching record across all kinds and `capped` says whether the cap cut the list; the cap itself is unchanged. A missing/blank `q` or a `limit` outside 1..20 is a 400. `limit=21` or higher is rejected rather than truncated. With `--world-db` given but unreadable, returns 503 `world_unavailable`.
       parameters:
         - name: q
@@ -1466,6 +1469,34 @@ components:
           type: [string, 'null']
           enum: ['client:ItemSparse.Display_lang', 'world:items.name', null]
           description: Layer/column the name came from; null when `name` is null.
+    ItemSetBonusSpell:
+      type: object
+      required: [id, name, name_source]
+      properties:
+        id:
+          type: integer
+          description: Bonus spell ID from `client:ItemSetSpell.SpellID`.
+        name:
+          type: [string, 'null']
+          description: >-
+            Bonus spell name from `client:SpellName.Name_lang`; null when
+            the export has no name row for the spell.
+        name_source:
+          type: [string, 'null']
+          enum: ['client:SpellName.Name_lang', null]
+          description: Layer/column the name came from; null when `name` is null.
+    ItemSetBonus:
+      type: object
+      required: [threshold, spells]
+      properties:
+        threshold:
+          type: integer
+          description: >-
+            `client:ItemSetSpell.Threshold` (pieces required).
+        spells:
+          type: array
+          items:
+            $ref: '#/components/schemas/ItemSetBonusSpell'
     ItemSetRecord:
       allOf:
         - $ref: '#/components/schemas/RecordBase'
@@ -1482,6 +1513,10 @@ components:
                   type: array
                   items:
                     $ref: '#/components/schemas/ItemSetMember'
+                bonuses:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ItemSetBonus'
                 required_skill:
                   type: [integer, 'null']
                 required_skill_rank:

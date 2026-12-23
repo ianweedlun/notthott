@@ -1,6 +1,7 @@
 """A11y polish (t_2b6d4a51): omnibar combobox pattern, focus ring, breadcrumb
 separator, search-row list semantics, spell hero type step, text-wrap pretty."""
 
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -107,6 +108,35 @@ class A11yPolishTests(unittest.TestCase):
         self.assertIn('<div class="ttcard spell">', body)
         _, item_body = self._get("/items/25")
         self.assertIn('<div class="ttcard">', item_body)
+
+    def test_search_row_id_hidden_from_accessible_name(self):
+        _, body = self._get("/search?q=worn")
+        self.assertIn('<span class="id" aria-hidden="true">#25</span>', body)
+
+    def test_index_row_id_hidden_from_accessible_name(self):
+        _, body = self._get("/items")
+        self.assertIn('<span class="id" aria-hidden="true">#', body)
+
+    def test_deprecated_search_row_shows_deprecated_once(self):
+        conn = sqlite3.connect(self.db)
+        conn.execute(
+            "INSERT INTO Item(ID, ClassID, SubclassID, Material, InventoryType, IconFileDataID) "
+            "VALUES (26, 2, 7, 1, 21, 1)"
+        )
+        conn.execute(
+            "INSERT INTO ItemSparse(ID, Display_lang, Description_lang, ItemLevel, RequiredLevel, "
+            "OverallQualityID, InventoryType) VALUES (26, 'Worn Shortsword DEPRECATED', '', 3, 1, 1, 21)"
+        )
+        conn.commit()
+        conn.close()
+        _, body = self._get("/search?q=worn")
+        self.assertEqual(body.count("DEPRECATED"), 1)
+        self.assertIn('<span class="dep">DEPRECATED</span>', body)
+
+    def test_hero_detail_stacks_at_mobile_width(self):
+        _, body = self._get("/spells/2")
+        self.assertIn(
+            ".hero-detail { scroll-margin-top: 140px; flex-direction: column; }", body)
 
 
 if __name__ == "__main__":

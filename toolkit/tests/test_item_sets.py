@@ -88,6 +88,19 @@ def make_client_db(path: str) -> None:
                 (202, "Synthetic Blade B", "", 10, 1, 2, 1),
             ],
         )
+        conn.execute(
+            "CREATE TABLE ItemSetSpell (ID INTEGER PRIMARY KEY, ChrSpecID INTEGER, "
+            "SpellID INTEGER, TraitSubTreeID INTEGER, Threshold INTEGER, ItemSetID INTEGER)"
+        )
+        conn.executemany(
+            "INSERT INTO ItemSetSpell VALUES (?,?,?,?,?,?)",
+            [
+                (1, 0, 1, 0, 2, 1),
+                (2, 0, 2, 0, 3, 1),
+                (3, 0, 2, 0, 2, 201),
+                (4, 0, 999, 0, 2, 500),  # spell 999 has no SpellName row
+            ],
+        )
         conn.commit()
     finally:
         conn.close()
@@ -197,6 +210,14 @@ class ItemSetApiTests(ItemSetServeMixin, unittest.TestCase):
             {"id": 102, "name": "Synthetic Chest", "name_source": "client:ItemSparse.Display_lang"},
             {"id": 103, "name": "Synthetic Boots", "name_source": "client:ItemSparse.Display_lang"},
         ])
+        self.assertEqual(f["bonuses"], [
+            {"threshold": 2, "spells": [
+                {"id": 1, "name": "Word of Recall (OLD)", "name_source": "client:SpellName.Name_lang"}]},
+            {"threshold": 3, "spells": [
+                {"id": 2, "name": "Spark", "name_source": "client:SpellName.Name_lang"}]},
+        ])
+        self.assertEqual(data["provenance"]["bonuses"]["status"], "available")
+        self.assertIn("client:ItemSetSpell", data["provenance"]["bonuses"]["source"])
         self.assertEqual(f["required_skill"], 0)
         self.assertEqual(f["required_skill_rank"], 0)
         self.assertEqual(set(data["provenance"]), set(schema.ITEM_SET_FIELDS))
@@ -233,6 +254,13 @@ class ItemSetApiTests(ItemSetServeMixin, unittest.TestCase):
         self.assertEqual(prov["status"], "not_available")
         self.assertEqual(prov["reason_code"], "member_name_missing")
         self.assertEqual(prov["reason"], MEMBER_NAME_MISSING_REASON)
+        self.assertEqual(data["fields"]["bonuses"], [
+            {"threshold": 2, "spells": [
+                {"id": 999, "name": None, "name_source": None}]},
+        ])
+        self.assertIn("bonuses", data["missing"])
+        self.assertIn("bonus_spell_name_missing", data["gaps"])
+        self.assertEqual(data["provenance"]["bonuses"]["reason_code"], "bonus_spell_name_missing")
         self.assertEqual(data["fields"]["required_skill"], 42)
         self.assertEqual(data["fields"]["required_skill_rank"], 7)
 
@@ -255,6 +283,10 @@ class ItemSetApiTests(ItemSetServeMixin, unittest.TestCase):
             data["provenance"]["members"]["reason"],
             "This set lists no member items in the client ItemSet table.",
         )
+        self.assertEqual(data["fields"]["bonuses"], [])
+        self.assertIn("bonuses", data["missing"])
+        self.assertIn("bonuses_not_recorded", data["gaps"])
+        self.assertEqual(data["provenance"]["bonuses"]["reason_code"], "bonuses_not_recorded")
 
     def test_unknown_and_invalid_ids(self):
         status, data, _ = self._get("/api/v1/item-sets/999999")
@@ -285,6 +317,20 @@ class ItemSetApiTests(ItemSetServeMixin, unittest.TestCase):
         self.assertEqual(data["availability"], "partial")
         self.assertIn("member_name_missing", data["gaps"])
         self.assertTrue(all(m["name"] is None for m in data["fields"]["members"]))
+
+    def test_search_finds_item_set(self):
+        # This fixture's world DB has no quests/npcs/objects tables, so
+        # search is exercised on the client-only server (the handler
+        # would 503 on the world branch regardless of item sets).
+        _, port = self._start(world_db=None)
+        status, data, _ = self._get("/api/v1/search?q=Synthetic%20Regalia", port=port)
+        self.assertEqual(status, 200)
+        hits = [r for r in data["results"] if r["kind"] == "item_set"]
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0]["id"], 201)
+        self.assertEqual(hits[0]["name"], "Synthetic Regalia")
+        self.assertEqual(hits[0]["path"], "/item-sets/201")
+        self.assertGreaterEqual(data["total"], 1)
 
     def test_openapi_item_set_record_validates(self):
         if yaml is None:
@@ -330,8 +376,13 @@ class ItemSetHtmlTests(ItemSetServeMixin, unittest.TestCase):
         self.assertGreater(body.index('class="record-provenance"'), body.index("</details>"))
         for needle in (TARGET_BUILD, CLIENT_BUILD, "QuestieDB", "IDs are not adjusted"):
             self.assertIn(needle, body.split('class="record-provenance"', 1)[1])
-        # no synthesized bonus section
-        self.assertNotIn("bonus", body.lower().split("<details")[0])
+        # per-threshold bonuses from ItemSetSpell, spell names resolved
+        self.assertIn("<h2>Set bonuses</h2>", body)
+        self.assertIn("(2) Set:", body)
+        self.assertIn('<a href="/spells/1">Word of Recall (OLD)</a>', body)
+        self.assertIn("(3) Set:", body)
+        self.assertIn('<a href="/spells/2">Spark</a>', body)
+        self.assertIn("client:ItemSetSpell", body.split("<details", 1)[1])
 
     def test_unnamed_set_page_shows_ids_not_guessed_names(self):
         status, _, body = self._get("/item-sets/500")
@@ -357,6 +408,33 @@ class ItemSetHtmlTests(ItemSetServeMixin, unittest.TestCase):
         for path in ("/item-sets/abc", "/item-sets/0"):
             status, _, _ = self._get(path)
             self.assertEqual(status, 400, path)
+
+    def test_item_page_links_to_set(self):
+        status, _, body = self._get("/items/101")
+        self.assertEqual(status, 200)
+        self.assertIn('<a href="/item-sets/1">Synthetic Gladiator</a>', body)
+        # item 101 is also in Synthetic Mixed (700)
+        self.assertIn('<a href="/item-sets/700">Synthetic Mixed</a>', body)
+
+    def test_item_sets_index(self):
+        status, _, body = self._get("/item-sets")
+        self.assertEqual(status, 200)
+        self.assertIn("<h1>Item sets</h1>", body)
+        self.assertIn('<a href="/item-sets/201">Synthetic Regalia</a>', body)
+        self.assertIn("(3 member items)", body)
+        self.assertIn("client:ItemSet.Name_lang", body)
+
+    def test_unnamed_bonus_spell_shown_honestly(self):
+        status, _, body = self._get("/item-sets/500")
+        self.assertEqual(status, 200)
+        self.assertIn("(2) Set:", body)
+        self.assertIn("name not available in this export", body)
+        self.assertIn("999", body)
+
+    def test_no_bonuses_page_shows_not_available(self):
+        status, _, body = self._get("/item-sets/600")
+        self.assertEqual(status, 200)
+        self.assertIn("No set-bonus spells are recorded", body)
 
     def test_css_floor(self):
         status, _, body = self._get("/item-sets/500")

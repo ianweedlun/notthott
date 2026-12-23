@@ -82,7 +82,7 @@ class Qa05Base(unittest.TestCase):
         """Map (kind, id) -> href from full-results SSR rows."""
         out = {}
         for m in re.finditer(
-            r'<a class="srow" data-kind="(\w+)" href="([^"]+)".*?class="id">#(\d+)</span></a>',
+            r'<a class="srow" data-kind="(\w+)" href="([^"]+)".*?class="id"(?: aria-hidden="true")?>#(\d+)</span></a>',
             html, re.S,
         ):
             out[(m.group(1), int(m.group(3)))] = m.group(2)
