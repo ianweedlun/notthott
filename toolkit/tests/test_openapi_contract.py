@@ -115,6 +115,7 @@ class ContractTests(unittest.TestCase):
                 "/api/v1/openapi.json",
                 "/embed/tooltips.js",
                 "/embed",
+                "/model-files/{name}",
             },
         )
         for old in ("/items/{itemId}", "/spells/{spellId}", "/gaps", "/manifest"):
