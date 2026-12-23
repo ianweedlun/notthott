@@ -1881,6 +1881,30 @@ def _question_like(query: str) -> bool:
     )
 
 
+_RARE_QUERY_RE = re.compile(
+    r"^\s*rare\s+(?:mobs|creatures|monsters|npcs?)\s+in\s+(.+?)\s*$", re.IGNORECASE)
+
+
+def _rare_query_redirect(query: str) -> str | None:
+    """Interim omnibar redirect for ``rare mobs in <zone>`` queries.
+
+    No static example chip for this query exists in the served pages;
+    the dead end is the routed query itself: on ``/ask`` it returned
+    ``item_not_found`` and on ``/search`` it matched nothing.  Until
+    the gated ``npc.rare`` ask intent lands (RARE-LAYER-BRIEF §7,
+    Slice 4), route the pattern to the NPC kind of search over the
+    zone text instead of offering a suggestion that cannot resolve.
+    Returns the redirect path, or None when the pattern does not match.
+    """
+    m = _RARE_QUERY_RE.match(query or "")
+    if not m:
+        return None
+    zone = m.group(1).strip()
+    if not zone:
+        return None
+    return f"/search?q={quote(zone, safe='')}&kind=npc"
+
+
 # --- 3D model slice (t_68c7a542; MODEL-VIEWER-BRIEF \u00a711) -------------------
 # Slice scope is deliberately narrow: two exported models (item 19019 ->
 # FDID 148234, creature 2671 -> FDID 126061) and two negative controls
@@ -2295,7 +2319,7 @@ def _quality_style(quality_id: object) -> str:
     return f' style="color:{color}"' if color else ""
 
 
-def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connection | None = None, wconn: sqlite3.Connection | None = None, *, icons_enabled: bool = False) -> str:
+def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connection | None = None, wconn: sqlite3.Connection | None = None, *, icons_enabled: bool = False, kind_filter: str = "") -> str:
     form = (
         '<div class="omniwrap"><form class="omni" method="get" action="/search">'
         '<span class="icon" aria-hidden="true">⌕</span>'
@@ -2386,8 +2410,9 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
         display_name = (
             re.sub(r"[\s,\-–—]*deprecated\s*$", "", name, flags=re.IGNORECASE).strip() or name
         ) if deprecated else name
+        hidden = ' style="display:none"' if kind_filter and kind != kind_filter else ""
         row_html.append(
-            f'<li><a class="srow" data-kind="{escape(kind)}" href="{escape(str(hit.get("path") or _record_path(kind, int(hit["id"]))))}">'
+            f'<li><a class="srow" data-kind="{escape(kind)}" href="{escape(str(hit.get("path") or _record_path(kind, int(hit["id"]))))}"{hidden}>'
             f'{_icon_tile_html(hit.get("icon_id"), icons_enabled=icons_enabled)}'
             f'<span class="kind{" spell" if kind == "spell" else ""}">{escape(kind)}</span>'
             f'<span class="n"{style}>{escape(display_name)}</span>{dep}'
@@ -2400,7 +2425,7 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
     )
     tabs = (
         '<div class="tabs" role="tablist">'
-        f'<button type="button" class="tab on" data-f="all">All<span class="cnt">{len(hits)} of {total}</span></button>'
+        f'<button type="button" class="tab{" on" if not kind_filter else ""}" data-f="all">All<span class="cnt">{len(hits)} of {total}</span></button>'
         f'<button type="button" class="tab" data-f="item">Items<span class="cnt">{n_items} of {totals_by_kind.get("item", n_items)}</span></button>'
         f'<button type="button" class="tab" data-f="spell">Spells<span class="cnt">{n_spells} of {totals_by_kind.get("spell", n_spells)}</span></button>'
         + (
@@ -2410,7 +2435,7 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
         )
         + (
             f'<button type="button" class="tab" data-f="quest">Quests<span class="cnt">{n_quests} of {totals_by_kind.get("quest", n_quests)}</span></button>'
-            f'<button type="button" class="tab" data-f="npc">NPCs<span class="cnt">{n_npcs} of {totals_by_kind.get("npc", n_npcs)}</span></button>'
+            f'<button type="button" class="tab{" on" if kind_filter == "npc" else ""}" data-f="npc">NPCs<span class="cnt">{n_npcs} of {totals_by_kind.get("npc", n_npcs)}</span></button>'
             f'<button type="button" class="tab" data-f="object">Objects<span class="cnt">{n_objects} of {totals_by_kind.get("object", n_objects)}</span></button>'
             if wconn is not None else ""
         )
@@ -8399,6 +8424,12 @@ class SliceHandler(BaseHTTPRequestHandler):
 
             if path == "/ask":
                 query = self._one(qs, "q")
+                redirect = _rare_query_redirect(query)
+                if redirect is not None:
+                    self.send_response(302)
+                    self.send_header("Location", redirect)
+                    self.end_headers()
+                    return
                 ask_wconn = self._open_world() if self.world_db else None
                 try:
                     ask_body = _ask_html(conn, query, ask_wconn, self.map_art_dir)
@@ -8410,12 +8441,19 @@ class SliceHandler(BaseHTTPRequestHandler):
 
             if path == "/search":
                 query = self._one(qs, "q")
+                redirect = _rare_query_redirect(query)
+                if redirect is not None:
+                    self.send_response(302)
+                    self.send_header("Location", redirect)
+                    self.end_headers()
+                    return
+                kind_filter = self._one(qs, "kind")
                 search_wconn = self._open_world() if self.world_db else None
                 if self.world_db and search_wconn is None:
                     self._send_html(503, _html_page("Unavailable", "<p>World layer unavailable (world_unavailable).</p>"))
                     return
                 try:
-                    search_body = _search_html(conn, query, fts_conn, search_wconn, icons_enabled=bool(self.icons_dir))
+                    search_body = _search_html(conn, query, fts_conn, search_wconn, icons_enabled=bool(self.icons_dir), kind_filter=kind_filter)
                 finally:
                     if search_wconn is not None:
                         search_wconn.close()
