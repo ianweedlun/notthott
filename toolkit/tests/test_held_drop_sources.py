@@ -406,6 +406,69 @@ class HeldDropSourcesTests(unittest.TestCase):
             httpd.shutdown()
             httpd.server_close()
 
+    def test_client_build_normalization_no_raw_dict(self):
+        # 1) Direct dict-valued client_build (the real server.py call shape)
+        oconn = sqlite3.connect(self.oracle_path)
+        oconn.row_factory = sqlite3.Row
+        try:
+            ctx_dict = held_drops.item_drop_sources_context(
+                oconn,
+                101,
+                client_build={
+                    "version": "1.60.1.71619",
+                    "build_key": "2544a6cbf19971cf97258bcc87b3285c",
+                    "locale": "enUS",
+                    "source": "cdn",
+                },
+            )
+            self.assertEqual(ctx_dict["meta"]["client_build"], "1.60.1.71619")
+            sec_html = held_drops.render_drop_sources_section(ctx_dict, 101)
+            drawer_html = held_drops.drop_sources_drawer_rows(ctx_dict)
+            self.assertIn('served client <span class="mono">1.60.1.71619</span>', sec_html)
+            self.assertEqual(drawer_html.count("served client 1.60.1.71619"), 2)
+            for html_part in (sec_html, drawer_html):
+                self.assertNotIn("{'version'", html_part)
+                self.assertNotIn("&#x27;version&#x27;", html_part)
+                self.assertNotIn("build_key", html_part)
+
+            # 2) String-valued client_build passes through unchanged
+            ctx_str = held_drops.item_drop_sources_context(oconn, 101, client_build="1.60.1.71542")
+            self.assertEqual(ctx_str["meta"]["client_build"], "1.60.1.71542")
+
+            # 3) Missing version / None normalizes to None (renders as em-dash)
+            ctx_empty = held_drops.item_drop_sources_context(oconn, 101, client_build={"build_key": "abc"})
+            self.assertIsNone(ctx_empty["meta"]["client_build"])
+            ctx_none = held_drops.item_drop_sources_context(oconn, 101, client_build=None)
+            self.assertIsNone(ctx_none["meta"]["client_build"])
+        finally:
+            oconn.close()
+
+        # 4) Unavailable path also normalizes client_build before _unavailable_context
+        ctx_unavail = held_drops.item_drop_sources_context(
+            None,
+            101,
+            client_build={"version": "1.60.1.71619", "build_key": "abc"},
+        )
+        self.assertEqual(ctx_unavail["meta"]["client_build"], "1.60.1.71619")
+
+        # 5) End-to-end HTTP /items/101 and /items/25 (empty) through server.py
+        httpd, port = self._serve(self.oracle_path)
+        try:
+            _, b101_html = self._get(port, "/items/101")
+            _, b25_html = self._get(port, "/items/25")
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+        for body in (b101_html, b25_html):
+            self.assertNotIn("{'version'", body)
+            self.assertNotIn("&#x27;version&#x27;", body)
+            self.assertNotIn("build_key", body)
+            self.assertIn("served client", body)
+        self.assertEqual(b101_html.count("served client"), 3)
+        self.assertIn('served client <span class="mono">1.60.1.71542</span>', b101_html)
+        self.assertEqual(b101_html.count("served client 1.60.1.71542"), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
