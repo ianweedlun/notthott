@@ -981,6 +981,31 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/coverage:
+    get:
+      operationId: getCoverage
+      summary: Get the live kind x surface coverage matrix
+      description: >-
+        The same report the /coverage page renders, measured from the
+        layers wired into this process at request time: per-kind record
+        counts, ok/missing/n-a state for nav, search, browse, record,
+        record-API and media surfaces (with a definition per surface),
+        plus the manifest gaps-counter block with each counter's
+        definition. Counts and states only — no record text values.
+      responses:
+        '200':
+          description: Coverage report
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '503':
+          description: Source export unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/manifest:
     get:
       operationId: getManifest
