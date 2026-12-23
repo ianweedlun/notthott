@@ -109,7 +109,7 @@ Most spells have 1–2 resolvable slots; the tail includes 21 spells with 7, 29 
 
 | token | occurrences | spells | current behavior | why it is not resolvable from `SpellEffect` alone | route |
 |---|---:|---:|---|---|---|
-| `$x1` | 138 | 138 | not substituted; reported unresolved | semantics/source are not defined in the app or the held tables | ORACLE ruling; do not guess |
+| `$x1` | 138 | 138 | not substituted; reported unresolved | semantics/source are not defined in the app or the held tables | ORACLE ruling; do not guess **— AMENDED 2026-12-22 (rules v1.2, card t_c8964228): ruled $xN → SpellEffect.EffectChainTargets (mapped; evidence 18/18 pages, Wowhead /forever + ForeverDB) — see ORACLE.md "spell tooltips, rules v1.2". The row text above is the original dated record and is superseded, not rewritten.** |
 | `$27648s1` | 2 | 2 | not substituted | cross-spell reference; needs another spell’s slot plus a recursion/precedence rule | ORACLE ruling |
 | `$d` | 4,443 | 4,443 | not substituted | duration is not a `SpellEffect` amount; it needs `SpellMisc.DurationIndex` → `SpellDuration` (complete for nonzero indices) | ORACLE/product ruling on field + token mapping; then implement |
 | other `$…` tokens | 14,690 total, including the three rows above | — | not substituted | 2,085 distinct other token strings; namespaces such as `$t1`, `$m1`, `$w1`, `$o1`, `$l`, `$a1`, `$j1`, `$h`, `$P`, `$S1`, `$M1` are undocumented in code | ORACLE/data-dictionary ruling; most are out of scope for P1.1 |
