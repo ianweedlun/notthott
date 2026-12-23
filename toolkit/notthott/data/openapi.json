@@ -915,10 +915,13 @@
             ]
           },
           "view": {
-            "description": "Typed view envelope (brief §1.1): present only when `status` is `answered` or `partial`, otherwise null. The only kind in this version is `area`; `map`, `route`, and `chain` views land in later cards under the same shared fields (`kind`, `alt`, `rows`, `total_matching`, `cap`, `truncated`, `gaps`, `provenance`). Suggestions stay suggestions and never become the answer. No other top-level key is added.",
+            "description": "Typed view envelope (brief §1.1): present only when `status` is `answered` or `partial`, otherwise null. Kinds: `area` and `route` (`mode: flight`); `map` and `chain` views land in later cards under the same shared fields (`kind`, `alt`, `rows`, `total_matching`, `cap`, `truncated`, `gaps`, `provenance`). Suggestions stay suggestions and never become the answer. No other top-level key is added.",
             "anyOf": [
               {
                 "$ref": "#/components/schemas/AskAreaView"
+              },
+              {
+                "$ref": "#/components/schemas/AskRouteView"
               },
               {
                 "type": "null"
@@ -1010,7 +1013,8 @@
               "spell",
               "quest",
               "npc",
-              "object"
+              "object",
+              "taxi_node"
             ]
           },
           "id": {
@@ -1571,6 +1575,299 @@
               "giver_not_recorded",
               "side_not_recorded",
               "world_layer_unavailable"
+            ]
+          },
+          "count": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "AskRouteView": {
+        "type": "object",
+        "description": "Typed `route` answer (`mode: flight`): a directed taxi path of at most 4 legs over client TaxiNodes/TaxiPath/TaxiPathNode, projected onto the continent UiMap with the shared rotated frame. `legs` carry the projected path points; `rows` is one row per leg (the no-JS table). No flight time exists in the data (`flight_time_unavailable`) and leg `cost` is currency, not time (`cost_is_currency`). Present only on answered/partial; a missing path is `not_found` with `view: null`, never a drawn line.",
+        "required": [
+          "kind",
+          "mode",
+          "uimap",
+          "from",
+          "to",
+          "legs",
+          "rows",
+          "total_matching",
+          "cap",
+          "alt",
+          "truncated",
+          "gaps",
+          "provenance"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "route"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "flight"
+            ]
+          },
+          "alt": {
+            "type": "string",
+            "maxLength": 240,
+            "description": "Graphic text alternative (also the SVG aria-label); deterministic, no timestamps."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when `total_matching` exceeds the rows shown under `cap`."
+          },
+          "provenance": {
+            "type": "array",
+            "description": "Human-readable provider/build strings, sorted and deduplicated.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "total_matching": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cap": {
+            "type": "integer"
+          },
+          "uimap": {
+            "$ref": "#/components/schemas/AskRouteUiMap"
+          },
+          "from": {
+            "$ref": "#/components/schemas/AskRouteEndpoint"
+          },
+          "to": {
+            "$ref": "#/components/schemas/AskRouteEndpoint"
+          },
+          "legs": {
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+              "$ref": "#/components/schemas/AskRouteLeg"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AskRouteRow"
+            }
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AskRouteGap"
+            }
+          }
+        }
+      },
+      "AskRouteUiMap": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "art"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "art": {
+            "$ref": "#/components/schemas/AskRouteArt"
+          }
+        }
+      },
+      "AskRouteArt": {
+        "type": "object",
+        "required": [
+          "kind",
+          "key",
+          "width",
+          "height",
+          "build",
+          "provenance"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "sidecar"
+            ]
+          },
+          "key": {
+            "type": "integer",
+            "description": "UiMap id the sidecar art is served under (`/map-art/<key>.png`)."
+          },
+          "width": {
+            "type": "integer",
+            "description": "Declared style-layer width in pixels."
+          },
+          "height": {
+            "type": "integer",
+            "description": "Declared style-layer height in pixels."
+          },
+          "build": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provenance": {
+            "type": "string"
+          }
+        }
+      },
+      "AskRouteEndpoint": {
+        "type": "object",
+        "required": [
+          "taxi_node",
+          "name",
+          "x",
+          "y"
+        ],
+        "properties": {
+          "taxi_node": {
+            "type": "integer"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "x": {
+            "type": "number",
+            "description": "UiMap percent (0-100) in the rotated frame."
+          },
+          "y": {
+            "type": "number",
+            "description": "UiMap percent (0-100) in the rotated frame."
+          }
+        }
+      },
+      "AskRouteLeg": {
+        "type": "object",
+        "required": [
+          "path_id",
+          "from_node",
+          "to_node",
+          "cost",
+          "node_count",
+          "length_yards_3d",
+          "points"
+        ],
+        "properties": {
+          "path_id": {
+            "type": "integer"
+          },
+          "from_node": {
+            "type": "integer"
+          },
+          "to_node": {
+            "type": "integer"
+          },
+          "cost": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "TaxiPath.Cost — currency, not time."
+          },
+          "node_count": {
+            "type": "integer",
+            "description": "TaxiPathNode rows on this leg."
+          },
+          "length_yards_3d": {
+            "type": "number",
+            "description": "Sum of 3D segment lengths over the leg's path nodes (derived)."
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "number"
+              }
+            },
+            "description": "Projected [x%, y%] UiMap-percent points in NodeIndex order."
+          }
+        }
+      },
+      "AskRouteRow": {
+        "type": "object",
+        "required": [
+          "leg",
+          "from",
+          "to",
+          "path_id",
+          "cost",
+          "node_count",
+          "length_yards_3d"
+        ],
+        "properties": {
+          "leg": {
+            "type": "integer"
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "to": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path_id": {
+            "type": "integer"
+          },
+          "cost": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "TaxiPath.Cost — currency, not time."
+          },
+          "node_count": {
+            "type": "integer"
+          },
+          "length_yards_3d": {
+            "type": "number"
+          }
+        }
+      },
+      "AskRouteGap": {
+        "type": "object",
+        "required": [
+          "code",
+          "count"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "flight_time_unavailable",
+              "cost_is_currency"
             ]
           },
           "count": {
