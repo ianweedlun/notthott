@@ -67,3 +67,12 @@ Evidence basis for the 2026-12-23 zone-level entries: `origin/main` at `ae9e0da`
 - **O1 (rules v1.4 bump)**: owner-only per PLAN §17 and already closed by the owner (v1.4). Not touched.
 - No change to `ORACLE.md`, `PLAN.md`, `ZONE-LEVEL-DERIVATION-BRIEF.md`, `HELD-DATA-PARITY-BRIEF.md`, or any gate/criterion file.
 - Amy co-signs for O2, O3, O4 are outstanding; these three decisions have no effect on a binding verifier criterion until those co-signs are recorded (append as a later dated entry).
+
+## 2026-12-23 — Binding co-sign by amy (t_a68669c6) for O2, O3, O4
+
+- **Decider:** amy (binding co-sign per PLAN §17 delegation; verifier of record)
+- **Result:** O2 AGREE, O3 AGREE, O4 AGREE. O5 needs no co-sign (dwight entry above).
+- **Re-derivation (read-only, mode=ro, private DBs; no data copied):** O2 179 ledger rows / 93 areas, 49 at >5 and 117 at >2 reproduced; O3 calibration over 40 anchors: 0 exact, ≤2 = 24, ≤5 = 39, median 2.0, p90 4; O4 1421 − 826 = 595 no-row areas, none with an E/Q/N band.
+- **Yellows recorded, not blocking:** (a) O3 p90 is the floor-index statistic (linear interpolation gives 4.1); the calibration statistic's percentile method must be named in the frozen constants. (b) O3 calibration is in-sample on the 40 anchors, accepted as a frozen constant, not a validated generalisation. (c) O4 token absence checked against the working tree, not origin/main; result unchanged.
+- **Effect:** O2, O3, O4 are now binding acceptance criteria for zone Z1/Z2 cards. Any change to them needs a new dated entry and amy's co-sign.
+- **Overturn status:** owner may overturn; a change needs amy's co-sign again.
