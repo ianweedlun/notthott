@@ -380,6 +380,18 @@ Owner adopted ALL 6 `MODEL-VIEWER-BRIEF.md` §10 recommendations wholesale:
   doodad-free, clearly labelled).
 - **390 footer edge (ruled):** fix the pre-existing `body-text-viewport-edge` in Slice 3; do not carry it.
 
+### Re-pin pre-authorization + rare-layer Slice 4 — ruled 2026-12-23 (clarify session)
+
+- **Build re-pin, pre-authorized (ruled):** stay at 1.60.1.71542 for live serving; re-pin to 1.60.1.71619
+  per the §9 acceptance criteria once Gate X PASSes — **pre-authorized, no second owner ask**. Gate card
+  `t_049b995d`; re-pin card `t_0e8dfd3f`. Basis: fry's measured assessment (PR #124) — blast radius zero
+  (0 item-model pairs/items/mesh FDIDs, 0 icon FDIDs), re-pin cheap (~28 s / 158 MB), DBCache is
+  load-bearing (base-only export ~620 Spell rows short), and the 71619 DBCache has an unexplained
+  173-row BroadcastText removal requiring the gate.
+- **Rare layer Slice 4 — build now (ruled):** owner override of the brief's defer recommendation;
+  the `npc.rare` ask intent is built NOW, not deferred, and not dropped. Card `t_d38f6437`, gated on
+  Slices 2+3.
+
 ## 18. Roadmap to beat foreverdb.net — from 2026-12-22 evening (owner directive)
 
 **Where we actually stand** (deployed `a4aa5db` == `origin/main`, check-sha MATCH):
