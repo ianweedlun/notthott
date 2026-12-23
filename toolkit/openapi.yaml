@@ -608,7 +608,7 @@ paths:
     get:
       operationId: search
       summary: Search items, spells, quests, NPCs, objects, and item sets by name or ID
-      description: Capped search across item, spell, and (when `--world-db` is set) quest/NPC/object names/IDs. Returns at most 20 results. `total` reports every matching record across all kinds and `capped` says whether the cap cut the list; the cap itself is unchanged. A missing/blank `q` or a `limit` outside 1..20 is a 400. `limit=21` or higher is rejected rather than truncated. With `--world-db` given but unreadable, returns 503 `world_unavailable`.
+      description: Capped search across item, spell, zone, faction/reputation, item-set, and dungeon names/IDs, and (when `--world-db` is set) quest/NPC/object names/IDs. Returns at most 20 results. `total` reports every matching record across all kinds and `capped` says whether the cap cut the list; the cap itself is unchanged. A missing/blank `q` or a `limit` outside 1..20 is a 400. `limit=21` or higher is rejected rather than truncated. With `--world-db` given but unreadable, returns 503 `world_unavailable`.
       parameters:
         - name: q
           in: query
@@ -801,6 +801,57 @@ paths:
                 $ref: '#/components/schemas/Error'
         '503':
           description: Oracle layer unavailable (`oracle_unavailable`/`world_unavailable`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/zones/{zoneId}:
+    get:
+      operationId: getZone
+      summary: Read one zone by ID (mirrors /zones/{id})
+      description: |
+        Returns the canonical zone record over client data only: the
+        `client:AreaTable.AreaName_lang` name, the `zone_map.resolve_zone`
+        state (`ok` with `uimap_id`/`uimap_name`/`assignment_area_id`
+        from `client:UiMapAssignment`/`client:UiMap`, `no_uimap` when no
+        UiMap assignment resolves, `quest_sort` for negative QuestSort
+        category ids whose name comes from `client:QuestSort.SortName_lang`
+        and which are not places), and `dungeons` from the proven
+        `client:Map.AreaTableID` join. Every value carries the
+        `build.version` provenance pin from `schema._base`; unrecorded
+        values are listed in `missing`/`gaps`, never guessed. The HTML
+        page's world-layer quest and map-pin layers are not embedded
+        here. Unknown IDs return HTTP 404 with an explicit
+        `not_available` record (`zone_not_found`); when the client
+        zone tables are unreadable the route returns 503 (`unavailable`).
+      parameters:
+        - name: zoneId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Zone record (may be partial)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZoneRecord'
+        '400':
+          description: Invalid zone ID (non-integer or out of range)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Unknown zone ID; body is an explicit `not_available` record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZoneRecord'
+        '503':
+          description: Client zone tables unavailable (`unavailable`)
           content:
             application/json:
               schema:
@@ -1142,7 +1193,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [item, spell, quest, npc, object, zone, item_set, dungeon]
+          enum: [item, spell, quest, npc, object, zone, faction, reputation, item_set, dungeon]
         id:
           type: integer
         name:
@@ -1405,6 +1456,25 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FactionQuestRow'
+    ZoneRecord:
+      allOf:
+        - $ref: '#/components/schemas/RecordBase'
+        - type: object
+          properties:
+            kind:
+              const: zone
+            fields:
+              type: object
+              additionalProperties: true
+              description: >-
+                Client zone identity from `zone_map.resolve_zone`:
+                `name` (`client:AreaTable.AreaName_lang`, or
+                `client:QuestSort.SortName_lang` for `quest_sort`
+                state), `state` (ok/no_uimap/quest_sort), `uimap_id`,
+                `uimap_name`, `assignment_area_id` (null when no
+                UiMapAssignment resolves), and `dungeons` (Map rows
+                whose `AreaTableID` is this zone). Missing map identity
+                is listed in `missing`/`gaps`, never guessed.
     FactionRecord:
       allOf:
         - $ref: '#/components/schemas/RecordBase'
@@ -2372,7 +2442,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [item, spell, quest, npc, object, dungeon, item_set, faction]
+          enum: [item, spell, quest, npc, object, dungeon, item_set, faction, zone]
         id:
           type: integer
         build:

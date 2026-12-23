@@ -104,6 +104,7 @@ class ContractTests(unittest.TestCase):
                 "/zones/{zoneId}",
                 "/api/v1/dungeons/{mapId}",
                 "/api/v1/item-sets/{itemSetId}",
+                "/api/v1/zones/{zoneId}",
                 "/api/v1/reputation",
                 "/api/v1/factions/{factionId}",
                 "/api/v1/factions/{factionId}/quests",
@@ -135,8 +136,10 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(set(dungeon), {"200", "400", "404", "503"})
         item_set = self.spec["paths"]["/api/v1/item-sets/{itemSetId}"]["get"]["responses"]
         self.assertEqual(set(item_set), {"200", "400", "404", "503"})
+        zone = self.spec["paths"]["/api/v1/zones/{zoneId}"]["get"]["responses"]
+        self.assertEqual(set(zone), {"200", "400", "404", "503"})
         hit_kind = self.components["SearchHit"]["properties"]["kind"]["enum"]
-        self.assertEqual(hit_kind, ["item", "spell", "quest", "npc", "object", "zone", "item_set", "dungeon"])
+        self.assertEqual(hit_kind, ["item", "spell", "quest", "npc", "object", "zone", "faction", "reputation", "item_set", "dungeon"])
         search = self.spec["paths"]["/api/v1/search"]["get"]["responses"]
         self.assertEqual(set(search), {"200", "400", "429", "503"})
         ask = self.spec["paths"]["/api/v1/ask"]["get"]["responses"]
