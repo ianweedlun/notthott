@@ -292,11 +292,12 @@ The owner directive says ForeverDB has "unmarked Speculation: Classic data silen
 2. **Deterministic Ask answers WITH graphics.** No LLM/freeform generation; typed payloads rendered by templates;
    eval-driven (116 rows, run-04 14/14, run-02/03 supersession closed). Today: item/spell facts, compares, item ranks,
    miss recovery. Limit: no graphics views yet; no non-item intents; rank is item-level only because no stat metric.
-3. **The Diff, honestly scoped.** Existing `diff_upgrade.py`/`diff_exports.py` and a dated build-only dry-run
+3. **The Diff, honestly scoped.** Existing `diff_upgrade.py`/`diff_exports.py`, a dated build-only dry-run
    (`UPGRADE-DIFF-02-PTR.md`: 1,160 common tables, 142 changed, 11,707 added / 95,958 removed / 1,538 modified,
-   2,511 cells; hotfixes 94,580→0; `SpellCastTimes` definition gap). Limit: we hold **no Classic Era export** and no
-   historical live builds, so "new in Forever" and per-build live changelogs need data acquisition (build watcher
-   `t_aeda4c65`, cascette-rs `t_69dfe8f9`/CDN). Do not promise Forever-vs-Classic before that slice exists.
+   2,511 cells; hotfixes 94,580→0; `SpellCastTimes` definition gap), and **Diff v0** against the pinned Classic Era
+   export (`DIFF-V0.md`, `CLASSIC-ERA-EXPORT.md`: Forever 1.60.1.71542 vs Era 1.15.9.71313). Limit: no historical
+   live builds, so per-build live changelogs still need data acquisition (build watcher `t_aeda4c65`,
+   cascette-rs `t_69dfe8f9`/CDN); and no page or badge ships the Era diff yet.
 4. **Open AGPL self-host + free open API/OpenAPI + embeds.** `openapi.yaml` documents 9 paths; API is GET/HEAD with
    read-only CORS; `SELF-HOST.md`; icons sidecar outside repo; zero paid tiers planned. Limit: OpenAPI is not served
    publicly yet (`/openapi.yaml` 404); no embed script; API covers only the 5 live kinds.
@@ -341,7 +342,7 @@ page vs one page.
 | Spell tooltip resolution | Rendered tooltips | SpellEffect/SpellCastTimes/Cooldowns/Range/Duration held | **parity needed** | Show raw template + resolved values + provenance |
 | Item stat filters | Filters incl. stats/levels; BiS weights | **Browse/filter indexes live on all six kinds** (items class/slot/level/rarity/stat, spells class/level band, quests zone/level/side, npcs, objects): SSR + URL-addressable, JS-off works, counts match SQL exactly, invalid params 400 (QA-UX-ROUND-17 GREEN `826e4bf6`, PR #52); ItemSparse stat pairs 25,298 items; scaling unverified | **exists (live); parity needed on BiS weights** | No invented stat numbers; label unverified |
 | Quest guides + checklist | Steps, Show on map, browser checklist, chains | World v2 relations + Polestar typed objectives/steps; no-oracle fallback guide + local checklist verified live (QA-11 `343d5d4`: `#guide-clear` 98.7×24 at 1440/390) | **parity needed** | Layer chips; local-only checklist, no accounts |
-| Forever-vs-Classic labels | `/datamine`, New/Changed labels; Wowhead Changes too | Diff tool; **no Classic Era export** | **parity needed / wait-for-data** | Open, reproducible, field-level diff |
+| Forever-vs-Classic labels | `/datamine`, New/Changed labels; Wowhead Changes too | Diff v0 exists (`DIFF-V0.md`: Forever 1.60.1.71542 vs Classic Era 1.15.9.71313; `CLASSIC-ERA-EXPORT.md`); no badge/page yet | **parity needed** | Open, reproducible, field-level diff |
 | Build changelog | 25 builds, entity summaries | `UPGRADE-DIFF-02` dry-run 142/1,160 tables | **parity needed / exists (tool)** | All tables/cells, hashes, downloadable JSON |
 | Buffs & nerfs | Auto from posts + client, conflicts shown | Not built; would be derived from build diff | **wait-for-data** | Reproducible rule + raw values over editorial |
 | Search | Lists/filters across DB | 5-kind search live, ranking tiers, FTS sidecar | **exists (live); parity needed on breadth** | Exact-ID ranking + provenance chips; deterministic |
@@ -396,7 +397,7 @@ that degrades to HTML list without JS.
 | **`compare.<kind>`** — "compare quest A and B / NPC A and B / set A and B" | Parity needed | Held fields for quests, NPCs, objects, zones, sets; existing compare.items/spells engine to generalise | Only compare shared available fields; missing shown per side; needs eval rows for each kind | S–M / 2 |
 | **Drop sources** — "what drops X?" | Wait-for-data | Pending Polestar `item_source` (38,105/1,774 items, 26,525 chance), EG Link loot/drop counts, ForeverDB merged drop 11,334 | Player-recorded; sample sizes required; client has no loot table; never a completion claim | M / 3 |
 | **Travel route** — "how do I get from X to Y?" | Wait-for-data | Held client `TaxiNodes` 101 / `TaxiPath` 328 / `TaxiPathNode` 10,965 (network topology, not boat timetables/walk times); pending SPF guidance spike `t_730fafaf` (flights/times, boats, zeppelins, portals), EG Link `flights` 518 | No walking router/nav mesh in repo (private Leffe maps per PLAN §16); timetable/crowd flight times need sample labels; no "fastest on foot" claim | M–L / 3 |
-| **"What changed?"** — "what changed in this build / what's new in Forever?" | Parity needed; open beat | Client-vs-PTR diff exists (`UPGRADE-DIFF-02-PTR`); **no Classic Era export held**; pending build watcher `t_aeda4c65`, cascette-rs `t_69dfe8f9`, classic export acquisition; EG Link hotfixes 27,748 / item_hotfixes 10,740 (exact build), ForeverDB merged data | Cannot claim Forever-vs-Classic until a Classic 1.15.x export is acquired; hotfix vs build must stay separate; PTR namespace never mixed | M–L / 2–3 |
+| **"What changed?"** — "what changed in this build / what's new in Forever?" | Parity needed; open beat | Client-vs-PTR diff exists (`UPGRADE-DIFF-02-PTR`); **Classic Era export held** (1.15.9.71313, `CLASSIC-ERA-EXPORT.md`) and Forever-vs-Era Diff v0 run (`DIFF-V0.md`: `only_live` = new in Forever), but no page/badge ships it yet; pending build watcher `t_aeda4c65`, cascette-rs `t_69dfe8f9`; EG Link hotfixes 27,748 / item_hotfixes 10,740 (exact build), ForeverDB merged data | Hotfix vs build must stay separate; PTR namespace never mixed; live and Era are different branch/build namespaces | M–L / 2–3 |
 | **"Where do I buy/train X?"** | Wait-for-data | Same as vendors/trainers A | Same | M / 3 |
 | **Answer views (the "with graphics" half)** | Beat | Held/served by front end: server-rendered SVG/CSS for chain DAG, level/zone bars, tables; map pins once maps v0 lands; no-JS fallback always present | No JS-generated graphics as sole content; every graphic has alt text + table; 390px check | S–M / 1–2 |
 
@@ -404,7 +405,7 @@ that degrades to HTML list without JS.
 
 | Feature / job | Verdict | Data backing | Honest limits | Effort / phase |
 | --- | --- | --- | --- | --- |
-| **Forever-vs-Classic per-record badges / "New in Forever"** | Parity needed; open beat | Needs a Classic Era 1.15.x export (not held). Engine exists (`diff_upgrade.py`, `diff_exports.py`); PTR dry-run proves it (`UPGRADE-DIFF-02-PTR`: 1,160 common tables, 142 changed, 2,511 cells). ForeverDB uses Classic 1.15.9.69722; Wowhead Forever has `Changes` already | Acquisition dependency + cross-build namespace rule (live vs Classic); per-field diff must be reconcilable (row count arithmetic) like the PTR run | M–L / 3 |
+| **Forever-vs-Classic per-record badges / "New in Forever"** | Parity needed; open beat | Export held: Classic Era `1.15.9.71313` (`CLASSIC-ERA-EXPORT.md`) and **Diff v0** measured against Forever 1.60.1.71542 (`DIFF-V0.md`: `only_live` = new in Forever; `only_era`; `changed`; `unchanged`). Engine `diff_exports.py`; no badge/page ships yet. ForeverDB uses Classic 1.15.9.69722; Wowhead Forever has `Changes` already | Cross-build namespace rule (live vs Era) + badge/page slice; per-field diff must be reconcilable (row count arithmetic) like the PTR run | M–L / 3 |
 | **Build-to-build changelog / buffs-and-nerfs** | Parity needed; open beat | Held: two pinned build-only exports (1.60.1.71542 CDN + 1.60.2.71567 PTR CDN) and `diff_upgrade.py`; build watcher `t_aeda4c65` pending | Live vs PTR must be separate products; we do not parse Blizzard forum prose (they do); "buff/nerf" classification is inferential unless values are numeric — start with raw deltas, not verdict labels | M / 2–3 |
 | **Coverage + gap dashboard** — "what do we know, what is missing, from which layer?" | Beat | Held: live manifest gaps (13 total / 6 open / 6 accepted / 1 tool limitation observed; `layers` block stale — see note below), `import_meta`, `gaps.py`, `PAGES.md` census; pending Polestar `index.json` 21 coverage counters + hashes, EG Link `lastCollectedOn` per dataset | Per-row source is absent in Polestar (layer-level only); coverage counters can be gamed if definitions change; must state build + retrieved_at | S–M / 1–2 |
 | **Corrections workflow v2** — "I found a wrong value, here is the source" | Beat / parity on public log | Held: `POST /corrections`, review queue `/admin/corrections`, append-only JSONL with audit_id; CORS GET/HEAD only; source form already server-rendered | Public corrections log (read-only) needs a policy for showing reviewer names/sources; no accounts means no reputation points; browser cross-origin POST is impossible by design | S / 2 |
@@ -552,17 +553,19 @@ and **owner decisions**.
   `/home/ian/wowf-ptr-1.60.2/…`): table list with 142/1,160 changed tables, row added/removed/modified and cell counts,
   build keys, definitions commit, explicit "live 1.60.1.71542 vs PTR 1.60.2.71567 — separate products, build-only
   (hotfixes not applied)" banner, the `SpellCastTimes` definitions-gap note, and the hotfix-row explanation
-  (94,580→0 across the build-only boundary). No per-record Forever-vs-Classic claim. Parallel spike: acquire a Classic
-  Era 1.15.x export (cascette-rs `t_69dfe8f9` / build watcher `t_aeda4c65`) so the next slice can show "New in
-  Forever" badges.
-- **Data held:** `diff_upgrade.py`, `diff_exports.py`, verify script, two pinned private exports (71542 CDN,
-  71567 PTR CDN), report; `diff_exports.py` for any pair. Build watcher card `t_aeda4c65` ready.
-- **Pending:** build watcher `t_aeda4c65`; cascette-rs `t_69dfe8f9`; **new** acquisition spike for Classic Era
-  1.15.x (not yet a card — do not invent one here; recommend it).
+  (94,580→0 across the build-only boundary). The Classic Era export landed (`CLASSIC-ERA-EXPORT.md`,
+  1.15.9.71313) and Diff v0 is measured (`DIFF-V0.md`), so the next slice can show "New in Forever" badges on the
+  diff's `only_live` verdicts (build watcher `t_aeda4c65` / cascette-rs `t_69dfe8f9` still pending).
+- **Data held:** `diff_upgrade.py`, `diff_exports.py`, verify script, three pinned private exports (71542 CDN,
+  71567 PTR CDN, Classic Era 1.15.9.71313), two reports (`UPGRADE-DIFF-02-PTR.md`, `DIFF-V0.md`) and the Era diff
+  sqlite; `diff_exports.py` for any pair. Build watcher card `t_aeda4c65` ready.
+- **Pending:** build watcher `t_aeda4c65`; cascette-rs `t_69dfe8f9`; a badge/page slice on top of Diff v0
+  (Classic Era export `t_a73ed88c` landed — `CLASSIC-ERA-EXPORT.md`).
 - **Demand evidence needed:** QA task "what changed in the PTR?"; add ask row for `what changed` only when a
   per-record diff exists.
 - **Owner decisions:** is PTR data allowed on the live site behind a namespace label? publish raw per-record JSON or
-  table/cell aggregates only (it is Blizzard data, outside repo)? approve Classic Era acquisition for the Diff.
+  table/cell aggregates only (it is Blizzard data, outside repo)? (Classic Era acquisition ruled and landed:
+  `t_a73ed88c`, `CLASSIC-ERA-EXPORT.md`; what the Era diff itself may publish is still open — see `PLAN.md`.)
 
 ### 6.6 Free API + embeddable tooltips + public OpenAPI
 
@@ -589,8 +592,8 @@ and **owner decisions**.
 - No implementation of any of the "not copy" features and no costed estimate for the skipped products.
 - No participation in the `world:polestar` conflict-display decisions or the five open owner rulings; proposals only.
 - No claim that "wanted" is proven for anything beyond items/spells; competitor breadth is a demand prior.
-- No Forever-vs-Classic data analysis: we hold no Classic Era export, so the Diff section covers only the measured
-  live-vs-PTR dry-run.
+- No new Forever-vs-Classic analysis in this brief: the Era export (`CLASSIC-ERA-EXPORT.md`) and Diff v0
+  (`DIFF-V0.md`) landed after it, and this brief's Diff section covers only the measured live-vs-PTR dry-run.
 - No verification of Wowhead features not fetched today (comments, model viewer, item comparison) — listed as not
   re-verified, not as facts.
 - No legal re-argument: owner risk acceptances (`OWNER-RISK-*`, `PLAN.md` §7/§10) stand; art/map tiles stay
@@ -604,8 +607,9 @@ and **owner decisions**.
 2. **Map art/projection boundary:** confirm sidecar-hosted client map art (same pattern as icons), which pin layers
    ship in v0, and coordinate wording.
 3. **PTR on the live site:** may `/changes` expose the 1.60.2 PTR diff behind a visible product/namespace switch?
-4. **Classic Era export acquisition:** approve fetching a Classic Era 1.15.x export (CDN) to make "New in Forever"
-   honest, and the namespace separation.
+4. **Classic Era export acquisition — resolved:** ruled and landed (`t_a73ed88c`, `CLASSIC-ERA-EXPORT.md`,
+   1.15.9.71313; Diff v0 in `DIFF-V0.md`). Remaining: the badge/page slice and live-vs-Era namespace display
+   (never mixed, `SERVED-DATA-BRIEF.md` F9); what the Era diff publishes follows the `PLAN.md` ruling.
 5. **EG Link consume scope (when `t_8c949926` lands):** if consume, which datasets become display layers vs
    cross-checks; recorded-server data must carry row-level confidence labels.
 6. **Quest text/display precedence:** Questie v2 text (+ Polestar typed structure) vs EG Link exact-build text
