@@ -245,8 +245,13 @@ paths:
         served same-origin at `/map-art/{uimapId}.png`, never in git) or a
         schematic grid when the sidecar does not serve that UiMap, plus
         per-layer pins (quest givers, quest enders, flight masters,
-        dungeon entrances, innkeepers/vendors, named AreaPOIs) and a
-        plain table of every pin.
+        dungeon entrances, innkeepers/vendors, named AreaPOIs, and
+        rares from the ForeverDB rarenpc community annotation) and a
+        plain table of every pin. The rares layer lists only NPCs the
+        annotation marks `listed`, carries source/commit/build per
+        pin, and renders an explicit unavailable/zero state (never a
+        silent zero) when the annotation layer is not built for this
+        build.
         Filter with `?pins=givers,flight-masters` (absent = all layers,
         `pins=none` = none); at most 120 pins per layer are drawn and the
         page says when not all are shown. Unknown zones are a 404; an area
@@ -263,7 +268,7 @@ paths:
           required: false
           schema:
             type: string
-          description: Comma-separated layer ids (givers, enders, flight-masters, dungeon-entrances, services, pois), or `none`.
+          description: Comma-separated layer ids (givers, enders, flight-masters, dungeon-entrances, services, pois, rares), or `none`.
         - name: focus
           in: query
           required: false
@@ -273,7 +278,8 @@ paths:
             Focus deep link `<kind>-<id>` targeting one pin: the pin and
             its table row are highlighted server-side (works with JS
             off) and the layer chips preserve the focus. Kinds:
-            `npc-<npcId>` (quest givers, quest enders, services),
+            `npc-<npcId>` (quest givers, quest enders, services,
+            rares),
             `taxi-<TaxiNodeId>` for flight masters (`taxinode-<id>` is
             accepted as an alias), `poi-<AreaPOIId>`, and
             `dungeon-<MapID>` (the first instance map of the entrance

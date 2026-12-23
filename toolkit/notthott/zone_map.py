@@ -21,7 +21,12 @@ Sources, kept separate and labelled per pin (never silently merged):
   annot DB is wired; otherwise the layer says so explicitly);
 - vendors: world:eglink vendor positions (only when wired);
 - POIs: client AreaPOI rows assigned to the zone (AreaID match --
-  region-box containment alone never assigns a point to a zone).
+  region-box containment alone never assigns a point to a zone);
+- rares: community ForeverDB rarenpc annotation (oracle
+  ``npcs.rare_status = 'listed'`` rows for this zone), pins from
+  world:questie zone-% spawns first, world:polestar spawns projected
+  through the zone region as a labelled fallback; listed NPCs with no
+  drawable spawns are appendix entries, never pins, never zero.
 
 Pure stdlib. Every connection is read-only and optional layers degrade
 to an explicit layer-tagged absence, never an invented pin.
@@ -45,6 +50,7 @@ LAYER_DEFS = (
     ("dungeon-entrances", "Dungeon entrances"),
     ("services", "Innkeepers / vendors"),
     ("pois", "Named POIs (AreaPOI)"),
+    ("rares", "Rare (ForeverDB)"),
 )
 LAYER_IDS = tuple(layer_id for layer_id, _ in LAYER_DEFS)
 
@@ -57,6 +63,9 @@ _LAYER_STYLE = {
     "dungeon-entrances": ("D", "#c792ea"),
     "services": ("S", "#5aa9e6"),
     "pois": ("P", "#e06c75"),
+    # Rares: hexagon (distinct from circle/diamond/triangle/rect) in a
+    # colour clear of the flight gold and dungeon purple.
+    "rares": ("R", "#ef476f"),
     # Per-record spawn mini-maps (Maps v1 Card C) use a single layer.
     "spawns": ("S", "#e07a5f"),
 }
@@ -583,9 +592,218 @@ def _service_pins(wconn: sqlite3.Connection | None,
     return pins, notes
 
 
+def _polestar_source_label(pconn: sqlite3.Connection | None) -> str:
+    meta = _meta_map(pconn)
+    commit = _short(meta.get("source_commit"))
+    build = meta.get("target_build") or ""
+    label = "world:polestar"
+    if commit:
+        label += f" {commit}"
+    if build:
+        label += f" (target {build})"
+    return label
+
+
+def _rare_commit(oracle: sqlite3.Connection | None,
+                 rare_build: str | None) -> str:
+    """ForeverDB rarenpc commit pin for display: the oracle_meta value
+    written by the Slice 1 oracle build when present, else the
+    committed Slice 1 manifest when its target build matches."""
+    if oracle is not None and _has_table(oracle, "oracle_meta"):
+        try:
+            row = oracle.execute(
+                "SELECT value FROM oracle_meta WHERE key = "
+                "'rare_source_commit'").fetchone()
+            if row is not None and row[0]:
+                return str(row[0])
+        except sqlite3.Error:
+            pass
+    try:
+        from pathlib import Path as _Path
+        manifest = json.loads(
+            (_Path(__file__).parent / "data"
+             / "rare-annotation-manifest.json").read_text(
+                 encoding="utf-8"))
+        if rare_build and manifest.get("target_build") == rare_build:
+            return str(manifest.get("source_commit") or "")
+    except (OSError, ValueError, TypeError):
+        pass
+    return ""
+
+
+def _rare_pins(oracle: sqlite3.Connection | None,
+               wconn: sqlite3.Connection | None,
+               pconn: sqlite3.Connection | None,
+               conn: sqlite3.Connection, zone_id: int,
+               region: tuple, uimap_id: int,
+               client_build: str) -> tuple[list[dict], list[dict], dict]:
+    """Rare (ForeverDB rarenpc) pins for one zone (Slice 2).
+
+    Listed set comes only from the oracle ``npcs.rare_status`` column
+    (Slice 1 annotation); a missing/unbuilt/drifted layer returns the
+    ``unavailable`` state, never a zero. Pins prefer world:questie
+    zone-% spawns; world:polestar ``spawn`` rows are the labelled
+    fallback, projected through this zone's client region and kept
+    only when inside it on the matching MapID. Listed NPCs with no
+    drawable spawns go to the appendix list, not the pins.
+    """
+    info: dict[str, Any] = {
+        "state": "unavailable", "listed": 0, "drawn": 0,
+        "no_spawn": 0, "rare_src": None, "rare_build": None,
+        "rare_commit": "",
+        "note": ("Rare status unavailable — annotation layer not "
+                 "built for this build"),
+    }
+    if oracle is None or not _has_table(oracle, "npcs"):
+        return [], [], info
+    cols = set()
+    try:
+        for r in oracle.execute("PRAGMA table_info(npcs)"):
+            try:
+                cols.add(str(r[1]))
+            except (TypeError, IndexError):
+                cols.add(str(_col(r, "name")))
+    except sqlite3.Error:
+        return [], [], info
+    if not {"rare_status", "rare_src", "rare_build"} <= cols:
+        return [], [], info
+    try:
+        built = oracle.execute(
+            "SELECT COUNT(*) FROM npcs WHERE rare_status IN "
+            "('listed', 'not_listed')").fetchone()[0]
+        if not built:
+            return [], [], info
+        builds = {str(r[0]) for r in oracle.execute(
+            "SELECT DISTINCT rare_build FROM npcs WHERE rare_build "
+            "IS NOT NULL AND rare_build <> '' AND rare_status IN "
+            "('listed', 'not_listed')")}
+    except sqlite3.Error:
+        return [], [], info
+    if client_build and builds and client_build not in builds:
+        info["note"] = (
+            "Rare status unavailable — annotation layer built for "
+            f"{', '.join(sorted(builds))}, not this build "
+            f"({client_build}); not shown as zero")
+        return [], [], info
+    try:
+        rows = oracle.execute(
+            "SELECT id, name, rare_src, rare_build FROM npcs WHERE "
+            "rare_status = 'listed' AND zone = ? ORDER BY id",
+            (zone_id,)).fetchall()
+    except sqlite3.Error:
+        return [], [], info
+
+    # MapID for the Polestar fallback (client assignment for this UiMap).
+    map_id = None
+    try:
+        mrow = conn.execute(
+            "SELECT MapID FROM UiMapAssignment WHERE UiMapID = ? "
+            "ORDER BY ID LIMIT 1", (uimap_id,)).fetchone()
+        if mrow is not None and _col(mrow, "MapID") is not None:
+            map_id = int(_col(mrow, "MapID"))
+    except (sqlite3.Error, TypeError, ValueError):
+        map_id = None
+
+    pins: list[dict] = []
+    appendix: list[dict] = []
+    drawn_ids: set[int] = set()
+    for row in rows:
+        nid = int(_col(row, "id"))
+        rare_src = _col(row, "rare_src") or "community:foreverdb"
+        rare_build = _col(row, "rare_build") or ""
+        commit = _rare_commit(oracle, rare_build)
+        commit_short = _short(commit)
+        base_source = (
+            f"rare (ForeverDB rarenpc"
+            + (f", commit {commit_short}" if commit_short else "")
+            + f"; annotation, not client data) · {rare_src}"
+            + (f" · build {rare_build}" if rare_build else ""))
+        name = _col(row, "name")
+        points: list[tuple[float, float]] = []
+        spawn_source = ""
+        spawn_count = 0
+        if wconn is not None and _has_table(wconn, "npcs"):
+            qname, qpoints = _spawn_points(wconn, nid, zone_id)
+            if name is None:
+                name = qname
+            if qpoints:
+                points = qpoints
+                spawn_count = len(qpoints)
+                spawn_source = world_source_label(wconn)
+        if not points and pconn is not None and _has_table(pconn, "spawn") \
+                and map_id is not None:
+            ppoints: list[tuple[float, float]] = []
+            try:
+                for srow in pconn.execute(
+                        "SELECT map, x, y FROM spawn WHERE kind = 'npc' "
+                        "AND id = ? ORDER BY rowid", (nid,)):
+                    if _col(srow, "map") is not None \
+                            and int(_col(srow, "map")) != map_id:
+                        continue
+                    wx, wy = _col(srow, "x"), _col(srow, "y")
+                    if wx is None or wy is None:
+                        continue
+                    x_pct, y_pct = world_to_uimap_pct(
+                        region, float(wx), float(wy))
+                    if _inside(x_pct, y_pct):
+                        ppoints.append((x_pct, y_pct))
+            except (sqlite3.Error, TypeError, ValueError):
+                ppoints = []
+            if ppoints:
+                points = ppoints
+                spawn_count = len(ppoints)
+                spawn_source = _polestar_source_label(pconn)
+        if not points:
+            appendix.append({
+                "id": nid, "name": name or f"NPC {nid}",
+                "rare_src": rare_src, "rare_build": rare_build,
+                "rare_commit": commit,
+            })
+            continue
+        drawn_ids.add(nid)
+        source = (f"{base_source} · spawns: {spawn_source} "
+                  f"({spawn_count} in this zone)")
+        for idx, (x_pct, y_pct) in enumerate(points):
+            pins.append({
+                "layer": "rares", "kind": "rare NPC", "id": nid,
+                "name": name or f"NPC {nid}",
+                "x_pct": x_pct, "y_pct": y_pct,
+                "precision": "approx", "source": source,
+                "href": f"/npcs/{nid}", "point_index": idx,
+                "spawn_count": spawn_count,
+                "rare_status": "listed", "rare_src": rare_src,
+                "rare_build": rare_build, "rare_commit": commit,
+            })
+    listed = len(rows)
+    info.update({
+        "state": "ok" if listed else "zero",
+        "listed": listed, "drawn": len(drawn_ids),
+        "no_spawn": len(appendix),
+        "rare_src": (_col(rows[0], "rare_src") if rows else "community:foreverdb"),
+        "rare_build": (_col(rows[0], "rare_build") if rows
+                       else (sorted(builds)[0] if builds else None)),
+        "rare_commit": _rare_commit(
+            oracle, (_col(rows[0], "rare_build") if rows
+                     else (sorted(builds)[0] if builds else None))),
+        "note": None,
+    })
+    if not listed:
+        info["note"] = ("0 rare NPCs listed in the ForeverDB 414 for "
+                        "this zone; this is a count of the annotation, "
+                        "not a claim that no rare NPCs exist")
+    elif appendix:
+        info["note"] = (f"{len(appendix)} listed rare NPC"
+                        f"{'s' if len(appendix) != 1 else ''} with no "
+                        "spawn points in the world layer for this zone "
+                        "(listed below, not drawn)")
+    return pins, appendix, info
+
+
 def collect_zone_map(conn: sqlite3.Connection, wconn: sqlite3.Connection | None,
                      zone_id: int, *, eglink: sqlite3.Connection | None = None,
                      annot: sqlite3.Connection | None = None,
+                     oracle: sqlite3.Connection | None = None,
+                     polestar: sqlite3.Connection | None = None,
                      client_build: str = "1.60.1.71619") -> dict[str, Any] | None:
     """Assemble the zone-map payload, or None when the client tables are
     absent (plain-page fallback). Non-ok resolutions return a dict with
@@ -607,6 +825,9 @@ def collect_zone_map(conn: sqlite3.Connection, wconn: sqlite3.Connection | None,
     dungeon_pins, dungeon_note = _dungeon_pins(conn, annot, uimap_id)
     service_pins, service_notes = _service_pins(wconn, eglink, zone_id, uimap_id)
     poi_pins = _poi_pins(conn, zone_id, region)
+    rare_pins, rare_appendix, rare_info = _rare_pins(
+        oracle, wconn, polestar, conn, zone_id, region, uimap_id,
+        client_build)
 
     client_source = f"client {client_build}"
     layers = []
@@ -677,6 +898,30 @@ def collect_zone_map(conn: sqlite3.Connection, wconn: sqlite3.Connection | None,
     add("pois", "Named POIs (AreaPOI)", poi_pins,
         f"pins: {client_source} AreaPOI (world -> UiMap frame)", poi_note)
 
+    rare_commit_short = _short(rare_info.get("rare_commit") or "")
+    if rare_info["state"] == "unavailable":
+        rare_prov = ("rareness: community:foreverdb rarenpc annotation "
+                     "unavailable for this build")
+    else:
+        rare_prov = (
+            "rareness: community:foreverdb ForeverDB rarenpc"
+            + (f" commit {rare_commit_short}" if rare_commit_short else "")
+            + " (annotation, not client data)"
+            + (f" · build {rare_info['rare_build']}"
+               if rare_info.get("rare_build") else "")
+            + " · pins: world:questie zone % first, "
+              "world:polestar fallback (world -> UiMap frame)")
+    add("rares", "Rare (ForeverDB)", rare_pins, rare_prov,
+        rare_info.get("note"))
+    rare_layer = layers[-1]
+    rare_layer["rare_state"] = rare_info["state"]
+    rare_layer["rare_listed"] = rare_info["listed"]
+    rare_layer["rare_drawn"] = rare_info["drawn"]
+    rare_layer["rare_no_spawn"] = rare_appendix
+    rare_layer["rare_src"] = rare_info.get("rare_src")
+    rare_layer["rare_build"] = rare_info.get("rare_build")
+    rare_layer["rare_commit"] = rare_info.get("rare_commit") or ""
+
     data["layers"] = layers
     data["gaps"] = gaps
     data["total_pins"] = sum(layer["total"] for layer in layers)
@@ -705,6 +950,7 @@ _LAYER_FOCUS_KIND = {
     "dungeon-entrances": "dungeon",
     "services": "npc",
     "pois": "poi",
+    "rares": "npc",
 }
 
 
@@ -757,6 +1003,13 @@ def _pin_shape(layer_id: str, cx: float, cy: float, scale: float) -> str:
     if layer_id == "dungeon-entrances":
         return (f'<polygon points="{cx:.1f},{cy - r:.1f} {cx + r:.1f},{cy:.1f} '
                 f'{cx:.1f},{cy + r:.1f} {cx - r:.1f},{cy:.1f}"/>')
+    if layer_id == "rares":
+        # Hexagon: distinct from every existing layer shape.
+        r2 = r * 0.8660254
+        return (f'<polygon points="{cx - r:.1f},{cy - r2:.1f} '
+                f'{cx:.1f},{cy - r:.1f} {cx + r:.1f},{cy - r2:.1f} '
+                f'{cx + r:.1f},{cy + r2:.1f} {cx:.1f},{cy + r:.1f} '
+                f'{cx - r:.1f},{cy + r2:.1f}"/>')
     if layer_id == "services":
         return f'<rect x="{cx - r:.1f}" y="{cy - r:.1f}" width="{2 * r:.1f}" height="{2 * r:.1f}"/>'
     return f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}"/>'
@@ -873,7 +1126,15 @@ def render_zone_map_html(data: dict[str, Any], selected: set[str],
         active = layer["id"] in selected
         pressed = "true" if active else "false"
         url = _chip_url(zone_id, selected, layer["id"], focus_raw)
-        suffix = f' {layer["total"]}' if layer["total"] else " 0 (none in data)"
+        if layer["id"] == "rares" and layer.get("rare_state") in (
+                "ok", "zero"):
+            suffix = (f' {layer.get("rare_listed", 0)} listed / '
+                      f'{layer.get("rare_drawn", 0)} drawn / '
+                      f'{len(layer.get("rare_no_spawn") or [])} no-spawn')
+        elif layer["id"] == "rares":
+            suffix = " unavailable"
+        else:
+            suffix = f' {layer["total"]}' if layer["total"] else " 0 (none in data)"
         chips.append(
             f'<a class="zone-chip{" on" if active else ""}" href="{_esc(url)}" '
             f'aria-pressed="{pressed}">{_esc(layer["label"])}{suffix}</a>')
@@ -1042,12 +1303,48 @@ def render_zone_map_html(data: dict[str, Any], selected: set[str],
         table_html = ('<p class="muted">No pins in the selected layers for '
                       'this zone.</p>')
 
+    # --- rare appendix: listed NPCs with no drawable spawns (no-JS) ---
+    appendix_html = ""
+    if "rares" in selected:
+        for layer in layers:
+            if layer["id"] != "rares":
+                continue
+            entries = layer.get("rare_no_spawn") or []
+            if not entries:
+                break
+            items = []
+            for entry in entries:
+                commit_short = _short(entry.get("rare_commit") or "")
+                label = ("rare (ForeverDB rarenpc"
+                         + (f", commit {commit_short}"
+                            if commit_short else "")
+                         + "; annotation, not client data) · "
+                         + str(entry.get("rare_src")
+                               or "community:foreverdb")
+                         + (f" · build {entry['rare_build']}"
+                            if entry.get("rare_build") else ""))
+                items.append(
+                    f'<li><a href="/npcs/{entry["id"]}">'
+                    f'{_esc(entry["name"])}</a> '
+                    f'<span class="muted">#{entry["id"]} — '
+                    f'listed, no spawn points in the world layer '
+                    f'for this zone (not drawn); {_esc(label)}</span></li>')
+            appendix_html = (
+                '<div class="zone-rare-appendix">'
+                '<h3>Rare (ForeverDB) — listed with no spawn points</h3>'
+                '<p class="muted">Listed in the ForeverDB rarenpc '
+                'annotation but with no spawn points in the wired '
+                'world layers for this zone. They appear here, not '
+                'as pins and not as zero.</p>'
+                f'<ul>{"".join(items)}</ul></div>')
+            break
+
     pin_card_script = _ZONE_PIN_CARD_SCRIPT
     return (
         '<section class="zone-map"><h2>Map</h2>'
         f'<figure style="margin:0">{figure_inner}'
         f'<figcaption>{"".join(prov_lines)}</figcaption></figure>'
-        f'{controls_html}{chips_html}{table_html}'
+        f'{controls_html}{chips_html}{table_html}{appendix_html}'
         f'{zoom_script}{pin_card_script}</section>')
 
 
