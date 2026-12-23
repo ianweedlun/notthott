@@ -583,6 +583,30 @@ _SHELL_CSS = """
     footer { padding-left: 16px; padding-right: 16px; }
     footer .disclaimer { padding-left: 0; padding-right: 0; }
   }
+  .model-section { margin-top: 28px; }
+  .model-section h2 { margin-bottom: 4px; font-size: 20px; }
+  .model-frame { margin-top: 12px; border: 1px solid var(--line); border-radius: var(--radius);
+    background: var(--panel); overflow: hidden; }
+  .model-canvas-wrap { position: relative; aspect-ratio: 16 / 10; background: var(--bg); }
+  .model-canvas-wrap canvas { display: block; width: 100%; height: 100%; }
+  .model-canvas-wrap canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .model-status { padding: 12px 16px; font-size: 13px; color: var(--muted); }
+  .model-controls { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 12px; border-top: 1px solid var(--line); }
+  .model-controls button { font-family: inherit; font-size: 12.5px; font-weight: 600; color: var(--fg);
+    background: var(--panel2); border: 1px solid var(--line2); border-radius: 7px; padding: 7px 12px;
+    min-height: 32px; cursor: pointer; }
+  .model-controls button:hover { border-color: var(--accent); color: var(--accent); }
+  .model-controls button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .model-table { margin-top: 14px; }
+  .model-empty { margin-top: 12px; border: 1px solid var(--line); border-radius: var(--radius);
+    background: var(--panel); padding: 16px 18px; }
+  .model-empty .state-title { font-size: 16px; font-weight: 650; }
+  .model-empty p { margin-top: 8px; font-size: 13.5px; color: var(--muted); overflow-wrap: anywhere; }
+  .model-empty code { font-family: var(--mono); font-size: 12px; color: var(--fg); }
+  .coverage-firstline { max-width: 65ch; }
+  .coverage-pre { margin-top: 12px; border: 1px solid var(--line); border-radius: var(--radius);
+    background: var(--panel); padding: 14px 16px; font-family: var(--mono); font-size: 12px;
+    overflow-x: auto; white-space: pre; color: var(--muted); }
 """
 
 _SHELL_JS = r"""
@@ -1774,6 +1798,359 @@ def _question_like(query: str) -> bool:
     )
 
 
+# --- 3D model slice (t_68c7a542; MODEL-VIEWER-BRIEF \u00a711) -------------------
+# Slice scope is deliberately narrow: two exported models (item 19019 ->
+# FDID 148234, creature 2671 -> FDID 126061) and two negative controls
+# (item 733, NPC 1). Serving is manifest-gated: /model-files/<fdid>.glb is
+# served only when <models_dir>/manifest.json carries an `exported` row for
+# that FDID. No download affordance (owner ruling 4); display only.
+_MODEL_BUILD_PIN = "build=1.60.1.71542 locale=enUS layer=base"
+_MODEL_EXPORTED: dict[tuple[str, int], int] = {("item", 19019): 148234, ("npc", 2671): 126061}
+_MODEL_ITEM_CONTROL = 733
+_MODEL_NPC_CONTROL = 1
+_MODEL_COVERAGE_QUERIES = (
+    "select 'Item', count(*) from Item union all select 'Creature', count(*) from Creature;",
+    "select count(distinct ima.ItemID) from ItemModifiedAppearance ima "
+    "join ItemAppearance ia on ia.ID = ima.ItemAppearanceID "
+    "join ItemDisplayInfo d on d.ID = ia.ItemDisplayInfoID;",
+    "select count(distinct ima.ItemID) items, count(distinct m.FileDataID) fdids "
+    "from ItemModifiedAppearance ima join ItemAppearance ia on ia.ID = ima.ItemAppearanceID "
+    "join ItemDisplayInfo d on d.ID = ia.ItemDisplayInfoID "
+    "join ModelFileData m on m.ModelResourcesID in (d.ModelResourcesID_0, d.ModelResourcesID_1) "
+    "where m.ModelResourcesID <> 0;",
+    "select count(distinct cmd.FileDataID) from CreatureModelData cmd where cmd.FileDataID <> 0;",
+    "select (select count(*) from ItemModifiedAppearance ima join ItemAppearance ia "
+    "on ia.ID = ima.ItemAppearanceID join ItemDisplayInfo d on d.ID = ia.ItemDisplayInfoID "
+    "where ima.ItemID = 733) as item733_display_rows, "
+    "(select count(*) from Creature where ID = 1) as npc1_rows;",
+)
+
+
+def _model_tables(conn: sqlite3.Connection) -> set[str]:
+    try:
+        return {str(r[0]) for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'")}
+    except sqlite3.Error:
+        return set()
+
+
+def _model_counts(conn: sqlite3.Connection) -> dict[str, int | None]:
+    """Live coverage counts (MODEL-VIEWER-BRIEF \u00a712 queries), None when a
+    table is absent from this export instead of a fabricated number."""
+    tables = _model_tables(conn)
+    out: dict[str, int | None] = {}
+
+    def one(key: str, sql: str, needed: tuple[str, ...]) -> None:
+        if not all(t in tables for t in needed):
+            out[key] = None
+            return
+        try:
+            row = conn.execute(sql).fetchone()
+            out[key] = int(row[0]) if row and row[0] is not None else None
+        except sqlite3.Error:
+            out[key] = None
+
+    one("items_total", "SELECT count(*) FROM Item", ("Item",))
+    one("creatures_total", "SELECT count(*) FROM Creature", ("Creature",))
+    one("items_reaching_display",
+        "SELECT count(distinct ima.ItemID) FROM ItemModifiedAppearance ima "
+        "JOIN ItemAppearance ia ON ia.ID = ima.ItemAppearanceID "
+        "JOIN ItemDisplayInfo d ON d.ID = ia.ItemDisplayInfoID",
+        ("ItemModifiedAppearance", "ItemAppearance", "ItemDisplayInfo"))
+    one("items_resolving",
+        "SELECT count(distinct ima.ItemID) FROM ItemModifiedAppearance ima "
+        "JOIN ItemAppearance ia ON ia.ID = ima.ItemAppearanceID "
+        "JOIN ItemDisplayInfo d ON d.ID = ia.ItemDisplayInfoID "
+        "JOIN ModelFileData m ON m.ModelResourcesID IN (d.ModelResourcesID_0, d.ModelResourcesID_1) "
+        "WHERE m.ModelResourcesID <> 0",
+        ("ItemModifiedAppearance", "ItemAppearance", "ItemDisplayInfo", "ModelFileData"))
+    one("item_fdids",
+        "SELECT count(distinct m.FileDataID) FROM ItemModifiedAppearance ima "
+        "JOIN ItemAppearance ia ON ia.ID = ima.ItemAppearanceID "
+        "JOIN ItemDisplayInfo d ON d.ID = ia.ItemDisplayInfoID "
+        "JOIN ModelFileData m ON m.ModelResourcesID IN (d.ModelResourcesID_0, d.ModelResourcesID_1) "
+        "WHERE m.ModelResourcesID <> 0",
+        ("ItemModifiedAppearance", "ItemAppearance", "ItemDisplayInfo", "ModelFileData"))
+    one("creature_fdids",
+        "SELECT count(distinct FileDataID) FROM CreatureModelData WHERE FileDataID <> 0",
+        ("CreatureModelData",))
+    one("creatures_resolving",
+        "SELECT count(*) FROM Creature c JOIN CreatureDisplayInfo d ON d.ID = c.DisplayID_0 "
+        "JOIN CreatureModelData cmd ON cmd.ID = d.ModelID WHERE cmd.FileDataID <> 0",
+        ("Creature", "CreatureDisplayInfo", "CreatureModelData"))
+    one("item733_display_rows",
+        "SELECT count(*) FROM ItemModifiedAppearance ima "
+        "JOIN ItemAppearance ia ON ia.ID = ima.ItemAppearanceID "
+        "JOIN ItemDisplayInfo d ON d.ID = ia.ItemDisplayInfoID WHERE ima.ItemID = 733",
+        ("ItemModifiedAppearance", "ItemAppearance", "ItemDisplayInfo"))
+    one("npc1_rows", "SELECT count(*) FROM Creature WHERE ID = 1", ("Creature",))
+    return out
+
+
+def _model_manifest(models_dir: str) -> dict[int, dict]:
+    """FDID -> manifest row for status=exported rows; {} when unconfigured."""
+    if not models_dir:
+        return {}
+    try:
+        data = json.loads((Path(models_dir) / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    rows: dict[int, dict] = {}
+    for key, row in (data.get("models") or {}).items():
+        if not isinstance(row, dict) or row.get("status") != "exported":
+            continue
+        try:
+            fdid = int(row.get("fdid") or key)
+        except (TypeError, ValueError):
+            continue
+        if row.get("file"):
+            rows[fdid] = row
+    return rows
+
+
+_MODEL_VIEWER_JS = r"""
+<script type="importmap">{"imports":{"three":"/vendor/three.module.min.js","three/addons/":"/vendor/addons/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+var section = document.querySelector('.model-section[data-model-url]');
+if (section) {
+  var canvas = section.querySelector('canvas');
+  var status = section.querySelector('.model-status');
+  var url = section.getAttribute('data-model-url');
+  var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var renderer = null, scene = null, camera = null, model = null;
+  var azimuth = 0.6, polar = 1.15, distance = 4, target = null;
+  function placeCamera() {
+    if (!camera || !target) return;
+    var sp = Math.sin(polar), cp = Math.cos(polar);
+    camera.position.set(
+      target.x + distance * sp * Math.sin(azimuth),
+      target.y + distance * cp,
+      target.z + distance * sp * Math.cos(azimuth));
+    camera.lookAt(target);
+  }
+  function render() { if (renderer && scene && camera) { placeCamera(); renderer.render(scene, camera); } }
+  function resetView() { azimuth = 0.6; polar = 1.15; distance = fitDistance; render(); }
+  var fitDistance = 4;
+  function bindControls() {
+    function act(name) {
+      if (name === 'left') azimuth -= 0.25;
+      else if (name === 'right') azimuth += 0.25;
+      else if (name === 'up') polar = Math.max(0.15, polar - 0.15);
+      else if (name === 'down') polar = Math.min(Math.PI - 0.15, polar + 0.15);
+      else if (name === 'in') distance = Math.max(0.5, distance * 0.85);
+      else if (name === 'out') distance = Math.min(40, distance * 1.18);
+      else if (name === 'reset') { resetView(); return; }
+      render();
+    }
+    section.querySelectorAll('[data-model-action]').forEach(function (b) {
+      b.addEventListener('click', function () { act(b.getAttribute('data-model-action')); });
+    });
+    canvas.addEventListener('keydown', function (e) {
+      var k = e.key,map = {ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down','+':'in','=':'in','-':'out','_':'out',r:'reset',R:'reset'};
+      if (map[k]) { e.preventDefault(); act(map[k]); }
+      else if (k === 'Escape') { canvas.blur(); }
+    });
+    var dragging = false, lx = 0, ly = 0;
+    canvas.addEventListener('pointerdown', function (e) { dragging = true; lx = e.clientX; ly = e.clientY; canvas.setPointerCapture(e.pointerId); });
+    canvas.addEventListener('pointermove', function (e) {
+      if (!dragging) return;
+      azimuth += (e.clientX - lx) * 0.01; polar = Math.min(Math.PI - 0.15, Math.max(0.15, polar - (e.clientY - ly) * 0.01));
+      lx = e.clientX; ly = e.clientY; render();
+    });
+    canvas.addEventListener('pointerup', function () { dragging = false; });
+  }
+  function load() {
+    if (status) status.hidden = false;
+    if (status) status.textContent = 'Loading model\u2026';
+    try { renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true }); }
+    catch (e) { if (status) { status.hidden = false; status.textContent = '3D rendering is unavailable in this browser. The table below lists the recorded export facts.'; } return; }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    var wrap = canvas.parentElement;
+    renderer.setSize(wrap.clientWidth || 640, wrap.clientHeight || 400, false);
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color('#14161a');
+    camera = new THREE.PerspectiveCamera(45, (wrap.clientWidth || 640) / (wrap.clientHeight || 400), 0.05, 500);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x334155, 1.1));
+    var key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(2, 4, 3); scene.add(key);
+    var fill = new THREE.DirectionalLight(0xffffff, 0.5); fill.position.set(-3, 1, -2); scene.add(fill);
+    new GLTFLoader().load(url, function (gltf) {
+      model = gltf.scene;
+      var box = new THREE.Box3().setFromObject(model);
+      target = box.getCenter(new THREE.Vector3());
+      var size = box.getSize(new THREE.Vector3());
+      var maxDim = Math.max(size.x, size.y, size.z, 0.001);
+      fitDistance = Math.max(1.2, maxDim * 2.2);
+      distance = fitDistance;
+      scene.add(model);
+      if (status) status.hidden = true;
+      render();
+    }, undefined, function () {
+      if (status) { status.hidden = false; status.textContent = 'Model failed to load. The table below lists the recorded export facts.'; }
+    });
+    bindControls();
+  }
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) { if (en.isIntersecting) { io.disconnect(); load(); } });
+    }, { rootMargin: '240px' });
+    io.observe(section);
+  } else { load(); }
+}
+</script>
+"""
+
+
+def _model_section_html(conn: sqlite3.Connection, kind: str, ident: int, models_dir: str = "") -> str:
+    """Viewer / honest empty state for the slice fixtures only (\u00a711).
+
+    Returns "" for every other record so existing pages are unchanged.
+    """
+    key = (kind, ident)
+    if key in _MODEL_EXPORTED:
+        fdid = _MODEL_EXPORTED[key]
+        row = _model_manifest(models_dir).get(fdid)
+        counts = _model_counts(conn)
+        if row is None:
+            return (
+                '<section class="model-section"><h2>3D model</h2>'
+                '<div class="model-empty"><p class="state-title">No model in this export</p>'
+                f'<p>No exported model row for FileDataID {fdid} is recorded in the '
+                'model manifest (status <code>no-model-in-export</code>). '
+                'Install-wide check pending \u2014 no <code>CLIENT-DISCOVERY-2.md</code> row yet. '
+                f'<a href="/models/coverage">Model coverage</a></p></div></section>'
+            )
+        tris = row.get("triangles")
+        mats = row.get("materials")
+        texs = row.get("textures")
+        sha = str(row.get("sha256") or "")
+        src = str(row.get("source_path") or "\u2014")
+        table = (
+            '<table class="model-table"><tr><th>Field</th><th>Value</th></tr>'
+            f'<tr><td>FileDataID</td><td>{fdid}</td></tr>'
+            f'<tr><td>Triangles</td><td>{escape(str(tris)) if tris is not None else "\u2014"}</td></tr>'
+            f'<tr><td>Materials</td><td>{escape(str(mats)) if mats is not None else "\u2014"}</td></tr>'
+            f'<tr><td>Textures</td><td>{escape(str(texs)) if texs is not None else "\u2014"}</td></tr>'
+            f'<tr><td>Bytes</td><td>{escape(str(row.get("bytes") or "\u2014"))}</td></tr>'
+            f'<tr><td>SHA-256</td><td>{escape(sha or "\u2014")}</td></tr>'
+            f'<tr><td>Status</td><td>{escape(str(row.get("status") or "exported"))}</td></tr>'
+            f'<tr><td>Build</td><td>{escape(str(row.get("build_pin") or _MODEL_BUILD_PIN))}</td></tr>'
+            f'<tr><td>Source path</td><td>{escape(src)}</td></tr></table>'
+        )
+        return (
+            '<section class="model-section" data-model-url="'
+            f'/model-files/{fdid}.glb"><h2>3D model</h2>'
+            f'<p class="muted">FileDataID {fdid} \u00b7 {_MODEL_BUILD_PIN}</p>'
+            '<div class="model-frame"><div class="model-canvas-wrap">'
+            f'<canvas tabindex="0" role="img" aria-label="3D model, FileDataID {fdid}. '
+            'Arrow keys rotate, plus and minus zoom, R resets the view."></canvas></div>'
+            '<p class="model-status">Enable JavaScript to view the 3D model. '
+            'The table below works without JavaScript.</p>'
+            '<div class="model-controls">'
+            '<button type="button" data-model-action="left">Rotate left</button>'
+            '<button type="button" data-model-action="right">Rotate right</button>'
+            '<button type="button" data-model-action="in">Zoom in</button>'
+            '<button type="button" data-model-action="out">Zoom out</button>'
+            '<button type="button" data-model-action="reset">Reset view</button>'
+            '</div></div>'
+            f'{table}'
+            f'{_MODEL_VIEWER_JS}'
+            '</section>'
+        )
+    if kind == "item" and ident == _MODEL_ITEM_CONTROL:
+        counts = _model_counts(conn)
+        disp = counts.get("item733_display_rows")
+        total = counts.get("items_total")
+        resolved = counts.get("items_resolving")
+        return (
+            '<section class="model-section"><h2>3D model</h2>'
+            '<div class="model-empty"><p class="state-title">No model in this client build</p>'
+            f'<p>This item has {disp if disp is not None else "\u2014"} ItemDisplayInfo rows '
+            'in this export (status <code>no-model-in-export</code> \u2014 install-wide check '
+            'pending; no <code>CLIENT-DISCOVERY-2.md</code> row yet, so this is an '
+            'export-level verdict, not a client-capability proof). '
+            f'{resolved if resolved is not None else "\u2014"} of '
+            f'{total if total is not None else "\u2014"} Item rows resolve a model through '
+            'the appearance chain in this export. '
+            '<a href="/models/coverage">Model coverage</a></p></div></section>'
+        )
+    if kind == "npc" and ident == _MODEL_NPC_CONTROL:
+        counts = _model_counts(conn)
+        rows_n = counts.get("npc1_rows")
+        total = counts.get("creatures_total")
+        resolved = counts.get("creatures_resolving")
+        return (
+            '<section class="model-section"><h2>3D model</h2>'
+            '<div class="model-empty"><p class="state-title">Not in this client build</p>'
+            f'<p>This record has {rows_n if rows_n is not None else "\u2014"} Creature rows '
+            'in this export (status <code>not-in-client-export</code> \u2014 install-wide check '
+            'pending; no <code>CLIENT-DISCOVERY-2.md</code> row yet). '
+            f'{resolved if resolved is not None else "\u2014"} of '
+            f'{total if total is not None else "\u2014"} Creature rows resolve a model '
+            'in this export. <a href="/models/coverage">Model coverage</a></p></div></section>'
+        )
+    return ""
+
+
+def _models_coverage_html(conn: sqlite3.Connection, models_dir: str = "") -> str:
+    """Coverage page (brief \u00a77/\u00a711): live-measured counts, never typed."""
+    banner = _banner_html(conn)
+    counts = _model_counts(conn)
+
+    def n(key: str) -> str:
+        v = counts.get(key)
+        return f"{v:,}" if isinstance(v, int) else "\u2014 (table absent in this export)"
+
+    rows = [
+        ("Item rows in the export", n("items_total")),
+        ("Creature rows in the export (sparse stub)", n("creatures_total")),
+        ("Items reaching a display info (appearance chain)", n("items_reaching_display")),
+        ("Items resolving a model FDID (appearance chain)", n("items_resolving")),
+        ("Distinct item mesh FDIDs (appearance chain)", n("item_fdids")),
+        ("Distinct creature model FDIDs (nonzero)", n("creature_fdids")),
+        ("Creature rows resolving a model", n("creatures_resolving")),
+        ("Item 733 display-info rows (negative control)", n("item733_display_rows")),
+        ("NPC 1 Creature rows (negative control)", n("npc1_rows")),
+    ]
+    body_rows = "".join(
+        f"<tr><td>{escape(label)}</td><td>{escape(value)}</td></tr>" for label, value in rows
+    )
+    manifest = _model_manifest(models_dir)
+    if manifest:
+        mrows = "".join(
+            f"<tr><td>{fdid}</td><td>{escape(str(r.get('status') or ''))}</td>"
+            f"<td>{escape(str(r.get('triangles') if r.get('triangles') is not None else '\u2014'))}</td>"
+            f"<td>{escape(str(r.get('materials') if r.get('materials') is not None else '\u2014'))}</td>"
+            f"<td>{escape(str(r.get('textures') if r.get('textures') is not None else '\u2014'))}</td>"
+            f"<td>{escape(str((r.get('sha256') or '')[:16]))}</td></tr>"
+            for fdid, r in sorted(manifest.items())
+        )
+        manifest_html = (
+            "<table><tr><th>FileDataID</th><th>Status</th><th>Triangles</th>"
+            f"<th>Materials</th><th>Textures</th><th>SHA-256 (first 16)</th></tr>{mrows}</table>"
+        )
+    else:
+        manifest_html = (
+            '<p class="muted">No model manifest is configured on this server '
+            "(start with <code>--models-dir</code> pointing at the sidecar store).</p>"
+        )
+    queries_pre = "\n".join(_MODEL_COVERAGE_QUERIES)
+    body = f"""
+<div class="wrap-detail">
+<div class="crumb"><a href="/">Home</a><span class="sep">\u203a</span>Models</div>
+<h1>Model coverage</h1>
+<p class="firstline coverage-firstline">How many records in this pinned export resolve to a display model. Every count below is measured from the export this server is running, with the queries shown \u2014 re-run them on any new build before quoting a number.</p>
+<p class="muted coverage-firstline">Build pin: <code>{escape(_MODEL_BUILD_PIN)}</code> \u00b7 base layer, no DBCache replay recorded for this export. Per PLAN.md \u00a719, a census of this export is a hypothesis about the client, not proof of a gap: export-only verdicts carry <code>no-model-in-export</code> / <code>not-in-client-export</code> (install-wide check pending) until a <code>CLIENT-DISCOVERY-2.md</code> ledger row exists \u2014 no such row exists yet for these claims.</p>
+<section><h2>Measured baseline</h2><table><tr><th>Metric</th><th>Count</th></tr>{body_rows}</table></section>
+<section><h2>Exported in this slice</h2>{manifest_html}
+<p class="muted">Negative controls: item 733 is <code>no-model-in-export</code> (0 display-info rows); NPC 1 is <code>not-in-client-export</code> (0 Creature rows). WMO models are excluded from this slice.</p></section>
+<section><h2>Measure-first queries</h2><div class="coverage-pre">{escape(queries_pre)}</div></section>
+</div>
+"""
+    return _html_page("Model coverage", body, drawer_html=banner)
+
+
 def _icon_tile_html(icon_id: object, css_class: str = "ric", *, icons_enabled: bool = False) -> str:
     """Icon tile: "?" glyph underlay plus a same-origin image when the export
     carries an icon file ID *and* icons are configured (``--icons-dir``).
@@ -2015,7 +2392,7 @@ def _item_set_memberships(conn: sqlite3.Connection, item_id: int) -> list[tuple[
     return [(int(r["ID"]), r["Name_lang"]) for r in rows]
 
 
-def _detail_html(conn: sqlite3.Connection, kind: str, ident: int, rec: dict, *, icons_enabled: bool = False, code: dict[str, str] | None = None) -> tuple[int, str]:
+def _detail_html(conn: sqlite3.Connection, kind: str, ident: int, rec: dict, *, icons_enabled: bool = False, code: dict[str, str] | None = None, models_dir: str = "") -> tuple[int, str]:
     drawer = _banner_html(conn, code)
     if rec["availability"] == "not_available":
         body = (
@@ -2356,6 +2733,7 @@ def _detail_html(conn: sqlite3.Connection, kind: str, ident: int, rec: dict, *, 
 {item_set_html}
 {missing_note}
 <details><summary>Where this came from</summary><table><tr><th>Field</th><th>Value</th><th>Source</th><th>Status</th><th>Build</th><th>Locale</th></tr>{prov_rows}</table></details>
+{_model_section_html(conn, kind, ident, models_dir) if is_item else ""}
 <div class="cta"><a class="cbtn" href="/corrections?kind={escape(kind)}&amp;id={ident}&amp;field={escape(correction_field)}">Something wrong? Propose a correction</a><span class="ctatext">A person reviews it first — nothing on this page changes on its own.</span></div>
 <p><a class="t" href="/api/v1/{escape(kind)}s/{ident}">JSON</a></p>
 </div>
@@ -3044,7 +3422,7 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
     return 200, _html_page(page_title, body, drawer_html=banner, icons_enabled=icons_enabled)
 
 
-def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str, *, icons_enabled: bool = False, code: dict[str, str] | None = None, map_html: str = "") -> tuple[int, str]:
+def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str, *, icons_enabled: bool = False, code: dict[str, str] | None = None, map_html: str = "", models_dir: str = "") -> tuple[int, str]:
     """NPC/object detail page (brief §4.2/§4.3, G6-G9), mirroring _quest_html."""
     is_npc = kind == "npc"
     kind_label = "NPC" if is_npc else "Object"
@@ -3055,7 +3433,8 @@ def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str,
     if rec["availability"] == "not_available":
         body = (
             '<div class="wrap-detail"><div class="crumb"><a href="/">Home</a></div>'
-            f"<h1>Not available</h1><p>No {kind} record with ID {ident}.</p>{_pin_details(pin_html)}</div>"
+            f"<h1>Not available</h1><p>No {kind} record with ID {ident}.</p>{_pin_details(pin_html)}"
+            f"{_model_section_html(conn, kind, ident, models_dir)}</div>"
         )
         return 404, _html_page(f"{kind} {ident} not available", body, drawer_html=banner, icons_enabled=icons_enabled)
 
@@ -3211,6 +3590,7 @@ def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str,
 {_badge(rec['availability'])}
 <section><h2>Details</h2><div class="grid record-grid">{''.join(rows)}</div></section>
 {map_html}
+{_model_section_html(conn, kind, ident, models_dir)}
 <details><summary>Where this came from</summary><table>{prov_rows}{_pin_prov_row(pin_html)}</table></details>
 <p><a class="t" href="/api/v1/{'npcs' if is_npc else 'objects'}/{ident}">JSON</a></p>
 </div>
@@ -7088,6 +7468,7 @@ class SliceHandler(BaseHTTPRequestHandler):
     annot_db = ""
     map_art_dir = ""
     icons_dir = ""
+    models_dir = ""
     rate_limits: dict[str, int] | None = None
     _limiter: RateLimiter
     _status = 200
@@ -7544,6 +7925,40 @@ class SliceHandler(BaseHTTPRequestHandler):
                     self._send_bytes(304, b"", "image/png", icon_headers)
                     return
                 self._send_bytes(200, icon_data, "image/png", icon_headers)
+                return
+
+            model_match = re.fullmatch(r"/model-files/(\d+)\.glb", path)
+            if model_match:
+                fdid = int(model_match.group(1))
+                row = _model_manifest(self.models_dir).get(fdid) if self.models_dir else None
+                candidate = Path(self.models_dir) / f"{fdid}.glb" if (self.models_dir and row) else None
+                if candidate is None or not candidate.is_file():
+                    self._send_html(404, _html_page("Not found", "<p>Not found.</p>"))
+                    return
+                data = candidate.read_bytes()
+                etag = '"' + str(row.get("sha256") or hashlib.sha256(data).hexdigest()) + '"'
+                headers = {"Cache-Control": "public, max-age=31536000, immutable", "ETag": etag}
+                inm = self.headers.get("If-None-Match", "")
+                if etag in [t.strip() for t in inm.split(",")] or "*" in inm:
+                    self._send_bytes(304, b"", "model/gltf-binary", headers)
+                    return
+                self._send_bytes(200, data, "model/gltf-binary", headers)
+                return
+
+            vendor_match = re.fullmatch(r"/vendor/((?:addons/(?:loaders|utils)/)?[A-Za-z0-9_.-]+\.js)", path)
+            if vendor_match:
+                rel = vendor_match.group(1)
+                allowed = {"three.module.min.js", "addons/loaders/GLTFLoader.js", "addons/utils/BufferGeometryUtils.js"}
+                vendor_file = (Path(__file__).resolve().parent / "vendor" / rel) if rel in allowed else None
+                if vendor_file is None or not vendor_file.is_file():
+                    self._send_html(404, _html_page("Not found", "<p>Not found.</p>"))
+                    return
+                self._send_bytes(200, vendor_file.read_bytes(), "application/javascript",
+                                  {"Cache-Control": "public, max-age=86400"})
+                return
+
+            if path in ("/models/coverage", "/models/coverage/"):
+                self._send_html(200, _models_coverage_html(conn, getattr(self, "models_dir", "")))
                 return
 
             map_art_match = re.fullmatch(r"/map-art/(\d+)\.(?:png|webp)", path)
@@ -8111,7 +8526,7 @@ class SliceHandler(BaseHTTPRequestHandler):
                     self._send_html(404, _html_page("Not found", "<p>Not found.</p>"))
                     return
                 rec = self._detail_record(conn, kind, ident)
-                status, body = _detail_html(conn, kind, ident, rec, icons_enabled=bool(self.icons_dir), code=getattr(self, "code_sha", None))
+                status, body = _detail_html(conn, kind, ident, rec, icons_enabled=bool(self.icons_dir), code=getattr(self, "code_sha", None), models_dir=getattr(self, "models_dir", ""))
                 self._send_html(status, body)
                 return
 
@@ -8295,7 +8710,7 @@ class SliceHandler(BaseHTTPRequestHandler):
                     return
                 focus_raw = qs["focus"][0] if qs.get("focus") else None
                 map_html = self._record_map_html(conn, kind, ident, focus_raw)
-                status, body = _npc_object_html(conn, ident, rec, kind, icons_enabled=bool(self.icons_dir), code=getattr(self, "code_sha", None), map_html=map_html)
+                status, body = _npc_object_html(conn, ident, rec, kind, icons_enabled=bool(self.icons_dir), code=getattr(self, "code_sha", None), map_html=map_html, models_dir=getattr(self, "models_dir", ""))
                 self._send_html(status, body)
                 return
 
@@ -8548,6 +8963,7 @@ def make_server(
     world_db: str | Path | None = None,
     oracle_db: str | Path | None = None,
     icons_dir: str | Path | None = None,
+    models_dir: str | Path | None = None,
     polestar_db: str | Path | None = None,
     eglink_db: str | Path | None = None,
     code_sha: dict[str, str] | None = None,
@@ -8578,6 +8994,7 @@ def make_server(
             "annot_db": str(annot_db) if annot_db else "",
             "map_art_dir": str(map_art_dir) if map_art_dir else "",
             "icons_dir": str(icons_dir) if icons_dir else "",
+            "models_dir": str(models_dir) if models_dir else "",
             "code_sha": code_sha,
             "rate_limits": rate_limits,
             "_limiter": RateLimiter(rate_limits or DEFAULT_RATE_LIMITS),
@@ -8614,6 +9031,7 @@ def serve(args: argparse.Namespace) -> int:
         world_db=getattr(args, "world_db", None),
         oracle_db=getattr(args, "oracle_db", None),
         icons_dir=getattr(args, "icons_dir", None),
+        models_dir=getattr(args, "models_dir", None),
         polestar_db=getattr(args, "polestar_db", None),
         eglink_db=getattr(args, "eglink_db", None),
         annot_db=getattr(args, "annot_db", None),

@@ -368,3 +368,23 @@ https://github.com/wowdev/WoWDBDefs @
 8121761b42268d411e6bc2a3c9294e0c93c609e3, CC BY-SA 4.0. Changes:
 parsed for validation/coverage comparison only; not redistributed
 in this repository.”*
+
+## three.js 0.160.0 — model viewer (vendored same-origin)
+
+The model viewer on item/NPC pages uses three.js 0.160.0, vendored
+same-origin under `toolkit/notthott/vendor/` (`three.module.min.js`,
+`addons/loaders/GLTFLoader.js`, `addons/utils/BufferGeometryUtils.js`)
+and served at `/vendor/`. Vendoring keeps QA hermetic/offline instead of
+depending on a CDN at view time.
+
+- Source: <https://github.com/mrdoob/three.js> release 0.160.0 (npm `three@0.160.0`)
+- Licence: **MIT** (Copyright © 2010-2023 three.js authors); the full text
+  is carried verbatim at `toolkit/notthott/vendor/THREE-LICENSE.txt`.
+- File sha256 (2026-12-23): `three.module.min.js`
+  `3e690ac7d180b0aadf0891bea39eec643e29e2d3e75c99b18689518665f69ba6`;
+  `GLTFLoader.js`
+  `d073b438e6a07e1359741dd5d6c76c953420cc0d4fd84eb1bdde94315540e6a3`;
+  `BufferGeometryUtils.js`
+  `9be041e96308775d00e2695cc607645b9a9b64fd7c0e759dd8f7c00a8d92becb`.
+- No code modified; the addons' bare `three` imports resolve through the
+  page import map to the vendored same-origin build.

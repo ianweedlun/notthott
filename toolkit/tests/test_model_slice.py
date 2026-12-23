@@ -1,0 +1,226 @@
+"""3D slice 0 tests (MODEL-VIEWER-BRIEF §11, synthetic fixtures only).
+
+Pins: manifest-gated /model-files serving (immutable cache, ETag/304,
+404 off-manifest), /api/v1/assets/* still 404, viewer section on
+/items/19019 + /npcs/2671 with a no-JS text table and no download
+affordance, honest empty states on /items/733 + /npcs/1, vendored
+three.js serving, and the live-measured /models/coverage page.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from test_notthott import make_db  # noqa: E402
+from notthott import server  # noqa: E402
+from notthott.server import make_server  # noqa: E402
+
+GLB_BYTES = b"glTF-synthetic-fixture-bytes"
+
+
+def make_model_db(path: str) -> None:
+    make_db(path)
+    conn = sqlite3.connect(path)
+    try:
+        conn.executescript(
+            """
+            CREATE TABLE ItemModifiedAppearance (ID INTEGER, ItemID INTEGER, ItemAppearanceID INTEGER);
+            CREATE TABLE ItemAppearance (ID INTEGER, ItemDisplayInfoID INTEGER);
+            CREATE TABLE ItemDisplayInfo (ID INTEGER, ModelResourcesID_0 INTEGER, ModelResourcesID_1 INTEGER);
+            CREATE TABLE ModelFileData (FileDataID INTEGER, LodCount INTEGER, ModelResourcesID INTEGER);
+            CREATE TABLE Creature (ID INTEGER, DisplayID_0 INTEGER);
+            CREATE TABLE CreatureDisplayInfo (ID INTEGER, ModelID INTEGER);
+            CREATE TABLE CreatureModelData (ID INTEGER, FileDataID INTEGER);
+            """
+        )
+        conn.executemany(
+            "INSERT INTO Item(ID, ClassID, SubclassID, Material, InventoryType, IconFileDataID) VALUES (?,?,?,?,?,?)",
+            [(19019, 2, 7, 1, 21, 0), (733, 2, 7, 1, 21, 0)],
+        )
+        conn.executemany(
+            "INSERT INTO ItemSparse(ID, Display_lang, Description_lang, ItemLevel, RequiredLevel, OverallQualityID, InventoryType) VALUES (?,?,?,?,?,?,?)",
+            [(19019, "Synthetic Blade", "", 80, 60, 5, 21), (733, "Synthetic Stew", "", 5, 5, 1, 21)],
+        )
+        # Item 19019 resolves a model; item 733 has no display-info row.
+        conn.execute("INSERT INTO ItemModifiedAppearance VALUES (1, 19019, 10)")
+        conn.execute("INSERT INTO ItemAppearance VALUES (10, 20)")
+        conn.execute("INSERT INTO ItemDisplayInfo VALUES (20, 16555, 0)")
+        conn.execute("INSERT INTO ModelFileData VALUES (148234, 0, 16555)")
+        conn.execute("INSERT INTO Creature VALUES (2671, 30)")
+        conn.execute("INSERT INTO CreatureDisplayInfo VALUES (30, 40)")
+        conn.execute("INSERT INTO CreatureModelData VALUES (40, 126061)")
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def make_models_dir(path: Path) -> str:
+    path.mkdir(parents=True, exist_ok=True)
+    sha = hashlib.sha256(GLB_BYTES).hexdigest()
+    for fdid in (148234, 126061):
+        (path / f"{fdid}.glb").write_bytes(GLB_BYTES)
+    manifest = {
+        "build": "1.60.1.71542",
+        "models": {
+            str(fdid): {
+                "fdid": fdid,
+                "status": "exported",
+                "file": f"{fdid}.glb",
+                "bytes": len(GLB_BYTES),
+                "sha256": sha,
+                "triangles": 292,
+                "materials": 3,
+                "textures": 3,
+                "source_path": "synthetic/path.m2",
+                "build_pin": "build=1.60.1.71542 locale=enUS layer=base",
+            }
+            for fdid in (148234, 126061)
+        },
+        "negative_controls": [
+            {"id": 733, "kind": "item", "status": "no-model-in-export", "display_rows": 0},
+            {"id": 1, "kind": "npc", "status": "not-in-client-export", "creature_rows": 0},
+        ],
+    }
+    (path / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return sha
+
+
+class ModelSliceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.tmp = tempfile.TemporaryDirectory()
+        root = Path(cls.tmp.name)
+        cls.db = str(root / "fixture.sqlite")
+        make_model_db(cls.db)
+        cls.sha = make_models_dir(root / "models")
+        cls.server = make_server(cls.db, str(root / "audit.jsonl"), "127.0.0.1", 0,
+                                 models_dir=str(root / "models"))
+        cls.port = cls.server.server_address[1]
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.server.shutdown()
+        cls.tmp.cleanup()
+
+    def fetch(self, path: str, headers: dict | None = None):
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{self.port}{path}", headers=headers or {})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                return resp.status, resp.headers, resp.read()
+        except urllib.error.HTTPError as exc:
+            return exc.code, exc.headers, exc.read()
+
+    def test_model_file_served_immutable_with_etag(self):
+        status, headers, body = self.fetch("/model-files/148234.glb")
+        self.assertEqual(status, 200)
+        self.assertEqual(body, GLB_BYTES)
+        self.assertEqual(headers.get("Content-Type"), "model/gltf-binary")
+        self.assertIn("immutable", headers.get("Cache-Control") or "")
+        self.assertEqual(headers.get("ETag"), f'"{self.sha}"')
+        self.assertNotIn("attachment", headers.get("Content-Disposition") or "")
+
+    def test_model_file_etag_304(self):
+        status, _, body = self.fetch("/model-files/126061.glb",
+                                     {"If-None-Match": f'"{self.sha}"'})
+        self.assertEqual(status, 304)
+        self.assertEqual(body, b"")
+
+    def test_model_file_off_manifest_404(self):
+        for path in ("/model-files/999999.glb", "/model-files/202316.glb",
+                     "/model-files/../manifest.json", "/api/v1/assets/148234.glb"):
+            status, _, _ = self.fetch(path)
+            self.assertEqual(status, 404, path)
+
+    def test_vendor_three_served(self):
+        status, headers, body = self.fetch("/vendor/three.module.min.js")
+        self.assertEqual(status, 200)
+        self.assertIn("javascript", headers.get("Content-Type") or "")
+        self.assertGreater(len(body), 100_000)
+        status, _, _ = self.fetch("/vendor/addons/loaders/GLTFLoader.js")
+        self.assertEqual(status, 200)
+        status, _, _ = self.fetch("/vendor/evil.js")
+        self.assertEqual(status, 404)
+
+    def test_item_viewer_section_and_nojs_table(self):
+        status, _, body = self.fetch("/items/19019")
+        self.assertEqual(status, 200)
+        html = body.decode()
+        self.assertIn('data-model-url="/model-files/148234.glb"', html)
+        self.assertIn('aria-label="3D model, FileDataID 148234', html)
+        self.assertIn("<td>148234</td>", html)
+        self.assertIn("works without JavaScript", html)
+        # No anchor to the GLB (no download affordance).
+        self.assertNotIn('<a href="/model-files/148234.glb"', html)
+
+    def test_item_control_empty_state(self):
+        status, _, body = self.fetch("/items/733")
+        self.assertEqual(status, 200)
+        html = body.decode()
+        self.assertIn("No model in this client build", html)
+        self.assertIn("no-model-in-export", html)
+        self.assertIn("install-wide check pending", html)
+        self.assertIn('href="/models/coverage"', html)
+        self.assertIn("0 ItemDisplayInfo rows", html)
+        self.assertNotIn("data-model-url", html)
+
+    def test_npc_control_empty_state(self):
+        # HTTP /npcs/1 needs a world/oracle layer (503 without one, by
+        # existing design); the honest state itself is in the section.
+        conn = sqlite3.connect(self.db)
+        try:
+            html = server._model_section_html(conn, "npc", 1, "")
+        finally:
+            conn.close()
+        self.assertIn("Not in this client build", html)
+        self.assertIn("not-in-client-export", html)
+        self.assertIn("0 Creature rows", html)
+        self.assertIn('href="/models/coverage"', html)
+        self.assertNotIn("data-model-url", html)
+
+    def test_npc_viewer_section(self):
+        conn = sqlite3.connect(self.db)
+        try:
+            html = server._model_section_html(conn, "npc", 2671, str(Path(self.tmp.name) / "models"))
+        finally:
+            conn.close()
+        self.assertIn('data-model-url="/model-files/126061.glb"', html)
+        self.assertIn("<td>126061</td>", html)
+
+    def test_other_records_have_no_model_section(self):
+        conn = sqlite3.connect(self.db)
+        try:
+            self.assertEqual(server._model_section_html(conn, "item", 25, ""), "")
+            self.assertEqual(server._model_section_html(conn, "spell", 19019, ""), "")
+        finally:
+            conn.close()
+
+    def test_coverage_page_live_counts(self):
+        status, _, body = self.fetch("/models/coverage")
+        self.assertEqual(status, 200)
+        html = body.decode()
+        self.assertIn("Model coverage", html)
+        self.assertIn("build=1.60.1.71542 locale=enUS layer=base", html)
+        self.assertIn("install-wide check pending", html)
+        self.assertIn("148234", html)
+        self.assertIn("no-model-in-export", html)
+        # Fixture counts are measured, not the pinned-export baseline.
+        self.assertIn("Items reaching a display info (appearance chain)</td><td>1</td>", html)
+
+
+if __name__ == "__main__":
+    unittest.main()
