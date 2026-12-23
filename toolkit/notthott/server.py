@@ -364,6 +364,16 @@ _SHELL_CSS = """
   .area-sugg { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; font-size: 12px; }
   .area-sugg a { font-size: 12px; border: 1px solid var(--line2); border-radius: 999px; padding: 4px 10px; text-decoration: none; white-space: nowrap; }
   .area-gaps { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
+  .route-map { margin: 14px 0 6px; }
+  .route-map-frame { position: relative; overflow: hidden; background: #181c20; border: 1px solid var(--line); border-radius: 8px; }
+  .route-map-frame img { width: 100%; height: auto; display: block; }
+  .route-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .route-cap { color: var(--dim); font-size: 12px; margin: 6px 0 0; overflow-wrap: anywhere; }
+  .route-tablewrap { overflow-x: auto; }
+  .route-table { font-size: 12.5px; }
+  .route-table th { width: auto; }
+  .route-table th:first-child, .route-table td:first-child { width: 2.6em; }
+  @media (max-width: 520px) { .route-table th, .route-table td { padding: 6px 7px; font-size: 12px; } }
   .zone-map { margin: 18px 0 8px; }
   .zone-map figcaption p { margin: 6px 0; font-size: 12px; color: var(--dim); overflow-wrap: anywhere; }
   .zone-map a:focus-visible, .zone-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -3718,7 +3728,7 @@ def _home_html(conn: sqlite3.Connection, world: bool = False, counts: dict | Non
 """
 
 
-def _ask_html(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connection | None = None) -> str:
+def _ask_html(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connection | None = None, map_art_dir: str = "") -> str:
     form = (
         '<div class="omniwrap" style="margin-top:18px"><form class="omni" method="get" action="/ask">'
         '<span class="icon" aria-hidden="true">⌕</span>'
@@ -3756,11 +3766,14 @@ def _ask_html(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connecti
             if c.get("quality"):
                 meta.append(f"quality {c['quality']}")
             dep = '<span class="dep">DEPRECATED</span>' if c.get("deprecated") else ""
-            rows += (
-                f'<a class="cand" href="/{escape(kind)}s/{int(c["id"])}">'
-                f'<span class="n"{style}>{escape(str(c.get("name") or ""))}</span>{dep}'
-                f'<span class="meta">{" · ".join(escape(m) for m in meta)}</span></a>'
-            )
+            name_html = f'<span class="n"{style}>{escape(str(c.get("name") or ""))}</span>'
+            if kind in ("item", "spell", "quest", "npc", "object"):
+                row_html = f'<a class="cand" href="/{escape(kind)}s/{int(c["id"])}">{name_html}{dep}<span class="meta">{" · ".join(escape(m) for m in meta)}</span></a>'
+            else:
+                # Kinds with no record page (route taxi-node candidates)
+                # render as plain rows, never as invented links.
+                row_html = f'<span class="cand">{name_html}{dep}<span class="meta">{" · ".join(escape(m) for m in meta)}</span></span>'
+            rows += row_html
         cand_html = f'<div class="cands">{rows}</div>'
     sugg_html = ""
     suggestions = view.get("suggestions") or []
@@ -3775,7 +3788,7 @@ def _ask_html(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connecti
         '<div class="card"><div class="qecho">“' + escape(query) + '”</div>'
         + f'<div class="a-main">{escape(str(view.get("main") or ""))}</div>'
         + f'<div class="a-body">{escape(str(view.get("body") or ""))}</div>'
-        + cand_html + sugg_html + _ask_view_html(raw_view)
+        + cand_html + sugg_html + _ask_view_html(raw_view, map_art_dir)
         + '<details><summary>Where this came from</summary><div class="trace">'
         + trace_html
         + f'</div><p class="muted" style="margin-top:10px">{escape(str(view.get("session_note") or ""))}</p></details>'
@@ -4041,7 +4054,7 @@ def _ask_candidate_rows(result: dict) -> list[dict]:
             {
                 "kind": kind,
                 "id": candidate.get("id"),
-                "name": fields.get("name") or fields.get("title") or f"{kind} {candidate.get('id')}",
+                "name": fields.get("name") or fields.get("title") or candidate.get("name") or f"{kind} {candidate.get('id')}",
                 "item_level": fields.get("item_level"),
                 "quality_id": quality_id,
                 "quality": ask_engine.quality_name(quality_id),
@@ -4268,16 +4281,153 @@ def _ask_envelope_view(status: object, view: object) -> dict | None:
     return out
 
 
-def _ask_view_html(view: object) -> str:
-    """SSR dispatch shell for typed ask views (brief §3.1): render by
-    `kind` beside the existing area renderer. `map`/`route`/`chain`
-    renderers land in their own cards; unknown kinds render nothing —
-    a miss never shows a graphic."""
+def _ask_view_html(view: object, map_art_dir: str = "") -> str:
+    """SSR dispatch for typed ask views (brief §3.1): render by `kind`
+    beside the existing area renderer. `map`/`chain` renderers land in
+    their own cards; unknown kinds render nothing — a miss never shows a
+    graphic."""
     if not isinstance(view, dict):
         return ""
     if view.get("kind") == "area":
         return _ask_area_html(view)
+    if view.get("kind") == "route":
+        return _ask_route_html(view, map_art_dir)
     return ""
+
+
+def _route_has_art(map_art_dir: str, uimap_id: object) -> bool:
+    if not map_art_dir or uimap_id is None:
+        return False
+    root = Path(map_art_dir)
+    return any(
+        candidate.is_file()
+        for candidate in (
+            root / "zone" / "art" / f"{uimap_id}.png",
+            root / "zone" / f"{uimap_id}.png",
+            root / f"{uimap_id}.png",
+        )
+    )
+
+
+def _ask_route_html(view: dict, map_art_dir: str = "") -> str:
+    """Server-rendered flight route: SVG line on the continent map (or an
+    honest schematic grid when the sidecar art is not served) + the leg
+    table. Pure SSR — the figure stands with JS off, every value escaped,
+    gaps named rather than filled in."""
+    if not isinstance(view, dict) or view.get("kind") != "route":
+        return ""
+    uimap = view.get("uimap") or {}
+    art = uimap.get("art") or {}
+    try:
+        layer_w = int(art.get("width") or 1002)
+        layer_h = int(art.get("height") or 668)
+    except (TypeError, ValueError):
+        layer_w, layer_h = 1002, 668
+    alt_text = str(view.get("alt") or "Flight route")
+    frm, to = view.get("from") or {}, view.get("to") or {}
+
+    def px(point: dict) -> tuple[float, float]:
+        return (float(point.get("x") or 0) / 100.0 * layer_w,
+                float(point.get("y") or 0) / 100.0 * layer_h)
+
+    def label_x(x: float) -> float:
+        return min(max(x, 70.0), layer_w - 70.0)
+
+    polylines = ""
+    for leg in view.get("legs") or []:
+        pts = []
+        for pt in leg.get("points") or []:
+            try:
+                px_x, px_y = float(pt[0]) / 100.0 * layer_w, float(pt[1]) / 100.0 * layer_h
+            except (TypeError, ValueError, IndexError):
+                continue
+            pts.append(f"{px_x:.1f},{px_y:.1f}")
+        if len(pts) >= 2:
+            polylines += (
+                f'<polyline points="{" ".join(pts)}" fill="none" stroke="#101418" '
+                f'stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>'
+                f'<polyline points="{" ".join(pts)}" fill="none" stroke="#f2c14e" '
+                f'stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>'
+            )
+    fx, fy = px(frm)
+    tx, ty = px(to)
+    markers = (
+        f'<g><title>{escape(str(frm.get("name") or ""))} — flight start</title>'
+        f'<circle cx="{fx:.1f}" cy="{fy:.1f}" r="26" fill="#2fbf71" stroke="#101418" stroke-width="5"/>'
+        f'<text x="{label_x(fx):.1f}" y="{min(fy + 64.0, layer_h - 10.0):.1f}" text-anchor="middle" font-size="44" font-weight="700" fill="#ffffff" stroke="#101418" stroke-width="7" paint-order="stroke" stroke-linejoin="round">{escape(str(frm.get("name") or "From"))}</text></g>'
+        f'<g><title>{escape(str(to.get("name") or ""))} — flight destination</title>'
+        f'<polygon points="{tx:.1f},{ty - 28:.1f} {tx + 28:.1f},{ty:.1f} {tx:.1f},{ty + 28:.1f} {tx - 28:.1f},{ty:.1f}" fill="#e06c75" stroke="#101418" stroke-width="5"/>'
+        f'<text x="{label_x(tx):.1f}" y="{max(ty - 36.0, 44.0):.1f}" text-anchor="middle" font-size="44" font-weight="700" fill="#ffffff" stroke="#101418" stroke-width="7" paint-order="stroke" stroke-linejoin="round">{escape(str(to.get("name") or "To"))}</text></g>'
+    )
+    uimap_id = uimap.get("id")
+    if _route_has_art(map_art_dir, uimap_id):
+        frame_inner = (
+            f'<img src="/map-art/{int(uimap_id)}.png" alt="" loading="lazy" decoding="async">'
+            f'<svg class="route-svg" viewBox="0 0 {layer_w} {layer_h}" preserveAspectRatio="xMidYMid meet" '
+            f'role="img" aria-label="{escape(alt_text, quote=True)}">{polylines}{markers}</svg>'
+        )
+        caption = (
+            f"Map art: client {escape(str(art.get('build') or 'unknown build'))} "
+            f"(display-only, UiMap {escape(str(uimap_id))})."
+        )
+    else:
+        grid = ""
+        for tick in range(0, 101, 25):
+            gx, gy = tick / 100.0 * layer_w, tick / 100.0 * layer_h
+            grid += (
+                f'<line x1="{gx:.1f}" y1="0" x2="{gx:.1f}" y2="{layer_h}" stroke="#3a4249"/>'
+                f'<line x1="0" y1="{gy:.1f}" x2="{layer_w}" y2="{gy:.1f}" stroke="#3a4249"/>'
+            )
+        frame_inner = (
+            f'<svg class="route-svg" style="position:relative" viewBox="0 0 {layer_w} {layer_h}" '
+            f'preserveAspectRatio="xMidYMid meet" role="img" aria-label="{escape(alt_text, quote=True)}">'
+            f'<rect x="0" y="0" width="{layer_w}" height="{layer_h}" fill="#181c20"/>{grid}{polylines}{markers}</svg>'
+        )
+        caption = (
+            f"Map art unavailable for UiMap {escape(str(uimap_id))} — schematic "
+            "grid, not client art. The route line and endpoints are client "
+            "taxi data projected onto the UiMap frame."
+        )
+    parts = [
+        '<div class="route-map">'
+        f'<div class="route-map-frame" style="aspect-ratio:{layer_w}/{layer_h}">{frame_inner}</div>'
+        f'<p class="route-cap">{caption}</p></div>'
+    ]
+    rows = view.get("rows") or []
+    if rows:
+        trs = ""
+        for r in rows:
+            def cell(value: object) -> str:
+                return escape(str(value)) if value is not None else "not recorded"
+            trs += (
+                f'<tr><td>{cell(r.get("leg"))}</td>'
+                f'<td>{cell(r.get("from"))} → {cell(r.get("to"))}</td>'
+                f'<td>Path {cell(r.get("path_id"))} · cost {cell(r.get("cost"))} · '
+                f'{cell(r.get("node_count"))} path nodes · '
+                f'length {cell(r.get("length_yards_3d"))} yards (3D)</td></tr>'
+            )
+        total = view.get("total_matching")
+        cap_note = f"Showing {len(rows)} of {total} legs." if total is not None else f"{len(rows)} legs."
+        parts.append(
+            '<div class="route-tablewrap"><table class="route-table">'
+            f'<caption>{escape(cap_note)} Cost is currency, not time; '
+            'no flight time is recorded in the client tables.</caption>'
+            '<thead><tr><th>Leg</th><th>Route</th><th>Path details</th></tr></thead>'
+            f"<tbody>{trs}</tbody></table></div>"
+        )
+    gaps = view.get("gaps") or []
+    if gaps:
+        labels = {
+            "flight_time_unavailable": "no flight time recorded in the client tables",
+            "cost_is_currency": "cost is currency, not time",
+        }
+        notes = []
+        for gap in gaps:
+            label = labels.get(str(gap.get("code")), str(gap.get("code")))
+            count = gap.get("count")
+            notes.append(f"{label} ({count})" if count is not None else label)
+        parts.append(f'<p class="area-gaps">Gaps: {escape("; ".join(notes))}.</p>')
+    return "".join(parts)
 
 
 def _ask_area_html(view: dict) -> str:
@@ -4407,6 +4557,77 @@ def _ask_area_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, l
     return main, body, trace
 
 
+def _ask_route_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
+    route = result.get("route") or {}
+    view = result.get("view") or {}
+    frm_name = route.get("from_name") or (view.get("from") or {}).get("name") or route.get("from_fragment") or "?"
+    to_name = route.get("to_name") or (view.get("to") or {}).get("name") or route.get("to_fragment") or "?"
+    version = build.get("version") or "this build"
+    trace = [f"route · {frm_name} → {to_name}"]
+    for gap in result.get("gaps") or []:
+        trace.append(f"gap · {gap}")
+    trace.append(f"build · {build.get('version')}")
+    trace.append(f"hotfix · {hotfix.get('status')}")
+    status, reason = result.get("status"), result.get("reason")
+    if status in ("answered", "partial"):
+        legs = view.get("legs") or []
+        paths = ", ".join(str(leg.get("path_id")) for leg in legs) or "none"
+        if legs:
+            main = f"Flight from {frm_name} to {to_name}"
+            body = (
+                f"{len(legs)} leg(s) (taxi path(s) {paths}) on the "
+                f"{(view.get('uimap') or {}).get('name') or 'continent'} map. "
+                "Cost is currency, not time; no flight time or ETA is "
+                "recorded in the client tables."
+            )
+        else:
+            main = f"{frm_name} is the destination"
+            body = "Origin and destination are the same flight point; no leg is needed."
+        return main, body, trace
+    if status == "ambiguous":
+        names = ", ".join(str(c.get("name")) for c in (result.get("candidates") or []))
+        return (
+            f"Ambiguous flight place",
+            f"The place name matches more than one flight point: {names}. "
+            "Use a more specific name; no route was picked.",
+            trace,
+        )
+    if status == "clarify":
+        return (
+            "Where to?",
+            f"Name the destination flight point for the route from {frm_name}; "
+            "the destination was not guessed.",
+            trace,
+        )
+    if reason == "route_no_path":
+        return (
+            f"No flight path from {frm_name} to {to_name}",
+            f"No taxi path from {frm_name} to {to_name} in {version}; "
+            "boats and zeppelins are not in the data yet. No line drawn.",
+            trace,
+        )
+    if reason == "route_cross_map":
+        return (
+            f"No single-map flight route from {frm_name} to {to_name}",
+            f"The route from {frm_name} to {to_name} crosses continent maps "
+            f"in {version}; no single-map route is drawn.",
+            trace,
+        )
+    if reason == "route_place_not_found":
+        missing = route.get("from_fragment") if not route.get("from_name") else route.get("to_fragment")
+        return (
+            f"No such flight place: {missing}",
+            f"No flight point in {version} matches “{missing}”. "
+            "Reported, not guessed; no route drawn.",
+            trace,
+        )
+    return (
+        f"No flight route from {frm_name} to {to_name}",
+        f"The route could not be answered as asked. Reason: {reason}.",
+        trace,
+    )
+
+
 def _ask_projection(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connection | None = None) -> tuple[dict, dict | None]:
     """`(http_payload, raw_engine_view)`: the payload applies the §1.1
     envelope rule (`view` null off answered/partial); SSR dispatch renders
@@ -4417,7 +4638,9 @@ def _ask_projection(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Co
     intent = result.get("intent")
     build, hotfix, exported_at = _ask_build(schema.meta(conn))
 
-    if intent == "area":
+    if intent == "route_flight":
+        main, body, trace = _ask_route_view(result, build, hotfix)
+    elif intent == "area":
         main, body, trace = _ask_area_view(result, build, hotfix)
     elif status in ("answered", "partial") and intent in ("compare.items", "compare.spells"):
         main, body, trace = _ask_compare_view(result, build, hotfix)
@@ -4999,7 +5222,7 @@ class SliceHandler(BaseHTTPRequestHandler):
                 query = self._one(qs, "q")
                 ask_wconn = self._open_world() if self.world_db else None
                 try:
-                    ask_body = _ask_html(conn, query, ask_wconn)
+                    ask_body = _ask_html(conn, query, ask_wconn, self.map_art_dir)
                 finally:
                     if ask_wconn is not None:
                         ask_wconn.close()
