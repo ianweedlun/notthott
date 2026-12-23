@@ -58,6 +58,21 @@ FIELDNAMES = [
     "expected_area_suggestion_zone_ids",
     "expected_area_gap_codes",
     "expected_area_candidate_zone_ids",
+    # Typed-view columns (ask-eval-06+, brief §2.1). FIELDNAMES is a
+    # projection: a column not listed here is silently dropped per row.
+    "expected_view_kind",
+    "expected_view_mode",
+    "expected_view_zone_id",
+    "expected_view_uimap_id",
+    "expected_view_focus_kind",
+    "expected_view_focus_id",
+    "expected_view_pin_count",
+    "expected_view_path_id",
+    "expected_view_path_points",
+    "expected_view_node_count",
+    "expected_view_edge_count",
+    "expected_view_gap_codes",
+    "expected_view_truncated",
 ]
 
 PARSE_FAIL_REASONS = {
@@ -101,7 +116,7 @@ def _actual_candidates(result: dict) -> list[int]:
     return [int(c["id"]) for c in (result.get("candidates") or []) if "id" in c]
 
 
-def _check_row(row: dict, result: dict, check_suggestions: bool = False, check_area: bool = False) -> list[str]:
+def _check_row(row: dict, result: dict, check_suggestions: bool = False, check_area: bool = False, check_view: bool = False) -> list[str]:
     failures: list[str] = []
     if row["expected_status"] != result["status"]:
         failures.append(f"status: expected {row['expected_status']}, got {result['status']}")
@@ -197,6 +212,107 @@ def _check_row(row: dict, result: dict, check_suggestions: bool = False, check_a
                         [g.get("code") for g in (view.get("gaps") or []) if isinstance(g, dict)])
         _expect_id_list("expected_area_candidate_zone_ids",
                         [cand.get("id") for cand in (view.get("zone_candidates") or []) if isinstance(cand, dict)])
+    # Typed view envelope (ask-eval-06+, brief §2.1): checked only when the
+    # template carries the columns. An empty expected_view_kind asserts
+    # `view is None`. Counts assert only when their column is non-empty;
+    # gap codes always assert (ordered; empty means no gaps). No prose.
+    if check_view:
+        view = result.get("view") if isinstance(result.get("view"), dict) else None
+        expected_kind = (row.get("expected_view_kind") or "").strip()
+        if not expected_kind:
+            if view is not None:
+                failures.append(
+                    f"view: expected null, got kind={view.get('kind')!r}"
+                )
+        elif view is None:
+            failures.append(f"view kind: expected {expected_kind!r}, got null")
+        else:
+            def _expect_str(column, actual):
+                expected = (row.get(column) or "").strip()
+                actual_s = "" if actual is None else str(actual)
+                if actual_s != expected:
+                    failures.append(f"{column}: expected {expected!r}, got {actual_s!r}")
+
+            def _expect_count(column, actual):
+                expected = (row.get(column) or "").strip()
+                if expected and (actual is None or int(actual) != int(expected)):
+                    failures.append(f"{column}: expected {expected}, got {actual}")
+
+            _expect_str("expected_view_kind", view.get("kind"))
+            _expect_str("expected_view_mode", view.get("mode"))
+            zone = view.get("zone") if isinstance(view.get("zone"), dict) else {}
+            _expect_str("expected_view_zone_id", zone.get("id"))
+            uimap = view.get("uimap") if isinstance(view.get("uimap"), dict) else {}
+            _expect_str(
+                "expected_view_uimap_id",
+                view.get("uimap_id", zone.get("uimap_id", uimap.get("id"))),
+            )
+            focus = view.get("focus") if isinstance(view.get("focus"), dict) else {}
+            focus_entity = focus.get("entity") if isinstance(focus.get("entity"), dict) else focus
+            if not isinstance(focus_entity, dict):
+                focus_entity = {}
+            focus_quest = view.get("focus_quest") if isinstance(view.get("focus_quest"), dict) else {}
+            if focus_quest.get("id") is not None and not focus_entity.get("id"):
+                focus_entity = {"kind": "quest", "id": focus_quest["id"]}
+            _expect_str("expected_view_focus_kind", focus_entity.get("kind"))
+            _expect_str("expected_view_focus_id", focus_entity.get("id"))
+            layers = [lay for lay in (view.get("layers") or []) if isinstance(lay, dict)]
+            if layers:
+                pin_count = sum(len(lay.get("points") or []) for lay in layers)
+            else:
+                pin_count = sum(
+                    1 for r in (view.get("rows") or [])
+                    if isinstance(r, dict) and "x" in r and "y" in r
+                )
+            _expect_count("expected_view_pin_count", pin_count)
+            legs = [leg for leg in (view.get("legs") or []) if isinstance(leg, dict)]
+            expected_paths = [
+                part.strip()
+                for part in (row.get("expected_view_path_id") or "").split(";")
+                if part.strip()
+            ]
+            if expected_paths:
+                actual_paths = [str(leg.get("path_id")) for leg in legs]
+                if actual_paths != expected_paths:
+                    failures.append(
+                        f"expected_view_path_id: expected {expected_paths}, got {actual_paths}"
+                    )
+            _expect_count(
+                "expected_view_path_points",
+                sum(len(leg.get("points") or []) for leg in legs) if legs else None,
+            )
+            if isinstance(view.get("nodes"), list):
+                node_count = len(view["nodes"])
+            elif view.get("kind") == "chain":
+                node_count = len(view.get("rows") or [])
+            else:
+                node_count = None
+            _expect_count("expected_view_node_count", node_count)
+            _expect_count(
+                "expected_view_edge_count",
+                len(view["edges"]) if isinstance(view.get("edges"), list) else None,
+            )
+            expected_gaps = [
+                part.strip()
+                for part in (row.get("expected_view_gap_codes") or "").split(";")
+                if part.strip()
+            ]
+            actual_gaps = [
+                str(g.get("code"))
+                for g in (view.get("gaps") or [])
+                if isinstance(g, dict)
+            ]
+            if actual_gaps != expected_gaps:
+                failures.append(
+                    f"expected_view_gap_codes: expected {expected_gaps}, got {actual_gaps}"
+                )
+            expected_trunc = (row.get("expected_view_truncated") or "").strip().lower()
+            if expected_trunc:
+                want = expected_trunc in ("1", "true")
+                if bool(view.get("truncated")) != want:
+                    failures.append(
+                        f"expected_view_truncated: expected {want}, got {view.get('truncated')}"
+                    )
     # Suggested links on a miss (ask-eval-03+): checked only when the template
     # carries the column, so the run-02 rows keep their exact original checks.
     # An empty expectation in such a template means "no suggestions".
@@ -378,6 +494,7 @@ def main() -> int:
                 result,
                 check_suggestions="expected_suggestion_ids" in header_keys,
                 check_area="expected_area_zone_id" in header_keys,
+                check_view="expected_view_kind" in header_keys,
             )
             entry = {
                 "index": index,

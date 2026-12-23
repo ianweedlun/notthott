@@ -3760,7 +3760,7 @@ def _ask_html(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connecti
             '<p class="muted" style="margin-top:18px">Ask below and the answer lands here — echoed '
             "question, answer, and where it came from. Each question stands on its own.</p></div>"
         )
-    view = _ask_view(conn, query, world_conn)
+    view, raw_view = _ask_projection(conn, query, world_conn)
     cand_html = ""
     candidates = view.get("candidates") or []
     if candidates:
@@ -3793,7 +3793,7 @@ def _ask_html(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connecti
         '<div class="card"><div class="qecho">“' + escape(query) + '”</div>'
         + f'<div class="a-main">{escape(str(view.get("main") or ""))}</div>'
         + f'<div class="a-body">{escape(str(view.get("body") or ""))}</div>'
-        + cand_html + sugg_html + _ask_area_html(view.get("view") or {})
+        + cand_html + sugg_html + _ask_view_html(raw_view)
         + '<details><summary>Where this came from</summary><div class="trace">'
         + trace_html
         + f'</div><p class="muted" style="margin-top:10px">{escape(str(view.get("session_note") or ""))}</p></details>'
@@ -4262,6 +4262,42 @@ def _ask_clarify_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str
 
 
 
+def _ask_envelope_view(status: object, view: object) -> dict | None:
+    """HTTP `view` envelope (ASK-GRAPHICS-BRIEF §1.1): present only when the
+    status is `answered`/`partial`, else null. Shared fields are filled from
+    the kind's cap so every view kind carries the same envelope; existing
+    values are never overwritten. The engine's internal view is untouched
+    (eval/CLI still read area candidates and suggestions from it)."""
+    if status not in ("answered", "partial") or not isinstance(view, dict):
+        return None
+    out = dict(view)
+    cap = out.get("cap") or ask_engine.VIEW_CAPS.get(str(out.get("kind") or ""))
+    if cap is not None:
+        out.setdefault("cap", cap)
+    out.setdefault("alt", "")
+    total = out.get("total_matching")
+    out.setdefault(
+        "truncated",
+        bool(isinstance(total, int) and cap is not None and total > cap),
+    )
+    out.setdefault("rows", [])
+    out.setdefault("gaps", [])
+    out.setdefault("provenance", [])
+    return out
+
+
+def _ask_view_html(view: object) -> str:
+    """SSR dispatch shell for typed ask views (brief §3.1): render by
+    `kind` beside the existing area renderer. `map`/`route`/`chain`
+    renderers land in their own cards; unknown kinds render nothing —
+    a miss never shows a graphic."""
+    if not isinstance(view, dict):
+        return ""
+    if view.get("kind") == "area":
+        return _ask_area_html(view)
+    return ""
+
+
 def _ask_area_html(view: dict) -> str:
     """Server-rendered area synthesis: level-band bars + quest table.
 
@@ -4389,16 +4425,11 @@ def _ask_area_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, l
     return main, body, trace
 
 
-def _ask_view(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connection | None = None) -> dict:
-    """Project the deterministic ask engine onto a stable JSON shape.
-
-    The HTTP route is single-turn and stateless: it calls ``ask.ask`` with no
-    session, so there is no follow-up/correction carry-over between requests
-    (that lives in the CLI ``--session`` state). The engine is imported
-    unchanged; this only shapes its result into ``main``/``body``/``trace`` and
-    the build/provenance fields the other routes already carry. A miss is data,
-    not an HTTP error, so the caller still returns 200.
-    """
+def _ask_projection(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connection | None = None) -> tuple[dict, dict | None]:
+    """`(http_payload, raw_engine_view)`: the payload applies the §1.1
+    envelope rule (`view` null off answered/partial); SSR dispatch renders
+    from the raw engine view so area miss chips (candidates/suggestions)
+    keep their current behaviour."""
     result = ask_engine.ask(conn, query, world_conn=world_conn)
     status = result.get("status")
     intent = result.get("intent")
@@ -4421,7 +4452,7 @@ def _ask_view(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connecti
     else:
         main, body, trace = _ask_clarify_view(result, build, hotfix)
 
-    return {
+    payload = {
         "query": query,
         "status": status,
         "intent": intent,
@@ -4435,7 +4466,7 @@ def _ask_view(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connecti
             for s in (result.get("suggestions") or [])
         ],
         "rank": result.get("rank"),
-        "view": result.get("view"),
+        "view": _ask_envelope_view(status, result.get("view")),
         "session_mode": "stateless",
         "session_note": (
             "HTTP ask is single-turn; follow-up/correction resolution is CLI-only "
@@ -4445,6 +4476,22 @@ def _ask_view(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connecti
         "hotfix": hotfix,
         "exported_at": exported_at,
     }
+    raw_view = result.get("view") if isinstance(result.get("view"), dict) else None
+    return payload, raw_view
+
+
+def _ask_view(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connection | None = None) -> dict:
+    """Project the deterministic ask engine onto a stable JSON shape.
+
+    The HTTP route is single-turn and stateless: it calls ``ask.ask`` with no
+    session, so there is no follow-up/correction carry-over between requests
+    (that lives in the CLI ``--session`` state). The engine is imported
+    unchanged; this only shapes its result into ``main``/``body``/``trace`` and
+    the build/provenance fields the other routes already carry. A miss is data,
+    not an HTTP error, so the caller still returns 200.
+    """
+    payload, _raw_view = _ask_projection(conn, query, world_conn)
+    return payload
 
 
 class RateLimiter:

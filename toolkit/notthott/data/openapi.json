@@ -914,6 +914,17 @@
               }
             ]
           },
+          "view": {
+            "description": "Typed view envelope (brief §1.1): present only when `status` is `answered` or `partial`, otherwise null. The only kind in this version is `area`; `map`, `route`, and `chain` views land in later cards under the same shared fields (`kind`, `alt`, `rows`, `total_matching`, `cap`, `truncated`, `gaps`, `provenance`). Suggestions stay suggestions and never become the answer. No other top-level key is added.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AskAreaView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "session_mode": {
             "type": "string",
             "description": "Always `stateless`; the HTTP ask route carries no session.",
@@ -1191,15 +1202,18 @@
         "description": "Typed `area` answer: one synthesised zone+level lookup over the world layer. `rows` is capped (see `cap`) with `total_matching` always disclosed; `suggestions` (at most 2) appear only on a zero match; `gaps` name what the world layer does not hold instead of filling it in.",
         "required": [
           "kind",
+          "alt",
           "zone",
           "zone_candidates",
           "filters",
           "total_matching",
           "cap",
+          "truncated",
           "by_level_band",
           "rows",
           "suggestions",
-          "gaps"
+          "gaps",
+          "provenance"
         ],
         "properties": {
           "kind": {
@@ -1235,6 +1249,22 @@
           },
           "cap": {
             "type": "integer"
+          },
+          "alt": {
+            "type": "string",
+            "maxLength": 240,
+            "description": "Graphic text alternative (also the SVG aria-label in later view cards); deterministic, no timestamps."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when `total_matching` exceeds the rows shown under `cap`."
+          },
+          "provenance": {
+            "type": "array",
+            "description": "Human-readable provider/build strings for the rows shown, sorted and deduplicated.",
+            "items": {
+              "type": "string"
+            }
           },
           "by_level_band": {
             "type": "array",
