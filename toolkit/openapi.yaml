@@ -1142,7 +1142,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [item, spell, quest, npc, object, dungeon]
+          enum: [item, spell, quest, npc, object, zone, item_set, dungeon]
         id:
           type: integer
         name:
