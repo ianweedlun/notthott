@@ -194,6 +194,204 @@ def chain_facts(world: sqlite3.Connection) -> dict:
             "c4": (c4_nodes, c4_edges)}
 
 
+def _norm_area(name: str | None) -> str:
+    text = (name or "").strip().lower()
+    return text[4:] if text.startswith("the ") else text
+
+
+def locate_facts(conn: sqlite3.Connection, world: sqlite3.Connection) -> dict:
+    """Raw-SQL anchors for locate rows L1-L8 (brief section 2.2).
+
+    Declared rules duplicated independently here (same pattern as the chain
+    dedupe policy above): spawn pins are counted per spawn-key zone whose
+    ParentAreaID chain resolves through UiMapAssignment to the view UiMap;
+    quest objective targets are the flattened first ids of objective
+    positions 0..2 (npc/object/item) that resolve to a drawn NPC/object
+    spawn, anything else is the brief's `target_npc_missing` gap; flight
+    pins use the zone_map attribution rule (TaxiNodes name suffix resolved
+    against AreaTable: exact normalised match, else unique shortest
+    word-boundary prefix, continent-filtered, ancestor-chain intersect).
+    """
+    import json as _json
+
+    def spawns_of(nid: int) -> dict:
+        row = world.execute("SELECT spawns FROM npcs WHERE id = ?", (nid,)).fetchone()
+        if row is None or not row[0]:
+            return {}
+        try:
+            data = _json.loads(row[0])
+        except ValueError:
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def resolve_uimap(zone_id: int) -> int | None:
+        chain = []
+        seen = set()
+        cursor = int(zone_id)
+        while cursor and cursor not in seen:
+            chain.append(cursor)
+            seen.add(cursor)
+            prow = conn.execute(
+                "SELECT ParentAreaID FROM AreaTable WHERE ID = ?", (cursor,)).fetchone()
+            cursor = int(prow[0] or 0) if prow else 0
+        for area_id in chain:
+            found = conn.execute(
+                "SELECT UiMapID FROM UiMapAssignment WHERE AreaID = ? ORDER BY ID LIMIT 1",
+                (area_id,)).fetchone()
+            if found is not None:
+                return int(found[0])
+        return None
+
+    def pins_in_uimap(nid: int, uimap_id: int) -> int:
+        total = 0
+        for key, pts in spawns_of(nid).items():
+            try:
+                zkey = int(key)
+            except (TypeError, ValueError):
+                continue
+            if resolve_uimap(zkey) == uimap_id and isinstance(pts, list):
+                total += len(pts)
+        return total
+
+    def quest_row(qid: int) -> dict:
+        row = world.execute(
+            "SELECT id, zone, giver_npcs, finisher_npcs, objectives FROM quests WHERE id = ?",
+            (qid,)).fetchone()
+        assert row is not None, qid
+        return {"id": row[0], "zone": row[1],
+                "giver": _json.loads(row[2]) if row[2] else [],
+                "finisher": _json.loads(row[3]) if row[3] else [],
+                "objectives": _json.loads(row[4]) if row[4] else None}
+
+    def objective_targets(q: dict) -> list[int]:
+        targets: list[int] = []
+        for group in (q["objectives"] or [])[:3]:
+            if not isinstance(group, list):
+                continue
+            for item in group:
+                if isinstance(item, list) and item and isinstance(item[0], int):
+                    targets.append(item[0])
+        return targets
+
+    def npc_exists(nid: int) -> bool:
+        return world.execute(
+            "SELECT 1 FROM npcs WHERE id = ?", (nid,)).fetchone() is not None
+
+    # L1: Jitters (288) spawn key 10 -> Duskwood 1431, one pin.
+    assert spawns_of(288).get("10") == [[18.38, 56.37]], spawns_of(288)
+    assert resolve_uimap(10) == 1431
+    # L2: quest 6 in zone 9 (parent 12 -> Elwynn 1429); giver 823 spawns key 12.
+    q6 = quest_row(6)
+    assert q6["zone"] == 9 and resolve_uimap(9) == 1429 and resolve_uimap(12) == 1429
+    assert q6["giver"] == [823] and pins_in_uimap(823, 1429) == 1
+    # L3: quest 9 kill scope: giver 233 (1) + target 114 (35) in Westfall 1436.
+    q9 = quest_row(9)
+    assert q9["zone"] == 40 and resolve_uimap(40) == 1436
+    assert q9["giver"] == [233] and pins_in_uimap(233, 1436) == 1
+    assert objective_targets(q9) == [114] and pins_in_uimap(114, 1436) == 35
+    # L4: quest 5 do scope: giver 288 + finisher 272, objectives NULL.
+    q5 = quest_row(5)
+    assert q5["objectives"] is None and q5["zone"] == 10
+    assert q5["giver"] == [288] and q5["finisher"] == [272]
+    assert pins_in_uimap(288, 1431) == 1 and pins_in_uimap(272, 1431) == 1
+    # L6: quest 6 kill scope: giver/finisher 823 (1 pin); target 182 unresolved.
+    assert objective_targets(q6) == [182] and not npc_exists(182)
+
+    # L5: flight master attribution for zone 44 (Redridge Mountains / 1433).
+    areas = conn.execute(
+        "SELECT ID, AreaName_lang, ContinentID, ParentAreaID FROM AreaTable").fetchall()
+
+    def area_chain(start: int) -> set[int]:
+        chain, seen, cur = set(), set(), int(start)
+        while cur and cur not in seen:
+            chain.add(cur)
+            seen.add(cur)
+            prow = conn.execute(
+                "SELECT ParentAreaID FROM AreaTable WHERE ID = ?", (cur,)).fetchone()
+            cur = int(prow[0] or 0) if prow else 0
+        return chain
+
+    def suffix_areas(suffix: str, continent_id) -> set[int] | None:
+        target = _norm_area(suffix)
+        if not target:
+            return None
+        exact = [r for r in areas if _norm_area(r[1]) == target]
+        cands = exact
+        if not cands:
+            prefix = [r for r in areas if _norm_area(r[1]).startswith(target + " ")]
+            if not prefix:
+                return None
+            shortest = min(len(_norm_area(r[1])) for r in prefix)
+            cands = [r for r in prefix if len(_norm_area(r[1])) == shortest]
+            if len({_norm_area(r[1]) for r in cands}) > 1:
+                return None
+        if continent_id is not None:
+            same = [r for r in cands if r[2] == continent_id]
+            if same:
+                cands = same
+        return {int(r[0]) for r in cands}
+
+    flight44 = []
+    for nid, name, _x, _y, cont in conn.execute(
+            "SELECT ID, Name_lang, Pos_0, Pos_1, ContinentID FROM TaxiNodes ORDER BY ID"):
+        if ", " not in (name or ""):
+            continue
+        attributed = suffix_areas(name.rsplit(", ", 1)[1].strip(), cont)
+        if not attributed:
+            continue
+        chains = set()
+        for aid in attributed:
+            chains.update(area_chain(aid))
+        if chains & area_chain(44):
+            flight44.append(int(nid))
+    assert flight44 == [5], flight44
+    assert resolve_uimap(44) == 1433
+    arow = conn.execute(
+        "SELECT Region_0, Region_1, Region_3, Region_4 FROM UiMapAssignment "
+        "WHERE AreaID = 44 ORDER BY ID LIMIT 1").fetchone()
+    trow = conn.execute(
+        "SELECT Pos_0, Pos_1 FROM TaxiNodes WHERE ID = 5").fetchone()
+    min_x, min_y, max_x, max_y = (float(v) for v in arow)
+    pct = ((max_y - float(trow[1])) / (max_y - min_y) * 100.0,
+           (max_x - float(trow[0])) / (max_x - min_x) * 100.0)
+    assert (round(pct[0], 2), round(pct[1], 2)) == (25.34, 58.99), pct
+
+    # L7: ambiguous "Stormwind": declared pool = NPCs named <frag> or
+    # starting "<frag> ", taxi nodes whose name head is <frag>, and pool
+    # areas (AreaBit > 0, not prototype) named <frag> or starting "<frag> ".
+    frag = "Stormwind"
+    pool: list[tuple[str, int]] = []
+    for nid, name in world.execute("SELECT id, name FROM npcs ORDER BY id"):
+        low = (name or "").casefold()
+        if low == frag.casefold() or low.startswith(frag.casefold() + " "):
+            pool.append(("npc", int(nid)))
+    for nid, name in conn.execute("SELECT ID, Name_lang FROM TaxiNodes ORDER BY ID"):
+        if (name or "").split(", ", 1)[0].casefold() == frag.casefold():
+            pool.append(("taxi_node", int(nid)))
+    for aid, name in conn.execute(
+            "SELECT ID, AreaName_lang FROM AreaTable WHERE AreaName_lang IS NOT NULL "
+            "AND AreaName_lang != '' AND COALESCE(AreaBit, 0) > 0 "
+            "AND (COALESCE(Flags_1, 0) & 128) = 0 ORDER BY ID"):
+        low = (name or "").casefold()
+        if low == frag.casefold() or low.startswith(frag.casefold() + " "):
+            pool.append(("zone", int(aid)))
+    assert ("npc", 1423) in pool and ("npc", 68) in pool and ("taxi_node", 2) in pool, pool
+    assert len(pool) >= 2
+
+    # L8: explicit NPC id absent from the world layer.
+    assert not npc_exists(999999)
+
+    return {
+        "l1_pins": pins_in_uimap(288, 1431),
+        "l2_pins": pins_in_uimap(823, 1429),
+        "l3_pins": pins_in_uimap(233, 1436) + pins_in_uimap(114, 1436),
+        "l4_pins": pins_in_uimap(288, 1431) + pins_in_uimap(272, 1431),
+        "l5_pins": len(flight44),
+        "l6_pins": pins_in_uimap(823, 1429),
+        "pool": pool,
+    }
+
+
 def main() -> int:
     conn = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
     try:
@@ -229,6 +427,14 @@ def main() -> int:
         assert not world.execute(
             "SELECT 1 FROM quests WHERE title LIKE '%Nowhere%'").fetchone()
     finally:
+        world.close()
+
+    conn = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
+    world = sqlite3.connect(f"file:{WORLD_DB}?mode=ro", uri=True)
+    try:
+        locate = locate_facts(conn, world)
+    finally:
+        conn.close()
         world.close()
 
     def row(**kw: str) -> dict[str, str]:
@@ -378,6 +584,116 @@ def main() -> int:
             expected_status="not_found",
             expected_reason="quest_not_found",
             notes="SQL: no quest title and no item name contains 'Nowhere' in the pinned exports; view null.",
+        ),
+        # Locate rows L1-L8 (brief section 2.2, Card D): kind map/mode locate.
+        # Pin counts from locate_facts (raw world spawns joined through the
+        # client UiMapAssignment parent chain); gaps are the brief's codes.
+        row(
+            query="where is Jitters",
+            intent="map_locate",
+            entity_kind="npc", entity_id="288",
+            expected_status="answered",
+            notes="SQL: npcs 288 spawns key 10 = [[18.38,56.37]] (approx, world:questie); UiMapAssignment 10 -> 1431.",
+            expected_view_kind="map",
+            expected_view_mode="locate",
+            expected_view_zone_id="10",
+            expected_view_uimap_id="1431",
+            expected_view_focus_kind="npc",
+            expected_view_focus_id="288",
+            expected_view_pin_count=str(locate["l1_pins"]),
+            expected_view_truncated="0",
+        ),
+        row(
+            query="where is the giver of quest 6",
+            intent="map_locate",
+            entity_kind="quest", entity_id="6",
+            expected_status="answered",
+            notes="SQL: quests 6 zone 9 (parent 12 -> UiMap 1429); giver_npcs [823]; npcs 823 spawns key 12 = [[48.17,42.94]]; giver-only scope, 1 pin.",
+            expected_view_kind="map",
+            expected_view_mode="locate",
+            expected_view_zone_id="9",
+            expected_view_uimap_id="1429",
+            expected_view_focus_kind="quest",
+            expected_view_focus_id="6",
+            expected_view_pin_count=str(locate["l2_pins"]),
+            expected_view_truncated="0",
+        ),
+        row(
+            query="what do I kill for quest 9",
+            intent="map_locate",
+            entity_kind="quest", entity_id="9",
+            expected_status="answered",
+            notes="SQL: quests 9 zone 40 -> UiMap 1436; giver/finisher 233 (1 spawn); objectives [[[114]]], npcs 114 has 35 spawns under key 40; 36 pins.",
+            expected_view_kind="map",
+            expected_view_mode="locate",
+            expected_view_zone_id="40",
+            expected_view_uimap_id="1436",
+            expected_view_focus_kind="quest",
+            expected_view_focus_id="9",
+            expected_view_pin_count=str(locate["l3_pins"]),
+            expected_view_truncated="0",
+        ),
+        row(
+            query="what do I do for quest 5",
+            intent="map_locate",
+            entity_kind="quest", entity_id="5",
+            expected_status="answered",
+            notes="SQL: quests 5 zone 10 -> UiMap 1431, objectives NULL (quest_objectives_missing); giver 288 (1) + finisher 272 (1) = 2 pins.",
+            expected_view_kind="map",
+            expected_view_mode="locate",
+            expected_view_zone_id="10",
+            expected_view_uimap_id="1431",
+            expected_view_focus_kind="quest",
+            expected_view_focus_id="5",
+            expected_view_pin_count=str(locate["l4_pins"]),
+            expected_view_gap_codes="quest_objectives_missing",
+            expected_view_truncated="0",
+        ),
+        row(
+            query="where is the flight master in Redridge",
+            intent="map_locate",
+            entity_kind="zone", entity_id="44",
+            expected_status="answered",
+            notes="SQL: TaxiNodes 5 'Lakeshire, Redridge' attributed to area 44 (Redridge Mountains, UiMap 1433) projects to (25.34,58.99) client precision; exactly 1 attributed node.",
+            expected_view_kind="map",
+            expected_view_mode="locate",
+            expected_view_zone_id="44",
+            expected_view_uimap_id="1433",
+            expected_view_focus_kind="zone",
+            expected_view_focus_id="44",
+            expected_view_pin_count=str(locate["l5_pins"]),
+            expected_view_truncated="0",
+        ),
+        row(
+            query="what do I kill for quest 6",
+            intent="map_locate",
+            entity_kind="quest", entity_id="6",
+            expected_status="answered",
+            notes="SQL: quests 6 giver/finisher 823 (1 pin on UiMap 1429); objectives [null,null,[[182]]] target 182 has no npcs row (target_npc_missing), no pin drawn.",
+            expected_view_kind="map",
+            expected_view_mode="locate",
+            expected_view_zone_id="9",
+            expected_view_uimap_id="1429",
+            expected_view_focus_kind="quest",
+            expected_view_focus_id="6",
+            expected_view_pin_count=str(locate["l6_pins"]),
+            expected_view_gap_codes="target_npc_missing",
+            expected_view_truncated="0",
+        ),
+        row(
+            query="where is Stormwind",
+            intent="map_locate",
+            expected_status="ambiguous",
+            expected_reason="locate_ambiguous",
+            expected_candidate_ids=";".join(str(cid) for _kind, cid in locate["pool"]),
+            notes="SQL: declared candidate pool (NPCs named/starting 'Stormwind', taxi head 'Stormwind', pool areas) has >=2 entries incl. npc 1423, npc 68, taxi 2; ambiguous, view null, no map picked.",
+        ),
+        row(
+            query="where is NPC 999999",
+            intent="map_locate",
+            expected_status="not_found",
+            expected_reason="npc_not_found",
+            notes="SQL: no npcs row id=999999 in the pinned world export; not_found, view null, no graphic.",
         ),
     ]
 
