@@ -304,6 +304,13 @@ class LocateServerTests(unittest.TestCase):
         page = _ask_html(self.conn, "what do I kill for quest 6", self.world)
         self.assertIn("182", page)
         self.assertIn("no pin drawn", page)
+        # QA-25 RED-1: the answered-locate card copy itself (a-body) and the
+        # zero-pin layer chip carry the gap, not only the figure paragraph.
+        self.assertIn("Target item 182 is not in the world layer; no pin drawn.", page)
+        self.assertIn("Objective target (item 182):", page)
+        self.assertIn("none in table", page)
+        self.assertNotIn("pin(s)", page)
+        self.assertIn("1 pin on the", page)
         self.assertNotIn('/npcs/182', page)
         self.assertNotIn('/objects/182', page)
         self.assertNotIn('/items/182', page)
