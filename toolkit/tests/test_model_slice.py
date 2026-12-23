@@ -297,7 +297,7 @@ class ModelSliceTests(unittest.TestCase):
         self.assertEqual(status, 200)
         html = body.decode()
         self.assertIn("Model coverage", html)
-        self.assertIn("build=1.60.1.71542 locale=enUS layer=base", html)
+        self.assertIn("build=1.60.1.71619 locale=enUS layer=base+hotfix", html)
         self.assertIn("install-wide check pending", html)
         self.assertIn("148234", html)
         self.assertIn("no-model-in-export", html)

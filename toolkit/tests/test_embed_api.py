@@ -192,7 +192,7 @@ class EmbedApiContractTests(unittest.TestCase):
 
     def test_6_attribution_text_present(self):
         self.assertEqual(
-            EMBED_ATTRIBUTION, "Data: Notthott · WoW: Forever 1.60.1.71542"
+            EMBED_ATTRIBUTION, "Data: Notthott · WoW: Forever 1.60.1.71619"
         )
         status, headers, body = self._request("/embed/tooltips.js")
         self.assertEqual(status, 200)
@@ -202,7 +202,8 @@ class EmbedApiContractTests(unittest.TestCase):
         status, headers, page = self._request("/embed")
         self.assertEqual(status, 200)
         self.assertEqual(headers.get_content_type(), "text/html")
-        self.assertIn(EMBED_ATTRIBUTION, page)
+        # The docs page renders the served DB's build (fixture meta), not the fallback constant.
+        self.assertIn("Data: Notthott \u00b7 WoW: Forever 1.60.1.71542", page)
         self.assertIn("/api/v1/openapi.json", page)
         self.assertIn("/embed/tooltips.js", page)
         for kind, _, _, _, ident in KINDS:

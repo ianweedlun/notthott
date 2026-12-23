@@ -586,7 +586,7 @@ def _service_pins(wconn: sqlite3.Connection | None,
 def collect_zone_map(conn: sqlite3.Connection, wconn: sqlite3.Connection | None,
                      zone_id: int, *, eglink: sqlite3.Connection | None = None,
                      annot: sqlite3.Connection | None = None,
-                     client_build: str = "1.60.1.71542") -> dict[str, Any] | None:
+                     client_build: str = "1.60.1.71619") -> dict[str, Any] | None:
     """Assemble the zone-map payload, or None when the client tables are
     absent (plain-page fallback). Non-ok resolutions return a dict with
     state != "ok" and no layers."""
@@ -829,7 +829,7 @@ def render_zone_map_html(data: dict[str, Any], selected: set[str],
     layer_w, layer_h = resolved["layer"]
     zone_label = resolved.get("zone_name") or f"zone {zone_id}"
     layers = data["layers"]
-    client_build = data.get("client_build") or "1.60.1.71542"
+    client_build = data.get("client_build") or "1.60.1.71619"
 
     # --- focus resolution (all layers, selected or not) ---
     anchor_by_pin = _pin_anchor_ids(layers)
@@ -1297,7 +1297,7 @@ def _record_spawn_points(wconn: sqlite3.Connection | None, kind: str,
 def collect_record_map(conn: sqlite3.Connection,
                        wconn: sqlite3.Connection | None,
                        kind: str, ident: int, *,
-                       client_build: str = "1.60.1.71542") -> dict[str, Any]:
+                       client_build: str = "1.60.1.71619") -> dict[str, Any]:
     """Assemble the per-record spawn-map payload for one NPC/object.
 
     state is one of: "ok" (primary group has a UiMap; pins drawn),
@@ -1395,7 +1395,7 @@ def render_record_map_html(data: dict[str, Any], *, has_art: bool,
     """SSR spawn mini-map for one NPC/object record: figure + pin table,
     pan/zoom only with art (same controls/script as zone pages). Works
     with JS off; the table lists every pin on the mapped UiMap."""
-    client_build = data.get("client_build") or "1.60.1.71542"
+    client_build = data.get("client_build") or "1.60.1.71619"
     kind = data["kind"]
     ident = data["id"]
     prov_source = (f"pins: {_esc(data.get('source') or 'world:questie')} "

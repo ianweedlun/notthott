@@ -360,10 +360,10 @@ class RenderTests(unittest.TestCase):
         html = zone_map.render_zone_map_html(
             self.data, set(zone_map.LAYER_IDS), has_art=True, zone_id=44)
         self.assertIn('<img src="/map-art/1433.png"', html)
-        self.assertIn("art: client 1.60.1.71542 (display-only)", html)
+        self.assertIn("art: client 1.60.1.71619 (display-only)", html)
         self.assertIn("world:questie 5a68449a (target 1.60.1.69893)", html)
         self.assertIn("not all pins shown", html)
-        self.assertIn("pins: client 1.60.1.71542 TaxiNodes", html)
+        self.assertIn("pins: client 1.60.1.71619 TaxiNodes", html)
         # Map drawing is capped at 120, the table still lists pin index 149.
         self.assertIn('id="pin-givers-777-149-row"', html)
         self.assertIn("Foreman Oslow", html)
@@ -514,7 +514,7 @@ class RecordMapTests(unittest.TestCase):
         self.assertIn("pin-focused-row", html)
         self.assertIn('id="pin-spawns-341-0"', html)
         self.assertIn('id="pin-spawns-341-0-row"', html)
-        self.assertIn("art: client 1.60.1.71542 (display-only)", html)
+        self.assertIn("art: client 1.60.1.71619 (display-only)", html)
         self.assertIn("pins: world:questie 5a68449a (target 1.60.1.69893)", html)
         self.assertIn("data-zoom-in", html)
         self.assertIn('aria-live="polite"', html)
