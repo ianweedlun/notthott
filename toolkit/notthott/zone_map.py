@@ -39,6 +39,7 @@ MAX_PINS_SHOWN = 120
 
 LAYER_DEFS = (
     ("givers", "Quest givers"),
+    ("enders", "Quest enders"),
     ("flight-masters", "Flight masters"),
     ("dungeon-entrances", "Dungeon entrances"),
     ("services", "Innkeepers / vendors"),
@@ -50,6 +51,7 @@ LAYER_IDS = tuple(layer_id for layer_id, _ in LAYER_DEFS)
 # is never the only cue.
 _LAYER_STYLE = {
     "givers": ("G", "#2fbf71"),
+    "enders": ("E", "#7fe0b2"),
     "flight-masters": ("F", "#f2c14e"),
     "dungeon-entrances": ("D", "#c792ea"),
     "services": ("S", "#5aa9e6"),
@@ -284,43 +286,148 @@ def _spawn_points(wconn: sqlite3.Connection, npc_id: int,
     return _col(row, "name"), points
 
 
-def _giver_pins(wconn: sqlite3.Connection | None,
-                zone_id: int) -> tuple[list[dict], dict]:
-    info = {"total_givers": 0, "givers_without_spawns": 0}
+def _role_pins(wconn: sqlite3.Connection | None, zone_id: int, column: str,
+               layer_id: str, kind: str) -> tuple[list[dict], dict]:
+    """Quest giver (giver_npcs) / quest ender (finisher_npcs) pins from
+    world:NPC spawns keyed to this zone. Column is a fixed internal
+    identifier from this module, never user input."""
+    label = "givers" if layer_id == "givers" else "enders"
+    info = {f"total_{label}": 0, f"{label}_without_spawns": 0}
     if wconn is None or not _has_table(wconn, "quests"):
         return [], info
     source = world_source_label(wconn)
-    giver_ids: set[int] = set()
+    npc_ids: set[int] = set()
     for row in wconn.execute(
-            "SELECT giver_npcs FROM quests WHERE zone = ?", (zone_id,)):
-        for gid in _json(_col(row, "giver_npcs")) or []:
+            f"SELECT {column} FROM quests WHERE zone = ?", (zone_id,)):
+        for nid in _json(_col(row, column)) or []:
             try:
-                giver_ids.add(int(gid))
+                npc_ids.add(int(nid))
             except (TypeError, ValueError):
                 continue
-    info["total_givers"] = len(giver_ids)
+    info[f"total_{label}"] = len(npc_ids)
     pins = []
-    for gid in sorted(giver_ids):
-        name, points = _spawn_points(wconn, gid, zone_id)
+    for nid in sorted(npc_ids):
+        name, points = _spawn_points(wconn, nid, zone_id)
         if not points:
-            info["givers_without_spawns"] += 1
+            info[f"{label}_without_spawns"] += 1
             continue
         for idx, (x_pct, y_pct) in enumerate(points):
-            pins.append({
-                "layer": "givers", "kind": "quest giver", "id": gid,
-                "name": name or f"NPC {gid}", "x_pct": x_pct, "y_pct": y_pct,
+            pin = {
+                "layer": layer_id, "kind": kind, "id": nid,
+                "name": name or f"NPC {nid}", "x_pct": x_pct, "y_pct": y_pct,
                 "precision": "approx", "source": source,
-                "href": f"/npcs/{gid}", "point_index": idx,
-            })
+                "href": f"/npcs/{nid}", "point_index": idx,
+            }
+            if name is None:
+                pin["record_missing"] = True
+            pins.append(pin)
     return pins, info
 
 
-def _flight_pins(conn: sqlite3.Connection, region: tuple) -> list[dict]:
+def _giver_pins(wconn: sqlite3.Connection | None,
+                zone_id: int) -> tuple[list[dict], dict]:
+    return _role_pins(wconn, zone_id, "giver_npcs", "givers", "quest giver")
+
+
+def _ender_pins(wconn: sqlite3.Connection | None,
+                zone_id: int) -> tuple[list[dict], dict]:
+    return _role_pins(wconn, zone_id, "finisher_npcs", "enders", "quest ender")
+
+
+def _norm_area_name(name: str | None) -> str:
+    text = (name or "").strip().lower()
+    return text[4:] if text.startswith("the ") else text
+
+
+def _area_chain(conn: sqlite3.Connection, start_id: int) -> list[int]:
+    chain = []
+    seen: set[int] = set()
+    cursor = int(start_id or 0)
+    while cursor and cursor not in seen:
+        chain.append(cursor)
+        seen.add(cursor)
+        try:
+            prow = conn.execute(
+                "SELECT ParentAreaID FROM AreaTable WHERE ID = ?",
+                (cursor,)).fetchone()
+        except sqlite3.Error:
+            prow = None
+        cursor = int(_col(prow, "ParentAreaID") or 0) if prow else 0
+    return chain
+
+
+def _flight_area_ids(conn: sqlite3.Connection, suffix: str,
+                     continent_id) -> set[int] | None:
+    """Resolve a TaxiNodes name suffix against AreaTable (attribution
+    option (b), owner ruling Q7).
+
+    Exact normalised name match first (ignoring a leading "The "). If
+    no exact match, a unique shortest word-boundary prefix match
+    ("Redridge" -> "Redridge Mountains"). Candidates are filtered to
+    the node's containment when that leaves any, which drops phased
+    duplicate AreaTable rows. Returns None when unresolved/ambiguous
+    (transport/generic/quest-path nodes), else the candidate AreaIDs
+    (usually one)."""
+    target = _norm_area_name(suffix)
+    if not target:
+        return None
+    try:
+        rows = conn.execute(
+            "SELECT ID, AreaName_lang, ContinentID, ParentAreaID "
+            "FROM AreaTable").fetchall()
+    except sqlite3.Error:
+        return None
+    exact = [r for r in rows if _norm_area_name(_col(r, "AreaName_lang")) == target]
+    candidates = exact
+    if not candidates:
+        prefix = [r for r in rows
+                  if _norm_area_name(_col(r, "AreaName_lang")).startswith(target + " ")]
+        if not prefix:
+            return None
+        shortest = min(len(_norm_area_name(_col(r, "AreaName_lang"))) for r in prefix)
+        candidates = [r for r in prefix
+                      if len(_norm_area_name(_col(r, "AreaName_lang"))) == shortest]
+        if len({_norm_area_name(_col(r, "AreaName_lang")) for r in candidates}) > 1:
+            return None
+    if continent_id is not None:
+        same_continent = [r for r in candidates
+                          if _col(r, "ContinentID") == continent_id]
+        if same_continent:
+            candidates = same_continent
+    return {int(_col(r, "ID")) for r in candidates}
+
+
+def _flight_pins(conn: sqlite3.Connection, region: tuple,
+                 zone_id: int) -> tuple[list[dict], dict]:
+    """Flight masters attributed by TaxiNodes Name_lang suffix resolved
+    against AreaTable (option (b)); the suffix area (or its ancestor
+    chain) must meet this zone's parent chain. Region-box projection
+    alone is never used for membership (spike §2.2): it listed
+    Ironforge on The Barrens. Unresolvable nodes are excluded and
+    counted in info."""
+    info = {"total_nodes": 0, "excluded_unresolved": 0}
     pins = []
     if not _has_table(conn, "TaxiNodes"):
-        return pins
+        return pins, info
+    zone_chain = set(_area_chain(conn, zone_id))
     for row in conn.execute(
-            "SELECT ID, Name_lang, Pos_0, Pos_1 FROM TaxiNodes ORDER BY ID"):
+            "SELECT ID, Name_lang, Pos_0, Pos_1, ContinentID "
+            "FROM TaxiNodes ORDER BY ID"):
+        info["total_nodes"] += 1
+        name = _col(row, "Name_lang") or ""
+        if ", " not in name:
+            info["excluded_unresolved"] += 1
+            continue
+        suffix = name.rsplit(", ", 1)[1].strip()
+        area_ids = _flight_area_ids(conn, suffix, _col(row, "ContinentID"))
+        if not area_ids:
+            info["excluded_unresolved"] += 1
+            continue
+        attributed = set()
+        for area_id in area_ids:
+            attributed.update(_area_chain(conn, area_id))
+        if not (attributed & zone_chain):
+            continue
         world_x, world_y = _col(row, "Pos_0"), _col(row, "Pos_1")
         if world_x is None or world_y is None:
             continue
@@ -330,12 +437,12 @@ def _flight_pins(conn: sqlite3.Connection, region: tuple) -> list[dict]:
         nid = int(_col(row, "ID"))
         pins.append({
             "layer": "flight-masters", "kind": "flight master", "id": nid,
-            "name": _col(row, "Name_lang") or f"TaxiNode {nid}",
+            "name": name or f"TaxiNode {nid}",
             "x_pct": x_pct, "y_pct": y_pct, "precision": "client",
-            "source": "client TaxiNodes (world -> UiMap frame)", "href": None,
-            "point_index": 0,
+            "source": "client TaxiNodes (name-suffix -> AreaTable)",
+            "href": None, "point_index": 0,
         })
-    return pins
+    return pins, info
 
 
 def _poi_pins(conn: sqlite3.Connection, zone_id: int,
@@ -492,7 +599,8 @@ def collect_zone_map(conn: sqlite3.Connection, wconn: sqlite3.Connection | None,
     uimap_id = resolved["uimap_id"]
 
     giver_pins, giver_info = _giver_pins(wconn, zone_id)
-    flight_pins = _flight_pins(conn, region)
+    ender_pins, ender_info = _ender_pins(wconn, zone_id)
+    flight_pins, flight_info = _flight_pins(conn, region, zone_id)
     dungeon_pins, dungeon_note = _dungeon_pins(conn, annot, uimap_id)
     service_pins, service_notes = _service_pins(wconn, eglink, zone_id, uimap_id)
     poi_pins = _poi_pins(conn, zone_id, region)
@@ -516,11 +624,28 @@ def collect_zone_map(conn: sqlite3.Connection, wconn: sqlite3.Connection | None,
     add("givers", "Quest givers", giver_pins,
         f"pins: {world_source_label(wconn)} — zone % (approximate)", giver_note)
 
-    flight_note = None
-    if not flight_pins:
-        flight_note = "no flight masters (TaxiNodes) project inside this zone's UiMap region"
+    ender_note = None
+    if wconn is None:
+        ender_note = "quest ender layer unavailable — world layer not wired"
+    elif ender_info["total_enders"] and ender_info["enders_without_spawns"]:
+        ender_note = (f"{ender_info['enders_without_spawns']} of "
+                      f"{ender_info['total_enders']} distinct quest enders have no "
+                      f"spawn points keyed to zone {zone_id} (not drawn)")
+    add("enders", "Quest enders", ender_pins,
+        f"pins: {world_source_label(wconn)} — zone % (approximate)", ender_note)
+
+    flight_note = (
+        f"attribution by TaxiNodes name-suffix resolved against "
+        f"AreaTable (option b); {flight_info['excluded_unresolved']} of "
+        f"{flight_info['total_nodes']} TaxiNodes excluded — suffix "
+        f"unresolved or ambiguous (transport/generic/quest-path nodes). "
+        f"Flight networks are faction-specific; this list does not imply "
+        f"cross-faction routes.")
+    if not _has_table(conn, "TaxiNodes"):
+        flight_note = "no TaxiNodes table in the client export"
     add("flight-masters", "Flight masters", flight_pins,
-        f"pins: {client_source} TaxiNodes (world -> UiMap frame)", flight_note)
+        f"pins: {client_source} TaxiNodes (name-suffix -> AreaTable attribution)",
+        flight_note)
 
     dungeon_prov = "pins: annot:cjber dungeon entrances (client projection)"
     dungeon_layer_note = dungeon_note
@@ -564,24 +689,58 @@ def parse_pin_selection(raw: str | None) -> set[str]:
     return {part.strip() for part in raw.split(",") if part.strip() in LAYER_IDS}
 
 
-def _chip_url(zone_id: int, current: set[str], toggle: str) -> str:
+FOCUS_KINDS = ("npc", "object", "taxinode", "poi", "dungeon")
+
+# layer_id -> ?focus= kind for that layer's pins.
+_LAYER_FOCUS_KIND = {
+    "givers": "npc",
+    "enders": "npc",
+    "flight-masters": "taxinode",
+    "dungeon-entrances": "dungeon",
+    "services": "npc",
+    "pois": "poi",
+}
+
+
+def parse_focus(raw: str | None) -> tuple[str, int | None] | None:
+    """?focus=<kind>-<id> (e.g. npc-288, taxinode-5). Returns
+    (kind, id) or (kind, None) for a malformed id; None when absent
+    or the kind is unknown."""
+    if not raw or "-" not in raw:
+        return None
+    kind, _, ident = raw.partition("-")
+    kind = kind.strip().lower()
+    if kind not in FOCUS_KINDS:
+        return None
+    try:
+        return kind, int(ident)
+    except ValueError:
+        return kind, None
+
+
+def _chip_url(zone_id: int, current: set[str], toggle: str,
+              focus_raw: str | None = None) -> str:
     new = set(current)
     if toggle in new:
         new.discard(toggle)
     else:
         new.add(toggle)
     ordered = [layer_id for layer_id in LAYER_IDS if layer_id in new]
+    suffix = f"&focus={focus_raw}" if focus_raw else ""
     if not ordered:
-        return f"/zones/{zone_id}?pins=none"
+        return f"/zones/{zone_id}?pins=none{suffix}"
     if set(ordered) == set(LAYER_IDS):
-        return f"/zones/{zone_id}"
-    return f"/zones/{zone_id}?pins={','.join(ordered)}"
+        return f"/zones/{zone_id}" + (f"?focus={focus_raw}" if focus_raw else "")
+    return f"/zones/{zone_id}?pins={','.join(ordered)}{suffix}"
 
 
 def _pin_shape(layer_id: str, cx: float, cy: float, scale: float) -> str:
     """SVG shape centred at (cx, cy); scale is 1 visual unit per pct-ish
     unit (layer px in art mode, pct in schematic mode)."""
     r = 13 * scale
+    if layer_id == "enders":
+        return (f'<polygon points="{cx:.1f},{cy - r:.1f} {cx + r:.1f},{cy:.1f} '
+                f'{cx:.1f},{cy + r:.1f} {cx - r:.1f},{cy:.1f}"/>')
     if layer_id == "flight-masters":
         return (f'<polygon points="{cx:.1f},{cy - r:.1f} {cx + r:.1f},{cy + r:.1f} '
                 f'{cx - r:.1f},{cy + r:.1f}"/>')
@@ -594,22 +753,71 @@ def _pin_shape(layer_id: str, cx: float, cy: float, scale: float) -> str:
 
 
 def render_zone_map_html(data: dict[str, Any], selected: set[str],
-                         *, has_art: bool, zone_id: int) -> str:
+                         *, has_art: bool, zone_id: int,
+                         focus: tuple[str, int | None] | None = None,
+                         focus_raw: str | None = None,
+                         art_ext: str = "png",
+                         art_cropped: bool = False) -> str:
     """SSR map figure + filter chips + pin table. Works with JS off;
     the table lists every pin in the selected layers even when the
-    map itself is capped."""
+    map itself is capped. With art, a vanilla-JS pan/zoom enhancement
+    (no external library) scales img+SVG as one unit; schematic mode
+    has no zoom. Pin cards reuse the .notthott-tip grammar and carry
+    no hover-only facts (everything is also in the pin table).
+
+    art_cropped: the served image is already the declared layer crop
+    (1002x668 style-1 / 512x512 style-4), so it fills the frame at
+    100% width. Full-canvas art is scaled canvas/layer % as in v0.
+    """
     resolved = data["resolved"]
     uimap_id = resolved["uimap_id"]
     layer_w, layer_h = resolved["layer"]
     zone_label = resolved.get("zone_name") or f"zone {zone_id}"
     layers = data["layers"]
+    client_build = data.get("client_build") or "1.60.1.71542"
+
+    # --- focus resolution (all layers, selected or not) ---
+    focus_kind, focus_id = focus if focus else (None, None)
+    focus_matches: list[tuple[dict, dict]] = []
+    if focus_kind and focus_id is not None:
+        for layer in layers:
+            if _LAYER_FOCUS_KIND.get(layer["id"]) != focus_kind:
+                continue
+            for pin in layer["pins"]:
+                if pin.get("id") == focus_id:
+                    focus_matches.append((layer, pin))
+    focused_anchor_ids = {
+        (f'pin-{layer["id"]}-{pin["id"] if pin["id"] is not None else "x"}'
+         f'-{pin["point_index"]}')
+        for layer, pin in focus_matches if layer["id"] in selected
+    }
+    focus_note = None
+    if focus_raw:
+        if not focus_matches:
+            focus_note = (f'No pin for {_esc(focus_raw)} on this map — '
+                          'no pin with that focus id exists in any layer '
+                          'for this zone.')
+        elif not focused_anchor_ids:
+            layer_names = ", ".join(
+                layer["label"] for layer, _pin in focus_matches)
+            focus_note = (f'Focused pin {_esc(focus_raw)} exists on this '
+                          f'map ({_esc(layer_names)}) but that layer is '
+                          'not selected by ?pins= — add the layer to '
+                          '?pins= to highlight the pin and its table row.')
+        else:
+            _fl, fpin = focus_matches[0]
+            focus_note = (f'Focused pin: {_esc(fpin["name"])} '
+                          f'({_esc(fpin["kind"])}) at '
+                          f'{fpin["x_pct"]:.2f}%, {fpin["y_pct"]:.2f}% '
+                          f'({_esc(fpin["precision"])}; '
+                          f'{_esc(fpin["source"])}).')
 
     # --- filter chips (plain links, SSR re-render) ---
     chips = []
     for layer in layers:
         active = layer["id"] in selected
         pressed = "true" if active else "false"
-        url = _chip_url(zone_id, selected, layer["id"])
+        url = _chip_url(zone_id, selected, layer["id"], focus_raw)
         suffix = f' {layer["total"]}' if layer["total"] else " 0 (none in data)"
         chips.append(
             f'<a class="zone-chip{" on" if active else ""}" href="{_esc(url)}" '
@@ -637,52 +845,96 @@ def render_zone_map_html(data: dict[str, Any], selected: set[str],
     alt = (f"Map of {_esc(zone_label)} (UiMap {uimap_id}) with "
            f"{len(shown_pins)} pins shown: {alt_pins}")[:1000]
 
-    def pin_el(layer: dict, pin: dict, cx: float, cy: float, scale: float) -> str:
+    def pin_el(layer: dict, pin: dict, cx: float, cy: float, scale: float,
+               hit_r: float) -> str:
         letter, fill = _LAYER_STYLE[layer["id"]]
         title = (f'{pin["name"]} — {pin["kind"]} at {pin["x_pct"]:.2f}%, '
                  f'{pin["y_pct"]:.2f}% ({pin["precision"]}; {pin["source"]})')
         anchor_id = (f'pin-{layer["id"]}-{pin["id"] if pin["id"] is not None else "x"}'
                      f'-{pin["point_index"]}')
-        hit_r = 30 * scale
+        is_focused = anchor_id in focused_anchor_ids
+        ring = ""
+        if is_focused:
+            rr = 20 * scale
+            ring = (f'<circle class="pin-focus-ring" cx="{cx:.1f}" cy="{cy:.1f}" '
+                    f'r="{rr:.1f}" fill="none" stroke="#5eb98a" '
+                    f'stroke-width="{3 * scale:.1f}" pointer-events="none"/>')
+        missing = "true" if pin.get("record_missing") else "false"
+        data_attrs = (
+            f' data-pin-kind="{_esc(pin["kind"])}"'
+            f' data-pin-name="{_esc(pin["name"])}"'
+            f' data-pin-id="{pin["id"] if pin["id"] is not None else ""}"'
+            f' data-pin-x="{pin["x_pct"]:.2f}" data-pin-y="{pin["y_pct"]:.2f}"'
+            f' data-pin-precision="{_esc(pin["precision"])}"'
+            f' data-pin-source="{_esc(pin["source"])}"'
+            f' data-pin-layer="{_esc(layer["id"])}"'
+            f' data-pin-missing="{missing}"'
+            f' data-pin-build="{_esc(client_build)}"')
         inner = (
-            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{hit_r:.1f}" fill="rgba(0,0,0,0)"/>'
-            f'<g fill="{fill}" stroke="#101418" stroke-width="{2 * scale:.1f}">'
+            f'<circle class="pin-hit" cx="{cx:.1f}" cy="{cy:.1f}" r="{hit_r:.1f}" fill="rgba(0,0,0,0)"/>'
+            f'{ring}'
+            f'<g class="pin-shape" fill="{fill}" stroke="#101418" stroke-width="{2 * scale:.1f}">'
             f'{_pin_shape(layer["id"], cx, cy, scale)}</g>'
             f'<text x="{cx:.1f}" y="{cy:.1f}" dy="{8 * scale:.1f}" text-anchor="middle" '
             f'font-size="{15 * scale:.1f}" font-weight="700" fill="#101418" '
             f'pointer-events="none">{letter}</text>')
+        cls = "zone-pin pin-focused" if is_focused else "zone-pin"
         if pin.get("href"):
-            return (f'<a href="{_esc(pin["href"])}" id="{anchor_id}">'
+            return (f'<a class="{cls}" href="{_esc(pin["href"])}" id="{anchor_id}"{data_attrs}>'
                     f'<title>{_esc(title)}</title>{inner}</a>')
-        return f'<g id="{anchor_id}"><title>{_esc(title)}</title>{inner}</g>'
+        return (f'<g class="{cls}" id="{anchor_id}" tabindex="0" '
+                f'aria-label="{_esc(title)}"{data_attrs}>'
+                f'<title>{_esc(title)}</title>{inner}</g>')
 
+    controls_html = ""
+    zoom_script = ""
     if has_art:
-        art_url = f"/map-art/{uimap_id}.png"
+        art_url = f"/map-art/{uimap_id}.{art_ext}"
         canvas_w, canvas_h = resolved["canvas"]
-        # Frame aspect = declared layer; img is the full tile canvas
-        # (style 1: 1024x768 with right/bottom padding), scaled so the
-        # layer crop fills the frame exactly and padding is clipped.
-        img_w_pct = canvas_w / layer_w * 100.0
+        if art_cropped:
+            img_style = "width:100%;height:100%;display:block"
+            img_w, img_h = layer_w, layer_h
+        else:
+            img_w_pct = canvas_w / layer_w * 100.0
+            img_style = f"width:{img_w_pct:.2f}%;height:auto;display:block"
+            img_w, img_h = canvas_w, canvas_h
         svg_pins = []
         for layer, pin in shown_pins:
             px, py = pct_to_layer_px(pin["x_pct"], pin["y_pct"], layer_w, layer_h)
-            svg_pins.append(pin_el(layer, pin, px, py, 1.0))
+            # Hit diameter 68 layer-px = ~24px at a 358px-wide column
+            # (390px viewport): 68 * 358/1002 = 24.3px.
+            svg_pins.append(pin_el(layer, pin, px, py, 1.0, 34.0))
         figure_inner = (
-            f'<div class="zone-map-frame" style="position:relative;'
+            f'<div class="zone-map-frame zone-map-zoomable" style="position:relative;'
             f'aspect-ratio:{layer_w}/{layer_h};overflow:hidden;background:#181c20">'
-            f'<img src="{art_url}" alt="{alt}" width="{canvas_w}" height="{canvas_h}" '
-            f'style="width:{img_w_pct:.2f}%;height:auto;display:block" loading="lazy" decoding="async">'
+            f'<div class="zone-zoom-inner" style="position:absolute;inset:0">'
+            f'<img src="{art_url}" alt="{alt}" width="{img_w}" height="{img_h}" '
+            f'style="{img_style}" loading="lazy" decoding="async">'
             f'<svg viewBox="0 0 {layer_w} {layer_h}" preserveAspectRatio="xMidYMid meet" '
             f'style="position:absolute;inset:0;width:100%;height:100%" '
-            f'role="img" aria-label="{alt}">{"".join(svg_pins)}</svg></div>')
-        art_caption = f'art: client {data["client_build"]} (display-only)'
+            f'role="img" aria-label="{alt}">{"".join(svg_pins)}</svg></div></div>')
+        art_caption = f'art: client {client_build} (display-only)'
+        controls_html = (
+            '<div class="zone-map-controls">'
+            '<button type="button" class="zone-map-btn" data-zoom-in '
+            'aria-label="Zoom in">+</button>'
+            '<button type="button" class="zone-map-btn" data-zoom-out '
+            'aria-label="Zoom out">−</button>'
+            '<button type="button" class="zone-map-btn" data-zoom-reset '
+            'aria-label="Reset zoom">Reset</button>'
+            '<span class="zone-zoom-status" aria-live="polite" '
+            'data-zoom-status>Zoom 100%</span>'
+            '<span class="muted">Drag, pinch, wheel or double-click to '
+            'pan/zoom. Arrow keys zoom/pan, Home and Escape reset.</span>'
+            '</div>')
+        zoom_script = _ZONE_MAP_SCRIPT
     else:
         grid_lines = []
         for tick in range(0, 101, 25):
             grid_lines.append(
                 f'<line x1="{tick}" y1="0" x2="{tick}" y2="100" stroke="#3a4249"/>'
                 f'<line x1="0" y1="{tick}" x2="100" y2="{tick}" stroke="#3a4249"/>')
-        svg_pins = [pin_el(layer, pin, pin["x_pct"], pin["y_pct"], 0.013)
+        svg_pins = [pin_el(layer, pin, pin["x_pct"], pin["y_pct"], 0.013, 3.4)
                     for layer, pin in shown_pins]
         figure_inner = (
             f'<div class="zone-map-frame" style="position:relative;'
@@ -691,10 +943,12 @@ def render_zone_map_html(data: dict[str, Any], selected: set[str],
             f'style="position:absolute;inset:0;width:100%;height:100%" '
             f'role="img" aria-label="{alt}">{"".join(grid_lines)}{"".join(svg_pins)}</svg></div>')
         art_caption = ("map art unavailable — schematic grid (art: client "
-                       f'{data["client_build"]} (display-only) not served for UiMap {uimap_id})')
+                       f'{client_build} (display-only) not served for UiMap {uimap_id})')
 
     # --- provenance + layer notes ---
     prov_lines = [f"<p>{_esc(art_caption)}</p>"]
+    if focus_note:
+        prov_lines.append(f'<p class="zone-focus-note">{focus_note}</p>')
     for layer in layers:
         prov_lines.append(f"<p>{_esc(layer['provenance'])}</p>")
         if layer.get("note"):
@@ -715,8 +969,9 @@ def render_zone_map_html(data: dict[str, Any], selected: set[str],
                 name_cell = (f'<a href="{_esc(pin["href"])}" id="{anchor_id}-row">{name}</a>')
             else:
                 name_cell = f'<span id="{anchor_id}-row">{name}</span>'
+            row_class = ' class="pin-focused-row"' if anchor_id in focused_anchor_ids else ""
             rows.append(
-                f'<tr><td>{name_cell} ({_esc(pin["kind"])})'
+                f'<tr{row_class}><td>{name_cell} ({_esc(pin["kind"])})'
                 f'<br><span class="muted">#{pin["id"] if pin["id"] is not None else "—"}</span></td>'
                 f'<td>{_esc(layer["id"])}</td>'
                 f'<td>{pin["x_pct"]:.2f}, {pin["y_pct"]:.2f}</td>'
@@ -734,11 +989,195 @@ def render_zone_map_html(data: dict[str, Any], selected: set[str],
         table_html = ('<p class="muted">No pins in the selected layers for '
                       'this zone.</p>')
 
+    pin_card_script = _ZONE_PIN_CARD_SCRIPT
     return (
         '<section class="zone-map"><h2>Map</h2>'
         f'<figure style="margin:0">{figure_inner}'
         f'<figcaption>{"".join(prov_lines)}</figcaption></figure>'
-        f'{chips_html}{table_html}</section>')
+        f'{controls_html}{chips_html}{table_html}'
+        f'{zoom_script}{pin_card_script}</section>')
+
+
+_ZONE_MAP_SCRIPT = """
+<script>
+(function () {
+  var section = document.currentScript.closest('.zone-map');
+  var frame = section.querySelector('.zone-map-frame');
+  var inner = section.querySelector('.zone-zoom-inner');
+  var status = section.querySelector('[data-zoom-status]');
+  if (!frame || !inner) return;
+  var scale = 1, tx = 0, ty = 0, dragged = false;
+  function clampPan() {
+    var w = frame.clientWidth, h = frame.clientHeight;
+    tx = Math.min(0, Math.max(w - w * scale, tx));
+    ty = Math.min(0, Math.max(h - h * scale, ty));
+  }
+  function apply() {
+    clampPan();
+    inner.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + scale + ')';
+    if (status) status.textContent = 'Zoom ' + Math.round(scale * 100) + '%';
+  }
+  function zoomAt(factor, cx, cy) {
+    var rect = frame.getBoundingClientRect();
+    var px = cx == null ? rect.left + rect.width / 2 : cx;
+    var py = cy == null ? rect.top + rect.height / 2 : cy;
+    var next = Math.min(4, Math.max(1, scale * factor));
+    if (next === scale) return;
+    var lx = px - rect.left, ly = py - rect.top;
+    tx = lx - (lx - tx) * (next / scale);
+    ty = ly - (ly - ty) * (next / scale);
+    scale = next;
+    if (scale === 1) { tx = 0; ty = 0; }
+    apply();
+  }
+  function reset() { scale = 1; tx = 0; ty = 0; apply(); }
+  var pointers = new Map(), pinchDist = 0, lastX = 0, lastY = 0, moved = false;
+  frame.addEventListener('pointerdown', function (e) {
+    pointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+    frame.setPointerCapture(e.pointerId);
+    lastX = e.clientX; lastY = e.clientY; moved = false;
+    if (pointers.size === 2) {
+      var pts = Array.from(pointers.values());
+      pinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    }
+  });
+  frame.addEventListener('pointermove', function (e) {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
+    if (pointers.size === 2) {
+      var pts = Array.from(pointers.values());
+      var d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      if (pinchDist > 0) zoomAt(d / pinchDist, (pts[0].x + pts[1].x) / 2, (pts[0].y + pts[1].y) / 2);
+      pinchDist = d; moved = true; return;
+    }
+    var dx = e.clientX - lastX, dy = e.clientY - lastY;
+    if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
+    if (moved && scale > 1) { tx += dx; ty += dy; apply(); }
+    lastX = e.clientX; lastY = e.clientY;
+  });
+  function endPointer(e) {
+    if (moved) { dragged = true; setTimeout(function () { dragged = false; }, 0); }
+    pointers.delete(e.pointerId); pinchDist = 0;
+  }
+  frame.addEventListener('pointerup', endPointer);
+  frame.addEventListener('pointercancel', endPointer);
+  frame.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX, e.clientY);
+  }, {passive: false});
+  frame.addEventListener('dblclick', function (e) {
+    if (scale > 1) reset(); else zoomAt(2.5, e.clientX, e.clientY);
+  });
+  section.querySelector('[data-zoom-in]').addEventListener('click', function () { zoomAt(1.5); });
+  section.querySelector('[data-zoom-out]').addEventListener('click', function () { zoomAt(1 / 1.5); });
+  section.querySelector('[data-zoom-reset]').addEventListener('click', reset);
+  section.addEventListener('keydown', function (e) {
+    var step = Math.max(frame.clientWidth, frame.clientHeight) * 0.15;
+    if (e.key === 'Escape') { reset(); }
+    else if (e.key === '+' || e.key === '=') { zoomAt(1.5); }
+    else if (e.key === '-' || e.key === '_') { zoomAt(1 / 1.5); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); zoomAt(1.25); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); zoomAt(1 / 1.25); }
+    else if (e.key === 'ArrowLeft') { tx += step; apply(); }
+    else if (e.key === 'ArrowRight') { tx -= step; apply(); }
+    else if (e.key === 'Home') { e.preventDefault(); reset(); }
+  });
+  var focused = section.querySelector('.pin-focused');
+  if (focused) {
+    focused.addEventListener('click', function () {
+      setTimeout(function () { focused.focus({preventScroll: true}); }, 0);
+    });
+  }
+  window.__zoneMapDragged = function () { return dragged; };
+  apply();
+})();
+</script>
+"""
+
+_ZONE_PIN_CARD_SCRIPT = """
+<script>
+(function () {
+  var section = document.currentScript.closest('.zone-map');
+  initPinCards(section);
+  function initPinCards(scope) {
+    var tip = document.createElement('div');
+    tip.className = 'notthott-tip zone-pin-card';
+    tip.id = 'zone-pin-card';
+    tip.setAttribute('role', 'tooltip');
+    tip.hidden = true;
+    document.body.appendChild(tip);
+    var current = null;
+    function el(tag, cls, text) {
+      var n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (text != null) n.textContent = text;
+      return n;
+    }
+    function hide() {
+      if (current) current.removeAttribute('aria-describedby');
+      current = null; tip.hidden = true;
+    }
+    function position(anchor) {
+      var rect = anchor.getBoundingClientRect();
+      var w = tip.offsetWidth, h = tip.offsetHeight;
+      var left = Math.min(Math.max(8, rect.left), Math.max(8, window.innerWidth - w - 8));
+      var top = rect.bottom + 8;
+      if (top + h > window.innerHeight - 8) top = rect.top - h - 8;
+      if (top < 8) top = 8;
+      tip.style.left = left + 'px'; tip.style.top = top + 'px';
+    }
+    function show(anchor) {
+      var d = anchor.dataset;
+      tip.textContent = '';
+      tip.appendChild(el('div', 'nt-kind', (d.pinKind || '') + (d.pinId ? ' \\u00b7 ' + d.pinId : '')));
+      tip.appendChild(el('div', 'nt-name', d.pinName || 'Pin'));
+      if (d.pinMissing === 'true') {
+        tip.appendChild(el('div', 'nt-missing', 'Not available in this build'));
+      }
+      tip.appendChild(el('div', 'nt-fact', 'Layer: ' + (d.pinLayer || '')));
+      tip.appendChild(el('div', 'nt-fact', 'Zone %: ' + d.pinX + ', ' + d.pinY));
+      tip.appendChild(el('div', 'nt-fact', 'Precision: ' + (d.pinPrecision || '')));
+      var prov = el('div', 'nt-prov', (d.pinSource || '') + ' \\u00b7 Data: Notthott \\u00b7 WoW: Forever ' + (d.pinBuild || ''));
+      tip.appendChild(prov);
+      tip.hidden = false;
+      anchor.setAttribute('aria-describedby', tip.id);
+      current = anchor;
+      position(anchor);
+    }
+    function onFocus(e) {
+      var pin = e.target.closest ? e.target.closest('.zone-pin') : null;
+      if (pin) show(pin);
+    }
+    scope.addEventListener('focusin', onFocus);
+    scope.addEventListener('focus', onFocus, true);
+    scope.addEventListener('focusout', function (e) {
+      if (current && !scope.contains(e.relatedTarget)) hide();
+    });
+    scope.addEventListener('mouseover', function (e) {
+      var pin = e.target.closest('.zone-pin');
+      if (pin && !(window.__zoneMapDragged && window.__zoneMapDragged())) show(pin);
+    });
+    scope.addEventListener('mouseout', function (e) {
+      var pin = e.target.closest('.zone-pin');
+      if (pin && current === pin && document.activeElement !== pin) hide();
+    });
+    scope.addEventListener('click', function (e) {
+      var pin = e.target.closest('.zone-pin');
+      if (!pin) return;
+      if (window.__zoneMapDragged && window.__zoneMapDragged()) { e.preventDefault(); return; }
+      if (pin.tagName.toLowerCase() === 'a' && current !== pin) {
+        e.preventDefault(); show(pin); return;
+      }
+      if (pin.tagName.toLowerCase() === 'g') { e.preventDefault(); show(pin); }
+    }, true);
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') hide();
+    });
+    window.addEventListener('resize', function () { if (current) position(current); });
+  }
+})();
+</script>
+"""
 
 
 def render_zone_state_html(resolved: dict[str, Any]) -> str:
