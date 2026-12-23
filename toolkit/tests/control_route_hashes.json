@@ -1,0 +1,163 @@
+{
+  "base_sha": "84552bd41651041a76fde189409778452c635dc710a1cac7a68200f234738562",
+  "code_sha_env": "84552bd41651041a76fde189409778452c635dc710a1cac7a68200f234738562",
+  "build": "1.60.1.71619",
+  "routes": {
+    "/": {
+      "status": 200,
+      "sha256": "ca9ab5ebc675289876a2a96f0ee5492707c74dca4bf5b633263c492567d01bdf",
+      "bytes": 54803,
+      "normalized_retrieved_at": false
+    },
+    "/ask?q=what+is+the+item+level+of+Worn+Shortsword%3F": {
+      "status": 200,
+      "sha256": "6fc779d205f19eb0dff2cbc3cf1c132548cb2c64ec8b9a87c0bbeaa9291ec863",
+      "bytes": 53978,
+      "normalized_retrieved_at": false
+    },
+    "/ask?q=what+level+should+I+be+for+Uldaman%3F": {
+      "status": 200,
+      "sha256": "b283821af86c5fb14264be3c5eadae4d8d5da05581fee6d01c8fdbd946f73ee2",
+      "bytes": 54429,
+      "normalized_retrieved_at": false
+    },
+    "/quests/5": {
+      "status": 200,
+      "sha256": "b2b1c1e1c30d9264cb5d44cdc472c642cd451e343a83231b4ce214703977753f",
+      "bytes": 60962,
+      "normalized_retrieved_at": false
+    },
+    "/items/19019": {
+      "status": 200,
+      "sha256": "31d5a12f98cfd63d795e39b0b093155475f965d0b99a516d83ac5b3ec6543912",
+      "bytes": 65297,
+      "normalized_retrieved_at": false
+    },
+    "/items/733": {
+      "status": 200,
+      "sha256": "950d718b2c2b9488e5b93340aa2ae88ee5f3733d39034fb648a345c14ce31afb",
+      "bytes": 57212,
+      "normalized_retrieved_at": false
+    },
+    "/npcs/2671": {
+      "status": 200,
+      "sha256": "d8510a0ff85d36a3a9121d8c10609ec01579f7a4e2eb99200f83f8a03b9bae13",
+      "bytes": 65876,
+      "normalized_retrieved_at": false
+    },
+    "/zones/12": {
+      "status": 200,
+      "sha256": "ac64236d8796fe8f693bf4c9d7811d7866b6551845097c4b093e7e0658c34435",
+      "bytes": 115816,
+      "normalized_retrieved_at": false
+    },
+    "/zones/12?pins=rares": {
+      "status": 200,
+      "sha256": "ec884507079b20f6282789b14b72f753f6b9b92831c9ab0f9bfee3f16ffac6e8",
+      "bytes": 73900,
+      "normalized_retrieved_at": false
+    },
+    "/zones/44": {
+      "status": 200,
+      "sha256": "dbb8c7ad1ce24b29fb85547e56c82adb9062f1e88fe7ff9fa2c2a3310fd87b0e",
+      "bytes": 116685,
+      "normalized_retrieved_at": false
+    },
+    "/zones/44?pins=rares": {
+      "status": 200,
+      "sha256": "57910d9541a950c7e3af71056c3998020c56e53b99096ee619739ba91f75723a",
+      "bytes": 78014,
+      "normalized_retrieved_at": false
+    },
+    "/dungeons/2921": {
+      "status": 200,
+      "sha256": "a4c5bf99bbfe1def062ea5ca48ad2032072928fcd1df33e944d39ccd87595693",
+      "bytes": 57191,
+      "normalized_retrieved_at": false
+    },
+    "/search?q=Jitters": {
+      "status": 200,
+      "sha256": "c16c42a9fc1a9c4107e6dd35ec3e8da06fdc5bb92c713cfad6d32be0e7a27013",
+      "bytes": 55153,
+      "normalized_retrieved_at": false
+    },
+    "/coverage": {
+      "status": 200,
+      "sha256": "85b7455566b0443d9d5a8fda13388e50f4527d9c94faffd677d77583a2251078",
+      "bytes": 67852,
+      "normalized_retrieved_at": true
+    },
+    "/models/coverage": {
+      "status": 200,
+      "sha256": "15a393bc31d5e544fd59e71ddabc6ebced3f001b389084c40dd9cb8668fe3bc9",
+      "bytes": 204557,
+      "normalized_retrieved_at": false
+    },
+    "/api/v1/items/19019": {
+      "status": 200,
+      "sha256": "57fb053dcfe8ac139658b7cb0964e128f16de816cd1a6cea9a55be511b7e41c7",
+      "bytes": 3910,
+      "normalized_retrieved_at": false
+    },
+    "/api/v1/spells/87": {
+      "status": 200,
+      "sha256": "b9bfd9a27899a554706d1230fc66eabacd899c4dda1c546bbd18e771910da44a",
+      "bytes": 1857,
+      "normalized_retrieved_at": false
+    },
+    "/api/v1/quests/5": {
+      "status": 200,
+      "sha256": "fde0f1ce959943d8e8f119b0e101abd426d45c5c5a7f2bfde94469775325bc3d",
+      "bytes": 9468,
+      "normalized_retrieved_at": false
+    },
+    "/api/v1/npcs/2671": {
+      "status": 200,
+      "sha256": "c7d4411d36ccb7d4b1145d9cbb90a56729d3bf473d1023f8d2f10c8ba4f4400d",
+      "bytes": 5819,
+      "normalized_retrieved_at": false
+    },
+    "/api/v1/zones/12": {
+      "status": 200,
+      "sha256": "0d5b9e13eb80e4416c77f11ec0f68bad85f76343f8d8b1375c5e6b559539928e",
+      "bytes": 2036,
+      "normalized_retrieved_at": false
+    },
+    "/api/v1/search?q=Jitters": {
+      "status": 200,
+      "sha256": "68e8392a17cfc8f7d9f19a5c16efcdcf83d93117a2e4246ace98ea93d5b74fed",
+      "bytes": 759,
+      "normalized_retrieved_at": false
+    },
+    "/api/v1/manifest": {
+      "status": 200,
+      "sha256": "ea6e0f60e0f478f5cddbc9a629cf42c5698732ba43ab6e9ff9b5a6e9f853bf50",
+      "bytes": 1700,
+      "normalized_retrieved_at": false
+    },
+    "/api/v1/ask?q=what+is+the+item+level+of+Worn+Shortsword%3F": {
+      "status": 200,
+      "sha256": "52e40cb4d7014cd07f099b050f97c6af5ed30b0f482145ddc2e0d3f8f6a5e990",
+      "bytes": 906,
+      "normalized_retrieved_at": false
+    },
+    "/api/v1/coverage": {
+      "status": 200,
+      "sha256": "457a78ad0143b7259052467306d780ca5de78cf4033f05193736443bdd2823e9",
+      "bytes": 20275,
+      "normalized_retrieved_at": true
+    },
+    "/api/v1/openapi.json": {
+      "status": 200,
+      "sha256": "4ad5790eeeed43b44a10689b748e8a3b79cf23f5de56e90d00915c28086ce752",
+      "bytes": 169286,
+      "normalized_retrieved_at": false
+    },
+    "/embed/tooltips.js": {
+      "status": 200,
+      "sha256": "c3966aa9474abd205e85db25a7cdf67d623048d391339156c52e454f57510485",
+      "bytes": 8687,
+      "normalized_retrieved_at": false
+    }
+  }
+}
