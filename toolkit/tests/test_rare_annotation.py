@@ -67,14 +67,14 @@ EXPECTED = {
 
 def _payload(entries=ENTRIES, *, data_hash=rare_annotation.DATA_HASH,
              meta_build=rare_annotation.META_BUILD, declared=None,
-             target_build=rare_annotation.TARGET_BUILD):
+             artifact_build=rare_annotation.ARTIFACT_BUILD):
     return {
         "meta": {
             "hash": data_hash,
             "build": meta_build,
             "counts": {"rarenpc": len(entries) if declared is None else declared},
         },
-        "sbuild": {"build": target_build},
+        "sbuild": {"build": artifact_build},
         "rarenpc": {str(k): v for k, v in entries.items()},
     }
 
@@ -167,7 +167,7 @@ class RareAnnotationTests(unittest.TestCase):
             for r in rows:
                 self.assertEqual(r[1], "community:foreverdb")
                 self.assertEqual(r[2], rare_annotation.SOURCE_COMMIT)
-                self.assertEqual(r[3], "1.60.1.71542")
+                self.assertEqual(r[3], rare_annotation.TARGET_BUILD)
                 self.assertEqual(r[4], "rare")
                 self.assertEqual(r[5], GENERATED_AT)
                 ev = json.loads(r[7])
@@ -187,7 +187,8 @@ class RareAnnotationTests(unittest.TestCase):
             labelled = conn.execute(
                 "SELECT COUNT(*) FROM npc_rare_status"
                 " WHERE rare_src='community:foreverdb'"
-                " AND rare_build='1.60.1.71542'").fetchone()[0]
+                " AND rare_build=?",
+                (rare_annotation.TARGET_BUILD,)).fetchone()[0]
             self.assertEqual(labelled, 8)
             meta = dict(conn.execute("SELECT key, value FROM rare_manifest"))
             self.assertEqual(json.loads(meta["counts_json"]), EXPECTED)
@@ -198,6 +199,9 @@ class RareAnnotationTests(unittest.TestCase):
         self.assertEqual(doc["ids"], [101, 102, 103, 104, 105, 106])
         self.assertEqual(doc["counts"], EXPECTED)
         self.assertEqual(doc["source"], "community:foreverdb")
+        self.assertEqual(doc["artifact_build"], rare_annotation.ARTIFACT_BUILD)
+        self.assertEqual(doc["target_build"], rare_annotation.TARGET_BUILD)
+        self.assertIn("2026-12-23 re-measure", doc["remeasure_note"])
 
     def test_drift_refuses_writes_nothing_and_dry_run_prints_table(self):
         bad = dict(EXPECTED, rarenpc_total=7)
@@ -238,7 +242,7 @@ class RareAnnotationTests(unittest.TestCase):
             _payload(data_hash="deadbeef"),
             _payload(meta_build="2099-01-01"),
             _payload(declared=99),
-            _payload(target_build="9.9.9"),
+            _payload(artifact_build="9.9.9"),
             _payload({101: {"r": 3, "lv": [1, 2], "z": {}, "i": []}}),
             _payload({101: {"r": 2, "lv": [1], "z": {}, "i": []}}),
         ]
@@ -272,7 +276,7 @@ class RareOracleTests(unittest.TestCase):
             {"rare_npc": [(i,) for i in ids],
              "rare_manifest": [("source", source),
                                ("source_commit", rare_annotation.SOURCE_COMMIT),
-                               ("target_build", "1.60.1.71542")]})
+                               ("target_build", rare_annotation.TARGET_BUILD)]})
         return path
 
     def _build(self, rare=None):
@@ -289,11 +293,13 @@ class RareOracleTests(unittest.TestCase):
             rows = {r["id"]: r for r in conn.execute("SELECT * FROM npcs")}
             self.assertEqual(rows[501]["rare_status"], "listed")
             self.assertEqual(rows[501]["rare_src"], "community:foreverdb")
-            self.assertEqual(rows[501]["rare_build"], "1.60.1.71542")
+            self.assertEqual(rows[501]["rare_build"],
+                             rare_annotation.TARGET_BUILD)
             self.assertEqual(rows[502]["rare_status"], "not_listed")
             self.assertEqual(rows[502]["rare_src"], "community:foreverdb")
             meta = dict(conn.execute("SELECT key, value FROM oracle_meta"))
-            self.assertEqual(meta["rare_target_build"], "1.60.1.71542")
+            self.assertEqual(meta["rare_target_build"],
+                             rare_annotation.TARGET_BUILD)
             self.assertEqual(meta["rules_version"], "1")
         finally:
             conn.close()
@@ -321,7 +327,12 @@ class RareManifestTests(unittest.TestCase):
         doc = json.loads(path.read_text(encoding="utf-8"))
         self.assertEqual(doc["source"], "community:foreverdb")
         self.assertEqual(doc["source_commit"], rare_annotation.SOURCE_COMMIT)
-        self.assertEqual(doc["target_build"], "1.60.1.71542")
+        self.assertEqual(doc["target_build"], "1.60.1.71619")
+        self.assertEqual(doc["target_build"], rare_annotation.TARGET_BUILD)
+        self.assertEqual(doc["artifact_build"], "1.60.1.71542")
+        self.assertEqual(doc["artifact_build"], rare_annotation.ARTIFACT_BUILD)
+        self.assertEqual(doc["previous_target_build"], "1.60.1.71542")
+        self.assertIn("no count moved", doc["remeasure_note"])
         self.assertEqual(doc["counts"], rare_annotation.EXPECTED_COUNTS)
         self.assertEqual(len(doc["ids"]), 414)
         self.assertEqual(doc["ids"], sorted(set(doc["ids"])))

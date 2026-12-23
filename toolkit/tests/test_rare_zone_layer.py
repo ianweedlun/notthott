@@ -27,7 +27,7 @@ from notthott import zone_map  # noqa: E402
 from notthott.server import make_server  # noqa: E402
 from test_zone_map import make_client, make_world  # noqa: E402
 
-BUILD = "1.60.1.71542"
+BUILD = "1.60.1.71619"
 COMMIT = "c739c0abd6a98f0e31c386e0c980b3390ca6abd8"
 # World coords inside the Redridge region box (TaxiNode anchor in
 # test_zone_map): project to ~25.34%, 58.99% on UiMap 1433.
@@ -238,7 +238,7 @@ class RareLayerTests(unittest.TestCase):
         self.assertIn("unavailable", html.split("Rare (ForeverDB)")[1][:80])
         # Build drift: annotation built for another build.
         path = str(Path(self.tmp.name) / "oracle-drift.sqlite")
-        make_oracle(path, rare_build="1.60.1.71619")
+        make_oracle(path, rare_build="1.60.1.71542")
         oconn = sqlite3.connect(path)
         oconn.row_factory = sqlite3.Row
         try:
@@ -260,10 +260,19 @@ class RareLayerTests(unittest.TestCase):
         self.assertEqual(counts["zone_12"], 5)
         self.assertEqual(counts["zone_44"], 8)
         self.assertEqual(counts["rarenpc_total"], 414)
+        self.assertEqual(counts["in_questie"], 374)
+        self.assertEqual(counts["spawn_either"], 391)
         self.assertEqual(counts["spawn_none"], 23)
         self.assertEqual(len(manifest["ids"]), 414)
         self.assertEqual(manifest["source"], "community:foreverdb")
         self.assertEqual(manifest["target_build"], BUILD)
+        # 71619 re-measure: artifact still mined at 71542, counts
+        # re-derived unchanged (see manifest remeasure_note).
+        self.assertEqual(manifest["artifact_build"], "1.60.1.71542")
+        self.assertEqual(
+            manifest["previous_target_build"], "1.60.1.71542")
+        self.assertIn("2026-12-23 re-measure at 1.60.1.71619",
+                      manifest["remeasure_note"])
 
     def test_parse_selection_includes_rares(self):
         self.assertEqual(zone_map.parse_pin_selection("rares"), {"rares"})
@@ -280,6 +289,17 @@ class RareHttpTests(unittest.TestCase):
         self.oracle = str(root / "oracle.sqlite")
         self.polestar = str(root / "polestar.sqlite")
         make_client(self.client)
+        # The HTTP handler derives client_build from the client _meta
+        # (make_db pins 71542); align the fixture to the annotation
+        # pin so the rare layer is not in designed drift.
+        _meta_conn = sqlite3.connect(self.client)
+        try:
+            _meta_conn.execute(
+                "UPDATE _meta SET value=? WHERE key='build_version'",
+                (BUILD,))
+            _meta_conn.commit()
+        finally:
+            _meta_conn.close()
         make_world(self.world)
         extend_world(self.world)
         make_oracle(self.oracle)

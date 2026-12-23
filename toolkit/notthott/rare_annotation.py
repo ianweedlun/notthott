@@ -69,7 +69,19 @@ from typing import Any, Iterable
 LAYER = "community:foreverdb"
 SOURCE = LAYER
 SOURCE_COMMIT = "c739c0abd6a98f0e31c386e0c980b3390ca6abd8"
-TARGET_BUILD = "1.60.1.71542"
+# Annotation target = served build pin.  Re-measured 2026-12-23 at the
+# 71619 re-pin (see REMEASURE_NOTE): every count below was re-derived
+# against the 71619 client export / existing oracle+world layers and
+# matched the 71542 values exactly, so EXPECTED_COUNTS is unchanged in
+# value but is now the 71619 measurement, not a carried-forward one.
+TARGET_BUILD = "1.60.1.71619"
+PREVIOUS_TARGET_BUILD = "1.60.1.71542"
+# sbuild.build inside the pinned forever.json artifact: the build the
+# annotation was mined at.  The artifact has not been re-issued for
+# 71619 (same commit/hash), so target and artifact builds now differ
+# deliberately; both are recorded in the manifest rather than the
+# gate silently passing on either.
+ARTIFACT_BUILD = "1.60.1.71542"
 DATA_HASH = "0c26da723291724e"
 META_BUILD = "2026-12-22"
 # sha256 of the pinned forever.json.gz (same pin as annot_foreverdb).
@@ -77,7 +89,7 @@ EXPECTED_SHA256 = "939f51a1ed5f7631f6b1d846d6a086f279ff295ff356447a597c4ba79632e
 DEFAULT_SRC = "/home/ian/notthott-external/forever.json.gz"
 DEFAULT_DATA_DIR = "/home/ian/notthott-data"
 DEFAULT_OUT_NAME = "rare-annotation-c739c0ab.sqlite"
-DEFAULT_CLIENT_DB = "/home/ian/notthott-data/wowf-1.60.1.71542.sqlite"
+DEFAULT_CLIENT_DB = "/home/ian/notthott-data/wowf-1.60.1.71619.sqlite"
 DEFAULT_QUESTIE_DB = "/home/ian/notthott-data/world-questie-5a68449a377a-v2.sqlite"
 DEFAULT_POLESTAR_DB = "/home/ian/notthott-data/world-polestar-2026.12.1.sqlite"
 DEFAULT_ORACLE_DB = "/home/ian/notthott-data/oracle-v1-2026-12-22.sqlite"
@@ -87,6 +99,8 @@ TOOL = "notthott rare-annotation (rare_annotation.py)"
 # artifact/export, with the one correction documented in the module
 # docstring (Polestar spawns counted on kind='npc' rows: 362, not the
 # any-kind 366; either-spawn 391 and none 23 follow arithmetically).
+# Re-derived 2026-12-23 at TARGET_BUILD 1.60.1.71619 (see
+# REMEASURE_NOTE): values unchanged vs the 71542 measurement.
 EXPECTED_COUNTS = {
     "rarenpc_total": 414,
     "r2": 129,
@@ -122,6 +136,32 @@ DISCREPANCY_NOTE = (
     "filter; counting kind='npc' rows (as the oracle does) gives "
     "362/414, 391/414 and 23/414. Both are recorded; the npc-kind "
     "numbers are the headline counts."
+)
+
+# Dated re-measure record for the 71619 re-pin (brief §4.5: rebuild on
+# 71619 re-measures and records drift rather than silently reusing).
+# Measured 2026-12-23: joins re-derived against wowf-1.60.1.71619
+# (Creature ID set identical to 71542: 190 IDs, 0 overlap change) and
+# the existing oracle/world layers (a 71619-client oracle probe gave
+# identical NPC id/name/zone sets, 15,829 rows).  Result: no count
+# moved vs the 71542 manifest (414 total, 374 in Questie, 362/366
+# Polestar spawns, 391 either-spawn, 23 none, 0 in client Creature,
+# zones 5/8/25/11); the ID list is unchanged.  The only drift is the
+# pin itself: target_build 1.60.1.71542 -> 1.60.1.71619, while the
+# pinned artifact's sbuild remains 1.60.1.71542 (ARTIFACT_BUILD).
+REMEASURE_NOTE = (
+    "2026-12-23 re-measure at 1.60.1.71619: all counts re-derived "
+    "against the 71619 client export and the existing oracle/world "
+    "layers; no count moved vs the 1.60.1.71542 manifest (414 total, "
+    "129 r=2 / 285 r=4, 374 in Questie, 362 npc-kind / 366 any-kind "
+    "Polestar spawns, 391 either-spawn, 23 none, 0 in client "
+    "Creature, 341 non-zero oracle zone, zones 12/44/17/331 = "
+    "5/8/25/11, oracle 15,829). Creature ID set is identical between "
+    "the 71542 and 71619 exports (190 IDs) and a 71619-client oracle "
+    "probe reproduced the same NPC id/name/zone sets. Drift vs the "
+    "previous manifest is the pin only: target_build "
+    "1.60.1.71542 -> 1.60.1.71619; the pinned artifact's "
+    "sbuild.build remains 1.60.1.71542."
 )
 
 
@@ -177,7 +217,10 @@ def load_rarenpc(src: str | Path) -> tuple[dict[int, dict[str, Any]], dict[str, 
 
     Accepts the gzipped artifact or a plain JSON file.  Gates before
     any join/write: ``meta.hash``/``meta.build``/``meta.counts.rarenpc``,
-    ``sbuild.build`` equals the target build, ``rarenpc`` entry shapes
+    ``sbuild.build`` equals the artifact build (:data:`ARTIFACT_BUILD`;
+    the build the annotation was mined at, which may differ from the
+    served :data:`TARGET_BUILD` after a re-pin — see
+    :data:`REMEASURE_NOTE`), ``rarenpc`` entry shapes
     (``r`` in {2, 4}, ``lv`` a 2-list of ints, ``z`` an object,
     ``i`` a list), and unique positive integer IDs.
     """
@@ -228,9 +271,9 @@ def load_rarenpc(src: str | Path) -> tuple[dict[int, dict[str, Any]], dict[str, 
             f"table holds {len(node)} entries"
         )
     sbuild = payload.get("sbuild") if isinstance(payload.get("sbuild"), dict) else {}
-    if str(sbuild.get("build", "")) != TARGET_BUILD:
+    if str(sbuild.get("build", "")) != ARTIFACT_BUILD:
         raise RareAnnotationError(
-            f"sbuild.build mismatch: expected {TARGET_BUILD}, "
+            f"sbuild.build mismatch: expected {ARTIFACT_BUILD}, "
             f"artifact says {sbuild.get('build')!r}"
         )
     entries: dict[int, dict[str, Any]] = {}
@@ -508,6 +551,8 @@ def build_manifest(
         "data_hash": str(meta.get("hash", DATA_HASH)),
         "meta_build": str(meta.get("build", META_BUILD)),
         "target_build": target_build,
+        "artifact_build": ARTIFACT_BUILD,
+        "previous_target_build": PREVIOUS_TARGET_BUILD,
         "source_sha256": source_sha256,
         "retrieved_at": retrieved_at,
         "tool": TOOL,
@@ -517,10 +562,13 @@ def build_manifest(
             for label, value in denominator_table(counts)
         ],
         "discrepancy_note": DISCREPANCY_NOTE,
+        "remeasure_note": REMEASURE_NOTE,
         "caveats": [
             "community annotation, not client data",
-            "not_listed is not 'not rare': the 414 are curated, not exhaustive",
-            "92 Polestar rank 2/4 IDs are not curated and are excluded",
+            f"not_listed is not 'not rare': the "
+            f"{counts.get('rarenpc_total')} are curated, not exhaustive",
+            f"{counts.get('polestar_rank24_not_curated')} Polestar rank 2/4 "
+            f"IDs are not curated and are excluded",
         ],
         "ids": sorted(entries),
     }
@@ -608,6 +656,7 @@ def build_rare_annotation(
         "source": SOURCE,
         "source_commit": commit,
         "target_build": TARGET_BUILD,
+        "artifact_build": ARTIFACT_BUILD,
         "data_hash": str(meta.get("hash", DATA_HASH)),
         "meta_build": str(meta.get("build", META_BUILD)),
         "source_sha256": file_sha256,
@@ -703,6 +752,8 @@ def build_rare_annotation(
                 "source": SOURCE,
                 "source_commit": commit,
                 "target_build": TARGET_BUILD,
+                "artifact_build": ARTIFACT_BUILD,
+                "previous_target_build": PREVIOUS_TARGET_BUILD,
                 "data_hash": str(meta.get("hash", DATA_HASH)),
                 "meta_build": str(meta.get("build", META_BUILD)),
                 "source_sha256": file_sha256,
@@ -711,6 +762,7 @@ def build_rare_annotation(
                 "counts_json": _canon(counts),
                 "manifest_json": _canon(manifest),
                 "discrepancy_note": DISCREPANCY_NOTE,
+                "remeasure_note": REMEASURE_NOTE,
             }
             conn.executemany(
                 "INSERT INTO rare_manifest VALUES (?,?)",
