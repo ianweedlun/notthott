@@ -139,7 +139,10 @@ class DesignPortTests(unittest.TestCase):
         finally:
             conn.close()
         self.assertIn("Template variables", body)
-        self.assertIn("not resolved in this view", body)
+        # Deliberate copy update (SPELL-TOOLTIP-BRIEF §4.3): the generic
+        # "not resolved in this view" is replaced by the honest per-cause
+        # state; this fixture has no SpellEffect table, so "not in export".
+        self.assertIn("not in export", body)
         panel = body.split("Template variables", 1)[1].split("<details>", 1)[0]
         self.assertNotIn("client:SpellEffect", panel)
 
