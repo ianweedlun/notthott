@@ -406,6 +406,196 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/quests:
+    get:
+      operationId: listQuests
+      summary: List quests with the same browse filters as the HTML index
+      description: |
+        JSON parity for `GET /quests`: zone, quest level band (0-60; stored
+        levels above 60 count as 60) and side, using the same predicates,
+        validation and 400s as the HTML index. `zone=unknown`,
+        `side=unknown` and `level_unknown=unknown` match rows with no value
+        recorded for that column (offered only when the wired layer carries
+        the column; the world layer has no side). Negative zone IDs are
+        valid filter values. Unknown query parameters are ignored, as on
+        the HTML index. `total` is the full filtered count and `pages` the
+        last page at this `page_size`; a page beyond the last is a 404
+        (`page_not_found`), matching the HTML index. Without a readable
+        quest layer (`--oracle`, else `--world-db`) the route returns 503
+        (`oracle_unavailable`/`world_unavailable`).
+      parameters:
+        - name: zone
+          in: query
+          required: false
+          description: Quest zone (AreaTable ID, may be negative for unnamed zones), or `unknown` for quests with no zone recorded.
+          schema:
+            oneOf:
+              - type: integer
+              - type: string
+                enum: [unknown]
+        - name: level_min
+          in: query
+          required: false
+          description: Quest level at least (stored levels above 60 count as 60).
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 60
+        - name: level_max
+          in: query
+          required: false
+          description: Quest level at most (stored levels above 60 count as 60).
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 60
+        - name: side
+          in: query
+          required: false
+          description: '0 = both factions, 1 = Alliance, 2 = Horde, or `unknown` for quests with no side recorded. Offered only when the wired layer carries a side column (Oracle).'
+          schema:
+            oneOf:
+              - type: integer
+                enum: [0, 1, 2]
+              - type: string
+                enum: [unknown]
+        - name: level_unknown
+          in: query
+          required: false
+          description: '`unknown` matches quests with no level recorded.'
+          schema:
+            type: string
+            enum: [unknown]
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          required: false
+          description: Same page-size contract as the HTML index (default 50, maximum 100).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: One filtered page of quests, in browse order (blank names last, then name, then ID)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuestList'
+        '400':
+          description: Invalid filter values (same rules as the HTML index; `errors` lists each reason)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Page beyond the last page (`page_not_found`, with `page`, `last_page` and `total`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Quest layer unavailable (`world_unavailable`/`oracle_unavailable`, or `unavailable`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/items:
+    get:
+      operationId: listItems
+      summary: List items with the same browse filters as the HTML index
+      description: |
+        JSON parity for `GET /items`: quality, slot, item level band and
+        class, using the same predicates, validation and 400s as the HTML
+        index. `slot=0` is the Non-equippable bucket (InventoryType 0).
+        Quality and level filters read ItemSparse, so rows with no sparse
+        row cannot match them; slot and class read Item. Unknown query
+        parameters are ignored, as on the HTML index. `total` is the full
+        filtered count and `pages` the last page at this `page_size`; a
+        page beyond the last is a 404 (`page_not_found`), matching the
+        HTML index.
+      parameters:
+        - name: quality
+          in: query
+          required: false
+          description: ItemSparse OverallQualityID.
+          schema:
+            type: integer
+        - name: slot
+          in: query
+          required: false
+          description: Item InventoryType; 0 is the Non-equippable bucket.
+          schema:
+            type: integer
+            minimum: 0
+        - name: class
+          in: query
+          required: false
+          description: Item ClassID.
+          schema:
+            type: integer
+        - name: level_min
+          in: query
+          required: false
+          description: Item level at least (ItemSparse).
+          schema:
+            type: integer
+            minimum: 0
+        - name: level_max
+          in: query
+          required: false
+          description: Item level at most (ItemSparse).
+          schema:
+            type: integer
+            minimum: 0
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          required: false
+          description: Same page-size contract as the HTML index (default 50, maximum 100).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: One filtered page of items, in browse order (blank names last, then name, then ID)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemList'
+        '400':
+          description: Invalid filter values (same rules as the HTML index; `errors` lists each reason)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Page beyond the last page (`page_not_found`, with `page`, `last_page` and `total`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Source export unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/search:
     get:
       operationId: search
@@ -690,6 +880,130 @@ components:
         retry_after:
           type: integer
           description: Seconds to wait before retrying a rate-limited request.
+        errors:
+          type: array
+          items:
+            type: string
+          description: Human-readable validation reasons (browse-list `invalid_filters`).
+        page:
+          type: integer
+          description: Requested page (browse-list `page_not_found`).
+        last_page:
+          type: integer
+          description: Last valid page (browse-list `page_not_found`).
+        total:
+          type: integer
+          description: Full filtered count (browse-list `page_not_found`).
+    QuestListHit:
+      type: object
+      required: [id, name, path, detail]
+      properties:
+        id:
+          type: integer
+        name:
+          type: [string, 'null']
+          description: Quest title, or null when the layer records no name.
+        path:
+          type: string
+          description: Same-origin record URL (`/quests/{id}`).
+        detail:
+          type: string
+          description: Labelled browse detail (zone, level, side) as shown on the HTML index; empty when nothing is recorded.
+        zone_id:
+          type: ['null', integer]
+        level:
+          type: ['null', integer]
+        side:
+          type: ['null', integer]
+    ItemListHit:
+      type: object
+      required: [id, name, path, detail]
+      properties:
+        id:
+          type: integer
+        name:
+          type: [string, 'null']
+          description: Item display name, or null when the item has no ItemSparse row/name.
+        path:
+          type: string
+          description: Same-origin record URL (`/items/{id}`).
+        detail:
+          type: string
+          description: Labelled browse detail (quality, item level, slot, class) as shown on the HTML index; empty when nothing is recorded.
+        quality_id:
+          type: ['null', integer]
+        item_level:
+          type: ['null', integer]
+        slot_id:
+          type: ['null', integer]
+        class_id:
+          type: ['null', integer]
+    QuestList:
+      type: object
+      required: [kind, filters, page, page_size, total, pages, count, results]
+      properties:
+        kind:
+          type: string
+          enum: [quest]
+        filters:
+          type: object
+          additionalProperties: true
+          description: Filter values actually applied (integers, or `unknown` for the NULL sentinels); empty when unfiltered.
+        page:
+          type: integer
+          minimum: 1
+        page_size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          minimum: 0
+          description: Full filtered count, identical to the HTML index count for the same query string.
+        pages:
+          type: integer
+          minimum: 1
+        count:
+          type: integer
+          minimum: 0
+          description: Rows returned on this page.
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuestListHit'
+    ItemList:
+      type: object
+      required: [kind, filters, page, page_size, total, pages, count, results]
+      properties:
+        kind:
+          type: string
+          enum: [item]
+        filters:
+          type: object
+          additionalProperties: true
+          description: Filter values actually applied; empty when unfiltered.
+        page:
+          type: integer
+          minimum: 1
+        page_size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          minimum: 0
+          description: Full filtered count, identical to the HTML index count for the same query string.
+        pages:
+          type: integer
+          minimum: 1
+        count:
+          type: integer
+          minimum: 0
+          description: Rows returned on this page.
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ItemListHit'
     SearchHit:
       type: object
       description: |
