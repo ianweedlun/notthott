@@ -319,6 +319,10 @@ _SHELL_CSS = """
   .ttcard .tt-desc { color: #d6d9de; margin-top: 6px; white-space: pre-line; overflow-wrap: anywhere; }
   .ttcard .tt-aura { color: #7fd48f; margin-top: 6px; white-space: pre-line; }
   .ttcard .tt-partial { color: var(--amber); font-size: 12px; margin-top: 5px; font-style: italic; }
+  .ttcard .src-chip { font-size: 11px; font-family: var(--mono); color: #b6bbc3; border: 1px solid var(--line2);
+    border-radius: 999px; padding: 0 6px; margin-left: 5px; white-space: nowrap; vertical-align: middle; }
+  .ttcard .tok-state { font-size: 12px; font-style: italic; color: var(--amber); }
+  .ttcard .empty-note { margin-top: 8px; padding: 8px 10px; font-size: 12px; }
   .titleblock { flex: 1; min-width: 260px; }
   .titlecard { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
   .idchip { font-family: var(--mono); font-size: 13px; color: var(--muted); background: var(--panel);
@@ -416,6 +420,10 @@ _SHELL_CSS = """
   .erow .tok { font-family: var(--mono); font-size: 13px; color: var(--spell); }
   .erow .val { font-size: 13.5px; overflow-wrap: anywhere; }
   .erow .val.unres { color: var(--muted); font-style: italic; }
+  .erow .src { font-size: 12px; color: var(--dim); overflow-wrap: anywhere; text-align: right; }
+  .erow.audit { color: var(--muted); }
+  .erow.audit .tok { color: var(--muted); }
+  .effects-foot { padding: 11px 18px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--dim); }
   .cta { margin-top: 30px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
   .cbtn { background: var(--panel); color: var(--fg); border: 1px solid var(--line2); border-radius: 999px;
     padding: 9px 20px; min-height: 32px; font-size: 13.5px; cursor: pointer; font-weight: 600; font-family: inherit; text-decoration: none; display: inline-flex; align-items: center; }
@@ -1911,6 +1919,92 @@ def _detail_html(conn: sqlite3.Connection, kind: str, ident: int, rec: dict, *, 
     type_parts = [w for w in (class_word, subclass_word, inv_word) if w]
     type_line = " · ".join(type_parts) if type_parts else ("Item" if is_item else "Spell")
 
+    # Spell tooltip hero (record page only): resolve template tokens from
+    # SpellEffect with per-token provenance chips / honest unresolved
+    # states. API and embed stay on the raw fields (SPELL-TOOLTIP-BRIEF §2).
+    spell_tokens: list[str] = []
+    spell_resolutions: dict[str, dict] = {}
+    spell_dup_fields: list[str] = []
+    _meta_map: dict[str, str] = {}
+    if not is_item:
+        try:
+            _meta_map = schema.meta(conn)
+        except Exception:
+            _meta_map = {}
+        _seen_tok: set[str] = set()
+        for _f in ("description", "subtext", "aura_description"):
+            for _m in ask_engine._TEMPLATE_UNIT_RE.finditer(str(fields.get(_f) or "")):
+                if _m.group(0) not in _seen_tok:
+                    _seen_tok.add(_m.group(0))
+                    spell_tokens.append(_m.group(0))
+        spell_resolutions = ask_engine.resolve_spell_template(conn, ident, spell_tokens)
+
+    def _tok_state_copy(res: dict) -> str:
+        state = res.get("state") or ""
+        if state == "not-in-export":
+            src = res.get("source_spell")
+            if res.get("via_spell") is not None and src is not None and src != ident:
+                return f"not in export (spell {src})"
+            if src is not None and src != ident:
+                return f"not in export (spell {src})"
+            return "not in export"
+        if state == "slot-absent":
+            return "not resolved — slot absent"
+        if state == "ambiguous":
+            rows_n = res.get("rows") or 0
+            return (f"not resolved — ambiguous slot ({rows_n} rows, values differ)"
+                    if rows_n else "not resolved — ambiguous slot")
+        if state == "scales":
+            return "not resolved — scales with level"
+        if state == "duration":
+            return "not resolved — duration not wired"
+        if state == "expression":
+            return "not resolved — expression cannot be evaluated"
+        return "not resolved — token semantics not defined"
+
+    def _source_desc(src: dict, *, full: bool) -> str:
+        # Full form (chip title) carries the client: prefix; the panel's
+        # short source stays behind the disclosure's wording (YELLOW-6).
+        parts = [f"client:SpellEffect.{src.get('column', '')}" if full
+                 else f"SpellEffect.{src.get('column', '')}"]
+        if src.get("via_spell") is not None:
+            parts.append(f"spell {src['via_spell']} → spell {src.get('source_spell')}")
+        else:
+            parts.append(f"spell {src.get('source_spell')}")
+        parts.append(f"slot {src.get('slot')}")
+        rows_n = src.get("rows") or 0
+        parts.append("1 row agrees" if rows_n == 1 else f"{rows_n} rows agree")
+        if full:
+            parts.append("difficulty 0 (base/all)")
+            if src.get("confidence") == "lower":
+                parts.append("lower confidence")
+            parts.append(f"build {_meta_map.get('build_version') or 'unknown'}")
+            parts.append(_meta_map.get("locale") or "unknown locale")
+            parts.append(f"dbcache {_meta_map.get('dbcache_status') or 'unknown'}")
+        return " · ".join(str(p) for p in parts)
+
+    def _chip_html(res: dict) -> str:
+        descs = [_source_desc(s, full=True) for s in res.get("sources") or []]
+        title = "; ".join(descs)
+        return (f'<span class="src-chip source-chip" title="{escape(title)}" '
+                f'aria-label="Source: {escape(title)}">SpellEffect</span>')
+
+    def _render_spell_line(text: str) -> str:
+        out = ""
+        pos = 0
+        for m in ask_engine._TEMPLATE_UNIT_RE.finditer(text):
+            out += escape(text[pos:m.start()])
+            unit = m.group(0)
+            res = spell_resolutions.get(unit) or {}
+            if res.get("status") == "resolved":
+                out += f"{escape(str(res.get('value')))}{_chip_html(res)}"
+            else:
+                out += (f'<span class="tok-unres">{escape(unit)} '
+                        f'<span class="tok-state">({_tok_state_copy(res)})</span></span>')
+            pos = m.end()
+        out += escape(text[pos:])
+        return out
+
     # Tooltip hero card: in-game look, raw values only, no build line (that
     # lives in the header Details drawer now).
     h1_style = _quality_style(fields.get("quality_id")) if is_item else ' style="color:#8fb3e8"'
@@ -1923,9 +2017,27 @@ def _detail_html(conn: sqlite3.Connection, kind: str, ident: int, rec: dict, *, 
         req_text = "No minimum level" if req == 0 else f"Requires Level {req}"
         tt_lines.append(f'<div class="tt-line req">{escape(req_text)}</div>')
     desc = fields.get("description")
-    if desc:
+    if is_item and desc:
         tt_lines.append(f'<div class="tt-desc">{escape(str(desc))}</div>')
-    if not is_item and fields.get("aura_description"):
+    if not is_item:
+        _seen_raw: set[str] = set()
+        _hero_rendered = False
+        for _field, _cls in (("description", "tt-desc"), ("subtext", "tt-desc"),
+                             ("aura_description", "tt-aura")):
+            _raw = fields.get(_field)
+            if not _raw:
+                continue
+            _raw_s = str(_raw)
+            if _raw_s in _seen_raw:
+                spell_dup_fields.append(_field)
+                continue
+            _seen_raw.add(_raw_s)
+            tt_lines.append(f'<div class="{_cls}">{_render_spell_line(_raw_s)}</div>')
+            _hero_rendered = True
+        if not _hero_rendered and all(fields.get(f) == "" for f in
+                                       ("description", "subtext", "aura_description")):
+            tt_lines.append('<div class="empty-note">empty — present, no text</div>')
+    elif fields.get("aura_description"):
         tt_lines.append(f'<div class="tt-aura">{escape(str(fields["aura_description"]))}</div>')
     if rec["availability"] == "partial" or rec.get("missing"):
         tt_lines.append('<div class="tt-partial">Some fields are not in this export — see below.</div>')
@@ -2005,36 +2117,71 @@ def _detail_html(conn: sqlite3.Connection, kind: str, ident: int, rec: dict, *, 
         )
 
     effects_html = ""
-    if not is_item:
-        tokens: list[str] = []
-        # finditer over the joined text keeps token order and full token text
-        joined = "\n".join(str(fields.get(f) or "") for f in ("description", "subtext", "aura_description"))
-        seen: set[str] = set()
-        for m in ask_engine._PLACEHOLDER_RE.finditer(joined):
-            if m.group(0) not in seen:
-                seen.add(m.group(0))
-                tokens.append(m.group(0))
-        values = ask_engine.spell_effect_values(conn, ident)
+    if not is_item and spell_tokens:
+        tokens = spell_tokens
+        resolved_n = sum(1 for t in tokens
+                         if spell_resolutions.get(t, {}).get("status") == "resolved")
         erows = ""
         for tok in tokens:
-            if tok in values:
-                erows += f'<div class="erow"><span class="tok">{escape(tok)}</span><span class="val">{escape(values[tok])}</span></div>'
+            res = spell_resolutions.get(tok) or {}
+            if res.get("status") == "resolved":
+                src_short = "; ".join(_source_desc(s, full=False) for s in res.get("sources") or [])
+                if res.get("confidence") == "lower":
+                    src_short += " · lower confidence"
+                erows += (f'<div class="erow"><span class="tok">{escape(tok)}</span>'
+                          f'<span class="val">{escape(str(res.get("value")))}</span>'
+                          f'<span class="src">{escape(src_short)}</span></div>')
             else:
-                erows += f'<div class="erow"><span class="tok">{escape(tok)}</span><span class="val unres">not resolved in this view</span></div>'
-        if tokens:
-            effects_html = (
-                '<div class="effects"><div class="effects-head"><h2>Template variables</h2>'
-                f'<span class="hint">{len(tokens)} shown of {len(tokens)} template variables found</span></div>'
-                + erows
-                + "</div>"
-            )
-            # Template-variable provenance joins the one main disclosure
-            # below (YELLOW-6: no second "Where this came from" flap).
-            prov_rows += (
-                "<tr><th>template variables</th><td>Resolved values come from "
-                "client:SpellEffect rows for this spell. Anything not listed there is shown as not resolved "
-                "rather than guessed.</td><td>client:SpellEffect</td><td>available</td><td>—</td><td>—</td></tr>"
-            )
+                erows += (f'<div class="erow"><span class="tok">{escape(tok)}</span>'
+                          f'<span class="val unres">{escape(_tok_state_copy(res))}</span>'
+                          f'<span class="src"></span></div>')
+        # Audit-only rows: effect slots no text token references, and any
+        # field identical to an earlier hero line (shown once in the hero).
+        referenced_slots: set[int] = set()
+        for tok in tokens:
+            for mm in ask_engine._PLACEHOLDER_RE.finditer(tok):
+                if mm.group(1) is not None:
+                    continue
+                if mm.group(2) == "s" and mm.group(3) and int(mm.group(3)) >= 1:
+                    referenced_slots.add(int(mm.group(3)) - 1)
+                elif mm.group(2) == "x":
+                    referenced_slots.add(int(mm.group(3)) - 1 if mm.group(3) else 0)
+                elif mm.group(4) == "x":
+                    referenced_slots.add(0)
+        for slot_row in ask_engine.spell_effect_audit_slots(conn, ident):
+            if slot_row["slot"] in referenced_slots:
+                continue
+            if slot_row["status"] == "resolved" and slot_row.get("value") is not None:
+                val_txt = str(slot_row["value"])
+            else:
+                val_txt = _tok_state_copy({"state": slot_row.get("state") or "",
+                                           "rows": slot_row.get("rows") or 0,
+                                           "source_spell": ident, "via_spell": None})
+            erows += (f'<div class="erow audit"><span class="tok">effect slot {slot_row["slot"]}</span>'
+                      f'<span class="val">{escape(val_txt)}</span>'
+                      f'<span class="src">not referenced by text</span></div>')
+        _field_labels = {"description": "Description", "subtext": "Subtext",
+                         "aura_description": "Aura description"}
+        for dup_field in spell_dup_fields:
+            erows += (f'<div class="erow audit"><span class="tok">{escape(_field_labels.get(dup_field, dup_field))}</span>'
+                      f'<span class="val">identical to an earlier line — shown once in hero</span>'
+                      f'<span class="src"></span></div>')
+        effects_html = (
+            '<div class="effects"><div class="effects-head"><h2>Template variables</h2>'
+            f'<span class="hint">{len(tokens)} found · {resolved_n} resolved · '
+            f'{len(tokens) - resolved_n} unresolved</span></div>'
+            + erows
+            + '<div class="effects-foot">Resolved values come from SpellEffect rows '
+              'for this spell. Anything else is shown as not resolved or not in export '
+              'rather than guessed.</div></div>'
+        )
+        # Template-variable provenance joins the one main disclosure
+        # below (YELLOW-6: no second "Where this came from" flap).
+        prov_rows += (
+            "<tr><th>template variables</th><td>Resolved values come from "
+            "client:SpellEffect rows for this spell. Anything not listed there is shown as not resolved "
+            "or not in export rather than guessed.</td><td>client:SpellEffect</td><td>available</td><td>—</td><td>—</td></tr>"
+        )
 
     item_set_html = ""
     if is_item:
