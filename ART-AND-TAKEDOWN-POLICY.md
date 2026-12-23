@@ -7,6 +7,8 @@
 ## 1. Inclusion
 
 - Art is limited to selected icons and screenshots used illustratively to identify or explain game content. No textures, models, or broader asset packs.
+  - **Superseded in part — 2026-12-22:** the owner's broad art acceptance of 2026-12-22 (OWNER-RISK-ACCEPTANCE-ART.md §2 "Extension — 2026-12-22": *"Any artwork we can pull from the client data is allowed to be used."*) supersedes the icons/screenshots-only cap above. All client-extracted artwork is in scope on the same terms as the rest of this policy (display-only, sidecar storage outside the repo, no downloads/asset packs, takedown on request). The original limit text is retained as the historical record; the 2026-12-22 acceptance wins where the two conflict.
+  - **Derived composites — 2026-12-22 ruling:** stitched map tiles with overlays (composed zone/world maps) are a derived asset class, permitted. Because a derived file is not a single client asset, the composition recipe and the complete list of derived files must be kept in the takedown/audit record so a takedown can identify every derived file, not just its source textures. This ruling does not extend to 3D models, derived binary formats (e.g. M2→GLB), or WMO spatial geometry — those remain open owner decisions (see ART-PIPELINE-SWEEP.md) and are not accepted here.
 - Art is chosen for a specific informational purpose, not decoration, and is kept minimal.
 - Prefer unmodified assets. Do not crop, recolor, composite, or annotate artwork in a way that alters it.
 - Each asset must be listed with source, build/locale, and the page(s) where it appears.
