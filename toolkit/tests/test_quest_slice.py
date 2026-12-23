@@ -659,7 +659,8 @@ class QuestHtmlTests(QuestServeMixin, unittest.TestCase):
         self.assertIn("#guide a, #guide button { display: inline-flex; align-items: center; min-height: 24px;", body)
         self.assertNotIn('href="/">Search</a>', body)
         self.assertIn('<a class="t" href="/api/v1/quests/9001">JSON</a>', body)
-        self.assertIn('<p class="badge good">AVAILABLE</p>', body)
+        # Density S3 (§8 ruling 4): AVAILABLE badge quiet on detail pages.
+        self.assertNotIn('<p class="badge good">AVAILABLE</p>', body)
         # G1a: h1 is the title only; the record ID is visible outside the h1
         # (Details ID row) and outside the disclosure.
         self.assertIn('<span class="fl">ID</span><span class="fv">9001</span>', body)

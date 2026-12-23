@@ -153,6 +153,13 @@ def _badge(status: str) -> str:
     return f'<p class="badge {tone}">{escape(status.upper())}</p>'
 
 
+def _detail_badge(status: str) -> str:
+    """Detail-page rail (PAGE-DENSITY-BRIEF §8 ruling 4): the normal
+    AVAILABLE state stays quiet on record detail pages; every non-normal
+    state keeps its badge. `_badge` itself is unchanged elsewhere."""
+    return "" if status == "available" else _badge(status)
+
+
 _FOOTER_DISCLAIMER = (
     "Notthott is an independent fan project. Not affiliated with, endorsed by, "
     "or sponsored by Blizzard Entertainment, Inc. World of Warcraft and "
@@ -2998,9 +3005,12 @@ def _detail_html(conn: sqlite3.Connection, kind: str, ident: int, rec: dict, *, 
     grid_rows = ""
     for f in grid_fields:
         p = prov.get(f) or {}
+        # Density S3 (PAGE-DENSITY-BRIEF §3/§8 ruling 3): the row-expand
+        # keeps the status span only; source/build/locale live in the
+        # "Where this came from" disclosure below, not beside every row.
         prov_spans = "".join(
             f"<span>{escape(label)} <b>{escape(str(p.get(key) or '—'))}</b></span>"
-            for label, key in (("source", "source"), ("status", "status"), ("build", "build"), ("locale", "locale"))
+            for label, key in (("status", "status"),)
         )
         grid_rows += (
             f'<div class="frow"><span class="fl">{escape(field_labels.get(f, f))}</span>'
@@ -3142,7 +3152,7 @@ def _detail_html(conn: sqlite3.Connection, kind: str, ident: int, rec: dict, *, 
 <div class="titlecard"><span class="idchip{' spell' if not is_item else ''}">{escape(kind)} · {ident}</span></div>
 <div class="typeline">{escape(type_line)}</div>
 <p class="firstline">{first}</p>
-{_badge(rec['availability'])}
+{_detail_badge(rec['availability'])}
 </div>
 </div>
 {extra}
@@ -3829,7 +3839,7 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
 {crumb}
 <h1>{h1_name}</h1>
 <p class="firstline">{_qescape(first_line)}</p>
-{_badge(rec['availability'])}
+{_detail_badge(rec['availability'])}
 <section><h2>Details</h2><div class="grid record-grid">{''.join(rows)}</div></section>
 {guide_html}
 <details><summary>Where this came from</summary><table>{prov_rows}{guide_prov_rows}{_pin_prov_row(pin_html)}</table></details>
@@ -4045,7 +4055,7 @@ def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str,
 <h1>{display_name}</h1>
 <p class="firstline">{_qescape(first_line)}</p>
 {rare_chip_html}
-{_badge(rec['availability'])}
+{_detail_badge(rec['availability'])}
 <section><h2>Details</h2><div class="grid record-grid">{''.join(rows)}</div></section>
 {map_html}
 {_model_section_html(conn, kind, ident, models_dir)}

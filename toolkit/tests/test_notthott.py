@@ -335,7 +335,9 @@ class ServerTests(unittest.TestCase):
         self.assertIn("Worn Shortsword", body)
         self.assertIn("Build banner", body)
         self.assertIn("client:ItemSparse.Description_lang", body)
-        self.assertIn("AVAILABLE", body)
+        # Density S3 (§8 ruling 4): the normal AVAILABLE badge is quiet on
+        # detail pages; `_badge` is unchanged on other surfaces.
+        self.assertNotIn('<p class="badge good">AVAILABLE</p>', body)
 
     def test_item_detail_decodes_enums_and_orders_fields(self):
         # Round-03 YELLOW #7: the shareable HTML page decodes class/subclass
