@@ -380,6 +380,7 @@ and takedown record.
 | `ComponentTextureFileData` | `ID`, `GenderIndex`, `ClassID`, `RaceID` | 14,475 | same shape; texture slot mapping |
 | `ItemDisplayInfo` | `ID`, `ModelResourcesID_0/1`, `ModelMaterialResourcesID_0/1`, `GeosetGroup_0..5`, `ItemVisual` | 42,698 | 8,622 non-zero `ModelResourcesID_0`; model-resource IDs, not FileDataIDs |
 | `ItemDisplayInfoModelMatRes` | `ItemDisplayInfoID`, `MaterialResourcesID`, `ModelIndex`, `TextureType` | 11,239 | 2,821 distinct `MaterialResourcesID` (14,653–1,149,455) |
+| `ItemDisplayInfoMaterialRes` | `ItemDisplayInfoID`, `MaterialResourcesID`, `ComponentSection` | 55,811 | 10,659 distinct `MaterialResourcesID` (24,672–1,149,449); 24,518 distinct `ItemDisplayInfoID` |
 | `ItemAppearance` | `ItemDisplayInfoID`, `DefaultIconFileDataID` | 9,128 | 9,119 resolve `ItemDisplayInfo` |
 | `ModelProperties` | `ID`, `FileDataID` | 1,517 | 1,492 distinct FDIDs; 1,312 exist in `ModelFileData` |
 | `WMOMinimapTexture` | `WMOID`, `FileDataID` | 97,172 | 53,520 distinct FDIDs / 3,102 WMOIDs — **minimap textures, not meshes** |
@@ -389,19 +390,25 @@ and takedown record.
 | `UiModelScene` / `UiModelSceneActor` | UI model scenes | 308 / 1,019 | adjacent UI 3D, out of scope here |
 
 **The item-model traceability problem (measured):** `ItemDisplayInfo` carries
-`ModelResourcesID_0/1` and `ModelMaterialResourcesID_0/1`, and
-`ItemDisplayInfoModelMatRes` carries `MaterialResourcesID`, but:
+`ModelResourcesID_0/1` and `ModelMaterialResourcesID_0/1`; two link tables carry
+`MaterialResourcesID` — `ItemDisplayInfoModelMatRes` (11,239) and
+`ItemDisplayInfoMaterialRes` (55,811). Neither resolves cleanly to the exported model
+registry:
 
+- `ItemDisplayInfoMaterialRes.MaterialResourcesID` → `ModelProperties.ID`: **0 rows**;
+  → `ModelFileData.FileDataID`: **560 rows** (≈1.0% of 55,811);
 - `ItemDisplayInfoModelMatRes.MaterialResourcesID` → `ModelProperties.ID`: **0 rows**;
-- the same `MaterialResourcesID` → `ModelFileData.FileDataID`: **46 rows** (coincidental);
+  → `ModelFileData.FileDataID`: **46 rows** (≈0.4% of 11,239);
 - `ItemAppearance` → `ItemDisplayInfo`: 9,119/9,128 rows, but that chain stops at an
-  ItemDisplayInfo with no exported mesh FileDataID.
+  ItemDisplayInfo whose model/material IDs do not resolve to an exported mesh FileDataID.
 
-So **item-facing meshes are not traceable from this export** (0 of 11,239 matres rows resolve
-to an exported model table). The export appears to lack the modern `ModelResources`/
-`ModelMaterialResources` tables or uses a different key space. This is a measured gap, not a
-guess; it means a "100 item models" slice cannot be enumerated from the export, only from a
-CASC name-based index plus an M2 reader.
+So the export has the material-resource link tables, but they resolve only a small fraction
+of rows: 560/55,811 (≈1.0%) and 46/11,239 (≈0.4%) reach a `ModelFileData.FileDataID`.
+Chaining those through `ItemAppearance` yields a **110-item / 102-model** slice — one model
+per item in that slice, `LodCount` 0–6 — while the other ~24,161 distinct
+`ItemDisplayInfoID` in the larger table do not resolve. So a 100-item slice **is**
+constructible, but only for this resolvable subset; the broader item catalog is not. This is
+a measured gap, not a guess.
 
 The creature path is traceable: `CreatureModelData.FileDataID` → `ModelFileData`
 (1,072 distinct models). WMO world meshes are keyed by `WMOID`/area, not by an exported
@@ -431,8 +438,10 @@ Registry counts only:
 - 121,134 `ModelFileData` entries (many are LOD/component/UI/creature variants; this is a
   registry, not a count of unique rendered meshes);
 - 1,199 `CreatureModelData` records → 1,072 distinct creature models;
-- 11,239 item display/material-resource rows, but **0 resolvable to an exported model
-  table**, so the item-facing slice is not enumerable;
+- 55,811 + 11,239 item material-resource rows, of which 560 (≈1.0%) and 46
+  (≈0.4%) resolve to a `ModelFileData.FileDataID`; chained through `ItemAppearance` that is
+  a **110-item / 102-model** slice (one model per item, `LodCount` 0–6). The rest of the
+  item catalog is not resolvable; sizes for the 102 models remain unmeasured (no M2 reader);
 - 97,172 WMO minimap texture rows / 53,520 FDIDs — texture assets, not meshes;
 - 52,737 `WMOAreaTable` world-model object rows — placement metadata, not meshes.
 
@@ -449,11 +458,11 @@ and serving binary meshes raises the "no downloads/asset pack" boundary (must be
 streaming, no zip, no bulk endpoint). `[inference]` The drift risk is the dominant cost, not
 the renderer.
 
-**Verdict: not worth it now.** The numbers say the registry is large but the item-facing slice
-is untraceable, the tooling cannot read the install, and there is no consumer page. A
-"not worth it now" verdict is the correct output; a one-day feasibility spike (one M2 reader +
-CASC name index + 20-model slice) is the only defensible next step, and it should be a
-separate, owner-approved card — not part of this sweep.
+**Verdict: not worth it now.** The numbers say the registry is large, a 110-item/102-model
+slice is resolvable (but only ~1% of item displays), the tooling cannot read the install,
+and there is no consumer page. A "not worth it now" verdict is the correct output; a one-day
+feasibility spike (one M2 reader + CASC name index + the 102-model slice) is the only
+defensible next step, and it should be a separate, owner-approved card — not part of this sweep.
 
 ### 4.4 Legal posture (type-specific)
 
@@ -615,7 +624,7 @@ formats are the main new questions.
 | --- | --- | --- | --- | --- | --- |
 | Icons | Item tooltips (live), spell pages (live, icon unwired), item sets (bonus spells), achievements (not shippable) | 6/4,539 live; full export unbuilt | Seconds of extraction, ~26 MB, manifest + cache headers | High for the two highest-demand kinds; low risk | **Justified — scale out** |
 | Maps + WMO | Zone pages (Wave 2, currently no map), maps v1 (in flight, 60/60 sidecar), dungeon pages (Wave 2 third, no instance art) | 60/60 composited; 31/16 no art by data | Already extracted; serving format/cache + canvas fix + no-art states | High for world/city/BG maps; zero for instanced | **Justified for 60 world maps; not for instanced** |
-| 3D models | New surface; item pages could show models; no page uses them | No viewer; item meshes untraceable (0/11,239) | High: reader + CASC index + converter + drift + streaming policy | Unknown/new; no measured demand | **Not worth it now** (optional 1-day spike only) |
+| 3D models | New surface; item pages could show models; no page uses them | No viewer; a 110-item/102-model slice is resolvable, the rest is not; sizes unmeasured | High: reader + CASC index + converter + drift + streaming policy | Unknown/new; no measured demand | **Not worth it now** (optional 1-day spike only) |
 | Loading screens | Login surface only; no entity page | 0/22 extractable for the 47; 8/60 extract elsewhere | None (no art) | None today | **Not justified** |
 | UI/border/font | UI polish, not entity pages | No atlas extraction/slicing; no sidecar | Medium if pursued (atlas resolver + slicing) | UI polish only | **Not justified now** |
 | Sounds/voice | Out of scope | Metadata only | — | — | **Out of scope** |
@@ -644,9 +653,9 @@ products.
    no-art states, not more extraction. WMO tiles are a texture library, not a plan; do not
    compose a fake floor plan.
 3. **3D models — not worth it now.** 121,134 model registry entries, 1,199 creature records
-   (1,072 distinct), but item meshes are untraceable (0/11,239), no M2/WMO reader is
+   (1,072 distinct), a resolvable 110-item/102-model slice, no M2/WMO reader is
    installed, Forge has no model stage, and no page consumes 3D. A one-day feasibility spike
-   (reader + name index + 20-model slice) is the only defensible next step, owner-approved.
+   (reader + name index + the 102-model slice) is the only defensible next step, owner-approved.
 4. **Loading screens — not justified.** 0/22 extractable for the 47 (verbatim `key not found
    in local storage`); 8/60 extract elsewhere but none belongs to the 47. No product surface.
 5. **UI/border/font textures — not justified now.** Atlas metadata exists (20,817/20,685)
@@ -673,7 +682,7 @@ products.
   manifest entries; max WebP ≈191 KB; no cropped/full mismatch in production; 31/16 render
   explicit states, never blank; no new extraction (there is none to do); no art in git.
 - **Card C — 3D feasibility spike (optional, not now).** Only if the owner wants 3D: one M2
-  reader + CASC name index + a 20-model slice, with a written drift/legal note (derived
+  reader + CASC name index + the 102-model slice, with a written drift/legal note (derived
   GLB, possible collision geometry, streaming not downloads). Not a build card; success =
   a measured per-model size and a readable sample, not a shipped viewer.
 - **No card — loading screens.** 0/22; the negative result is the deliverable. If a future
@@ -696,12 +705,14 @@ engineer in the implementation cards.
 
 - A build pin where the 1318xx loading screens extract, or where `WorldMapArea`/`DungeonMap`
   exist → re-test loading screens/instanced maps; the current negatives are build-pinned.
-- An installed M2/WMO reader and a CASC name index → re-run the 3D slice with real sizes; the
-  "not traceable" finding is about this export/toolchain, not about WoW having no item models.
+- An installed M2/WMO reader and a CASC name index → re-run the 110-item/102-model slice
+  with real sizes; the "not practically traceable" finding is about this export/toolchain,
+  not about WoW having no item models.
 - A product decision to ship 3D or UI polish → converts the "not justified" rows into scoped
   cards after the legal ruling.
-- A new export with the modern `ModelResources`/`ModelMaterialResources` tables → item mesh
-  traceability may become possible; re-query before assuming 0/11,239.
+- A new export where `MaterialResourcesID` resolves to `ModelFileData` for most rows → item
+  mesh traceability may become possible; re-query before assuming the 560/55,811 and 46/11,239
+  resolution rates hold.
 
 ---
 
@@ -743,8 +754,9 @@ and `CLIENT-COVERAGE.md` are on the current branch. Sidecar facts are from
 
 1. Update `ART-AND-TAKEDOWN-POLICY.md` to the 2026-12-22 broad extension, or keep the
    icons/screenshots-only operational cap? This gates textures/models/atlases.
-2. Fund a 3D feasibility spike (Card C) or stay deferred? If funded, define the 20-model
-   slice and the derived-format/collision ruling.
+2. Fund a 3D feasibility spike (Card C) or stay deferred? If funded, define the slice —
+   the export already yields 110 items / 102 models — and settle the derived-format/collision
+   ruling.
 3. Map canonical variant: WebP primary with the cropped/full canvas fix, or `art-full` only?
    Does Card B include the server sizing fix?
 4. Ship achievement icons at all, given achievements are not shippable? Manifest-only is the
