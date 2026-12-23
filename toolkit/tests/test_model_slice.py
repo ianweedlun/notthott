@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import threading
@@ -302,6 +303,99 @@ class ModelSliceTests(unittest.TestCase):
         self.assertIn("no-model-in-export", html)
         # Fixture counts are measured, not the pinned-export baseline.
         self.assertIn("Items reaching a display info (appearance chain)</td><td>1</td>", html)
+
+    def test_coverage_page_baseline_three_states_and_labels(self):
+        # Brief §7 criteria 1/3/4/5/6 on the synthetic fixture.
+        status, _, body = self.fetch("/models/coverage")
+        self.assertEqual(status, 200)
+        html = body.decode()
+        # Criterion 1: pin, provenance sha, base-layer note.
+        self.assertIn(server._MODEL_SOURCE_SHA256, html)
+        self.assertIn("base layer, no DBCache replay", html)
+        # Baseline (fixture-measured): items 5 total / 1 with display /
+        # 4 without / 1 resolving / 4 not; creatures 1 / 1 / 0 / 1 / 0.
+        self.assertIn("With a display-info row (direct or appearance chain)</td><td>1</td><td>1</td>", html)
+        self.assertIn("With no display-info row</td><td>4</td><td>0</td>", html)
+        self.assertIn("Resolving a model FDID (union of paths)</td><td>1</td><td>1</td>", html)
+        self.assertIn("Not resolving a model in this export</td><td>4</td><td>0</td>", html)
+        self.assertIn("Distinct mesh FDIDs (nonzero)</td><td>1</td><td>1</td>", html)
+        # Criterion 3: three states, distinct §3.6 wording, scope labels.
+        self.assertIn("<code>exported</code>", html)
+        self.assertIn("<code>no-model-in-export</code>", html)
+        self.assertIn("<code>not-in-client-export</code>", html)
+        self.assertIn("No model in this client build", html)
+        self.assertIn("Not in this client build", html)
+        self.assertGreaterEqual(html.count("unverified at install scope"), 6)
+        self.assertIn("<code>exported</code></td><td>3</td>", html)
+        # Criterion 4: PLAN.md §19 + ledger citation / no ledger row yet.
+        self.assertIn("PLAN.md", html)
+        self.assertIn("CLIENT-DISCOVERY-2.md", html)
+        self.assertIn("no ledger row yet", html)
+        # The install-scope verdict is never claimed on this page.
+        self.assertNotIn("no-model-in-" + "client", html)
+        # Criterion 5: no world-layer text values (fixture names stay off).
+        self.assertNotIn("Synthetic", html)
+        # Criterion 6: no asset bytes or model-file links in the page.
+        self.assertNotIn(b"glTF-synthetic", body)
+        self.assertNotIn("/model-files/", html)
+
+    def test_manifest_status_counts_are_live(self):
+        root = Path(self.tmp.name) / "status-models"
+        root.mkdir(exist_ok=True)
+        rows = {
+            "1": {"fdid": 1, "status": "exported"},
+            "2": {"fdid": 2, "status": "no-model-in-export"},
+            "3": {"fdid": 3, "status": "not-in-client-export"},
+            "4": {"fdid": 4, "status": "export-failed"},
+            "5": {"fdid": 5},
+            "6": {"fdid": 6, "status": "something-else"},
+        }
+        (root / "manifest.json").write_text(json.dumps({"models": rows}), encoding="utf-8")
+        counts = server._model_manifest_status_counts(str(root))
+        self.assertEqual(counts["exported"], 1)
+        self.assertEqual(counts["no-model-in-export"], 1)
+        self.assertEqual(counts["not-in-client-export"], 1)
+        self.assertEqual(counts["export-failed"], 1)
+        self.assertEqual(counts["unstatused"], 1)
+        self.assertEqual(counts["other"], 1)
+
+    def test_measure_script_matches_coverage_page(self):
+        # Brief §7 criterion 2: the measure-first script's output must
+        # match the page's live counts or this test fails.
+        script = Path(__file__).resolve().parents[1] / "scripts" / "measure_model_coverage.py"
+        proc = subprocess.run(
+            [sys.executable, str(script), self.db],
+            capture_output=True, text=True, timeout=60, check=True,
+        )
+        measured = {}
+        for line in proc.stdout.splitlines():
+            label, _, values = line.partition(": ")
+            measured[label] = values
+        conn = sqlite3.connect(self.db)
+        try:
+            counts = server._model_counts(conn)
+        finally:
+            conn.close()
+        self.assertEqual(measured["Item rows"], f"{counts['items_total']:,}".replace(",", ""))
+        self.assertEqual(
+            measured["Items with a display-info row (direct or appearance chain, Item rows)"],
+            str(counts["items_with_display"]))
+        self.assertEqual(
+            measured["Items resolving a model FDID (union of paths) / distinct FDIDs"],
+            f"{counts['items_resolving_union']} / {counts['item_fdids_union']}")
+        self.assertEqual(measured["Items with no display-info row"], str(counts["items_no_display"]))
+        self.assertEqual(
+            measured["Items not resolving a model in this export"],
+            str(counts["items_not_resolving"]))
+        self.assertEqual(
+            measured["Creatures not resolving a model in this export"],
+            str(counts["creatures_not_resolving"]))
+        # And the same numbers appear on the page.
+        _, _, body = self.fetch("/models/coverage")
+        html = body.decode()
+        self.assertIn(
+            f"Not resolving a model in this export</td><td>{counts['items_not_resolving']}</td>",
+            html)
 
 
 if __name__ == "__main__":
