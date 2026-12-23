@@ -381,6 +381,8 @@ The grandma round runs **after** this pass, as the task requires, so the beginne
 
 ## 8. Open decisions (owner rulings)
 
+**RULED 2026-12-23 (owner, clarify session): ALL SIX DEFAULTS ADOPTED.** (1) slim = reading density, not payload bytes; (2) SVG map labels reported separately with a 600-word cap, outside the zone ≤800; (3) record grid drops the Source/Build/Locale columns, keeps Status (amber states stay in the primary path); (4) AVAILABLE badge scoped to detail pages via the new rail, `_badge` unchanged elsewhere; (5) coverage manifest rendered in-disclosure only — no download surface; (6) measure queries behind the disclosure, the summary names them. The notes below are the original option text, kept for the record.
+
 1. **Does "slim" mean reading density or payload bytes?** Default (this brief): reading density, with the payload question reported honestly. If bytes are the goal, the manifest needs an on-demand endpoint — a separate slice, and the budget definition changes.
 2. **Do SVG map labels count in the zone budget?** Default: no — reported separately, cap 600. Ruling needed if the owner wants them inside the ≤800.
 3. **Record grid: drop Source/Build/Locale and keep Status (task prescription), or keep all six columns and drop the duplicate disclosure instead?** Default: drop the three columns, keep Status visible, because the amber states must stay in the primary path.
