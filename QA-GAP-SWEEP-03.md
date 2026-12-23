@@ -77,3 +77,15 @@ All other probed pages — including the four model-section routes (`/items/1901
 **PASS** — gate MATCH (deployed = target = `e1774ff3`, build 1.60.1.71619, key 2544a6cb…). Probe: matrix 66 OK / 32 N-A / 2 MISSING, zero cell flips in either direction vs sweep 02 — 0 regressions, no false-positive flips claimed. The two `media_model` cells are honestly **PARTIAL**: the §11 slice set (2 viewers + 2 honest empty states) is live and hand-verified in-browser on the deployed build; general model-resolving records (8,891 items / 190 creatures) carry no section by the brief's own staged scoping (brief §11 — "Slice 1 expands to the full bounded set" after this slice passes) — carried GAP-YELLOW under the brief, 0 new GAP-RED. Rare Slices 1–3 verified live on records. Parity pass `/item-sets/{id}`: question answered in 1 interaction, PASS. Detector: clean 1440 on all 8 probed pages; 390 clean on 7/8.
 
 Findings this round: **0 RED, 1 YELLOW** (GAP-SWEEP-03-YELLOW-1, new: `text-overflow` warning on `/models/coverage` at 390×844 — unbreakable source-pin sha256 span overflows by 354px and clips mid-hash; one-line wrap fix). Standing `media_model` PARTIAL depth gap remains under MODEL-VIEWER-BRIEF.md (`t_413a6b35`) and is not re-filed.
+
+---
+
+## 6. Triage footer (orchestrator, 2026-12-23)
+
+Adjudicated every finding from this round (t_3a086325):
+
+- **GAP-SWEEP-03-YELLOW-1** (`text-overflow` on `/models/coverage` at 390×844, unbreakable source-pin sha256 span clips mid-hash, 354px): **adjudicated: fix in code.** Not accepted as-is — on a provenance-first page the clipped sha256 is exactly the value a verifier needs, and the fix is a one-line wrap rule. Fix card **t_946d8b5a** (bender, priority 6, `overflow-wrap` on `.coverage-firstline code` in `toolkit/notthott/server.py`), land+deploy card **t_b0fbe287** (orchestrator, gated on the fix). The next standing QA round re-attacks after deploy and should show 390 clean on `/models/coverage`.
+- **media_model PARTIAL / GAP-YELLOW carried under t_413a6b35**: **adjudicated: not-a-failure this round** — the §11 slice set is live and hand-verified; general-record expansion is MODEL-VIEWER-BRIEF.md's own staged next step, not a new defect. Not re-filed.
+- **item-sets WHITE grumble** (template-grade bonus labels): **adjudicated: already carded** under FEATURES.md §4 spell-tooltip-resolution; not re-filed.
+
+No flip claims existed to verify (zero cell flips vs sweep 02). No RED findings — no rollback, no re-deploy. Deploy gate at triage time: no land/deploy card running.
