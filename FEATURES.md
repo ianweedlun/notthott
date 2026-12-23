@@ -597,29 +597,29 @@ and **owner decisions**.
 - No legal re-argument: owner risk acceptances (`OWNER-RISK-*`, `PLAN.md` §7/§10) stand; art/map tiles stay
   display-only outside the repo.
 
-## 8. Open decisions (owner must rule)
+## 8. Open decisions (as of 2026-12-23)
 
-1. **Polestar conflict policy — RULED 2026-12-22** (`PLAN.md` §17, `ORACLE.md` rules v1): synthesis with one
+1. **Polestar conflict policy — RULED 2026-12-22 (see PLAN §17)** (`ORACLE.md` rules v1): synthesis with one
    value per field (not option menus); reputation display = our multi-faction list primary; objectives = typed
    structure + text fallback; CC BY 4.0 own layer in scope; re-pin every data release. (Was "5 rulings in
    `GOAL-NEXT.md`" — superseded.)
 2. **Map art/projection boundary:** confirm sidecar-hosted client map art (same pattern as icons), which pin layers
-   ship in v0, and coordinate wording.
-3. **PTR on the live site:** may `/changes` expose the 1.60.2 PTR diff behind a visible product/namespace switch?
-4. **Classic Era export acquisition — resolved:** ruled and landed (`t_a73ed88c`, `CLASSIC-ERA-EXPORT.md`,
+   ship in v0, and coordinate wording. (open as of 2026-12-23)
+3. **PTR on the live site:** may `/changes` expose the 1.60.2 PTR diff behind a visible product/namespace switch? (open as of 2026-12-23)
+4. **Classic Era export acquisition — RULED 2026-12-22 (see PLAN §17):** ruled and landed (`t_a73ed88c`, `CLASSIC-ERA-EXPORT.md`,
    1.15.9.71313; Diff v0 in `DIFF-V0.md`). Remaining: the badge/page slice and live-vs-Era namespace display
    (never mixed, `SERVED-DATA-BRIEF.md` F9); what the Era diff publishes follows the `PLAN.md` ruling.
 5. **EG Link consume scope (when `t_8c949926` lands):** if consume, which datasets become display layers vs
-   cross-checks; recorded-server data must carry row-level confidence labels.
+   cross-checks; recorded-server data must carry row-level confidence labels. (open as of 2026-12-23)
 6. **Quest text/display precedence:** Questie v2 text (+ Polestar typed structure) vs EG Link exact-build text
-   (CC BY 4.0, recorded) — and whether Polestar's CC BY prose steps are displayed.
-7. **Free API policy:** no key / no rate limit? versioning promise? attribution string? embed scope (5 kinds)?
+   (CC BY 4.0, recorded) — and whether Polestar's CC BY prose steps are displayed. (open as of 2026-12-23)
+7. **Free API policy:** no key / no rate limit? versioning promise? attribution string? embed scope (5 kinds)? (open as of 2026-12-23)
 8. **Miss telemetry:** privacy-safe aggregate zero-result counter outside the path-only access log (`PAGES.md` §7 #7)
-   — still needed to notice demand beyond eval rows.
+   — still needed to notice demand beyond eval rows. (open as of 2026-12-23)
 9. **Demand proof rule for "wanted":** confirm features without an eval row or QA task stay labelled "demand prior"
-   and are not presented as user-requested.
+   and are not presented as user-requested. (open as of 2026-12-23)
 10. **Manifest layer status fix:** approve fixing/removing the stale `layers.world: not_wired` field (observed while
-    world routes return 200).
+    world routes return 200). (open as of 2026-12-23)
 
 ## 9. Smallest first slice (one card proof)
 
