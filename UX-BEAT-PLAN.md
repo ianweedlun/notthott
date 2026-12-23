@@ -28,9 +28,8 @@ answer-first, provenance one click away, zero ads, no JS required to read, and v
 
 Measured on the live home page (`b93354e`):
 
-1. **Navigation is 4 links.** Home nav = `Items · Ask · Corrections`. Quests, Spells, NPCs, Objects, Zones
-   and (once landed) Dungeons and Item sets exist but are not reachable from the chrome. A visitor cannot
-   discover half the product. This is the single biggest UX defect we have, and it is cheap to fix.
+1. ~~**Navigation is 4 links.**~~ **Resolved 2026-12-22:** P0.1 landed on `dc367f6` — sticky nav covers all
+   8 kinds + Ask/Corrections/Embed/API; QA-14 verified every kind ≤2 clicks, 0 dead hrefs, counts match DB.
 2. **No browse surfaces.** Search and record pages only. No list-by-kind page with filters (quests by
    zone/level/side, items by slot/quality/level) → no "browse like Wowhead/DB" path, and no URL-addressable
    filtered views (our SSR makes those shareable and back-button-safe; theirs don't).
@@ -46,10 +45,14 @@ Measured on the live home page (`b93354e`):
 
 ### P0 — Make what exists discoverable and browsable (cheapest, biggest)
 
-- **P0.1 Navigation + home that shows the product.** Real chrome: Quests · Spells · Items · NPCs · Objects ·
-  Zones · Dungeons · Sets · Ask · More (build drawer, API, Corrections, Embed). Home lists the live kinds with
+- **P0.1 Navigation + home that shows the product. ✅ DONE — QA-UX-ROUND-14 GREEN on deployed `dc367f6` (PR #48).**
+  Real chrome: Quests · Spells · Items · NPCs · Objects · Zones · Dungeons · Sets · Ask · More (build drawer, API, Corrections, Embed). Home lists the live kinds with
   counts from the manifest. Acceptance: every live surface reachable in ≤2 clicks from `/`; 0 dead links
-  (never `href="#"`); 0 broken routes; 390px + 1440; QA round.
+  (never `href="#"`); 0 broken routes; 390px + 1440; QA round. Evidence: 13/13 nav hrefs 200, all kinds ≤2
+  clicks, 0 `href="#"`, home counts match pinned DBs on all 8 kinds, detector 0 warnings at both widths
+  (390 footer bleed gone everywhere), QA-11 regressions clean. Two YELLOWs triaged: OpenAPI documents
+  `/api/v1/zones/{zoneId}` but only `/zones/{id}` serves (fix carded, gated on P0.2 — `openapi.yaml` hotspot);
+  omnibar arrow-key/combobox semantics already covered by the a11y polish card (P2.3 item 1).
 - **P0.2 Browse/filter indexes** per kind, SSR, URL-addressable: `/quests` (zone, level, side), `/items`
   (quality, slot, level), `/spells` (class, level band), `/npcs`, `/objects` with the same filters. Filter
   state lives in the query string → shareable, works with JS off, back button correct. Acceptance: filters
