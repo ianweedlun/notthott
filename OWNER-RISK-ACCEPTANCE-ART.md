@@ -42,3 +42,5 @@ The owner accepts this risk for the stated scope.
 **Decision:**  
 - [x] Risk accepted for the scope above
 - [x] Client art optional outside repo/build/source; no asset pack/downloads
+
+**Extension sign-off — 2026-12-22 (art extension scope only):** Owner-approved in session, 2026-12-22, for the §2 "Extension — 2026-12-22" broad client-art scope (*"Any artwork we can pull from the client data is allowed to be used."*). This sign-off covers the art extension only; the general note sign-off fields above remain open.
