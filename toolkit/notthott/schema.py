@@ -1382,133 +1382,6 @@ DUNGEON_ENCOUNTERS_SOURCE = (
 )
 
 
-def _dungeon_gfa(
-    client_conn: sqlite3.Connection,
-    map_id: int,
-    m: dict[str, Any],
-    *,
-    not_an_instance: bool = False,
-) -> tuple[list[dict[str, Any]], int | None, int | None, int | None, bool, Any]:
-    """Extract GroupFinderActivity rows + agreed level/player fields + prov helper."""
-    client_version = m.get("build_version")
-    gfa_activities: list[dict[str, Any]] = []
-    if not not_an_instance:
-        gfa_tables = {r[0] for r in client_conn.execute(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'GroupFinderActivity'"
-        )}
-        if gfa_tables:
-            gfa_cols = {r[1] for r in client_conn.execute(
-                "PRAGMA table_info(GroupFinderActivity)")}
-            need = {"ID", "MapID", "MinLevel", "MaxLevelSuggestion", "MaxPlayers"}
-            if need <= gfa_cols:
-                order = "OrderIndex, ID" if "OrderIndex" in gfa_cols else "ID"
-                diff_names: dict[int, Any] = {}
-                if "DifficultyID" in gfa_cols:
-                    d_tables = {r[0] for r in client_conn.execute(
-                        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'Difficulty'"
-                    )}
-                    if d_tables:
-                        d_cols = {r[1] for r in client_conn.execute(
-                            "PRAGMA table_info(Difficulty)")}
-                        if {"ID", "Name_lang"} <= d_cols:
-                            diff_names = {
-                                int(r[0]): r[1] for r in client_conn.execute(
-                                    "SELECT ID, Name_lang FROM Difficulty")
-                            }
-                for r in client_conn.execute(
-                    f"SELECT * FROM GroupFinderActivity WHERE MapID = ? ORDER BY {order}",
-                    (map_id,),
-                ):
-                    gfa_activities.append({
-                        "id": int(r["ID"]),
-                        "difficulty_id": int(r["DifficultyID"]) if "DifficultyID" in gfa_cols and r["DifficultyID"] is not None else None,
-                        "difficulty_name": diff_names.get(int(r["DifficultyID"])) if "DifficultyID" in gfa_cols and r["DifficultyID"] is not None else None,
-                        "min_level": int(r["MinLevel"]) if r["MinLevel"] else None,
-                        "max_level_suggestion": int(r["MaxLevelSuggestion"]) if r["MaxLevelSuggestion"] else None,
-                        "max_players": int(r["MaxPlayers"]) if r["MaxPlayers"] else None,
-                    })
-
-    def _agreed(key: str) -> Any:
-        vals = {a[key] for a in gfa_activities if a[key] is not None}
-        return vals.pop() if len(vals) == 1 else None
-
-    agreed_min_level = _agreed("min_level")
-    agreed_max_level = _agreed("max_level_suggestion")
-    agreed_max_players = _agreed("max_players")
-    gfa_ambiguous = any(
-        len({a[k] for a in gfa_activities if a[k] is not None}) > 1
-        for k in ("min_level", "max_level_suggestion", "max_players")
-    )
-
-    def _gfa_prov(source: str, value: Any) -> dict[str, Any]:
-        if value is not None:
-            return _wprov("client", source, client_version, "available",
-                          locale=m.get("locale"), exported_at=m.get("exported_at"))
-        if not_an_instance:
-            return _wprov("client", source, client_version, "not_available",
-                          "not_an_instance", NOT_AN_INSTANCE_REASON,
-                          locale=m.get("locale"), exported_at=m.get("exported_at"))
-        key = {"MinLevel": "min_level", "MaxLevelSuggestion": "max_level_suggestion",
-               "MaxPlayers": "max_players"}.get(source.rsplit(".", 1)[-1])
-        distinct = {a.get(key) for a in gfa_activities if a.get(key) is not None}
-        if len(distinct) > 1:
-            return _wprov("client", source, client_version, "not_available",
-                          "group_finder_ambiguous", GROUP_FINDER_AMBIGUOUS_REASON,
-                          locale=m.get("locale"), exported_at=m.get("exported_at"))
-        return _wprov("client", source, client_version, "not_available",
-                      "group_finder_not_recorded", GROUP_FINDER_NOT_RECORDED_REASON,
-                      locale=m.get("locale"), exported_at=m.get("exported_at"))
-
-    return gfa_activities, agreed_min_level, agreed_max_level, agreed_max_players, gfa_ambiguous, _gfa_prov
-
-
-def dungeon_level_record(client_conn: sqlite3.Connection, map_id: int) -> dict[str, Any] | None:
-    """Client-only dungeon level + group-size record for ask `dungeon.level`."""
-    m = meta(client_conn)
-    client_version = m.get("build_version")
-    rows = {r["id"]: r for r in _dungeon_page_rows(client_conn)}
-    row = rows.get(int(map_id))
-    if row is None:
-        return None
-    (gfa_activities, agreed_min_level, agreed_max_level,
-     agreed_max_players, gfa_ambiguous, _gfa_prov) = _dungeon_gfa(
-         client_conn, int(map_id), m, not_an_instance=False)
-    fields = {
-        "name": row["name"],
-        "instance_type": row["instance_type"],
-        "min_level": agreed_min_level,
-        "max_level_suggestion": agreed_max_level,
-        "max_players": agreed_max_players,
-        "group_finder_activities": gfa_activities,
-    }
-    provenance = {
-        "name": _wprov("client", "client:Map.MapName_lang", client_version, "available",
-                       locale=m.get("locale"), exported_at=m.get("exported_at")),
-        "instance_type": _wprov("client", "client:Map.InstanceType", client_version, "available",
-                                locale=m.get("locale"), exported_at=m.get("exported_at")),
-        "min_level": _gfa_prov("client:GroupFinderActivity.MinLevel", agreed_min_level),
-        "max_level_suggestion": _gfa_prov("client:GroupFinderActivity.MaxLevelSuggestion", agreed_max_level),
-        "max_players": _gfa_prov("client:GroupFinderActivity.MaxPlayers", agreed_max_players),
-        "group_finder_activities": _gfa_prov("client:GroupFinderActivity", gfa_activities or None),
-    }
-    missing = [k for k in ("min_level", "max_level_suggestion", "max_players")
-               if fields[k] is None]
-    gaps: list[str] = []
-    if gfa_ambiguous:
-        gaps.append("group_finder_ambiguous")
-    elif not gfa_activities:
-        gaps.append("group_finder_not_recorded")
-    rec = _base("dungeon", int(map_id), m)
-    rec.update({
-        "availability": "partial" if missing else "available",
-        "fields": fields,
-        "missing": missing,
-        "provenance": provenance,
-        "gaps": gaps,
-    })
-    return rec
-
-
 def dungeon(client_conn: sqlite3.Connection, wconn: sqlite3.Connection,
             map_id: int) -> dict[str, Any]:
     """One dungeon/instance record from client Map + DungeonEncounter rows.
@@ -1582,9 +1455,80 @@ def dungeon(client_conn: sqlite3.Connection, wconn: sqlite3.Connection,
 
     not_an_instance = map_row is not None and raw_type == 0
 
-    (gfa_activities, agreed_min_level, agreed_max_level,
-     agreed_max_players, gfa_ambiguous, _gfa_prov) = _dungeon_gfa(
-         client_conn, map_id, m, not_an_instance=not_an_instance)
+    # Level range + group size from client GroupFinderActivity (joined on
+    # MapID). A map can carry several activity rows (e.g. a 5-player and a
+    # 20-player listing), so every row is listed as recorded; the flat
+    # min_level/max_level_suggestion/max_players convenience fields are
+    # set only when all rows agree on a single value — never a silent pick.
+    # MapID 0 rows in that table describe outdoor zones, not this map as an
+    # instance, so a not-an-instance map never inherits them.
+    gfa_activities: list[dict[str, Any]] = []
+    if not not_an_instance:
+        gfa_tables = {r[0] for r in client_conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'GroupFinderActivity'"
+        )}
+        if gfa_tables:
+            gfa_cols = {r[1] for r in client_conn.execute(
+                "PRAGMA table_info(GroupFinderActivity)")}
+            need = {"ID", "MapID", "MinLevel", "MaxLevelSuggestion", "MaxPlayers"}
+            if need <= gfa_cols:
+                order = "OrderIndex, ID" if "OrderIndex" in gfa_cols else "ID"
+                diff_names: dict[int, Any] = {}
+                if "DifficultyID" in gfa_cols:
+                    d_tables = {r[0] for r in client_conn.execute(
+                        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'Difficulty'"
+                    )}
+                    if d_tables:
+                        d_cols = {r[1] for r in client_conn.execute(
+                            "PRAGMA table_info(Difficulty)")}
+                        if {"ID", "Name_lang"} <= d_cols:
+                            diff_names = {
+                                int(r[0]): r[1] for r in client_conn.execute(
+                                    "SELECT ID, Name_lang FROM Difficulty")
+                            }
+                for r in client_conn.execute(
+                    f"SELECT * FROM GroupFinderActivity WHERE MapID = ? ORDER BY {order}",
+                    (map_id,),
+                ):
+                    gfa_activities.append({
+                        "id": int(r["ID"]),
+                        "difficulty_id": int(r["DifficultyID"]) if "DifficultyID" in gfa_cols and r["DifficultyID"] is not None else None,
+                        "difficulty_name": diff_names.get(int(r["DifficultyID"])) if "DifficultyID" in gfa_cols and r["DifficultyID"] is not None else None,
+                        "min_level": int(r["MinLevel"]) if r["MinLevel"] else None,
+                        "max_level_suggestion": int(r["MaxLevelSuggestion"]) if r["MaxLevelSuggestion"] else None,
+                        "max_players": int(r["MaxPlayers"]) if r["MaxPlayers"] else None,
+                    })
+
+    def _agreed(key: str) -> Any:
+        vals = {a[key] for a in gfa_activities if a[key] is not None}
+        return vals.pop() if len(vals) == 1 else None
+
+    agreed_min_level = _agreed("min_level")
+    agreed_max_level = _agreed("max_level_suggestion")
+    agreed_max_players = _agreed("max_players")
+    gfa_ambiguous = any(
+        len({a[k] for a in gfa_activities if a[k] is not None}) > 1
+        for k in ("min_level", "max_level_suggestion", "max_players")
+    )
+
+    def _gfa_prov(source: str, value: Any) -> dict[str, Any]:
+        if value is not None:
+            return _wprov("client", source, client_version, "available",
+                          locale=m.get("locale"), exported_at=m.get("exported_at"))
+        if not_an_instance:
+            return _wprov("client", source, client_version, "not_available",
+                          "not_an_instance", NOT_AN_INSTANCE_REASON,
+                          locale=m.get("locale"), exported_at=m.get("exported_at"))
+        key = {"MinLevel": "min_level", "MaxLevelSuggestion": "max_level_suggestion",
+               "MaxPlayers": "max_players"}.get(source.rsplit(".", 1)[-1])
+        distinct = {a.get(key) for a in gfa_activities if a.get(key) is not None}
+        if len(distinct) > 1:
+            return _wprov("client", source, client_version, "not_available",
+                          "group_finder_ambiguous", GROUP_FINDER_AMBIGUOUS_REASON,
+                          locale=m.get("locale"), exported_at=m.get("exported_at"))
+        return _wprov("client", source, client_version, "not_available",
+                      "group_finder_not_recorded", GROUP_FINDER_NOT_RECORDED_REASON,
+                      locale=m.get("locale"), exported_at=m.get("exported_at"))
 
     # Derived boss links: exact-name match against world npcs.name, only
     # when exactly one world NPC carries that exact name.
