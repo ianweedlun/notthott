@@ -403,6 +403,38 @@ Owner adopted ALL 6 `MODEL-VIEWER-BRIEF.md` §10 recommendations wholesale:
   the `npc.rare` ask intent is built NOW, not deferred, and not dropped. Card `t_d38f6437`, gated on
   Slices 2+3.
 
+### Held-data parity rulings D1–D5 — ruled 2026-12-23 (chat, on `HELD-DATA-PARITY-BRIEF.md` §11)
+
+- **D1 = A — ORACLE.md rules v1.3 approved.** The four precedence rows (Polestar item sources /
+  EG vendor stock / EG trainer services with cjber annotation / cjber zone levels), the oracle
+  output tables, and the `--annot` input are ruled in. The implementation card (Slice 0) edits
+  ORACLE.md with the v1.3 rows + History entry; conflicts land in the ledger (395 item-source rows
+  measured).
+- **D2 = A — ship with visible build-gap labels.** The 71542-pinned (EG Link, cjber) and
+  71346-pinned (Polestar) layers serve on the 71619 live site with per-layer build-gap labels
+  beside every section; re-pin happens later when upstream sources update (standing re-pin card).
+- **D3 = A — both trainer layers, shown separately, never merged.** EG Link primary (15 observed
+  trainers / 867 services / 703 spells, exact build 71542, CC BY 4.0); cjber class-trainer data
+  (222 NPCs + 51 sets, union 417) as a separately labelled server-derived low-confidence annotation
+  tier. `/trainers` covers the union.
+- **D4 = B — zone level ranges derive wider first.** The 42-row held set does NOT ship as v1; a
+  derivation methodology (client `AreaTable.ExplorationLevel` + world quest/NPC level aggregation,
+  per-row `derived` + method + attribution labels) must be briefed and landed before the surface
+  ships. The 42 held rows (40 Warcraft Wiki facts + 2 ExplorationLevel) become anchors inside the
+  derived set. Consequence: the zone-level-range FEATURES §5A row flips later, not sooner.
+- **D5 = B — decode standing-keyed costs (keys 4–7) now.** One factual caveat, stated once: the
+  decode must be grounded in a **measured/cited standing map** (client table / DBDefs / a cited
+  source naming the standings) with the raw key preserved in the provenance drawer; the 21
+  non-comparable key-4 trainer rows stay non-comparable. If no grounding exists in our layers, the
+  card reports back with evidence rather than inventing a mapping (no fake numbers — the QA-10
+  defect class).
+- **Slice consequence:** Slice 0 (oracle v1.3 + loot key fix, headless) can run in parallel with
+  the Diff-page card; Slices 1–3 (drop sources → vendors → trainers) serialize on `server.py`
+  after it; the zone-level derivation brief (fry) runs now, its implementation card after Slice 3.
+- **Oracle rules v1.4 — approved 2026-12-23 (owner, chat)** for the zone level-range derivation
+  (`ZONE-LEVEL-DERIVATION-BRIEF.md` §7.1). Prerequisite: Parity Slice 0 (rules v1.3) must land and
+  be verified from disk (`oracle.py` `ORACLE_RULES_VERSION`) before the v1.4 bump is made.
+
 ## 18. Roadmap to beat foreverdb.net — from 2026-12-22 evening (owner directive)
 
 **Where we actually stand** (deployed `a4aa5db` == `origin/main`, check-sha MATCH):
