@@ -420,7 +420,8 @@ coverage</a>; this page carries counts and states only.</p></section>
 </div>
 <style>
 .cov-scroll {{ overflow-x: auto; }}
-.cov-table th {{ width: auto; }}
+.cov-table th {{ width: auto; white-space: nowrap; overflow-wrap: normal; }}
+.cov-table td {{ overflow-wrap: normal; }}
 .cov-ok {{ color: #7bc47f; font-weight: 600; }}
 .cov-missing {{ color: #e0a458; font-weight: 600; }}
 .cov-n-a {{ color: var(--muted); }}

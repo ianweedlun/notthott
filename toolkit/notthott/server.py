@@ -644,7 +644,9 @@ _SHELL_JS = r"""
   var ROUTES = {item: 'items', spell: 'spells', quest: 'quests', npc: 'npcs', object: 'objects', zone: 'zones', faction: 'factions', reputation: 'factions', item_set: 'item-sets', dungeon: 'dungeons'};
   var ICON_PREFIX = __ICONS_PREFIX__;
   function isQuestion(q) {
-    return /\?\s*$/.test(q) || /^\s*(what|who|does|is|how|where|when|which|compare)\b/i.test(q);
+    return /\?\s*$/.test(q)
+      || /^\s*(what|who|does|is|how|where|when|which|compare)\b/i.test(q)
+      || /\brare\s+(?:mobs|creatures|monsters|npcs?)\b/i.test(q);
   }
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -1895,6 +1897,7 @@ def _question_like(query: str) -> bool:
     return bool(q) and (
         q.endswith("?")
         or re.match(r"(what|who|does|is|how|where|when|which|compare)\b", q, re.I) is not None
+        or re.search(r"\brare\s+(?:mobs|creatures|monsters|npcs?)\b", q, re.I) is not None
     )
 
 
