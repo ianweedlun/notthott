@@ -31,6 +31,7 @@ EXPECTED_ROUTES = {
     "quest": "quests",
     "npc": "npcs",
     "object": "objects",
+    "zone": "zones",
     "dungeon": "dungeons",
 }
 
@@ -115,9 +116,9 @@ class Qa05Base(unittest.TestCase):
 
 
 class DropdownRoutingTests(Qa05Base):
-    def test_dropdown_href_equals_full_results_href_all_five_kinds(self):
+    def test_dropdown_href_equals_full_results_href_all_search_kinds(self):
         # RED-1: every dropdown row href equals the full-results href for the
-        # same (kind, id), across all five kinds. Dropdown hrefs come from
+        # same (kind, id), across all search kinds. Dropdown hrefs come from
         # the API `path` (render() prefers r.path) with the JS ROUTES map as
         # fallback; both are checked against the SSR rows.
         _, home = self._get("/")
