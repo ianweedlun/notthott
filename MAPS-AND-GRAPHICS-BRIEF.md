@@ -352,7 +352,7 @@ Each phase is a card (or two) with checkable acceptance criteria. Every phase ke
 
 ### v1 — interactive map (pan/zoom, chips, deep links)
 
-**Status: Card B DONE** (2026-12-22, commit `c8ce4ab`, QA-UX-ROUND-20 **PASS** on the deployed build — flight attribution, enders chips/pins/rows counts parity, `?focus=` SSR JS-off, keyboard/wheel/dblclick/drag pan-zoom, 24px targets, detector clean both widths). Remaining v1 scope: **Card C** — NPC/object page spawn mini-maps (`MAPS-V1-SPIKE.md` §4).
+**Status: v1 DONE — Cards A+B+C all live** (Card B 2026-12-22, commit `c8ce4ab`, QA-UX-ROUND-20 **PASS**; **Card C 2026-12-22, QA-UX-ROUND-24 PASS on deployed `fb281de` at https://notthott.weedlun.me** — NPC/object page spawn mini-maps: pin counts match questie SQL incl. multi-zone corrected note on `/npcs/6740` and `/npcs/68`, honest no-spawn on `/npcs/1` + `/objects/654278`, 1 pin each on `/objects/31-33`, JS-off SSR table, CDP pan/zoom/keyboard, 390px no overflow with ~30px hit targets, detector clean 1440+390, regression routes 200 and v0 anchors intact). Remaining v1 scope: none (`MAPS-V1-SPIKE.md` §4 satisfied).
 **Scope:** inline vanilla JS pan/zoom, layer filter chips (`?pins=`), deep links (`?focus=`), NPC/object page spawn maps, WebP art.
 **Acceptance criteria:**
 - JS-off snapshot identical to v0 pins/table.

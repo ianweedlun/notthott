@@ -88,6 +88,9 @@ class EnvelopeHelperTests(unittest.TestCase):
         self.assertEqual(_ask_view_html({}), "")
         self.assertEqual(_ask_view_html({"kind": "map"}), "")  # renderer lands later
         self.assertNotEqual(_ask_view_html({"kind": "route"}), "")  # Card C renderer
+        route_html = _ask_view_html({"kind": "route"})
+        self.assertNotIn('font-size="44"', route_html)  # QA-19 RED-1
+        self.assertIn('font-size="22"', route_html)
         self.assertEqual(_ask_view_html({"kind": "chain"}), "")
         self.assertEqual(_ask_view_html({"kind": "bogus"}), "")
 

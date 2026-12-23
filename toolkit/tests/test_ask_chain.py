@@ -248,6 +248,12 @@ class ChainServerTests(unittest.TestCase):
         self.assertEqual(miss["status"], "ambiguous")
         self.assertIsNone(miss["view"])
         self.assertEqual(sorted(c["id"] for c in miss["candidates"]), [66, 934])
+        self.assertEqual(miss["trace"][0], "chain · Stalvan (unresolved)")
+        self.assertNotIn("#None", json.dumps(miss))
+        # Unresolved status keeps the fragment name, never a stringified None.
+        not_found = _ask_view(self.conn, "what chain leads to Nowhere", self.world)
+        self.assertEqual(not_found["trace"][0], "chain · Nowhere (unresolved)")
+        self.assertNotIn("#None", json.dumps(not_found))
 
     def test_api_chain_view_validates_against_openapi(self):
         if yaml is None or validate is None:
@@ -288,6 +294,8 @@ class ChainServerTests(unittest.TestCase):
         html = _ask_html(self.conn, "what chain leads to Stalvan", self.world)
         self.assertNotIn("chain-svg", html)
         self.assertNotIn("chain-dag", html)
+        self.assertIn("chain · Stalvan (unresolved)", html)
+        self.assertNotIn("#None", html)
 
     def test_html_escapes_query(self):
         html = _ask_html(
