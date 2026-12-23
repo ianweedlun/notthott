@@ -25,7 +25,7 @@ Raw artifacts: `/home/ian/notthott-data/daveondev/` (catalog, 39 transcripts + m
 - Sequential allocation and block structure reproduce: Forever 1.60.1 has 32,080 `Item` rows (he says "32,000 roughly" [11:34]; on-screen 32,011 [F]).
 - The hidden-item mechanism reproduces exactly: same-build 1.60.1 with-vs-without DBCache → `ItemSparse` **+5,893 rows, −0**, arriving in consecutive-ID runs (raid block 273,884–273,951); `SpellName` +622 / −0. Withheld items are **absent rows**, revealed when the server serves them — not obfuscated-name rows.
 - ID-jump obfuscation reproduces structurally: huge empty `ItemSparse` gaps (74,610 / 98,550 / 122,270 / 158,329 / 134,110 wide) with shared endpoints across `Item` and `ItemSparse`. His "obfuscation started November 2024" starts from a `Camelot` binding string, and — his own caveat — "this cutoff, right? It's not perfect" [16:03].
-- **Not testable locally:** dating the cutoffs (needs Retail/Era/SoD snapshots), his 770→200→189 funnel (needs his unpublished item–spell link map), and replaying his 384 sealed guesses (the pre-raid snapshot is unpublished, though his docked dashboard prints the seal time 2026-12-10 06:40).
+- **Not testable locally:** dating the cutoffs (needs the Retail builds and the Era 1.14.4.51001 / SoD 1.15.9.68808 snapshots he used — a Classic Era 1.15.9.71313 export is now held in `/home/ian/notthott-data`, a different Era build), his 770→200→189 funnel (needs his unpublished item–spell link map), and replaying his 384 sealed guesses (the pre-raid snapshot is unpublished, though his docked dashboard prints the seal time 2026-12-10 06:40).
 - Independent cross-check **[C]**: Marlamin (Wago Tools) comments on the video that his own FileDataID analysis of the beta client puts the Retail branch-off "around January 2025", consistent in order of magnitude.
 
 **Q3 — Did his pre-launch guesses hold up?** **Largely yes on the fields he graded, overstated in the headline.** **[F]**
@@ -92,7 +92,7 @@ DBs: `A` = Forever 1.60.1.71542 (`dbcache_status=applied`), `B` = same build wit
 |---|---|---|
 | ~32,000 items | `Item` count = 32,080, max ID 294,110 | HOLD (matches on-screen 32,011 / spoken 32,000) |
 | Withheld "head" is the ItemSparse row, returned when the server reveals it | A vs B, same build: `ItemSparse` 19,407 → 25,300 (+5,893, −0); `SpellName` +622/−0; new IDs in consecutive runs incl. raid block 273,884–273,951 | HOLD — mechanism directly observed |
-| Sequential-ID cutoff dating | Block structure reproduced; Retail/Era/SoD snapshots not held locally | PARTIAL / untestable-local |
+| Sequential-ID cutoff dating | Block structure reproduced; Retail, Era 1.14.4.51001 and SoD 1.15.9.68808 snapshots not held locally (a Classic Era 1.15.9.71313 export is held in `/home/ian/notthott-data`, not the 1.14.4.51001 build he used) | PARTIAL / untestable-local |
 | ID-jump obfuscation | Top `ItemSparse` gaps 74,610 / 98,550 / 122,270 / 158,329 / 134,110, shared endpoints across `Item` and `ItemSparse` | HOLD (structure); "Nov 2024" untestable-local |
 | Orphaned map 3104 | MapType 1, InstanceType 0, 0 AreaTable children in all three builds | HOLD; ocean-map-sharing count wrong (6 others, not 2) |
 | Key to the City / Key to the Kingdom; Shard/Bark of the Scale | ItemSparse 12382 vs 228166 (ilvl 70 epic); 17064 vs 278476 (ilvl 72) | HOLD |
@@ -139,7 +139,7 @@ DBs: `A` = Forever 1.60.1.71542 (`dbcache_status=applied`), `B` = same build wit
 1. r/classicwow thread — needs Reddit API credentials or a permalink.
 2. Speaker labels for `n0eD1hg2ys4` [15:29]–[17:06] — settle with audio/diarization or a human listen; currently structural inference.
 3. Whether the visualizer/timeline tool was Claude Code, a chat model, or hand-written — published code or an editor frame would settle it.
-4. Local reproduction needs Retail / Classic Era / SoD client snapshots to date the ID-cutoff blocks; the 770/200/189 funnel needs his unpublished item–spell link map.
+4. Local reproduction needs the Retail builds and the Era 1.14.4.51001 / SoD 1.15.9.68808 snapshots he used to date the ID-cutoff blocks (the held Classic Era export is 1.15.9.71313, `CLASSIC-ERA-EXPORT.md`); the 770/200/189 funnel needs his unpublished item–spell link map.
 5. Chapters/captions for the two members-only uploads.
 6. Whether the 1.60.2 PTR ItemSparse window (raid block 273,884–273,951) matches what the "truth" build 1.60.1.71346 showed on his dashboard — build ID mismatch: his truth snapshot is 1.60.1.71346, our local PTR is 1.60.2.71567.
 

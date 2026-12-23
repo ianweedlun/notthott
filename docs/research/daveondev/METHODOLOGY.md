@@ -66,7 +66,7 @@ live game ──► in-game add-on "Witness 0.7.0" ──► server item request
 - DBs (read-only, `sqlite URI mode=ro`): `wowf-1.60.1.71542.sqlite` (dbcache applied), `wowf-ptr-1.60.2/baseline/wowf-1.60.1.71542-cdn.sqlite` (no DBCache), `wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite` (PTR).
 - Counts/max IDs per table; contiguous-run and gap analysis on `ItemSparse` and `Item`; same-build A-vs-B diff; 1.60.1→1.60.2 diff; lookup of map 3104, `Key to the City`/`Key to the Kingdom`, `Shard of the Scale`/`Bark of the Scale`; placeholder-name census.
 - Query text and raw outputs: `dwight/raw/{gap-analysis,diff-results,hidden-items,hotfix-diff}.txt`.
-- Not runnable locally: Retail / Era / SoD client snapshots (needed for cutoff dating), his link map, his sealed pre-raid guess set, `GlobalStrings` name lookups for "Anexia"/"Hexcaliber".
+- Not runnable locally: the Retail, SoD 1.15.9.68808 and Era 1.14.4.51001 snapshots he used (a Classic Era 1.15.9.71313 export is now held in `/home/ian/notthott-data`, a different Era build — `CLASSIC-ERA-EXPORT.md`), his link map, his sealed pre-raid guess set, `GlobalStrings` name lookups for "Anexia"/"Hexcaliber".
 
 ## 6. Transferable to Notthott
 
