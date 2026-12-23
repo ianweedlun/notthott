@@ -300,7 +300,7 @@ class RareOracleTests(unittest.TestCase):
             meta = dict(conn.execute("SELECT key, value FROM oracle_meta"))
             self.assertEqual(meta["rare_target_build"],
                              rare_annotation.TARGET_BUILD)
-            self.assertEqual(meta["rules_version"], "1")
+            self.assertEqual(meta["rules_version"], oracle.ORACLE_RULES_VERSION)
         finally:
             conn.close()
 

@@ -460,6 +460,7 @@ def main(argv: list[str] | None = None) -> int:
         paths = {
             "client": args.client, "questie": args.questie,
             "polestar": args.polestar, "eglink": args.eglink, "api": args.api,
+            "annot": args.annot,
         }
         generated_at = args.generated_at or oracle._default_generated_at(
             {k: (Path(v) if v else None) for k, v in paths.items()})
@@ -467,7 +468,7 @@ def main(argv: list[str] | None = None) -> int:
             report = oracle.build_oracle(
                 client=args.client, questie=args.questie,
                 polestar=args.polestar, eglink=args.eglink, api=args.api,
-                rare=args.rare,
+                rare=args.rare, annot=args.annot,
                 out=args.out, generated_at=generated_at)
         except (OSError, OverflowError, sqlite3.Error, ValueError) as exc:
             print(f"notthott: oracle build failed: {exc}", file=sys.stderr)

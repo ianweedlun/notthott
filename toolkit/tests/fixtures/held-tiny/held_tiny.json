@@ -1,0 +1,131 @@
+{
+  "generated_at": "2026-12-23T00:00:00+00:00",
+  "client": {
+    "build_version": "1.60.1.71542",
+    "items_sparse": [
+      [91001, "Synth Held Sword", 2, 20, 10, 13, 50, 200],
+      [91002, "Synth Held Herb", 1, 5, 0, 0, 5, 25]
+    ],
+    "items": [
+      [91001, 100001],
+      [91002, 100002]
+    ],
+    "areas": [
+      [92001, "Synth Held Woods"],
+      [92002, "Synth Held Peaks"]
+    ],
+    "uimap_assignments": [
+      [1, 93001, 0, 0, 92001],
+      [2, 93002, 0, 0, 92002]
+    ],
+    "creatures": [
+      [94001, "Synth Drop Mob"],
+      [94002, "Synth Vendor NPC"],
+      [94003, "Synth Trainer NPC"],
+      [94004, "Synth Class Trainer Only"]
+    ]
+  },
+  "polestar": {
+    "target_build": "1.60.1.71346",
+    "item_sources": [
+      [91001, "npc", 94001, 25.0],
+      [91002, "npc", 94001, 50.0],
+      [91002, "object", 95001, null]
+    ]
+  },
+  "eglink": {
+    "target_build": "1.60.1.71542",
+    "loot_sources": [
+      {
+        "source_key": "npc:94001|group",
+        "windows": 10,
+        "sources": 2,
+        "items": {
+          "91001": {"drops": 2, "chance": 0.2, "quantity": 2},
+          "91002": {"drops": 5, "chance": 0.5, "quantity": 5}
+        }
+      },
+      {
+        "source_key": "object:95001",
+        "windows": 4,
+        "sources": 1,
+        "items": {
+          "91002": {"drops": 2, "chance": 0.5, "quantity": 2}
+        }
+      },
+      {
+        "source_key": "npc:94005|quest",
+        "windows": 3,
+        "sources": 1,
+        "items": {
+          "91001": {"drops": 1, "chance": 0.3333, "quantity": 1}
+        }
+      }
+    ],
+    "vendors": [
+      {
+        "npc_id": 94002,
+        "name": "Synth Vendor NPC",
+        "repairs": 1,
+        "visits": 4,
+        "last_seen": "2026-12-22",
+        "sources": 1,
+        "positions": [{"uiMap": 93001, "mapX": 0.5, "mapY": 0.5}],
+        "entries": {
+          "item:91001": {"itemId": 91001, "stack": 1, "costs": {"5": 200}, "sources": 1}
+        }
+      }
+    ],
+    "trainers": [
+      {
+        "npc_id": 94003,
+        "name": "Synth Trainer NPC",
+        "trainer_type": 0,
+        "tradeskill": 0,
+        "last_seen": "2026-12-22",
+        "sources": 1,
+        "positions": [{"uiMap": 93001, "mapX": 0.4, "mapY": 0.4}],
+        "services": {
+          "96001": {"spellId": 96001, "rankText": "Rank 1", "level": 10, "skill": 0, "skillRank": 0, "costs": {"5": 100}, "sources": 1},
+          "96002": {"spellId": 96002, "rankText": "Rank 2", "level": 12, "skill": 0, "skillRank": 0, "costs": {"4": 180}, "sources": 1}
+        }
+      }
+    ]
+  },
+  "annot": {
+    "source_build": "1.60.1.71542",
+    "source_commit": "0000000000000000000000000000000000000000",
+    "retrieved_at": "2026-12-22T00:00:00+00:00",
+    "zone_levels": [
+      [93001, 1, 10, "Synth Wiki Attribution", "wiki_fact", "wiki_fact_not_client", "warcraft_wiki_curated"],
+      [93002, 20, 30, "Synth Client Exploration Attribution", "extracted_client", "exact_client", "client_derived_exploration_levels"]
+    ],
+    "class_trainers": [
+      ["WARRIOR", 94003, 1],
+      ["MAGE", 94004, 2]
+    ],
+    "class_spells": [
+      ["WARRIOR", 96001, 10, 100, 26]
+    ],
+    "trainer_fees": [
+      [96001, 100, 0, 10, null, 0],
+      [96002, 200, 0, 12, null, 0]
+    ],
+    "trainer_ranks": [
+      [164, 1, 75, 10, 0, 5]
+    ],
+    "trainer_abilities": [
+      [94003, 96001]
+    ],
+    "trainer_levels": [
+      [96001, 10]
+    ],
+    "trainer_sets": [
+      [1, "[94003]", 1]
+    ],
+    "recipe_trainer_sets": [
+      [96003, 1]
+    ],
+    "rank_quests": []
+  }
+}

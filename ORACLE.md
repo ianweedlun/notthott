@@ -130,6 +130,19 @@ layer may supply tooltip text or values).
 Answer line: **1A, 2=$xN→EffectChainTargets (mapped), 3B, 4A, 5A, 6C+7B, 8A, 9A+C, 10A, 11A,
 12A.** No world-layer text values are used by any row above — tooltips are client-export only.
 
+## Field precedence table — held-data parity surfaces, rules v1.3
+
+Added 2026-12-23 (owner ruling D1=A, `PLAN.md` §17; spec in `HELD-DATA-PARITY-BRIEF.md` §5.1–5.2).
+These rows add vendor stock, trainer services, and zone level ranges to the Oracle synthesis and
+refine the existing item-sources row (no substance change to existing v1/v1.2 rows).
+
+| Field / surface | Primary | Fill / check order | First-party gap / evidence |
+| --- | --- | --- | --- |
+| Item sources (drops / holders) — refines v1 row | **Polestar** `item_source` (`chance` only where designed) | EG Link `loot_sources` / `loot_kills` as annotation with windows/drops/players, never filling `chance`; disagreement → ledger (`item_source.chance`) | client export has no loot table (`CLIENT-COVERAGE.md` line 203); 38,105 rows / 26,525 with `chance`; EG 1,513 base-item pairs |
+| Vendor stock (who sells item X) | **EG Link** `vendors` (recorded, CC BY 4.0) | client `ItemSparse.BuyPrice` for price (tier 0); no other stock layer; no fill | client export has no NPC vendor stock table (export census; only modern `CollectableSourceVendor*` with 0 scoped-item overlap, `CLIENT-COVERAGE.md` line 133/175); record a vendor-stock ledger row before any "client cannot" wording |
+| Trainer services (who trains spell X) | **EG Link** `trainers` (observed, exact build 71542) | `annot:cjber` `class_spells`/`class_trainers`/`trainer_sets`/`trainer_fees`/`trainer_ranks`/`trainer_abilities`/`trainer_levels` as separately labelled server-derived annotation; never merged into EG services | client export has no trainer-service table; record a trainer-services ledger row before any "client cannot" wording; cjber rows are CMaNGOS-derived and low confidence |
+| Zone level ranges | **annot:cjber** `zone_levels` | no other layer; per-row `derivation` + `attribution` carried through | every source is derived; 2 rows client-derived (`AreaTable.ExplorationLevel`), 40 Warcraft Wiki facts; never a client-stored value |
+
 ## Conflicts ledger
 
 - `oracle_conflicts(kind, id, field, chosen_layer, chosen_value, chosen_build, other_layer,
@@ -177,3 +190,11 @@ empty-vs-missing behaviour; no page code changed in that card.
   Q2 is ruled as **mapped** (`$xN` → `SpellEffect.EffectChainTargets`, 18/18 Wowhead /forever +
   ForeverDB page evidence) rather than the brief's conservative "leave unresolved". Tooltips
   resolve from the tier-0 client export only; no rules-v1 world-field row changed.
+- v1.3 — 2026-12-23: **held-data parity precedence rows** added (§ above, owner ruling D1=A,
+  `PLAN.md` §17; `HELD-DATA-PARITY-BRIEF.md` §5.1–5.2, `rules_version = "1.3"`): Polestar item
+  sources (refines v1 row, EG Link annotation + 395 `item_source.chance` ledger rows), EG Link
+  vendor stock (client `BuyPrice` tier 0), EG Link trainer services + `annot:cjber` separately
+  labelled server-derived trainer annotation, and `annot:cjber` zone level ranges (42 derived
+  rows). `notthott oracle build` gains optional `--annot` input and builds `oracle_item_sources`,
+  `oracle_vendors`, `oracle_vendor_stock`, `oracle_trainers`, `oracle_trainer_services`,
+  `oracle_trainer_annotations`, and `oracle_zone_levels`.

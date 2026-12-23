@@ -43,13 +43,16 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any, Iterable
 
-ORACLE_RULES_VERSION = "1"
+ORACLE_RULES_VERSION = "1.3"
 
 LAYER_CLIENT = "client"
 LAYER_API = "blizzard_api"
 LAYER_QUESTIE = "world:questie"
 LAYER_POLESTAR = "world:polestar"
 LAYER_EGLINK = "world:eglink"
+LAYER_ANNOT = "annot:cjber"
+
+CJBER_TRAINER_ATTRIBUTION = "cjber (GPL-3.0-or-later; CMaNGOS classic-db server-derived)"
 
 # Tie-break order when a field has no field-specific rule (ORACLE.md §2).
 TIER_ORDER = (LAYER_CLIENT, LAYER_API, LAYER_QUESTIE, LAYER_POLESTAR, LAYER_EGLINK)
@@ -370,6 +373,107 @@ CREATE TABLE oracle_conflicts (
     rules_version TEXT NOT NULL
 );
 CREATE INDEX oracle_conflicts_by_entity ON oracle_conflicts(kind, entity_id);
+CREATE TABLE oracle_item_sources (
+    item_id INTEGER NOT NULL,
+    source_kind TEXT NOT NULL,
+    source_id INTEGER NOT NULL,
+    chosen_chance REAL,
+    chosen_src TEXT NOT NULL,
+    eg_windows INTEGER,
+    eg_drops INTEGER,
+    eg_chance REAL,
+    eg_players INTEGER,
+    eg_source_keys_json TEXT,
+    polestar_present INTEGER NOT NULL,
+    eg_present INTEGER NOT NULL,
+    rules_version TEXT NOT NULL,
+    PRIMARY KEY (item_id, source_kind, source_id)
+);
+CREATE INDEX oracle_item_sources_by_item ON oracle_item_sources(item_id);
+CREATE TABLE oracle_vendors (
+    npc_id INTEGER PRIMARY KEY,
+    name_oracle TEXT,
+    vendor_present INTEGER NOT NULL,
+    entries_count INTEGER NOT NULL,
+    distinct_items INTEGER NOT NULL,
+    visits INTEGER,
+    sources_players INTEGER,
+    last_seen TEXT,
+    repairs INTEGER,
+    positions_json TEXT,
+    rules_version TEXT NOT NULL
+);
+CREATE TABLE oracle_vendor_stock (
+    npc_id INTEGER NOT NULL,
+    item_id INTEGER NOT NULL,
+    stack INTEGER,
+    costs_json TEXT,
+    entry_sources INTEGER,
+    client_buy_price INTEGER,
+    price_key5_match INTEGER,
+    rules_version TEXT NOT NULL,
+    PRIMARY KEY (npc_id, item_id)
+);
+CREATE INDEX oracle_vendor_stock_by_item ON oracle_vendor_stock(item_id);
+CREATE TABLE oracle_trainers (
+    npc_id INTEGER PRIMARY KEY,
+    name_oracle TEXT,
+    eg_present INTEGER NOT NULL,
+    trainer_type INTEGER,
+    tradeskill INTEGER,
+    services_count INTEGER,
+    sources_players INTEGER,
+    last_seen TEXT,
+    positions_json TEXT,
+    cjber_class TEXT,
+    cjber_trainer_index INTEGER,
+    cjber_sets_json TEXT,
+    rules_version TEXT NOT NULL
+);
+CREATE TABLE oracle_trainer_services (
+    npc_id INTEGER NOT NULL,
+    spell_id INTEGER NOT NULL,
+    rank_text TEXT,
+    level INTEGER,
+    skill INTEGER,
+    skill_rank INTEGER,
+    costs_json TEXT,
+    entry_sources INTEGER,
+    rules_version TEXT NOT NULL,
+    PRIMARY KEY (npc_id, spell_id)
+);
+CREATE INDEX oracle_trainer_services_by_spell ON oracle_trainer_services(spell_id);
+CREATE TABLE oracle_trainer_annotations (
+    kind TEXT NOT NULL,
+    key_a TEXT NOT NULL,
+    key_b INTEGER NOT NULL DEFAULT 0,
+    key_c INTEGER NOT NULL DEFAULT 0,
+    payload_json TEXT NOT NULL,
+    derivation TEXT NOT NULL,
+    confidence TEXT NOT NULL,
+    label TEXT NOT NULL,
+    attribution TEXT NOT NULL,
+    source_commit TEXT NOT NULL,
+    source_build TEXT NOT NULL,
+    retrieved_at TEXT NOT NULL,
+    rules_version TEXT NOT NULL,
+    PRIMARY KEY (kind, key_a, key_b, key_c)
+);
+CREATE INDEX oracle_trainer_annotations_by_kind_b ON oracle_trainer_annotations(kind, key_b);
+CREATE TABLE oracle_zone_levels (
+    area_id INTEGER PRIMARY KEY,
+    ui_map_id INTEGER NOT NULL,
+    min_level INTEGER NOT NULL,
+    max_level INTEGER NOT NULL,
+    derivation TEXT NOT NULL,
+    confidence TEXT NOT NULL,
+    label TEXT NOT NULL,
+    attribution TEXT NOT NULL,
+    source_commit TEXT NOT NULL,
+    source_build TEXT NOT NULL,
+    retrieved_at TEXT NOT NULL,
+    rules_version TEXT NOT NULL
+);
 CREATE TABLE oracle_meta (key TEXT PRIMARY KEY, value TEXT);
 """
 
@@ -1012,6 +1116,411 @@ def _build_items(ctx: dict[str, Any], ledger: _Ledger, chooser: _Chooser) -> lis
     return rows
 
 
+def _split_loot_key(key: str) -> tuple[str, int | None, str | None]:
+    kind, _, rest = str(key).partition(":")
+    base, sep, ctx = rest.partition("|")
+    context = ctx if (sep and ctx) else None
+    try:
+        return kind, int(base), context
+    except ValueError:
+        return kind, None, context
+
+
+def _build_item_sources(ctx: dict[str, Any], ledger: _Ledger) -> list[tuple]:
+    """Rules v1.3: Polestar item_source primary; EG loot_sources annotation + ledger."""
+    mc = ctx["meta_counters"]
+    builds = ctx["builds"]
+
+    polestar_map: dict[tuple[int, str, int], float | None] = {}
+    for item_id, skind, sid, chance in ctx["polestar_item_sources"]:
+        if item_id is None or skind is None or sid is None:
+            continue
+        polestar_map[(int(item_id), str(skind), int(sid))] = (
+            float(chance) if chance is not None else None
+        )
+    mc["item_source_polestar_rows"] = len(polestar_map)
+
+    eg_pairs: dict[tuple[int, str, int], list[dict[str, Any]]] = defaultdict(list)
+    eg_base_sources: set[tuple[str, int]] = set()
+    eg_items: set[int] = set()
+    eg_rows = ctx["eglink_loot_sources"]
+    eg_null_id = 0
+    for r in eg_rows:
+        if r.get("source_id") is None:
+            eg_null_id += 1
+        skind, base_id, context = _split_loot_key(r["source_key"])
+        if base_id is None:
+            continue
+        eg_base_sources.add((skind, base_id))
+        items_obj = _json_obj(r.get("items_json")) or {}
+        windows = r.get("windows")
+        sources = r.get("sources")
+        for item_str, info in sorted(items_obj.items()):
+            if not isinstance(info, dict):
+                continue
+            try:
+                item_id = int(item_str)
+            except ValueError:
+                continue
+            eg_items.add(item_id)
+            raw_chance = info.get("chance")
+            eg_pairs[(item_id, skind, base_id)].append({
+                "source_key": r["source_key"],
+                "context": context,
+                "windows": windows,
+                "drops": info.get("drops"),
+                "chance": round(float(raw_chance) * 100.0, 6) if raw_chance is not None else None,
+                "quantity": info.get("quantity"),
+                "sources": sources,
+            })
+
+    mc["loot_source_id_null"] = eg_null_id
+    mc["loot_base_sources"] = len(eg_base_sources)
+    mc["item_source_eg_rows"] = len(eg_rows)
+    mc["item_source_eg_base_sources"] = len(eg_base_sources)
+    mc["item_source_eg_base_item_pairs"] = len(eg_pairs)
+    mc["item_source_eg_items"] = len(eg_items)
+
+    all_keys = sorted(set(polestar_map) | set(eg_pairs))
+    rows: list[tuple] = []
+    shared_pairs = 0
+    equal_count = 0
+    conflict_count = 0
+    p_null_in_shared = 0
+
+    for key in all_keys:
+        item_id, skind, sid = key
+        p_present = 1 if key in polestar_map else 0
+        e_present = 1 if key in eg_pairs else 0
+        p_chance = polestar_map.get(key)
+
+        if e_present:
+            entries = sorted(
+                eg_pairs[key],
+                key=lambda d: (-(d["windows"] or 0), d["source_key"]),
+            )
+            eg_windows = sum(d["windows"] or 0 for d in entries)
+            eg_drops = sum(d["drops"] or 0 for d in entries)
+            eg_players = max((d["sources"] or 0) for d in entries)
+            eg_chance = entries[0]["chance"]
+            eg_keys_json = _canon(entries)
+        else:
+            eg_windows = None
+            eg_drops = None
+            eg_players = None
+            eg_chance = None
+            eg_keys_json = None
+
+        if p_present:
+            chosen_chance = p_chance
+            chosen_src = LAYER_POLESTAR
+        else:
+            chosen_chance = None
+            chosen_src = LAYER_EGLINK
+
+        if p_present and e_present:
+            shared_pairs += 1
+            if p_chance is None:
+                p_null_in_shared += 1
+            elif eg_chance is not None:
+                if p_chance == eg_chance:
+                    equal_count += 1
+                else:
+                    conflict_count += 1
+                    ledger.add(
+                        "item_source", item_id, "chance",
+                        LAYER_POLESTAR,
+                        {"source_kind": skind, "source_id": sid, "chance": p_chance},
+                        builds.get(LAYER_POLESTAR),
+                        LAYER_EGLINK,
+                        {"source_kind": skind, "source_id": sid, "chance": eg_chance,
+                         "windows": eg_windows},
+                        builds.get(LAYER_EGLINK),
+                    )
+
+        rows.append((
+            item_id, skind, sid, chosen_chance, chosen_src,
+            eg_windows, eg_drops, eg_chance, eg_players, eg_keys_json,
+            p_present, e_present, ORACLE_RULES_VERSION,
+        ))
+
+    mc["item_source_shared_pairs"] = shared_pairs
+    mc["item_source_equal"] = equal_count
+    mc["item_source_conflicts"] = conflict_count
+    mc["item_source_polestar_null_in_shared"] = p_null_in_shared
+    return rows
+
+
+def _build_vendors(ctx: dict[str, Any], npc_name_by_id: dict[int, str | None]) -> tuple[list[tuple], list[tuple]]:
+    """Rules v1.3: EG Link vendors + client ItemSparse.BuyPrice."""
+    mc = ctx["meta_counters"]
+    client_sparse = ctx["client_item_sparse"]
+    vendor_rows: list[tuple] = []
+    stock_rows: list[tuple] = []
+    distinct_items: set[int] = set()
+    key5_matches = 0
+    key5_total = 0
+
+    for v in ctx["eglink_vendors"]:
+        nid = int(v["npc_id"])
+        entries_obj = _json_obj(v.get("entries_json")) or {}
+        item_entries: list[tuple[int, dict[str, Any]]] = []
+        for k, info in entries_obj.items():
+            if not isinstance(info, dict):
+                continue
+            raw_id = info.get("itemId")
+            if raw_id is None and str(k).startswith("item:"):
+                try:
+                    raw_id = int(str(k).split(":", 1)[1])
+                except ValueError:
+                    raw_id = None
+            if raw_id is None:
+                continue
+            item_entries.append((int(raw_id), info))
+
+        item_entries.sort(key=lambda pair: pair[0])
+        seen_for_vendor: set[int] = set()
+        for item_id, info in item_entries:
+            if item_id in seen_for_vendor:
+                continue
+            seen_for_vendor.add(item_id)
+            distinct_items.add(item_id)
+            costs = info.get("costs") or {}
+            sr = client_sparse.get(item_id)
+            buy_price = sr["BuyPrice"] if sr is not None else None
+            key5_val = costs.get("5") if isinstance(costs, dict) else None
+            if key5_val is not None:
+                key5_total += 1
+                if buy_price is not None and int(key5_val) == int(buy_price):
+                    key5_match: int | None = 1
+                    key5_matches += 1
+                else:
+                    key5_match = 0
+            else:
+                key5_match = None
+            stock_rows.append((
+                nid, item_id, info.get("stack"), _canon(costs),
+                info.get("sources"), buy_price, key5_match, ORACLE_RULES_VERSION,
+            ))
+
+        name_oracle = npc_name_by_id.get(nid) or v.get("name")
+        vendor_rows.append((
+            nid, name_oracle, 1, len(item_entries), len(seen_for_vendor),
+            v.get("visits"), v.get("sources"), v.get("last_seen"),
+            v.get("repairs"), v.get("positions_json"), ORACLE_RULES_VERSION,
+        ))
+
+    mc["vendor_count"] = len(vendor_rows)
+    mc["vendor_stock_entries"] = len(stock_rows)
+    mc["vendor_distinct_items"] = len(distinct_items)
+    mc["vendor_key5_matches"] = key5_matches
+    mc["vendor_key5_total"] = key5_total
+    return vendor_rows, stock_rows
+
+
+def _build_trainers(
+    ctx: dict[str, Any], npc_name_by_id: dict[int, str | None]
+) -> tuple[list[tuple], list[tuple], list[tuple]]:
+    """Rules v1.3: EG Link trainers/services + separately labelled annot:cjber tables."""
+    mc = ctx["meta_counters"]
+    eg_by_npc = {int(t["npc_id"]): t for t in ctx["eglink_trainers"]}
+    cjber_class_by_npc = {int(r["npc_id"]): r for r in ctx["annot_class_trainers"]}
+    cjber_sets_by_npc: dict[int, list[int]] = defaultdict(list)
+    for r in ctx["annot_trainer_sets"]:
+        set_id = int(r["set_id"])
+        for nid in (_json_list(r.get("npc_ids_json")) or []):
+            cjber_sets_by_npc[int(nid)].append(set_id)
+
+    all_npcs = sorted(set(eg_by_npc) | set(cjber_class_by_npc) | set(cjber_sets_by_npc))
+    trainer_rows: list[tuple] = []
+    service_rows: list[tuple] = []
+    distinct_spells: set[int] = set()
+    eg_spell_costs: dict[int, dict[str, Any]] = {}
+
+    for nid in all_npcs:
+        eg = eg_by_npc.get(nid)
+        ct = cjber_class_by_npc.get(nid)
+        sets = sorted(cjber_sets_by_npc.get(nid, []))
+        if eg is not None:
+            svcs_obj = _json_obj(eg.get("services_json")) or {}
+            svc_items: list[tuple[int, dict[str, Any]]] = []
+            for k, info in svcs_obj.items():
+                if not isinstance(info, dict):
+                    continue
+                sid = info.get("spellId")
+                if sid is None:
+                    try:
+                        sid = int(k)
+                    except ValueError:
+                        continue
+                svc_items.append((int(sid), info))
+            svc_items.sort(key=lambda p: p[0])
+            seen_spells: set[int] = set()
+            for sid, info in svc_items:
+                if sid in seen_spells:
+                    continue
+                seen_spells.add(sid)
+                distinct_spells.add(sid)
+                costs = info.get("costs") or {}
+                if isinstance(costs, dict):
+                    eg_spell_costs.setdefault(sid, costs)
+                service_rows.append((
+                    nid, sid, info.get("rankText"), info.get("level"),
+                    info.get("skill"), info.get("skillRank"),
+                    _canon(costs), info.get("sources"), ORACLE_RULES_VERSION,
+                ))
+            eg_present = 1
+            trainer_type = eg.get("trainer_type")
+            tradeskill = eg.get("tradeskill")
+            services_count = len(seen_spells)
+            sources_players = eg.get("sources")
+            last_seen = eg.get("last_seen")
+            positions_json = eg.get("positions_json")
+            name_oracle = npc_name_by_id.get(nid) or eg.get("name")
+        else:
+            eg_present = 0
+            trainer_type = None
+            tradeskill = None
+            services_count = None
+            sources_players = None
+            last_seen = None
+            positions_json = None
+            name_oracle = npc_name_by_id.get(nid)
+
+        trainer_rows.append((
+            nid, name_oracle, eg_present, trainer_type, tradeskill,
+            services_count, sources_players, last_seen, positions_json,
+            ct["class_name"] if ct else None,
+            ct["trainer_index"] if ct else None,
+            _canon(sets) if sets else None,
+            ORACLE_RULES_VERSION,
+        ))
+
+    annot_rows: list[tuple] = []
+    def _add_annot(kind: str, ka: str, kb: int, kc: int, payload: dict[str, Any], row: dict[str, Any]) -> None:
+        annot_rows.append((
+            kind, ka, kb, kc, _canon(payload),
+            row["derivation"], row["confidence"], row["label"],
+            CJBER_TRAINER_ATTRIBUTION,
+            row["source_commit"], row["source_build"], row["retrieved_at"],
+            ORACLE_RULES_VERSION,
+        ))
+
+    for r in ctx["annot_class_spells"]:
+        _add_annot("class_spell", r["class_name"], int(r["spell_id"]), int(r["skill_line"]), {
+            "class_name": r["class_name"], "spell_id": r["spell_id"], "level": r["level"],
+            "fee_copper": r["fee_copper"], "skill_line": r["skill_line"],
+            "needs": _json_list(r.get("needs_json")), "races": _json_list(r.get("races_json")),
+        }, r)
+    fee_by_spell: dict[int, int] = {}
+    for r in ctx["annot_trainer_fees"]:
+        sid = int(r["spell_id"])
+        fee_by_spell[sid] = int(r["fee_copper"])
+        _add_annot("trainer_fee", str(sid), sid, 0, {
+            "spell_id": sid, "fee_copper": r["fee_copper"],
+            "required_base_skill": r["required_base_skill"],
+            "required_level": r["required_level"],
+            "classic_skill": r["classic_skill"], "inferred": r["inferred"],
+        }, r)
+    for r in ctx["annot_trainer_ranks"]:
+        _add_annot("trainer_rank", str(r["skill_line"]), int(r["skill_line"]), int(r["rank_index"]), {
+            "skill_line": r["skill_line"], "rank_index": r["rank_index"],
+            "cap": r["cap"], "fee_copper": r["fee_copper"],
+            "required_base_skill": r["required_base_skill"],
+            "required_level": r["required_level"],
+        }, r)
+    for r in ctx["annot_trainer_abilities"]:
+        _add_annot("trainer_ability", str(r["npc_id"]), int(r["npc_id"]), int(r["required_spell_id"]), {
+            "npc_id": r["npc_id"], "required_spell_id": r["required_spell_id"],
+        }, r)
+    for r in ctx["annot_trainer_levels"]:
+        _add_annot("trainer_level", str(r["spell_id"]), int(r["spell_id"]), 0, {
+            "spell_id": r["spell_id"], "required_level": r["required_level"],
+        }, r)
+    for r in ctx["annot_trainer_sets"]:
+        _add_annot("trainer_set", str(r["set_id"]), int(r["set_id"]), 0, {
+            "set_id": r["set_id"], "npc_ids": _json_list(r.get("npc_ids_json")) or [],
+            "npc_count": r["npc_count"],
+        }, r)
+    for r in ctx["annot_recipe_trainer_sets"]:
+        _add_annot("recipe_trainer_set", str(r["spell_id"]), int(r["spell_id"]), int(r["trainer_set_id"]), {
+            "spell_id": r["spell_id"], "trainer_set_id": r["trainer_set_id"],
+        }, r)
+    for r in ctx["annot_rank_quests"]:
+        _add_annot("rank_quest", str(r["skill_line"]), int(r["skill_line"]), int(r["rank_index"]), {
+            "skill_line": r["skill_line"], "rank_index": r["rank_index"],
+            "cap": r["cap"], "quest_id": r["quest_id"],
+            "required_base_skill": r["required_base_skill"],
+            "required_level": r["required_level"], "side": r["side"],
+        }, r)
+
+    # Compare EG trainer service costs vs cjber trainer_fees (non-comparable, NOT in ledger).
+    overlap = 0
+    k5_eq = k5_diff = k4_eq = k4_noncomp = 0
+    for sid, costs in eg_spell_costs.items():
+        if sid not in fee_by_spell:
+            continue
+        overlap += 1
+        fee = fee_by_spell[sid]
+        if "5" in costs:
+            if int(costs["5"]) == fee:
+                k5_eq += 1
+            else:
+                k5_diff += 1
+        if "4" in costs:
+            if int(costs["4"]) == fee:
+                k4_eq += 1
+            else:
+                k4_noncomp += 1
+
+    mc["trainer_eg_count"] = len(eg_by_npc)
+    mc["trainer_eg_services"] = len(service_rows)
+    mc["trainer_eg_distinct_spells"] = len(distinct_spells)
+    mc["trainer_cjber_class_count"] = len(cjber_class_by_npc)
+    mc["trainer_cjber_set_count"] = len(ctx["annot_trainer_sets"])
+    mc["trainer_cjber_set_npcs"] = len(cjber_sets_by_npc)
+    mc["trainer_union_npcs"] = len(all_npcs)
+    mc["trainer_fee_overlap"] = overlap
+    mc["trainer_fee_key5_equal"] = k5_eq
+    mc["trainer_fee_key5_diff"] = k5_diff
+    mc["trainer_fee_key4_equal"] = k4_eq
+    mc["trainer_fee_key4_noncomparable"] = k4_noncomp
+    return trainer_rows, service_rows, annot_rows
+
+
+def _build_zone_levels(ctx: dict[str, Any]) -> list[tuple]:
+    """Rules v1.3: annot:cjber.zone_levels mapped via UiMapAssignment -> AreaID."""
+    mc = ctx["meta_counters"]
+    uimap_to_area = ctx["uimap_to_area"]
+    rows: list[tuple] = []
+    wiki_count = 0
+    client_count = 0
+    unmapped = 0
+
+    for r in sorted(ctx["annot_zone_levels"], key=lambda x: int(x["ui_map_id"])):
+        uid = int(r["ui_map_id"])
+        area_id = uimap_to_area.get(uid)
+        if area_id is None:
+            unmapped += 1
+            continue
+        if r["derivation"] == "wiki_fact":
+            wiki_count += 1
+        elif r["derivation"] == "extracted_client":
+            client_count += 1
+        rows.append((
+            int(area_id), uid, int(r["min_level"]), int(r["max_level"]),
+            r["derivation"], r["confidence"], r["label"], r["attribution"],
+            r["source_commit"], r["source_build"], r["retrieved_at"],
+            ORACLE_RULES_VERSION,
+        ))
+
+    mc["zone_levels_total"] = len(rows)
+    mc["zone_levels_wiki"] = wiki_count
+    mc["zone_levels_client"] = client_count
+    mc["zone_levels_unmapped"] = unmapped
+    return rows
+
+
 # ---------------------------------------------------------------------------
 # Build
 # ---------------------------------------------------------------------------
@@ -1053,6 +1562,7 @@ def build_oracle(*, client: str | Path | None = None,
                  eglink: str | Path | None = None,
                  api: str | Path | None = None,
                  rare: str | Path | None = None,
+                 annot: str | Path | None = None,
                  out: str | Path,
                  generated_at: str) -> dict[str, Any]:
     """Build the private oracle sqlite; returns a counts-only report dict.
@@ -1061,11 +1571,13 @@ def build_oracle(*, client: str | Path | None = None,
     ``notthott.rare_annotation``); when supplied, ``npcs`` gains
     per-row ``rare_status``/``rare_src``/``rare_build`` labels, and
     when absent every row is ``unknown`` with no source/build.
+    ``annot`` is an optional ``annot:cjber`` sqlite (trainer annotations +
+    zone level ranges, rules v1.3).
     """
     out_path = Path(out)
     in_paths = {name: (Path(p) if p is not None else None) for name, p in (
         ("client", client), ("questie", questie), ("polestar", polestar),
-        ("eglink", eglink), ("api", api))}
+        ("eglink", eglink), ("api", api), ("annot", annot))}
     _refuse_repo_write(out_path, [p for p in in_paths.values() if p is not None])
 
     conns: dict[str, sqlite3.Connection | None] = {}
@@ -1080,6 +1592,10 @@ def build_oracle(*, client: str | Path | None = None,
         conns["eglink"] = _load_layer(in_paths["eglink"], (
             "quests", "creature_details", "object_details"))
         conns["api"] = _load_layer(in_paths["api"], ("entities",))
+        conns["annot"] = _load_layer(in_paths["annot"], (
+            "zone_levels", "class_trainers", "class_spells", "trainer_fees",
+            "trainer_ranks", "trainer_abilities", "trainer_levels",
+            "trainer_sets", "recipe_trainer_sets"))
         ctx, pins = _gather(conns, in_paths)
         if rare is not None:
             rare_ids, rare_src, rare_build, rare_commit = _load_rare_annotation(rare)
@@ -1104,6 +1620,12 @@ def build_oracle(*, client: str | Path | None = None,
         npc_rows = _build_npcs(ctx, ledger, chooser)
         object_rows = _build_objects(ctx, ledger, chooser)
         item_rows = _build_items(ctx, ledger, chooser)
+        npc_name_by_id = {r[0]: r[1] for r in npc_rows}
+        item_source_rows = _build_item_sources(ctx, ledger)
+        vendor_rows, vendor_stock_rows = _build_vendors(ctx, npc_name_by_id)
+        trainer_rows, trainer_service_rows, trainer_annot_rows = _build_trainers(
+            ctx, npc_name_by_id)
+        zone_level_rows = _build_zone_levels(ctx)
     finally:
         for c in conns.values():
             if c is not None:
@@ -1116,10 +1638,50 @@ def build_oracle(*, client: str | Path | None = None,
     for (kind, field, other), n in ledger.counts.items():
         conflict_counts[f"{kind}.{field}"][other] = n
 
+    mc = ctx["meta_counters"]
     meta_extra = {
-        "typed_objectives_kind_only_diff": ctx["meta_counters"]["typed_objectives_kind_only_diff"],
-        "spawn_fill_polestar_npcs": ctx["meta_counters"]["spawn_fill_polestar_npcs"],
-        "spawn_fill_polestar_objects": ctx["meta_counters"]["spawn_fill_polestar_objects"],
+        "typed_objectives_kind_only_diff": mc["typed_objectives_kind_only_diff"],
+        "spawn_fill_polestar_npcs": mc["spawn_fill_polestar_npcs"],
+        "spawn_fill_polestar_objects": mc["spawn_fill_polestar_objects"],
+        "loot_base_sources": mc["loot_base_sources"],
+        "loot_source_id_null": mc["loot_source_id_null"],
+        "item_source_polestar_rows": mc["item_source_polestar_rows"],
+        "item_source_eg_rows": mc["item_source_eg_rows"],
+        "item_source_eg_base_sources": mc["item_source_eg_base_sources"],
+        "item_source_eg_base_item_pairs": mc["item_source_eg_base_item_pairs"],
+        "item_source_eg_items": mc["item_source_eg_items"],
+        "item_source_shared_pairs": mc["item_source_shared_pairs"],
+        "item_source_equal": mc["item_source_equal"],
+        "item_source_conflicts": mc["item_source_conflicts"],
+        "item_source_polestar_null_in_shared": mc["item_source_polestar_null_in_shared"],
+        "vendor_count": mc["vendor_count"],
+        "vendor_stock_entries": mc["vendor_stock_entries"],
+        "vendor_distinct_items": mc["vendor_distinct_items"],
+        "vendor_key5_matches": mc["vendor_key5_matches"],
+        "vendor_key5_total": mc["vendor_key5_total"],
+        "trainer_eg_count": mc["trainer_eg_count"],
+        "trainer_eg_services": mc["trainer_eg_services"],
+        "trainer_eg_distinct_spells": mc["trainer_eg_distinct_spells"],
+        "trainer_cjber_class_count": mc["trainer_cjber_class_count"],
+        "trainer_cjber_set_count": mc["trainer_cjber_set_count"],
+        "trainer_cjber_set_npcs": mc["trainer_cjber_set_npcs"],
+        "trainer_union_npcs": mc["trainer_union_npcs"],
+        "trainer_fee_overlap": mc["trainer_fee_overlap"],
+        "trainer_fee_key5_equal": mc["trainer_fee_key5_equal"],
+        "trainer_fee_key5_diff": mc["trainer_fee_key5_diff"],
+        "trainer_fee_key4_equal": mc["trainer_fee_key4_equal"],
+        "trainer_fee_key4_noncomparable": mc["trainer_fee_key4_noncomparable"],
+        "zone_levels_total": mc["zone_levels_total"],
+        "zone_levels_wiki": mc["zone_levels_wiki"],
+        "zone_levels_client": mc["zone_levels_client"],
+        "zone_levels_unmapped": mc["zone_levels_unmapped"],
+    }
+    surface_states = {
+        "item_sources": "available" if (pins["polestar"]["present"] or pins["eglink"]["present"]) else "unavailable",
+        "vendors": "available" if pins["eglink"]["present"] else "unavailable",
+        "trainers_eg": "available" if pins["eglink"]["present"] else "unavailable",
+        "trainers_annot": "available" if pins["annot"]["present"] else "unknown",
+        "zone_levels": "available" if pins["annot"]["present"] else "unknown",
     }
 
     tmp_path = out_path.with_suffix(out_path.suffix + ".tmp")
@@ -1141,6 +1703,39 @@ def build_oracle(*, client: str | Path | None = None,
                     "INSERT INTO items VALUES (%s)" % ",".join("?" * 18), item_rows)
                 conn.executemany(
                     "INSERT INTO oracle_conflicts VALUES (?,?,?,?,?,?,?,?,?,?)", ledger.rows)
+                conn.executemany(
+                    "INSERT INTO oracle_item_sources VALUES (%s)" % ",".join("?" * 13),
+                    item_source_rows)
+                conn.executemany(
+                    "INSERT INTO oracle_vendors VALUES (%s)" % ",".join("?" * 11),
+                    vendor_rows)
+                conn.executemany(
+                    "INSERT INTO oracle_vendor_stock VALUES (%s)" % ",".join("?" * 8),
+                    vendor_stock_rows)
+                conn.executemany(
+                    "INSERT INTO oracle_trainers VALUES (%s)" % ",".join("?" * 13),
+                    trainer_rows)
+                conn.executemany(
+                    "INSERT INTO oracle_trainer_services VALUES (%s)" % ",".join("?" * 9),
+                    trainer_service_rows)
+                conn.executemany(
+                    "INSERT INTO oracle_trainer_annotations VALUES (%s)" % ",".join("?" * 13),
+                    trainer_annot_rows)
+                conn.executemany(
+                    "INSERT INTO oracle_zone_levels VALUES (%s)" % ",".join("?" * 12),
+                    zone_level_rows)
+                rows_summary = {
+                    "quests": len(quest_rows), "npcs": len(npc_rows),
+                    "objects": len(object_rows), "items": len(item_rows),
+                    "oracle_conflicts": len(ledger.rows),
+                    "oracle_item_sources": len(item_source_rows),
+                    "oracle_vendors": len(vendor_rows),
+                    "oracle_vendor_stock": len(vendor_stock_rows),
+                    "oracle_trainers": len(trainer_rows),
+                    "oracle_trainer_services": len(trainer_service_rows),
+                    "oracle_trainer_annotations": len(trainer_annot_rows),
+                    "oracle_zone_levels": len(zone_level_rows),
+                }
                 meta = {
                     "rules_version": ORACLE_RULES_VERSION,
                     "generated_at": generated_at,
@@ -1151,7 +1746,9 @@ def build_oracle(*, client: str | Path | None = None,
                         "world:questie": "present" if pins["questie"]["present"] else "absent",
                         "world:polestar": "present" if pins["polestar"]["present"] else "absent",
                         "world:eglink": "present" if pins["eglink"]["present"] else "absent",
+                        "annot:cjber": "present" if pins["annot"]["present"] else "absent",
                     }),
+                    "surface_states_json": _canon(surface_states),
                     "blizzard_api_note": (
                         "absent" if not pins["api"]["present"] else
                         "present; pilot endpoints serve no "
@@ -1165,10 +1762,7 @@ def build_oracle(*, client: str | Path | None = None,
                         {k: dict(sorted(v.items())) for k, v in sorted(conflict_counts.items())}),
                     "conflict_total": str(len(ledger.rows)),
                     "meta_counters_json": _canon(meta_extra),
-                    "rows_json": _canon({
-                        "quests": len(quest_rows), "npcs": len(npc_rows),
-                        "objects": len(object_rows), "items": len(item_rows),
-                        "oracle_conflicts": len(ledger.rows)}),
+                    "rows_json": _canon(rows_summary),
                 }
                 if ctx["rare_present"]:
                     listed = sum(1 for r in npc_rows if r[13] == "listed")
@@ -1195,18 +1789,21 @@ def build_oracle(*, client: str | Path | None = None,
         "out": str(out_path),
         "size_bytes": out_path.stat().st_size,
         "rules_version": ORACLE_RULES_VERSION,
-        "rows": {"quests": len(quest_rows), "npcs": len(npc_rows),
-                 "objects": len(object_rows), "items": len(item_rows),
-                 "oracle_conflicts": len(ledger.rows)},
+        "rows": rows_summary,
         "chosen_counts": {k: dict(sorted(v.items())) for k, v in sorted(chosen_counts.items())},
         "conflict_counts": {k: dict(sorted(v.items())) for k, v in sorted(conflict_counts.items())},
         "meta_counters": meta_extra,
+        "surface_states": surface_states,
+        "non_comparable": {
+            "trainer_fee_key4_diff": mc["trainer_fee_key4_noncomparable"],
+        },
         "layers": {
             "client": "present" if pins["client"]["present"] else "absent",
             "blizzard_api": "present" if pins["api"]["present"] else "absent",
             "world:questie": "present" if pins["questie"]["present"] else "absent",
             "world:polestar": "present" if pins["polestar"]["present"] else "absent",
             "world:eglink": "present" if pins["eglink"]["present"] else "absent",
+            "annot:cjber": "present" if pins["annot"]["present"] else "absent",
         },
     }
     if ctx["rare_present"]:
@@ -1273,12 +1870,18 @@ def _gather(conns: dict[str, sqlite3.Connection | None],
             ctx["client_object_names"] = {
                 r["ID"]: r["Name_lang"] for r in table_rows(
                     conn, "SELECT ID, Name_lang FROM GameObjects WHERE Name_lang IS NOT NULL")}
+        ctx["uimap_to_area"] = {}
+        if _has_table(conn, "UiMapAssignment"):
+            for r in table_rows(
+                    conn, "SELECT UiMapID, AreaID FROM UiMapAssignment WHERE AreaID > 0 ORDER BY OrderIndex, ID"):
+                ctx["uimap_to_area"].setdefault(r["UiMapID"], r["AreaID"])
         pins["client"] = _pin(in_paths["client"], builds[LAYER_CLIENT],
                               meta.get("exported_at"), count_tables(conn))
     else:
         ctx.update(area_names={}, sort_names={}, client_item_sparse={},
                    client_item_icon={}, client_creature_names={},
-                   client_creature_levels={}, client_object_names={})
+                   client_creature_levels={}, client_object_names={},
+                   uimap_to_area={})
         builds[LAYER_CLIENT] = None
         pins["client"] = _pin(None, None, None, {})
 
@@ -1365,13 +1968,17 @@ def _gather(conns: dict[str, sqlite3.Connection | None],
                     {"map": r["map"], "x": r["x"], "y": r["y"], "z": r["z"]})
         ctx["polestar_spawns"] = {
             k: sorted(v, key=lambda d: (d["map"], d["x"], d["y"])) for k, v in spawns.items()}
+        ctx["polestar_item_sources"] = [
+            (r["item"], r["kind"], r["id"], r["chance"])
+            for r in table_rows(conn, "SELECT item, kind, id, chance FROM item_source")
+        ] if _has_table(conn, "item_source") else []
         pins["polestar"] = _pin(in_paths["polestar"], builds[LAYER_POLESTAR],
                                  meta.get("retrieved_at"), count_tables(conn))
     else:
         ctx.update(polestar_quests={}, polestar_npcs={}, polestar_objects={},
                    polestar_items={}, polestar_links={}, polestar_object_links={},
                    polestar_objectives={}, polestar_prereq={}, polestar_rewards={},
-                   polestar_rep={}, polestar_spawns={})
+                   polestar_rep={}, polestar_spawns={}, polestar_item_sources=[])
         builds[LAYER_POLESTAR] = None
         pins["polestar"] = _pin(None, None, None, {})
 
@@ -1390,12 +1997,49 @@ def _gather(conns: dict[str, sqlite3.Connection | None],
             conn, "SELECT object_id, name, type FROM object_details")}
         ctx["eglink_npcs"] = {r["id"]: r for r in table_rows(
             conn, "SELECT id, name, levels_json FROM npcs")} if _has_table(conn, "npcs") else {}
+        ctx["eglink_loot_sources"] = table_rows(
+            conn, "SELECT source_key, kind, source_id, windows, items_json, sources FROM loot_sources ORDER BY source_key"
+        ) if _has_table(conn, "loot_sources") else []
+        ctx["eglink_vendors"] = table_rows(
+            conn, "SELECT npc_id, name, repairs, visits, last_seen, positions_json, entries_json, sources FROM vendors ORDER BY npc_id"
+        ) if _has_table(conn, "vendors") else []
+        ctx["eglink_trainers"] = table_rows(
+            conn, "SELECT npc_id, name, trainer_type, tradeskill, last_seen, positions_json, services_json, sources FROM trainers ORDER BY npc_id"
+        ) if _has_table(conn, "trainers") else []
         pins["eglink"] = _pin(in_paths["eglink"], builds[LAYER_EGLINK],
                                meta.get("retrieved_at"), count_tables(conn))
     else:
-        ctx.update(eglink_quests={}, eglink_creatures={}, eglink_objects={}, eglink_npcs={})
+        ctx.update(eglink_quests={}, eglink_creatures={}, eglink_objects={}, eglink_npcs={},
+                   eglink_loot_sources=[], eglink_vendors=[], eglink_trainers=[])
         builds[LAYER_EGLINK] = None
         pins["eglink"] = _pin(None, None, None, {})
+
+    # --- annot:cjber layer --------------------------------------------------
+    conn = conns["annot"]
+    if conn is not None:
+        meta = _meta_map(conn)
+        builds[LAYER_ANNOT] = meta.get("source_build")
+        ctx["annot_zone_levels"] = table_rows(conn, "SELECT * FROM zone_levels")
+        ctx["annot_class_trainers"] = table_rows(conn, "SELECT * FROM class_trainers")
+        ctx["annot_class_spells"] = table_rows(conn, "SELECT * FROM class_spells")
+        ctx["annot_trainer_fees"] = table_rows(conn, "SELECT * FROM trainer_fees")
+        ctx["annot_trainer_ranks"] = table_rows(conn, "SELECT * FROM trainer_ranks")
+        ctx["annot_trainer_abilities"] = table_rows(conn, "SELECT * FROM trainer_abilities")
+        ctx["annot_trainer_levels"] = table_rows(conn, "SELECT * FROM trainer_levels")
+        ctx["annot_trainer_sets"] = table_rows(conn, "SELECT * FROM trainer_sets")
+        ctx["annot_recipe_trainer_sets"] = table_rows(conn, "SELECT * FROM recipe_trainer_sets")
+        ctx["annot_rank_quests"] = table_rows(conn, "SELECT * FROM rank_quests") if _has_table(conn, "rank_quests") else []
+        pins["annot"] = _pin(in_paths["annot"], builds[LAYER_ANNOT],
+                             meta.get("retrieved_at"), count_tables(conn))
+    else:
+        ctx.update(
+            annot_zone_levels=[], annot_class_trainers=[], annot_class_spells=[],
+            annot_trainer_fees=[], annot_trainer_ranks=[], annot_trainer_abilities=[],
+            annot_trainer_levels=[], annot_trainer_sets=[], annot_recipe_trainer_sets=[],
+            annot_rank_quests=[],
+        )
+        builds[LAYER_ANNOT] = None
+        pins["annot"] = _pin(None, None, None, {})
 
     # --- Blizzard API layer (reserved tier; contributes no v1 fields) -------
     conn = conns["api"]
@@ -1428,7 +2072,7 @@ def _has_table(conn: sqlite3.Connection, name: str) -> bool:
 
 def add_parser(sub: argparse._SubParsersAction) -> None:
     parser = sub.add_parser(
-        "oracle", help="build the private oracle sqlite (ORACLE.md rules v1)")
+        "oracle", help="build the private oracle sqlite (ORACLE.md rules v1.3)")
     nested = parser.add_subparsers(dest="oracle_command", required=True)
     build = nested.add_parser(
         "build", help="merge the pinned layers into one oracle sqlite")
@@ -1438,6 +2082,7 @@ def add_parser(sub: argparse._SubParsersAction) -> None:
     build.add_argument("--eglink", help="world:eglink SQLite")
     build.add_argument("--api", help="optional world:blizzardapi SQLite (tier 0, reserved)")
     build.add_argument("--rare", help="optional rare-annotation SQLite (community:foreverdb; adds npcs.rare_status/rare_src/rare_build)")
+    build.add_argument("--annot", help="optional annot:cjber SQLite (trainer annotations + zone level ranges)")
     build.add_argument("--out", required=True, help="private oracle SQLite to write")
     build.add_argument("--generated-at",
                        help="generated_at stamp for oracle_meta "

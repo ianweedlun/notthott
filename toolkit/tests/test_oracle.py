@@ -361,10 +361,10 @@ class OracleTest(unittest.TestCase):
         self.assertEqual(cols, ["kind", "entity_id", "field", "chosen_layer",
                                 "chosen_value", "chosen_build", "other_layer",
                                 "other_value", "other_build", "rules_version"])
-        self.assertTrue(all(r["rules_version"] == "1" for r in
+        self.assertTrue(all(r["rules_version"] == "1.3" for r in
                             self.db.execute("SELECT rules_version FROM oracle_conflicts")))
         meta = dict(self.db.execute("SELECT key, value FROM oracle_meta"))
-        self.assertEqual(meta["rules_version"], "1")
+        self.assertEqual(meta["rules_version"], "1.3")
         self.assertEqual(meta["generated_at"], GENERATED_AT)
         self.assertEqual(meta["blizzard_api_note"], "absent")
         layers = json.loads(meta["layers_json"])
@@ -443,6 +443,230 @@ class OracleTest(unittest.TestCase):
                 "--out", str(self.root / "x.sqlite"),
                 "--generated-at", GENERATED_AT])
         self.assertEqual(rc, 2)
+
+
+class HeldParityOracleTest(unittest.TestCase):
+    """Rules v1.3 held-data parity surfaces on synthetic held-tiny fixtures."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix="oracle-held-"))
+        self.addCleanup(lambda: __import__("shutil").rmtree(self.root, ignore_errors=True))
+        spec = json.loads(
+            (Path(__file__).resolve().parent / "fixtures" / "held-tiny" / "held_tiny.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.spec = spec
+        self.gen_at = spec["generated_at"]
+
+        c = spec["client"]
+        self.client = _make(self.root / "client.sqlite", [
+            "CREATE TABLE _meta (key TEXT, value TEXT)",
+            "CREATE TABLE ItemSparse (ID INTEGER, Display_lang TEXT, OverallQualityID INTEGER,"
+            " ItemLevel INTEGER, RequiredLevel INTEGER, InventoryType INTEGER,"
+            " SellPrice INTEGER, BuyPrice INTEGER)",
+            "CREATE TABLE Item (ID INTEGER, IconFileDataID INTEGER)",
+            "CREATE TABLE AreaTable (ID INTEGER, AreaName_lang TEXT)",
+            "CREATE TABLE QuestSort (ID INTEGER, SortName_lang TEXT)",
+            "CREATE TABLE Creature (ID INTEGER, Name_lang TEXT)",
+            "CREATE TABLE UiMapAssignment (ID INTEGER, UiMapID INTEGER, OrderIndex INTEGER, MapID INTEGER, AreaID INTEGER)",
+        ], {
+            "_meta": [("build_version", c["build_version"]), ("exported_at", self.gen_at)],
+            "ItemSparse": [tuple(r) for r in c["items_sparse"]],
+            "Item": [tuple(r) for r in c["items"]],
+            "AreaTable": [tuple(r) for r in c["areas"]],
+            "UiMapAssignment": [tuple(r) for r in c["uimap_assignments"]],
+            "Creature": [tuple(r) for r in c["creatures"]],
+        })
+
+        p = spec["polestar"]
+        self.polestar = _make(self.root / "polestar.sqlite", [
+            "CREATE TABLE import_meta (key TEXT, value TEXT)",
+            "CREATE TABLE quest (id INTEGER, title TEXT, level INTEGER, min_level INTEGER,"
+            " races INTEGER, classes INTEGER, side INTEGER, type INTEGER, zone_area INTEGER, money_copper INTEGER)",
+            "CREATE TABLE quest_start (quest INTEGER, kind TEXT, id INTEGER)",
+            "CREATE TABLE quest_end (quest INTEGER, kind TEXT, id INTEGER)",
+            "CREATE TABLE quest_objective (quest INTEGER, n INTEGER, kind TEXT, target INTEGER, count INTEGER)",
+            "CREATE TABLE quest_prereq (quest INTEGER, pre INTEGER, mode TEXT, breadcrumb INTEGER)",
+            "CREATE TABLE quest_reward (quest INTEGER, kind TEXT, id INTEGER, count INTEGER)",
+            "CREATE TABLE npc (id INTEGER, name TEXT, subname TEXT, level_min INTEGER, level_max INTEGER)",
+            "CREATE TABLE object (id INTEGER, name TEXT, type INTEGER)",
+            "CREATE TABLE item (id INTEGER, name TEXT)",
+            "CREATE TABLE spawn (kind TEXT, id INTEGER, map INTEGER, x REAL, y REAL, z REAL)",
+            "CREATE TABLE item_source (item INTEGER, kind TEXT, id INTEGER, chance REAL)",
+        ], {
+            "import_meta": [("target_build", p["target_build"]), ("retrieved_at", self.gen_at)],
+            "item_source": [tuple(r) for r in p["item_sources"]],
+        })
+
+        e = spec["eglink"]
+        self.eglink = _make(self.root / "eglink.sqlite", [
+            "CREATE TABLE import_meta (key TEXT, value TEXT)",
+            "CREATE TABLE quests (quest_id INTEGER, title TEXT, level INTEGER, min_level INTEGER,"
+            " quest_type INTEGER, race_mask TEXT, zone_area_id INTEGER, description TEXT,"
+            " objectives_text TEXT, objectives_json TEXT, rewards_json TEXT)",
+            "CREATE TABLE creature_details (creature_id INTEGER, name TEXT)",
+            "CREATE TABLE object_details (object_id INTEGER, name TEXT, type INTEGER)",
+            "CREATE TABLE loot_sources (source_key TEXT PRIMARY KEY, kind TEXT, source_id INTEGER,"
+            " windows INTEGER, items_json TEXT, sources INTEGER)",
+            "CREATE TABLE vendors (npc_id INTEGER PRIMARY KEY, name TEXT, repairs INTEGER,"
+            " visits INTEGER, last_seen TEXT, positions_json TEXT, entries_json TEXT, sources INTEGER)",
+            "CREATE TABLE trainers (npc_id INTEGER PRIMARY KEY, name TEXT, trainer_type INTEGER,"
+            " tradeskill INTEGER, last_seen TEXT, positions_json TEXT, services_json TEXT, sources INTEGER)",
+        ], {
+            "import_meta": [("target_build", e["target_build"]), ("retrieved_at", self.gen_at)],
+            "loot_sources": [
+                (r["source_key"], r["source_key"].split(":")[0], None,
+                 r["windows"], json.dumps(r["items"]), r["sources"])
+                for r in e["loot_sources"]
+            ],
+            "vendors": [
+                (r["npc_id"], r["name"], r["repairs"], r["visits"], r["last_seen"],
+                 json.dumps(r["positions"]), json.dumps(r["entries"]), r["sources"])
+                for r in e["vendors"]
+            ],
+            "trainers": [
+                (r["npc_id"], r["name"], r["trainer_type"], r["tradeskill"], r["last_seen"],
+                 json.dumps(r["positions"]), json.dumps(r["services"]), r["sources"])
+                for r in e["trainers"]
+            ],
+        })
+
+        a = spec["annot"]
+        prov = ("annot:cjber", a["source_commit"], a["source_build"], a["retrieved_at"])
+        self.annot = _make(self.root / "annot.sqlite", [
+            "CREATE TABLE import_meta (key TEXT PRIMARY KEY, value TEXT)",
+            "CREATE TABLE zone_levels (ui_map_id INTEGER PRIMARY KEY, min_level INTEGER, max_level INTEGER,"
+            " attribution TEXT, derivation TEXT, confidence TEXT, label TEXT,"
+            " source_name TEXT, source_commit TEXT, source_build TEXT, retrieved_at TEXT)",
+            "CREATE TABLE class_trainers (class_name TEXT, npc_id INTEGER, trainer_index INTEGER,"
+            " source_name TEXT, source_commit TEXT, source_build TEXT, retrieved_at TEXT,"
+            " derivation TEXT, confidence TEXT, label TEXT)",
+            "CREATE TABLE class_spells (class_name TEXT, spell_id INTEGER, level INTEGER, fee_copper INTEGER,"
+            " skill_line INTEGER, needs_json TEXT, races_json TEXT,"
+            " source_name TEXT, source_commit TEXT, source_build TEXT, retrieved_at TEXT,"
+            " derivation TEXT, confidence TEXT, label TEXT)",
+            "CREATE TABLE trainer_fees (spell_id INTEGER PRIMARY KEY, fee_copper INTEGER,"
+            " required_base_skill INTEGER, required_level INTEGER, classic_skill INTEGER, inferred INTEGER,"
+            " source_name TEXT, source_commit TEXT, source_build TEXT, retrieved_at TEXT,"
+            " derivation TEXT, confidence TEXT, label TEXT)",
+            "CREATE TABLE trainer_ranks (skill_line INTEGER, rank_index INTEGER, cap INTEGER, fee_copper INTEGER,"
+            " required_base_skill INTEGER, required_level INTEGER,"
+            " source_name TEXT, source_commit TEXT, source_build TEXT, retrieved_at TEXT,"
+            " derivation TEXT, confidence TEXT, label TEXT)",
+            "CREATE TABLE trainer_abilities (npc_id INTEGER PRIMARY KEY, required_spell_id INTEGER,"
+            " source_name TEXT, source_commit TEXT, source_build TEXT, retrieved_at TEXT,"
+            " derivation TEXT, confidence TEXT, label TEXT)",
+            "CREATE TABLE trainer_levels (spell_id INTEGER PRIMARY KEY, required_level INTEGER,"
+            " source_name TEXT, source_commit TEXT, source_build TEXT, retrieved_at TEXT,"
+            " derivation TEXT, confidence TEXT, label TEXT)",
+            "CREATE TABLE trainer_sets (set_id INTEGER PRIMARY KEY, npc_ids_json TEXT, npc_count INTEGER,"
+            " source_name TEXT, source_commit TEXT, source_build TEXT, retrieved_at TEXT,"
+            " derivation TEXT, confidence TEXT, label TEXT)",
+            "CREATE TABLE recipe_trainer_sets (spell_id INTEGER PRIMARY KEY, trainer_set_id INTEGER,"
+            " source_name TEXT, source_commit TEXT, source_build TEXT, retrieved_at TEXT,"
+            " derivation TEXT, confidence TEXT, label TEXT)",
+            "CREATE TABLE rank_quests (skill_line INTEGER, rank_index INTEGER, cap INTEGER, quest_id INTEGER,"
+            " required_base_skill INTEGER, required_level INTEGER, side TEXT,"
+            " source_name TEXT, source_commit TEXT, source_build TEXT, retrieved_at TEXT,"
+            " derivation TEXT, confidence TEXT, label TEXT)",
+        ], {
+            "import_meta": [("source_build", a["source_build"]), ("retrieved_at", a["retrieved_at"])],
+            "zone_levels": [(*r, *prov) for r in a["zone_levels"]],
+            "class_trainers": [(*r, *prov, "server_classicdb", "low", "classicdb") for r in a["class_trainers"]],
+            "class_spells": [(*r, None, None, *prov, "server_classicdb", "low", "classicdb") for r in a["class_spells"]],
+            "trainer_fees": [(*r, *prov, "server_classicdb", "low", "classicdb") for r in a["trainer_fees"]],
+            "trainer_ranks": [(*r, *prov, "server_classicdb", "low", "classicdb") for r in a["trainer_ranks"]],
+            "trainer_abilities": [(*r, *prov, "server_classicdb", "low", "classicdb") for r in a["trainer_abilities"]],
+            "trainer_levels": [(*r, *prov, "server_classicdb", "low", "classicdb") for r in a["trainer_levels"]],
+            "trainer_sets": [(*r, *prov, "server_classicdb", "low", "classicdb") for r in a["trainer_sets"]],
+            "recipe_trainer_sets": [(*r, *prov, "server_classicdb", "low", "classicdb") for r in a["recipe_trainer_sets"]],
+            "rank_quests": [],
+        })
+
+    def test_v13_surfaces_and_conflict_ledger(self):
+        out = self.root / "oracle-v13.sqlite"
+        report = oracle.build_oracle(
+            client=self.client, polestar=self.polestar, eglink=self.eglink,
+            annot=self.annot, out=out, generated_at=self.gen_at,
+        )
+        self.assertEqual(report["rules_version"], "1.3")
+        self.assertEqual(report["rows"]["oracle_item_sources"], 4)
+        self.assertEqual(report["rows"]["oracle_vendors"], 1)
+        self.assertEqual(report["rows"]["oracle_vendor_stock"], 1)
+        self.assertEqual(report["rows"]["oracle_trainers"], 2)
+        self.assertEqual(report["rows"]["oracle_trainer_services"], 2)
+        self.assertEqual(report["rows"]["oracle_zone_levels"], 2)
+        # 1 item_source.chance conflict (91001 npc:94001 25.0 vs 20.0); 91002 equal; object:95001 polestar NULL; npc:94005 eg-only.
+        self.assertEqual(report["conflict_counts"]["item_source.chance"]["world:eglink"], 1)
+        self.assertEqual(report["non_comparable"]["trainer_fee_key4_diff"], 1)
+
+        conn = sqlite3.connect(f"file:{out}?mode=ro", uri=True)
+        conn.row_factory = sqlite3.Row
+        try:
+            # EG-only row never fills chosen_chance.
+            eg_only = conn.execute(
+                "SELECT chosen_chance, chosen_src, eg_chance, eg_windows FROM oracle_item_sources "
+                "WHERE item_id=91001 AND source_id=94005"
+            ).fetchone()
+            self.assertIsNone(eg_only["chosen_chance"])
+            self.assertEqual(eg_only["chosen_src"], "world:eglink")
+            self.assertEqual(eg_only["eg_chance"], 33.33)
+            self.assertEqual(eg_only["eg_windows"], 3)
+
+            # Vendor key5 match vs client BuyPrice.
+            stock = conn.execute("SELECT client_buy_price, price_key5_match FROM oracle_vendor_stock").fetchone()
+            self.assertEqual((stock["client_buy_price"], stock["price_key5_match"]), (200, 1))
+
+            # Trainer fee key4 non-comparable NOT in oracle_conflicts.
+            self.assertEqual(
+                conn.execute("SELECT count(*) FROM oracle_conflicts WHERE kind='trainer'").fetchone()[0],
+                0,
+            )
+
+            # Zone levels mapped via UiMapAssignment -> AreaID.
+            zrows = {r["area_id"]: r for r in conn.execute("SELECT * FROM oracle_zone_levels")}
+            self.assertEqual(zrows[92001]["derivation"], "wiki_fact")
+            self.assertEqual(zrows[92002]["derivation"], "extracted_client")
+        finally:
+            conn.close()
+
+    def test_missing_annot_and_missing_world_states(self):
+        out_no_annot = self.root / "oracle-no-annot.sqlite"
+        rep1 = oracle.build_oracle(
+            client=self.client, polestar=self.polestar, eglink=self.eglink,
+            out=out_no_annot, generated_at=self.gen_at,
+        )
+        self.assertEqual(rep1["surface_states"]["zone_levels"], "unknown")
+        self.assertEqual(rep1["surface_states"]["trainers_annot"], "unknown")
+        self.assertEqual(rep1["rows"]["oracle_zone_levels"], 0)
+        self.assertEqual(rep1["rows"]["oracle_trainer_annotations"], 0)
+
+        out_no_world = self.root / "oracle-no-world.sqlite"
+        rep2 = oracle.build_oracle(
+            client=self.client, out=out_no_world, generated_at=self.gen_at,
+        )
+        self.assertEqual(rep2["surface_states"]["item_sources"], "unavailable")
+        self.assertEqual(rep2["surface_states"]["vendors"], "unavailable")
+        self.assertEqual(rep2["surface_states"]["trainers_eg"], "unavailable")
+
+    def test_cli_oracle_build_with_annot(self):
+        out = self.root / "oracle-cli-annot.sqlite"
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = cli_mod.main([
+                "oracle", "build",
+                "--client", str(self.client),
+                "--polestar", str(self.polestar),
+                "--eglink", str(self.eglink),
+                "--annot", str(self.annot),
+                "--out", str(out),
+                "--generated-at", self.gen_at,
+            ])
+        self.assertEqual(rc, 0)
+        rep = json.loads(buf.getvalue())
+        self.assertEqual(rep["layers"]["annot:cjber"], "present")
+        self.assertEqual(rep["rows"]["oracle_zone_levels"], 2)
 
 
 if __name__ == "__main__":
