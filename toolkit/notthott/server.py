@@ -392,6 +392,24 @@ _SHELL_CSS = """
     .chain-tablewrap { display: none; }
     .chain-list { display: block; }
   }
+  .locate-map { margin: 14px 0 6px; }
+  .locate-map-frame { position: relative; overflow: hidden; background: #181c20; border: 1px solid var(--line); border-radius: 8px; }
+  .locate-map-frame img { width: 100%; height: auto; display: block; }
+  .locate-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .locate-cap { color: var(--dim); font-size: 12px; margin: 6px 0 0; overflow-wrap: anywhere; }
+  .locate-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
+  .locate-chip { font-family: var(--mono); font-size: 12px; min-height: 24px; display: inline-flex; align-items: center; border: 1px solid var(--line2); border-radius: 999px; padding: 4px 10px; color: var(--dim); overflow-wrap: anywhere; }
+  .locate-tablewrap { overflow-x: auto; }
+  .locate-table { font-size: 12.5px; }
+  .locate-table th { width: auto; }
+  .locate-list { display: none; margin: 10px 0 16px; padding-left: 22px; font-size: 13px; }
+  .locate-list li { padding: 7px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  .locate-list a { display: inline-flex; align-items: center; min-height: 24px; }
+  .locate-pin:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (max-width: 520px) {
+    .locate-tablewrap { display: none; }
+    .locate-list { display: block; }
+  }
   .zone-map { margin: 18px 0 8px; }
   .zone-map figcaption p { margin: 6px 0; font-size: 12px; color: var(--dim); overflow-wrap: anywhere; max-width: 58ch; }
   .zone-map a:focus-visible, .zone-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -4536,9 +4554,8 @@ def _ask_envelope_view(status: object, view: object) -> dict | None:
 
 def _ask_view_html(view: object, map_art_dir: str = "") -> str:
     """SSR dispatch for typed ask views (brief §3.1): render by `kind`
-    beside the existing area renderer. The `map` renderer lands in its
-    own card; unknown kinds render nothing — a miss never shows a
-    graphic."""
+    beside the existing area renderer. Unknown kinds render nothing — a
+    miss never shows a graphic."""
     if not isinstance(view, dict):
         return ""
     if view.get("kind") == "area":
@@ -4547,6 +4564,8 @@ def _ask_view_html(view: object, map_art_dir: str = "") -> str:
         return _ask_route_html(view, map_art_dir)
     if view.get("kind") == "chain":
         return _ask_chain_html(view)
+    if view.get("kind") == "map":
+        return _ask_map_html(view, map_art_dir)
     return ""
 
 
@@ -4680,6 +4699,225 @@ def _ask_route_html(view: dict, map_art_dir: str = "") -> str:
         for gap in gaps:
             label = labels.get(str(gap.get("code")), str(gap.get("code")))
             count = gap.get("count")
+            notes.append(f"{label} ({count})" if count is not None else label)
+        parts.append(f'<p class="area-gaps">Gaps: {escape("; ".join(notes))}.</p>')
+    return "".join(parts)
+
+
+def _ask_map_html(view: dict, map_art_dir: str = "") -> str:
+    """Server-rendered locate map: zone pins on the UiMap art (or an honest
+    schematic grid when the sidecar art is not served, decision row 5)
+    plus the same pins as a table / stacked list. Pure SSR — the figure
+    stands with JS off, every value escaped, pin shape carries the role
+    (never colour alone), and a zero-data layer is present as an empty
+    chip, never drawn as populated."""
+    if not isinstance(view, dict) or view.get("kind") != "map":
+        return ""
+    zone = view.get("zone") or {}
+    layers = [lay for lay in (view.get("layers") or []) if isinstance(lay, dict)]
+    if not isinstance(zone, dict) or not zone.get("uimap_id") or not layers:
+        return ""
+    art = zone.get("art") or {}
+    try:
+        layer_w = int(art.get("width") or 1002)
+        layer_h = int(art.get("height") or 668)
+    except (TypeError, ValueError):
+        layer_w, layer_h = 1002, 668
+    alt_text = str(view.get("alt") or "Map pins")
+    uimap_id = zone.get("uimap_id")
+    rows = [r for r in (view.get("rows") or []) if isinstance(r, dict)]
+
+    def pin_href(row: dict) -> str | None:
+        kind, ident = row.get("kind"), row.get("id")
+        if kind == "npc" and isinstance(ident, int):
+            return f"/npcs/{ident}"
+        if kind == "object" and isinstance(ident, int):
+            return f"/objects/{ident}"
+        return None
+
+    def pin_shape(layer_kind: str, role: str, x: float, y: float) -> str:
+        stroke = 'stroke="#101418" stroke-width="5"'
+        hit = f'<circle cx="{x:.1f}" cy="{y:.1f}" r="34" fill="transparent"/>'
+        if layer_kind == "flight":
+            shape = (f'<polygon points="{x:.1f},{y - 24:.1f} {x + 24:.1f},{y:.1f} '
+                     f'{x:.1f},{y + 24:.1f} {x - 24:.1f},{y:.1f}" fill="#7cc7ff" {stroke}/>'
+                     f'<circle cx="{x:.1f}" cy="{y:.1f}" r="6" fill="#101418"/>')
+        elif role == "finisher":
+            shape = (f'<polygon points="{x:.1f},{y - 24:.1f} {x + 24:.1f},{y:.1f} '
+                     f'{x:.1f},{y + 24:.1f} {x - 24:.1f},{y:.1f}" fill="#f2c14e" {stroke}/>')
+        elif role == "target":
+            shape = (f'<polygon points="{x:.1f},{y - 26:.1f} {x + 24:.1f},{y + 20:.1f} '
+                     f'{x - 24:.1f},{y + 20:.1f}" fill="#e06c75" {stroke}/>')
+        else:
+            shape = f'<circle cx="{x:.1f}" cy="{y:.1f}" r="20" fill="#2fbf71" {stroke}/>'
+        return hit + shape
+
+    pins_svg = ""
+    # Draw objective-target pins first so giver/finisher pins stay visible
+    # where spawns cluster on the same spot; rows stay in view order.
+    layer_offsets = []
+    _cursor = 0
+    for lay in layers:
+        layer_offsets.append(_cursor)
+        _cursor += len(lay.get("points") or [])
+    draw_order = sorted(
+        range(len(layers)),
+        key=lambda i: 0 if (layers[i].get("roles") or []) == ["target"] else 1)
+    for li in draw_order:
+        lay = layers[li]
+        row_cursor = layer_offsets[li]
+        for point in lay.get("points") or []:
+            row = rows[row_cursor] if row_cursor < len(rows) else {}
+            row_cursor += 1
+            try:
+                px_x = float(point.get("x")) / 100.0 * layer_w
+                px_y = float(point.get("y")) / 100.0 * layer_h
+            except (TypeError, ValueError, AttributeError):
+                continue
+            roles = row.get("roles") or ([row.get("role")] if row.get("role") else [])
+            role = str(roles[0]) if roles else ""
+            title = escape(f"{row.get('label') or 'pin'}: {', '.join(str(r) for r in roles) or lay.get('label') or 'pin'}")
+            shape = pin_shape(str(lay.get("kind") or ""), role, px_x, px_y)
+            href = pin_href(row)
+            if href:
+                pins_svg += (f'<a class="locate-pin" href="{href}">'
+                             f'<title>{title}</title>{shape}</a>')
+            else:
+                pins_svg += f'<g class="locate-pin"><title>{title}</title>{shape}</g>'
+
+    def precision_word(precision: object) -> str:
+        return "approximate" if precision == "approx" else "client precision"
+
+    approx_any = any(lay.get("precision") == "approx" for lay in layers)
+    if _route_has_art(map_art_dir, uimap_id):
+        frame_inner = (
+            f'<img src="/map-art/{int(uimap_id)}.png" alt="" loading="lazy" decoding="async">'
+            f'<svg class="locate-svg" viewBox="0 0 {layer_w} {layer_h}" preserveAspectRatio="xMidYMid meet" '
+            f'role="img" aria-label="{escape(alt_text, quote=True)}">{pins_svg}</svg>'
+        )
+        caption = (
+            f"Map art: client {escape(str(art.get('build') or 'unknown build'))} "
+            f"(display-only, UiMap {escape(str(uimap_id))})."
+        )
+    else:
+        grid = ""
+        for tick in range(0, 101, 25):
+            gx, gy = tick / 100.0 * layer_w, tick / 100.0 * layer_h
+            grid += (
+                f'<line x1="{gx:.1f}" y1="0" x2="{gx:.1f}" y2="{layer_h}" stroke="#3a4249"/>'
+                f'<line x1="0" y1="{gy:.1f}" x2="{layer_w}" y2="{gy:.1f}" stroke="#3a4249"/>'
+            )
+        frame_inner = (
+            f'<svg class="locate-svg" style="position:relative" viewBox="0 0 {layer_w} {layer_h}" '
+            f'preserveAspectRatio="xMidYMid meet" role="img" aria-label="{escape(alt_text, quote=True)}">'
+            f'<rect x="0" y="0" width="{layer_w}" height="{layer_h}" fill="#181c20"/>{grid}{pins_svg}</svg>'
+        )
+        caption = (
+            f"Map art unavailable for UiMap {escape(str(uimap_id))} — schematic "
+            "grid, not client art."
+            + (" Questie spawn pins are approximate zone percentages plotted "
+               "on the UiMap frame." if approx_any else
+               " Pins are client taxi data plotted on the UiMap frame.")
+        )
+
+    chips = ""
+    for lay in layers:
+        total_l, shown_l = lay.get("total"), lay.get("shown")
+        count_note = ("none in table" if not total_l else
+                      f"{shown_l} of {total_l} pins")
+        chip_text = (f"{lay.get('label') or lay.get('id')}: "
+                     f"{lay.get('provenance') or 'not recorded'} · "
+                     f"{precision_word(lay.get('precision'))} · {count_note}")
+        chips += f'<span class="locate-chip">{escape(chip_text)}</span>'
+    parts = [
+        '<div class="locate-map">'
+        f'<div class="locate-map-frame" style="aspect-ratio:{layer_w}/{layer_h}">{frame_inner}</div>'
+        f'<p class="locate-cap">{caption}</p>'
+        f'<div class="locate-chips">{chips}</div></div>'
+    ]
+
+    def row_label(row: dict) -> str:
+        label = escape(str(row.get("label") or f"{row.get('kind')} {row.get('id')}"))
+        href = pin_href(row)
+        return f'<a href="{href}">{label}</a>' if href else label
+
+    def row_text(row: dict) -> str:
+        roles = row.get("roles") or ([row.get("role")] if row.get("role") else [])
+        role_text = ", ".join(str(r) for r in roles) or "pin"
+        return (
+            f"{row_label(row)} ({escape(role_text)}): zone "
+            f"{escape(str(row.get('zone')))}, x {escape(str(row.get('x')))}, "
+            f"y {escape(str(row.get('y')))} (zone percent), "
+            f"{escape(precision_word(row.get('precision')))} · "
+            f"{escape(str(row.get('source') or 'not recorded'))}"
+        )
+
+    if rows:
+        trs = ""
+        for r in rows:
+            roles = r.get("roles") or ([r.get("role")] if r.get("role") else [])
+            try:
+                x_disp, y_disp = f"{float(r.get('x')):.2f}", f"{float(r.get('y')):.2f}"
+            except (TypeError, ValueError):
+                x_disp, y_disp = "not recorded", "not recorded"
+            trs += (
+                f"<tr><td>{row_label(r)}</td>"
+                f"<td>{escape(', '.join(str(x) for x in roles) or 'pin')}</td>"
+                f"<td>{escape(str(r.get('zone')))}</td>"
+                f"<td>{x_disp}</td><td>{y_disp}</td>"
+                f"<td>{escape(precision_word(r.get('precision')))} · "
+                f"{escape(str(r.get('source') or 'not recorded'))}</td></tr>"
+            )
+        total = view.get("total_matching")
+        cap_note = (f"Showing {len(rows)} of {total} pins."
+                    if total is not None and total != len(rows)
+                    else f"{len(rows)} pin(s).")
+        cap_note += " Coordinates are zone percent, not yards."
+        if approx_any:
+            cap_note += " Questie pins are approximate."
+        parts.append(
+            '<div class="locate-tablewrap"><table class="locate-table">'
+            f'<caption>{escape(cap_note)}</caption>'
+            '<thead><tr><th>Pin</th><th>Role</th><th>Spawn zone</th>'
+            '<th>X %</th><th>Y %</th><th>Precision</th></tr></thead>'
+            f"<tbody>{trs}</tbody></table></div>"
+        )
+        items = "".join(f"<li>{row_text(r)}</li>" for r in rows)
+        parts.append(f'<ol class="locate-list">{items}</ol>')
+    else:
+        parts.append('<p class="locate-cap">No pins drawn for this record.</p>')
+
+    gaps = view.get("gaps") or []
+    if gaps:
+        notes = []
+        for gap in gaps:
+            code = str(gap.get("code"))
+            count = gap.get("count")
+            if code == "target_npc_missing":
+                missing = [
+                    lay for lay in layers
+                    if "target" in (lay.get("roles") or []) and not lay.get("total")
+                ]
+                if missing:
+                    for lay in missing:
+                        ent = lay.get("entity") or {}
+                        notes.append(
+                            f"Target {ent.get('kind')} {ent.get('id')} is not in "
+                            "the world layer; no pin drawn")
+                else:
+                    notes.append(f"target not in the world layer ({count})")
+                continue
+            labels = {
+                "quest_objectives_missing":
+                    "no objectives recorded in the world layer for this quest",
+                "map_no_spawn_points":
+                    "no spawn points in the world layer for this record",
+                "map_no_flight_master":
+                    "no flight master in the client TaxiNodes table for this zone",
+                "map_zone_not_found":
+                    "spawn zone is not in the client map tables",
+            }
+            label = labels.get(code, code.replace("_", " "))
             notes.append(f"{label} ({count})" if count is not None else label)
         parts.append(f'<p class="area-gaps">Gaps: {escape("; ".join(notes))}.</p>')
     return "".join(parts)
@@ -5081,6 +5319,98 @@ def _ask_route_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, 
     )
 
 
+def _ask_locate_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
+    locate = result.get("locate") or {}
+    view = result.get("view") or {}
+    focus = view.get("focus") or {}
+    focus_entity = focus.get("entity") or {}
+    focus_label = (focus.get("label") or locate.get("focus_label")
+                   or locate.get("fragment") or "this place")
+    focus_id = focus_entity.get("id") or locate.get("focus_id")
+    zone = view.get("zone") or {}
+    zone_name = zone.get("name") or "this zone"
+    trace = [f"locate · {focus_label} ({focus_entity.get('kind') or locate.get('focus_kind') or '?'} #{focus_id})"]
+    for gap in result.get("gaps") or []:
+        trace.append(f"gap · {gap}")
+    trace.append(f"build · {build.get('version')}")
+    trace.append(f"hotfix · {hotfix.get('status')}")
+    status, reason = result.get("status"), result.get("reason")
+    if status in ("answered", "partial"):
+        rows = view.get("rows") or []
+        total = view.get("total_matching")
+        count_note = (f"Showing {len(rows)} of {total} pin(s)."
+                      if total is not None and total != len(rows)
+                      else f"{total if total is not None else len(rows)} pin(s).")
+        body = (f"{count_note} on the {zone_name} map "
+                f"(UiMap {zone.get('uimap_id')}).")
+        if any(lay.get("precision") == "approx" for lay in (view.get("layers") or [])):
+            body += " Questie pins are approximate."
+        other_zones = sorted({r.get("zone") for r in rows
+                              if r.get("zone") is not None
+                              and r.get("zone") != zone.get("id")})
+        if other_zones:
+            body += (f" Spawns keyed to zone(s) "
+                     f"{', '.join(str(z) for z in other_zones)}; quest "
+                     f"zone {zone.get('id')} ({zone_name}).")
+        if focus_entity.get("kind") == "quest":
+            main = f"{focus_label} — {zone_name}"
+        else:
+            main = f"{focus_label} in {zone_name}"
+        return main, body, trace
+    if status == "ambiguous":
+        names = ", ".join(
+            f"{c.get('name')} ({c.get('kind')} #{c.get('id')})"
+            for c in (result.get("candidates") or [])
+        )
+        return (
+            "Ambiguous place",
+            f"The name matches more than one record: {names}. "
+            "Use a fuller name or an ID; no map was picked.",
+            trace,
+        )
+    if status == "clarify":
+        return (
+            "World layer unavailable",
+            "The locate map needs the world layer, which is not "
+            "available in this build. No pin was guessed.",
+            trace,
+        )
+    version = build.get("version") or "this build"
+    if reason == "npc_not_found":
+        return (
+            f"No such NPC: {focus_id}",
+            f"No NPC #{focus_id} in the pinned world layer. No pin drawn; "
+            "no map guessed.",
+            trace,
+        )
+    if reason == "quest_not_found":
+        return (
+            f"No such quest: {focus_id}",
+            f"No quest #{focus_id} in the pinned world layer. No pin drawn.",
+            trace,
+        )
+    if reason == "map_quest_sort_zone":
+        return (
+            "A quest-sort category, not a place",
+            "This zone is a quest-sort category in the client tables, "
+            "not a place with a map. No map drawn.",
+            trace,
+        )
+    if reason == "map_zone_not_found":
+        return (
+            f"No map for {focus_label}",
+            f"The zone for this record is not in the client map tables "
+            f"of {version}. No pin drawn; no map guessed.",
+            trace,
+        )
+    return (
+        f"No location found: {focus_label}",
+        f"No place matches in {version}. Reported, not guessed; "
+        "no map drawn.",
+        trace,
+    )
+
+
 def _ask_chain_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
     chain = result.get("chain") or {}
     view = result.get("view") or {}
@@ -5178,6 +5508,8 @@ def _ask_projection(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Co
         main, body, trace = _ask_chain_view(result, build, hotfix)
     elif intent == "route_flight":
         main, body, trace = _ask_route_view(result, build, hotfix)
+    elif intent == "map_locate":
+        main, body, trace = _ask_locate_view(result, build, hotfix)
     elif intent == "area":
         main, body, trace = _ask_area_view(result, build, hotfix)
     elif status in ("answered", "partial") and intent in ("compare.items", "compare.spells"):
