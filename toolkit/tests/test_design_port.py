@@ -217,6 +217,26 @@ class IconsRouteTests(unittest.TestCase):
         status, _ctype, _data = self._get_raw("/icons/999999.png")
         self.assertEqual(status, 404)
 
+    def test_icon_immutable_cache_and_etag_304(self):
+        url = f"http://127.0.0.1:{self.port}/icons/135274.png"
+        with urllib.request.urlopen(url, timeout=5) as resp:
+            self.assertEqual(resp.status, 200)
+            self.assertEqual(
+                resp.headers.get("Cache-Control"),
+                "public, max-age=31536000, immutable",
+            )
+            etag = resp.headers.get("ETag")
+            self.assertTrue(etag and etag.startswith('"') and etag.endswith('"'))
+            resp.read()
+        req = urllib.request.Request(url, headers={"If-None-Match": etag})
+        try:
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                self.fail("matching If-None-Match should revalidate, got %s" % resp.status)
+        except urllib.error.HTTPError as exc:
+            self.assertEqual(exc.code, 304)
+            self.assertEqual(exc.headers.get("ETag"), etag)
+            exc.close()
+
     def test_detail_page_requests_icon_when_configured(self):
         url = f"http://127.0.0.1:{self.port}/items/25"
         with urllib.request.urlopen(url, timeout=5) as resp:
