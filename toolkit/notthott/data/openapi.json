@@ -1556,6 +1556,8 @@
               "quest",
               "npc",
               "object",
+              "zone",
+              "item_set",
               "dungeon"
             ]
           },
