@@ -1241,6 +1241,242 @@ def game_object(client_conn: sqlite3.Connection, wconn: sqlite3.Connection, obje
     return _npc_object(client_conn, wconn, "object", object_id)
 
 
+# --- Dungeon / encounter records (Wave 2 pages §5 #3) ---
+#
+# Client-primary: the Map row and DungeonEncounter rows live in the client
+# export. Boss→NPC links are a *derived* exact-name match between the
+# client encounter Name_lang and the world layer's npcs.name — labelled
+# ``derived_name_match`` everywhere, never an identity claim, and only when
+# exactly one world NPC carries that exact name.
+#
+# Stated rules (PAGES.md §5 #3 / card):
+# - Scope is the Map rows that have encounters (49 resolved maps on the
+#   pinned build), plus the missing-map state below. A Map row with no
+#   encounters is ``dungeon_not_found`` here, not an empty dungeon page.
+# - MapID 0: a continent map (InstanceType 0, "none"), not an instance.
+#   Rendered as a plain not-an-instance state; encounter rows recorded
+#   against it are not presented as bosses.
+# - MapID 13 ("Test Dungeon" on the pinned build) is excluded: a test
+#   map, never a dungeon page (404-shaped ``test_dungeon_excluded``).
+# - Encounters whose MapID has no Map row (3002 on the pinned build)
+#   render an explicit missing-map state with the encounter list — not a
+#   404 and never a guessed name.
+# - Zone: the only proven Map→area join is the client Map row's own
+#   ``AreaTableID`` FK (0 = none recorded). When nonzero it resolves via
+#   client ``AreaTable.AreaName_lang``; otherwise no zone link is shown.
+
+DUNGEON_FIELDS = ("name", "instance_type", "instance_type_id", "encounters",
+                  "zone_id", "zone_name", "zone_name_source")
+INSTANCE_TYPE_WORDS = {0: "none", 1: "dungeon", 2: "raid", 3: "pvp"}
+TEST_DUNGEON_MAP_ID = 13
+DERIVED_NAME_MATCH_REASON = (
+    "Boss links are derived_name_match: the client DungeonEncounter.Name_lang "
+    "exactly equals a world npcs.name. An exact name match is not an identity "
+    "claim that the encounter boss and that NPC are the same entity."
+)
+BOSS_NPC_NOT_MATCHED_REASON = (
+    "No exact-name world NPC match is recorded for one or more encounters; "
+    "those encounters carry no boss link."
+)
+MAP_ROW_MISSING_REASON = (
+    "No client Map row exists for this MapID; the map name and instance type "
+    "are not recorded in this export and are not guessed."
+)
+ZONE_NOT_RECORDED_REASON = (
+    "The client Map row records no AreaTableID (0) for this map, so no zone "
+    "link is shown; no Map/area join is asserted."
+)
+NOT_AN_INSTANCE_REASON = (
+    "This map's client InstanceType is 0 (none): it is not an instance, so "
+    "it is not rendered as a dungeon page and its encounter rows are not "
+    "presented as bosses."
+)
+TEST_DUNGEON_EXCLUDED_REASON = (
+    "MapID 13 is the test map \"Test Dungeon\" on the pinned build; test maps "
+    "are excluded and never rendered as dungeon pages."
+)
+DUNGEON_ENCOUNTERS_SOURCE = (
+    "derived: client:DungeonEncounter rows for this MapID, with boss_npc from "
+    "an exact derived_name_match against world:npcs.name"
+)
+
+
+def dungeon(client_conn: sqlite3.Connection, wconn: sqlite3.Connection,
+            map_id: int) -> dict[str, Any]:
+    """One dungeon/instance record from client Map + DungeonEncounter rows.
+
+    ``wconn`` is required (same loader as the quest slice): boss links are
+    derived from world ``npcs.name``. Raises sqlite3.Error if either layer
+    is unreadable; the caller maps that to 503 world_unavailable.
+    Returns a 404-shaped ``not_available`` record (gaps
+    ``dungeon_not_found``) for MapIDs outside the stated scope.
+    """
+    m = meta(client_conn)
+    client_version = m.get("build_version")
+    wmeta = world_meta(wconn)
+    block = world_block(wmeta, client_version)
+
+    def not_found(gaps: list[str]) -> dict[str, Any]:
+        rec = _base("dungeon", map_id, m)
+        rec.update({
+            "world": block,
+            "layers": {**LAYER_STATUS, "world": "available"},
+            "availability": "not_available",
+            "fields": {},
+            "missing": ["record"],
+            "provenance": {},
+            "gaps": gaps,
+        })
+        return rec
+
+    tables = {r[0] for r in client_conn.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('Map', 'DungeonEncounter')"
+    )}
+    if tables != {"Map", "DungeonEncounter"}:
+        return not_found(["dungeon_not_found"])
+
+    map_row = client_conn.execute(
+        "SELECT * FROM Map WHERE ID = ?", (map_id,)
+    ).fetchone()
+    map_cols = {r[1] for r in client_conn.execute("PRAGMA table_info(Map)")}
+    enc_cols = {r[1] for r in client_conn.execute("PRAGMA table_info(DungeonEncounter)")}
+    order_col = "OrderIndex" if "OrderIndex" in enc_cols else "ID"
+    enc_rows = list(client_conn.execute(
+        f"SELECT * FROM DungeonEncounter WHERE MapID = ? ORDER BY {order_col}, ID",
+        (map_id,),
+    ))
+
+    if map_id == TEST_DUNGEON_MAP_ID and map_row is not None:
+        return not_found(["dungeon_not_found", "test_dungeon_excluded"])
+    if map_row is None and not enc_rows:
+        return not_found(["dungeon_not_found"])
+    if map_row is not None and not enc_rows and map_id != 0:
+        # Scope rule: only Map rows that have encounters are dungeon pages.
+        return not_found(["dungeon_not_found"])
+
+    def client_prov(source: str, value: Any, code: str, reason: str) -> dict[str, Any]:
+        if value is None or value == "":
+            return _wprov("client", source, client_version, "not_available", code, reason,
+                          locale=m.get("locale"), exported_at=m.get("exported_at"))
+        return _wprov("client", source, client_version, "available",
+                      locale=m.get("locale"), exported_at=m.get("exported_at"))
+
+    map_name = map_row["MapName_lang"] if map_row is not None and "MapName_lang" in map_cols else None
+    raw_type = map_row["InstanceType"] if map_row is not None and "InstanceType" in map_cols else None
+    type_word = INSTANCE_TYPE_WORDS.get(raw_type, "unknown") if raw_type is not None else None
+    area_id = map_row["AreaTableID"] if map_row is not None and "AreaTableID" in map_cols else None
+    zone_id = int(area_id) if area_id else None
+    zone_name, zone_source = (None, None)
+    if zone_id is not None:
+        zone_name, zone_source = _resolve_zone_name(client_conn, zone_id)
+        if zone_source is None:
+            zone_source = "client:AreaTable.AreaName_lang"
+
+    not_an_instance = map_row is not None and raw_type == 0
+
+    # Derived boss links: exact-name match against world npcs.name, only
+    # when exactly one world NPC carries that exact name.
+    encounters: list[dict[str, Any]] = []
+    if not not_an_instance:
+        names = sorted({r["Name_lang"] for r in enc_rows if r["Name_lang"]})
+        by_name: dict[str, list[int]] = {}
+        if names:
+            marks = ", ".join("?" * len(names))
+            for wrow in wconn.execute(
+                f"SELECT id, name FROM npcs WHERE name IN ({marks})", names
+            ):
+                by_name.setdefault(wrow["name"], []).append(int(wrow["id"]))
+        for r in enc_rows:
+            enc_name = r["Name_lang"] if "Name_lang" in enc_cols else None
+            ids = by_name.get(enc_name, []) if enc_name else []
+            if len(ids) == 1:
+                encounters.append({
+                    "id": int(r["ID"]), "name": enc_name,
+                    "boss_npc": {"id": ids[0], "name": enc_name},
+                    "match": "derived_name_match",
+                })
+            else:
+                encounters.append({
+                    "id": int(r["ID"]), "name": enc_name,
+                    "boss_npc": None, "match": None,
+                })
+
+    fields: dict[str, Any] = {
+        "name": map_name,
+        "instance_type": type_word,
+        "instance_type_id": int(raw_type) if raw_type is not None else None,
+        "encounters": encounters,
+        "zone_id": zone_id,
+        "zone_name": zone_name,
+        "zone_name_source": zone_source,
+    }
+
+    provenance: dict[str, Any] = {
+        "name": client_prov("client:Map.MapName_lang", map_name,
+                            "map_row_missing", MAP_ROW_MISSING_REASON),
+        "instance_type": client_prov("client:Map.InstanceType", type_word,
+                                     "map_row_missing", MAP_ROW_MISSING_REASON),
+        "instance_type_id": client_prov("client:Map.InstanceType", raw_type,
+                                        "map_row_missing", MAP_ROW_MISSING_REASON),
+        "zone_id": client_prov("client:Map.AreaTableID", zone_id,
+                               "zone_not_recorded", ZONE_NOT_RECORDED_REASON),
+        "zone_name": client_prov(zone_source or "client:AreaTable.AreaName_lang",
+                                 zone_name, "zone_not_recorded", ZONE_NOT_RECORDED_REASON),
+        "zone_name_source": client_prov(zone_source or "client:AreaTable.AreaName_lang",
+                                        zone_source, "zone_not_recorded", ZONE_NOT_RECORDED_REASON),
+    }
+    if not_an_instance:
+        provenance["encounters"] = _wprov(
+            "derived", DUNGEON_ENCOUNTERS_SOURCE, None, "not_available",
+            "not_an_instance", NOT_AN_INSTANCE_REASON)
+    elif encounters and all(e["boss_npc"] is not None for e in encounters):
+        provenance["encounters"] = _wprov(
+            "derived", DUNGEON_ENCOUNTERS_SOURCE, None, "available")
+    elif encounters:
+        provenance["encounters"] = _wprov(
+            "derived", DUNGEON_ENCOUNTERS_SOURCE, None, "not_available",
+            "boss_npc_not_matched", BOSS_NPC_NOT_MATCHED_REASON)
+    else:
+        provenance["encounters"] = _wprov(
+            "derived", DUNGEON_ENCOUNTERS_SOURCE, None, "not_available",
+            "map_row_missing", MAP_ROW_MISSING_REASON)
+    provenance = {fname: provenance[fname] for fname in DUNGEON_FIELDS}
+
+    missing: list[str] = []
+    if map_name is None:
+        missing.append("name")
+    if type_word is None:
+        missing.append("instance_type")
+    if not_an_instance:
+        missing.append("instance")
+    elif not encounters:
+        missing.append("encounters")
+
+    gaps: list[str] = []
+    if map_row is None:
+        gaps.append("map_row_missing")
+    if not_an_instance:
+        gaps.append("not_an_instance")
+    if zone_id is None:
+        gaps.append("zone_not_recorded")
+    if any(e["boss_npc"] is not None for e in encounters):
+        gaps.append("derived_name_match")
+    if any(e["boss_npc"] is None for e in encounters):
+        gaps.append("boss_npc_not_matched")
+
+    rec = _base("dungeon", map_id, m)
+    rec.update({
+        "world": block,
+        "layers": {**LAYER_STATUS, "world": "available"},
+        "availability": "partial" if missing else "available",
+        "fields": fields,
+        "missing": missing,
+        "provenance": provenance,
+        "gaps": gaps,
+    })
+    return rec
+
+
 # Aliases for callers that prefer record-shaped names.
 object_record = game_object
 world_object = game_object

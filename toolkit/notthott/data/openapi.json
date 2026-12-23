@@ -369,6 +369,67 @@
         }
       }
     },
+    "/api/v1/dungeons/{mapId}": {
+      "get": {
+        "operationId": "getDungeon",
+        "summary": "Read one dungeon/instance by MapID",
+        "description": "Returns the canonical dungeon record: the client `Map` row\n(`MapName_lang`, `InstanceType`) with that map's client\n`DungeonEncounter` rows (ordered by `OrderIndex`), plus an optional\nzone resolved only through the client Map row's own `AreaTableID`\nFK to `AreaTable.AreaName_lang` (0 = no zone recorded, no link\nshown). `instance_type` is the decoded word (`none`/`dungeon`/\n`raid`/`pvp`) and `instance_type_id` the raw client value.\nBoss-to-NPC links are derived only: `boss_npc` is set, with\n`match: derived_name_match`, only when the encounter `Name_lang`\nexactly equals exactly one world `npcs.name`; an exact name match\nis not an identity claim. Unmatched encounters carry\n`boss_npc: null` and `match: null`. Scope is Map rows that have\nencounters, plus these stated states: MapID 0 (InstanceType 0)\nrenders a plain not-an-instance state (200, `not_an_instance`);\nMapID 13 (\"Test Dungeon\") is excluded as a test map (404,\n`test_dungeon_excluded`); a MapID with encounters but no Map row\n(3002 on the pinned build) renders an explicit missing-map state\n(200, `map_row_missing`, name never guessed). Unknown MapIDs and\nMap rows with no encounters return HTTP 404 with an explicit\n`not_available` record (`dungeon_not_found`). The world layer is\nrequired for the derived boss links: without a readable world DB\nthe endpoint returns 503 `world_unavailable`. No coordinates,\nloot, descriptions, or level ranges are synthesised — none exist\nin the source data.\n",
+        "parameters": [
+          {
+            "name": "mapId",
+            "in": "path",
+            "required": true,
+            "description": "Client Map ID; 0 is the not-an-instance continent map.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dungeon record (may be partial)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DungeonRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid map ID (non-integer, negative, or out of range)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown/excluded map ID; body is an explicit `not_available` record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DungeonRecord"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "World layer unavailable (`world_unavailable`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/search": {
       "get": {
         "operationId": "search",
@@ -1619,7 +1680,8 @@
               "spell",
               "quest",
               "npc",
-              "object"
+              "object",
+              "dungeon"
             ]
           },
           "id": {
@@ -2147,6 +2209,147 @@
                     "type": [
                       "string",
                       "null"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "DungeonEncounter": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "boss_npc",
+          "match"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Client DungeonEncounter.ID."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Client DungeonEncounter.Name_lang."
+          },
+          "boss_npc": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DungeonBossNpc"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "World NPC linked by exact name match only; null when no world NPC name matches exactly (or the match is ambiguous)."
+          },
+          "match": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "derived_name_match",
+              null
+            ],
+            "description": "`derived_name_match` when boss_npc is set: the encounter Name_lang exactly equals a world npcs.name. Never an identity claim. Null when boss_npc is null."
+          }
+        }
+      },
+      "DungeonBossNpc": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "World npcs.id linked by derived_name_match."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "DungeonRecord": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/RecordBase"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "dungeon"
+              },
+              "fields": {
+                "type": "object",
+                "description": "Client Map/DungeonEncounter fields. `instance_type` is the decoded word from client Map.InstanceType and `instance_type_id` the raw value. `zone_id` is the client Map.AreaTableID (null when 0/absent); `zone_name` resolves that FK via client AreaTable.AreaName_lang. MapID 0 is a not-an-instance state; encounters with no Map row render `name: null` with gap `map_row_missing`.",
+                "properties": {
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Client Map.MapName_lang; null when no Map row exists."
+                  },
+                  "instance_type": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "none",
+                      "dungeon",
+                      "raid",
+                      "pvp",
+                      "unknown",
+                      null
+                    ]
+                  },
+                  "instance_type_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "description": "Raw client Map.InstanceType value."
+                  },
+                  "encounters": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/DungeonEncounter"
+                    }
+                  },
+                  "zone_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "description": "Client Map.AreaTableID when nonzero, else null."
+                  },
+                  "zone_name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "zone_name_source": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "client:AreaTable.AreaName_lang",
+                      null
                     ]
                   }
                 }

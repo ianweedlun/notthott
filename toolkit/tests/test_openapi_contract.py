@@ -102,6 +102,7 @@ class ContractTests(unittest.TestCase):
                 "/api/v1/npcs/{npcId}",
                 "/api/v1/objects/{objectId}",
                 "/zones/{zoneId}",
+                "/api/v1/dungeons/{mapId}",
                 "/api/v1/search",
                 "/api/v1/ask",
                 "/api/v1/manifest",
@@ -124,6 +125,8 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(set(npc), {"200", "400", "404", "503"})
         obj = self.spec["paths"]["/api/v1/objects/{objectId}"]["get"]["responses"]
         self.assertEqual(set(obj), {"200", "400", "404", "503"})
+        dungeon = self.spec["paths"]["/api/v1/dungeons/{mapId}"]["get"]["responses"]
+        self.assertEqual(set(dungeon), {"200", "400", "404", "503"})
         hit_kind = self.components["SearchHit"]["properties"]["kind"]["enum"]
         self.assertEqual(hit_kind, ["item", "spell", "quest", "npc", "object"])
         search = self.spec["paths"]["/api/v1/search"]["get"]["responses"]
