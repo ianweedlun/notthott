@@ -1,0 +1,9 @@
+query,intent,entity_kind,entity_id,field,expected_status,expected_value,expected_missing,expected_empty_text,expected_event,expected_candidate_ids,expected_session_entity,setup,reset,chain,expected_reason,search_term,notes
+what level should I be for Uldaman?,dungeon.level,dungeon,70,min_level,answered,41,,,,,,,,,,,GAP-SWEEP-04-YELLOW-1: Uldaman Map 70 GroupFinderActivity MinLevel=41
+what level is Uldaman?,dungeon.level,dungeon,70,max_level_suggestion,answered,51,,,,,,,,,,,GAP-SWEEP-04-YELLOW-1: Uldaman Map 70 GroupFinderActivity MaxLevelSuggestion=51
+level range for Uldaman,dungeon.level,dungeon,70,max_players,answered,5,,,,,,,,,,,GAP-SWEEP-04-YELLOW-1: Uldaman Map 70 GroupFinderActivity MaxPlayers=5
+what level should I be for the Deadmines?,dungeon.level,dungeon,36,min_level,answered,17,,,,,,,,,,,Leading article stripped; Deadmines Map 36 MinLevel=17
+what level is dungeon 70?,dungeon.level,dungeon,70,min_level,answered,41,,,,,,,,,,,Explicit dungeon ID lookup
+what level should I be for Naxxramas?,dungeon.level,dungeon,,,ambiguous,,,,,533;2921,,,,,dungeon_ambiguous,,Naxxramas matches Map 533 (raid) and Map 2921 (dungeon)
+what level should I be for Atlantis?,dungeon.level,dungeon,,,not_found,,,,,,,,,,dungeon_not_found,,Unknown dungeon reported not guessed
+what level is Blackfathom Deeps?,dungeon.level,dungeon,48,max_level_suggestion,partial,32,min_level;max_players,,,,,,,,,,Map 48 has multiple GroupFinderActivity rows agreeing on 32 but differing on min_level/max_players

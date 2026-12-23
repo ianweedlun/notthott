@@ -169,7 +169,7 @@ class RareLayerTests(unittest.TestCase):
         by_id = {}
         for p in layer["pins"]:
             by_id.setdefault(p["id"], []).append(p)
-        self.assertEqual(len(by_id[9001]), 2)  # Questie zone spawns
+        self.assertEqual(len(by_id[9001]), 1)  # one pin per rare NPC (clustered)
         self.assertEqual(by_id[9001][0]["spawn_count"], 2)
         self.assertIn("world:questie", by_id[9001][0]["source"])
         self.assertEqual(len(by_id[9002]), 1)  # Polestar fallback only
@@ -351,6 +351,48 @@ class RareHttpTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("Rare status unavailable", body)
         self.assertNotIn("0 listed / 0 drawn", body)
+
+    def test_zone_44_and_12_pin_count_equals_listed_and_within_budget(self):
+        # RED-1 regression guard: one pin per rare NPC, count line matches
+        # listed count, and SVG map_label_words stays within the 600-word cap.
+        scripts_dir = str(Path(__file__).resolve().parents[1] / "scripts")
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        import density_budget  # noqa: E402
+        # Add zone 12 (Elwynn) to client + oracle + world fixtures so both
+        # zones 44 and 12 are exercised.
+        c = sqlite3.connect(self.client)
+        try:
+            c.execute("INSERT OR IGNORE INTO UiMap VALUES (1429, 'Elwynn Forest', 1415, 3)")
+            c.execute(
+                "INSERT OR IGNORE INTO UiMapAssignment VALUES "
+                "(10, 1429, 12, 0, 0, 1, 1, -10022.9, -3852.0, -1e6, -8575.0, -1681.25, 1e6, 0, 0)")
+            c.commit()
+        finally:
+            c.close()
+        o = sqlite3.connect(self.oracle)
+        try:
+            o.execute("INSERT OR IGNORE INTO npcs VALUES (9012, 'Rare Elwynn One', 12, 'listed', 'community:foreverdb', ?)", (BUILD,))
+            o.commit()
+        finally:
+            o.close()
+        w = sqlite3.connect(self.world)
+        try:
+            w.execute(
+                "INSERT OR IGNORE INTO npcs(id, name, zone, spawns) VALUES "
+                "(9012, 'Rare Elwynn One', 12, ?)",
+                (json.dumps({"12": [[10.0, 20.0], [30.0, 40.0]]}),))
+            w.commit()
+        finally:
+            w.close()
+        for zid, expected_rares in ((44, 2), (12, 1)):
+            with self.subTest(zone=zid):
+                status, body = self._get(self.port, f"/zones/{zid}?pins=rares")
+                self.assertEqual(status, 200)
+                self.assertIn(f"{expected_rares} rare NPC", body)
+                self.assertEqual(body.count('data-pin-layer="rares"'), expected_rares)
+                m = density_budget.measure_html(body)
+                self.assertLessEqual(m["map_label_words"], 600)
 
 
 if __name__ == "__main__":

@@ -76,6 +76,10 @@ EXPECTED_BUDGET = {
         dict(reading=142, map_label_words=0, hidden=30,
              dom=172, closed=1, max_reading=142,
              max_map=0, gate="regression"),
+    "/ask?q=what+level+should+I+be+for+Uldaman%3F":
+        dict(reading=141, map_label_words=0, hidden=57,
+             dom=198, closed=1, max_reading=142,
+             max_map=0, gate="regression"),
     "/": dict(reading=219, map_label_words=0, hidden=0,
               dom=219, closed=0, max_reading=219,
               max_map=0, gate="guard"),
