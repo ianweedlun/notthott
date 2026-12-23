@@ -6438,7 +6438,7 @@ def _ask_html(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connecti
                 meta.append(f"quality {c['quality']}")
             dep = '<span class="dep">DEPRECATED</span>' if c.get("deprecated") else ""
             name_html = f'<span class="n"{style}>{escape(str(c.get("name") or ""))}</span>'
-            if kind in ("item", "spell", "quest", "npc", "object"):
+            if kind in ("item", "spell", "quest", "npc", "object", "dungeon", "zone"):
                 row_html = f'<a class="cand" href="/{escape(kind)}s/{int(c["id"])}">{name_html}{dep}<span class="meta">{" · ".join(escape(m) for m in meta)}</span></a>'
             else:
                 # Kinds with no record page (route taxi-node candidates)
@@ -7583,10 +7583,10 @@ def _ask_area_html(view: dict) -> str:
     candidates = view.get("zone_candidates") or []
     if candidates:
         links = ", ".join(
-            f'<a href="/ask?q={escape(quote(f"What quests are in zone {int(c["id"])}?", safe=""), quote=True)}">zone {int(c["id"])} — {escape(str(c.get("name") or ""))}</a>'
+            f'<a href="/zones/{int(c["id"])}">zone {int(c["id"])} — {escape(str(c.get("name") or ""))}</a>'
             for c in candidates
         )
-        parts.append(f'<div class="area-sugg">Ambiguous zone name; use an ID: {links}</div>')
+        parts.append(f'<div class="area-sugg">Ambiguous zone name; see zone record: {links}</div>')
     suggestions = view.get("suggestions") or []
     if suggestions:
         filters = view.get("filters") or {}
@@ -7665,12 +7665,11 @@ def _ask_rare_html(view: dict) -> str:
         cand_links = []
         for c in candidates:
             cid = int(c.get("id"))
-            cand_q = quote(f"rare mobs in zone {cid}?", safe="")
             cand_links.append(
-                f'<a href="/ask?q={escape(cand_q, quote=True)}">zone {cid}'
+                f'<a href="/zones/{cid}">zone {cid}'
                 f" — {escape(str(c.get('name') or ''))}</a>")
         links = ", ".join(cand_links)
-        parts.append(f'<div class="area-sugg">Ambiguous zone name; use an ID: {links}</div>')
+        parts.append(f'<div class="area-sugg">Ambiguous zone name; see zone record: {links}</div>')
     note = view.get("note") or ""
     if note:
         parts.append(f'<p class="rare-note">{escape(str(note))}</p>')
@@ -7757,6 +7756,87 @@ def _ask_rare_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, l
     if (listed or 0) > 20:
         body += " Showing the first 20 by ID."
     return (f"{listed} listed rare NPCs in {zone_name}", body, trace)
+
+
+def _ask_dungeon_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
+    status = result.get("status")
+    version = build.get("version") or "this build"
+    entity = result.get("entity") or {}
+    fields = result.get("fields") or {}
+    name = entity.get("name") or fields.get("name") or result.get("fragment") or "dungeon"
+    ident = entity.get("id")
+    trace = [f"dungeon · {name} · {ident}"] if ident is not None else ["dungeon · unresolved"]
+    for field, prov in (result.get("provenance") or {}).items():
+        source = prov.get("source") if isinstance(prov, dict) else None
+        if source:
+            trace.append(f"field · {field} ← {source}")
+    for gap in result.get("gaps") or []:
+        trace.append(f"gap · {gap}")
+    trace.append(f"build · {build.get('version')}")
+    trace.append(f"hotfix · {hotfix.get('status')}")
+
+    if status == "ambiguous":
+        cands = result.get("candidates") or []
+        names = ", ".join(
+            f"{c.get('name')} ({c.get('instance_type') or 'dungeon'} #{c.get('id')})"
+            for c in cands
+        )
+        return (
+            f"Ambiguous dungeon: {name}",
+            f"Multiple dungeon records match “{name}”: {names}. Pick a record below; no dungeon was picked.",
+            trace,
+        )
+    if status == "not_found":
+        frag = result.get("fragment") or name
+        return (
+            f"No such dungeon: {frag}",
+            f"No dungeon in the pinned export matches “{frag}”. Reported, not guessed.",
+            trace,
+        )
+
+    lo = fields.get("min_level")
+    hi = fields.get("max_level_suggestion")
+    players = fields.get("max_players")
+    inst_type = fields.get("instance_type") or "dungeon"
+    gfa = fields.get("group_finder_activities") or []
+
+    parts: list[str] = []
+    if lo is not None and hi is not None:
+        parts.append(f"Level {lo}–{hi}")
+    elif hi is not None:
+        parts.append(f"Up to level {hi}")
+    elif lo is not None:
+        parts.append(f"Level {lo}+")
+    if players is not None:
+        parts.append(f"{players} players")
+
+    if parts:
+        main = f"{name} — {' · '.join(parts)}"
+    else:
+        main = f"{name} — level range not recorded"
+
+    if lo is not None and hi is not None and players is not None:
+        body = (
+            f"{name} ({inst_type} #{ident}): level range {lo}–{hi}, "
+            f"group size {players} players (GroupFinderActivity, build {version})."
+        )
+    elif gfa:
+        rows_txt = "; ".join(
+            f"{a.get('difficulty_name') or 'Activity ' + str(a.get('id'))}: "
+            f"{a.get('min_level') or '?'}–{a.get('max_level_suggestion') or '?'}, "
+            f"{a.get('max_players') or '?'} players"
+            for a in gfa[:4]
+        )
+        body = (
+            f"{name} ({inst_type} #{ident}) has multiple GroupFinderActivity rows "
+            f"in build {version}: {rows_txt}."
+        )
+    else:
+        body = (
+            f"{name} ({inst_type} #{ident}): GroupFinderActivity records no level range "
+            f"or group size in build {version}. Reported, not guessed."
+        )
+    return main, body, trace
 
 
 def _ask_route_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
@@ -8061,6 +8141,8 @@ def _ask_projection(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Co
         main, body, trace = _ask_area_view(result, build, hotfix)
     elif intent == "npc.rare":
         main, body, trace = _ask_rare_view(result, build, hotfix)
+    elif intent == "dungeon.level":
+        main, body, trace = _ask_dungeon_view(result, build, hotfix)
     elif status in ("answered", "partial") and intent in ("compare.items", "compare.spells"):
         main, body, trace = _ask_compare_view(result, build, hotfix)
     elif intent == "rank.items" and status in ("answered", "not_found"):
