@@ -915,9 +915,12 @@ class QuestV2Tests(QuestServeMixin, unittest.TestCase):
         self.assertIn("Related quest items", body)
         self.assertIn("Start items", body)
         self.assertIn("Reputation reward", body)
+        # R3: exactly one reputation row, rendered as a linked list.
+        self.assertEqual(
+            body.count('<span class="fl">Reputation reward</span>'), 1)
         # RED-07-2: faction/item names resolved in the reading path, never
         # bare IDs; the ID stays alongside the name as an explained pattern.
-        self.assertIn("Synthetic Faction (faction ID 67): 25", body)
+        self.assertIn('<a href="/factions/67">Synthetic Faction</a> (faction ID 67): 25', body)
         self.assertNotIn("faction 67: 25", body)
         self.assertIn("Source item", body)
         self.assertIn('href="/items/777">Synthetic Item</a>', body)

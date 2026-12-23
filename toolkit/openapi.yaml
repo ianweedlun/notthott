@@ -2550,7 +2550,13 @@ components:
                 (`title`, `description`, `objective_text`), typed
                 objectives (`typed_objectives`), `rewards`
                 (`[{id, name, kind, count}]` with `kind` item/choice),
-                `reputation_rewards`, `money`, `prereq`, giver/finisher
+                `reputation_rewards` (the raw chosen
+                `[{faction, amount}]` list), `reputation_reward_named`
+                (`[{faction_id, faction_name, amount}]` with names
+                derived from the client `Faction.Name_lang`; its
+                provenance is layer `derived` pinned at the client
+                build + locale, distinct from the chosen raw list's
+                world-layer provenance), `money`, `prereq`, giver/finisher
                 groups, and `side`/`min_level`/`races`/`classes`/`type`;
                 each provenance `layer` is the winning field's `*_src`.
                 `xp` is always null with an `xp_not_in_oracle` provenance
@@ -2607,11 +2613,28 @@ components:
                   items:
                     type: array
                     items: {}
+                reputation_rewards:
+                  description: >-
+                    Raw chosen reputation reward pairs (Oracle synthesis
+                    `reputation_rewards`: `[{faction, amount}]`, the chosen
+                    world:questie list); null with `reputation_not_recorded`
+                    provenance when no layer records one. Oracle mode only.
+                  type: [array, 'null']
+                  items:
+                    type: object
+                    properties:
+                      faction: {type: integer}
+                      amount: {type: [number, integer, 'null']}
                 reputation_reward_named:
                   description: >-
                     Reputation reward with faction names resolved from the
                     client `Faction.Name_lang` (null name when unresolved);
-                    mirrors `reputation_reward` with honest nulls.
+                    mirrors the raw list (`reputation_reward` on a v2 world
+                    DB, `reputation_rewards` in Oracle mode) with honest
+                    nulls. Provenance is layer `derived` pinned at the
+                    client build + locale (the `Faction.Name_lang` source),
+                    never blank build/locale. Entries are
+                    `{faction_id, faction_name, amount}` in raw-list order.
                   type: [array, 'null']
                   items:
                     type: object
