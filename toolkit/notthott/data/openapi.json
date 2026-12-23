@@ -430,6 +430,66 @@
         }
       }
     },
+    "/api/v1/item-sets/{itemSetId}": {
+      "get": {
+        "operationId": "getItemSet",
+        "summary": "Read one item set by ID",
+        "description": "Returns the canonical item-set record: the client `ItemSet` row\n(`Name_lang`, `ItemID_*` slots, `RequiredSkill`/`RequiredSkillRank`)\nwith member names resolved from client `ItemSparse.Display_lang`\nfirst, then the optional world layer's `items.name` (`--world-db`).\nA member with no name in either layer is returned with `name: null`\nand `name_source: null`, the record is `partial`, and the members\nprovenance carries reason code `member_name_missing` — names are\nnever guessed. There is no set-bonus text: `ItemSet` stores none,\nso none is synthesised. Unknown IDs return HTTP 404 with an explicit\n`not_available` record (`item_set_not_found`). The world layer is\noptional here: without it, world-only member names are missing and\nthe record is partial rather than unavailable.\n",
+        "parameters": [
+          {
+            "name": "itemSetId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Item-set record (may be partial)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemSetRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid item-set ID (non-integer or less than 1)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown item-set ID; body is an explicit `not_available` record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemSetRecord"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Source export unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/search": {
       "get": {
         "operationId": "search",
@@ -1681,7 +1741,8 @@
               "quest",
               "npc",
               "object",
-              "dungeon"
+              "dungeon",
+              "item_set"
             ]
           },
           "id": {
@@ -2350,6 +2411,83 @@
                     "enum": [
                       "client:AreaTable.AreaName_lang",
                       null
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "ItemSetMember": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "name_source"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Member item ID from the client `ItemSet.ItemID_*` slots."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Member name from `client:ItemSparse.Display_lang` or `world:items.name`; null when neither layer names the item."
+          },
+          "name_source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "client:ItemSparse.Display_lang",
+              "world:items.name",
+              null
+            ],
+            "description": "Layer/column the name came from; null when `name` is null."
+          }
+        }
+      },
+      "ItemSetRecord": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/RecordBase"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "item_set"
+              },
+              "fields": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "members": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/ItemSetMember"
+                    }
+                  },
+                  "required_skill": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "required_skill_rank": {
+                    "type": [
+                      "integer",
+                      "null"
                     ]
                   }
                 }

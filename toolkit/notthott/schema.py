@@ -1477,6 +1477,187 @@ def dungeon(client_conn: sqlite3.Connection, wconn: sqlite3.Connection,
     return rec
 
 
+# --- Item-set records (Wave 2 pages §5 #2) ---
+#
+# Client-primary: the set row and its ItemID_* slots live in the client
+# export. Member names are a derived union — client ItemSparse.Display_lang
+# first, then the optional world layer's items.name — and a slot with no
+# name in either layer stays explicitly unnamed (name None), never guessed.
+# ItemSet carries no bonus text (only SetFlags), so no bonus field exists.
+
+ITEM_SET_FIELDS = ("name", "members", "required_skill", "required_skill_rank")
+ITEM_SET_CORE_FIELDS = ("name", "members")
+MEMBER_NAME_MISSING_REASON = (
+    "Member names not available in this export for one or more items in this set."
+)
+MEMBERS_NOT_RECORDED_REASON = "This set lists no member items in the client ItemSet table."
+ITEM_SET_NAME_MISSING_REASON = "This set has no name in the client ItemSet table."
+REQUIRED_SKILL_MISSING_REASON = "No required skill is recorded for this set in the client ItemSet table."
+REQUIRED_SKILL_RANK_MISSING_REASON = (
+    "No required skill rank is recorded for this set in the client ItemSet table."
+)
+ITEM_SET_MEMBERS_SOURCE = (
+    "derived: client:ItemSet.ItemID_* slots with member names from "
+    "client:ItemSparse.Display_lang or world:items.name"
+)
+
+
+def item_set(client_conn: sqlite3.Connection,
+             wconn: sqlite3.Connection | None = None,
+             set_id: int = 0) -> dict[str, Any]:
+    """One item-set record merging client slots with optional world names.
+
+    ``wconn`` is optional: without a world layer, member names come from
+    client ItemSparse only and world-only names are honestly missing.
+    Returns a 404-shaped ``not_available`` record (gaps
+    ``item_set_not_found``) when the ID is in no ItemSet row.
+    """
+    # Tolerate the (conn, set_id) positional shape used by other callers.
+    if isinstance(wconn, int) and not isinstance(wconn, bool):
+        set_id, wconn = wconn, None
+    m = meta(client_conn)
+    client_version = m.get("build_version")
+
+    block: dict[str, Any] | None = None
+    target_build = None
+    world_ok = False
+    if wconn is not None:
+        try:
+            wmeta = world_meta(wconn)
+            block = world_block(wmeta, client_version)
+            target_build = wmeta.get("target_build")
+            world_ok = True
+        except sqlite3.Error:
+            block, target_build, world_ok = None, None, False
+
+    def not_found() -> dict[str, Any]:
+        rec = _base("item_set", set_id, m)
+        rec.update({
+            "layers": {**LAYER_STATUS, "world": "available" if world_ok else "not_available"},
+            "availability": "not_available",
+            "fields": {},
+            "missing": ["record"],
+            "provenance": {},
+            "gaps": ["item_set_not_found"],
+        })
+        if block is not None:
+            rec["world"] = block
+        return rec
+
+    has_table = client_conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ItemSet'"
+    ).fetchone() is not None
+    if not has_table:
+        return not_found()
+    row = client_conn.execute("SELECT * FROM ItemSet WHERE ID = ?", (set_id,)).fetchone()
+    if row is None:
+        return not_found()
+
+    cols = {row_key[1] for row_key in client_conn.execute("PRAGMA table_info(ItemSet)")}
+    slot_cols = sorted(
+        (c for c in cols if c.startswith("ItemID_") and c[len("ItemID_"):].isdigit()),
+        key=lambda c: int(c[len("ItemID_"):]),
+    )
+    has_sparse = client_conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ItemSparse'"
+    ).fetchone() is not None
+
+    members: list[dict[str, Any]] = []
+    for col in slot_cols:
+        raw = row[col] if col in row.keys() else None
+        if raw is None or raw == 0:
+            continue
+        member_id = int(raw)
+        name: Any = None
+        name_source: str | None = None
+        if has_sparse:
+            srow = client_conn.execute(
+                "SELECT Display_lang FROM ItemSparse WHERE ID = ?", (member_id,)
+            ).fetchone()
+            if srow is not None and srow["Display_lang"]:
+                name, name_source = srow["Display_lang"], "client:ItemSparse.Display_lang"
+        if name is None and world_ok and wconn is not None:
+            try:
+                wrow = wconn.execute(
+                    "SELECT name FROM items WHERE id = ?", (member_id,)
+                ).fetchone()
+            except sqlite3.Error:
+                wrow = None
+            if wrow is not None and wrow["name"]:
+                name, name_source = wrow["name"], "world:items.name"
+        members.append({"id": member_id, "name": name, "name_source": name_source})
+
+    set_name = row["Name_lang"] if "Name_lang" in cols else None
+    required_skill = row["RequiredSkill"] if "RequiredSkill" in cols else None
+    required_rank = row["RequiredSkillRank"] if "RequiredSkillRank" in cols else None
+
+    fields: dict[str, Any] = {
+        "name": set_name,
+        "members": members,
+        "required_skill": required_skill,
+        "required_skill_rank": required_rank,
+    }
+
+    def client_prov(source: str, value: Any, code: str, reason: str) -> dict[str, Any]:
+        if value is None or value == "":
+            return _wprov("client", source, client_version, "not_available", code, reason,
+                          locale=m.get("locale"), exported_at=m.get("exported_at"))
+        return _wprov("client", source, client_version, "available",
+                      locale=m.get("locale"), exported_at=m.get("exported_at"))
+
+    provenance: dict[str, Any] = {
+        "name": client_prov("client:ItemSet.Name_lang", set_name,
+                            "name_missing", ITEM_SET_NAME_MISSING_REASON),
+        "required_skill": client_prov("client:ItemSet.RequiredSkill", required_skill,
+                                      "required_skill_missing", REQUIRED_SKILL_MISSING_REASON),
+        "required_skill_rank": client_prov(
+            "client:ItemSet.RequiredSkillRank", required_rank,
+            "required_skill_rank_missing", REQUIRED_SKILL_RANK_MISSING_REASON),
+    }
+    if members and all(mb["name"] is not None for mb in members):
+        provenance["members"] = _wprov("derived", ITEM_SET_MEMBERS_SOURCE, None, "available")
+    elif members:
+        provenance["members"] = _wprov(
+            "derived", ITEM_SET_MEMBERS_SOURCE, None, "not_available",
+            "member_name_missing", MEMBER_NAME_MISSING_REASON)
+    else:
+        provenance["members"] = _wprov(
+            "derived", ITEM_SET_MEMBERS_SOURCE, None, "not_available",
+            "members_not_recorded", MEMBERS_NOT_RECORDED_REASON)
+    # Keep provenance in field order.
+    provenance = {fname: provenance[fname] for fname in ITEM_SET_FIELDS}
+
+    missing: list[str] = []
+    if not set_name:
+        missing.append("name")
+    if not members or any(mb["name"] is None for mb in members):
+        missing.append("members")
+    if required_skill is None:
+        missing.append("required_skill")
+    if required_rank is None:
+        missing.append("required_skill_rank")
+
+    gaps: list[str] = []
+    for fname in ITEM_SET_FIELDS:
+        code = provenance[fname].get("reason_code")
+        if code and code not in gaps:
+            gaps.append(code)
+
+    rec = _base("item_set", set_id, m)
+    rec.update({
+        "layers": {**LAYER_STATUS,
+                   "world": "available" if world_ok else "not_available"},
+        "availability": "partial" if missing else "available",
+        "fields": fields,
+        "missing": missing,
+        "provenance": provenance,
+        "gaps": gaps,
+    })
+    if block is not None:
+        rec["world"] = block
+    return rec
+
+
 # Aliases for callers that prefer record-shaped names.
 object_record = game_object
 world_object = game_object
