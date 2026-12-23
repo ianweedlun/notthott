@@ -257,7 +257,7 @@ build-only, which explains two differences called out below.
 | `PetFamilies` (same file) | 19 families; 1,324 rank rows | spell ID exists in export | **1,324/1,324 exist**; pure client extract (`CreatureFamily`/`SkillLineAbility`/`SpellLevels` 71542). |
 | `ZoneLevels` | 42 | UiMap exists; compare original rows to the script's transcribed Warcraft Wiki table; compare Forever zones to `AreaTable.ExplorationLevel` min/max over subzones | **42/42 UiMap exist.** 40 original zones are hand-transcribed from Warcraft Wiki (the client carries no range: **0 of 51** `UiMap` zone rows have non-zero `ContentTuningID`), and all 40 match the script's `PUBLISHED` table. **2 Forever zones are client-derived and match exactly**: `2521` Zephras Isle 3–12, `2548` Riverglades 36–44. The 40 original ranges intentionally differ from raw exploration-level spans (e.g. Moonglade 55–60 vs a lone 15), so they are Wiki facts, not client facts. |
 | `DungeonEntrances` | 35 instances; 25 entrance pins; 22 cluster map pins; 6 raids | recompute projection `Map.Corpse_0/1` on `CorpseMapID` through `UiMapAssignment` (`project()` in `gen_dungeons.py`) for every `InstanceEntrances` row | **25/25 projections match exactly** (rounded to 3 decimals); **22/22 cluster map keys are valid `UiMap` IDs**; 35 curated `DungeonZones` entries all valid (generator fails otherwise); 6 raid flags; Map 44 skipped. |
-| `ForeverQuests` | 1,910 | ID exists in our `QuestV2` (6,715 rows); ID in world layer | **1,910/1,910 exist in `QuestV2`**; only 3/1,910 in the older world layer. The Era side of the subtraction (1.15.9.70003) was **not** re-checked (no Era export in `/home/ian/notthott-data`); it is a derived ID-set heuristic (a Forever quest that reuses an Era ID would be missed). |
+| `ForeverQuests` | 1,910 | ID exists in our `QuestV2` (6,715 rows); ID in world layer | **1,910/1,910 exist in `QuestV2`**; only 3/1,910 in the older world layer. The Era side of the subtraction (1.15.9.70003) was **not** re-checked (the Era export now in `/home/ian/notthott-data` is 1.15.9.71313, not 70003 — `CLASSIC-ERA-EXPORT.md`); it is a derived ID-set heuristic (a Forever quest that reuses an Era ID would be missed). |
 | `Overlays` | 84 | key is a `WorldMapOverlay.UiMapArtID` | **84/84 keys exist.** Values are decoded tile rectangles/fileDataIDs; not independently re-derived (pure client join). |
 | `CampBenefits` | 10 | aura spell ID exists in `Spell` | **10/10 exist**; pure client extract. |
 | `RecipeScoutPatterns` | 1,806 recipes / 1,814 rows | item exists; compare `RequiredSkillRank`, `RequiredAbility`, `RequiredLevel`, `MinFactionID`, `MinReputation+1` against `ItemSparse` | **1,813/1,814 rows match** (1,805/1,806 recipes fully). One conflict: spell `23787`, item `19442` — data `{300, 0, 0, 0, 0}` vs our export `{RequiredSkillRank 300, RequiredAbility 0, RequiredLevel 0, MinFactionID 529, MinReputation 5 → standing 6}`. Not a hotfix row; the pattern fell through from the SkillUp catalogue path and lost its faction requirement. |
@@ -324,8 +324,9 @@ Python 3 stdlib; no keys, no paid sources, no local game install, no CASC
 access. SkillUp's `--offline` path needs cached wago CSVs but we are importing
 committed tables, not regenerating. Our side already has what verification
 needs: the `1.60.1.71542` SQLite export and the v2 world layer for NPC ids.
-For the one Era-side check (`ForeverQuests`, SkillUp `TEACH_BUILD`) we do **not**
-have an Era export locally; that check is the only unverified external side.
+For the one Era-side check (`ForeverQuests`, SkillUp `TEACH_BUILD`) the Era export
+held locally is `1.15.9.71313` (`CLASSIC-ERA-EXPORT.md`), not the `1.15.9.70003`
+build that check used; that check is the only unverified external side.
 
 ---
 
