@@ -878,14 +878,14 @@ _SHELL_JS = r"""
 # Attribution carried by every embed tooltip (FEATURES §6.6, owner ruling Q6).
 # The script prefers the build version from the fetched record itself and
 # falls back to this pinned-build string when a record carries no build.
-EMBED_ATTRIBUTION = "Data: Notthott · WoW: Forever 1.60.1.71542"
+EMBED_ATTRIBUTION = "Data: Notthott · WoW: Forever 1.60.1.71619"
 
 _EMBED_JS = r"""
 (function () {
   'use strict';
   var KINDS = { item: 'items', spell: 'spells', quest: 'quests', npc: 'npcs', object: 'objects' };
   var QUALITY = { 0: '#9d9d9d', 1: '#ffffff', 2: '#1eff00', 3: '#3d8fe8', 4: '#b06ae8', 5: '#ff8000', 6: '#e6cc80', 7: '#00ccff' };
-  var FALLBACK_ATTRIBUTION = 'Data: Notthott · WoW: Forever 1.60.1.71542';
+  var FALLBACK_ATTRIBUTION = 'Data: Notthott · WoW: Forever 1.60.1.71619';
   var base = '';
   try {
     var script = document.currentScript;
@@ -1918,11 +1918,11 @@ def _rare_query_redirect(query: str) -> str | None:
 # (item 733, NPC 1). Serving is manifest-gated: /model-files/<fdid>.glb is
 # served only when <models_dir>/manifest.json carries an `exported` row for
 # that FDID. No download affordance (owner ruling 4); display only.
-_MODEL_BUILD_PIN = "build=1.60.1.71542 locale=enUS layer=base"
+_MODEL_BUILD_PIN = "build=1.60.1.71619 locale=enUS layer=base+hotfix"
 # Pinned-export provenance (brief §7 criterion 1); the live manifest's
 # source_sha256 wins when present, this is the pin-level fallback.
-_MODEL_SOURCE_SHA256 = "102cabc069801d1e7f14e8ce724942aef7732db54469e50b475b935b3cc5ca42"
-_MODEL_SOURCE_DB = "wowf-1.60.1.71542.sqlite"
+_MODEL_SOURCE_SHA256 = "0442192396e495e1c41a140e241d8f3c7d759662130ebd1caa0c329ff26a6849"
+_MODEL_SOURCE_DB = "wowf-1.60.1.71619.sqlite"
 _MODEL_UNVERIFIED = "unverified at install scope"
 _MODEL_EXPORTED: dict[tuple[str, int], int] = {("item", 19019): 148234, ("npc", 2671): 126061}
 _MODEL_ITEM_CONTROL = 733
@@ -2514,7 +2514,7 @@ def _models_coverage_html(conn: sqlite3.Connection, models_dir: str = "") -> str
 <div class="crumb"><a href="/">Home</a><span class="sep">\u203a</span>Models</div>
 <h1>Model coverage</h1>
 <p class="firstline coverage-firstline">How many records in this pinned export resolve to a display model. Every count below is measured from the export this server is running, with the queries shown — re-run <code>toolkit/scripts/measure_model_coverage.py &lt;export.sqlite&gt;</code> on any new build before quoting a number; its output must match this page.</p>
-<p class="muted coverage-firstline">Build pin: <code>{escape(_MODEL_BUILD_PIN)}</code> · source <code>{escape(source_db)}@sha256:{escape(source_sha)}</code> · base layer, no DBCache replay recorded for this export. Per PLAN.md §19, a client-cannot claim needs an install-wide measured check — all DB2/DBC tables in the installed build (not only this SQLite export), DBDefs/schemas, the CASC file listing, and client Lua/XML where relevant — with counts, method and build pin; a census of this export is a hypothesis about the client, not proof of a gap. Field verdicts live in <code>CLIENT-DISCOVERY-2.md</code>: for these model claims there is no ledger row yet (install-wide check pending), so every export-only count below carries <code>{escape(_MODEL_UNVERIFIED)}</code>.</p>
+<p class="muted coverage-firstline">Build pin: <code>{escape(_MODEL_BUILD_PIN)}</code> · source <code>{escape(source_db)}@sha256:{escape(source_sha)}</code> · base+hotfix layer (DBCache replay applied for this export). Per PLAN.md §19, a client-cannot claim needs an install-wide measured check — all DB2/DBC tables in the installed build (not only this SQLite export), DBDefs/schemas, the CASC file listing, and client Lua/XML where relevant — with counts, method and build pin; a census of this export is a hypothesis about the client, not proof of a gap. Field verdicts live in <code>CLIENT-DISCOVERY-2.md</code>: for these model claims there is no ledger row yet (install-wide check pending), so every export-only count below carries <code>{escape(_MODEL_UNVERIFIED)}</code>.</p>
 <section><h2>Measured baseline</h2><table><tr><th>Metric</th><th>Items</th><th>Creatures</th><th>Install scope</th></tr>{body_rows}</table>
 <p class="muted">Chain detail (appearance path only; the baseline above is the union of paths):</p><table><tr><th>Metric</th><th>Count</th><th>Install scope</th></tr>{detail_rows}</table></section>
 <section><h2>Three states</h2><table><tr><th>Status</th><th>Wording on record pages</th><th>Meaning</th><th>Count basis</th></tr>
@@ -8165,7 +8165,7 @@ class SliceHandler(BaseHTTPRequestHandler):
         wconn = self._open_world() if self.world_db else None
         try:
             meta = schema.meta(conn) or {}
-            build_version = meta.get("build_version") or "1.60.1.71542"
+            build_version = meta.get("build_version") or "1.60.1.71619"
             try:
                 data: dict = zone_map.collect_record_map(
                     conn, wconn, kind, ident, client_build=build_version)
@@ -8325,7 +8325,7 @@ class SliceHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/embed":
-            build_version = "1.60.1.71542"
+            build_version = "1.60.1.71619"
             drawer_html = ""
             try:
                 docs_conn = schema.connect(self.db_path)
@@ -9070,7 +9070,7 @@ class SliceHandler(BaseHTTPRequestHandler):
                             '<a href="/dungeons">browse all dungeons</a>.</p>'
                         )
                     build_version = (schema.meta(conn).get("build_version")
-                                     if schema.meta(conn) else None) or "1.60.1.71542"
+                                     if schema.meta(conn) else None) or "1.60.1.71619"
                     map_data = None
                     try:
                         econn = self._open_layer(self.eglink_db)
