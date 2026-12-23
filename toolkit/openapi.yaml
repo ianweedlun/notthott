@@ -575,7 +575,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [item, spell, quest, npc, object]
+          enum: [item, spell, quest, npc, object, dungeon]
         id:
           type: integer
         name:
@@ -1521,6 +1521,53 @@ components:
                   type: [integer, 'null']
                 required_skill_rank:
                   type: [integer, 'null']
+                min_level:
+                  type: [integer, 'null']
+                  description: >-
+                    Client GroupFinderActivity.MinLevel for this MapID; set
+                    only when every activity row agrees, else null (see
+                    `group_finder_activities`).
+                max_level_suggestion:
+                  type: [integer, 'null']
+                  description: >-
+                    Client GroupFinderActivity.MaxLevelSuggestion for this
+                    MapID; set only when every activity row agrees, else null.
+                max_players:
+                  type: [integer, 'null']
+                  description: >-
+                    Client GroupFinderActivity.MaxPlayers for this MapID; set
+                    only when every activity row agrees, else null.
+                group_finder_activities:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/GroupFinderActivity'
+                  description: >-
+                    Every client GroupFinderActivity row recording this
+                    MapID, as recorded; empty when none does.
+    GroupFinderActivity:
+      type: object
+      required: [id, difficulty_id, difficulty_name, min_level, max_level_suggestion, max_players]
+      properties:
+        id:
+          type: integer
+          description: Client GroupFinderActivity.ID.
+        difficulty_id:
+          type: [integer, 'null']
+          description: Raw client GroupFinderActivity.DifficultyID value.
+        difficulty_name:
+          type: [string, 'null']
+          description: >-
+            Client Difficulty.Name_lang for `difficulty_id`; null when the
+            export carries no such Difficulty row.
+        min_level:
+          type: [integer, 'null']
+          description: Client GroupFinderActivity.MinLevel (null when 0/absent).
+        max_level_suggestion:
+          type: [integer, 'null']
+          description: Client GroupFinderActivity.MaxLevelSuggestion (null when 0/absent).
+        max_players:
+          type: [integer, 'null']
+          description: Client GroupFinderActivity.MaxPlayers (null when 0/absent).
     Gap:
       type: object
       required: [id]
