@@ -5334,10 +5334,10 @@ def _ask_route_html(view: dict, map_art_dir: str = "") -> str:
     markers = (
         f'<g><title>{escape(str(frm.get("name") or ""))} — flight start</title>'
         f'<circle cx="{fx:.1f}" cy="{fy:.1f}" r="26" fill="#2fbf71" stroke="#101418" stroke-width="5"/>'
-        f'<text x="{label_x(fx):.1f}" y="{min(fy + 64.0, layer_h - 10.0):.1f}" text-anchor="middle" font-size="44" font-weight="700" fill="#ffffff" stroke="#101418" stroke-width="7" paint-order="stroke" stroke-linejoin="round">{escape(str(frm.get("name") or "From"))}</text></g>'
+        f'<text x="{label_x(fx):.1f}" y="{min(fy + 64.0, layer_h - 10.0):.1f}" text-anchor="middle" font-size="22" font-weight="700" fill="#ffffff" stroke="#101418" stroke-width="5" paint-order="stroke" stroke-linejoin="round">{escape(str(frm.get("name") or "From"))}</text></g>'
         f'<g><title>{escape(str(to.get("name") or ""))} — flight destination</title>'
         f'<polygon points="{tx:.1f},{ty - 28:.1f} {tx + 28:.1f},{ty:.1f} {tx:.1f},{ty + 28:.1f} {tx - 28:.1f},{ty:.1f}" fill="#e06c75" stroke="#101418" stroke-width="5"/>'
-        f'<text x="{label_x(tx):.1f}" y="{max(ty - 36.0, 44.0):.1f}" text-anchor="middle" font-size="44" font-weight="700" fill="#ffffff" stroke="#101418" stroke-width="7" paint-order="stroke" stroke-linejoin="round">{escape(str(to.get("name") or "To"))}</text></g>'
+        f'<text x="{label_x(tx):.1f}" y="{max(ty - 36.0, 44.0):.1f}" text-anchor="middle" font-size="22" font-weight="700" fill="#ffffff" stroke="#101418" stroke-width="5" paint-order="stroke" stroke-linejoin="round">{escape(str(to.get("name") or "To"))}</text></g>'
     )
     uimap_id = uimap.get("id")
     if _route_has_art(map_art_dir, uimap_id):
@@ -5531,7 +5531,12 @@ def _ask_map_html(view: dict, map_art_dir: str = "") -> str:
         total_l, shown_l = lay.get("total"), lay.get("shown")
         count_note = ("none in table" if not total_l else
                       f"{shown_l} of {total_l} pins")
-        chip_text = (f"{lay.get('label') or lay.get('id')}: "
+        chip_label = lay.get('label') or lay.get('id')
+        if not total_l:
+            ent = lay.get("entity") or {}
+            if ent.get("kind") and ent.get("id") is not None:
+                chip_label = f"{chip_label} ({ent['kind']} {ent['id']})"
+        chip_text = (f"{chip_label}: "
                      f"{lay.get('provenance') or 'not recorded'} · "
                      f"{precision_word(lay.get('precision'))} · {count_note}")
         chips += f'<span class="locate-chip">{escape(chip_text)}</span>'
@@ -5577,7 +5582,7 @@ def _ask_map_html(view: dict, map_art_dir: str = "") -> str:
         total = view.get("total_matching")
         cap_note = (f"Showing {len(rows)} of {total} pins."
                     if total is not None and total != len(rows)
-                    else f"{len(rows)} pin(s).")
+                    else f"{len(rows)} pin{'s' if len(rows) != 1 else ''}.")
         cap_note += " Coordinates are zone percent, not yards."
         if approx_any:
             cap_note += " Questie pins are approximate."
@@ -6044,13 +6049,34 @@ def _ask_locate_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str,
     if status in ("answered", "partial"):
         rows = view.get("rows") or []
         total = view.get("total_matching")
-        count_note = (f"Showing {len(rows)} of {total} pin(s)."
-                      if total is not None and total != len(rows)
-                      else f"{total if total is not None else len(rows)} pin(s).")
+        shown_n = total if total is not None else len(rows)
+        if total is not None and total != len(rows):
+            count_note = f"Showing {len(rows)} of {total} pins"
+        else:
+            count_note = f"{shown_n} pin{'s' if shown_n != 1 else ''}"
         body = (f"{count_note} on the {zone_name} map "
                 f"(UiMap {zone.get('uimap_id')}).")
         if any(lay.get("precision") == "approx" for lay in (view.get("layers") or [])):
             body += " Questie pins are approximate."
+        # A missing objective target must say so in the answer copy itself,
+        # not only in the figure's gaps paragraph below the table (QA-25
+        # RED-1): name each zero-pin target layer the API envelope keeps.
+        for gap in view.get("gaps") or []:
+            if not isinstance(gap, dict) or gap.get("code") != "target_npc_missing":
+                continue
+            missing = [
+                lay for lay in (view.get("layers") or [])
+                if isinstance(lay, dict)
+                and "target" in (lay.get("roles") or [])
+                and not lay.get("total")
+            ]
+            if missing:
+                for lay in missing:
+                    ent = lay.get("entity") or {}
+                    body += (f" Target {ent.get('kind')} {ent.get('id')} is not "
+                             "in the world layer; no pin drawn.")
+            else:
+                body += f" Target not in the world layer ({gap.get('count')})."
         other_zones = sorted({r.get("zone") for r in rows
                               if r.get("zone") is not None
                               and r.get("zone") != zone.get("id")})
@@ -6064,16 +6090,23 @@ def _ask_locate_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str,
             main = f"{focus_label} in {zone_name}"
         return main, body, trace
     if status == "ambiguous":
-        names = ", ".join(
-            f"{c.get('name')} ({c.get('kind')} #{c.get('id')})"
-            for c in (result.get("candidates") or [])
-        )
-        return (
-            "Ambiguous place",
-            f"The name matches more than one record: {names}. "
-            "Use a fuller name or an ID; no map was picked.",
-            trace,
-        )
+        cands = result.get("candidates") or []
+        if len(cands) > 5:
+            # Concise prose (QA-25 YELLOW-1): the candidate chips below carry
+            # every match with kind + ID; the body names only the first few
+            # and the total, from the pinned world layer.
+            names = ", ".join(str(c.get('name')) for c in cands[:3])
+            copy = (f"{len(cands)} records match that name: {names} … and "
+                    f"{len(cands) - 3} more — pick below. Use a fuller name "
+                    "or an ID; no map was picked (pinned world layer).")
+        else:
+            names = ", ".join(
+                f"{c.get('name')} ({c.get('kind')} #{c.get('id')})"
+                for c in cands
+            )
+            copy = (f"The name matches more than one record: {names}. "
+                    "Use a fuller name or an ID; no map was picked.")
+        return ("Ambiguous place", copy, trace)
     if status == "clarify":
         return (
             "World layer unavailable",

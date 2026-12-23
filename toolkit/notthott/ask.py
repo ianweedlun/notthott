@@ -2792,7 +2792,7 @@ def _locate_answer(
         total = sum(int(lay.get("total") or 0) for lay in layers)
         shown = sum(int(lay.get("shown") or 0) for lay in layers)
         approx = any(lay.get("precision") == "approx" for lay in layers)
-        alt = (f"{focus_label}: {total} pin(s) in {zone.get('name') or 'this zone'} "
+        alt = (f"{focus_label}: {total} pin{'s' if total != 1 else ''} in {zone.get('name') or 'this zone'} "
                f"(UiMap {zone.get('uimap_id')})."
                + (" Questie pins are approximate." if approx else ""))
         provenance = sorted({str(lay.get("provenance"))
