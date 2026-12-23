@@ -339,6 +339,64 @@ class ModelSliceTests(unittest.TestCase):
         self.assertNotIn(b"glTF-synthetic", body)
         self.assertNotIn("/model-files/", html)
 
+    def test_coverage_density_s1_one_disclosure(self):
+        # PAGE-DENSITY-BRIEF §3 S1 / §8 ruling 6: manifest table, measure
+        # queries and the build-pin/§19 citations sit behind ONE closed
+        # disclosure after the visible content; nothing is deleted and
+        # the three-state legend stays in the reading path as export
+        # states, not client verdicts.
+        status, _, body = self.fetch("/models/coverage")
+        self.assertEqual(status, 200)
+        html = body.decode()
+        self.assertEqual(html.count("<details>"), 1)
+        self.assertEqual(html.count("</details>"), 1)
+        details_at = html.index("<details>")
+        summary_line = html[details_at:html.index("</summary>")]
+        # The summary names what it discloses (queries + citations).
+        self.assertIn("Where these numbers come from", summary_line)
+        self.assertIn("measure queries", summary_line)
+        self.assertIn("PLAN.md §19 citations", summary_line)
+        visible, hidden = html[:details_at], html[details_at:]
+        # Legend (brief wording, live negative-control counts) is visible.
+        self.assertIn("These are export states, not client verdicts:", visible)
+        self.assertIn(
+            "<code>exported</code> — the export has a model row for this FileDataID.",
+            visible,
+        )
+        self.assertIn(
+            "the record is in the export, but this build carries no model row "
+            "for it (item 733:",
+            visible,
+        )
+        self.assertIn(
+            "this export carries no row for the record at all (NPC 1:",
+            visible,
+        )
+        # Brief's never-claim: legend must not become a client verdict.
+        self.assertNotIn("the client cannot render", visible)
+        # One-line manifest summary, above the disclosure.
+        self.assertIn(
+            "models, one row each, all <code>exported</code>; "
+            "full manifest, measure queries and citations below.",
+            visible,
+        )
+        # Baseline / three-states table / status counts stay visible.
+        self.assertIn("Measured baseline", visible)
+        self.assertIn("Manifest status counts", visible)
+        # Moved verbatim into the disclosure: manifest rows, negative
+        # controls, queries, build pin + §19 caveat. DOM content intact.
+        for fdid in ("148234", "126061", "113750"):
+            self.assertIn(f"<td>{fdid}</td>", hidden)
+            self.assertNotIn(f"<td>{fdid}</td>", visible)
+        self.assertIn("Negative controls (live counts): item 733 is", hidden)
+        self.assertIn("Measure-first queries", hidden)
+        self.assertIn("select &#x27;Item&#x27;, count(*) from Item", hidden)
+        self.assertIn("Build pin:", hidden)
+        self.assertIn("CLIENT-DISCOVERY-2.md", hidden)
+        self.assertIn("no ledger row yet", hidden)
+        self.assertNotIn("Measure-first queries", visible)
+        self.assertNotIn("Build pin:", visible)
+
     def test_manifest_status_counts_are_live(self):
         root = Path(self.tmp.name) / "status-models"
         root.mkdir(exist_ok=True)

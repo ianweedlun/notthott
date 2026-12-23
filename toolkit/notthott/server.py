@@ -2511,23 +2511,48 @@ def _models_coverage_html(conn: sqlite3.Connection, models_dir: str = "") -> str
             '<p class="muted">No model manifest is configured on this server '
             "(start with <code>--models-dir</code> pointing at the sidecar store).</p>"
         )
+    # Density S1 (PAGE-DENSITY-BRIEF §3): the three-state legend stays in
+    # the reading path, worded as export states (never client verdicts);
+    # the manifest summary line is derived from the live manifest, not
+    # typed, so an unconfigured server never claims exported rows.
+    legend_html = (
+        '<p class="muted">These are export states, not client verdicts:</p><ul>'
+        "<li><code>exported</code> — the export has a model row for this FileDataID.</li>"
+        "<li><code>no-model-in-export</code> — the record is in the export, but this build "
+        f'carries no model row for it (item 733: {escape(n("item733_display_rows"))} display-info rows).</li>'
+        "<li><code>not-in-client-export</code> — this export carries no row for the record "
+        f'at all (NPC 1: {escape(n("npc1_rows"))} Creature rows).</li></ul>'
+    )
+    if manifest:
+        manifest_summary = (
+            f'<p class="muted">{len(manifest):,} models, one row each, all '
+            "<code>exported</code>; full manifest, measure queries and citations below.</p>"
+        )
+    else:
+        manifest_summary = (
+            '<p class="muted">No manifest rows are listed below; the manifest note, '
+            "measure queries and citations are in the disclosure.</p>"
+        )
     queries_pre = "\n".join(_MODEL_COVERAGE_QUERIES)
     body = f"""
 <div class="wrap-detail">
 <div class="crumb"><a href="/">Home</a><span class="sep">\u203a</span>Models</div>
 <h1>Model coverage</h1>
 <p class="firstline coverage-firstline">How many records in this pinned export resolve to a display model. Every count below is measured from the export this server is running, with the queries shown — re-run <code>toolkit/scripts/measure_model_coverage.py &lt;export.sqlite&gt;</code> on any new build before quoting a number; its output must match this page.</p>
-<p class="muted coverage-firstline">Build pin: <code>{escape(_MODEL_BUILD_PIN)}</code> · source <code>{escape(source_db)}@sha256:{escape(source_sha)}</code> · base+hotfix layer (DBCache replay applied for this export). Per PLAN.md §19, a client-cannot claim needs an install-wide measured check — all DB2/DBC tables in the installed build (not only this SQLite export), DBDefs/schemas, the CASC file listing, and client Lua/XML where relevant — with counts, method and build pin; a census of this export is a hypothesis about the client, not proof of a gap. Field verdicts live in <code>CLIENT-DISCOVERY-2.md</code>: for these model claims there is no ledger row yet (install-wide check pending), so every export-only count below carries <code>{escape(_MODEL_UNVERIFIED)}</code>.</p>
 <section><h2>Measured baseline</h2><table><tr><th>Metric</th><th>Items</th><th>Creatures</th><th>Install scope</th></tr>{body_rows}</table>
 <p class="muted">Chain detail (appearance path only; the baseline above is the union of paths):</p><table><tr><th>Metric</th><th>Count</th><th>Install scope</th></tr>{detail_rows}</table></section>
-<section><h2>Three states</h2><table><tr><th>Status</th><th>Wording on record pages</th><th>Meaning</th><th>Count basis</th></tr>
+<section><h2>Three states</h2>{legend_html}<table><tr><th>Status</th><th>Wording on record pages</th><th>Meaning</th><th>Count basis</th></tr>
 <tr><td><code>exported</code></td><td>viewer shown</td><td>A model row for this FileDataID is in the sidecar manifest.</td><td>Manifest rows: {status_counts['exported']:,}</td></tr>
 <tr><td><code>no-model-in-export</code></td><td>No model in this client build</td><td>The record exists in this client export but no model row or path resolves for it. ({escape(_MODEL_UNVERIFIED)}.)</td><td>Items not resolving: {escape(n('items_not_resolving'))}; Creatures not resolving: {escape(n('creatures_not_resolving'))}</td></tr>
 <tr><td><code>not-in-client-export</code></td><td>Not in this client build</td><td>The record itself is absent from this client export (world-layer-only). ({escape(_MODEL_UNVERIFIED)}.)</td><td>Manifest rows: {status_counts['not-in-client-export']:,}; NPC 1 Creature rows: {escape(n('npc1_rows'))}</td></tr></table></section>
 <section><h2>Manifest status counts</h2>{status_html}</section>
+{manifest_summary}
+<details><summary>Where these numbers come from — full manifest table, measure queries, build pin and PLAN.md §19 citations</summary>
+<p class="muted coverage-firstline">Build pin: <code>{escape(_MODEL_BUILD_PIN)}</code> · source <code>{escape(source_db)}@sha256:{escape(source_sha)}</code> · base+hotfix layer (DBCache replay applied for this export). Per PLAN.md §19, a client-cannot claim needs an install-wide measured check — all DB2/DBC tables in the installed build (not only this SQLite export), DBDefs/schemas, the CASC file listing, and client Lua/XML where relevant — with counts, method and build pin; a census of this export is a hypothesis about the client, not proof of a gap. Field verdicts live in <code>CLIENT-DISCOVERY-2.md</code>: for these model claims there is no ledger row yet (install-wide check pending), so every export-only count below carries <code>{escape(_MODEL_UNVERIFIED)}</code>.</p>
 <section><h2>Exported in this slice</h2>{manifest_html}
 <p class="muted">Negative controls (live counts): item 733 is <code>no-model-in-export</code> ({escape(n('item733_display_rows'))} display-info rows; {escape(_MODEL_UNVERIFIED)}); NPC 1 is <code>not-in-client-export</code> ({escape(n('npc1_rows'))} Creature rows; {escape(_MODEL_UNVERIFIED)}). WMO models are excluded from this slice. This page carries counts, IDs, hashes and paths only — no asset bytes.</p></section>
 <section><h2>Measure-first queries</h2><div class="coverage-pre">{escape(queries_pre)}</div></section>
+</details>
 </div>
 """
     return _html_page("Model coverage", body, drawer_html=banner)
