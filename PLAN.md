@@ -451,6 +451,17 @@ Remains **owner-only**, not delegated: rules-version bumps; risk acceptances (`O
 
 Every dwight decision is recorded in `DECISIONS-LOG.md` with its evidence, and the owner may overturn any entry. This ruling does not change any prior ruling in §17.
 
+### Owner ruling 2026-12-23 — Option A: server.py decomposition approved as a scoped work stream
+
+- **Decision:** Owner ruled **Option A** in chat on 2026-12-23 (EST), approving `toolkit/notthott/server.py` decomposition as a scoped work stream: *"Approve the decomposition as a real work stream — brief → dwight's rulings → bender implements behind byte-identical control routes, density, OpenAPI and detector gates → dated §17 entry superseding the hotspot rules. Unblocks parallel slices and kills the single-lane critical path."*
+- **Measured evidence:**
+  - `toolkit/notthott/server.py`: 9,899 lines / 485,727 bytes, 228 `def`s, `_handle_get` at line 8597 → `do_GET` at line 9761.
+  - Dispatch bottleneck: 15 `todo` cards with a transitive root at one running card; 1/10 dispatch slots active.
+  - Landing bottleneck: `scripts/land.sh` cherry-pick abort on conflict; `c77ddad` (#147) documented `server.py` conflict.
+- **Authorized chain:** brief → dwight's rulings → bender implements behind byte-identical control routes, density, OpenAPI, and detector gates → dated §17 entry superseding the hotspot rules.
+- **Supersession timing (binding):** The hotspot serialization rules in `DIFF-PAGE-BRIEF.md` §9, `HELD-DATA-PARITY-BRIEF.md` §8, and `ZONE-LEVEL-DERIVATION-BRIEF.md` §9 are superseded **only after the refactor lands, is deployed, and its QA round is GREEN**. Until then, those hotspot rules stay in force; no card may start parallel `server.py` implementations on the strength of this ruling alone.
+- **Bounds:** This ruling authorizes the decomposition work stream only. It does NOT authorize rules-version bumps, risk acceptances (`OWNER-RISK-*.md`), legal/ToS changes, escalation changes, any override of amy's BLESS/REFUSE, or skipping verification/deploy gates. It changes no prior §17 ruling. §17's dwight delegation is unchanged: dwight rules brief open decisions with defaults, amy co-signs binding criteria, and the self-grading exclusion stands.
+
 ## 18. Roadmap to beat foreverdb.net — from 2026-12-22 evening (owner directive)
 
 **Where we actually stand** (deployed `a4aa5db` == `origin/main`, check-sha MATCH):

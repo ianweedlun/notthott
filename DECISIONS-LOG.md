@@ -121,3 +121,14 @@ Evidence basis for the 2026-12-23 zone-level entries: `origin/main` at `ae9e0da`
   - `origin/main:FEATURES.md` line 608 (`1b5209c`): `"3. **PTR on the live site:** may `/changes` expose the 1.60.2 PTR diff behind a visible product/namespace switch? (open as of 2026-12-23)"`
 - **What it changes:** `FEATURES.md` §8 item 3 label only (no change to `PLAN.md` or any §17 text).
 - **Overturn status:** owner may overturn.
+
+## 2026-12-23 — Option A: server.py decomposition approved as a scoped work stream
+
+- **Decider:** owner (chat, 2026-12-23 EST)
+- **Decision:** Option A — approve `toolkit/notthott/server.py` decomposition as a scoped work stream: brief → dwight's rulings → bender implements behind byte-identical control routes, density, OpenAPI, and detector gates → dated §17 entry superseding the hotspot rules (unblocks parallel slices and kills the single-lane critical path).
+- **Evidence:**
+  - `toolkit/notthott/server.py`: 9,899 lines / 485,727 bytes, 228 `def`s, `_handle_get` at line 8597 → `do_GET` at line 9761.
+  - Queue/dispatch: 15 `todo` cards with a transitive root at one running card; 1/10 dispatch slots active.
+  - Landing: `scripts/land.sh` cherry-pick abort on conflict; `c77ddad` (#147) documented `server.py` conflict.
+- **What it changes:** Appends the dated §17 ruling in `PLAN.md` authorizing the decomposition work stream. **Supersession timing:** hotspot serialization rules in `DIFF-PAGE-BRIEF.md` §9, `HELD-DATA-PARITY-BRIEF.md` §8, and `ZONE-LEVEL-DERIVATION-BRIEF.md` §9 stay in force until the refactor lands, is deployed, and its QA round is GREEN; no card may start parallel `server.py` implementations on the strength of this ruling alone. **Bounds:** authorizes the decomposition work stream only; does NOT authorize rules-version bumps, risk acceptances (`OWNER-RISK-*.md`), legal/ToS changes, escalation changes, any override of amy's BLESS/REFUSE, or skipping verification/deploy gates; changes no prior §17 ruling; dwight's §17 delegation (brief open decisions with defaults, amy co-signs binding criteria, self-grading exclusion) is unchanged.
+- **Overturn status:** owner may overturn.
