@@ -1,51 +1,77 @@
-# Notthott — Session Goal
+# Notthott — Goal: match foreverdb.net, then beat it (2026-12-23)
 
 ## Goal
 
-Make Notthott a working, provenance-first WoW Forever reference and ask experience. For this session, finish the private deterministic ask-engine spike so the product’s standout “ask” interface is measured, not just specced.
+Match foreverdb.net on the baseline bar — a player coming from ForeverDB must find a real,
+trustworthy Forever database here — then beat it on the five wedges it structurally cannot match.
+**Match is the floor, not the win:** we do not win by out-breadthing them (FEATURES.md §2.1/§4 —
+they have vendors, gear/BiS planner, sim, logs, armory, years of head start on surfaces we hold no
+honest data for).
+
+**One-line version:** make Notthott the trustworthy, map-first, ask-with-graphics WoW: Forever
+reference — everything ForeverDB offers that our data supports, done honestly, plus the things
+they can't copy.
+
+## Match — the baseline bar (FEATURES.md §2.1)
+
+A surface counts as matched only when it is **live, QA-signed on the deployed SHA, and the API
+agrees with the page**; only then is its FEATURES.md §4 parity-matrix row flipped, with URL +
+deploy SHA recorded. Surfaces we hold no honest data for stay `wait-for-data` and say so — never
+faked, stubbed, or Classic-silent-mixed to close a row. That last rule is the standing attack on
+ForeverDB (unmarked Speculation: Classic data) and we do not copy it.
+
+## Beat — the five wedges (PLAN.md §18)
+
+1. **Provenance-first synthesis** — one value per field, conflicts only in the drawer, conflicts
+   ledger. They label everything inline and merge to a single truth; we show where every value
+   came from.
+2. **Deterministic ask answers with graphics** (`area`, `locate`, `chain`) — they have none.
+3. **Open, pinned, reproducible Diff + data-release page** — theirs is closed and curated.
+4. **Free open API + embeds + AGPL self-host** — theirs is $5.99/mo, keyed, watermarked.
+5. **Map-first record pages** — zones + layer-tagged pins, SSR, JS-off fallback, deep URLs.
 
 ## Done when
 
-1. `notthott ask` handles item/spell facts and item comparisons by ID/name, returns candidates for ambiguous entities, emits explicit partial/not-found states, includes build/hotfix provenance, and never silently guesses.
-2. Follow-up/correction session state works: a follow-up can reuse the last entity and adjust fields; a correction updates the session, not the oracle or export.
-3. The eval is expanded from the 16-row starter to a real 50–100 query set covering known-item, ambiguous, missing-data, not-found, comparison, and follow-up cases, and runs with `toolkit/validation/run_ask_eval.py`.
-4. A search baseline is measured on the same queries. Report task success, entity/slot accuracy, parse failure and clarification usefulness, false-answer/gap rate, and time/turns versus search.
-5. A short decision memo recommends a custom parser/dialogue core versus reuse of PyDial/Rasa/DialoStack concepts, records what is built/reused, and states maintenance risk.
-6. The existing test suite stays green; no expected CSV/export is edited to hide a mismatch.
+1. Every FEATURES.md §4 parity row we can honestly close is closed (live + QA-signed on the
+   deployed SHA + API parity), and every remaining row names its specific data gap explicitly.
+2. All five wedges are live and QA-signed on the deployed SHA — the measuring stick is
+   `check-sha.sh` verdict MATCH plus the QA round report, not a board status.
+3. Cadence kept: each new Forever build is re-pinned and the Diff/data-release page updated within
+   one week of the build-watch wake (re-pin pre-authorized per PLAN.md §17).
+4. Trust holds under attack: every QA round on a wedge surface is GREEN with zero
+   provenance-defect REDs. One false provenance sentence (the QA-10 class of defect: a wrong build
+   pin on 802 quests, an API failing its own published schema) cancels the "trustworthy" claim
+   until fixed and re-verified.
 
-## Constraints
+## Sequence
 
-- Deterministic only; no LLM/freeform answer generation.
-- Private spike only: no public deployment, public API, data dump, or asset pack.
-- No bulk export or redistribution.
-- Art is optional display-only under the owner’s recorded risk acceptance; keep it outside the repo, build, source, and distributable packages; no downloads/asset packs.
-- Keep the public layer display-only/free/noncommercial; do not open-license or redistribute Blizzard data/art.
-- Treat the owner’s art risk acceptance as recorded; do not re-argue it.
-- Community annotations never override oracles or expected exports.
-- Launch decisions rest with the owner; the legal-gate structure was removed by owner decision on 2026-12-22 (see `OWNER-RISK-ACCEPTANCE-LAUNCH.md`).
+`PLAN.md` §18 is the roadmap and supersedes any draft list here: A — make the Oracle trustworthy
+(QA-10 REDs) → B — land the built-but-dangling surfaces (dungeons, item sets) → C — breadth on
+held data, each surface gated on its own QA round → D — the open beat (Diff + data-release page).
+Standing gap sweeps (QA-GAP-SWEEP-01 convention) run after each fix batch deploys.
 
-## Current context
+## Read first
 
-- Repo: `/home/ian/projects/notthott`
-- Private export: `/tmp/reexport-spell87/wowf-1.60.1.71542.sqlite`
-- Current scaffold: `toolkit/notthott/ask.py`
-- Eval runner: `toolkit/validation/run_ask_eval.py`
-- Run 01: 16/16 on the fresh export; `toolkit/validation/ASK-EVAL-RUN-01.md`
-- Run 02: 85/90 on the 90-row set (5 known parser-gap failures, both gaps documented); `toolkit/validation/ASK-EVAL-RUN-02.md`
-- Run 02b: 90/90 on the same 90 rows after the deterministic typo fallback and leading-entity split in `toolkit/notthott/ask.py` (CSV and expected values untouched; 0 failures, exit 0)
-- Decision memo: `ASK-DECISION-MEMO.md` (includes the run 02b decision record)
+`PLAN.md` §16 (handoff), §17 (rulings), §18 (roadmap), `FEATURES.md` §2.1 (baseline bar + their
+verified weaknesses) and §4 (parity matrix), `ORACLE.md`, `UX-BEAT-PLAN.md`, skill `notthott`
+(conventions + ops). Anchors: repo `/home/ian/projects/notthott`; live demo
+`https://notthott.weedlun.me` → `:8123` (deploy: `/home/ian/notthott-serve/deploy.sh <SHA>`, then
+`check-sha.sh` must print MATCH); private data `/home/ian/notthott-data/`; board `notthott`
+(fry briefs · bender implements · amy verifies · dwight QA · orchestrator lands).
 
-## Completion record (2026-12-22)
+## Constraints (carry-overs, do not relax)
 
-All six done-when items are complete for the private spike.
-
-1. `notthott ask` handles item/spell facts and item comparisons by ID/name, returns candidates for ambiguous entities, emits explicit partial/not-found states, includes build/hotfix provenance, and never silently guesses.
-2. Follow-up/correction session state works: follow-ups reuse the last entity and adjust fields; corrections update the session, not the oracle/export (hash-immutability test); ambiguity does not commit; "the other one" resolves the pair's other side.
-3. The eval is expanded to 90 queries (within the 50–100 target) covering known-item, ambiguous, missing-data, not-found, comparison, deferred spell-compare, 12 follow-up/correction turns, plus 24 new rows for typo, synonym, word-order, multi-entity, and unknown-term cases, and runs with `toolkit/validation/run_ask_eval.py`.
-4. A search baseline is measured on the same queries: direct 46/57 (11 misses: 4 base true negatives, 3 new unknown terms, 4 typo rows), ambiguous 5/5, compare parts 11/14 (2 missing-side compares + the three-way row), plus latency and 2.30 vs 1.0 estimated turns (207). Search-merge fixes for exact IDs and item/spell crowding are in `search_merge.py` with 3 new tests. The report (`ASK-EVAL-RUN-02.md`) records task success 90/90 after the run 02b parser fixes (run 02 was 85/90 with 2 documented gaps), entity/slot accuracy 51/51 values, parse failures (0), false answers/gaps (0/0), clarification usefulness (19), and time/turns versus search.
-5. `ASK-DECISION-MEMO.md` recommends the custom deterministic core over PyDial/Rasa/DialoStack, records built vs concepts-only, states maintenance risk and the parser seam, and includes the run 02b decision record (bounded typo fallback + leading-entity split, with the rejected options and accepted cost).
-6. The test suite is green: 28/28 ask-engine tests (9 new for the typo tie/duplicate-tie/leading-entity/literal-precedence/unknown-name/per-database-index cases); full suite green here (88 run + 2 skipped), and 89/89 with test extras in a clean venv as previously recorded. No expected CSV/export was edited to hide a mismatch; the eval generator reads raw SQL and regenerates from the pinned export.
-
-**Artifacts:** `ASK-EVAL-RUN-02.md`, `toolkit/validation/ask-eval-02.csv`, `toolkit/validation/ask-eval-report-02.json`, `toolkit/validation/make_ask_eval.py`, `toolkit/validation/run_ask_eval.py`, `toolkit/notthott/ask.py`, `toolkit/tests/test_ask.py`, `PLAN.md` §14, this record.
-
-Stop point reached.
+- Deterministic only; no LLM/freeform answer generation — ask views are typed payloads rendered by
+  templates, eval-first (add rows, never loosen existing expectations; supersessions justified + cited).
+- Provenance-first: layer labels, honest empty-vs-missing, conflicts shown not hidden, never
+  silently override one layer with another.
+- Owner risk acceptances (`OWNER-RISK-*.md`) are recorded — do not re-argue; no legal-gate language.
+- No bulk export / asset pack / Blizzard data or art in git; art and map tiles display-only
+  outside the repo (icon-sidecar pattern).
+- Mixed-build rule: Forever 1.60.1 live vs PTR vs Classic Era are separate namespaces; pin every
+  layer (build, commit, retrieved_at, tool).
+- Client-capability claims are measured, never assumed (PLAN.md §19; ledger:
+  `CLIENT-COVERAGE.md` + `CLIENT-DISCOVERY-2.md`).
+- GitHub: push via PR only (`main`-gate: PR + squash + required `test`); `gh` needs
+  `export GH_CONFIG_DIR=/home/ian/.config/gh`; a merge is not landed until deployed and
+  `check-sha.sh` prints MATCH.

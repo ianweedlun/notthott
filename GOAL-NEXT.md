@@ -1,5 +1,8 @@
 # Notthott — Next Session Goal (2026-12-23+): beat foreverdb.net
 
+> **Superseded 2026-12-23:** the standing goal now lives in `GOAL.md` ("match foreverdb.net, then
+> beat it"). Kept for history; its first-moves list is carried by `PLAN.md` §18.
+
 ## Goal
 
 Beat foreverdb.net: make Notthott the trustworthy, map-first, ask-with-graphics WoW: Forever reference.
