@@ -431,6 +431,9 @@ Owner adopted ALL 6 `MODEL-VIEWER-BRIEF.md` §10 recommendations wholesale:
 - **Slice consequence:** Slice 0 (oracle v1.3 + loot key fix, headless) can run in parallel with
   the Diff-page card; Slices 1–3 (drop sources → vendors → trainers) serialize on `server.py`
   after it; the zone-level derivation brief (fry) runs now, its implementation card after Slice 3.
+- **Oracle rules v1.4 — approved 2026-12-23 (owner, chat)** for the zone level-range derivation
+  (`ZONE-LEVEL-DERIVATION-BRIEF.md` §7.1). Prerequisite: Parity Slice 0 (rules v1.3) must land and
+  be verified from disk (`oracle.py` `ORACLE_RULES_VERSION`) before the v1.4 bump is made.
 
 ## 18. Roadmap to beat foreverdb.net — from 2026-12-22 evening (owner directive)
 
