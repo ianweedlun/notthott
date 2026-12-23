@@ -420,3 +420,28 @@ on the deployed SHA, and the API agrees with the page; flip the row then, with U
   saying which), then cut: fix card (bender) carrying the exact defects + measurements → land +
   deploy card (orchestrator, gated on the fix) → QA round N+1 (dwight, gated on deploy) → its own
   triage card (gated on QA N+1). A refusal can no longer leave the board empty.
+
+
+## 19. Owner directive — no assumed client capabilities (2026-12-22)
+
+Owner: *"We need to make sure we are no longer ASSUMING what the client data can and cannot
+provide."* Trigger: the ask-graphics `chain` view depends on QuestieDB relations because
+`CLIENT-COVERAGE.md` concluded quest prerequisites are client-cannot — measured on the
+1,165-table SQLite export only, not on the whole installed build.
+
+- **"The client cannot provide X" is only allowed with an install-wide measured check**: all
+  DB2/DBC tables in the installed build (not only the 1,165-table SQLite export), DBDefs/schemas,
+  the CASC file listing, and client Lua/XML where relevant — with counts, method and the build
+  pin (1.60.1.71542). A census of the export is a hypothesis about the client, not proof of a gap.
+- **Field-level verdicts live in a client-capability ledger** (`CLIENT-DISCOVERY-2.md`,
+  card `t_50e2cf47`): field | verdict (client-can / partial / client-cannot) | evidence
+  (table.column or file, counts) | checked surface | build pin | date. Re-measure on a new
+  build pin. Export-only verdicts stay marked "unverified at install scope" until re-tested.
+- **Cite or measure**: any card, brief or QA report asserting a client gap must cite a ledger row
+  or run the measurement and name the checked surface. Binding verify (amy) refuses an uncited
+  "not in client" / "client-cannot" claim.
+- **Community check**: if a data-mining tool reads the datum from client files (wow.tools DBDefs,
+  wago.tools, wowdev.wiki, CascLib/cascette-rs, Questie/AllTheThings extraction notes), the claim
+  is not settled — check the tool's schema/read against our pinned build before writing it off.
+- **No new gate language**: this is a data-honesty rule like the ORACLE precedence — it removes
+  assumptions, it does not block work; it tells you what to measure before you say "cannot".
