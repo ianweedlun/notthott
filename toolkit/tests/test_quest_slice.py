@@ -639,7 +639,7 @@ class QuestHtmlTests(QuestServeMixin, unittest.TestCase):
         self.assertNotIn("<h1>Quest 9001 —", body)
         # breadcrumb: parent kind is plain text (no quest list page exists)
         self.assertIn(
-            '<div class="crumb">Quests<span class="sep">›</span>Synthetic Quest</div>',
+            '<div class="crumb">Quests<span class="sep" aria-hidden="true">›</span>Synthetic Quest</div>',
             body,
         )
         # plain-language first line before the field grid, naming the people,
