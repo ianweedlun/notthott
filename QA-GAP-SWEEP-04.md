@@ -84,4 +84,12 @@ Findings this round: **0 RED, 0 GAP-RED, 1 YELLOW** (GAP-SWEEP-04-YELLOW-1). Sta
 
 ## Triage
 
-_Placeholder — to be appended by the orchestrator._
+_Adjudicated by the orchestrator (t_9102da28, 2026-12-23)._
+
+**Verdict recorded: PASS — accepted.** Gate MATCH, zero cell flips vs sweep 03 and zero cell-level changes vs round-34's probe on the same sha (5c17b8d), so **no MISSING→OK flip claims existed to verify** and no fix card is named for flips. GAP-SWEEP-03-YELLOW-1 fix verified on the deployed build — fix card t_946d8b5a is confirmed landed and closed out by this round.
+
+**GAP-SWEEP-04-YELLOW-1 (ask-engine dungeon-question dead end) — adjudicated: fix in code.** Not accepted as-is: the question is answerable from site data one intent away, and the disambiguation suggestion actively misroutes to an unrelated 0-result query. Carded as a small eval-first ask slice: **t_fbb7da02** (bender — dungeon-level intent + suggestion routing to records; t_8ad85a71 dungeons-pages card already DONE, not re-filed). It lands together with the QA-34 fix card **t_2b82be9a** (RED-1 rare-pin carpet, YELLOW-2 /coverage header wrap, YELLOW-3 omnibar rare-query dead end) via land+deploy card **t_62e35d1b**, and is re-attacked in **QA-UX-ROUND-35 (t_102211b2)**.
+
+**Cross-round note.** QA-UX-ROUND-34 (same sha) came back REFUSED on RED-1; its adjudication and fix chain live on the round-34 card, not here. The /coverage dashboard's FEATURES.md §5C flip criteria are NOT exercised this cycle — the round-34 verdict is REFUSED, so flips are deferred to a GREEN round even though the dashboard parity itself passed (100/100 cells, 2 media_model definition diffs stated on-page). Density and npc.rare have no FEATURES.md §4/§5 row of their own — noted here rather than inventing flips. The QA-34 stale-baseline breaches (+1 `/`, +1 `/ask`, +17 `/npcs/2671`) were re-baselined by dated amendment (2026-12-23) in `toolkit/density-budget.json` and PAGE-DENSITY-BRIEF.md §4.1, citing QA-UX-ROUND-34's causes — the gate itself is unchanged.
+
+No RED findings — no rollback, no re-deploy. Deploy gate at triage time: no open `land/*` PRs, no running land card.

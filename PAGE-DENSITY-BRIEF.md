@@ -300,6 +300,7 @@ The Dungeons and Quests sections are unchanged (17 and 258 words; both are short
 
 Notes:
 
+- **Re-baseline (dated amendment, 2026-12-23, QA-UX-ROUND-34 YELLOW-1):** the regression rows `/` (218→219), `/ask` (141→142) and `/npcs/2671` (262→279) breached on legitimate feature words landed after the S0 baseline was measured (+1 "Coverage" nav word from PR #149; +17 Rare Slice 3 rare-status chip from PR #138). The "no increase" anchors are re-set to the new measured values in `toolkit/density-budget.json`; the gate semantics and every hard gate are unchanged. Not bloat, not a loosening — causes cited in QA-UX-ROUND-34.
 - The owner's ≤1,500 / ≤800 targets are applied to **reading**, not DOM. On DOM they would be unreachable for coverage (the manifest stays in the document) and would misjudge the record pages (hidden text). If the owner wants DOM budgets, that is a different ask — see §8, decision 1.
 - The zone map-label cap (600) is a separate, looser guard: labels are map artwork, and the cap exists so a future map change cannot silently add prose. It is reported, not the primary gate.
 - Regression rows are "no increase" because those pages are already within budget; the slice's job is de-dup, not a new target.

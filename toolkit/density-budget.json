@@ -5,14 +5,21 @@
     "reading gate is the primary budget; DOM is reported, not gated (max_dom null): closing a disclosure leaves its text in the DOM, so a DOM gate cannot verify a distill (brief §1.1/§4.1).",
     "regression rows: max_reading equals the measured 'now' value ('not an increase' in §4.1), which is also within the stated ≤800 cap.",
     "the zone map-label cap (600, brief §8 ruling 2) is reported separately from the ≤800 reading gate; all other routes carry a 0 map-label gate (their measured value).",
-    "hard gates apply after their slice (S1/S2/S3); until then density_budget.py reports them as BREACH by design (§4.2 exit 1)."
+    "hard gates apply after their slice (S1/S2/S3); until then density_budget.py reports them as BREACH by design (§4.2 exit 1).",
+    "Re-baseline 2026-12-23 (dated amendment, QA-UX-ROUND-34 YELLOW-1): / 218->219 and /ask 141->142 (+1 'Coverage' nav word, PR #149), /npcs/2671 262->279 (+17 Rare Slice 3 rare-status chip, PR #138) — legitimate landed-feature words, gate semantics unchanged ('no increase' re-anchored to the new measured values). /zones/44 map_label 'now' updated to QA-34's measured 3580 (RED-1, breach of the ruled 600 cap; fix card t_2b82be9a) — the 600 cap itself is NOT changed."
   ],
   "routes": [
     {
       "route": "/models/coverage",
       "gate_type": "hard",
       "after": "S1",
-      "now": {"reading": 9253, "map_label_words": 0, "hidden_in_closed_details": 0, "dom": 9253, "closed_details": 0},
+      "now": {
+        "reading": 9253,
+        "map_label_words": 0,
+        "hidden_in_closed_details": 0,
+        "dom": 9253,
+        "closed_details": 0
+      },
       "max_reading": 1500,
       "max_map_label_words": 0,
       "max_dom": null
@@ -21,7 +28,13 @@
       "route": "/zones/44",
       "gate_type": "hard",
       "after": "S2",
-      "now": {"reading": 1002, "map_label_words": 482, "hidden_in_closed_details": 0, "dom": 1484, "closed_details": 0},
+      "now": {
+        "reading": 1002,
+        "map_label_words": 3580,
+        "hidden_in_closed_details": 0,
+        "dom": 1484,
+        "closed_details": 0
+      },
       "max_reading": 800,
       "max_map_label_words": 600,
       "max_dom": null
@@ -30,7 +43,13 @@
       "route": "/quests/5",
       "gate_type": "regression",
       "after": null,
-      "now": {"reading": 471, "map_label_words": 0, "hidden_in_closed_details": 462, "dom": 933, "closed_details": 1},
+      "now": {
+        "reading": 471,
+        "map_label_words": 0,
+        "hidden_in_closed_details": 462,
+        "dom": 933,
+        "closed_details": 1
+      },
       "max_reading": 471,
       "max_map_label_words": 0,
       "max_dom": null
@@ -39,8 +58,14 @@
       "route": "/npcs/2671",
       "gate_type": "regression",
       "after": null,
-      "now": {"reading": 262, "map_label_words": 0, "hidden_in_closed_details": 358, "dom": 620, "closed_details": 1},
-      "max_reading": 262,
+      "now": {
+        "reading": 279,
+        "map_label_words": 0,
+        "hidden_in_closed_details": 358,
+        "dom": 620,
+        "closed_details": 1
+      },
+      "max_reading": 279,
       "max_map_label_words": 0,
       "max_dom": null
     },
@@ -48,7 +73,13 @@
       "route": "/items/19019",
       "gate_type": "regression",
       "after": "S3",
-      "now": {"reading": 328, "map_label_words": 0, "hidden_in_closed_details": 75, "dom": 403, "closed_details": 1},
+      "now": {
+        "reading": 328,
+        "map_label_words": 0,
+        "hidden_in_closed_details": 75,
+        "dom": 403,
+        "closed_details": 1
+      },
       "max_reading": 328,
       "max_map_label_words": 0,
       "max_dom": null
@@ -57,7 +88,13 @@
       "route": "/items/733",
       "gate_type": "regression",
       "after": "S3",
-      "now": {"reading": 301, "map_label_words": 0, "hidden_in_closed_details": 70, "dom": 371, "closed_details": 1},
+      "now": {
+        "reading": 301,
+        "map_label_words": 0,
+        "hidden_in_closed_details": 70,
+        "dom": 371,
+        "closed_details": 1
+      },
       "max_reading": 301,
       "max_map_label_words": 0,
       "max_dom": null
@@ -67,8 +104,14 @@
       "label": "/ask answer card",
       "gate_type": "regression",
       "after": null,
-      "now": {"reading": 141, "map_label_words": 0, "hidden_in_closed_details": 30, "dom": 171, "closed_details": 1},
-      "max_reading": 141,
+      "now": {
+        "reading": 142,
+        "map_label_words": 0,
+        "hidden_in_closed_details": 30,
+        "dom": 171,
+        "closed_details": 1
+      },
+      "max_reading": 142,
       "max_map_label_words": 0,
       "max_dom": null
     },
@@ -76,8 +119,14 @@
       "route": "/",
       "gate_type": "guard",
       "after": null,
-      "now": {"reading": 218, "map_label_words": 0, "hidden_in_closed_details": 0, "dom": 218, "closed_details": 0},
-      "max_reading": 218,
+      "now": {
+        "reading": 219,
+        "map_label_words": 0,
+        "hidden_in_closed_details": 0,
+        "dom": 218,
+        "closed_details": 0
+      },
+      "max_reading": 219,
       "max_map_label_words": 0,
       "max_dom": null
     }
