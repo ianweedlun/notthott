@@ -103,29 +103,42 @@ def make_world(path: str) -> None:
     conn = sqlite3.connect(path)
     try:
         conn.executescript("""
-            CREATE TABLE import_meta(key TEXT PRIMARY KEY, value TEXT);
+            CREATE TABLE import_meta(key TEXT PRIMARY KEY, value TEXT,
+                                     source TEXT, source_commit TEXT,
+                                     target_build TEXT, retrieved_at TEXT);
             CREATE TABLE quests(id INTEGER PRIMARY KEY, title TEXT, level INTEGER,
                                 zone INTEGER, giver_npcs TEXT, finisher_npcs TEXT);
             CREATE TABLE npcs(id INTEGER PRIMARY KEY, name TEXT, zone INTEGER, spawns TEXT);
             CREATE TABLE objects(id INTEGER PRIMARY KEY, name TEXT, zone INTEGER, spawns TEXT);
+            ALTER TABLE npcs ADD COLUMN level INTEGER;
+            ALTER TABLE objects ADD COLUMN quest_ids TEXT;
             """)
-        conn.execute("INSERT INTO import_meta VALUES ('source_commit', '5a68449a377a079b')")
-        conn.execute("INSERT INTO import_meta VALUES ('target_build', '1.60.1.69893')")
+        conn.execute("INSERT INTO import_meta(key, value, source, source_commit, target_build, retrieved_at) VALUES ('source_commit', '5a68449a377a079b', 'questie', '5a68449a377a079b', '1.60.1.69893', '2026-12-22')")
+        conn.execute("INSERT INTO import_meta(key, value, source, source_commit, target_build, retrieved_at) VALUES ('target_build', '1.60.1.69893', 'questie', '5a68449a377a079b', '1.60.1.69893', '2026-12-22')")
         conn.execute("INSERT INTO quests VALUES (89, 'The Everstill Bridge', 17, 44, '[341, 342]', '[341]')")
         conn.execute("INSERT INTO quests VALUES (999, 'Ghost Quest', 10, 1585, '[]', '[]')")
         many = json.dumps({"44": [[float(i % 90), float(i % 80)] for i in range(150)]})
-        conn.execute("INSERT INTO npcs VALUES (341, 'Foreman Oslow', 44, ?)",
+        conn.execute("INSERT INTO npcs(id, name, zone, spawns) VALUES (341, 'Foreman Oslow', 44, ?)",
                      (json.dumps({"44": [[27.05, 48.64], [28.0, 49.0]]}),))
-        conn.execute("INSERT INTO npcs VALUES (342, 'Martie Jainrose', 10, ?)",
+        conn.execute("INSERT INTO npcs(id, name, zone, spawns) VALUES (342, 'Martie Jainrose', 10, ?)",
                      (json.dumps({"10": [[16.77, 46.33]]}),))
-        conn.execute("INSERT INTO npcs VALUES (6727, 'Innkeeper Brianna', 44, ?)",
+        conn.execute("INSERT INTO npcs(id, name, zone, spawns) VALUES (6727, 'Innkeeper Brianna', 44, ?)",
                      (json.dumps({"44": [[21.92, 44.82]]}),))
         # Innkeeper Allison (6740): double-sourced on zone 1519 -- the
         # world layer has her as an innkeeper, eglink as a vendor.
-        conn.execute("INSERT INTO npcs VALUES (6740, 'Innkeeper Allison', 1519, ?)",
+        conn.execute("INSERT INTO npcs(id, name, zone, spawns) VALUES (6740, 'Innkeeper Allison', 1519, ?)",
                      (json.dumps({"1519": [[60.39, 75.27]]}),))
-        conn.execute("INSERT INTO npcs VALUES (777, 'Many Points', 44, ?)", (many,))
+        conn.execute("INSERT INTO npcs(id, name, zone, spawns) VALUES (777, 'Many Points', 44, ?)", (many,))
         conn.execute("INSERT INTO quests VALUES (1000, 'Many Quest', 20, 44, '[777]', '[]')")
+        # Card C record-map fixtures: multi-zone NPC (44 x2 + 17 x1),
+        # no-spawn NPC/object, and an object with one Redridge spawn.
+        conn.execute("INSERT INTO npcs(id, name, zone, spawns) VALUES (900, 'Multi Zone', 44, ?)",
+                     (json.dumps({"44": [[10.0, 20.0], [11.0, 21.0]],
+                                  "17": [[30.0, 40.0]]}),))
+        conn.execute("INSERT INTO npcs(id, name, zone, spawns) VALUES (901, 'Nowhere Spy', 44, NULL)")
+        conn.execute("INSERT INTO objects(id, name, zone, spawns) VALUES (555, 'Test Chest', 44, ?)",
+                     (json.dumps({"44": [[12.5, 22.5]]}),))
+        conn.execute("INSERT INTO objects(id, name, zone, spawns) VALUES (556, 'Phantom Chest', 44, '{}')")
         conn.commit()
     finally:
         conn.close()
@@ -446,6 +459,74 @@ class RenderTests(unittest.TestCase):
         self.assertIn('width="1002" height="668"', html)
 
 
+class RecordMapTests(unittest.TestCase):
+    """Maps v1 Card C: per-record spawn mini-maps."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.client = str(Path(self.tmp.name) / "client.sqlite")
+        self.world = str(Path(self.tmp.name) / "world.sqlite")
+        make_client(self.client)
+        make_world(self.world)
+        self.conn = sqlite3.connect(self.client); self.conn.row_factory = sqlite3.Row
+        self.wconn = sqlite3.connect(self.world); self.wconn.row_factory = sqlite3.Row
+
+    def tearDown(self):
+        self.conn.close(); self.wconn.close(); self.tmp.cleanup()
+
+    def test_collect_counts_and_primary_group(self):
+        data = zone_map.collect_record_map(self.conn, self.wconn, "npc", 341)
+        self.assertEqual(data["state"], "ok")
+        self.assertEqual(data["total_points"], 2)
+        self.assertEqual(len(data["pins"]), 2)
+        self.assertEqual(data["primary"]["zones"][0]["zone_id"], 44)
+        self.assertEqual(data["resolved"]["uimap_id"], 1433)
+        obj = zone_map.collect_record_map(self.conn, self.wconn, "object", 555)
+        self.assertEqual((obj["state"], len(obj["pins"])), ("ok", 1))
+
+    def test_no_spawn_state(self):
+        for kind, ident in (("npc", 901), ("object", 556)):
+            data = zone_map.collect_record_map(self.conn, self.wconn, kind, ident)
+            self.assertEqual(data["state"], "no_spawns", (kind, ident))
+            html = zone_map.render_record_map_html(data, has_art=True)
+            self.assertIn("No spawn points in the world layer", html)
+            self.assertNotIn('id="pin-spawns', html)
+            self.assertIn("world:questie 5a68449a (target 1.60.1.69893)", html)
+
+    def test_multi_zone_note_and_counts(self):
+        data = zone_map.collect_record_map(self.conn, self.wconn, "npc", 900)
+        self.assertEqual(data["state"], "ok")
+        self.assertEqual(data["total_points"], 3)
+        self.assertEqual(len(data["pins"]), 2)  # primary zone 44 only
+        html = zone_map.render_record_map_html(data, has_art=False)
+        self.assertIn("also has spawn points in other zones", html)
+        self.assertIn("The Barrens (zone 17) — 1 point", html)
+        self.assertIn("Redridge Mountains", html)
+        import re as _re
+        self.assertEqual(len(_re.findall(r'id="pin-spawns-900-\d+"', html)), 2)
+        self.assertEqual(len(_re.findall(r'id="pin-spawns-900-\d+-row"', html)), 2)
+
+    def test_render_focus_and_provenance(self):
+        data = zone_map.collect_record_map(self.conn, self.wconn, "npc", 341)
+        html = zone_map.render_record_map_html(
+            data, has_art=True,
+            focus=zone_map.parse_focus("npc-341"), focus_raw="npc-341")
+        self.assertIn("pin-focused-row", html)
+        self.assertIn('id="pin-spawns-341-0"', html)
+        self.assertIn('id="pin-spawns-341-0-row"', html)
+        self.assertIn("art: client 1.60.1.71542 (display-only)", html)
+        self.assertIn("pins: world:questie 5a68449a (target 1.60.1.69893)", html)
+        self.assertIn("data-zoom-in", html)
+        self.assertIn('aria-live="polite"', html)
+        # Unknown / wrong-kind focus ids: honest note, no highlight.
+        for raw in ("npc-999999", "object-341"):
+            html2 = zone_map.render_record_map_html(
+                data, has_art=True, focus=zone_map.parse_focus(raw),
+                focus_raw=raw)
+            self.assertIn(f"No pin for {raw} on this map", html2)
+            self.assertNotIn("pin-focused-row", html2)
+
+
 class HttpTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -567,6 +648,44 @@ class HttpTests(unittest.TestCase):
         self.assertIn("Crossroads, The Barrens", body)
         self.assertNotIn("Ironforge, Dun Morogh", body)
         self.assertIn("TaxiNodes excluded", body)
+
+    def test_record_spawn_maps_http(self):
+        import re as _re
+        # NPC with 2 spawns in zone 44: art figure + anchors + table.
+        status, body = self._get("/npcs/341")
+        self.assertEqual(status, 200)
+        self.assertIn("Spawn map", body)
+        self.assertIn('/map-art/1433.png', body)
+        self.assertIn("art: client 1.60.1.71542 (display-only)", body)
+        self.assertIn("pins: world:questie 5a68449a (target 1.60.1.69893)", body)
+        self.assertEqual(len(_re.findall(r'id="pin-spawns-341-\d+"', body)), 2)
+        self.assertEqual(len(_re.findall(r'id="pin-spawns-341-\d+-row"', body)), 2)
+        # JS-off parity: SSR svg + table present without any script run.
+        self.assertIn('<svg viewBox="0 0 1002 668"', body)
+        self.assertIn("the no-JS equivalent of the map", body)
+        # Object page with spawns.
+        status, body = self._get("/objects/555")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(_re.findall(r'id="pin-spawns-555-\d+"', body)), 1)
+        # Multi-zone NPC: primary map plus corrected other-zone note.
+        status, body = self._get("/npcs/900")
+        self.assertEqual(status, 200)
+        self.assertIn("also has spawn points in other zones", body)
+        self.assertIn("The Barrens (zone 17) — 1 point", body)
+        self.assertEqual(len(_re.findall(r'id="pin-spawns-900-\d+"', body)), 2)
+        # No-spawn states on both kinds.
+        for path in ("/npcs/901", "/objects/556"):
+            status, body = self._get(path)
+            self.assertEqual(status, 200, path)
+            self.assertIn("No spawn points in the world layer", body)
+            self.assertNotIn('id="pin-spawns', body)
+        # Focus deep links on record pages.
+        status, body = self._get("/npcs/341?focus=npc-341")
+        self.assertEqual(status, 200)
+        self.assertIn("pin-focused-row", body)
+        status, body = self._get("/npcs/341?focus=npc-999999")
+        self.assertEqual(status, 200)
+        self.assertIn("No pin for npc-999999 on this map", body)
 
     def test_image_size_probe(self):
         from notthott.server import SliceHandler as _H

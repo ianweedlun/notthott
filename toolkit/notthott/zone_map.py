@@ -57,6 +57,8 @@ _LAYER_STYLE = {
     "dungeon-entrances": ("D", "#c792ea"),
     "services": ("S", "#5aa9e6"),
     "pois": ("P", "#e06c75"),
+    # Per-record spawn mini-maps (Maps v1 Card C) use a single layer.
+    "spawns": ("S", "#e07a5f"),
 }
 
 
@@ -1250,3 +1252,361 @@ def render_zone_state_html(resolved: dict[str, Any]) -> str:
                 'but has no UiMapAssignment, so there is no zone art or '
                 'projection for it. The quests below are listed as recorded.</p>')
     return ""
+
+
+# --- Per-record spawn mini-maps (Maps v1 Card C) ---------------------------
+#
+# Reuses the zone figure/pan-zoom component on /npcs/{id} and
+# /objects/{id}, sourcing pins from world-layer npcs.spawns /
+# objects.spawns (zone-% keyed by AreaTable ID, approx-labelled).
+# One map per spawn zone group: zones resolving to the same UiMap are
+# one group; the group with the most points is mapped and every other
+# zone is named with its count in a note. Records with no spawns get
+# the explicit no-spawn state, never an empty figure.
+
+def _record_spawn_points(wconn: sqlite3.Connection | None, kind: str,
+                         ident: int) -> tuple[str | None, dict[int, list[tuple[float, float]]], bool]:
+    """(name, {zone_id: [(x_pct, y_pct), ...]}, row_present) from the
+    world layer. Empty dict when the row has no (valid) spawn points."""
+    table = "npcs" if kind == "npc" else "objects"
+    if wconn is None or not _has_table(wconn, table):
+        return None, {}, False
+    row = wconn.execute(
+        f"SELECT name, spawns FROM {table} WHERE id = ?", (ident,)).fetchone()
+    if row is None:
+        return None, {}, False
+    by_zone: dict[int, list[tuple[float, float]]] = {}
+    spawns = _json(_col(row, "spawns")) or {}
+    if isinstance(spawns, dict):
+        for key, pairs in spawns.items():
+            try:
+                zone_id = int(key)
+            except (TypeError, ValueError):
+                continue
+            points = []
+            for pair in pairs or []:
+                try:
+                    points.append((float(pair[0]), float(pair[1])))
+                except (TypeError, ValueError, IndexError):
+                    continue
+            if points:
+                by_zone[zone_id] = points
+    return _col(row, "name"), by_zone, True
+
+
+def collect_record_map(conn: sqlite3.Connection,
+                       wconn: sqlite3.Connection | None,
+                       kind: str, ident: int, *,
+                       client_build: str = "1.60.1.71542") -> dict[str, Any]:
+    """Assemble the per-record spawn-map payload for one NPC/object.
+
+    state is one of: "ok" (primary group has a UiMap; pins drawn),
+    "no_spawns" (world row present/absent with zero spawn points),
+    "world_missing" (no world layer wired, so nothing can be claimed),
+    or a resolve_zone state ("no_uimap" / "area_not_in_client_table" /
+    "quest_sort" / "client_tables_missing") for the primary group when
+    its zone has no map. Zones resolving to the same UiMap form one
+    group; the largest group wins (ties: lowest zone id)."""
+    if kind not in ("npc", "object"):
+        raise ValueError(f"unknown record kind {kind!r}")
+    data: dict[str, Any] = {
+        "state": "no_spawns", "kind": kind, "id": ident,
+        "kind_label": "NPC" if kind == "npc" else "Object",
+        "client_build": client_build, "name": None,
+        "total_points": 0, "zones": [], "groups": [], "pins": [],
+        "primary": None, "resolved": None,
+        "source": world_source_label(wconn),
+        "world_wired": wconn is not None and _has_table(
+            wconn, "npcs" if kind == "npc" else "objects"),
+    }
+    if not data["world_wired"]:
+        data["state"] = "world_missing"
+        return data
+    name, by_zone, row_present = _record_spawn_points(wconn, kind, ident)
+    data["name"] = name
+    data["row_present"] = row_present
+    data["total_points"] = sum(len(p) for p in by_zone.values())
+    if not by_zone:
+        return data
+
+    zone_entries = []
+    groups: dict[tuple, dict[str, Any]] = {}
+    for zone_id in sorted(by_zone):
+        resolved = resolve_zone(conn, zone_id)
+        entry = {
+            "zone_id": zone_id,
+            "zone_name": resolved.get("zone_name"),
+            "count": len(by_zone[zone_id]),
+            "uimap_id": resolved.get("uimap_id") if resolved["state"] == "ok" else None,
+            "uimap_name": resolved.get("uimap_name") if resolved["state"] == "ok" else None,
+            "state": resolved["state"],
+            "resolved": resolved,
+        }
+        zone_entries.append(entry)
+        key = (("uimap", entry["uimap_id"]) if entry["uimap_id"] is not None
+               else ("zone", zone_id))
+        group = groups.setdefault(key, {
+            "key": key, "uimap_id": entry["uimap_id"],
+            "uimap_name": entry["uimap_name"],
+            "state": resolved["state"], "resolved": resolved,
+            "zones": [], "count": 0,
+        })
+        group["zones"].append(entry)
+        group["count"] += entry["count"]
+    data["zones"] = zone_entries
+    ordered = sorted(groups.values(),
+                     key=lambda g: (-g["count"], min(z["zone_id"] for z in g["zones"])))
+    data["groups"] = ordered
+    primary = ordered[0]
+    data["primary"] = primary
+    data["resolved"] = primary["resolved"]
+    data["state"] = "ok" if primary["state"] == "ok" else primary["state"]
+
+    pins = []
+    for entry in sorted(primary["zones"], key=lambda z: z["zone_id"]):
+        for idx, (x_pct, y_pct) in enumerate(by_zone[entry["zone_id"]]):
+            pins.append({
+                "layer": "spawns",
+                "kind": "spawn point" if kind == "npc" else "spawn point",
+                "id": ident, "name": name or f"{data['kind_label']} {ident}",
+                "x_pct": x_pct, "y_pct": y_pct, "precision": "approx",
+                "source": data["source"], "href": None,
+                "point_index": len(pins),
+                "zone_id": entry["zone_id"],
+                "zone_name": entry["zone_name"],
+                "zone_point_index": idx,
+            })
+    data["pins"] = pins
+    return data
+
+
+def _zone_count_label(entry: dict[str, Any]) -> str:
+    name = entry.get("zone_name")
+    label = f"{name} (zone {entry['zone_id']})" if name else f"zone {entry['zone_id']} (name not resolved)"
+    count = entry["count"]
+    return f"{label} — {count} point" + ("" if count == 1 else "s")
+
+
+def render_record_map_html(data: dict[str, Any], *, has_art: bool,
+                           focus: tuple[str, int | None] | None = None,
+                           focus_raw: str | None = None,
+                           art_ext: str = "png",
+                           art_cropped: bool = False) -> str:
+    """SSR spawn mini-map for one NPC/object record: figure + pin table,
+    pan/zoom only with art (same controls/script as zone pages). Works
+    with JS off; the table lists every pin on the mapped UiMap."""
+    client_build = data.get("client_build") or "1.60.1.71542"
+    kind = data["kind"]
+    ident = data["id"]
+    prov_source = (f"pins: {_esc(data.get('source') or 'world:questie')} "
+                   f"— zone % (approximate)")
+    focus_focus_kind, focus_id = focus if focus else (None, None)
+    focus_matched = bool(focus_focus_kind == kind and focus_id == ident
+                         and data.get("pins"))
+    focus_note = None
+    if focus_raw:
+        if focus_matched:
+            focus_note = (f'Focused pin: {_esc(focus_raw)} matches this '
+                          f'record — all {len(data["pins"])} spawn '
+                          'point(s) on this map are highlighted.')
+        else:
+            focus_note = (f'No pin for {_esc(focus_raw)} on this map — '
+                          f'no spawn pin with that focus id exists for this '
+                          f'{_esc(data.get("kind_label") or kind)} record.')
+
+    state = data["state"]
+    if state == "world_missing":
+        inner_note = ('<p>Spawn map unavailable — the world layer is not '
+                      'wired, so no spawn points can be shown for this '
+                      'record.</p>')
+        return (f'<section class="zone-map record-map"><h2>Spawn map</h2>'
+                f'{inner_note}'
+                + (f'<p class="zone-focus-note">{focus_note}</p>' if focus_note else "")
+                + f'<p>{prov_source}</p></section>')
+    if state == "no_spawns":
+        return (f'<section class="zone-map record-map"><h2>Spawn map</h2>'
+                '<p>No spawn points in the world layer for this record.</p>'
+                + (f'<p class="zone-focus-note">{focus_note}</p>' if focus_note else "")
+                + f'<p>{prov_source}</p></section>')
+    if state != "ok":
+        resolved = data.get("resolved") or {"state": state}
+        state_html = render_zone_state_html(resolved)
+        counts = "; ".join(_zone_count_label(z) for z in data.get("zones") or [])
+        return (f'<section class="zone-map record-map"><h2>Spawn map</h2>'
+                f'{state_html}'
+                f'<p class="muted">Spawn counts by zone: {_esc(counts)}.</p>'
+                + (f'<p class="zone-focus-note">{focus_note}</p>' if focus_note else "")
+                + f'<p>{prov_source}</p></section>')
+
+    resolved = data["resolved"]
+    primary = data["primary"]
+    uimap_id = resolved["uimap_id"]
+    layer_w, layer_w_h = resolved["layer"]
+    layer_h = layer_w_h
+    primary_zones = primary["zones"]
+    if len(primary_zones) == 1:
+        zone_label = primary_zones[0].get("zone_name") or f"zone {primary_zones[0]['zone_id']}"
+    else:
+        zone_label = ", ".join(
+            z.get("zone_name") or f"zone {z['zone_id']}" for z in primary_zones)
+    name = data.get("name") or f"{data['kind_label']} {ident}"
+
+    # Multi-group corrected note: other zones/groups not on this UiMap.
+    other_lines = []
+    for group in data["groups"]:
+        if group is primary:
+            continue
+        for entry in group["zones"]:
+            other_lines.append(_zone_count_label(entry))
+    multi_note = None
+    if other_lines:
+        multi_note = ('This record also has spawn points in other zones, '
+                      'not shown on this map: ' + "; ".join(other_lines) +
+                      '. The map above shows the zone group with the most '
+                      f'points ({len(data["pins"])} points).')
+
+    layer = {"id": "spawns", "label": "Spawn points", "pins": data["pins"],
+             "total": len(data["pins"])}
+    anchor_by_pin = _pin_anchor_ids([layer])
+    focused = focus_matched
+
+    def pin_el(pin: dict, cx: float, cy: float, scale: float, hit_r: float) -> str:
+        letter, fill = _LAYER_STYLE["spawns"]
+        title = (f'{pin["name"]} — spawn point at {pin["x_pct"]:.2f}%, '
+                 f'{pin["y_pct"]:.2f}% ({pin["precision"]}; {pin["source"]})')
+        anchor_id = anchor_by_pin[id(pin)]
+        ring = ""
+        if focused:
+            rr = 20 * scale
+            ring = (f'<circle class="pin-focus-ring" cx="{cx:.1f}" cy="{cy:.1f}" '
+                    f'r="{rr:.1f}" fill="none" stroke="#5eb98a" '
+                    f'stroke-width="{3 * scale:.1f}" pointer-events="none"/>')
+        data_attrs = (
+            f' data-pin-kind="{_esc(pin["kind"])}"'
+            f' data-pin-name="{_esc(pin["name"])}"'
+            f' data-pin-id="{pin["id"]}"'
+            f' data-pin-x="{pin["x_pct"]:.2f}" data-pin-y="{pin["y_pct"]:.2f}"'
+            f' data-pin-precision="{_esc(pin["precision"])}"'
+            f' data-pin-source="{_esc(pin["source"])}"'
+            f' data-pin-layer="spawns"'
+            f' data-pin-missing="false"'
+            f' data-pin-build="{_esc(client_build)}"')
+        inner = (
+            f'<circle class="pin-hit" cx="{cx:.1f}" cy="{cy:.1f}" r="{hit_r:.1f}" fill="rgba(0,0,0,0)"/>'
+            f'{ring}'
+            f'<g class="pin-shape" fill="{fill}" stroke="#101418" stroke-width="{2 * scale:.1f}">'
+            f'{_pin_shape("spawns", cx, cy, scale)}</g>'
+            f'<text x="{cx:.1f}" y="{cy:.1f}" dy="{8 * scale:.1f}" text-anchor="middle" '
+            f'font-size="{15 * scale:.1f}" font-weight="700" fill="#101418" '
+            f'pointer-events="none">{letter}</text>')
+        cls = "zone-pin pin-focused" if focused else "zone-pin"
+        return (f'<g class="{cls}" id="{anchor_id}" tabindex="0" '
+                f'aria-label="{_esc(title)}"{data_attrs}>'
+                f'<title>{_esc(title)}</title>{inner}</g>')
+
+    shown_pins = data["pins"][:MAX_PINS_SHOWN]
+    truncated_note = None
+    if len(data["pins"]) > MAX_PINS_SHOWN:
+        truncated_note = (
+            f'not all pins shown: this map shows the first '
+            f'{MAX_PINS_SHOWN} of {len(data["pins"])} spawn points; '
+            'the table below lists every pin.')
+    alt_pins = "; ".join(
+        f'{p["name"]} spawn point at {p["x_pct"]:.1f}%, {p["y_pct"]:.1f}%'
+        for p in shown_pins[:240])
+    alt = (f"Map of {_esc(zone_label)} (UiMap {uimap_id}) with "
+           f"{len(shown_pins)} spawn points for {_esc(name)}: {alt_pins}")[:1000]
+
+    controls_html = ""
+    zoom_script = ""
+    if has_art:
+        art_url = f"/map-art/{uimap_id}.{art_ext}"
+        canvas_w, canvas_h = resolved["canvas"]
+        if art_cropped:
+            img_style = "width:100%;height:100%;display:block"
+            img_w, img_h = layer_w, layer_h
+        else:
+            img_w_pct = canvas_w / layer_w * 100.0
+            img_style = f"width:{img_w_pct:.2f}%;height:auto;display:block"
+            img_w, img_h = canvas_w, canvas_h
+        svg_pins = []
+        for pin in shown_pins:
+            px, py = pct_to_layer_px(pin["x_pct"], pin["y_pct"], layer_w, layer_h)
+            svg_pins.append(pin_el(pin, px, py, 1.0, 34.0))
+        figure_inner = (
+            f'<div class="zone-map-frame zone-map-zoomable" style="position:relative;'
+            f'aspect-ratio:{layer_w}/{layer_h};overflow:hidden;background:#181c20">'
+            f'<div class="zone-zoom-inner" style="position:absolute;inset:0">'
+            f'<img src="{art_url}" alt="{alt}" width="{img_w}" height="{img_h}" '
+            f'style="{img_style}" loading="lazy" decoding="async">'
+            f'<svg viewBox="0 0 {layer_w} {layer_h}" preserveAspectRatio="xMidYMid meet" '
+            f'style="position:absolute;inset:0;width:100%;height:100%" '
+            f'role="img" aria-label="{alt}">{"".join(svg_pins)}</svg></div></div>')
+        art_caption = f'art: client {client_build} (display-only)'
+        controls_html = (
+            '<div class="zone-map-controls">'
+            '<button type="button" class="zone-map-btn" data-zoom-in '
+            'aria-label="Zoom in">+</button>'
+            '<button type="button" class="zone-map-btn" data-zoom-out '
+            'aria-label="Zoom out">−</button>'
+            '<button type="button" class="zone-map-btn" data-zoom-reset '
+            'aria-label="Reset zoom">Reset</button>'
+            '<span class="zone-zoom-status" aria-live="polite" '
+            'data-zoom-status>Zoom 100%</span>'
+            '<span class="muted">Drag, pinch, wheel or double-click to '
+            'pan/zoom. Arrow keys zoom/pan, Home and Escape reset.</span>'
+            '</div>')
+        zoom_script = _ZONE_MAP_SCRIPT
+    else:
+        grid_lines = []
+        for tick in range(0, 101, 25):
+            grid_lines.append(
+                f'<line x1="{tick}" y1="0" x2="{tick}" y2="100" stroke="#3a4249"/>'
+                f'<line x1="0" y1="{tick}" x2="100" y2="100" stroke="#3a4249"/>')
+        svg_pins = [pin_el(pin, pin["x_pct"], pin["y_pct"], 0.013, 3.4)
+                    for pin in shown_pins]
+        figure_inner = (
+            f'<div class="zone-map-frame" style="position:relative;'
+            f'aspect-ratio:1/1;overflow:hidden;background:#181c20">'
+            f'<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" '
+            f'style="position:absolute;inset:0;width:100%;height:100%" '
+            f'role="img" aria-label="{alt}">{"".join(grid_lines)}{"".join(svg_pins)}</svg></div>')
+        art_caption = ("map art unavailable — schematic grid (art: client "
+                       f'{client_build} (display-only) not served for UiMap {uimap_id})')
+
+    prov_lines = [f"<p>{_esc(art_caption)}</p>"]
+    prov_lines.append(f"<p>{prov_source}</p>")
+    if focus_note:
+        prov_lines.append(f'<p class="zone-focus-note">{focus_note}</p>')
+    if multi_note:
+        prov_lines.append(f'<p class="muted">{_esc(multi_note)}</p>')
+    if truncated_note:
+        prov_lines.append(f'<p class="muted">{_esc(truncated_note)}</p>')
+
+    rows = []
+    for pin in data["pins"]:
+        anchor_id = anchor_by_pin[id(pin)]
+        row_class = ' class="pin-focused-row"' if focused else ""
+        zone_cell = _esc(pin.get("zone_name") or f"zone {pin.get('zone_id')}")
+        rows.append(
+            f'<tr{row_class}><td><span id="{anchor_id}-row">'
+            f'{_esc(pin["name"])} (spawn point)</span>'
+            f'<br><span class="muted">#{pin["id"]} · point '
+            f'{pin["zone_point_index"] + 1} in {zone_cell}</span></td>'
+            f'<td>{pin["x_pct"]:.2f}, {pin["y_pct"]:.2f}</td>'
+            f'<td>{_esc(pin["precision"])}</td>'
+            f'<td>{_esc(pin["source"])}</td></tr>')
+    table_html = (
+        '<div class="area-tablewrap"><table class="zone-pin-table">'
+        '<caption>Every spawn point on this map (name, zone-percent '
+        'coordinates) — the no-JS equivalent of the map.</caption>'
+        '<thead><tr><th>Name (kind)</th><th>Zone % (x, y)</th>'
+        '<th>Precision</th><th>Source</th></tr></thead>'
+        f'<tbody>{"".join(rows)}</tbody></table></div>')
+
+    return (
+        '<section class="zone-map record-map"><h2>Spawn map</h2>'
+        f'<figure style="margin:0">{figure_inner}'
+        f'<figcaption>{"".join(prov_lines)}</figcaption></figure>'
+        f'{controls_html}{table_html}'
+        f'{zoom_script}{_ZONE_PIN_CARD_SCRIPT}</section>')
