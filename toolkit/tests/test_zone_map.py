@@ -84,6 +84,12 @@ def make_client(path: str) -> None:
         conn.execute(
             "INSERT INTO UiMapAssignment VALUES (2, 1413, 17, 0, 0, 1, 1, ?, ?, -1e6, ?, ?, 1e6, 0, 1)",
             (r[0], r[1], r[2], r[3]))
+        # Stormwind City (1519) assignment reusing the Redridge box, so
+        # the double-sourced services pins test can render zone 1519.
+        conn.execute("INSERT INTO UiMap VALUES (1519, 'Stormwind City', 1415, 3)")
+        conn.execute(
+            "INSERT INTO UiMapAssignment VALUES (3, 1519, 1519, 0, 0, 1, 1, ?, ?, -1e6, ?, ?, 1e6, 0, 2)",
+            (r[0], r[1], r[2], r[3]))
         # AreaID=-1 POI projects inside the box but must NOT be assigned.
         conn.execute("INSERT INTO AreaPOI VALUES (10, 'Lakeshire', -9227.69, -2201.47, 63.93, -1, 0)")
         conn.execute("INSERT INTO AreaPOI VALUES (999, 'Test POI', -9429.0996, -2231.3999, 0.0, 44, 0)")
@@ -114,6 +120,10 @@ def make_world(path: str) -> None:
                      (json.dumps({"10": [[16.77, 46.33]]}),))
         conn.execute("INSERT INTO npcs VALUES (6727, 'Innkeeper Brianna', 44, ?)",
                      (json.dumps({"44": [[21.92, 44.82]]}),))
+        # Innkeeper Allison (6740): double-sourced on zone 1519 -- the
+        # world layer has her as an innkeeper, eglink as a vendor.
+        conn.execute("INSERT INTO npcs VALUES (6740, 'Innkeeper Allison', 1519, ?)",
+                     (json.dumps({"1519": [[60.39, 75.27]]}),))
         conn.execute("INSERT INTO npcs VALUES (777, 'Many Points', 44, ?)", (many,))
         conn.execute("INSERT INTO quests VALUES (1000, 'Many Quest', 20, 44, '[777]', '[]')")
         conn.commit()
@@ -132,6 +142,8 @@ def make_eglink(path: str) -> None:
         conn.execute("INSERT INTO import_meta VALUES ('target_build', '1.60.1.71542')")
         conn.execute("INSERT INTO vendors VALUES (256389, 'Tamelyn Aldridge', ?)",
                      (json.dumps([{"uiMap": 1433, "mapX": 0.1061, "mapY": 0.7149}]),))
+        conn.execute("INSERT INTO vendors VALUES (6740, 'Innkeeper Allison', ?)",
+                     (json.dumps([{"uiMap": 1519, "mapX": 0.6022, "mapY": 0.7542}]),))
         conn.commit()
     finally:
         conn.close()
@@ -172,9 +184,41 @@ class TransformTests(unittest.TestCase):
     def test_parse_focus(self):
         self.assertEqual(zone_map.parse_focus("npc-288"), ("npc", 288))
         self.assertEqual(zone_map.parse_focus("taxinode-5"), ("taxinode", 5))
+        # Canonical flight key is taxi-<TaxiNodeId>; taxinode- is an
+        # accepted alias and both normalise to the same kind.
+        self.assertEqual(zone_map.parse_focus("taxi-5"), ("taxinode", 5))
+        self.assertEqual(zone_map.parse_focus("taxi-abc"), ("taxinode", None))
         self.assertEqual(zone_map.parse_focus("npc-abc"), ("npc", None))
         self.assertIsNone(zone_map.parse_focus("bogus-1"))
         self.assertIsNone(zone_map.parse_focus(None))
+
+    def test_openapi_zone_contract_matches_shipped_map(self):
+        # RED-1 (QA-UX-ROUND-20): the /zones/{zoneId} contract must
+        # document every shipped layer (enders included) and the
+        # focus param with the accepted flight key, and the served
+        # generated spec must agree with the YAML source.
+        try:
+            import yaml
+        except ImportError:
+            self.skipTest("PyYAML unavailable; openapi contract not checked")
+        toolkit = Path(__file__).resolve().parents[1]
+        spec = yaml.safe_load(
+            (toolkit / "openapi.yaml").read_text(encoding="utf-8"))
+        served = json.loads(
+            (toolkit / "notthott" / "data" / "openapi.json").read_text(
+                encoding="utf-8"))
+        self.assertEqual(served, spec)
+        params = {p["name"]: p for p in
+                  spec["paths"]["/zones/{zoneId}"]["get"]["parameters"]}
+        pins_desc = params["pins"]["description"]
+        for layer_id in zone_map.LAYER_IDS:
+            self.assertIn(layer_id, pins_desc)
+        self.assertIn("focus", params)
+        focus_desc = params["focus"]["description"]
+        self.assertIn("taxi-<TaxiNodeId>", focus_desc)
+        self.assertIn("taxinode-<id>", focus_desc)
+        self.assertIn("npc-<npcId>", focus_desc)
+        self.assertIn("no pin with that focus id exists in any", focus_desc)
 
 
 class CollectTests(unittest.TestCase):
@@ -382,6 +426,16 @@ class RenderTests(unittest.TestCase):
             self.data, {"givers"}, has_art=True, zone_id=44,
             focus=("npc", 999999), focus_raw="npc-999999")
         self.assertIn("No pin for npc-999999 on this map", html3)
+        # YELLOW-2: flight masters are reachable via the canonical
+        # taxi-<TaxiNodeId> key (QA-UX-ROUND-20 tried taxi-25 on the
+        # live Barrens page and got the no-match note).
+        html4 = zone_map.render_zone_map_html(
+            self.data, {"flight-masters"}, has_art=True, zone_id=44,
+            focus=zone_map.parse_focus("taxi-5"), focus_raw="taxi-5")
+        self.assertIn("pin-focused-row", html4)
+        self.assertIn('id="pin-flight-masters-5-0"', html4)
+        self.assertIn("Focused pin: Lakeshire, Redridge", html4)
+        self.assertNotIn("No pin for taxi-5 on this map", html4)
 
     def test_cropped_webp_art_render(self):
         html = zone_map.render_zone_map_html(
@@ -471,6 +525,41 @@ class HttpTests(unittest.TestCase):
         status, body = self._get("/zones/44?pins=givers&focus=taxinode-5")
         self.assertEqual(status, 200)
         self.assertIn("not selected by ?pins=", body)
+        # YELLOW-2: the canonical taxi-<nodeId> key highlights the
+        # flight pin when its layer is selected; the taxinode- alias
+        # behaves the same.
+        status, body = self._get("/zones/44?pins=flight-masters&focus=taxi-5")
+        self.assertEqual(status, 200)
+        self.assertIn("pin-focused-row", body)
+        self.assertIn('id="pin-flight-masters-5-0"', body)
+        self.assertIn("Focused pin: Lakeshire, Redridge", body)
+        self.assertNotIn("No pin for taxi-5 on this map", body)
+        status, body = self._get(
+            "/zones/44?pins=flight-masters&focus=taxinode-5")
+        self.assertEqual(status, 200)
+        self.assertIn("pin-focused-row", body)
+
+    def test_zone1519_duplicate_service_pin_ids_unique(self):
+        # YELLOW-1 (QA-UX-ROUND-20): Innkeeper Allison (6740) is
+        # double-sourced -- innkeeper via world:questie and vendor
+        # via world:eglink, both point_index 0 -- so the bare anchor
+        # pin-services-6740-0 (and its -row) must not repeat.
+        import re as _re
+        status, body = self._get("/zones/1519?pins=services")
+        self.assertEqual(status, 200)
+        self.assertIn("Innkeeper Allison", body)
+        self.assertIn("world:questie", body)
+        self.assertIn("world:eglink", body)
+        pin_ids = _re.findall(r'id="(pin-[^"]+)"', body)
+        self.assertEqual(len(pin_ids), len(set(pin_ids)))
+        service_ids = [i for i in pin_ids if i.startswith("pin-services-6740-")]
+        self.assertEqual(len(service_ids), 4)  # 2 pins + 2 rows
+        self.assertEqual(len(set(service_ids)), 4)
+        self.assertNotIn('id="pin-services-6740-0"', body)
+        self.assertNotIn('id="pin-services-6740-0-row"', body)
+        # Both sources keep their own labelled pin (honest double pin).
+        self.assertTrue(any("questie" in i for i in service_ids))
+        self.assertTrue(any("eglink" in i for i in service_ids))
 
     def test_barrens_flight_page(self):
         status, body = self._get("/zones/17")

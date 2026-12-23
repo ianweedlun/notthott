@@ -30,6 +30,7 @@ to an explicit layer-tagged absence, never an invented pin.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from html import escape
 from typing import Any
@@ -689,9 +690,12 @@ def parse_pin_selection(raw: str | None) -> set[str]:
     return {part.strip() for part in raw.split(",") if part.strip() in LAYER_IDS}
 
 
-FOCUS_KINDS = ("npc", "object", "taxinode", "poi", "dungeon")
+FOCUS_KINDS = ("npc", "object", "taxi", "taxinode", "poi", "dungeon")
 
-# layer_id -> ?focus= kind for that layer's pins.
+# layer_id -> canonical ?focus= kind for that layer's pins. The flight
+# layer's canonical public key is `taxi-<TaxiNodeId>` (matching the
+# TaxiNodes table it is keyed by); `taxinode-<id>` is accepted as an
+# alias and normalised to the same canonical kind in parse_focus.
 _LAYER_FOCUS_KIND = {
     "givers": "npc",
     "enders": "npc",
@@ -703,15 +707,19 @@ _LAYER_FOCUS_KIND = {
 
 
 def parse_focus(raw: str | None) -> tuple[str, int | None] | None:
-    """?focus=<kind>-<id> (e.g. npc-288, taxinode-5). Returns
-    (kind, id) or (kind, None) for a malformed id; None when absent
-    or the kind is unknown."""
+    """?focus=<kind>-<id> (e.g. npc-288, taxi-5). Returns (kind, id)
+    or (kind, None) for a malformed id; None when absent or the kind
+    is unknown. `taxi` is the canonical flight-master kind and is
+    normalised to `taxinode`; `taxinode-<id>` is accepted as an alias
+    and returns the same canonical kind."""
     if not raw or "-" not in raw:
         return None
     kind, _, ident = raw.partition("-")
     kind = kind.strip().lower()
     if kind not in FOCUS_KINDS:
         return None
+    if kind == "taxi":
+        kind = "taxinode"
     try:
         return kind, int(ident)
     except ValueError:
@@ -752,6 +760,51 @@ def _pin_shape(layer_id: str, cx: float, cy: float, scale: float) -> str:
     return f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}"/>'
 
 
+def _source_slug(source: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", str(source).lower()).strip("-")
+    return slug or "source"
+
+
+def _pin_anchor_ids(layers: list[dict]) -> dict[int, str]:
+    """DOM id per pin, keyed by id(pin).
+
+    The base id is `pin-{layer}-{id}-{point_index}`. A base id used by
+    exactly one pin keeps that form unchanged (existing anchors and
+    JS-off snapshots are stable for unaffected pins). When two sources
+    resolve the same record to the same base id -- e.g. an innkeeper
+    pin from world:questie and a vendor pin from world:eglink for the
+    same NPC, both at point_index 0 -- the repeated pins get the
+    pin's source slug appended (`...-{source-slug}`), and any pin
+    still colliding after that (same source, same base) gets a
+    trailing occurrence number. The table row id is `{anchor}-row`,
+    so unique anchors make unique row ids too."""
+    counts: dict[str, int] = {}
+    for layer in layers:
+        for pin in layer["pins"]:
+            base = (f'pin-{layer["id"]}-'
+                    f'{pin["id"] if pin["id"] is not None else "x"}-'
+                    f'{pin["point_index"]}')
+            counts[base] = counts.get(base, 0) + 1
+    anchors: dict[int, str] = {}
+    seen: set[str] = set()
+    for layer in layers:
+        for pin in layer["pins"]:
+            base = (f'pin-{layer["id"]}-'
+                    f'{pin["id"] if pin["id"] is not None else "x"}-'
+                    f'{pin["point_index"]}')
+            candidate = base
+            if counts[base] > 1:
+                candidate = f'{base}-{_source_slug(pin.get("source", ""))}'
+            anchor = candidate
+            occurrence = 1
+            while anchor in seen:
+                occurrence += 1
+                anchor = f"{candidate}-{occurrence}"
+            seen.add(anchor)
+            anchors[id(pin)] = anchor
+    return anchors
+
+
 def render_zone_map_html(data: dict[str, Any], selected: set[str],
                          *, has_art: bool, zone_id: int,
                          focus: tuple[str, int | None] | None = None,
@@ -777,6 +830,7 @@ def render_zone_map_html(data: dict[str, Any], selected: set[str],
     client_build = data.get("client_build") or "1.60.1.71542"
 
     # --- focus resolution (all layers, selected or not) ---
+    anchor_by_pin = _pin_anchor_ids(layers)
     focus_kind, focus_id = focus if focus else (None, None)
     focus_matches: list[tuple[dict, dict]] = []
     if focus_kind and focus_id is not None:
@@ -787,8 +841,7 @@ def render_zone_map_html(data: dict[str, Any], selected: set[str],
                 if pin.get("id") == focus_id:
                     focus_matches.append((layer, pin))
     focused_anchor_ids = {
-        (f'pin-{layer["id"]}-{pin["id"] if pin["id"] is not None else "x"}'
-         f'-{pin["point_index"]}')
+        anchor_by_pin[id(pin)]
         for layer, pin in focus_matches if layer["id"] in selected
     }
     focus_note = None
@@ -850,8 +903,7 @@ def render_zone_map_html(data: dict[str, Any], selected: set[str],
         letter, fill = _LAYER_STYLE[layer["id"]]
         title = (f'{pin["name"]} — {pin["kind"]} at {pin["x_pct"]:.2f}%, '
                  f'{pin["y_pct"]:.2f}% ({pin["precision"]}; {pin["source"]})')
-        anchor_id = (f'pin-{layer["id"]}-{pin["id"] if pin["id"] is not None else "x"}'
-                     f'-{pin["point_index"]}')
+        anchor_id = anchor_by_pin[id(pin)]
         is_focused = anchor_id in focused_anchor_ids
         ring = ""
         if is_focused:
@@ -962,8 +1014,7 @@ def render_zone_map_html(data: dict[str, Any], selected: set[str],
         if layer["id"] not in selected:
             continue
         for pin in layer["pins"]:
-            anchor_id = (f'pin-{layer["id"]}-{pin["id"] if pin["id"] is not None else "x"}'
-                         f'-{pin["point_index"]}')
+            anchor_id = anchor_by_pin[id(pin)]
             name = _esc(pin["name"])
             if pin.get("href"):
                 name_cell = (f'<a href="{_esc(pin["href"])}" id="{anchor_id}-row">{name}</a>')
