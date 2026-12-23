@@ -1048,6 +1048,54 @@ def _rank_answer(conn: sqlite3.Connection, query: str) -> dict[str, Any]:
 
 _MAX_AREA_ROWS = 50
 _AREA_LEVEL_RADIUS = 2
+
+# Shared typed-view envelope caps (ASK-GRAPHICS-BRIEF §1.6): row lists 50,
+# map pins 120 per layer, chain 200 nodes. On cap the view sets
+# `truncated: true` and keeps `total_matching` as the pre-cap total; a
+# capped collection is never silently cut.
+VIEW_ROW_CAP = 50
+VIEW_PIN_CAP = 120
+VIEW_CHAIN_NODE_CAP = 200
+VIEW_CAPS = {"area": VIEW_ROW_CAP, "map": VIEW_PIN_CAP, "route": VIEW_ROW_CAP,
+             "chain": VIEW_CHAIN_NODE_CAP}
+
+
+def _cap_view_rows(items: list, cap: int) -> tuple[list, bool]:
+    """First `cap` items (input order is the declared sort) + truncated flag."""
+    shown = list(items[:cap])
+    return shown, len(items) > len(shown)
+
+
+def _view_gap_list(pairs) -> list[dict[str, Any]]:
+    """`[{code, count}]` gaps from (code, count) pairs; zero counts are not gaps."""
+    return [{"code": code, "count": count} for code, count in pairs if count != 0]
+
+
+def _sort_view_points(points: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Deterministic point/layer order: (kind, id, point index) — brief §1.1.6.
+
+    No timestamps or random IDs ever enter a view, so the same query yields
+    a byte-identical payload and card HTML.
+    """
+    def key(point: dict[str, Any]):
+        return (str(point.get("kind") or ""), point.get("id") or 0,
+                point.get("index") or 0)
+    return sorted(points, key=key)
+
+
+def _view_provenance_strings(rows: list[dict[str, Any]]) -> list[str]:
+    """Distinct per-row provenance dicts as sorted human strings."""
+    seen = set()
+    for row in rows:
+        prov = row.get("provenance") if isinstance(row, dict) else None
+        if isinstance(prov, dict) and prov.get("source"):
+            label = str(prov["source"])
+            if prov.get("target_build"):
+                label += f" · target {prov['target_build']}"
+            seen.add(label)
+    return sorted(seen)
+
+
 _AREA_LEVEL_MIN = 1
 _AREA_LEVEL_MAX = 60
 
@@ -1189,6 +1237,9 @@ def _area_answer(
                     "level_min": parsed.get("level_min"), "level_max": parsed.get("level_max")},
         "total_matching": None,
         "cap": _MAX_AREA_ROWS,
+        "alt": "",
+        "truncated": False,
+        "provenance": [],
         "by_level_band": [],
         "rows": [],
         "suggestions": [],
@@ -1197,6 +1248,19 @@ def _area_answer(
     }
 
     def finish(status: str, reason: str | None = None) -> dict[str, Any]:
+        # Shared envelope fields (brief §1.2), filled deterministically from
+        # the view itself at every exit so no path can omit them.
+        total = view.get("total_matching")
+        view["truncated"] = bool(
+            isinstance(total, int) and total > len(view.get("rows") or [])
+        )
+        view["provenance"] = _view_provenance_strings(view.get("rows") or [])
+        if not view.get("alt"):
+            zone = view.get("zone") or {}
+            zone_name = zone.get("name") or view.get("source_fragment") or "this area"
+            alt = (f"{total} quests in {zone_name}" if isinstance(total, int)
+                   else f"Quests in {zone_name}")
+            view["alt"] = alt[:240]
         response = _base_response("area", status=status, reason=reason)
         response["view"] = view
         response["gaps"] = [gap["code"] for gap in view["gaps"]]
@@ -1291,7 +1355,7 @@ def _area_answer(
         pass
     side_col = "side" if "side" in quest_cols else ("faction" if "faction" in quest_cols else None)
 
-    shown = matched[:_MAX_AREA_ROWS]
+    shown, _rows_truncated = _cap_view_rows(matched, _MAX_AREA_ROWS)
     giver_ids = sorted({gid for quest in shown for gid in _area_giver_ids(quest.get("giver_npcs"))})
     giver_names: dict[int, Any] = {}
     if giver_ids:
@@ -1320,16 +1384,13 @@ def _area_answer(
         })
     view["rows"] = rows_out
 
-    gaps: list[dict[str, Any]] = []
     objective_missing = sum(1 for quest in matched if not quest.get("objective_text"))
-    if objective_missing:
-        gaps.append({"code": "objective_text_missing", "count": objective_missing})
     giver_missing = sum(1 for quest in matched if not _area_giver_ids(quest.get("giver_npcs")))
-    if giver_missing:
-        gaps.append({"code": "giver_not_recorded", "count": giver_missing})
-    if side_col is None and matched:
-        gaps.append({"code": "side_not_recorded", "count": len(matched)})
-    view["gaps"] = gaps
+    view["gaps"] = _view_gap_list([
+        ("objective_text_missing", objective_missing),
+        ("giver_not_recorded", giver_missing),
+        ("side_not_recorded", len(matched) if side_col is None else 0),
+    ])
 
     if not matched:
         suggestions: list[dict[str, Any]] = []
