@@ -340,7 +340,7 @@ class NpcDetailTests(NpcObjectSearchBase):
         self.assertIn("<h1>Synthetic Finisher</h1>", html)
         self.assertNotIn("<h1>NPC 222 —", html)
         self.assertIn(
-            '<div class="crumb">NPCs<span class="sep">›</span>Synthetic Finisher</div>',
+            '<div class="crumb">NPCs<span class="sep" aria-hidden="true">›</span>Synthetic Finisher</div>',
             html,
         )
         # first line names level/kind and the resolved zone name (never a
@@ -489,7 +489,7 @@ class ObjectDetailTests(NpcObjectSearchBase):
         self.assertIn("<h1>Synthetic Object</h1>", html)
         self.assertNotIn("<h1>Object 555 —", html)
         self.assertIn(
-            '<div class="crumb">Objects<span class="sep">›</span>Synthetic Object</div>',
+            '<div class="crumb">Objects<span class="sep" aria-hidden="true">›</span>Synthetic Object</div>',
             html,
         )
         self.assertIn(

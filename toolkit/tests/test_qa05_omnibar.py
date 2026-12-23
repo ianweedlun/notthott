@@ -156,7 +156,7 @@ class ReSearchTests(Qa05Base):
         self.assertIn("input.value = ''", segment)
         self.assertIn("window.history.replaceState(null, '', window.location.pathname)", segment)
         self.assertIn("input.focus()", segment)
-        self.assertIn("closeDrop(drop)", segment)
+        self.assertIn("closeList()", segment)
 
 
 class IconsAndTitlesTests(Qa05Base):
