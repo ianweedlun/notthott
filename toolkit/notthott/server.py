@@ -378,6 +378,20 @@ _SHELL_CSS = """
   .route-table th { width: auto; }
   .route-table th:first-child, .route-table td:first-child { width: 2.6em; }
   @media (max-width: 520px) { .route-table th, .route-table td { padding: 6px 7px; font-size: 12px; } }
+  .chain-dag { margin: 14px 0 6px; }
+  .chain-frame { overflow: hidden; }
+  .chain-svg { width: 100%; height: auto; display: block; }
+  .chain-cap { color: var(--dim); font-size: 12px; margin: 6px 0 0; max-width: 72ch; overflow-wrap: anywhere; }
+  .chain-tablewrap { overflow-x: auto; }
+  .chain-table { font-size: 12.5px; }
+  .chain-table th { width: auto; }
+  .chain-list { display: none; margin: 10px 0 16px; padding-left: 22px; font-size: 13px; }
+  .chain-list li { padding: 7px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  .chain-list a { display: inline-flex; align-items: center; min-height: 24px; }
+  @media (max-width: 520px) {
+    .chain-tablewrap { display: none; }
+    .chain-list { display: block; }
+  }
   .zone-map { margin: 18px 0 8px; }
   .zone-map figcaption p { margin: 6px 0; font-size: 12px; color: var(--dim); overflow-wrap: anywhere; max-width: 58ch; }
   .zone-map a:focus-visible, .zone-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -4449,8 +4463,8 @@ def _ask_envelope_view(status: object, view: object) -> dict | None:
 
 def _ask_view_html(view: object, map_art_dir: str = "") -> str:
     """SSR dispatch for typed ask views (brief §3.1): render by `kind`
-    beside the existing area renderer. `map`/`chain` renderers land in
-    their own cards; unknown kinds render nothing — a miss never shows a
+    beside the existing area renderer. The `map` renderer lands in its
+    own card; unknown kinds render nothing — a miss never shows a
     graphic."""
     if not isinstance(view, dict):
         return ""
@@ -4458,6 +4472,8 @@ def _ask_view_html(view: object, map_art_dir: str = "") -> str:
         return _ask_area_html(view)
     if view.get("kind") == "route":
         return _ask_route_html(view, map_art_dir)
+    if view.get("kind") == "chain":
+        return _ask_chain_html(view)
     return ""
 
 
@@ -4586,6 +4602,204 @@ def _ask_route_html(view: dict, map_art_dir: str = "") -> str:
         labels = {
             "flight_time_unavailable": "no flight time recorded in the client tables",
             "cost_is_currency": "cost is currency, not time",
+        }
+        notes = []
+        for gap in gaps:
+            label = labels.get(str(gap.get("code")), str(gap.get("code")))
+            count = gap.get("count")
+            notes.append(f"{label} ({count})" if count is not None else label)
+        parts.append(f'<p class="area-gaps">Gaps: {escape("; ".join(notes))}.</p>')
+    return "".join(parts)
+
+
+def _ask_chain_html(view: dict) -> str:
+    """Server-rendered quest chain: a layered SVG DAG (solid next-in-chain
+    links, dashed breadcrumbs/back-edges) plus the same nodes as a table
+    on wide screens and a stacked ordered list at <=520px. Pure SSR — the
+    figure stands with JS off, every value escaped, the focus quest
+    marked by shape and label, never by colour alone."""
+    if not isinstance(view, dict) or view.get("kind") != "chain":
+        return ""
+    alt_text = str(view.get("alt") or "Quest chain")
+    nodes = [n for n in (view.get("nodes") or []) if isinstance(n, dict)]
+    if not nodes:
+        return ""
+    edges = [e for e in (view.get("edges") or []) if isinstance(e, dict)]
+    focus = view.get("focus_quest") or {}
+    focus_id = focus.get("id")
+
+    # Visual layout wraps the layered order into rows of at most 4 boxes so
+    # a long linear chain stays readable when the SVG scales to the card;
+    # the data `col`/`row` layers are unchanged. The table/list below
+    # carries the full text at every width.
+    ordered = sorted(
+        nodes,
+        key=lambda n: (int(n.get("col") or 0), int(n.get("row") or 0),
+                       int(n.get("id") or 0)),
+    )
+    vcols = min(4, len(ordered)) or 1
+    vpos: dict[object, tuple[int, int, int]] = {}
+    for i, node in enumerate(ordered):
+        vpos[node.get("id")] = (i % vcols, i // vcols, i)
+    vrows = (len(ordered) + vcols - 1) // vcols or 1
+    box_w, box_h, gap_x, gap_y, pad = 176, 36, 34, 22, 12
+    width = pad * 2 + vcols * box_w + max(0, vcols - 1) * gap_x
+    height = pad * 2 + vrows * box_h + max(0, vrows - 1) * gap_y + 28
+
+    def box_pos(node: dict) -> tuple[float, float]:
+        vx, vy, _i = vpos.get(node.get("id"), (0, 0, 0))
+        return (pad + vx * (box_w + gap_x), pad + vy * (box_h + gap_y))
+
+    def centre(node: dict) -> tuple[float, float]:
+        x, y = box_pos(node)
+        return (x + box_w / 2, y + box_h / 2)
+
+    by_id = {n.get("id"): n for n in nodes}
+    edge_svg = ""
+    for edge in edges:
+        src, dst = by_id.get(edge.get("from")), by_id.get(edge.get("to"))
+        if src is None or dst is None:
+            continue
+        x1, y1 = centre(src)
+        x2, y2 = centre(dst)
+        dashed = str(edge.get("style") or "") == "dashed"
+        stroke = "#8a93a0" if dashed else "#c9a86a"
+        dash = ' stroke-dasharray="8 6"' if dashed else ""
+        sx, _sy = box_pos(src)
+        tx, _ty = box_pos(dst)
+        svx, svy, sidx = vpos.get(src.get("id"), (0, 0, 0))
+        tvx, tvy, tidx = vpos.get(dst.get("id"), (0, 0, 0))
+        if tvy == svy and tidx > sidx:
+            start, end = (sx + box_w, y1), (tx, y2)
+            edge_svg += (
+                f'<line x1="{start[0]:.0f}" y1="{start[1]:.0f}" x2="{end[0]:.0f}" '
+                f'y2="{end[1]:.0f}" stroke="{stroke}" stroke-width="3"{dash} '
+                f'marker-end="url(#chain-arrow)"/>'
+            )
+        elif tidx > sidx:
+            mid_y = (y1 + box_h / 2 + (y2 - box_h / 2)) / 2
+            edge_svg += (
+                f'<path d="M {x1:.0f} {y1 + box_h / 2:.0f} C {x1:.0f} {mid_y:.0f}, '
+                f'{x2:.0f} {mid_y:.0f}, {x2:.0f} {y2 - box_h / 2:.0f}" fill="none" '
+                f'stroke="{stroke}" stroke-width="3"{dash} marker-end="url(#chain-arrow)"/>'
+            )
+        else:
+            dip = max(y1, y2) + 34
+            edge_svg += (
+                f'<path d="M {x1:.0f} {y1 + box_h / 2:.0f} C {x1:.0f} {dip:.0f}, '
+                f'{x2:.0f} {dip:.0f}, {x2:.0f} {y2 + box_h / 2:.0f}" fill="none" '
+                f'stroke="{stroke}" stroke-width="3"{dash} marker-end="url(#chain-arrow)"/>'
+            )
+
+    def short(title: object) -> str:
+        text = str(title or "")
+        return text if len(text) <= 26 else text[:25] + "…"
+
+    node_svg = ""
+    for node in nodes:
+        x, y = box_pos(node)
+        cx, cy = centre(node)
+        nid = node.get("id")
+        is_focus = nid == focus_id
+        title_text = f"#{nid} {short(node.get('title'))}"
+        if is_focus:
+            title_text += " ●"
+        label = escape(title_text)
+        inner_title = escape(str(node.get("title") or nid))
+        stroke_w = 4 if is_focus else 2
+        stroke_c = "#f2c14e" if is_focus else "#4a545e"
+        group = (
+            f'<g><title>{inner_title}: quest {escape(str(nid))}'
+            f'{" (focus quest)" if is_focus else ""}</title>'
+            f'<rect x="{x:.0f}" y="{y:.0f}" width="{box_w}" height="{box_h}" rx="8" '
+            f'fill="{"#332d18" if is_focus else "#22282f"}" stroke="{stroke_c}" stroke-width="{stroke_w}"/>'
+            f'<text x="{cx:.0f}" y="{cy + 5:.0f}" text-anchor="middle" font-size="15" '
+            f'font-weight="{"700" if is_focus else "600"}" fill="#ece9e0">{label}</text></g>'
+        )
+        if isinstance(nid, int):
+            group = f'<a href="/quests/{nid}" aria-label="Quest {escape(str(nid), quote=True)}: {escape(str(node.get("title") or ""), quote=True)}">{group}</a>'
+        node_svg += group
+    svg = (
+        f'<svg class="chain-svg" viewBox="0 0 {width:.0f} {height:.0f}" '
+        f'preserveAspectRatio="xMidYMid meet" role="img" aria-label="{escape(alt_text, quote=True)}">'
+        '<defs><marker id="chain-arrow" viewBox="0 0 10 10" refX="9" refY="5" '
+        'markerWidth="7" markerHeight="7" orient="auto-start-reverse">'
+        '<path d="M 0 0 L 10 5 L 0 10 z" fill="#c9a86a"/></marker></defs>'
+        f"{edge_svg}{node_svg}</svg>"
+    )
+    prov = " · ".join(str(p) for p in (view.get("provenance") or []))
+    legend = ("Solid link: next in chain. Dashed link: breadcrumb (or a cycle "
+              "back-edge, shown dashed). ● marks the focus quest. "
+              + (f"Source: {escape(prov)}. " if prov else "")
+              + "Relations are static world-layer data, not verified requirements.")
+    parts = [
+        '<div class="chain-dag">'
+        f'<div class="chain-frame">{svg}</div>'
+        f'<p class="chain-cap">{legend}</p></div>'
+    ]
+
+    rows = view.get("rows") or []
+
+    def cell(value: object) -> str:
+        return escape(str(value)) if value is not None else "not recorded"
+
+    def id_links(ids: object) -> str:
+        values = ids if isinstance(ids, list) else []
+        if not values:
+            return "none recorded"
+        return ", ".join(
+            f'<a href="/quests/{int(v)}">#{int(v)}</a>' if isinstance(v, int)
+            else escape(str(v))
+            for v in values
+        )
+
+    if rows:
+        trs = ""
+        items = ""
+        for r in rows:
+            rid = r.get("id")
+            is_focus = rid == focus_id
+            marker = " ●" if is_focus else ""
+            title_html = (
+                f'<a href="/quests/{int(rid)}">{cell(r.get("title"))}</a>'
+                if isinstance(rid, int) else cell(r.get("title"))
+            )
+            rels = ", ".join(escape(str(x)) for x in (r.get("relations") or [])) or "none recorded"
+            trs += (
+                f'<tr><td>{title_html} (#{cell(rid)}){marker}</td>'
+                f'<td>{cell(r.get("level"))}</td><td>{cell(r.get("zone"))}</td>'
+                f'<td>{id_links(r.get("next"))}</td><td>{id_links(r.get("prev"))}</td>'
+                f'<td>{rels}</td></tr>'
+            )
+            items += (
+                f'<li>{title_html} (#{cell(rid)}){marker} · level {cell(r.get("level"))}, '
+                f'zone {cell(r.get("zone"))}; next: {id_links(r.get("next"))}; '
+                f'previous: {id_links(r.get("prev"))}; relations: {rels}</li>'
+            )
+        total = view.get("total_matching")
+        if total is not None and total != len(rows):
+            cap_note = f"Showing {len(rows)} of {total} quests."
+        else:
+            cap_note = f"{len(rows)} quest(s) in this chain view."
+        caption = (f"{cap_note} Solid links are next in chain; dashed links are "
+                   "breadcrumbs. Relations are static world-layer data, not "
+                   "verified requirements.")
+        parts.append(
+            '<div class="chain-tablewrap"><table class="chain-table">'
+            f'<caption>{escape(caption)}</caption>'
+            '<thead><tr><th>Quest</th><th>Level</th><th>Zone</th><th>Next</th>'
+            '<th>Previous</th><th>Relations</th></tr></thead>'
+            f"<tbody>{trs}</tbody></table></div>"
+            f'<ol class="chain-list">{items}</ol>'
+        )
+    gaps = view.get("gaps") or []
+    if gaps:
+        labels = {
+            "static_relation_layer_only": "static world relation layer only; not verified requirements",
+            "chain_no_prerequisites": "no prerequisite recorded",
+            "chain_no_successors": "no successor recorded",
+            "chain_no_relations": "no relations recorded for this quest",
+            "chain_cycle": "cycle in relations; back-edge shown dashed",
         }
         notes = []
         for gap in gaps:
@@ -4794,6 +5008,89 @@ def _ask_route_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, 
     )
 
 
+def _ask_chain_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
+    chain = result.get("chain") or {}
+    view = result.get("view") or {}
+    focus = view.get("focus_quest") or {}
+    focus_id = focus.get("id") or chain.get("focus_id")
+    focus_title = (focus.get("title") or chain.get("focus_title")
+                   or chain.get("fragment") or "this quest")
+    direction = chain.get("direction") or "leads"
+    trace = [f"chain · {focus_title} (#{focus_id})"]
+    for gap in result.get("gaps") or []:
+        trace.append(f"gap · {gap}")
+    trace.append(f"build · {build.get('version')}")
+    trace.append(f"hotfix · {hotfix.get('status')}")
+    status, reason = result.get("status"), result.get("reason")
+    if status in ("answered", "partial"):
+        nodes = view.get("nodes") or []
+        edges = view.get("edges") or []
+        solid = sum(1 for e in edges if e.get("style") == "solid")
+        dashed = len(edges) - solid
+        total = view.get("total_matching")
+        count_note = (f"Showing {len(nodes)} of {total} quests."
+                      if total is not None and total != len(nodes)
+                      else f"{len(nodes)} quest(s).")
+        links_note = ""
+        if edges:
+            links_note = f" {solid} solid link(s), {dashed} dashed (breadcrumb or broken cycle)."
+        if direction == "after":
+            main = f"After {focus_title}"
+            body = (f"{count_note}{links_note} Immediate successors only — "
+                    "the rest of the chain is not shown. Relations are static "
+                    "world-layer data, not verified requirements.")
+        elif direction == "before":
+            main = f"Before {focus_title}"
+            body = (f"{count_note}{links_note} Immediate predecessors only. "
+                    "Relations are static world-layer data, not verified requirements.")
+            if not edges:
+                body = (f"{count_note} No prerequisite quest is recorded for "
+                        f"{focus_title} (#{focus_id}) in the static relation layer. "
+                        "Reported, not guessed.")
+        elif total is not None and len(nodes) == total and edges and direction == "leads":
+            main = f"Quest chain leading to {focus_title}"
+            body = (f"{count_note}{links_note} Relations are static world-layer "
+                    "data, not verified requirements.")
+        else:
+            main = f"Quest chain to {focus_title}"
+            body = (f"{count_note}{links_note} Relations are static world-layer "
+                    "data, not verified requirements.")
+        if view.get("has_cycle"):
+            body += " A cycle in the relations was broken at a dashed back-edge."
+        return main, body, trace
+    if status == "ambiguous":
+        names = ", ".join(
+            f"{c.get('name')} ({c.get('kind')} #{c.get('id')})"
+            for c in (result.get("candidates") or [])
+        )
+        return (
+            "Ambiguous chain name",
+            f"The name matches more than one record: {names}. "
+            "Use a quest ID or a fuller title; no chain was picked.",
+            trace,
+        )
+    if status == "clarify":
+        return (
+            "World layer unavailable",
+            "The quest-chain view needs the world layer, which is not "
+            "available in this build. No chain was guessed.",
+            trace,
+        )
+    if reason == "quest_not_found":
+        fragment = chain.get("fragment") or focus_title
+        return (
+            f"No such quest: {fragment}",
+            f"No quest title in the pinned world layer matches “{fragment}”. "
+            "Reported, not guessed; no chain drawn.",
+            trace,
+        )
+    return (
+        f"No quest chain for {focus_title}",
+        f"The chain could not be answered as asked. Reason: {reason}.",
+        trace,
+    )
+
+
 def _ask_projection(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connection | None = None) -> tuple[dict, dict | None]:
     """`(http_payload, raw_engine_view)`: the payload applies the §1.1
     envelope rule (`view` null off answered/partial); SSR dispatch renders
@@ -4804,7 +5101,9 @@ def _ask_projection(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Co
     intent = result.get("intent")
     build, hotfix, exported_at = _ask_build(schema.meta(conn))
 
-    if intent == "route_flight":
+    if intent == "chain":
+        main, body, trace = _ask_chain_view(result, build, hotfix)
+    elif intent == "route_flight":
         main, body, trace = _ask_route_view(result, build, hotfix)
     elif intent == "area":
         main, body, trace = _ask_area_view(result, build, hotfix)

@@ -915,13 +915,16 @@
             ]
           },
           "view": {
-            "description": "Typed view envelope (brief §1.1): present only when `status` is `answered` or `partial`, otherwise null. Kinds: `area` and `route` (`mode: flight`); `map` and `chain` views land in later cards under the same shared fields (`kind`, `alt`, `rows`, `total_matching`, `cap`, `truncated`, `gaps`, `provenance`). Suggestions stay suggestions and never become the answer. No other top-level key is added.",
+            "description": "Typed view envelope (brief §1.1): present only when `status` is `answered` or `partial`, otherwise null. Kinds: `area`, `route` (`mode: flight`), and `chain` (no mode); the `map` view lands in a later card under the same shared fields (`kind`, `alt`, `rows`, `total_matching`, `cap`, `truncated`, `gaps`, `provenance`). Suggestions stay suggestions and never become the answer. No other top-level key is added.",
             "anyOf": [
               {
                 "$ref": "#/components/schemas/AskAreaView"
               },
               {
                 "$ref": "#/components/schemas/AskRouteView"
+              },
+              {
+                "$ref": "#/components/schemas/AskChainView"
               },
               {
                 "type": "null"
@@ -1868,6 +1871,289 @@
             "enum": [
               "flight_time_unavailable",
               "cost_is_currency"
+            ]
+          },
+          "count": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "AskChainView": {
+        "type": "object",
+        "description": "Typed `chain` answer (no mode): a layered quest-relations graph over the static world layer. Mirrored relation pairs are deduplicated/oriented by the declared edge policy (corroborated inverse pairs win; ties break toward `next_in_chain` forward); solid edges are `next_in_chain`/`pre_quest_single`, dashed edges are breadcrumbs or a broken cycle back-edge. `nodes` carry longest-path `col`/`row` layers; `rows` is one row per shown node (the no-JS table/list). Relations are static layer semantics, never verified \"requires\" (`static_relation_layer_only`). At most 200 nodes and 400 edges are shown; on cap `truncated` is true and `total_matching` keeps the pre-cap node count. Present only on answered/partial; ambiguous and not-found chain queries carry `view: null` and never a graphic.",
+        "required": [
+          "kind",
+          "focus_quest",
+          "nodes",
+          "edges",
+          "has_cycle",
+          "rows",
+          "total_matching",
+          "cap",
+          "alt",
+          "truncated",
+          "gaps",
+          "provenance"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "chain"
+            ]
+          },
+          "alt": {
+            "type": "string",
+            "maxLength": 240,
+            "description": "Graphic text alternative (also the SVG aria-label); deterministic, no timestamps."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when the node/edge cap cut the graph; `total_matching` keeps the pre-cap count."
+          },
+          "provenance": {
+            "type": "array",
+            "description": "Human-readable provider/build strings.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "total_matching": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Total chain nodes before the cap."
+          },
+          "cap": {
+            "type": "integer",
+            "description": "Node cap (200)."
+          },
+          "focus_quest": {
+            "$ref": "#/components/schemas/AskChainQuest"
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AskChainNode"
+            }
+          },
+          "edges": {
+            "type": "array",
+            "maxItems": 400,
+            "items": {
+              "$ref": "#/components/schemas/AskChainEdge"
+            }
+          },
+          "has_cycle": {
+            "type": "boolean",
+            "description": "True when a cycle survived dedupe and its smallest back-edge was broken (rendered dashed, named in `gaps` as `chain_cycle`)."
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AskChainRow"
+            }
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AskChainGap"
+            }
+          }
+        }
+      },
+      "AskChainQuest": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "level",
+          "zone"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "level": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "zone": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "World-layer quest zone id exactly as recorded (may be a negative quest-sort id); null when not recorded."
+          }
+        }
+      },
+      "AskChainNode": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "level",
+          "zone",
+          "col",
+          "row"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "level": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "zone": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "col": {
+            "type": "integer",
+            "description": "Longest-path layer (0-based) within the shown graph."
+          },
+          "row": {
+            "type": "integer",
+            "description": "Position within the layer, ordered by quest id (0-based)."
+          }
+        }
+      },
+      "AskChainEdge": {
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "relation",
+          "style"
+        ],
+        "properties": {
+          "from": {
+            "type": "integer",
+            "description": "Source quest id."
+          },
+          "to": {
+            "type": "integer",
+            "description": "Target quest id."
+          },
+          "relation": {
+            "type": "string",
+            "enum": [
+              "next_in_chain",
+              "pre_quest_single",
+              "breadcrumb",
+              "breadcrumb_for"
+            ]
+          },
+          "style": {
+            "type": "string",
+            "enum": [
+              "solid",
+              "dashed"
+            ],
+            "description": "Solid for next/pre relations; dashed for breadcrumbs and broken cycle back-edges."
+          }
+        }
+      },
+      "AskChainRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "level",
+          "zone",
+          "next",
+          "prev",
+          "relations"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "level": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "zone": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "next": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Quest ids this quest links forward to in the shown graph, sorted."
+          },
+          "prev": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Quest ids linking into this quest in the shown graph, sorted."
+          },
+          "relations": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "next_in_chain",
+                "pre_quest_single",
+                "breadcrumb",
+                "breadcrumb_for"
+              ]
+            },
+            "description": "Distinct relation names on shown edges touching this node, sorted."
+          }
+        }
+      },
+      "AskChainGap": {
+        "type": "object",
+        "required": [
+          "code",
+          "count"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "static_relation_layer_only",
+              "chain_no_prerequisites",
+              "chain_no_successors",
+              "chain_no_relations",
+              "chain_cycle"
             ]
           },
           "count": {
