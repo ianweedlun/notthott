@@ -7,10 +7,14 @@ ID/name specificity, de-duplicates by entity, merges all kinds, and keeps a
 balanced (fair-share) share of each kind present.
 
 Kind order extends owner decision D1 (items-first across tiers) to the world
-kinds: ``item < spell < quest < npc < object < item_set < dungeon``.
+kinds: ``item < spell < quest < npc < object < zone < item_set < dungeon``.
+Zones take the same tiering as every other kind (exact ID > exact name >
+prefix > substring within the kind order, and exact-ID across kinds per
+D1); the fair-share reserve guarantees a zone hit a slot on the capped
+page alongside the other kinds.
 """
 
-KIND_ORDER = ("item", "spell", "quest", "npc", "object", "item_set", "dungeon")
+KIND_ORDER = ("item", "spell", "quest", "npc", "object", "zone", "item_set", "dungeon")
 
 
 def _score(name: str | None, ident: int, query: str) -> int:
@@ -44,6 +48,7 @@ def merge_search_rows(
     quest_candidates: list[tuple[str | None, int]] | None = None,
     npc_candidates: list[tuple[str | None, int]] | None = None,
     object_candidates: list[tuple[str | None, int]] | None = None,
+    zone_candidates: list[tuple[str | None, int]] | None = None,
     item_set_candidates: list[tuple[str | None, int]] | None = None,
     dungeon_candidates: list[tuple[str | None, int]] | None = None,
     candidates_by_kind: dict[str, list[tuple[str | None, int]]] | None = None,
@@ -83,6 +88,8 @@ def merge_search_rows(
         by_kind.setdefault("npc", list(npc_candidates))
     if object_candidates is not None:
         by_kind.setdefault("object", list(object_candidates))
+    if zone_candidates is not None:
+        by_kind.setdefault("zone", list(zone_candidates))
     if item_set_candidates is not None:
         by_kind.setdefault("item_set", list(item_set_candidates))
     if dungeon_candidates is not None:
