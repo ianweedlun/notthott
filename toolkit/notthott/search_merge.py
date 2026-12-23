@@ -7,10 +7,10 @@ ID/name specificity, de-duplicates by entity, merges all kinds, and keeps a
 balanced (fair-share) share of each kind present.
 
 Kind order extends owner decision D1 (items-first across tiers) to the world
-kinds: ``item < spell < quest < npc < object``.
+kinds: ``item < spell < quest < npc < object < item_set``.
 """
 
-KIND_ORDER = ("item", "spell", "quest", "npc", "object")
+KIND_ORDER = ("item", "spell", "quest", "npc", "object", "item_set")
 
 
 def _score(name: str | None, ident: int, query: str) -> int:
@@ -44,6 +44,7 @@ def merge_search_rows(
     quest_candidates: list[tuple[str | None, int]] | None = None,
     npc_candidates: list[tuple[str | None, int]] | None = None,
     object_candidates: list[tuple[str | None, int]] | None = None,
+    item_set_candidates: list[tuple[str | None, int]] | None = None,
     candidates_by_kind: dict[str, list[tuple[str | None, int]]] | None = None,
 ) -> list[tuple[str, int, str | None]]:
     """Return (kind, id, name) rows capped at *limit*.
@@ -81,6 +82,8 @@ def merge_search_rows(
         by_kind.setdefault("npc", list(npc_candidates))
     if object_candidates is not None:
         by_kind.setdefault("object", list(object_candidates))
+    if item_set_candidates is not None:
+        by_kind.setdefault("item_set", list(item_set_candidates))
     if query is None or limit is None:
         raise TypeError("merge_search_rows requires query and limit")
 
