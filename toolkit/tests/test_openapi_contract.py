@@ -104,6 +104,7 @@ class ContractTests(unittest.TestCase):
                 "/zones/{zoneId}",
                 "/api/v1/dungeons/{mapId}",
                 "/api/v1/item-sets/{itemSetId}",
+                "/api/v1/reputation",
                 "/api/v1/search",
                 "/api/v1/ask",
                 "/api/v1/manifest",
@@ -138,6 +139,8 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(set(ask), {"200", "400", "429", "503"})
         manifest = self.spec["paths"]["/api/v1/manifest"]["get"]["responses"]
         self.assertEqual(set(manifest), {"200", "503"})
+        reputation = self.spec["paths"]["/api/v1/reputation"]["get"]["responses"]
+        self.assertEqual(set(reputation), {"200", "400", "503"})
 
     def test_zone_name_fields_documented(self):
         for schema_name in ("QuestRecord", "NpcRecord", "ObjectRecord"):
