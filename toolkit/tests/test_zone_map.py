@@ -443,6 +443,69 @@ class RenderTests(unittest.TestCase):
             table_rows = len(_re.findall(rf'id="pin-{layer_id}-\d+-\d+-row"', html))
             self.assertEqual(table_rows, layer["total"], layer_id)
 
+    def _expected_count_line(self, selected):
+        from collections import Counter
+        counts = Counter()
+        for layer in self.data["layers"]:
+            if layer["id"] not in selected:
+                continue
+            for pin in layer["pins"]:
+                counts[pin["kind"]] += 1
+        if not counts:
+            return "0 pins"
+        parts = " · ".join(
+            f"{n} {kind}{'' if n == 1 else 's'}"
+            for kind, n in sorted(counts.items(), key=lambda kv: -kv[1]))
+        return f"{sum(counts.values())} pins — {parts}"
+
+    def test_density_s2_count_line_and_one_disclosure(self):
+        html = zone_map.render_zone_map_html(
+            self.data, set(zone_map.LAYER_IDS), has_art=True, zone_id=44)
+        # Count line is computed from the rendered (layer-filtered) rows.
+        self.assertIn(
+            f'<p class="zone-pin-counts">'
+            f'{self._expected_count_line(set(zone_map.LAYER_IDS))}</p>', html)
+        # Exactly one closed disclosure holds the pin table + layer notes.
+        self.assertEqual(html.count("<details>"), 1)
+        self.assertIn(
+            "<details><summary>Full pin table and map provenance</summary>",
+            html)
+        head, _, tail = html.partition("<details>")
+        # Primary path: map figure, zoom controls, count line, and the
+        # layer provenance tokens stay visible before the disclosure.
+        self.assertIn('<img src="/map-art/1433.png"', head)
+        self.assertIn("data-zoom-in", head)
+        self.assertIn("zone-pin-counts", head)
+        self.assertIn("world:questie 5a68449a (target 1.60.1.69893)", head)
+        self.assertIn("art: client 1.60.1.71619 (display-only)", head)
+        # Behind the disclosure: layer notes, truncated note, full table.
+        self.assertNotIn("TaxiNodes excluded", head)
+        self.assertIn("TaxiNodes excluded", tail)
+        self.assertIn("not all pins shown", tail)
+        self.assertIn('id="pin-givers-777-149-row"', tail)
+        self.assertLess(html.index("<details>"),
+                        html.index('class="zone-pin-table"'))
+        self.assertGreater(html.index("</details>"),
+                           html.index('id="pin-givers-777-149-row"'))
+
+    def test_density_s2_count_line_reflects_layer_filter(self):
+        html = zone_map.render_zone_map_html(
+            self.data, {"givers"}, has_art=True, zone_id=44)
+        import re as _re
+        match = _re.search(r'<p class="zone-pin-counts">(.*?)</p>', html)
+        self.assertIsNotNone(match)
+        self.assertEqual(
+            match.group(1), self._expected_count_line({"givers"}))
+        self.assertNotIn("quest ender", match.group(1))
+
+    def test_density_s2_empty_selection_keeps_empty_state_visible(self):
+        html = zone_map.render_zone_map_html(
+            self.data, set(), has_art=True, zone_id=44)
+        self.assertIn('<p class="zone-pin-counts">0 pins</p>', html)
+        head = html.partition("<details>")[0]
+        self.assertIn(
+            "No pins in the selected layers for this zone.", head)
+
     def test_focus_highlight_and_notes(self):
         html = zone_map.render_zone_map_html(
             self.data, {"givers", "enders"}, has_art=True, zone_id=44,
