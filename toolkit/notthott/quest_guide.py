@@ -833,6 +833,6 @@ def render_zone_html(zone_id: int, quests: list[dict], *, zone_name: str | None 
                    "recorded in this zone.</p>")
     return (
         f'<div class="wrap-detail"><div class="crumb"><a href="/">Home</a>'
-        f'<span class="sep">›</span>Zone {zone_id}</div>'
+        f'<span class="sep" aria-hidden="true">›</span>Zone {zone_id}</div>'
         f"<h1>{heading}</h1>" + subline + state_html + map_html
         + "<h2>Quests in this zone</h2>" + listing + "</div>")

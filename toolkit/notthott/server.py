@@ -168,7 +168,8 @@ _SHELL_CSS = """
     --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, monospace;
   }
   body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
-    background: var(--bg); color: var(--fg); line-height: 1.55; -webkit-font-smoothing: antialiased; }
+    background: var(--bg); color: var(--fg); line-height: 1.55; -webkit-font-smoothing: antialiased;
+    text-wrap: pretty; }
   a { color: var(--accent); }
   nav.top { border-bottom: 1px solid var(--line); background: rgba(13,14,17,.92); position: sticky; top: 0; z-index: 40; }
   .nav-inner { max-width: 1040px; margin: 0 auto; padding: 0 24px; min-height: 52px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
@@ -177,7 +178,7 @@ _SHELL_CSS = """
   .miniwrap { position: relative; width: 300px; margin-left: 8px; }
   .minibar { display: flex; align-items: center; background: var(--panel); border: 1px solid var(--line);
     border-radius: 999px; padding: 4px 6px 4px 14px; transition: border-color .15s; min-height: 36px; }
-  .minibar:focus-within { border-color: var(--accent); outline: 1px solid rgba(94,185,138,.35); outline-offset: 2px; }
+  .minibar:focus-within { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 2px; }
   .minibar input { flex: 1; background: transparent; border: 0; outline: 0; color: var(--fg); font-size: 13.5px; font-family: inherit; padding: 6px 0; min-width: 0; min-height: 24px; }
   .minibar input::placeholder { color: #868b93; }
   .mpill { font-size: 12px; font-weight: 700; letter-spacing: .06em; border-radius: 999px; padding: 6px 12px; min-height: 24px;
@@ -194,6 +195,7 @@ _SHELL_CSS = """
     text-decoration: none; border-bottom: 1px solid var(--line); cursor: pointer; min-height: 24px; }
   .mrow:last-child, .row:last-child { border-bottom: 0; }
   .mrow:hover, .row:hover { background: var(--panel2); }
+  .mrow.active, .row.active, .ask-row.active { background: var(--panel2); outline: 2px solid var(--accent); outline-offset: -2px; }
   .mrow:focus-visible, .row:focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
   .maskrow, .ask-row { background: linear-gradient(90deg, var(--accent-dim), transparent 70%); }
   .ask-row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; cursor: pointer; text-decoration: none;
@@ -241,7 +243,7 @@ _SHELL_CSS = """
   .omniwrap { position: relative; max-width: 620px; margin: 34px auto 0; }
   .omni { display: flex; align-items: center; background: var(--panel); border: 1px solid var(--line);
     border-radius: 999px; padding: 5px 6px 5px 22px; transition: border-color .15s; min-height: 44px; }
-  .omni:focus-within { border-color: var(--accent); outline: 1px solid rgba(94,185,138,.35); outline-offset: 3px; }
+  .omni:focus-within { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 3px; }
   .omni .icon { color: var(--dim); font-size: 15px; width: 20px; flex: none; }
   .omni input { flex: 1; background: transparent; border: 0; outline: 0; font-size: 16.5px; color: var(--fg);
     font-family: inherit; padding: 10px 4px; min-width: 0; min-height: 24px; }
@@ -269,7 +271,7 @@ _SHELL_CSS = """
   .crumb { font-size: 13px; color: #a7adb6; overflow-wrap: anywhere; }
   .crumb a { color: #b6bbc3; text-decoration: none; display: inline-block; padding: 8px 4px; min-height: 24px; }
   .crumb a:hover { color: var(--accent); }
-  .crumb .sep { margin: 0 7px; color: var(--line2); }
+  .crumb .sep { margin: 0 7px; color: #6b7078; }
   .rhead { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-top: 26px; }
   .rcount { font-size: 17px; font-weight: 650; }
   .rcount .n { color: var(--accent); font-variant-numeric: tabular-nums; }
@@ -281,10 +283,11 @@ _SHELL_CSS = """
   .tab.on { color: var(--accent); background: var(--panel2); border-color: var(--line2); }
   .tab .cnt { font-family: var(--mono); font-size: 12px; color: var(--dim); margin-left: 5px; }
   .tab.on .cnt { color: var(--accent); }
-  .results { margin-top: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); overflow: hidden; }
+  .results { margin-top: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); overflow: hidden; list-style: none; }
+  .results li { margin: 0; }
   .srow { display: flex; align-items: center; gap: 12px; padding: 11px 18px; border-bottom: 1px solid var(--line);
     color: inherit; text-decoration: none; min-height: 24px; }
-  .srow:last-child { border-bottom: 0; }
+  .results li:last-child .srow { border-bottom: 0; }
   .srow:hover { background: var(--panel2); }
   .srow .kind { font-family: var(--mono); font-size: 12px; color: var(--dim); border: 1px solid var(--line);
     border-radius: 5px; padding: 3px 7px; text-transform: uppercase; letter-spacing: .05em; min-width: 46px; text-align: center; flex: none; }
@@ -307,6 +310,7 @@ _SHELL_CSS = """
     color: #8a8172; font-size: 20px; font-weight: 700; background: linear-gradient(180deg, #23262c, #1a1d22); }
   .ttcard .tt-icon img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .ttcard h1 { font-size: 15.5px; font-weight: 650; padding-right: 6px; }
+  .ttcard.spell h1 { font-size: 21px; }
   .ttcard .tt-type { color: #b6bbc3; font-size: 12.5px; margin-top: 3px; }
   .ttcard .tt-line { color: var(--fg); margin-top: 3px; }
   .ttcard .tt-line.req { color: var(--amber); }
@@ -427,6 +431,7 @@ _SHELL_CSS = """
   .step b { color: var(--fg); display: block; }
   .two-col { display: grid; grid-template-columns: 1.5fr 1fr; gap: 22px; align-items: start; }
   .muted { color: var(--muted); }
+  p, .firstline, .a-body, .state .m, .tt-desc { text-wrap: pretty; }
   .missing { color: #f0a3a3; }
   .empty { color: var(--muted); font-style: italic; }
   .error { color: #f0a3a3; }
@@ -499,6 +504,7 @@ _SHELL_JS = r"""
   }
   function iconTile(iconId, cls) {
     var tile = el('span', cls || 'mtile');
+    tile.setAttribute('aria-hidden', 'true');
     tile.appendChild(el('span', 'noicon', '?'));
     if (iconId && ICON_PREFIX) {
       var im = document.createElement('img');
@@ -518,6 +524,40 @@ _SHELL_JS = r"""
     var clearBtn = wrap.querySelector('.qclear');
     var form = wrap.querySelector('form');
     var timer = null;
+    var activeIdx = -1;
+    if (drop) {
+      drop.setAttribute('role', 'listbox');
+      if (!drop.id) drop.id = 'omnibar-listbox';
+      input.setAttribute('role', 'combobox');
+      input.setAttribute('aria-haspopup', 'listbox');
+      input.setAttribute('aria-autocomplete', 'list');
+      input.setAttribute('aria-controls', drop.id);
+      input.setAttribute('aria-expanded', 'false');
+    }
+    function options() {
+      return drop ? Array.prototype.slice.call(drop.querySelectorAll('[role="option"]')) : [];
+    }
+    function clearActive() {
+      activeIdx = -1;
+      options().forEach(function (o) { o.classList.remove('active'); o.setAttribute('aria-selected', 'false'); });
+      input.removeAttribute('aria-activedescendant');
+    }
+    function setActive(i) {
+      var opts = options();
+      if (!opts.length) return;
+      activeIdx = ((i % opts.length) + opts.length) % opts.length;
+      opts.forEach(function (o, j) {
+        var on = j === activeIdx;
+        o.classList.toggle('active', on);
+        o.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      input.setAttribute('aria-activedescendant', opts[activeIdx].id);
+    }
+    function closeList() {
+      if (drop) drop.classList.remove('show');
+      input.setAttribute('aria-expanded', 'false');
+      clearActive();
+    }
     function setPill(q) {
       if (!pill) return;
       var ask = isQuestion(q);
@@ -536,6 +576,8 @@ _SHELL_JS = r"""
       drop.textContent = '';
       if (isQuestion(q)) {
         var ar = el('a', 'ask-row');
+        ar.setAttribute('role', 'option');
+        ar.setAttribute('aria-selected', 'false');
         ar.href = '/ask?q=' + encodeURIComponent(q);
         ar.appendChild(el('span', 'tag', 'Ask'));
         ar.appendChild(el('span', 'q', '\u201C' + q + '\u201D'));
@@ -547,6 +589,8 @@ _SHELL_JS = r"""
       }
       results.slice(0, 8).forEach(function (r) {
         var a = el('a', (drop.classList.contains('minidrop') ? 'mrow' : 'row'));
+        a.setAttribute('role', 'option');
+        a.setAttribute('aria-selected', 'false');
         a.href = r.path || ('/' + (ROUTES[r.kind] || 'items') + '/' + encodeURIComponent(r.id));
         a.appendChild(iconTile(r.icon_id, drop.classList.contains('minidrop') ? 'mtile' : 'ric'));
         var kind = el('span', 'kind' + (r.kind === 'spell' ? ' spell' : ''), r.kind);
@@ -561,7 +605,10 @@ _SHELL_JS = r"""
       var va = el('a', 'viewall', 'View all search results \u2192');
       va.href = '/search?q=' + encodeURIComponent(q);
       drop.appendChild(va);
+      options().forEach(function (o, i) { o.id = drop.id + '-opt-' + i; });
+      clearActive();
       drop.classList.add('show');
+      input.setAttribute('aria-expanded', 'true');
     }
     setPill(input.value);
     function syncClear() {
@@ -585,7 +632,7 @@ _SHELL_JS = r"""
     if (clearBtn) clearBtn.addEventListener('click', function () {
       input.value = '';
       if (timer) clearTimeout(timer);
-      closeDrop(drop);
+      closeList();
       setPill('');
       syncClear();
       var hint = document.getElementById('askHint');
@@ -602,7 +649,8 @@ _SHELL_JS = r"""
       var hint = document.getElementById('askHint');
       if (hint) hint.classList.toggle('show', isQuestion(q));
       if (timer) clearTimeout(timer);
-      if (!q.trim()) { closeDrop(drop); return; }
+      clearActive();
+      if (!q.trim()) { closeList(); return; }
       timer = setTimeout(function () {
         fetch('/api/v1/search?q=' + encodeURIComponent(q.trim()) + '&limit=8')
           .then(function (r) { return r.ok ? r.json() : { results: [] }; })
@@ -610,16 +658,44 @@ _SHELL_JS = r"""
           .catch(function () { /* dropdown is a preview; the page still submits */ });
       }, 150);
     });
+    if (drop) drop.addEventListener('mouseover', function (ev) {
+      var row = ev.target.closest ? ev.target.closest('[role="option"]') : null;
+      if (row) { var i = options().indexOf(row); if (i >= 0) setActive(i); }
+    });
     input.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Escape') closeDrop(drop);
-      if (ev.key === 'Enter' && !form) { ev.preventDefault(); go(input.value); }
+      var opts = options();
+      var open = drop && drop.classList.contains('show');
+      if (ev.key === 'ArrowDown' && opts.length) {
+        ev.preventDefault();
+        if (!open) { drop.classList.add('show'); input.setAttribute('aria-expanded', 'true'); }
+        setActive(activeIdx + 1);
+      } else if (ev.key === 'ArrowUp' && opts.length) {
+        ev.preventDefault();
+        if (!open) { drop.classList.add('show'); input.setAttribute('aria-expanded', 'true'); }
+        setActive(activeIdx < 0 ? opts.length - 1 : activeIdx - 1);
+      } else if (ev.key === 'Home' && opts.length && open) {
+        ev.preventDefault(); setActive(0);
+      } else if (ev.key === 'End' && opts.length && open) {
+        ev.preventDefault(); setActive(opts.length - 1);
+      } else if (ev.key === 'Escape') {
+        closeList();
+      } else if (ev.key === 'Enter') {
+        if (activeIdx >= 0 && opts[activeIdx]) {
+          ev.preventDefault();
+          window.location.href = opts[activeIdx].href;
+        } else if (!form) { ev.preventDefault(); go(input.value); }
+      }
     });
     if (pill) pill.addEventListener('click', function () { go(input.value); });
     if (form) form.addEventListener('submit', function (ev) {
-      if (isQuestion(input.value)) { ev.preventDefault(); go(input.value); }
+      var opts = options();
+      if (activeIdx >= 0 && opts[activeIdx] && drop.classList.contains('show')) {
+        ev.preventDefault();
+        window.location.href = opts[activeIdx].href;
+      } else if (isQuestion(input.value)) { ev.preventDefault(); go(input.value); }
     });
     document.addEventListener('click', function (ev) {
-      if (!wrap.contains(ev.target)) closeDrop(drop);
+      if (!wrap.contains(ev.target)) closeList();
     });
   }
   document.querySelectorAll('.omni input, .minibar input').forEach(wire);
@@ -647,7 +723,9 @@ _SHELL_JS = r"""
       document.querySelectorAll('.tab[data-f]').forEach(function (t) { t.classList.toggle('on', t === tab); });
       var f = tab.getAttribute('data-f');
       document.querySelectorAll('.srow[data-kind]').forEach(function (r) {
-        r.style.display = (f === 'all' || r.getAttribute('data-kind') === f) ? '' : 'none';
+        var show = (f === 'all' || r.getAttribute('data-kind') === f) ? '' : 'none';
+        r.style.display = show;
+        if (r.parentElement && r.parentElement.tagName === 'LI') r.parentElement.style.display = show;
       });
     });
   });
@@ -896,7 +974,7 @@ def _embed_html(build_version: str) -> str:
     )
     body = f"""
 <div class="wrap-detail">
-<div class="crumb"><a href="/">Home</a><span class="sep">›</span>Embed</div>
+<div class="crumb"><a href="/">Home</a><span class="sep" aria-hidden="true">›</span>Embed</div>
 <h1 style="margin-top:20px">Embeddable tooltips</h1>
 <p style="margin-top:10px;font-size:15px">Mark any link with a <code>data-notthott</code>
 attribute and load one script. Hovering, focusing, or (on touch screens) tapping the
@@ -952,7 +1030,7 @@ def _html_page(title: str, body: str, *, drawer_html: str = "", icons_enabled: b
 <nav class="top">
   <div class="nav-inner">
     <a class="logo" href="/">Notth<em>ott</em></a>
-    <div class="miniwrap"><div class="minibar"><input type="text" placeholder="Search, or ask…" autocomplete="off" spellcheck="false" aria-label="Search, or ask"><button type="button" class="mpill" aria-label="Search">SEARCH</button></div><div class="minidrop"></div></div>
+    <div class="miniwrap"><div class="minibar"><input type="text" placeholder="Search, or ask…" autocomplete="off" spellcheck="false" aria-label="Search, or ask" role="combobox" aria-expanded="false" aria-haspopup="listbox" aria-autocomplete="list" aria-controls="omnibar-listbox-mini"><button type="button" class="mpill" aria-label="Search">SEARCH</button></div><div class="minidrop" id="omnibar-listbox-mini" role="listbox"></div></div>
     <span class="navlinks"><a href="/quests">Quests</a><a href="/spells">Spells</a><a href="/items">Items</a><a href="/npcs">NPCs</a><a href="/objects">Objects</a><a href="/zones">Zones</a><a href="/dungeons">Dungeons</a><a href="/item-sets">Sets</a><a href="/ask">Ask</a><a href="/corrections">Corrections</a><a class="navsec" href="/embed">Embed</a><a class="navsec" href="/api/v1/openapi.json">API</a></span>
     <button type="button" class="build-chip" id="buildBtn" aria-expanded="false" aria-controls="drawer"><span class="pulse"></span>Details</button>
   </div>
@@ -1370,7 +1448,7 @@ def _icon_tile_html(icon_id: object, css_class: str = "ric", *, icons_enabled: b
             f'<img src="/icons/{icon_id}.png" alt="" '
             'onerror="this.remove()">'
         )
-    return f'<span class="{css_class}">{inner}</span>'
+    return f'<span class="{css_class}" aria-hidden="true">{inner}</span>'
 
 
 def _quality_style(quality_id: object) -> str:
@@ -1382,11 +1460,11 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
     form = (
         '<div class="omniwrap"><form class="omni" method="get" action="/search">'
         '<span class="icon" aria-hidden="true">⌕</span>'
-        f'<input name="q" value="{escape(query, quote=True)}" placeholder="Search, or ask a question…" autocomplete="off" spellcheck="false" aria-label="Search, or ask">'
+        f'<input name="q" value="{escape(query, quote=True)}" placeholder="Search, or ask a question…" autocomplete="off" spellcheck="false" aria-label="Search, or ask" role="combobox" aria-expanded="false" aria-haspopup="listbox" aria-autocomplete="list" aria-controls="omnibar-listbox-hero">'
         '<button type="button" class="qclear" aria-label="Clear search" title="Clear search">×</button>'
         f'<button type="button" class="mode-pill{" ask" if _question_like(query) else ""}">{"ASK" if _question_like(query) else "SEARCH"}</button>'
         "<kbd>/</kbd></form>"
-        '<div class="drop"></div></div>'
+        '<div class="drop" id="omnibar-listbox-hero" role="listbox"></div></div>'
     )
     hint = (
         '<div class="ask-hint show">That reads like a <b>question</b> — the omnibar above answers '
@@ -1396,8 +1474,8 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
     # Live question hint target for pages where the query is not (yet) a question.
     hint = hint.replace('class="ask-hint"', 'class="ask-hint" id="askHint"', 1) if 'id="askHint"' not in hint else hint
     crumb = (
-        '<div class="crumb"><a href="/">Home</a><span class="sep">›</span>Search'
-        + (f'<span class="sep">›</span><span class="here">“{escape(query)}”</span>' if query.strip() else "")
+        '<div class="crumb"><a href="/">Home</a><span class="sep" aria-hidden="true">›</span>Search'
+        + (f'<span class="sep" aria-hidden="true">›</span><span class="here">“{escape(query)}”</span>' if query.strip() else "")
         + "</div>"
     )
     if not query.strip():
@@ -1461,11 +1539,11 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
         style = _quality_style(hit.get("quality_id")) if kind == "item" else ' style="color:#8fb3e8"'
         dep = '<span class="dep">DEPRECATED</span>' if ask_engine.is_deprecated_name(name) else ""
         row_html.append(
-            f'<a class="srow" data-kind="{escape(kind)}" href="{escape(str(hit.get("path") or _record_path(kind, int(hit["id"]))))}">'
+            f'<li><a class="srow" data-kind="{escape(kind)}" href="{escape(str(hit.get("path") or _record_path(kind, int(hit["id"]))))}">'
             f'{_icon_tile_html(hit.get("icon_id"), icons_enabled=icons_enabled)}'
             f'<span class="kind{" spell" if kind == "spell" else ""}">{escape(kind)}</span>'
             f'<span class="n"{style}>{escape(name)}</span>{dep}'
-            f'<span class="id">#{int(hit["id"])}</span></a>'
+            f'<span class="id">#{int(hit["id"])}</span></a></li>'
         )
     head = (
         '<div class="rhead"><span class="rcount"><span class="n">' + str(total) + "</span> result"
@@ -1487,7 +1565,7 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
     )
     return (
         f'<div class="wrap-detail">{crumb}<h1>Search</h1>{form}{hint}{head}{tabs}'
-        f'<div class="results">{"".join(row_html)}</div>'
+        f'<ul class="results" role="list">{"".join(row_html)}</ul>'
         f'<div class="capnote">{summary}</div></div>'
     )
 
@@ -1608,7 +1686,7 @@ def _detail_html(conn: sqlite3.Connection, kind: str, ident: int, rec: dict, *, 
     if rec["availability"] == "partial" or rec.get("missing"):
         tt_lines.append('<div class="tt-partial">Some fields are not in this export — see below.</div>')
     ttcard = (
-        '<div class="ttcard"><div class="tt-head">' + icon
+        '<div class="ttcard' + ('' if is_item else ' spell') + '"><div class="tt-head">' + icon
         + f"<h1{h1_style}>{escape(str(name))}</h1></div>"
         + f'<div class="tt-type">{escape(type_line)}</div>'
         + "".join(tt_lines) + "</div>"
@@ -1724,8 +1802,8 @@ def _detail_html(conn: sqlite3.Connection, kind: str, ident: int, rec: dict, *, 
 
     crumb_parts = [f'<a href="/search">{"Items" if is_item else "Spells"}</a>']
     if is_item and class_word:
-        crumb_parts.append(f'<span class="sep">›</span>{escape(class_word)}')
-    crumb_parts.append(f'<span class="sep">›</span>{escape(str(name))}')
+        crumb_parts.append(f'<span class="sep" aria-hidden="true">›</span>{escape(class_word)}')
+    crumb_parts.append(f'<span class="sep" aria-hidden="true">›</span>{escape(str(name))}')
     crumb = f'<div class="crumb">{"".join(crumb_parts)}</div>'
 
     correction_field = "description" if is_item else "description"
@@ -2249,7 +2327,7 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
     h1_name = _qescape(title) if title else "not available"
     # No quest list page exists, so the parent kind is plain text (QA-05).
     crumb = (
-        '<div class="crumb">Quests<span class="sep">›</span>'
+        '<div class="crumb">Quests<span class="sep" aria-hidden="true">›</span>'
         f"{h1_name}</div>"
     )
     body = f"""
@@ -2424,7 +2502,7 @@ def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str,
     # No NPC/object list page exists, so the parent kind is plain text (QA-05).
     parent_label = "NPCs" if is_npc else "Objects"
     crumb = (
-        f'<div class="crumb">{parent_label}<span class="sep">›</span>'
+        f'<div class="crumb">{parent_label}<span class="sep" aria-hidden="true">›</span>'
         f"{display_name}</div>"
     )
     body = f"""
@@ -2525,15 +2603,15 @@ def _dungeon_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enab
             boss = enc.get("boss_npc")
             if boss:
                 items.append(
-                    f'<li>{enc_name} — <a href="/npcs/{boss["id"]}">'
+                    f'<li>{enc_name}: <a href="/npcs/{boss["id"]}">'
                     f'{_qescape(boss["name"] or str(boss["id"]))}</a> '
-                    '<span class="muted">(derived_name_match — exact-name match, '
+                    '<span class="muted">(derived_name_match: exact-name match, '
                     "not an identity claim)</span></li>"
                 )
             else:
                 items.append(
                     f"<li>{enc_name} "
-                    '<span class="muted">— no exact-name world NPC match</span></li>'
+                    '<span class="muted">: no exact-name world NPC match</span></li>'
                 )
         encounters_html = f"<ul>{''.join(items)}</ul>"
 
@@ -2583,7 +2661,7 @@ def _dungeon_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enab
 
     body = f"""
 <div class="wrap-detail">
-<div class="crumb">Dungeons<span class="sep">›</span>{display_name}</div>
+<div class="crumb">Dungeons<span class="sep" aria-hidden="true">›</span>{display_name}</div>
 <h1>{display_name}</h1>
 <p class="firstline">{_qescape(first_line)}</p>
 {_badge(rec['availability'])}
@@ -2691,7 +2769,7 @@ def _item_set_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_ena
         prov_rows += f"<tr><th>members</th><td>named from {_qescape(source)}</td></tr>"
 
     crumb = (
-        '<div class="crumb">Item sets<span class="sep">›</span>'
+        '<div class="crumb">Item sets<span class="sep" aria-hidden="true">›</span>'
         f"{display_name}</div>"
     )
     body = f"""
@@ -2837,7 +2915,7 @@ def _index_html(kind: str, rows, total, page: int, per_page: int = INDEX_PER_PAG
                 unavailable: bool = False) -> str:
     label = INDEX_LABELS[kind]
     plural = INDEX_PLURALS[kind]
-    crumb = f'<div class="crumb"><a href="/">Home</a><span class="sep">›</span>{escape(label)}</div>'
+    crumb = f'<div class="crumb"><a href="/">Home</a><span class="sep" aria-hidden="true">›</span>{escape(label)}</div>'
     if unavailable:
         body = (
             f'<div class="wrap-wide">{crumb}<h1 style="margin-top:20px">{escape(label)}</h1>'
@@ -2850,13 +2928,13 @@ def _index_html(kind: str, rows, total, page: int, per_page: int = INDEX_PER_PAG
         start = (page - 1) * per_page + 1
         end = start + len(rows) - 1
         rows_html = "".join(
-            f'<a class="srow" href="/{plural}/{ident}">'
+            f'<li><a class="srow" href="/{plural}/{ident}">'
             f'<span class="kind">{escape(label.upper())}</span>'
             f'<span class="n">{escape(str(name)) if name else "(name not available)"}</span>'
-            f'<span class="id">#{ident}</span></a>'
+            f'<span class="id">#{ident}</span></a></li>'
             for ident, name in rows
         )
-        listing = f'<div class="results" style="margin-top:18px">{rows_html}</div>'
+        listing = f'<ul class="results" role="list" style="margin-top:18px">{rows_html}</ul>'
         meta = (f'<p class="rmeta" style="margin-top:12px">Showing <strong>{start}–{end}</strong> '
                 f'of <strong>{total:,}</strong> {escape(label.lower())}</p>')
     else:
@@ -2908,10 +2986,10 @@ def _home_html(conn: sqlite3.Connection, world: bool = False, counts: dict | Non
 <p class="sub">Or do search — the bar below does both, and always tells you where the answer came from.</p>
 <div class="omniwrap"><form class="omni" method="get" action="/search">
 <span class="icon" aria-hidden="true">⌕</span>
-<input name="q" placeholder="Search, or ask a question…" autocomplete="off" spellcheck="false" aria-label="Search, or ask">
+<input name="q" placeholder="Search, or ask a question…" autocomplete="off" spellcheck="false" aria-label="Search, or ask" role="combobox" aria-expanded="false" aria-haspopup="listbox" aria-autocomplete="list" aria-controls="omnibar-listbox-hero">
 <button type="button" class="qclear" aria-label="Clear search" title="Clear search">×</button>
 <button type="button" class="mode-pill">SEARCH</button><kbd>/</kbd></form>
-<div class="drop"></div>
+<div class="drop" id="omnibar-listbox-hero" role="listbox"></div>
 <div class="examples">
 <button type="button" class="ex" data-q="thunderfury">thunderfury</button>
 <button type="button" class="ex" data-q="worn shortsword">worn shortsword</button>
@@ -2928,10 +3006,10 @@ def _ask_html(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connecti
     form = (
         '<div class="omniwrap" style="margin-top:18px"><form class="omni" method="get" action="/ask">'
         '<span class="icon" aria-hidden="true">⌕</span>'
-        f'<input name="q" value="{escape(query, quote=True)}" placeholder="Ask a question…" autocomplete="off" spellcheck="false" aria-label="Ask a question">'
+        f'<input name="q" value="{escape(query, quote=True)}" placeholder="Ask a question…" autocomplete="off" spellcheck="false" aria-label="Ask a question" role="combobox" aria-expanded="false" aria-haspopup="listbox" aria-autocomplete="list" aria-controls="omnibar-listbox-hero">'
         '<button type="button" class="qclear" aria-label="Clear search" title="Clear search">×</button>'
         '<button type="button" class="mode-pill ask">ASK</button><kbd>/</kbd></form>'
-        '<div class="drop"></div></div>'
+        '<div class="drop" id="omnibar-listbox-hero" role="listbox"></div></div>'
     )
     examples = (
         '<div class="examples left">'
@@ -2940,7 +3018,7 @@ def _ask_html(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connecti
         '<button type="button" class="ex q" data-q="compare Worn Shortsword and Worn Wooden Shield">compare Worn Shortsword and Worn Wooden Shield</button>'
         "</div>"
     )
-    crumb = '<div class="crumb"><a href="/">Home</a><span class="sep">›</span>Ask</div>'
+    crumb = '<div class="crumb"><a href="/">Home</a><span class="sep" aria-hidden="true">›</span>Ask</div>'
     head = crumb + "<h1>Ask</h1>" + form
     if not query.strip():
         return (
@@ -3000,7 +3078,7 @@ def _corrections_html(params: dict) -> str:
     sel_spell = " selected" if kind == "spell" else ""
     return f"""
 <div class="wrap-wide">
-<div class="crumb"><span>Admin</span><span class="sep">›</span><span>Corrections</span></div>
+<div class="crumb"><span>Admin</span><span class="sep" aria-hidden="true">›</span><span>Corrections</span></div>
 <h1>Corrections</h1>
 <p class="sub left">Structured proposals go in, a human decides, and every decision is appended to an audit log. No value on a record page is ever rewritten in place.</p>
 <details><summary>How this works</summary>
