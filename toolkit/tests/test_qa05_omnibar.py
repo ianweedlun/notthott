@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -30,6 +31,7 @@ EXPECTED_ROUTES = {
     "quest": "quests",
     "npc": "npcs",
     "object": "objects",
+    "dungeon": "dungeons",
 }
 
 
@@ -39,6 +41,23 @@ class Qa05Base(unittest.TestCase):
         root = Path(self.tmp.name)
         self.db = str(root / "export.sqlite")
         make_client_db(self.db)
+        # Local dungeon-scope rows so the RED-12-1 dungeon kind is exercised
+        # by the six-kind routing assertions below (shared fixture untouched).
+        _conn = sqlite3.connect(self.db)
+        try:
+            _conn.executescript(
+                """
+                CREATE TABLE Map (ID INTEGER, MapName_lang TEXT, InstanceType INTEGER,
+                                  AreaTableID INTEGER);
+                CREATE TABLE DungeonEncounter (ID INTEGER, Name_lang TEXT, MapID INTEGER,
+                                               DifficultyID INTEGER, OrderIndex INTEGER);
+                INSERT INTO Map VALUES (36, 'Synthetic Dungeon', 1, 0);
+                INSERT INTO DungeonEncounter VALUES (1, 'Synthetic Dungeon Boss', 36, 0, 0);
+                """
+            )
+            _conn.commit()
+        finally:
+            _conn.close()
         self.world = str(root / "world.sqlite")
         make_world_db(self.world)
         self.audit = str(root / "corrections.jsonl")
