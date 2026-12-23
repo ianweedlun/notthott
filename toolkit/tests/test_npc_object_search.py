@@ -684,7 +684,7 @@ class OpenApiWorldRecordTests(NpcObjectSearchBase):
             {
                 "/api/v1/items/{itemId}", "/api/v1/spells/{spellId}",
                 "/api/v1/quests/{questId}", "/api/v1/npcs/{npcId}",
-                "/api/v1/objects/{objectId}", "/zones/{zoneId}", "/api/v1/dungeons/{mapId}", "/api/v1/item-sets/{itemSetId}",
+                "/api/v1/objects/{objectId}", "/zones/{zoneId}", "/api/v1/dungeons/{mapId}", "/api/v1/item-sets/{itemSetId}", "/api/v1/reputation",
                 "/api/v1/search",
                 "/api/v1/ask", "/api/v1/manifest",
                 "/api/v1/openapi.json", "/embed/tooltips.js", "/embed",

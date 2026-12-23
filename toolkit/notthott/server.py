@@ -119,6 +119,7 @@ DEFAULT_RATE_LIMITS = {
     "dungeon_detail": 60,
     "item_set_detail": 60,
     "manifest": 30,
+    "reputation": 60,
     "correction": 5,
     "admin": 10,
 }
@@ -509,6 +510,25 @@ _SHELL_CSS = """
   .bfilters .bf-btn { background: var(--panel2); color: var(--fg); border: 1px solid var(--line2);
     border-radius: 8px; padding: 7px 14px; min-height: 28px; font-family: inherit; font-size: 13px; cursor: pointer; }
   .bfilters .bf-clear { font-size: 13px; padding: 6px 2px; }
+  .rep-tablewrap { margin-top: 16px; }
+  .rep-table th { width: auto; font-size: 12.5px; }
+  .rep-table td { font-size: 13.5px; }
+  .rep-table .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rep-id { font-family: var(--mono); font-size: 12.5px; color: var(--muted); }
+  .rep-chip { display: inline-block; font-family: var(--mono); font-size: 11.5px; color: var(--muted); border: 1px solid var(--line2); border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
+  .rep-internal { display: inline-block; font-family: var(--mono); font-size: 11px; color: var(--dim); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; margin-left: 8px; white-space: nowrap; vertical-align: middle; }
+  .rep-gap { color: var(--amber); }
+  .rep-prov { margin-top: 14px; }
+  .rep-prov p { margin-top: 8px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+  .rep-prov code { font-family: var(--mono); font-size: 12px; color: var(--fg); }
+  @media (max-width: 640px) {
+    .rep-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .rep-table, .rep-table tbody, .rep-table tr, .rep-table td { display: block; width: 100%; }
+    .rep-table tr { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: 8px 14px; margin-bottom: 10px; }
+    .rep-table td { border-bottom: 0; padding: 5px 0; }
+    .rep-table td::before { content: attr(data-label); display: block; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); margin-bottom: 2px; }
+    .rep-table .num { white-space: normal; }
+  }
   .srow .bdet { color: var(--dim); font-size: 12.5px; min-width: 0; overflow-wrap: anywhere; }
   footer .disclaimer { max-width: 72ch; margin: 12px auto 0; line-height: 1.6; }
   li { margin-left: 1.2rem; }
@@ -1099,7 +1119,7 @@ def _html_page(title: str, body: str, *, drawer_html: str = "", icons_enabled: b
   <div class="nav-inner">
     <a class="logo" href="/">Notth<em>ott</em></a>
     <div class="miniwrap"><div class="minibar"><input type="text" placeholder="Search, or ask…" autocomplete="off" spellcheck="false" aria-label="Search, or ask" role="combobox" aria-expanded="false" aria-haspopup="listbox" aria-autocomplete="list" aria-controls="omnibar-listbox-mini"><button type="button" class="mpill" aria-label="Search">SEARCH</button></div><div class="minidrop" id="omnibar-listbox-mini" role="listbox"></div></div>
-    <span class="navlinks"><a href="/quests">Quests</a><a href="/spells">Spells</a><a href="/items">Items</a><a href="/npcs">NPCs</a><a href="/objects">Objects</a><a href="/zones">Zones</a><a href="/dungeons">Dungeons</a><a href="/item-sets">Sets</a><a href="/ask">Ask</a><a href="/corrections">Corrections</a><a class="navsec" href="/embed">Embed</a><a class="navsec" href="/api/v1/openapi.json">API</a></span>
+    <span class="navlinks"><a href="/quests">Quests</a><a href="/spells">Spells</a><a href="/items">Items</a><a href="/npcs">NPCs</a><a href="/objects">Objects</a><a href="/zones">Zones</a><a href="/dungeons">Dungeons</a><a href="/item-sets">Sets</a><a href="/reputation">Reputation</a><a href="/ask">Ask</a><a href="/corrections">Corrections</a><a class="navsec" href="/embed">Embed</a><a class="navsec" href="/api/v1/openapi.json">API</a></span>
     <button type="button" class="build-chip" id="buildBtn" aria-expanded="false" aria-controls="drawer"><span class="pulse"></span>Details</button>
   </div>
   <div class="drawer" id="drawer">{drawer_html}</div>
@@ -3933,6 +3953,671 @@ def _browse_html(kind: str, rows, total, page: int, per_page: int, spec: list,
             f'{meta}{form}{note}{listing}{pager}</div>')
 
 
+# --- Reputation hub + API (REPUTATION-PAGES-BRIEF R1, §4.2/§5/§11.1) ---
+# One synthesised value per field: faction rows and counts come from the
+# client export; the reputation-reward list is the Oracle synthesis
+# (chosen world:questie). The API/HTML expose only `conflict: true` plus
+# counts for ledger disagreements, never the losing layer's values.
+# Faction detail (/factions/{id}) is R2, so R1 rows do not link there.
+
+REP_INTERNAL_IDS = frozenset([*range(1, 10), 14, 2794, 2795])
+_GIVER_KIND_ROUTES = {"npc": "npcs", "item": "items", "object": "objects"}
+_GIVER_KIND_LABELS = {"npc": "NPC", "item": "Item", "object": "Object"}
+
+
+def _rep_parse_pairs(raw: object) -> list[tuple[int, object]]:
+    """Oracle reputation_rewards JSON -> [(faction_id, amount)], deduped."""
+    try:
+        value = json.loads(raw) if isinstance(raw, str) else raw
+    except (TypeError, ValueError):
+        return []
+    pairs: list[tuple[int, object]] = []
+    seen: set[int] = set()
+    if not isinstance(value, list):
+        return pairs
+    for entry in value:
+        if isinstance(entry, dict):
+            fid, amount = entry.get("faction"), entry.get("amount")
+        elif isinstance(entry, (list, tuple)) and len(entry) == 2:
+            fid, amount = entry[0], entry[1]
+        else:
+            continue
+        if not isinstance(fid, int) or isinstance(fid, bool) or fid in seen:
+            continue
+        seen.add(fid)
+        pairs.append((fid, amount))
+    return pairs
+
+
+def _rep_parse_people(raw: object) -> list[dict]:
+    """Oracle givers/finishers JSON -> [{id, kind}] for known kinds only."""
+    try:
+        value = json.loads(raw) if isinstance(raw, str) else raw
+    except (TypeError, ValueError):
+        return []
+    out: list[dict] = []
+    if isinstance(value, list):
+        for entry in value:
+            if (isinstance(entry, dict) and isinstance(entry.get("id"), int)
+                    and not isinstance(entry.get("id"), bool)
+                    and entry.get("kind") in _GIVER_KIND_ROUTES):
+                out.append({"id": int(entry["id"]), "kind": entry["kind"]})
+    return out
+
+
+def _rep_fmt_amount(value: object) -> str:
+    if value is None:
+        return "—"
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
+def _rep_int_or_none(value: object) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str):
+        try:
+            return int(value)
+        except ValueError:
+            return None
+    return None
+
+
+def _reputation_data(client_conn, oracle_conn) -> dict | None:
+    """One-pass reputation dataset, or None when a required layer is absent.
+
+    Faction aggregates (distinct rep quests, pairs, conflicted quests) are
+    computed in the same single pass over the Oracle lists; no per-faction
+    queries. Returns API-shaped faction/quest rows plus global counts.
+    """
+    if client_conn is None or oracle_conn is None:
+        return None
+    if "ID" not in _table_columns(client_conn, "Faction"):
+        return None
+    oracle_cols = _table_columns(oracle_conn, "quests")
+    if not {"id", "reputation_rewards"}.issubset(oracle_cols):
+        return None
+    try:
+        faction_raw = [dict(r) for r in client_conn.execute(
+            "SELECT ID, Name_lang, Description_lang, ReputationIndex, "
+            "ParentFactionID FROM Faction ORDER BY ID ASC")]
+    except sqlite3.Error:
+        return None
+
+    def _count_by(table: str, key_col: str, where: str = "") -> dict[int, int]:
+        if key_col not in _table_columns(client_conn, table):
+            return {}
+        try:
+            return {int(r[0]): int(r[1]) for r in client_conn.execute(
+                f"SELECT {key_col}, COUNT(*) FROM {table} {where} "
+                f"GROUP BY {key_col}")}
+        except sqlite3.Error:
+            return {}
+
+    template_counts = _count_by("FactionTemplate", "Faction", "WHERE Faction > 0")
+    item_link_counts = _count_by("ItemSparse", "MinFactionID", "WHERE MinFactionID > 0")
+    faction_names: dict[int, str | None] = {}
+    factions: list[dict] = []
+    faction_by_id: dict[int, dict] = {}
+    for row in faction_raw:
+        fid = _rep_int_or_none(row.get("ID"))
+        if fid is None:
+            continue
+        name_raw = row.get("Name_lang")
+        name = name_raw if isinstance(name_raw, str) and name_raw != "" else None
+        description = row.get("Description_lang")
+        if description is None:
+            description_state = "missing"
+        elif description == "":
+            description_state = "empty"
+        else:
+            description_state = "present"
+        parent_id = _rep_int_or_none(row.get("ParentFactionID")) or 0
+        entry = {
+            "id": fid,
+            "name": name,
+            "description": description,
+            "description_state": description_state,
+            "reputation_index": _rep_int_or_none(row.get("ReputationIndex")),
+            "parent_id": parent_id,
+            "parent_name": None,
+            "template_rows": template_counts.get(fid, 0),
+            "item_link_rows": item_link_counts.get(fid, 0),
+            "rep_quest_count": 0,
+            "rep_pair_count": 0,
+            "conflict_quest_count": 0,
+            "internal_template": fid in REP_INTERNAL_IDS,
+        }
+        factions.append(entry)
+        faction_by_id[fid] = entry
+        faction_names[fid] = name
+    for entry in factions:
+        if entry["parent_id"]:
+            entry["parent_name"] = faction_names.get(entry["parent_id"])
+
+    questv2_ids: set[int] = set()
+    if "ID" in _table_columns(client_conn, "QuestV2"):
+        try:
+            questv2_ids = {int(r[0]) for r in client_conn.execute("SELECT ID FROM QuestV2")}
+        except sqlite3.Error:
+            questv2_ids = set()
+    zone_names = _zone_name_map(client_conn)
+
+    conflict_ids: set[int] = set()
+    conflict_rules: object = None
+    if _table_columns(oracle_conn, "oracle_conflicts"):
+        try:
+            where = "WHERE field = 'reputation_rewards'"
+            if "kind" in _table_columns(oracle_conn, "oracle_conflicts"):
+                where += " AND kind = 'quest'"
+            for r in oracle_conn.execute(
+                    f"SELECT entity_id, rules_version FROM oracle_conflicts {where}"):
+                qid = _rep_int_or_none(r[0])
+                if qid is not None:
+                    conflict_ids.add(qid)
+                    if conflict_rules is None and r[1] is not None:
+                        conflict_rules = r[1]
+        except sqlite3.Error:
+            conflict_ids = set()
+
+    wanted = ["id", "title", "level", "zone", "zone_name", "givers",
+              "finishers", "reputation_rewards", "reputation_rewards_src"]
+    select_cols = [c for c in wanted if c in oracle_cols]
+    try:
+        oracle_rows = [dict(r) for r in oracle_conn.execute(
+            f"SELECT {', '.join(select_cols)} FROM quests ORDER BY id ASC")]
+    except sqlite3.Error:
+        return None
+
+    quests: list[dict] = []
+    total_pairs = 0
+    rep_faction_ids: set[int] = set()
+    for row in oracle_rows:
+        qid = _rep_int_or_none(row.get("id"))
+        if qid is None:
+            continue
+        pairs = _rep_parse_pairs(row.get("reputation_rewards"))
+        if not pairs:
+            continue
+        total_pairs += len(pairs)
+        is_conflict = qid in conflict_ids
+        rewards = [{
+            "faction_id": fid,
+            "faction_name": faction_names.get(fid),
+            "amount": amount,
+        } for fid, amount in pairs]
+        for fid, _amount in pairs:
+            rep_faction_ids.add(fid)
+            agg = faction_by_id.get(fid)
+            if agg is not None:
+                agg["rep_quest_count"] += 1
+                agg["rep_pair_count"] += 1
+                if is_conflict:
+                    agg["conflict_quest_count"] += 1
+        zone_id = _rep_int_or_none(row.get("zone"))
+        zone_name = row.get("zone_name")
+        if not (isinstance(zone_name, str) and zone_name != ""):
+            zone_name = zone_names.get(zone_id) if zone_id is not None else None
+            if not zone_name:
+                zone_name = None
+        title = row.get("title")
+        quests.append({
+            "id": qid,
+            "title": title if isinstance(title, str) and title != "" else None,
+            "level": _rep_int_or_none(row.get("level")),
+            "zone_id": zone_id,
+            "zone_name": zone_name,
+            "in_client": qid in questv2_ids,
+            "reputation_rewards": rewards,
+            "conflict": is_conflict,
+            "rules_version": conflict_rules,
+            "givers": _rep_parse_people(row.get("givers")),
+            "finishers": _rep_parse_people(row.get("finishers")),
+        })
+
+    try:
+        ometa = schema._oracle_meta(oracle_conn)
+    except Exception:
+        ometa = {}
+    builds = ometa.get("builds") or {}
+    try:
+        client_meta = schema.meta(client_conn)
+    except Exception:
+        client_meta = {}
+    rules_version = ometa.get("rules_version") or conflict_rules
+    if rules_version is not None:
+        rules_version = str(rules_version)
+    for quest in quests:
+        if quest["rules_version"] is None:
+            quest["rules_version"] = rules_version
+    factions_with_rep = sum(1 for f in factions if f["rep_quest_count"] > 0)
+    counts = {
+        "factions": len(factions),
+        "factions_with_rep_quests": factions_with_rep,
+        "factions_zero_rep_quests": len(factions) - factions_with_rep,
+        "rep_quests": len(quests),
+        "rep_pairs": total_pairs,
+        "distinct_rep_factions": len(rep_faction_ids),
+        "conflict_quests": sum(1 for q in quests if q["conflict"]),
+        "conflict_free_quests": 0,
+        "in_client_rep_quests": sum(1 for q in quests if q["in_client"]),
+        "world_only_rep_quests": 0,
+        "internal_template_factions": sum(1 for f in factions if f["internal_template"]),
+    }
+    counts["conflict_free_quests"] = counts["rep_quests"] - counts["conflict_quests"]
+    counts["world_only_rep_quests"] = counts["rep_quests"] - counts["in_client_rep_quests"]
+    return {
+        "factions": factions,
+        "quests": quests,
+        "counts": counts,
+        "client_build": client_meta.get("build_version"),
+        "client_locale": client_meta.get("locale"),
+        "rules_version": rules_version,
+        "questie_build": builds.get("world:questie"),
+        "polestar_build": builds.get("world:polestar"),
+    }
+
+
+def _rep_parse_params(qs: dict, data: dict):
+    """(params, errors, error_codes) — invalid values are 400s, never 500s."""
+    def raw(key: str) -> str:
+        vals = qs.get(key) or []
+        return vals[0].strip() if vals else ""
+
+    errors: list[str] = []
+    codes: list[str] = []
+
+    def fail(code: str, message: str) -> None:
+        codes.append(code)
+        errors.append(message)
+
+    view = raw("view") or "factions"
+    if view not in ("factions", "quests"):
+        fail("invalid_view", f"Unknown view “{view}”. Use view=factions or view=quests.")
+        view = "factions"
+    page_raw = raw("page")
+    page = 1
+    if page_raw:
+        if not _INT_RE.match(page_raw) or int(page_raw) < 1:
+            fail("invalid_page", f"Page must be a positive whole number (got “{page_raw}”).")
+        else:
+            page = int(page_raw)
+    size_raw = raw("page_size")
+    page_size = INDEX_PER_PAGE
+    if size_raw:
+        if not _INT_RE.match(size_raw) or not (1 <= int(size_raw) <= BROWSE_MAX_PAGE_SIZE):
+            fail("invalid_page_size",
+                 f"Page size must be between 1 and {BROWSE_MAX_PAGE_SIZE} (got “{size_raw}”).")
+        else:
+            page_size = int(size_raw)
+    sort = raw("sort") or "id"
+    allowed_sorts = ("id", "name", "rep_quests") if view == "factions" else ("id", "level", "title")
+    if sort not in allowed_sorts:
+        fail("invalid_sort",
+             f"Unknown sort “{sort}” for the {view} view. Use one of: {', '.join(allowed_sorts)}.")
+
+    def int_param(key: str, label: str) -> int | None:
+        value_raw = raw(key)
+        if value_raw == "":
+            return None
+        if not _INT_RE.match(value_raw):
+            fail(f"invalid_{key}", f"{label} must be a whole number (got “{value_raw}”).")
+            return None
+        return int(value_raw)
+
+    parent = int_param("parent", "Parent faction") if view == "factions" else None
+    min_rep = int_param("min_rep_quests", "Minimum rep quests") if view == "factions" else None
+    faction = int_param("faction", "Faction") if view == "quests" else None
+    faction_ids = {f["id"] for f in data["factions"]}
+    rep_faction_ids = {f["id"] for f in data["factions"] if f["rep_quest_count"] > 0}
+    if view == "factions" and parent is not None:
+        if parent < 0:
+            fail("invalid_parent", "Parent faction must not be negative.")
+            parent = None
+        elif parent != 0 and parent not in faction_ids:
+            fail("invalid_parent", f"Unknown parent faction “{parent}”: no such faction in this export.")
+            parent = None
+    if view == "factions" and min_rep is not None and min_rep < 0:
+        fail("invalid_min_rep_quests", "Minimum rep quests must not be negative.")
+        min_rep = None
+    if view == "quests" and faction is not None:
+        if faction not in rep_faction_ids:
+            fail("invalid_faction",
+                 f"Unknown faction “{faction}” for this filter: no reputation-reward quests for it.")
+            faction = None
+
+    def bool_param(key: str, label: str) -> bool | None:
+        value_raw = raw(key)
+        if value_raw == "":
+            return None
+        if value_raw not in ("0", "1"):
+            fail(f"invalid_{key}", f"{label} must be 1 or 0 (got “{value_raw}”).")
+            return None
+        return value_raw == "1"
+
+    in_client = bool_param("in_client", "In client") if view == "quests" else None
+    conflict = bool_param("conflict", "Conflict") if view == "quests" else None
+    params = {
+        "view": view, "page": page, "page_size": page_size, "sort": sort,
+        "q": raw("q"), "parent": parent, "min_rep_quests": min_rep,
+        "faction": faction, "in_client": in_client, "conflict": conflict,
+    }
+    params["filtered"] = any([
+        params["q"], parent is not None, min_rep is not None,
+        faction is not None, in_client is not None, conflict is not None,
+    ])
+    return params, errors, codes
+
+
+def _rep_apply(data: dict, params: dict) -> list[dict]:
+    if params["view"] == "factions":
+        rows = list(data["factions"])
+        if params["q"]:
+            needle = params["q"].lower()
+            rows = [r for r in rows if r["name"] and needle in r["name"].lower()]
+        if params["parent"] is not None:
+            rows = [r for r in rows if r["parent_id"] == params["parent"]]
+        if params["min_rep_quests"] is not None:
+            rows = [r for r in rows if r["rep_quest_count"] >= params["min_rep_quests"]]
+        if params["sort"] == "name":
+            rows.sort(key=lambda r: (r["name"] is None, (r["name"] or "").lower(), r["id"]))
+        elif params["sort"] == "rep_quests":
+            rows.sort(key=lambda r: (-r["rep_quest_count"], r["id"]))
+        else:
+            rows.sort(key=lambda r: r["id"])
+        return rows
+    rows = list(data["quests"])
+    if params["faction"] is not None:
+        fid = params["faction"]
+        rows = [r for r in rows
+                if any(e["faction_id"] == fid for e in r["reputation_rewards"])]
+    if params["q"]:
+        needle = params["q"].lower()
+        rows = [r for r in rows
+                if str(r["id"]) == params["q"]
+                or (r["title"] and needle in r["title"].lower())]
+    if params["in_client"] is not None:
+        rows = [r for r in rows if r["in_client"] == params["in_client"]]
+    if params["conflict"] is not None:
+        rows = [r for r in rows if r["conflict"] == params["conflict"]]
+    if params["sort"] == "level":
+        rows.sort(key=lambda r: (r["level"] is None, r["level"] or 0, r["id"]))
+    elif params["sort"] == "title":
+        rows.sort(key=lambda r: (r["title"] is None, (r["title"] or "").lower(), r["id"]))
+    else:
+        rows.sort(key=lambda r: r["id"])
+    return rows
+
+
+def _rep_href(params: dict, page: int) -> str:
+    items: list[tuple[str, object]] = [("view", params["view"])]
+    if params["q"]:
+        items.append(("q", params["q"]))
+    if params["view"] == "factions":
+        if params["parent"] is not None:
+            items.append(("parent", params["parent"]))
+        if params["min_rep_quests"] is not None:
+            items.append(("min_rep_quests", params["min_rep_quests"]))
+    else:
+        if params["faction"] is not None:
+            items.append(("faction", params["faction"]))
+        if params["in_client"] is not None:
+            items.append(("in_client", 1 if params["in_client"] else 0))
+        if params["conflict"] is not None:
+            items.append(("conflict", 1 if params["conflict"] else 0))
+    if params["sort"] != "id":
+        items.append(("sort", params["sort"]))
+    items.append(("page", page))
+    if params["page_size"] != INDEX_PER_PAGE:
+        items.append(("page_size", params["page_size"]))
+    return "/reputation?" + urlencode(items)
+
+
+def _rep_zero_cell(count: int) -> str:
+    if count == 0:
+        return '<span class="muted">none recorded</span>'
+    return f"{count:,}"
+
+
+def _rep_people_html(entries: list, label: str) -> str:
+    if not entries:
+        return ""
+    links = ", ".join(
+        f'<a href="/{_GIVER_KIND_ROUTES[e["kind"]]}/{e["id"]}">'
+        f'{_GIVER_KIND_LABELS[e["kind"]]} {e["id"]}</a>'
+        for e in entries)
+    return f"<span>{escape(label)}: {links}</span>"
+
+
+def _reputation_html(data: dict | None, params: dict | None = None,
+                     page_rows: list | None = None, total: int = 0,
+                     pages: int = 0) -> str:
+    crumb = ('<div class="crumb"><a href="/">Home</a>'
+             '<span class="sep" aria-hidden="true">›</span>Reputation</div>')
+    head = f'<div class="wrap-wide">{crumb}<h1 style="margin-top:20px">Reputation</h1>'
+    if data is None or params is None:
+        return (head + '<p class="empty-note">The reputation index is not available in this '
+                "build: its data layer is not wired or not readable here.</p></div>")
+    counts = data["counts"]
+    view = params["view"]
+    tabs = (
+        '<div class="tabs" role="navigation" aria-label="Reputation views">'
+        f'<a class="tab{" on" if view == "factions" else ""}" href="/reputation">Factions'
+        f'<span class="cnt">{counts["factions"]:,}</span></a>'
+        f'<a class="tab{" on" if view == "quests" else ""}" href="/reputation?view=quests">Quests'
+        f'<span class="cnt">{counts["rep_quests"]:,}</span></a></div>'
+    )
+    scope = (f'<p class="rmeta" style="margin-top:12px">{counts["factions"]:,} factions in the '
+             f'client export; {counts["rep_quests"]:,} quests carry a reputation-reward list '
+             "in the Oracle synthesis.</p>")
+    questie_build = data.get("questie_build") or "world:questie"
+    polestar_build = data.get("polestar_build") or "world:polestar"
+    rules = data.get("rules_version") or "unknown"
+    client_build = data.get("client_build") or "unknown"
+    client_locale = data.get("client_locale") or "unknown"
+    provenance = (
+        '<details class="rep-prov"><summary>Where this came from</summary>'
+        f"<p>Faction rows, template counts, and item links: client <code>Faction</code>, "
+        f"<code>FactionTemplate</code>, and <code>ItemSparse</code> (build "
+        f"{escape(str(client_build))}, locale {escape(str(client_locale))}). "
+        f"Reputation rewards: Oracle synthesis <code>quests.reputation_rewards</code>, "
+        f"chosen layer world:questie (build {escape(str(questie_build))}), rules version "
+        f"{escape(str(rules))}. The client export stores no quest-keyed faction reward, "
+        "so every reward list here is that world-layer synthesis.</p>"
+        f"<p>A “ledger conflict” marker means the Oracle ledger records a disagreement "
+        f"with the Polestar list (build {escape(str(polestar_build))}) for that quest. "
+        "Only the marker and counts are shown here; the other layer’s values are not. "
+        "In-client flags check the client <code>QuestV2</code> table in this export.</p>"
+        "</details>"
+    )
+
+    def option(value: object, label: str, selected: bool) -> str:
+        return (f'<option value="{escape(str(value), quote=True)}"'
+                f'{" selected" if selected else ""}>{escape(label)}</option>')
+
+    controls = f'<input type="hidden" name="view" value="{view}">'
+    if view == "factions":
+        controls += (
+            f'<label>Search factions<input type="text" name="q" '
+            f'value="{escape(params["q"], quote=True)}"></label>'
+            f'<label>Parent faction ID<input type="number" name="parent" inputmode="numeric" '
+            f'value="{params["parent"] if params["parent"] is not None else ""}"></label>'
+            f'<label>At least this many rep quests<input type="number" name="min_rep_quests" '
+            f'inputmode="numeric" value="{params["min_rep_quests"] if params["min_rep_quests"] is not None else ""}"></label>'
+            '<label>Sort<select name="sort">'
+            + option("id", "ID (default)", params["sort"] == "id")
+            + option("name", "Name", params["sort"] == "name")
+            + option("rep_quests", "Most rep quests", params["sort"] == "rep_quests")
+            + "</select></label>"
+        )
+    else:
+        faction_opts = '<option value="">Any faction</option>'
+        for f in data["factions"]:
+            if f["rep_quest_count"] > 0:
+                label = f['name'] or f'Faction {f["id"]}'
+                faction_opts += option(
+                    f["id"], f"{label} ({f['rep_quest_count']:,} quests)",
+                    params["faction"] == f["id"])
+        controls += (
+            f'<label>Faction<select name="faction">{faction_opts}</select></label>'
+            f'<label>Search quests<input type="text" name="q" '
+            f'value="{escape(params["q"], quote=True)}"></label>'
+            '<label>In client export<select name="in_client">'
+            + option("", "Any", params["in_client"] is None)
+            + option("1", "In client export", params["in_client"] is True)
+            + option("0", "Not in client export", params["in_client"] is False)
+            + "</select></label>"
+            '<label>Ledger conflict<select name="conflict">'
+            + option("", "Any", params["conflict"] is None)
+            + option("1", "Ledger conflict", params["conflict"] is True)
+            + option("0", "No conflict", params["conflict"] is False)
+            + "</select></label>"
+            '<label>Sort<select name="sort">'
+            + option("id", "ID (default)", params["sort"] == "id")
+            + option("level", "Level", params["sort"] == "level")
+            + option("title", "Title", params["sort"] == "title")
+            + "</select></label>"
+        )
+    controls += (
+        '<label>Per page<select name="page_size">'
+        + option("25", "25", params["page_size"] == 25)
+        + option("50", "50", params["page_size"] == 50)
+        + option("100", "100", params["page_size"] == 100)
+        + "</select></label>"
+    )
+    clear_href = "/reputation" if view == "factions" else "/reputation?view=quests"
+    form = (f'<form class="bfilters" method="get" action="/reputation">{controls}'
+            f'<button type="submit" class="bf-btn">Filter</button>'
+            f'<a class="bf-clear" href="{clear_href}">Clear filters</a></form>')
+
+    label_noun = "factions" if view == "factions" else "quests"
+    page_rows = page_rows or []
+    if total and page_rows:
+        start = (params["page"] - 1) * params["page_size"] + 1
+        end = start + len(page_rows) - 1
+        meta = (f'<p class="rmeta" style="margin-top:12px">Showing <strong>{start}–{end}</strong> '
+                f'of <strong>{total:,}</strong> {label_noun}</p>')
+    elif total:
+        meta = (f'<p class="rmeta" style="margin-top:12px"><strong>{total:,}</strong> '
+                f"{label_noun}; this page is beyond the last record</p>")
+    else:
+        meta = f'<p class="rmeta" style="margin-top:12px"><strong>0</strong> {label_noun}</p>'
+
+    def td(label: str, content: str, cls: str = "") -> str:
+        cls_attr = f' class="{cls}"' if cls else ""
+        return (f'<td data-label="{escape(label, quote=True)}"{cls_attr}>{content}</td>')
+
+    if view == "factions":
+        headers = ["#", "Faction", "Standing index", "Parent", "Template rows",
+                   "Item links", "Rep quests", "Conflicts"]
+        body_rows = ""
+        for r in page_rows:
+            name_html = escape(r["name"]) if r["name"] else f'Faction {r["id"]} (name not available)'
+            if r["internal_template"]:
+                name_html += ' <span class="rep-internal">internal/template</span>'
+            if not r["parent_id"]:
+                parent_html = "—"
+            elif r["parent_name"]:
+                parent_html = f'{escape(r["parent_name"])} (ID {r["parent_id"]})'
+            else:
+                parent_html = f'Faction {r["parent_id"]} (name not available)'
+            standing = "—" if r["reputation_index"] is None else str(r["reputation_index"])
+            if r["rep_quest_count"] > 0:
+                rep_html = (
+                    f'<a href="{escape(_rep_href({**params, "view": "quests", "faction": r["id"], "q": "", "in_client": None, "conflict": None, "sort": "id", "page": 1}, 1), quote=True)}">'
+                    f'{r["rep_quest_count"]:,}</a>')
+            else:
+                rep_html = _rep_zero_cell(0)
+            cells = (
+                td("#", f'<span class="rep-id">{r["id"]}</span>', "num")
+                + td("Faction", name_html)
+                + td("Standing index", escape(standing), "num")
+                + td("Parent", parent_html)
+                + td("Template rows", _rep_zero_cell(r["template_rows"]), "num")
+                + td("Item links", _rep_zero_cell(r["item_link_rows"]), "num")
+                + td("Rep quests", rep_html, "num")
+                + td("Conflicts", _rep_zero_cell(r["conflict_quest_count"]), "num")
+            )
+            body_rows += f"<tr>{cells}</tr>"
+    else:
+        headers = ["Quest", "Level", "Zone", "Rep", "In client", "Conflict", "Giver/Finisher"]
+        body_rows = ""
+        for r in page_rows:
+            title_html = (f'<a href="/quests/{r["id"]}">{escape(r["title"])}</a>' if r["title"]
+                          else f'<a href="/quests/{r["id"]}">Quest {r["id"]} (name not resolved)</a>')
+            level_html = "—" if r["level"] is None else str(r["level"])
+            if r["zone_id"] is None:
+                zone_html = "—"
+            elif r["zone_name"]:
+                zone_html = f'{escape(r["zone_name"])} (ID {r["zone_id"]})'
+            else:
+                zone_html = f'Zone {r["zone_id"]}'
+            if params["faction"] is not None:
+                match = next((e for e in r["reputation_rewards"]
+                              if e["faction_id"] == params["faction"]), None)
+                if match is None:
+                    rep_html = "—"
+                elif match["faction_name"]:
+                    rep_html = (f'{escape(match["faction_name"])} (ID {match["faction_id"]}): '
+                                f'{escape(_rep_fmt_amount(match["amount"]))}')
+                else:
+                    rep_html = (f'Faction {match["faction_id"]} (name not resolved): '
+                                f'{escape(_rep_fmt_amount(match["amount"]))}')
+            else:
+                n = len(r["reputation_rewards"])
+                rep_html = "1 faction" if n == 1 else f"{n} factions"
+            client_html = ("In client export" if r["in_client"]
+                           else '<span class="rep-gap">Not in this client export</span>')
+            conflict_html = ('<span class="rep-chip">ledger conflict</span>' if r["conflict"] else "—")
+            people_parts = [_rep_people_html(r["givers"], "Giver"),
+                            _rep_people_html(r["finishers"], "Finisher")]
+            people_html = "<br>".join(p for p in people_parts if p)
+            if not people_html:
+                people_html = '<span class="muted">no giver/finisher recorded</span>'
+            cells = (
+                td("Quest", title_html)
+                + td("Level", escape(level_html), "num")
+                + td("Zone", zone_html)
+                + td("Rep", rep_html)
+                + td("In client", client_html)
+                + td("Conflict", conflict_html)
+                + td("Giver/Finisher", people_html)
+            )
+            body_rows += f"<tr>{cells}</tr>"
+
+    if body_rows:
+        thead = "".join(f'<th scope="col">{escape(h)}</th>' for h in headers)
+        listing = (f'<div class="rep-tablewrap"><table class="rep-table">'
+                   f"<thead><tr>{thead}</tr></thead><tbody>{body_rows}</tbody></table></div>")
+    elif total:
+        listing = ('<p class="empty-note">This page is beyond the last record. '
+                   f'<a href="{escape(_rep_href(params, max(1, pages)), quote=True)}">Go to the last page</a> '
+                   "or clear the filters.</p>")
+    elif params["filtered"]:
+        listing = ('<p class="empty-note">No records match these filters. '
+                   f'<a href="{clear_href}">Clear the filters</a> to see every '
+                   f"{label_noun}.</p>")
+    else:
+        listing = '<p class="empty-note">No records in this index.</p>'
+
+    pager = ""
+    if total:
+        links = ""
+        if params["page"] > 1:
+            links += (f'<a class="t" rel="prev" href="{escape(_rep_href(params, params["page"] - 1), quote=True)}">'
+                      "‹ Previous</a>")
+        if params["page"] < pages:
+            links += (f'<a class="t" rel="next" href="{escape(_rep_href(params, params["page"] + 1), quote=True)}">'
+                      "Next ›</a>")
+        if links:
+            pager = (f'<nav class="pager" aria-label="Reputation pages">{links}'
+                     f'<span class="pmeta">Page {params["page"]} of {pages}</span></nav>')
+    return f"{head}{tabs}{scope}{provenance}{form}{meta}{listing}{pager}</div>"
+
+
 def _home_html(conn: sqlite3.Connection, world: bool = False, counts: dict | None = None) -> str:
     srchint = (
         "Search covers items, spells, quests, NPCs, and objects by name or ID, or ask a question. "
@@ -5362,6 +6047,8 @@ class SliceHandler(BaseHTTPRequestHandler):
         return values[0] if values else default
 
     def _route_key(self, path: str) -> str:
+        if path == "/api/v1/reputation" or path in ("/reputation", "/reputation/"):
+            return "reputation"
         if path == "/api/v1/search":
             return "search"
         if path == "/api/v1/ask":
@@ -5761,6 +6448,45 @@ class SliceHandler(BaseHTTPRequestHandler):
                 self._send_html(200, _dungeons_index_html(conn, icons_enabled=bool(self.icons_dir)))
                 return
 
+            if path in ("/reputation", "/reputation/"):
+                rep_oconn = self._open_oracle() if self.oracle_db else None
+                try:
+                    rep_data = _reputation_data(conn, rep_oconn) if rep_oconn is not None else None
+                    if rep_data is None:
+                        rep_body = _reputation_html(None)
+                        self._send_html(200, _html_page(
+                            "Reputation", rep_body,
+                            drawer_html=_banner_html(conn, getattr(self, "code_sha", None)),
+                            icons_enabled=bool(self.icons_dir)))
+                        return
+                    rep_params, rep_errors, _rep_codes = _rep_parse_params(qs, rep_data)
+                    if rep_errors:
+                        _err_items = "".join(f"<li>{escape(e)}</li>" for e in rep_errors)
+                        _err_body = (
+                            '<div class="wrap-wide"><h1 style="margin-top:20px">'
+                            'Invalid filters</h1><p>These filter values could not be '
+                            'applied to the reputation index:</p><ul>' + _err_items + '</ul>'
+                            f'<p><a class="t" href="/reputation">Clear the filters</a></p></div>')
+                        self._send_html(400, _html_page(
+                            "Invalid filters", _err_body,
+                            drawer_html=_banner_html(conn, getattr(self, "code_sha", None)),
+                            icons_enabled=bool(self.icons_dir)))
+                        return
+                    _all_rows = _rep_apply(rep_data, rep_params)
+                    _total = len(_all_rows)
+                    _pages = -(-_total // rep_params["page_size"]) if _total else 0
+                    _start = (rep_params["page"] - 1) * rep_params["page_size"]
+                    _page_rows = _all_rows[_start:_start + rep_params["page_size"]]
+                    rep_body = _reputation_html(rep_data, rep_params, _page_rows, _total, _pages)
+                finally:
+                    if rep_oconn is not None:
+                        rep_oconn.close()
+                self._send_html(200, _html_page(
+                    "Reputation", rep_body,
+                    drawer_html=_banner_html(conn, getattr(self, "code_sha", None)),
+                    icons_enabled=bool(self.icons_dir)))
+                return
+
             _index_kind = {v: k for k, v in INDEX_PLURALS.items()}.get(path.lstrip("/"))
             if _index_kind is not None:
                 if _index_kind == "item_set":
@@ -5867,6 +6593,41 @@ class SliceHandler(BaseHTTPRequestHandler):
                         search_wconn.close()
                 self._send_html(200, _html_page("Search", search_body, drawer_html=_banner_html(conn, getattr(self, "code_sha", None)), icons_enabled=bool(self.icons_dir)))
                 return
+
+            if path == "/api/v1/reputation":
+                rep_oconn = self._open_oracle() if self.oracle_db else None
+                try:
+                    rep_data = _reputation_data(conn, rep_oconn) if rep_oconn is not None else None
+                    if rep_data is None:
+                        self._send_json({"error": self._layer_unavailable_code()}, 503)
+                        return
+                    rep_params, rep_errors, rep_codes = _rep_parse_params(qs, rep_data)
+                    if rep_errors:
+                        self._send_json(
+                            {"error": rep_codes[0], "detail": rep_errors[0]}, 400)
+                        return
+                    _all_rows = _rep_apply(rep_data, rep_params)
+                    _total = len(_all_rows)
+                    _pages = -(-_total // rep_params["page_size"]) if _total else 0
+                    _start = (rep_params["page"] - 1) * rep_params["page_size"]
+                    _page_rows = _all_rows[_start:_start + rep_params["page_size"]]
+                    payload: dict = {
+                        "view": rep_params["view"],
+                        "total": _total,
+                        "page": rep_params["page"],
+                        "page_size": rep_params["page_size"],
+                        "pages": _pages,
+                        "rows": _page_rows,
+                    }
+                    if not rep_params["filtered"]:
+                        # Global scope counts only on the unfiltered list;
+                        # a filtered total must not carry stale globals.
+                        payload["counts"] = dict(rep_data["counts"])
+                    self._send_json(payload)
+                    return
+                finally:
+                    if rep_oconn is not None:
+                        rep_oconn.close()
 
             if path == "/api/v1/search":
                 query = self._one(qs, "q")
