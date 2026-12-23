@@ -48,6 +48,7 @@ KIND_ROUTES = {
     "quest": "quests",
     "npc": "npcs",
     "object": "objects",
+    "item_set": "item-sets",
 }
 RATE_WINDOW_SECONDS = 60.0
 
@@ -477,6 +478,8 @@ _SHELL_CSS = """
     .kindgrid { grid-template-columns: 1fr; }
     .srow, .row, .mrow { flex-wrap: wrap; }
     th { width: auto; }
+    footer { padding-left: 16px; padding-right: 16px; }
+    footer .disclaimer { padding-left: 0; padding-right: 0; }
   }
 """
 
@@ -491,7 +494,7 @@ _SHELL_JS = r"""
     });
   }
   var QUALITY = {0:'#9d9d9d',1:'#ffffff',2:'#1eff00',3:'#3d8fe8',4:'#b06ae8',5:'#ff8000'};
-  var ROUTES = {item: 'items', spell: 'spells', quest: 'quests', npc: 'npcs', object: 'objects'};
+  var ROUTES = {item: 'items', spell: 'spells', quest: 'quests', npc: 'npcs', object: 'objects', item_set: 'item-sets'};
   var ICON_PREFIX = __ICONS_PREFIX__;
   function isQuestion(q) {
     return /\?\s*$/.test(q) || /^\s*(what|who|does|is|how|where|when|which|compare)\b/i.test(q);
@@ -1276,7 +1279,7 @@ def _search_totals_by_kind(
     'shown of total' per kind and agree with the headline total (GREEN-1)."""
     query = query.strip()
     if not query:
-        return {"item": 0, "spell": 0, "quest": 0, "npc": 0, "object": 0}
+        return {"item": 0, "spell": 0, "quest": 0, "npc": 0, "object": 0, "item_set": 0}
     if fts_conn is not None:
         totals = _fts_totals_by_kind(fts_conn, query)
     else:
@@ -1290,9 +1293,59 @@ def _search_totals_by_kind(
             (like, query),
         ).fetchone()
         totals = {"item": int(item_row[0]), "spell": int(spell_row[0])}
+    totals["item_set"] = _item_set_search_total(conn, query)
     if wconn is not None:
         totals.update(_world_search_totals_by_kind(wconn, query))
     return totals
+
+
+def _has_table(conn: sqlite3.Connection, name: str) -> bool:
+    return conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (name,)
+    ).fetchone() is not None
+
+
+def _item_set_candidates(
+    conn: sqlite3.Connection, query: str, limit: int
+) -> list[tuple[str | None, int]]:
+    """Item-set candidates with the same tier ORDER BY as item/spell.
+
+    Cap-before-merge: the SQL is limited to ``limit`` after ordering by
+    exact ID, exact name, prefix, then ID, so a best-tier set cannot be
+    crowded out by lower-ID substring matches before merge_search_rows.
+    """
+    if not _has_table(conn, "ItemSet"):
+        return []
+    like = f"%{query}%"
+    prefix = f"{query}%"
+    return [
+        (row["name"], int(row["id"]))
+        for row in conn.execute(
+            """
+            SELECT COALESCE(Name_lang, '') AS name, ID AS id
+            FROM ItemSet
+            WHERE Name_lang LIKE ? OR CAST(ID AS TEXT) = ?
+            ORDER BY
+              (CAST(ID AS TEXT) = ?) DESC,
+              (lower(COALESCE(Name_lang, '')) = lower(?)) DESC,
+              (COALESCE(Name_lang, '') LIKE ?) DESC,
+              ID
+            LIMIT ?
+            """,
+            (like, query, query, query, prefix, limit),
+        )
+    ]
+
+
+def _item_set_search_total(conn: sqlite3.Connection, query: str) -> int:
+    query = query.strip()
+    if not query or not _has_table(conn, "ItemSet"):
+        return 0
+    row = conn.execute(
+        "SELECT COUNT(DISTINCT ID) FROM ItemSet WHERE Name_lang LIKE ? OR CAST(ID AS TEXT) = ?",
+        (f"%{query}%", query),
+    ).fetchone()
+    return int(row[0])
 
 
 def _search_rows(
@@ -1346,15 +1399,14 @@ def _search_rows(
             (like, query, query, query, prefix, limit),
         )
     ]
+    by_kind: dict[str, list[tuple[str | None, int]]] = {
+        "item": item_candidates,
+        "spell": spell_candidates,
+        "item_set": _item_set_candidates(conn, query, limit),
+    }
     if wconn is not None:
-        world = _world_candidates(wconn, query, limit)
-        return merge_search_rows(
-            item_candidates, spell_candidates, query, limit,
-            quest_candidates=world["quest"],
-            npc_candidates=world["npc"],
-            object_candidates=world["object"],
-        )
-    return merge_search_rows(item_candidates, spell_candidates, query, limit)
+        by_kind.update(_world_candidates(wconn, query, limit))
+    return merge_search_rows(candidates_by_kind=by_kind, query=query, limit=limit)
 
 
 def _search_total(
@@ -1374,6 +1426,23 @@ def _search_total(
     if not query:
         return 0
     like = f"%{query}%"
+    if not _has_table(conn, "ItemSet"):
+        row = conn.execute(
+            """
+            SELECT
+              (SELECT COUNT(DISTINCT i.ID)
+                 FROM Item i LEFT JOIN ItemSparse s ON s.ID = i.ID
+                WHERE s.Display_lang LIKE ? OR CAST(i.ID AS TEXT) = ?)
+            + (SELECT COUNT(DISTINCT s.ID)
+                 FROM Spell s LEFT JOIN SpellName n ON n.ID = s.ID
+                WHERE n.Name_lang LIKE ? OR CAST(s.ID AS TEXT) = ?)
+            """,
+            (like, query, like, query),
+        ).fetchone()
+        total = int(row[0])
+        if wconn is not None:
+            total += _world_search_total(wconn, query)
+        return total
     row = conn.execute(
         """
         SELECT
@@ -1383,8 +1452,11 @@ def _search_total(
         + (SELECT COUNT(DISTINCT s.ID)
              FROM Spell s LEFT JOIN SpellName n ON n.ID = s.ID
             WHERE n.Name_lang LIKE ? OR CAST(s.ID AS TEXT) = ?)
+        + (SELECT COUNT(DISTINCT ID)
+             FROM ItemSet
+            WHERE Name_lang LIKE ? OR CAST(ID AS TEXT) = ?)
         """,
-        (like, query, like, query),
+        (like, query, like, query, like, query),
     ).fetchone()
     total = int(row[0])
     if wconn is not None:
@@ -1407,14 +1479,16 @@ def _merged_search_rows(
     if fts_conn is None:
         return _search_rows(conn, query, limit, wconn)
     base = fts.search(fts_conn, query, limit)
-    if wconn is None:
-        return base
     by_kind: dict[str, list[tuple[str | None, int]]] = {}
     for kind, ident, name in base:
         by_kind.setdefault(kind, []).append((name, ident))
-    world = _world_candidates(wconn, query.strip(), limit)
-    for kind, candidates in world.items():
-        by_kind.setdefault(kind, []).extend(candidates)
+    by_kind.setdefault("item_set", []).extend(
+        _item_set_candidates(conn, query.strip(), limit)
+    )
+    if wconn is not None:
+        world = _world_candidates(wconn, query.strip(), limit)
+        for kind, candidates in world.items():
+            by_kind.setdefault(kind, []).extend(candidates)
     return merge_search_rows(candidates_by_kind=by_kind, query=query.strip(), limit=limit)
 
 
@@ -1425,6 +1499,7 @@ def _merged_search_total(
 ) -> int:
     if fts_conn is not None:
         total = fts.search_total(fts_conn, query)
+        total += _item_set_search_total(conn, query)
         if wconn is not None:
             total += _world_search_total(wconn, query)
         return total
@@ -1525,6 +1600,7 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
     n_quests = sum(1 for h in hits if h["kind"] == "quest")
     n_npcs = sum(1 for h in hits if h["kind"] == "npc")
     n_objects = sum(1 for h in hits if h["kind"] == "object")
+    n_item_sets = sum(1 for h in hits if h["kind"] == "item_set")
     if total > len(rows):
         summary = (
             f"Showing <strong>{len(rows)}</strong> of <strong>{total}</strong> matching records "
@@ -1562,6 +1638,11 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
         f'<button type="button" class="tab on" data-f="all">All<span class="cnt">{len(hits)} of {total}</span></button>'
         f'<button type="button" class="tab" data-f="item">Items<span class="cnt">{n_items} of {totals_by_kind.get("item", n_items)}</span></button>'
         f'<button type="button" class="tab" data-f="spell">Spells<span class="cnt">{n_spells} of {totals_by_kind.get("spell", n_spells)}</span></button>'
+        + (
+            f'<button type="button" class="tab" data-f="item_set">Item sets<span class="cnt">{n_item_sets} of {totals_by_kind.get("item_set", n_item_sets)}</span></button>'
+            if n_item_sets or totals_by_kind.get("item_set")
+            else ""
+        )
         + (
             f'<button type="button" class="tab" data-f="quest">Quests<span class="cnt">{n_quests} of {totals_by_kind.get("quest", n_quests)}</span></button>'
             f'<button type="button" class="tab" data-f="npc">NPCs<span class="cnt">{n_npcs} of {totals_by_kind.get("npc", n_npcs)}</span></button>'
@@ -1640,6 +1721,28 @@ def _item_field_display(field: str, value: object, fields: dict) -> str:
         # player must reach. Say so instead of printing a bare "0".
         return "0 (no minimum level)"
     return _fmt(value)
+
+
+def _item_set_memberships(conn: sqlite3.Connection, item_id: int) -> list[tuple[int, str | None]]:
+    """Sets whose ItemSet.ItemID_* slots contain ``item_id`` (id, name)."""
+    if not _has_table(conn, "ItemSet"):
+        return []
+    try:
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(ItemSet)")]
+        slot_cols = sorted(
+            (c for c in cols if c.startswith("ItemID_") and c[7:].isdigit()),
+            key=lambda c: int(c[7:]),
+        )
+        if not slot_cols:
+            return []
+        cond = " OR ".join(f"{c} = ?" for c in slot_cols)
+        rows = conn.execute(
+            f"SELECT ID, Name_lang FROM ItemSet WHERE {cond} ORDER BY ID",
+            [item_id] * len(slot_cols),
+        ).fetchall()
+    except sqlite3.Error:
+        return []
+    return [(int(r["ID"]), r["Name_lang"]) for r in rows]
 
 
 def _detail_html(conn: sqlite3.Connection, kind: str, ident: int, rec: dict, *, icons_enabled: bool = False, code: dict[str, str] | None = None) -> tuple[int, str]:
@@ -1799,6 +1902,18 @@ def _detail_html(conn: sqlite3.Connection, kind: str, ident: int, rec: dict, *, 
                 "rather than guessed.</td><td>client:SpellEffect</td><td>available</td><td>—</td><td>—</td></tr>"
             )
 
+    item_set_html = ""
+    if is_item:
+        memberships = _item_set_memberships(conn, ident)
+        if memberships:
+            links = ", ".join(
+                f'<a href="/item-sets/{sid}">{_qescape(name) if name else f"Item set {sid}"}</a>'
+                for sid, name in memberships
+            )
+            item_set_html = (
+                f'<section><h2>Item set</h2><p>Part of {links}.</p></section>'
+            )
+
     missing_note = ""
     if rec.get("missing"):
         missing_note = (
@@ -1829,6 +1944,7 @@ def _detail_html(conn: sqlite3.Connection, kind: str, ident: int, rec: dict, *, 
 {extra}
 <div class="grid">{grid_rows}</div>
 {effects_html}
+{item_set_html}
 {missing_note}
 <details><summary>Where this came from</summary><table><tr><th>Field</th><th>Value</th><th>Source</th><th>Status</th><th>Build</th><th>Locale</th></tr>{prov_rows}</table></details>
 <div class="cta"><a class="cbtn" href="/corrections?kind={escape(kind)}&amp;id={ident}&amp;field={escape(correction_field)}">Something wrong? Propose a correction</a><span class="ctatext">A person reviews it first — nothing on this page changes on its own.</span></div>
@@ -2682,12 +2798,53 @@ def _dungeon_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enab
     return 200, _html_page(page_title, body, drawer_html=banner, icons_enabled=icons_enabled)
 
 
+def _item_sets_index_html(conn: sqlite3.Connection) -> tuple[int, str]:
+    """``/item-sets`` index: every set with its member count."""
+    banner = _banner_html(conn)
+    sets: list[tuple[int, str | None, int]] = []
+    if _has_table(conn, "ItemSet"):
+        try:
+            cols = [r[1] for r in conn.execute("PRAGMA table_info(ItemSet)")]
+            slot_cols = sorted(
+                (c for c in cols if c.startswith("ItemID_") and c[7:].isdigit()),
+                key=lambda c: int(c[7:]),
+            )
+            name_expr = "Name_lang" if "Name_lang" in cols else "NULL"
+            for row in conn.execute(f"SELECT ID, {name_expr} AS name, {', '.join(slot_cols) if slot_cols else '0 AS _none'} FROM ItemSet ORDER BY ID"):
+                count = sum(1 for c in slot_cols if row[c])
+                sets.append((int(row["ID"]), row["name"], count))
+        except sqlite3.Error:
+            sets = []
+    if sets:
+        items = "".join(
+            f'<li><a href="/item-sets/{sid}">{_qescape(name) if name else f"Item set {sid} (name not available)"}</a> '
+            f'<span class="muted">({count} member item{"s" if count != 1 else ""})</span></li>'
+            for sid, name, count in sets
+        )
+        listing = f"<ul>{items}</ul>"
+    else:
+        listing = ('<span class="missing">not available</span> — '
+                   "No item sets are recorded in the client ItemSet table in this export.")
+    body = f"""
+<div class="wrap-detail">
+<div class="crumb">Item sets</div>
+<h1>Item sets</h1>
+<p class="firstline">{len(sets)} item set{"s" if len(sets) != 1 else ""} in this export. Names and member counts come from the client ItemSet table (ItemID_* slots); open a set for its members, per-threshold bonuses, and provenance.</p>
+{listing}
+<details><summary>Where this came from</summary><table><tr><th>name</th><td>client:ItemSet.Name_lang</td></tr><tr><th>member count</th><td>derived: client:ItemSet.ItemID_* slots</td></tr></table></details>
+</div>
+"""
+    return 200, _html_page("Item sets", body, drawer_html=banner)
+
+
 def _item_set_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enabled: bool = False) -> tuple[int, str]:
     """Item-set detail page, mirroring _quest_html.
 
     Members with no name in either name layer are linked by ID with the
     explicit not-available state — never a guessed or blank-looking name.
-    There is no bonus section: ItemSet stores no bonus text.
+    Set bonuses come from ItemSetSpell rows (threshold + bonus spell);
+    only the spell name is shown — no bonus description text exists in
+    the export, so none is synthesised.
     """
     banner = _banner_html(conn)
     world = rec.get("world") or {}
@@ -2705,6 +2862,7 @@ def _item_set_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_ena
     prov = rec["provenance"]
     name = fields.get("name")
     members = fields.get("members") or []
+    bonuses = fields.get("bonuses") or []
     unnamed = [mb for mb in members if mb.get("name") is None]
 
     def row(label: str, value_html: str) -> str:
@@ -2746,6 +2904,31 @@ def _item_set_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_ena
                 "member names not available in this export.</p>"
             )
 
+    if bonuses:
+        b_items = []
+        for bonus in bonuses:
+            spell_bits = []
+            for sp in bonus.get("spells") or []:
+                if sp.get("name"):
+                    spell_bits.append(
+                        f'<a href="/spells/{sp["id"]}">{_qescape(sp["name"])}</a>'
+                    )
+                else:
+                    spell_bits.append(
+                        f'<span class="missing">not available</span> '
+                        f'(spell {_qescape(sp.get("id"))} — '
+                        "name not available in this export)"
+                    )
+            b_items.append(
+                f"<li>({bonus.get('threshold')}) Set: {', '.join(spell_bits)}</li>"
+            )
+        bonuses_html = f"<ul>{''.join(b_items)}</ul>"
+    else:
+        bonuses_html = (
+            '<span class="missing">not available</span> — '
+            + _qescape(schema.BONUSES_NOT_RECORDED_REASON)
+        )
+
     def skill_value(field_name: str) -> str:
         value = fields.get(field_name)
         if value is None:
@@ -2786,6 +2969,7 @@ def _item_set_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_ena
 <p class="firstline">{_qescape(first_line)}</p>
 {_badge(rec['availability'])}
 <section><h2>Details</h2><div class="grid record-grid">{''.join(rows)}</div></section>
+<section><h2>Set bonuses</h2>{bonuses_html}</section>
 <details><summary>Where this came from</summary><table>{prov_rows}</table></details>
 {pin_footer}
 <p><a class="t" href="/api/v1/item-sets/{ident}">JSON</a></p>
@@ -4167,6 +4351,15 @@ class SliceHandler(BaseHTTPRequestHandler):
 
             _index_kind = {v: k for k, v in INDEX_PLURALS.items()}.get(path.lstrip("/"))
             if _index_kind is not None:
+                if _index_kind == "item_set":
+                    # Item sets keep the dedicated index (member counts +
+                    # provenance disclosure, RED-2c) inside the unified IA.
+                    _status, _iset_body = _item_sets_index_html(conn)
+                    self._send_html(
+                        _status,
+                        _html_page("Item sets", _iset_body, drawer_html=_banner_html(conn, getattr(self, "code_sha", None)), icons_enabled=bool(self.icons_dir)),
+                    )
+                    return
                 try:
                     _page = max(1, int(self._one(qs, "page", "1")))
                 except (TypeError, ValueError):
@@ -4560,6 +4753,11 @@ class SliceHandler(BaseHTTPRequestHandler):
                     )
                     return
                 status, body = _dungeon_html(conn, ident, rec, icons_enabled=bool(self.icons_dir))
+                self._send_html(status, body)
+                return
+
+            if path == "/item-sets":
+                status, body = _item_sets_index_html(conn)
                 self._send_html(status, body)
                 return
 
