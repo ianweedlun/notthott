@@ -22,30 +22,79 @@ jobs:
       - name: Configure Git object format
         run: git config --global init.defaultObjectFormat sha256
 
+      # Full history: the changed-files detection below needs the merge base
+      # with the target branch.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
+      # github.event_name / github.base_ref go through env: (never interpolated
+      # directly into run:) per Actions injection guidance. Both are trusted
+      # values (workflow event type; target branch name).
+      - name: Detect code changes
+        id: code
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            # Push to main: run everything.
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            git fetch origin "$BASE_REF"
+            BASE="$(git merge-base HEAD FETCH_HEAD)"
+            if git diff --name-only "$BASE" HEAD -- \
+                 toolkit scripts/smoke_install.sh .github/workflows/ci.yml \
+                 | grep -q .; then
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "changed=false" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+      - name: Report detection
+        env:
+          CHANGED: ${{ steps.code.outputs.changed }}
+        run: |
+          echo "code changes: $CHANGED"
+
+      # Docs-only PRs skip every gated step below and the job reports success,
+      # so the required `test` check is always reported. Nothing is weakened:
+      # any toolkit / smoke-script / workflow change runs the full gate.
       - uses: actions/setup-python@v5
+        if: steps.code.outputs.changed == 'true'
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: toolkit/pyproject.toml
 
       - name: Install LuaJIT (annot_cjber importer reads Lua tables)
+        if: steps.code.outputs.changed == 'true'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq luajit
           luajit -v
 
       - name: Install toolkit with test extras
+        if: steps.code.outputs.changed == 'true'
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e "./toolkit[test]"
 
+      - name: OpenAPI drift guard (generated JSON must match openapi.yaml)
+        if: steps.code.outputs.changed == 'true'
+        run: |
+          cd toolkit && python scripts/generate_openapi_json.py
+          git diff --exit-code -- toolkit/notthott/data/openapi.json
+
       - name: Unit tests
+        if: steps.code.outputs.changed == 'true'
         run: cd toolkit && python -m unittest discover -s tests -v
 
       - name: Clean-env packaging smoke
+        if: steps.code.outputs.changed == 'true'
         run: bash scripts/smoke_install.sh
 
       - name: Compile
+        if: steps.code.outputs.changed == 'true'
         run: python -m compileall -q toolkit/notthott toolkit/validation
