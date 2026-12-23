@@ -3851,8 +3851,15 @@ def _parse_browse_params(spec: list, qs: dict):
     return values, page, per_page, errors
 
 
-def _browse_page(kind, conn, client_conn, spec, values, page, per_page):
-    """(rows[(id,name,detail)], total, unavailable) for one filtered page."""
+def _browse_query(kind, conn, client_conn, spec, values, page, per_page):
+    """(row dicts, total, unavailable) for one filtered browse page.
+
+    Single SQL path shared by the HTML indexes and the JSON list routes
+    (F5): each dict carries id/name/detail plus the layer extras selected
+    by ``_browse_base`` (e.g. quest zone_id/level/side, item
+    quality_id/item_level/slot_id/class_id), absent when the wired layer
+    has no such column.
+    """
     base = _browse_base(kind, conn)
     if base is None:
         return [], None, True
@@ -3871,16 +3878,28 @@ def _browse_page(kind, conn, client_conn, spec, values, page, per_page):
             f"SELECT COUNT(DISTINCT {base['id']}) FROM {base['from']}{where}",
             params).fetchone()[0])
         extra_sql = (", " + ", ".join(base["extras"])) if base["extras"] else ""
-        rows = [(int(r["id"]), r["name"], _browse_detail(kind, r, zone_names))
-                for r in conn.execute(
-                    f"SELECT {base['id']} AS id, {base['name']} AS name{extra_sql} "
-                    f"FROM {base['from']}{where} "
-                    f"ORDER BY ({base['name']} = '') ASC, lower({base['name']}) ASC, "
-                    f"{base['id']} ASC LIMIT ? OFFSET ?",
-                    (*params, per_page, (page - 1) * per_page))]
+        rows = []
+        for r in conn.execute(
+                f"SELECT {base['id']} AS id, {base['name']} AS name{extra_sql} "
+                f"FROM {base['from']}{where} "
+                f"ORDER BY ({base['name']} = '') ASC, lower({base['name']}) ASC, "
+                f"{base['id']} ASC LIMIT ? OFFSET ?",
+                (*params, per_page, (page - 1) * per_page)):
+            row = {"id": int(r["id"]), "name": r["name"],
+                   "detail": _browse_detail(kind, r, zone_names)}
+            row.update({k: r[k] for k in r.keys() if k not in ("id", "name")})
+            rows.append(row)
     except sqlite3.Error:
         return [], None, True
     return rows, total, False
+
+
+def _browse_page(kind, conn, client_conn, spec, values, page, per_page):
+    """(rows[(id,name,detail)], total, unavailable) for one filtered page."""
+    rows, total, unavailable = _browse_query(
+        kind, conn, client_conn, spec, values, page, per_page)
+    return ([(r["id"], r["name"], r["detail"]) for r in rows],
+            total, unavailable)
 
 
 def _browse_href(kind: str, values: dict, spec: list, page: int, per_page: int) -> str:
@@ -7060,6 +7079,72 @@ class SliceHandler(BaseHTTPRequestHandler):
                         ask_wconn.close()
                 self._send_json(ask_payload)
                 return
+
+            if path.rstrip("/") in ("/api/v1/quests", "/api/v1/items"):
+                # F5 API parity: the same spec/parse/query path as the HTML
+                # browse indexes, so predicates, 400s, unknown sentinels,
+                # quest 0-60 bounds, NULL semantics and page_size (default
+                # 50, max 100) are identical by construction. A page beyond
+                # the last is a 404, matching the HTML F2 ruling.
+                _list_kind = ("quest" if path.rstrip("/") == "/api/v1/quests"
+                              else "item")
+                _wconn = self._open_world() if self.world_db else None
+                _layer_conn = self._open_oracle() if self.oracle_db else _wconn
+                try:
+                    _browse_conn = _index_conn_for(
+                        _list_kind, conn, _layer_conn, _wconn)
+                    if _browse_conn is None:
+                        self._send_json(
+                            {"error": self._layer_unavailable_code()}, 503)
+                        return
+                    _spec = _browse_spec(_list_kind, _browse_conn, conn)
+                    _values, _page, _per_page, _errors = _parse_browse_params(
+                        _spec, qs)
+                    if _errors:
+                        self._send_json(
+                            {"error": "invalid_filters", "errors": _errors}, 400)
+                        return
+                    _rows, _total, _unavail = _browse_query(
+                        _list_kind, _browse_conn, conn, _spec, _values,
+                        _page, _per_page)
+                    if _unavail or _total is None:
+                        self._send_json({"error": "unavailable"}, 503)
+                        return
+                    _last_page = max(1, -(-_total // _per_page))
+                    if _page > _last_page:
+                        self._send_json(
+                            {"error": "page_not_found", "page": _page,
+                             "last_page": _last_page, "total": _total}, 404)
+                        return
+                    _plural = INDEX_PLURALS[_list_kind]
+                    _results = []
+                    for _row in _rows:
+                        _hit = {
+                            "id": _row["id"],
+                            "name": _row["name"] or None,
+                            "path": f"/{_plural}/{_row['id']}",
+                            "detail": _row["detail"],
+                        }
+                        for _k, _v in _row.items():
+                            if _k not in _hit:
+                                _hit[_k] = _v
+                        _results.append(_hit)
+                    self._send_json({
+                        "kind": _list_kind,
+                        "filters": _values,
+                        "page": _page,
+                        "page_size": _per_page,
+                        "total": _total,
+                        "pages": _last_page,
+                        "count": len(_results),
+                        "results": _results,
+                    })
+                    return
+                finally:
+                    if _wconn is not None:
+                        _wconn.close()
+                    if _layer_conn is not None and _layer_conn is not _wconn:
+                        _layer_conn.close()
 
             if path.startswith("/api/v1/items/") or path.startswith("/api/v1/spells/"):
                 kind = "item" if path.startswith("/api/v1/items/") else "spell"
