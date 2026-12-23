@@ -9075,11 +9075,18 @@ class SliceHandler(BaseHTTPRequestHandler):
                     try:
                         econn = self._open_layer(self.eglink_db)
                         aconn = self._open_layer(self.annot_db)
-                        for layer_conn in (econn, aconn):
+                        # Rare layer (Slice 2): oracle carries the
+                        # Slice 1 rare_status annotation; polestar is
+                        # the labelled spawn fallback. Absent either,
+                        # the layer renders its unavailable state.
+                        oconn = self._open_oracle() if self.oracle_db else None
+                        pconn = self._open_layer(self.polestar_db)
+                        for layer_conn in (econn, aconn, oconn, pconn):
                             if layer_conn is not None:
                                 extra_conns.append(layer_conn)
                         map_data = zone_map.collect_zone_map(
                             conn, wconn, zone_id, eglink=econn, annot=aconn,
+                            oracle=oconn, polestar=pconn,
                             client_build=build_version)
                     except (sqlite3.Error, TypeError, ValueError, KeyError):
                         map_data = None

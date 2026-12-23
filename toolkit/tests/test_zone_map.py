@@ -411,10 +411,33 @@ class RenderTests(unittest.TestCase):
             self.data, set(zone_map.LAYER_IDS), has_art=True, zone_id=44)
         layers = {l["id"]: l for l in self.data["layers"]}
         for layer_id, layer in layers.items():
-            chip = _re.search(
-                rf'{_re.escape(layer["label"])} (\d+)', html)
-            self.assertIsNotNone(chip, layer_id)
-            self.assertEqual(int(chip.group(1)), layer["total"], layer_id)
+            if layer_id == "rares" and \
+                    layer.get("rare_state") == "unavailable":
+                # No oracle wired in this fixture: chip says so
+                # explicitly (brief §5 unavailable state, never zero).
+                self.assertIn(f'{layer["label"]} unavailable', html)
+                self.assertEqual(layer["total"], 0, layer_id)
+            elif layer_id == "rares":
+                # Brief §5 chip contract: rares counts listed NPCs,
+                # not spawn-point pins, so the chip carries the
+                # listed/drawn/no-spawn breakdown instead of the pin
+                # total. Map/table parity below still pins `total`.
+                chip = _re.search(
+                    rf'{_re.escape(layer["label"])} (\d+) listed / '
+                    rf'(\d+) drawn / (\d+) no-spawn', html)
+                self.assertIsNotNone(chip, layer_id)
+                self.assertEqual(int(chip.group(1)),
+                                 layer["rare_listed"], layer_id)
+                self.assertEqual(int(chip.group(2)),
+                                 layer["rare_drawn"], layer_id)
+                self.assertEqual(int(chip.group(3)),
+                                 len(layer["rare_no_spawn"]), layer_id)
+            else:
+                chip = _re.search(
+                    rf'{_re.escape(layer["label"])} (\d+)', html)
+                self.assertIsNotNone(chip, layer_id)
+                self.assertEqual(int(chip.group(1)), layer["total"],
+                                 layer_id)
             map_pins = len(_re.findall(rf'id="pin-{layer_id}-\d+-\d+"', html))
             self.assertEqual(map_pins, min(layer["total"], 120), layer_id)
             table_rows = len(_re.findall(rf'id="pin-{layer_id}-\d+-\d+-row"', html))
