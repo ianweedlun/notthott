@@ -115,6 +115,7 @@ DEFAULT_RATE_LIMITS = {
     "npc_detail": 60,
     "object_detail": 60,
     "dungeon_detail": 60,
+    "item_set_detail": 60,
     "manifest": 30,
     "correction": 5,
     "admin": 10,
@@ -2583,6 +2584,120 @@ def _dungeon_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enab
     return 200, _html_page(page_title, body, drawer_html=banner, icons_enabled=icons_enabled)
 
 
+def _item_set_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enabled: bool = False) -> tuple[int, str]:
+    """Item-set detail page, mirroring _quest_html.
+
+    Members with no name in either name layer are linked by ID with the
+    explicit not-available state — never a guessed or blank-looking name.
+    There is no bonus section: ItemSet stores no bonus text.
+    """
+    banner = _banner_html(conn)
+    world = rec.get("world") or {}
+    pin_note = world.get("pin_note") or ""
+    pin_html = f'<p class="pin-note">{_qescape(pin_note)}</p>' if pin_note else ""
+    pin_footer = f'<div class="record-provenance">{pin_html}</div>' if pin_html else ""
+    if rec["availability"] == "not_available":
+        body = (
+            '<div class="wrap-detail"><div class="crumb"><a href="/">Home</a></div>'
+            f"<h1>Not available</h1><p>No item-set record with ID {ident}.</p>{pin_html}</div>"
+        )
+        return 404, _html_page(f"item set {ident} not available", body, drawer_html=banner, icons_enabled=icons_enabled)
+
+    fields = rec["fields"]
+    prov = rec["provenance"]
+    name = fields.get("name")
+    members = fields.get("members") or []
+    unnamed = [mb for mb in members if mb.get("name") is None]
+
+    def row(label: str, value_html: str) -> str:
+        return (
+            f'<div class="frow"><span class="fl">{_qescape(label)}</span>'
+            f'<span class="fv">{value_html}</span></div>'
+        )
+
+    def scalar(field_name: str, value: object) -> str:
+        if value is None:
+            return _quest_na_html(prov.get(field_name) or {})
+        return _qescape(str(value))
+
+    display_name = _qescape(name) if name else "not available"
+    if members:
+        first_line = f"{name or 'This set'} is an item set with {len(members)} member items."
+    else:
+        first_line = f"{name or 'This set'} is an item set with no member items listed."
+    if unnamed:
+        first_line += " Some member names are not available in this export."
+
+    if not members:
+        members_html = (
+            '<span class="missing">not available</span> — '
+            + _qescape(schema.MEMBERS_NOT_RECORDED_REASON)
+        )
+    else:
+        items = []
+        for mb in members:
+            if mb.get("name"):
+                label = _qescape(mb["name"])
+            else:
+                label = _qescape(str(mb["id"]))
+            items.append(f'<li><a href="/items/{mb["id"]}">{label}</a></li>')
+        members_html = f"<ul>{''.join(items)}</ul>"
+        if unnamed:
+            members_html += (
+                '<p class="muted">Items without a name are shown by ID — '
+                "member names not available in this export.</p>"
+            )
+
+    def skill_value(field_name: str) -> str:
+        value = fields.get(field_name)
+        if value is None:
+            return _quest_na_html(prov.get(field_name) or {})
+        if value == 0:
+            return '<span class="muted">none recorded</span>'
+        return _qescape(str(value))
+
+    rows: list[str] = []
+    rows.append(row("ID", str(ident)))
+    rows.append(row("Name", scalar("name", name)))
+    rows.append(row("Members", members_html))
+    rows.append(row("Required skill", skill_value("required_skill")))
+    rows.append(row("Required skill rank", skill_value("required_skill_rank")))
+
+    prov_rows = ""
+    for fname, p in prov.items():
+        detail = (
+            f"{_qescape(p.get('source') or '—')} · layer {_qescape(p.get('layer') or '—')} · "
+            f"build {_qescape(p.get('build') or '—')} · status {_qescape(p.get('status') or '—')}"
+        )
+        if p.get("status") == "not_available" and p.get("reason"):
+            detail += f" · {_qescape(p['reason'])}"
+        prov_rows += f"<tr><th>{_qescape(fname)}</th><td>{detail}</td></tr>"
+    # Member-name sources actually used, one row per used source, so the
+    # disclosure shows exactly which layer named each member.
+    for source in sorted({mb.get("name_source") for mb in members if mb.get("name_source")}):
+        prov_rows += f"<tr><th>members</th><td>named from {_qescape(source)}</td></tr>"
+
+    crumb = (
+        '<div class="crumb">Item sets<span class="sep">›</span>'
+        f"{display_name}</div>"
+    )
+    body = f"""
+<div class="wrap-detail">
+{crumb}
+<h1>{display_name}</h1>
+<p class="firstline">{_qescape(first_line)}</p>
+{_badge(rec['availability'])}
+<section><h2>Details</h2><div class="grid record-grid">{''.join(rows)}</div></section>
+<details><summary>Where this came from</summary><table>{prov_rows}</table></details>
+{pin_footer}
+<p><a class="t" href="/api/v1/item-sets/{ident}">JSON</a></p>
+</div>
+"""
+    page_title = str(name) if name else f"item set {ident}"
+    return 200, _html_page(page_title, body, drawer_html=banner, icons_enabled=icons_enabled)
+
+
+
 def _home_html(conn: sqlite3.Connection, world: bool = False) -> str:
     srchint = (
         "Search covers items, spells, quests, NPCs, and objects by name or ID, or ask a question. "
@@ -3463,6 +3578,8 @@ class SliceHandler(BaseHTTPRequestHandler):
             return "object_detail"
         if path.startswith("/api/v1/dungeons/"):
             return "dungeon_detail"
+        if path.startswith("/api/v1/item-sets/"):
+            return "item_set_detail"
         if path == "/api/v1/manifest":
             return "manifest"
         if path == "/corrections":
@@ -3578,6 +3695,23 @@ class SliceHandler(BaseHTTPRequestHandler):
     def _quest_record(self, conn: sqlite3.Connection, ident: int) -> dict | None:
         """Quest record, or None when the world layer is unavailable."""
         return self._world_record(conn, "quest", ident)
+
+    def _item_set_record(self, conn: sqlite3.Connection, ident: int) -> dict | None:
+        """Item-set record; the world layer is optional (names only).
+
+        Unlike quest/npc/object, a missing or unreadable world DB never
+        blocks the page: the set and its slots are client data, so the
+        record is served with world-only member names honestly missing.
+        None is returned only when the client read itself fails.
+        """
+        wconn = self._open_world() if self.world_db else None
+        try:
+            return schema.item_set(conn, wconn, ident)
+        except sqlite3.Error:
+            return None
+        finally:
+            if wconn is not None:
+                wconn.close()
 
     def _open_layer(self, path: str) -> sqlite3.Connection | None:
         if not path:
@@ -3918,6 +4052,19 @@ class SliceHandler(BaseHTTPRequestHandler):
                 self._send_json(rec, status)
                 return
 
+            if path.startswith("/api/v1/item-sets/"):
+                ident = _parse_path_id(path.rstrip("/").rsplit("/", 1)[1])
+                if ident is None:
+                    self._send_json({"error": "invalid_id"}, 400)
+                    return
+                rec = self._item_set_record(conn, ident)
+                if rec is None:
+                    self._send_json({"error": "unavailable"}, 503)
+                    return
+                status = 404 if rec["availability"] == "not_available" else 200
+                self._send_json(rec, status)
+                return
+
             if path.startswith("/api/v1/"):
                 self._send_json({"error": "not_found"}, 404)
                 return
@@ -4103,6 +4250,23 @@ class SliceHandler(BaseHTTPRequestHandler):
                     )
                     return
                 status, body = _dungeon_html(conn, ident, rec, icons_enabled=bool(self.icons_dir))
+                self._send_html(status, body)
+                return
+
+            if path.startswith("/item-sets/"):
+                raw_id = path.rstrip("/").rsplit("/", 1)[1]
+                if _numeric_out_of_sqlite_range(raw_id):
+                    self._send_json({"error": "invalid_id"}, 400)
+                    return
+                ident = _parse_path_id(raw_id)
+                if ident is None:
+                    self._send_html(400, _html_page("Bad request", "<p>Invalid item-set ID.</p>"))
+                    return
+                rec = self._item_set_record(conn, ident)
+                if rec is None:
+                    self._send_html(503, _html_page("Unavailable", "<p>Database unavailable.</p>"))
+                    return
+                status, body = _item_set_html(conn, ident, rec, icons_enabled=bool(self.icons_dir))
                 self._send_html(status, body)
                 return
 
