@@ -352,6 +352,7 @@ Each phase is a card (or two) with checkable acceptance criteria. Every phase ke
 
 ### v1 — interactive map (pan/zoom, chips, deep links)
 
+**Status: Card B DONE** (2026-12-22, commit `c8ce4ab`, QA-UX-ROUND-20 **PASS** on the deployed build — flight attribution, enders chips/pins/rows counts parity, `?focus=` SSR JS-off, keyboard/wheel/dblclick/drag pan-zoom, 24px targets, detector clean both widths). Remaining v1 scope: **Card C** — NPC/object page spawn mini-maps (`MAPS-V1-SPIKE.md` §4).
 **Scope:** inline vanilla JS pan/zoom, layer filter chips (`?pins=`), deep links (`?focus=`), NPC/object page spawn maps, WebP art.
 **Acceptance criteria:**
 - JS-off snapshot identical to v0 pins/table.
