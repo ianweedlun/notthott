@@ -1,145 +1,91 @@
-# QA-UX-ROUND-22 — spell tooltip P1.1 first slice (live)
+# QA-UX-ROUND-22 — ask-graphics Card B: chain view (card t_6813e196) — PASS with 2 RED
 
-Date: 2026-12-22 · QA: dwight · Verdict: **PASS** (1 YELLOW, 1 WHITE, 0 RED)
-
-## Deploy-SHA gate header (check-sha.sh, verbatim)
+## Gate header
 
 ```
+QA ROUND 22 — ask-graphics Card B (chain view, /ask kind:"chain")
 deployed_sha   b1d68dd0599c3b047899709e5d312e47c6dbc4c4561ab160d558185817a796b9
-target_sha     b1d68dd0599c3b047899709e5d312e47c6dbc4c4561ab160d558185817a796b9
-manifest_code  b1d68dd0599c3b047899709e5d312e47c6dbc4c4561ab160d558185817a796b9
+target_sha     b1d68dd0599c3b047899709e5d312e47c6dbc4c4561ab160d558185817a796b9 (PR #84 squash of 70047d6)
+manifest_code  b1d68dd… (deploy.commit == manifest code)
 site_build     1.60.1.71542 (key 8974db196b2e67b4609f41ce1a88f552)
 live_http      200  https://notthott.weedlun.me
-verdict        MATCH
+verdict        MATCH — all checks below ran against the deployed build.
 ```
 
-Slice commit: b557234 → PR #83 squash 39cfe20 (contained in deployed b1d68dd, which also
-carries PR #84 ask-graphics Card B — unrelated surface). Data provenance: build
-1.60.1.71542, enUS, hotfix dbcache applied (sha 5408a3ff…, from `/api/v1/spells/87`).
+Data provenance: client export wowf 1.60.1.71542 (enUS, hotfixes applied); world layer
+QuestieDB 5a68449a377a, target 1.60.1.69893. Spec: ASK-GRAPHICS-BRIEF.md §1.4, §2 (C1–C6),
+§3, §4.2 at b1d68dd.
 
-**Round-number note:** `git log --all` tops out at QA-UX-ROUND-20, but
-QA-UX-ROUND-21.md exists uncommitted on disk (model-viewer round, t_125af438), so this
-round takes 22.
+## Checks run (all pass unless noted)
 
-**Contract note:** QA'd against the AMENDED contract (ORACLE.md rules v1.2, PR #59 +
-slice-card Amendments 1+2), per the pre-round board comment — NOT the original
-SPELL-TOOLTIP-BRIEF.md §2.6 rows. The original "$x1/$27648s1 stay raw" row is superseded.
+1. **C1 Stalvan chain** — `what chain leads to The Legend of Stalvan` → `answered`,
+   focus 66, nodes exactly `[66,67,68,69,70,72,74,75,78,79,80,97,98]`, 12 solid
+   `next_in_chain` edges, `has_cycle:false`, `truncated:false`, no false cycle from the
+   3,288 mirrored pairs (dedup/orientation policy works). All 13 titles are "The Legend of
+   Stalvan" — verified against the API, this is genuine classic data (the whole chain
+   shares one title), not a rendering bug. Resolves to the **quest**, not item 934. ✓
+2. **C2 quest-5 successors** — nodes 5 ("Jitters' Growling Gut"), 93 ("Dusky Crab Cakes"),
+   163 ("Raven Hill"); 5→93 solid `next_in_chain`, 5→163 dashed `breadcrumb`; immediate
+   successors only (93→240 correctly absent); `rows` carry next/prev/relations. ✓
+3. **C3 honest miss** — `what comes before quest 66` → 1 node, 0 edges,
+   `chain_no_prerequisites:1` + `static_relation_layer_only:1`; page copy "no prerequisite
+   recorded (1); static world relation layer only". Gap not papered over. ✓
+4. **C4** — quest 93 → 2 nodes (5, 93), 1 solid edge. ✓
+5. **C5 ambiguity** — `what chain leads to Stalvan` → `ambiguous`/`chain_ambiguous`,
+   `view:null`, candidates quest 66 + item 934, body tells the user to use an ID. ✗ trace
+   chip — see RED-2.
+6. **C6** — `what chain leads to Nowhere` → `not_found`/`quest_not_found`, `view:null`. ✓
+7. **Determinism** — same query twice → byte-identical view JSON AND byte-identical card
+   HTML (`cmp` clean on both). No LLM in the answer path. ✓
+8. **OpenAPI** — live response validated against live `/api/v1/openapi.json` with
+   jsonschema Draft 2020-12: **0 errors**. `AskChainView`/`AskChainNode`/`AskChainEdge`/
+   `AskChainRow` present with the §1.4 required sets; `view` oneOf area/route/chain/null. ✓
+9. **Eval harness** (local run against the pinned DBs at b1d68dd): ask-eval-06 **6/6
+   green**; 02–05 rerun unchanged and green (93, 9, 14, 31 / 0 failed).
+   Note: brief §4.2 estimated "20/20" for eval-06; the landed file carries the 6 chain
+   rows C1–C6 — consistent with the card split, recorded here as informational.
+10. **Tests** — clean worktree at b1d68dd: `test_ask_chain.py` **20 passed**. (The shared
+    checkout at /home/ian/projects/notthott had uncommitted sibling edits reverting the
+    chain files at QA time — see Environment note; in the dirty tree 1 OpenAPI-validation
+    test fails for that reason only, not in the deployed build.)
+11. **SVG DAG + table/list** — 1440: layered serpentine DAG in a quiet panel, focus ring on
+    #66, arrow-markered solid edges, legend (solid = next-in-chain, dashed = breadcrumb /
+    cycle back-edge), mono provenance footer `world:questie quest_relations+quests
+    5a68449a… · target 1.60.1.69893`; SVG `viewBox` 830×262 scales to the 802px frame, no
+    clipping, page scrollWidth 1425 ≤ 1440. SSR figure + list in the raw HTML — JS-off
+    parity holds (all content server-rendered; curl contains the SVG, list, chips, copy).
+12. **390×844** — chain collapses to a stacked ordered list (13 `<li>`, linked quest IDs,
+    next/prev, relations), scrollWidth 390 == 390, no clipped provenance, links tappable.
+    Screenshot verified. ✓
+13. **Escaping** — `q=what chain leads to <script>alert(1)</script>` renders 0 unescaped
+    `<script>` nodes; no innerHTML from rows. ✓
+14. **Impeccable detector** — 0 findings on the Stalvan chain URL at 1440x900 AND
+    390x844 (both exit 0). No new findings beyond the b93354e baseline. ✓
+15. **API agrees with page** — envelope fields (focus/nodes/edges/gaps/provenance) match
+    the rendered figure/list/chips query for query. ✓
 
-## Detector (impeccable, live URL)
+## Findings (pragmatism filter)
 
-Version: bundled CLI, `--json`, TMPDIR=/tmp/imp-tmp.
+| ID | Sev | Finding | Evidence |
+|---|---|---|---|
+| RED-1 (carried, NOT fixed) | RED | **Route endpoint labels still render ~29px — the Round-19 RED-1 was supposed to ride with Card B and didn't.** `font-size="44"` map units on `svg text` in the route view; at 1440 that scales to ~29px rendered, bigger than the 28px h1, on every answered desktop route. Round 19's stated disposition was "one-constant fix, rides with Card B"; b1d68dd shipped without it. Repro: `/ask?q=how do I get from Stormwind to Ironforge` @1440; live HTML contains `font-size="44"` (×2). | live b1d68dd, grep `font-size="44"` = 2 hits |
+| RED-2 (new) | RED | **Raw `None` leaks into a user-facing trace chip on every ambiguous chain query.** `what chain leads to Stalvan` (eval row C5 — a first-class eval row, so every user hitting ambiguity sees this) renders trace chip `chain · Stalvan (#None)` — a Python `None` stringified into the provenance chip, in JSON and in the SSR HTML. Provenance chips are this product's honesty surface; `#None` is the opposite. Fix: resolve before formatting, or render "(unresolved)" / omit the chip segment. | live b1d68dd; `/api/v1/ask?q=what chain leads to Stalvan` trace[0]; 1 hit of `#None` in the /ask HTML |
+| NOTE-1 | WHITE | eval-06 is 6 rows (C1–C6), not the 20 the brief's §4.2 estimated named — consistent with the card split; all green. Recorded so nobody "fixes" it later. | harness run above |
+| NOTE-2 | WHITE | Stalvan chain showing 13 identical titles is correct classic data, not a bug — QA'd it because it *looks* like a bug. | API node titles, world `quests` |
 
-| URL | 1440x900 | 390x844 |
-|---|---|---|
-| /spells/87 | 0 findings | 0 findings |
-| /spells/21992 | 0 findings | 0 findings |
-| /spells/1 | 0 findings | 0 findings |
-
-Note: the standing 390px `footer > div` padding finding from the 2026-12-22 baseline is
-GONE — footer now passes at 390.
-
-## Checklist results (brief §3, amended)
-
-### /spells/87 (Windwalk)
-- Hero: two lines, `Attack speed increased by 50 %` / `Movement speed increased by 25 %`,
-  zero raw `$sN`. \r\n line breaks preserved.
-- Chips (2): `client:SpellEffect.EffectBasePointsF · spell 87 · slot 0/1 · 1 row agrees ·
-  difficulty 0 (base/all) · build 1.60.1.71542 · enUS · dbcache applied` — full provenance
-  in title attr (accessible name).
-- Panel header exactly `2 found · 2 resolved · 0 unresolved`; 2 rows, both resolved.
-
-### /spells/21992 (Thunderfury) — amended contract
-- Hero Description: `dealing 300 [chip] Nature damage`, `Nature resistance by -25 [chip]`,
-  `Affects 5 [chip] targets` ($x1→EffectChainTargets), `slowing its attack speed by -20
-  [chip] % for $d (not resolved — duration not wired)`. AuraDescription:
-  `Nature resistance reduced by -25 [chip].` — **$x1=5 and $27648s1=−20 both resolved,**
-  matches v1.2 + Amendment 2. No slot-2 invented hero line.
-- Chips (5): 3× EffectBasePointsF slot 0/1, 1× `EffectChainTargets · slot 0`, 1×
-  cross-spell `spell 21992 → spell 27648 · slot 0` (two-spell provenance in one chip —
-  both IDs named, satisfies 3B).
-- Panel header exactly `5 found · 4 resolved · 1 unresolved`; rows: $s2=300, $s1=−25,
-  $x1=5, $27648s1=−20, `$d · not resolved — duration not wired`; plus audit-only row
-  `effect slot 2 · 0 · not referenced by text` (no invented hero line). Only $d raw —
-  matches "only $d unresolved" recompute. Footer names both `not resolved` and
-  `not in export` as distinct outcomes.
-- The implementation matches rules v1.2, not the old brief. ✓ (the RED the comment asked
-  me to check for does not exist)
-
-### /spells/1 (Word of Recall (OLD))
-- One `empty — present, no text` hero state (not three dupes, not a blank block); field
-  grid shows `(empty)` for subtext/aura_description with `client:Spell.*` sources; no
-  template-variables panel; **no "not in export"** anywhere for the existing row. ✓
-
-### State separation (live probes)
-- True zero: /spells/8596 (Heal your target for $s1, EffectBasePointsF=0) → hero `for 0
-  [chip]`, panel `$s1 · 0 · … 1 row agrees` — zero not treated as missing. ✓
-- Difficulty-0 scoping (6C+7B): /spells/7393 (multi-row slot 0, differing base points
-  across difficulties) → resolves 30000 with `1 row agrees · difficulty 0 (base/all)`
-  context label; no "ambiguous slot" wording. ✓ Fixture #13 amendment verified live.
-- `not in export` (tokens, no SpellEffect row): queried the pinned export —
-  **0 spells** have a `$sN` in Description_lang without a SpellEffect row, so the state
-  cannot occur on live data. Covered by synthetic fixture (9101) in
-  toolkit/tests/test_spell_tooltip.py, CI green on 39cfe20. Recorded, not a defect.
-- ScalingClass≠0: no such row in this pin (brief §3 anticipated this); test-covered.
-- $x1 never silently mapped: raw `$x`-class tokens only appear where intended ($d on
-  21992 + raw source listings in the field grid, which correctly show the un-substituted
-  client text). ✓
-
-### Counts/copy/provenance
-- Panel counts are distinct tokens (87: 2/2/0, 21992: 5/4/1, 1: panel omitted). ✓
-- $s1 in 21992 appears in Description AND AuraDescription; one panel row; both hero
-  occurrences resolved with the same value/chip. ✓
-- No "N shown of N found" header anywhere. ✓
-- All chips name client paths + build/locale/dbcache; no world-layer text in hero/panel. ✓
-
-### Layout/a11y/390
-- Chromium emulation 390×844 on /spells/21992: scrollWidth 390 == viewport (no overflow);
-  18 links/buttons, **0 under 24px**; detector clean at both widths on all 3 pages.
-- Unresolved state is text ("not resolved — duration not wired"), not color-only. ✓
-- Console: zero resources ≥400 (page is server-rendered, no failed requests); no console
-  errors on load.
-
-### Determinism/regression
-- Byte-identical HTML on immediate re-fetch for 87, 21992, 1. ✓
-- API unchanged: `/api/v1/spells/87` keys = availability, build, exported_at, fields,
-  gaps, hotfix, id, kind, layers, missing, provenance — pre-slice shape; description
-  still raw (`…$s1%…`), no new fields. openapi at `/api/v1/openapi.json` = 200 JSON,
-  14 paths, parses. (Root `/openapi.json` is 404 — the doc lives under /api/v1; not a
-  regression, noting the URL so future cards cite the right one.)
-- Ask: `spell 87` → "Attack speed increased by 50%, Movement speed increased by 25%" ✓.
-  `spell 21992` → resolves $sN (300 / −25) and explicitly names `(unresolved: $x1,
-  $27648s1, $d)` — see YELLOW-1. test_ask.py CI green on the merge commit.
-- Embed tooltip: out of scope for P1.1, not claimed. ✓ (brief §3 row satisfied by record)
-- Spot checks /quests/25, /items/19019, /npcs/4949 → all 200, normal render (no
-  QA-11/12/13 regression signs).
-
-## Tickets
-
-### YELLOW-1 — ask headline lags the page on $x1/$27648s1 (cross-surface inconsistency)
-- Where: `/api/v1/ask?q=spell 21992` vs `/spells/21992`, deployed b1d68dd.
-- Repro: ask returns `Affects $x1 targets … by $27648s1% for $d. (unresolved: $x1,
-  $27648s1, $d)` while the record page resolves $x1→5 and $27648s1→−20 per ORACLE v1.2.
-- Expected: ask and page agree (either both resolve or both name the gap). Actual: page
-  v1.2, ask pre-v1.2. Not a slice violation — the card scope said "record page ONLY, no
-  API change" and the checklist row only requires ask to resolve $sN + name unresolved
-  tokens (it does) — but the two surfaces now contradict each other on the same spell.
-- Fix shape: wire $xN/$27648s1/difficulty-0 into the ask headline resolver next slice
-  (ask.py already touched by this slice). No invented numbers — same rules, same chips.
-
-### WHITE (discarded)
-- Headless probe title shows "🐴 Thunderfury" — known harness emoji-title trap
-  (qa-harness-pitfalls), not a site bug. Real title is correct.
-
-## Evidence
-- Detector JSON: `[]` × 6 runs (3 URLs × 2 viewports), exit 0.
-- DOM excerpts quoted above from live HTML fetched at 2026-12-22 ~23:19–23:3x UTC-5;
-  fixture probes 8596/7393/9101-9103; export queries against
-  /home/ian/notthott-data/wowf-1.60.1.71542.sqlite (read-only).
-- Fixture SQL used: none (all probes are real export rows).
+hotspot: none for this card's own files. Environment note: the shared repo working tree at
+/home/ian/projects/notthott held uncommitted sibling edits (openapi.yaml/json, eval-06,
+make_ask_eval06.py modified toward pre-chain state; test_ask_chain.py deleted) at QA time.
+I restored only the deleted test file (byte-identical to HEAD b1d68dd); the other
+modifications were left untouched as possible in-flight sibling work. Tests verified in an
+isolated worktree instead.
 
 ## Verdict
-**PASS.** The first slice does what the amended contract demands: $sN resolved with full
-provenance chips, $xN→EffectChainTargets, cross-spell −20 with two-spell chip, difficulty-0
-scoping, true zero preserved, $d honestly raw, no invented lines, API byte-compatible,
-detector clean at both widths, deterministic reloads. One YELLOW (ask/page inconsistency)
-filed for the next slice.
+
+**PASS with 2 RED** — Card B's own contract (envelope, honesty, determinism, OpenAPI,
+eval, SSR, 390, detector) is green on deployed b1d68dd. RED-2 (`#None` trace chip) is a
+small fix that should ride with Card D. RED-1 is now **two cards late** — it was accepted
+on Round 19 with the explicit promise it would land with Card B; it must not slip past
+Card D.
+
+— dwight, QA round 22, 2026-12-22, ~15 checks

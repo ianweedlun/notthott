@@ -214,10 +214,13 @@ class TestIndexes(NavIndexBase):
         self.assertIn('href="/items?page=1"', page2)
         self.assertIn("Page 2", page2)
 
-    def test_index_beyond_last_page_is_honest_200(self):
+    def test_index_beyond_last_page_is_404(self):
+        # F2 (owner ruling): a page beyond the last is a 404, never a
+        # clamp and never “Page 9999 of …” with N > M.
         status, body = self._get("/items?page=9999")
-        self.assertEqual(status, 200)
-        self.assertIn("No records in this index", body)
+        self.assertEqual(status, 404)
+        self.assertNotIn("Page 9999 of", body)
+        self.assertIn("Go to the last page", body)
 
     def test_kind_page_helper_paginates(self):
         conn = sqlite3.connect(f"file:{self.db}?mode=ro", uri=True)

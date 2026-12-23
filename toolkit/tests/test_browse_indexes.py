@@ -46,6 +46,14 @@ def make_spell_client_db(path: str) -> None:
                          [(1, 1, 3), (2, 2, 4)])
         conn.executemany("INSERT INTO SpellLevels VALUES (?,?,?)",
                          [(1, 1, 10), (2, 2, 20), (3, 3, 30)])
+        # InventoryType 0 (INVTYPE_NON_EQUIP): kept bucket, exact match.
+        conn.execute(
+            "INSERT INTO Item(ID, ClassID, SubclassID, Material, InventoryType, IconFileDataID) "
+            "VALUES (3001, 4, 0, 1, 0, 0)")
+        conn.execute(
+            "INSERT INTO ItemSparse(ID, Display_lang, Description_lang, ItemLevel, "
+            "RequiredLevel, OverallQualityID, InventoryType) "
+            "VALUES (3001, 'Non-equip Widget', '', 5, 1, 1, 0)")
         conn.commit()
     finally:
         conn.close()
@@ -69,6 +77,13 @@ def make_oracle_db(path: str) -> None:
             (9001, "Oracle Quest A", 20, 10, 1, 10),
             (9002, "Oracle Quest B", 12, 12, 2, 0),
             (9003, "Oracle Quest C", 30, 10, 0, 25),
+            # F1/D5/F3 fixtures: NULL side/zone/level, an over-cap level,
+            # and an unnamed (negative) zone id.
+            (9201, "Oracle Quest No Side", 15, 10, None, 0),
+            (9202, "Oracle Quest No Zone", 15, None, 1, 0),
+            (9203, "Oracle Quest No Level", None, 10, 1, 0),
+            (9204, "Oracle Quest Over Cap", 63, 10, 1, 0),
+            (9205, "Oracle Quest Negative Zone", 18, -369, 2, 0),
         ])
         conn.executemany("INSERT INTO npcs VALUES (?,?,?,?,?)", [
             (111, "Oracle NPC A", 20, 21, 10),
@@ -237,8 +252,40 @@ class TestBrowseWorldMode(BrowseBase):
         self.assertIn('rel="prev"', page2)
         self.assertIn("Page 2 of", page2)
 
+    def test_slot_zero_is_non_equippable(self):
+        # F4: InventoryType 0 keeps its bucket but is labelled
+        # “Non-equippable” (INVTYPE_NON_EQUIP), never a bare “Slot 0”.
+        status, body = self._get("/items?slot=0")
+        self.assertEqual(status, 200)
+        self.assertIn('>Non-equippable</option>', body)
+        self.assertNotIn('>Slot 0</option>', body)
+        self.assertIn('href="/items/3001"', body)
+        self.assertEqual(self._result_total(body), self._sql_count(
+            self.db, "SELECT COUNT(DISTINCT i.ID) FROM Item i "
+                     "WHERE i.InventoryType = 0"))
+
+    def test_page_beyond_last_is_404_and_last_page_ok(self):
+        # F2: page beyond the last page is a 404 (not a clamp), and the
+        # pager never prints “Page N of M” with N > M.
+        status, body = self._get("/items?page=9999")
+        self.assertEqual(status, 404)
+        self.assertNotIn("Page 9999 of", body)
+        status, first = self._get("/items?page_size=2")
+        self.assertEqual(status, 200)
+        m = re.search(r"Page 1 of (\d+)", first)
+        self.assertIsNotNone(m)
+        last = int(m.group(1))
+        self.assertGreater(last, 1)
+        status, body = self._get(f"/items?page_size=2&page={last}")
+        self.assertEqual(status, 200)
+        self.assertIn(f"Page {last} of {last}", body)
+        status, body = self._get(f"/items?page_size=2&page={last + 1}")
+        self.assertEqual(status, 404)
+        self.assertNotIn(f"Page {last + 1} of", body)
+        self.assertIn("Go to the last page", body)
+
     def test_filtered_empty_state(self):
-        status, body = self._get("/quests?zone=33&level_min=99")
+        status, body = self._get("/quests?zone=33&level_min=60")
         self.assertEqual(status, 200)
         self.assertIn("0</strong> results matching these filters", body)
         self.assertIn("No records match these filters", body)
@@ -263,6 +310,8 @@ class TestBrowseWorldMode(BrowseBase):
             "/quests?page=abc", "/quests?page_size=0", "/quests?page_size=101",
             "/quests?page_size=xyz", "/items?quality=99", "/items?class=x",
             "/items?slot=-1", "/spells?class=99", "/spells?level_max=1.5",
+            "/quests?level_min=-5", "/quests?level_max=61",
+            "/quests?level_min=61", "/items?level_min=-1",
             "/npcs?zone=",  # empty zone is unset (form Any) -> overridden below
         ]
         for path in bad[:-1]:
@@ -323,6 +372,60 @@ class TestBrowseOracleMode(BrowseBase):
         self.assertIn('href="/objects/555"', body)
         self.assertIn('href="/objects/556"', body)
         self.assertNotIn('name="type"', body)
+
+    def test_quest_level_over_cap_clamped_and_labelled(self):
+        # F1: bounds are 0-60 (400 outside, pinned in the invalid-params
+        # list); a stored level above the cap counts as 60 in a band and
+        # is labelled, not silently lost. NULL level stays out of bands.
+        status, body = self._get("/quests?level_min=60&level_max=60", self.oport)
+        self.assertEqual(status, 200)
+        self.assertIn('href="/quests/9204"', body)
+        self.assertIn("Level 63 (above the 60 cap)", body)
+        self.assertEqual(self._result_total(body), self._sql_count(
+            self.oracle, "SELECT COUNT(DISTINCT id) FROM quests "
+                         "WHERE MIN(level, 60) = 60"))
+        status, body = self._get("/quests?level_min=0", self.oport)
+        self.assertEqual(status, 200)
+        self.assertNotIn('href="/quests/9203"', body)  # NULL level excluded
+        self.assertEqual(self._result_total(body), self._sql_count(
+            self.oracle, "SELECT COUNT(DISTINCT id) FROM quests "
+                         "WHERE MIN(level, 60) >= 0"))
+
+    def test_unknown_side_zone_level_options(self):
+        # D5: explicit “unknown” options reach NULL side/zone/level rows.
+        cases = [
+            ("/quests?side=unknown", "side IS NULL", "/quests/9201", "/quests/9001"),
+            ("/quests?zone=unknown", "zone IS NULL", "/quests/9202", "/quests/9001"),
+            ("/quests?level_unknown=unknown", "level IS NULL", "/quests/9203", "/quests/9001"),
+        ]
+        for path, predicate, present, absent in cases:
+            with self.subTest(path=path):
+                status, body = self._get(path, self.oport)
+                self.assertEqual(status, 200, path)
+                self.assertIn(f'href="{present}"', body)
+                self.assertNotIn(f'href="{absent}"', body)
+                self.assertEqual(self._result_total(body), self._sql_count(
+                    self.oracle, f"SELECT COUNT(DISTINCT id) FROM quests WHERE {predicate}"))
+        status, body = self._get("/quests", self.oport)
+        self.assertIn("Unknown side (no side recorded)", body)
+        self.assertIn("Unknown zone (no zone recorded)", body)
+        self.assertIn("Unknown level (no level recorded)", body)
+        # An unknown sentinel on a control without one stays a 400.
+        status, _ = self._get("/quests?zone=unknown&side=99", self.oport)
+        self.assertEqual(status, 400)
+
+    def test_unnamed_zone_labelled_unknown_zone(self):
+        # F3: an unnamed/negative zone renders “Unknown zone (ID n)” in
+        # the option and the row detail; filtering by raw ID still works.
+        status, body = self._get("/quests", self.oport)
+        self.assertEqual(status, 200)
+        self.assertIn("Unknown zone (ID -369)", body)
+        self.assertNotIn(">Zone -369<", body)
+        status, body = self._get("/quests?zone=-369", self.oport)
+        self.assertEqual(status, 200)
+        self.assertIn('href="/quests/9205"', body)
+        self.assertEqual(self._result_total(body), self._sql_count(
+            self.oracle, "SELECT COUNT(DISTINCT id) FROM quests WHERE zone = -369"))
 
 
 if __name__ == "__main__":
