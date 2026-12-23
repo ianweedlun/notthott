@@ -76,3 +76,11 @@ Evidence basis for the 2026-12-23 zone-level entries: `origin/main` at `ae9e0da`
 - **Yellows recorded, not blocking:** (a) O3 p90 is the floor-index statistic (linear interpolation gives 4.1); the calibration statistic's percentile method must be named in the frozen constants. (b) O3 calibration is in-sample on the 40 anchors, accepted as a frozen constant, not a validated generalisation. (c) O4 token absence checked against the working tree, not origin/main; result unchanged.
 - **Effect:** O2, O3, O4 are now binding acceptance criteria for zone Z1/Z2 cards. Any change to them needs a new dated entry and amy's co-sign.
 - **Overturn status:** owner may overturn; a change needs amy's co-sign again.
+
+## 2026-12-23 — Owner waiver: two-refusal escalation rule, Uldaman criterion-3 card lineage only (owner, chat)
+
+- **Decider:** owner (explicit chat instruction: "Waive just for this card. It was refused under the old workflow.")
+- **Decision:** waives the PLAN §17 owner-only escalation after two refused cycles, for the Uldaman criterion-3 lineage (refused t_b7489094 and t_29a8bff1) ONLY. Dwight may decide criterion 3 under the §17 delegation. No other card, lineage, or rule is affected.
+- **Evidence the decider will use:** t_80cec1a5 (evidence only): pins=consistent, ask=consistent on deployed sha f7aef874 (check-sha MATCH). The 0-pin mismatch was NOT reproduced on the deployed build; zone 44 and 12 resolve to Redridge Mountains and Elwynn Forest, not Uldaman. ORACLE.md:98 governs spawns.
+- **Conditions:** (a) if Dwight chooses B (amend criterion 3), it takes effect only after amy co-signs; (b) if he chooses A (engineering), it runs through the normal bender card and amy BLESS path; (c) if he finds the premise stale, he must say so, and amy re-verifies on the deployed sha before any criterion change.
+- **Overturn status:** owner may overturn this waiver at any time.
