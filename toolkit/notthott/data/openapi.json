@@ -135,7 +135,7 @@
       "get": {
         "operationId": "getQuest",
         "summary": "Read one quest by ID (world layer)",
-        "description": "Returns the canonical quest record merging the client export (QuestV2\npresence) and the QuestieDB world layer (`--world-db`), including\navailability, missing fields, per-field provenance with layer labels,\nand the world build-pin block. Unknown IDs return HTTP 404 with an\nexplicit `not_available` record. Without a readable `--world-db` the\nroute returns 503 `world_unavailable`, never a fake 404.\n",
+        "description": "Returns the canonical quest record merging the client export (QuestV2\npresence) and the QuestieDB world layer (`--world-db`), including\navailability, missing fields, per-field provenance with layer labels,\nand the world build-pin block. Unknown IDs return HTTP 404 with an\nexplicit `not_available` record. Without a readable `--world-db` the\nroute returns 503 `world_unavailable`, never a fake 404. With\n`--oracle` set, the record instead carries the Oracle synthesis (one\nsynthesised value per field), including `reputation_rewards` — the\nchosen world:questie list — and `reputation_reward_named`, whose\nfaction names are a derived resolution from the client\n`Faction.Name_lang`; the named list's provenance is therefore\n`derived`, distinct from the chosen list's world-layer provenance.\nLosing-layer values appear only in the ledger block, never as\nalternative field values.\n",
         "parameters": [
           {
             "name": "questId",
@@ -1052,6 +1052,147 @@
         }
       }
     },
+    "/api/v1/factions/{factionId}": {
+      "get": {
+        "operationId": "getFaction",
+        "summary": "Read one faction by ID (mirrors /factions/{id})",
+        "description": "Returns the canonical faction record: the client `Faction` row\n(name, description with `description_state` distinguishing present\nfrom empty-string and NULL-missing, signed `reputation_index` with\nan explicit `0`, parent faction, and the Expansion/Friendship/\nRenown/Paragon columns), template/item-link counts, distinct\nreputation-quest and pair counts plus the conflict-quest count from\nthe Oracle synthesis, and per-field provenance. Relations are\ndisclosed as `template_groups` (`FactionTemplate.FactionGroup`\nresolved only for groups 1-4 present in `FactionGroup`; other IDs\nstay raw and unmapped, never guessed) and `item_links`\n(`ItemSparse.MinFactionID` rows, with `name: null` when a name does\nnot resolve). No reputation quest list is embedded here; use\n`/api/v1/factions/{factionId}/quests`. Conflicts are exposed only\nas counts: the losing layer's values are never returned. Unknown\nIDs return HTTP 404 with an explicit `not_available` record\n(`faction_not_found`). Without a readable `--oracle` layer the\nroute returns 503 (`oracle_unavailable`/`world_unavailable`).\n",
+        "parameters": [
+          {
+            "name": "factionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Faction record (may be partial)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactionRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid faction ID (non-integer or out of range)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown faction ID; body is an explicit `not_available` record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactionRecord"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layer unavailable (`oracle_unavailable`/`world_unavailable`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/factions/{factionId}/quests": {
+      "get": {
+        "operationId": "getFactionQuests",
+        "summary": "List a faction's reputation-reward quests (projected)",
+        "description": "Paginated list (50/page by default, `page_size` 1-100) of the\nquests whose chosen Oracle reputation-reward list contains this\nfaction. Each row is a projection of that quest's chosen list\nfiltered to this faction — never a second source — so `amount` is\nalways present, with its sign preserved. Rows carry the in-client\nQuestV2 flag and a boolean `conflict` marker only; the losing\nlayer's values are never exposed. A faction with no reputation\nquests is a real zero: HTTP 200 with `total: 0`. A page beyond the\nlast is likewise HTTP 200 with empty `rows` and the true total.\nUnknown faction IDs return HTTP 404 with an explicit\n`not_available` faction record. Invalid `page`/`page_size` are a\n400 with `invalid_page`/`invalid_page_size`. Without a readable\n`--oracle` layer the route returns 503.\n",
+        "parameters": [
+          {
+            "name": "factionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of projected faction quests (may be empty)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactionQuestList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID or pagination (`invalid_id`, `invalid_page`, or `invalid_page_size`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown faction ID; body is an explicit `not_available` faction record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactionRecord"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Layer unavailable (`oracle_unavailable`/`world_unavailable`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/manifest": {
       "get": {
         "operationId": "getManifest",
@@ -1753,6 +1894,186 @@
             }
           }
         }
+      },
+      "FactionTemplateGroup": {
+        "type": "object",
+        "required": [
+          "template_id",
+          "faction_group",
+          "group_name",
+          "resolved"
+        ],
+        "properties": {
+          "template_id": {
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "faction_group": {
+            "type": "integer",
+            "description": "Raw FactionTemplate.FactionGroup ID."
+          },
+          "group_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "FactionGroup name; null unless resolved (groups 1-4 present in FactionGroup)."
+          },
+          "resolved": {
+            "type": "boolean",
+            "description": "True only for groups 1-4 present in FactionGroup. Unresolved groups (0/5/7/8/9) are never given guessed names."
+          }
+        }
+      },
+      "FactionItemLink": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "ItemSparse row ID linked via MinFactionID."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Item name from ItemSparse.Display_lang, or null when unresolved."
+          }
+        }
+      },
+      "FactionQuestRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "level",
+          "zone_id",
+          "zone_name",
+          "amount",
+          "in_client",
+          "conflict",
+          "givers",
+          "finishers"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "level": {
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "zone_id": {
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "zone_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "description": "Chosen-list amount for this faction (projection, never a second source); sign preserved, always present on a returned row."
+          },
+          "in_client": {
+            "type": "boolean",
+            "description": "True when the quest is in the client QuestV2 table."
+          },
+          "conflict": {
+            "type": "boolean",
+            "description": "True when the Oracle ledger records a reputation disagreement for this quest. No other-layer values are exposed."
+          },
+          "givers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestRepPerson"
+            }
+          },
+          "finishers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestRepPerson"
+            }
+          }
+        }
+      },
+      "FactionQuestList": {
+        "type": "object",
+        "required": [
+          "faction_id",
+          "total",
+          "page",
+          "page_size",
+          "pages",
+          "rows"
+        ],
+        "properties": {
+          "faction_id": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Distinct quests rewarding this faction; 0 is a real zero (HTTP 200)."
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "pages": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FactionQuestRow"
+            }
+          }
+        }
+      },
+      "FactionRecord": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/RecordBase"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "faction"
+              },
+              "fields": {
+                "type": "object",
+                "additionalProperties": true,
+                "description": "Client Faction identity (`name`, `description` + `description_state` [present/empty/missing], `reputation_index` signed with an explicit `0`, `parent_id`/`parent_name`, `internal_template`, and the Expansion/FriendshipRepID/RenownFactionID/ ParagonFactionID columns, null when the export column or value is absent), counts (`template_rows`, `item_link_rows`, `rep_quest_count`, `rep_pair_count`, `conflict_quest_count`), and the R2 relations (`template_groups`, `item_links`). No quest list is embedded; per-faction pairs equal quests because no quest lists a faction twice."
+              }
+            }
+          }
+        ]
       },
       "AskResult": {
         "type": "object",
@@ -3681,7 +4002,8 @@
               "npc",
               "object",
               "dungeon",
-              "item_set"
+              "item_set",
+              "faction"
             ]
           },
           "id": {
