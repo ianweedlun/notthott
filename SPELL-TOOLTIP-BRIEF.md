@@ -1,6 +1,6 @@
 # SPELL-TOOLTIP-BRIEF.md — resolved spell tooltips: measured feasibility, render contract, acceptance
 
-Status: **brief for P1.1** (docs only; this file does not edit `server.py`, `openapi.yaml`, or any existing doc, and changes no ORACLE rule).
+Status: **brief for P1.1; FIRST SLICE SHIPPED** — QA-24 PASS (1 YELLOW: ask headline for 21992 still names $x1/$27648s1 unresolved while the page resolves them per ORACLE.md rules v1.2 — cross-surface fix carded, ask.py, next slice). Live: https://notthott.weedlun.me/spells/21992 (deployed `b1d68dd`, slice `39cfe20`, PR #83). §2.6 rows requiring $x1/$27648s1 raw are superseded by ORACLE.md rules v1.2 (PR #59) + slice-card Amendments 1+2.
 Date: 2026-12-22. Card: `t_f648ca87`.
 Anchor: client build **`1.60.1.71542`**, locale **enUS**, product **wowf**, deployed main **`5c14ae9`** at briefing (repo main at briefing: `0ae3dfa`).
 Measured against the private pinned export **`/home/ian/notthott-data/wowf-1.60.1.71542.sqlite`** (156,950,528 B, opened read-only).
