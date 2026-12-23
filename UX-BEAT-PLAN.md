@@ -53,10 +53,15 @@ Measured on the live home page (`b93354e`):
   (390 footer bleed gone everywhere), QA-11 regressions clean. Two YELLOWs triaged: OpenAPI documents
   `/api/v1/zones/{zoneId}` but only `/zones/{id}` serves (fix carded, gated on P0.2 — `openapi.yaml` hotspot);
   omnibar arrow-key/combobox semantics already covered by the a11y polish card (P2.3 item 1).
-- **P0.2 Browse/filter indexes** per kind, SSR, URL-addressable: `/quests` (zone, level, side), `/items`
-  (quality, slot, level), `/spells` (class, level band), `/npcs`, `/objects` with the same filters. Filter
-  state lives in the query string → shareable, works with JS off, back button correct. Acceptance: filters
-  match API fields; counts agree with API; pagination; QA round.
+- **P0.2 Browse/filter indexes per kind, SSR, URL-addressable: `/quests` (zone, level, side), `/items`**
+  **✅ DONE — QA-UX-ROUND-17 GREEN on deployed `826e4bf6` (PR #52; site build 1.60.1.71542, key `8974db19…`).**
+  All six indexes live (`/items` quality/slot/level/rarity/stat, `/spells` class/level band, `/quests` zone/
+  level/side, `/npcs`, `/objects`), filter state in the query string (shareable, JS-off GET form, back button
+  verified). Acceptance evidence: counts agree exactly with SQL on the same DBs the live server reads (items
+  32,080, spells 33,188, zones 1,421, quests 6,362, npcs 15,829, objects 14,716); invalid params 400 with
+  honest "Invalid filters" page; pagination + suppressed pager at ≤1 page; 0 raw enum ints; detector
+  30 runs / 15 URLs / both widths, 0 findings. Tickets: YELLOW-1 negative `level_min` (400-or-clamp
+  suggested), WHITE-1 "Page 9999 of 128" wording, WHITE-2 zones placeholder names.
 - **P0.3 Search breadth.** All live kinds in the omnibar dropdown, with kind tabs + counts, degrades cleanly
   to a `/search?q=` page with JS off. Acceptance: `q=thunderfury` item first (existing rule holds) + each kind
   returns its best tier first; FTS and SQL paths agree.
