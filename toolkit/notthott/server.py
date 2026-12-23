@@ -1912,6 +1912,11 @@ def _rare_query_redirect(query: str) -> str | None:
 # served only when <models_dir>/manifest.json carries an `exported` row for
 # that FDID. No download affordance (owner ruling 4); display only.
 _MODEL_BUILD_PIN = "build=1.60.1.71542 locale=enUS layer=base"
+# Pinned-export provenance (brief §7 criterion 1); the live manifest's
+# source_sha256 wins when present, this is the pin-level fallback.
+_MODEL_SOURCE_SHA256 = "102cabc069801d1e7f14e8ce724942aef7732db54469e50b475b935b3cc5ca42"
+_MODEL_SOURCE_DB = "wowf-1.60.1.71542.sqlite"
+_MODEL_UNVERIFIED = "unverified at install scope"
 _MODEL_EXPORTED: dict[tuple[str, int], int] = {("item", 19019): 148234, ("npc", 2671): 126061}
 _MODEL_ITEM_CONTROL = 733
 _MODEL_NPC_CONTROL = 1
@@ -1926,6 +1931,25 @@ _MODEL_COVERAGE_QUERIES = (
     "join ModelFileData m on m.ModelResourcesID in (d.ModelResourcesID_0, d.ModelResourcesID_1) "
     "where m.ModelResourcesID <> 0;",
     "select count(distinct cmd.FileDataID) from CreatureModelData cmd where cmd.FileDataID <> 0;",
+    "-- with a display-info row (direct or appearance chain), Item rows only:",
+    "select count(*) from Item where ID in ("
+    "select ima.ItemID from ItemModifiedAppearance ima "
+    "join ItemAppearance ia on ia.ID = ima.ItemAppearanceID "
+    "join ItemDisplayInfo d on d.ID = ia.ItemDisplayInfoID "
+    "union select i.ID from Item i join ItemDisplayInfo d on d.ID = i.ID);",
+    "-- resolving a model FDID (union of paths): appearance chain (slots 0+1) "
+    "union direct Item->ItemDisplayInfo slot 0:",
+    "select count(distinct id), count(distinct fdid) from ("
+    "select ima.ItemID id, m.FileDataID fdid from ItemModifiedAppearance ima "
+    "join ItemAppearance ia on ia.ID = ima.ItemAppearanceID "
+    "join ItemDisplayInfo d on d.ID = ia.ItemDisplayInfoID "
+    "join ModelFileData m on m.ModelResourcesID in (d.ModelResourcesID_0, d.ModelResourcesID_1) "
+    "where m.ModelResourcesID <> 0 "
+    "union select i.ID, m.FileDataID from Item i join ItemDisplayInfo d on d.ID = i.ID "
+    "join ModelFileData m on m.ModelResourcesID = d.ModelResourcesID_0 "
+    "where m.ModelResourcesID <> 0);",
+    "-- complements (no display-info row / not resolving) are totals minus the "
+    "counts above, computed live; they are never typed in.",
     "select (select count(*) from ItemModifiedAppearance ima join ItemAppearance ia "
     "on ia.ID = ima.ItemAppearanceID join ItemDisplayInfo d on d.ID = ia.ItemDisplayInfoID "
     "where ima.ItemID = 733) as item733_display_rows, "
@@ -1956,6 +1980,17 @@ def _model_counts(conn: sqlite3.Connection) -> dict[str, int | None]:
             out[key] = int(row[0]) if row and row[0] is not None else None
         except sqlite3.Error:
             out[key] = None
+
+    def pair(key_a: str, key_b: str, sql: str, needed: tuple[str, ...]) -> None:
+        if not all(t in tables for t in needed):
+            out[key_a] = out[key_b] = None
+            return
+        try:
+            row = conn.execute(sql).fetchone()
+            out[key_a] = int(row[0]) if row and row[0] is not None else None
+            out[key_b] = int(row[1]) if row and len(row) > 1 and row[1] is not None else None
+        except sqlite3.Error:
+            out[key_a] = out[key_b] = None
 
     one("items_total", "SELECT count(*) FROM Item", ("Item",))
     one("creatures_total", "SELECT count(*) FROM Creature", ("Creature",))
@@ -1991,6 +2026,40 @@ def _model_counts(conn: sqlite3.Connection) -> dict[str, int | None]:
         "JOIN ItemDisplayInfo d ON d.ID = ia.ItemDisplayInfoID WHERE ima.ItemID = 733",
         ("ItemModifiedAppearance", "ItemAppearance", "ItemDisplayInfo"))
     one("npc1_rows", "SELECT count(*) FROM Creature WHERE ID = 1", ("Creature",))
+    # Baseline union-of-paths counts (brief §7/§12): direct-or-appearance
+    # display-info reach restricted to Item rows, and resolving items/FDIDs
+    # over appearance (slots 0+1) union direct slot 0.
+    one("items_with_display",
+        "SELECT count(*) FROM Item WHERE ID IN ("
+        "SELECT ima.ItemID FROM ItemModifiedAppearance ima "
+        "JOIN ItemAppearance ia ON ia.ID = ima.ItemAppearanceID "
+        "JOIN ItemDisplayInfo d ON d.ID = ia.ItemDisplayInfoID "
+        "UNION SELECT i.ID FROM Item i JOIN ItemDisplayInfo d ON d.ID = i.ID)",
+        ("Item", "ItemModifiedAppearance", "ItemAppearance", "ItemDisplayInfo"))
+    pair("items_resolving_union", "item_fdids_union",
+         "SELECT count(distinct id), count(distinct fdid) FROM ("
+         "SELECT ima.ItemID id, m.FileDataID fdid FROM ItemModifiedAppearance ima "
+         "JOIN ItemAppearance ia ON ia.ID = ima.ItemAppearanceID "
+         "JOIN ItemDisplayInfo d ON d.ID = ia.ItemDisplayInfoID "
+         "JOIN ModelFileData m ON m.ModelResourcesID IN (d.ModelResourcesID_0, d.ModelResourcesID_1) "
+         "WHERE m.ModelResourcesID <> 0 "
+         "UNION SELECT i.ID, m.FileDataID FROM Item i "
+         "JOIN ItemDisplayInfo d ON d.ID = i.ID "
+         "JOIN ModelFileData m ON m.ModelResourcesID = d.ModelResourcesID_0 "
+         "WHERE m.ModelResourcesID <> 0)",
+         ("Item", "ItemModifiedAppearance", "ItemAppearance", "ItemDisplayInfo", "ModelFileData"))
+    one("creatures_with_display",
+        "SELECT count(*) FROM Creature c JOIN CreatureDisplayInfo d ON d.ID = c.DisplayID_0",
+        ("Creature", "CreatureDisplayInfo"))
+
+    def _diff(key: str, total_key: str, part_key: str) -> None:
+        total, part = out.get(total_key), out.get(part_key)
+        out[key] = (total - part) if isinstance(total, int) and isinstance(part, int) else None
+
+    _diff("items_no_display", "items_total", "items_with_display")
+    _diff("items_not_resolving", "items_total", "items_resolving_union")
+    _diff("creatures_no_display", "creatures_total", "creatures_with_display")
+    _diff("creatures_not_resolving", "creatures_total", "creatures_resolving")
     return out
 
 
@@ -2013,6 +2082,43 @@ def _model_manifest(models_dir: str) -> dict[int, dict]:
         if row.get("file"):
             rows[fdid] = row
     return rows
+
+
+# Manifest statuses the coverage page reports (brief §3.3/§7). Anything else
+# in a row is bucketed as "other" rather than echoed, so an install-scope
+# verdict the page is not entitled to make never appears here.
+_MODEL_MANIFEST_STATUSES = (
+    "exported", "no-model-in-export", "not-in-client-export", "export-failed",
+)
+
+
+def _model_manifest_data(models_dir: str) -> dict:
+    if not models_dir:
+        return {}
+    try:
+        data = json.loads((Path(models_dir) / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _model_manifest_status_counts(models_dir: str) -> dict[str, int]:
+    """Live manifest row counts by status (brief §7 criterion 3)."""
+    counts: dict[str, int] = {s: 0 for s in _MODEL_MANIFEST_STATUSES}
+    counts["other"] = 0
+    counts["unstatused"] = 0
+    for row in (_model_manifest_data(models_dir).get("models") or {}).values():
+        if not isinstance(row, dict):
+            counts["other"] += 1
+            continue
+        status = row.get("status")
+        if status in _MODEL_MANIFEST_STATUSES:
+            counts[status] += 1
+        elif status is None:
+            counts["unstatused"] += 1
+        else:
+            counts["other"] += 1
+    return counts
 
 
 _MODEL_FILE_CONTENT_TYPES = {
@@ -2251,20 +2357,65 @@ def _models_coverage_html(conn: sqlite3.Connection, models_dir: str = "") -> str
         v = counts.get(key)
         return f"{v:,}" if isinstance(v, int) else "\u2014 (table absent in this export)"
 
-    rows = [
-        ("Item rows in the export", n("items_total")),
-        ("Creature rows in the export (sparse stub)", n("creatures_total")),
+    # Baseline table (brief §7): every cell is a live count above; the
+    # complements are computed in _model_counts, never typed here.
+    baseline = [
+        ("Rows in the export's base table", "items_total", "creatures_total"),
+        ("With a display-info row (direct or appearance chain)",
+         "items_with_display", "creatures_with_display"),
+        ("With no display-info row", "items_no_display", "creatures_no_display"),
+        ("Resolving a model FDID (union of paths)",
+         "items_resolving_union", "creatures_resolving"),
+        ("Not resolving a model in this export",
+         "items_not_resolving", "creatures_not_resolving"),
+        ("Distinct mesh FDIDs (nonzero)",
+         "item_fdids_union", "creature_fdids"),
+    ]
+    body_rows = "".join(
+        f"<tr><td>{escape(label)}</td><td>{escape(n(ik))}</td><td>{escape(n(ck))}</td>"
+        f"<td><code>{escape(_MODEL_UNVERIFIED)}</code></td></tr>"
+        for label, ik, ck in baseline
+    )
+    detail = [
         ("Items reaching a display info (appearance chain)", n("items_reaching_display")),
         ("Items resolving a model FDID (appearance chain)", n("items_resolving")),
         ("Distinct item mesh FDIDs (appearance chain)", n("item_fdids")),
-        ("Distinct creature model FDIDs (nonzero)", n("creature_fdids")),
-        ("Creature rows resolving a model", n("creatures_resolving")),
         ("Item 733 display-info rows (negative control)", n("item733_display_rows")),
         ("NPC 1 Creature rows (negative control)", n("npc1_rows")),
     ]
-    body_rows = "".join(
-        f"<tr><td>{escape(label)}</td><td>{escape(value)}</td></tr>" for label, value in rows
+    detail_rows = "".join(
+        f"<tr><td>{escape(label)}</td><td>{escape(value)}</td>"
+        f"<td><code>{escape(_MODEL_UNVERIFIED)}</code></td></tr>"
+        for label, value in detail
     )
+    manifest_data = _model_manifest_data(models_dir)
+    source_sha = str(manifest_data.get("source_sha256") or _MODEL_SOURCE_SHA256)
+    source_db = str(manifest_data.get("source_db") or _MODEL_SOURCE_DB)
+    status_counts = _model_manifest_status_counts(models_dir)
+    if models_dir and manifest_data:
+        scope_for = {
+            "exported": "sidecar store fact (manifest row)",
+            "no-model-in-export": _MODEL_UNVERIFIED,
+            "not-in-client-export": _MODEL_UNVERIFIED,
+            "export-failed": "sidecar store fact (manifest row)",
+            "unstatused": "pre-schema spike row (manifest row)",
+            "other": "sidecar store fact (manifest row)",
+        }
+        status_rows = "".join(
+            f"<tr><td><code>{escape(s)}</code></td><td>{status_counts[s]:,}</td>"
+            f"<td>{escape(scope_for[s])}</td></tr>"
+            for s in (*_MODEL_MANIFEST_STATUSES, "unstatused", "other")
+        )
+        status_html = (
+            "<table><tr><th>Manifest status</th><th>Rows</th><th>Install scope</th></tr>"
+            f"{status_rows}</table>"
+        )
+    else:
+        status_html = (
+            '<p class="muted">No model manifest is configured on this server '
+            "(start with <code>--models-dir</code> pointing at the sidecar store); "
+            "manifest status counts are therefore unavailable, not zero.</p>"
+        )
     manifest = _model_manifest(models_dir)
     if manifest:
         mrows = "".join(
@@ -2289,11 +2440,17 @@ def _models_coverage_html(conn: sqlite3.Connection, models_dir: str = "") -> str
 <div class="wrap-detail">
 <div class="crumb"><a href="/">Home</a><span class="sep">\u203a</span>Models</div>
 <h1>Model coverage</h1>
-<p class="firstline coverage-firstline">How many records in this pinned export resolve to a display model. Every count below is measured from the export this server is running, with the queries shown \u2014 re-run them on any new build before quoting a number.</p>
-<p class="muted coverage-firstline">Build pin: <code>{escape(_MODEL_BUILD_PIN)}</code> \u00b7 base layer, no DBCache replay recorded for this export. Per PLAN.md \u00a719, a census of this export is a hypothesis about the client, not proof of a gap: export-only verdicts carry <code>no-model-in-export</code> / <code>not-in-client-export</code> (install-wide check pending) until a <code>CLIENT-DISCOVERY-2.md</code> ledger row exists \u2014 no such row exists yet for these claims.</p>
-<section><h2>Measured baseline</h2><table><tr><th>Metric</th><th>Count</th></tr>{body_rows}</table></section>
+<p class="firstline coverage-firstline">How many records in this pinned export resolve to a display model. Every count below is measured from the export this server is running, with the queries shown — re-run <code>toolkit/scripts/measure_model_coverage.py &lt;export.sqlite&gt;</code> on any new build before quoting a number; its output must match this page.</p>
+<p class="muted coverage-firstline">Build pin: <code>{escape(_MODEL_BUILD_PIN)}</code> · source <code>{escape(source_db)}@sha256:{escape(source_sha)}</code> · base layer, no DBCache replay recorded for this export. Per PLAN.md §19, a client-cannot claim needs an install-wide measured check — all DB2/DBC tables in the installed build (not only this SQLite export), DBDefs/schemas, the CASC file listing, and client Lua/XML where relevant — with counts, method and build pin; a census of this export is a hypothesis about the client, not proof of a gap. Field verdicts live in <code>CLIENT-DISCOVERY-2.md</code>: for these model claims there is no ledger row yet (install-wide check pending), so every export-only count below carries <code>{escape(_MODEL_UNVERIFIED)}</code>.</p>
+<section><h2>Measured baseline</h2><table><tr><th>Metric</th><th>Items</th><th>Creatures</th><th>Install scope</th></tr>{body_rows}</table>
+<p class="muted">Chain detail (appearance path only; the baseline above is the union of paths):</p><table><tr><th>Metric</th><th>Count</th><th>Install scope</th></tr>{detail_rows}</table></section>
+<section><h2>Three states</h2><table><tr><th>Status</th><th>Wording on record pages</th><th>Meaning</th><th>Count basis</th></tr>
+<tr><td><code>exported</code></td><td>viewer shown</td><td>A model row for this FileDataID is in the sidecar manifest.</td><td>Manifest rows: {status_counts['exported']:,}</td></tr>
+<tr><td><code>no-model-in-export</code></td><td>No model in this client build</td><td>The record exists in this client export but no model row or path resolves for it. ({escape(_MODEL_UNVERIFIED)}.)</td><td>Items not resolving: {escape(n('items_not_resolving'))}; Creatures not resolving: {escape(n('creatures_not_resolving'))}</td></tr>
+<tr><td><code>not-in-client-export</code></td><td>Not in this client build</td><td>The record itself is absent from this client export (world-layer-only). ({escape(_MODEL_UNVERIFIED)}.)</td><td>Manifest rows: {status_counts['not-in-client-export']:,}; NPC 1 Creature rows: {escape(n('npc1_rows'))}</td></tr></table></section>
+<section><h2>Manifest status counts</h2>{status_html}</section>
 <section><h2>Exported in this slice</h2>{manifest_html}
-<p class="muted">Negative controls: item 733 is <code>no-model-in-export</code> (0 display-info rows); NPC 1 is <code>not-in-client-export</code> (0 Creature rows). WMO models are excluded from this slice.</p></section>
+<p class="muted">Negative controls (live counts): item 733 is <code>no-model-in-export</code> ({escape(n('item733_display_rows'))} display-info rows; {escape(_MODEL_UNVERIFIED)}); NPC 1 is <code>not-in-client-export</code> ({escape(n('npc1_rows'))} Creature rows; {escape(_MODEL_UNVERIFIED)}). WMO models are excluded from this slice. This page carries counts, IDs, hashes and paths only — no asset bytes.</p></section>
 <section><h2>Measure-first queries</h2><div class="coverage-pre">{escape(queries_pre)}</div></section>
 </div>
 """
