@@ -605,7 +605,7 @@ and **owner decisions**.
    `GOAL-NEXT.md`" — superseded.)
 2. **Map art/projection boundary:** confirm sidecar-hosted client map art (same pattern as icons), which pin layers
    ship in v0, and coordinate wording. (open as of 2026-12-23)
-3. **PTR on the live site:** may `/changes` expose the 1.60.2 PTR diff behind a visible product/namespace switch? (open as of 2026-12-23)
+3. **PTR on the live site:** may `/changes` expose the 1.60.2 PTR diff behind a visible product/namespace switch? RULED 2026-12-23 — internal-only (PLAN.md:336): live-vs-PTR stays internal-only; live-to-live diffs publishable.
 4. **Classic Era export acquisition — RULED 2026-12-22 (PLAN.md:344, Classic Era 1.15.x export acquisition approved t_a73ed88c):** ruled and landed (`t_a73ed88c`, `CLASSIC-ERA-EXPORT.md`,
    1.15.9.71313; Diff v0 in `DIFF-V0.md`). Remaining: the badge/page slice and live-vs-Era namespace display
    (never mixed, `SERVED-DATA-BRIEF.md` F9); what the Era diff publishes follows the `PLAN.md` ruling.

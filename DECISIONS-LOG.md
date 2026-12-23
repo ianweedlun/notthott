@@ -111,3 +111,13 @@ Evidence basis for the 2026-12-23 zone-level entries: `origin/main` at `ae9e0da`
   - `origin/main` (`ceb1a8d`) `ORACLE.md` precedence sections: `ORACLE.md:7–12` (`## Why`), `ORACLE.md:35–73` (`## Principles`), `ORACLE.md:75–105` (`## Field precedence table — rules v1`), `ORACLE.md:107–131` (`## Field precedence table — spell tooltips, rules v1.2`), `ORACLE.md:133–144` (`## Field precedence table — held-data parity surfaces, rules v1.3`), and `ORACLE.md:173–200` (`## History`).
 - **What it changes:** `PLAN.md` §17 synthesis bullet label only (`(draft below, pending owner confirm)` → `(owner-confirmed 2026-12-23 — direction and documented precedence in ORACLE.md; see DECISIONS-LOG.md)`). No `ORACLE.md` text or ruling wording changed.
 - **Overturn status:** owner may overturn.
+
+## 2026-12-23 — PTR diffs internal-only on the live site (FEATURES §8 item 3)
+
+- **Decider:** owner (chat, 2026-12-23)
+- **Decision:** PTR diffs remain internal-only on the live site (answers `FEATURES.md` §8 item 3: `/changes` will not expose the 1.60.2 PTR diff behind a visible product/namespace switch).
+- **Evidence:**
+  - `origin/main:PLAN.md` line 336 (`1b5209c`): `"  live-vs-PTR stays internal-only; live-to-live diffs publishable. Resolves the §17"`
+  - `origin/main:FEATURES.md` line 608 (`1b5209c`): `"3. **PTR on the live site:** may `/changes` expose the 1.60.2 PTR diff behind a visible product/namespace switch? (open as of 2026-12-23)"`
+- **What it changes:** `FEATURES.md` §8 item 3 label only (no change to `PLAN.md` or any §17 text).
+- **Overturn status:** owner may overturn.
