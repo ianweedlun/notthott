@@ -8,6 +8,7 @@ export and no asset serving. The API surface is limited to the paths in
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -5111,7 +5112,17 @@ class SliceHandler(BaseHTTPRequestHandler):
                 if icon_file is None:
                     self._send_html(404, _html_page("Not found", "<p>Not found.</p>"))
                     return
-                self._send_bytes(200, icon_file.read_bytes(), "image/png")
+                icon_data = icon_file.read_bytes()
+                etag = '"' + hashlib.sha256(icon_data).hexdigest() + '"'
+                icon_headers = {
+                    "Cache-Control": "public, max-age=31536000, immutable",
+                    "ETag": etag,
+                }
+                inm = self.headers.get("If-None-Match", "")
+                if etag in [t.strip() for t in inm.split(",")] or "*" in inm:
+                    self._send_bytes(304, b"", "image/png", icon_headers)
+                    return
+                self._send_bytes(200, icon_data, "image/png", icon_headers)
                 return
 
             map_art_match = re.fullmatch(r"/map-art/(\d+)\.png", path)
