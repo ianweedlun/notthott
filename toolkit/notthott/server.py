@@ -486,7 +486,7 @@ _SHELL_JS = r"""
     });
   }
   var QUALITY = {0:'#9d9d9d',1:'#ffffff',2:'#1eff00',3:'#3d8fe8',4:'#b06ae8',5:'#ff8000'};
-  var ROUTES = {item: 'items', spell: 'spells', quest: 'quests', npc: 'npcs', object: 'objects'};
+  var ROUTES = {item: 'items', spell: 'spells', quest: 'quests', npc: 'npcs', object: 'objects', dungeon: 'dungeons'};
   var ICON_PREFIX = __ICONS_PREFIX__;
   function isQuestion(q) {
     return /\?\s*$/.test(q) || /^\s*(what|who|does|is|how|where|when|which|compare)\b/i.test(q);
@@ -1186,6 +1186,86 @@ def _fts_totals_by_kind(fts_conn: sqlite3.Connection, query: str) -> dict[str, i
     return {"item": count("items_fts"), "spell": count("spells_fts")}
 
 
+def _dungeon_candidates(
+    conn: sqlite3.Connection, query: str, limit: int
+) -> list[tuple[str | None, int]]:
+    """Dungeon-page candidates from client Map rows (RED-12-1).
+
+    Same scope as the dungeon pages themselves: Map rows with InstanceType
+    1/2 that have DungeonEncounter rows (test map excluded), plus
+    encounter-only MapIDs with no Map row, findable by exact ID only.
+    Returns [] when the client dungeon tables are absent.
+    """
+    query = query.strip()
+    if not query:
+        return []
+    like = f"%{query}%"
+    prefix = f"{query}%"
+    out: list[tuple[str | None, int]] = []
+    try:
+        out.extend(
+            (row["name"], int(row["id"]))
+            for row in conn.execute(
+                """
+                SELECT m.MapName_lang AS name, m.ID AS id
+                FROM Map m
+                JOIN (SELECT DISTINCT MapID FROM DungeonEncounter) e
+                  ON e.MapID = m.ID
+                WHERE m.InstanceType IN (1, 2) AND m.ID != 13
+                  AND (m.MapName_lang LIKE ? OR CAST(m.ID AS TEXT) = ?)
+                ORDER BY
+                  (CAST(m.ID AS TEXT) = ?) DESC,
+                  (lower(COALESCE(m.MapName_lang, '')) = lower(?)) DESC,
+                  (COALESCE(m.MapName_lang, '') LIKE ?) DESC,
+                  m.ID
+                LIMIT ?
+                """,
+                (like, query, query, query, prefix, limit),
+            )
+        )
+        out.extend(
+            (None, int(row["id"]))
+            for row in conn.execute(
+                """
+                SELECT DISTINCT MapID AS id FROM DungeonEncounter
+                WHERE MapID NOT IN (SELECT ID FROM Map)
+                  AND CAST(MapID AS TEXT) = ?
+                """,
+                (query,),
+            )
+        )
+    except sqlite3.Error:
+        return []
+    return out
+
+
+def _dungeon_search_total(conn: sqlite3.Connection, query: str) -> int:
+    """Every dungeon-page match for *query*, before the cap (uncapped)."""
+    query = query.strip()
+    if not query:
+        return 0
+    like = f"%{query}%"
+    try:
+        row = conn.execute(
+            """
+            SELECT
+              (SELECT COUNT(DISTINCT m.ID)
+                 FROM Map m
+                 JOIN (SELECT DISTINCT MapID FROM DungeonEncounter) e
+                   ON e.MapID = m.ID
+                WHERE m.InstanceType IN (1, 2) AND m.ID != 13
+                  AND (m.MapName_lang LIKE ? OR CAST(m.ID AS TEXT) = ?))
+            + (SELECT COUNT(DISTINCT MapID) FROM DungeonEncounter
+                WHERE MapID NOT IN (SELECT ID FROM Map)
+                  AND CAST(MapID AS TEXT) = ?)
+            """,
+            (like, query, query),
+        ).fetchone()
+    except sqlite3.Error:
+        return 0
+    return int(row[0])
+
+
 def _search_totals_by_kind(
     conn: sqlite3.Connection, query: str,
     fts_conn: sqlite3.Connection | None = None,
@@ -1195,7 +1275,7 @@ def _search_totals_by_kind(
     'shown of total' per kind and agree with the headline total (GREEN-1)."""
     query = query.strip()
     if not query:
-        return {"item": 0, "spell": 0, "quest": 0, "npc": 0, "object": 0}
+        return {"item": 0, "spell": 0, "quest": 0, "npc": 0, "object": 0, "dungeon": 0}
     if fts_conn is not None:
         totals = _fts_totals_by_kind(fts_conn, query)
     else:
@@ -1211,6 +1291,7 @@ def _search_totals_by_kind(
         totals = {"item": int(item_row[0]), "spell": int(spell_row[0])}
     if wconn is not None:
         totals.update(_world_search_totals_by_kind(wconn, query))
+    totals["dungeon"] = _dungeon_search_total(conn, query)
     return totals
 
 
@@ -1272,8 +1353,12 @@ def _search_rows(
             quest_candidates=world["quest"],
             npc_candidates=world["npc"],
             object_candidates=world["object"],
+            dungeon_candidates=_dungeon_candidates(conn, query, limit),
         )
-    return merge_search_rows(item_candidates, spell_candidates, query, limit)
+    return merge_search_rows(
+        item_candidates, spell_candidates, query, limit,
+        dungeon_candidates=_dungeon_candidates(conn, query, limit),
+    )
 
 
 def _search_total(
@@ -1305,7 +1390,7 @@ def _search_total(
         """,
         (like, query, like, query),
     ).fetchone()
-    total = int(row[0])
+    total = int(row[0]) + _dungeon_search_total(conn, query)
     if wconn is not None:
         total += _world_search_total(wconn, query)
     return total
@@ -1326,11 +1411,16 @@ def _merged_search_rows(
     if fts_conn is None:
         return _search_rows(conn, query, limit, wconn)
     base = fts.search(fts_conn, query, limit)
-    if wconn is None:
-        return base
     by_kind: dict[str, list[tuple[str | None, int]]] = {}
     for kind, ident, name in base:
         by_kind.setdefault(kind, []).append((name, ident))
+    dungeon = _dungeon_candidates(conn, query.strip(), limit)
+    if dungeon:
+        by_kind.setdefault("dungeon", []).extend(dungeon)
+    if wconn is None:
+        if not dungeon:
+            return base
+        return merge_search_rows(candidates_by_kind=by_kind, query=query.strip(), limit=limit)
     world = _world_candidates(wconn, query.strip(), limit)
     for kind, candidates in world.items():
         by_kind.setdefault(kind, []).extend(candidates)
@@ -1343,7 +1433,7 @@ def _merged_search_total(
     wconn: sqlite3.Connection | None = None,
 ) -> int:
     if fts_conn is not None:
-        total = fts.search_total(fts_conn, query)
+        total = fts.search_total(fts_conn, query) + _dungeon_search_total(conn, query)
         if wconn is not None:
             total += _world_search_total(wconn, query)
         return total
@@ -1404,7 +1494,7 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
         if wconn is not None:
             idle_text = (
                 "traced to the pinned export. Search covers items, spells, quests, NPCs, "
-                "and objects — quests, NPCs, and objects come from the QuestieDB world layer."
+                "objects, and dungeons — quests, NPCs, and objects come from the QuestieDB world layer."
             )
         else:
             idle_text = (
@@ -1444,6 +1534,7 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
     n_quests = sum(1 for h in hits if h["kind"] == "quest")
     n_npcs = sum(1 for h in hits if h["kind"] == "npc")
     n_objects = sum(1 for h in hits if h["kind"] == "object")
+    n_dungeons = sum(1 for h in hits if h["kind"] == "dungeon")
     if total > len(rows):
         summary = (
             f"Showing <strong>{len(rows)}</strong> of <strong>{total}</strong> matching records "
@@ -1482,6 +1573,10 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
             f'<button type="button" class="tab" data-f="npc">NPCs<span class="cnt">{n_npcs} of {totals_by_kind.get("npc", n_npcs)}</span></button>'
             f'<button type="button" class="tab" data-f="object">Objects<span class="cnt">{n_objects} of {totals_by_kind.get("object", n_objects)}</span></button>'
             if wconn is not None else ""
+        )
+        + (
+            f'<button type="button" class="tab" data-f="dungeon">Dungeons<span class="cnt">{n_dungeons} of {totals_by_kind.get("dungeon", n_dungeons)}</span></button>'
+            if totals_by_kind.get("dungeon") else ""
         )
         + "</div>"
     )
@@ -2442,6 +2537,36 @@ def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str,
     return 200, _html_page(page_title, body, drawer_html=banner, icons_enabled=icons_enabled)
 
 
+def _dungeons_index_html(conn: sqlite3.Connection, *, icons_enabled: bool = False) -> str:
+    """Index of every dungeon page (RED-12-1): client Map rows in dungeon
+    scope, plus encounter-only MapIDs with no Map row (name not recorded)."""
+    banner = _banner_html(conn)
+    entries = schema.dungeon_index(conn)
+    items = []
+    for e in entries:
+        if e["name"]:
+            label = _qescape(e["name"])
+            sub = _qescape(e["instance_type"] or "type not recorded")
+        else:
+            label = f"Map {e['id']} — no Map row"
+            sub = "name not recorded"
+        items.append(
+            f'<li><a href="/dungeons/{e["id"]}">{label}</a> '
+            f'<span class="muted">({sub} · {e["encounter_count"]} encounter'
+            f'{"s" if e["encounter_count"] != 1 else ""} · MapID {e["id"]})</span></li>'
+        )
+    listing = f"<ul>{''.join(items)}</ul>" if items else "<p>No dungeon pages are recorded in this export.</p>"
+    body = f"""
+<div class="wrap-detail">
+<div class="crumb"><a href="/">Home</a><span class="sep">›</span>Dungeons</div>
+<h1>Dungeons</h1>
+<p class="firstline">Every dungeon and raid page in this export, from the client Map and DungeonEncounter tables. Maps with no Map row are listed by MapID only — their names are not recorded and are not guessed.</p>
+{listing}
+</div>
+"""
+    return _html_page("Dungeons", body, drawer_html=banner, icons_enabled=icons_enabled)
+
+
 def _dungeon_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enabled: bool = False) -> tuple[int, str]:
     """Dungeon/instance detail page (Wave 2 §5 #3).
 
@@ -2454,7 +2579,6 @@ def _dungeon_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enab
     world = rec.get("world") or {}
     pin_note = world.get("pin_note") or ""
     pin_html = f'<p class="pin-note">{_qescape(pin_note)}</p>' if pin_note else ""
-    pin_footer = f'<div class="record-provenance">{pin_html}</div>' if pin_html else ""
     gaps = rec.get("gaps") or []
     if rec["availability"] == "not_available":
         if "test_dungeon_excluded" in gaps:
@@ -2466,8 +2590,9 @@ def _dungeon_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enab
         else:
             detail = f"<p>No dungeon record with MapID {ident}.</p>"
         body = (
-            '<div class="wrap-detail"><div class="crumb"><a href="/">Home</a></div>'
-            f"<h1>Not available</h1>{detail}{pin_html}</div>"
+            '<div class="wrap-detail"><div class="crumb"><a href="/">Home</a>'
+            '<span class="sep">›</span><a href="/dungeons">Dungeons</a></div>'
+            f"<h1>Not available</h1>{detail}{_pin_details(pin_html)}</div>"
         )
         return 404, _html_page(f"dungeon {ident} not available", body, drawer_html=banner, icons_enabled=icons_enabled)
 
@@ -2550,15 +2675,43 @@ def _dungeon_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enab
     if fields.get("instance_type") is None:
         type_html = _quest_na_html(prov.get("instance_type") or {})
     else:
-        type_html = (
-            f"{_qescape(str(fields['instance_type']))} "
-            f"(raw ID {_qescape(str(fields.get('instance_type_id')))})"
-        )
+        type_html = _qescape(str(fields["instance_type"]))
+
+    # Level range / group size from client GroupFinderActivity rows (RED-12-2).
+    # Distinct recorded values only; several activity rows may disagree, in
+    # which case every recorded value is shown rather than one picked.
+    def _distinct(key: str) -> list:
+        vals: list = []
+        for a in fields.get("group_finder_activities") or []:
+            v = a.get(key)
+            if v is not None and v not in vals:
+                vals.append(v)
+        return vals
+
+    activity_ranges = []
+    for a in fields.get("group_finder_activities") or []:
+        lo_a, hi_a = a.get("min_level"), a.get("max_level_suggestion")
+        if lo_a is not None or hi_a is not None:
+            label = f"{lo_a}–{hi_a}" if lo_a != hi_a else f"{lo_a}"
+            if label not in activity_ranges:
+                activity_ranges.append(label)
+    if activity_ranges:
+        level_html = _qescape(" · ".join(activity_ranges))
+    else:
+        level_html = _quest_na_html(prov.get("min_level") or {})
+
+    player_vals = _distinct("max_players")
+    if player_vals:
+        group_html = _qescape(" · ".join(f"{v} player{'s' if v != 1 else ''}" for v in player_vals))
+    else:
+        group_html = _quest_na_html(prov.get("max_players") or {})
 
     rows: list[str] = []
     rows.append(row("MapID", str(ident)))
     rows.append(row("Name", scalar("name", name)))
     rows.append(row("Instance type", type_html))
+    rows.append(row("Level range", level_html))
+    rows.append(row("Group size", group_html))
     rows.append(row("Zone", zone_html))
     rows.append(row("Encounters", encounters_html))
     rows.append(row(
@@ -2583,13 +2736,12 @@ def _dungeon_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enab
 
     body = f"""
 <div class="wrap-detail">
-<div class="crumb">Dungeons<span class="sep">›</span>{display_name}</div>
+<div class="crumb"><a href="/">Home</a><span class="sep">›</span><a href="/dungeons">Dungeons</a><span class="sep">›</span>{display_name}</div>
 <h1>{display_name}</h1>
 <p class="firstline">{_qescape(first_line)}</p>
 {_badge(rec['availability'])}
 <section><h2>Details</h2><div class="grid record-grid">{''.join(rows)}</div></section>
-<details><summary>Where this came from</summary><table>{prov_rows}</table></details>
-{pin_footer}
+<details><summary>Where this came from</summary><table>{prov_rows}{_pin_prov_row(pin_html)}</table></details>
 <p><a class="t" href="/api/v1/dungeons/{ident}">JSON</a></p>
 </div>
 """
@@ -4080,6 +4232,10 @@ class SliceHandler(BaseHTTPRequestHandler):
                 self._send_html(200, _html_page("Notthott — ask the Forever reference", home_body, drawer_html=_banner_html(conn, getattr(self, "code_sha", None)), icons_enabled=bool(self.icons_dir), full_title=True))
                 return
 
+            if path in ("/dungeons", "/dungeons/"):
+                self._send_html(200, _dungeons_index_html(conn, icons_enabled=bool(self.icons_dir)))
+                return
+
             _index_kind = {v: k for k, v in INDEX_PLURALS.items()}.get(path.lstrip("/"))
             if _index_kind is not None:
                 try:
@@ -4327,6 +4483,26 @@ class SliceHandler(BaseHTTPRequestHandler):
                 extra_conns = []
                 try:
                     quests = quest_guide.zone_quests(wconn, zone_id)
+                    try:
+                        zone_dungeons = schema.dungeons_for_zone(conn, zone_id)
+                    except sqlite3.Error:
+                        zone_dungeons = []
+                    if zone_dungeons:
+                        _zitems = ""
+                        for d in zone_dungeons:
+                            _zname = _qescape(d["name"] or f"Map {d['id']}")
+                            _ztype = _qescape(d["instance_type"] or "type not recorded")
+                            _zitems += (
+                                f'<li><a href="/dungeons/{d["id"]}">{_zname}</a> '
+                                f'<span class="muted">({_ztype} · MapID {d["id"]})</span></li>'
+                            )
+                        zone_dungeons_html = f"<h2>Dungeons in this zone</h2><ul>{_zitems}</ul>"
+                    else:
+                        zone_dungeons_html = (
+                            "<h2>Dungeons</h2><p class=\"muted\">No dungeon page records this "
+                            "zone in the client Map table (AreaTableID); "
+                            '<a href="/dungeons">browse all dungeons</a>.</p>'
+                        )
                     build_version = (schema.meta(conn).get("build_version")
                                      if schema.meta(conn) else None) or "1.60.1.71542"
                     map_data = None
@@ -4343,7 +4519,8 @@ class SliceHandler(BaseHTTPRequestHandler):
                         map_data = None
                     if map_data is None:
                         # Client zone tables absent: pre-map plain page.
-                        zone_body = quest_guide.render_zone_html(zone_id, quests)
+                        zone_body = quest_guide.render_zone_html(
+                            zone_id, quests, dungeons_html=zone_dungeons_html)
                         status = 200
                     else:
                         resolved = map_data["resolved"]
@@ -4353,14 +4530,16 @@ class SliceHandler(BaseHTTPRequestHandler):
                             # (1585 precedent): explicit state, not a bare 404.
                             state_html = zone_map.render_zone_state_html(resolved)
                             zone_body = quest_guide.render_zone_html(
-                                zone_id, quests, state_html=state_html)
+                                zone_id, quests, state_html=state_html,
+                                dungeons_html=zone_dungeons_html)
                             status = 200
                         elif state in ("quest_sort", "no_uimap"):
                             state_html = zone_map.render_zone_state_html(resolved)
                             zone_body = quest_guide.render_zone_html(
                                 zone_id, quests,
                                 zone_name=resolved.get("zone_name"),
-                                state_html=state_html)
+                                state_html=state_html,
+                                dungeons_html=zone_dungeons_html)
                             status = 200
                         elif state == "ok":
                             selected = zone_map.parse_pin_selection(
@@ -4371,10 +4550,12 @@ class SliceHandler(BaseHTTPRequestHandler):
                             zone_body = quest_guide.render_zone_html(
                                 zone_id, quests,
                                 zone_name=resolved.get("zone_name"),
-                                map_html=map_html)
+                                map_html=map_html,
+                                dungeons_html=zone_dungeons_html)
                             status = 200
                         else:
-                            zone_body = quest_guide.render_zone_html(zone_id, quests)
+                            zone_body = quest_guide.render_zone_html(
+                                zone_id, quests, dungeons_html=zone_dungeons_html)
                             status = 200
                         if state == "area_not_in_client_table" and not quests:
                             # No world content either: genuinely unknown zone.

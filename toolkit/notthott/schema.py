@@ -1266,7 +1266,9 @@ def game_object(client_conn: sqlite3.Connection, wconn: sqlite3.Connection, obje
 #   client ``AreaTable.AreaName_lang``; otherwise no zone link is shown.
 
 DUNGEON_FIELDS = ("name", "instance_type", "instance_type_id", "encounters",
-                  "zone_id", "zone_name", "zone_name_source")
+                  "zone_id", "zone_name", "zone_name_source",
+                  "min_level", "max_level_suggestion", "max_players",
+                  "group_finder_activities")
 INSTANCE_TYPE_WORDS = {0: "none", 1: "dungeon", 2: "raid", 3: "pvp"}
 TEST_DUNGEON_MAP_ID = 13
 DERIVED_NAME_MATCH_REASON = (
@@ -1294,6 +1296,15 @@ NOT_AN_INSTANCE_REASON = (
 TEST_DUNGEON_EXCLUDED_REASON = (
     "MapID 13 is the test map \"Test Dungeon\" on the pinned build; test maps "
     "are excluded and never rendered as dungeon pages."
+)
+GROUP_FINDER_NOT_RECORDED_REASON = (
+    "No client GroupFinderActivity row records this MapID in this export, "
+    "so the level range and group size are not recorded and are not guessed."
+)
+GROUP_FINDER_AMBIGUOUS_REASON = (
+    "More than one client GroupFinderActivity row records this MapID with "
+    "different values; no single value is picked — each activity row is "
+    "listed as recorded."
 )
 DUNGEON_ENCOUNTERS_SOURCE = (
     "derived: client:DungeonEncounter rows for this MapID, with boss_npc from "
@@ -1374,6 +1385,81 @@ def dungeon(client_conn: sqlite3.Connection, wconn: sqlite3.Connection,
 
     not_an_instance = map_row is not None and raw_type == 0
 
+    # Level range + group size from client GroupFinderActivity (joined on
+    # MapID). A map can carry several activity rows (e.g. a 5-player and a
+    # 20-player listing), so every row is listed as recorded; the flat
+    # min_level/max_level_suggestion/max_players convenience fields are
+    # set only when all rows agree on a single value — never a silent pick.
+    # MapID 0 rows in that table describe outdoor zones, not this map as an
+    # instance, so a not-an-instance map never inherits them.
+    gfa_activities: list[dict[str, Any]] = []
+    if not not_an_instance:
+        gfa_tables = {r[0] for r in client_conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'GroupFinderActivity'"
+        )}
+        if gfa_tables:
+            gfa_cols = {r[1] for r in client_conn.execute(
+                "PRAGMA table_info(GroupFinderActivity)")}
+            need = {"ID", "MapID", "MinLevel", "MaxLevelSuggestion", "MaxPlayers"}
+            if need <= gfa_cols:
+                order = "OrderIndex, ID" if "OrderIndex" in gfa_cols else "ID"
+                diff_names: dict[int, Any] = {}
+                if "DifficultyID" in gfa_cols:
+                    d_tables = {r[0] for r in client_conn.execute(
+                        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'Difficulty'"
+                    )}
+                    if d_tables:
+                        d_cols = {r[1] for r in client_conn.execute(
+                            "PRAGMA table_info(Difficulty)")}
+                        if {"ID", "Name_lang"} <= d_cols:
+                            diff_names = {
+                                int(r[0]): r[1] for r in client_conn.execute(
+                                    "SELECT ID, Name_lang FROM Difficulty")
+                            }
+                for r in client_conn.execute(
+                    f"SELECT * FROM GroupFinderActivity WHERE MapID = ? ORDER BY {order}",
+                    (map_id,),
+                ):
+                    gfa_activities.append({
+                        "id": int(r["ID"]),
+                        "difficulty_id": int(r["DifficultyID"]) if "DifficultyID" in gfa_cols and r["DifficultyID"] is not None else None,
+                        "difficulty_name": diff_names.get(int(r["DifficultyID"])) if "DifficultyID" in gfa_cols and r["DifficultyID"] is not None else None,
+                        "min_level": int(r["MinLevel"]) if r["MinLevel"] else None,
+                        "max_level_suggestion": int(r["MaxLevelSuggestion"]) if r["MaxLevelSuggestion"] else None,
+                        "max_players": int(r["MaxPlayers"]) if r["MaxPlayers"] else None,
+                    })
+
+    def _agreed(key: str) -> Any:
+        vals = {a[key] for a in gfa_activities if a[key] is not None}
+        return vals.pop() if len(vals) == 1 else None
+
+    agreed_min_level = _agreed("min_level")
+    agreed_max_level = _agreed("max_level_suggestion")
+    agreed_max_players = _agreed("max_players")
+    gfa_ambiguous = any(
+        len({a[k] for a in gfa_activities if a[k] is not None}) > 1
+        for k in ("min_level", "max_level_suggestion", "max_players")
+    )
+
+    def _gfa_prov(source: str, value: Any) -> dict[str, Any]:
+        if value is not None:
+            return _wprov("client", source, client_version, "available",
+                          locale=m.get("locale"), exported_at=m.get("exported_at"))
+        if not_an_instance:
+            return _wprov("client", source, client_version, "not_available",
+                          "not_an_instance", NOT_AN_INSTANCE_REASON,
+                          locale=m.get("locale"), exported_at=m.get("exported_at"))
+        key = {"MinLevel": "min_level", "MaxLevelSuggestion": "max_level_suggestion",
+               "MaxPlayers": "max_players"}.get(source.rsplit(".", 1)[-1])
+        distinct = {a.get(key) for a in gfa_activities if a.get(key) is not None}
+        if len(distinct) > 1:
+            return _wprov("client", source, client_version, "not_available",
+                          "group_finder_ambiguous", GROUP_FINDER_AMBIGUOUS_REASON,
+                          locale=m.get("locale"), exported_at=m.get("exported_at"))
+        return _wprov("client", source, client_version, "not_available",
+                      "group_finder_not_recorded", GROUP_FINDER_NOT_RECORDED_REASON,
+                      locale=m.get("locale"), exported_at=m.get("exported_at"))
+
     # Derived boss links: exact-name match against world npcs.name, only
     # when exactly one world NPC carries that exact name.
     encounters: list[dict[str, Any]] = []
@@ -1409,6 +1495,10 @@ def dungeon(client_conn: sqlite3.Connection, wconn: sqlite3.Connection,
         "zone_id": zone_id,
         "zone_name": zone_name,
         "zone_name_source": zone_source,
+        "min_level": agreed_min_level,
+        "max_level_suggestion": agreed_max_level,
+        "max_players": agreed_max_players,
+        "group_finder_activities": gfa_activities,
     }
 
     provenance: dict[str, Any] = {
@@ -1424,6 +1514,10 @@ def dungeon(client_conn: sqlite3.Connection, wconn: sqlite3.Connection,
                                  zone_name, "zone_not_recorded", ZONE_NOT_RECORDED_REASON),
         "zone_name_source": client_prov(zone_source or "client:AreaTable.AreaName_lang",
                                         zone_source, "zone_not_recorded", ZONE_NOT_RECORDED_REASON),
+        "min_level": _gfa_prov("client:GroupFinderActivity.MinLevel", agreed_min_level),
+        "max_level_suggestion": _gfa_prov("client:GroupFinderActivity.MaxLevelSuggestion", agreed_max_level),
+        "max_players": _gfa_prov("client:GroupFinderActivity.MaxPlayers", agreed_max_players),
+        "group_finder_activities": _gfa_prov("client:GroupFinderActivity", gfa_activities or None),
     }
     if not_an_instance:
         provenance["encounters"] = _wprov(
@@ -1447,6 +1541,12 @@ def dungeon(client_conn: sqlite3.Connection, wconn: sqlite3.Connection,
         missing.append("name")
     if type_word is None:
         missing.append("instance_type")
+    if agreed_min_level is None:
+        missing.append("min_level")
+    if agreed_max_level is None:
+        missing.append("max_level_suggestion")
+    if agreed_max_players is None:
+        missing.append("max_players")
     if not_an_instance:
         missing.append("instance")
     elif not encounters:
@@ -1463,6 +1563,10 @@ def dungeon(client_conn: sqlite3.Connection, wconn: sqlite3.Connection,
         gaps.append("derived_name_match")
     if any(e["boss_npc"] is None for e in encounters):
         gaps.append("boss_npc_not_matched")
+    if gfa_ambiguous:
+        gaps.append("group_finder_ambiguous")
+    elif not gfa_activities and not not_an_instance:
+        gaps.append("group_finder_not_recorded")
 
     rec = _base("dungeon", map_id, m)
     rec.update({
@@ -1656,6 +1760,78 @@ def item_set(client_conn: sqlite3.Connection,
     if block is not None:
         rec["world"] = block
     return rec
+
+def _dungeon_page_rows(client_conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """MapIDs that render as dungeon pages, with name/type/encounter count.
+
+    Same scope as ``dungeon()``: Map rows with InstanceType 1/2 that have
+    DungeonEncounter rows (test map 13 excluded), plus encounter-only
+    MapIDs with no Map row (name/type honestly null). Returns [] when the
+    client tables are absent.
+    """
+    tables = {r[0] for r in client_conn.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('Map', 'DungeonEncounter')"
+    )}
+    if tables != {"Map", "DungeonEncounter"}:
+        return []
+    rows: list[dict[str, Any]] = []
+    for r in client_conn.execute(
+        """
+        SELECT m.ID AS id, m.MapName_lang AS name, m.InstanceType AS itype,
+               COUNT(e.ID) AS n_enc
+        FROM Map m JOIN DungeonEncounter e ON e.MapID = m.ID
+        WHERE m.InstanceType IN (1, 2) AND m.ID != ?
+        GROUP BY m.ID, m.MapName_lang, m.InstanceType
+        """,
+        (TEST_DUNGEON_MAP_ID,),
+    ):
+        rows.append({
+            "id": int(r["id"]), "name": r["name"],
+            "instance_type": INSTANCE_TYPE_WORDS.get(r["itype"], "unknown"),
+            "encounter_count": int(r["n_enc"]),
+        })
+    for r in client_conn.execute(
+        """
+        SELECT e.MapID AS id, COUNT(e.ID) AS n_enc
+        FROM DungeonEncounter e LEFT JOIN Map m ON m.ID = e.MapID
+        WHERE m.ID IS NULL
+        GROUP BY e.MapID
+        """
+    ):
+        rows.append({
+            "id": int(r["id"]), "name": None, "instance_type": None,
+            "encounter_count": int(r["n_enc"]),
+        })
+    rows.sort(key=lambda d: (d["name"] is None, (d["name"] or "").casefold(), d["id"]))
+    return rows
+
+
+def dungeon_index(client_conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """Every dungeon page, for the /dungeons index."""
+    return _dungeon_page_rows(client_conn)
+
+
+def dungeons_for_zone(client_conn: sqlite3.Connection,
+                      zone_id: int) -> list[dict[str, Any]]:
+    """Dungeon pages whose client Map row records this zone (AreaTableID).
+
+    The only proven Map→zone join; maps with AreaTableID 0 never appear.
+    """
+    keep = {d["id"] for d in _dungeon_page_rows(client_conn)}
+    if not keep:
+        return []
+    marks = ", ".join("?" * len(keep))
+    out = []
+    for r in client_conn.execute(
+        f"SELECT ID, MapName_lang, InstanceType FROM Map "
+        f"WHERE AreaTableID = ? AND ID IN ({marks}) ORDER BY MapName_lang, ID",
+        (int(zone_id), *sorted(keep)),
+    ):
+        out.append({
+            "id": int(r["ID"]), "name": r["MapName_lang"],
+            "instance_type": INSTANCE_TYPE_WORDS.get(r["InstanceType"], "unknown"),
+        })
+    return out
 
 
 # Aliases for callers that prefer record-shaped names.
