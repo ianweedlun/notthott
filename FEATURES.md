@@ -599,14 +599,14 @@ and **owner decisions**.
 
 ## 8. Open decisions (as of 2026-12-23)
 
-1. **Polestar conflict policy — RULED 2026-12-22 (see PLAN §17)** (`ORACLE.md` rules v1): synthesis with one
+1. **Polestar conflict policy — RULED 2026-12-22 (PLAN.md:358 'One synthesised value per field'; PLAN.md:361 reputation v2 primary; PLAN.md:330/332 CC BY own layer, re-pin each release; ORACLE.md:90-91 typed objectives)** (`ORACLE.md` rules v1): synthesis with one
    value per field (not option menus); reputation display = our multi-faction list primary; objectives = typed
    structure + text fallback; CC BY 4.0 own layer in scope; re-pin every data release. (Was "5 rulings in
    `GOAL-NEXT.md`" — superseded.)
 2. **Map art/projection boundary:** confirm sidecar-hosted client map art (same pattern as icons), which pin layers
    ship in v0, and coordinate wording. (open as of 2026-12-23)
 3. **PTR on the live site:** may `/changes` expose the 1.60.2 PTR diff behind a visible product/namespace switch? (open as of 2026-12-23)
-4. **Classic Era export acquisition — RULED 2026-12-22 (see PLAN §17):** ruled and landed (`t_a73ed88c`, `CLASSIC-ERA-EXPORT.md`,
+4. **Classic Era export acquisition — RULED 2026-12-22 (PLAN.md:344, Classic Era 1.15.x export acquisition approved t_a73ed88c):** ruled and landed (`t_a73ed88c`, `CLASSIC-ERA-EXPORT.md`,
    1.15.9.71313; Diff v0 in `DIFF-V0.md`). Remaining: the badge/page slice and live-vs-Era namespace display
    (never mixed, `SERVED-DATA-BRIEF.md` F9); what the Era diff publishes follows the `PLAN.md` ruling.
 5. **EG Link consume scope (when `t_8c949926` lands):** if consume, which datasets become display layers vs

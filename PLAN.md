@@ -148,7 +148,7 @@ Open legal items: public-display basis for client data; art/icon policy; API dis
 - **[RULED — inline 2026-12-22, PLAN.md:148; PLAN.md:256]** **Code license:** decided 2026-12-22 — **AGPL-3.0** (owner). Rationale on record: people may improve the code and run their own copy, but must not keep their changes to themselves (AGPL §13 network source obligation). `LICENSE` stays AGPL-3.0; `toolkit/pyproject.toml` declares `AGPL-3.0-only`; MIT/Apache-2.0 is no longer proposed. World-layer data keeps its own attribution in `THIRD_PARTY-NOTICES.md`; the code license does not relicence Blizzard client data or client art.
 - **[OPEN (as of 2026-12-23)]** **Donation policy and self-host data boundary:** no monetization tied to data; donations later only with review. Self-host code/schema; data only under a separate license/permission; no bulk export.
 - **[OPEN (as of 2026-12-23)]** **Art/icon policy:** optional icons/screenshots under owner risk acceptance; outside repo/build/source; no asset pack/downloads; text-only fallback.
-- **[RULED — inline 2026-12-22, PLAN.md:256]** **Name/domain/trademark:** "Notthott" is in use by the owner's other projects; clearance search and domain check required; avoid Blizzard marks in title/URL; non-endorsement disclaimer.
+- **[RULED — name kept, PLAN.md:256; clearance and domain check still OPEN]** **Name/domain/trademark:** "Notthott" is in use by the owner's other projects; clearance search and domain check required; avoid Blizzard marks in title/URL; non-endorsement disclaimer.
 - **[OPEN (as of 2026-12-23)]** **Data strategy:** choose (a) written permission for client data, (b) registered API-only, or (c) original/user-generated only; no silent mixing.
 
 ## 10. Legal gate — removed by owner decision (2026-12-22)
