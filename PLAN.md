@@ -436,6 +436,16 @@ on the deployed SHA, and the API agrees with the page; flip the row then, with U
   deploy card (orchestrator, gated on the fix) → QA round N+1 (dwight, gated on deploy) → its own
   triage card (gated on QA N+1). A refusal can no longer leave the board empty.
 
+**Standing gap sweeps (amended 2026-12-23, from QA-GAP-SWEEP-01 / t_bdbfb12e).** Absence is not
+visible to a contract round (report §5: rounds pass while whole surfaces are unreachable). So in
+addition to the triage loop above, every QA cycle N also carries a **gap-sweep card** (dwight):
+run `live_gap_probe.py` first, diff the kind×surface matrix against the previous sweep report
+(baseline: QA-GAP-SWEEP-01, 9 MISSING), and require that every cell flipped MISSING→OK has a
+matching fix card on the board; plus a player-question parity pass on a surface the round's cards
+did not touch. The sweep runs after the round's fix batch deploys, not before; the sweep report is
+a new dated file and its triage footer is appended by the orchestrator. First standing round:
+QA GAP SWEEP 02 (t_45fb4848, gated on t_b45bc2dc + t_66e315de).
+
 
 ## 19. Owner directive — no assumed client capabilities (2026-12-22)
 
