@@ -51,7 +51,28 @@ def make_client_db(path: str) -> None:
             CREATE TABLE DungeonEncounter (ID INTEGER, Name_lang TEXT, MapID INTEGER,
                                            DifficultyID INTEGER, OrderIndex INTEGER);
             CREATE TABLE AreaTable (ID INTEGER, AreaName_lang TEXT);
+            CREATE TABLE GroupFinderActivity (ID INTEGER, DifficultyID INTEGER,
+                                              MapID INTEGER, MinLevel INTEGER,
+                                              MaxLevelSuggestion INTEGER, MaxPlayers INTEGER,
+                                              OrderIndex INTEGER);
+            CREATE TABLE Difficulty (ID INTEGER, Name_lang TEXT);
             """
+        )
+        conn.executemany(
+            "INSERT INTO Difficulty VALUES (?,?)",
+            [(1, "Normal"), (9, "40 Player"), (215, "Normal")],
+        )
+        conn.executemany(
+            "INSERT INTO GroupFinderActivity VALUES (?,?,?,?,?,?,?)",
+            [
+                (799, 1, 36, 17, 26, 5, 0),
+                (839, 9, 409, 60, 60, 40, 0),
+                # ambiguous group size: two rows record MapID 2856 differently
+                (8601, 1, 2856, 20, 30, 5, 0),
+                (8602, 215, 2856, 20, 30, 20, 1),
+                # MapID 0 activity rows describe outdoor zones, not an instance
+                (853, 0, 0, 1, 14, 0, 0),
+            ],
         )
         conn.executemany(
             "INSERT INTO Map VALUES (?,?,?,?)",
@@ -225,6 +246,66 @@ class DungeonApiTests(DungeonServeMixin, unittest.TestCase):
         self.assertEqual(data["fields"]["name"], "Synthetic Enclave")
         self.assertEqual(data["fields"]["instance_type"], "raid")
 
+    def test_group_finder_levels_and_players(self):  # RED-12-2
+        status, data, _ = self._get("/api/v1/dungeons/36")
+        self.assertEqual(status, 200)
+        f = data["fields"]
+        self.assertEqual((f["min_level"], f["max_level_suggestion"], f["max_players"]), (17, 26, 5))
+        self.assertEqual(f["group_finder_activities"], [{
+            "id": 799, "difficulty_id": 1, "difficulty_name": "Normal",
+            "min_level": 17, "max_level_suggestion": 26, "max_players": 5,
+        }])
+        p = data["provenance"]["min_level"]
+        self.assertEqual(p["source"], "client:GroupFinderActivity.MinLevel")
+        self.assertEqual(p["layer"], "client")
+        self.assertEqual(p["build"], CLIENT_BUILD)
+        self.assertEqual(p["status"], "available")
+        self.assertNotIn("group_finder_not_recorded", data["gaps"])
+
+    def test_group_finder_absent_is_honest_gap(self):  # RED-12-2
+        status, data, _ = self._get("/api/v1/dungeons/3002")
+        self.assertEqual(status, 200)
+        f = data["fields"]
+        self.assertIsNone(f["min_level"])
+        self.assertIsNone(f["max_level_suggestion"])
+        self.assertIsNone(f["max_players"])
+        self.assertEqual(f["group_finder_activities"], [])
+        self.assertIn("group_finder_not_recorded", data["gaps"])
+        self.assertIn("max_players", data["missing"])
+        self.assertEqual(
+            data["provenance"]["max_players"]["reason_code"],
+            "group_finder_not_recorded",
+        )
+
+    def test_group_finder_ambiguous_never_picked(self):  # RED-12-2
+        status, data, _ = self._get("/api/v1/dungeons/2856")
+        self.assertEqual(status, 200)
+        f = data["fields"]
+        self.assertEqual((f["min_level"], f["max_level_suggestion"]), (20, 30))
+        self.assertIsNone(f["max_players"])
+        self.assertEqual([a["max_players"] for a in f["group_finder_activities"]], [5, 20])
+        self.assertIn("group_finder_ambiguous", data["gaps"])
+        self.assertEqual(
+            data["provenance"]["max_players"]["reason_code"],
+            "group_finder_ambiguous",
+        )
+
+    def test_map_zero_never_inherits_zone_activities(self):  # RED-12-2
+        status, data, _ = self._get("/api/v1/dungeons/0")
+        self.assertEqual(status, 200)
+        self.assertEqual(data["fields"]["group_finder_activities"], [])
+        self.assertIsNone(data["fields"]["max_players"])
+
+    def test_dungeon_search_hit(self):  # RED-12-1
+        # The dungeon world fixture carries no quests/objects tables, so
+        # exercise the client dungeon kind on a no-world server instead.
+        _, port = self._start(world_db=None)
+        status, data, _ = self._get("/api/v1/search?q=Deadmines", port=port)
+        self.assertEqual(status, 200)
+        hits = [r for r in data["results"] if r["kind"] == "dungeon"]
+        self.assertEqual([(h["id"], h["path"]) for h in hits], [(36, "/dungeons/36")])
+        self.assertGreaterEqual(data["total"], 1)
+
     def test_missing_map_row_renders_encounters_not_404(self):
         status, data, _ = self._get("/api/v1/dungeons/3002")
         self.assertEqual(status, 200)
@@ -326,12 +407,22 @@ class DungeonHtmlTests(DungeonServeMixin, unittest.TestCase):
         inside = body.split("<details", 1)[1]
         self.assertIn("client:Map.MapName_lang", inside)
         self.assertIn("world:npcs.name", inside)
+        # RED-12-2/3/4: level + group size shown, no raw enum, pin inside drawer
+        self.assertIn("17–26", body)
+        self.assertIn("5 players", body)
+        self.assertNotIn("(raw ID", body)
+        self.assertIn('<a href="/dungeons">Dungeons</a>', body)
+        pin_at = body.index('class="pin-note"')
+        det_at = body.index("<details")
+        self.assertGreater(pin_at, det_at)
+        self.assertLess(pin_at, body.index("</details>", det_at))
 
     def test_raid_page_shows_zone_name(self):
         status, _, body = self._get("/dungeons/409")
         self.assertEqual(status, 200)
         self.assertIn("Synthetic Raid Area (ID 77)", body)
-        self.assertIn("raid (raw ID 2)", body)
+        self.assertNotIn("(raw ID", body)
+        self.assertIn("40 players", body)
 
     def test_missing_map_page(self):
         status, _, body = self._get("/dungeons/3002")
@@ -353,8 +444,40 @@ class DungeonHtmlTests(DungeonServeMixin, unittest.TestCase):
         status, _, body = self._get("/dungeons/999999")
         self.assertEqual(status, 404)
         self.assertIn("No dungeon record with MapID 999999", body)
+        # RED-12-4: even the 404 page keeps the pin note inside a disclosure
+        pin_at = body.index('class="pin-note"')
+        det_at = body.index("<details")
+        self.assertGreater(pin_at, det_at)
+        self.assertLess(pin_at, body.index("</details>", det_at))
         status, _, _ = self._get("/dungeons/abc")
         self.assertEqual(status, 400)
+
+    def test_dungeons_index_route(self):  # RED-12-1
+        for path in ("/dungeons", "/dungeons/"):
+            status, _, body = self._get(path)
+            self.assertEqual(status, 200, path)
+            self.assertIn("<h1>Dungeons</h1>", body)
+            self.assertIn('<a href="/dungeons/36">Synthetic Deadmines</a>', body)
+            self.assertIn('<a href="/dungeons/409">Synthetic Raid</a>', body)
+            self.assertIn('<a href="/dungeons/3002">Map 3002 — no Map row</a>', body)
+            self.assertNotIn('href="/dungeons/13"', body)
+            self.assertNotIn('href="/dungeons/0"', body)
+            self.assertIn('<a href="/dungeons">Dungeons</a>', body)
+
+    def test_dungeons_for_zone_proven_join_only(self):  # RED-12-1
+        conn = sqlite3.connect(self.db)
+        conn.row_factory = sqlite3.Row
+        try:
+            got = schema.dungeons_for_zone(conn, 77)
+            self.assertEqual([(d["id"], d["name"]) for d in got], [(409, "Synthetic Raid")])
+            self.assertEqual(schema.dungeons_for_zone(conn, 40), [])
+            idx = {d["id"]: d for d in schema.dungeon_index(conn)}
+            self.assertEqual(idx[36]["instance_type"], "dungeon")
+            self.assertIsNone(idx[3002]["name"])
+            self.assertNotIn(13, idx)
+            self.assertNotIn(0, idx)
+        finally:
+            conn.close()
 
     def test_css_floor(self):
         status, _, body = self._get("/dungeons/36")
