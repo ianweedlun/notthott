@@ -1,7 +1,7 @@
-# QA-UX-ROUND-28 — Re-attack QA23-RED-1 on the deployed build
+# QA-UX-ROUND-29 — Re-attack QA23-RED-1 on the deployed build
 
 Date: 2026-12-23
-Scope: QA23-RED-1 fix verification ONLY (duplicate `unknown` sentinel options in browse filter selects), plus the regressions named on the card. (Card was titled "round 24"; 24–27 were already in use, so this report takes the next free number.)
+Scope: QA23-RED-1 fix verification ONLY (duplicate `unknown` sentinel options in browse filter selects), plus the regressions named on the card. (Card was titled "round 24"; 24–27 were already in use, so this report renumbered from 28 — main already carried a dwight Card B re-attack as ROUND-28 (PR #100); 29 is the next free number.)
 
 ## Deploy gate header
 
