@@ -311,7 +311,7 @@ class ModelSliceTests(unittest.TestCase):
         html = body.decode()
         # Criterion 1: pin, provenance sha, base-layer note.
         self.assertIn(server._MODEL_SOURCE_SHA256, html)
-        self.assertIn("base layer, no DBCache replay", html)
+        self.assertIn("base+hotfix layer (DBCache replay applied", html)
         # Baseline (fixture-measured): items 5 total / 1 with display /
         # 4 without / 1 resolving / 4 not; creatures 1 / 1 / 0 / 1 / 0.
         self.assertIn("With a display-info row (direct or appearance chain)</td><td>1</td><td>1</td>", html)
