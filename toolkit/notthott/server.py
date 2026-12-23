@@ -616,7 +616,8 @@ _SHELL_CSS = """
   .model-empty .state-title { font-size: 16px; font-weight: 650; }
   .model-empty p { margin-top: 8px; font-size: 13.5px; color: var(--muted); overflow-wrap: anywhere; }
   .model-empty code { font-family: var(--mono); font-size: 12px; color: var(--fg); }
-  .coverage-firstline { max-width: 65ch; }
+  .coverage-firstline { max-width: 65ch; overflow-wrap: anywhere; }
+  .coverage-firstline code { overflow-wrap: anywhere; }
   .coverage-pre { margin-top: 12px; border: 1px solid var(--line); border-radius: var(--radius);
     background: var(--panel); padding: 14px 16px; font-family: var(--mono); font-size: 12px;
     overflow-x: auto; white-space: pre; color: var(--muted); }
