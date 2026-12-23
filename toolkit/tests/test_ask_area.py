@@ -131,6 +131,31 @@ class AreaIntentTests(unittest.TestCase):
         self.assertEqual(result["view"]["zone"]["id"], 44)
         self.assertEqual(result["view"]["total_matching"], 4)
 
+    def test_which_quests_start_in_multiword_zone(self):
+        # GAP-YELLOW-2: the leading "<word> quests" parse must not capture
+        # "which" as the zone candidate for "... quests start in <Zone>".
+        result = self._area("which quests start in Redridge Mountains?")
+        self.assertEqual(result["intent"], "area")
+        self.assertEqual(result["status"], "answered")
+        self.assertEqual(result["view"]["source_fragment"], "Redridge Mountains")
+        self.assertEqual(result["view"]["zone"]["id"], 44)
+        self.assertEqual(result["view"]["total_matching"], 4)
+
+    def test_what_is_here_at_range_in_multiword_zone(self):
+        result = self._area("what is here at 20-30 in Redridge Mountains?")
+        self.assertEqual(result["intent"], "area")
+        self.assertEqual(result["status"], "answered")
+        self.assertEqual(result["view"]["zone"]["id"], 44)
+        self.assertEqual(result["view"]["filters"]["level_min"], 20)
+        self.assertEqual(result["view"]["filters"]["level_max"], 30)
+        self.assertEqual([r["id"] for r in result["view"]["rows"]], [1, 2, 3, 4])
+
+    def test_which_quests_start_in_unknown_zone_names_zone_not_which(self):
+        result = self._area("which quests start in Atlantis?")
+        self.assertEqual(result["status"], "not_found")
+        self.assertEqual(result["reason"], "area_zone_not_found")
+        self.assertEqual(result["view"]["source_fragment"], "Atlantis")
+
     def test_unknown_zone_is_honest_not_found(self):
         result = self._area("What quests are in Atlantis at level 20?")
         self.assertEqual(result["status"], "not_found")
