@@ -1,4 +1,5 @@
 {
+  "artifact_build": "1.60.1.71542",
   "caveats": [
     "community annotation, not client data",
     "not_listed is not 'not rare': the 414 are curated, not exhaustive",
@@ -554,11 +555,13 @@
   ],
   "layer": "community:foreverdb",
   "meta_build": "2026-12-22",
+  "previous_target_build": "1.60.1.71542",
   "release_tag_hint": "see annot_foreverdb.RELEASE_TAG",
-  "retrieved_at": "2026-12-23T14:14:18.233493+00:00",
+  "remeasure_note": "2026-12-23 re-measure at 1.60.1.71619: all counts re-derived against the 71619 client export and the existing oracle/world layers; no count moved vs the 1.60.1.71542 manifest (414 total, 129 r=2 / 285 r=4, 374 in Questie, 362 npc-kind / 366 any-kind Polestar spawns, 391 either-spawn, 23 none, 0 in client Creature, 341 non-zero oracle zone, zones 12/44/17/331 = 5/8/25/11, oracle 15,829). Creature ID set is identical between the 71542 and 71619 exports (190 IDs) and a 71619-client oracle probe reproduced the same NPC id/name/zone sets. Drift vs the previous manifest is the pin only: target_build 1.60.1.71542 -> 1.60.1.71619; the pinned artifact's sbuild.build remains 1.60.1.71542.",
+  "retrieved_at": "2026-12-23T15:33:02.787975+00:00",
   "source": "community:foreverdb",
   "source_commit": "c739c0abd6a98f0e31c386e0c980b3390ca6abd8",
   "source_sha256": "939f51a1ed5f7631f6b1d846d6a086f279ff295ff356447a597c4ba79632efee",
-  "target_build": "1.60.1.71542",
+  "target_build": "1.60.1.71619",
   "tool": "notthott rare-annotation (rare_annotation.py)"
 }
