@@ -11,6 +11,7 @@ hrefs preserve filters and carry rel=prev/next; invalid values are a 400
 from __future__ import annotations
 
 import html
+import json
 import re
 import sqlite3
 import sys
@@ -426,6 +427,210 @@ class TestBrowseOracleMode(BrowseBase):
         self.assertIn('href="/quests/9205"', body)
         self.assertEqual(self._result_total(body), self._sql_count(
             self.oracle, "SELECT COUNT(DISTINCT id) FROM quests WHERE zone = -369"))
+
+
+class TestApiBrowseParity(BrowseBase):
+    """F5: GET /api/v1/quests + /api/v1/items return the same sets as the
+    HTML indexes (and direct SQL) for the same filter values, with the
+    same 400s and the F2 page-beyond-last 404."""
+
+    def _get_json(self, path, port=None):
+        status, body = self._get(path, port)
+        return status, (json.loads(body) if body else {}), body
+
+    def _html_ids(self, body, plural):
+        return [int(i) for i in re.findall(rf'href="/{plural}/(\d+)"', body)]
+
+    def _assert_parity(self, html_path, api_path, db, sql, plural, port=None):
+        h_status, body = self._get(html_path, port)
+        self.assertEqual(h_status, 200, html_path)
+        a_status, data, _ = self._get_json(api_path, port)
+        self.assertEqual(a_status, 200, api_path)
+        expected = self._sql_count(db, sql)
+        self.assertEqual(self._result_total(body), expected, html_path)
+        self.assertEqual(data["total"], expected, api_path)
+        self.assertEqual(data["count"], len(data["results"]), api_path)
+        self.assertEqual([r["id"] for r in data["results"]],
+                         self._html_ids(body, plural), api_path)
+        for r in data["results"]:
+            self.assertEqual(r["path"], f"/{plural}/{r['id']}", api_path)
+        return data
+
+    def test_quest_api_parity_oracle(self):
+        cases = [
+            ("/quests", "/api/v1/quests",
+             "SELECT COUNT(DISTINCT id) FROM quests"),
+            ("/quests?zone=10", "/api/v1/quests?zone=10",
+             "SELECT COUNT(DISTINCT id) FROM quests WHERE zone = 10"),
+            ("/quests?zone=-369", "/api/v1/quests?zone=-369",
+             "SELECT COUNT(DISTINCT id) FROM quests WHERE zone = -369"),
+            ("/quests?side=1", "/api/v1/quests?side=1",
+             "SELECT COUNT(DISTINCT id) FROM quests WHERE side = 1"),
+            ("/quests?side=unknown", "/api/v1/quests?side=unknown",
+             "SELECT COUNT(DISTINCT id) FROM quests WHERE side IS NULL"),
+            ("/quests?zone=unknown", "/api/v1/quests?zone=unknown",
+             "SELECT COUNT(DISTINCT id) FROM quests WHERE zone IS NULL"),
+            ("/quests?level_unknown=unknown",
+             "/api/v1/quests?level_unknown=unknown",
+             "SELECT COUNT(DISTINCT id) FROM quests WHERE level IS NULL"),
+            ("/quests?level_min=60&level_max=60",
+             "/api/v1/quests?level_min=60&level_max=60",
+             "SELECT COUNT(DISTINCT id) FROM quests WHERE MIN(level, 60) = 60"),
+            ("/quests?level_min=15&level_max=25",
+             "/api/v1/quests?level_min=15&level_max=25",
+             "SELECT COUNT(DISTINCT id) FROM quests "
+             "WHERE MIN(level, 60) >= 15 AND MIN(level, 60) <= 25"),
+            ("/quests?zone=10&side=1&level_min=10&level_max=30",
+             "/api/v1/quests?zone=10&side=1&level_min=10&level_max=30",
+             "SELECT COUNT(DISTINCT id) FROM quests WHERE zone = 10 "
+             "AND side = 1 AND MIN(level, 60) >= 10 AND MIN(level, 60) <= 30"),
+        ]
+        for html_path, api_path, sql in cases:
+            with self.subTest(api_path=api_path):
+                data = self._assert_parity(
+                    html_path, api_path, self.oracle, sql, "quests", self.oport)
+                self.assertEqual(data["kind"], "quest")
+                self.assertEqual(data["page"], 1)
+                self.assertEqual(data["page_size"], 50)
+        data = self._get_json("/api/v1/quests?zone=10&side=1", self.oport)[1]
+        self.assertEqual(data["filters"], {"zone": 10, "side": 1})
+
+    def test_item_api_parity(self):
+        cases = [
+            ("/items", "/api/v1/items",
+             "SELECT COUNT(DISTINCT i.ID) FROM Item i"),
+            ("/items?quality=2", "/api/v1/items?quality=2",
+             "SELECT COUNT(DISTINCT i.ID) FROM Item i "
+             "JOIN ItemSparse s ON s.ID = i.ID WHERE s.OverallQualityID = 2"),
+            ("/items?slot=21", "/api/v1/items?slot=21",
+             "SELECT COUNT(DISTINCT i.ID) FROM Item i WHERE i.InventoryType = 21"),
+            ("/items?slot=0", "/api/v1/items?slot=0",
+             "SELECT COUNT(DISTINCT i.ID) FROM Item i WHERE i.InventoryType = 0"),
+            ("/items?class=4", "/api/v1/items?class=4",
+             "SELECT COUNT(DISTINCT i.ID) FROM Item i WHERE i.ClassID = 4"),
+            ("/items?level_min=5", "/api/v1/items?level_min=5",
+             "SELECT COUNT(DISTINCT i.ID) FROM Item i "
+             "JOIN ItemSparse s ON s.ID = i.ID WHERE s.ItemLevel >= 5"),
+            ("/items?quality=2&slot=21&level_min=10&level_max=30",
+             "/api/v1/items?quality=2&slot=21&level_min=10&level_max=30",
+             "SELECT COUNT(DISTINCT i.ID) FROM Item i "
+             "JOIN ItemSparse s ON s.ID = i.ID WHERE s.OverallQualityID = 2 "
+             "AND i.InventoryType = 21 AND s.ItemLevel >= 10 AND s.ItemLevel <= 30"),
+            ("/items?class=2&level_max=30", "/api/v1/items?class=2&level_max=30",
+             "SELECT COUNT(DISTINCT i.ID) FROM Item i "
+             "JOIN ItemSparse s ON s.ID = i.ID "
+             "WHERE i.ClassID = 2 AND s.ItemLevel <= 30"),
+        ]
+        for html_path, api_path, sql in cases:
+            with self.subTest(api_path=api_path):
+                data = self._assert_parity(html_path, api_path, self.db, sql, "items")
+                self.assertEqual(data["kind"], "item")
+
+    def test_api_pagination_matches_html(self):
+        for page in (1, 2):
+            h_status, body = self._get(f"/items?class=2&page_size=2&page={page}")
+            self.assertEqual(h_status, 200)
+            a_status, data, _ = self._get_json(
+                f"/api/v1/items?class=2&page_size=2&page={page}")
+            self.assertEqual(a_status, 200)
+            self.assertEqual(data["page"], page)
+            self.assertEqual(data["page_size"], 2)
+            self.assertEqual(data["total"], self._result_total(body))
+            self.assertGreater(data["pages"], 1)
+            self.assertEqual([r["id"] for r in data["results"]],
+                             self._html_ids(body, "items"))
+
+    def test_api_trailing_slash_is_the_list(self):
+        status, data, _ = self._get_json("/api/v1/items/?slot=0")
+        self.assertEqual(status, 200)
+        self.assertEqual(data["kind"], "item")
+        self.assertEqual(data["filters"], {"slot": 0})
+        status, data, _ = self._get_json("/api/v1/quests/?zone=10", self.oport)
+        self.assertEqual(status, 200)
+        self.assertEqual(data["kind"], "quest")
+
+    def test_api_invalid_filters_are_400_like_the_pages(self):
+        cases = [
+            ("/quests?side=9", "/api/v1/quests?side=9", self.oport),
+            ("/quests?zone=abc", "/api/v1/quests?zone=abc", self.oport),
+            ("/quests?level_min=61", "/api/v1/quests?level_min=61", self.oport),
+            ("/quests?level_max=-1", "/api/v1/quests?level_max=-1", self.oport),
+            ("/quests?level_min=30&level_max=10",
+             "/api/v1/quests?level_min=30&level_max=10", self.oport),
+            ("/quests?page=0", "/api/v1/quests?page=0", self.oport),
+            ("/quests?page_size=101", "/api/v1/quests?page_size=101", self.oport),
+            ("/items?quality=99", "/api/v1/items?quality=99", None),
+            ("/items?slot=-1", "/api/v1/items?slot=-1", None),
+            ("/items?class=x", "/api/v1/items?class=x", None),
+            ("/items?level_max=1.5", "/api/v1/items?level_max=1.5", None),
+            ("/items?level_min=-1", "/api/v1/items?level_min=-1", None),
+        ]
+        for html_path, api_path, port in cases:
+            with self.subTest(api_path=api_path):
+                h_status, _ = self._get(html_path, port)
+                self.assertEqual(h_status, 400, html_path)
+                a_status, data, _ = self._get_json(api_path, port)
+                self.assertEqual(a_status, 400, api_path)
+                self.assertEqual(data["error"], "invalid_filters")
+                self.assertTrue(data["errors"], api_path)
+
+    def test_api_page_beyond_last_is_404_like_the_pages(self):
+        h_status, _ = self._get("/items?page=9999")
+        self.assertEqual(h_status, 404)
+        a_status, data, _ = self._get_json("/api/v1/items?page=9999")
+        self.assertEqual(a_status, 404)
+        self.assertEqual(data["error"], "page_not_found")
+        self.assertEqual(data["page"], 9999)
+        self.assertEqual(data["total"], self._sql_count(
+            self.db, "SELECT COUNT(DISTINCT i.ID) FROM Item i"))
+        self.assertEqual(data["last_page"],
+                         -(-data["total"] // 50))
+        a_status, data, _ = self._get_json("/api/v1/quests?page=9999", self.oport)
+        self.assertEqual(a_status, 404)
+        self.assertEqual(data["error"], "page_not_found")
+
+    def test_api_world_mode_quest_side_param_ignored_like_html(self):
+        # World layer has no side column: the HTML index offers no side
+        # control and ignores the param; the API matches exactly.
+        data = self._assert_parity(
+            "/quests?side=1", "/api/v1/quests?side=1", self.world,
+            "SELECT COUNT(DISTINCT id) FROM quests", "quests")
+        self.assertEqual(data["filters"], {})
+
+    def test_api_list_does_not_shadow_single_records(self):
+        status, data, _ = self._get_json("/api/v1/items/25")
+        self.assertEqual(status, 200)
+        self.assertEqual(data["id"], 25)
+        # World-mode port: the Oracle-mode fixture server has no world DB,
+        # so its quest record route is a 503 by existing design.
+        status, data, _ = self._get_json("/api/v1/quests/9001")
+        self.assertEqual(status, 200)
+        self.assertEqual(data["id"], 9001)
+
+    def test_api_lists_validate_against_openapi(self):
+        try:
+            import jsonschema  # noqa: F401
+            import yaml  # noqa: F401
+        except ImportError:
+            self.skipTest("install test extras: pip install -e './toolkit[test]'")
+        from test_openapi_contract import validate_schema
+        spec = yaml.safe_load(
+            (Path(__file__).resolve().parents[1] / "openapi.yaml").read_text(
+                encoding="utf-8"))
+        components = spec["components"]["schemas"]
+        status, data, _ = self._get_json("/api/v1/quests?zone=10", self.oport)
+        self.assertEqual(status, 200)
+        validate_schema(data, "QuestList", components)
+        status, data, _ = self._get_json("/api/v1/items?slot=0")
+        self.assertEqual(status, 200)
+        validate_schema(data, "ItemList", components)
+        # An item with no sparse row: name/quality/level are explicit nulls.
+        status, data, _ = self._get_json("/api/v1/items?slot=21")
+        self.assertEqual(status, 200)
+        hit17 = next((r for r in data["results"] if r["id"] == 17), None)
+        if hit17 is not None:
+            self.assertIsNone(hit17["quality_id"])
+            self.assertIsNone(hit17["item_level"])
 
 
 if __name__ == "__main__":
