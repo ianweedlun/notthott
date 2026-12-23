@@ -325,7 +325,7 @@ Recorded from the clarify exercise (polestar layer, next-6, EG Link, policy):
 - **Synthesis, not option menus (direction).** Owner on conflict display / reputation source / objectives /
   EG storage / rewards.xp: *"We need to chat about differences between our data set and those of others. I
   want a synthesis, not every option shown."* → Pages show ONE synthesised value per field via a
-  deterministic, documented precedence (draft below, pending owner confirm); differences appear only in the
+  deterministic, documented precedence (owner-confirmed 2026-12-23 — direction and documented precedence in ORACLE.md; see DECISIONS-LOG.md); differences appear only in the
   "Where this came from" drawer; never a multi-option menu on the reading path.
 - **Polestar attribution (ruled):** include both layers — GPL-3.0 core tables + CC BY 4.0 own layer
   (mechanics, steps, notes) with attribution.

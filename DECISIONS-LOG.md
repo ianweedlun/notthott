@@ -101,3 +101,13 @@ Evidence basis for the 2026-12-23 zone-level entries: `origin/main` at `ae9e0da`
 - **Watch item (not a defect at this sha):** the two spawn sources are different, so a rebuild with a world DB lacking zone-44/12 spawns would reproduce the 0-drawn state. Unify the source on a future bender card if that happens; not requested here.
 - **Cosign:** amy re-verify of criterion 3 on 1b5209ca REQUIRED (verify card, normal path). No criterion amended, so no co-sign of a criterion change is needed.
 - **Overturn status:** decided by dwight; owner may overturn.
+
+## 2026-12-23 — Owner confirmation of PLAN.md synthesis direction and ORACLE.md precedence
+
+- **Decider:** owner (chat confirmation, 2026-12-23: *"PLAN.md I confirm."*)
+- **Decision:** Confirmed the synthesis direction in `PLAN.md` §17 ("One synthesised value per field via a deterministic, documented precedence; differences only in the 'Where this came from' drawer; never a multi-option menu on the reading path") and the documented precedence it refers to in `ORACLE.md` (as implemented in ORACLE v1.3).
+- **Evidence:**
+  - `PLAN.md:325–328` (pre-edit synthesis bullet in §17).
+  - `origin/main` (`ceb1a8d`) `ORACLE.md` precedence sections: `ORACLE.md:7–12` (`## Why`), `ORACLE.md:35–73` (`## Principles`), `ORACLE.md:75–105` (`## Field precedence table — rules v1`), `ORACLE.md:107–131` (`## Field precedence table — spell tooltips, rules v1.2`), `ORACLE.md:133–144` (`## Field precedence table — held-data parity surfaces, rules v1.3`), and `ORACLE.md:173–200` (`## History`).
+- **What it changes:** `PLAN.md` §17 synthesis bullet label only (`(draft below, pending owner confirm)` → `(owner-confirmed 2026-12-23 — direction and documented precedence in ORACLE.md; see DECISIONS-LOG.md)`). No `ORACLE.md` text or ruling wording changed.
+- **Overturn status:** owner may overturn.
