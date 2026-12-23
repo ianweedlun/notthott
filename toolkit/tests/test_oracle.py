@@ -361,10 +361,10 @@ class OracleTest(unittest.TestCase):
         self.assertEqual(cols, ["kind", "entity_id", "field", "chosen_layer",
                                 "chosen_value", "chosen_build", "other_layer",
                                 "other_value", "other_build", "rules_version"])
-        self.assertTrue(all(r["rules_version"] == "1.3" for r in
+        self.assertTrue(all(r["rules_version"] == "1.4" for r in
                             self.db.execute("SELECT rules_version FROM oracle_conflicts")))
         meta = dict(self.db.execute("SELECT key, value FROM oracle_meta"))
-        self.assertEqual(meta["rules_version"], "1.3")
+        self.assertEqual(meta["rules_version"], "1.4")
         self.assertEqual(meta["generated_at"], GENERATED_AT)
         self.assertEqual(meta["blizzard_api_note"], "absent")
         layers = json.loads(meta["layers_json"])
@@ -590,7 +590,7 @@ class HeldParityOracleTest(unittest.TestCase):
             client=self.client, polestar=self.polestar, eglink=self.eglink,
             annot=self.annot, out=out, generated_at=self.gen_at,
         )
-        self.assertEqual(report["rules_version"], "1.3")
+        self.assertEqual(report["rules_version"], "1.4")
         self.assertEqual(report["rows"]["oracle_item_sources"], 4)
         self.assertEqual(report["rows"]["oracle_vendors"], 1)
         self.assertEqual(report["rows"]["oracle_vendor_stock"], 1)
@@ -637,7 +637,7 @@ class HeldParityOracleTest(unittest.TestCase):
             client=self.client, polestar=self.polestar, eglink=self.eglink,
             out=out_no_annot, generated_at=self.gen_at,
         )
-        self.assertEqual(rep1["surface_states"]["zone_levels"], "unknown")
+        self.assertEqual(rep1["surface_states"]["zone_levels"], "available")
         self.assertEqual(rep1["surface_states"]["trainers_annot"], "unknown")
         self.assertEqual(rep1["rows"]["oracle_zone_levels"], 0)
         self.assertEqual(rep1["rows"]["oracle_trainer_annotations"], 0)
@@ -667,6 +667,251 @@ class HeldParityOracleTest(unittest.TestCase):
         rep = json.loads(buf.getvalue())
         self.assertEqual(rep["layers"]["annot:cjber"], "present")
         self.assertEqual(rep["rows"]["oracle_zone_levels"], 2)
+
+
+class ZoneLevelsV14Test(unittest.TestCase):
+    """Synthetic-fixture tests for ORACLE v1.4 zone level-range derivation (AC5, AC6)."""
+
+    def setUp(self):
+        self._td = tempfile.TemporaryDirectory(prefix="oracle-z1-")
+        self.root = Path(self._td.name)
+        self.gen_at = "2026-12-23T00:00:00+00:00"
+
+        # Synthetic AreaTable covering:
+        # 93001: anchor_wiki (has subareas + quests + npcs -> anchor wins, conflicts emitted)
+        # 93002: anchor_client (has derived sources -> anchor wins)
+        # 93010 (+ children 93011, 93012): E n=3 -> E wins tier1 (p10-p90)
+        # 93020 (+ child 93021): E n=2 (<3), Q n=5 -> Q wins tier1 (p15-p85)
+        # 93030 (+ child 93031): E n=1 (<3), Q n=4 (<5), N n=5 -> N wins tier1 (p20-p80)
+        # 93040 (+ child 93041): E n=2, Q n=2, N n=1 -> tier2 tie-break E > Q
+        # 93050: E n=1, Q n=3, N n=2 -> tier2 largest-n picks Q (n=3, min-max)
+        # 93060: N n=4 (<5), no E, no Q -> tier2 N (min-max)
+        # 93070: level-0 quest + ExplorationLevel=0/-1 only -> no row (not derivable)
+        # 93080: all-missing -> no row (not derivable)
+        # 93090: agreeing E and Q bands -> no conflict emitted
+        areas = [
+            (93001, "Synth Anchor Wiki Zone", 0, 0),
+            (930011, "Synth Anchor Wiki Sub", 93001, 15),
+            (93002, "Synth Anchor Client Zone", 0, 0),
+            (93010, "Synth E Tier1", 0, 10),
+            (93011, "Synth E Tier1 Sub1", 93010, 20),
+            (93012, "Synth E Tier1 Sub2", 93010, 30),
+            (93020, "Synth Q Tier1", 0, 5),
+            (93021, "Synth Q Tier1 Sub", 93020, 40),
+            (93030, "Synth N Tier1", 0, 8),
+            (93031, "Synth N Tier1 Sub", 93030, 0),
+            (93040, "Synth Tier2 Tie", 0, 12),
+            (93041, "Synth Tier2 Tie Sub", 93040, 18),
+            (93050, "Synth Tier2 Largest", 0, 9),
+            (93060, "Synth Tier2 N4", 0, 0),
+            (93070, "Synth Zero Excluded", 0, -1),
+            (93080, "Synth All Missing", 0, 0),
+            (93090, "Synth Agreeing", 0, 25),
+        ]
+        self.client = _make(self.root / "client.sqlite", [
+            "CREATE TABLE _meta (key TEXT, value TEXT)",
+            "CREATE TABLE ItemSparse (ID INTEGER, Display_lang TEXT, OverallQualityID INTEGER,"
+            " ItemLevel INTEGER, RequiredLevel INTEGER, InventoryType INTEGER,"
+            " SellPrice INTEGER, BuyPrice INTEGER)",
+            "CREATE TABLE Item (ID INTEGER, IconFileDataID INTEGER)",
+            "CREATE TABLE AreaTable (ID INTEGER, AreaName_lang TEXT, ParentAreaID INTEGER, ExplorationLevel INTEGER)",
+            "CREATE TABLE QuestSort (ID INTEGER, SortName_lang TEXT)",
+            "CREATE TABLE Creature (ID INTEGER, Name_lang TEXT)",
+            "CREATE TABLE UiMapAssignment (ID INTEGER, UiMapID INTEGER, OrderIndex INTEGER, MapID INTEGER, AreaID INTEGER)",
+        ], {
+            "_meta": [("build_version", "1.60.1.99999"), ("exported_at", self.gen_at)],
+            "AreaTable": areas,
+            "UiMapAssignment": [
+                (1, 5001, 0, 0, 93001),
+                (2, 5002, 0, 0, 93002),
+            ],
+        })
+
+        # Synthetic quests:
+        # 93001: 1 quest lvl 12 (differs from wiki 1-10)
+        # 93002: 1 quest lvl 22 (differs from client anchor 20-25)
+        # 93020: 5 quests [10, 12, 14, 16, 20] + 1 level-0 quest (excluded) -> p15=11.2->11, p85=17.6->18
+        # 93030: 4 quests [30, 31, 32, 33] (<5, so N n=5 wins tier1)
+        # 93040: 2 quests [10, 20] (ties E n=2 -> E wins)
+        # 93050: 3 quests [11, 13, 15] (largest n -> Q wins tier2 11-15)
+        # 93070: 2 quests with level 0 and NULL (excluded)
+        # 93090: 1 quest lvl 25 (agrees with E 25-25 -> no conflict)
+        q_rows = [
+            (94001, "Q1", 12, 93001, None, None, None, None, None, None, None),
+            (94002, "Q2", 22, 93002, None, None, None, None, None, None, None),
+            (94010, "Q3", 10, 93020, None, None, None, None, None, None, None),
+            (94011, "Q4", 12, 93020, None, None, None, None, None, None, None),
+            (94012, "Q5", 14, 93020, None, None, None, None, None, None, None),
+            (94013, "Q6", 16, 93020, None, None, None, None, None, None, None),
+            (94014, "Q7", 20, 93021, None, None, None, None, None, None, None),
+            (94015, "Q8-zero", 0, 93020, None, None, None, None, None, None, None),
+            (94020, "Q9", 30, 93030, None, None, None, None, None, None, None),
+            (94021, "Q10", 31, 93030, None, None, None, None, None, None, None),
+            (94022, "Q11", 32, 93030, None, None, None, None, None, None, None),
+            (94023, "Q12", 33, 93030, None, None, None, None, None, None, None),
+            (94030, "Q13", 10, 93040, None, None, None, None, None, None, None),
+            (94031, "Q14", 20, 93040, None, None, None, None, None, None, None),
+            (94040, "Q15", 11, 93050, None, None, None, None, None, None, None),
+            (94041, "Q16", 13, 93050, None, None, None, None, None, None, None),
+            (94042, "Q17", 15, 93050, None, None, None, None, None, None, None),
+            (94050, "Q18-zero", 0, 93070, None, None, None, None, None, None, None),
+            (94051, "Q19-null", None, 93070, None, None, None, None, None, None, None),
+            (94060, "Q20-agree", 25, 93090, None, None, None, None, None, None, None),
+        ]
+        self.questie = _make(self.root / "questie.sqlite", [
+            "CREATE TABLE import_meta (key TEXT, value TEXT)",
+            "CREATE TABLE quests (id INTEGER, title TEXT, level INTEGER, zone INTEGER,"
+            " objective_text TEXT, description TEXT, starts TEXT, ends TEXT,"
+            " giver_npcs TEXT, finisher_npcs TEXT, reputation_reward TEXT)",
+            "CREATE TABLE npcs (id INTEGER, name TEXT, zone INTEGER, spawns TEXT, level TEXT)",
+            "CREATE TABLE objects (id INTEGER, name TEXT, zone INTEGER, spawns TEXT, quest_ids TEXT)",
+            "CREATE TABLE items (id INTEGER, name TEXT)",
+            "CREATE TABLE quest_rewards (quest_id INTEGER, item_id INTEGER)",
+        ], {
+            "import_meta": [("target_build", "1.60.1.99999"), ("retrieved_at", self.gen_at)],
+            "quests": q_rows,
+            "npcs": [
+                # 93001: 1 NPC (agrees with wiki 1-10 -> no conflict for N!)
+                (95001, "N1", 93001, None, "1-10"),
+                # 93030: 5 NPCs -> p20(mins), p80(maxs)
+                (95010, "N2", 93030, None, "20-21"),
+                (95011, "N3", 93030, None, "22-23"),
+                (95012, "N4", 93030, None, "24-25"),
+                (95013, "N5", 93031, None, "26-27"),
+                (95014, "N6", 93031, None, "28-29"),
+                # 93040: 1 NPC
+                (95020, "N7", 93040, None, "14-16"),
+                # 93050: 2 NPCs
+                (95030, "N8", 93050, None, "10-12"),
+                (95031, "N9", 93050, None, "14-16"),
+                # 93060: 4 NPCs (<5 -> tier2 min-max)
+                (95040, "N10", 93060, None, "30-31"),
+                (95041, "N11", 93060, None, "32-33"),
+                (95042, "N12", 93060, None, "34-35"),
+                (95043, "N13", 93060, None, "36-37"),
+            ],
+        })
+
+        prov = ("cjber", "deadbeef", "1.60.1.99999", self.gen_at)
+        self.annot = _make(self.root / "annot.sqlite", [
+            "CREATE TABLE import_meta (key TEXT, value TEXT)",
+            "CREATE TABLE zone_levels (ui_map_id INTEGER PRIMARY KEY, min_level INTEGER, max_level INTEGER,"
+            " source_name TEXT, source_commit TEXT, source_build TEXT, retrieved_at TEXT,"
+            " derivation TEXT, confidence TEXT, label TEXT, attribution TEXT)",
+            "CREATE TABLE class_trainers (npc_id INTEGER, class_id INTEGER, source_name TEXT, source_commit TEXT, source_build TEXT, retrieved_at TEXT, derivation TEXT, confidence TEXT, label TEXT)",
+            "CREATE TABLE class_spells (spell_id INTEGER, class_id INTEGER, skill_line INTEGER, min_level INTEGER, max_level INTEGER, source_name TEXT, source_commit TEXT, source_build TEXT, retrieved_at TEXT, derivation TEXT, confidence TEXT, label TEXT)",
+            "CREATE TABLE trainer_fees (npc_id INTEGER, spell_id INTEGER, fee_copper INTEGER, required_level INTEGER, classic_skill INTEGER, source_name TEXT, source_commit TEXT, source_build TEXT, retrieved_at TEXT, derivation TEXT, confidence TEXT, label TEXT)",
+            "CREATE TABLE trainer_ranks (skill_line INTEGER, rank_index INTEGER, cap INTEGER, fee_copper INTEGER, required_base_skill INTEGER, required_level INTEGER, source_name TEXT, source_commit TEXT, source_build TEXT, retrieved_at TEXT, derivation TEXT, confidence TEXT, label TEXT)",
+            "CREATE TABLE trainer_abilities (npc_id INTEGER PRIMARY KEY, required_spell_id INTEGER, source_name TEXT, source_commit TEXT, source_build TEXT, retrieved_at TEXT, derivation TEXT, confidence TEXT, label TEXT)",
+            "CREATE TABLE trainer_levels (spell_id INTEGER PRIMARY KEY, required_level INTEGER, source_name TEXT, source_commit TEXT, source_build TEXT, retrieved_at TEXT, derivation TEXT, confidence TEXT, label TEXT)",
+            "CREATE TABLE trainer_sets (set_id INTEGER PRIMARY KEY, npc_ids_json TEXT, npc_count INTEGER, source_name TEXT, source_commit TEXT, source_build TEXT, retrieved_at TEXT, derivation TEXT, confidence TEXT, label TEXT)",
+            "CREATE TABLE recipe_trainer_sets (spell_id INTEGER PRIMARY KEY, trainer_set_id INTEGER, source_name TEXT, source_commit TEXT, source_build TEXT, retrieved_at TEXT, derivation TEXT, confidence TEXT, label TEXT)",
+        ], {
+            "import_meta": [("source_build", "1.60.1.99999"), ("retrieved_at", self.gen_at)],
+            "zone_levels": [
+                (5001, 1, 10, *prov, "wiki_fact", "high", "warcraft_wiki_curated", "Synth Wiki Attribution"),
+                (5002, 20, 25, *prov, "extracted_client", "high", "client_derived_exploration_levels", "Synth Client Attribution"),
+            ],
+        })
+
+    def tearDown(self):
+        self._td.cleanup()
+
+    def test_percentile_half_up_rounding(self):
+        self.assertEqual(oracle._percentile_half_up([10, 20], 50), 15)
+        self.assertEqual(oracle._percentile_half_up([1, 2], 50), 2)  # 1.5 -> 2 (half-up)
+        self.assertEqual(oracle._percentile_half_up([10, 20, 30], 10), 12)
+        self.assertEqual(oracle._percentile_half_up([10, 20, 30], 90), 28)
+
+    def test_v14_precedence_thresholds_conflicts_and_determinism(self):
+        out1 = self.root / "z1-a.sqlite"
+        out2 = self.root / "z1-b.sqlite"
+        rep1 = oracle.build_oracle(
+            client=self.client, questie=self.questie, annot=self.annot,
+            out=out1, generated_at=self.gen_at,
+        )
+        rep2 = oracle.build_oracle(
+            client=self.client, questie=self.questie, annot=self.annot,
+            out=out2, generated_at=self.gen_at,
+        )
+        self.assertEqual(rep1["meta_counters"]["zone_levels_not_derivable"], 2)  # 93070, 93080
+        self.assertEqual(rep1["meta_counters"]["zone_levels_anchor_wiki"], 1)
+        self.assertEqual(rep1["meta_counters"]["zone_levels_anchor_client"], 1)
+
+        c1 = sqlite3.connect(f"file:{out1}?mode=ro", uri=True)
+        c1.row_factory = sqlite3.Row
+        c2 = sqlite3.connect(f"file:{out2}?mode=ro", uri=True)
+        try:
+            z = {r["area_id"]: dict(r) for r in c1.execute("SELECT * FROM oracle_zone_levels")}
+            # Anchor precedence
+            self.assertEqual((z[93001]["method"], z[93001]["min_level"], z[93001]["max_level"], z[93001]["sample_n"]),
+                             ("anchor_wiki", 1, 10, 0))
+            self.assertEqual((z[93002]["method"], z[93002]["min_level"], z[93002]["max_level"]),
+                             ("anchor_client", 20, 25))
+            # E n=3 tier1 (p10-p90 of [10,20,30] = 12-28)
+            self.assertEqual((z[93010]["method"], z[93010]["tier"], z[93010]["formula"], z[93010]["min_level"], z[93010]["max_level"]),
+                             ("derived_client_exploration", "tier1", "p10-p90", 12, 28))
+            # E n=2 (<3), Q n=5 -> Q tier1 (p15-p85 of [10,12,14,16,20] = 11-18)
+            self.assertEqual((z[93020]["method"], z[93020]["tier"], z[93020]["formula"], z[93020]["min_level"], z[93020]["max_level"]),
+                             ("derived_quest_levels", "tier1", "p15-p85", 11, 18))
+            # Q n=4 (<5), N n=5 -> N tier1 (p20([20,22,24,26,28])=22, p80([21,23,25,27,29])=27)
+            self.assertEqual((z[93030]["method"], z[93030]["tier"], z[93030]["formula"], z[93030]["min_level"], z[93030]["max_level"]),
+                             ("derived_npc_levels", "tier1", "p20-p80", 22, 27))
+            # Tier2 tie-break E > Q (both n=2)
+            self.assertEqual((z[93040]["method"], z[93040]["tier"], z[93040]["formula"], z[93040]["min_level"], z[93040]["max_level"]),
+                             ("derived_client_exploration", "tier2", "min-max", 12, 18))
+            # Tier2 largest-n (Q n=3 > N n=2 > E n=1)
+            self.assertEqual((z[93050]["method"], z[93050]["tier"], z[93050]["formula"], z[93050]["min_level"], z[93050]["max_level"]),
+                             ("derived_quest_levels", "tier2", "min-max", 11, 15))
+            # Tier2 N n=4 (<5)
+            self.assertEqual((z[93060]["method"], z[93060]["tier"], z[93060]["formula"], z[93060]["min_level"], z[93060]["max_level"]),
+                             ("derived_npc_levels", "tier2", "min-max", 30, 37))
+            # Level-0 / all-missing -> no row
+            self.assertNotIn(93070, z)
+            self.assertNotIn(93080, z)
+
+            # Conflicts: 93001 has E (15-15) and Q (12-12) differing from 1-10, while N (1-10) agrees -> 2 conflicts
+            c93001 = [r["other_layer"] for r in c1.execute(
+                "SELECT other_layer FROM oracle_conflicts WHERE kind='zone_level' AND entity_id=93001 ORDER BY other_layer"
+            )]
+            self.assertEqual(c93001, ["derived_client_exploration", "derived_quest_levels"])
+            # 93090 agreeing E (25-25) and Q (25-25) -> 0 conflicts
+            c93090 = c1.execute(
+                "SELECT count(*) FROM oracle_conflicts WHERE kind='zone_level' AND entity_id=93090"
+            ).fetchone()[0]
+            self.assertEqual(c93090, 0)
+
+            # Determinism: identical logical rows across rebuilds
+            self.assertEqual(
+                [tuple(r) for r in c1.execute("SELECT * FROM oracle_zone_levels ORDER BY area_id")],
+                [tuple(r) for r in c2.execute("SELECT * FROM oracle_zone_levels ORDER BY area_id")],
+            )
+            self.assertEqual(
+                [tuple(r) for r in c1.execute("SELECT * FROM oracle_conflicts ORDER BY kind, entity_id, field, other_layer")],
+                [tuple(r) for r in c2.execute("SELECT * FROM oracle_conflicts ORDER BY kind, entity_id, field, other_layer")],
+            )
+        finally:
+            c1.close()
+            c2.close()
+
+    def test_no_anchor_build(self):
+        out = self.root / "z1-no-annot.sqlite"
+        rep = oracle.build_oracle(
+            client=self.client, questie=self.questie, out=out, generated_at=self.gen_at,
+        )
+        self.assertEqual(rep["meta_counters"]["zone_levels_anchor_wiki"], 0)
+        self.assertEqual(rep["meta_counters"]["zone_levels_anchor_client"], 0)
+        self.assertEqual(rep["surface_states"]["zone_levels"], "available")
+        conn = sqlite3.connect(f"file:{out}?mode=ro", uri=True)
+        conn.row_factory = sqlite3.Row
+        try:
+            z = {r["area_id"]: dict(r) for r in conn.execute("SELECT * FROM oracle_zone_levels")}
+            # Without annot, 93001 falls through to derived_client_exploration (15-15, n=1, tier2)
+            self.assertEqual(z[93001]["method"], "derived_client_exploration")
+            self.assertNotIn(93070, z)
+            self.assertNotIn(93080, z)
+        finally:
+            conn.close()
 
 
 if __name__ == "__main__":

@@ -141,7 +141,24 @@ refine the existing item-sources row (no substance change to existing v1/v1.2 ro
 | Item sources (drops / holders) — refines v1 row | **Polestar** `item_source` (`chance` only where designed) | EG Link `loot_sources` / `loot_kills` as annotation with windows/drops/players, never filling `chance`; disagreement → ledger (`item_source.chance`) | client export has no loot table (`CLIENT-COVERAGE.md` line 203); 38,105 rows / 26,525 with `chance`; EG 1,513 base-item pairs |
 | Vendor stock (who sells item X) | **EG Link** `vendors` (recorded, CC BY 4.0) | client `ItemSparse.BuyPrice` for price (tier 0); no other stock layer; no fill | client export has no NPC vendor stock table (export census; only modern `CollectableSourceVendor*` with 0 scoped-item overlap, `CLIENT-COVERAGE.md` line 133/175); record a vendor-stock ledger row before any "client cannot" wording |
 | Trainer services (who trains spell X) | **EG Link** `trainers` (observed, exact build 71542) | `annot:cjber` `class_spells`/`class_trainers`/`trainer_sets`/`trainer_fees`/`trainer_ranks`/`trainer_abilities`/`trainer_levels` as separately labelled server-derived annotation; never merged into EG services | client export has no trainer-service table; record a trainer-services ledger row before any "client cannot" wording; cjber rows are CMaNGOS-derived and low confidence |
-| Zone level ranges | **annot:cjber** `zone_levels` | no other layer; per-row `derivation` + `attribution` carried through | every source is derived; 2 rows client-derived (`AreaTable.ExplorationLevel`), 40 Warcraft Wiki facts; never a client-stored value |
+| Zone level ranges *(superseded by rules v1.4)* | **annot:cjber** `zone_levels` | no other layer; per-row `derivation` + `attribution` carried through | **Superseded by rules v1.4 below.** Every source is derived; 2 rows client-derived (`AreaTable.ExplorationLevel`), 40 Warcraft Wiki facts; never a client-stored value |
+
+## Field precedence table — zone level ranges, rules v1.4
+
+Added 2026-12-23 (owner ruling D4=B + O1 yes, `PLAN.md` §17; spec in `ZONE-LEVEL-DERIVATION-BRIEF.md`
+§4–§7; binding co-signed criteria O2–O4 in `DECISIONS-LOG.md`). **Replaces the v1.3 zone-level row
+above.** Keyed on client `AreaTable.ID` (1,421 areas), aggregated over each area's
+`AreaTable.ParentAreaID` subtree. Export observation (not a client-capability claim, `PLAN.md` §19):
+the pinned export's `AreaTable` stores a single scalar `ExplorationLevel` per area rather than a
+min/max range.
+
+| Tier / rule | Source / formula | Threshold / tie-break | Notes & provenance |
+| --- | --- | --- | --- |
+| Tier 0 — Anchors | `anchor_wiki` (40 held Warcraft Wiki facts, `wiki_fact`); `anchor_client` (2 held cjber `ExplorationLevel` rows, `extracted_client`) | Always wins when present | Carried verbatim (`derivation`, `label`, `attribution`, `source_commit`, `source_build`, `retrieved_at`); `tier="anchor"`, `formula="anchor"`, `sample_n=0`. |
+| Tier 1 — Range-capable derived | Precedence `E > Q > N`: `derived_client_exploration` (positive `ExplorationLevel` > 0 in subtree, `p10–p90`) > `derived_quest_levels` (`oracle.quests` `zone > 0`, `level ≥ 1`, `p15–p85`) > `derived_npc_levels` (`oracle.npcs` `zone > 0`, `level_min`/`level_max` present, `p20(level_min)–p80(level_max)`) | `E`: `n ≥ 3`; `Q`: `n ≥ 5`; `N`: `n ≥ 5` | Frozen constants (O3): linear interpolation on sorted sample, rounded half-up `floor(x + 0.5)` to integer (calibration `p90 = 4` in brief §4.4 is the floor-index statistic; linear interpolation gives `4.1`). Level-0 quests excluded. |
+| Tier 2 — Low-n fallback | Raw `min–max` of the chosen source (`E`, `Q`, or `N`) | Largest `n`; tie-break `E > Q > N` | Applies when no source meets its tier-1 threshold. |
+| No source | No row emitted in `oracle_zone_levels` | All three sources have `n = 0` | Gap token `zone_level_not_derivable` (O4; 595/1,421 areas); never padded or extrapolated. Missing table / `rules_version < 1.4` → `zone_level_layer_unavailable`. |
+| Conflicts ledger | `oracle_conflicts` (`kind='zone_level'`, `field='level_range'`) | Exact integer compare: any endpoint differs by `≥ 1` (O2) | Every eligible non-chosen source (including derived sources under an anchor, O5) is logged; agreeing bands are not logged. Expected: 179 rows across 93 areas. |
 
 ## Conflicts ledger
 
@@ -198,3 +215,13 @@ empty-vs-missing behaviour; no page code changed in that card.
   rows). `notthott oracle build` gains optional `--annot` input and builds `oracle_item_sources`,
   `oracle_vendors`, `oracle_vendor_stock`, `oracle_trainers`, `oracle_trainer_services`,
   `oracle_trainer_annotations`, and `oracle_zone_levels`.
+- v1.4 — 2026-12-23: **zone level-range derivation** added (§ above, owner ruling D4=B + O1 yes,
+  `PLAN.md` §17; `ZONE-LEVEL-DERIVATION-BRIEF.md` §4–§7; binding co-signed criteria O2–O4 in
+  `DECISIONS-LOG.md`, `rules_version = "1.4"`). Supersedes the v1.3 zone-level row (without
+  deleting it) and extends `oracle_zone_levels` with `method`, `tier`, `formula`, `sample_n`, and
+  `inputs_json` (dropping `confidence`, making `ui_map_id`/`source_commit`/`source_build` nullable).
+  Derives 826 / 1,421 areas (58.1%) — 42 anchors (40 `anchor_wiki`, 2 `anchor_client`) + 784 derived
+  (706 `derived_client_exploration`, 66 `derived_quest_levels`, 12 `derived_npc_levels`; 73 tier-1 +
+  711 tier-2) — covering 131 / 131 resolved oracle world-content areas (135 zone IDs incl. 4
+  unresolvable); 595 / 1,421 areas stay `zone_level_not_derivable`. Exact integer compare logs 179
+  `zone_level` conflict rows across 93 areas.

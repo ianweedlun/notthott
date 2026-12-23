@@ -37,13 +37,15 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import re
 import sqlite3
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any, Iterable
 
-ORACLE_RULES_VERSION = "1.3"
+ORACLE_RULES_VERSION = "1.4"
+ZONE_LEVEL_NOT_DERIVABLE_TOKEN = "zone_level_not_derivable"
 
 LAYER_CLIENT = "client"
 LAYER_API = "blizzard_api"
@@ -462,16 +464,20 @@ CREATE TABLE oracle_trainer_annotations (
 CREATE INDEX oracle_trainer_annotations_by_kind_b ON oracle_trainer_annotations(kind, key_b);
 CREATE TABLE oracle_zone_levels (
     area_id INTEGER PRIMARY KEY,
-    ui_map_id INTEGER NOT NULL,
+    ui_map_id INTEGER,
     min_level INTEGER NOT NULL,
     max_level INTEGER NOT NULL,
+    method TEXT NOT NULL,
     derivation TEXT NOT NULL,
-    confidence TEXT NOT NULL,
     label TEXT NOT NULL,
     attribution TEXT NOT NULL,
-    source_commit TEXT NOT NULL,
-    source_build TEXT NOT NULL,
-    retrieved_at TEXT NOT NULL,
+    tier TEXT NOT NULL,
+    formula TEXT NOT NULL,
+    sample_n INTEGER NOT NULL,
+    inputs_json TEXT NOT NULL,
+    source_commit TEXT,
+    source_build TEXT,
+    retrieved_at TEXT,
     rules_version TEXT NOT NULL
 );
 CREATE TABLE oracle_meta (key TEXT PRIMARY KEY, value TEXT);
@@ -1488,36 +1494,301 @@ def _build_trainers(
     return trainer_rows, service_rows, annot_rows
 
 
-def _build_zone_levels(ctx: dict[str, Any]) -> list[tuple]:
-    """Rules v1.3: annot:cjber.zone_levels mapped via UiMapAssignment -> AreaID."""
-    mc = ctx["meta_counters"]
-    uimap_to_area = ctx["uimap_to_area"]
-    rows: list[tuple] = []
-    wiki_count = 0
-    client_count = 0
-    unmapped = 0
+def _percentile_half_up(sorted_vals: list[int], pct: int) -> int:
+    """Linear interpolation on a sorted sample, rounded half-up (floor(x + 0.5))."""
+    n = len(sorted_vals)
+    if n == 1:
+        return sorted_vals[0]
+    pos = (pct / 100.0) * (n - 1)
+    lo = int(math.floor(pos))
+    hi = int(math.ceil(pos))
+    val = sorted_vals[lo] + (pos - lo) * (sorted_vals[hi] - sorted_vals[lo])
+    return int(math.floor(val + 0.5))
 
+
+def _ordered_src_items(counts: Counter[str]) -> list[tuple[str, int]]:
+    pref = [LAYER_QUESTIE, LAYER_POLESTAR, LAYER_EGLINK]
+    out: list[tuple[str, int]] = []
+    for k in pref:
+        if counts.get(k, 0) > 0:
+            out.append((k, counts[k]))
+    for k in sorted(counts):
+        if k not in pref and counts[k] > 0:
+            out.append((k, counts[k]))
+    return out
+
+
+def _build_zone_levels(
+    ctx: dict[str, Any],
+    quest_rows: list[tuple],
+    npc_rows: list[tuple],
+    object_rows: list[tuple],
+    ledger: _Ledger,
+    generated_at: str,
+) -> list[tuple]:
+    """Rules v1.4: anchor-first, two-tier subtree derivation for AreaTable areas."""
+    mc = ctx["meta_counters"]
+    area_rows: dict[int, dict[str, int]] = ctx["area_rows"]
+    uimap_to_area: dict[int, int] = ctx["uimap_to_area"]
+    area_to_uimap: dict[int, int] = ctx["area_to_uimap"]
+    client_build = ctx["builds"].get(LAYER_CLIENT) or "unknown"
+    oracle_build = f"oracle:{ORACLE_RULES_VERSION}"
+
+    # 1. Anchors from annot:cjber.zone_levels mapped via UiMapAssignment -> AreaID.
+    anchors_by_area: dict[int, dict[str, Any]] = {}
+    unmapped = 0
     for r in sorted(ctx["annot_zone_levels"], key=lambda x: int(x["ui_map_id"])):
         uid = int(r["ui_map_id"])
         area_id = uimap_to_area.get(uid)
-        if area_id is None:
+        if area_id is None or area_id not in area_rows:
             unmapped += 1
             continue
-        if r["derivation"] == "wiki_fact":
-            wiki_count += 1
-        elif r["derivation"] == "extracted_client":
-            client_count += 1
+        anchors_by_area[area_id] = r
+
+    # 2. Subtree graph via AreaTable.ParentAreaID.
+    children: dict[int, list[int]] = defaultdict(list)
+    for aid, info in area_rows.items():
+        pid = info["parent_id"]
+        if pid and pid in area_rows and pid != aid:
+            children[pid].append(aid)
+
+    def _subtree(root_id: int) -> list[int]:
+        seen = {root_id}
+        stack = [root_id]
+        while stack:
+            cur = stack.pop()
+            for ch in children.get(cur, ()):
+                if ch not in seen:
+                    seen.add(ch)
+                    stack.append(ch)
+        return sorted(seen)
+
+    # 3. Index synthesized oracle quests & NPCs by positive zone, plus world-content zone IDs.
+    quests_by_zone: dict[int, list[tuple[int, str]]] = defaultdict(list)
+    wc_zone_ids: set[int] = set()
+    for qr in quest_rows:
+        q_level, q_level_src, q_zone = qr[3], qr[4], qr[5]
+        if q_zone is not None and int(q_zone) > 0:
+            z = int(q_zone)
+            wc_zone_ids.add(z)
+            if q_level is not None and int(q_level) >= 1:
+                quests_by_zone[z].append((int(q_level), str(q_level_src or "")))
+
+    npcs_by_zone: dict[int, list[tuple[int, int, str]]] = defaultdict(list)
+    for nr in npc_rows:
+        n_min, n_max, n_level_src, n_zone = nr[3], nr[4], nr[5], nr[6]
+        if n_zone is not None and int(n_zone) > 0:
+            z = int(n_zone)
+            wc_zone_ids.add(z)
+            if n_min is not None and n_max is not None:
+                npcs_by_zone[z].append((int(n_min), int(n_max), str(n_level_src or "")))
+
+    for objr in object_rows:
+        o_zone = objr[5]
+        if o_zone is not None and int(o_zone) > 0:
+            wc_zone_ids.add(int(o_zone))
+
+    rows: list[tuple] = []
+    counts = Counter()
+    ledger_rows_count = 0
+    covered_areas: set[int] = set()
+
+    for area_id in sorted(area_rows):
+        subtree = _subtree(area_id)
+
+        expl_vals = sorted(
+            area_rows[aid]["exploration_level"]
+            for aid in subtree
+            if area_rows[aid]["exploration_level"] > 0
+        )
+
+        q_levels: list[int] = []
+        q_src_counts: Counter[str] = Counter()
+        for aid in subtree:
+            for lvl, src in quests_by_zone.get(aid, ()):
+                q_levels.append(lvl)
+                if src:
+                    q_src_counts[src] += 1
+        q_levels.sort()
+
+        n_mins: list[int] = []
+        n_maxs: list[int] = []
+        n_src_counts: Counter[str] = Counter()
+        for aid in subtree:
+            for lmin, lmax, src in npcs_by_zone.get(aid, ()):
+                n_mins.append(lmin)
+                n_maxs.append(lmax)
+                if src:
+                    n_src_counts[src] += 1
+        n_mins.sort()
+        n_maxs.sort()
+
+        n_expl = len(expl_vals)
+        n_quests = len(q_levels)
+        n_npcs = len(n_mins)
+
+        # Build per-source candidate bands: (method, lo, hi, formula, sample_n, build)
+        candidates: dict[str, tuple[int, int, str, int, str]] = {}
+        if n_expl > 0:
+            if n_expl >= 3:
+                e_lo = _percentile_half_up(expl_vals, 10)
+                e_hi = _percentile_half_up(expl_vals, 90)
+                e_formula = "p10-p90"
+            else:
+                e_lo, e_hi = expl_vals[0], expl_vals[-1]
+                e_formula = "min-max"
+            candidates["derived_client_exploration"] = (
+                e_lo, e_hi, e_formula, n_expl, str(client_build))
+
+        if n_quests > 0:
+            if n_quests >= 5:
+                q_lo = _percentile_half_up(q_levels, 15)
+                q_hi = _percentile_half_up(q_levels, 85)
+                q_formula = "p15-p85"
+            else:
+                q_lo, q_hi = q_levels[0], q_levels[-1]
+                q_formula = "min-max"
+            candidates["derived_quest_levels"] = (
+                q_lo, q_hi, q_formula, n_quests, oracle_build)
+
+        if n_npcs > 0:
+            if n_npcs >= 5:
+                n_lo = _percentile_half_up(n_mins, 20)
+                n_hi = _percentile_half_up(n_maxs, 80)
+                n_formula = "p20-p80"
+            else:
+                n_lo, n_hi = n_mins[0], n_maxs[-1]
+                n_formula = "min-max"
+            candidates["derived_npc_levels"] = (
+                n_lo, n_hi, n_formula, n_npcs, oracle_build)
+
+        anchor = anchors_by_area.get(area_id)
+        if anchor is None and not candidates:
+            counts["not_derivable"] += 1
+            continue
+
+        inputs_json = _canon({
+            "subtree_areas": len(subtree),
+            "expl_positive": n_expl,
+            "quests": n_quests,
+            "npcs": n_npcs,
+            "quest_level_src": dict(sorted(q_src_counts.items())),
+            "npc_level_src": dict(sorted(n_src_counts.items())),
+        })
+
+        if anchor is not None:
+            method = "anchor_wiki" if anchor["derivation"] == "wiki_fact" else "anchor_client"
+            ui_map_id: int | None = int(anchor["ui_map_id"])
+            min_lvl = int(anchor["min_level"])
+            max_lvl = int(anchor["max_level"])
+            derivation = str(anchor["derivation"])
+            label = str(anchor["label"])
+            attribution = str(anchor["attribution"])
+            tier = "anchor"
+            formula = "anchor"
+            sample_n = 0
+            source_commit: str | None = anchor["source_commit"]
+            source_build: str | None = anchor["source_build"]
+            retrieved_at: str | None = anchor["retrieved_at"]
+            chosen_build = str(anchor["source_build"] or client_build)
+            counts[method] += 1
+        else:
+            ui_map_id = area_to_uimap.get(area_id)
+            if n_expl >= 3:
+                method, tier = "derived_client_exploration", "tier1"
+            elif n_quests >= 5:
+                method, tier = "derived_quest_levels", "tier1"
+            elif n_npcs >= 5:
+                method, tier = "derived_npc_levels", "tier1"
+            else:
+                tier = "tier2"
+                tie_rank = {
+                    "derived_client_exploration": 3,
+                    "derived_quest_levels": 2,
+                    "derived_npc_levels": 1,
+                }
+                method = max(
+                    candidates,
+                    key=lambda m: (candidates[m][3], tie_rank[m]),
+                )
+
+            min_lvl, max_lvl, formula, sample_n, chosen_build = candidates[method]
+            source_commit = None
+            retrieved_at = generated_at
+            if method == "derived_client_exploration":
+                derivation = "derived_client_exploration"
+                label = "client_exploration_subtree"
+                attribution = (
+                    f"Derived: client AreaTable.ExplorationLevel over the zone subtree "
+                    f"(p10–p90, n≥3, else min–max), build {client_build}"
+                )
+                source_build = str(client_build)
+            elif method == "derived_quest_levels":
+                derivation = "derived_quest_aggregation"
+                label = "quest_levels_subtree"
+                layers_str = ", ".join(f"{k} {v}" for k, v in _ordered_src_items(q_src_counts))
+                attribution = (
+                    f"Derived: {n_quests} leveled quests in the zone subtree from the oracle "
+                    f"synthesis (layers: {layers_str}), p15–p85 (n≥5, else min–max)"
+                )
+                source_build = None
+            else:
+                derivation = "derived_npc_aggregation"
+                label = "npc_levels_subtree"
+                npc_layers_str = ", ".join(k for k, _ in _ordered_src_items(n_src_counts))
+                attribution = (
+                    f"Derived: {n_npcs} NPCs in the zone subtree from the oracle synthesis "
+                    f"({npc_layers_str}), p20–p80 (n≥5, else min–max)"
+                )
+                source_build = None
+
+            counts[method] += 1
+            counts[tier] += 1
+
+        # Exact integer compare against every eligible non-chosen derived source.
+        chosen_str = f"{min_lvl}-{max_lvl}"
+        for other_method in (
+            "derived_client_exploration",
+            "derived_quest_levels",
+            "derived_npc_levels",
+        ):
+            if other_method == method or other_method not in candidates:
+                continue
+            o_lo, o_hi, _, _, o_build = candidates[other_method]
+            if (o_lo, o_hi) != (min_lvl, max_lvl):
+                ledger.add(
+                    "zone_level", area_id, "level_range",
+                    method, chosen_str, chosen_build,
+                    other_method, f"{o_lo}-{o_hi}", o_build,
+                )
+                ledger_rows_count += 1
+
+        covered_areas.add(area_id)
         rows.append((
-            int(area_id), uid, int(r["min_level"]), int(r["max_level"]),
-            r["derivation"], r["confidence"], r["label"], r["attribution"],
-            r["source_commit"], r["source_build"], r["retrieved_at"],
+            area_id, ui_map_id, min_lvl, max_lvl,
+            method, derivation, label, attribution,
+            tier, formula, sample_n, inputs_json,
+            source_commit, source_build, retrieved_at,
             ORACLE_RULES_VERSION,
         ))
 
-    mc["zone_levels_total"] = len(rows)
-    mc["zone_levels_wiki"] = wiki_count
-    mc["zone_levels_client"] = client_count
+    wc_resolved = sum(1 for z in wc_zone_ids if z in area_rows)
+    wc_covered = sum(1 for z in wc_zone_ids if z in covered_areas)
+
+    mc["zone_levels_rows"] = len(rows)
+    mc["zone_levels_anchor_wiki"] = counts["anchor_wiki"]
+    mc["zone_levels_anchor_client"] = counts["anchor_client"]
+    mc["zone_levels_derived_client_exploration"] = counts["derived_client_exploration"]
+    mc["zone_levels_derived_quest_levels"] = counts["derived_quest_levels"]
+    mc["zone_levels_derived_npc_levels"] = counts["derived_npc_levels"]
+    mc["zone_levels_tier1"] = counts["tier1"]
+    mc["zone_levels_tier2"] = counts["tier2"]
+    mc["zone_levels_not_derivable"] = counts["not_derivable"]
+    mc["zone_levels_ledger_rows"] = ledger_rows_count
     mc["zone_levels_unmapped"] = unmapped
+    mc["zone_levels_areas_covered"] = f"{len(rows)}/{len(area_rows)}"
+    mc["zone_levels_world_content_covered"] = f"{wc_covered}/{wc_resolved}"
+    mc["zone_levels_world_content_zone_ids"] = str(len(wc_zone_ids))
     return rows
 
 
@@ -1625,7 +1896,8 @@ def build_oracle(*, client: str | Path | None = None,
         vendor_rows, vendor_stock_rows = _build_vendors(ctx, npc_name_by_id)
         trainer_rows, trainer_service_rows, trainer_annot_rows = _build_trainers(
             ctx, npc_name_by_id)
-        zone_level_rows = _build_zone_levels(ctx)
+        zone_level_rows = _build_zone_levels(
+            ctx, quest_rows, npc_rows, object_rows, ledger, generated_at)
     finally:
         for c in conns.values():
             if c is not None:
@@ -1671,17 +1943,27 @@ def build_oracle(*, client: str | Path | None = None,
         "trainer_fee_key5_diff": mc["trainer_fee_key5_diff"],
         "trainer_fee_key4_equal": mc["trainer_fee_key4_equal"],
         "trainer_fee_key4_noncomparable": mc["trainer_fee_key4_noncomparable"],
-        "zone_levels_total": mc["zone_levels_total"],
-        "zone_levels_wiki": mc["zone_levels_wiki"],
-        "zone_levels_client": mc["zone_levels_client"],
+        "zone_levels_rows": mc["zone_levels_rows"],
+        "zone_levels_anchor_wiki": mc["zone_levels_anchor_wiki"],
+        "zone_levels_anchor_client": mc["zone_levels_anchor_client"],
+        "zone_levels_derived_client_exploration": mc["zone_levels_derived_client_exploration"],
+        "zone_levels_derived_quest_levels": mc["zone_levels_derived_quest_levels"],
+        "zone_levels_derived_npc_levels": mc["zone_levels_derived_npc_levels"],
+        "zone_levels_tier1": mc["zone_levels_tier1"],
+        "zone_levels_tier2": mc["zone_levels_tier2"],
+        "zone_levels_not_derivable": mc["zone_levels_not_derivable"],
+        "zone_levels_ledger_rows": mc["zone_levels_ledger_rows"],
         "zone_levels_unmapped": mc["zone_levels_unmapped"],
+        "zone_levels_areas_covered": mc["zone_levels_areas_covered"],
+        "zone_levels_world_content_covered": mc["zone_levels_world_content_covered"],
+        "zone_levels_world_content_zone_ids": mc["zone_levels_world_content_zone_ids"],
     }
     surface_states = {
         "item_sources": "available" if (pins["polestar"]["present"] or pins["eglink"]["present"]) else "unavailable",
         "vendors": "available" if pins["eglink"]["present"] else "unavailable",
         "trainers_eg": "available" if pins["eglink"]["present"] else "unavailable",
         "trainers_annot": "available" if pins["annot"]["present"] else "unknown",
-        "zone_levels": "available" if pins["annot"]["present"] else "unknown",
+        "zone_levels": "available" if pins["client"]["present"] else "unavailable",
     }
 
     tmp_path = out_path.with_suffix(out_path.suffix + ".tmp")
@@ -1722,7 +2004,7 @@ def build_oracle(*, client: str | Path | None = None,
                     "INSERT INTO oracle_trainer_annotations VALUES (%s)" % ",".join("?" * 13),
                     trainer_annot_rows)
                 conn.executemany(
-                    "INSERT INTO oracle_zone_levels VALUES (%s)" % ",".join("?" * 12),
+                    "INSERT INTO oracle_zone_levels VALUES (%s)" % ",".join("?" * 16),
                     zone_level_rows)
                 rows_summary = {
                     "quests": len(quest_rows), "npcs": len(npc_rows),
@@ -1845,6 +2127,16 @@ def _gather(conns: dict[str, sqlite3.Connection | None],
         builds[LAYER_CLIENT] = meta.get("build_version")
         ctx["area_names"] = {r["ID"]: r["AreaName_lang"] for r in table_rows(
             conn, "SELECT ID, AreaName_lang FROM AreaTable WHERE AreaName_lang IS NOT NULL")}
+        area_cols = {r[1] for r in conn.execute("PRAGMA table_info(AreaTable)")}
+        sel_parent = "ParentAreaID" if "ParentAreaID" in area_cols else "0 AS ParentAreaID"
+        sel_expl = "ExplorationLevel" if "ExplorationLevel" in area_cols else "0 AS ExplorationLevel"
+        ctx["area_rows"] = {
+            int(r["ID"]): {
+                "parent_id": int(r["ParentAreaID"] or 0),
+                "exploration_level": int(r["ExplorationLevel"] if r["ExplorationLevel"] is not None else 0),
+            }
+            for r in table_rows(conn, f"SELECT ID, {sel_parent}, {sel_expl} FROM AreaTable")
+        }
         ctx["sort_names"] = {}
         if _has_table(conn, "QuestSort"):
             ctx["sort_names"] = {r["ID"]: r["SortName_lang"] for r in table_rows(
@@ -1871,17 +2163,19 @@ def _gather(conns: dict[str, sqlite3.Connection | None],
                 r["ID"]: r["Name_lang"] for r in table_rows(
                     conn, "SELECT ID, Name_lang FROM GameObjects WHERE Name_lang IS NOT NULL")}
         ctx["uimap_to_area"] = {}
+        ctx["area_to_uimap"] = {}
         if _has_table(conn, "UiMapAssignment"):
             for r in table_rows(
                     conn, "SELECT UiMapID, AreaID FROM UiMapAssignment WHERE AreaID > 0 ORDER BY OrderIndex, ID"):
                 ctx["uimap_to_area"].setdefault(r["UiMapID"], r["AreaID"])
+                ctx["area_to_uimap"].setdefault(r["AreaID"], r["UiMapID"])
         pins["client"] = _pin(in_paths["client"], builds[LAYER_CLIENT],
                               meta.get("exported_at"), count_tables(conn))
     else:
-        ctx.update(area_names={}, sort_names={}, client_item_sparse={},
+        ctx.update(area_names={}, area_rows={}, sort_names={}, client_item_sparse={},
                    client_item_icon={}, client_creature_names={},
                    client_creature_levels={}, client_object_names={},
-                   uimap_to_area={})
+                   uimap_to_area={}, area_to_uimap={})
         builds[LAYER_CLIENT] = None
         pins["client"] = _pin(None, None, None, {})
 
