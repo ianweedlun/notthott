@@ -114,6 +114,7 @@ DEFAULT_RATE_LIMITS = {
     "quest_detail": 60,
     "npc_detail": 60,
     "object_detail": 60,
+    "dungeon_detail": 60,
     "manifest": 30,
     "correction": 5,
     "admin": 10,
@@ -2427,6 +2428,161 @@ def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str,
     return 200, _html_page(page_title, body, drawer_html=banner, icons_enabled=icons_enabled)
 
 
+def _dungeon_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enabled: bool = False) -> tuple[int, str]:
+    """Dungeon/instance detail page (Wave 2 §5 #3).
+
+    Boss→NPC links are exact-name derived matches only, labelled
+    ``derived_name_match`` — never presented as identity. The missing-Map
+    (3002) state lists encounters with no guessed name; map 0 renders a
+    plain not-an-instance state; the test map (13) is excluded (404).
+    """
+    banner = _banner_html(conn)
+    world = rec.get("world") or {}
+    pin_note = world.get("pin_note") or ""
+    pin_html = f'<p class="pin-note">{_qescape(pin_note)}</p>' if pin_note else ""
+    pin_footer = f'<div class="record-provenance">{pin_html}</div>' if pin_html else ""
+    gaps = rec.get("gaps") or []
+    if rec["availability"] == "not_available":
+        if "test_dungeon_excluded" in gaps:
+            detail = (
+                f"<p>Map {ident} is an excluded test map "
+                "(Test Dungeon) — it is not rendered as a dungeon page.</p>"
+                f"<p class=\"muted\">{_qescape(schema.TEST_DUNGEON_EXCLUDED_REASON)}</p>"
+            )
+        else:
+            detail = f"<p>No dungeon record with MapID {ident}.</p>"
+        body = (
+            '<div class="wrap-detail"><div class="crumb"><a href="/">Home</a></div>'
+            f"<h1>Not available</h1>{detail}{pin_html}</div>"
+        )
+        return 404, _html_page(f"dungeon {ident} not available", body, drawer_html=banner, icons_enabled=icons_enabled)
+
+    fields = rec["fields"]
+    prov = rec["provenance"]
+    name = fields.get("name")
+    encounters = fields.get("encounters") or []
+    not_an_instance = "not_an_instance" in gaps
+    map_missing = "map_row_missing" in gaps
+
+    def row(label: str, value_html: str) -> str:
+        return (
+            f'<div class="frow"><span class="fl">{_qescape(label)}</span>'
+            f'<span class="fv">{value_html}</span></div>'
+        )
+
+    def scalar(field_name: str, value: object) -> str:
+        if value is None:
+            return _quest_na_html(prov.get(field_name) or {})
+        return _qescape(str(value))
+
+    if map_missing:
+        display_name = f"Map {ident} — no Map row"
+        first_line = (
+            f"MapID {ident} has encounters in the client DungeonEncounter table, "
+            "but no client Map row: the map name is not recorded and is not guessed."
+        )
+    elif not_an_instance:
+        display_name = _qescape(name) if name else f"Map {ident}"
+        first_line = f"{name or 'This map'} (MapID {ident}) is not an instance."
+    else:
+        type_word = fields.get("instance_type") or "instance"
+        display_name = _qescape(name) if name else f"Map {ident}"
+        first_line = (
+            f"{name or 'This instance'} is a {type_word} with "
+            f"{len(encounters)} encounter{'s' if len(encounters) != 1 else ''}."
+        )
+        if any(e.get("boss_npc") for e in encounters):
+            first_line += (
+                " Boss links are derived_name_match: an exact name match "
+                "against a world NPC name, not an identity claim."
+            )
+
+    if not_an_instance:
+        encounters_html = (
+            '<span class="missing">not available</span> — '
+            + _qescape(schema.NOT_AN_INSTANCE_REASON)
+        )
+    elif not encounters:
+        encounters_html = '<span class="missing">not available</span>'
+    else:
+        items = []
+        for enc in encounters:
+            enc_name = _qescape(enc["name"]) if enc.get("name") else _qescape(str(enc["id"]))
+            boss = enc.get("boss_npc")
+            if boss:
+                items.append(
+                    f'<li>{enc_name} — <a href="/npcs/{boss["id"]}">'
+                    f'{_qescape(boss["name"] or str(boss["id"]))}</a> '
+                    '<span class="muted">(derived_name_match — exact-name match, '
+                    "not an identity claim)</span></li>"
+                )
+            else:
+                items.append(
+                    f"<li>{enc_name} "
+                    '<span class="muted">— no exact-name world NPC match</span></li>'
+                )
+        encounters_html = f"<ul>{''.join(items)}</ul>"
+
+    if fields.get("zone_id") is None:
+        zone_html = _quest_na_html(prov.get("zone_id") or {})
+    elif fields.get("zone_name"):
+        zone_html = (
+            f"{_qescape(fields['zone_name'])} (ID {fields['zone_id']})"
+            " — name from the client AreaTable via the Map row's AreaTableID"
+        )
+    else:
+        zone_html = _quest_na_html(prov.get("zone_name") or {})
+
+    if fields.get("instance_type") is None:
+        type_html = _quest_na_html(prov.get("instance_type") or {})
+    else:
+        type_html = (
+            f"{_qescape(str(fields['instance_type']))} "
+            f"(raw ID {_qescape(str(fields.get('instance_type_id')))})"
+        )
+
+    rows: list[str] = []
+    rows.append(row("MapID", str(ident)))
+    rows.append(row("Name", scalar("name", name)))
+    rows.append(row("Instance type", type_html))
+    rows.append(row("Zone", zone_html))
+    rows.append(row("Encounters", encounters_html))
+    rows.append(row(
+        "Loot",
+        '<span class="missing">not available</span> — no loot source is read '
+        "for dungeon pages; no loot is synthesised or guessed.",
+    ))
+
+    prov_rows = ""
+    for fname, p in prov.items():
+        detail = (
+            f"{_qescape(p.get('source') or '—')} · layer {_qescape(p.get('layer') or '—')} · "
+            f"build {_qescape(p.get('build') or '—')} · status {_qescape(p.get('status') or '—')}"
+        )
+        if p.get("status") == "not_available" and p.get("reason"):
+            detail += f" · {_qescape(p['reason'])}"
+        prov_rows += f"<tr><th>{_qescape(fname)}</th><td>{detail}</td></tr>"
+    if any(e.get("boss_npc") for e in encounters):
+        prov_rows += (
+            f"<tr><th>encounters</th><td>{_qescape(schema.DERIVED_NAME_MATCH_REASON)}</td></tr>"
+        )
+
+    body = f"""
+<div class="wrap-detail">
+<div class="crumb">Dungeons<span class="sep">›</span>{display_name}</div>
+<h1>{display_name}</h1>
+<p class="firstline">{_qescape(first_line)}</p>
+{_badge(rec['availability'])}
+<section><h2>Details</h2><div class="grid record-grid">{''.join(rows)}</div></section>
+<details><summary>Where this came from</summary><table>{prov_rows}</table></details>
+{pin_footer}
+<p><a class="t" href="/api/v1/dungeons/{ident}">JSON</a></p>
+</div>
+"""
+    page_title = str(name) if name else f"dungeon map {ident}"
+    return 200, _html_page(page_title, body, drawer_html=banner, icons_enabled=icons_enabled)
+
+
 def _home_html(conn: sqlite3.Connection, world: bool = False) -> str:
     srchint = (
         "Search covers items, spells, quests, NPCs, and objects by name or ID, or ask a question. "
@@ -3305,6 +3461,8 @@ class SliceHandler(BaseHTTPRequestHandler):
             return "npc_detail"
         if path.startswith("/api/v1/objects/"):
             return "object_detail"
+        if path.startswith("/api/v1/dungeons/"):
+            return "dungeon_detail"
         if path == "/api/v1/manifest":
             return "manifest"
         if path == "/corrections":
@@ -3383,9 +3541,11 @@ class SliceHandler(BaseHTTPRequestHandler):
 
         With --oracle configured the Oracle synthesis replaces the world
         layer for these records; otherwise behaviour is exactly the
-        --world-db v1/v2 path.
+        --world-db v1/v2 path. Dungeons are client-primary with derived
+        boss links from the world layer and have no Oracle record shape,
+        so they always take the world path even in oracle mode.
         """
-        if self.oracle_db:
+        if self.oracle_db and kind != "dungeon":
             oconn = self._open_oracle()
             if oconn is None:
                 return None
@@ -3407,6 +3567,8 @@ class SliceHandler(BaseHTTPRequestHandler):
                 return schema.quest(conn, wconn, ident)
             if kind == "npc":
                 return schema.npc(conn, wconn, ident)
+            if kind == "dungeon":
+                return schema.dungeon(conn, wconn, ident)
             return schema.game_object(conn, wconn, ident)
         except sqlite3.Error:
             return None
@@ -3742,6 +3904,20 @@ class SliceHandler(BaseHTTPRequestHandler):
                 self._send_json(rec, status)
                 return
 
+            if path.startswith("/api/v1/dungeons/"):
+                raw_id = path.rstrip("/").rsplit("/", 1)[1]
+                ident = 0 if raw_id == "0" else _parse_path_id(raw_id)
+                if ident is None:
+                    self._send_json({"error": "invalid_id"}, 400)
+                    return
+                rec = self._world_record(conn, "dungeon", ident)
+                if rec is None:
+                    self._send_json({"error": "world_unavailable"}, 503)
+                    return
+                status = 404 if rec["availability"] == "not_available" else 200
+                self._send_json(rec, status)
+                return
+
             if path.startswith("/api/v1/"):
                 self._send_json({"error": "not_found"}, 404)
                 return
@@ -3907,6 +4083,26 @@ class SliceHandler(BaseHTTPRequestHandler):
                     )
                     return
                 status, body = _npc_object_html(conn, ident, rec, kind, icons_enabled=bool(self.icons_dir), code=getattr(self, "code_sha", None))
+                self._send_html(status, body)
+                return
+
+            if path.startswith("/dungeons/"):
+                raw_id = path.rstrip("/").rsplit("/", 1)[1]
+                if _numeric_out_of_sqlite_range(raw_id):
+                    self._send_json({"error": "invalid_id"}, 400)
+                    return
+                ident = 0 if raw_id == "0" else _parse_path_id(raw_id)
+                if ident is None:
+                    self._send_html(400, _html_page("Bad request", "<p>Invalid dungeon ID.</p>"))
+                    return
+                rec = self._world_record(conn, "dungeon", ident)
+                if rec is None:
+                    self._send_html(
+                        503,
+                        _html_page("Unavailable", "<p>World layer unavailable (world_unavailable).</p>"),
+                    )
+                    return
+                status, body = _dungeon_html(conn, ident, rec, icons_enabled=bool(self.icons_dir))
                 self._send_html(status, body)
                 return
 
