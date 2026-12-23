@@ -43,6 +43,12 @@ ROUTE_PATHS = {
     "item_detail": "/api/v1/items/25",
     "spell_detail": "/api/v1/spells/1",
     "search": "/api/v1/search?q=Worn&limit=20",
+    "quest_detail": "/api/v1/quests/6",
+    "reputation_factions": "/api/v1/reputation?view=factions&page_size=50",
+    "reputation_quests": "/api/v1/reputation?view=quests&page_size=50",
+    "faction_page": "/factions/69",
+    "faction_detail": "/api/v1/factions/69",
+    "faction_quests": "/api/v1/factions/69/quests?page_size=50",
 }
 DEFAULT_MIX = {"manifest": 0.25, "item_detail": 0.25, "spell_detail": 0.25, "search": 0.25}
 
@@ -121,6 +127,7 @@ def run_soak(
     label: str = "soak",
     fail_on_429: bool = False,
     server_python: str | None = None,
+    oracle_db: str | None = None,
 ) -> dict:
     """Run a read-only soak against a real ``notthott serve`` process.
 
@@ -180,6 +187,8 @@ def run_soak(
         ]
         if fts_db:
             cmd.extend(["--fts-db", str(Path(fts_db).resolve())])
+        if oracle_db:
+            cmd.extend(["--oracle", str(Path(oracle_db).resolve())])
         if rate_limits:
             cmd.extend(["--rate-limits", json.dumps(rate_limits, sort_keys=True)])
         env = dict(os.environ)
@@ -405,6 +414,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--concurrency", type=int, default=10)
     parser.add_argument("--search-term", default="Worn")
     parser.add_argument("--fts-db", default=None, help="optional FTS5 sidecar for the load test")
+    parser.add_argument("--oracle", default=None, help="optional Oracle synthesis DB for reputation/faction routes")
     parser.add_argument("--rate-limits", default=None, help="JSON object merged over DEFAULT_RATE_LIMITS, e.g. '{\"search\": 100000}'")
     parser.add_argument("--mix", default=None, help="JSON object route->weight summing to 1")
     parser.add_argument("--csv", default=None, help="optional per-request CSV path")
@@ -434,6 +444,8 @@ def main(argv: list[str] | None = None) -> int:
             args.csv,
             args.label,
             args.fail_on_429,
+            None,
+            args.oracle,
         )
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
