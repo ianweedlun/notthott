@@ -330,6 +330,13 @@ Recorded from the clarify exercise (polestar layer, next-6, EG Link, policy):
 - **Polestar attribution (ruled):** include both layers — GPL-3.0 core tables + CC BY 4.0 own layer
   (mechanics, steps, notes) with attribution.
 - **Polestar re-pin cadence (ruled):** every data release (vYYYY.M.P).
+- **Diff publication policy (ruled 2026-12-23, owner chat; D1 in `DIFF-PAGE-BRIEF.md` §1.3):** **Option B** —
+  the pinned Forever-vs-Era diff is publishable on `/diff` once re-run at the current pin, with explicit
+  cross-product/namespace labels (`wowf` vs `wow_classic_era`) and the `DIFF-V0.md` caveats riding along;
+  live-vs-PTR stays internal-only; live-to-live diffs publishable. Resolves the §17
+  "live-build-to-live-build only" reading vs §18 D in favour of the §18 D basis (the Era diff is the page's
+  foundation; "New in Forever" badges derive from `diff_entity.verdict = only_live`). The
+  `diff_publish_policy` config switch carries this decision.
 - **Next-6 (ruled):** all six. Cut now: maps v0 `t_777c1c74` (gated on art spike `t_00336dc1` + zones
   `t_3d898332`), ask `area` intent `t_be66434d` (12 eval rows first), free API + embeds `t_60a11b5d`;
   layered world already carded (`t_2a1bd3d0`); quest guide + checklist `t_ea5f4e0f` (gated on imports).
