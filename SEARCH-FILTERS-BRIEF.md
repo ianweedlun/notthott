@@ -237,8 +237,17 @@ verified live (level band 0–60 with clamp 1,797 census parity; page-beyond-las
 NULL unknown options 297/507/3 count parity; JS-off parity; no API/OpenAPI change;
 detector CLEAN 8/8). One RED (low): **QA23-RED-1** — the Quest level select renders two
 `value="unknown"` options (`_select` appends the sentinel that the `level_unknown` call
-already passes in `options`); adjudicated 2026-12-23 as fix-in-code. F5 (API parity) cut
-separately and not started.
+already passes in `options`); adjudicated 2026-12-23 as fix-in-code. F5 (API parity) shipped
+separately: landed `ab674db` (PR #97), **QA-UX-ROUND-27: PASS** — API filter parity verified
+live on deployed `ab674db` (quest level 0–60 bounds, unknown-value 400s, NULL sentinels,
+slot=0, beyond-last 404, HTML/API 400 semantics identical via shared parser; set parity exact
+on 3 combos; regenerated openapi.json byte-equals live with every param + 200/400/404/503;
+672 tests OK; detector 0 findings). One YELLOW-low adjudicated 2026-12-23 as
+**accepted-with-note** (not cut): unknown filter param NAMES are silently ignored on both
+surfaces (`?item_level_min=-5` → 200 unfiltered, `filters: {}` honestly empty) —
+parity-consistent footgun; a future API card may 400 `unknown_filter`, OpenAPI may document
+the ignore behavior. Ladder F1–F5 closed 2026-12-23; F6 stat filters remains data-blocked
+(separate data card required).
 
 ---
 
