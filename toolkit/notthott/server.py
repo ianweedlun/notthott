@@ -24,7 +24,7 @@ from pathlib import Path
 from threading import Lock
 from urllib.parse import parse_qs, quote, urlencode, urlparse
 
-from . import ask as ask_engine, fts, manifest, quest_guide, schema, sources, zone_map
+from . import ask as ask_engine, coverage, fts, manifest, quest_guide, schema, sources, zone_map
 
 MAX_RESULTS = 20
 ITEM_FIELDS = (
@@ -1184,7 +1184,7 @@ def _html_page(title: str, body: str, *, drawer_html: str = "", icons_enabled: b
   <div class="nav-inner">
     <a class="logo" href="/">Notth<em>ott</em></a>
     <div class="miniwrap"><div class="minibar"><input type="text" placeholder="Search, or ask…" autocomplete="off" spellcheck="false" aria-label="Search, or ask" role="combobox" aria-expanded="false" aria-haspopup="listbox" aria-autocomplete="list" aria-controls="omnibar-listbox-mini"><button type="button" class="mpill" aria-label="Search">SEARCH</button></div><div class="minidrop" id="omnibar-listbox-mini" role="listbox"></div></div>
-    <span class="navlinks"><a href="/quests">Quests</a><a href="/spells">Spells</a><a href="/items">Items</a><a href="/npcs">NPCs</a><a href="/objects">Objects</a><a href="/zones">Zones</a><a href="/dungeons">Dungeons</a><a href="/item-sets">Sets</a><a href="/reputation">Reputation</a><a href="/ask">Ask</a><a href="/corrections">Corrections</a><a class="navsec" href="/embed">Embed</a><a class="navsec" href="/api/v1/openapi.json">API</a></span>
+    <span class="navlinks"><a href="/quests">Quests</a><a href="/spells">Spells</a><a href="/items">Items</a><a href="/npcs">NPCs</a><a href="/objects">Objects</a><a href="/zones">Zones</a><a href="/dungeons">Dungeons</a><a href="/item-sets">Sets</a><a href="/reputation">Reputation</a><a href="/coverage">Coverage</a><a href="/ask">Ask</a><a href="/corrections">Corrections</a><a class="navsec" href="/embed">Embed</a><a class="navsec" href="/api/v1/openapi.json">API</a></span>
     <button type="button" class="build-chip" id="buildBtn" aria-expanded="false" aria-controls="drawer"><span class="pulse"></span>Details</button>
   </div>
   <div class="drawer" id="drawer">{drawer_html}</div>
@@ -2565,6 +2565,37 @@ def _models_coverage_html(conn: sqlite3.Connection, models_dir: str = "") -> str
 </div>
 """
     return _html_page("Model coverage", body, drawer_html=banner)
+
+
+def _coverage_report(conn, worldlayer_conn=None, world_conn=None, *, oracle_available=False, icons_enabled=False, models_dir="", code=None) -> dict:
+    """Live coverage report for /coverage + /api/v1/coverage (coverage.py).
+
+    Counts/named-sample come from the same index queries that serve the
+    browse pages; names are used only as a boolean here, never emitted.
+    """
+    counts = _kind_counts(conn, worldlayer_conn, world_conn)
+    named = {}
+    for kind in INDEX_KINDS:
+        rows, _total, unavailable = _kind_page(kind, conn, worldlayer_conn, world_conn, 1, 1)
+        named[kind] = bool(rows and rows[0][1]) if not unavailable else False
+    model_records: dict[str, int] = {}
+    if models_dir:
+        manifest_rows = _model_manifest(models_dir)
+        for (kind, _ident), fdid in _MODEL_EXPORTED.items():
+            row = manifest_rows.get(fdid) or {}
+            if row.get("status", "exported") == "exported":
+                model_records[kind] = model_records.get(kind, 0) + 1
+    meta = schema.meta(conn)
+    return coverage.build_coverage(
+        client_conn=conn, worldlayer_conn=worldlayer_conn, counts=counts,
+        named=named, icons_enabled=icons_enabled,
+        models_configured=bool(models_dir), model_records=model_records,
+        oracle_available=oracle_available, retrieved_at=_now(),
+        build={"version": meta.get("build_version") or "unknown",
+               "locale": meta.get("locale") or "",
+               "dbcache_status": meta.get("dbcache_status") or "missing"},
+        code_short=(code or {}).get("short") or "",
+    )
 
 
 def _icon_tile_html(icon_id: object, css_class: str = "ric", *, icons_enabled: bool = False) -> str:
@@ -8625,6 +8656,27 @@ class SliceHandler(BaseHTTPRequestHandler):
                 self._send_html(200, _models_coverage_html(conn, getattr(self, "models_dir", "")))
                 return
 
+            if path in ("/coverage", "/coverage/"):
+                cov_wconn = self._open_world() if self.world_db else None
+                cov_oconn = self._open_oracle() if self.oracle_db else None
+                try:
+                    cov_report = _coverage_report(
+                        conn, cov_oconn if cov_oconn is not None else cov_wconn,
+                        cov_wconn, oracle_available=cov_oconn is not None,
+                        icons_enabled=bool(self.icons_dir),
+                        models_dir=getattr(self, "models_dir", ""),
+                        code=getattr(self, "code_sha", None))
+                finally:
+                    if cov_wconn is not None:
+                        cov_wconn.close()
+                    if cov_oconn is not None:
+                        cov_oconn.close()
+                self._send_html(200, _html_page(
+                    "Coverage", coverage.render_coverage_html(cov_report),
+                    drawer_html=_banner_html(conn, getattr(self, "code_sha", None)),
+                    icons_enabled=bool(self.icons_dir)))
+                return
+
             map_art_match = re.fullmatch(r"/map-art/(\d+)\.(?:png|webp)", path)
             if map_art_match:
                 art_file = self._map_art_file(int(map_art_match.group(1)))
@@ -9005,6 +9057,23 @@ class SliceHandler(BaseHTTPRequestHandler):
                         "results": _search_row_fields(conn, rows),
                     }
                 )
+                return
+
+            if path == "/api/v1/coverage":
+                cov_wconn = self._open_world() if self.world_db else None
+                cov_oconn = self._open_oracle() if self.oracle_db else None
+                try:
+                    self._send_json(_coverage_report(
+                        conn, cov_oconn if cov_oconn is not None else cov_wconn,
+                        cov_wconn, oracle_available=cov_oconn is not None,
+                        icons_enabled=bool(self.icons_dir),
+                        models_dir=getattr(self, "models_dir", ""),
+                        code=getattr(self, "code_sha", None)))
+                finally:
+                    if cov_wconn is not None:
+                        cov_wconn.close()
+                    if cov_oconn is not None:
+                        cov_oconn.close()
                 return
 
             if path == "/api/v1/manifest":
