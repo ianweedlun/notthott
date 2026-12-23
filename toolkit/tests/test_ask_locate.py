@@ -324,6 +324,12 @@ class LocateServerTests(unittest.TestCase):
         page = _ask_html(self.conn, "where is NPC 999999", self.world)
         self.assertNotIn("locate-map", page)
 
+    def test_ambiguous_trace_is_unresolved_not_none(self):
+        payload = _ask_view(self.conn, "where is Testcity", self.world)
+        self.assertEqual(payload["status"], "ambiguous")
+        self.assertEqual(payload["trace"][0], "locate · Testcity (unresolved)")
+        self.assertNotIn("#None", json.dumps(payload))
+
     def test_bare_map_stub_renders_nothing(self):
         self.assertEqual(_ask_view_html({"kind": "map"}), "")
 

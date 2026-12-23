@@ -6540,7 +6540,14 @@ def _ask_locate_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str,
     focus_id = focus_entity.get("id") or locate.get("focus_id")
     zone = view.get("zone") or {}
     zone_name = zone.get("name") or "this zone"
-    trace = [f"locate · {focus_label} ({focus_entity.get('kind') or locate.get('focus_kind') or '?'} #{focus_id})"]
+    focus_kind = focus_entity.get("kind") or locate.get("focus_kind")
+    if focus_kind and focus_id is not None:
+        focus_ref = f"{focus_kind} #{focus_id}"
+    elif focus_kind:
+        focus_ref = f"{focus_kind} unresolved"
+    else:
+        focus_ref = "unresolved"
+    trace = [f"locate · {focus_label} ({focus_ref})"]
     for gap in result.get("gaps") or []:
         trace.append(f"gap · {gap}")
     trace.append(f"build · {build.get('version')}")
@@ -6658,7 +6665,8 @@ def _ask_chain_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, 
     focus_title = (focus.get("title") or chain.get("focus_title")
                    or chain.get("fragment") or "this quest")
     direction = chain.get("direction") or "leads"
-    trace = [f"chain · {focus_title} (#{focus_id})"]
+    focus_ref = f"#{focus_id}" if focus_id is not None else "unresolved"
+    trace = [f"chain · {focus_title} ({focus_ref})"]
     for gap in result.get("gaps") or []:
         trace.append(f"gap · {gap}")
     trace.append(f"build · {build.get('version')}")
@@ -6687,7 +6695,7 @@ def _ask_chain_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, 
                     "Relations are static world-layer data, not verified requirements.")
             if not edges:
                 body = (f"{count_note} No prerequisite quest is recorded for "
-                        f"{focus_title} (#{focus_id}) in the static relation layer. "
+                        f"{focus_title} ({focus_ref}) in the static relation layer. "
                         "Reported, not guessed.")
         elif total is not None and len(nodes) == total and edges and direction == "leads":
             main = f"Quest chain leading to {focus_title}"
