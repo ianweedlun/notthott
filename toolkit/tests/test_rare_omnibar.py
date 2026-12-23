@@ -77,12 +77,22 @@ class RareOmnibarRouteTests(NpcObjectSearchBase):
     def test_zone_and_npc_pages_carry_no_rare_strings(self):
         # RARE-LAYER-BRIEF §4.6: Slice 1 is headless; the record pages
         # stay functionally unchanged (fixture zones 12/44 stand in for
-        # the brief's measured pages).
-        for path in ("/zones/44", "/zones/12", "/npcs/111", "/npcs/1"):
+        # the brief's measured pages). Slice 3 (§6) supersedes this for
+        # NPC records only: a non-listed NPC now carries the honest
+        # "rare status unavailable" row (world fallback fixture) but
+        # never the positive chip or a listed claim; zone pages stay
+        # zero-rare until Slice 2.
+        for path in ("/zones/44", "/zones/12"):
             with self.subTest(path=path):
                 status, _, body = self._get(path)
                 self.assertIn(status, (200, 404))
                 self.assertNotIn("rare", body.lower())
+        for path in ("/npcs/111", "/npcs/1"):
+            with self.subTest(path=path):
+                status, _, body = self._get(path)
+                self.assertIn(status, (200, 404))
+                self.assertNotIn("annot-chip", body)
+                self.assertNotIn("listed — ForeverDB", body)
 
 
 if __name__ == "__main__":

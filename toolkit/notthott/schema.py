@@ -941,6 +941,57 @@ OBJECT_FIELDS = (
     "zone_name", "zone_name_source", "spawns", "linked_quests",
 )
 
+# --- Rare annotation fields (RARE-LAYER-BRIEF §6 Slice 3) ---
+# Positive-only community annotation (Slice 1): ``listed`` renders a
+# chip + details row; ``not_listed`` is absence from a curated list,
+# never a "not rare" verdict (§8.9); ``unknown`` covers a missing
+# layer or build/commit drift, where no stale badge may render (§8.7).
+RARE_FIELDS = ("rare_status", "rare_src", "rare_build", "rare_commit",
+               "rare_evidence")
+RARE_SOURCE_LABEL = "community:foreverdb"
+RARE_NOT_LISTED_CAVEAT = (
+    "not listed in the ForeverDB 414 — absence is not a non-rare verdict"
+)
+
+
+def _rare_view(status: Any, src: Any, build: Any, commit: Any,
+               client_version: str | None) -> tuple[dict[str, Any], dict[str, Any]]:
+    """(fields, provenance) for the rare annotation on one NPC (§6).
+
+    Drift rule: a listed/not_listed row whose recorded ``build``
+    differs from the served client build is ``unknown`` — the stale
+    annotation is never rendered as a badge (§6/§8.7); its src/build
+    stay in the API fields as drift evidence, with a not_available
+    provenance naming the mismatch. An absent layer is likewise
+    ``unknown`` with no source/build invented.
+    """
+    src_s = src if isinstance(src, str) and src else None
+    build_s = build if isinstance(build, str) and build else None
+    commit_s = commit if isinstance(commit, str) and commit else None
+    layer = src_s or RARE_SOURCE_LABEL
+    source = "community:foreverdb:rarenpc annotation"
+    if status not in ("listed", "not_listed") or src_s is None or build_s is None:
+        fields = {"rare_status": "unknown", "rare_src": src_s,
+                  "rare_build": build_s, "rare_commit": commit_s,
+                  "rare_evidence": None}
+        return fields, _wprov(
+            layer, source, build_s, "not_available",
+            "rare_status_unavailable", ORACLE_REASONS["rare_status_unavailable"])
+    if client_version and build_s != client_version:
+        fields = {"rare_status": "unknown", "rare_src": src_s,
+                  "rare_build": build_s, "rare_commit": commit_s,
+                  "rare_evidence": None}
+        return fields, _wprov(
+            layer, source, build_s, "not_available",
+            "rare_build_drift", ORACLE_REASONS["rare_build_drift"])
+    evidence = f"ForeverDB rarenpc, commit {commit_s}" if commit_s else "ForeverDB rarenpc"
+    fields = {"rare_status": status, "rare_src": src_s, "rare_build": build_s,
+              "rare_commit": commit_s, "rare_evidence": evidence}
+    prov = _wprov(layer, source, build_s, "available",
+                  caveat=RARE_NOT_LISTED_CAVEAT if status == "not_listed" else None)
+    return fields, prov
+
+
 
 def _client_named(conn: sqlite3.Connection, table: str, ident: int) -> tuple[bool, Any]:
     """(row_present, Name_lang) from a client table, table-absence tolerant."""
@@ -1083,6 +1134,11 @@ def _npc_object(client_conn: sqlite3.Connection, wconn: sqlite3.Connection,
         provenance["zone_name_source"] = _zn_prov
         provenance["spawns"] = na("derived", spawns_source, None, "world_row_missing")
         if is_npc:
+            # No world row: the annotation covers oracle NPCs only, so
+            # the honest state here is unknown (§6/§8.7), never a guess.
+            _rf, _rp = _rare_view(None, None, None, None, client_version)
+            fields.update(_rf)
+            provenance["rare_status"] = _rp
             provenance["gives_quests"] = na("derived", "derived: world:questie quests.giver_npcs + quests.title", None, "world_row_missing")
             provenance["finishes_quests"] = na("derived", "derived: world:questie quests.finisher_npcs + quests.title", None, "world_row_missing")
         else:
@@ -1161,6 +1217,20 @@ def _npc_object(client_conn: sqlite3.Connection, wconn: sqlite3.Connection,
         na("derived", spawns_source, target_build, "spawns_missing")
         if fields["spawns"] is None else ok("derived", spawns_source, target_build)
     )
+
+    if is_npc:
+        # Rare annotation (§6): read the columns when the world table
+        # carries them (Slice 1 writes them into the oracle; a plain
+        # world DB without them is the honest ``unknown`` state).
+        _cols = row.keys()
+        _rf, _rp = _rare_view(
+            row["rare_status"] if "rare_status" in _cols else None,
+            row["rare_src"] if "rare_src" in _cols else None,
+            row["rare_build"] if "rare_build" in _cols else None,
+            row["rare_commit"] if "rare_commit" in _cols else None,
+            client_version)
+        fields.update(_rf)
+        provenance["rare_status"] = _rp
 
     if is_npc:
         gives: list[dict[str, Any]] = []
@@ -1961,6 +2031,14 @@ ORACLE_REASONS: dict[str, str] = {
         "not real quest text; it is treated as missing rather than shown "
         "as an objective or completion text."
     ),
+    "rare_status_unavailable": (
+        "Rare status unavailable — annotation layer not built for this build; "
+        "no rare claim is made."
+    ),
+    "rare_build_drift": (
+        "Rare status unavailable — annotation source build/commit mismatch; "
+        "the stale annotation is not shown."
+    ),
 }
 
 # Deterministic placeholder guard (ORACLE.md principle 5, presentation
@@ -1990,6 +2068,11 @@ def _oracle_meta(oconn: sqlite3.Connection) -> dict[str, Any]:
         "rules_version": meta.get("rules_version"),
         "generated_at": meta.get("generated_at"),
         "builds": builds,
+        # Rare annotation pin (Slice 1 oracle_meta keys; §6 Slice 3
+        # surfaces the commit on the NPC record badge/row).
+        "rare_source": meta.get("rare_source"),
+        "rare_source_commit": meta.get("rare_source_commit") or None,
+        "rare_target_build": meta.get("rare_target_build"),
     }
 
 
@@ -2571,6 +2654,10 @@ def _oracle_npc_object(client_conn: sqlite3.Connection, oconn: sqlite3.Connectio
             provenance[fname] = _wprov(
                 "derived", f"derived: oracle:quests (kind={'npc' if is_npc else 'object'})",
                 None, "not_available", code_missing, ORACLE_REASONS[code_missing])
+        if is_npc:
+            _rf, _rp = _rare_view(None, None, None, None, client_version)
+            fields.update(_rf)
+            provenance["rare_status"] = _rp
         missing = [f for f in core_fields if fields[f] is None]
         return finish(fields, provenance, missing, [code_missing], None, False)
 
@@ -2639,6 +2726,22 @@ def _oracle_npc_object(client_conn: sqlite3.Connection, oconn: sqlite3.Connectio
                                 fields["spawns"] is not None, "spawns_missing")
 
     if is_npc:
+        # Rare annotation (§6): per-row status/src/build from the
+        # Slice 1 oracle columns (absent on pre-Slice-1 oracle DBs ->
+        # the honest ``unknown`` state); the commit pin comes from
+        # oracle_meta (rare_source_commit), never invented per row.
+        _cols = row.keys()
+        _rf, _rp = _rare_view(
+            row["rare_status"] if "rare_status" in _cols else None,
+            row["rare_src"] if "rare_src" in _cols else None,
+            row["rare_build"] if "rare_build" in _cols else None,
+            ometa.get("rare_source_commit") or (
+                row["rare_commit"] if "rare_commit" in _cols else None),
+            client_version)
+        fields.update(_rf)
+        provenance["rare_status"] = _rp
+
+    if is_npc:
         gives: list[dict[str, Any]] = []
         finishes: list[dict[str, Any]] = []
         for qrow in oconn.execute("SELECT id, title, givers, finishers FROM quests ORDER BY id"):
@@ -2696,7 +2799,10 @@ def _oracle_npc_object(client_conn: sqlite3.Connection, oconn: sqlite3.Connectio
     gaps: list[str] = []
     for p in provenance.values():
         code = p.get("reason_code")
-        if code and code not in gaps:
+        # Rare-status unavailability is a labelled field state (§8.7),
+        # not a record gap — it must not make every NPC read broken.
+        if code and code not in gaps and code not in (
+                "rare_status_unavailable", "rare_build_drift"):
             gaps.append(code)
     if fields["zone_id"] is not None and fields.get("zone_name") is None \
             and "zone_name_not_resolved" not in gaps:

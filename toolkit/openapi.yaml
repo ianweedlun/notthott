@@ -2439,7 +2439,7 @@ components:
       properties:
         layer:
           type: string
-          enum: [client, api, world, derived, 'world:questie', 'world:polestar', 'world:eglink', oracle, blizzard_api]
+          enum: [client, api, world, derived, 'world:questie', 'world:polestar', 'world:eglink', oracle, blizzard_api, 'community:foreverdb']
         source:
           type: string
         build:
@@ -2810,6 +2810,29 @@ components:
                   type: [string, 'null']
                 zone_name_source:
                   type: [string, 'null']
+                rare_status:
+                  type: string
+                  enum: [listed, not_listed, unknown]
+                  description: >-
+                    Positive-only community rare annotation
+                    (RARE-LAYER-BRIEF §6): `listed` means the NPC is in
+                    the curated ForeverDB rarenpc set; `not_listed` is
+                    absence from that curated list, never a "not rare"
+                    verdict; `unknown` means the annotation layer is
+                    absent or its build/commit drifts from the served
+                    client build (no stale badge is rendered).
+                rare_src:
+                  type: [string, 'null']
+                  description: Annotation source label, e.g. `community:foreverdb`; null when unknown with no recorded source.
+                rare_build:
+                  type: [string, 'null']
+                  description: Annotation target build; null when unknown with no recorded build.
+                rare_commit:
+                  type: [string, 'null']
+                  description: Annotation source commit pin from oracle_meta; null when not recorded.
+                rare_evidence:
+                  type: [string, 'null']
+                  description: Human-readable evidence reference (source library + commit) for a listed/not_listed row; null when unknown.
     ObjectRecord:
       allOf:
         - $ref: '#/components/schemas/RecordBase'
