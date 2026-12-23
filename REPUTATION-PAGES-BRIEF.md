@@ -368,7 +368,7 @@ One card per view plus a small shared-provenance prerequisite; not one mega-card
 
 | Order | Card | Size | Proves | Depends on |
 |---|---|---|---|---|
-| R1 | `/reputation` hub (faction view + `?view=quests`) + `/api/v1/reputation` + pagination/filters/empty states + nav link + tests | M | The index/API contract on 253 and 2,644 rows; SSR/JS-off; 390; one QA round | — |
+| R1 | `/reputation` hub (faction view + `?view=quests`) + `/api/v1/reputation` + pagination/filters/empty states + nav link + tests — **DONE 2026-12-23**: landed `afa74ea` (PR #93), QA-UX-ROUND-26 PASS (1 YELLOW, no RED), gate MATCH | M | The index/API contract on 253 and 2,644 rows; SSR/JS-off; 390; one QA round | — |
 | R2 | `/factions/{id}` + `/api/v1/factions/{id}` + `/api/v1/factions/{id}/quests` + relations/item links + empty states + tests | M | The record page, the projection rule, the 194/212/443/4 states, per-faction counts | R1 (shared index/provenance helpers) |
 | R3 | `/quests/{id}` rep-rendering fix (links, list form, one row, drawer pair-diff + raw JSON sub-disclosure, derived build/locale pin) + OpenAPI quest description + regression tests + QA | S–M | Fixes the four defects in §2.2 without touching non-rep fields; keeps existing quest QA green | R1/R2 helpers (can share code); contract frozen by R1 |
 | R4 | OpenAPI new paths/schemas + loadtest route mix + manifest/docs links + spec consistency | S | The public surface matches the pages; the load harness covers the new routes | R1–R3 (contracts frozen) |
