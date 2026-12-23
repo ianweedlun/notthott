@@ -105,6 +105,8 @@ class ContractTests(unittest.TestCase):
                 "/api/v1/dungeons/{mapId}",
                 "/api/v1/item-sets/{itemSetId}",
                 "/api/v1/reputation",
+                "/api/v1/factions/{factionId}",
+                "/api/v1/factions/{factionId}/quests",
                 "/api/v1/quests",
                 "/api/v1/items",
                 "/api/v1/search",
