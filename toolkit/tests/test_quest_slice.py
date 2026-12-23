@@ -656,7 +656,7 @@ class QuestHtmlTests(QuestServeMixin, unittest.TestCase):
         # inline links get a >=24px hit box (Details grid and, RED-07-4,
         # the Guide section); the "Search · JSON" clutter is gone
         self.assertIn(".fv a { display: inline-flex; align-items: center; min-height: 24px;", body)
-        self.assertIn("#guide a { display: inline-flex; align-items: center; min-height: 24px;", body)
+        self.assertIn("#guide a, #guide button { display: inline-flex; align-items: center; min-height: 24px;", body)
         self.assertNotIn('href="/">Search</a>', body)
         self.assertIn('<a class="t" href="/api/v1/quests/9001">JSON</a>', body)
         self.assertIn('<p class="badge good">AVAILABLE</p>', body)
@@ -973,7 +973,8 @@ class QuestV2Tests(QuestServeMixin, unittest.TestCase):
         status, data, _ = self._get("/api/v1/manifest")
         self.assertEqual(status, 200)
         self.assertEqual(data["layers"]["world"], "available")
-        self.assertEqual(data["layers"]["api"], "available")
+        # YELLOW-10-1: records report api not_wired; manifest agrees.
+        self.assertEqual(data["layers"]["api"], "not_wired")
         self.assertEqual(data["layers"]["client"], "available")
 
 

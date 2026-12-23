@@ -22,8 +22,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from test_notthott import make_db  # noqa: E402
 from test_quest_slice import make_world_db  # noqa: E402
+from test_openapi_contract import validate_schema  # noqa: E402
 from notthott.oracle import _SCHEMA as ORACLE_SCHEMA  # noqa: E402
 from notthott.server import make_server  # noqa: E402
+
+try:
+    import yaml as _yaml
+except ImportError:  # pragma: no cover
+    _yaml = None
 
 GENERATED_AT = "2026-12-22T21:13:46.943492+00:00"
 BUILDS = {
@@ -43,11 +49,15 @@ def make_client_db(path: str) -> None:
     conn = sqlite3.connect(path)
     try:
         conn.execute("CREATE TABLE QuestV2 (ID INTEGER PRIMARY KEY, UniqueBitFlag INTEGER, UiQuestDetailsThemeID INTEGER)")
-        conn.executemany("INSERT INTO QuestV2 VALUES (?, 0, 0)", [(9001,), (9002,), (9003,)])
+        conn.executemany("INSERT INTO QuestV2 VALUES (?, 0, 0)", [(9001,), (9002,), (9003,), (9005,)])
         conn.execute("CREATE TABLE AreaTable (ID INTEGER PRIMARY KEY, ZoneName TEXT, AreaName_lang TEXT)")
-        conn.execute("INSERT INTO AreaTable VALUES (10, 'Test Zone', 'Test Zone')")
+        conn.executemany("INSERT INTO AreaTable VALUES (?, 'x', ?)",
+                         [(1, "Spawn Vale"), (10, "Test Zone")])
         conn.execute("CREATE TABLE QuestSort (ID INTEGER PRIMARY KEY, SortName_lang TEXT)")
         conn.execute("INSERT INTO QuestSort VALUES (5, 'Test Sort')")
+        conn.execute("CREATE TABLE Faction (ID INTEGER PRIMARY KEY, Name_lang TEXT)")
+        conn.executemany("INSERT INTO Faction VALUES (?, ?)",
+                         [(47, "Ironforge"), (67, "Horde")])
         conn.execute("CREATE TABLE Creature (ID INTEGER PRIMARY KEY, Name_lang TEXT)")
         conn.executemany(
             "INSERT INTO Creature VALUES (?, ?)",
@@ -150,6 +160,34 @@ def make_oracle_db(path: str) -> None:
                 item_rewards=None, item_rewards_src=None,
                 present_in=json.dumps([Q]),
             ),
+            # Prerequisite title target (RED-10-1 resolution).
+            _quest_row(
+                8999,
+                title="Prereq Title", title_src=Q,
+                present_in=json.dumps([Q]),
+            ),
+            # EG placeholder text (RED-10-3) + not in client QuestV2
+            # (RED-10-4 pin-gap page).
+            _quest_row(
+                9004,
+                title="Placeholder Quest", title_src=Q,
+                level=15, level_src=Q, zone=10, zone_src=Q,
+                zone_name="Test Zone", zone_name_src="client",
+                description="temp text 02 - description", description_src=E,
+                objective_text="temp text 02 - log", objective_text_src=E,
+                givers=json.dumps([{"id": 301, "kind": "npc"}]), givers_src=Q,
+                finishers=json.dumps([{"id": 302, "kind": "npc"}]), finishers_src=Q,
+                present_in=json.dumps([Q, E]),
+            ),
+            # Negative (QuestSort) zone with legacy src="client"
+            # (YELLOW-10-4).
+            _quest_row(
+                9005,
+                title="Sort Quest", title_src=Q,
+                level=40, level_src=Q, zone=-5, zone_src=Q,
+                zone_name="Test Sort", zone_name_src="client",
+                present_in=json.dumps([Q]),
+            ),
         ]
         conn.executemany(
             f"INSERT INTO quests VALUES ({','.join('?' * len(quests[0]))})", quests)
@@ -181,6 +219,9 @@ def make_oracle_db(path: str) -> None:
                 (17, "Choice Charm", Q, None, None, None, None, None, None,
                  None, None, None, None, None, None, None, None,
                  json.dumps([Q])),
+                (182, "Garrick's Head", "client", 0, "client", 1, "client",
+                 1, "client", 0, "client", 5, "client", 9, "client", 100,
+                 "client", json.dumps(["client"])),
             ],
         )
         conn.executemany(
@@ -259,12 +300,18 @@ class OracleQuestApiTest(OracleServeMixin, unittest.TestCase):
         ])
         self.assertEqual(prov["rewards"]["layer"], P)
         self.assertEqual(f["reputation_rewards"], [{"faction": 67, "amount": 25}])
+        # RED-10-1: names resolved for the reading path.
+        self.assertEqual(f["reputation_reward_named"], [
+            {"faction_id": 67, "faction_name": "Horde", "amount": 25}])
+        self.assertEqual(prov["reputation_reward_named"]["status"], "available")
         self.assertEqual(f["money"], 1234)
         self.assertEqual(prov["money"]["layer"], E)
         self.assertEqual(f["typed_objectives"],
-                         [{"n": 1, "kind": "item", "target": 182, "count": 1}])
+                         [{"n": 1, "kind": "item", "target": 182, "count": 1,
+                           "name": "Garrick's Head"}])
         self.assertEqual(f["prereq"],
-                         [{"quest": 8999, "mode": "any", "breadcrumb": False}])
+                         [{"quest": 8999, "mode": "any", "breadcrumb": False,
+                           "title": "Prereq Title"}])
         self.assertEqual((f["side"], f["min_level"], f["classes"], f["type"]),
                          (1, 5, 255, 1))
         self.assertEqual(f["races"], 18446744073709551615)
@@ -327,6 +374,43 @@ class OracleQuestApiTest(OracleServeMixin, unittest.TestCase):
         _, data, _ = self._get_json("/api/v1/quests/9002", self.port)
         self.assertEqual(data["oracle_conflicts"], [])
 
+    def test_placeholder_text_is_a_gap(self):  # RED-10-3
+        _, data, _ = self._get_json("/api/v1/quests/9004", self.port)
+        f, prov = data["fields"], data["provenance"]
+        self.assertIsNone(f["objective_text"])
+        self.assertIsNone(f["description"])
+        self.assertEqual(prov["objective_text"]["reason_code"], "placeholder_text")
+        self.assertEqual(prov["description"]["reason_code"], "placeholder_text")
+        self.assertIn("placeholder_text", data["gaps"])
+        self.assertIn("objective_text", data["missing"])
+
+    def test_world_block_carries_real_world_build(self):  # RED-10-4
+        _, data, _ = self._get_json("/api/v1/quests/9004", self.port)
+        self.assertEqual(data["world"]["target_build"], BUILDS["questie"])
+
+    def test_negative_zone_source_is_questsort(self):  # YELLOW-10-4
+        _, data, _ = self._get_json("/api/v1/quests/9005", self.port)
+        self.assertEqual(data["fields"]["zone_name_source"],
+                         "client:QuestSort.SortName_lang")
+        self.assertEqual(data["provenance"]["zone_name"]["layer"], "client")
+        _, data, _ = self._get_json("/api/v1/quests/9001", self.port)
+        self.assertEqual(data["fields"]["zone_name_source"],
+                         "client:AreaTable.AreaName_lang")
+
+    def test_oracle_records_validate_against_openapi(self):  # RED-10-5
+        if _yaml is None:
+            self.skipTest("install test extras: pip install -e './toolkit[test]'")
+        spec = _yaml.safe_load(
+            (Path(__file__).resolve().parents[1] / "openapi.yaml").read_text(
+                encoding="utf-8"))
+        components = spec["components"]["schemas"]
+        for path, schema_name in (("/api/v1/quests/9001", "QuestRecord"),
+                                  ("/api/v1/npcs/301", "NpcRecord"),
+                                  ("/api/v1/objects/55", "ObjectRecord")):
+            status, data, _ = self._get_json(path, self.port)
+            self.assertEqual(status, 200)
+            validate_schema(data, schema_name, components)
+
     def test_oracle_quest_not_found(self):
         status, data, _ = self._get_json("/api/v1/quests/424242", self.port)
         self.assertEqual(status, 404)
@@ -368,6 +452,39 @@ class OraclePageTest(OracleServeMixin, unittest.TestCase):
         self.assertIn("also in world:polestar: [9,11]", body)
         self.assertIn("Oracle NPC", body)
 
+    def test_quest_page_reading_path_resolves_names(self):  # RED-10-1/2
+        status, body = self._get("/quests/9001", self.port)
+        self.assertEqual(status, 200)
+        self.assertIn("Horde (faction ID 67): 25", body)
+        self.assertIn("Garrick's Head", body)
+        self.assertIn('<a href="/quests/8999">Prereq Title</a>', body)
+        self.assertIn("(any one of these)", body)
+        self.assertIn("Alliance", body)
+        self.assertNotIn("faction 67:", body)
+        self.assertNotIn("(breadcrumb)", body)
+        self.assertNotIn("18446744073709551615", body)
+        self.assertNotIn('<span class="fl">Races</span>', body)
+        self.assertNotIn('<span class="fl">Classes</span>', body)
+        self.assertNotIn('<span class="fl">Type</span>', body)
+
+    def test_placeholder_and_pin_gap_page(self):  # RED-10-3/4
+        status, body = self._get("/quests/9004", self.port)
+        self.assertEqual(status, 200)
+        self.assertNotIn("temp text 02", body)
+        self.assertIn(
+            f"(build pin gap: {BUILDS['questie']} vs {BUILDS['client']})", body)
+        self.assertNotIn(f"{BUILDS['client']} vs {BUILDS['client']}", body)
+
+    def test_npc_spawns_use_zone_name(self):  # RED-10-1
+        status, body = self._get("/npcs/301", self.port)
+        self.assertEqual(status, 200)
+        self.assertIn("Spawn Vale (ID 1)", body)
+
+    def test_object_page_omits_raw_type(self):  # RED-10-2
+        status, body = self._get("/objects/55", self.port)
+        self.assertEqual(status, 200)
+        self.assertNotIn('<span class="fl">Type</span>', body)
+
 
 class OracleNpcObjectTest(OracleServeMixin, unittest.TestCase):
     def setUp(self):
@@ -385,10 +502,12 @@ class OracleNpcObjectTest(OracleServeMixin, unittest.TestCase):
         self.assertEqual(prov["level"]["layer"], Q)
         self.assertEqual(f["subname"], "the Tester")
         self.assertEqual(prov["subname"]["layer"], P)
-        self.assertEqual(f["spawns"], {"point_count": 2, "zones": [1]})
+        self.assertEqual(f["spawns"], {"point_count": 2, "zones": [1],
+                                       "zone_names": {"1": "Spawn Vale"}})
         self.assertEqual(f["gives_quests"], [
             {"id": 9001, "title": "Oracle Title"},
             {"id": 9003, "title": "Rewardless Quest"},
+            {"id": 9004, "title": "Placeholder Quest"},
         ])
         self.assertEqual(f["client_name"], "Client NPC Name")
         self.assertTrue(f["name_conflict"])
@@ -407,7 +526,7 @@ class OracleNpcObjectTest(OracleServeMixin, unittest.TestCase):
             {"id": 9999, "title": None, "role": "unclassified"},
         ])
         # Present-empty spawns list is a value, not missing.
-        self.assertEqual(f["spawns"], {"point_count": 0, "zones": []})
+        self.assertEqual(f["spawns"], {"point_count": 0, "zones": [], "zone_names": {}})
         self.assertEqual(prov["spawns"]["status"], "available")
 
 
@@ -434,6 +553,14 @@ class OracleFallbackTest(OracleServeMixin, unittest.TestCase):
         _, data, _ = self._get_json("/api/v1/quests/9001", port)
         self.assertEqual(data["fields"]["title"], "Oracle Title")
         self.assertIn("oracle", data)
+
+    def test_manifest_layers_agree_with_record(self):  # YELLOW-10-1
+        port = self._start(world_db=self.world, oracle_db=self.oracle)
+        _, manifest, _ = self._get_json("/api/v1/manifest", port)
+        _, data, _ = self._get_json("/api/v1/quests/9001", port)
+        self.assertEqual(manifest["layers"], data["layers"])
+        self.assertEqual(manifest["oracle"], {
+            "rules_version": "1", "generated_at": GENERATED_AT})
 
     def test_unreadable_oracle_is_503_oracle_unavailable(self):
         port = self._start(oracle_db="/nonexistent/oracle.sqlite")

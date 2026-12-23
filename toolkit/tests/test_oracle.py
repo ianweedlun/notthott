@@ -243,7 +243,7 @@ class OracleTest(unittest.TestCase):
         self.assertEqual((row["level"], row["level_src"]), (10, "world:questie"))
         self.assertEqual(len(self.conflicts("level", "world:polestar", kind="quest")), 1)
         self.assertEqual(row["zone_name"], "Synth Sort Five")  # negative -> QuestSort
-        self.assertEqual(row["zone_name_src"], "client")
+        self.assertEqual(row["zone_name_src"], "client:QuestSort.SortName_lang")
         # Q zone 0 is missing: Polestar zone_area fills (quest 2 has none; EG id used in 3)
         self.assertEqual(self.quest(3)["zone"], 7)
         self.assertEqual(self.quest(3)["zone_src"], "world:eglink")

@@ -403,14 +403,21 @@ def _typed_links(raw: Any) -> list[dict[str, Any]]:
 
 def _zone_name(zone: int | None, area_names: dict[int, str],
                sort_names: dict[int, str]) -> tuple[str | None, str | None]:
-    """Zone name is client-primary (AreaTable; negative zones -> QuestSort)."""
+    """Zone name is client-primary (AreaTable; negative zones -> QuestSort).
+
+    The stored source names the actual client table it came from
+    (YELLOW-10-4): ``client:AreaTable.AreaName_lang`` for positive
+    zones, ``client:QuestSort.SortName_lang`` for negative ones.
+    """
     if zone is None or zone == 0:
         return None, None
     if zone > 0:
         name = area_names.get(zone)
+        source = "client:AreaTable.AreaName_lang"
     else:
         name = sort_names.get(abs(zone))
-    return (name, LAYER_CLIENT) if name is not None else (None, None)
+        source = "client:QuestSort.SortName_lang"
+    return (name, source) if name is not None else (None, None)
 
 
 def _build_quests(ctx: dict[str, Any], ledger: _Ledger, chooser: _Chooser) -> list[tuple]:

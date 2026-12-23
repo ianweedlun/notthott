@@ -65,6 +65,10 @@ carries the layer and pin it actually came from.
    drawer via the conflicts ledger ("Also in <layer>: <value>").
 5. **No invention.** No derived/inferred values rendered as facts (e.g. EG's derived `xp` is
    omitted). No proxies for missing data. Nulls stay null with honest reasons.
+   Presentation guard (QA-10 RED-10-3, no rules-version change — display-time only, the stored
+   oracle row is untouched): source-layer placeholder/dump text matching `^\s*temp text\b`
+   (e.g. EG Link's `temp text 02 - log`) in quest `objective_text`/`description` is treated as
+   missing with reason `placeholder_text` in `schema.oracle_quest`, never shown as real text.
 6. **Deterministic:** no LLM, no ad-hoc per-ID overrides in the oracle (per-ID corrections belong to
    the corrections workflow). Same inputs + rules version = same output.
 
@@ -137,3 +141,6 @@ empty-vs-missing behaviour; no page code changed in that card.
   export (first-party official source, ahead of QuestieDB/Polestar/EG; client wins on fields it
   stores, API disagreements logged, API usable only where a live probe confirms namespace + field +
   build) → `BLIZZARD-API-COVERAGE.md` (card `t_1623400a`).
+- Presentation guard — 2026-12-22 (QA-10 RED-10-3, rules v1 unchanged): `schema.oracle_quest`
+  treats `temp text …` placeholder quest text as missing (`placeholder_text` reason) per
+  principle 5 above.

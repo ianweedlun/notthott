@@ -892,7 +892,7 @@ components:
       properties:
         layer:
           type: string
-          enum: [client, api, world, derived]
+          enum: [client, api, world, derived, 'world:questie', 'world:polestar', 'world:eglink', oracle, blizzard_api]
         source:
           type: string
         build:

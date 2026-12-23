@@ -335,7 +335,7 @@ _SHELL_CSS = """
   .fl { color: #a7adb6; font-size: 13.5px; }
   .fv { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .fv a { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 4px; }
-  #guide a { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 4px; }
+  #guide a, #guide button { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 4px; }
   .record-grid .frow { cursor: default; }
   .fv.empty { color: var(--muted); font-weight: 400; font-style: italic; }
   .prov { display: none; padding: 2px 18px 14px; margin-top: -1px; }
@@ -1958,15 +1958,17 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
     rows.append(row("Title", "title", scalar("title", title)))
     rows.append(row("Level", "level", scalar("level", fields.get("level"))))
     if "side" in fields:
-        rows.append(row("Side", "side", scalar("side", fields.get("side"))))
+        # RED-10-2: decode the side enum to a human label; an unmapped
+        # value omits the row (raw stays in the API/drawer) rather than
+        # printing a bare internal code.
+        _side_labels = {0: "Both factions", 1: "Alliance", 2: "Horde"}
+        if fields.get("side") in _side_labels:
+            rows.append(row("Side", "side", _qescape(_side_labels[fields["side"]])))
     if "min_level" in fields:
         rows.append(row("Minimum level", "min_level", scalar("min_level", fields.get("min_level"))))
-    if "races" in fields:
-        rows.append(row("Races", "races", scalar("races", fields.get("races"))))
-    if "classes" in fields:
-        rows.append(row("Classes", "classes", scalar("classes", fields.get("classes"))))
-    if "type" in fields:
-        rows.append(row("Type", "type", scalar("type", fields.get("type"))))
+    # RED-10-2: races/classes/type are raw internal masks/enums with no
+    # verified client label mapping in this layer — omitted from the
+    # primary grid; raw values remain in the oracle API fields/drawer.
     rows.append(row("Zone", "zone_id", zone_value))
     obj_lines = fields.get("objectives_text_lines")
     if obj_lines:
@@ -2063,13 +2065,27 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
             tobj_html = '<span class="muted">none recorded in the Oracle synthesis</span>'
         else:
             parts = []
+            _kind_paths = {"item": "items", "object": "objects", "npc": "npcs"}
             for e in tobj:
                 if not isinstance(e, dict):
                     continue
-                text = f"{e.get('kind')} {e.get('target')}"
-                if e.get("count") is not None:
-                    text += f" ×{e['count']}"
-                parts.append(f"<li>{_qescape(text)}</li>")
+                # RED-10-1: render the resolved name (linked), never a
+                # bare "{kind} {target}" id pair.
+                count_suffix = f" ×{e['count']}" if e.get("count") is not None else ""
+                if e.get("name"):
+                    _path = _kind_paths.get(e.get("kind"))
+                    _label = _qescape(str(e["name"]))
+                    if _path and isinstance(e.get("target"), int):
+                        parts.append(
+                            f'<li><a href="/{_path}/{e["target"]}">{_label}</a>'
+                            f"{_qescape(count_suffix)}</li>")
+                    else:
+                        parts.append(f"<li>{_label}{_qescape(count_suffix)}</li>")
+                else:
+                    text = f"{e.get('kind')} {e.get('target')} (name not resolved)"
+                    if e.get("count") is not None:
+                        text += f" ×{e['count']}"
+                    parts.append(f"<li>{_qescape(text)}</li>")
             tobj_html = f"<ul>{''.join(parts)}</ul>"
         rows.append(row("Objectives (typed)", "typed_objectives", tobj_html))
     if "prereq" in fields:
@@ -2083,18 +2099,26 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
             for e in prereq:
                 if not isinstance(e, dict) or not isinstance(e.get("quest"), int):
                     continue
+                # RED-10-1: resolved quest title linked; mode/breadcrumb
+                # render as readable words, never raw tokens.
                 suffix = ""
-                if e.get("mode"):
-                    suffix += f" ({e['mode']})"
+                if e.get("mode") == "all":
+                    suffix += " (required)"
+                elif e.get("mode") == "any":
+                    suffix += " (any one of these)"
                 if e.get("breadcrumb"):
-                    suffix += " (breadcrumb)"
+                    suffix += " (in quest chain)"
+                _label = _qescape(e.get("title") or f"Quest {e['quest']} (name not resolved)")
                 parts.append(
-                    f'<li><a href="/quests/{e["quest"]}">Quest {e["quest"]}</a>'
+                    f'<li><a href="/quests/{e["quest"]}">{_label}</a>'
                     f"{_qescape(suffix)}</li>"
                 )
             prereq_html = f"<ul>{''.join(parts)}</ul>"
         rows.append(row("Prerequisites", "prereq", prereq_html))
-    if "reputation_rewards" in fields:
+    # RED-10-1: when named reputation is populated (oracle path), the
+    # named row below renders it; the raw "faction <id>" block is only
+    # the fallback for records without names.
+    if "reputation_rewards" in fields and not fields.get("reputation_reward_named"):
         reps = fields.get("reputation_rewards") or []
         if (prov.get("reputation_rewards") or {}).get("status") == "not_available":
             reps_html = _quest_na_html(prov.get("reputation_rewards") or {})
@@ -2161,9 +2185,16 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
     if fields.get("in_client_questv2"):
         client_html = "Listed in this client export's QuestV2 table."
     else:
+        # RED-10-4: only claim a build pin gap when the two pins differ;
+        # equal/missing pins are stated plainly, never "X vs X".
+        _gap = ""
+        _tw = world.get("target_build")
+        _cv = (rec.get("build") or {}).get("version")
+        if _tw and _cv and _tw != _cv:
+            _gap = f" (build pin gap: {_tw} vs {_cv})"
         gap_reason = (
-            "This quest is in the QuestieDB import but not in this client export's QuestV2 table "
-            f"(build pin gap: {world.get('target_build')} vs {(rec.get('build') or {}).get('version')})."
+            "This quest is in the QuestieDB import but not in this client export's "
+            f"QuestV2 table{_gap}."
         )
         client_html = "Not listed in this client export's QuestV2 table. " + _qescape(gap_reason)
     rows.append(row("In this client export", "in_client_questv2", client_html))
@@ -2326,8 +2357,9 @@ def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str,
         rows.append(row("Level", "level", scalar("level", fields.get("level"))))
     if "subname" in fields:
         rows.append(row("Subname", "subname", scalar("subname", fields.get("subname"))))
-    if "type" in fields:
-        rows.append(row("Type", "type", scalar("type", fields.get("type"))))
+    # RED-10-2: object "type" is a raw internal code with no verified
+    # label mapping here — omitted from the primary grid (raw value
+    # remains in the oracle API fields/drawer).
     rows.append(row("Zone", "zone_id", zone_value))
     rows.append(row("Spawns", "spawns", spawns_value))
 
@@ -3624,18 +3656,38 @@ class SliceHandler(BaseHTTPRequestHandler):
                 return
 
             if path == "/api/v1/manifest":
-                # YELLOW-07-1: report the layers this process actually has
-                # wired (world openable, API being served), never a stale
-                # hard-coded "not_wired" while world data is served.
+                # YELLOW-10-1: report the layers this process actually
+                # has wired, agreeing with record layers: world when a
+                # world DB is openable, oracle (with its pin) when
+                # --oracle is on, and api not_wired (records report the
+                # API layer as not_wired; this process serves none).
                 manifest_wconn = self._open_world() if self.world_db else None
+                manifest_oconn = self._open_oracle() if self.oracle_db else None
+                oracle_pin = None
+                if manifest_oconn is not None:
+                    try:
+                        _ometa = {
+                            r["key"]: r["value"] for r in manifest_oconn.execute(
+                                "SELECT key, value FROM oracle_meta")
+                        }
+                        oracle_pin = {
+                            "rules_version": _ometa.get("rules_version"),
+                            "generated_at": _ometa.get("generated_at"),
+                        }
+                    except Exception:
+                        oracle_pin = {"rules_version": None, "generated_at": None}
                 try:
                     self._send_json(manifest.build_manifest(
                         conn, code=getattr(self, "code_sha", None),
                         world_available=manifest_wconn is not None,
-                        api_available=True))
+                        api_available=False,
+                        oracle_available=manifest_oconn is not None,
+                        oracle=oracle_pin))
                 finally:
                     if manifest_wconn is not None:
                         manifest_wconn.close()
+                    if manifest_oconn is not None:
+                        manifest_oconn.close()
                 return
 
             if path == "/api/v1/ask":

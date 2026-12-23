@@ -7,6 +7,7 @@ single-record; missing data is reported explicitly rather than filled in.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from typing import Any
 
@@ -1296,7 +1297,21 @@ ORACLE_REASONS: dict[str, str] = {
         "This quest is in the Oracle synthesis but not in this client "
         "export's QuestV2 table."
     ),
+    "placeholder_text": (
+        "The recorded text is source-layer placeholder dump text, "
+        "not real quest text; it is treated as missing rather than shown "
+        "as an objective or completion text."
+    ),
 }
+
+# Deterministic placeholder guard (ORACLE.md principle 5, presentation
+# guard): dump/test text such as EG Link's "temp text 02 - log" is a
+# gap, never real quest text.
+_PLACEHOLDER_TEXT_RE = re.compile(r"^\s*temp text\b", re.IGNORECASE)
+
+
+def _is_placeholder_text(value: Any) -> bool:
+    return isinstance(value, str) and bool(_PLACEHOLDER_TEXT_RE.match(value))
 
 
 def _oracle_meta(oconn: sqlite3.Connection) -> dict[str, Any]:
@@ -1367,10 +1382,20 @@ def _oracle_blocks(ometa: dict[str, Any], present_raw: Any,
     present_in: list[str] = present if present_flag and isinstance(present, list) else []
     rules = ometa.get("rules_version")
     generated = ometa.get("generated_at")
+    # RED-10-4: the world-shaped block must carry the real world-layer
+    # build pinned in oracle_meta (QuestieDB 1.60.1.69893 in the live
+    # pins), never the client version — otherwise the page prints a
+    # "build pin gap" between a build and itself.
+    builds = ometa.get("builds") or {}
+    world_build = next(
+        (builds[p] for p in present_in
+         if p.startswith("world:") and builds.get(p)),
+        builds.get("world:questie"),
+    )
     block = {
         "source": "oracle",
         "source_commit": None,
-        "target_build": client_version,
+        "target_build": world_build,
         "retrieved_at": generated,
         "pin_mismatch": False,
         "pin_note": (
@@ -1391,13 +1416,16 @@ def _oracle_blocks(ometa: dict[str, Any], present_raw: Any,
 def _oracle_prov(ometa: dict[str, Any], m: dict[str, str], source: str,
                  src: str | None, present: bool, code: str) -> dict[str, Any]:
     """Provenance for one oracle field; the layer is the field's *_src."""
-    layer = src or "oracle"
-    build = (ometa.get("builds") or {}).get(src) if src else None
+    # A full client source string ("client:QuestSort.SortName_lang")
+    # still reports layer "client" (YELLOW-10-4).
+    base = "client" if src == "client" or (src or "").startswith("client:") else src
+    layer = base or "oracle"
+    build = (ometa.get("builds") or {}).get(base) if base else None
     if present:
         return _wprov(
             layer, source, build, "available",
-            locale=m.get("locale") if src == "client" else None,
-            exported_at=m.get("exported_at") if src == "client" else None,
+            locale=m.get("locale") if base == "client" else None,
+            exported_at=m.get("exported_at") if base == "client" else None,
         )
     return _wprov(
         layer, source, build, "not_available", code, ORACLE_REASONS[code],
@@ -1569,11 +1597,23 @@ def oracle_quest(client_conn: sqlite3.Connection, oconn: sqlite3.Connection,
                "not_available", "zone_not_recorded", ORACLE_REASONS["zone_not_recorded"])
     )
     fields["zone_name"] = row["zone_name"]
-    fields["zone_name_source"] = (
-        "client:AreaTable.AreaName_lang"
-        if row["zone_name"] is not None and row["zone_name_src"] == "client"
-        else (row["zone_name_src"] if row["zone_name"] is not None else None)
-    )
+    # YELLOW-10-4: legacy oracle rows store zone_name_src="client" for
+    # both tables. The resolver rule is sign-based (positive -> AreaTable,
+    # negative -> QuestSort), so derive the real source string from the
+    # zone sign; rows that already carry a full source string keep it.
+    _zn_src_raw = row["zone_name_src"]
+    if row["zone_name"] is None:
+        fields["zone_name_source"] = None
+    elif _zn_src_raw in ("client:QuestSort.SortName_lang",
+                         "client:AreaTable.AreaName_lang"):
+        fields["zone_name_source"] = _zn_src_raw
+    elif _zn_src_raw == "client":
+        fields["zone_name_source"] = (
+            "client:QuestSort.SortName_lang" if (row["zone"] or 0) < 0
+            else "client:AreaTable.AreaName_lang"
+        )
+    else:
+        fields["zone_name_source"] = _zn_src_raw
     zone_name_prov = prov("zone_name", "zone_name", row["zone_name_src"],
                           row["zone_name"] is not None, "zone_name_not_resolved")
     provenance["zone_name"] = zone_name_prov
@@ -1585,8 +1625,16 @@ def oracle_quest(client_conn: sqlite3.Connection, oconn: sqlite3.Connection,
                                 fields["races"] is not None, "races_not_recorded")
     scalar("classes", "classes", "classes_not_recorded")
     scalar("type", "type", "type_not_recorded")
-    scalar("description", "description", "description_not_recorded")
-    scalar("objective_text", "objective_text", "objective_text_missing")
+    # RED-10-3 placeholder guard: source dump text ("temp text …") is a
+    # gap, rendered as honest missing with a reason (ORACLE.md p.5).
+    for _fname, _code in (("description", "description_not_recorded"),
+                          ("objective_text", "objective_text_missing")):
+        if _is_placeholder_text(row[_fname]):
+            fields[_fname] = None
+            provenance[_fname] = prov(_fname, _fname, row[f"{_fname}_src"],
+                                      False, "placeholder_text")
+        else:
+            scalar(_fname, _fname, _code)
     scalar("money", "money", "money_not_recorded")
 
     for fname, col, code in (
@@ -1606,6 +1654,53 @@ def oracle_quest(client_conn: sqlite3.Connection, oconn: sqlite3.Connection,
     json_field("prereq", "prereq", "prereq_not_recorded")
     json_field("typed_objectives", "typed_objectives", "typed_objectives_not_recorded")
     json_field("reputation_rewards", "reputation_rewards", "reputation_not_recorded")
+
+    # RED-10-1: resolve referenced names for the reading path from the
+    # oracle tables (items/objects/npcs/quests) and the client Faction
+    # table, exactly as the world path does. Raw ids/targets stay in
+    # the API/drawer; the page renders the names.
+    if isinstance(fields.get("typed_objectives"), list):
+        _kind_tables = {"item": "items", "object": "objects", "npc": "npcs"}
+        for _e in fields["typed_objectives"]:
+            if isinstance(_e, dict) and isinstance(_e.get("target"), int) \
+                    and _e.get("kind") in _kind_tables:
+                _e["name"] = _oracle_named(
+                    oconn, _kind_tables[_e["kind"]], [_e["target"]])[0]["name"]
+    if isinstance(fields.get("prereq"), list):
+        for _e in fields["prereq"]:
+            if isinstance(_e, dict) and isinstance(_e.get("quest"), int):
+                _t = oconn.execute(
+                    "SELECT title FROM quests WHERE id = ?", (_e["quest"],)
+                ).fetchone()
+                _e["title"] = _t["title"] if _t is not None else None
+    _named_reps: list[dict[str, Any]] = []
+    for _e in fields.get("reputation_rewards") or []:
+        if isinstance(_e, dict) and isinstance(_e.get("faction"), int) \
+                and not isinstance(_e.get("faction"), bool):
+            _fid, _amt = _e["faction"], _e.get("amount")
+        elif isinstance(_e, (list, tuple)) and len(_e) == 2 \
+                and isinstance(_e[0], int) and not isinstance(_e[0], bool):
+            _fid, _amt = _e[0], _e[1]
+        else:
+            continue
+        _named_reps.append({
+            "faction_id": _fid,
+            "faction_name": _faction_name(client_conn, _fid),
+            "amount": _amt,
+        })
+    fields["reputation_reward_named"] = _named_reps or None
+    provenance["reputation_reward_named"] = (
+        _wprov("derived",
+               "derived: client Faction.Name_lang names for "
+               "oracle:quests.reputation_rewards faction ids",
+               None, "available")
+        if _named_reps else
+        _wprov("derived",
+               "derived: client Faction.Name_lang names for "
+               "oracle:quests.reputation_rewards faction ids",
+               None, "not_available", "reputation_not_recorded",
+               ORACLE_REASONS["reputation_not_recorded"])
+    )
 
     rewards_present, reward_entries = _oj(row["item_rewards"])
     if rewards_present and isinstance(reward_entries, list):
@@ -1677,8 +1772,14 @@ def oracle_quest(client_conn: sqlite3.Connection, oconn: sqlite3.Connection,
     return rec
 
 
-def _oracle_spawns_summary(raw: Any) -> dict[str, Any] | None:
-    """{point_count, zones} from oracle spawn points; zones are point maps."""
+def _oracle_spawns_summary(raw: Any,
+                           client_conn: sqlite3.Connection | None = None) -> dict[str, Any] | None:
+    """{point_count, zones, zone_names} from oracle spawn points.
+
+    ``zone_names`` maps each spawn map/zone ID (as a string) to its
+    client AreaTable/QuestSort name, or None when unresolved — the
+    reading path must never print a bare ``in zone <id>`` (RED-10-1).
+    """
     present_flag, points = _oj(raw)
     if not present_flag or not isinstance(points, list):
         return None
@@ -1686,7 +1787,11 @@ def _oracle_spawns_summary(raw: Any) -> dict[str, Any] | None:
         int(p["map"]) for p in points
         if isinstance(p, dict) and isinstance(p.get("map"), int)
     })
-    return {"point_count": len(points), "zones": zones}
+    zone_names = {
+        str(z): (_resolve_zone_name(client_conn, z)[0] if client_conn is not None else None)
+        for z in zones
+    }
+    return {"point_count": len(points), "zones": zones, "zone_names": zone_names}
 
 
 def _oracle_npc_object(client_conn: sqlite3.Connection, oconn: sqlite3.Connection,
@@ -1868,7 +1973,7 @@ def _oracle_npc_object(client_conn: sqlite3.Connection, oconn: sqlite3.Connectio
     provenance["zone_name"] = zn_prov
     provenance["zone_name_source"] = zn_prov
 
-    fields["spawns"] = _oracle_spawns_summary(row["spawns"])
+    fields["spawns"] = _oracle_spawns_summary(row["spawns"], client_conn)
     provenance["spawns"] = prov("spawns", row["spawn_src"],
                                 fields["spawns"] is not None, "spawns_missing")
 

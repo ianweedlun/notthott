@@ -73,6 +73,8 @@ def build_manifest(
     *,
     world_available: bool | None = None,
     api_available: bool | None = None,
+    oracle_available: bool | None = None,
+    oracle: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Canonical client-export manifest.
 
@@ -80,6 +82,10 @@ def build_manifest(
     the layers it actually has wired (YELLOW-07-1: the manifest must not
     claim ``not_wired`` while the site serves world-layer data). The CLI
     passes neither, keeping the export-only defaults.
+    ``oracle_available``/``oracle`` do the same for the Oracle layer
+    (YELLOW-10-1): when the server runs with ``--oracle``, the manifest
+    carries an ``oracle`` layer entry plus the ``{rules_version,
+    generated_at}`` pin, so manifest layers agree with record layers.
     """
     m = _meta(conn)
     summary = summary or {}
@@ -146,7 +152,10 @@ def build_manifest(
             "api": "available" if api_available else "not_wired",
             "world": "available" if world_available else "not_wired",
             "derived": "available",
+            **({"oracle": "available" if oracle_available else "not_wired"}
+               if oracle_available is not None else {}),
         },
+        **({"oracle": oracle or {}} if oracle_available else {}),
         "gaps": {
             "total": len(gaps),
             "open": sum(1 for g in gaps if g["status"] == "open"),
