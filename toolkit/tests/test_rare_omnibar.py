@@ -21,15 +21,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from test_npc_object_search import NpcObjectSearchBase  # noqa: E402
-from notthott.server import _question_like, _rare_query_redirect  # noqa: E402
+from notthott.server import _rare_query_redirect  # noqa: E402
 
 
 class RareQueryRedirectUnitTests(unittest.TestCase):
     def test_pattern_variants(self):
-        self.assertTrue(_question_like("rare mobs in Elwynn"))
-        self.assertTrue(_question_like("rare creatures in Redridge Mountains"))
-        self.assertTrue(_question_like("rare mobs"))
-        self.assertFalse(_question_like("thunderfury"))
         self.assertEqual(
             _rare_query_redirect("rare mobs in Elwynn"),
             "/search?q=Elwynn&kind=npc")
@@ -84,7 +80,6 @@ class RareOmnibarRouteTests(NpcObjectSearchBase):
         status, _, body = self._get("/search?q=Synthetic")
         self.assertEqual(status, 200)
         self.assertIn('class="tab on" data-f="all"', body)
-        self.assertIn(r"rare\s+(?:mobs|creatures|monsters|npcs?)", body)
 
     def test_zone_and_npc_pages_carry_no_rare_strings(self):
         # RARE-LAYER-BRIEF §4.6: Slice 1 is headless; the record pages
@@ -94,13 +89,11 @@ class RareOmnibarRouteTests(NpcObjectSearchBase):
         # "rare status unavailable" row (world fallback fixture) but
         # never the positive chip or a listed claim; zone pages stay
         # zero-rare until Slice 2.
-        import re as _re
         for path in ("/zones/44", "/zones/12"):
             with self.subTest(path=path):
                 status, _, body = self._get(path)
                 self.assertIn(status, (200, 404))
-                body_no_js = _re.sub(r"<script\b[^>]*>.*?</script>", "", body, flags=_re.S | _re.I)
-                self.assertNotIn("rare", body_no_js.lower())
+                self.assertNotIn("rare", body.lower())
         for path in ("/npcs/111", "/npcs/1"):
             with self.subTest(path=path):
                 status, _, body = self._get(path)

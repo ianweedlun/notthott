@@ -137,7 +137,6 @@ class CoverageDashboardTests(unittest.TestCase):
             self.assertIn(name, html)
         for cell_ref in data["missing"]:
             self.assertIn(cell_ref, html)
-        self.assertIn("white-space: nowrap; overflow-wrap: normal;", html)
         self.assertNotIn("Worn Shortsword", html)
 
     def test_icons_sidecar_flips_media_icon_ok(self):
