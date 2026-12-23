@@ -1848,6 +1848,7 @@ _ITEM_SUBCLASS_NAMES = {
 
 
 _INVENTORY_TYPE_NAMES = {
+    0: "Non-equippable",  # INVTYPE_NON_EQUIP: a real bucket, not a slot
     1: "Head", 2: "Neck", 3: "Shoulder", 4: "Shirt", 5: "Chest", 6: "Waist",
     7: "Legs", 8: "Feet", 9: "Wrist", 10: "Hands", 11: "Finger", 12: "Trinket",
     13: "One-Hand", 14: "Shield", 15: "Ranged", 16: "Back", 17: "Two-Hand",
@@ -3547,7 +3548,7 @@ def _zone_label(zone_names: dict, zone_id) -> str:
     if zone_id is None:
         return ""
     name = zone_names.get(int(zone_id))
-    return f"{name} (ID {int(zone_id)})" if name else f"Zone {int(zone_id)}"
+    return f"{name} (ID {int(zone_id)})" if name else f"Unknown zone (ID {int(zone_id)})"
 
 
 def _distinct_ints(conn, sql: str) -> list:
@@ -3570,16 +3571,34 @@ def _browse_spec(kind: str, conn, client_conn) -> list:
         return []
     specs: list[dict] = []
 
-    def _select(param, label, options, clause):
+    # Sentinel select value for "column is NULL" (D5): an explicit option
+    # so NULL side/zone/level rows are reachable by filter, not only
+    # unfiltered. The clause carries no bound parameter.
+    def _select(param, label, options, clause, unknown_clause=None, unknown_label=None):
+        if unknown_clause:
+            options = [*options, ("unknown", unknown_label or "Unknown (no value recorded)")]
         if options:
-            specs.append({"param": param, "label": label, "type": "select",
-                          "options": options, "clause": clause})
+            entry = {"param": param, "label": label, "type": "select",
+                     "options": options, "clause": clause}
+            if unknown_clause:
+                entry["unknown_clause"] = unknown_clause
+            specs.append(entry)
 
-    def _level_pair(prefix, min_clause, max_clause):
+    def _has_null(sql):
+        try:
+            return conn.execute(sql).fetchone()[0] > 0
+        except sqlite3.Error:
+            return False
+
+    def _level_pair(prefix, min_clause, max_clause, bound_hi=None):
+        # Level bands are bounded below at 0 (a negative level is not a
+        # level); quest bands top out at the documented 60 cap (bound_hi).
         specs.append({"param": "level_min", "label": f"{prefix} level at least",
-                      "type": "int", "options": [], "clause": min_clause})
+                      "type": "int", "options": [], "clause": min_clause,
+                      "bound_lo": 0, "bound_hi": bound_hi})
         specs.append({"param": "level_max", "label": f"{prefix} level at most",
-                      "type": "int", "options": [], "clause": max_clause})
+                      "type": "int", "options": [], "clause": max_clause,
+                      "bound_lo": 0, "bound_hi": bound_hi})
 
     if kind == "item":
         sparse = _table_columns(conn, "ItemSparse")
@@ -3618,23 +3637,48 @@ def _browse_spec(kind: str, conn, client_conn) -> list:
         cols = _table_columns(conn, _BROWSE_TABLES[kind])
         if "zone" in cols:
             zone_names = _zone_name_map(client_conn)
-            vals = _distinct_ints(conn, f"SELECT DISTINCT zone FROM {_BROWSE_TABLES[kind]} "
+            table = _BROWSE_TABLES[kind]
+            vals = _distinct_ints(conn, f"SELECT DISTINCT zone FROM {table} "
                                         "WHERE zone IS NOT NULL AND zone != 0")
+            alias = "q" if kind == "quest" else "n" if kind == "npc" else "o"
             _select("zone", "Zone", [(v, _zone_label(zone_names, v)) for v in vals[:500]],
-                    "q.zone = ?" if kind == "quest" else "n.zone = ?" if kind == "npc"
-                    else "o.zone = ?")
+                    f"{alias}.zone = ?",
+                    unknown_clause=(f"{alias}.zone IS NULL"
+                                    if _has_null(f"SELECT COUNT(*) FROM {table} WHERE zone IS NULL")
+                                    else None),
+                    unknown_label="Unknown zone (no zone recorded)")
         if kind == "quest":
             if "level" in cols:
-                _level_pair("Quest", "q.level >= ?", "q.level <= ?")
+                # Quest levels run 0-60 with a handful of rows above the
+                # cap (61-65 in the pinned build). Clamp the stored level
+                # at 60 for band matching so those rows are counted at
+                # the cap instead of silently dropping out of every band;
+                # the row detail labels them (see _browse_detail).
+                _level_pair("Quest", "MIN(q.level, 60) >= ?", "MIN(q.level, 60) <= ?",
+                            bound_hi=60)
+                if _has_null("SELECT COUNT(*) FROM quests WHERE level IS NULL"):
+                    _select("level_unknown", "Quest level",
+                            [("unknown", "Unknown level (no level recorded)")],
+                            "q.level IS NULL", unknown_clause="q.level IS NULL")
             if "side" in cols:
                 present = set(_distinct_ints(conn, "SELECT DISTINCT side FROM quests"))
                 opts = [(v, _QUEST_SIDE_LABELS[v]) for v in sorted(present)
                         if v in _QUEST_SIDE_LABELS]
-                _select("side", "Side", opts, "q.side = ?")
+                _select("side", "Side", opts, "q.side = ?",
+                        unknown_clause=("q.side IS NULL"
+                                        if _has_null("SELECT COUNT(*) FROM quests WHERE side IS NULL")
+                                        else None),
+                        unknown_label="Unknown side (no side recorded)")
         elif kind == "npc":
             if "level_min" in cols and "level_max" in cols:
                 _level_pair("NPC", "COALESCE(n.level_max, n.level_min) >= ?",
                             "COALESCE(n.level_min, n.level_max) <= ?")
+                if _has_null("SELECT COUNT(*) FROM npcs "
+                             "WHERE level_min IS NULL AND level_max IS NULL"):
+                    _select("level_unknown", "NPC level",
+                            [("unknown", "Unknown level (no level recorded)")],
+                            "n.level_min IS NULL AND n.level_max IS NULL",
+                            unknown_clause="n.level_min IS NULL AND n.level_max IS NULL")
         # objects: no level column in either layer; `type` has no verified
         # label mapping (RED-10-2), so no type filter is offered.
     return specs
@@ -3705,7 +3749,8 @@ def _browse_detail(kind: str, row: sqlite3.Row, zone_names: dict) -> str:
         _add(_zone_label(zone_names, row["zone_id"]) if "zone_id" in row.keys() else "")
         if kind == "quest":
             if "level" in row.keys() and row["level"] is not None:
-                _add(f"Level {row['level']}")
+                lvl = row["level"]
+                _add(f"Level {lvl} (above the 60 cap)" if lvl > 60 else f"Level {lvl}")
             _add(_QUEST_SIDE_LABELS.get(row["side"]) if "side" in row.keys() else None)
         elif kind == "npc" and "level_min" in row.keys() and row["level_min"] is not None:
             lo, hi = row["level_min"], row["level_max"]
@@ -3723,6 +3768,10 @@ def _parse_browse_params(spec: list, qs: dict):
         raw = _raw(entry["param"])
         if raw == "":
             continue
+        # D5 sentinel: "unknown" selects rows whose column is NULL.
+        if raw == "unknown" and entry.get("unknown_clause"):
+            values[entry["param"]] = raw
+            continue
         if not _INT_RE.match(raw):
             errors.append(f"{entry['label']} must be a whole number (got “{raw}”).")
             continue
@@ -3731,8 +3780,20 @@ def _parse_browse_params(spec: list, qs: dict):
             errors.append(f"Unknown {entry['label'].lower()} value “{raw}” for this index. "
                           "Clear the filters to see every value.")
             continue
+        if entry["type"] == "int":
+            lo, hi = entry.get("bound_lo"), entry.get("bound_hi")
+            if (lo is not None and val < lo) or (hi is not None and val > hi):
+                if lo is not None and hi is not None:
+                    span = f"between {lo} and {hi}"
+                elif lo is not None:
+                    span = f"at least {lo}"
+                else:
+                    span = f"at most {hi}"
+                errors.append(f"{entry['label']} must be {span} (got “{raw}”).")
+                continue
         values[entry["param"]] = val
     if ("level_min" in values and "level_max" in values
+            and isinstance(values["level_min"], int) and isinstance(values["level_max"], int)
             and values["level_min"] > values["level_max"]):
         errors.append("Level at least cannot be greater than level at most.")
     page_raw, size_raw = _raw("page"), _raw("page_size")
@@ -3759,8 +3820,10 @@ def _browse_page(kind, conn, client_conn, spec, values, page, per_page):
     clauses, params = [], []
     for entry in spec:
         if entry["param"] in values:
+            if values[entry["param"]] == "unknown" and entry.get("unknown_clause"):
+                clauses.append(entry["unknown_clause"])
+                continue
             clauses.append(entry["clause"])
-            # zone clause alias differs per kind; spell/item clauses are fixed.
             params.append(values[entry["param"]])
     where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
     zone_names = _zone_name_map(client_conn)
@@ -3818,6 +3881,15 @@ def _browse_html(kind: str, rows, total, page: int, per_page: int, spec: list,
     clear = (f'<a class="bf-clear" href="/{plural}">Clear filters</a>' if values else "")
     form = (f'<form class="bfilters" method="get" action="/{plural}">{controls}'
             f'<button type="submit" class="bf-btn">Filter</button>{clear}</form>')
+    # State the NULL/clamp semantics in the UI (brief §3.4): an “Unknown”
+    # option matches rows with no value recorded; quest levels above the
+    # 60 cap count as 60 in a band rather than dropping out silently.
+    _notes = []
+    if any(e.get("unknown_clause") for e in spec):
+        _notes.append("“Unknown …” options match records with no value recorded for that filter.")
+    if kind == "quest":
+        _notes.append("Quest levels above 60 count as 60 in a level band.")
+    note = (f'<p class="rmeta">{escape(" ".join(_notes))}</p>' if _notes else "")
     capped = total > per_page
     capped_note = f" (capped at {per_page} per page)" if capped else ""
     if rows:
@@ -3840,8 +3912,8 @@ def _browse_html(kind: str, rows, total, page: int, per_page: int, spec: list,
                    f'<a href="/{plural}">Clear the filters</a> to see every '
                    f'{escape(label.lower())}.</p>')
     else:
-        listing = ('<p class="empty-note">No records in this index — either the export '
-                   "holds none of this kind or this page is beyond the last record.</p>")
+        listing = ('<p class="empty-note">No records in this index — the export '
+                   "holds none of this kind.</p>")
         meta = f'<p class="rmeta" style="margin-top:12px"><strong>0</strong> results</p>'
     pager = ""
     if total:
@@ -3857,7 +3929,7 @@ def _browse_html(kind: str, rows, total, page: int, per_page: int, spec: list,
             pager = (f'<nav class="pager" aria-label="Index pages">{links}'
                      f'<span class="pmeta">Page {page} of {pages}</span></nav>')
     return (f'<div class="wrap-wide">{crumb}<h1 style="margin-top:20px">{escape(label)}</h1>'
-            f'{meta}{form}{listing}{pager}</div>')
+            f'{meta}{form}{note}{listing}{pager}</div>')
 
 
 def _home_html(conn: sqlite3.Connection, world: bool = False, counts: dict | None = None) -> str:
@@ -5693,6 +5765,28 @@ class SliceHandler(BaseHTTPRequestHandler):
                         _rows, _total, _unavail = _browse_page(
                             _index_kind, _browse_conn, conn, _spec, _values,
                             _page, _per_page)
+                        if not _unavail and _total is not None:
+                            _last_page = max(1, -(-_total // _per_page))
+                            if _page > _last_page:
+                                # F2: a page beyond the last is a 404, not a
+                                # clamp and never "Page N of M" with N > M.
+                                _last_href = escape(
+                                    _browse_href(_index_kind, _values, _spec,
+                                                 _last_page, _per_page), quote=True)
+                                _nf_body = (
+                                    '<div class="wrap-wide"><h1 style="margin-top:20px">'
+                                    f'Page not found</h1><p class="empty-note">'
+                                    f'Requested page {_page} is beyond the last page '
+                                    f'({_last_page}) of the '
+                                    f'{escape(INDEX_LABELS[_index_kind].lower())} index'
+                                    + (" with these filters" if _values else "")
+                                    + f'.</p><p><a class="t" href="{_last_href}">'
+                                    'Go to the last page</a></p></div>')
+                                self._send_html(404, _html_page(
+                                    "Page not found", _nf_body,
+                                    drawer_html=_banner_html(conn, getattr(self, "code_sha", None)),
+                                    icons_enabled=bool(self.icons_dir)))
+                                return
                         _body = _browse_html(
                             _index_kind, _rows, _total, _page, _per_page, _spec,
                             _values, unavailable=_unavail)
