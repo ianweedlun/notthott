@@ -5,7 +5,7 @@ Source: Blizzard's NGDP version metadata, BPSV plaintext table at
 ``https://us.version.battle.net/v2/products/wowf/versions`` (HTTPS; fallback
 ``eu.version.battle.net``, then the legacy ``http://{us,eu}.patch.battle.net:1119``
 hosts). The ``VersionsName`` column of the ``us`` row is the live build string
-(``1.60.1.71542`` today); ``BuildId`` / ``BuildConfig`` match the export
+(``1.60.1.71619`` today); ``BuildId`` / ``BuildConfig`` match the export
 manifest's ``_meta.build_version`` / ``_meta.build_key``.
 
 Stdlib only. Output contract:
@@ -19,9 +19,9 @@ Stdlib only. Output contract:
 
 The baseline is the ``build`` recorded in the state file; when there is no
 state file yet it is the pinned build read from the export manifest's ``_meta``
-table (``wowf-1.60.1.71542.sqlite``), or ``PINNED_BUILD_FALLBACK`` if the
+table (``wowf-1.60.1.71619.sqlite``), or ``PINNED_BUILD_FALLBACK`` if the
 manifest is absent. All defaults target this repo's real data:
-``/home/ian/notthott-data/wowf-1.60.1.71542.sqlite`` and
+``/home/ian/notthott-data/wowf-1.60.1.71619.sqlite`` and
 ``/home/ian/notthott-data/build-watch.json``.
 
 Exit codes: 0 ok (including change), 2 fetch/parse/config/state failure.
@@ -43,12 +43,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 DEFAULT_DATA_DIR = Path("/home/ian/notthott-data")
-DEFAULT_MANIFEST_NAME = "wowf-1.60.1.71542.sqlite"
+DEFAULT_MANIFEST_NAME = "wowf-1.60.1.71619.sqlite"
 DEFAULT_STATE_NAME = "build-watch.json"
 PRODUCT = "wowf"  # live WoW: Forever; PTR is a different NGDP product, not watched
 # Used only when the pinned export manifest is not on disk. Keep in sync with
 # _meta.build_version of the pinned export.
-PINNED_BUILD_FALLBACK = "1.60.1.71542"
+PINNED_BUILD_FALLBACK = "1.60.1.71619"
 
 PATCH_PORT = 1119
 # Tried in order; the first two are TLS (BPSV v2), the last two are the legacy
