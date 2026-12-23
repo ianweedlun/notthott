@@ -1,6 +1,6 @@
 # Ask-with-Graphics Brief — `locate` / `chain` / `route`
 
-**Status:** Card A (ask view envelope) DONE — QA round 18 PASS on deployed 1788d26 (2026-12-22, QA-UX-ROUND-18.md, PR #70). Cards B/D wait on owner research cards; Card C route already cut.
+**Status:** Card A (ask view envelope) DONE — QA round 18 PASS on deployed 1788d26 (2026-12-22, QA-UX-ROUND-18.md, PR #70). Card C (route) DONE — QA round 19 PASS on deployed a1e26b3 (2026-12-22, QA-UX-ROUND-19.md, PR #75); 1 RED (RED-1: endpoint SVG labels font-size=44 map units → ~29px rendered at 1440, larger than the 28px h1 — one-constant fix, rides with the next ask-graphics card, Card B). Cards B (chain) and D (locate) cut — B gated on Card C landing (t_c4cf507c), D gated on B's landing; owner research cards t_50e2cf47 / t_573ad86e DONE (CLIENT-DISCOVERY-2.md, MAP-ART-DISCOVERY.md).
 **Date:** 2026-12-22
 **Author:** fry (discovery scout)
 **Deliverable:** this file at repo root (`ASK-GRAPHICS-BRIEF.md`).
