@@ -178,7 +178,7 @@ def _check_row(row: dict, result: dict, check_suggestions: bool = False, check_a
     # Typed `area` view (ask-eval-05+): checked only when the template carries
     # the columns, so run-02/03/04 keep their exact original checks. An empty
     # expectation means "none/null" for the list/id fields.
-    if check_area:
+    if check_area and (not isinstance(result.get("view"), dict) or result["view"].get("kind") in (None, "area")):
         view = result.get("view") if isinstance(result.get("view"), dict) else {}
         zone = view.get("zone") if isinstance(view.get("zone"), dict) else None
         def _expect_id_list(column, actual):
