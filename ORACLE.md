@@ -104,6 +104,32 @@ row below may hold a world layer without a recorded first-party gap.
 Rules v1 is the owner-approved default from the 2026-12-22 clarify session. Changing any row = new
 rules version.
 
+## Field precedence table — spell tooltips, rules v1.2
+
+Added 2026-12-22 from the ORACLE spell-tooltip ruling batch (card `t_c8964228`; source: the
+1-3-1 brief `ORACLE-SPELL-TOOLTIP-DECISIONS.md` — fry's recommendations, commit `b13af1d` — plus
+the ruling comments on `t_c8964228`, including the Q2 cross-check that superseded the brief's
+conservative Q2-A pick). These rows govern the spell-tooltip resolver; they do not change any
+rules-v1 world-field row (spell tooltips resolve from the tier-0 client export only — no world
+layer may supply tooltip text or values).
+
+| # | Question | Ruling | Rule / evidence |
+| --- | --- | --- | --- |
+| 1 | `$sN` amount column; is `0` a true zero? | **A** | `SpellEffect.EffectBasePointsF` is the amount; `0` is a true zero and the 170 base-0 occurrences stay. Evidence ticket: in-client check of one base=0 row at two caster levels. |
+| 2 | `$xN` semantics / source | **Mapped** | `$xN` → `SpellEffect.EffectChainTargets`. Value comes from the effect the description belongs to (primary/chain effect, index 0) — never max/first-nonzero across effects. `${…}` arithmetic expressions are evaluated, not string-replaced. `$x2` and bare `$x` map to the same column (medium confidence, 1–2 spells each). Evidence: 18/18 spell pages agree across Wowhead /forever + ForeverDB.net, pin `1.60.1.71542` (datamined pages, not an in-game capture). |
+| 3 | Cross-spell refs (`$27648s1`) | **B** | Follow them: depth 1, no cycles, same export, strict slot uniqueness; provenance renders as two chips. |
+| 4 | `$d` duration source | **A** | `Duration` authoritative; `MaxDuration` only when `Duration`=0; per-level/per-resource qualifiers deferred to a later version. |
+| 5 | Bare tokens (`$t1`, `$m1`, `$w1`, `$o1`, …) | **A** | No mapping — they stay unresolved in the undeclared-token registry; an evidence-gated mapping roadmap comes later; resemblance guesses are rejected. |
+| 6 + 7 | Ambiguous slots / difficulty scoping (paired) | **C + B** | Filter to the declared display difficulty 0 (base/all) with a stated context label; agreement is required within it; ambiguous slots resolve to the difficulty-0 value. |
+| 8 | Future `ScalingClass != 0` | **A** | Hide/reject, never compute — 0 such rows exist to validate a formula. |
+| 9 | Empty text values | **A + C** | Empty = "no text", never filled from world layers (tier-0 holds); plus aggregate per-field coverage counts for transparency. |
+| 10 | Name source / orphans / empty names | **A** | `SpellName` is the sole source; the 13 empty names render an empty state; the 3 orphan IDs are excluded from the spell surface (separate API fix, outside the P1.1 slice). |
+| 11 | Unreferenced effect slots | **A** | Audit-only for now; zero-text promotion (12,026 spells) is a later narrow exception with labeled effect-slot lines. |
+| 12 | Record page vs embed/API scope | **A** | P1.1 is record-page-only; an additive API + embed fallback is a later follow-up that would re-scope card `t_60a11b5d`. |
+
+Answer line: **1A, 2=$xN→EffectChainTargets (mapped), 3B, 4A, 5A, 6C+7B, 8A, 9A+C, 10A, 11A,
+12A.** No world-layer text values are used by any row above — tooltips are client-export only.
+
 ## Conflicts ledger
 
 - `oracle_conflicts(kind, id, field, chosen_layer, chosen_value, chosen_build, other_layer,
@@ -144,3 +170,10 @@ empty-vs-missing behaviour; no page code changed in that card.
 - Presentation guard — 2026-12-22 (QA-10 RED-10-3, rules v1 unchanged): `schema.oracle_quest`
   treats `temp text …` placeholder quest text as missing (`placeholder_text` reason) per
   principle 5 above.
+- v1.2 — 2026-12-22: **spell-tooltip precedence rows** added (§ above) — all 12 ORACLE rulings
+  from the `t_c8964228` decision batch: `1A, 2=$xN→EffectChainTargets (mapped), 3B, 4A, 5A,
+  6C+7B, 8A, 9A+C, 10A, 11A, 12A`. Source: `ORACLE-SPELL-TOOLTIP-DECISIONS.md` (fry's 1-3-1
+  brief, commit `b13af1d`) + the ruling comments on card `t_c8964228`. Notable supersession:
+  Q2 is ruled as **mapped** (`$xN` → `SpellEffect.EffectChainTargets`, 18/18 Wowhead /forever +
+  ForeverDB page evidence) rather than the brief's conservative "leave unresolved". Tooltips
+  resolve from the tier-0 client export only; no rules-v1 world-field row changed.
