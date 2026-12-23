@@ -136,7 +136,7 @@ class ContractTests(unittest.TestCase):
         item_set = self.spec["paths"]["/api/v1/item-sets/{itemSetId}"]["get"]["responses"]
         self.assertEqual(set(item_set), {"200", "400", "404", "503"})
         hit_kind = self.components["SearchHit"]["properties"]["kind"]["enum"]
-        self.assertEqual(hit_kind, ["item", "spell", "quest", "npc", "object", "dungeon"])
+        self.assertEqual(hit_kind, ["item", "spell", "quest", "npc", "object", "zone", "item_set", "dungeon"])
         search = self.spec["paths"]["/api/v1/search"]["get"]["responses"]
         self.assertEqual(set(search), {"200", "400", "429", "503"})
         ask = self.spec["paths"]["/api/v1/ask"]["get"]["responses"]
