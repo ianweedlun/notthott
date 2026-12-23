@@ -346,6 +346,8 @@ _SHELL_CSS = """
   .warn { background: var(--amber-dim); color: var(--amber); }
   .bad { background: rgba(224,110,110,.14); color: #f0a3a3; }
   .info { background: rgba(143,179,232,.14); color: var(--spell); }
+  .annot-line { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .annot-line .badge { margin-top: 0; }
   .grid { margin-top: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); overflow: hidden; }
   .srchint { margin-top: 18px; font-size: 12.5px; color: var(--dim); }
   .frow { display: grid; grid-template-columns: 180px 1fr; gap: 6px 16px; align-items: center;
@@ -3923,6 +3925,43 @@ def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str,
     rows.append(row("Zone", "zone_id", zone_value))
     rows.append(row("Spawns", "spawns", spawns_value))
 
+    # Rare annotation (RARE-LAYER-BRIEF §6 Slice 3): positive-only.
+    # ``listed`` gets the name-area chip + a details row carrying the
+    # source/commit/build; ``unknown`` (layer absent or drift) gets an
+    # honest unavailable row and never a chip; ``not_listed`` gets
+    # nothing in the reading path — its only copy is the drawer
+    # caveat (§8.9: absence from the curated 414 is not "not rare").
+    rare_status = fields.get("rare_status") if is_npc else None
+    rare_commit = str(fields.get("rare_commit") or "")
+    rare_short = rare_commit[:8]
+    rare_build = str(fields.get("rare_build") or "")
+    rare_src = str(fields.get("rare_src") or "community:foreverdb")
+    rare_chip_html = ""
+    if rare_status == "listed":
+        _aria = (
+            f"Rare: listed in the ForeverDB rarenpc annotation, "
+            f"commit {rare_commit or 'not recorded'}, build {rare_build or 'not recorded'}; "
+            "annotation, not client data"
+        )
+        rare_chip_html = (
+            f'<p class="annot-line"><span class="badge info annot-chip" '
+            f'aria-label="{_qescape(_aria)}">Rare</span> '
+            f'<span class="muted">ForeverDB rarenpc, commit '
+            f'{_qescape(rare_short or "not recorded")} (annotation, not client data)</span></p>'
+        )
+        rows.append(row(
+            "Rare status", "rare_status",
+            f"listed — ForeverDB rarenpc ({_qescape(rare_short or 'commit not recorded')}), "
+            f"annotation, not client data · source {_qescape(rare_src)} · "
+            f"build {_qescape(rare_build or 'not recorded')}"))
+    elif rare_status == "unknown":
+        _drift = (prov.get("rare_status") or {}).get("reason_code") == "rare_build_drift"
+        _txt = ("rare status unavailable (source build/commit mismatch)"
+                if _drift else
+                "rare status unavailable — annotation layer not built for this build")
+        rows.append(row("Rare status", "rare_status",
+                        f'<span class="muted">{_qescape(_txt)}</span>'))
+
     def quest_list(field_name: str, entries: list, role_labels: dict | None = None) -> str:
         if (prov.get(field_name) or {}).get("status") == "not_available":
             return _quest_na_html(prov.get(field_name) or {})
@@ -3962,6 +4001,8 @@ def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str,
         )
         if p.get("status") == "not_available" and p.get("reason"):
             detail += f" · {_qescape(p['reason'])}"
+        if p.get("caveat"):
+            detail += f" · {_qescape(p['caveat'])}"
         prov_rows += f"<tr><th>{_qescape(fname)}</th><td>{detail}</td></tr>"
 
     prov_rows += _oracle_drawer_rows(rec, conn)
@@ -3977,6 +4018,7 @@ def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str,
 {crumb}
 <h1>{display_name}</h1>
 <p class="firstline">{_qescape(first_line)}</p>
+{rare_chip_html}
 {_badge(rec['availability'])}
 <section><h2>Details</h2><div class="grid record-grid">{''.join(rows)}</div></section>
 {map_html}
