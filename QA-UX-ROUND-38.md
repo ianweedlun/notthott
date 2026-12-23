@@ -368,3 +368,44 @@ _Placeholder for the orchestrator: RED-1 needs a fix card (file:line above, expe
 "served client 1.60.1.71619"), then a re-attack on a deployed sha whose `check-sha.sh` is MATCH.
 YELLOW-1 (type-hierarchy advisory) and the deploy-drift pin question are for triage to route.
 No cards created by this QA round._
+
+---
+
+## §Triage footer (orchestrator, 2026-12-23)
+
+_Adjudicated by the orchestrator (`t_32882979`, 2026-12-23). The dated verdict above is unchanged;
+this footer is append-only._
+
+**Verdict recorded: REFUSED — accepted as the binding QA result.** Deploy-SHA gate against the
+authoritative successor head `84552bd41651041a76fde189409778452c635dc710a1cac7a68200f234738562`
+is MATCH (deployed = target = manifest_code; build 1.60.1.71619 / key 2544a6cb…; oracle rules v1.3).
+The mid-round "DEPLOY DRIFT" is **cadence, not drift**: docs-only PR #173 (DECISIONS-LOG.md + PLAN.md,
+22 insertions, zero `toolkit/` files) deployed per the standing "deploy after EVERY merge" rule;
+served code/data are byte-identical and the RED reproduces on both heads. No GREEN was claimed on the
+superseded `90a6535` MISMATCH; no redeploy of it (would roll back the §17 amendment).
+
+**GOAL.md "trustworthy" claim CANCELLED until RED-1 is fixed and re-verified** (provenance-defect RED,
+GOAL done-when #4 / QA-10 class). One raw structured value in the reading path is the bound.
+
+Adjudication of every finding:
+
+- **RED-1** (raw Python build-dict repr in the reading path, 3×/item page, `server.py:9401`/`:9416` →
+  `held_drops.py:456`/`:590`/`:594`): **FIX IN CODE.** Fix card `t_1f3416a1` (bender) — normalize
+  `client_build` at the `held_drops.py` boundary so `served client 1.60.1.71619` renders as clean mono
+  text; **scoped to `held_drops.py` only** (the `server.py` decomposition branch does not touch it, so
+  the fix sidesteps the hotspot). Binding verifier `t_584b2688` (amy, C1–C7 verify-contract script);
+  land+deploy `t_d40ea4a5` (verdict-gated); re-attack `t_f2d42295` (QA-UX-ROUND-40, gated on deploy);
+  its triage loop `t_a4f16ff8`.
+- **YELLOW-1** (12 `flat-type-hierarchy` detector advisories, exit 0, non-blocking, reproduced on the
+  `/items/6292` control): **ACCEPTED AS NOT-A-FAILURE** — a site-wide type-scale design decision, not
+  a provenance defect or functional failure; no ticket, consistent with the QA round's own triage.
+- **Deploy-drift pin question**: resolved above (cadence, not drift); no owner decision required.
+
+**FEATURES.md §5A line 379 / §5B line 398 stay `Wait-for-data`.** Brief §7 #4/#5 + this loop's GREEN
+branch own those flips; no row flips on an unmerged branch, local demo, or before the fix is deployed
+and re-attacked. Heading reconciliation: only §4 line 339 is literally a §4 row; 379/398 are §5A/§5B —
+recorded here, not silently relabelled.
+
+**Chain cut (PLAN §18): fix → verify → land+deploy → QA-40 → triage-40.** This is refused-cycle **1**;
+a second REFUSED on the same RED-1 escalates to the owner with the exact dispute (two-refusal rule),
+never a third silent cycle. Deploy gate at triage time: check-sha MATCH, public URL 200.
