@@ -24,7 +24,7 @@ from pathlib import Path
 from threading import Lock
 from urllib.parse import parse_qs, quote, urlencode, urlparse
 
-from . import ask as ask_engine, coverage, fts, manifest, quest_guide, schema, sources, zone_map
+from . import ask as ask_engine, coverage, fts, held_drops, manifest, quest_guide, schema, sources, zone_map
 
 MAX_RESULTS = 20
 ITEM_FIELDS = (
@@ -453,6 +453,17 @@ _SHELL_CSS = """
   .notthott-tip .nt-missing{color:#c9a86a;font-size:12px;font-style:italic;margin-top:4px}
   .notthott-tip .nt-prov{border-top:1px solid #23262c;font-size:12px;margin-top:8px;padding-top:6px}
   .source-chip { font-size: 12px; font-family: var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; margin-left: 8px; white-space: nowrap; }
+  .sources-sec { margin-top: 28px; }
+  .sources-sec h2 { margin-top: 0; }
+  .sources-sec h3 { margin: 18px 0 8px; font-size: 15px; font-weight: 600; color: var(--fg); }
+  .sources-lead { color: var(--muted); font-size: 13.5px; margin: 6px 0 4px; max-width: 72ch; overflow-wrap: anywhere; }
+  .sources-builds { color: var(--dim); font-size: 12px; margin-bottom: 12px; overflow-wrap: anywhere; }
+  .sources-sample-lead, .sources-absent, .sources-foot, .sources-attr { color: var(--dim); font-size: 12.5px; margin: 6px 0 10px; max-width: 72ch; overflow-wrap: anywhere; }
+  .sources-tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+  .sources-table { margin-top: 0; font-size: 13px; }
+  .sources-table th { width: auto; }
+  .sources-table a { display: inline-block; padding: 3px 0; min-height: 24px; }
+  .sources-table .num { font-variant-numeric: tabular-nums; }
   .pin-note { color: var(--muted); padding: 0; margin: 0; font-size: 12.5px; overflow-wrap: anywhere; }
   .missing-note, .empty-note { margin-top: 16px; border: 1px solid rgba(201,168,106,.3); background: var(--amber-dim);
     border-radius: var(--radius); padding: 14px 18px; font-size: 13.5px; color: var(--amber); }
@@ -2853,7 +2864,7 @@ def _item_set_memberships(conn: sqlite3.Connection, item_id: int) -> list[tuple[
     return [(int(r["ID"]), r["Name_lang"]) for r in rows]
 
 
-def _detail_html(conn: sqlite3.Connection, kind: str, ident: int, rec: dict, *, icons_enabled: bool = False, code: dict[str, str] | None = None, models_dir: str = "") -> tuple[int, str]:
+def _detail_html(conn: sqlite3.Connection, kind: str, ident: int, rec: dict, *, icons_enabled: bool = False, code: dict[str, str] | None = None, models_dir: str = "", drop_sources_ctx: dict | None = None) -> tuple[int, str]:
     drawer = _banner_html(conn, code)
     if rec["availability"] == "not_available":
         body = (
@@ -3164,6 +3175,11 @@ def _detail_html(conn: sqlite3.Connection, kind: str, ident: int, rec: dict, *, 
                 f'<section><h2>Item set</h2><p>Part of {links}.</p></section>'
             )
 
+    drop_sources_html = ""
+    if is_item and drop_sources_ctx is not None:
+        drop_sources_html = held_drops.render_drop_sources_section(drop_sources_ctx, ident)
+        prov_rows += held_drops.drop_sources_drawer_rows(drop_sources_ctx)
+
     missing_note = ""
     if rec.get("missing"):
         missing_note = (
@@ -3195,6 +3211,7 @@ def _detail_html(conn: sqlite3.Connection, kind: str, ident: int, rec: dict, *, 
 <div class="grid">{grid_rows}</div>
 {effects_html}
 {item_set_html}
+{drop_sources_html}
 {missing_note}
 <details><summary>Where this came from</summary><table><tr><th>Field</th><th>Value</th><th>Source</th><th>Status</th><th>Build</th><th>Locale</th></tr>{prov_rows}</table></details>
 {_model_section_html(conn, kind, ident, models_dir) if is_item else ""}
@@ -8377,6 +8394,27 @@ class SliceHandler(BaseHTTPRequestHandler):
             except sqlite3.Error:
                 secondary = None
             rec = sources.merge_records(rec, secondary)
+        if kind == "item" and rec.get("availability") != "not_available":
+            oconn = self._open_oracle() if self.oracle_db else None
+            try:
+                ds = held_drops.query_item_drop_sources(
+                    oconn, ident, client_conn=conn, client_build=rec.get("build")
+                )
+            finally:
+                if oconn is not None:
+                    oconn.close()
+            rec["drop_sources"] = ds
+            if self.oracle_db:
+                if ds["availability"] == "unavailable":
+                    if "drop_sources" not in rec["missing"]:
+                        rec["missing"].append("drop_sources")
+                    if "drop_sources_unavailable" not in rec["gaps"]:
+                        rec["gaps"].append("drop_sources_unavailable")
+                elif ds["availability"] == "empty":
+                    if "drop_sources" not in rec["missing"]:
+                        rec["missing"].append("drop_sources")
+                    if "drop_sources_not_recorded" not in rec["gaps"]:
+                        rec["gaps"].append("drop_sources_not_recorded")
         return rec
 
     def _open_fts(self) -> sqlite3.Connection:
@@ -9370,7 +9408,17 @@ class SliceHandler(BaseHTTPRequestHandler):
                     self._send_html(404, _html_page("Not found", "<p>Not found.</p>"))
                     return
                 rec = self._detail_record(conn, kind, ident)
-                status, body = _detail_html(conn, kind, ident, rec, icons_enabled=bool(self.icons_dir), code=getattr(self, "code_sha", None), models_dir=getattr(self, "models_dir", ""))
+                ds_ctx = None
+                if kind == "item" and rec.get("availability") != "not_available":
+                    oconn = self._open_oracle() if self.oracle_db else None
+                    try:
+                        ds_ctx = held_drops.item_drop_sources_context(
+                            oconn, ident, client_conn=conn, client_build=rec.get("build")
+                        )
+                    finally:
+                        if oconn is not None:
+                            oconn.close()
+                status, body = _detail_html(conn, kind, ident, rec, icons_enabled=bool(self.icons_dir), code=getattr(self, "code_sha", None), models_dir=getattr(self, "models_dir", ""), drop_sources_ctx=ds_ctx)
                 self._send_html(status, body)
                 return
 

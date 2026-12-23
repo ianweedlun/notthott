@@ -4413,10 +4413,290 @@
             "properties": {
               "kind": {
                 "const": "item"
+              },
+              "drop_sources": {
+                "$ref": "#/components/schemas/DropSources"
               }
             }
           }
         ]
+      },
+      "DropSources": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "availability",
+          "counts",
+          "designed",
+          "recorded",
+          "conflicts",
+          "layers"
+        ],
+        "properties": {
+          "availability": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "empty",
+              "unavailable"
+            ]
+          },
+          "counts": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "designed",
+              "designed_with_chance",
+              "recorded_rows",
+              "recorded_base_sources",
+              "recorded_items_with_samples"
+            ],
+            "properties": {
+              "designed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "designed_with_chance": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "recorded_rows": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "recorded_base_sources": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "recorded_items_with_samples": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "designed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DropSourceDesigned"
+            }
+          },
+          "recorded": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DropSourceRecorded"
+            }
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DropSourceConflict"
+            }
+          },
+          "layers": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "world:polestar",
+              "world:eglink"
+            ],
+            "properties": {
+              "world:polestar": {
+                "type": "string",
+                "enum": [
+                  "available",
+                  "unavailable"
+                ]
+              },
+              "world:eglink": {
+                "type": "string",
+                "enum": [
+                  "available",
+                  "unavailable"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "DropSourceDesigned": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source_kind",
+          "source_id",
+          "chance",
+          "chance_note",
+          "layer",
+          "source_commit",
+          "target_build",
+          "retrieved_at"
+        ],
+        "properties": {
+          "source_kind": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "integer"
+          },
+          "chance": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "chance_note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "layer": {
+            "type": "string"
+          },
+          "source_commit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_build": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "retrieved_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "DropSourceRecorded": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source_key",
+          "source_kind",
+          "source_id",
+          "context",
+          "windows",
+          "sources",
+          "drops",
+          "quantity",
+          "chance",
+          "layer",
+          "source_commit",
+          "target_build",
+          "attribution"
+        ],
+        "properties": {
+          "source_key": {
+            "type": "string"
+          },
+          "source_kind": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "integer"
+          },
+          "context": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "windows": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "sources": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "drops": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "quantity": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "chance": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "layer": {
+            "type": "string"
+          },
+          "source_commit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_build": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "attribution": {
+            "type": "string"
+          }
+        }
+      },
+      "DropSourceConflict": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "other_layer",
+          "field",
+          "other_value",
+          "rules_version"
+        ],
+        "properties": {
+          "other_layer": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "other_value": {},
+          "source_kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "windows": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rules_version": {
+            "type": "string"
+          }
+        }
       },
       "SpellRecord": {
         "allOf": [

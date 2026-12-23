@@ -6,7 +6,8 @@
     "regression rows: max_reading equals the measured 'now' value ('not an increase' in §4.1), which is also within the stated ≤800 cap.",
     "the zone map-label cap (600, brief §8 ruling 2) is reported separately from the ≤800 reading gate; all other routes carry a 0 map-label gate (their measured value).",
     "hard gates apply after their slice (S1/S2/S3); until then density_budget.py reports them as BREACH by design (§4.2 exit 1).",
-    "Re-baseline 2026-12-23 (dated amendment, QA-UX-ROUND-34 YELLOW-1): / 218->219 and /ask 141->142 (+1 'Coverage' nav word, PR #149), /npcs/2671 262->279 (+17 Rare Slice 3 rare-status chip, PR #138) — legitimate landed-feature words, gate semantics unchanged ('no increase' re-anchored to the new measured values). /zones/44's ruled 600 cap itself is NOT changed, and its baseline 'now' (482) stays as the S0 record — QA-34's measured 3,580 live breach is documented in the brief note and QA-UX-ROUND-34, not in this table."
+    "Re-baseline 2026-12-23 (dated amendment, QA-UX-ROUND-34 YELLOW-1): / 218->219 and /ask 141->142 (+1 'Coverage' nav word, PR #149), /npcs/2671 262->279 (+17 Rare Slice 3 rare-status chip, PR #138) — legitimate landed-feature words, gate semantics unchanged ('no increase' re-anchored to the new measured values). /zones/44's ruled 600 cap itself is NOT changed, and its baseline 'now' (482) stays as the S0 record — QA-34's measured 3,580 live breach is documented in the brief note and QA-UX-ROUND-34, not in this table.",
+    "Re-baseline 2026-12-23 (dated amendment, Parity Slice 1 t_e78212d8): /items/19019 328->395 (+67 words, #sources empty-state section + build-gap line) and /items/733 301->352 (+51 words, #sources section) — legitimate held-data parity feature words (HELD-DATA-PARITY-BRIEF §6.A); both remain well under the 800-word reading cap."
   ],
   "routes": [
     {
@@ -74,13 +75,13 @@
       "gate_type": "regression",
       "after": "S3",
       "now": {
-        "reading": 328,
+        "reading": 395,
         "map_label_words": 0,
-        "hidden_in_closed_details": 75,
-        "dom": 403,
+        "hidden_in_closed_details": 178,
+        "dom": 573,
         "closed_details": 1
       },
-      "max_reading": 328,
+      "max_reading": 395,
       "max_map_label_words": 0,
       "max_dom": null
     },
@@ -89,13 +90,13 @@
       "gate_type": "regression",
       "after": "S3",
       "now": {
-        "reading": 301,
+        "reading": 352,
         "map_label_words": 0,
-        "hidden_in_closed_details": 70,
-        "dom": 371,
+        "hidden_in_closed_details": 173,
+        "dom": 525,
         "closed_details": 1
       },
-      "max_reading": 301,
+      "max_reading": 352,
       "max_map_label_words": 0,
       "max_dom": null
     },
