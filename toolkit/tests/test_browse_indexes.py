@@ -415,6 +415,22 @@ class TestBrowseOracleMode(BrowseBase):
         status, _ = self._get("/quests?zone=unknown&side=99", self.oport)
         self.assertEqual(status, 400)
 
+    def test_quest_unknown_option_not_duplicated_per_select(self):
+        # QA23-RED-1: _select appends the "unknown" sentinel when
+        # unknown_clause is set, so the level_unknown calls must not also
+        # pass it explicitly — that rendered two value="unknown" options
+        # (specific + generic labels) in the quest level select.
+        status, body = self._get("/quests", self.oport)
+        self.assertEqual(status, 200)
+        selects = dict(re.findall(
+            r'<select name="([^"]+)">(.*?)</select>', body, re.S))
+        self.assertIn("level_unknown", selects)
+        for name, inner in selects.items():
+            if 'value="unknown"' in inner:
+                self.assertEqual(inner.count('value="unknown"'), 1, name)
+        self.assertEqual(selects["level_unknown"].count('value="unknown"'), 1)
+        self.assertNotIn("Unknown (no value recorded)", body)
+
     def test_unnamed_zone_labelled_unknown_zone(self):
         # F3: an unnamed/negative zone renders “Unknown zone (ID n)” in
         # the option and the row detail; filtering by raw ID still works.

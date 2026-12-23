@@ -3697,8 +3697,9 @@ def _browse_spec(kind: str, conn, client_conn) -> list:
                             bound_hi=60)
                 if _has_null("SELECT COUNT(*) FROM quests WHERE level IS NULL"):
                     _select("level_unknown", "Quest level",
-                            [("unknown", "Unknown level (no level recorded)")],
-                            "q.level IS NULL", unknown_clause="q.level IS NULL")
+                            [], "q.level IS NULL",
+                            unknown_clause="q.level IS NULL",
+                            unknown_label="Unknown level (no level recorded)")
             if "side" in cols:
                 present = set(_distinct_ints(conn, "SELECT DISTINCT side FROM quests"))
                 opts = [(v, _QUEST_SIDE_LABELS[v]) for v in sorted(present)
@@ -3715,9 +3716,10 @@ def _browse_spec(kind: str, conn, client_conn) -> list:
                 if _has_null("SELECT COUNT(*) FROM npcs "
                              "WHERE level_min IS NULL AND level_max IS NULL"):
                     _select("level_unknown", "NPC level",
-                            [("unknown", "Unknown level (no level recorded)")],
+                            [],
                             "n.level_min IS NULL AND n.level_max IS NULL",
-                            unknown_clause="n.level_min IS NULL AND n.level_max IS NULL")
+                            unknown_clause="n.level_min IS NULL AND n.level_max IS NULL",
+                            unknown_label="Unknown level (no level recorded)")
         # objects: no level column in either layer; `type` has no verified
         # label mapping (RED-10-2), so no type filter is offered.
     return specs
