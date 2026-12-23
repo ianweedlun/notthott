@@ -555,6 +555,7 @@ _SHELL_CSS = """
   }
   .srow .bdet { color: var(--dim); font-size: 12.5px; min-width: 0; overflow-wrap: anywhere; }
   footer .disclaimer { max-width: 72ch; margin: 12px auto 0; line-height: 1.6; }
+  footer > div { max-width: 72ch; margin: 0 auto; overflow-wrap: anywhere; }
   li { margin-left: 1.2rem; }
   li a { display: inline-block; padding: 6px 4px; }
   .inline-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -594,7 +595,13 @@ _SHELL_CSS = """
   .model-canvas-wrap { position: relative; aspect-ratio: 16 / 10; background: var(--bg); }
   .model-canvas-wrap canvas { display: block; width: 100%; height: 100%; }
   .model-canvas-wrap canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .model-canvas-wrap[data-state="loading"] { background: var(--panel2); }
   .model-status { padding: 12px 16px; font-size: 13px; color: var(--muted); }
+  .model-status button { font-family: inherit; font-size: 12.5px; font-weight: 600; color: var(--fg);
+    background: var(--panel2); border: 1px solid var(--line2); border-radius: 7px; padding: 7px 12px;
+    min-height: 32px; cursor: pointer; margin-left: 8px; }
+  .model-status button:hover { border-color: var(--accent); color: var(--accent); }
+  .model-status button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .model-controls { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 12px; border-top: 1px solid var(--line); }
   .model-controls button { font-family: inherit; font-size: 12.5px; font-weight: 600; color: var(--fg);
     background: var(--panel2); border: 1px solid var(--line2); border-radius: 7px; padding: 7px 12px;
@@ -2172,8 +2179,19 @@ var section = document.querySelector('.model-section[data-model-url]');
 if (section) {
   var canvas = section.querySelector('canvas');
   var status = section.querySelector('.model-status');
+  var statusText = section.querySelector('.model-status-text');
+  var retryBtn = section.querySelector('.model-retry');
   var url = section.getAttribute('data-model-url');
+  var manifestStatus = section.getAttribute('data-model-status') || 'exported';
+  /* Render-on-demand in both modes: there is no idle animation loop and
+     never any auto-rotation on load. prefers-reduced-motion additionally
+     gets a single static first frame at the fixed azimuth, and only an
+     explicit user gesture (drag, key, or button) re-renders. */
   var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  section.dataset.motion = reduced ? 'reduced' : 'full';
+  var cancelled = false, controlsBound = false, attempts = 0;
+  if (retryBtn) retryBtn.addEventListener('click', function () { attempts++; load(); });
+  window.addEventListener('pagehide', function () { cancelled = true; });
   var renderer = null, scene = null, camera = null, model = null;
   var azimuth = 0.6, polar = 1.15, distance = 4, target = null;
   function placeCamera() {
@@ -2216,13 +2234,25 @@ if (section) {
     });
     canvas.addEventListener('pointerup', function () { dragging = false; });
   }
-  function load() {
+  function setStatus(text) {
     if (status) status.hidden = false;
-    if (status) status.textContent = 'Loading model\u2026';
-    try { renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true }); }
-    catch (e) { if (status) { status.hidden = false; status.textContent = '3D rendering is unavailable in this browser. The table below lists the recorded export facts.'; } return; }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    if (statusText) statusText.textContent = text;
+    else if (status) status.textContent = text;
+  }
+  function load() {
+    if (cancelled) return;
     var wrap = canvas.parentElement;
+    if (wrap) wrap.dataset.state = 'loading';
+    if (retryBtn) retryBtn.hidden = true;
+    setStatus('Loading model\u2026 0 bytes received');
+    try { renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true }); }
+    catch (e) {
+      if (wrap) wrap.dataset.state = 'error';
+      setStatus('3D rendering is unavailable in this browser (manifest status ' + manifestStatus + '). The table below lists the recorded export facts.');
+      if (retryBtn) retryBtn.hidden = false;
+      return;
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(wrap.clientWidth || 640, wrap.clientHeight || 400, false);
     scene = new THREE.Scene();
     scene.background = new THREE.Color('#14161a');
@@ -2231,6 +2261,7 @@ if (section) {
     var key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(2, 4, 3); scene.add(key);
     var fill = new THREE.DirectionalLight(0xffffff, 0.5); fill.position.set(-3, 1, -2); scene.add(fill);
     new GLTFLoader().load(url, function (gltf) {
+      if (cancelled) return;
       model = gltf.scene;
       var box = new THREE.Box3().setFromObject(model);
       target = box.getCenter(new THREE.Vector3());
@@ -2239,22 +2270,51 @@ if (section) {
       fitDistance = Math.max(1.2, maxDim * 2.2);
       distance = fitDistance;
       scene.add(model);
+      if (wrap) wrap.dataset.state = 'ready';
       if (status) status.hidden = true;
       render();
-    }, undefined, function () {
-      if (status) { status.hidden = false; status.textContent = 'Model failed to load. The table below lists the recorded export facts.'; }
+    }, function (event) {
+      if (cancelled || !event || !event.lengthComputable) return;
+      var loadedBytes = event.loaded, totalBytes = event.total;
+      setStatus('Loading model\u2026 ' + loadedBytes.toLocaleString() + ' of ' +
+        totalBytes.toLocaleString() + ' bytes received');
+    }, function () {
+      if (cancelled) return;
+      if (wrap) wrap.dataset.state = 'error';
+      setStatus('Model failed to load (manifest status ' + manifestStatus +
+        '). The table below lists the recorded export facts. Retry re-fetches the same immutable URL.');
+      if (retryBtn) retryBtn.hidden = false;
     });
-    bindControls();
+    if (!controlsBound) { controlsBound = true; bindControls(); }
   }
   if ('IntersectionObserver' in window) {
+    /* No early-margin option: zero model requests until the section
+       actually intersects the viewport. */
     var io = new IntersectionObserver(function (entries) {
       entries.forEach(function (en) { if (en.isIntersecting) { io.disconnect(); load(); } });
-    }, { rootMargin: '240px' });
+    });
     io.observe(section);
   } else { load(); }
 }
 </script>
 """
+
+
+def _model_manifest_counts(models_dir: str) -> str:
+    """Manifest top-level counts, e.g. '1,473 exported of 1,500 requested'."""
+    if not models_dir:
+        return "\u2014"
+    try:
+        data = json.loads((Path(models_dir) / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "\u2014"
+    counts = data.get("counts") if isinstance(data, dict) else None
+    if not isinstance(counts, dict):
+        return "\u2014"
+    exported, requested = counts.get("exported"), counts.get("requested")
+    if not isinstance(exported, int) or not isinstance(requested, int):
+        return "\u2014"
+    return f"{exported:,} exported of {requested:,} requested"
 
 
 def _model_section_html(conn: sqlite3.Connection, kind: str, ident: int, models_dir: str = "") -> str:
@@ -2270,46 +2330,59 @@ def _model_section_html(conn: sqlite3.Connection, kind: str, ident: int, models_
         if row is None:
             return (
                 '<section class="model-section"><h2>3D model</h2>'
-                '<div class="model-empty"><p class="state-title">No model in this export</p>'
+                '<div class="model-empty"><p class="state-title">No model in this client export</p>'
                 f'<p>No exported model row for FileDataID {fdid} is recorded in the '
-                'model manifest (status <code>no-model-in-export</code>). '
-                'Install-wide check pending \u2014 no <code>CLIENT-DISCOVERY-2.md</code> row yet. '
-                f'<a href="/models/coverage">Model coverage</a></p></div></section>'
+                'model manifest: No model in this client export \u2014 install-wide check '
+                'pending (status <code>no-model-in-export</code>; no <code>CLIENT-DISCOVERY-2.md</code> row yet). '
+                f'Manifest: {escape(_model_manifest_counts(models_dir))}. '
+                '<a href="/models/coverage">Model coverage</a></p></div></section>'
             )
         tris = row.get("triangles")
         mats = row.get("materials")
         texs = row.get("textures")
         sha = str(row.get("sha256") or "")
         src = str(row.get("source_path") or "\u2014")
+        name = str(row.get("name") or "\u2014")
+        status_value = str(row.get("status") or "exported")
+        file_name = str(row.get("file") or f"{fdid}.glb")
+        if not _MODEL_FILE_NAME_RE.fullmatch(file_name) or ".." in file_name:
+            file_name = f"{fdid}.glb"
         table = (
             '<table class="model-table"><tr><th>Field</th><th>Value</th></tr>'
+            f'<tr><td>Name</td><td>{escape(name)}</td></tr>'
             f'<tr><td>FileDataID</td><td>{fdid}</td></tr>'
             f'<tr><td>Triangles</td><td>{escape(str(tris)) if tris is not None else "\u2014"}</td></tr>'
             f'<tr><td>Materials</td><td>{escape(str(mats)) if mats is not None else "\u2014"}</td></tr>'
             f'<tr><td>Textures</td><td>{escape(str(texs)) if texs is not None else "\u2014"}</td></tr>'
             f'<tr><td>Bytes</td><td>{escape(str(row.get("bytes") or "\u2014"))}</td></tr>'
             f'<tr><td>SHA-256</td><td>{escape(sha or "\u2014")}</td></tr>'
-            f'<tr><td>Status</td><td>{escape(str(row.get("status") or "exported"))}</td></tr>'
+            f'<tr><td>Status</td><td>{escape(status_value)}</td></tr>'
             f'<tr><td>Build</td><td>{escape(str(row.get("build_pin") or _MODEL_BUILD_PIN))}</td></tr>'
-            f'<tr><td>Source path</td><td>{escape(src)}</td></tr></table>'
+            f'<tr><td>Source path</td><td>{escape(src)}</td></tr>'
+            f'<tr><td>Manifest counts</td><td>{escape(_model_manifest_counts(models_dir))}</td></tr></table>'
         )
         return (
-            '<section class="model-section" data-model-url="'
-            f'/model-files/{fdid}.glb"><h2>3D model</h2>'
+            '<section class="model-section" data-model-status="'
+            f'{escape(status_value, quote=True)}" data-model-url="'
+            f'/model-files/{escape(file_name, quote=True)}"><h2>3D model</h2>'
             f'<p class="muted">FileDataID {fdid} \u00b7 {_MODEL_BUILD_PIN}</p>'
             '<div class="model-frame"><div class="model-canvas-wrap">'
             f'<canvas tabindex="0" role="img" aria-label="3D model, FileDataID {fdid}. '
             'Arrow keys rotate, plus and minus zoom, R resets the view."></canvas></div>'
-            '<p class="model-status">Enable JavaScript to view the 3D model. '
-            'The table below works without JavaScript.</p>'
+            '<p class="model-status"><span class="model-status-text">Enable JavaScript to view the 3D model. '
+            'The table below works without JavaScript.</span>'
+            '<button type="button" class="model-retry" hidden>Retry</button></p>'
             '<div class="model-controls">'
             '<button type="button" data-model-action="left">Rotate left</button>'
             '<button type="button" data-model-action="right">Rotate right</button>'
+            '<button type="button" data-model-action="up">Tilt up</button>'
+            '<button type="button" data-model-action="down">Tilt down</button>'
             '<button type="button" data-model-action="in">Zoom in</button>'
             '<button type="button" data-model-action="out">Zoom out</button>'
             '<button type="button" data-model-action="reset">Reset view</button>'
             '</div></div>'
             f'{table}'
+            '<p class="muted"><a href="/models/coverage">Model coverage</a></p>'
             f'{_MODEL_VIEWER_JS}'
             '</section>'
         )
