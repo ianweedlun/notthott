@@ -124,7 +124,8 @@ class CorrectionValidationTests(ServerTestCase):
         self.assertEqual(status, 200)
         self.assertIn("Word of Recall (OLD)", body)
         self.assertIn("Build banner", body)
-        self.assertIn("AVAILABLE", body)
+        # Density S3 (§8 ruling 4): AVAILABLE badge quiet on detail pages.
+        self.assertNotIn('<p class="badge good">AVAILABLE</p>', body)
 
         status, body = self._get("/items/999")
         self.assertEqual(status, 404)

@@ -118,6 +118,54 @@ class DesignPortTests(unittest.TestCase):
         self.assertIn("material", inside)
         self.assertIn("icon_id", inside)
 
+    def test_density_s3_grid_keeps_status_drops_source_build_locale(self):
+        # PAGE-DENSITY-BRIEF §3 S3 / §8 ruling 3: the per-row expand keeps
+        # the status span; source/build/locale live only in the disclosure.
+        status, body = self._get("/items/25")
+        self.assertEqual(status, 200)
+        before = body.split("<details>", 1)[0]
+        provs = re.findall(r'class="prov">(.*?)</div>', before, re.S)
+        self.assertTrue(provs)
+        for prov in provs:
+            self.assertIn("status <b>available</b>", prov)
+            self.assertNotIn("source <b>", prov)
+            self.assertNotIn("build <b>", prov)
+            self.assertNotIn("locale <b>", prov)
+        inside = body.split("<details>", 1)[1]
+        for needle in ("client:ItemSparse.Display_lang", "enUS"):
+            self.assertIn(needle, inside)
+        self.assertIn("<th>Source</th><th>Status</th><th>Build</th><th>Locale</th>", inside)
+
+    def test_density_s3_detail_badge_rail(self):
+        # §8 ruling 4: AVAILABLE quiet on detail pages, non-normal badges
+        # keep rendering, and `_badge` itself is unchanged elsewhere.
+        self.assertEqual(server_mod._detail_badge("available"), "")
+        self.assertEqual(server_mod._badge("available"), '<p class="badge good">AVAILABLE</p>')
+        self.assertEqual(server_mod._detail_badge("partial"), '<p class="badge warn">PARTIAL</p>')
+        conn = sqlite3.connect(self.db)
+        conn.row_factory = sqlite3.Row
+        try:
+            rec = {
+                "availability": "partial", "missing": ["description"], "gaps": [],
+                "conflicts": [], "stale": {},
+                "fields": {"name": "Partial Item", "description": None,
+                           "item_level": 5, "required_level": 0, "quality_id": 1,
+                           "class_id": 2, "subclass_id": 7, "inventory_type": 21},
+                "provenance": {
+                    "name": {"source": "client:ItemSparse.Display_lang", "status": "available",
+                             "build": "x", "locale": "enUS"},
+                    "description": {"source": "client:ItemSparse.Description_lang",
+                                    "status": "not_available", "build": "x", "locale": "enUS"},
+                },
+            }
+            _status, body = server_mod._detail_html(conn, "item", 25, rec)
+        finally:
+            conn.close()
+        self.assertIn('<p class="badge warn">PARTIAL</p>', body)
+        # Amber/missing wording stays in the primary grid, distinct from empty.
+        self.assertIn('<span class="missing">not in export</span>', body)
+        self.assertIn("status <b>not_available</b>", body.split("<details>", 1)[0])
+
     def test_spell_empty_is_distinct_from_missing(self):
         status, body = self._get("/spells/1")
         self.assertEqual(status, 200)
@@ -165,6 +213,21 @@ class DesignPortTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("Worn Shortsword", body)
         self.assertIn("<details><summary>Where this came from</summary>", body)
+
+    def test_density_s4_ask_card_trace_behind_one_disclosure(self):
+        # PAGE-DENSITY-BRIEF §3 S4 regression: the ask answer card keeps its
+        # trace chips and session note behind exactly one closed disclosure;
+        # the echoed question and answer body stay outside it.
+        status, body = self._get("/ask?q=what%20is%20the%20item%20level%20of%20Worn%20Shortsword%3F")
+        self.assertEqual(status, 200)
+        card = body.split('<div class="card">', 1)[1].split("</details>", 1)[0]
+        self.assertEqual(card.count("<details>"), 1)
+        self.assertIn("<summary>Where this came from</summary>", card)
+        self.assertIn('class="trace"', card)
+        before = body.split('<div class="card">', 1)[1].split("<details>", 1)[0]
+        self.assertIn("what is the item level of Worn Shortsword?", before)
+        self.assertIn("Item level 2", before)
+        self.assertNotIn('class="trace"', before)
 
     def test_corrections_page_prefills_from_record_link(self):
         status, body = self._get("/corrections?kind=spell&id=2&field=description")

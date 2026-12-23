@@ -1261,22 +1261,29 @@ def render_zone_map_html(data: dict[str, Any], selected: set[str],
                        f'{client_build} (display-only) not served for UiMap {uimap_id})')
 
     # --- provenance + layer notes ---
+    # Density S2 (PAGE-DENSITY-BRIEF §3 S2): the per-layer provenance
+    # token lines and the art caption stay visible in the figcaption
+    # (primary path); the layer notes and truncated notes move behind
+    # the pin-table disclosure below.
     prov_lines = [f"<p>{_esc(art_caption)}</p>"]
     if focus_note:
         prov_lines.append(f'<p class="zone-focus-note">{focus_note}</p>')
+    note_lines = []
     for layer in layers:
         prov_lines.append(f"<p>{_esc(layer['provenance'])}</p>")
         if layer.get("note"):
-            prov_lines.append(f'<p class="muted">{_esc(layer["note"])}</p>')
+            note_lines.append(f'<p class="muted">{_esc(layer["note"])}</p>')
     for note in truncated_notes:
-        prov_lines.append(f'<p class="muted">{_esc(note)}</p>')
+        note_lines.append(f'<p class="muted">{_esc(note)}</p>')
 
     # --- pin table: every pin in the selected layers ---
     rows = []
+    kind_counts: dict[str, int] = {}
     for layer in layers:
         if layer["id"] not in selected:
             continue
         for pin in layer["pins"]:
+            kind_counts[pin["kind"]] = kind_counts.get(pin["kind"], 0) + 1
             anchor_id = anchor_by_pin[id(pin)]
             name = _esc(pin["name"])
             if pin.get("href"):
@@ -1302,6 +1309,34 @@ def render_zone_map_html(data: dict[str, Any], selected: set[str],
     else:
         table_html = ('<p class="muted">No pins in the selected layers for '
                       'this zone.</p>')
+
+    # --- pin count line + disclosure (Density S2) ---
+    # Counts are computed from the rendered table rows above (after the
+    # layer filter), never typed: kinds with 0 pins are omitted, ties
+    # keep first-appearance order. The table and the layer notes move
+    # behind one closed disclosure; the honest no-pins empty state
+    # stays visible when there are no rows.
+    if kind_counts:
+        ordered_kinds = sorted(kind_counts.items(), key=lambda kv: -kv[1])
+        count_parts = " · ".join(
+            f"{count} {_esc(kind)}{'' if count == 1 else 's'}"
+            for kind, count in ordered_kinds)
+        count_text = f"{len(rows)} pins — {count_parts}"
+    else:
+        count_text = "0 pins"
+    count_html = f'<p class="zone-pin-counts">{count_text}</p>'
+    notes_html = "".join(note_lines)
+    if rows:
+        details_html = (
+            '<details><summary>Full pin table and map provenance</summary>'
+            f'{notes_html}{table_html}</details>')
+        after_map_html = f"{count_html}{details_html}"
+    else:
+        after_map_html = f"{count_html}{table_html}"
+        if notes_html:
+            after_map_html += (
+                '<details><summary>Full pin table and map provenance</summary>'
+                f'{notes_html}</details>')
 
     # --- rare appendix: listed NPCs with no drawable spawns (no-JS) ---
     appendix_html = ""
@@ -1344,7 +1379,7 @@ def render_zone_map_html(data: dict[str, Any], selected: set[str],
         '<section class="zone-map"><h2>Map</h2>'
         f'<figure style="margin:0">{figure_inner}'
         f'<figcaption>{"".join(prov_lines)}</figcaption></figure>'
-        f'{controls_html}{chips_html}{table_html}{appendix_html}'
+        f'{controls_html}{chips_html}{after_map_html}{appendix_html}'
         f'{zoom_script}{pin_card_script}</section>')
 
 
