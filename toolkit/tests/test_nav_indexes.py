@@ -30,7 +30,7 @@ from notthott.server import make_server  # noqa: E402
 
 NAV_HREFS = [
     "/quests", "/spells", "/items", "/npcs", "/objects", "/zones",
-    "/dungeons", "/item-sets", "/ask", "/corrections", "/embed",
+    "/dungeons", "/item-sets", "/reputation", "/ask", "/corrections", "/embed",
     "/api/v1/openapi.json",
 ]
 RECORD_PAGES = [
