@@ -6,7 +6,10 @@ map_label_words, entities decoded, <template>/<script>/<style>/<noscript>
 removed, the baselined nested-disclosure definition that reproduces
 §1.2 exactly, breach exits 1, fetch error exits 2, and the receipt diff
 (snapshot succeeds; one removed receipt string exits 1).  Also pins
-toolkit/density-budget.json to the §1.2 "now" values and §4.1 gates.
+toolkit/density-budget.json to the §1.2 "now" values and §4.1 gates
+(re-anchored 2026-12-23 for /, /ask, /npcs/2671 per the dated
+re-baseline in PAGE-DENSITY-BRIEF.md §4.1, causes cited in
+QA-UX-ROUND-34 YELLOW-1).
 """
 
 from __future__ import annotations
@@ -60,8 +63,8 @@ EXPECTED_BUDGET = {
     "/quests/5": dict(reading=471, map_label_words=0, hidden=462,
                       dom=933, closed=1, max_reading=471,
                       max_map=0, gate="regression"),
-    "/npcs/2671": dict(reading=262, map_label_words=0, hidden=358,
-                       dom=620, closed=1, max_reading=262,
+    "/npcs/2671": dict(reading=279, map_label_words=0, hidden=384,
+                       dom=663, closed=1, max_reading=279,
                        max_map=0, gate="regression"),
     "/items/19019": dict(reading=328, map_label_words=0, hidden=75,
                          dom=403, closed=1, max_reading=328,
@@ -70,11 +73,11 @@ EXPECTED_BUDGET = {
                        dom=371, closed=1, max_reading=301,
                        max_map=0, gate="regression"),
     "/ask?q=what+is+the+item+level+of+Worn+Shortsword%3F":
-        dict(reading=141, map_label_words=0, hidden=30,
-             dom=171, closed=1, max_reading=141,
+        dict(reading=142, map_label_words=0, hidden=30,
+             dom=172, closed=1, max_reading=142,
              max_map=0, gate="regression"),
-    "/": dict(reading=218, map_label_words=0, hidden=0,
-              dom=218, closed=0, max_reading=218,
+    "/": dict(reading=219, map_label_words=0, hidden=0,
+              dom=219, closed=0, max_reading=219,
               max_map=0, gate="guard"),
 }
 
