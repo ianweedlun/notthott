@@ -1483,9 +1483,12 @@ def dungeon(client_conn: sqlite3.Connection, wconn: sqlite3.Connection,
 # export. Member names are a derived union — client ItemSparse.Display_lang
 # first, then the optional world layer's items.name — and a slot with no
 # name in either layer stays explicitly unnamed (name None), never guessed.
-# ItemSet carries no bonus text (only SetFlags), so no bonus field exists.
+# Set bonuses live in the client ItemSetSpell table: one row per
+# (set, threshold, spell). Only the threshold and the bonus spell's
+# SpellName name are derivable from the export — no bonus description
+# text exists there, so none is synthesised.
 
-ITEM_SET_FIELDS = ("name", "members", "required_skill", "required_skill_rank")
+ITEM_SET_FIELDS = ("name", "members", "bonuses", "required_skill", "required_skill_rank")
 ITEM_SET_CORE_FIELDS = ("name", "members")
 MEMBER_NAME_MISSING_REASON = (
     "Member names not available in this export for one or more items in this set."
@@ -1499,6 +1502,14 @@ REQUIRED_SKILL_RANK_MISSING_REASON = (
 ITEM_SET_MEMBERS_SOURCE = (
     "derived: client:ItemSet.ItemID_* slots with member names from "
     "client:ItemSparse.Display_lang or world:items.name"
+)
+BONUSES_NOT_RECORDED_REASON = "No set-bonus spells are recorded for this set in the client ItemSetSpell table."
+BONUS_SPELL_NAME_MISSING_REASON = (
+    "Bonus spell names not available in this export for one or more bonus spells in this set."
+)
+ITEM_SET_BONUSES_SOURCE = (
+    "derived: client:ItemSetSpell rows (threshold, SpellID) with spell names from "
+    "client:SpellName.Name_lang"
 )
 
 
@@ -1587,6 +1598,47 @@ def item_set(client_conn: sqlite3.Connection,
                 name, name_source = wrow["name"], "world:items.name"
         members.append({"id": member_id, "name": name, "name_source": name_source})
 
+    # Set bonuses: ItemSetSpell rows for this set, grouped by threshold,
+    # spell names resolved from client SpellName only (never guessed).
+    bonuses: list[dict[str, Any]] = []
+    has_bonus_table = client_conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ItemSetSpell'"
+    ).fetchone() is not None
+    has_spell_name = client_conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'SpellName'"
+    ).fetchone() is not None
+    if has_bonus_table:
+        bonus_by_threshold: dict[int, list[dict[str, Any]]] = {}
+        try:
+            bonus_rows = client_conn.execute(
+                "SELECT Threshold, SpellID FROM ItemSetSpell WHERE ItemSetID = ? "
+                "ORDER BY Threshold, SpellID",
+                (set_id,),
+            ).fetchall()
+        except sqlite3.Error:
+            bonus_rows = []
+        for brow in bonus_rows:
+            threshold = brow["Threshold"]
+            spell_id = brow["SpellID"]
+            if threshold is None or spell_id is None:
+                continue
+            spell_name: Any = None
+            spell_name_source: str | None = None
+            if has_spell_name:
+                nrow = client_conn.execute(
+                    "SELECT Name_lang FROM SpellName WHERE ID = ?", (int(spell_id),)
+                ).fetchone()
+                if nrow is not None and nrow["Name_lang"]:
+                    spell_name = nrow["Name_lang"]
+                    spell_name_source = "client:SpellName.Name_lang"
+            bonus_by_threshold.setdefault(int(threshold), []).append(
+                {"id": int(spell_id), "name": spell_name, "name_source": spell_name_source}
+            )
+        bonuses = [
+            {"threshold": t, "spells": bonus_by_threshold[t]}
+            for t in sorted(bonus_by_threshold)
+        ]
+
     set_name = row["Name_lang"] if "Name_lang" in cols else None
     required_skill = row["RequiredSkill"] if "RequiredSkill" in cols else None
     required_rank = row["RequiredSkillRank"] if "RequiredSkillRank" in cols else None
@@ -1594,6 +1646,7 @@ def item_set(client_conn: sqlite3.Connection,
     fields: dict[str, Any] = {
         "name": set_name,
         "members": members,
+        "bonuses": bonuses,
         "required_skill": required_skill,
         "required_skill_rank": required_rank,
     }
@@ -1624,6 +1677,17 @@ def item_set(client_conn: sqlite3.Connection,
         provenance["members"] = _wprov(
             "derived", ITEM_SET_MEMBERS_SOURCE, None, "not_available",
             "members_not_recorded", MEMBERS_NOT_RECORDED_REASON)
+    _bonus_spells = [sp for b in bonuses for sp in b["spells"]]
+    if bonuses and all(sp["name"] is not None for sp in _bonus_spells):
+        provenance["bonuses"] = _wprov("derived", ITEM_SET_BONUSES_SOURCE, None, "available")
+    elif bonuses:
+        provenance["bonuses"] = _wprov(
+            "derived", ITEM_SET_BONUSES_SOURCE, None, "not_available",
+            "bonus_spell_name_missing", BONUS_SPELL_NAME_MISSING_REASON)
+    else:
+        provenance["bonuses"] = _wprov(
+            "derived", ITEM_SET_BONUSES_SOURCE, None, "not_available",
+            "bonuses_not_recorded", BONUSES_NOT_RECORDED_REASON)
     # Keep provenance in field order.
     provenance = {fname: provenance[fname] for fname in ITEM_SET_FIELDS}
 
@@ -1632,6 +1696,8 @@ def item_set(client_conn: sqlite3.Connection,
         missing.append("name")
     if not members or any(mb["name"] is None for mb in members):
         missing.append("members")
+    if not bonuses or any(sp["name"] is None for b in bonuses for sp in b["spells"]):
+        missing.append("bonuses")
     if required_skill is None:
         missing.append("required_skill")
     if required_rank is None:

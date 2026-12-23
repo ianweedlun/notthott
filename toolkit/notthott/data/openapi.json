@@ -434,7 +434,7 @@
       "get": {
         "operationId": "getItemSet",
         "summary": "Read one item set by ID",
-        "description": "Returns the canonical item-set record: the client `ItemSet` row\n(`Name_lang`, `ItemID_*` slots, `RequiredSkill`/`RequiredSkillRank`)\nwith member names resolved from client `ItemSparse.Display_lang`\nfirst, then the optional world layer's `items.name` (`--world-db`).\nA member with no name in either layer is returned with `name: null`\nand `name_source: null`, the record is `partial`, and the members\nprovenance carries reason code `member_name_missing` — names are\nnever guessed. There is no set-bonus text: `ItemSet` stores none,\nso none is synthesised. Unknown IDs return HTTP 404 with an explicit\n`not_available` record (`item_set_not_found`). The world layer is\noptional here: without it, world-only member names are missing and\nthe record is partial rather than unavailable.\n",
+        "description": "Returns the canonical item-set record: the client `ItemSet` row\n(`Name_lang`, `ItemID_*` slots, `RequiredSkill`/`RequiredSkillRank`)\nwith member names resolved from client `ItemSparse.Display_lang`\nfirst, then the optional world layer's `items.name` (`--world-db`).\nA member with no name in either layer is returned with `name: null`\nand `name_source: null`, the record is `partial`, and the members\nprovenance carries reason code `member_name_missing` — names are\nnever guessed. Set bonuses come from `client:ItemSetSpell` rows\ngrouped by threshold, with bonus spell names resolved from\n`client:SpellName.Name_lang` (null, with reason code\n`bonus_spell_name_missing`, when a name does not resolve) — no\nbonus description text exists in the export, so none is synthesised. Unknown IDs return HTTP 404 with an explicit\n`not_available` record (`item_set_not_found`). The world layer is\noptional here: without it, world-only member names are missing and\nthe record is partial rather than unavailable.\n",
         "parameters": [
           {
             "name": "itemSetId",
@@ -493,7 +493,7 @@
     "/api/v1/search": {
       "get": {
         "operationId": "search",
-        "summary": "Search items, spells, quests, NPCs, and objects by name or ID",
+        "summary": "Search items, spells, quests, NPCs, objects, and item sets by name or ID",
         "description": "Capped search across item, spell, and (when `--world-db` is set) quest/NPC/object names/IDs. Returns at most 20 results. `total` reports every matching record across all kinds and `capped` says whether the cap cut the list; the cap itself is unchanged. A missing/blank `q` or a `limit` outside 1..20 is a 400. `limit=21` or higher is rejected rather than truncated. With `--world-db` given but unreadable, returns 503 `world_unavailable`.",
         "parameters": [
           {
@@ -2452,6 +2452,57 @@
           }
         }
       },
+      "ItemSetBonusSpell": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "name_source"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Bonus spell ID from `client:ItemSetSpell.SpellID`."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Bonus spell name from `client:SpellName.Name_lang`; null when the export has no name row for the spell."
+          },
+          "name_source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "client:SpellName.Name_lang",
+              null
+            ],
+            "description": "Layer/column the name came from; null when `name` is null."
+          }
+        }
+      },
+      "ItemSetBonus": {
+        "type": "object",
+        "required": [
+          "threshold",
+          "spells"
+        ],
+        "properties": {
+          "threshold": {
+            "type": "integer",
+            "description": "`client:ItemSetSpell.Threshold` (pieces required)."
+          },
+          "spells": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemSetBonusSpell"
+            }
+          }
+        }
+      },
       "ItemSetRecord": {
         "allOf": [
           {
@@ -2476,6 +2527,12 @@
                     "type": "array",
                     "items": {
                       "$ref": "#/components/schemas/ItemSetMember"
+                    }
+                  },
+                  "bonuses": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/ItemSetBonus"
                     }
                   },
                   "required_skill": {
