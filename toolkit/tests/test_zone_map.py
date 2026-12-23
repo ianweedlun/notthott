@@ -84,6 +84,12 @@ def make_client(path: str) -> None:
         conn.execute(
             "INSERT INTO UiMapAssignment VALUES (2, 1413, 17, 0, 0, 1, 1, ?, ?, -1e6, ?, ?, 1e6, 0, 1)",
             (r[0], r[1], r[2], r[3]))
+        # Stormwind City (1519) assignment reusing the Redridge box, so
+        # the double-sourced services pins test can render zone 1519.
+        conn.execute("INSERT INTO UiMap VALUES (1519, 'Stormwind City', 1415, 3)")
+        conn.execute(
+            "INSERT INTO UiMapAssignment VALUES (3, 1519, 1519, 0, 0, 1, 1, ?, ?, -1e6, ?, ?, 1e6, 0, 2)",
+            (r[0], r[1], r[2], r[3]))
         # AreaID=-1 POI projects inside the box but must NOT be assigned.
         conn.execute("INSERT INTO AreaPOI VALUES (10, 'Lakeshire', -9227.69, -2201.47, 63.93, -1, 0)")
         conn.execute("INSERT INTO AreaPOI VALUES (999, 'Test POI', -9429.0996, -2231.3999, 0.0, 44, 0)")
@@ -97,25 +103,42 @@ def make_world(path: str) -> None:
     conn = sqlite3.connect(path)
     try:
         conn.executescript("""
-            CREATE TABLE import_meta(key TEXT PRIMARY KEY, value TEXT);
+            CREATE TABLE import_meta(key TEXT PRIMARY KEY, value TEXT,
+                                     source TEXT, source_commit TEXT,
+                                     target_build TEXT, retrieved_at TEXT);
             CREATE TABLE quests(id INTEGER PRIMARY KEY, title TEXT, level INTEGER,
                                 zone INTEGER, giver_npcs TEXT, finisher_npcs TEXT);
             CREATE TABLE npcs(id INTEGER PRIMARY KEY, name TEXT, zone INTEGER, spawns TEXT);
             CREATE TABLE objects(id INTEGER PRIMARY KEY, name TEXT, zone INTEGER, spawns TEXT);
+            ALTER TABLE npcs ADD COLUMN level INTEGER;
+            ALTER TABLE objects ADD COLUMN quest_ids TEXT;
             """)
-        conn.execute("INSERT INTO import_meta VALUES ('source_commit', '5a68449a377a079b')")
-        conn.execute("INSERT INTO import_meta VALUES ('target_build', '1.60.1.69893')")
+        conn.execute("INSERT INTO import_meta(key, value, source, source_commit, target_build, retrieved_at) VALUES ('source_commit', '5a68449a377a079b', 'questie', '5a68449a377a079b', '1.60.1.69893', '2026-12-22')")
+        conn.execute("INSERT INTO import_meta(key, value, source, source_commit, target_build, retrieved_at) VALUES ('target_build', '1.60.1.69893', 'questie', '5a68449a377a079b', '1.60.1.69893', '2026-12-22')")
         conn.execute("INSERT INTO quests VALUES (89, 'The Everstill Bridge', 17, 44, '[341, 342]', '[341]')")
         conn.execute("INSERT INTO quests VALUES (999, 'Ghost Quest', 10, 1585, '[]', '[]')")
         many = json.dumps({"44": [[float(i % 90), float(i % 80)] for i in range(150)]})
-        conn.execute("INSERT INTO npcs VALUES (341, 'Foreman Oslow', 44, ?)",
+        conn.execute("INSERT INTO npcs(id, name, zone, spawns) VALUES (341, 'Foreman Oslow', 44, ?)",
                      (json.dumps({"44": [[27.05, 48.64], [28.0, 49.0]]}),))
-        conn.execute("INSERT INTO npcs VALUES (342, 'Martie Jainrose', 10, ?)",
+        conn.execute("INSERT INTO npcs(id, name, zone, spawns) VALUES (342, 'Martie Jainrose', 10, ?)",
                      (json.dumps({"10": [[16.77, 46.33]]}),))
-        conn.execute("INSERT INTO npcs VALUES (6727, 'Innkeeper Brianna', 44, ?)",
+        conn.execute("INSERT INTO npcs(id, name, zone, spawns) VALUES (6727, 'Innkeeper Brianna', 44, ?)",
                      (json.dumps({"44": [[21.92, 44.82]]}),))
-        conn.execute("INSERT INTO npcs VALUES (777, 'Many Points', 44, ?)", (many,))
+        # Innkeeper Allison (6740): double-sourced on zone 1519 -- the
+        # world layer has her as an innkeeper, eglink as a vendor.
+        conn.execute("INSERT INTO npcs(id, name, zone, spawns) VALUES (6740, 'Innkeeper Allison', 1519, ?)",
+                     (json.dumps({"1519": [[60.39, 75.27]]}),))
+        conn.execute("INSERT INTO npcs(id, name, zone, spawns) VALUES (777, 'Many Points', 44, ?)", (many,))
         conn.execute("INSERT INTO quests VALUES (1000, 'Many Quest', 20, 44, '[777]', '[]')")
+        # Card C record-map fixtures: multi-zone NPC (44 x2 + 17 x1),
+        # no-spawn NPC/object, and an object with one Redridge spawn.
+        conn.execute("INSERT INTO npcs(id, name, zone, spawns) VALUES (900, 'Multi Zone', 44, ?)",
+                     (json.dumps({"44": [[10.0, 20.0], [11.0, 21.0]],
+                                  "17": [[30.0, 40.0]]}),))
+        conn.execute("INSERT INTO npcs(id, name, zone, spawns) VALUES (901, 'Nowhere Spy', 44, NULL)")
+        conn.execute("INSERT INTO objects(id, name, zone, spawns) VALUES (555, 'Test Chest', 44, ?)",
+                     (json.dumps({"44": [[12.5, 22.5]]}),))
+        conn.execute("INSERT INTO objects(id, name, zone, spawns) VALUES (556, 'Phantom Chest', 44, '{}')")
         conn.commit()
     finally:
         conn.close()
@@ -132,6 +155,8 @@ def make_eglink(path: str) -> None:
         conn.execute("INSERT INTO import_meta VALUES ('target_build', '1.60.1.71542')")
         conn.execute("INSERT INTO vendors VALUES (256389, 'Tamelyn Aldridge', ?)",
                      (json.dumps([{"uiMap": 1433, "mapX": 0.1061, "mapY": 0.7149}]),))
+        conn.execute("INSERT INTO vendors VALUES (6740, 'Innkeeper Allison', ?)",
+                     (json.dumps([{"uiMap": 1519, "mapX": 0.6022, "mapY": 0.7542}]),))
         conn.commit()
     finally:
         conn.close()
@@ -172,9 +197,41 @@ class TransformTests(unittest.TestCase):
     def test_parse_focus(self):
         self.assertEqual(zone_map.parse_focus("npc-288"), ("npc", 288))
         self.assertEqual(zone_map.parse_focus("taxinode-5"), ("taxinode", 5))
+        # Canonical flight key is taxi-<TaxiNodeId>; taxinode- is an
+        # accepted alias and both normalise to the same kind.
+        self.assertEqual(zone_map.parse_focus("taxi-5"), ("taxinode", 5))
+        self.assertEqual(zone_map.parse_focus("taxi-abc"), ("taxinode", None))
         self.assertEqual(zone_map.parse_focus("npc-abc"), ("npc", None))
         self.assertIsNone(zone_map.parse_focus("bogus-1"))
         self.assertIsNone(zone_map.parse_focus(None))
+
+    def test_openapi_zone_contract_matches_shipped_map(self):
+        # RED-1 (QA-UX-ROUND-20): the /zones/{zoneId} contract must
+        # document every shipped layer (enders included) and the
+        # focus param with the accepted flight key, and the served
+        # generated spec must agree with the YAML source.
+        try:
+            import yaml
+        except ImportError:
+            self.skipTest("PyYAML unavailable; openapi contract not checked")
+        toolkit = Path(__file__).resolve().parents[1]
+        spec = yaml.safe_load(
+            (toolkit / "openapi.yaml").read_text(encoding="utf-8"))
+        served = json.loads(
+            (toolkit / "notthott" / "data" / "openapi.json").read_text(
+                encoding="utf-8"))
+        self.assertEqual(served, spec)
+        params = {p["name"]: p for p in
+                  spec["paths"]["/zones/{zoneId}"]["get"]["parameters"]}
+        pins_desc = params["pins"]["description"]
+        for layer_id in zone_map.LAYER_IDS:
+            self.assertIn(layer_id, pins_desc)
+        self.assertIn("focus", params)
+        focus_desc = params["focus"]["description"]
+        self.assertIn("taxi-<TaxiNodeId>", focus_desc)
+        self.assertIn("taxinode-<id>", focus_desc)
+        self.assertIn("npc-<npcId>", focus_desc)
+        self.assertIn("no pin with that focus id exists in any", focus_desc)
 
 
 class CollectTests(unittest.TestCase):
@@ -382,6 +439,16 @@ class RenderTests(unittest.TestCase):
             self.data, {"givers"}, has_art=True, zone_id=44,
             focus=("npc", 999999), focus_raw="npc-999999")
         self.assertIn("No pin for npc-999999 on this map", html3)
+        # YELLOW-2: flight masters are reachable via the canonical
+        # taxi-<TaxiNodeId> key (QA-UX-ROUND-20 tried taxi-25 on the
+        # live Barrens page and got the no-match note).
+        html4 = zone_map.render_zone_map_html(
+            self.data, {"flight-masters"}, has_art=True, zone_id=44,
+            focus=zone_map.parse_focus("taxi-5"), focus_raw="taxi-5")
+        self.assertIn("pin-focused-row", html4)
+        self.assertIn('id="pin-flight-masters-5-0"', html4)
+        self.assertIn("Focused pin: Lakeshire, Redridge", html4)
+        self.assertNotIn("No pin for taxi-5 on this map", html4)
 
     def test_cropped_webp_art_render(self):
         html = zone_map.render_zone_map_html(
@@ -390,6 +457,74 @@ class RenderTests(unittest.TestCase):
         self.assertIn('<img src="/map-art/1433.webp"', html)
         self.assertIn("width:100%;height:100%", html)
         self.assertIn('width="1002" height="668"', html)
+
+
+class RecordMapTests(unittest.TestCase):
+    """Maps v1 Card C: per-record spawn mini-maps."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.client = str(Path(self.tmp.name) / "client.sqlite")
+        self.world = str(Path(self.tmp.name) / "world.sqlite")
+        make_client(self.client)
+        make_world(self.world)
+        self.conn = sqlite3.connect(self.client); self.conn.row_factory = sqlite3.Row
+        self.wconn = sqlite3.connect(self.world); self.wconn.row_factory = sqlite3.Row
+
+    def tearDown(self):
+        self.conn.close(); self.wconn.close(); self.tmp.cleanup()
+
+    def test_collect_counts_and_primary_group(self):
+        data = zone_map.collect_record_map(self.conn, self.wconn, "npc", 341)
+        self.assertEqual(data["state"], "ok")
+        self.assertEqual(data["total_points"], 2)
+        self.assertEqual(len(data["pins"]), 2)
+        self.assertEqual(data["primary"]["zones"][0]["zone_id"], 44)
+        self.assertEqual(data["resolved"]["uimap_id"], 1433)
+        obj = zone_map.collect_record_map(self.conn, self.wconn, "object", 555)
+        self.assertEqual((obj["state"], len(obj["pins"])), ("ok", 1))
+
+    def test_no_spawn_state(self):
+        for kind, ident in (("npc", 901), ("object", 556)):
+            data = zone_map.collect_record_map(self.conn, self.wconn, kind, ident)
+            self.assertEqual(data["state"], "no_spawns", (kind, ident))
+            html = zone_map.render_record_map_html(data, has_art=True)
+            self.assertIn("No spawn points in the world layer", html)
+            self.assertNotIn('id="pin-spawns', html)
+            self.assertIn("world:questie 5a68449a (target 1.60.1.69893)", html)
+
+    def test_multi_zone_note_and_counts(self):
+        data = zone_map.collect_record_map(self.conn, self.wconn, "npc", 900)
+        self.assertEqual(data["state"], "ok")
+        self.assertEqual(data["total_points"], 3)
+        self.assertEqual(len(data["pins"]), 2)  # primary zone 44 only
+        html = zone_map.render_record_map_html(data, has_art=False)
+        self.assertIn("also has spawn points in other zones", html)
+        self.assertIn("The Barrens (zone 17) — 1 point", html)
+        self.assertIn("Redridge Mountains", html)
+        import re as _re
+        self.assertEqual(len(_re.findall(r'id="pin-spawns-900-\d+"', html)), 2)
+        self.assertEqual(len(_re.findall(r'id="pin-spawns-900-\d+-row"', html)), 2)
+
+    def test_render_focus_and_provenance(self):
+        data = zone_map.collect_record_map(self.conn, self.wconn, "npc", 341)
+        html = zone_map.render_record_map_html(
+            data, has_art=True,
+            focus=zone_map.parse_focus("npc-341"), focus_raw="npc-341")
+        self.assertIn("pin-focused-row", html)
+        self.assertIn('id="pin-spawns-341-0"', html)
+        self.assertIn('id="pin-spawns-341-0-row"', html)
+        self.assertIn("art: client 1.60.1.71542 (display-only)", html)
+        self.assertIn("pins: world:questie 5a68449a (target 1.60.1.69893)", html)
+        self.assertIn("data-zoom-in", html)
+        self.assertIn('aria-live="polite"', html)
+        # Unknown / wrong-kind focus ids: honest note, no highlight.
+        for raw in ("npc-999999", "object-341"):
+            html2 = zone_map.render_record_map_html(
+                data, has_art=True, focus=zone_map.parse_focus(raw),
+                focus_raw=raw)
+            self.assertIn(f"No pin for {raw} on this map", html2)
+            self.assertNotIn("pin-focused-row", html2)
 
 
 class HttpTests(unittest.TestCase):
@@ -471,6 +606,41 @@ class HttpTests(unittest.TestCase):
         status, body = self._get("/zones/44?pins=givers&focus=taxinode-5")
         self.assertEqual(status, 200)
         self.assertIn("not selected by ?pins=", body)
+        # YELLOW-2: the canonical taxi-<nodeId> key highlights the
+        # flight pin when its layer is selected; the taxinode- alias
+        # behaves the same.
+        status, body = self._get("/zones/44?pins=flight-masters&focus=taxi-5")
+        self.assertEqual(status, 200)
+        self.assertIn("pin-focused-row", body)
+        self.assertIn('id="pin-flight-masters-5-0"', body)
+        self.assertIn("Focused pin: Lakeshire, Redridge", body)
+        self.assertNotIn("No pin for taxi-5 on this map", body)
+        status, body = self._get(
+            "/zones/44?pins=flight-masters&focus=taxinode-5")
+        self.assertEqual(status, 200)
+        self.assertIn("pin-focused-row", body)
+
+    def test_zone1519_duplicate_service_pin_ids_unique(self):
+        # YELLOW-1 (QA-UX-ROUND-20): Innkeeper Allison (6740) is
+        # double-sourced -- innkeeper via world:questie and vendor
+        # via world:eglink, both point_index 0 -- so the bare anchor
+        # pin-services-6740-0 (and its -row) must not repeat.
+        import re as _re
+        status, body = self._get("/zones/1519?pins=services")
+        self.assertEqual(status, 200)
+        self.assertIn("Innkeeper Allison", body)
+        self.assertIn("world:questie", body)
+        self.assertIn("world:eglink", body)
+        pin_ids = _re.findall(r'id="(pin-[^"]+)"', body)
+        self.assertEqual(len(pin_ids), len(set(pin_ids)))
+        service_ids = [i for i in pin_ids if i.startswith("pin-services-6740-")]
+        self.assertEqual(len(service_ids), 4)  # 2 pins + 2 rows
+        self.assertEqual(len(set(service_ids)), 4)
+        self.assertNotIn('id="pin-services-6740-0"', body)
+        self.assertNotIn('id="pin-services-6740-0-row"', body)
+        # Both sources keep their own labelled pin (honest double pin).
+        self.assertTrue(any("questie" in i for i in service_ids))
+        self.assertTrue(any("eglink" in i for i in service_ids))
 
     def test_barrens_flight_page(self):
         status, body = self._get("/zones/17")
@@ -478,6 +648,44 @@ class HttpTests(unittest.TestCase):
         self.assertIn("Crossroads, The Barrens", body)
         self.assertNotIn("Ironforge, Dun Morogh", body)
         self.assertIn("TaxiNodes excluded", body)
+
+    def test_record_spawn_maps_http(self):
+        import re as _re
+        # NPC with 2 spawns in zone 44: art figure + anchors + table.
+        status, body = self._get("/npcs/341")
+        self.assertEqual(status, 200)
+        self.assertIn("Spawn map", body)
+        self.assertIn('/map-art/1433.png', body)
+        self.assertIn("art: client 1.60.1.71542 (display-only)", body)
+        self.assertIn("pins: world:questie 5a68449a (target 1.60.1.69893)", body)
+        self.assertEqual(len(_re.findall(r'id="pin-spawns-341-\d+"', body)), 2)
+        self.assertEqual(len(_re.findall(r'id="pin-spawns-341-\d+-row"', body)), 2)
+        # JS-off parity: SSR svg + table present without any script run.
+        self.assertIn('<svg viewBox="0 0 1002 668"', body)
+        self.assertIn("the no-JS equivalent of the map", body)
+        # Object page with spawns.
+        status, body = self._get("/objects/555")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(_re.findall(r'id="pin-spawns-555-\d+"', body)), 1)
+        # Multi-zone NPC: primary map plus corrected other-zone note.
+        status, body = self._get("/npcs/900")
+        self.assertEqual(status, 200)
+        self.assertIn("also has spawn points in other zones", body)
+        self.assertIn("The Barrens (zone 17) — 1 point", body)
+        self.assertEqual(len(_re.findall(r'id="pin-spawns-900-\d+"', body)), 2)
+        # No-spawn states on both kinds.
+        for path in ("/npcs/901", "/objects/556"):
+            status, body = self._get(path)
+            self.assertEqual(status, 200, path)
+            self.assertIn("No spawn points in the world layer", body)
+            self.assertNotIn('id="pin-spawns', body)
+        # Focus deep links on record pages.
+        status, body = self._get("/npcs/341?focus=npc-341")
+        self.assertEqual(status, 200)
+        self.assertIn("pin-focused-row", body)
+        status, body = self._get("/npcs/341?focus=npc-999999")
+        self.assertEqual(status, 200)
+        self.assertIn("No pin for npc-999999 on this map", body)
 
     def test_image_size_probe(self):
         from notthott.server import SliceHandler as _H

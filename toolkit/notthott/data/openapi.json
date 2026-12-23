@@ -315,7 +315,7 @@
       "get": {
         "operationId": "getZonePage",
         "summary": "Zone page with SSR map (client art from sidecar) and layered pins",
-        "description": "Server-rendered HTML (no JS required). The map section renders the\nclient zone art from the display-only sidecar (`--map-art-dir`,\nserved same-origin at `/map-art/{uimapId}.png`, never in git) or a\nschematic grid when the sidecar does not serve that UiMap, plus\nper-layer pins (quest givers, flight masters, dungeon entrances,\ninnkeepers/vendors, named AreaPOIs) and a plain table of every pin.\nFilter with `?pins=givers,flight-masters` (absent = all layers,\n`pins=none` = none); at most 120 pins per layer are drawn and the\npage says when not all are shown. Unknown zones are a 404; an area\nthe world layer references but the client AreaTable lacks (1585)\nrenders an explicit `area_not_in_client_table` state.\n",
+        "description": "Server-rendered HTML (no JS required). The map section renders the\nclient zone art from the display-only sidecar (`--map-art-dir`,\nserved same-origin at `/map-art/{uimapId}.png`, never in git) or a\nschematic grid when the sidecar does not serve that UiMap, plus\nper-layer pins (quest givers, quest enders, flight masters,\ndungeon entrances, innkeepers/vendors, named AreaPOIs) and a\nplain table of every pin.\nFilter with `?pins=givers,flight-masters` (absent = all layers,\n`pins=none` = none); at most 120 pins per layer are drawn and the\npage says when not all are shown. Unknown zones are a 404; an area\nthe world layer references but the client AreaTable lacks (1585)\nrenders an explicit `area_not_in_client_table` state.\n",
         "parameters": [
           {
             "name": "zoneId",
@@ -332,7 +332,16 @@
             "schema": {
               "type": "string"
             },
-            "description": "Comma-separated layer ids (givers, flight-masters, dungeon-entrances, services, pois), or `none`."
+            "description": "Comma-separated layer ids (givers, enders, flight-masters, dungeon-entrances, services, pois), or `none`."
+          },
+          {
+            "name": "focus",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Focus deep link `<kind>-<id>` targeting one pin: the pin and its table row are highlighted server-side (works with JS off) and the layer chips preserve the focus. Kinds: `npc-<npcId>` (quest givers, quest enders, services), `taxi-<TaxiNodeId>` for flight masters (`taxinode-<id>` is accepted as an alias), `poi-<AreaPOIId>`, and `dungeon-<MapID>` (the first instance map of the entrance cluster). An id with no matching pin in any layer renders an explicit \"no pin with that focus id exists in any layer\" note; a matching pin in a layer not selected by `pins` is named, along with the layer to add."
           }
         ],
         "responses": {
