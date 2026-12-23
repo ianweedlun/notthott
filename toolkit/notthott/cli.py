@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from . import ask, fts, gaps as gaps_mod
-from . import annot_cjber, annot_foreverdb, diff_exports, manifest, oracle, schema, server, world_blizzardapi, world_eglink, world_polestar
+from . import annot_cjber, annot_foreverdb, diff_exports, manifest, oracle, rare_annotation, schema, server, world_blizzardapi, world_eglink, world_polestar
 
 
 def _dump(obj: Any) -> None:
@@ -203,6 +203,60 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="ISO timestamp recorded as retrieved_at (default: now, UTC)",
     )
+    pr = sub.add_parser(
+        "rare-annotation",
+        help="build the pinned community:foreverdb rarenpc annotation into a private SQLite (headless; --dry-run only prints the denominator table)",
+    )
+    pr.add_argument(
+        "--src",
+        default=rare_annotation.DEFAULT_SRC,
+        help="external forever.json.gz artifact (default: %(default)s)",
+    )
+    pr.add_argument(
+        "--out",
+        default=rare_annotation.default_out_path(),
+        help="output SQLite path, outside the repo (default: %(default)s)",
+    )
+    pr.add_argument(
+        "--client-db",
+        default=rare_annotation.DEFAULT_CLIENT_DB,
+        help="pinned client export SQLite (default: %(default)s)",
+    )
+    pr.add_argument(
+        "--questie-db",
+        default=rare_annotation.DEFAULT_QUESTIE_DB,
+        help="world:questie SQLite (default: %(default)s)",
+    )
+    pr.add_argument(
+        "--polestar-db",
+        default=rare_annotation.DEFAULT_POLESTAR_DB,
+        help="world:polestar SQLite (default: %(default)s)",
+    )
+    pr.add_argument(
+        "--oracle-db",
+        default=rare_annotation.DEFAULT_ORACLE_DB,
+        help="oracle SQLite (default: %(default)s)",
+    )
+    pr.add_argument(
+        "--expected-sha256",
+        default=rare_annotation.EXPECTED_SHA256,
+        help="expected artifact sha256 (default: the pinned 939f51a1 hash)",
+    )
+    pr.add_argument(
+        "--manifest",
+        default=None,
+        help="optional JSON manifest path to write (pin metadata + counts + IDs)",
+    )
+    pr.add_argument(
+        "--retrieved-at",
+        default=None,
+        help="ISO timestamp recorded as retrieved_at (default: now, UTC)",
+    )
+    pr.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="print the denominator table and validate counts; write nothing",
+    )
     pc = sub.add_parser(
         "import-cjber",
         help="import the five cjber annotation layers into a private SQLite file",
@@ -336,6 +390,28 @@ def main(argv: list[str] | None = None) -> int:
             print(f"notthott: import-foreverdb failed: {exc}", file=sys.stderr)
             return 2
 
+    if args.command == "rare-annotation":
+        try:
+            report = rare_annotation.build_rare_annotation(
+                args.src,
+                args.out,
+                client_db=args.client_db,
+                questie_db=args.questie_db,
+                polestar_db=args.polestar_db,
+                oracle_db=args.oracle_db,
+                expected_sha256=args.expected_sha256,
+                retrieved_at=args.retrieved_at,
+                dry_run=args.dry_run,
+                manifest_out=args.manifest,
+            )
+        except (OSError, sqlite3.Error, ValueError) as exc:
+            print(f"notthott: rare-annotation failed: {exc}", file=sys.stderr)
+            return 2
+        for row in report["denominators"]:
+            print(f"{row['label']}: {row['value']}")
+        _dump(report)
+        return 0
+
     if args.command == "import-cjber":
         try:
             _dump(
@@ -391,6 +467,7 @@ def main(argv: list[str] | None = None) -> int:
             report = oracle.build_oracle(
                 client=args.client, questie=args.questie,
                 polestar=args.polestar, eglink=args.eglink, api=args.api,
+                rare=args.rare,
                 out=args.out, generated_at=generated_at)
         except (OSError, OverflowError, sqlite3.Error, ValueError) as exc:
             print(f"notthott: oracle build failed: {exc}", file=sys.stderr)
