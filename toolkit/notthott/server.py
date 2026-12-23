@@ -364,13 +364,32 @@ _SHELL_CSS = """
   .area-sugg a { font-size: 12px; border: 1px solid var(--line2); border-radius: 999px; padding: 4px 10px; text-decoration: none; white-space: nowrap; }
   .area-gaps { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
   .zone-map { margin: 18px 0 8px; }
-  .zone-map figcaption p { margin: 6px 0; font-size: 12px; color: var(--dim); overflow-wrap: anywhere; }
+  .zone-map figcaption p { margin: 6px 0; font-size: 12px; color: var(--dim); overflow-wrap: anywhere; max-width: 58ch; }
   .zone-map a:focus-visible, .zone-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .zone-chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
   .zone-chip { font-size: 12px; border: 1px solid var(--line2); border-radius: 999px; padding: 6px 12px; text-decoration: none; white-space: nowrap; color: var(--dim); }
   .zone-chip.on { border-color: var(--accent); color: var(--accent); }
   .zone-pin-table { min-width: 560px; }
   .zone-pin-table th, .zone-pin-table td { font-size: 12px; }
+  .zone-map-zoomable { touch-action: none; }
+  .zone-zoom-inner { will-change: transform; }
+  .zone-map-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; font-size: 12px; }
+  .zone-map-btn { min-width: 36px; min-height: 36px; padding: 6px 12px; font-size: 14px; line-height: 1;
+    border: 1px solid var(--line2); border-radius: 8px; background: var(--panel); color: var(--fg); cursor: pointer; }
+  .zone-map-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .zone-map-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .zone-zoom-status { font-family: var(--mono); font-size: 12px; color: var(--accent); min-width: 7em; }
+  .zone-focus-note { color: var(--accent); }
+  .zone-pin { cursor: pointer; }
+  .zone-pin:focus { outline: none; }
+  .zone-pin:focus-visible .pin-hit { stroke: var(--accent); stroke-width: 3; }
+  .zone-pin-table tr.pin-focused-row td { background: var(--accent-dim); }
+  .notthott-tip{position:fixed;z-index:9999;max-width:min(320px,calc(100vw - 16px));background:linear-gradient(180deg,#131519,#0e0f13);border:1px solid #6b5f4a;border-radius:4px;box-shadow:0 12px 32px rgba(0,0,0,.45);color:#e8e9ec;padding:10px 12px;font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;text-align:left}
+  .notthott-tip .nt-kind{font:700 12px ui-monospace,Menlo,monospace;letter-spacing:.08em;text-transform:uppercase;color:#9aa0a8}
+  .notthott-tip .nt-name{font-size:15px;font-weight:650;margin-top:2px;overflow-wrap:anywhere}
+  .notthott-tip .nt-fact{color:#d6d9de;margin-top:4px;overflow-wrap:anywhere;white-space:pre-line}
+  .notthott-tip .nt-missing{color:#c9a86a;font-size:12px;font-style:italic;margin-top:4px}
+  .notthott-tip .nt-prov{border-top:1px solid #23262c;font-size:12px;margin-top:8px;padding-top:6px}
   .source-chip { font-size: 12px; font-family: var(--mono); color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; margin-left: 8px; white-space: nowrap; }
   .pin-note { color: var(--muted); padding: 0; margin: 0; font-size: 12.5px; overflow-wrap: anywhere; }
   .missing-note, .empty-note { margin-top: 16px; border: 1px solid rgba(201,168,106,.3); background: var(--amber-dim);
@@ -4722,16 +4741,44 @@ class SliceHandler(BaseHTTPRequestHandler):
         """Sidecar zone art for a UiMap, or None (schematic fallback).
 
         The sidecar lives outside the repo (display-only client art);
-        accepted layouts mirror the spike output: ``zone/art/<id>.png``,
-        ``zone/<id>.png``, then ``<id>.png`` under --map-art-dir."""
+        accepted layouts mirror the spike output: ``zone/art/<id>.webp``
+        (cropped layer, preferred), ``zone/art/<id>.png``,
+        ``zone/<id>.png``, then ``<id>.png`` under --map-art-dir.
+        Cropped vs full-canvas is decided per file by its pixel size
+        (see _image_size), never assumed from the extension."""
         if not self.map_art_dir:
             return None
         root = Path(self.map_art_dir)
-        for candidate in (root / "zone" / "art" / f"{uimap_id}.png",
+        for candidate in (root / "zone" / "art" / f"{uimap_id}.webp",
+                          root / "zone" / "art" / f"{uimap_id}.png",
                           root / "zone" / f"{uimap_id}.png",
                           root / f"{uimap_id}.png"):
             if candidate.is_file():
                 return candidate
+        return None
+
+    @staticmethod
+    def _image_size(path: Path) -> tuple[int, int] | None:
+        """Pixel (width, height) from a PNG IHDR or WebP header, or
+        None when unprobeable (synthetic/test files). Used to tell a
+        cropped layer image (1002x668) from a full-canvas one
+        (1024x768) so the <img> sizing matches the file served."""
+        try:
+            head = path.read_bytes()[:30]
+        except OSError:
+            return None
+        if len(head) >= 24 and head[:4] == b"\x89PNG" and head[12:16] == b"IHDR":
+            return (int.from_bytes(head[16:20], "big"),
+                    int.from_bytes(head[20:24], "big"))
+        if len(head) >= 30 and head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+            if head[12:16] == b"VP8X" and len(head) >= 30:
+                width = int.from_bytes(head[24:27], "little") + 1
+                height = int.from_bytes(head[27:30], "little") + 1
+                return width, height
+            if head[12:16] == b"VP8 " and head[23:26] == b"\x9d\x01\x2a":
+                width = int.from_bytes(head[26:28], "little") & 0x3FFF
+                height = int.from_bytes(head[28:30], "little") & 0x3FFF
+                return width, height
         return None
 
     def _quest_guide(self, ident: int, rec: dict) -> dict | None:
@@ -4844,14 +4891,15 @@ class SliceHandler(BaseHTTPRequestHandler):
                 self._send_bytes(200, icon_file.read_bytes(), "image/png")
                 return
 
-            map_art_match = re.fullmatch(r"/map-art/(\d+)\.png", path)
+            map_art_match = re.fullmatch(r"/map-art/(\d+)\.(?:png|webp)", path)
             if map_art_match:
                 art_file = self._map_art_file(int(map_art_match.group(1)))
                 if art_file is None:
                     self._send_html(404, _html_page("Not found", "<p>Not found.</p>"))
                     return
+                mime = "image/webp" if art_file.suffix == ".webp" else "image/png"
                 self._send_bytes(
-                    200, art_file.read_bytes(), "image/png",
+                    200, art_file.read_bytes(), mime,
                     {"Cache-Control": "public, max-age=86400"},
                 )
                 return
@@ -5225,9 +5273,18 @@ class SliceHandler(BaseHTTPRequestHandler):
                         elif state == "ok":
                             selected = zone_map.parse_pin_selection(
                                 qs["pins"][0] if qs.get("pins") else None)
-                            has_art = self._map_art_file(resolved["uimap_id"]) is not None
+                            focus_raw = qs["focus"][0] if qs.get("focus") else None
+                            art_file = self._map_art_file(resolved["uimap_id"])
+                            has_art = art_file is not None
+                            art_ext = art_file.suffix.lstrip(".") if art_file else "png"
+                            art_cropped = (
+                                has_art
+                                and self._image_size(art_file) == tuple(resolved["layer"]))
                             map_html = zone_map.render_zone_map_html(
-                                map_data, selected, has_art=has_art, zone_id=zone_id)
+                                map_data, selected, has_art=has_art, zone_id=zone_id,
+                                focus=zone_map.parse_focus(focus_raw),
+                                focus_raw=focus_raw,
+                                art_ext=art_ext, art_cropped=art_cropped)
                             zone_body = quest_guide.render_zone_html(
                                 zone_id, quests,
                                 zone_name=resolved.get("zone_name"),

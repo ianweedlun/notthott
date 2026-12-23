@@ -61,6 +61,8 @@ def make_client(path: str) -> None:
             """)
         conn.execute("INSERT INTO AreaTable VALUES (44, 'Redridge Mountains', 0, 0)")
         conn.execute("INSERT INTO AreaTable VALUES (12, 'Elwynn Forest', 0, 0)")
+        conn.execute("INSERT INTO AreaTable VALUES (17, 'The Barrens', 1, 0)")
+        conn.execute("INSERT INTO AreaTable VALUES (1519, 'Stormwind City', 0, 0)")
         conn.execute("INSERT INTO QuestSort VALUES (263, 'Druid')")
         conn.execute("INSERT INTO UiMap VALUES (1433, 'Redridge Mountains', 1415, 3)")
         r = REDRIDGE_REGION
@@ -73,6 +75,15 @@ def make_client(path: str) -> None:
         conn.execute("INSERT INTO UiMapArtTile VALUES (1, 2, 3, 0, 7939730, 2121)")
         conn.execute("INSERT INTO TaxiNodes VALUES (5, 'Lakeshire, Redridge', -9429.0996, -2231.3999, 68.65, 0)")
         conn.execute("INSERT INTO TaxiNodes VALUES (99, 'Far Away', -20000.0, -20000.0, 0.0, 0)")
+        # Option-(b) fixtures: suffix attribution, not region-box.
+        conn.execute("INSERT INTO TaxiNodes VALUES (6, 'Ironforge, Dun Morogh', -9429.0996, -2231.3999, 0.0, 0)")
+        conn.execute("INSERT INTO TaxiNodes VALUES (7, 'Crossroads, The Barrens', -9429.0996, -2231.3999, 0.0, 1)")
+        conn.execute("INSERT INTO TaxiNodes VALUES (8, 'Stormwind, Elwynn', -9429.0996, -2231.3999, 0.0, 0)")
+        conn.execute("INSERT INTO TaxiNodes VALUES (9, 'Northshire Abbey', -9429.0996, -2231.3999, 0.0, 0)")
+        conn.execute("INSERT INTO UiMap VALUES (1413, 'The Barrens', 1414, 3)")
+        conn.execute(
+            "INSERT INTO UiMapAssignment VALUES (2, 1413, 17, 0, 0, 1, 1, ?, ?, -1e6, ?, ?, 1e6, 0, 1)",
+            (r[0], r[1], r[2], r[3]))
         # AreaID=-1 POI projects inside the box but must NOT be assigned.
         conn.execute("INSERT INTO AreaPOI VALUES (10, 'Lakeshire', -9227.69, -2201.47, 63.93, -1, 0)")
         conn.execute("INSERT INTO AreaPOI VALUES (999, 'Test POI', -9429.0996, -2231.3999, 0.0, 44, 0)")
@@ -154,6 +165,16 @@ class TransformTests(unittest.TestCase):
         self.assertEqual(zone_map.parse_pin_selection(None), set(zone_map.LAYER_IDS))
         self.assertEqual(zone_map.parse_pin_selection("none"), set())
         self.assertEqual(zone_map.parse_pin_selection("givers,bogus"), {"givers"})
+        self.assertIn("enders", zone_map.LAYER_IDS)
+        # Canonical LAYER_DEFS order: enders right after givers.
+        self.assertEqual(zone_map.LAYER_IDS[:2], ("givers", "enders"))
+
+    def test_parse_focus(self):
+        self.assertEqual(zone_map.parse_focus("npc-288"), ("npc", 288))
+        self.assertEqual(zone_map.parse_focus("taxinode-5"), ("taxinode", 5))
+        self.assertEqual(zone_map.parse_focus("npc-abc"), ("npc", None))
+        self.assertIsNone(zone_map.parse_focus("bogus-1"))
+        self.assertIsNone(zone_map.parse_focus(None))
 
 
 class CollectTests(unittest.TestCase):
@@ -211,6 +232,32 @@ class CollectTests(unittest.TestCase):
         self.assertIn("world:eglink is not wired", layers["services"]["note"])
         self.assertIn("world:questie 5a68449a (target 1.60.1.69893)",
                       layers["givers"]["provenance"])
+        # Enders mirror givers via finisher_npcs: quest 89 finishes at
+        # NPC 341 (2 spawn points in zone 44).
+        self.assertEqual(layers["enders"]["total"], 2)
+        self.assertEqual(layers["enders"]["pins"][0]["kind"], "quest ender")
+        self.assertEqual(layers["enders"]["pins"][0]["id"], 341)
+
+    def test_flight_attribution_option_b(self):
+        # Barrens: Crossroads (suffix The Barrens) yes; Ironforge node
+        # shares the region box but its suffix is Dun Morogh -> no.
+        data = zone_map.collect_zone_map(self.conn, self.wconn, 17)
+        layers = self._layers(data)
+        names = [p["name"] for p in layers["flight-masters"]["pins"]]
+        self.assertIn("Crossroads, The Barrens", names)
+        self.assertNotIn("Ironforge, Dun Morogh", names)
+        self.assertNotIn("Stormwind, Elwynn", names)
+        # Unresolved nodes are excluded and counted in the layer note:
+        # nodes 99 + 9 (no suffix) and 6 (suffix area absent here) of 6.
+        note = layers["flight-masters"]["note"]
+        self.assertIn("3 of 6 TaxiNodes excluded", note)
+        self.assertIn("faction-specific", note)
+        # Stormwind City must not claim Elwynn's node under (b), and
+        # Elwynn claims it exactly once (suffix Elwynn -> Elwynn Forest).
+        sw_pins, _info = zone_map._flight_pins(self.conn, REDRIDGE_REGION, 1519)
+        self.assertEqual([p["name"] for p in sw_pins], [])
+        el_pins, _info = zone_map._flight_pins(self.conn, REDRIDGE_REGION, 12)
+        self.assertEqual([p["name"] for p in el_pins], ["Stormwind, Elwynn"])
 
     def test_optional_layers_when_wired(self):
         eg_path = str(Path(self.tmp.name) / "eg.sqlite")
@@ -274,6 +321,75 @@ class RenderTests(unittest.TestCase):
         self.assertIn("Foreman Oslow", html)
         self.assertNotIn("Lakeshire, Redridge", html)  # flight layer filtered out
         self.assertIn("pins=givers", html)  # chip links keep selection state
+        # Schematic: no zoom controls, no pan/zoom transform script.
+        self.assertNotIn("data-zoom-in", html)
+        self.assertNotIn("zone-zoom-inner", html)
+        self.assertIn('class="pin-hit"', html)
+        self.assertIn('r="3.4"', html)  # schematic hit radius (24px at 390px)
+
+    def test_zoom_controls_and_pin_card_with_art(self):
+        html = zone_map.render_zone_map_html(
+            self.data, set(zone_map.LAYER_IDS), has_art=True, zone_id=44)
+        self.assertIn("zone-zoom-inner", html)
+        self.assertIn("data-zoom-in", html)
+        self.assertIn("data-zoom-out", html)
+        self.assertIn("data-zoom-reset", html)
+        self.assertIn('aria-live="polite"', html)
+        self.assertIn("Zoom 100%", html)
+        self.assertIn("scale(", html)
+        self.assertIn("dblclick", html)
+        self.assertIn("Escape", html)
+        # Art hit target: r=34 layer-px -> 24.3px diameter at 358px column.
+        self.assertIn('r="34.0"', html)
+        # Pin cards: data attrs on pins, focusable <g> pins, card script.
+        self.assertIn("data-pin-kind=", html)
+        self.assertIn("data-pin-missing=", html)
+        self.assertIn('tabindex="0"', html)
+        self.assertIn("notthott-tip", html)
+        self.assertIn("Not available in this build", html)
+
+    def test_pin_count_parity_chip_map_table(self):
+        import re as _re
+        html = zone_map.render_zone_map_html(
+            self.data, set(zone_map.LAYER_IDS), has_art=True, zone_id=44)
+        layers = {l["id"]: l for l in self.data["layers"]}
+        for layer_id, layer in layers.items():
+            chip = _re.search(
+                rf'{_re.escape(layer["label"])} (\d+)', html)
+            self.assertIsNotNone(chip, layer_id)
+            self.assertEqual(int(chip.group(1)), layer["total"], layer_id)
+            map_pins = len(_re.findall(rf'id="pin-{layer_id}-\d+-\d+"', html))
+            self.assertEqual(map_pins, min(layer["total"], 120), layer_id)
+            table_rows = len(_re.findall(rf'id="pin-{layer_id}-\d+-\d+-row"', html))
+            self.assertEqual(table_rows, layer["total"], layer_id)
+
+    def test_focus_highlight_and_notes(self):
+        html = zone_map.render_zone_map_html(
+            self.data, {"givers", "enders"}, has_art=True, zone_id=44,
+            focus=("npc", 341), focus_raw="npc-341")
+        self.assertIn("pin-focused", html)
+        self.assertIn("pin-focused-row", html)
+        self.assertIn("Focused pin:", html)
+        self.assertIn('id="pin-givers-341-0"', html)
+        # Focus in an unselected layer: explicit note, no highlight row.
+        html2 = zone_map.render_zone_map_html(
+            self.data, {"givers"}, has_art=True, zone_id=44,
+            focus=("taxinode", 5), focus_raw="taxinode-5")
+        self.assertIn("not selected by ?pins=", html2)
+        self.assertNotIn("pin-focused-row", html2)
+        # Unknown focus id: explicit note (page is still 200 at HTTP layer).
+        html3 = zone_map.render_zone_map_html(
+            self.data, {"givers"}, has_art=True, zone_id=44,
+            focus=("npc", 999999), focus_raw="npc-999999")
+        self.assertIn("No pin for npc-999999 on this map", html3)
+
+    def test_cropped_webp_art_render(self):
+        html = zone_map.render_zone_map_html(
+            self.data, {"givers"}, has_art=True, zone_id=44,
+            art_ext="webp", art_cropped=True)
+        self.assertIn('<img src="/map-art/1433.webp"', html)
+        self.assertIn("width:100%;height:100%", html)
+        self.assertIn('width="1002" height="668"', html)
 
 
 class HttpTests(unittest.TestCase):
@@ -343,6 +459,41 @@ class HttpTests(unittest.TestCase):
         status, body = self._get("/zones/-263")
         self.assertEqual(status, 200)
         self.assertIn("quest-sort category", body)
+
+    def test_focus_deep_links_http(self):
+        status, body = self._get("/zones/44?pins=givers,enders&focus=npc-341")
+        self.assertEqual(status, 200)
+        self.assertIn("pin-focused-row", body)
+        self.assertIn("focus=npc-341", body)  # chips preserve focus
+        status, body = self._get("/zones/44?focus=npc-999999")
+        self.assertEqual(status, 200)
+        self.assertIn("No pin for npc-999999 on this map", body)
+        status, body = self._get("/zones/44?pins=givers&focus=taxinode-5")
+        self.assertEqual(status, 200)
+        self.assertIn("not selected by ?pins=", body)
+
+    def test_barrens_flight_page(self):
+        status, body = self._get("/zones/17")
+        self.assertEqual(status, 200)
+        self.assertIn("Crossroads, The Barrens", body)
+        self.assertNotIn("Ironforge, Dun Morogh", body)
+        self.assertIn("TaxiNodes excluded", body)
+
+    def test_image_size_probe(self):
+        from notthott.server import SliceHandler as _H
+        probe = getattr(_H, "_image_size", None)
+        self.assertIsNotNone(probe)
+        root = Path(self.tmp.name)
+        png = root / "x.png"
+        png.write_bytes(b"\x89PNG\r\n\x1a\n" + (13).to_bytes(4, "big") + b"IHDR"
+                        + (1002).to_bytes(4, "big") + (668).to_bytes(4, "big")
+                        + b"\x08\x02\x00\x00\x00")
+        self.assertEqual(probe(png), (1002, 668))
+        webp = root / "x.webp"
+        # VP8 lossy header for 1002x668 (mirrors the sidecar encoder).
+        webp.write_bytes(b"RIFF\x00\x00\x00\x00WEBPVP8 " + b"\x00\x00\x00\x00"
+                         + b"\x70\x7c\x06\x9d\x01\x2a\xea\x03\x9c\x02")
+        self.assertEqual(probe(webp), (1002, 668))
 
 
 if __name__ == "__main__":
