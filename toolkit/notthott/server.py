@@ -21,7 +21,7 @@ from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
-from urllib.parse import parse_qs, quote, urlparse
+from urllib.parse import parse_qs, quote, urlencode, urlparse
 
 from . import ask as ask_engine, fts, manifest, quest_guide, schema, sources, zone_map
 
@@ -285,7 +285,7 @@ _SHELL_CSS = """
   .tab .cnt { font-family: var(--mono); font-size: 12px; color: var(--dim); margin-left: 5px; }
   .tab.on .cnt { color: var(--accent); }
   .results { margin-top: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); overflow: hidden; list-style: none; }
-  .results li { margin: 0; }
+  .results li { margin: 0; padding: 0; }
   .srow { display: flex; align-items: center; gap: 12px; padding: 11px 18px; border-bottom: 1px solid var(--line);
     color: inherit; text-decoration: none; min-height: 24px; }
   .results li:last-child .srow { border-bottom: 0; }
@@ -448,6 +448,16 @@ _SHELL_CSS = """
   .kindcard .kcount { color: var(--dim); font-size: 12.5px; font-variant-numeric: tabular-nums; }
   .pager { display: flex; gap: 8px; margin-top: 16px; align-items: center; flex-wrap: wrap; }
   .pager .pmeta { color: var(--dim); font-size: 12.5px; }
+  .bfilters { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; margin-top: 16px;
+    border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: 14px 16px; }
+  .bfilters label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--dim); }
+  .bfilters select, .bfilters input { background: var(--panel2); color: var(--fg); border: 1px solid var(--line);
+    border-radius: 8px; padding: 7px 10px; min-height: 28px; font-family: inherit; font-size: 13px; max-width: 100%; }
+  .bfilters input[type="number"] { width: 7.5em; }
+  .bfilters .bf-btn { background: var(--panel2); color: var(--fg); border: 1px solid var(--line2);
+    border-radius: 8px; padding: 7px 14px; min-height: 28px; font-family: inherit; font-size: 13px; cursor: pointer; }
+  .bfilters .bf-clear { font-size: 13px; padding: 6px 2px; }
+  .srow .bdet { color: var(--dim); font-size: 12.5px; min-width: 0; overflow-wrap: anywhere; }
   footer .disclaimer { max-width: 72ch; margin: 12px auto 0; line-height: 1.6; }
   li { margin-left: 1.2rem; }
   li a { display: inline-block; padding: 6px 4px; }
@@ -2208,6 +2218,10 @@ def _quest_group_html(group: dict, prov: dict) -> str:
     return ", ".join(parts)
 
 
+# Decoded quest-side labels (same map the quest record page renders).
+_QUEST_SIDE_LABELS = {0: "Both factions", 1: "Alliance", 2: "Horde"}
+
+
 def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enabled: bool = False, guide: dict | None = None, code: dict[str, str] | None = None) -> tuple[int, str]:
     banner = _banner_html(conn, code)
     world = rec.get("world") or {}
@@ -2271,7 +2285,7 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
         # RED-10-2: decode the side enum to a human label; an unmapped
         # value omits the row (raw stays in the API/drawer) rather than
         # printing a bare internal code.
-        _side_labels = {0: "Both factions", 1: "Alliance", 2: "Horde"}
+        _side_labels = _QUEST_SIDE_LABELS
         if fields.get("side") in _side_labels:
             rows.append(row("Side", "side", _qescape(_side_labels[fields["side"]])))
     if "min_level" in fields:
@@ -3294,6 +3308,365 @@ def _index_html(kind: str, rows, total, page: int, per_page: int = INDEX_PER_PAG
             pager = f'<nav class="pager" aria-label="Index pages">{links}<span class="pmeta">Page {page}</span></nav>'
     return (f'<div class="wrap-wide">{crumb}<h1 style="margin-top:20px">{escape(label)}</h1>'
             f'{meta}{listing}{pager}</div>')
+
+
+# --- Browse/filter indexes (UX P0.2): SSR, URL-addressable filter state.
+# Filters are built ONLY from columns measured present in the layer that
+# serves the kind (client export for items/spells; Oracle-else-world for
+# quests/NPCs/objects — same split as _world_record). A filter whose
+# backing table/column is absent in the wired layer is omitted entirely
+# (no dead controls): e.g. quest `side` exists only in the Oracle layer,
+# NPC level range only there too (the world layer stores level as text),
+# and object `type` is omitted everywhere because the record page carries
+# no verified label mapping for it (RED-10-2). Invalid values are a 400
+# from the handler, never a 500.
+
+BROWSE_KINDS = ("quest", "item", "spell", "npc", "object")
+BROWSE_MAX_PAGE_SIZE = 100
+_INT_RE = re.compile(r"^-?\d+$")
+
+_BROWSE_TABLES = {"quest": "quests", "item": "Item", "spell": "Spell",
+                  "npc": "npcs", "object": "objects"}
+
+
+def _table_columns(conn, table: str) -> set:
+    try:
+        return {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+    except sqlite3.Error:
+        return set()
+
+
+def _zone_name_map(client_conn) -> dict:
+    """AreaTable id -> display name (client layer), {} when unavailable."""
+    if client_conn is None:
+        return {}
+    cols = _table_columns(client_conn, "AreaTable")
+    if not cols:
+        return {}
+    name_expr = ("COALESCE(NULLIF(AreaName_lang, ''), ZoneName)" if "AreaName_lang" in cols
+                 else "ZoneName")
+    try:
+        return {int(r[0]): (r[1] or "") for r in
+                client_conn.execute(f"SELECT ID, {name_expr} FROM AreaTable")}
+    except sqlite3.Error:
+        return {}
+
+
+def _zone_label(zone_names: dict, zone_id) -> str:
+    if zone_id is None:
+        return ""
+    name = zone_names.get(int(zone_id))
+    return f"{name} (ID {int(zone_id)})" if name else f"Zone {int(zone_id)}"
+
+
+def _distinct_ints(conn, sql: str) -> list:
+    try:
+        vals = []
+        for r in conn.execute(sql):
+            if r[0] is not None:
+                try:
+                    vals.append(int(r[0]))
+                except (TypeError, ValueError):
+                    continue
+        return sorted(set(vals))
+    except sqlite3.Error:
+        return []
+
+
+def _browse_spec(kind: str, conn, client_conn) -> list:
+    """Filter specs [{param,label,type,options,clause}] for columns present."""
+    if conn is None:
+        return []
+    specs: list[dict] = []
+
+    def _select(param, label, options, clause):
+        if options:
+            specs.append({"param": param, "label": label, "type": "select",
+                          "options": options, "clause": clause})
+
+    def _level_pair(prefix, min_clause, max_clause):
+        specs.append({"param": "level_min", "label": f"{prefix} level at least",
+                      "type": "int", "options": [], "clause": min_clause})
+        specs.append({"param": "level_max", "label": f"{prefix} level at most",
+                      "type": "int", "options": [], "clause": max_clause})
+
+    if kind == "item":
+        sparse = _table_columns(conn, "ItemSparse")
+        if "OverallQualityID" in sparse:
+            opts = [(v, (ask_engine.quality_name(v) or f"Quality {v}").capitalize()
+                     if ask_engine.quality_name(v) else f"Quality {v}")
+                    for v in _distinct_ints(conn, "SELECT DISTINCT OverallQualityID FROM ItemSparse")]
+            _select("quality", "Quality", opts, "s.OverallQualityID = ?")
+        if "ItemLevel" in sparse:
+            _level_pair("Item", "s.ItemLevel >= ?", "s.ItemLevel <= ?")
+        inv = _distinct_ints(conn, "SELECT DISTINCT InventoryType FROM Item "
+                                   "WHERE InventoryType IS NOT NULL")
+        _select("slot", "Slot", [(v, _INVENTORY_TYPE_NAMES.get(v, f"Slot {v}"))
+                                 for v in inv], "i.InventoryType = ?")
+        cls = _distinct_ints(conn, "SELECT DISTINCT ClassID FROM Item "
+                                   "WHERE ClassID IS NOT NULL")
+        _select("class", "Class", [(v, _ITEM_CLASS_NAMES.get(v, f"Class {v}"))
+                                    for v in cls], "i.ClassID = ?")
+    elif kind == "spell":
+        if _table_columns(conn, "SpellClassOptions"):
+            names = {}
+            if _table_columns(conn, "ChrClasses"):
+                try:
+                    names = {int(r[0]): r[1] for r in conn.execute(
+                        "SELECT SpellClassSet, Name_lang FROM ChrClasses")}
+                except sqlite3.Error:
+                    names = {}
+            opts = [(v, names.get(v) or f"Class {v}")
+                    for v in _distinct_ints(conn, "SELECT DISTINCT SpellClassSet "
+                                                  "FROM SpellClassOptions "
+                                                  "WHERE SpellClassSet IS NOT NULL")]
+            _select("class", "Class", opts, "o.SpellClassSet = ?")
+        if "SpellLevel" in _table_columns(conn, "SpellLevels"):
+            _level_pair("Spell", "lv.SpellLevel >= ?", "lv.SpellLevel <= ?")
+    elif kind in ("quest", "npc", "object"):
+        cols = _table_columns(conn, _BROWSE_TABLES[kind])
+        if "zone" in cols:
+            zone_names = _zone_name_map(client_conn)
+            vals = _distinct_ints(conn, f"SELECT DISTINCT zone FROM {_BROWSE_TABLES[kind]} "
+                                        "WHERE zone IS NOT NULL AND zone != 0")
+            _select("zone", "Zone", [(v, _zone_label(zone_names, v)) for v in vals[:500]],
+                    "q.zone = ?" if kind == "quest" else "n.zone = ?" if kind == "npc"
+                    else "o.zone = ?")
+        if kind == "quest":
+            if "level" in cols:
+                _level_pair("Quest", "q.level >= ?", "q.level <= ?")
+            if "side" in cols:
+                present = set(_distinct_ints(conn, "SELECT DISTINCT side FROM quests"))
+                opts = [(v, _QUEST_SIDE_LABELS[v]) for v in sorted(present)
+                        if v in _QUEST_SIDE_LABELS]
+                _select("side", "Side", opts, "q.side = ?")
+        elif kind == "npc":
+            if "level_min" in cols and "level_max" in cols:
+                _level_pair("NPC", "COALESCE(n.level_max, n.level_min) >= ?",
+                            "COALESCE(n.level_min, n.level_max) <= ?")
+        # objects: no level column in either layer; `type` has no verified
+        # label mapping (RED-10-2), so no type filter is offered.
+    return specs
+
+
+def _browse_base(kind: str, conn) -> dict | None:
+    """FROM/id/name/order + extra display columns, joined only when present."""
+    if conn is None or not _table_columns(conn, _BROWSE_TABLES[kind]):
+        return None
+    if kind == "item":
+        sparse = _table_columns(conn, "ItemSparse")
+        join = "LEFT JOIN ItemSparse s ON s.ID = i.ID" if sparse else ""
+        def _c(col, alias):
+            return f"s.{col} AS {alias}" if col in sparse else f"NULL AS {alias}"
+        return {"from": f"Item i {join}", "id": "i.ID",
+                "name": "COALESCE(s.Display_lang, '')" if sparse else "''",
+                "extras": [_c("OverallQualityID", "quality_id"), _c("ItemLevel", "item_level"),
+                           "i.InventoryType AS slot_id", "i.ClassID AS class_id"]}
+    if kind == "spell":
+        joins, extras = "", ["NULL AS class_name", "NULL AS spell_level"]
+        if _table_columns(conn, "SpellClassOptions"):
+            joins += " LEFT JOIN SpellClassOptions o ON o.SpellID = s.ID"
+            if _table_columns(conn, "ChrClasses"):
+                joins += " LEFT JOIN ChrClasses cc ON cc.SpellClassSet = o.SpellClassSet"
+                extras[0] = "cc.Name_lang AS class_name"
+            else:
+                extras[0] = "o.SpellClassSet AS class_name"
+        if "SpellLevel" in _table_columns(conn, "SpellLevels"):
+            joins += " LEFT JOIN SpellLevels lv ON lv.SpellID = s.ID"
+            extras[1] = "lv.SpellLevel AS spell_level"
+        return {"from": f"Spell s LEFT JOIN SpellName n ON n.ID = s.ID{joins}",
+                "id": "s.ID", "name": "COALESCE(n.Name_lang, '')", "extras": extras}
+    alias = {"quest": "q", "npc": "n", "object": "o"}[kind]
+    cols = _table_columns(conn, _BROWSE_TABLES[kind])
+    name_col = "title" if kind == "quest" else "name"
+    extras = []
+    if "zone" in cols:
+        extras.append(f"{alias}.zone AS zone_id")
+    if kind == "quest":
+        if "level" in cols:
+            extras.append("q.level AS level")
+        if "side" in cols:
+            extras.append("q.side AS side")
+    elif kind == "npc" and "level_min" in cols and "level_max" in cols:
+        extras += ["n.level_min AS level_min", "n.level_max AS level_max"]
+    return {"from": f"{_BROWSE_TABLES[kind]} {alias}", "id": f"{alias}.id",
+            "name": f"COALESCE({alias}.{name_col}, '')", "extras": extras}
+
+
+def _browse_detail(kind: str, row: sqlite3.Row, zone_names: dict) -> str:
+    parts = []
+    def _add(text):
+        if text:
+            parts.append(text)
+    if kind == "item":
+        qn = ask_engine.quality_name(row["quality_id"]) if row["quality_id"] is not None else None
+        _add(qn.capitalize() if qn else None)
+        if row["item_level"] is not None:
+            _add(f"Item Level {row['item_level']}")
+        _add(_INVENTORY_TYPE_NAMES.get(row["slot_id"]))
+        _add(_ITEM_CLASS_NAMES.get(row["class_id"]))
+    elif kind == "spell":
+        if row["class_name"] is not None:
+            _add(str(row["class_name"]))
+        if row["spell_level"] is not None:
+            _add(f"Level {row['spell_level']}")
+    else:
+        _add(_zone_label(zone_names, row["zone_id"]) if "zone_id" in row.keys() else "")
+        if kind == "quest":
+            if "level" in row.keys() and row["level"] is not None:
+                _add(f"Level {row['level']}")
+            _add(_QUEST_SIDE_LABELS.get(row["side"]) if "side" in row.keys() else None)
+        elif kind == "npc" and "level_min" in row.keys() and row["level_min"] is not None:
+            lo, hi = row["level_min"], row["level_max"]
+            _add(f"Level {lo}" if lo == hi or hi is None else f"Level {lo}–{hi}")
+    return " · ".join(parts)
+
+
+def _parse_browse_params(spec: list, qs: dict):
+    """(values, page, per_page, errors) from raw query-string params."""
+    values, errors = {}, []
+    def _raw(key):
+        vals = qs.get(key) or []
+        return vals[0].strip() if vals else ""
+    for entry in spec:
+        raw = _raw(entry["param"])
+        if raw == "":
+            continue
+        if not _INT_RE.match(raw):
+            errors.append(f"{entry['label']} must be a whole number (got “{raw}”).")
+            continue
+        val = int(raw)
+        if entry["type"] == "select" and val not in {v for v, _ in entry["options"]}:
+            errors.append(f"Unknown {entry['label'].lower()} value “{raw}” for this index. "
+                          "Clear the filters to see every value.")
+            continue
+        values[entry["param"]] = val
+    if ("level_min" in values and "level_max" in values
+            and values["level_min"] > values["level_max"]):
+        errors.append("Level at least cannot be greater than level at most.")
+    page_raw, size_raw = _raw("page"), _raw("page_size")
+    page, per_page = 1, INDEX_PER_PAGE
+    if page_raw:
+        if not _INT_RE.match(page_raw) or int(page_raw) < 1:
+            errors.append(f"Page must be a positive whole number (got “{page_raw}”).")
+        else:
+            page = int(page_raw)
+    if size_raw:
+        if not _INT_RE.match(size_raw) or not (1 <= int(size_raw) <= BROWSE_MAX_PAGE_SIZE):
+            errors.append(f"Page size must be between 1 and {BROWSE_MAX_PAGE_SIZE} "
+                          f"(got “{size_raw}”).")
+        else:
+            per_page = int(size_raw)
+    return values, page, per_page, errors
+
+
+def _browse_page(kind, conn, client_conn, spec, values, page, per_page):
+    """(rows[(id,name,detail)], total, unavailable) for one filtered page."""
+    base = _browse_base(kind, conn)
+    if base is None:
+        return [], None, True
+    clauses, params = [], []
+    for entry in spec:
+        if entry["param"] in values:
+            clauses.append(entry["clause"])
+            # zone clause alias differs per kind; spell/item clauses are fixed.
+            params.append(values[entry["param"]])
+    where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+    zone_names = _zone_name_map(client_conn)
+    try:
+        total = int(conn.execute(
+            f"SELECT COUNT(DISTINCT {base['id']}) FROM {base['from']}{where}",
+            params).fetchone()[0])
+        extra_sql = (", " + ", ".join(base["extras"])) if base["extras"] else ""
+        rows = [(int(r["id"]), r["name"], _browse_detail(kind, r, zone_names))
+                for r in conn.execute(
+                    f"SELECT {base['id']} AS id, {base['name']} AS name{extra_sql} "
+                    f"FROM {base['from']}{where} "
+                    f"ORDER BY ({base['name']} = '') ASC, lower({base['name']}) ASC, "
+                    f"{base['id']} ASC LIMIT ? OFFSET ?",
+                    (*params, per_page, (page - 1) * per_page))]
+    except sqlite3.Error:
+        return [], None, True
+    return rows, total, False
+
+
+def _browse_href(kind: str, values: dict, spec: list, page: int, per_page: int) -> str:
+    params = [(e["param"], values[e["param"]]) for e in spec if e["param"] in values]
+    params.append(("page", page))
+    if per_page != INDEX_PER_PAGE:
+        params.append(("page_size", per_page))
+    return f"/{INDEX_PLURALS[kind]}?{urlencode(params)}"
+
+
+def _browse_html(kind: str, rows, total, page: int, per_page: int, spec: list,
+                 values: dict, unavailable: bool = False) -> str:
+    label, plural = INDEX_LABELS[kind], INDEX_PLURALS[kind]
+    crumb = f'<div class="crumb"><a href="/">Home</a><span class="sep">›</span>{escape(label)}</div>'
+    if unavailable:
+        body = (
+            f'<div class="wrap-wide">{crumb}<h1 style="margin-top:20px">{escape(label)}</h1>'
+            f'<p class="empty-note">The {escape(label.lower())} index is not available in this '
+            "build: its data layer is not wired or not readable here. Record pages are "
+            "unaffected where their own layer is present.</p></div>"
+        )
+        return body
+    controls = ""
+    for entry in spec:
+        if entry["type"] == "select":
+            opts = "".join(
+                f'<option value="{v}"{" selected" if values.get(entry["param"]) == v else ""}>'
+                f'{escape(str(lbl))}</option>'
+                for v, lbl in entry["options"])
+            controls += (f'<label>{escape(entry["label"])}<select name="{entry["param"]}">'
+                         f'<option value="">Any</option>{opts}</select></label>')
+        else:
+            cur = values.get(entry["param"])
+            controls += (f'<label>{escape(entry["label"])}<input type="number" '
+                         f'name="{entry["param"]}" inputmode="numeric" '
+                         f'value="{cur if cur is not None else ""}"></label>')
+    clear = (f'<a class="bf-clear" href="/{plural}">Clear filters</a>' if values else "")
+    form = (f'<form class="bfilters" method="get" action="/{plural}">{controls}'
+            f'<button type="submit" class="bf-btn">Filter</button>{clear}</form>')
+    capped = total > per_page
+    capped_note = f" (capped at {per_page} per page)" if capped else ""
+    if rows:
+        start = (page - 1) * per_page + 1
+        end = start + len(rows) - 1
+        meta = (f'<p class="rmeta" style="margin-top:12px">Showing <strong>{start}–{end}</strong> '
+                f'of <strong>{total:,}</strong> results{capped_note}</p>')
+        rows_html = "".join(
+            f'<li><a class="srow" href="/{plural}/{ident}">'
+            f'<span class="kind">{escape(label.upper())}</span>'
+            f'<span class="n">{escape(str(name)) if name else "(name not available)"}</span>'
+            + (f'<span class="bdet">{escape(detail)}</span>' if detail else "")
+            + f'<span class="id" aria-hidden="true">#{ident}</span></a></li>'
+            for ident, name, detail in rows)
+        listing = f'<ul class="results" role="list" style="margin-top:18px">{rows_html}</ul>'
+    elif values:
+        meta = (f'<p class="rmeta" style="margin-top:12px"><strong>0</strong> results '
+                f'matching these filters</p>')
+        listing = ('<p class="empty-note">No records match these filters. '
+                   f'<a href="/{plural}">Clear the filters</a> to see every '
+                   f'{escape(label.lower())}.</p>')
+    else:
+        listing = ('<p class="empty-note">No records in this index — either the export '
+                   "holds none of this kind or this page is beyond the last record.</p>")
+        meta = f'<p class="rmeta" style="margin-top:12px"><strong>0</strong> results</p>'
+    pager = ""
+    if total:
+        links = ""
+        if page > 1:
+            links += (f'<a class="t" rel="prev" href="{escape(_browse_href(kind, values, spec, page - 1, per_page), quote=True)}">'
+                      '‹ Previous</a>')
+        if page * per_page < total:
+            links += (f'<a class="t" rel="next" href="{escape(_browse_href(kind, values, spec, page + 1, per_page), quote=True)}">'
+                      'Next ›</a>')
+        if links:
+            pages = -(-total // per_page)
+            pager = (f'<nav class="pager" aria-label="Index pages">{links}'
+                     f'<span class="pmeta">Page {page} of {pages}</span></nav>')
+    return (f'<div class="wrap-wide">{crumb}<h1 style="margin-top:20px">{escape(label)}</h1>'
+            f'{meta}{form}{listing}{pager}</div>')
 
 
 def _home_html(conn: sqlite3.Connection, world: bool = False, counts: dict | None = None) -> str:
@@ -4522,9 +4895,40 @@ class SliceHandler(BaseHTTPRequestHandler):
                 _wconn = self._open_world() if self.world_db else None
                 _layer_conn = self._open_oracle() if self.oracle_db else _wconn
                 try:
-                    _rows, _total, _unavail = _kind_page(
-                        _index_kind, conn, _layer_conn, _wconn, _page)
-                    _body = _index_html(_index_kind, _rows, _total, _page, unavailable=_unavail)
+                    _browse_conn = _index_conn_for(
+                        _index_kind, conn, _layer_conn, _wconn)
+                    if _index_kind in BROWSE_KINDS and _browse_conn is not None:
+                        _spec = _browse_spec(_index_kind, _browse_conn, conn)
+                        _values, _page, _per_page, _errors = _parse_browse_params(_spec, qs)
+                        if _errors:
+                            _err_items = "".join(
+                                f"<li>{escape(e)}</li>" for e in _errors)
+                            _err_body = (
+                                '<div class="wrap-wide"><h1 style="margin-top:20px">'
+                                f'Invalid filters</h1><p>These filter values could not be '
+                                f'applied to the {escape(INDEX_LABELS[_index_kind].lower())} '
+                                'index:</p><ul>' + _err_items + '</ul>'
+                                f'<p><a class="t" href="/{INDEX_PLURALS[_index_kind]}">'
+                                'Clear the filters</a></p></div>')
+                            self._send_html(400, _html_page(
+                                "Invalid filters", _err_body,
+                                drawer_html=_banner_html(conn, getattr(self, "code_sha", None)),
+                                icons_enabled=bool(self.icons_dir)))
+                            return
+                        _rows, _total, _unavail = _browse_page(
+                            _index_kind, _browse_conn, conn, _spec, _values,
+                            _page, _per_page)
+                        _body = _browse_html(
+                            _index_kind, _rows, _total, _page, _per_page, _spec,
+                            _values, unavailable=_unavail)
+                    else:
+                        try:
+                            _page = max(1, int(self._one(qs, "page", "1")))
+                        except (TypeError, ValueError):
+                            _page = 1
+                        _rows, _total, _unavail = _kind_page(
+                            _index_kind, conn, _layer_conn, _wconn, _page)
+                        _body = _index_html(_index_kind, _rows, _total, _page, unavailable=_unavail)
                 finally:
                     if _wconn is not None:
                         _wconn.close()

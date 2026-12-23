@@ -1,0 +1,329 @@
+"""UX P0.2 browse/filter index tests (synthetic fixtures only).
+
+Pins: SSR filter state in the query string for quests/items/spells/npcs/
+objects; filters only where the wired layer carries the column (quest
+side and NPC level range are Oracle-only; object type is never offered);
+filtered counts agree with direct SQL on the same fixture; pagination
+hrefs preserve filters and carry rel=prev/next; invalid values are a 400
+(never a 500); every record href rendered answers 200.
+"""
+
+from __future__ import annotations
+
+import html
+import re
+import sqlite3
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from test_nav_indexes import make_client_db  # noqa: E402
+from test_npc_object_search import make_world_db  # noqa: E402
+from notthott.server import make_server  # noqa: E402
+
+
+def make_spell_client_db(path: str) -> None:
+    make_client_db(path)
+    conn = sqlite3.connect(path)
+    try:
+        conn.executescript(
+            """
+            CREATE TABLE ChrClasses (ID INTEGER, Name_lang TEXT, SpellClassSet INTEGER);
+            CREATE TABLE SpellClassOptions (ID INTEGER, SpellID INTEGER, SpellClassSet INTEGER);
+            CREATE TABLE SpellLevels (ID INTEGER, SpellID INTEGER, SpellLevel INTEGER);
+            """
+        )
+        conn.executemany("INSERT INTO ChrClasses VALUES (?,?,?)",
+                         [(3, "Mage", 3), (4, "Warrior", 4)])
+        conn.executemany("INSERT INTO SpellClassOptions VALUES (?,?,?)",
+                         [(1, 1, 3), (2, 2, 4)])
+        conn.executemany("INSERT INTO SpellLevels VALUES (?,?,?)",
+                         [(1, 1, 10), (2, 2, 20), (3, 3, 30)])
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def make_oracle_db(path: str) -> None:
+    conn = sqlite3.connect(path)
+    try:
+        conn.executescript(
+            """
+            CREATE TABLE oracle_meta (key TEXT, value TEXT);
+            CREATE TABLE quests (id INTEGER, title TEXT, level INTEGER,
+                                 zone INTEGER, side INTEGER, min_level INTEGER);
+            CREATE TABLE npcs (id INTEGER, name TEXT, level_min INTEGER,
+                               level_max INTEGER, zone INTEGER);
+            CREATE TABLE objects (id INTEGER, name TEXT, zone INTEGER, type INTEGER);
+            """
+        )
+        conn.execute("INSERT INTO oracle_meta VALUES ('schema_version', '1')")
+        conn.executemany("INSERT INTO quests VALUES (?,?,?,?,?,?)", [
+            (9001, "Oracle Quest A", 20, 10, 1, 10),
+            (9002, "Oracle Quest B", 12, 12, 2, 0),
+            (9003, "Oracle Quest C", 30, 10, 0, 25),
+        ])
+        conn.executemany("INSERT INTO npcs VALUES (?,?,?,?,?)", [
+            (111, "Oracle NPC A", 20, 21, 10),
+            (222, "Oracle NPC B", 5, 5, 12),
+        ])
+        conn.executemany("INSERT INTO objects VALUES (?,?,?,?)", [
+            (555, "Oracle Object A", 12, 8),
+            (556, "Oracle Object B", 12, 7),
+        ])
+        conn.commit()
+    finally:
+        conn.close()
+
+
+class BrowseBase(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = str(Path(self.tmp.name) / "export.sqlite")
+        make_spell_client_db(self.db)
+        self.world = str(Path(self.tmp.name) / "world.sqlite")
+        make_world_db(self.world)
+        self.oracle = str(Path(self.tmp.name) / "oracle.sqlite")
+        make_oracle_db(self.oracle)
+        self.audit = str(Path(self.tmp.name) / "corrections.jsonl")
+        self.log = str(Path(self.tmp.name) / "access.jsonl")
+        self._servers = []
+        self.httpd, self.port = self._start(world_db=self.world)
+        self.ohttpd, self.oport = self._start(oracle_db=self.oracle)
+
+    def tearDown(self):
+        for httpd in self._servers:
+            httpd.shutdown()
+            httpd.server_close()
+        self.tmp.cleanup()
+
+    def _start(self, *, world_db=None, oracle_db=None):
+        httpd = make_server(
+            self.db, self.audit, "127.0.0.1", 0,
+            log_path=self.log, world_db=world_db, oracle_db=oracle_db,
+        )
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self._servers.append(httpd)
+        return httpd, httpd.server_address[1]
+
+    def _get(self, path: str, port: int | None = None) -> tuple[int, str]:
+        url = f"http://127.0.0.1:{port or self.port}{path}"
+        try:
+            with urllib.request.urlopen(url, timeout=5) as resp:
+                return resp.status, resp.read().decode()
+        except urllib.error.HTTPError as exc:
+            return exc.code, exc.read().decode()
+
+    def _result_total(self, body: str) -> int:
+        m = re.search(r"of <strong>([\d,]+)</strong> results", body)
+        if m is None:
+            m = re.search(r"<strong>([\d,]+)</strong> results", body)
+        self.assertIsNotNone(m, "count line missing")
+        return int(m.group(1).replace(",", ""))
+
+    def _sql_count(self, db_path: str, sql: str, params=()) -> int:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        try:
+            return int(conn.execute(sql, params).fetchone()[0])
+        finally:
+            conn.close()
+
+
+class TestBrowseWorldMode(BrowseBase):
+    def test_quest_zone_filter_and_parity(self):
+        status, body = self._get("/quests?zone=10")
+        self.assertEqual(status, 200)
+        self.assertIn('href="/quests/9001"', body)
+        self.assertNotIn('href="/quests/9002"', body)
+        self.assertIn("Testwood (ID 10)", body)  # decoded zone option label
+        self.assertEqual(self._result_total(body), self._sql_count(
+            self.world, "SELECT COUNT(DISTINCT id) FROM quests WHERE zone = 10"))
+
+    def test_quest_level_band(self):
+        status, body = self._get("/quests?level_min=15&level_max=25")
+        self.assertEqual(status, 200)
+        self.assertIn('href="/quests/9001"', body)
+        self.assertNotIn('href="/quests/9002"', body)
+        self.assertNotIn('href="/quests/9300"', body)
+        self.assertEqual(self._result_total(body), self._sql_count(
+            self.world,
+            "SELECT COUNT(DISTINCT id) FROM quests WHERE level >= 15 AND level <= 25"))
+
+    def test_quest_side_absent_in_world_mode(self):
+        # The world layer has no side column: no control, no dead param.
+        status, body = self._get("/quests")
+        self.assertEqual(status, 200)
+        self.assertIn('<form class="bfilters" method="get" action="/quests">', body)
+        self.assertNotIn('name="side"', body)
+        self.assertIn('name="zone"', body)
+        self.assertIn('name="level_min"', body)
+
+    def test_item_filters_and_parity(self):
+        cases = [
+            ("/items?quality=2", "SELECT COUNT(DISTINCT i.ID) FROM Item i "
+             "JOIN ItemSparse s ON s.ID = i.ID WHERE s.OverallQualityID = 2",
+             "/items/18", "/items/25"),
+            ("/items?slot=21", "SELECT COUNT(DISTINCT i.ID) FROM Item i "
+             "WHERE i.InventoryType = 21", "/items/1000", "/items/17"),
+            ("/items?class=4", "SELECT COUNT(DISTINCT i.ID) FROM Item i "
+             "WHERE i.ClassID = 4", "/items/17", "/items/25"),
+            ("/items?level_min=5", "SELECT COUNT(DISTINCT i.ID) FROM Item i "
+             "JOIN ItemSparse s ON s.ID = i.ID WHERE s.ItemLevel >= 5",
+             "/items/18", "/items/1000"),
+        ]
+        for path, sql, present, absent in cases:
+            with self.subTest(path=path):
+                status, body = self._get(path)
+                self.assertEqual(status, 200, path)
+                self.assertIn(f'href="{present}"', body)
+                self.assertNotIn(f'href="{absent}"', body)
+                self.assertEqual(self._result_total(body),
+                                 self._sql_count(self.db, sql), path)
+
+    def test_spell_filters_and_parity(self):
+        status, body = self._get("/spells?class=3")
+        self.assertEqual(status, 200)
+        self.assertIn('href="/spells/1"', body)
+        self.assertIn("Mage", body)
+        self.assertNotIn('href="/spells/2"', body)
+        self.assertEqual(self._result_total(body), self._sql_count(
+            self.db, "SELECT COUNT(DISTINCT s.ID) FROM Spell s "
+                     "JOIN SpellClassOptions o ON o.SpellID = s.ID "
+                     "WHERE o.SpellClassSet = 3"))
+        status, body = self._get("/spells?level_min=15")
+        self.assertEqual(status, 200)
+        self.assertNotIn('href="/spells/1"', body)
+        self.assertIn('href="/spells/2"', body)
+        self.assertIn('href="/spells/3"', body)
+        self.assertEqual(self._result_total(body), self._sql_count(
+            self.db, "SELECT COUNT(DISTINCT s.ID) FROM Spell s "
+                     "JOIN SpellLevels lv ON lv.SpellID = s.ID "
+                     "WHERE lv.SpellLevel >= 15"))
+
+    def test_npc_object_zone_filters(self):
+        status, body = self._get("/npcs?zone=10")
+        self.assertEqual(status, 200)
+        self.assertIn('href="/npcs/111"', body)
+        self.assertIn('href="/npcs/222"', body)
+        self.assertNotIn('href="/npcs/9101"', body)
+        # World NPC level is text: no level control in this mode.
+        self.assertNotIn('name="level_min"', body)
+        status, body = self._get("/objects?zone=12")
+        self.assertEqual(status, 200)
+        self.assertIn('href="/objects/555"', body)
+        self.assertIn('href="/objects/556"', body)
+        self.assertNotIn('href="/objects/6001"', body)
+        # Object type has no verified decode: never offered.
+        self.assertNotIn('name="type"', body)
+
+    def test_pagination_preserves_filters(self):
+        status, body = self._get("/items?class=2&page_size=2")
+        self.assertEqual(status, 200)
+        self.assertIn("capped at 2 per page", body)
+        self.assertIn('rel="next"', body)
+        m = re.search(r'rel="next" href="([^"]+)"', body)
+        self.assertIsNotNone(m)
+        self.assertIn("class=2", m.group(1))
+        self.assertIn("page=2", m.group(1))
+        status, page2 = self._get(html.unescape(m.group(1)))
+        self.assertEqual(status, 200)
+        self.assertIn('rel="prev"', page2)
+        self.assertIn("Page 2 of", page2)
+
+    def test_filtered_empty_state(self):
+        status, body = self._get("/quests?zone=33&level_min=99")
+        self.assertEqual(status, 200)
+        self.assertIn("0</strong> results matching these filters", body)
+        self.assertIn("No records match these filters", body)
+        self.assertIn('href="/quests">Clear the filters</a>', body)
+
+    def test_record_hrefs_answer_200(self):
+        for path in ("/items?class=2&page_size=3", "/quests?zone=12",
+                     "/spells?level_min=15", "/npcs?zone=10", "/objects?zone=12"):
+            with self.subTest(path=path):
+                status, body = self._get(path)
+                self.assertEqual(status, 200, path)
+                hrefs = sorted(set(re.findall(r'href="((?:/items|/quests|/spells|/npcs|/objects)/\d+)"', body)))
+                self.assertTrue(hrefs, path)
+                for href in hrefs:
+                    s, _ = self._get(href)
+                    self.assertEqual(s, 200, href)
+
+    def test_invalid_params_are_400_never_500(self):
+        bad = [
+            "/quests?zone=99999", "/quests?zone=abc", "/quests?level_min=abc",
+            "/quests?level_min=30&level_max=10", "/quests?page=0",
+            "/quests?page=abc", "/quests?page_size=0", "/quests?page_size=101",
+            "/quests?page_size=xyz", "/items?quality=99", "/items?class=x",
+            "/items?slot=-1", "/spells?class=99", "/spells?level_max=1.5",
+            "/npcs?zone=",  # empty zone is unset (form Any) -> overridden below
+        ]
+        for path in bad[:-1]:
+            with self.subTest(path=path):
+                status, body = self._get(path)
+                self.assertEqual(status, 400, path)
+                self.assertIn("Invalid filters", body)
+                self.assertIn('href="/' + path.split("?")[0].lstrip("/") + '">Clear the filters</a>', body)
+        # Empty select value = no filter (the form submits it for "Any").
+        status, _ = self._get("/npcs?zone=")
+        self.assertEqual(status, 200)
+
+    def test_unfiltered_indexes_still_list(self):
+        for path, needle in [("/quests", "/quests/9001"), ("/items", "/items/1000"),
+                             ("/spells", "/spells/1"), ("/npcs", "/npcs/111"),
+                             ("/objects", "/objects/555"), ("/zones", "/zones/10"),
+                             ("/dungeons", "/dungeons/36")]:
+            with self.subTest(path=path):
+                status, body = self._get(path)
+                self.assertEqual(status, 200, path)
+                self.assertIn(f'href="{needle}"', body)
+
+
+class TestBrowseOracleMode(BrowseBase):
+    def test_quest_side_filter(self):
+        status, body = self._get("/quests?side=1", self.oport)
+        self.assertEqual(status, 200)
+        self.assertIn("Alliance", body)
+        self.assertIn('href="/quests/9001"', body)
+        self.assertNotIn('href="/quests/9002"', body)
+        self.assertEqual(self._result_total(body), self._sql_count(
+            self.oracle, "SELECT COUNT(DISTINCT id) FROM quests WHERE side = 1"))
+        status, _ = self._get("/quests?side=9", self.oport)
+        self.assertEqual(status, 400)
+
+    def test_quest_zone_and_level(self):
+        status, body = self._get("/quests?zone=10&level_min=25", self.oport)
+        self.assertEqual(status, 200)
+        self.assertIn('href="/quests/9003"', body)
+        self.assertNotIn('href="/quests/9001"', body)
+        self.assertEqual(self._result_total(body), self._sql_count(
+            self.oracle, "SELECT COUNT(DISTINCT id) FROM quests "
+                         "WHERE zone = 10 AND level >= 25"))
+
+    def test_npc_level_range_filter(self):
+        status, body = self._get("/npcs?level_min=15", self.oport)
+        self.assertEqual(status, 200)
+        self.assertIn('href="/npcs/111"', body)   # range tops out at 21 >= 15
+        self.assertNotIn('href="/npcs/222"', body)
+        status, body = self._get("/npcs?level_max=10", self.oport)
+        self.assertEqual(status, 200)
+        self.assertIn('href="/npcs/222"', body)   # range starts at 5 <= 10
+        self.assertNotIn('href="/npcs/111"', body)
+
+    def test_object_zone_in_oracle_mode(self):
+        status, body = self._get("/objects?zone=12", self.oport)
+        self.assertEqual(status, 200)
+        self.assertIn('href="/objects/555"', body)
+        self.assertIn('href="/objects/556"', body)
+        self.assertNotIn('name="type"', body)
+
+
+if __name__ == "__main__":
+    unittest.main()
