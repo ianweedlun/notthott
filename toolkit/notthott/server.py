@@ -49,6 +49,7 @@ KIND_ROUTES = {
     "quest": "quests",
     "npc": "npcs",
     "object": "objects",
+    "zone": "zones",
     "item_set": "item-sets",
 }
 RATE_WINDOW_SECONDS = 60.0
@@ -595,7 +596,7 @@ _SHELL_JS = r"""
     });
   }
   var QUALITY = {0:'#9d9d9d',1:'#ffffff',2:'#1eff00',3:'#3d8fe8',4:'#b06ae8',5:'#ff8000'};
-  var ROUTES = {item: 'items', spell: 'spells', quest: 'quests', npc: 'npcs', object: 'objects', item_set: 'item-sets', dungeon: 'dungeons'};
+  var ROUTES = {item: 'items', spell: 'spells', quest: 'quests', npc: 'npcs', object: 'objects', zone: 'zones', item_set: 'item-sets', dungeon: 'dungeons'};
   var ICON_PREFIX = __ICONS_PREFIX__;
   function isQuestion(q) {
     return /\?\s*$/.test(q) || /^\s*(what|who|does|is|how|where|when|which|compare)\b/i.test(q);
@@ -1460,7 +1461,7 @@ def _search_totals_by_kind(
     'shown of total' per kind and agree with the headline total (GREEN-1)."""
     query = query.strip()
     if not query:
-        return {"item": 0, "spell": 0, "quest": 0, "npc": 0, "object": 0, "item_set": 0, "dungeon": 0}
+        return {"item": 0, "spell": 0, "quest": 0, "npc": 0, "object": 0, "item_set": 0, "dungeon": 0, "zone": 0}
     if fts_conn is not None:
         totals = _fts_totals_by_kind(fts_conn, query)
     else:
@@ -1478,6 +1479,7 @@ def _search_totals_by_kind(
     if wconn is not None:
         totals.update(_world_search_totals_by_kind(wconn, query))
     totals["dungeon"] = _dungeon_search_total(conn, query)
+    totals["zone"] = _zone_search_total(conn, query)
     return totals
 
 
@@ -1527,6 +1529,61 @@ def _item_set_search_total(conn: sqlite3.Connection, query: str) -> int:
         "SELECT COUNT(DISTINCT ID) FROM ItemSet WHERE Name_lang LIKE ? OR CAST(ID AS TEXT) = ?",
         (f"%{query}%", query),
     ).fetchone()
+    return int(row[0])
+
+
+def _zone_candidates(
+    conn: sqlite3.Connection, query: str, limit: int
+) -> list[tuple[str | None, int]]:
+    """Zone candidates from the client AreaTable, same tier ORDER BY.
+
+    Zones live in the client export (``AreaTable`` — the same layer the
+    ``/zones`` index and ``/zones/{id}`` pages read), not in the world DB,
+    which has no zones table. Cap-before-merge: the SQL is limited to
+    ``limit`` after ordering by exact ID, exact name, prefix, then ID, so
+    a best-tier zone cannot be crowded out by lower-ID substring matches
+    before merge_search_rows. Returns [] when the client table (or its
+    name column) is absent, mirroring ``_dungeon_candidates``.
+    """
+    query = query.strip()
+    if not query or not _has_table(conn, "AreaTable"):
+        return []
+    like = f"%{query}%"
+    prefix = f"{query}%"
+    try:
+        return [
+            (row["name"], int(row["id"]))
+            for row in conn.execute(
+                """
+                SELECT COALESCE(AreaName_lang, '') AS name, ID AS id
+                FROM AreaTable
+                WHERE AreaName_lang LIKE ? OR CAST(ID AS TEXT) = ?
+                ORDER BY
+                  (CAST(ID AS TEXT) = ?) DESC,
+                  (lower(COALESCE(AreaName_lang, '')) = lower(?)) DESC,
+                  (COALESCE(AreaName_lang, '') LIKE ?) DESC,
+                  ID
+                LIMIT ?
+                """,
+                (like, query, query, query, prefix, limit),
+            )
+        ]
+    except sqlite3.Error:
+        return []
+
+
+def _zone_search_total(conn: sqlite3.Connection, query: str) -> int:
+    """Every AreaTable zone matching *query*, before the cap (uncapped)."""
+    query = query.strip()
+    if not query or not _has_table(conn, "AreaTable"):
+        return 0
+    try:
+        row = conn.execute(
+            "SELECT COUNT(DISTINCT ID) FROM AreaTable WHERE AreaName_lang LIKE ? OR CAST(ID AS TEXT) = ?",
+            (f"%{query}%", query),
+        ).fetchone()
+    except sqlite3.Error:
+        return 0
     return int(row[0])
 
 
@@ -1589,6 +1646,9 @@ def _search_rows(
     _dungeon_cands = _dungeon_candidates(conn, query, limit)
     if _dungeon_cands:
         by_kind["dungeon"] = _dungeon_cands
+    _zone_cands = _zone_candidates(conn, query, limit)
+    if _zone_cands:
+        by_kind["zone"] = _zone_cands
     if wconn is not None:
         by_kind.update(_world_candidates(wconn, query, limit))
     return merge_search_rows(candidates_by_kind=by_kind, query=query, limit=limit)
@@ -1626,6 +1686,7 @@ def _search_total(
         ).fetchone()
         total = int(row[0])
         total += _dungeon_search_total(conn, query)
+        total += _zone_search_total(conn, query)
         if wconn is not None:
             total += _world_search_total(wconn, query)
         return total
@@ -1644,7 +1705,7 @@ def _search_total(
         """,
         (like, query, like, query, like, query),
     ).fetchone()
-    total = int(row[0]) + _dungeon_search_total(conn, query)
+    total = int(row[0]) + _dungeon_search_total(conn, query) + _zone_search_total(conn, query)
     if wconn is not None:
         total += _world_search_total(wconn, query)
     return total
@@ -1674,6 +1735,13 @@ def _merged_search_rows(
     dungeon = _dungeon_candidates(conn, query.strip(), limit)
     if dungeon:
         by_kind.setdefault("dungeon", []).extend(dungeon)
+    # Zones are explicitly bypassed around the FTS sidecar (which indexes
+    # only items/spells): candidates and totals come from the client
+    # AreaTable here, exactly like item_set/dungeon above, so a configured
+    # sidecar never silently drops zone rows.
+    zone = _zone_candidates(conn, query.strip(), limit)
+    if zone:
+        by_kind.setdefault("zone", []).extend(zone)
     if wconn is not None:
         world = _world_candidates(wconn, query.strip(), limit)
         for kind, candidates in world.items():
@@ -1690,6 +1758,7 @@ def _merged_search_total(
         total = fts.search_total(fts_conn, query)
         total += _item_set_search_total(conn, query)
         total += _dungeon_search_total(conn, query)
+        total += _zone_search_total(conn, query)
         if wconn is not None:
             total += _world_search_total(wconn, query)
         return total
@@ -1750,7 +1819,7 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
         if wconn is not None:
             idle_text = (
                 "traced to the pinned export. Search covers items, spells, quests, NPCs, "
-                "objects, and dungeons — quests, NPCs, and objects come from the QuestieDB world layer."
+                "objects, zones, and dungeons — quests, NPCs, and objects come from the QuestieDB world layer."
             )
         else:
             idle_text = (
@@ -1792,6 +1861,7 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
     n_objects = sum(1 for h in hits if h["kind"] == "object")
     n_item_sets = sum(1 for h in hits if h["kind"] == "item_set")
     n_dungeons = sum(1 for h in hits if h["kind"] == "dungeon")
+    n_zones = sum(1 for h in hits if h["kind"] == "zone")
     if total > len(rows):
         summary = (
             f"Showing <strong>{len(rows)}</strong> of <strong>{total}</strong> matching records "
@@ -1839,6 +1909,10 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
             f'<button type="button" class="tab" data-f="npc">NPCs<span class="cnt">{n_npcs} of {totals_by_kind.get("npc", n_npcs)}</span></button>'
             f'<button type="button" class="tab" data-f="object">Objects<span class="cnt">{n_objects} of {totals_by_kind.get("object", n_objects)}</span></button>'
             if wconn is not None else ""
+        )
+        + (
+            f'<button type="button" class="tab" data-f="zone">Zones<span class="cnt">{n_zones} of {totals_by_kind.get("zone", n_zones)}</span></button>'
+            if n_zones or totals_by_kind.get("zone") else ""
         )
         + (
             f'<button type="button" class="tab" data-f="dungeon">Dungeons<span class="cnt">{n_dungeons} of {totals_by_kind.get("dungeon", n_dungeons)}</span></button>'
