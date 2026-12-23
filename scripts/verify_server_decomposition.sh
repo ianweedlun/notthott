@@ -12,7 +12,11 @@ else
   PYTHON_BIN="python3"
 fi
 
-PORT="${VERIFY_PORT:-18141}"
+if [[ -n "${VERIFY_PORT:-}" ]]; then
+  PORT="$VERIFY_PORT"
+else
+  PORT="$("$PYTHON_BIN" -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
+fi
 BASE_URL="http://127.0.0.1:${PORT}"
 BASE_SHA="$("$PYTHON_BIN" -c 'import json; print(json.load(open("toolkit/tests/control_route_hashes.json"))["code_sha_env"])')"
 
@@ -29,7 +33,8 @@ trap cleanup EXIT
 
 (
   cd "$REPO_ROOT/toolkit"
-  NOTTHOTT_CODE_SHA="$BASE_SHA" "$PYTHON_BIN" -m notthott serve \
+  export NOTTHOTT_CODE_SHA="$BASE_SHA"
+  exec "$PYTHON_BIN" -m notthott serve \
     --db /home/ian/notthott-data/wowf-1.60.1.71619.sqlite \
     --world-db /home/ian/notthott-data/world-questie-5a68449a377a-v2.sqlite \
     --oracle /home/ian/notthott-data/oracle-v1-2026-12-23.sqlite \
