@@ -7811,15 +7811,12 @@ def _ask_dungeon_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str
         parts.append(f"{players} players")
 
     if parts:
-        main = f"{name} — {' · '.join(parts)}"
+        main = ", ".join(parts)
     else:
         main = f"{name} — level range not recorded"
 
     if lo is not None and hi is not None and players is not None:
-        body = (
-            f"{name} ({inst_type} #{ident}): level range {lo}–{hi}, "
-            f"group size {players} players (GroupFinderActivity, build {version})."
-        )
+        body = f"{name} (GroupFinderActivity, build {version})."
     elif gfa:
         rows_txt = "; ".join(
             f"{a.get('difficulty_name') or 'Activity ' + str(a.get('id'))}: "

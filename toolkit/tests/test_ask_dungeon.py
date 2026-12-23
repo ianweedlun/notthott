@@ -4,15 +4,18 @@ from __future__ import annotations
 
 import sqlite3
 import sys
+import tempfile
+import threading
 import unittest
+import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from notthott import ask  # noqa: E402
-from notthott.server import _ask_area_html, _ask_html, _ask_rare_html  # noqa: E402
-from scripts.density_budget import _MethodMParser  # noqa: E402
+from notthott.server import _ask_area_html, _ask_html, _ask_rare_html, make_server  # noqa: E402
+from scripts.density_budget import measure_html  # noqa: E402
 
 
 def _make_dungeon_db() -> sqlite3.Connection:
@@ -210,15 +213,31 @@ class DungeonLevelAskTests(unittest.TestCase):
         self.assertNotIn("/ask?q=", rare_html)
 
     def test_uldaman_answer_card_within_density_budget(self) -> None:
-        html = _ask_html(self.conn, "what level should I be for Uldaman?")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = Path(tmpdir) / "dungeon.sqlite"
+            audit_path = Path(tmpdir) / "audit.jsonl"
+            disk_conn = sqlite3.connect(str(db_path))
+            try:
+                self.conn.backup(disk_conn)
+            finally:
+                disk_conn.close()
+            srv = make_server(db_path, audit_path, "127.0.0.1", 0)
+            port = srv.server_address[1]
+            thread = threading.Thread(target=srv.serve_forever, daemon=True)
+            thread.start()
+            try:
+                url = f"http://127.0.0.1:{port}/ask?q=what+level+should+I+be+for+Uldaman%3F"
+                html = urllib.request.urlopen(url).read().decode("utf-8")
+            finally:
+                srv.shutdown()
+                srv.server_close()
+
         self.assertIn("41–51", html)
         self.assertIn("5 players", html)
         self.assertIn("GroupFinderActivity", html)
-        parser = _MethodMParser()
-        parser.feed(html)
-        parser.close()
-        reading_words = len(" ".join(parser.reading_parts).split())
-        self.assertLessEqual(reading_words, 141)
+        self.assertIn("build 1.60.1.71619", html)
+        reading_words = measure_html(html)["reading"]
+        self.assertLessEqual(reading_words, 142)
 
 
 if __name__ == "__main__":

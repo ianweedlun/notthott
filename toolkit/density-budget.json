@@ -116,6 +116,22 @@
       "max_dom": null
     },
     {
+      "route": "/ask?q=what+level+should+I+be+for+Uldaman%3F",
+      "label": "/ask dungeon level card",
+      "gate_type": "regression",
+      "after": null,
+      "now": {
+        "reading": 141,
+        "map_label_words": 0,
+        "hidden_in_closed_details": 57,
+        "dom": 198,
+        "closed_details": 1
+      },
+      "max_reading": 142,
+      "max_map_label_words": 0,
+      "max_dom": null
+    },
+    {
       "route": "/",
       "gate_type": "guard",
       "after": null,
