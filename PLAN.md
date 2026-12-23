@@ -435,6 +435,22 @@ Owner adopted ALL 6 `MODEL-VIEWER-BRIEF.md` §10 recommendations wholesale:
   (`ZONE-LEVEL-DERIVATION-BRIEF.md` §7.1). Prerequisite: Parity Slice 0 (rules v1.3) must land and
   be verified from disk (`oracle.py` `ORACLE_RULES_VERSION`) before the v1.4 bump is made.
 
+### Decision authority delegation to dwight — 2026-12-23 (owner, chat; approved as drafted)
+
+Owner delegates the following decisions to **dwight** (QA lead), revocable at any time:
+
+- **Brief open decisions** (e.g. O2–O5 of ZONE-LEVEL-DERIVATION-BRIEF §11) where the brief states a proposed default and evidence supports it.
+- **Evidence-backed product and copy choices** in the WoW domain.
+- **QA verdicts** on shipped surfaces.
+- **Gate, threshold, criterion, and density re-baseline changes**, subject to all of:
+  1. The change cites the measured value, the cause, and the QA report, and is logged with a date.
+  2. **amy co-signs** any change to a binding verifier criterion before it takes effect.
+  3. **Self-grading exclusion:** dwight may not decide a change to a gate that one of his own open QA verdicts depends on; such cases go to the owner.
+
+Remains **owner-only**, not delegated: rules-version bumps; risk acceptances (`OWNER-RISK-*.md`); scope; legal and ToS; escalation after two refused cycles on one card; any override of amy's BLESS/REFUSE on implementation cards.
+
+Every dwight decision is recorded in `DECISIONS-LOG.md` with its evidence, and the owner may overturn any entry. This ruling does not change any prior ruling in §17.
+
 ## 18. Roadmap to beat foreverdb.net — from 2026-12-22 evening (owner directive)
 
 **Where we actually stand** (deployed `a4aa5db` == `origin/main`, check-sha MATCH):
