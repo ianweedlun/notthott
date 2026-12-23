@@ -866,9 +866,9 @@ def quest(client_conn: sqlite3.Connection, wconn: sqlite3.Connection, quest_id: 
             "reputation_reward", "world:questie quests.reputation_reward",
             "reputation_reward_not_recorded")
         provenance["reputation_reward_named"] = (
-            na("derived", "derived: client Faction.Name_lang names for world:questie quests.reputation_reward faction ids", None, "reputation_reward_not_recorded")
+            _wprov("derived", "derived: client Faction.Name_lang names for world:questie quests.reputation_reward faction ids", client_version, "not_available", "reputation_reward_not_recorded", reasons["reputation_reward_not_recorded"], locale=m.get("locale"))
             if fields["reputation_reward_named"] is None else
-            ok("derived", "derived: client Faction.Name_lang names for world:questie quests.reputation_reward faction ids", client_version))
+            _wprov("derived", "derived: client Faction.Name_lang names for world:questie quests.reputation_reward faction ids", client_version, "available", locale=m.get("locale")))
     if v2["source_item_id"]:
         provenance["source_item_id"] = scalar_prov(
             "source_item_id", "world:questie quests.source_item_id",
@@ -2348,17 +2348,19 @@ def oracle_quest(client_conn: sqlite3.Connection, oconn: sqlite3.Connection,
             "amount": _amt,
         })
     fields["reputation_reward_named"] = _named_reps or None
+    # R3: the derived names come from the client Faction table, so the
+    # row carries the real client build/locale pins, never blanks.
     provenance["reputation_reward_named"] = (
         _wprov("derived",
                "derived: client Faction.Name_lang names for "
                "oracle:quests.reputation_rewards faction ids",
-               None, "available")
+               client_version, "available", locale=m.get("locale"))
         if _named_reps else
         _wprov("derived",
                "derived: client Faction.Name_lang names for "
                "oracle:quests.reputation_rewards faction ids",
-               None, "not_available", "reputation_not_recorded",
-               ORACLE_REASONS["reputation_not_recorded"])
+               client_version, "not_available", "reputation_not_recorded",
+               ORACLE_REASONS["reputation_not_recorded"], locale=m.get("locale"))
     )
 
     rewards_present, reward_entries = _oj(row["item_rewards"])

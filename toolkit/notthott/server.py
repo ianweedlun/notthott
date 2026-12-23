@@ -2341,11 +2341,133 @@ def _oracle_value_str(value: object) -> str:
     return str(value)
 
 
-def _oracle_drawer_rows(rec: dict) -> str:
+def _rep_conflict_pairs(value: object) -> list[tuple[int, object]]:
+    """Ledger reputation value -> [(faction_id, amount)] pairs.
+
+    Accepts the stored pair lists (`[[faction_id, amount], ...]`) and
+    dict entries (`{"faction"/"faction_id": id, "amount": n}`).
+    """
+    pairs: list[tuple[int, object]] = []
+    if not isinstance(value, list):
+        return pairs
+    for e in value:
+        if isinstance(e, (list, tuple)) and len(e) == 2 \
+                and isinstance(e[0], int) and not isinstance(e[0], bool):
+            pairs.append((e[0], e[1]))
+        elif isinstance(e, dict):
+            fid = e.get("faction_id", e.get("faction"))
+            if isinstance(fid, int) and not isinstance(fid, bool):
+                pairs.append((fid, e.get("amount")))
+    return pairs
+
+
+def _faction_name_map(conn: sqlite3.Connection | None,
+                      fids: list[int]) -> dict[int, str | None]:
+    """Client Faction.Name_lang by ID; {} when the table is absent."""
+    wanted = sorted({f for f in fids
+                     if isinstance(f, int) and not isinstance(f, bool)})
+    names: dict[int, str | None] = {}
+    if conn is None or not wanted:
+        return names
+    try:
+        has = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' "
+            "AND name = 'Faction'").fetchone()
+        if has is None:
+            return names
+        for fid in wanted:
+            row = conn.execute(
+                "SELECT Name_lang FROM Faction WHERE ID = ?", (fid,)).fetchone()
+            if row is not None:
+                names[fid] = row[0]
+    except sqlite3.Error:
+        return {}
+    return names
+
+
+def _rep_conflict_detail(c: dict, rec: dict,
+                         conn: sqlite3.Connection | None) -> str | None:
+    """Pair-level reputation conflict diff with faction names (R3).
+
+    Returns None when either ledger value is not a pair list, so the
+    caller falls back to the generic raw rendering. The raw ledger
+    values stay available in a sub-disclosure, never as the only
+    representation.
+    """
+    chosen = _rep_conflict_pairs(c.get("chosen_value"))
+    other = _rep_conflict_pairs(c.get("other_value"))
+    if not chosen and not other:
+        return None
+    names: dict[int, str | None] = {}
+    for e in (rec.get("fields") or {}).get("reputation_reward_named") or []:
+        if isinstance(e, dict) and isinstance(e.get("faction_id"), int):
+            names[e["faction_id"]] = e.get("faction_name")
+    for fid, name in _faction_name_map(
+            conn, [f for f, _ in chosen + other]).items():
+        if name:
+            names[fid] = name
+    chosen_layer = c.get("chosen_layer") or "—"
+    other_layer = c.get("other_layer") or "—"
+    cmap = dict(chosen)
+    omap = dict(other)
+    order = [f for f, _ in chosen] + [f for f, _ in other if f not in cmap]
+    items = ""
+    for fid in order:
+        name = names.get(fid)
+        if name:
+            label = (f'<a href="/factions/{fid}">{_qescape(str(name))}</a> '
+                     f"(faction ID {fid})")
+        else:
+            label = f"faction {fid} (name not resolved)"
+        if fid in cmap and fid in omap:
+            text = (f"{label}: chosen {_qescape(str(cmap[fid]))} · "
+                    f"also in {_qescape(str(other_layer))} "
+                    f"{_qescape(str(omap[fid]))}")
+        elif fid in cmap:
+            text = (f"{label}: chosen {_qescape(str(cmap[fid]))} · "
+                    f"not in the {_qescape(str(other_layer))} list")
+        else:
+            text = (f"{label}: also in {_qescape(str(other_layer))} "
+                    f"{_qescape(str(omap[fid]))} · not in the chosen list")
+        items += f"<li>{text}</li>"
+    detail = f"<ul>{items}</ul>"
+    chosen_pin = (f", build {_qescape(str(c['chosen_build']))}"
+                  if c.get("chosen_build") else "")
+    other_pin = (f", build {_qescape(str(c['other_build']))}"
+                 if c.get("other_build") else "")
+    detail += (
+        f"<p>Chosen ({_qescape(str(chosen_layer))}{chosen_pin}) and "
+        f"also-in ({_qescape(str(other_layer))}{other_pin}) are "
+        "whole-list comparisons from the Oracle ledger, not "
+        "per-faction alternatives: the chosen list is the single "
+        "synthesised value shown in the Reputation reward row; the "
+        "other list is the losing layer's whole list for this "
+        "field.</p>"
+    )
+    raw = (
+        f"also in {_qescape(str(other_layer))}: "
+        f"{_qescape(_oracle_value_str(c.get('other_value')))}"
+    )
+    if c.get("other_build"):
+        raw += f" · build {_qescape(str(c['other_build']))}"
+    raw += (
+        f"<br>chosen: {_qescape(str(chosen_layer))}: "
+        f"{_qescape(_oracle_value_str(c.get('chosen_value')))}"
+    )
+    if c.get("chosen_build"):
+        raw += f" · build {_qescape(str(c['chosen_build']))}"
+    detail += f"<details><summary>Raw ledger values</summary>{raw}</details>"
+    return detail
+
+
+def _oracle_drawer_rows(rec: dict,
+                        conn: sqlite3.Connection | None = None) -> str:
     """Conflicts-ledger + attribution rows for the provenance drawer.
 
     Empty outside oracle mode, so non-oracle pages are byte-identical.
     One line per conflicting field/other layer, never an option menu.
+    Reputation conflicts render a pair-level diff with faction names
+    (R3); other fields keep the raw ledger rendering.
     """
     if not rec.get("oracle"):
         return ""
@@ -2353,6 +2475,13 @@ def _oracle_drawer_rows(rec: dict) -> str:
     conflicts = rec.get("oracle_conflicts") or []
     if conflicts:
         for c in conflicts:
+            rep_detail = None
+            if c.get("field") == "reputation_rewards":
+                rep_detail = _rep_conflict_detail(c, rec, conn)
+            if rep_detail is not None:
+                rows += (f"<tr><th>{_qescape(c.get('field') or '—')}</th>"
+                         f"<td>{rep_detail}</td></tr>")
+                continue
             detail = (
                 f"also in {_qescape(c.get('other_layer') or '—')}: "
                 f"{_qescape(_oracle_value_str(c.get('other_value')))}"
@@ -2670,22 +2799,6 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
                 )
             prereq_html = f"<ul>{''.join(parts)}</ul>"
         rows.append(row("Prerequisites", "prereq", prereq_html))
-    # RED-10-1: when named reputation is populated (oracle path), the
-    # named row below renders it; the raw "faction <id>" block is only
-    # the fallback for records without names.
-    if "reputation_rewards" in fields and not fields.get("reputation_reward_named"):
-        reps = fields.get("reputation_rewards") or []
-        if (prov.get("reputation_rewards") or {}).get("status") == "not_available":
-            reps_html = _quest_na_html(prov.get("reputation_rewards") or {})
-        elif not reps:
-            reps_html = '<span class="muted">none recorded in the Oracle synthesis</span>'
-        else:
-            rep_text = ", ".join(
-                f"faction {e.get('faction')}: {e.get('amount')}"
-                for e in reps if isinstance(e, dict)
-            )
-            reps_html = _qescape(rep_text)
-        rows.append(row("Reputation reward", "reputation_rewards", reps_html))
     if "money" in fields:
         rows.append(row("Money reward", "money", scalar("money", fields.get("money"))))
     if "xp" in fields:
@@ -2699,23 +2812,68 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
         rows.append(row(
             "Start items", "start_items",
             typed_items_html(fields.get("start_items") or [], "start_items")))
-    reputation = fields.get("reputation_reward_named") or fields.get("reputation_reward")
-    if reputation:
-        pieces = []
-        for pair in reputation:
-            if isinstance(pair, dict):
-                fid, amount, fname = pair.get("faction_id"), pair.get("amount"), pair.get("faction_name")
-            elif isinstance(pair, (list, tuple)) and len(pair) == 2:
-                fid, amount, fname = pair[0], pair[1], None
+    # R3: exactly ONE reputation row per quest, from this single append
+    # site, whichever record shape is present (oracle
+    # reputation_rewards/reputation_reward_named, world-v2
+    # reputation_reward/reputation_reward_named, or honest nulls).
+    # Named pairs render as a list with faction names linked to
+    # /factions/{id}; unresolved names stay plain, never bare IDs
+    # presented as names.
+    rep_named = fields.get("reputation_reward_named")
+    if "reputation_rewards" in fields:
+        rep_key, rep_prov = "reputation_rewards", prov.get("reputation_rewards") or {}
+    elif "reputation_reward" in fields:
+        rep_key, rep_prov = "reputation_reward", prov.get("reputation_reward") or {}
+    elif rep_named:
+        rep_key, rep_prov = "reputation_reward_named", prov.get("reputation_reward_named") or {}
+    else:
+        rep_key, rep_prov = None, {}
+    if rep_key is not None:
+        if rep_prov.get("status") == "not_available":
+            rep_html = _quest_na_html(rep_prov)
+        else:
+            rep_pairs: list[tuple[object, object, object]] = []
+            for pair in rep_named or []:
+                if isinstance(pair, dict):
+                    rep_pairs.append((pair.get("faction_id"),
+                                      pair.get("amount"),
+                                      pair.get("faction_name")))
+                elif isinstance(pair, (list, tuple)) and len(pair) == 2:
+                    rep_pairs.append((pair[0], pair[1], None))
+            if not rep_pairs:
+                raw_reps = fields.get("reputation_rewards") \
+                    if "reputation_rewards" in fields \
+                    else fields.get("reputation_reward")
+                for e in raw_reps or []:
+                    if isinstance(e, dict) and isinstance(
+                            e.get("faction", e.get("faction_id")), int):
+                        rep_pairs.append((
+                            e.get("faction", e.get("faction_id")),
+                            e.get("amount"), None))
+                    elif isinstance(e, (list, tuple)) and len(e) == 2:
+                        rep_pairs.append((e[0], e[1], None))
+            if rep_pairs:
+                rep_items = ""
+                for fid, amount, fname in rep_pairs:
+                    amt = _qescape(str(amount))
+                    if fname and isinstance(fid, int) \
+                            and not isinstance(fid, bool):
+                        rep_items += (
+                            f'<li><a href="/factions/{fid}">'
+                            f"{_qescape(str(fname))}</a> "
+                            f"(faction ID {fid}): {amt}</li>")
+                    else:
+                        rep_items += (
+                            f"<li>faction {_qescape(str(fid))} "
+                            f"(name not resolved): {amt}</li>")
+                rep_html = f"<ul>{rep_items}</ul>"
+            elif "reputation_rewards" in fields:
+                rep_html = ('<span class="muted">none recorded in the '
+                            "Oracle synthesis</span>")
             else:
-                continue
-            if fname:
-                pieces.append(f"{fname} (faction ID {fid}): {amount}")
-            else:
-                pieces.append(f"faction {fid} (name not resolved): {amount}")
-        if pieces:
-            rows.append(row("Reputation reward", "reputation_reward",
-                            _qescape(", ".join(pieces))))
+                rep_html = ('<span class="muted">none recorded in the '
+                            "world layer</span>")
+        rows.append(row("Reputation reward", rep_key, rep_html))
     source_item = fields.get("source_item")
     source_item_id = fields.get("source_item_id")
     if source_item is not None:
@@ -2760,13 +2918,17 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
             f"{_qescape(p.get('source') or '—')} · layer {_qescape(p.get('layer') or '—')} · "
             f"build {_qescape(p.get('build') or '—')} · status {_qescape(p.get('status') or '—')}"
         )
+        if p.get("locale"):
+            detail = detail.replace(
+                " · status ",
+                f" · locale {_qescape(str(p['locale']))} · status ", 1)
         if p.get("status") == "not_available" and p.get("reason"):
             detail += f" · {_qescape(p['reason'])}"
         if p.get("caveat"):
             detail += f" · {_qescape(p['caveat'])}"
         prov_rows += f"<tr><th>{_qescape(fname)}</th><td>{detail}</td></tr>"
 
-    prov_rows += _oracle_drawer_rows(rec)
+    prov_rows += _oracle_drawer_rows(rec, conn)
 
     guide_html = ""
     guide_prov_rows = ""
@@ -2959,7 +3121,7 @@ def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str,
             detail += f" · {_qescape(p['reason'])}"
         prov_rows += f"<tr><th>{_qescape(fname)}</th><td>{detail}</td></tr>"
 
-    prov_rows += _oracle_drawer_rows(rec)
+    prov_rows += _oracle_drawer_rows(rec, conn)
 
     # No NPC/object list page exists, so the parent kind is plain text (QA-05).
     parent_label = "NPCs" if is_npc else "Objects"

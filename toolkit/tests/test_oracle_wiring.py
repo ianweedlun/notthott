@@ -304,6 +304,10 @@ class OracleQuestApiTest(OracleServeMixin, unittest.TestCase):
         self.assertEqual(f["reputation_reward_named"], [
             {"faction_id": 67, "faction_name": "Horde", "amount": 25}])
         self.assertEqual(prov["reputation_reward_named"]["status"], "available")
+        # R3: derived-name provenance carries the real client pins.
+        self.assertEqual(prov["reputation_reward_named"]["build"], "1.60.1.71542")
+        self.assertEqual(prov["reputation_reward_named"]["locale"], "enUS")
+        self.assertEqual(prov["reputation_reward_named"]["layer"], "derived")
         self.assertEqual(f["money"], 1234)
         self.assertEqual(prov["money"]["layer"], E)
         self.assertEqual(f["typed_objectives"],
@@ -431,6 +435,14 @@ class OraclePageTest(OracleServeMixin, unittest.TestCase):
         self.assertIn("also in world:polestar: Polestar Title", body)
         self.assertIn("also in world:polestar: [[67,250]]", body)
         self.assertIn("chosen: world:questie: Oracle Title", body)
+        # R3: reputation conflict renders a pair-level diff with faction
+        # names (raw JSON only inside the sub-disclosure) plus the
+        # whole-list-comparison statement.
+        self.assertIn('<a href="/factions/67">Horde</a> (faction ID 67): '
+                      "chosen 25 · also in world:polestar 250", body)
+        self.assertIn("whole-list comparisons", body)
+        self.assertIn("not per-faction alternatives", body)
+        self.assertIn("<summary>Raw ledger values</summary>", body)
         self.assertIn("GPL-3.0-only", body)
         self.assertIn(
             "Data from Efficient Games (https://efficient.games), "
@@ -446,6 +458,21 @@ class OraclePageTest(OracleServeMixin, unittest.TestCase):
         self.assertIn(
             "No conflicts recorded for this record in the Oracle ledger.", body)
 
+    def test_exactly_one_reputation_row(self):  # R3 regression
+        label = '<span class="fl">Reputation reward</span>'
+        status, body = self._get("/quests/9001", self.port)
+        self.assertEqual(status, 200)
+        self.assertEqual(body.count(label), 1)
+        # List form with the faction name linked to its record page.
+        self.assertIn('<ul><li><a href="/factions/67">Horde</a>', body)
+        # Derived-name provenance row carries the real client pins.
+        self.assertIn("build 1.60.1.71542 · locale enUS", body)
+        # No-rep quest: still exactly one row, honest not-available voice.
+        status, quiet = self._get("/quests/9002", self.port)
+        self.assertEqual(status, 200)
+        self.assertEqual(quiet.count(label), 1)
+        self.assertIn('<span class="missing">not available</span>', quiet)
+
     def test_npc_page_drawer_ledger(self):
         status, body = self._get("/npcs/301", self.port)
         self.assertEqual(status, 200)
@@ -455,7 +482,7 @@ class OraclePageTest(OracleServeMixin, unittest.TestCase):
     def test_quest_page_reading_path_resolves_names(self):  # RED-10-1/2
         status, body = self._get("/quests/9001", self.port)
         self.assertEqual(status, 200)
-        self.assertIn("Horde (faction ID 67): 25", body)
+        self.assertIn('<a href="/factions/67">Horde</a> (faction ID 67): 25', body)
         self.assertIn("Garrick's Head", body)
         self.assertIn('<a href="/quests/8999">Prereq Title</a>', body)
         self.assertIn("(any one of these)", body)
