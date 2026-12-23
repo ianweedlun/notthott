@@ -1485,7 +1485,12 @@
               "client",
               "api",
               "world",
-              "derived"
+              "derived",
+              "world:questie",
+              "world:polestar",
+              "world:eglink",
+              "oracle",
+              "blizzard_api"
             ]
           },
           "source": {
