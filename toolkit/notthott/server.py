@@ -1991,6 +1991,48 @@ def _model_manifest(models_dir: str) -> dict[int, dict]:
     return rows
 
 
+_MODEL_FILE_CONTENT_TYPES = {
+    ".glb": "model/gltf-binary",
+    ".gltf": "model/gltf+json",
+    ".png": "image/png",
+    ".bin": "model/gltf-binary",
+}
+_MODEL_FILE_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*\.(?:glb|gltf|png|bin)")
+
+
+def _model_file_index(models_dir: str) -> dict[str, str]:
+    """Exact manifest-covered file name -> manifest sha256 (Slice 2, brief §5).
+
+    A name is servable only when a manifest row covers it: the row's primary
+    ``file`` (sha from the row) or an entry in the row's ``files`` list (sha
+    from that entry). Rows are the ``exported`` rows from ``_model_manifest``
+    plus pre-schema spike rows (no ``status`` field but a ``files`` list);
+    any other status is never served. Names without a manifest sha256 are
+    omitted — no sha, no ETag, no serve.
+    """
+    if not models_dir:
+        return {}
+    index: dict[str, str] = {}
+    for row in _model_manifest(models_dir).values():
+        name, sha = row.get("file"), row.get("sha256")
+        if name and sha and _MODEL_FILE_NAME_RE.fullmatch(str(name)) and ".." not in str(name):
+            index[str(name)] = str(sha)
+    try:
+        data = json.loads((Path(models_dir) / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return index
+    for key, row in (data.get("models") or {}).items():
+        if not isinstance(row, dict) or row.get("status") not in (None, "exported"):
+            continue
+        for entry in row.get("files") or []:
+            if not isinstance(entry, dict):
+                continue
+            name, sha = entry.get("name"), entry.get("sha256")
+            if name and sha and _MODEL_FILE_NAME_RE.fullmatch(str(name)) and ".." not in str(name):
+                index[str(name)] = str(sha)
+    return index
+
+
 _MODEL_VIEWER_JS = r"""
 <script type="importmap">{"imports":{"three":"/vendor/three.module.min.js","three/addons/":"/vendor/addons/"}}</script>
 <script type="module">
@@ -8094,22 +8136,34 @@ class SliceHandler(BaseHTTPRequestHandler):
                 self._send_bytes(200, icon_data, "image/png", icon_headers)
                 return
 
-            model_match = re.fullmatch(r"/model-files/(\d+)\.glb", path)
-            if model_match:
-                fdid = int(model_match.group(1))
-                row = _model_manifest(self.models_dir).get(fdid) if self.models_dir else None
-                candidate = Path(self.models_dir) / f"{fdid}.glb" if (self.models_dir and row) else None
-                if candidate is None or not candidate.is_file():
+            if path.startswith("/model-files/"):
+                # Slice 2 (brief §5): exact manifest-covered names only —
+                # no row, no serve. No directory listing, no traversal
+                # (anything else under the prefix is an explicit 404),
+                # no Content-Disposition, no range/seek handling.
+                name = path[len("/model-files/"):]
+                sha = _model_file_index(getattr(self, "models_dir", "")).get(name)
+                candidate = Path(self.models_dir) / name if (self.models_dir and sha) else None
+                data = None
+                if (candidate is not None and ".." not in name
+                        and _MODEL_FILE_NAME_RE.fullmatch(name)
+                        and candidate.is_file()
+                        and candidate.resolve().parent == Path(self.models_dir).resolve()):
+                    data = candidate.read_bytes()
+                    if hashlib.sha256(data).hexdigest() != sha:
+                        data = None
+                if data is None:
                     self._send_html(404, _html_page("Not found", "<p>Not found.</p>"))
                     return
-                data = candidate.read_bytes()
-                etag = '"' + str(row.get("sha256") or hashlib.sha256(data).hexdigest()) + '"'
+                etag = '"' + str(sha) + '"'
+                content_type = _MODEL_FILE_CONTENT_TYPES.get(Path(name).suffix, "model/gltf-binary")
                 headers = {"Cache-Control": "public, max-age=31536000, immutable", "ETag": etag}
                 inm = self.headers.get("If-None-Match", "")
-                if etag in [t.strip() for t in inm.split(",")] or "*" in inm:
-                    self._send_bytes(304, b"", "model/gltf-binary", headers)
+                inm_tokens = {t.strip().removeprefix("W/") for t in inm.split(",")}
+                if etag in inm_tokens or "*" in inm_tokens:
+                    self._send_bytes(304, b"", content_type, headers)
                     return
-                self._send_bytes(200, data, "model/gltf-binary", headers)
+                self._send_bytes(200, data, content_type, headers)
                 return
 
             vendor_match = re.fullmatch(r"/vendor/((?:addons/(?:loaders|utils)/)?[A-Za-z0-9_.-]+\.js)", path)

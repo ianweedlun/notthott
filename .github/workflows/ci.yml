@@ -91,6 +91,13 @@ jobs:
         if: steps.code.outputs.changed == 'true'
         run: cd toolkit && python -m unittest discover -s tests -v
 
+      - name: Model asset gate (manifest integrity + GLB sample + corrupt control)
+        if: steps.code.outputs.changed == 'true'
+        # The artifacts store lives outside git (no model bytes in repo):
+        # where it is absent this prints SKIP for the store checks and still
+        # runs the corrupted-GLB positive control, which must fail validation.
+        run: python toolkit/scripts/validate_model_assets.py
+
       - name: Clean-env packaging smoke
         if: steps.code.outputs.changed == 'true'
         run: bash scripts/smoke_install.sh

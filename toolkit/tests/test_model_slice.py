@@ -28,6 +28,13 @@ from notthott import server  # noqa: E402
 from notthott.server import make_server  # noqa: E402
 
 GLB_BYTES = b"glTF-synthetic-fixture-bytes"
+GLTF_BYTES = b'{"asset":{"version":"2.0"},"buffers":[{"uri":"113750.bin"}]}'
+BIN_BYTES = b"synthetic-buffer-bytes"
+PNG_BYTES = b"\x89PNG\r\n\x1a\nsynthetic-texture"
+
+
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
 
 
 def make_model_db(path: str) -> None:
@@ -71,6 +78,9 @@ def make_models_dir(path: Path) -> str:
     sha = hashlib.sha256(GLB_BYTES).hexdigest()
     for fdid in (148234, 126061):
         (path / f"{fdid}.glb").write_bytes(GLB_BYTES)
+    (path / "113750.gltf").write_bytes(GLTF_BYTES)
+    (path / "113750.bin").write_bytes(BIN_BYTES)
+    (path / "113750-lod1.png").write_bytes(PNG_BYTES)
     manifest = {
         "build": "1.60.1.71542",
         "models": {
@@ -87,6 +97,21 @@ def make_models_dir(path: Path) -> str:
                 "build_pin": "build=1.60.1.71542 locale=enUS layer=base",
             }
             for fdid in (148234, 126061)
+        } | {
+            "113750": {
+                "fdid": 113750,
+                "status": "exported",
+                "kind": "wmo",
+                "format": "gltf",
+                "file": "113750.gltf",
+                "bytes": len(GLTF_BYTES),
+                "sha256": _sha(GLTF_BYTES),
+                "files": [
+                    {"name": "113750.gltf", "role": "model", "bytes": len(GLTF_BYTES), "sha256": _sha(GLTF_BYTES)},
+                    {"name": "113750.bin", "role": "buffer", "bytes": len(BIN_BYTES), "sha256": _sha(BIN_BYTES)},
+                    {"name": "113750-lod1.png", "role": "texture", "bytes": len(PNG_BYTES), "sha256": _sha(PNG_BYTES)},
+                ],
+            },
         },
         "negative_controls": [
             {"id": 733, "kind": "item", "status": "no-model-in-export", "display_rows": 0},
@@ -145,6 +170,63 @@ class ModelSliceTests(unittest.TestCase):
                      "/model-files/../manifest.json", "/api/v1/assets/148234.glb"):
             status, _, _ = self.fetch(path)
             self.assertEqual(status, 404, path)
+
+    def test_gltf_bin_png_served_with_types_and_per_file_etags(self):
+        cases = [
+            ("/model-files/113750.gltf", GLTF_BYTES, "model/gltf+json"),
+            ("/model-files/113750.bin", BIN_BYTES, "model/gltf-binary"),
+            ("/model-files/113750-lod1.png", PNG_BYTES, "image/png"),
+        ]
+        for path, expected, content_type in cases:
+            status, headers, body = self.fetch(path)
+            self.assertEqual(status, 200, path)
+            self.assertEqual(body, expected, path)
+            self.assertEqual(headers.get("Content-Type"), content_type, path)
+            self.assertEqual(headers.get("ETag"), f'"{_sha(expected)}"', path)
+            self.assertIn("immutable", headers.get("Cache-Control") or "", path)
+            self.assertNotIn("attachment", headers.get("Content-Disposition") or "", path)
+
+    def test_traversal_listing_and_unregistered_file_404(self):
+        models_dir = Path(self.tmp.name) / "models"
+        (models_dir / "424242.glb").write_bytes(GLB_BYTES)  # on disk, not in manifest
+        for path in ("/model-files/..%2f..%2fetc/passwd", "/model-files/",
+                     "/model-files/424242.glb", "/model-files/148234.glb.zip",
+                     "/model-files/manifest.json"):
+            status, _, _ = self.fetch(path)
+            self.assertEqual(status, 404, path)
+
+    def test_range_header_serves_full_body_no_seek(self):
+        status, _, body = self.fetch("/model-files/148234.glb", {"Range": "bytes=0-3"})
+        self.assertEqual(status, 200)
+        self.assertEqual(body, GLB_BYTES)
+
+    def test_file_whose_bytes_mismatch_manifest_sha_not_served(self):
+        root = Path(self.tmp.name) / "bad-models"
+        root.mkdir(exist_ok=True)
+        (root / "148234.glb").write_bytes(b"tampered-bytes")
+        (root / "manifest.json").write_text(json.dumps({"models": {"148234": {
+            "fdid": 148234, "status": "exported", "file": "148234.glb",
+            "sha256": _sha(GLB_BYTES)}}}), encoding="utf-8")
+        httpd = make_server(self.db, str(root / "audit.jsonl"), "127.0.0.1", 0,
+                            models_dir=str(root))
+        port = httpd.server_address[1]
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with urllib.request.urlopen(
+                    f"http://127.0.0.1:{port}/model-files/148234.glb", timeout=10) as resp:
+                status = resp.status
+        except urllib.error.HTTPError as exc:
+            status = exc.code
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+        self.assertEqual(status, 404)
+
+    def test_cli_models_dir_default_is_artifacts_store(self):
+        from notthott import cli
+        args = cli._build_parser().parse_args(["serve", "--db", "unused.sqlite"])
+        self.assertEqual(args.models_dir, "/home/ian/notthott-artifacts/models-71542")
 
     def test_vendor_three_served(self):
         status, headers, body = self.fetch("/vendor/three.module.min.js")

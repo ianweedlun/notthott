@@ -1040,6 +1040,49 @@ paths:
             text/html:
               schema:
                 type: string
+  /model-files/{name}:
+    get:
+      operationId: getModelFile
+      summary: Get a manifest-registered model file (display only)
+      description: >-
+        Serves one same-origin model file from the read-only
+        `--models-dir` sidecar store (default
+        `/home/ian/notthott-artifacts/models-71542`), only when a current
+        manifest row covers the exact name — no row, no serve (404). This
+        is a static sidecar route, not a toolkit API route: there is no
+        `/api/v1/assets/*` namespace, no directory listing, no bulk/zip
+        endpoint, and no `Content-Disposition: attachment` (streaming is
+        display only, owner ruling 4). Responses carry
+        `Cache-Control: public, max-age=31536000, immutable` and a strong
+        `ETag` equal to the manifest sha256; `If-None-Match` yields `304`
+        with no body.
+      parameters:
+        - name: name
+          in: path
+          required: true
+          description: Exact manifest-registered file name (e.g. `148234.glb`, `113750.gltf`, `113750-lod1.png`).
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Manifest-registered model file
+          content:
+            model/gltf-binary:
+              schema:
+                type: string
+                format: binary
+            model/gltf+json:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+        '304':
+          description: Not modified (If-None-Match matched the manifest sha256 ETag)
+        '404':
+          description: No manifest row covers this name, unsafe name, or stored bytes do not match the manifest sha256
 components:
   schemas:
     Error:

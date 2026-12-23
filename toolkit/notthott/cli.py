@@ -68,7 +68,7 @@ def _build_parser() -> argparse.ArgumentParser:
     ps.add_argument("--world-db", default=None, help="optional QuestieDB world-layer SQLite (read-only; enables quest detail)")
     ps.add_argument("--oracle", dest="oracle_db", default=None, help="optional Oracle synthesis SQLite (read-only; quest/NPC/object pages+API read synthesised fields instead of the world layer)")
     ps.add_argument("--icons-dir", default=None, help="optional directory of <fileDataID>.png icons served same-origin at /icons/ (display-only client art; default none)")
-    ps.add_argument("--models-dir", default=None, help="optional model sidecar directory (manifest.json + <fileDataID>.glb) served same-origin at /model-files/ (display-only; default none)")
+    ps.add_argument("--models-dir", default="/home/ian/notthott-artifacts/models-71542", help="model sidecar directory (manifest.json + exported model files) served same-origin at /model-files/ (read-only, manifest-gated, display-only; default: %(default)s)")
     ps.add_argument("--polestar-db", default=None, help="optional world:polestar SQLite (read-only; quest guide structure/rewards; env NOTTHOTT_POLESTAR_DB)")
     ps.add_argument("--eglink-db", default=None, help="optional world:eglink SQLite (read-only; quest guide text/money; env NOTTHOTT_EGLINK_DB)")
     ps.add_argument("--annot-db", default=None, help="optional annot:cjber SQLite (read-only; dungeon entrance pins on zone maps; env NOTTHOTT_ANNOT_DB)")
