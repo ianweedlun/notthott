@@ -132,3 +132,19 @@ if every round runs it and diffs it.
 2. **Gap probe + matrix diff** — run `toolkit/scripts/live_gap_probe.py --base-url <live> --sample 3`; diff kind×surface against the last sweep report (baseline: QA-GAP-SWEEP-01, 9 MISSING as listed above). A cell flipped OK→MISSING is a RED; a MISSING cell with no fix card on the board is a GAP-RED. Spot-check ≥6 of the probe's OK cells by hand.
 3. **Unannounced player-question parity pass** — take one FEATURES.md "query" row on a surface the last card did NOT touch, type it through the omnibar as a user would, and record question → answered in ≤2 interactions → dead-end. Every dead-end is a finding (classed per §4 rules above).
 4. **Detector baseline diff** — `impeccable detect` on one swept URL at 1440×900 and 390×844; diff against the standing baseline; new findings triaged in the report.
+
+---
+
+## Triage — QA-GAP-SWEEP-01 (appended 2026-12-23 by orchestrator, t_bdbfb12e; findings above are untouched)
+
+| Finding | Adjudication | Card / closed-by |
+| --- | --- | --- |
+| GAP-RED-1 (zone.search_api + search_tab + omnibar) | Fix already in flight at triage time — closed-by, not duplicated | t_11d911d5 → land t_d1c727aa |
+| GAP-RED-2 (faction + reputation.search_api + search_tab) | Fixable now — one fix card with the sweep's repro; same mechanism as GAP-RED-1 (`_world_candidates` + search-page tabs) | bender t_b45bc2dc |
+| probe cell zone.record_api (report §2: 404, cited in §4 as spec-fixed) | Re-measured 2026-12-23 at deploy 1ca7637: **missing route, not a docs slip** — no `api/v1/zones` handler in `server.py`, `/api/v1/zones/44` and `/api/v1/zone/44` → 404 while HTML `/zones/44` → 200. The t_7e99cfee spec fix removed the wrong docs; the API is genuinely unbuilt. Re-filed as a fix | folded into bender t_b45bc2dc |
+| GAP-YELLOW-1 (item/npc.media_model — no 3D anywhere) | Brief already cut; gate the build slices on it, do not re-decide scope (owner rulings 2026-12-23 recorded on the brief card: first set 1,000 item + 500 creature FDIDs, vendored three.js, `no-model-in-export` wording, 71542-pinned) | fry t_413a6b35 (done) + its slice chain |
+| GAP-YELLOW-2 (ask area intent fails multi-word zone questions) | Fixable now — bounded parser fix; per repo rules the ask eval gains new rows, no expectations loosened | bender t_66e315de |
+| GAP-YELLOW-3 (no rare-creature layer/designation) | Needs a brief — data source in the pinned export is unmeasured; owner decides ask-intent inclusion | fry t_9509bada |
+| Cited-not-refiled (drop sources, vendors/trainers, zone/dungeon depth) | Stand as cited — carded in FEATURES §4/§5 and parent card; no new cards | unchanged |
+
+Standing: **QA GAP SWEEP 02** cut as t_45fb4848 (dwight, priority 8, gated on the fix batch t_b45bc2dc + t_66e315de): probe first, diff matrix vs this report, every MISSING→OK flip must match a fix card. Sweep requirement made standing in PLAN.md §18 (dated amendment 2026-12-23). Report itself landed as PR #114 (merge 1ca7637); deployed by the orchestrator 2026-12-23, check-sha MATCH.
