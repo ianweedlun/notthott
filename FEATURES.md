@@ -410,7 +410,7 @@ that degrades to HTML list without JS.
 | **Coverage + gap dashboard** — "what do we know, what is missing, from which layer?" | Beat | Held: live manifest gaps (13 total / 6 open / 6 accepted / 1 tool limitation observed; `layers` block stale — see note below), `import_meta`, `gaps.py`, `PAGES.md` census; pending Polestar `index.json` 21 coverage counters + hashes, EG Link `lastCollectedOn` per dataset | Per-row source is absent in Polestar (layer-level only); coverage counters can be gamed if definitions change; must state build + retrieved_at | S–M / 1–2 |
 | **Corrections workflow v2** — "I found a wrong value, here is the source" | Beat / parity on public log | Held: `POST /corrections`, review queue `/admin/corrections`, append-only JSONL with audit_id; CORS GET/HEAD only; source form already server-rendered | Public corrections log (read-only) needs a policy for showing reviewer names/sources; no accounts means no reputation points; browser cross-origin POST is impossible by design | S / 2 |
 | **Data-release changelog** — "what changed in the dataset, not the game?" | Beat | Held: `import_meta`, pinned commits/tags, Polestar `CHANGELOG.md`/release tags, hash checks; re-pin cadence is an owner decision | Needs a written data-release id shown in manifest + pages; no public data release yet | S / 1–2 |
-| **Multi-layer conflict views** — "QuestieDB says X, Polestar says Y, client says Z" | Beat (no comparable view observed) | Measured in `DEEP-SPIKE-POLESTAR-FOREVER-DB.md` §8: 77 ours-only quests removed by Polestar; 7 title conflicts; 1,850 rep conflicts; 24 giver / 13 finisher conflicts; 360 NPC level-range differences; 23 object quest-link conflicts; 1,652 item-name differences (vs our pre-correction raw, not independent); 2,812/2,812 shared item reward pairs identical; 648 objective-text gap unchanged; Polestar adds typed objectives for 2,621 shared quests (466 of the 648) | **No per-row source in Polestar**; many shared values derive from QuestieDB itself (not independent validation); 5 owner decisions must be ruled first (`GOAL-NEXT.md`); do not merge silently | M / 2 |
+| **Multi-layer conflict views** — "QuestieDB says X, Polestar says Y, client says Z" | Beat (no comparable view observed) | Measured in `DEEP-SPIKE-POLESTAR-FOREVER-DB.md` §8: 77 ours-only quests removed by Polestar; 7 title conflicts; 1,850 rep conflicts; 24 giver / 13 finisher conflicts; 360 NPC level-range differences; 23 object quest-link conflicts; 1,652 item-name differences (vs our pre-correction raw, not independent); 2,812/2,812 shared item reward pairs identical; 648 objective-text gap unchanged; Polestar adds typed objectives for 2,621 shared quests (466 of the 648) | **No per-row source in Polestar**; many shared values derive from QuestieDB itself (not independent validation); 5 owner decisions **ruled 2026-12-22** (`PLAN.md` §17, `ORACLE.md` rules v1 — synthesis, not option menus); do not merge silently | M / 2 |
 | **Observed bug to fix while touching manifest:** live `/api/v1/manifest` says `layers.world: "not_wired"` while `/api/v1/quests/5` and `/api/v1/npcs/1` return 200 with world data (V 2026-12-22) | Bug | server manifest code | Small honesty fix; include when wiring layers | XS / 1 |
 
 ### D. Tools
@@ -500,12 +500,10 @@ and **owner decisions**.
   26,039 items; 38,105 item sources (1,774 items, 26,525 with chance); 59 `ui_map` frames; 3,290 mechanics; 2,345 steps.
   Conflicts: 77 removed quests; 7 titles; 1,850 rep; 24/13 giver/finisher; 360 NPC level; 23 object links; 1,652 item
   names vs our pre-correction raw (not independent); shared item rewards 2,812/2,812 identical; 648 text gap stays.
-- **Pending:** import `t_888fc35f` (ready); wiring `t_2a1bd3d0` (gated on `t_253fb08a` + `t_888fc35f`); owner rules
-  from `GOAL-NEXT.md` (both values vs prefer one; rep display source; text vs typed objectives; CC BY own-layer scope;
-  re-pin cadence).
+- **Pending:** import `t_888fc35f` (ready); wiring `t_2a1bd3d0` (gated on `t_253fb08a` + `t_888fc35f`); owner rules **ruled 2026-12-22** (`PLAN.md` §17, `ORACLE.md` v1): synthesis one-value-per-field, rep multi-faction primary, typed objectives + text fallback, CC BY own layer included, re-pin every data release.
 - **Demand evidence needed:** QA task "show me where QuestieDB and Polestar disagree for quest X"; add ask eval row
   later if a `which source` question is exposed.
-- **Owner decisions:** the five open Polestar rulings + whether the conflict panel is visible by default or behind a
+- **Owner decisions:** the five Polestar rulings **ruled 2026-12-22** (see above). Still open: whether the conflict panel is visible by default or behind a
   "sources" disclosure on 390px.
 
 ### 6.3 Ask-with-graphics `area` intent
@@ -601,9 +599,10 @@ and **owner decisions**.
 
 ## 8. Open decisions (owner must rule)
 
-1. **Polestar conflict policy (5 rulings in `GOAL-NEXT.md`):** both values + layer chips vs prefer one per field;
-   reputation display source (our multi-faction list vs Polestar per-row, 1,850 conflicts); objective text vs typed
-   structure; CC BY 4.0 own-layer (mechanics/steps) in scope now or GPL core only; re-pin cadence.
+1. **Polestar conflict policy — RULED 2026-12-22** (`PLAN.md` §17, `ORACLE.md` rules v1): synthesis with one
+   value per field (not option menus); reputation display = our multi-faction list primary; objectives = typed
+   structure + text fallback; CC BY 4.0 own layer in scope; re-pin every data release. (Was "5 rulings in
+   `GOAL-NEXT.md`" — superseded.)
 2. **Map art/projection boundary:** confirm sidecar-hosted client map art (same pattern as icons), which pin layers
    ship in v0, and coordinate wording.
 3. **PTR on the live site:** may `/changes` expose the 1.60.2 PTR diff behind a visible product/namespace switch?
@@ -679,7 +678,8 @@ and art sidecar. Do not start both as one card.
   200; `/api/v1/items/19019` 200; `/api/v1/quests/5` 200; `/api/v1/npcs/1` 200; `/api/v1/zones/12` 404;
   `/openapi.yaml` 404; `/corrections` 200.
 - Reports read: `PAGES.md`, `TOOLS-LANDSCAPE.md`, `DEEP-SPIKE-POLESTAR-FOREVER-DB.md` (esp. §8–11),
-  `WORLD-LAYER-SPIKE-V2.md`, `ASK-ENGINE-SPIKE-SPEC.md`, `PLAN.md` §15–16, `GOAL-NEXT.md`,
+  `WORLD-LAYER-SPIKE-V2.md`, `ASK-ENGINE-SPIKE-SPEC.md`, `PLAN.md` §15–16, `GOAL.md` (standing goal),
+  `GOAL-NEXT.md` (superseded 2026-12-23),
   `toolkit/validation/UPGRADE-DIFF-02-PTR.md`.
 
 *End of brief. No code, schema, OpenAPI, eval CSV, PLAN.md or PAGES.md line was changed. Next step: owner rules the
