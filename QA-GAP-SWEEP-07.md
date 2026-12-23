@@ -138,3 +138,47 @@ Findings this round: **0 RED, 0 GAP-RED, 1 GAP-YELLOW** (`GAP-SWEEP-07-YELLOW-1`
 ## Triage
 
 _Placeholder — adjudicated by the orchestrator (appended later). Earlier sweeps' verdicts are dated evidence records and were not edited._
+
+---
+
+## Triage footer (orchestrator, 2026-12-23)
+
+_Adjudicated by the orchestrator (`t_32882979`, 2026-12-23). The dated verdict above is unchanged;
+this footer is append-only._
+
+**Verdict recorded: PASS — accepted.** Deploy-SHA gate MATCH on the authoritative successor head
+`84552bd41651041a76fde189409778452c635dc710a1cac7a68200f234738562` (build 1.60.1.71619, key 2544a6cb…,
+enUS, exported 2026-12-23T16:05:06Z, oracle rules v1.3). The mid-run `90a6535`→`84552bd` move was
+docs-only PR #173 cadence, not drift; the sweep was fully re-probed on the successor head with MATCH.
+
+**Flip accounting (card-body rule "every MISSING→OK flip names its fix card"): ZERO flips** — 66 OK /
+32 N-A / 2 MISSING vs baseline QA-GAP-SWEEP-04.md, 0 OK→MISSING regressions, 0 MISSING→OK flips.
+**Therefore there is no MISSING→OK flip to name a fix card for.** The batch candidates `t_e78212d8`
+(Slice 1 impl) + `t_672f2fd7` (land+deploy, PR #172) added no kind×surface cell — drop sources is a
+section/field on existing `/items/{id}` + API, and `/coverage` is a meta-surface outside the matrix,
+both stated explicitly in the report rather than forced into a cell.
+
+Adjudication of every finding:
+
+- **GAP-SWEEP-07-YELLOW-1** (no ask intent for the FEATURES.md §5A reputation query row; dead end in
+  ≤2 interactions on `/reputation`, honest not_found answer, hub + records live): **ACCEPTED AS
+  NOT-A-FAILURE / carried, not a new defect.** The §5A line 382 "Reputation" row is already
+  "Parity needed (partial)" with an un-ruled model-conflict owner question; an ask intent for it is a
+  feature-lane decision, not a QA regression, and honesty is preserved (no invented mapping). No fix
+  card cut for it; recorded here so it is not re-filed as a RED next round.
+- **GAP-SWEEP-04-YELLOW-1**: FIXED on the deployed sha (dungeon.level intent), already carded
+  `t_fbb7da02` / `t_62e35d1b`; QA-UX-ROUND-35 GREEN re-attack.
+- **GAP-SWEEP-03-YELLOW-1**: still fixed (`t_946d8b5a` / `t_b0fbe287`).
+- **GAP-SWEEP-02-YELLOW-1** (check-sha short-sha tooling): still open, tooling not a site defect —
+  carried, full 64-hex workaround used throughout; not re-filed.
+- **`media_model` PARTIAL (2 MISSING cells)**: unchanged, carried under `t_413a6b35` /
+  MODEL-VIEWER-BRIEF.md; not re-filed.
+- **v1.3 oracle swap standing YELLOWs**: rare-layer + zone-level no honest-unavailable regression on
+  the deployed sha; no fix cards needed.
+- **Detector (2 flat-type-hierarchy advisories)**: known accepted advisory class triaged with the
+  `/items/6292` control; no ticket.
+
+**Verdict consequences:** 0 RED / 0 GAP-RED, so no rollback, no fix chain from this sweep. The
+drop-sources REFUSED RED comes from the sibling QA-UX-ROUND-38 (`t_ebbaf317`), adjudicated in its
+own §Triage footer and handled by fix card `t_1f3416a1` → land `t_d40ea4a5` → QA-UX-ROUND-40
+(`t_f2d42295`) → triage (`t_a4f16ff8`). Deploy gate at triage time: check-sha MATCH, public URL 200.
