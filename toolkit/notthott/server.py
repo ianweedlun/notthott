@@ -218,7 +218,8 @@ _SHELL_CSS = """
     border-radius: 6px; padding: 6px 10px; min-height: 28px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; margin-left: auto; }
   .build-chip:hover { color: var(--fg); border-color: var(--line2); }
   .pulse { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
-  nav .navlinks { display: flex; align-items: center; gap: 14px; }
+  nav .navlinks { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  nav .navlinks a.navsec { color: var(--dim); }
   nav .navlinks a { color: #b6bbc3; font-size: 13.5px; text-decoration: none; padding: 10px 2px; min-height: 24px; }
   nav .navlinks a:hover { color: var(--fg); }
   nav .navlinks .nolink { color: var(--muted); font-size: 13.5px; padding: 10px 2px; cursor: default; }
@@ -429,8 +430,18 @@ _SHELL_CSS = """
   .missing { color: #f0a3a3; }
   .empty { color: var(--muted); font-style: italic; }
   .error { color: #f0a3a3; }
-  footer { border-top: 1px solid var(--line); margin-top: 56px; padding-top: 22px; text-align: center;
+  footer { border-top: 1px solid var(--line); margin-top: 56px; padding: 22px 24px 0; text-align: center;
     color: var(--dim); font-size: 12.5px; }
+  .kinds { margin-top: 36px; }
+  .kinds-h { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+  .kindgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  .kindcard { display: flex; flex-direction: column; gap: 2px; background: var(--panel); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 14px 16px; text-decoration: none; color: var(--fg); min-height: 24px; }
+  .kindcard:hover { border-color: var(--accent); }
+  .kindcard .kname { font-weight: 650; font-size: 15px; }
+  .kindcard .kcount { color: var(--dim); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .pager { display: flex; gap: 8px; margin-top: 16px; align-items: center; flex-wrap: wrap; }
+  .pager .pmeta { color: var(--dim); font-size: 12.5px; }
   footer .disclaimer { max-width: 72ch; margin: 12px auto 0; line-height: 1.6; }
   li { margin-left: 1.2rem; }
   li a { display: inline-block; padding: 6px 4px; }
@@ -457,6 +468,8 @@ _SHELL_CSS = """
     .erow .srcwrap { grid-column: 1 / -1; }
     .two-col { grid-template-columns: 1fr; }
     .card { padding: 20px 18px; }
+    footer { padding: 22px 16px 0; }
+    .kindgrid { grid-template-columns: 1fr; }
     .srow, .row, .mrow { flex-wrap: wrap; }
     th { width: auto; }
   }
@@ -940,7 +953,7 @@ def _html_page(title: str, body: str, *, drawer_html: str = "", icons_enabled: b
   <div class="nav-inner">
     <a class="logo" href="/">Notth<em>ott</em></a>
     <div class="miniwrap"><div class="minibar"><input type="text" placeholder="Search, or ask…" autocomplete="off" spellcheck="false" aria-label="Search, or ask"><button type="button" class="mpill" aria-label="Search">SEARCH</button></div><div class="minidrop"></div></div>
-    <span class="navlinks"><a href="/search">Items</a><span class="nolink">Spells</span><a href="/ask">Ask</a><a href="/corrections">Corrections</a><span class="nolink">Sources</span></span>
+    <span class="navlinks"><a href="/quests">Quests</a><a href="/spells">Spells</a><a href="/items">Items</a><a href="/npcs">NPCs</a><a href="/objects">Objects</a><a href="/zones">Zones</a><a href="/dungeons">Dungeons</a><a href="/item-sets">Sets</a><a href="/ask">Ask</a><a href="/corrections">Corrections</a><a class="navsec" href="/embed">Embed</a><a class="navsec" href="/api/v1/openapi.json">API</a></span>
     <button type="button" class="build-chip" id="buildBtn" aria-expanded="false" aria-controls="drawer"><span class="pulse"></span>Details</button>
   </div>
   <div class="drawer" id="drawer">{drawer_html}</div>
@@ -2698,13 +2711,197 @@ def _item_set_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_ena
 
 
 
-def _home_html(conn: sqlite3.Connection, world: bool = False) -> str:
+# --- Browse indexes (UX P0.1): every live kind reachable from home in <=2 clicks.
+# Minimal SSR lists (no filter UI). Counts/lists are always derived from the
+# layer that serves the record pages: client export for items/spells/zones/
+# dungeons/sets, and the Oracle layer (when configured) else the world layer
+# for quests/NPCs/objects — the same split `_world_record` uses. A missing
+# table or layer yields an honest "not available" page/count, never a 404
+# from a nav link and never a hardcoded number.
+
+INDEX_KINDS = ("quest", "spell", "item", "npc", "object", "zone", "dungeon", "item_set")
+INDEX_LABELS = {
+    "quest": "Quests", "spell": "Spells", "item": "Items", "npc": "NPCs",
+    "object": "Objects", "zone": "Zones", "dungeon": "Dungeons", "item_set": "Sets",
+}
+INDEX_PLURALS = {
+    "quest": "quests", "spell": "spells", "item": "items", "npc": "npcs",
+    "object": "objects", "zone": "zones", "dungeon": "dungeons", "item_set": "item-sets",
+}
+INDEX_PER_PAGE = 50
+
+# kind -> (source, count_sql, list_sql) ; source is "client", "worldlayer"
+# (oracle when configured, else world), or "world" (dungeons always world).
+# list_sql selects (id, name), ordered by name (unnamed last) then id.
+_INDEX_QUERIES = {
+    "item": (
+        "client",
+        "SELECT COUNT(DISTINCT i.ID) FROM Item i",
+        "SELECT i.ID AS id, COALESCE(s.Display_lang, '') AS name FROM Item i "
+        "LEFT JOIN ItemSparse s ON s.ID = i.ID "
+        "ORDER BY (COALESCE(s.Display_lang, '') = '') ASC, lower(COALESCE(s.Display_lang, '')) ASC, i.ID ASC",
+    ),
+    "spell": (
+        "client",
+        "SELECT COUNT(DISTINCT s.ID) FROM Spell s",
+        "SELECT s.ID AS id, COALESCE(n.Name_lang, '') AS name FROM Spell s "
+        "LEFT JOIN SpellName n ON n.ID = s.ID "
+        "ORDER BY (COALESCE(n.Name_lang, '') = '') ASC, lower(COALESCE(n.Name_lang, '')) ASC, s.ID ASC",
+    ),
+    "zone": (
+        "client",
+        "SELECT COUNT(*) FROM AreaTable",
+        "SELECT ID AS id, COALESCE(AreaName_lang, '') AS name FROM AreaTable "
+        "ORDER BY (COALESCE(AreaName_lang, '') = '') ASC, lower(COALESCE(AreaName_lang, '')) ASC, ID ASC",
+    ),
+    "dungeon": (
+        "client",
+        "SELECT COUNT(DISTINCT m.ID) FROM Map m "
+        "JOIN (SELECT DISTINCT MapID FROM DungeonEncounter) e ON e.MapID = m.ID "
+        "WHERE m.InstanceType IN (1, 2) AND m.ID != 13",
+        "SELECT m.ID AS id, COALESCE(m.MapName_lang, '') AS name FROM Map m "
+        "JOIN (SELECT DISTINCT MapID FROM DungeonEncounter) e ON e.MapID = m.ID "
+        "WHERE m.InstanceType IN (1, 2) AND m.ID != 13 "
+        "ORDER BY (COALESCE(m.MapName_lang, '') = '') ASC, lower(COALESCE(m.MapName_lang, '')) ASC, m.ID ASC",
+    ),
+    "item_set": (
+        "client",
+        "SELECT COUNT(*) FROM ItemSet",
+        "SELECT ID AS id, COALESCE(Name_lang, '') AS name FROM ItemSet "
+        "ORDER BY (COALESCE(Name_lang, '') = '') ASC, lower(COALESCE(Name_lang, '')) ASC, ID ASC",
+    ),
+    "quest": (
+        "worldlayer",
+        "SELECT COUNT(DISTINCT id) FROM quests",
+        "SELECT id AS id, COALESCE(title, '') AS name FROM quests "
+        "ORDER BY (COALESCE(title, '') = '') ASC, lower(COALESCE(title, '')) ASC, id ASC",
+    ),
+    "npc": (
+        "worldlayer",
+        "SELECT COUNT(DISTINCT id) FROM npcs",
+        "SELECT id AS id, COALESCE(name, '') AS name FROM npcs "
+        "ORDER BY (COALESCE(name, '') = '') ASC, lower(COALESCE(name, '')) ASC, id ASC",
+    ),
+    "object": (
+        "worldlayer",
+        "SELECT COUNT(DISTINCT id) FROM objects",
+        "SELECT id AS id, COALESCE(name, '') AS name FROM objects "
+        "ORDER BY (COALESCE(name, '') = '') ASC, lower(COALESCE(name, '')) ASC, id ASC",
+    ),
+}
+
+
+def _index_conn_for(kind: str, client_conn, worldlayer_conn, world_conn):
+    source = _INDEX_QUERIES[kind][0]
+    if source == "client":
+        return client_conn
+    # Map/DungeonEncounter are client-export tables (the world layer only
+    # derives boss NPC links on the detail page), so the dungeon index
+    # also reads the client connection.
+    if source == "world":
+        return world_conn
+    return worldlayer_conn
+
+
+def _kind_total(kind: str, client_conn, worldlayer_conn=None, world_conn=None) -> int | None:
+    """Derived record count for *kind*, or None when its layer is unavailable."""
+    conn = _index_conn_for(kind, client_conn, worldlayer_conn, world_conn)
+    if conn is None:
+        return None
+    try:
+        return int(conn.execute(_INDEX_QUERIES[kind][1]).fetchone()[0])
+    except sqlite3.Error:
+        return None
+
+
+def _kind_counts(client_conn, worldlayer_conn=None, world_conn=None) -> dict[str, int | None]:
+    return {k: _kind_total(k, client_conn, worldlayer_conn, world_conn) for k in INDEX_KINDS}
+
+
+def _kind_page(kind, client_conn, worldlayer_conn, world_conn, page, per_page=INDEX_PER_PAGE):
+    """(rows, total, unavailable) for one index page; rows are (id, name)."""
+    conn = _index_conn_for(kind, client_conn, worldlayer_conn, world_conn)
+    if conn is None:
+        return [], None, True
+    _, count_sql, list_sql = _INDEX_QUERIES[kind]
+    try:
+        total = int(conn.execute(count_sql).fetchone()[0])
+        rows = [(int(r["id"]), r["name"]) for r in conn.execute(
+            f"{list_sql} LIMIT ? OFFSET ?", (per_page, (page - 1) * per_page))]
+    except sqlite3.Error:
+        return [], None, True
+    return rows, total, False
+
+
+def _index_html(kind: str, rows, total, page: int, per_page: int = INDEX_PER_PAGE,
+                unavailable: bool = False) -> str:
+    label = INDEX_LABELS[kind]
+    plural = INDEX_PLURALS[kind]
+    crumb = f'<div class="crumb"><a href="/">Home</a><span class="sep">›</span>{escape(label)}</div>'
+    if unavailable:
+        body = (
+            f'<div class="wrap-wide">{crumb}<h1 style="margin-top:20px">{escape(label)}</h1>'
+            f'<p class="empty-note">The {escape(label.lower())} index is not available in this '
+            "build: its data layer is not wired or not readable here. Record pages are "
+            "unaffected where their own layer is present.</p></div>"
+        )
+        return body
+    if rows:
+        start = (page - 1) * per_page + 1
+        end = start + len(rows) - 1
+        rows_html = "".join(
+            f'<a class="srow" href="/{plural}/{ident}">'
+            f'<span class="kind">{escape(label.upper())}</span>'
+            f'<span class="n">{escape(str(name)) if name else "(name not available)"}</span>'
+            f'<span class="id">#{ident}</span></a>'
+            for ident, name in rows
+        )
+        listing = f'<div class="results" style="margin-top:18px">{rows_html}</div>'
+        meta = (f'<p class="rmeta" style="margin-top:12px">Showing <strong>{start}–{end}</strong> '
+                f'of <strong>{total:,}</strong> {escape(label.lower())}</p>')
+    else:
+        listing = ('<p class="empty-note">No records in this index \u2014 either the export '
+                   "holds none of this kind or this page is beyond the last record.</p>")
+        meta = f'<p class="rmeta" style="margin-top:12px"><strong>0</strong> records</p>'
+    pager = ""
+    if total:
+        links = ""
+        if page > 1:
+            links += f'<a class="t" href="/{plural}?page={page - 1}">‹ Previous</a>'
+        if page * per_page < total:
+            links += f'<a class="t" href="/{plural}?page={page + 1}">Next ›</a>'
+        if links:
+            pager = f'<nav class="pager" aria-label="Index pages">{links}<span class="pmeta">Page {page}</span></nav>'
+    return (f'<div class="wrap-wide">{crumb}<h1 style="margin-top:20px">{escape(label)}</h1>'
+            f'{meta}{listing}{pager}</div>')
+
+
+def _home_html(conn: sqlite3.Connection, world: bool = False, counts: dict | None = None) -> str:
     srchint = (
         "Search covers items, spells, quests, NPCs, and objects by name or ID, or ask a question. "
         "Answers cite the build row they came from — reported, not guessed."
         if world else
         "Search by name or ID, or ask a question. Answers cite the build row they came from — reported, not guessed."
     )
+    kinds_html = ""
+    if counts is not None:
+        cards = ""
+        for kind in INDEX_KINDS:
+            total = counts.get(kind)
+            count_text = (
+                f"{total:,} records in this build" if total is not None
+                else "not available in this build"
+            )
+            cards += (
+                f'<a class="kindcard" href="/{INDEX_PLURALS[kind]}">'
+                f'<span class="kname">{escape(INDEX_LABELS[kind])}</span>'
+                f'<span class="kcount">{escape(count_text)}</span></a>'
+            )
+        kinds_html = (
+            '<section class="kinds" aria-label="Browse the reference">'
+            '<h2 class="kinds-h">Browse the reference</h2>'
+            f'<div class="kindgrid">{cards}</div></section>'
+        )
     return f"""
 <div class="wrap-home">
 <h1 class="hero-h">Don’t search. <em>Ask.</em></h1>
@@ -2722,6 +2919,7 @@ def _home_html(conn: sqlite3.Connection, world: bool = False) -> str:
 <button type="button" class="ex q" data-q="compare Worn Shortsword and Worn Wooden Shield">“compare Worn Shortsword and Worn Wooden Shield”</button>
 </div></div>
 <p class="srchint" style="text-align:center">{srchint}</p>
+{kinds_html}
 </div>
 """
 
@@ -3867,12 +4065,39 @@ class SliceHandler(BaseHTTPRequestHandler):
 
             if path == "/":
                 home_wconn = self._open_world() if self.world_db else None
+                # Quest/NPC/object counts come from the layer serving their
+                # record pages (Oracle when configured, else world); dungeon
+                # counts always use the world layer. Same split as indexes.
+                home_layer_conn = self._open_oracle() if self.oracle_db else home_wconn
                 try:
-                    home_body = _home_html(conn, world=home_wconn is not None)
+                    home_counts = _kind_counts(conn, home_layer_conn, home_wconn)
+                    home_body = _home_html(conn, world=home_wconn is not None, counts=home_counts)
                 finally:
                     if home_wconn is not None:
                         home_wconn.close()
+                    if home_layer_conn is not None and home_layer_conn is not home_wconn:
+                        home_layer_conn.close()
                 self._send_html(200, _html_page("Notthott — ask the Forever reference", home_body, drawer_html=_banner_html(conn, getattr(self, "code_sha", None)), icons_enabled=bool(self.icons_dir), full_title=True))
+                return
+
+            _index_kind = {v: k for k, v in INDEX_PLURALS.items()}.get(path.lstrip("/"))
+            if _index_kind is not None:
+                try:
+                    _page = max(1, int(self._one(qs, "page", "1")))
+                except (TypeError, ValueError):
+                    _page = 1
+                _wconn = self._open_world() if self.world_db else None
+                _layer_conn = self._open_oracle() if self.oracle_db else _wconn
+                try:
+                    _rows, _total, _unavail = _kind_page(
+                        _index_kind, conn, _layer_conn, _wconn, _page)
+                    _body = _index_html(_index_kind, _rows, _total, _page, unavailable=_unavail)
+                finally:
+                    if _wconn is not None:
+                        _wconn.close()
+                    if _layer_conn is not None and _layer_conn is not _wconn:
+                        _layer_conn.close()
+                self._send_html(200, _html_page(INDEX_LABELS[_index_kind], _body, drawer_html=_banner_html(conn, getattr(self, "code_sha", None)), icons_enabled=bool(self.icons_dir)))
                 return
 
             if path == "/ask":
