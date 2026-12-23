@@ -13,7 +13,9 @@ import sqlite3
 from typing import Any
 
 from . import schema
-from .zone_map import _art_geometry, world_to_uimap_pct
+from .zone_map import (_art_geometry, _flight_area_ids, _flight_pins,
+                       _norm_area_name, resolve_zone, world_source_label,
+                       world_to_uimap_pct)
 
 ITEM_FIELDS = {
     "name": r"\bname\b",
@@ -2534,6 +2536,582 @@ _WORLD_DEFAULT_FIELDS = {
     "object": ("name", "zone_name", "linked_quests"),
 }
 
+# --- Locate view (ask-graphics Card D, brief sections 1.3/3.4) ---------------
+# Deterministic `map_locate` answers: Questie spawn pins (precision
+# "approx", decision row 2) and client flight pins (precision "client") on
+# one UiMap frame. Pins are render-by-spawn-key: every spawn-key zone is
+# resolved through its ParentAreaID chain to a UiMapAssignment (zone_map.
+# resolve_zone), and only points whose key lands on the view UiMap are
+# drawn. Quest objective targets decode by exact kind position
+# (0=npc, 1=object, 2=item in the Questie objectives array); a target that
+# does not resolve to a drawn spawn pin is the brief's
+# `target_npc_missing` gap — never a guessed pin or a rendered record.
+
+_LOCATE_KILL_RE = re.compile(
+    r"^what do i (kill|do) for quest\s+#?(\d+)\s*[?.]*$", re.IGNORECASE)
+_LOCATE_ROLE_RE = re.compile(
+    r"^where is the (giver|finisher|turn-?in) of quest\s+#?(\d+)\s*[?.]*$",
+    re.IGNORECASE)
+_LOCATE_FLIGHT_RE = re.compile(
+    r"^where is the flight master in (.+?)\s*[?.]*$", re.IGNORECASE)
+_LOCATE_NPC_ID_RE = re.compile(
+    r"^where is (?:the\s+)?npc\s+#?(\d+)\s*[?.]*$", re.IGNORECASE)
+_LOCATE_WHERE_RE = re.compile(r"^where is (.+?)\s*[?.]*$", re.IGNORECASE)
+_LOCATE_OBJECTIVE_KINDS = ("npc", "object", "item")
+
+
+def _parse_locate_query(text: str) -> dict[str, Any] | None:
+    """Parse an explicit locate intent, or None when the query is not one.
+
+    Explicit cues only, inserted in _dispatch ahead of the world-cue and
+    area branches (a locate question must never resolve to a quest/npc fact
+    or the item fallback): quest kill/do and giver/finisher-by-id forms,
+    the zone flight-master form, an explicit NPC id, and the generic
+    `where is <name>` form.
+    """
+    stripped = text.strip()
+    match = _LOCATE_KILL_RE.match(stripped)
+    if match:
+        return {"mode": "quest", "scope": "full", "quest_id": int(match.group(2)),
+                "fragment": stripped}
+    match = _LOCATE_ROLE_RE.match(stripped)
+    if match:
+        role = match.group(1).lower().replace("turn-in", "finisher")
+        return {"mode": "quest", "scope": "giver" if role == "giver" else "finisher",
+                "quest_id": int(match.group(2)), "fragment": stripped}
+    match = _LOCATE_FLIGHT_RE.match(stripped)
+    if match:
+        return {"mode": "flight_zone", "fragment": match.group(1).strip(),
+                "query": stripped}
+    match = _LOCATE_NPC_ID_RE.match(stripped)
+    if match:
+        return {"mode": "npc_id", "npc_id": int(match.group(1)),
+                "fragment": stripped}
+    match = _LOCATE_WHERE_RE.match(stripped)
+    if match:
+        fragment = match.group(1).strip()
+        fragment = re.sub(r"^the\s+", "", fragment)
+        return {"mode": "where", "fragment": fragment.strip(" ?.!,"), "query": stripped}
+    return None
+
+
+def _locate_json(raw: Any) -> Any:
+    if raw is None or isinstance(raw, (list, dict)):
+        return raw
+    try:
+        return json.loads(raw)
+    except (TypeError, ValueError):
+        return None
+
+
+def _locate_id_list(raw: Any) -> list[int]:
+    data = _locate_json(raw)
+    if not isinstance(data, list):
+        return []
+    return [int(v) for v in data
+            if isinstance(v, int) and not isinstance(v, bool)]
+
+
+def _locate_objective_targets(raw: Any) -> list[tuple[str, int]]:
+    """Flattened (kind, id) objective targets by exact Questie position."""
+    data = _locate_json(raw)
+    targets: list[tuple[str, int]] = []
+    if not isinstance(data, list):
+        return targets
+    for pos, group in enumerate(data[:3]):
+        if not isinstance(group, list):
+            continue
+        for item in group:
+            if (isinstance(item, list) and item
+                    and isinstance(item[0], int) and not isinstance(item[0], bool)):
+                targets.append((_LOCATE_OBJECTIVE_KINDS[pos], int(item[0])))
+    return targets
+
+
+def _locate_points_by_uimap(
+    conn: sqlite3.Connection, wconn: sqlite3.Connection, table: str,
+    entity_id: int, cache: dict[int, dict[str, Any]],
+) -> tuple[str | None, dict[int, list[tuple[int, float, float]]]]:
+    """(name, {uimap_id: [(spawn_zone, x, y), ...]}) for one world entity.
+
+    Points keep spawn-key order (zone ASC, then JSON list order) so the
+    same query always yields the same pins. `table` is a fixed internal
+    identifier ("npcs"/"objects"), never user input. Spawn-key zones that
+    do not resolve to a UiMap are dropped here; callers distinguish "no
+    row" (name None) from "row, no resolvable spawns" (empty groups).
+    """
+    try:
+        row = wconn.execute(
+            f"SELECT name, spawns FROM {table} WHERE id = ?", (entity_id,)
+        ).fetchone()
+    except sqlite3.Error:
+        return None, {}
+    if row is None:
+        return None, {}
+    name = row["name"]
+    spawns = _locate_json(row["spawns"])
+    groups: dict[int, list[tuple[int, float, float]]] = {}
+    if not isinstance(spawns, dict):
+        return name, groups
+    for key in sorted(spawns, key=lambda k: int(k) if str(k).lstrip("-").isdigit() else 0):
+        try:
+            zone_id = int(key)
+        except (TypeError, ValueError):
+            continue
+        resolved = cache.get(zone_id)
+        if resolved is None:
+            resolved = resolve_zone(conn, zone_id)
+            cache[zone_id] = resolved
+        if resolved.get("state") != "ok":
+            continue
+        points = spawns.get(key) or []
+        if not isinstance(points, list):
+            continue
+        bucket = groups.setdefault(int(resolved["uimap_id"]), [])
+        for pair in points:
+            try:
+                bucket.append((zone_id, float(pair[0]), float(pair[1])))
+            except (TypeError, ValueError, IndexError):
+                continue
+    return name, groups
+
+
+def _locate_zone_dict(
+    conn: sqlite3.Connection, zone_id: int, resolved: dict[str, Any],
+) -> dict[str, Any]:
+    """`_area_zone_dict` plus the resolved UiMap fields (brief section 1.3)."""
+    zone: dict[str, Any] = {"id": int(zone_id), "name": resolved.get("zone_name"),
+                            "uimap_id": int(resolved["uimap_id"]),
+                            "uimap_name": resolved.get("uimap_name"),
+                            "parent_uimap_id": None,
+                            "art": None}
+    try:
+        (layer_w, layer_h), _canvas = _art_geometry(conn, int(resolved["uimap_id"]))
+        art_build = schema.meta(conn).get("build_version")
+        zone["art"] = {
+            "kind": "sidecar", "key": int(resolved["uimap_id"]),
+            "width": layer_w, "height": layer_h, "build": art_build,
+            "provenance": (
+                f"client UiMapArt {art_build} (sidecar; schematic grid when "
+                "the sidecar is not served)" if art_build
+                else "client UiMapArt (sidecar; schematic grid when the "
+                     "sidecar is not served)"),
+        }
+    except (sqlite3.Error, TypeError, ValueError):
+        pass
+    try:
+        row = conn.execute(
+            "SELECT ID, AreaName_lang, ContinentID, ParentAreaID, FactionGroupMask "
+            "FROM AreaTable WHERE ID = ?", (zone_id,)).fetchone()
+        if row is not None:
+            base = _area_zone_dict(dict(row))
+            zone.update(base)
+            zone["uimap_id"] = int(resolved["uimap_id"])
+        urow = conn.execute(
+            "SELECT ParentUiMapID FROM UiMap WHERE ID = ?",
+            (zone["uimap_id"],)).fetchone()
+        if urow is not None and urow["ParentUiMapID"] is not None:
+            zone["parent_uimap_id"] = int(urow["ParentUiMapID"])
+    except (sqlite3.Error, KeyError, TypeError, ValueError):
+        pass
+    return zone
+
+
+def _locate_layer(
+    layer_id: str, label: str, entity_kind: str, entity_id: int,
+    roles: list[str], points: list[tuple[int, float, float]],
+    name: str | None, provenance: str, precision: str,
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """One pins layer (capped at VIEW_PIN_CAP) + its rows, deterministically."""
+    shown, truncated = _cap_view_rows(points, VIEW_PIN_CAP)
+    layer = {
+        "id": layer_id,
+        "kind": "pins",
+        "label": label,
+        "entity": {"kind": entity_kind, "id": int(entity_id)},
+        "roles": list(roles),
+        "provenance": provenance,
+        "precision": precision,
+        "points": [{"x": x, "y": y, "precision": precision,
+                    "source": "world:questie" if precision == "approx"
+                    else "client TaxiNodes"} for _z, x, y in shown],
+        "shown": len(shown),
+        "total": len(points),
+        "truncated": truncated,
+    }
+    rows = [{
+        "label": name or f"{entity_kind} {entity_id}",
+        "kind": entity_kind,
+        "id": int(entity_id),
+        "role": roles[0] if roles else "",
+        "roles": list(roles),
+        "zone": zone_id,
+        "x": x, "y": y,
+        "precision": precision,
+        "source": "world:questie" if precision == "approx" else "client TaxiNodes",
+    } for zone_id, x, y in shown]
+    return layer, rows
+
+
+def _locate_answer(
+    conn: sqlite3.Connection, parsed: dict[str, Any],
+    world_conn: sqlite3.Connection | None,
+) -> dict[str, Any]:
+    meta: dict[str, Any] = {"fragment": parsed.get("fragment"),
+                            "mode": parsed.get("mode"),
+                            "focus_kind": None, "focus_id": None,
+                            "focus_label": None}
+    build = schema.meta(conn).get("build_version")
+    client_prov = (
+        f"client TaxiNodes {build} · client precision" if build
+        else "client TaxiNodes · client precision")
+
+    def finish(status: str, reason: str | None = None,
+               view: dict[str, Any] | None = None,
+               candidates: list[dict[str, Any]] | None = None,
+               suggestions: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        response = _base_response("map_locate", status=status, reason=reason,
+                                  candidates=candidates,
+                                  suggestions=suggestions)
+        response["locate"] = meta
+        response["missing"] = []
+        if view is not None:
+            response["view"] = view
+            response["gaps"] = [g["code"] for g in view["gaps"]]
+            focus = view["focus"]["entity"]
+            response["entity"] = {"kind": focus["kind"], "id": focus["id"],
+                                  "name": view["focus"].get("label")}
+        else:
+            response["gaps"] = [reason] if reason else []
+        return response
+
+    def build_view(zone: dict[str, Any], focus_kind: str, focus_id: int,
+                   focus_label: str, layers: list[dict[str, Any]],
+                   rows: list[dict[str, Any]],
+                   gap_pairs: list[tuple[str, int]]) -> dict[str, Any]:
+        total = sum(int(lay.get("total") or 0) for lay in layers)
+        shown = sum(int(lay.get("shown") or 0) for lay in layers)
+        approx = any(lay.get("precision") == "approx" for lay in layers)
+        alt = (f"{focus_label}: {total} pin(s) in {zone.get('name') or 'this zone'} "
+               f"(UiMap {zone.get('uimap_id')})."
+               + (" Questie pins are approximate." if approx else ""))
+        provenance = sorted({str(lay.get("provenance"))
+                             for lay in layers if lay.get("provenance")})
+        return {
+            "kind": "map",
+            "mode": "locate",
+            "zone": zone,
+            "focus": {"entity": {"kind": focus_kind, "id": int(focus_id)},
+                      "label": focus_label},
+            "projection": "uimap-percent",
+            "layers": layers,
+            "rows": rows,
+            "total_matching": total if (total or shown) else 0,
+            "cap": VIEW_PIN_CAP,
+            "alt": alt[:240],
+            "truncated": any(bool(lay.get("truncated")) for lay in layers),
+            "gaps": _view_gap_list(gap_pairs),
+            "provenance": provenance,
+        }
+
+    resolve_cache: dict[int, dict[str, Any]] = {}
+
+    def resolved_for(zone_id: int) -> dict[str, Any]:
+        cached = resolve_cache.get(int(zone_id))
+        if cached is None:
+            cached = resolve_zone(conn, int(zone_id))
+            resolve_cache[int(zone_id)] = cached
+        return cached
+
+    def zone_answer(zone_id: int, focus_label: str) -> dict[str, Any]:
+        """Zone focus: the flight-master layer over the zone's UiMap."""
+        resolved = resolved_for(zone_id)
+        if resolved.get("state") != "ok":
+            reason = ("map_quest_sort_zone"
+                      if resolved.get("state") == "quest_sort"
+                      else "map_zone_not_found")
+            return finish("not_found", reason)
+        pins, _info = _flight_pins(conn, resolved["region"], int(zone_id))
+        points = [(int(zone_id), float(p["x_pct"]), float(p["y_pct"]))
+                  for p in pins]
+        layer, rows = _locate_layer(
+            "flight", "Flight masters", "zone", int(zone_id), ["flight"],
+            points, focus_label, client_prov, "client")
+        layer["kind"] = "flight"
+        layer["entity"] = {"kind": "zone", "id": int(zone_id)}
+        layer["points"] = [{"x": x, "y": y, "precision": "client",
+                            "source": str(p.get("source") or "client TaxiNodes")}
+                           for (_z, x, y), p in zip(
+                               points[:layer["shown"]], pins[:layer["shown"]])]
+        for row_out, pin in zip(rows, pins[:layer["shown"]]):
+            row_out["kind"] = "taxi_node"
+            row_out["id"] = int(pin["id"])
+            row_out["label"] = pin.get("name") or f"TaxiNode {pin['id']}"
+            row_out["source"] = "client TaxiNodes"
+        gap_pairs = [("map_no_flight_master", 1)] if not points else []
+        zone = _locate_zone_dict(conn, int(zone_id), resolved)
+        meta.update({"focus_kind": "zone", "focus_id": int(zone_id),
+                     "focus_label": focus_label})
+        view = build_view(zone, "zone", int(zone_id), focus_label,
+                          [layer], rows, gap_pairs)
+        return finish("answered" if points else "partial", view=view)
+
+    def npc_answer(npc_id: int) -> dict[str, Any]:
+        if world_conn is None:
+            return finish("clarify", "world_layer_unavailable")
+        name, groups = _locate_points_by_uimap(
+            conn, world_conn, "npcs", int(npc_id), resolve_cache)
+        if name is None:
+            return finish("not_found", "npc_not_found")
+        label = name or f"NPC {npc_id}"
+        if not groups:
+            # The record exists but no spawn key resolves to a map: an
+            # honest miss (view null), never a guessed pin.
+            return finish("not_found", "map_zone_not_found")
+        uimap_id = sorted(groups)[0]
+        points = groups[uimap_id]
+        spawn_zone = points[0][0]
+        resolved = resolved_for(spawn_zone)
+        questie_prov = world_source_label(world_conn)
+        layer, rows = _locate_layer(
+            "pins", label, "npc", int(npc_id), ["npc"], points, name,
+            questie_prov, "approx")
+        zone = _locate_zone_dict(conn, spawn_zone, resolved)
+        meta.update({"focus_kind": "npc", "focus_id": int(npc_id),
+                     "focus_label": label})
+        view = build_view(zone, "npc", int(npc_id), label, [layer], rows, [])
+        return finish("answered", view=view)
+
+    def quest_answer(quest_id: int, scope: str) -> dict[str, Any]:
+        if world_conn is None:
+            return finish("clarify", "world_layer_unavailable")
+        try:
+            qrow = world_conn.execute(
+                "SELECT id, title, zone, giver_npcs, finisher_npcs, objectives "
+                "FROM quests WHERE id = ?", (int(quest_id),)).fetchone()
+        except sqlite3.Error:
+            qrow = None
+        if qrow is None:
+            return finish("not_found", "quest_not_found")
+        quest_zone = qrow["zone"]
+        quest_resolved = (resolved_for(int(quest_zone))
+                          if isinstance(quest_zone, int) and quest_zone else None)
+        if quest_resolved is not None and quest_resolved.get("state") == "quest_sort":
+            return finish("not_found", "map_quest_sort_zone")
+        title = qrow["title"] or f"Quest {quest_id}"
+        # Ordered scope entities: (kind, id, roles...) merged by (kind, id).
+        entities: list[tuple[str, int, list[str]]] = []
+        seen_entity: dict[tuple[str, int], int] = {}
+
+        def add_entity(kind: str, ident: int, role: str) -> None:
+            key = (kind, int(ident))
+            if key in seen_entity:
+                roles = entities[seen_entity[key]][2]
+                if role not in roles:
+                    roles.append(role)
+                return
+            seen_entity[key] = len(entities)
+            entities.append((kind, int(ident), [role]))
+
+        if scope in ("full", "giver"):
+            for nid in _locate_id_list(qrow["giver_npcs"]):
+                add_entity("npc", nid, "giver")
+        if scope in ("full", "finisher"):
+            for nid in _locate_id_list(qrow["finisher_npcs"]):
+                add_entity("npc", nid, "finisher")
+        objectives_missing = qrow["objectives"] is None
+        if scope == "full":
+            for kind, tid in _locate_objective_targets(qrow["objectives"]):
+                add_entity(kind, tid, "target")
+
+        # Primary UiMap: the quest zone's map when it resolves and carries
+        # at least one drawable pin, else the first entity's spawn UiMap
+        # (spawn-key order). Pins on other UiMaps are not drawn on this map.
+        per_entity: list[tuple[str, str | None, dict[int, list[tuple[int, float, float]]]]] = []
+        for kind, ident, _roles in entities:
+            if kind == "npc":
+                ename, groups = _locate_points_by_uimap(
+                    conn, world_conn, "npcs", ident, resolve_cache)
+            elif kind == "object":
+                ename, groups = _locate_points_by_uimap(
+                    conn, world_conn, "objects", ident, resolve_cache)
+            else:  # item objectives carry no spawn pin
+                ename, groups = None, {}
+                try:
+                    irow = world_conn.execute(
+                        "SELECT name FROM items WHERE id = ?", (ident,)).fetchone()
+                    ename = irow["name"] if irow is not None else None
+                except sqlite3.Error:
+                    ename = None
+            per_entity.append((kind, ename, groups))
+
+        uimap_id: int | None = None
+        if quest_resolved is not None and quest_resolved.get("state") == "ok":
+            cand = int(quest_resolved["uimap_id"])
+            if any(cand in groups and groups[cand] for _k, _n, groups in per_entity):
+                uimap_id = cand
+        if uimap_id is None:
+            for _k, _n, groups in per_entity:
+                for cand in sorted(groups):
+                    if groups[cand]:
+                        uimap_id = cand
+                        break
+                if uimap_id is not None:
+                    break
+        if uimap_id is None:
+            return finish("not_found", "map_zone_not_found")
+
+        # The view zone: the quest zone when it resolves onto this UiMap,
+        # else the first spawn-key zone that does (rows keep their own
+        # spawn zone, so copy can name both — brief row L2).
+        if (quest_resolved is not None and quest_resolved.get("state") == "ok"
+                and int(quest_resolved["uimap_id"]) == uimap_id):
+            view_zone_id = int(quest_zone)
+            view_resolved = quest_resolved
+        else:
+            view_zone_id = None
+            view_resolved = None
+            for _k, _n, groups in per_entity:
+                if groups.get(uimap_id):
+                    view_zone_id = groups[uimap_id][0][0]
+                    view_resolved = resolved_for(view_zone_id)
+                    break
+            if view_zone_id is None or view_resolved is None:
+                return finish("not_found", "map_zone_not_found")
+
+        questie_prov = world_source_label(world_conn)
+        layers: list[dict[str, Any]] = []
+        rows: list[dict[str, Any]] = []
+        target_missing = 0
+        no_spawns = 0
+        role_labels = {"giver": "Quest giver", "finisher": "Quest finisher",
+                       "target": "Objective target"}
+        for (kind, ident, roles), (_k, ename, groups) in zip(entities, per_entity):
+            points = groups.get(uimap_id, []) if kind in ("npc", "object") else []
+            role = roles[0]
+            label = role_labels.get(role, role)
+            if len(roles) > 1:
+                layer, lrows = _locate_layer(
+                    f"{kind}-{ident}", f"{label} ({', '.join(roles)})",
+                    kind, ident, roles, points, ename, questie_prov, "approx")
+            else:
+                layer, lrows = _locate_layer(
+                    f"{role}-{ident}", label, kind, ident, roles, points,
+                    ename, questie_prov, "approx")
+            layers.append(layer)
+            rows.extend(lrows)
+            if not points:
+                if "target" in roles and roles == ["target"]:
+                    target_missing += 1
+                else:
+                    no_spawns += 1
+        gap_pairs: list[tuple[str, int]] = []
+        if scope == "full" and objectives_missing:
+            gap_pairs.append(("quest_objectives_missing", 1))
+        if target_missing:
+            gap_pairs.append(("target_npc_missing", target_missing))
+        if no_spawns:
+            gap_pairs.append(("map_no_spawn_points", no_spawns))
+        zone = _locate_zone_dict(conn, view_zone_id, view_resolved)
+        meta.update({"focus_kind": "quest", "focus_id": int(quest_id),
+                     "focus_label": title})
+        view = build_view(zone, "quest", int(quest_id), title, layers, rows,
+                          gap_pairs)
+        status = "answered" if view["total_matching"] else "partial"
+        return finish(status, view=view)
+
+    def resolve_zone_fragment(fragment: str) -> tuple[int | None, list[dict[str, Any]]]:
+        """Exact (ignoring a leading "The") or unique-shortest-prefix area."""
+        pool = _area_pool(conn)
+        target = _norm_area_name(fragment)
+        exact = [r for r in pool if _norm_area_name(r.get("AreaName_lang")) == target]
+        if not exact:
+            prefix = [r for r in pool
+                      if _norm_area_name(r.get("AreaName_lang")).startswith(target + " ")]
+            # A bare zone name means the top-level map area, not a subzone
+            # that merely shares the prefix ("Redridge" -> Redridge
+            # Mountains 44, not its Redridge Canyons subzone 95).
+            top = [r for r in prefix if not r.get("ParentAreaID")]
+            if top:
+                prefix = top
+            if prefix:
+                shortest = min(len(_norm_area_name(r.get("AreaName_lang"))) for r in prefix)
+                exact = [r for r in prefix
+                         if len(_norm_area_name(r.get("AreaName_lang"))) == shortest]
+        if len(exact) == 1:
+            return int(exact[0]["ID"]), []
+        if len(exact) > 1:
+            return None, [{"kind": "zone", "id": int(r["ID"]),
+                           "name": r.get("AreaName_lang")} for r in exact]
+        return None, []
+
+    mode = parsed.get("mode")
+    if mode == "npc_id":
+        meta.update({"focus_kind": "npc", "focus_id": int(parsed["npc_id"])})
+        return npc_answer(int(parsed["npc_id"]))
+    if mode == "quest":
+        meta.update({"focus_kind": "quest", "focus_id": int(parsed["quest_id"])})
+        return quest_answer(int(parsed["quest_id"]), parsed.get("scope") or "full")
+    if mode == "flight_zone":
+        zone_id, cands = resolve_zone_fragment(parsed.get("fragment") or "")
+        if zone_id is None and cands:
+            return finish("ambiguous", "locate_ambiguous", candidates=cands)
+        if zone_id is None:
+            return finish("not_found", "map_zone_not_found")
+        return zone_answer(zone_id, parsed.get("fragment") or f"Zone {zone_id}")
+
+    # Generic `where is <name>`: exact NPC name first, then the declared
+    # candidate pool (NPC word-prefix, taxi name head, pool areas) — the
+    # same rule make_ask_eval06.py regenerates for row L7.
+    if world_conn is None:
+        return finish("clarify", "world_layer_unavailable")
+    frag = parsed.get("fragment") or ""
+    key = _name_key(frag)
+    index = _world_name_index(world_conn, "npc")
+    exact = [(ident, name) for ident, nkey, name in index if nkey == key]
+    if len(exact) == 1:
+        return npc_answer(exact[0][0])
+    pool: list[dict[str, Any]] = []
+    if len(exact) > 1:
+        pool.extend({"kind": "npc", "id": ident, "name": name}
+                    for ident, name in exact)
+    else:
+        low = frag.casefold()
+        for ident, _nkey, name in index:
+            if name.casefold().startswith(low + " "):
+                pool.append({"kind": "npc", "id": ident, "name": name})
+        try:
+            taxi_rows = conn.execute(
+                "SELECT ID, Name_lang FROM TaxiNodes ORDER BY ID").fetchall()
+        except sqlite3.Error:
+            taxi_rows = []
+        for trow in taxi_rows:
+            tname = trow["Name_lang"] or ""
+            if tname.split(", ", 1)[0].casefold() == low:
+                pool.append({"kind": "taxi_node", "id": int(trow["ID"]), "name": tname})
+        for arow in _area_pool(conn):
+            aname = arow.get("AreaName_lang") or ""
+            if aname.casefold() == low or aname.casefold().startswith(low + " "):
+                pool.append({"kind": "zone", "id": int(arow["ID"]), "name": aname})
+    if len(pool) > 1:
+        return finish("ambiguous", "locate_ambiguous", candidates=pool)
+    if len(pool) == 1:
+        only = pool[0]
+        if only["kind"] == "npc":
+            return npc_answer(int(only["id"]))
+        if only["kind"] == "zone":
+            return zone_answer(int(only["id"]), only["name"])
+        # A lone taxi head resolves to its attributed zone's flight layer.
+        zone_cands = _flight_area_ids(conn, (only["name"] or "").rsplit(", ", 1)[-1],
+                                      None) if ", " in (only["name"] or "") else None
+        if zone_cands and len(zone_cands) == 1:
+            zid = next(iter(zone_cands))
+            return zone_answer(zid, (only["name"] or "").split(", ", 1)[0])
+        return finish("ambiguous", "locate_ambiguous", candidates=pool)
+    return finish("not_found", "place_not_found",
+                  suggestions=_world_suggestions(world_conn, "npc", frag))
+
+
 # Per-world-conn name index cache: (id(conn), kind) -> (conn ref, entries).
 # sqlite3.Connection is not weak-referenceable, so the connection reference is
 # held alongside the cached rows to keep its id from being reused.
@@ -3028,6 +3606,12 @@ def _dispatch(
     parsed_chain = _parse_chain_query(text)
     if parsed_chain is not None:
         return _chain_answer(conn, parsed_chain, world_conn)
+    # Locate intent likewise preempts the world-cue, area, and item
+    # fallbacks: "where is Jitters" is a map answer, not an item miss, and
+    # "what do I kill for quest 9" is a locate view, not a quest fact.
+    parsed_locate = _parse_locate_query(text)
+    if parsed_locate is not None:
+        return _locate_answer(conn, parsed_locate, world_conn)
     world_cues = _world_cues(text)
     if len(world_cues) > 1:
         return _base_response("unknown", status="clarify", reason="kind_ambiguous")

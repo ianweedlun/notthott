@@ -943,14 +943,15 @@ components:
           description: >-
             Typed view envelope (brief §1.1): present only when `status` is
             `answered` or `partial`, otherwise null. Kinds: `area`, `route`
-            (`mode: flight`), and `chain` (no mode); the `map` view lands
-            in a later card under the same shared fields (`kind`, `alt`,
-            `rows`, `total_matching`, `cap`, `truncated`, `gaps`,
-            `provenance`). Suggestions stay suggestions and never become
-            the answer. No other top-level key is added.
+            (`mode: flight`), `map` (`mode: locate`), and `chain` (no mode),
+            under the same shared fields (`kind`, `alt`, `rows`,
+            `total_matching`, `cap`, `truncated`, `gaps`, `provenance`).
+            Suggestions stay suggestions and never become the answer. No
+            other top-level key is added.
           anyOf:
             - $ref: '#/components/schemas/AskAreaView'
             - $ref: '#/components/schemas/AskRouteView'
+            - $ref: '#/components/schemas/AskMapView'
             - $ref: '#/components/schemas/AskChainView'
             - type: 'null'
         session_mode:
@@ -985,15 +986,15 @@ components:
       type: object
       description: >-
         One disambiguation row. `kind` + `id` address the record: an item, a
-        spell, a quest, an NPC, or an object (`/items/ID`, `/spells/ID`,
-        `/quests/ID`, `/npcs/ID`, or `/objects/ID`); `deprecated` marks a name
-        the export itself labels DEPRECATED, which clients should show as
-        superseded.
+        spell, a quest, an NPC, an object, a taxi node, or a zone (`/items/ID`,
+        `/spells/ID`, `/quests/ID`, `/npcs/ID`, `/objects/ID`, `/zones/ID`);
+        `deprecated` marks a name the export itself labels DEPRECATED, which
+        clients should show as superseded.
       required: [kind, id, name, deprecated]
       properties:
         kind:
           type: string
-          enum: [item, spell, quest, npc, object, taxi_node]
+          enum: [item, spell, quest, npc, object, taxi_node, zone]
         id:
           type: integer
         name:
@@ -1410,6 +1411,196 @@ components:
         code:
           type: string
           enum: [flight_time_unavailable, cost_is_currency]
+        count:
+          type: [integer, 'null']
+    AskMapView:
+      type: object
+      description: >-
+        Typed `map` answer (`mode: locate`): spawn pins for one NPC, a
+        quest's giver/finisher/objective targets, or a zone's flight
+        masters, plotted on one zone UiMap in UiMap-percent coordinates.
+        Questie spawn pins are `precision: approx` with per-layer
+        provenance (decision row 2); client TaxiNodes pins are
+        `precision: client`. A layer with no data is present with
+        `total: 0` and a gap, never drawn as populated; an unresolved
+        objective target draws no pin (`target_npc_missing`). Present
+        only on answered/partial; misses and ambiguity carry `view: null`.
+      required: [kind, mode, zone, focus, projection, layers, rows, total_matching, cap, alt, truncated, gaps, provenance]
+      properties:
+        kind:
+          type: string
+          enum: [map]
+        mode:
+          type: string
+          enum: [locate]
+        alt:
+          type: string
+          maxLength: 240
+          description: Graphic text alternative (also the SVG aria-label); deterministic, no timestamps.
+        truncated:
+          type: boolean
+          description: True when any layer exceeded the per-layer pin cap.
+        provenance:
+          type: array
+          description: Human-readable provider/build strings, sorted and deduplicated.
+          items:
+            type: string
+        total_matching:
+          type: [integer, 'null']
+          description: Total pins before the per-layer cap (120 per layer).
+        cap:
+          type: integer
+          description: Per-layer pin cap (120).
+        zone:
+          $ref: '#/components/schemas/AskMapZone'
+        focus:
+          $ref: '#/components/schemas/AskMapFocus'
+        projection:
+          type: string
+          enum: [uimap-percent]
+          description: Coordinates are zone/UiMap percent (0-100), never yards.
+        layers:
+          type: array
+          items:
+            $ref: '#/components/schemas/AskMapLayer'
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/AskMapRow'
+        gaps:
+          type: array
+          items:
+            $ref: '#/components/schemas/AskMapGap'
+    AskMapZone:
+      type: object
+      required: [id, name, uimap_id, uimap_name, parent_uimap_id, art, continent_id, parent_area_id, faction_group_mask]
+      properties:
+        id:
+          type: integer
+          description: AreaTable zone id the view is framed on (quest zone for quest focus).
+        name:
+          type: [string, 'null']
+        continent_id:
+          type: [integer, 'null']
+        parent_area_id:
+          type: [integer, 'null']
+        faction_group_mask:
+          type: [integer, 'null']
+        uimap_id:
+          type: integer
+        uimap_name:
+          type: [string, 'null']
+        parent_uimap_id:
+          type: [integer, 'null']
+        art:
+          anyOf:
+            - $ref: '#/components/schemas/AskRouteArt'
+            - type: 'null'
+          description: Sidecar art block for the UiMap (schematic grid when the sidecar is not served).
+    AskMapEntityRef:
+      type: object
+      required: [kind, id]
+      properties:
+        kind:
+          type: string
+          enum: [npc, quest, object, zone, taxi_node, item]
+        id:
+          type: integer
+    AskMapFocus:
+      type: object
+      required: [entity, label]
+      properties:
+        entity:
+          $ref: '#/components/schemas/AskMapEntityRef'
+        label:
+          type: string
+    AskMapPoint:
+      type: object
+      required: [x, y, precision, source]
+      properties:
+        x:
+          type: number
+          description: UiMap percent (0-100).
+        y:
+          type: number
+          description: UiMap percent (0-100).
+        precision:
+          type: string
+          enum: [approx, client]
+        source:
+          type: string
+    AskMapLayer:
+      type: object
+      required: [id, kind, label, entity, roles, provenance, precision, points, shown, total, truncated]
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+          enum: [pins, flight, pois]
+        label:
+          type: string
+        entity:
+          $ref: '#/components/schemas/AskMapEntityRef'
+        roles:
+          type: array
+          items:
+            type: string
+            enum: [giver, finisher, target, npc, flight]
+        provenance:
+          type: string
+        precision:
+          type: string
+          enum: [approx, client]
+        points:
+          type: array
+          maxItems: 120
+          items:
+            $ref: '#/components/schemas/AskMapPoint'
+        shown:
+          type: integer
+        total:
+          type: integer
+          description: Points before the per-layer cap.
+        truncated:
+          type: boolean
+    AskMapRow:
+      type: object
+      required: [label, kind, id, role, roles, zone, x, y, precision, source]
+      properties:
+        label:
+          type: string
+        kind:
+          type: string
+          enum: [npc, object, item, taxi_node, zone]
+        id:
+          type: integer
+        role:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+            enum: [giver, finisher, target, npc, flight]
+        zone:
+          type: integer
+          description: Spawn-key zone id the pin is keyed to (may differ from the view zone).
+        x:
+          type: number
+        y:
+          type: number
+        precision:
+          type: string
+          enum: [approx, client]
+        source:
+          type: string
+    AskMapGap:
+      type: object
+      required: [code, count]
+      properties:
+        code:
+          type: string
+          enum: [quest_objectives_missing, target_npc_missing, map_no_spawn_points, map_no_flight_master, map_zone_not_found, map_quest_sort_zone]
         count:
           type: [integer, 'null']
     AskChainView:
