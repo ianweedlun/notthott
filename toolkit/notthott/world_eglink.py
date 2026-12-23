@@ -394,18 +394,18 @@ _SCHEMA = {
         "sources INTEGER, raw_json TEXT"
     ),
     "loot_sources": (
-        "source_key TEXT PRIMARY KEY, kind TEXT, source_id INTEGER, windows INTEGER, "
+        "source_key TEXT PRIMARY KEY, kind TEXT, source_id INTEGER, context TEXT, windows INTEGER, "
         "items_json TEXT, coins_json TEXT, copper INTEGER, copper_windows INTEGER, "
         "currencies_json TEXT, positions_json TEXT, quests_json TEXT, sources INTEGER, "
         "raw_json TEXT"
     ),
     "loot_kills": (
-        "source_key TEXT PRIMARY KEY, kind TEXT, source_id INTEGER, deaths INTEGER, "
+        "source_key TEXT PRIMARY KEY, kind TEXT, source_id INTEGER, context TEXT, deaths INTEGER, "
         "empty INTEGER, unknown INTEGER, levels_json TEXT, quests_json TEXT, "
         "sources INTEGER, raw_json TEXT"
     ),
     "loot_rolls": (
-        "source_key TEXT PRIMARY KEY, kind TEXT, source_id INTEGER, kills INTEGER, "
+        "source_key TEXT PRIMARY KEY, kind TEXT, source_id INTEGER, context TEXT, kills INTEGER, "
         "unconfirmed INTEGER, names_json TEXT, items_json TEXT, sources INTEGER, "
         "raw_json TEXT"
     ),
@@ -427,12 +427,14 @@ _TABLE_PK_SUFFIX = {
 }
 
 
-def _split_loot_key(key: str) -> tuple[str, int | None]:
+def _split_loot_key(key: str) -> tuple[str, int | None, str | None]:
     kind, _, rest = str(key).partition(":")
+    base, sep, ctx = rest.partition("|")
+    context = ctx if (sep and ctx) else None
     try:
-        return kind, int(rest)
+        return kind, int(base), context
     except ValueError:
-        return kind, None
+        return kind, None, context
 
 
 def import_eglink(
@@ -693,41 +695,41 @@ def import_eglink(
         doc = docs["loot"]
         prov = _meta_prov(doc, retrieved, commit, build)
         cols = (
-            "source_key", "kind", "source_id", "windows", "items_json",
+            "source_key", "kind", "source_id", "context", "windows", "items_json",
             "coins_json", "copper", "copper_windows", "currencies_json",
             "positions_json", "quests_json", "sources", "raw_json",
         )
         for key in sorted(doc["sources"]):
             r = doc["sources"][key]
-            kind, source_id = _split_loot_key(key)
+            kind, source_id, context = _split_loot_key(key)
             insert("loot_sources", cols, (
-                key, kind, source_id, r.get("windows"), _json_text(r.get("items")),
+                key, kind, source_id, context, r.get("windows"), _json_text(r.get("items")),
                 _json_text(r.get("coins")), r.get("copper"),
                 r.get("copperWindows"), _json_text(r.get("currencies")),
                 _json_text(r.get("positions")), _json_text(r.get("quests")),
                 r.get("sources"), _json_text(r),
             ), prov)
         cols = (
-            "source_key", "kind", "source_id", "deaths", "empty", "unknown",
+            "source_key", "kind", "source_id", "context", "deaths", "empty", "unknown",
             "levels_json", "quests_json", "sources", "raw_json",
         )
         for key in sorted(doc["kills"]):
             r = doc["kills"][key]
-            kind, source_id = _split_loot_key(key)
+            kind, source_id, context = _split_loot_key(key)
             insert("loot_kills", cols, (
-                key, kind, source_id, r.get("deaths"), r.get("empty"),
+                key, kind, source_id, context, r.get("deaths"), r.get("empty"),
                 r.get("unknown"), _json_text(r.get("levels")),
                 _json_text(r.get("quests")), r.get("sources"), _json_text(r),
             ), prov)
         cols = (
-            "source_key", "kind", "source_id", "kills", "unconfirmed",
+            "source_key", "kind", "source_id", "context", "kills", "unconfirmed",
             "names_json", "items_json", "sources", "raw_json",
         )
         for key in sorted(doc["rolls"]):
             r = doc["rolls"][key]
-            kind, source_id = _split_loot_key(key)
+            kind, source_id, context = _split_loot_key(key)
             insert("loot_rolls", cols, (
-                key, kind, source_id, r.get("kills"), r.get("unconfirmed"),
+                key, kind, source_id, context, r.get("kills"), r.get("unconfirmed"),
                 _json_text(r.get("names")), _json_text(r.get("items")),
                 r.get("sources"), _json_text(r),
             ), prov)

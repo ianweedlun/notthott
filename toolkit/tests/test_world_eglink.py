@@ -312,14 +312,14 @@ class EglinkImportTest(unittest.TestCase):
             )
             # Loot windows/kills counts are columns, not buried in JSON.
             self.assertEqual(
-                conn.execute("SELECT kind, source_id, windows FROM loot_sources "
+                conn.execute("SELECT kind, source_id, context, windows FROM loot_sources "
                              "WHERE source_key='npc:90'").fetchone(),
-                ("npc", 90, 7),
+                ("npc", 90, None, 7),
             )
             self.assertEqual(
-                conn.execute("SELECT deaths FROM loot_kills "
-                             "WHERE source_key='npc:90|quest'").fetchone()[0],
-                7,
+                conn.execute("SELECT kind, source_id, context, deaths FROM loot_kills "
+                             "WHERE source_key='npc:90|quest'").fetchone(),
+                ("npc", 90, "quest", 7),
             )
             meta = dict(conn.execute("SELECT key, value FROM import_meta"))
             self.assertEqual(meta["manifest_sha256"], self.manifest)
@@ -418,6 +418,25 @@ class EglinkImportTest(unittest.TestCase):
             )
         self.assertEqual(rc, 2)
         self.assertIn("import-eglink failed", err.getvalue())
+
+    def test_split_loot_key_composite_context(self):
+        self.assertEqual(
+            world_eglink._split_loot_key("npc:1114"), ("npc", 1114, None)
+        )
+        self.assertEqual(
+            world_eglink._split_loot_key("npc:1114|group"), ("npc", 1114, "group")
+        )
+        self.assertEqual(
+            world_eglink._split_loot_key("npc:11560|quest|group"),
+            ("npc", 11560, "quest|group"),
+        )
+        self.assertEqual(
+            world_eglink._split_loot_key("encounter:267|threshold:2"),
+            ("encounter", 267, "threshold:2"),
+        )
+        self.assertEqual(
+            world_eglink._split_loot_key("npc:bad|group"), ("npc", None, "group")
+        )
 
 
 if __name__ == "__main__":
