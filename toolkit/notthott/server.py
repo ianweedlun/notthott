@@ -284,7 +284,7 @@ _SHELL_CSS = """
   .tab .cnt { font-family: var(--mono); font-size: 12px; color: var(--dim); margin-left: 5px; }
   .tab.on .cnt { color: var(--accent); }
   .results { margin-top: 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); overflow: hidden; list-style: none; }
-  .results li { margin: 0; }
+  .results li { margin: 0; padding: 0; }
   .srow { display: flex; align-items: center; gap: 12px; padding: 11px 18px; border-bottom: 1px solid var(--line);
     color: inherit; text-decoration: none; min-height: 24px; }
   .results li:last-child .srow { border-bottom: 0; }
@@ -3293,13 +3293,13 @@ def _browse_html(kind: str, rows, total, page: int, per_page: int, spec: list,
         meta = (f'<p class="rmeta" style="margin-top:12px">Showing <strong>{start}–{end}</strong> '
                 f'of <strong>{total:,}</strong> results{capped_note}</p>')
         rows_html = "".join(
-            f'<a class="srow" href="/{plural}/{ident}">'
+            f'<li><a class="srow" href="/{plural}/{ident}">'
             f'<span class="kind">{escape(label.upper())}</span>'
             f'<span class="n">{escape(str(name)) if name else "(name not available)"}</span>'
             + (f'<span class="bdet">{escape(detail)}</span>' if detail else "")
-            + f'<span class="id">#{ident}</span></a>'
+            + f'<span class="id">#{ident}</span></a></li>'
             for ident, name, detail in rows)
-        listing = f'<div class="results" style="margin-top:18px">{rows_html}</div>'
+        listing = f'<ul class="results" role="list" style="margin-top:18px">{rows_html}</ul>'
     elif values:
         meta = (f'<p class="rmeta" style="margin-top:12px"><strong>0</strong> results '
                 f'matching these filters</p>')
