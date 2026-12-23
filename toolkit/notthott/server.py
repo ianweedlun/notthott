@@ -240,7 +240,7 @@ _SHELL_CSS = """
   .hero-h em { color: var(--accent); font-style: italic; }
   .sub { text-align: center; color: #a7adb6; margin-top: 10px; font-size: 15px; }
   .sub.left { text-align: left; }
-  h1 { font-size: 28px; font-weight: 650; letter-spacing: -.02em; overflow-wrap: anywhere; }
+  h1 { font-size: 28px; font-weight: 650; letter-spacing: -.02em; overflow-wrap: anywhere; text-wrap: balance; }
   h2 { font-size: 16px; font-weight: 650; }
   .omniwrap { position: relative; max-width: 620px; margin: 34px auto 0; }
   .omni { display: flex; align-items: center; background: var(--panel); border: 1px solid var(--line);
@@ -2769,7 +2769,7 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
     return 200, _html_page(page_title, body, drawer_html=banner, icons_enabled=icons_enabled)
 
 
-def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str, *, icons_enabled: bool = False, code: dict[str, str] | None = None) -> tuple[int, str]:
+def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str, *, icons_enabled: bool = False, code: dict[str, str] | None = None, map_html: str = "") -> tuple[int, str]:
     """NPC/object detail page (brief §4.2/§4.3, G6-G9), mirroring _quest_html."""
     is_npc = kind == "npc"
     kind_label = "NPC" if is_npc else "Object"
@@ -2935,6 +2935,7 @@ def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str,
 <p class="firstline">{_qescape(first_line)}</p>
 {_badge(rec['availability'])}
 <section><h2>Details</h2><div class="grid record-grid">{''.join(rows)}</div></section>
+{map_html}
 <details><summary>Where this came from</summary><table>{prov_rows}{_pin_prov_row(pin_html)}</table></details>
 <p><a class="t" href="/api/v1/{'npcs' if is_npc else 'objects'}/{ident}">JSON</a></p>
 </div>
@@ -5491,6 +5492,42 @@ class SliceHandler(BaseHTTPRequestHandler):
         finally:
             wconn.close()
 
+    def _record_map_html(self, conn: sqlite3.Connection, kind: str,
+                         ident: int, focus_raw: str | None) -> str:
+        """Per-record spawn mini-map (Maps v1 Card C) for /npcs/{id} and
+        /objects/{id}. hotspot: server.py — added beside _world_record,
+        clear of the QA-20 zone-handler lines. Degrades to an explicit
+        world_missing note, never a blank figure, on any layer failure."""
+        wconn = self._open_world() if self.world_db else None
+        try:
+            meta = schema.meta(conn) or {}
+            build_version = meta.get("build_version") or "1.60.1.71542"
+            try:
+                data: dict = zone_map.collect_record_map(
+                    conn, wconn, kind, ident, client_build=build_version)
+            except (sqlite3.Error, TypeError, ValueError, KeyError):
+                data = {"state": "world_missing", "kind": kind, "id": ident,
+                        "kind_label": "NPC" if kind == "npc" else "Object",
+                        "client_build": build_version, "pins": [],
+                        "source": zone_map.world_source_label(wconn)}
+        finally:
+            if wconn is not None:
+                wconn.close()
+        has_art = False
+        art_ext = "png"
+        art_cropped = False
+        resolved = data.get("resolved") or {}
+        if data.get("state") == "ok" and resolved.get("uimap_id") is not None:
+            art_file = self._map_art_file(resolved["uimap_id"])
+            has_art = art_file is not None
+            art_ext = art_file.suffix.lstrip(".") if art_file else "png"
+            art_cropped = (
+                has_art
+                and self._image_size(art_file) == tuple(resolved["layer"]))
+        return zone_map.render_record_map_html(
+            data, has_art=has_art, focus=zone_map.parse_focus(focus_raw),
+            focus_raw=focus_raw, art_ext=art_ext, art_cropped=art_cropped)
+
     def _quest_record(self, conn: sqlite3.Connection, ident: int) -> dict | None:
         """Quest record, or None when the world layer is unavailable."""
         return self._world_record(conn, "quest", ident)
@@ -6194,7 +6231,9 @@ class SliceHandler(BaseHTTPRequestHandler):
                         _html_page("Unavailable", "<p>" + ("Oracle layer unavailable (oracle_unavailable)." if self.oracle_db else "World layer unavailable (world_unavailable).") + "</p>"),
                     )
                     return
-                status, body = _npc_object_html(conn, ident, rec, kind, icons_enabled=bool(self.icons_dir), code=getattr(self, "code_sha", None))
+                focus_raw = qs["focus"][0] if qs.get("focus") else None
+                map_html = self._record_map_html(conn, kind, ident, focus_raw)
+                status, body = _npc_object_html(conn, ident, rec, kind, icons_enabled=bool(self.icons_dir), code=getattr(self, "code_sha", None), map_html=map_html)
                 self._send_html(status, body)
                 return
 
