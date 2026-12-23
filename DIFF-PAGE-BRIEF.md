@@ -50,6 +50,11 @@ endpoint) with the source named; **I** = inference from V facts; **D** = decisio
 
 ### 1.3 Options and measured consequences (owner picks — D1)
 
+> **RULED 2026-12-23 (owner, interactive chat): Option B** — publish the pinned Forever-vs-Era diff
+> (re-run at 71619) with cross-namespace labels; PTR internal-only. Recorded in `PLAN.md` §17; the
+> `diff_publish_policy` switch takes the Option-B value. Implementation criteria read with Option B active.
+
+
 | | **Option A — strict §17** | **Option B — §18 D reading** |
 | --- | --- | --- |
 | Publishable diffs | live-to-live only (`wowf` build ↔ later `wowf` build) | live-to-live **and** pinned Forever-vs-Era, each with explicit cross-namespace labels |
