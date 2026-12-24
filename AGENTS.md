@@ -32,3 +32,22 @@ Canonical conventions for any agent working in this repo. **Read this file first
 - **Client text decodes at render:** `$b`/`$B` = line break, escape-first; personalization escapes never get invented values; the provenance drawer keeps the raw string.
 - Density budget, `impeccable` detector clean at 1440×900 and 390×844, and JS-off rendering are gates on every UI change.
 - **Bug → lesson pipeline:** every fix closes three loops — the fix + verify script, the class-check (grep/probe the pattern everywhere), and the rule (skill/`references/site-design.md` updated same session). Consistency drift is audited by HOUSE-CONFORMANCE-SWEEP, standing per fix batch.
+
+## Technical invariants (code-level — check these before changing the touched systems)
+
+- **Search tiering lives in two places:** `search_merge.merge_search_rows` scores the final tiering (exact ID > exact name > prefix > substring), but `server._search_rows` caps each entity type at `limit` *before* merging — the tiering must also be expressed in that SQL `ORDER BY`, or lower-ID substring matches crowd a best-tier record out of the cap. The FTS sidecar (`fts.search`) tiers via `merge_search_rows` only.
+- **Ask engine is deterministic:** extend the eval rows, never loosen existing expectations; no LLM/freeform generation anywhere in the answer path; supersessions justified + cited.
+- **Zone-map pin layers draw ONE pin per entity** (clustered spawn points), never per spawn point; every computed count on a page must equal the ask/API count for the same query on the same build; the pin layer and the ask's drawn/listed counts read the same spawn source.
+- **Build-watch is a single poller:** Hermes cron `notthott-build-watch` (default profile) every 15m via the shim → `scripts/watch_build.py --monitor` (stateless, TLS-only, fail-closed `BUILD-UNKNOWN`); never reintroduce a second poller or shared watermark; monitor output byte-stable when unchanged. On a wake, the GOAL.md re-pin clock starts (re-pin pre-authorized per PLAN §17 once Gate X passes; check DBDefs for the new BuildId).
+
+## QA-RED adjudication
+
+Read the QA report's fix routing before cutting the fix chain: a stale pinned data layer / release id / served-config flag is an **ops/data fix** (mint the next pin, amend index/manifest), NOT a bender code card — route: ops/data fix → land+deploy → QA re-attack on the deployed sha. A provenance-defect RED cancels the GOAL.md `trustworthy` claim until fixed and re-verified. Never edit an expected CSV to hide a mismatch: correct the expectation with a cited source or accept explicitly with `--accept` + reason.
+
+## Evidence-record immutability
+
+Dated reports (`QA-UX-ROUND-*.md`, `VALIDATION-RUN-*.md`, sweep reports, closure logs) are evidence records — never edited to change a verdict; a changed verdict gets a NEW dated record. Precision defects without fabrication: land the report as-is, note discrepancies in completion metadata + comments on consuming cards.
+
+## Data-source acquisition bar (owner, 2026-12-23)
+
+New data layers prefer git-pinnable, actively-supported, license-clean datasets (commit/tag-pinnable, known update cadence, live maintainer) over static one-off dumps. Every adopted source is pinned (build/commit/tag/retrieved_at + license in `THIRD_PARTY-NOTICES.md`) and enters as its OWN labeled layer that cross-checks existing layers — never silently replaces one. Survey upstreams of held layers before adopting new sources.
