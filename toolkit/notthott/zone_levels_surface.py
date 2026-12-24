@@ -49,19 +49,63 @@ def _read_oracle_meta(oconn: sqlite3.Connection) -> dict[str, Any]:
         }
     except sqlite3.Error:
         return {}
-    inputs: dict[str, Any] = {}
-    if raw.get("inputs_json"):
+    def _load_json_dict(key: str) -> dict[str, Any]:
+        val = raw.get(key)
+        if not val:
+            return {}
         try:
-            parsed = json.loads(raw["inputs_json"])
-            if isinstance(parsed, dict):
-                inputs = parsed
+            parsed = json.loads(val)
+            return parsed if isinstance(parsed, dict) else {}
         except json.JSONDecodeError:
-            inputs = {}
+            return {}
+
     return {
         "rules_version": raw.get("rules_version"),
         "generated_at": raw.get("generated_at"),
-        "inputs": inputs,
+        "inputs": _load_json_dict("inputs_json"),
+        "meta_counters": _load_json_dict("meta_counters_json"),
+        "rows": _load_json_dict("rows_json"),
     }
+
+
+def _derive_zone_coverage_counts(meta: dict[str, Any]) -> tuple[int | None, int | None]:
+    """Extract (derived_areas, total_areas) from oracle_meta without inventing values."""
+    counters = meta.get("meta_counters") or {}
+    rows = meta.get("rows") or {}
+    inputs = meta.get("inputs") or {}
+
+    derived: int | None = None
+    total: int | None = None
+
+    covered = counters.get("zone_levels_areas_covered") if isinstance(counters, dict) else None
+    if isinstance(covered, str) and "/" in covered:
+        parts = covered.split("/", 1)
+        try:
+            derived = int(parts[0].strip())
+            total = int(parts[1].strip())
+        except ValueError:
+            derived = None
+            total = None
+
+    if derived is None and isinstance(counters, dict):
+        val = counters.get("zone_levels_rows")
+        if isinstance(val, int) and not isinstance(val, bool):
+            derived = val
+    if derived is None and isinstance(rows, dict):
+        val = rows.get("oracle_zone_levels")
+        if isinstance(val, int) and not isinstance(val, bool):
+            derived = val
+
+    if total is None and isinstance(inputs, dict):
+        client = inputs.get("client")
+        if isinstance(client, dict):
+            tables = client.get("tables")
+            if isinstance(tables, dict):
+                val = tables.get("AreaTable")
+                if isinstance(val, int) and not isinstance(val, bool):
+                    total = val
+
+    return derived, total
 
 
 def get_zone_level_range(
@@ -303,8 +347,10 @@ def _format_pins(info: dict[str, Any], lr: dict[str, Any]) -> str:
         layer_builds: list[str] = []
         for k in ("questie", "polestar", "eglink"):
             entry = meta_inputs.get(k)
-            if isinstance(entry, dict) and entry.get("target_build"):
-                layer_builds.append(f"{k} {entry['target_build']}")
+            if isinstance(entry, dict):
+                b = entry.get("build") or entry.get("target_build")
+                if b:
+                    layer_builds.append(f"{k} {b}")
         if layer_builds:
             pins.append("world targets: " + ", ".join(layer_builds))
     if info.get("retrieved_at"):
@@ -318,11 +364,25 @@ def render_zone_level_html(info: dict[str, Any]) -> str:
     """Render the /zones/{id} level-range reading line + closed provenance drawer."""
     state = info.get("state")
     if state == "not_derivable":
+        meta = info.get("meta") or {}
+        derived_count, total_areas = _derive_zone_coverage_counts(meta)
+        if derived_count is not None and total_areas is not None:
+            cov_text = f"{derived_count:,} of {total_areas:,} areas have a derived range"
+        elif derived_count is not None:
+            cov_text = f"{derived_count:,} areas have a derived range"
+        else:
+            cov_text = "derived area count unavailable in oracle_meta"
+        prov_parts: list[str] = []
+        if meta.get("rules_version"):
+            prov_parts.append(f"rules v{meta['rules_version']}")
+        if meta.get("client_build"):
+            prov_parts.append(f"live build {meta['client_build']}")
+        prov_suffix = f"; {', '.join(prov_parts)}" if prov_parts else ""
         return (
             '<div class="zone-level-block" id="zone-level-range">'
             '<p class="muted zone-level-line">'
             "No level range can be derived for this zone — it has no client "
-            "exploration level, quests or NPCs (826 of 1,421 areas have a derived range)."
+            f"exploration level, quests or NPCs ({_esc(cov_text)}{_esc(prov_suffix)})."
             "</p></div>"
         )
     if state == "unavailable":

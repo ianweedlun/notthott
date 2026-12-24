@@ -140,13 +140,20 @@ def _make_oracle_db(path: str, *, rules_version: str = "1.4", empty: bool = Fals
             );
         """)
         meta_inputs = json.dumps({
-            "questie": {"target_build": "1.60.1.69893"},
-            "polestar": {"target_build": "1.60.1.71346"},
-            "eglink": {"target_build": "1.60.1.71542"},
+            "questie": {"build": "1.60.1.69893"},
+            "polestar": {"build": "1.60.1.71346"},
+            "eglink": {"build": "1.60.1.71542"},
         })
+        meta_counters = json.dumps({
+            "zone_levels_areas_covered": "5/6",
+            "zone_levels_rows": 5,
+        })
+        rows_meta = json.dumps({"oracle_zone_levels": 5})
         conn.execute("INSERT INTO oracle_meta VALUES ('rules_version', ?)", (rules_version,))
         conn.execute("INSERT INTO oracle_meta VALUES ('generated_at', '2026-12-23T00:00:00+00:00')")
         conn.execute("INSERT INTO oracle_meta VALUES ('inputs_json', ?)", (meta_inputs,))
+        conn.execute("INSERT INTO oracle_meta VALUES ('meta_counters_json', ?)", (meta_counters,))
+        conn.execute("INSERT INTO oracle_meta VALUES ('rows_json', ?)", (rows_meta,))
 
         if not empty:
             rows = [
@@ -271,12 +278,28 @@ class ZoneLevelSurfaceTests(unittest.TestCase):
         before_details = html_12.split("<details", 1)[0]
         self.assertNotIn("Also derived from", before_details)
         self.assertIn("Also derived from client ExplorationLevel: 5–11 (1.60.1.71542)", html_12)
+        self.assertIn(
+            "world targets: questie 1.60.1.69893, polestar 1.60.1.71346, eglink 1.60.1.71542",
+            html_12,
+        )
 
     def test_not_derivable_and_existing_states(self):
         status_html, html = self._get("/zones/21")
         self.assertEqual(status_html, 200)
         self.assertIn("No level range can be derived for this zone", html)
+        self.assertIn("5 of 6 areas have a derived range", html)
+        self.assertIn("rules v1.4", html)
+        self.assertNotIn("826 of 1,421", html)
         self.assertNotIn("Unavailable", html)
+
+        # Absent oracle_meta counters -> honest unavailable message, never invented.
+        absent_html = zone_levels_surface.render_zone_level_html({
+            "state": "not_derivable",
+            "meta": {"rules_version": "1.4", "client_build": "1.60.1.71619"},
+        })
+        self.assertIn("derived area count unavailable in oracle_meta", absent_html)
+        self.assertIn("rules v1.4, live build 1.60.1.71619", absent_html)
+        self.assertNotIn("826", absent_html)
 
         status_api, body = self._get("/api/v1/zones/21")
         self.assertEqual(status_api, 200)
