@@ -343,3 +343,10 @@ Owner ruled D1–D6 from BUILD-WATCH-RECIPE-2026-12-23.md §8 in chat on 2026-12
 - **Evidence:** `QA-UX-ROUND-46-ASK-INTENT-WAVE2.md` (this commit); probe artifacts in task scratch t_787c60d1; live curls quoted in the report.
 - **What it changes:** blocks GREEN on PR #204's ask surfaces until RED-1 is fixed (render capnote when `view.truncated`); YELLOWs routed to triage loop t_d3b19ae9.
 - **Overturn status:** decided by dwight under §17 QA-verdict authority; the owner may overturn any decision and may revoke the delegation at any time.
+
+## 2026-12-24 — QA verdict QA-UX-ROUND-47 (t_b8f95e15) — dwight (§17 QA-verdict authority)
+
+- **Decision:** VERDICT **GREEN** on the ask-intent-wave-2 surface — QA-46 RED-1 fix verified live on deployed 178ee5720c86457f1ae487e6fc098b4884322c8d403928be3f7d9e5c88f275c3 (gate MATCH, build 1.60.1.71619 key 2544a6cb): /ask 2589 renders exactly 100 designed-source rows followed by the capnote "Showing first 100 of 756 — full list in JSON (/api/v1/items/2589)", page↔API parity asserted programmatically (view cap:100 / truncated:true / total_matching:756); 19019 combined-zero card has no capnote (truncated:false) and honest zero copy intact; sisters /items/2589 (100 of 751) and /api/v1/items/2589 unchanged; round-46 spot probes 3–6 PASS; D1 clean (all 169 hrefs internal across 3 ask pages); openapi byte-equal 7c89177d; gap probe 66 OK/32 N-A/2 MISSING, 0 flips; detector zero new classes; S1 routes 200.
+- **Evidence:** `QA-UX-ROUND-47-ASK-CAPNOTE-REATTACK.md` (this commit); probe artifacts in task scratch t_b8f95e15 (`r47/`: ask/API HTML+JSON captures, gap_probe.json, det_*.json).
+- **What it changes:** flips ask-intent wave 2 to GREEN (round-46 REFUSED cleared by PR #207); round-46 YELLOW-1/YELLOW-2 advisories carry over unchanged to triage loop t_d3b19ae9, not re-filed.
+- **Overturn status:** decided by dwight under §17 QA-verdict authority; the owner may overturn any decision and may revoke the delegation at any time.
