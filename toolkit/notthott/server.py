@@ -39,7 +39,7 @@ ITEM_FIELDS = (
     "required_level",
     "quality_id",
 )
-SPELL_FIELDS = ("name", "subtext", "description", "aura_description")
+SPELL_FIELDS = ("name", "subtext", "description", "aura_description", "power_cost")
 # Single kind -> URL prefix map (RED-1). SSR rows, API `path` fields, and the
 # omnibar dropdown must all agree; the shell JS mirrors this map as ROUTES
 # and prefers the API-provided `path` when present.
@@ -6078,6 +6078,7 @@ _ASK_FIELD_LABELS = {
     "description": "Description",
     "subtext": "Subtext",
     "aura_description": "Aura description",
+    "power_cost": "Power cost",
 }
 
 
@@ -6207,17 +6208,21 @@ def _ask_candidate_rows(result: dict) -> list[dict]:
         kind = candidate.get("kind") or "item"
         quality_id = fields.get("quality_id")
         quality_id = quality_id if isinstance(quality_id, int) else None
-        rows.append(
-            {
-                "kind": kind,
-                "id": candidate.get("id"),
-                "name": fields.get("name") or fields.get("title") or candidate.get("name") or f"{kind} {candidate.get('id')}",
-                "item_level": fields.get("item_level"),
-                "quality_id": quality_id,
-                "quality": ask_engine.quality_name(quality_id),
-                "deprecated": ask_engine.is_deprecated_name(fields.get("name") or fields.get("title")),
-            }
-        )
+        row = {
+            "kind": kind,
+            "id": candidate.get("id"),
+            "name": fields.get("name") or fields.get("title") or candidate.get("name") or f"{kind} {candidate.get('id')}",
+            "item_level": fields.get("item_level"),
+            "quality_id": quality_id,
+            "quality": ask_engine.quality_name(quality_id),
+            "deprecated": ask_engine.is_deprecated_name(fields.get("name") or fields.get("title")),
+        }
+        if kind == "spell":
+            if fields.get("subtext"):
+                row["subtext"] = fields.get("subtext")
+            if fields.get("power_cost") is not None:
+                row["power_cost"] = fields.get("power_cost")
+        rows.append(row)
     return rows
 
 
@@ -6348,6 +6353,10 @@ def _ask_ambiguous_view(result: dict, build: dict, hotfix: dict) -> tuple[str, s
     labels = []
     for row in rows:
         details = [f"#{row['id']}"]
+        if row.get("subtext"):
+            details.append(str(row["subtext"]))
+        if row.get("power_cost"):
+            details.append(str(row["power_cost"]))
         if row.get("item_level") is not None:
             details.append(f"item level {row['item_level']}")
         if row.get("quality"):

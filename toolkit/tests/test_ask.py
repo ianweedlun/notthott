@@ -535,5 +535,104 @@ class AskEngineTests(unittest.TestCase):
         self.assertEqual(result["suggestions"], [])
 
 
+class SpellPowerCostTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = str(Path(self.tmp.name) / "export.sqlite")
+        make_db(self.db)
+        raw = sqlite3.connect(self.db)
+        raw.executescript(
+            """
+            CREATE TABLE PowerType(
+                NameGlobalStringTag TEXT, CostGlobalStringTag TEXT,
+                ID INTEGER, PowerTypeEnum INTEGER, MinPower INTEGER,
+                MaxBasePower INTEGER, CenterPower INTEGER, DefaultPower INTEGER,
+                DisplayModifier INTEGER, RegenInterruptTimeMS INTEGER,
+                RegenPeace REAL, RegenCombat REAL, Flags INTEGER
+            );
+            CREATE TABLE SpellPower(
+                ID INTEGER, OrderIndex INTEGER, ManaCost INTEGER,
+                ManaCostPerLevel INTEGER, ManaPerSecond INTEGER,
+                PowerDisplayID INTEGER, AltPowerBarID INTEGER,
+                PowerCostPct REAL, PowerCostMaxPct REAL,
+                OptionalCostPct REAL, PowerPctPerSecond REAL,
+                PowerType INTEGER, RequiredAuraSpellID INTEGER,
+                OptionalCost INTEGER, SpellID INTEGER
+            );
+            INSERT INTO PowerType VALUES ('MANA','MANA_COST',1,0,0,0,0,0,1,0,0.0,0.0,0);
+            INSERT INTO PowerType VALUES ('RAGE','RAGE_COST',2,1,0,1000,0,0,10,0,0.0,0.0,0);
+            INSERT INTO PowerType VALUES ('ENERGY','ENERGY_COST',4,3,0,100,0,100,1,0,0.0,0.0,0);
+            INSERT INTO PowerType VALUES ('COMBO_POINTS','COMBO_POINTS_COST',5,4,0,5,0,0,1,0,0.0,0.0,0);
+
+            INSERT INTO Spell VALUES (116, 'Rank 1', 'Launches a bolt of frost.', '');
+            INSERT INTO SpellName VALUES (116, 'Frostbolt');
+            INSERT INTO SpellPower VALUES (1, 0, 25, 0, 0, 0, 0, 0.0, 0.0, 0.0, 0.0, 0, 0, 0, 116);
+
+            INSERT INTO Spell VALUES (78, 'Rank 1', 'A strong attack.', '');
+            INSERT INTO SpellName VALUES (78, 'Heroic Strike');
+            INSERT INTO SpellPower VALUES (2, 0, 150, 0, 0, 0, 0, 0.0, 0.0, 0.0, 0.0, 1, 0, 0, 78);
+
+            INSERT INTO Spell VALUES (408, 'Rank 1', 'Stuns the target.', '');
+            INSERT INTO SpellName VALUES (408, 'Kidney Shot');
+            INSERT INTO SpellPower VALUES (3, 0, 25, 0, 0, 0, 0, 0.0, 0.0, 0.0, 0.0, 3, 0, 0, 408);
+            INSERT INTO SpellPower VALUES (4, 1, 1, 0, 0, 0, 0, 0.0, 0.0, 0.0, 0.0, 4, 0, 4, 408);
+
+            INSERT INTO Item(ID, ClassID, SubclassID, Material, InventoryType, IconFileDataID)
+            VALUES (9000, 9, 0, 0, 0, 0);
+            INSERT INTO ItemSparse(ID, Display_lang, Description_lang, ItemLevel, RequiredLevel, OverallQualityID, InventoryType)
+            VALUES (9000, 'Tome of Frostbolt', '', 1, 1, 1, 0);
+            """
+        )
+        raw.commit()
+        raw.close()
+        self.conn = schema.connect(self.db)
+
+    def tearDown(self):
+        self.conn.close()
+        self.tmp.cleanup()
+
+    def test_mana_cost_routes_to_spell_not_item_tome(self):
+        result = ask.ask(self.conn, "What is the mana cost of Frostbolt?")
+        self.assertEqual(result["status"], "answered")
+        self.assertEqual(result["intent"], "spell.fact")
+        self.assertEqual(result["entity"]["id"], 116)
+        self.assertEqual(result["fields"]["power_cost"], "25 Mana")
+        self.assertEqual(result["provenance"]["power_cost"]["source"], "client:SpellPower")
+        self.assertEqual(result["provenance"]["power_cost"]["status"], "available")
+
+    def test_rage_display_modifier(self):
+        result = ask.ask(self.conn, "What is the rage cost of Heroic Strike?")
+        self.assertEqual(result["status"], "answered")
+        self.assertEqual(result["intent"], "spell.fact")
+        self.assertEqual(result["fields"]["power_cost"], "15 Rage")
+
+    def test_how_much_and_trailing_cost_phrasings(self):
+        r1 = ask.ask(self.conn, "How much mana does Frostbolt cost?")
+        self.assertEqual(r1["status"], "answered")
+        self.assertEqual(r1["fields"]["power_cost"], "25 Mana")
+        r2 = ask.ask(self.conn, "Frostbolt mana cost")
+        self.assertEqual(r2["status"], "answered")
+        self.assertEqual(r2["fields"]["power_cost"], "25 Mana")
+
+    def test_multi_power_row_and_missing_row_honesty(self):
+        r_multi = ask.ask(self.conn, "What is the cost of Kidney Shot?")
+        self.assertEqual(r_multi["status"], "answered")
+        self.assertEqual(r_multi["fields"]["power_cost"], "25 Energy, 1 Combo Point")
+
+        r_miss = ask.ask(self.conn, "What is the mana cost of spell 2?")
+        self.assertEqual(r_miss["status"], "partial")
+        self.assertIsNone(r_miss["fields"]["power_cost"])
+        self.assertEqual(r_miss["missing"], ["power_cost"])
+        self.assertEqual(r_miss["provenance"]["power_cost"]["status"], "not_available")
+
+    def test_http_ask_view_includes_power_cost_and_provenance(self):
+        from notthott.server import _ask_view
+        view = _ask_view(self.conn, "What is the mana cost of Frostbolt?")
+        self.assertEqual(view["status"], "answered")
+        self.assertEqual(view["intent"], "spell.fact")
+        self.assertEqual(view["main"], "Power cost 25 Mana")
+        self.assertIn("field · power_cost ← client:SpellPower", view["trace"])
+
+
 if __name__ == "__main__":
     unittest.main()

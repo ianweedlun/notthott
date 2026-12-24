@@ -35,6 +35,7 @@ SPELL_FIELDS = {
     "subtext": r"\bsubtext\b|\bsub-?text\b",
     "description": r"\bdescription\b|\bdetails\b|\beffects?\b",
     "aura_description": r"\baura(?:\s+description)?\b",
+    "power_cost": r"\b(?:mana|rage|energy|focus|power)?\s*cost\b|\bhow\s+much\s+(?:mana|rage|energy|focus|power)\b",
 }
 
 DEFAULT_ITEM_FIELDS = ("name", "item_level", "quality_id", "required_level")
@@ -116,6 +117,14 @@ def _name_fragment(query: str) -> str:
         if lowered.startswith(prefix):
             text = text[len(prefix) :]
             break
+    how_much = re.sub(
+        r"^how\s+much\s+(?:mana|rage|energy|focus|power)\s+(?:does|do)\s+",
+        "",
+        text,
+        flags=re.IGNORECASE,
+    )
+    if how_much != text:
+        text = re.sub(r"\s+cost$", "", how_much, flags=re.IGNORECASE)
     text = re.sub(r"\s+(?:do|does|doing|please)$", "", text, flags=re.IGNORECASE)
     if " of " in text:
         text = text.rsplit(" of ", 1)[1]
@@ -183,7 +192,8 @@ _ITEM_FIELD_TAIL_RE = re.compile(
 )
 _SPELL_FIELD_TAIL_RE = re.compile(
     r"^(?P<name>.+?)\s+(?P<field>"
-    r"description|details|effects?|aura(?:\s+description)?|subtext|name"
+    r"description|details|effects?|aura(?:\s+description)?|subtext|name|"
+    r"(?:mana|rage|energy|focus|power)?\s*cost"
     r")$",
     re.IGNORECASE,
 )
@@ -4143,6 +4153,8 @@ def _dispatch(
         return _spell_answer(conn, text)
     if re.search(r"\bitem\b", lowered, flags=re.IGNORECASE):
         return _item_answer(conn, text)
+    if re.search(SPELL_FIELDS["power_cost"], lowered, flags=re.IGNORECASE):
+        return _spell_answer(conn, text)
     # "What does X do?" with no type keyword: try spells first (effects are the
     # common reading), and only fall back to an item when the spell lookup is a
     # clean miss and the name resolves to exactly one item. Ambiguity is never

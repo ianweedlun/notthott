@@ -186,6 +186,92 @@ def item(conn: sqlite3.Connection, item_id: int) -> dict[str, Any]:
     return rec
 
 
+_DEFAULT_POWER_TYPES: dict[int, tuple[str, int]] = {
+    -2: ("Health", 1),
+    0: ("Mana", 1),
+    1: ("Rage", 10),
+    2: ("Focus", 1),
+    3: ("Energy", 1),
+    4: ("Combo Points", 1),
+    27: ("Happiness", 1000),
+}
+
+
+def _power_type_info(conn: sqlite3.Connection) -> dict[int, tuple[str, int]]:
+    info = dict(_DEFAULT_POWER_TYPES)
+    has_pt = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'PowerType'"
+    ).fetchone()
+    if not has_pt:
+        return info
+    for row in conn.execute(
+        "SELECT PowerTypeEnum, NameGlobalStringTag, DisplayModifier FROM PowerType"
+    ).fetchall():
+        enum_val = row["PowerTypeEnum"]
+        tag = _clean(row["NameGlobalStringTag"])
+        mod = row["DisplayModifier"]
+        if enum_val is None:
+            continue
+        name = (
+            tag.replace("_", " ").title()
+            if tag
+            else info.get(int(enum_val), (f"Power {enum_val}", 1))[0]
+        )
+        modifier = int(mod) if isinstance(mod, int) and mod > 0 else 1
+        info[int(enum_val)] = (name, modifier)
+    return info
+
+
+def _format_power_number(value: float) -> str:
+    return str(int(value)) if float(value).is_integer() else f"{value:g}"
+
+
+def _spell_power_cost(conn: sqlite3.Connection, spell_id: int) -> str | None:
+    has_sp = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'SpellPower'"
+    ).fetchone()
+    if not has_sp:
+        return None
+    rows = conn.execute(
+        """
+        SELECT OrderIndex, PowerType, ManaCost, ManaPerSecond,
+               PowerCostPct, PowerPctPerSecond
+        FROM SpellPower
+        WHERE SpellID = ?
+        ORDER BY OrderIndex, ID
+        """,
+        (spell_id,),
+    ).fetchall()
+    if not rows:
+        return None
+    pt_info = _power_type_info(conn)
+    parts: list[str] = []
+    for row in rows:
+        pt = int(row["PowerType"]) if row["PowerType"] is not None else 0
+        power_name, mod = pt_info.get(pt, (f"Power {pt}", 1))
+        mana_cost = row["ManaCost"] or 0
+        mana_per_sec = row["ManaPerSecond"] or 0
+        pct = float(row["PowerCostPct"] or 0.0)
+        pct_per_sec = float(row["PowerPctPerSecond"] or 0.0)
+
+        row_parts: list[str] = []
+        if mana_cost > 0:
+            val = mana_cost / mod
+            unit = "Combo Point" if power_name == "Combo Points" and val == 1 else power_name
+            row_parts.append(f"{_format_power_number(val)} {unit}")
+        if pct > 0:
+            row_parts.append(f"{_format_power_number(pct)}% {power_name}")
+        if mana_per_sec > 0:
+            mps = mana_per_sec / mod
+            row_parts.append(f"{_format_power_number(mps)} {power_name}/sec")
+        if pct_per_sec > 0:
+            row_parts.append(f"{_format_power_number(pct_per_sec)}% {power_name}/sec")
+        if not row_parts:
+            row_parts.append(f"0 {power_name}")
+        parts.extend(row_parts)
+    return ", ".join(parts) if parts else None
+
+
 def spell(conn: sqlite3.Connection, spell_id: int) -> dict[str, Any]:
     m = meta(conn)
     row = conn.execute("SELECT * FROM Spell WHERE ID = ?", (spell_id,)).fetchone()
@@ -198,6 +284,7 @@ def spell(conn: sqlite3.Connection, spell_id: int) -> dict[str, Any]:
         "subtext": None,
         "description": None,
         "aura_description": None,
+        "power_cost": None,
     }
     gaps: list[str] = []
     if name_row is not None:
@@ -212,6 +299,8 @@ def spell(conn: sqlite3.Connection, spell_id: int) -> dict[str, Any]:
         )
     else:
         gaps.append("spell_missing_row")
+
+    fields["power_cost"] = _spell_power_cost(conn, spell_id)
 
     missing = [f for f in ("name", "subtext", "description", "aura_description") if fields[f] is None]
     if row is not None and any(
@@ -231,6 +320,7 @@ def spell(conn: sqlite3.Connection, spell_id: int) -> dict[str, Any]:
         "subtext": prov("subtext", "client:Spell.NameSubtext_lang"),
         "description": prov("description", "client:Spell.Description_lang"),
         "aura_description": prov("aura_description", "client:Spell.AuraDescription_lang"),
+        "power_cost": prov("power_cost", "client:SpellPower"),
     }
 
     rec = _base("spell", spell_id, m)
