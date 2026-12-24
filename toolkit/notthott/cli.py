@@ -72,6 +72,7 @@ def _build_parser() -> argparse.ArgumentParser:
     ps.add_argument("--polestar-db", default=None, help="optional world:polestar SQLite (read-only; quest guide structure/rewards; env NOTTHOTT_POLESTAR_DB)")
     ps.add_argument("--eglink-db", default=None, help="optional world:eglink SQLite (read-only; quest guide text/money; env NOTTHOTT_EGLINK_DB)")
     ps.add_argument("--annot-db", default=None, help="optional annot:cjber SQLite (read-only; dungeon entrance pins on zone maps; env NOTTHOTT_ANNOT_DB)")
+    ps.add_argument("--annot-foreverdb-db", dest="annot_foreverdb_db", default=None, help="optional annot:foreverdb-addon SQLite (read-only; vendor-depth layer 2; env NOTTHOTT_ANNOT_FOREVERDB_DB)")
     ps.add_argument("--map-art-dir", default=None, help="optional display-only zone map art sidecar (outside repo) served same-origin at /map-art/; default none (schematic fallback)")
     ps.add_argument(
         "--rate-limits",

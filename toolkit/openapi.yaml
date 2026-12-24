@@ -748,11 +748,14 @@ paths:
   /api/v1/vendors/{npcId}:
     get:
       operationId: getVendor
-      summary: Get a recorded vendor's stock and positions (mirrors /vendors/{npcId})
+      summary: Get a recorded vendor's stock, positions and annotation layer-2 block (mirrors /vendors/{npcId})
       description: |
         Returns the Oracle-synthesised vendor record, stock entries with
         client ItemSparse.BuyPrice and GlobalStrings-decoded standing costs,
-        and recorded approximate positions.
+        recorded approximate positions, and the separated layer-2
+        `annotation` block (annot:foreverdb-addon `vp` + `vlim` rows, never
+        merged into the EG Link tier). Vendors absent from EG Link but present
+        in the annotation store return 200 with `eg_present: false`.
       parameters:
         - name: npcId
           in: path
@@ -3116,20 +3119,140 @@ components:
         world_x: { type: [number, 'null'] }
         world_y: { type: [number, 'null'] }
         zone_id: { type: [integer, 'null'] }
+    VendorAnnotationLayer:
+      type: object
+      additionalProperties: false
+      required: [name, source_commit, release_tag, source_build, retrieved_at, data_hash, honesty, provenance_note]
+      properties:
+        name: { type: string }
+        source_commit: { type: [string, 'null'] }
+        release_tag: { type: [string, 'null'] }
+        source_build: { type: [string, 'null'] }
+        retrieved_at: { type: [string, 'null'] }
+        data_hash: { type: [string, 'null'] }
+        honesty: { type: string }
+        provenance_note: { type: string }
+    VendorAnnotationPrice:
+      type: object
+      additionalProperties: false
+      required: [state, copper, note]
+      properties:
+        state: { type: string, enum: [recorded, unknown] }
+        copper: { type: [integer, 'null'] }
+        note: { type: [string, 'null'] }
+    VendorAnnotationConflict:
+      type: object
+      additionalProperties: false
+      required: [annotation_copper, eg_costs_copper, eg_client_buy_price]
+      properties:
+        annotation_copper: { type: integer, minimum: 1 }
+        eg_costs_copper:
+          type: array
+          items: { type: integer, minimum: 1 }
+        eg_client_buy_price: { type: [integer, 'null'] }
+    VendorAnnotationVpRow:
+      type: object
+      additionalProperties: false
+      required: [item_id, name, price, values, conflict]
+      properties:
+        item_id: { type: integer }
+        name: { type: [string, 'null'] }
+        price: { $ref: '#/components/schemas/VendorAnnotationPrice' }
+        values:
+          type: array
+          items: { type: [integer, 'null'] }
+        conflict:
+          anyOf:
+            - $ref: '#/components/schemas/VendorAnnotationConflict'
+            - type: 'null'
+    VendorAnnotationVlimRow:
+      type: object
+      additionalProperties: false
+      required: [item_id, name, values]
+      properties:
+        item_id: { type: integer }
+        name: { type: [string, 'null'] }
+        values:
+          type: array
+          items: { type: [integer, 'null'] }
+    VendorAnnotationCounts:
+      type: object
+      additionalProperties: false
+      required:
+        - vp_entries
+        - vp_items
+        - vp_unknown_price_entries
+        - vlim_entries
+        - vlim_items
+        - store_vp_npcs
+        - store_vp_entries
+        - store_vp_items
+        - store_vlim_npcs
+        - store_vlim_entries
+        - store_vlim_items
+      properties:
+        vp_entries: { type: integer, minimum: 0 }
+        vp_items: { type: integer, minimum: 0 }
+        vp_unknown_price_entries: { type: integer, minimum: 0 }
+        vlim_entries: { type: integer, minimum: 0 }
+        vlim_items: { type: integer, minimum: 0 }
+        store_vp_npcs: { type: integer, minimum: 0 }
+        store_vp_entries: { type: integer, minimum: 0 }
+        store_vp_items: { type: integer, minimum: 0 }
+        store_vlim_npcs: { type: integer, minimum: 0 }
+        store_vlim_entries: { type: integer, minimum: 0 }
+        store_vlim_items: { type: integer, minimum: 0 }
+    VendorAnnotation:
+      type: object
+      additionalProperties: false
+      required: [availability, reason, layer, counts, vp, vlim, not_imported_tables, not_imported_note]
+      properties:
+        availability:
+          type: string
+          enum: [available, empty, unavailable]
+        reason: { type: [string, 'null'] }
+        layer:
+          anyOf:
+            - $ref: '#/components/schemas/VendorAnnotationLayer'
+            - type: 'null'
+        counts: { $ref: '#/components/schemas/VendorAnnotationCounts' }
+        vp:
+          type: array
+          items: { $ref: '#/components/schemas/VendorAnnotationVpRow' }
+        vlim:
+          type: array
+          items: { $ref: '#/components/schemas/VendorAnnotationVlimRow' }
+        not_imported_tables:
+          type: array
+          items: { type: string }
+        not_imported_note: { type: string }
     VendorRecord:
       allOf:
         - $ref: '#/components/schemas/RecordBase'
         - type: object
-          required: [stock, positions, attribution]
+          required: [eg_present, stock, positions, annotation, attribution]
           properties:
             kind:
               const: vendor
+            eg_present:
+              type: boolean
+              description: >-
+                True when the vendor has a row in the EG Link Oracle synthesis
+                sample; false for annotation-only vendors that surface from the
+                annot:foreverdb-addon layer-2 block.
             stock:
               type: array
               items: { $ref: '#/components/schemas/VendorStockRow' }
             positions:
               type: array
               items: { $ref: '#/components/schemas/VendorPosition' }
+            annotation:
+              $ref: '#/components/schemas/VendorAnnotation'
+              description: >-
+                Layer-2 annot:foreverdb-addon block (direct read-only reader,
+                owner ruling R1; never merged into the EG Link tier). Present
+                for every vendor record; availability `unavailable` with reason
+                `annotation_layer_not_configured` when the server flag is absent.
             attribution:
               type: string
     DropSources:

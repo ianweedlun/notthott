@@ -10,7 +10,8 @@
     "Re-baseline 2026-12-23 (dated amendment, Parity Slice 1 t_e78212d8): /items/19019 328->395 (+67 words, #sources empty-state section + build-gap line) and /items/733 301->352 (+51 words, #sources section) — legitimate held-data parity feature words (HELD-DATA-PARITY-BRIEF §6.A); both remain well under the 800-word reading cap.",
     "Re-baseline 2026-12-23 (dated amendment, Parity Slice 2 t_30baf732): +1 'Vendors' nav word across /, /ask, /quests/5 (471->472), /npcs/2671 (279->280); /items/19019 395->439 (+44 words, +1 nav +43 #sold-by empty-state + EG CC BY 4.0 attribution) and /items/733 352->396 (+44 words); added /vendors/66 (359 reading, 155 hidden, 514 dom) — all well under the 800-word reading cap.",
     "Re-baseline 2026-12-23 (dated amendment, Parity Slice 3 t_2d5af55c): +1 'Trainers' nav word across /, /ask, /quests/5 (472->473), /npcs/2671 (280->281), /items/19019 (439->440), /items/733 (396->397), /vendors/66 (359->360); added /trainers/542 (205 reading, 507 hidden, 712 dom).",
-    "Re-baseline 2026-12-23 (dated §17 amendment, amy t_ab88f58e / dwight co-sign t_a6b79dad + post-#174 re-integration t_11e03904): Diff + Data releases nav links + Data release provenance line (+13/+14 feature words, QA-UX-ROUND-35 / t_a6cafe96) combined with Vendors/Trainers nav links (+2) and shared client_build dict-repr fix (-14/-21 on /items/19019, /items/733): /quests/5 473->487, /npcs/2671 281->295, /items/19019 440->440 (hidden 239->218), /items/733 397->397 (hidden 234->213), /ask item level 144->158, /ask Uldaman 143->157, / 221->235, /vendors/66 360->374, /trainers/542 205->219; /zones/44 600 map-label cap + S0 baseline untouched."
+    "Re-baseline 2026-12-23 (dated §17 amendment, amy t_ab88f58e / dwight co-sign t_a6b79dad + post-#174 re-integration t_11e03904): Diff + Data releases nav links + Data release provenance line (+13/+14 feature words, QA-UX-ROUND-35 / t_a6cafe96) combined with Vendors/Trainers nav links (+2) and shared client_build dict-repr fix (-14/-21 on /items/19019, /items/733): /quests/5 473->487, /npcs/2671 281->295, /items/19019 440->440 (hidden 239->218), /items/733 397->397 (hidden 234->213), /ask item level 144->158, /ask Uldaman 143->157, / 221->235, /vendors/66 360->374, /trainers/542 205->219; /zones/44 600 map-label cap + S0 baseline untouched.",
+    "Re-baseline 2026-12-24 (dated amendment, annotation layer-2 pilot t_43c39d8f): /vendors/66 374->654 reading (hidden 155->189, dom 529->843, closed_details stays 1) — legitimate owner-ruled R1 layer-2 annot:foreverdb-addon section (vp 21 entries / vlim 1 entry, layer provenance + honesty line + not-imported note) and the annotation drawer row; measured on the full response with --oracle oracle-v1.4-2026-12-23 --annot-foreverdb-db annot-foreverdb-c739c0ab; still under the 800-word reading cap; gate semantics unchanged ('no increase' re-anchored to the new measured value)."
   ],
   "routes": [
     {
@@ -155,13 +156,13 @@
       "gate_type": "regression",
       "after": null,
       "now": {
-        "reading": 374,
+        "reading": 654,
         "map_label_words": 0,
-        "hidden_in_closed_details": 155,
-        "dom": 529,
+        "hidden_in_closed_details": 189,
+        "dom": 843,
         "closed_details": 1
       },
-      "max_reading": 374,
+      "max_reading": 654,
       "max_map_label_words": 0,
       "max_dom": null
     },

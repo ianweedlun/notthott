@@ -24,7 +24,7 @@ from pathlib import Path
 from threading import Lock
 from urllib.parse import parse_qs, quote, urlencode, urlparse
 
-from . import ask as ask_engine, coverage, fts, held_drops, manifest, quest_guide, releases, schema, sources, trainers_surface, vendors_surface, zone_map
+from . import annot_store, ask as ask_engine, coverage, fts, held_drops, manifest, quest_guide, releases, schema, sources, trainers_surface, vendors_surface, zone_map
 
 MAX_RESULTS = 20
 ITEM_FIELDS = (
@@ -8243,6 +8243,7 @@ class SliceHandler(BaseHTTPRequestHandler):
     polestar_db = ""
     eglink_db = ""
     annot_db = ""
+    annot_foreverdb_db = ""
     map_art_dir = ""
     icons_dir = ""
     models_dir = ""
@@ -8504,6 +8505,15 @@ class SliceHandler(BaseHTTPRequestHandler):
                 conn.close()
             return None
         return conn
+
+    def _open_annot_foreverdb(self) -> sqlite3.Connection | None:
+        """annot:foreverdb-addon reader connection, or None when unconfigured.
+
+        The single annotation read path is ``annot_store.open_store`` (R1);
+        an absent flag returns None and surfaces render an honest
+        "annotation layer not configured" state, never an error.
+        """
+        return annot_store.open_store(self.annot_foreverdb_db or None)
 
     def _layer_unavailable_code(self) -> str:
         return "oracle_unavailable" if self.oracle_db else "world_unavailable"
@@ -8921,6 +8931,7 @@ def make_server(
     eglink_db: str | Path | None = None,
     code_sha: dict[str, str] | None = None,
     annot_db: str | Path | None = None,
+    annot_foreverdb_db: str | Path | None = None,
     map_art_dir: str | Path | None = None,
     diff_db: str | Path | None = None,
     diff_policy: str | None = None,
@@ -8934,6 +8945,8 @@ def make_server(
         eglink_db = os.environ.get("NOTTHOTT_EGLINK_DB") or None
     if annot_db is None:
         annot_db = os.environ.get("NOTTHOTT_ANNOT_DB") or None
+    if annot_foreverdb_db is None:
+        annot_foreverdb_db = os.environ.get("NOTTHOTT_ANNOT_FOREVERDB_DB") or None
     release_releases = None
     if release_index:
         release_releases = releases.load_release_index(release_index)
@@ -8971,6 +8984,7 @@ def make_server(
             "polestar_db": str(polestar_db) if polestar_db else "",
             "eglink_db": str(eglink_db) if eglink_db else "",
             "annot_db": str(annot_db) if annot_db else "",
+            "annot_foreverdb_db": str(annot_foreverdb_db) if annot_foreverdb_db else "",
             "map_art_dir": str(map_art_dir) if map_art_dir else "",
             "icons_dir": str(icons_dir) if icons_dir else "",
             "models_dir": str(models_dir) if models_dir else "",
@@ -9021,6 +9035,7 @@ def serve(args: argparse.Namespace) -> int:
             polestar_db=getattr(args, "polestar_db", None),
             eglink_db=getattr(args, "eglink_db", None),
             annot_db=getattr(args, "annot_db", None),
+            annot_foreverdb_db=getattr(args, "annot_foreverdb_db", None),
             map_art_dir=getattr(args, "map_art_dir", None),
             diff_db=getattr(args, "diff_db", None),
             diff_policy=getattr(args, "diff_policy", None),

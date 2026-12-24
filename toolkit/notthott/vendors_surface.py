@@ -14,7 +14,7 @@ import sqlite3
 from html import escape
 from typing import TYPE_CHECKING, Any
 
-from . import schema
+from . import annot_store, schema
 
 if TYPE_CHECKING:
     from .routes import RequestContext
@@ -22,6 +22,10 @@ if TYPE_CHECKING:
 CAP_ROWS = 100
 DEFAULT_PAGE_SIZE = 50
 MAX_PAGE_SIZE = 200
+
+ANNOT_LAYER_HEADING = (
+    "annot:foreverdb-addon (server-derived + recorded, source not recorded per field)"
+)
 
 EG_ATTRIBUTION = (
     "Data from Efficient Games (https://efficient.games), licensed under CC BY 4.0."
@@ -375,6 +379,68 @@ def query_vendors_index(
     }
 
 
+def _enrich_annotation(
+    annotation: dict[str, Any], item_names: dict[int, str]
+) -> dict[str, Any]:
+    """Attach client item names to the annotation rows (never merges tiers)."""
+    for row in annotation.get("vp") or []:
+        row["name"] = item_names.get(int(row["item_id"]))
+    for row in annotation.get("vlim") or []:
+        row["name"] = item_names.get(int(row["item_id"]))
+    return annotation
+
+
+def _mark_price_conflicts(
+    annotation: dict[str, Any], stock_api: list[dict[str, Any]]
+) -> None:
+    """Mark annotation vp rows whose recorded price differs from EG prices.
+
+    Where both layers carry a price for the same item, the annotation value
+    stays in the annotation block (labeled as annotation) and the EG value
+    stays in stock — a conflict is visible, never silently preferred (D3=A).
+    """
+    eg_by_item: dict[int, dict[str, Any]] = {}
+    for s in stock_api:
+        costs_raw = s.get("costs_raw") or {}
+        costs: list[int] = []
+        if isinstance(costs_raw, dict):
+            for v in costs_raw.values():
+                try:
+                    copper = int(v)
+                except (TypeError, ValueError):
+                    continue
+                if copper > 0:
+                    costs.append(copper)
+        eg_by_item[int(s["item_id"])] = {
+            "costs": sorted(set(costs)),
+            "client_buy_price": s.get("client_buy_price"),
+        }
+    for row in annotation.get("vp") or []:
+        row["conflict"] = None
+        price = row.get("price") or {}
+        if price.get("state") != "recorded":
+            continue
+        ep = eg_by_item.get(int(row["item_id"]))
+        if not ep:
+            continue
+        ap = int(price["copper"])
+        eg_costs = ep["costs"]
+        bp = ep["client_buy_price"]
+        if eg_costs:
+            if ap not in eg_costs:
+                row["conflict"] = {
+                    "annotation_copper": ap,
+                    "eg_costs_copper": eg_costs,
+                    "eg_client_buy_price": bp,
+                }
+        elif bp is not None and int(bp) > 0 and ap != int(bp):
+            row["conflict"] = {
+                "annotation_copper": ap,
+                "eg_costs_copper": [],
+                "eg_client_buy_price": int(bp),
+            }
+
+
 def query_vendor_record(
     oconn: sqlite3.Connection | None,
     npc_id: int,
@@ -382,8 +448,15 @@ def query_vendor_record(
     client_conn: sqlite3.Connection | None = None,
     client_build: str | None = None,
     client_meta: dict[str, str] | None = None,
+    annot_conn: sqlite3.Connection | None = None,
 ) -> dict[str, Any]:
-    """Return vendor record context for ``/vendors/{npc_id}`` and ``/api/v1/vendors/{npc_id}``."""
+    """Return vendor record context for ``/vendors/{npc_id}`` and ``/api/v1/vendors/{npc_id}``.
+
+    ``annot_conn`` is the shared annotation reader connection from
+    ``annot_store.open_store`` (None -> honest "annotation layer not
+    configured" block). Vendors absent from the EG Link sample but present
+    in ``vp``/``vlim`` surface here as annotation-only records.
+    """
     ready, reason, meta = is_vendor_oracle_ready(oconn)
     if not ready or oconn is None:
         return {
@@ -398,7 +471,8 @@ def query_vendor_record(
         "FROM oracle_vendors WHERE npc_id = ?",
         (npc_id,),
     ).fetchone()
-    if row is None:
+    annotation = annot_store.vendor_annotation(annot_conn, npc_id)
+    if row is None and annotation["availability"] != "available":
         npc_exists = False
         if _has_table(oconn, "npcs"):
             npc_exists = (
@@ -410,18 +484,46 @@ def query_vendor_record(
             "npc_exists": npc_exists,
         }
 
+    eg_present = row is not None
     eg_meta = _eg_pin_meta(meta)
     counters = eg_meta["counters"]
     eg_build = eg_meta["eg_build"]
     standing_map = load_standing_map(client_conn)
 
-    stock_rows = oconn.execute(
-        "SELECT item_id, stack, costs_json, entry_sources, client_buy_price, price_key5_match "
-        "FROM oracle_vendor_stock WHERE npc_id = ? ORDER BY item_id ASC",
-        (npc_id,),
-    ).fetchall()
+    if row is not None:
+        stock_rows = oconn.execute(
+            "SELECT item_id, stack, costs_json, entry_sources, client_buy_price, price_key5_match "
+            "FROM oracle_vendor_stock WHERE npc_id = ? ORDER BY item_id ASC",
+            (npc_id,),
+        ).fetchall()
+        name = str(row[1]) if row[1] is not None else None
+        entries_count = int(row[3] or 0)
+        distinct_items = int(row[4] or 0)
+        visits = int(row[5]) if row[5] is not None else None
+        sources_n = int(row[6]) if row[6] is not None else None
+        last_seen = str(row[7]) if row[7] is not None else None
+        repairs = bool(int(row[8] or 0))
+        raw_positions = _json_loads(row[9], [])
+    else:
+        # Annotation-only vendor: EG Link has no row; layer-2 rows are the
+        # reason this page exists (honest and labeled).
+        stock_rows = []
+        name = None
+        if _has_table(oconn, "npcs"):
+            nrow = oconn.execute("SELECT name FROM npcs WHERE id = ?", (npc_id,)).fetchone()
+            if nrow is not None and nrow[0] is not None:
+                name = str(nrow[0])
+        entries_count = 0
+        distinct_items = 0
+        visits = None
+        sources_n = None
+        last_seen = None
+        repairs = False
+        raw_positions = []
 
     item_ids = {int(sr[0]) for sr in stock_rows}
+    for ar in list(annotation.get("vp") or []) + list(annotation.get("vlim") or []):
+        item_ids.add(int(ar["item_id"]))
     item_names = _resolve_item_names(client_conn, item_ids)
 
     stock_api: list[dict[str, Any]] = []
@@ -446,9 +548,10 @@ def query_vendor_record(
             }
         )
 
-    raw_positions = _json_loads(row[9], [])
-    if not isinstance(raw_positions, list):
-        raw_positions = []
+    _enrich_annotation(annotation, item_names)
+    _mark_price_conflicts(annotation, stock_api)
+
+    raw_positions = raw_positions if isinstance(raw_positions, list) else []
     uimap_ids = {
         int(p["uiMap"])
         for p in raw_positions
@@ -471,10 +574,14 @@ def query_vendor_record(
             }
         )
 
-    entries_count = int(row[3] or 0)
-    availability = "available" if entries_count > 0 else "partial"
-    missing: list[str] = [] if entries_count > 0 else ["stock"]
-    gaps: list[str] = [] if entries_count > 0 else ["stock_not_recorded"]
+    if eg_present:
+        availability = "available" if entries_count > 0 else "partial"
+        missing: list[str] = [] if entries_count > 0 else ["stock"]
+        gaps: list[str] = [] if entries_count > 0 else ["stock_not_recorded"]
+    else:
+        availability = "partial"
+        missing = ["stock"]
+        gaps = ["vendor_not_in_eg_sample", "stock_not_recorded"]
 
     cm = client_meta or {}
     if not cm and client_conn is not None and _has_table(client_conn, "_meta"):
@@ -499,19 +606,19 @@ def query_vendor_record(
         "retrieved_at": eg_meta["eg_retrieved_at"],
     }
     fields = {
-        "name": str(row[1]) if row[1] is not None else None,
+        "name": name,
         "entries_count": entries_count,
-        "distinct_items": int(row[4] or 0),
-        "visits": int(row[5]) if row[5] is not None else None,
-        "sources": int(row[6]) if row[6] is not None else None,
-        "last_seen": str(row[7]) if row[7] is not None else None,
-        "repairs": bool(int(row[8] or 0)),
+        "distinct_items": distinct_items,
+        "visits": visits,
+        "sources": sources_n,
+        "last_seen": last_seen,
+        "repairs": repairs,
     }
     provenance = {
         "name": {
             "layer": "oracle",
             "source": "oracle:npcs.name",
-            "status": "available",
+            "status": "available" if name is not None else "not_available",
             "build": eg_build,
         },
         "stock": {
@@ -539,9 +646,11 @@ def query_vendor_record(
         "build": build_obj,
         "hotfix": hotfix_obj,
         "exported_at": exported_at,
+        "eg_present": eg_present,
         "layers": {
-            "world:eglink": "available",
+            "world:eglink": "available" if eg_present else "empty",
             "client": "available" if client_conn is not None else "unavailable",
+            annot_store.LAYER: annotation["availability"],
         },
         "availability": availability,
         "fields": fields,
@@ -550,6 +659,7 @@ def query_vendor_record(
         "gaps": gaps,
         "stock": stock_api,
         "positions": positions_api,
+        "annotation": annotation,
         "attribution": EG_ATTRIBUTION,
     }
     return {
@@ -745,6 +855,152 @@ def render_vendors_index_html(ctx: dict[str, Any]) -> str:
     return f'<div class="wrap-detail">{crumb}<h1>Vendors</h1>{lead}{strip}{table}{drawer}</div>'
 
 
+def _annotation_price_html(price: dict[str, Any]) -> str:
+    if price.get("state") == "recorded" and price.get("copper"):
+        return escape(format_copper_amount(int(price["copper"])))
+    return '<span class="muted">unknown (not free)</span>'
+
+
+def _annotation_values(raw: Any) -> str:
+    return escape(json.dumps(raw, ensure_ascii=False, separators=(", ", ": ")))
+
+
+def _annotation_conflict_html(conflict: dict[str, Any] | None) -> str:
+    if not conflict:
+        return "—"
+    parts = [f"annotation {format_copper_amount(int(conflict['annotation_copper']))}"]
+    eg_costs = conflict.get("eg_costs_copper") or []
+    if eg_costs:
+        parts.append(
+            "EG recorded "
+            + ", ".join(format_copper_amount(int(c)) for c in eg_costs)
+        )
+    bp = conflict.get("eg_client_buy_price")
+    if bp:
+        parts.append(f"client buy {format_copper_amount(int(bp))}")
+    return f'<span class="warn">differs: {escape(" vs ".join(parts))} (both shown; no layer preferred)</span>'
+
+
+def _render_vendor_annotation_section(
+    annotation: dict[str, Any], npc_id: int
+) -> str:
+    """Render the annot:foreverdb-addon layer-2 section for /vendors/{npc_id}."""
+    heading = f"<h2>{escape(ANNOT_LAYER_HEADING, quote=False)}</h2>"
+    avail = annotation.get("availability")
+    if avail == "unavailable":
+        if annotation.get("reason") == "annotation_store_unreadable":
+            msg = (
+                "<b>Annotation layer unreadable</b> — the configured "
+                "annot:foreverdb-addon store could not be opened read-only. "
+                "No annotation data is claimed."
+            )
+        else:
+            msg = (
+                "<b>Annotation layer not configured</b> — the shared annotation "
+                "reader (--annot-foreverdb-db) is not configured. "
+                "No annotation data is claimed."
+            )
+        return (
+            '<section id="annotation-layer2" class="sources-sec">'
+            f"{heading}"
+            f'<div class="missing-note">{msg}</div>'
+            "</section>"
+        )
+
+    layer = annotation.get("layer") or {}
+    counts = annotation.get("counts") or {}
+    layer_line = (
+        f'<p class="sources-builds">Layer <span class="mono">{escape(str(layer.get("name") or annot_store.LAYER))}</span> · '
+        f'commit <span class="mono">{escape(str(layer.get("source_commit") or "—"))}</span> · '
+        f'tag <span class="mono">{escape(str(layer.get("release_tag") or "—"))}</span> · '
+        f'source build <span class="mono">{escape(str(layer.get("source_build") or "—"))}</span> · '
+        f'retrieved <span class="mono">{escape(str(layer.get("retrieved_at") or "—"))}</span> · '
+        f'{escape(str(layer.get("honesty") or annot_store.HONESTY_LINE))}</p>'
+    )
+    counts_line = (
+        f'<p class="sources-sample-lead">This vendor: vp {counts.get("vp_entries", 0):,} entries / '
+        f'{counts.get("vp_items", 0):,} items ({counts.get("vp_unknown_price_entries", 0):,} unknown price) · '
+        f'vlim {counts.get("vlim_entries", 0):,} entries / {counts.get("vlim_items", 0):,} items.</p>'
+        f'<p class="sources-sample-lead">Store totals: vp {counts.get("store_vp_npcs", 0):,} NPCs / '
+        f'{counts.get("store_vp_entries", 0):,} entries / {counts.get("store_vp_items", 0):,} items · '
+        f'vlim {counts.get("store_vlim_npcs", 0):,} NPCs / {counts.get("store_vlim_entries", 0):,} entries / '
+        f'{counts.get("store_vlim_items", 0):,} items.</p>'
+    )
+    parts = [layer_line, counts_line]
+
+    vp = annotation.get("vp") or []
+    vlim = annotation.get("vlim") or []
+    if not vp and not vlim:
+        parts.append(
+            '<div class="empty-note">No vp or vlim rows recorded for this vendor in '
+            "annot:foreverdb-addon. This is not a claim the vendor has no vendor data "
+            "outside this layer.</div>"
+        )
+
+    vp_html = "<h3>vp — vendor price entries (annotation)</h3>"
+    if not vp:
+        vp_html += '<p class="sources-absent">No vp rows recorded for this vendor in the annotation store.</p>'
+    else:
+        rows = ""
+        for r in vp[:CAP_ROWS]:
+            iid = int(r["item_id"])
+            iname = r.get("name") or f"item #{iid}"
+            rows += (
+                f'<tr><td><a href="/items/{iid}">{escape(iname)}</a></td>'
+                f'<td class="num">{_annotation_price_html(r.get("price") or {})}</td>'
+                f'<td>{_annotation_conflict_html(r.get("conflict"))}</td>'
+                f'<td class="mono">{_annotation_values(r.get("values") or [])}</td></tr>'
+            )
+        vp_html += (
+            '<div class="sources-tablewrap"><table class="sources-table">'
+            "<thead><tr><th>Item</th><th>Annotation price</th><th>Conflict / note</th>"
+            "<th>vp entry (positional)</th></tr></thead>"
+            f"<tbody>{rows}</tbody></table></div>"
+        )
+        if len(vp) > CAP_ROWS:
+            vp_html += (
+                f'<p class="sources-foot">Showing first {CAP_ROWS} of {len(vp):,} — '
+                f'full list in <a href="/api/v1/vendors/{npc_id}">JSON (/api/v1/vendors/{npc_id})</a>.</p>'
+            )
+    parts.append(vp_html)
+
+    vlim_html = "<h3>vlim — vendor tables (annotation)</h3>"
+    if not vlim:
+        vlim_html += '<p class="sources-absent">No vlim rows recorded for this vendor in the annotation store.</p>'
+    else:
+        rows = ""
+        for r in vlim[:CAP_ROWS]:
+            iid = int(r["item_id"])
+            iname = r.get("name") or f"item #{iid}"
+            rows += (
+                f'<tr><td><a href="/items/{iid}">{escape(iname)}</a></td>'
+                f'<td class="mono">{_annotation_values(r.get("values") or [])}</td></tr>'
+            )
+        vlim_html += (
+            '<div class="sources-tablewrap"><table class="sources-table">'
+            "<thead><tr><th>Item</th><th>vlim entry (positional)</th></tr></thead>"
+            f"<tbody>{rows}</tbody></table></div>"
+        )
+        if len(vlim) > CAP_ROWS:
+            vlim_html += (
+                f'<p class="sources-foot">Showing first {CAP_ROWS} of {len(vlim):,} — '
+                f'full list in <a href="/api/v1/vendors/{npc_id}">JSON (/api/v1/vendors/{npc_id})</a>.</p>'
+            )
+    parts.append(vlim_html)
+
+    not_imported = annotation.get("not_imported_tables") or []
+    if not_imported:
+        parts.append(
+            f'<p class="sources-foot">Not imported: {escape(", ".join(not_imported))} — '
+            f'{escape(str(annotation.get("not_imported_note") or ""))}</p>'
+        )
+    return (
+        '<section id="annotation-layer2" class="sources-sec">'
+        f"{heading}{''.join(parts)}"
+        "</section>"
+    )
+
+
 def render_vendor_detail_html(ctx: dict[str, Any], npc_id: int) -> str:
     """Render HTML body for ``GET /vendors/{npc_id}``."""
     api = ctx["api"]
@@ -760,25 +1016,37 @@ def render_vendor_detail_html(ctx: dict[str, Any], npc_id: int) -> str:
     standing_map = meta.get("standing_map") or {}
     key5_matches = meta.get("key5_matches", 0)
     key5_total = meta.get("key5_total", 0)
+    eg_present = api.get("eg_present", True)
 
     crumb = (
         '<div class="crumb"><a href="/">Home</a><span class="sep" aria-hidden="true">›</span>'
         f'<a href="/vendors">Vendors</a><span class="sep" aria-hidden="true">›</span>NPC {npc_id}</div>'
     )
-    strip = (
-        f'<p class="sources-builds">NPC #{npc_id} · vendor · EG Link · '
-        f'build <span class="mono">{escape(str(eg_build))}</span> '
-        f'(served client <span class="mono">{escape(str(client_build))}</span>) · '
-        f'last seen <span class="mono">{escape(str(last_seen))}</span> · '
-        f'{visits} visits · {sources} {"player" if sources == 1 else "players"} · '
-        f'repairs {repairs} · <a href="/npcs/{npc_id}">NPC record</a></p>'
-    )
-    lead = (
-        f'<p class="sources-lead">Stock recorded by {sources} '
-        f'{"player" if sources == 1 else "players"} over {visits} '
-        f'{"visit" if visits == 1 else "visits"}. Sample, not complete stock.</p>'
-        f'<p class="sources-attr">{escape(EG_ATTRIBUTION)}</p>'
-    )
+    if eg_present:
+        strip = (
+            f'<p class="sources-builds">NPC #{npc_id} · vendor · EG Link · '
+            f'build <span class="mono">{escape(str(eg_build))}</span> '
+            f'(served client <span class="mono">{escape(str(client_build))}</span>) · '
+            f'last seen <span class="mono">{escape(str(last_seen))}</span> · '
+            f'{visits} visits · {sources} {"player" if sources == 1 else "players"} · '
+            f'repairs {repairs} · <a href="/npcs/{npc_id}">NPC record</a></p>'
+        )
+        lead = (
+            f'<p class="sources-lead">Stock recorded by {sources} '
+            f'{"player" if sources == 1 else "players"} over {visits} '
+            f'{"visit" if visits == 1 else "visits"}. Sample, not complete stock.</p>'
+            f'<p class="sources-attr">{escape(EG_ATTRIBUTION)}</p>'
+        )
+    else:
+        strip = (
+            f'<p class="sources-builds">NPC #{npc_id} · vendor · not in EG Link sample · '
+            f'annotation layer only · served client <span class="mono">{escape(str(client_build))}</span> · '
+            f'<a href="/npcs/{npc_id}">NPC record</a></p>'
+        )
+        lead = (
+            '<p class="sources-lead">Not in the EG Link recorded-vendor sample; '
+            "this vendor surfaces from the annotation layer below.</p>"
+        )
 
     stock = api["stock"]
     if not stock:
@@ -846,11 +1114,29 @@ def render_vendor_detail_html(ctx: dict[str, Any], npc_id: int) -> str:
     if not raw_samples:
         raw_samples = "none"
 
+    annotation = api.get("annotation") or {}
+    annotation_html = _render_vendor_annotation_section(annotation, npc_id)
+    ann_layer = annotation.get("layer") or {}
+    if annotation.get("availability") == "unavailable":
+        ann_drawer = (
+            f"not configured ({escape(str(annotation.get('reason') or 'annotation_layer_not_configured'))})"
+        )
+    else:
+        ann_drawer = (
+            f"annot:foreverdb-addon ({escape(str(ann_layer.get('source_commit') or '—'))}, "
+            f"{escape(str(ann_layer.get('release_tag') or '—'))}, "
+            f"build {escape(str(ann_layer.get('source_build') or '—'))} · "
+            f"retrieved {escape(str(ann_layer.get('retrieved_at') or '—'))}) — "
+            "server-derived + recorded; source not recorded per field; never merged "
+            "into the EG Link tier; vend/fvend/nsvc not imported (need an importer slice first)"
+        )
+
     drawer = (
         "<details><summary>Where this came from</summary>"
         '<table class="provt">'
         f"<tr><th>layer pin</th><td>world:eglink 36695d33 (target {escape(str(eg_build))}) · retrieved {escape(str(meta.get('eg_retrieved_at') or '—'))} · served client {escape(str(client_build))}</td></tr>"
         f"<tr><th>attribution</th><td>{escape(EG_DRAWER_ATTRIBUTION)}</td></tr>"
+        f"<tr><th>annotation layer</th><td>{ann_drawer}</td></tr>"
         f"<tr><th>client price</th><td>client:ItemSparse.BuyPrice (tier 0, build {escape(str(client_build))})</td></tr>"
         f"<tr><th>standing decode</th><td>{escape(_standing_summary_note(standing_map, key5_matches, key5_total))}</td></tr>"
         f"<tr><th>raw costs preserved</th><td class=\"mono\">{escape(raw_samples)}</td></tr>"
@@ -858,7 +1144,10 @@ def render_vendor_detail_html(ctx: dict[str, Any], npc_id: int) -> str:
         "</table></details>"
     )
 
-    return f'<div class="wrap-detail">{crumb}<h1>{escape(name)}</h1>{strip}{lead}{stock_html}{pos_html}{drawer}</div>'
+    return (
+        f'<div class="wrap-detail">{crumb}<h1>{escape(name)}</h1>{strip}{lead}'
+        f"{stock_html}{pos_html}{annotation_html}{drawer}</div>"
+    )
 
 
 def render_item_sold_by_section(ctx: dict[str, Any], item_id: int) -> str:
@@ -1026,6 +1315,7 @@ def handle_vendor_page(ctx: RequestContext) -> None:
         h._send_html(400, _srv._html_page("Bad request", "<p>Invalid vendor NPC ID.</p>"))
         return
     v_oconn = h._open_oracle() if h.oracle_db else None
+    a_conn = getattr(h, "_open_annot_foreverdb", lambda: None)()
     try:
         cmeta = schema.meta(conn)
         v_res = query_vendor_record(
@@ -1034,10 +1324,13 @@ def handle_vendor_page(ctx: RequestContext) -> None:
             client_conn=conn,
             client_build=cmeta.get("build_version") or cmeta.get("build"),
             client_meta=cmeta,
+            annot_conn=a_conn,
         )
     finally:
         if v_oconn is not None:
             v_oconn.close()
+        if a_conn is not None:
+            a_conn.close()
     drawer = _srv._banner_html(
         conn, getattr(h, "code_sha", None), release=getattr(h, "release_current", None)
     )
@@ -1149,6 +1442,7 @@ def handle_api_vendor_record(ctx: RequestContext) -> None:
         h._send_json({"error": "invalid_id"}, 400)
         return
     v_oconn = h._open_oracle() if h.oracle_db else None
+    a_conn = getattr(h, "_open_annot_foreverdb", lambda: None)()
     try:
         cmeta = schema.meta(conn)
         v_res = query_vendor_record(
@@ -1157,10 +1451,13 @@ def handle_api_vendor_record(ctx: RequestContext) -> None:
             client_conn=conn,
             client_build=cmeta.get("build_version") or cmeta.get("build"),
             client_meta=cmeta,
+            annot_conn=a_conn,
         )
     finally:
         if v_oconn is not None:
             v_oconn.close()
+        if a_conn is not None:
+            a_conn.close()
     if v_res["status"] == "unavailable":
         h._send_json({"error": "vendor_layer_unavailable"}, 503)
         return
