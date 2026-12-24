@@ -2682,6 +2682,43 @@ def _icon_tile_html(icon_id: object, css_class: str = "ric", *, icons_enabled: b
     return f'<span class="{css_class}" aria-hidden="true">{inner}</span>'
 
 
+def _browse_icon_tile_html(
+    icon_id: object,
+    name: object,
+    *,
+    icons_enabled: bool = False,
+    icons_dir: str = "",
+) -> str:
+    """Browse-row icon tile for ``/items`` and ``/spells``.
+
+    Server-rendered and JS-off safe: emits ``<img loading="lazy" alt=...>``
+    only when ``icons_enabled`` is True, ``icon_id`` is a positive int, and
+    ``{icons_dir}/{icon_id}.png`` exists on disk. Otherwise renders the
+    deliberate "?" placeholder tile with no ``<img>`` element (never an
+    empty-src or broken image).
+    """
+    has_fdid = (
+        isinstance(icon_id, int) and not isinstance(icon_id, bool) and icon_id > 0
+    )
+    has_png = False
+    if icons_enabled and has_fdid and icons_dir:
+        try:
+            has_png = (Path(icons_dir) / f"{icon_id}.png").is_file()
+        except OSError:
+            has_png = False
+    if has_png:
+        alt_text = escape(str(name), quote=True) if name else ""
+        return (
+            '<span class="ric" data-icon-state="image">'
+            '<span class="noicon" aria-hidden="true">?</span>'
+            f'<img src="/icons/{icon_id}.png" alt="{alt_text}" loading="lazy"></span>'
+        )
+    return (
+        '<span class="ric" data-icon-state="placeholder" aria-hidden="true">'
+        '<span class="noicon">?</span></span>'
+    )
+
+
 def _quality_style(quality_id: object) -> str:
     color = _QUALITY_COLORS.get(quality_id) if isinstance(quality_id, int) else None
     return f' style="color:{color}"' if color else ""
@@ -4590,16 +4627,18 @@ def _browse_base(kind: str, conn) -> dict | None:
                        "d.min_lvl AS min_lvl", "d.max_lvl AS max_lvl"],
         }
     if kind == "item":
+        item_cols = _table_columns(conn, "Item")
         sparse = _table_columns(conn, "ItemSparse")
         join = "LEFT JOIN ItemSparse s ON s.ID = i.ID" if sparse else ""
         def _c(col, alias):
             return f"s.{col} AS {alias}" if col in sparse else f"NULL AS {alias}"
+        icon_col = "i.IconFileDataID AS icon_id" if "IconFileDataID" in item_cols else "NULL AS icon_id"
         return {"from": f"Item i {join}", "id": "i.ID",
                 "name": "COALESCE(s.Display_lang, '')" if sparse else "''",
                 "extras": [_c("OverallQualityID", "quality_id"), _c("ItemLevel", "item_level"),
-                           "i.InventoryType AS slot_id", "i.ClassID AS class_id"]}
+                           "i.InventoryType AS slot_id", "i.ClassID AS class_id", icon_col]}
     if kind == "spell":
-        joins, extras = "", ["NULL AS class_name", "NULL AS spell_level"]
+        joins, extras = "", ["NULL AS class_name", "NULL AS spell_level", "NULL AS icon_id"]
         if _table_columns(conn, "SpellClassOptions"):
             joins += " LEFT JOIN SpellClassOptions o ON o.SpellID = s.ID"
             if _table_columns(conn, "ChrClasses"):
@@ -4610,6 +4649,9 @@ def _browse_base(kind: str, conn) -> dict | None:
         if "SpellLevel" in _table_columns(conn, "SpellLevels"):
             joins += " LEFT JOIN SpellLevels lv ON lv.SpellID = s.ID"
             extras[1] = "lv.SpellLevel AS spell_level"
+        misc_cols = _table_columns(conn, "SpellMisc")
+        if "SpellIconFileDataID" in misc_cols and "SpellID" in misc_cols:
+            extras[2] = "(SELECT MAX(sm.SpellIconFileDataID) FROM SpellMisc sm WHERE sm.SpellID = s.ID) AS icon_id"
         return {"from": f"Spell s LEFT JOIN SpellName n ON n.ID = s.ID{joins}",
                 "id": "s.ID", "name": "COALESCE(n.Name_lang, '')", "extras": extras}
     alias = {"quest": "q", "npc": "n", "object": "o"}[kind]
@@ -4801,7 +4843,8 @@ def _browse_href(kind: str, values: dict, spec: list, page: int, per_page: int) 
 
 
 def _browse_html(kind: str, rows, total, page: int, per_page: int, spec: list,
-                 values: dict, unavailable: bool = False) -> str:
+                 values: dict, unavailable: bool = False,
+                 *, icons_enabled: bool = False, icons_dir: str = "") -> str:
     label, plural = INDEX_LABELS[kind], INDEX_PLURALS[kind]
     crumb = f'<div class="crumb"><a href="/">Home</a><span class="sep">›</span>{escape(label)}</div>'
     if unavailable:
@@ -4850,13 +4893,30 @@ def _browse_html(kind: str, rows, total, page: int, per_page: int, spec: list,
         end = start + len(rows) - 1
         meta = (f'<p class="rmeta" style="margin-top:12px">Showing <strong>{start}–{end}</strong> '
                 f'of <strong>{total:,}</strong> results{capped_note}</p>')
-        rows_html = "".join(
-            f'<li><a class="srow" href="/{plural}/{ident}">'
-            f'<span class="kind">{escape(label.upper())}</span>'
-            f'<span class="n">{"[" if kind == "dungeon" else ""}{escape(str(name)) if name else "(name not available)"}{"]" if kind == "dungeon" else ""}</span>'
-            + (f'<span class="bdet">{escape(detail)}</span>' if detail else "")
-            + f'<span class="id" aria-hidden="true">#{ident}</span></a></li>'
-            for ident, name, detail in rows)
+        row_items = []
+        for row in rows:
+            if isinstance(row, dict):
+                ident, name, detail, icon_id = (
+                    row["id"], row["name"], row["detail"], row.get("icon_id")
+                )
+            else:
+                ident, name, detail = row[0], row[1], row[2]
+                icon_id = row[3] if len(row) > 3 else None
+            icon_html = (
+                _browse_icon_tile_html(
+                    icon_id, name, icons_enabled=icons_enabled, icons_dir=icons_dir
+                )
+                if kind in ("item", "spell") else ""
+            )
+            row_items.append(
+                f'<li><a class="srow" href="/{plural}/{ident}">'
+                f'{icon_html}'
+                f'<span class="kind">{escape(label.upper())}</span>'
+                f'<span class="n">{"[" if kind == "dungeon" else ""}{escape(str(name)) if name else "(name not available)"}{"]" if kind == "dungeon" else ""}</span>'
+                + (f'<span class="bdet">{escape(detail)}</span>' if detail else "")
+                + f'<span class="id" aria-hidden="true">#{ident}</span></a></li>'
+            )
+        rows_html = "".join(row_items)
         listing = f'<ul class="results" role="list" style="margin-top:18px">{rows_html}</ul>'
     elif values:
         meta = (f'<p class="rmeta" style="margin-top:12px"><strong>0</strong> results '

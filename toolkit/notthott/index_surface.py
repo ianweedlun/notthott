@@ -69,7 +69,7 @@ def handle_index_page(ctx: RequestContext) -> None:
                     ),
                 )
                 return
-            _rows, _total, _unavail = _srv._browse_page(
+            _rows, _total, _unavail = _srv._browse_query(
                 _index_kind, _browse_conn, conn, _spec, _values, _page, _per_page
             )
             if not _unavail and _total is not None:
@@ -102,7 +102,10 @@ def handle_index_page(ctx: RequestContext) -> None:
                     )
                     return
             _body = _srv._browse_html(
-                _index_kind, _rows, _total, _page, _per_page, _spec, _values, unavailable=_unavail
+                _index_kind, _rows, _total, _page, _per_page, _spec, _values,
+                unavailable=_unavail,
+                icons_enabled=bool(h.icons_dir),
+                icons_dir=h.icons_dir or "",
             )
         else:
             try:

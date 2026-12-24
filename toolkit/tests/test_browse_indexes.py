@@ -649,5 +649,137 @@ class TestApiBrowseParity(BrowseBase):
             self.assertIsNone(hit17["item_level"])
 
 
+class TestBrowseIcons(unittest.TestCase):
+    """/items and /spells browse rows render sidecar icons or honest placeholders."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.db = str(self.root / "export.sqlite")
+        make_spell_client_db(self.db)
+        conn = sqlite3.connect(self.db)
+        try:
+            # Item 18/25/1000 exist in make_client_db; give 18 a present PNG,
+            # 25 a nonzero FDID whose PNG is absent from icons_dir, and 3001
+            # already has IconFileDataID=0.
+            conn.execute("UPDATE Item SET IconFileDataID = 50001 WHERE ID = 18")
+            conn.execute("UPDATE Item SET IconFileDataID = 50002 WHERE ID = 25")
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS SpellMisc(ID INTEGER PRIMARY KEY, "
+                "DifficultyID INTEGER, SpellIconFileDataID INTEGER, SpellID INTEGER)"
+            )
+            # Spell 1 = present PNG (60001, two DifficultyID rows -> must not duplicate),
+            # Spell 2 = stored 0 sentinel, Spell 3 = nonzero FDID with absent PNG (60002).
+            conn.executemany(
+                "INSERT INTO SpellMisc(DifficultyID, SpellIconFileDataID, SpellID) "
+                "VALUES (?, ?, ?)",
+                [(0, 60001, 1), (1, 60001, 1), (0, 0, 2), (0, 60002, 3)],
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        self.icons = self.root / "icons"
+        self.icons.mkdir()
+        (self.icons / "50001.png").write_bytes(b"\x89PNG\r\n\x1a\nitem")
+        (self.icons / "60001.png").write_bytes(b"\x89PNG\r\n\x1a\nspell")
+        self.world = str(self.root / "world.sqlite")
+        make_world_db(self.world)
+        self.audit = str(self.root / "corrections.jsonl")
+        self.log = str(self.root / "access.jsonl")
+        self.httpd = make_server(
+            self.db, self.audit, "127.0.0.1", 0,
+            log_path=self.log, world_db=self.world, icons_dir=str(self.icons),
+        )
+        self.port = self.httpd.server_address[1]
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        self.noicon_httpd = make_server(
+            self.db, self.audit, "127.0.0.1", 0,
+            log_path=self.log, world_db=self.world,
+        )
+        self.noicon_port = self.noicon_httpd.server_address[1]
+        threading.Thread(target=self.noicon_httpd.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        self.noicon_httpd.shutdown()
+        self.noicon_httpd.server_close()
+        self.tmp.cleanup()
+
+    def _get(self, path: str, port: int | None = None) -> tuple[int, str]:
+        url = f"http://127.0.0.1:{port or self.port}{path}"
+        with urllib.request.urlopen(url, timeout=5) as resp:
+            return resp.status, resp.read().decode()
+
+    def _row_for(self, body: str, href: str) -> str:
+        m = re.search(
+            rf'<li><a class="srow" href="{re.escape(href)}">.*?</a></li>',
+            body,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(m, f"row for {href} missing")
+        assert m is not None
+        return m.group(0)
+
+    def test_items_browse_icons_and_placeholders(self):
+        status, body = self._get("/items?page_size=100")
+        self.assertEqual(status, 200)
+        self.assertNotIn('<img src=""', body)
+        self.assertNotIn('src=""', body)
+
+        row18 = self._row_for(body, "/items/18")
+        self.assertIn('data-icon-state="image"', row18)
+        self.assertIn('<img src="/icons/50001.png" alt="', row18)
+        self.assertIn('loading="lazy"', row18)
+        self.assertNotIn('onerror', row18)
+
+        # Absent PNG on disk -> placeholder, no <img>
+        row25 = self._row_for(body, "/items/25")
+        self.assertIn('data-icon-state="placeholder"', row25)
+        self.assertNotIn('<img', row25)
+
+        # FDID 0 -> placeholder, no <img>
+        row3001 = self._row_for(body, "/items/3001")
+        self.assertIn('data-icon-state="placeholder"', row3001)
+        self.assertNotIn('<img', row3001)
+
+        # Pagination preserves icon rendering on page 2.
+        st2, body2 = self._get("/items?page=2")
+        self.assertEqual(st2, 200)
+        self.assertIn('data-icon-state="image"', self._row_for(body2, "/items/18"))
+
+    def test_spells_browse_icons_and_placeholders(self):
+        status, body = self._get("/spells")
+        self.assertEqual(status, 200)
+        self.assertNotIn('<img src=""', body)
+        self.assertNotIn('src=""', body)
+        # Multiple DifficultyID rows in SpellMisc must not duplicate spell 1.
+        self.assertEqual(body.count('href="/spells/1"'), 1)
+
+        row1 = self._row_for(body, "/spells/1")
+        self.assertIn('data-icon-state="image"', row1)
+        self.assertIn('<img src="/icons/60001.png" alt="', row1)
+        self.assertIn('loading="lazy"', row1)
+
+        row2 = self._row_for(body, "/spells/2")
+        self.assertIn('data-icon-state="placeholder"', row2)
+        self.assertNotIn('<img', row2)
+
+        row3 = self._row_for(body, "/spells/3")
+        self.assertIn('data-icon-state="placeholder"', row3)
+        self.assertNotIn('<img', row3)
+
+    def test_no_icons_dir_renders_placeholders_and_other_kinds_untouched(self):
+        status, ibody = self._get("/items", self.noicon_port)
+        self.assertEqual(status, 200)
+        self.assertNotIn('<img', ibody)
+        self.assertIn('data-icon-state="placeholder"', ibody)
+
+        status, qbody = self._get("/quests")
+        self.assertEqual(status, 200)
+        self.assertNotIn('class="ric"', qbody)
+        self.assertNotIn('<img', qbody)
+
+
 if __name__ == "__main__":
     unittest.main()
