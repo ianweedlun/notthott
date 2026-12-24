@@ -44,10 +44,11 @@ def handle_index_page(ctx: RequestContext) -> None:
         _page = 1
     _wconn = h._open_world() if h.world_db else None
     _layer_conn = h._open_oracle() if h.oracle_db else _wconn
+    _oracle_conn = _layer_conn if h.oracle_db else None
     try:
         _browse_conn = _srv._index_conn_for(_index_kind, conn, _layer_conn, _wconn)
         if _index_kind in _srv.BROWSE_KINDS and _browse_conn is not None:
-            _spec = _srv._browse_spec(_index_kind, _browse_conn, conn)
+            _spec = _srv._browse_spec(_index_kind, _browse_conn, conn, oracle_conn=_oracle_conn)
             _values, _page, _per_page, _errors = _srv._parse_browse_params(_spec, ctx.qs)
             if _errors:
                 _err_items = "".join(f"<li>{escape(e)}</li>" for e in _errors)
@@ -70,7 +71,8 @@ def handle_index_page(ctx: RequestContext) -> None:
                 )
                 return
             _rows, _total, _unavail = _srv._browse_query(
-                _index_kind, _browse_conn, conn, _spec, _values, _page, _per_page
+                _index_kind, _browse_conn, conn, _spec, _values, _page, _per_page,
+                oracle_conn=_oracle_conn,
             )
             if not _unavail and _total is not None:
                 _last_page = max(1, -(-_total // _per_page))

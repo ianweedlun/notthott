@@ -128,7 +128,8 @@ def _zone_record(
             oracle, zone_id, client_build=meta.get("build_version")
         )
         if lr_info["state"] == "available":
-            level_range_val = lr_info["level_range"]
+            level_range_val = dict(lr_info["level_range"])
+            level_range_val["conflicts"] = list(lr_info.get("conflicts") or [])
         elif lr_info["state"] == "not_derivable":
             missing.append("level_range")
             gaps.append("zone_level_not_derivable")

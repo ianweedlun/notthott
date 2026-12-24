@@ -268,11 +268,42 @@ def get_zone_level_range(
     }
 
 
+def get_all_zone_level_ranges(
+    oconn: sqlite3.Connection | None,
+) -> dict[int, tuple[int, int]]:
+    """Read all derived (min_level, max_level) pairs keyed by area_id.
+
+    Returns ``{}`` when the oracle layer is absent, empty, or below rules
+    v1.4 — matching ``get_zone_level_range``'s availability contract.
+    """
+    if oconn is None:
+        return {}
+    meta = _read_oracle_meta(oconn)
+    if _parse_rules_version(meta.get("rules_version")) < (1, 4):
+        return {}
+    if not _has_table(oconn, "oracle_zone_levels"):
+        return {}
+    try:
+        rows = oconn.execute(
+            "SELECT area_id, min_level, max_level FROM oracle_zone_levels"
+        ).fetchall()
+    except sqlite3.Error:
+        return {}
+    if not rows:
+        return {}
+    return {int(r[0]): (int(r[1]), int(r[2])) for r in rows}
+
+
+def format_level_range_short(min_lvl: int, max_lvl: int) -> str:
+    """Short reading label for one zone's level range (e.g. 'Levels 1–10')."""
+    return f"Level {min_lvl}" if min_lvl == max_lvl else f"Levels {min_lvl}–{max_lvl}"
+
+
 def format_level_range_line(lr: dict[str, Any]) -> str:
     """Format the §5.1 plain-language reading-path level-range line."""
     min_lvl = int(lr["min"])
     max_lvl = int(lr["max"])
-    prefix = f"Level {min_lvl}" if min_lvl == max_lvl else f"Levels {min_lvl}–{max_lvl}"
+    prefix = format_level_range_short(min_lvl, max_lvl)
     method = lr["method"]
     formula = lr.get("formula") or ""
     n = int(lr.get("sample_n") or 0)

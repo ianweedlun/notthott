@@ -24,7 +24,7 @@ from pathlib import Path
 from threading import Lock
 from urllib.parse import parse_qs, quote, urlencode, urlparse
 
-from . import annot_store, ask as ask_engine, coverage, fts, held_drops, manifest, quest_guide, releases, schema, sources, trainers_surface, vendors_surface, zone_map
+from . import annot_store, ask as ask_engine, coverage, fts, held_drops, manifest, quest_guide, releases, schema, sources, trainers_surface, vendors_surface, zone_levels_surface, zone_map
 
 MAX_RESULTS = 20
 ITEM_FIELDS = (
@@ -4396,12 +4396,23 @@ def _index_html(kind: str, rows, total, page: int, per_page: int = INDEX_PER_PAG
 # no verified label mapping for it (RED-10-2). Invalid values are a 400
 # from the handler, never a 500.
 
-BROWSE_KINDS = ("quest", "item", "spell", "npc", "object", "dungeon")
+BROWSE_KINDS = ("quest", "item", "spell", "npc", "object", "dungeon", "zone")
 BROWSE_MAX_PAGE_SIZE = 100
 _INT_RE = re.compile(r"^-?\d+$")
 
 _BROWSE_TABLES = {"quest": "quests", "item": "Item", "spell": "Spell",
-                  "npc": "npcs", "object": "objects", "dungeon": "Map"}
+                  "npc": "npcs", "object": "objects", "dungeon": "Map",
+                  "zone": "AreaTable"}
+
+_ZONE_LEVEL_BANDS = (
+    ("1-10", "Levels 1–10", 1, 10),
+    ("11-20", "Levels 11–20", 11, 20),
+    ("21-30", "Levels 21–30", 21, 30),
+    ("31-40", "Levels 31–40", 31, 40),
+    ("41-50", "Levels 41–50", 41, 50),
+    ("51-60", "Levels 51–60", 51, 60),
+    ("61+", "Levels 61+", 61, 999),
+)
 
 
 def _table_columns(conn, table: str) -> set:
@@ -4448,7 +4459,7 @@ def _distinct_ints(conn, sql: str) -> list:
         return []
 
 
-def _browse_spec(kind: str, conn, client_conn) -> list:
+def _browse_spec(kind: str, conn, client_conn, oracle_conn=None) -> list:
     """Filter specs [{param,label,type,options,clause}] for columns present."""
     if conn is None:
         return []
@@ -4605,6 +4616,59 @@ def _browse_spec(kind: str, conn, client_conn) -> list:
                         "d.min_lvl IS NULL AND d.max_lvl IS NULL",
                         unknown_clause="d.min_lvl IS NULL AND d.max_lvl IS NULL",
                         unknown_label="Unknown level (no level recorded)")
+    elif kind == "zone":
+        cols = _table_columns(conn, "AreaTable")
+        if not cols:
+            return []
+        name_expr = (
+            "COALESCE(a.AreaName_lang, '')"
+            if "AreaName_lang" in cols
+            else "COALESCE(a.ZoneName, '')"
+        )
+        specs.append({
+            "param": "q",
+            "label": "Search",
+            "type": "text",
+            "options": [],
+            "clause": f"lower({name_expr}) LIKE ? ESCAPE '\\'",
+        })
+        zone_levels = zone_levels_surface.get_all_zone_level_ranges(oracle_conn)
+        if zone_levels:
+            try:
+                area_ids = [int(r[0]) for r in conn.execute("SELECT ID FROM AreaTable")]
+            except sqlite3.Error:
+                area_ids = []
+            opts = []
+            band_clauses = {}
+            for key, lbl, lo, hi in _ZONE_LEVEL_BANDS:
+                matching = sorted(
+                    aid for aid in area_ids
+                    if aid in zone_levels and zone_levels[aid][1] >= lo and zone_levels[aid][0] <= hi
+                )
+                if matching:
+                    opts.append((key, lbl))
+                    band_clauses[key] = f"a.ID IN ({','.join(str(aid) for aid in matching)})"
+            known_ids = sorted(aid for aid in area_ids if aid in zone_levels)
+            has_unknown = any(aid not in zone_levels for aid in area_ids)
+            if opts or has_unknown:
+                entry = {
+                    "param": "level_range",
+                    "label": "Level range",
+                    "type": "select",
+                    "value_type": "str",
+                    "options": (
+                        [*opts, ("unknown", "Unknown (no derived level range)")]
+                        if has_unknown else opts
+                    ),
+                    "clause": "",
+                    "band_clauses": band_clauses,
+                }
+                if has_unknown:
+                    entry["unknown_clause"] = (
+                        f"a.ID NOT IN ({','.join(str(aid) for aid in known_ids)})"
+                        if known_ids else "1 = 1"
+                    )
+                specs.append(entry)
     return specs
 
 
@@ -4612,6 +4676,21 @@ def _browse_base(kind: str, conn) -> dict | None:
     """FROM/id/name/order + extra display columns, joined only when present."""
     if conn is None or not _table_columns(conn, _BROWSE_TABLES[kind]):
         return None
+    if kind == "zone":
+        cols = _table_columns(conn, "AreaTable")
+        if not cols:
+            return None
+        name_expr = (
+            "COALESCE(a.AreaName_lang, '')"
+            if "AreaName_lang" in cols
+            else "COALESCE(a.ZoneName, '')"
+        )
+        return {
+            "from": "AreaTable a",
+            "id": "a.ID",
+            "name": name_expr,
+            "extras": [],
+        }
     if kind == "dungeon":
         if not _table_columns(conn, "DungeonEncounter"):
             return None
@@ -4755,6 +4834,13 @@ def _parse_browse_params(spec: list, qs: dict):
         if raw == "unknown" and entry.get("unknown_clause"):
             values[entry["param"]] = raw
             continue
+        if entry["type"] == "select" and entry.get("value_type") == "str":
+            if raw not in {str(v) for v, _ in entry["options"]}:
+                errors.append(f"Unknown {entry['label'].lower()} value “{raw}” for this index. "
+                              "Clear the filters to see every value.")
+                continue
+            values[entry["param"]] = raw
+            continue
         if not _INT_RE.match(raw):
             errors.append(f"{entry['label']} must be a whole number (got “{raw}”).")
             continue
@@ -4795,7 +4881,7 @@ def _parse_browse_params(spec: list, qs: dict):
     return values, page, per_page, errors
 
 
-def _browse_query(kind, conn, client_conn, spec, values, page, per_page):
+def _browse_query(kind, conn, client_conn, spec, values, page, per_page, oracle_conn=None):
     """(row dicts, total, unavailable) for one filtered browse page.
 
     Single SQL path shared by the HTML indexes and the JSON list routes
@@ -4821,10 +4907,17 @@ def _browse_query(kind, conn, client_conn, spec, values, page, per_page):
             if values[entry["param"]] == "unknown" and entry.get("unknown_clause"):
                 clauses.append(entry["unknown_clause"])
                 continue
+            if entry.get("band_clauses"):
+                clauses.append(entry["band_clauses"][values[entry["param"]]])
+                continue
             clauses.append(entry["clause"])
             params.append(values[entry["param"]])
     where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
     zone_names = _zone_name_map(client_conn)
+    zone_levels = (
+        zone_levels_surface.get_all_zone_level_ranges(oracle_conn)
+        if kind == "zone" else {}
+    )
     try:
         total = int(conn.execute(
             f"SELECT COUNT(DISTINCT {base['id']}) FROM {base['from']}{where}",
@@ -4837,8 +4930,17 @@ def _browse_query(kind, conn, client_conn, spec, values, page, per_page):
                 f"ORDER BY ({base['name']} = '') ASC, lower({base['name']}) ASC, "
                 f"{base['id']} ASC LIMIT ? OFFSET ?",
                 (*params, per_page, (page - 1) * per_page)):
-            row = {"id": int(r["id"]), "name": r["name"],
-                   "detail": _browse_detail(kind, r, zone_names)}
+            ident = int(r["id"])
+            if kind == "zone":
+                lr = zone_levels.get(ident)
+                detail = zone_levels_surface.format_level_range_short(lr[0], lr[1]) if lr else ""
+                row = {"id": ident, "name": r["name"], "detail": detail}
+                if lr:
+                    row["level_min"] = lr[0]
+                    row["level_max"] = lr[1]
+            else:
+                row = {"id": ident, "name": r["name"],
+                       "detail": _browse_detail(kind, r, zone_names)}
             row.update({k: r[k] for k in r.keys() if k not in ("id", "name")})
             rows.append(row)
     except sqlite3.Error:
@@ -4932,7 +5034,7 @@ def _browse_html(kind: str, rows, total, page: int, per_page: int, spec: list,
                 f'<li><a class="srow" href="/{plural}/{ident}">'
                 f'{icon_html}'
                 f'<span class="kind">{escape(label.upper())}</span>'
-                f'<span class="n">{"[" if kind == "dungeon" else ""}{escape(str(name)) if name else "(name not available)"}{"]" if kind == "dungeon" else ""}</span>'
+                f'<span class="n">{"[" if kind in ("dungeon", "zone") else ""}{escape(str(name)) if name else "(name not available)"}{"]" if kind in ("dungeon", "zone") else ""}</span>'
                 + (f'<span class="bdet">{escape(detail)}</span>' if detail else "")
                 + f'<span class="id" aria-hidden="true">#{ident}</span></a></li>'
             )

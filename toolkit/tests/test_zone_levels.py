@@ -365,6 +365,104 @@ class ZoneLevelSurfaceTests(unittest.TestCase):
             self.assertEqual(st, 200)
             validate_schema(json.loads(body), "ZoneRecord", schema)
 
+        # #238: level_range.conflicts carries oracle_conflicts zone_level rows.
+        st12, body12 = self._get("/api/v1/zones/12")
+        self.assertEqual(st12, 200)
+        rec12 = json.loads(body12)
+        self.assertEqual(
+            rec12["level_range"]["conflicts"],
+            [{
+                "other_layer": "derived_client_exploration",
+                "other_value": "5-11",
+                "other_build": "1.60.1.71542",
+            }],
+        )
+        st1519, body1519 = self._get("/api/v1/zones/1519")
+        self.assertEqual(st1519, 200)
+        self.assertEqual(json.loads(body1519)["level_range"]["conflicts"], [])
+
+        # openapi.json stays in sync with openapi.yaml for ZoneLevelRange.conflicts.
+        ojson = json.loads(
+            Path(__file__).resolve().parents[1]
+            .joinpath("notthott", "data", "openapi.json")
+            .read_text(encoding="utf-8")
+        )
+        self.assertIn(
+            "conflicts",
+            ojson["components"]["schemas"]["ZoneLevelRange"]["properties"],
+        )
+        self.assertNotIn(
+            "conflicts",
+            ojson["components"]["schemas"]["ZoneLevelRange"]["required"],
+        )
+
+    def test_zones_browse_level_ranges_and_bfilters(self):
+        # #236: /zones renders bfilters (q + level_range), [Name] bracket links,
+        # Levels min-max suffix where available, and honest blank where not derivable.
+        st, body = self._get("/zones")
+        self.assertEqual(st, 200)
+        self.assertIn('<form class="bfilters" method="get" action="/zones">', body)
+        self.assertIn('name="q"', body)
+        self.assertIn('name="level_range"', body)
+        self.assertIn("[Synthetic Zone 12]", body)
+        self.assertIn('<span class="bdet">Levels 1–10</span>', body)
+        self.assertIn('<span class="bdet">Level 40</span>', body)
+        # Zone 21 (Synthetic Zone 21) is not_derivable -> honest blank (no bdet).
+        self.assertIn('href="/zones/21"', body)
+        import re
+        m21 = re.search(r'<a class="srow" href="/zones/21">.*?</a>', body)
+        self.assertIsNotNone(m21)
+        assert m21 is not None
+        self.assertNotIn('class="bdet"', m21.group(0))
+        # Never a facet without data behind it: 61+ has no zones in fixture.
+        self.assertNotIn('value="61+"', body)
+        self.assertIn('value="unknown"', body)
+
+        # Filtering by level_range band works server-side.
+        st_band, body_band = self._get("/zones?level_range=1-10")
+        self.assertEqual(st_band, 200)
+        self.assertIn('href="/zones/12"', body_band)
+        self.assertNotIn('href="/zones/19"', body_band)
+        self.assertNotIn('href="/zones/21"', body_band)
+
+        # Filtering by unknown reaches not_derivable rows.
+        st_unk, body_unk = self._get("/zones?level_range=unknown")
+        self.assertEqual(st_unk, 200)
+        self.assertIn('href="/zones/21"', body_unk)
+        self.assertNotIn('href="/zones/12"', body_unk)
+
+        # Search filter q works.
+        st_q, body_q = self._get("/zones?q=Zone+12")
+        self.assertEqual(st_q, 200)
+        self.assertIn('href="/zones/12"', body_q)
+        self.assertNotIn('href="/zones/19"', body_q)
+
+        # Invalid level_range -> 400.
+        st_bad, body_bad = self._get("/zones?level_range=bogus")
+        self.assertEqual(st_bad, 400)
+        self.assertIn("Invalid filters", body_bad)
+
+    def test_zones_browse_omits_level_range_filter_without_oracle(self):
+        srv = make_server(
+            self.db, self.audit, "127.0.0.1", 0,
+            world_db=self.wdb, oracle_db=None, log_path=self.log,
+        )
+        port = srv.server_address[1]
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/zones", timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                body = resp.read().decode("utf-8")
+            self.assertIn('<form class="bfilters" method="get" action="/zones">', body)
+            self.assertIn('name="q"', body)
+            self.assertNotIn('name="level_range"', body)
+            self.assertNotIn('class="bdet"', body)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            t.join(timeout=5)
+
 
 if __name__ == "__main__":
     unittest.main()

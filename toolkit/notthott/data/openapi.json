@@ -2829,6 +2829,36 @@
           },
           "rules_version": {
             "type": "string"
+          },
+          "conflicts": {
+            "type": "array",
+            "description": "Optional `oracle_conflicts` rows (`kind='zone_level'`) where other candidate layers disagreed with the chosen level range.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "other_layer",
+                "other_value",
+                "other_build"
+              ],
+              "properties": {
+                "other_layer": {
+                  "type": "string"
+                },
+                "other_value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "other_build": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
           }
         }
       },
