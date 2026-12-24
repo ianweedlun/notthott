@@ -315,7 +315,7 @@ _SHELL_CSS = """
   .capnote { margin-top: 14px; font-size: 13px; color: var(--muted); border: 1px solid var(--line);
     background: var(--panel); border-radius: 8px; padding: 11px 15px; }
   .state .t { font-size: 17px; font-weight: 650; margin-top: 8px; }
-  .state .m { font-size: 14px; color: var(--muted); margin-top: 8px; line-height: 1.7; }
+  .state .m { font-size: 14px; color: var(--muted); margin-top: 8px; line-height: 1.7; max-width: 72ch; }
   .hero-detail { display: flex; gap: 36px; margin-top: 20px; align-items: flex-start; flex-wrap: wrap; scroll-margin-top: 64px; }
   .ttcard { width: 320px; flex: none; padding: 13px 15px 12px;
     background: linear-gradient(180deg, #131519, #0e0f13); border: 1px solid #6b5f4a; border-radius: 4px;
@@ -2753,8 +2753,8 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
     if not query.strip():
         if wconn is not None:
             idle_text = (
-                "traced to the pinned export. Search covers items, spells, quests, NPCs, "
-                "objects, zones, factions, and dungeons — quests, NPCs, and objects come from the QuestieDB world layer."
+                "traced to the pinned export. Search covers items, spells, quests, NPCs, vendors, "
+                "trainers, objects, zones, factions, and dungeons — quests, NPCs, and objects come from the QuestieDB world layer."
             )
         else:
             idle_text = (
@@ -2769,6 +2769,8 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
             '<button type="button" class="ex" data-q="thunderfury">thunderfury</button>'
             '<button type="button" class="ex" data-q="worn">worn</button>'
             '<button type="button" class="ex" data-q="19019">19019</button>'
+            '<button type="button" class="ex" data-q="Tharynn Bouden">Tharynn Bouden</button>'
+            '<button type="button" class="ex" data-q="Brother Wilhelm">Brother Wilhelm</button>'
             "</div></div>"
         )
         return f'<div class="wrap-detail">{crumb}<h1>Search</h1>{form}{hint}<div style="margin-top:28px">{idle}</div></div>'
@@ -6131,7 +6133,7 @@ def _reputation_html(data: dict | None, params: dict | None = None,
 
 def _home_html(conn: sqlite3.Connection, world: bool = False, counts: dict | None = None) -> str:
     srchint = (
-        "Search covers items, spells, quests, NPCs, and objects by name or ID, or ask a question. "
+        "Search covers items, spells, quests, NPCs, vendors, trainers, and objects by name or ID, or ask a question. "
         "Answers cite the build row they came from — reported, not guessed."
         if world else
         "Search by name or ID, or ask a question. Answers cite the build row they came from — reported, not guessed."
@@ -6170,6 +6172,8 @@ def _home_html(conn: sqlite3.Connection, world: bool = False, counts: dict | Non
 <button type="button" class="ex" data-q="worn shortsword">worn shortsword</button>
 <button type="button" class="ex q" data-q="what is the item level of Thunderfury?">“what is the item level of Thunderfury?”</button>
 <button type="button" class="ex q" data-q="compare Worn Shortsword and Worn Wooden Shield">“compare Worn Shortsword and Worn Wooden Shield”</button>
+<button type="button" class="ex q" data-q="who sells coarse thread?">“who sells coarse thread?”</button>
+<button type="button" class="ex q" data-q="who teaches Frostbolt rank 1?">“who teaches Frostbolt rank 1?”</button>
 </div></div>
 <p class="srchint" style="text-align:center">{srchint}</p>
 {kinds_html}
@@ -6186,18 +6190,25 @@ def _ask_html(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connecti
         '<button type="button" class="mode-pill ask">ASK</button><kbd>/</kbd></form>'
         '<div class="drop" id="omnibar-listbox-hero" role="listbox"></div></div>'
     )
-    examples = (
-        '<div class="examples left">'
+    example_chips = (
         '<button type="button" class="ex q" data-q="what is the item level of Worn Shortsword?">what is the item level of Worn Shortsword?</button>'
         '<button type="button" class="ex q" data-q="does spell 87 exist?">does spell 87 exist?</button>'
         '<button type="button" class="ex q" data-q="compare Worn Shortsword and Worn Wooden Shield">compare Worn Shortsword and Worn Wooden Shield</button>'
+    )
+    examples = f'<div class="examples left">{example_chips}</div>'
+    # Vendor/trainer examples are on the idle Ask landing only: the answered card
+    # keeps its density-budgeted verbatim body (test_ask_dungeon + QA-48 C6).
+    idle_examples = (
+        f'<div class="examples left">{example_chips}'
+        '<button type="button" class="ex q" data-q="who sells coarse thread?">who sells coarse thread?</button>'
+        '<button type="button" class="ex q" data-q="who teaches Frostbolt rank 1?">who teaches Frostbolt rank 1?</button>'
         "</div>"
     )
     crumb = '<div class="crumb"><a href="/">Home</a><span class="sep" aria-hidden="true">›</span>Ask</div>'
     head = crumb + "<h1>Ask</h1>" + form
     if not query.strip():
         return (
-            f'<div class="wrap-detail">{head}{examples}'
+            f'<div class="wrap-detail">{head}{idle_examples}'
             '<p class="muted" style="margin-top:18px">Ask below and the answer lands here — echoed '
             "question, answer, and where it came from. Each question stands on its own.</p></div>"
         )
@@ -8243,7 +8254,7 @@ def _ask_chain_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, 
     )
 
 
-def _ask_vendor_sold_by_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
+def _ask_vendor_sold_by_view(result: dict, query: str, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
     status = result.get("status")
     reason = result.get("reason")
     view = result.get("view") or {}
@@ -8263,7 +8274,7 @@ def _ask_vendor_sold_by_view(result: dict, build: dict, hotfix: dict) -> tuple[s
     trace.append(f"build · {build.get('version')}")
     trace.append(f"hotfix · {hotfix.get('status')}")
     if status == "not_found":
-        return _ask_not_found_view(result, "", build, hotfix)[:2] + (trace,)
+        return _ask_not_found_view(result, query, build, hotfix)[:2] + (trace,)
     if status == "ambiguous":
         return _ask_ambiguous_view(result, build, hotfix)[:2] + (trace,)
     if status == "clarify":
@@ -8291,7 +8302,7 @@ def _ask_vendor_sold_by_view(result: dict, build: dict, hotfix: dict) -> tuple[s
     )
 
 
-def _ask_trainer_taught_by_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
+def _ask_trainer_taught_by_view(result: dict, query: str, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
     status = result.get("status")
     reason = result.get("reason")
     view = result.get("view") or {}
@@ -8313,7 +8324,7 @@ def _ask_trainer_taught_by_view(result: dict, build: dict, hotfix: dict) -> tupl
     trace.append(f"build · {build.get('version')}")
     trace.append(f"hotfix · {hotfix.get('status')}")
     if status == "not_found":
-        return _ask_not_found_view(result, "", build, hotfix)[:2] + (trace,)
+        return _ask_not_found_view(result, query, build, hotfix)[:2] + (trace,)
     if status == "ambiguous":
         return _ask_ambiguous_view(result, build, hotfix)[:2] + (trace,)
     if status == "clarify":
@@ -8375,9 +8386,9 @@ def _ask_projection(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Co
     elif status in ("answered", "partial") and intent == "item.sources":
         main, body, trace = _ask_item_sources_view(result, build, hotfix)
     elif intent == "vendors.sold_by":
-        main, body, trace = _ask_vendor_sold_by_view(result, build, hotfix)
+        main, body, trace = _ask_vendor_sold_by_view(result, query, build, hotfix)
     elif intent == "trainers.taught_by":
-        main, body, trace = _ask_trainer_taught_by_view(result, build, hotfix)
+        main, body, trace = _ask_trainer_taught_by_view(result, query, build, hotfix)
     elif status in ("answered", "partial") and intent == "reputation":
         from . import ask_surface
         main, body, trace = ask_surface.ask_reputation_view(result, build, hotfix)

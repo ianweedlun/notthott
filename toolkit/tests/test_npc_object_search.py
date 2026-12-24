@@ -600,7 +600,7 @@ class SearchExtensionTests(NpcObjectSearchBase):
             self.assertEqual(status, 200, url)
         status, _, home = self._get("/")
         self.assertEqual(status, 200)
-        self.assertIn("quests, NPCs, and objects", home)
+        self.assertIn("quests, NPCs, vendors, trainers, and objects", home)
         self.assertNotIn("not searchable", home)
 
     def test_search_validation_unchanged(self):  # F8 analogue
