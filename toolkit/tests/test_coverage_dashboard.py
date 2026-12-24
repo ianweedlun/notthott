@@ -19,10 +19,10 @@ from test_notthott import make_db  # noqa: E402
 from notthott import coverage, manifest, schema  # noqa: E402
 from notthott.server import make_server  # noqa: E402
 
-# MEDIA-NA-DISPOSITION-BRIEF §2/§3: the 8 held (surfaceable-from-held-data)
-# cells and their planned slice ids; §4: the 23 by-design cells.
+# MEDIA-NA-DISPOSITION-BRIEF §2/§3: the 7 still-held
+# cells and their planned slice ids (spell.media_icon left the list when
+# D1-1 shipped: it is now ok); §4: the 23 by-design cells.
 D1_HELD_SLICES = {
-    "spell.media_icon": "D1-1",
     "item_set.media_icon": "D1-2",
     "spell.media_map": "D1-3",
     "npc.media_icon": "D1-4",
@@ -168,7 +168,7 @@ class CoverageDashboardTests(unittest.TestCase):
                     self.assertEqual(cell["disposition"], "data_absent")
         self.assertEqual(set(data["n_a_held"]), set(D1_HELD_SLICES))
         self.assertEqual(set(data["n_a_by_design"]), D2_BY_DESIGN)
-        self.assertEqual(len(data["n_a_held"]), 8)
+        self.assertEqual(len(data["n_a_held"]), 7)
         self.assertEqual(len(data["n_a_by_design"]), 23)
         # The three split lists partition every non-ok cell exactly once.
         non_ok = {f"{k}.{s}" for k in coverage.KINDS
@@ -177,7 +177,7 @@ class CoverageDashboardTests(unittest.TestCase):
         buckets = (set(data["missing"]) | set(data["n_a_held"])
                    | set(data["n_a_by_design"]))
         self.assertEqual(buckets, non_ok)
-        self.assertEqual(len(data["missing"]) + 8 + 23, len(non_ok))
+        self.assertEqual(len(data["missing"]) + 7 + 23, len(non_ok))
         for ref, slice_id in D1_HELD_SLICES.items():
             k, s = ref.split(".")
             cell = data["matrix"][k][s]
@@ -217,7 +217,7 @@ class CoverageDashboardTests(unittest.TestCase):
                        if data["matrix"][k][s]["status"] == "ok")
         self.assertIn(f"ok {ok_count}", html)
         self.assertIn("n/a by design 23", html)
-        self.assertIn("n/a held 8", html)
+        self.assertIn("n/a held 7", html)
         self.assertIn(f"missing {len(data['missing'])}", html)
         self.assertIn("dungeon.media_icon", html)
         self.assertIn("dungeon_icon_absent", html)
@@ -252,6 +252,63 @@ class CoverageDashboardTests(unittest.TestCase):
         data = json.loads(body)
         self.assertEqual(data["matrix"]["item"]["media_icon"]["status"], "ok")
         self.assertEqual(data["layers"]["icons_sidecar"], "available")
+
+    def test_spell_media_icon_ok_after_d1_1(self):
+        # D1-1: spell.media_icon is in scope; ok only with SpellMisc icon
+        # data *and* a configured sidecar, with the brief's measured wording.
+        conn = sqlite3.connect(str(self.root / "fixture.sqlite"))
+        conn.execute(
+            "CREATE TABLE SpellMisc(ID INTEGER, DifficultyID INTEGER, "
+            "SpellIconFileDataID INTEGER, SpellID INTEGER)"
+        )
+        conn.executemany(
+            "INSERT INTO SpellMisc(DifficultyID, SpellIconFileDataID, SpellID) "
+            "VALUES (0, ?, ?)",
+            [(100, 1), (100, 1), (200, 2), (0, 3)],
+        )
+        conn.commit()
+        conn.close()
+        srv = self.start(icons_dir=str(self.root / "icons"))
+        _status, body = srv.fetch("/api/v1/coverage")
+        data = json.loads(body)
+        cell = data["matrix"]["spell"]["media_icon"]
+        self.assertEqual(cell["status"], "ok")
+        self.assertIsNone(cell["disposition"])
+        self.assertIsNone(cell["slice"])
+        self.assertEqual(
+            cell["evidence"],
+            "2 SpellMisc rows with SpellIconFileDataID > 0; "
+            "icons sidecar configured",
+        )
+        self.assertNotIn("spell.media_icon", data["n_a_held"])
+
+    def test_spell_media_icon_missing_without_sidecar(self):
+        conn = sqlite3.connect(str(self.root / "fixture.sqlite"))
+        conn.execute(
+            "CREATE TABLE SpellMisc(ID INTEGER, DifficultyID INTEGER, "
+            "SpellIconFileDataID INTEGER, SpellID INTEGER)"
+        )
+        conn.execute(
+            "INSERT INTO SpellMisc(DifficultyID, SpellIconFileDataID, SpellID) "
+            "VALUES (0, 100, 1)"
+        )
+        conn.commit()
+        conn.close()
+        srv = self.start()
+        _status, body = srv.fetch("/api/v1/coverage")
+        cell = json.loads(body)["matrix"]["spell"]["media_icon"]
+        self.assertEqual(cell["status"], "missing")
+        self.assertIn("sidecar", cell["reason"])
+        self.assertEqual(
+            cell["evidence"], "1 SpellMisc rows with SpellIconFileDataID > 0"
+        )
+
+    def test_spell_media_icon_missing_without_spellmisc(self):
+        srv = self.start(icons_dir=str(self.root / "icons"))
+        _status, body = srv.fetch("/api/v1/coverage")
+        cell = json.loads(body)["matrix"]["spell"]["media_icon"]
+        self.assertEqual(cell["status"], "missing")
+        self.assertEqual(cell["reason"], "no spell row with SpellIconFileDataID > 0")
 
     def test_world_layer_flips_quest_and_map_cells(self):
         world = str(self.root / "world.sqlite")

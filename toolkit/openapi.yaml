@@ -65,7 +65,7 @@ paths:
     get:
       operationId: getSpell
       summary: Read one spell by ID
-      description: Returns the canonical spell record, including availability, missing text fields, provenance, and gaps. Unknown IDs return HTTP 404 with an explicit `not_available` record.
+      description: Returns the canonical spell record, including availability, missing text fields, provenance, gaps and `fields.icon_id` (`client:SpellMisc.SpellIconFileDataID`). Unknown IDs return HTTP 404 with an explicit `not_available` record.
       parameters:
         - name: spellId
           in: path
@@ -3364,6 +3364,22 @@ components:
           properties:
             kind:
               const: spell
+            fields:
+              type: object
+              additionalProperties: true
+              description: >-
+                Spell fields from the client export. `icon_id` is
+                `client:SpellMisc.SpellIconFileDataID` (build-pinned; a
+                stored 0 is the export's no-icon sentinel and null means
+                the export has no SpellMisc table/row for the spell), with
+                matching per-row provenance in `provenance.icon_id`.
+              properties:
+                icon_id:
+                  type: [integer, 'null']
+                  description: >-
+                    `SpellMisc.SpellIconFileDataID` for this spell (max over
+                    DifficultyID rows); 0 when the stored value is 0 and null
+                    when no SpellMisc row/table exists.
             taught_by:
               $ref: '#/components/schemas/SpellTaughtBy'
     TrainerIndexRow:

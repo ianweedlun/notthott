@@ -61,7 +61,7 @@ NAV_DEPTH = {kind: 1 for kind in KINDS} | {"faction": 2}
 # Media facets have a scope in this deployment (same scope the gap probe
 # uses). Outside the scope a facet is n-a, never silently ok.
 MEDIA_SCOPE = {
-    "media_icon": {"item"},
+    "media_icon": {"item", "spell"},
     "media_map": {"zone", "npc", "object"},
     "media_model": {"item", "npc"},
     "media_tooltip": {"item", "spell"},
@@ -83,7 +83,7 @@ DEFINITIONS = {
                   "records (reputation: the /api/v1/reputation "
                   "collection). Faction routes require the oracle layer.",
     "media_icon": "Record-page icon from a client icon FileDataID + the "
-                  "icon sidecar. Live for item; held for spell, item_set, "
+                  "icon sidecar. Live for item and spell; held for item_set, "
                   "npc (portrait/family). By design for quest/object/zone/"
                   "faction/reputation (no per-record client icon field). "
                   "Dungeon has an icon slot that is 0-populated in this "
@@ -135,12 +135,6 @@ STATE_CLASS = {
 # by-design reasons are the brief's non-debt-shaped strings (§4); the one
 # genuine data gap points at its gaps-registry entry (brief §5).
 HELD_CELLS = {
-    "spell.media_icon": {
-        "slice": "D1-1",
-        "reason": "held: planned slice D1-1 (spell record icon)",
-        "evidence": "32,923 spells have SpellMisc.SpellIconFileDataID > 0; "
-                    "icons sidecar holds the PNGs (brief §3 D1-1)",
-    },
     "item_set.media_icon": {
         "slice": "D1-2",
         "reason": "held: planned slice D1-2 (item-set icon)",
@@ -409,6 +403,10 @@ def _media_data(client_conn, worldlayer_conn) -> dict[str, int | None]:
     return {
         "icon_items": _count(
             client_conn, "SELECT COUNT(*) FROM Item WHERE IconFileDataID > 0"),
+        "icon_spells": _count(
+            client_conn,
+            "SELECT COUNT(DISTINCT SpellID) FROM SpellMisc "
+            "WHERE SpellIconFileDataID > 0"),
         "zone_uimap_areas": _count(
             client_conn,
             "SELECT COUNT(DISTINCT AreaID) FROM UiMapAssignment"),
@@ -485,27 +483,34 @@ def build_coverage(
             if present else _cell("missing", reason, evidence))
         # Media facets.
         if "media_icon" in MEDIA_SCOPE and kind in MEDIA_SCOPE["media_icon"]:
-            n = media["icon_items"]
+            if kind == "spell":
+                n = media["icon_spells"]
+                label = "SpellMisc rows with SpellIconFileDataID > 0"
+                column = "SpellIconFileDataID"
+            else:
+                n = media["icon_items"]
+                label = "Item rows with IconFileDataID > 0"
+                column = "IconFileDataID"
             if present and icons_enabled and isinstance(n, int) and n > 0:
                 cells["media_icon"] = _cell(
-                    "ok", evidence=f"{n:,} Item rows with IconFileDataID > 0; "
+                    "ok", evidence=f"{n:,} {label}; "
                                    "icons sidecar configured")
             elif present and isinstance(n, int) and n > 0:
                 cells["media_icon"] = _cell(
                     "missing",
                     "icon data present but no icons sidecar configured "
                     "(--icons-dir); record pages render the '?' tile",
-                    f"{n:,} Item rows with IconFileDataID > 0")
+                    f"{n:,} {label}")
             elif present:
                 ev = "unavailable" if n is None else f"{n:,} rows"
                 cells["media_icon"] = _cell(
-                    "missing", "no Item row with IconFileDataID > 0",
+                    "missing", f"no {kind} row with {column} > 0",
                     f"qualifying rows: {ev}")
             else:
                 cells["media_icon"] = _cell("missing", reason, evidence)
         else:
             cells["media_icon"] = _cell(
-                "n-a", evidence="icon facet is item-only in this deployment")
+                "n-a", evidence="icon facet is item/spell-only in this deployment")
         if kind in MEDIA_SCOPE["media_map"]:
             key = {"zone": "zone_uimap_areas", "npc": "npc_spawn_rows",
                    "object": "object_spawn_rows"}[kind]
