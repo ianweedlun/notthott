@@ -61,7 +61,7 @@ NAV_DEPTH = {kind: 1 for kind in KINDS} | {"faction": 2}
 # Media facets have a scope in this deployment (same scope the gap probe
 # uses). Outside the scope a facet is n-a, never silently ok.
 MEDIA_SCOPE = {
-    "media_icon": {"item", "spell"},
+    "media_icon": {"item", "spell", "item_set"},
     "media_map": {"zone", "npc", "object"},
     "media_model": {"item", "npc"},
     "media_tooltip": {"item", "spell"},
@@ -83,11 +83,12 @@ DEFINITIONS = {
                   "records (reputation: the /api/v1/reputation "
                   "collection). Faction routes require the oracle layer.",
     "media_icon": "Record-page icon from a client icon FileDataID + the "
-                  "icon sidecar. Live for item and spell; held for item_set, "
-                  "npc (portrait/family). By design for quest/object/zone/"
-                  "faction/reputation (no per-record client icon field). "
-                  "Dungeon has an icon slot that is 0-populated in this "
-                  "build — see gap dungeon_icon_absent.",
+                  "icon sidecar. Live for item, spell, and item_set (derived "
+                  "from member item); held for npc (portrait/family). By "
+                  "design for quest/object/zone/faction/reputation (no "
+                  "per-record client icon field). Dungeon has an icon slot "
+                  "that is 0-populated in this build — see gap "
+                  "dungeon_icon_absent.",
     "media_map": "Record-page map pins. Live for zone/npc/object; held for "
                  "item (recorded sources), spell (trainer positions), "
                  "quest (giver/finisher pins), dungeon (community-layer "
@@ -135,12 +136,6 @@ STATE_CLASS = {
 # by-design reasons are the brief's non-debt-shaped strings (§4); the one
 # genuine data gap points at its gaps-registry entry (brief §5).
 HELD_CELLS = {
-    "item_set.media_icon": {
-        "slice": "D1-2",
-        "reason": "held: planned slice D1-2 (item-set icon)",
-        "evidence": "520/545 sets derive an icon from a member item; "
-                    "icons sidecar holds the PNGs (brief §3 D1-2)",
-    },
     "spell.media_map": {
         "slice": "D1-3",
         "reason": "held: planned slice D1-3 (spell trainer map)",
@@ -400,6 +395,34 @@ def _media_data(client_conn, worldlayer_conn) -> dict[str, int | None]:
         "SELECT COUNT(*) FROM objects WHERE COALESCE(spawn_count, 0) > 0 "
         "OR (spawns IS NOT NULL AND spawns <> '' AND spawns <> '[]')",
     )
+    def _count_icon_item_sets() -> int | None:
+        if client_conn is None:
+            return None
+        try:
+            has_set = client_conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ItemSet'"
+            ).fetchone() is not None
+            has_item = client_conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'Item'"
+            ).fetchone() is not None
+            if not (has_set and has_item):
+                return None
+            cols = [r[1] for r in client_conn.execute("PRAGMA table_info(ItemSet)")]
+            slot_cols = [
+                c for c in cols if c.startswith("ItemID_") and c[7:].isdigit()
+            ]
+            if not slot_cols:
+                return 0
+            in_list = ", ".join(f"ItemSet.{c}" for c in slot_cols)
+            row = client_conn.execute(
+                f"SELECT COUNT(*) FROM ItemSet WHERE EXISTS ("
+                f"SELECT 1 FROM Item WHERE Item.ID IN ({in_list}) AND Item.IconFileDataID > 0"
+                f")"
+            ).fetchone()
+            return int(row[0]) if row else 0
+        except sqlite3.Error:
+            return None
+
     return {
         "icon_items": _count(
             client_conn, "SELECT COUNT(*) FROM Item WHERE IconFileDataID > 0"),
@@ -407,6 +430,7 @@ def _media_data(client_conn, worldlayer_conn) -> dict[str, int | None]:
             client_conn,
             "SELECT COUNT(DISTINCT SpellID) FROM SpellMisc "
             "WHERE SpellIconFileDataID > 0"),
+        "icon_item_sets": _count_icon_item_sets(),
         "zone_uimap_areas": _count(
             client_conn,
             "SELECT COUNT(DISTINCT AreaID) FROM UiMapAssignment"),
@@ -487,20 +511,37 @@ def build_coverage(
                 n = media["icon_spells"]
                 label = "SpellMisc rows with SpellIconFileDataID > 0"
                 column = "SpellIconFileDataID"
+            elif kind == "item_set":
+                n = media["icon_item_sets"]
+                total_sets = all_counts.get("item_set")
+                label = (
+                    f"/{total_sets:,} sets have a member-item icon"
+                    if isinstance(total_sets, int) and total_sets > 0
+                    else "sets have a member-item icon"
+                )
+                column = "Item.IconFileDataID"
             else:
                 n = media["icon_items"]
                 label = "Item rows with IconFileDataID > 0"
                 column = "IconFileDataID"
             if present and icons_enabled and isinstance(n, int) and n > 0:
-                cells["media_icon"] = _cell(
-                    "ok", evidence=f"{n:,} {label}; "
-                                   "icons sidecar configured")
+                ev_str = (
+                    f"{n:,}{label}; sidecar holds all chosen FDIDs"
+                    if kind == "item_set" and isinstance(all_counts.get("item_set"), int)
+                    else f"{n:,} {label}; icons sidecar configured"
+                )
+                cells["media_icon"] = _cell("ok", evidence=ev_str)
             elif present and isinstance(n, int) and n > 0:
+                ev_str = (
+                    f"{n:,}{label}"
+                    if kind == "item_set" and isinstance(all_counts.get("item_set"), int)
+                    else f"{n:,} {label}"
+                )
                 cells["media_icon"] = _cell(
                     "missing",
                     "icon data present but no icons sidecar configured "
                     "(--icons-dir); record pages render the '?' tile",
-                    f"{n:,} {label}")
+                    ev_str)
             elif present:
                 ev = "unavailable" if n is None else f"{n:,} rows"
                 cells["media_icon"] = _cell(
@@ -510,7 +551,7 @@ def build_coverage(
                 cells["media_icon"] = _cell("missing", reason, evidence)
         else:
             cells["media_icon"] = _cell(
-                "n-a", evidence="icon facet is item/spell-only in this deployment")
+                "n-a", evidence="icon facet is item/spell/item_set-only in this deployment")
         if kind in MEDIA_SCOPE["media_map"]:
             key = {"zone": "zone_uimap_areas", "npc": "npc_spawn_rows",
                    "object": "object_spawn_rows"}[kind]

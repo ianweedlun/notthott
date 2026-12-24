@@ -335,6 +335,16 @@ _SHELL_CSS = """
   .ttcard .tt-partial { color: var(--amber); font-size: 12px; margin-top: 5px; font-style: italic; }
   .ttcard .src-chip { font-size: 11px; font-family: var(--mono); color: #b6bbc3; border: 1px solid var(--line2);
     border-radius: 999px; padding: 0 6px; margin-left: 5px; white-space: nowrap; vertical-align: middle; }
+  .set-head { display: flex; gap: 12px; align-items: flex-start; margin-top: 6px; }
+  .set-head-text { min-width: 0; flex: 1; }
+  .set-head-text h1 { margin-top: 0; }
+  .set-icon { width: 40px; height: 40px; border-radius: 6px; border: 1px solid #6b5f4a; flex: none;
+    position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center;
+    color: #8a8172; font-size: 20px; font-weight: 700; background: linear-gradient(180deg, #23262c, #1a1d22); }
+  .set-icon .noicon { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; line-height: 1; }
+  .set-icon img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .set-head .src-chip { display: inline-block; font-size: 11px; font-family: var(--mono); color: #b6bbc3;
+    border: 1px solid var(--line2); border-radius: 999px; padding: 1px 8px; margin-top: 4px; max-width: 100%; overflow-wrap: anywhere; }
   .ttcard .tok-state { font-size: 12px; font-style: italic; color: var(--amber); }
   .ttcard .empty-note { margin-top: 8px; padding: 8px 10px; font-size: 12px; }
   .titleblock { flex: 1; min-width: 260px; }
@@ -3983,7 +3993,14 @@ def _item_sets_index_html(conn: sqlite3.Connection) -> tuple[int, str]:
     return 200, _html_page("Item sets", body, drawer_html=banner)
 
 
-def _item_set_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enabled: bool = False) -> tuple[int, str]:
+def _item_set_html(
+    conn: sqlite3.Connection,
+    ident: int,
+    rec: dict,
+    *,
+    icons_enabled: bool = False,
+    icons_dir: str = "",
+) -> tuple[int, str]:
     """Item-set detail page, mirroring _quest_html.
 
     Members with no name in either name layer are linked by ID with the
@@ -4104,6 +4121,25 @@ def _item_set_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_ena
     for source in sorted({mb.get("name_source") for mb in members if mb.get("name_source")}):
         prov_rows += f"<tr><th>members</th><td>named from {_qescape(source)}</td></tr>"
 
+    from . import records_surface
+    icon = records_surface._item_set_icon_tile_html(
+        fields.get("icon_id"), icons_enabled=icons_enabled, icons_dir=icons_dir
+    )
+    icon_chip = ""
+    _icon_fdid = fields.get("icon_id")
+    if isinstance(_icon_fdid, int) and not isinstance(_icon_fdid, bool) and _icon_fdid > 0:
+        _meta_map = rec.get("build") or {}
+        _icon_title = " · ".join(str(p) for p in (
+            schema.ITEM_SET_ICON_SOURCE,
+            f"build {_meta_map.get('build_version') or 'unknown'}",
+            _meta_map.get("locale") or "unknown locale",
+            f"dbcache {_meta_map.get('dbcache_status') or 'unknown'}",
+        ))
+        icon_chip = (
+            f'<span class="src-chip icon-chip" title="{_qescape(_icon_title)}" '
+            f'aria-label="Source: {_qescape(_icon_title)}">'
+            "derived: member item icon</span>"
+        )
     crumb = (
         '<div class="crumb">Item sets<span class="sep" aria-hidden="true">›</span>'
         f"{display_name}</div>"
@@ -4111,7 +4147,7 @@ def _item_set_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_ena
     body = f"""
 <div class="wrap-detail">
 {crumb}
-<h1>{display_name}</h1>
+<div class="set-head">{icon}<div class="set-head-text"><h1>{display_name}</h1>{icon_chip}</div></div>
 <p class="firstline">{_qescape(first_line)}</p>
 {_badge(rec['availability'])}
 <section><h2>Details</h2><div class="grid record-grid">{''.join(rows)}</div></section>

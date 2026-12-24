@@ -6857,6 +6857,13 @@
                       "null"
                     ]
                   },
+                  "icon_id": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "description": "Derived from the first member item (ItemSet.ItemID_0..16 order) with `Item.IconFileDataID > 0`; null when no member item has a nonzero icon. Provenance is `derived: client:ItemSet.ItemID_* → client:Item.IconFileDataID`."
+                  },
                   "min_level": {
                     "type": [
                       "integer",

@@ -1860,8 +1860,9 @@ def dungeon(client_conn: sqlite3.Connection, wconn: sqlite3.Connection,
 # SpellName name are derivable from the export — no bonus description
 # text exists there, so none is synthesised.
 
-ITEM_SET_FIELDS = ("name", "members", "bonuses", "required_skill", "required_skill_rank")
+ITEM_SET_FIELDS = ("name", "members", "bonuses", "required_skill", "required_skill_rank", "icon_id")
 ITEM_SET_CORE_FIELDS = ("name", "members")
+ITEM_SET_ICON_SOURCE = "derived: client:ItemSet.ItemID_* → client:Item.IconFileDataID"
 MEMBER_NAME_MISSING_REASON = (
     "Member names not available in this export for one or more items in this set."
 )
@@ -2015,12 +2016,35 @@ def item_set(client_conn: sqlite3.Connection,
     required_skill = row["RequiredSkill"] if "RequiredSkill" in cols else None
     required_rank = row["RequiredSkillRank"] if "RequiredSkillRank" in cols else None
 
+    # Derived icon (MEDIA-NA-DISPOSITION-BRIEF §3 D1-2): first member item in
+    # ItemSet.ItemID_0..16 order with Item.IconFileDataID > 0. Never presented
+    # as a client per-set icon; null when no member has an icon.
+    icon_id: int | None = None
+    has_item = client_conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'Item'"
+    ).fetchone() is not None
+    if has_item and members:
+        for mb in members:
+            try:
+                irow = client_conn.execute(
+                    "SELECT IconFileDataID FROM Item WHERE ID = ?",
+                    (mb["id"],),
+                ).fetchone()
+            except sqlite3.Error:
+                irow = None
+            if irow is not None:
+                raw_ic = irow["IconFileDataID"]
+                if isinstance(raw_ic, int) and not isinstance(raw_ic, bool) and raw_ic > 0:
+                    icon_id = raw_ic
+                    break
+
     fields: dict[str, Any] = {
         "name": set_name,
         "members": members,
         "bonuses": bonuses,
         "required_skill": required_skill,
         "required_skill_rank": required_rank,
+        "icon_id": icon_id,
     }
 
     def client_prov(source: str, value: Any, code: str, reason: str) -> dict[str, Any]:
@@ -2060,6 +2084,14 @@ def item_set(client_conn: sqlite3.Connection,
         provenance["bonuses"] = _wprov(
             "derived", ITEM_SET_BONUSES_SOURCE, None, "not_available",
             "bonuses_not_recorded", BONUSES_NOT_RECORDED_REASON)
+    provenance["icon_id"] = _wprov(
+        "derived",
+        ITEM_SET_ICON_SOURCE,
+        client_version,
+        "available" if icon_id is not None else "not_available",
+        locale=m.get("locale"),
+        exported_at=m.get("exported_at"),
+    )
     # Keep provenance in field order.
     provenance = {fname: provenance[fname] for fname in ITEM_SET_FIELDS}
 
