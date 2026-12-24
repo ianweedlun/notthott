@@ -2,7 +2,7 @@
 
 No QuestieDB rows and no real export data: hand-written miniatures shaped
 like the spike sqlite (toolkit/notthott/world_questie.SCHEMA_STATEMENTS) and
-the make_db client fixture, covering QUEST-SLICE-BRIEF.md acceptance
+the make_db client fixture, covering docs/evidence/QUEST-SLICE-BRIEF.md acceptance
 A1/A2 (quest rows), B1-B4, C1-C10 and G1-G5 (quest rows), H1/H2/H4.
 NPC/object/search are part 2 and deliberately not exercised here.
 """

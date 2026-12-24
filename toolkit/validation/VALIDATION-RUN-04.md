@@ -84,6 +84,6 @@ The mismatch CSV contains only the header: no accepted or unaccepted finding.
 
 1. Use run 04 as the clean 100-entity baseline for the next expansion/regression.
 2. Add production uptime/SLA and real-load evidence; the uptime/incident plan is
-   in `SELF-HOST.md` §9.
+   in `docs/evidence/SELF-HOST.md` §9.
 3. Record the separate explicit owner go-ahead and re-check rights G1–G8 before
    any public publish. Public launch remains NO-GO.

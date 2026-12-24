@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Density budget gate — Method M word counts per PAGE-DENSITY-BRIEF.md §1/§4.
+"""Density budget gate — Method M word counts per docs/evidence/PAGE-DENSITY-BRIEF.md §1/§4.
 
 Method M (brief §1.1), in order:
   1. Remove <script>, <style>, <noscript> and <template> contents.

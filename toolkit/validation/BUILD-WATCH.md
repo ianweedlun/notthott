@@ -3,7 +3,7 @@
 **Updated:** 2026-12-23 (supersedes the 2026-12-22 1.60.1.71542 / `build-watch.json` / 6-hour crontab wiring)
 **Script:** `scripts/watch_build.py` (stdlib only, no install step, stateless)
 **Pinned export:** `/home/ian/notthott-data/wowf-1.60.1.71619.sqlite` (`_meta.build_version = 1.60.1.71619`, `_meta.product = wowf`, `_meta.build_key = 2544a6cbf19971cf97258bcc87b3285c`)
-**Spec & rulings:** `BUILD-WATCH-RECIPE-2026-12-23.md` (§4, §5, §9) and `DECISIONS-LOG.md` entry **"2026-12-23 — Build-watch wake rulings (owner, batch): single poller, 15-min monitor, TLS-only, Gate X threshold policy"** (D1–D6).
+**Spec & rulings:** `docs/evidence/BUILD-WATCH-RECIPE-2026-12-23.md` (§4, §5, §9) and `DECISIONS-LOG.md` entry **"2026-12-23 — Build-watch wake rulings (owner, batch): single poller, 15-min monitor, TLS-only, Gate X threshold policy"** (D1–D6).
 
 ## Design — single poller, TLS-only, stateless
 
@@ -21,7 +21,7 @@ Per rulings D1–D4:
    Plaintext `http://{us,eu}.patch.battle.net:1119` fallback URLs are removed from the wake path so a spoofed plaintext response cannot trigger a re-pin chain.
 4. **Comparison key:** `VersionsName` (`^\d+\.\d+\.\d+\.\d+$`), `BuildId` (int), and `BuildConfig` (32-hex) from the `us` row. `## seqn` and `CDNConfig` are ignored (prevents false alerts on config-only rewrites like `seqn 4207043`).
 
-## Wake path & failure semantics (`BUILD-WATCH-RECIPE-2026-12-23.md` §4.5)
+## Wake path & failure semantics (`docs/evidence/BUILD-WATCH-RECIPE-2026-12-23.md` §4.5)
 
 - **Normal change:** `--monitor` output flips from `BUILD-CURRENT 1.60.1.71619` to `BUILD-CURRENT <new>`. Hermes cron (`1a2f567f19fa`, `deliver: inbox`, `skills: [notthott]`) wakes the `default`-profile agent, which dedupes against the kanban board and cuts `fry` assessment → `dwight` Gate X (standing churn threshold per D5) → `bender` pre-authorized re-pin. Third-party mirrors (wago/BlizzTrack) are not polled on the wake hot path (D6).
 - **Fetch / parse / schema / baseline error (F1, F2, F8):** exits **2** with one line `BUILD-UNKNOWN <reason>` on **stderr** and nothing on stdout. In monitor mode, Hermes raises `⚠ Cron monitor 'notthott-build-watch' source failed`, leaves `last_output_hash` untouched, and retries on the next 15-min tick. Never emits `BUILD-CURRENT` or `BUILD-UNCHANGED` on error.

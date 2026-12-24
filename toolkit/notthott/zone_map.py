@@ -1,10 +1,10 @@
 """Zone map v0: client zone art (sidecar) + layered SSR pins + pin table.
 
-Implements MAPS-AND-GRAPHICS-BRIEF.md §3.1/§6-v0 with the owner pin-layer
+Implements docs/evidence/MAPS-AND-GRAPHICS-BRIEF.md §3.1/§6-v0 with the owner pin-layer
 ruling (Q9): quest givers + flight masters + dungeon entrances +
 innkeepers/vendors + named POIs (AreaPOI) where the data allows.
 
-Frame (proven by MAP-ART-SPIKE.md §2): WoW zone-map percent is rotated
+Frame (proven by docs/evidence/MAP-ART-SPIKE.md §2): WoW zone-map percent is rotated
 relative to world X/Y --
 
     mapX% = (Region_4 - worldY) / (Region_4 - Region_1) * 100

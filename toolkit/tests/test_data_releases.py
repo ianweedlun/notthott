@@ -1,4 +1,4 @@
-"""Data-release page + release identity tests (DIFF-PAGE-BRIEF.md slice 3).
+"""Data-release page + release identity tests (docs/evidence/DIFF-PAGE-BRIEF.md slice 3).
 
 The release metadata JSON is a private artifact (outside git); these tests
 use synthetic indexes written to temp dirs. The loader is strict (grammar,

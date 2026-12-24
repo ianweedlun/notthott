@@ -1,4 +1,4 @@
-"""Density budget gate tests (PAGE-DENSITY-BRIEF.md §3 S0 / §4).
+"""Density budget gate tests (docs/evidence/PAGE-DENSITY-BRIEF.md §3 S0 / §4).
 
 Fixture HTML only — no live server.  Covers Method M: closed <details>
 excluded (summary kept) / open <details> included, SVG split into
@@ -8,7 +8,7 @@ removed, the baselined nested-disclosure definition that reproduces
 (snapshot succeeds; one removed receipt string exits 1).  Also pins
 toolkit/density-budget.json to the §1.2 "now" values and §4.1 gates
 (re-anchored 2026-12-23 for /, /ask, /npcs/2671 per the dated
-re-baseline in PAGE-DENSITY-BRIEF.md §4.1, causes cited in
+re-baseline in docs/evidence/PAGE-DENSITY-BRIEF.md §4.1, causes cited in
 QA-UX-ROUND-34 YELLOW-1).
 """
 

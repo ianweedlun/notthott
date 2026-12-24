@@ -22,13 +22,13 @@ decode the toolkit already applies to annotation text in
 ``quest_guide._norm_text``), so EG text is decoded to real newlines before
 the trailing-trim comparison. That decode is what makes the EG-vs-Questie
 objective-text comparison reproduce the measured 72 conflicts
-(DEEP-SPIKE-EG-LINK.md §3.1); without it the raw encodings differ on 257.
+(docs/evidence/DEEP-SPIKE-EG-LINK.md §3.1); without it the raw encodings differ on 257.
 No fuzzy matching, no derived XP (EG ``xp`` and Polestar ``xp`` are omitted
 from the output entirely), and no per-ID overrides.
 
 Rule-hit definitions that reproduce the spike ledger sizes (ORACLE.md
-"Conflicts ledger" + DEEP-SPIKE-POLESTAR-FOREVER-DB.md §8 +
-DEEP-SPIKE-EG-LINK.md §3.1/§5) are documented per field below; the build
+"Conflicts ledger" + docs/evidence/DEEP-SPIKE-POLESTAR-FOREVER-DB.md §8 +
+docs/evidence/DEEP-SPIKE-EG-LINK.md §3.1/§5) are documented per field below; the build
 report returned by :func:`build_oracle` contains counts only.
 """
 

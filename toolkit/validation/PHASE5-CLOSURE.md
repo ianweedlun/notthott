@@ -32,10 +32,10 @@ evidence inventory, not a launch approval. Public launch remains **NO-GO**.
 
 | Item | Status | Evidence |
 |---|---|---|
-| Self-host runbook: prerequisites, DB path, bind host/port, audit path, backup/rotate audit, stop/start, rebuild/upgrade via manifest comparison | Done + verified | `SELF-HOST.md` §1–§8, plus §9 uptime/incident notes, §10 troubleshooting, §11 public launch. Covers systemd, audit backup/rotate/restore, manifest diff fields, FTS sidecar, secondary/stale checks. |
+| Self-host runbook: prerequisites, DB path, bind host/port, audit path, backup/rotate audit, stop/start, rebuild/upgrade via manifest comparison | Done + verified | `docs/evidence/SELF-HOST.md` §1–§8, plus §9 uptime/incident notes, §10 troubleshooting, §11 public launch. Covers systemd, audit backup/rotate/restore, manifest diff fields, FTS sidecar, secondary/stale checks. |
 | Packaging: install, console script, serve from clean env; CI smoke | Done + verified | `scripts/smoke_install.sh` passes from a clean venv (twice, including this closure); `.github/workflows/ci.yml` installs `[test]`, runs unit tests, smoke, and compileall. |
 | Stale/conflicting logic per record; source-adapter seam; fixtures | Done + verified | `notthott/sources.py` adapter seam + `merge_records`; optional `--secondary-db`; tests for stale on build change, conflicting field keeping client primary, no-secondary unchanged; stale/conflict server tests. |
-| Structured access logs (status/latency/path, no record data); per-route limits; 429 and redaction | Done + verified | JSONL `ts/method/path/status/latency_ms/client`; search limit 30/60 s: 30×200 then 429 with `Retry-After: 60`; secret query token absent from log, path present. Other route limits documented in `SELF-HOST.md`/code. |
+| Structured access logs (status/latency/path, no record data); per-route limits; 429 and redaction | Done + verified | JSONL `ts/method/path/status/latency_ms/client`; search limit 30/60 s: 30×200 then 429 with `Retry-After: 60`; secret query token absent from log, path present. Other route limits documented in `docs/evidence/SELF-HOST.md`/code. |
 | Data-boundary checks/CI: no bulk/export/asset endpoints, no SQLite/audit committed, client art outside repo/build/source | Done + verified | `tests/test_data_boundary.py` (404s, OpenAPI forbidden paths, no static/asset serving, no `.sqlite`/`.jsonl` tracked) runs in CI with test extras; `git ls-files` clean. |
 
 ## P2 — validation/launch
@@ -54,7 +54,7 @@ evidence inventory, not a launch approval. Public launch remains **NO-GO**.
 - **Expansion to 100 entities / more fields:** complete in run 04: 100 entities / 210 checks, clean with no `--accept` (210/210, 0 mismatch, 210/210 provenance, 4 sources). It adds item `quality` for 25/33 items and spell `subtext` for 52/67 spells, with the 8/15 explicit exclusions documented in `FIELD-SOURCE-MATRIX.md`.
 - **Run 04 findings:** one expectation error was corrected (item 44 quality `Common` → `Poor`, matching both the wow-forever.gg page and the export); the export was not edited. After correction, 210/210 match with 0 unaccepted findings. No export row was edited to clear any result.
 - **Real rebuild/upgrade:** a fresh re-export from the local install/DBCache was verified (8.56 s, same manifest counters/build key, spell 87 `Windwalk`; byte size +12,288, full binary diff TBD). A real upgrade from a new build/locale is still TBD; the manifest comparison method is documented and tested.
-- **Production uptime/SLA and self-host numbers:** plan prepared (`SELF-HOST.md` §9); actual uptime/incident/production-load data requires a deployment. Marked TBD with closure paths.
+- **Production uptime/SLA and self-host numbers:** plan prepared (`docs/evidence/SELF-HOST.md` §9); actual uptime/incident/production-load data requires a deployment. Marked TBD with closure paths.
 - **Owner go-ahead / rights G1–G8:** not recorded/cleared; public launch remains NO-GO. This is a separate human/owner gate, not a code gap.
 
 ## Findings accounting

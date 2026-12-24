@@ -120,7 +120,7 @@ no loose client DB2, DBC, CSV or addon archive in the install tree.
 
 | Set | Tables | Notes |
 | --- | ---: | --- |
-| `wowf-1.60.1.71542.sqlite` data tables | 1,161 | all have a 71542 `.dbd` block and matching layout/hash/FileDataID (per `DEEP-SPIKE-WOWDBDEFS.md`) |
+| `wowf-1.60.1.71542.sqlite` data tables | 1,161 | all have a 71542 `.dbd` block and matching layout/hash/FileDataID (per `docs/evidence/DEEP-SPIKE-WOWDBDEFS.md`) |
 | `WoWDBDefs/manifest.json` entries | 1,351 | 1,161 match the export by name; **0 export tables are absent from the manifest** |
 | manifest entries not in the export | 190 | **all are other builds**: 181 `other build`, 7 `12.2 only`, 2 `1.60.2 only`; **0** have a `1.60.1.71542` block |
 | 71542 DB2s in manifest with an export row | 1,161 / 1,161 | the export is the complete 71542 DB2 set, not a subset with missing tables |

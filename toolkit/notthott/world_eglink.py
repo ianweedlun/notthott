@@ -10,7 +10,7 @@ outside the repo (``/home/ian/notthott-data/world-eglink-36695d33.sqlite``
 by default). No EG Link data files and no built sqlite are ever committed
 to git; see ``THIRD_PARTY-NOTICES.md`` (CC BY 4.0, attribution required).
 
-Verbatim from ``DEEP-SPIKE-EG-LINK.md`` §11/§7, EG Link is consumed as a
+Verbatim from ``docs/evidence/DEEP-SPIKE-EG-LINK.md`` §11/§7, EG Link is consumed as a
 crowd-recorded *annotation layer*, never an oracle: ``world:eglink`` rows
 never silently override client or ``world:questie`` values. The datasets
 imported here are ``quests.enUS`` (+ ``quest_scan`` flags),

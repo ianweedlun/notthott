@@ -1,6 +1,6 @@
 # AGENTS.md — Notthott agent conventions
 
-Canonical conventions for any agent working in this repo. **Read this file first, every session.** Deeper context: `GOAL.md` (goal + done-when), `PLAN.md` §16 handoff / §17 delegation rulings / §18 roadmap / §19 client-capability rules, `FEATURES.md` §2.1 + §4 parity matrix, `ORACLE.md`, `references/` (site-design, verify-contract, data-baselines, icon-sidecar, doc-lint). Decisions are recorded in files (DECISIONS-LOG.md, PLAN.md §17) — never re-argued from chat.
+Canonical conventions for any agent working in this repo. **Read this file first, every session.** Deeper context: `GOAL.md` (goal + done-when), `PLAN.md` §16 handoff / §17 delegation rulings / §18 roadmap / §19 client-capability rules, `FEATURES.md` §2.1 + §4 parity matrix, `ORACLE.md`, `references/` (site-design, verify-contract, data-baselines, doc-lint) · dated evidence records in `docs/evidence/`. Decisions are recorded in files (DECISIONS-LOG.md, PLAN.md §17) — never re-argued from chat.
 
 ## Delivery pipeline (owner ruling 2026-12-24, DECISIONS-LOG `6f9aaec5`)
 

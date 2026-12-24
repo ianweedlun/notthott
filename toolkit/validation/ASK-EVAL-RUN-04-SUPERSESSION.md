@@ -9,7 +9,7 @@ explicitly deferred. Ask scope v2 (`t_400d756b`, commit `65f3a5a`) implements
 orchestrator rather than editing an expectation itself.
 
 **Orchestrator decision (2026-12-22):** supersession accepted. Spell compare is
-in scope by design (ASK-ENGINE-SPIKE-SPEC.md now tables `compare.spells` rather
+in scope by design (docs/evidence/ASK-ENGINE-SPIKE-SPEC.md now tables `compare.spells` rather
 than deferring it), so the old expectation is corrected — not loosened to hide
 a mismatch — with the reason recorded inside the row and here.
 

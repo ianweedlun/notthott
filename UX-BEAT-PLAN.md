@@ -2,7 +2,7 @@
 
 Status: plan of record for the UX lane (drafted 2026-12-22, grounded on deployed `b93354e`, check-sha MATCH).
 Companion docs: `DESIGN.md` (locked design language), `FEATURES.md` §2–§6 (competitor teardown + feature menu),
-`MAPS-AND-GRAPHICS-BRIEF.md` (graphics ladder), `PLAN.md` §18 (overall sequence).
+`docs/evidence/MAPS-AND-GRAPHICS-BRIEF.md` (graphics ladder), `PLAN.md` §18 (overall sequence).
 
 ## 0. The one-line thesis
 
@@ -37,7 +37,7 @@ Measured on the live home page (`b93354e`):
    template-variables panel is a differentiator, but the hero must be readable first (QA rule: honesty is
    resented when the user must finish the join).
 4. **No graphics yet.** Maps v0 pins are static. The `locate` / `chain` / `route` ask views are specified
-   (`MAPS-AND-GRAPHICS-BRIEF.md` §2) and unbuilt — this is the differentiator neither competitor has.
+   (`docs/evidence/MAPS-AND-GRAPHICS-BRIEF.md` §2) and unbuilt — this is the differentiator neither competitor has.
 5. **Grandma round not run.** DESIGN.md's beginner-comprehension pass is still gated behind the expert
    surface being feature-complete.
 
@@ -115,7 +115,7 @@ A UX claim is true when all of these hold on the live URL:
 1. Nav + home IA (P0.1) — bender → land/deploy → QA.
 2. Browse/filter indexes (P0.2) — bender, after P0.1 lands (shared `server.py`: coordinate).
 3. Spell tooltip rendering (P1.1) — independent of P0, can run in parallel on its own file region.
-4. Interactive zone maps v1 (P1.2) — after P0 lands; sits on `MAPS-AND-GRAPHICS-BRIEF.md` v1.
+4. Interactive zone maps v1 (P1.2) — after P0 lands; sits on `docs/evidence/MAPS-AND-GRAPHICS-BRIEF.md` v1.
 5. Ask graphics locate/chain/route (P1.3) — eval rows first, then engine+render.
 
 Sequencing note (PLAN.md rules): dungeons land + QA, then item sets land + QA stay ahead of this lane; cards

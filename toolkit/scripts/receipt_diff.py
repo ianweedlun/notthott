@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Receipt diff — "no receipt lost" gate (PAGE-DENSITY-BRIEF.md §3 S0 / §4.2).
+"""Receipt diff — "no receipt lost" gate (docs/evidence/PAGE-DENSITY-BRIEF.md §3 S0 / §4.2).
 
 Snapshots the normalized full-DOM text per route (closed disclosures and
 SVG labels included; script/style/noscript/template excluded) into a

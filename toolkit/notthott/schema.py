@@ -359,7 +359,7 @@ def spell(conn: sqlite3.Connection, spell_id: int) -> dict[str, Any]:
 # field carries its layer/source/build/status, world blocks are read from the
 # world DB's import_meta (never hard-coded), and a NULL source value is
 # reported as not_available with the exact reason codes from
-# QUEST-SLICE-BRIEF.md §5. Reasons that name the QuestieDB commit/builds are
+# docs/evidence/QUEST-SLICE-BRIEF.md §5. Reasons that name the QuestieDB commit/builds are
 # assembled from the actual import_meta/client values, so on the pinned pair
 # they reproduce the brief's strings byte-for-byte.
 

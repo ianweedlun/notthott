@@ -5,7 +5,7 @@ writes a *private* diff SQLite plus a JSON report. No client values are
 copied into either output beyond SHA-256 hashes of field values and counts:
 per-record verdicts name the changed *fields* only.
 
-Diff SQLite schema (v1, documented here and in DIFF-V0.md):
+Diff SQLite schema (v1, documented here and in docs/evidence/DIFF-V0.md):
 
 - ``diff_meta(key TEXT PRIMARY KEY, value TEXT)`` — pins: ``live._meta.*``
   and ``era._meta.*`` flattened from each export's ``_meta`` table, plus

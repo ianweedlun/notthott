@@ -1,6 +1,6 @@
 """NPC/object detail + 5-kind search tests on synthetic fixtures.
 
-Quest-slice part 2 (QUEST-SLICE-BRIEF.md §4.2/§4.3/§8, fixtures D/E/F/G).
+Quest-slice part 2 (docs/evidence/QUEST-SLICE-BRIEF.md §4.2/§4.3/§8, fixtures D/E/F/G).
 Synthetic client+world miniatures only: no QuestieDB rows, no real export.
 """
 

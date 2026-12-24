@@ -2,7 +2,7 @@
 
 ## QuestieDB (Questie) — world-layer data source
 
-The private `world` layer (see `WORLD-LAYER-SPIKE.md`) is imported from the
+The private `world` layer (see `docs/evidence/WORLD-LAYER-SPIKE.md`) is imported from the
 Forever flavor of [QuestieDB](https://github.com/Questie/QuestieDB),
 a project of the Questie team. No QuestieDB files are vendored into this
 repository and no QuestieDB database is committed to git: the
@@ -12,8 +12,8 @@ object names and objective texts, with record facts such as IDs, levels, zone
 IDs, links between records (quest givers, finishers, chains and objective
 targets), spawn coordinates and spawn summaries — are quoted in project
 documents (briefs, spikes and QA reports) as examples, fixtures and evidence,
-including `QUEST-SLICE-BRIEF.md`, `QA-UX-ROUND-05.md`,
-`MAPS-AND-GRAPHICS-BRIEF.md` and `MAP-ART-SPIKE.md`, and one quest title
+including `docs/evidence/QUEST-SLICE-BRIEF.md`, `docs/evidence/QA-UX-ROUND-05.md`,
+`docs/evidence/MAPS-AND-GRAPHICS-BRIEF.md` and `docs/evidence/MAP-ART-SPIKE.md`, and one quest title
 appears in a `toolkit/notthott/server.py` docstring. Those are sampling for
 tests, QA and provenance, not a redistribution of the dataset, and this notice
 does not claim a complete list of every quoted value.
@@ -29,7 +29,7 @@ does not claim a complete list of every quoted value.
   under `src/corrections/enum/`, at the same commit.
 - QuestieDB documents its Forever DBC target as build `1.60.1.69893`
   (UI source `1.60.1.69913`). Our client export is the later build
-  `1.60.1.71542`; both are recorded as-is (see `WORLD-LAYER-SPIKE.md`).
+  `1.60.1.71542`; both are recorded as-is (see `docs/evidence/WORLD-LAYER-SPIKE.md`).
 
 ### Licensing status (per QuestieDB's own `LICENSE.md` / `PROVENANCE.md`)
 
@@ -250,7 +250,7 @@ The private `annot:cjber` layer is imported from the generated
 `Data/*.lua` tables of
 [cjber/skillup-forever](https://github.com/cjber/skillup-forever) and
 [cjber/tweaks-forever](https://github.com/cjber/tweaks-forever), pinned
-in `DEEP-SPIKE-CJBER-ADDON-DATA.md` (Appendix A). No cjber files are
+in `docs/evidence/DEEP-SPIKE-CJBER-ADDON-DATA.md` (Appendix A). No cjber files are
 vendored into this repository and no cjber database is committed to
 git: the importer (`toolkit/notthott/annot_cjber.py`, CLI
 `import-cjber`) reads the two external clones, verifies each imported
