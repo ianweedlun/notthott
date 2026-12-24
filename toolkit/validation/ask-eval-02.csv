@@ -98,3 +98,9 @@ What is the mana cost of Conjure Mana Agate?,spell.fact,spell,759,power_cost,ans
 What is the mana cost of Polymorph: Sheep?,spell.fact,spell,851,power_cost,answered,200 Mana,,,,,,,,,,Polymorph: Sheep,QA-40 GAP-YELLOW: unique name-anchored mana spell resolves in 1 turn.
 What is the rage cost of Feral Charge (Bear)?,spell.fact,spell,16979,power_cost,answered,5 Rage,,,,,,,,,,Feral Charge (Bear),QA-40 GAP-YELLOW: Rage DisplayModifier=10 (50 -> 5 Rage) from client PowerType.
 What is the mana cost of spell 56?,spell.fact,spell,56,power_cost,partial,,power_cost,,,,,,,,,56,"QA-40 GAP-YELLOW: spell 56 has no SpellPower row -> explicit partial with missing power_cost, never invented."
+what is in set 201 and what are the bonuses?,item_set,item_set,201,name,partial,Arcanist Regalia,members,,,,,,,,,,GAP-SWEEP-05-YELLOW-1: explicit set ID resolves ItemSet 201 (not area)
+what is in the Netherwind Regalia set?,item_set,item_set,210,name,partial,Netherwind Regalia,members,,,,,,,,,,Unique item-set name resolution
+what is in the Arcanist Regalia set?,item_set,item_set,,,ambiguous,,,,,201;2138,,,,,item_set_ambiguous,,Ambiguous item-set name returns candidates 201 and 2138
+what are the bonuses for set 999999?,item_set,item_set,,,not_found,,,,,,,,,,item_set_not_found,,Unknown item-set ID reported honestly as not_found
+what changed between Classic Era and Forever?,diff,,,url,partial,/diff,diff_db,,,,,,,,,,QA-36 GAP-YELLOW-2: routes to /diff without inventing diff facts when diff_db is unattached
+what's new in Forever?,diff,,,url,partial,/diff,diff_db,,,,,,,,,,QA-36 GAP-YELLOW-2: what-is-new-in-Forever routes to /diff
