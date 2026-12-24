@@ -1,169 +1,80 @@
-# Build watch — WoW: Forever live build (pinned 1.60.1.71542)
+# Build watch — WoW: Forever live build (pinned 1.60.1.71619)
 
-**Date:** 2026-12-22
-**Script:** `scripts/watch_build.py` (stdlib only, no install step)
-**Pinned export:** `/home/ian/notthott-data/wowf-1.60.1.71542.sqlite` (`_meta.build_version = 1.60.1.71542`, `_meta.product = wowf`, `_meta.build_key = 8974db196b2e67b4609f41ce1a88f552`)
-**State file:** `/home/ian/notthott-data/build-watch.json`
-**Result:** live source returns `1.60.1.71542`, matching the pin. Real run #1 (no state) silent + created state; real run #2 silent and left the state byte-identical; a temp state seeded with `1.60.1.71427` produced exactly one alert line and the immediate re-run was silent. Error paths exit 2 with one stderr line and leave state untouched. **No cron job was registered from this card** — the command and schedule are in [Cron wiring](#cron-wiring).
+**Updated:** 2026-12-23 (supersedes the 2026-12-22 1.60.1.71542 / `build-watch.json` / 6-hour crontab wiring)
+**Script:** `scripts/watch_build.py` (stdlib only, no install step, stateless)
+**Pinned export:** `/home/ian/notthott-data/wowf-1.60.1.71619.sqlite` (`_meta.build_version = 1.60.1.71619`, `_meta.product = wowf`, `_meta.build_key = 2544a6cbf19971cf97258bcc87b3285c`)
+**Spec & rulings:** `BUILD-WATCH-RECIPE-2026-12-23.md` (§4, §5, §9) and `DECISIONS-LOG.md` entry **"2026-12-23 — Build-watch wake rulings (owner, batch): single poller, 15-min monitor, TLS-only, Gate X threshold policy"** (D1–D6).
 
-## Source choice
+## Design — single poller, TLS-only, stateless
 
-**Chosen: Blizzard's NGDP version service, BPSV plaintext table over HTTPS.**
+Per rulings D1–D4:
 
-```
-https://us.version.battle.net/v2/products/wowf/versions     (primary, TLS)
-https://eu.version.battle.net/v2/products/wowf/versions     (fallback, same table)
-http://us.patch.battle.net:1119/wowf/versions               (legacy fallback, plaintext)
-http://eu.patch.battle.net:1119/wowf/versions               (legacy fallback, plaintext)
-```
+1. **Single poller (`--monitor`):** Hermes cron job `1a2f567f19fa` (`notthott-build-watch`, `default` profile) runs every **15 minutes** (`every 15m`, 96 GETs/day × 752 B) via `~/.hermes/scripts/notthott-watch-build.py`, which is a thin Python shim `os.execv`ing `/home/ian/projects/notthott/scripts/watch_build.py --monitor` (repo copy is the single source of truth; kills stale-copy defect D3).
+2. **Monitor-hash watermark only:** `scripts/watch_build.py` is **stateless** in both `--monitor` and `--status` modes. The shared `/home/ian/notthott-data/build-watch.json` watermark and the system `crontab` `5 */6 * * *` line are retired (kills double-wake D1 and two-poller race D2).
+   - `--monitor` prints one stable line `BUILD-CURRENT <live>` every tick (exit 0) and does **not** read the baseline manifest (immune to manifest moves during a re-pin). Hermes cron hashes stdout in `jobs.json` `monitor_state.last_output_hash` and wakes the agent **once** when the build string changes.
+   - `--status` (operator CLI) reads `_meta.build_version` + `_meta.build_key` from the pinned manifest (read-only, fail-closed if missing/corrupt) and prints `BUILD-UNCHANGED <live>` or `BUILD-CHANGED <live> (served <pin>, build_config <hex>)` (exit 0).
+3. **TLS-only fail-closed (D4):** polls only:
+   ```
+   https://us.version.battle.net/v2/products/wowf/versions   (primary, TLS)
+   https://eu.version.battle.net/v2/products/wowf/versions   (fallback, TLS)
+   ```
+   Plaintext `http://{us,eu}.patch.battle.net:1119` fallback URLs are removed from the wake path so a spoofed plaintext response cannot trigger a re-pin chain.
+4. **Comparison key:** `VersionsName` (`^\d+\.\d+\.\d+\.\d+$`), `BuildId` (int), and `BuildConfig` (32-hex) from the `us` row. `## seqn` and `CDNConfig` are ignored (prevents false alerts on config-only rewrites like `seqn 4207043`).
 
-All four return the same 752-byte table today (`HTTP/2 200`, `content-type: text/plain; charset=utf-8`, `content-length: 752`, `cache-control: max-age=1, stale-if-error=86400`, `content-id: 4204291`). Response on 2026-12-22:
+## Wake path & failure semantics (`BUILD-WATCH-RECIPE-2026-12-23.md` §4.5)
 
-```
-Region!STRING:0|BuildConfig!HEX:16|CDNConfig!HEX:16|KeyRing!HEX:16|BuildId!DEC:4|VersionsName!String:0|ProductConfig!HEX:16
-## seqn = 4204291
-us|8974db196b2e67b4609f41ce1a88f552|923911cd4be5bfb5bda70fb7d1faef6d||71542|1.60.1.71542|0d21f2f209a32c57f8c9b838cb35fd0a
-eu|8974db196b2e67b4609f41ce1a88f552|923911cd4be5bfb5bda70fb7d1faef6d||71542|1.60.1.71542|0d21f2f209a32c57f8c9b838cb35fd0a
-...
-```
+- **Normal change:** `--monitor` output flips from `BUILD-CURRENT 1.60.1.71619` to `BUILD-CURRENT <new>`. Hermes cron (`1a2f567f19fa`, `deliver: inbox`, `skills: [notthott]`) wakes the `default`-profile agent, which dedupes against the kanban board and cuts `fry` assessment → `dwight` Gate X (standing churn threshold per D5) → `bender` pre-authorized re-pin. Third-party mirrors (wago/BlizzTrack) are not polled on the wake hot path (D6).
+- **Fetch / parse / schema / baseline error (F1, F2, F8):** exits **2** with one line `BUILD-UNKNOWN <reason>` on **stderr** and nothing on stdout. In monitor mode, Hermes raises `⚠ Cron monitor 'notthott-build-watch' source failed`, leaves `last_output_hash` untouched, and retries on the next 15-min tick. Never emits `BUILD-CURRENT` or `BUILD-UNCHANGED` on error.
+- **Edge cache (`stale-if-error=86400`, F3):** an edge outage can serve the prior versions table for up to 24 h; `BUILD-UNCHANGED` / `BUILD-CURRENT` means the version service still advertises that build.
+- **PTR (`wow_classic_beta`) & region split (F9, F10):** PTR is a separate NGDP product and is not watched; the script reads the `us` row only.
+- **Rollback (F11):** any `live != pin` alerts honestly in `--status` and flips `--monitor` output.
 
-- **Field used:** `VersionsName` of the `us` row (falling back to the first row) → `1.60.1.71542`. `BuildId` (`71542`) is carried into the state file as a sanity value.
-- **Why it's the right source:** this is Blizzard's own version metadata for the launcher — a build is "live" here before any third-party index notices. One anonymous GET, ~750 bytes, no key/token. `BuildConfig` (`8974db19…`) and `ProductConfig` (`0d21f2f2…`) match `_meta.build_key` / the export manifest, so the pin and the source are cross-checked on every alerting run. HTTPS v2 is primary; the plaintext `patch.battle.net:1119` hosts are kept only as a fallback.
-- **Operator note incorporated:** the `/v2/products/wowf/versions` endpoint and the `wow_classic_beta` PTR mapping were verified live in `t_69dfe8f9` (`DEEP-SPIKE-CASCETTE-RS.md` §3, commit `21d18a1`); this watcher uses that endpoint. `https://us.version.battle.net/v1/products/wowf/versions` returns 404 — v2 only.
-- **Corroborated 2026-12-22:** `https://wago.tools/api/builds` lists `wowf` newest = `1.60.1.71542` (`build_config 8974db196b2e67b4609f41ce1a88f552`, `created_at 2026-12-18 00:58:07`) and a `wow_classic_beta` row `1.60.2.71567` (`build_config 9014e1bae2db2fbab584501f1ad5e600`) — identical to the CDN rows.
+## Test evidence (T1–T9, 2026-12-23)
 
-Rejected as primary:
-
-| Candidate | Why not primary |
-|---|---|
-| `https://wago.tools/api/builds` | Works and agrees today, but it is a third-party cache of the same CDN data, the whole product map is one file per poll, and its rows are **not ordered by version/date** (`wow_classic_beta[0]` is `5.5.0.62071` from 2025-07-18 even though the product also has `1.60.2.71567` from 2026-12-19), so "latest" needs sorting logic and trust. Fine as a manual cross-check, not as the watcher's only source. |
-| `https://wow.tools/api.php?request=versions` | `404 Not Found` on 2026-12-22 — no such endpoint. Scraping its HTML would be brittle. |
-| `https://us.version.battle.net/v2/summary` | 1,328 product rows, works, but you then have to fetch and filter the product row; the per-product `/versions` call is the direct answer. |
-| `cascette-rs` | Verified in `DEEP-SPIKE-CASCETTE-RS.md` as the reference that proved the endpoint/product names, but it is not a dependency: no CLI (only `cascette-agent`/`cascette-ribbit`), no current crates.io release, no DB2/WDC decode, and a broken local-extract path at HEAD. For a version string it would be a Rust toolchain for one HTTP GET + BPSV parse. Keep the report as reference only. |
-
-Notes on the endpoint:
-
-- HTTPS v2 is the primary; if both `version.battle.net` hosts fail, the script falls back to the legacy `http://{us,eu}.patch.battle.net:1119/wowf/versions` plaintext endpoints (verified identical table today). `https://…patch.battle.net:1119/...` fails with `TLS ... wrong version number` — that port is plaintext only.
-- All five regions (`us`, `eu`, `cn`, `kr`, `tw`) listed `1.60.1.71542` today; the script always reads the `us` row.
-
-## The watcher
-
-```
-python3 /home/ian/projects/notthott/scripts/watch_build.py
-```
-
-Defaults (no arguments needed):
-
-| Item | Default |
-|---|---|
-| Source | `https://us.version.battle.net/v2/products/wowf/versions`, then `eu` (TLS), then the two legacy plaintext `patch.battle.net:1119` hosts |
-| Pin | `_meta.build_version` from `/home/ian/notthott-data/wowf-1.60.1.71542.sqlite` (opened read-only). If the default manifest is absent, falls back to the compiled-in constant `1.60.1.71542`. A manifest whose `_meta.product` is not `wowf` is refused. |
-| State | `/home/ian/notthott-data/build-watch.json` |
-| Timeout | 15 s per URL |
-| Exit codes | `0` = fetched OK (changed or not); `2` = fetch/parse/config/state failure (one diagnostic line on stderr, state untouched) |
-
-Flags: `--manifest PATH` (explicit pin; must exist and be a wowf export), `--state PATH` (temp/alternate watermark), `--timeout SECONDS`.
-
-Behaviour contract:
-
-- **Unchanged → prints nothing, exit 0.** On the very first run (no state file) it writes the state from the pinned build and prints nothing.
-- **Changed → one line on stdout, exit 0:** `wowf live build changed: <old> → <new>`, e.g. `wowf live build changed: 1.60.1.71542 → 1.60.1.71600`. The arrow is UTF-8 `→` (bytes `e2 86 92`), written through `sys.stdout.buffer` so cron's `C`/`POSIX` locale cannot mangle it.
-- **Alert once per new build:** the `build` field in the state file is the watermark. After alerting it is set to the new build, so the next run is silent until an even newer build appears. Deleting the state file resets the watermark to the pin (it would re-alert for whatever is live then).
-- **Ordering on change:** alert line is printed first, then state saved atomically (tmpfile in the same dir + `os.replace`, fsync'd). A kill between the two re-alerts next tick rather than dropping the build — at-least-once.
-- **Fetch/parse errors never move the watermark** and never print to stdout, so a CDN hiccup cannot cause a missed alert or a false "unchanged" 0.
-- State fields: `product` (`wowf`), `build`, `build_id`, `build_config`, `product_config`, `region`, `source_url`, `observed_at`, `pinned_build`, `pinned_source` (`manifest:wowf-1.60.1.71542.sqlite` or `constant`).
-
-## Test evidence
-
-Run 2026-12-22 19:42 UTC against the live HTTPS source with the real default state file. Script sha256 at test time: `c4bd8ff46e5456dda742ce5ac145a34ea30f91b0736174f095254c4ec02ca223`.
+Run against `scripts/watch_build.py` (sha256 `4a82bff88dc9bd1fc773ee7c2059338f2070dd7297ba8a5ed303d9d7480a8fa8`) and live host state:
 
 ```text
-### T1 real live run #1 (no state; expect silent, exit 0, state created)
-2026-12-22T19:42:42Z
-exit=0 stdout_bytes=0
-elapsed=0.20s
---- state:
-{
-  "build": "1.60.1.71542",
-  "build_config": "8974db196b2e67b4609f41ce1a88f552",
-  "build_id": 71542,
-  "observed_at": "2026-12-22T19:42:42Z",
-  "pinned_build": "1.60.1.71542",
-  "pinned_source": "manifest:wowf-1.60.1.71542.sqlite",
-  "product": "wowf",
-  "product_config": "0d21f2f209a32c57f8c9b838cb35fd0a",
-  "region": "us",
-  "source_url": "https://us.version.battle.net/v2/products/wowf/versions"
-}
-state_sha=5078f4efb1aedbc73a250b80183c2ba8f8d4d365b16b8ea72478d36f888bcb45
+### T1: Live --monitor (2 consecutive runs)
+run1: rc=0 stdout='BUILD-CURRENT 1.60.1.71619\n' stderr='' sha256=97e4035b6991621fd334031efdf093821b969327d5add98d77ae80f562ccb528
+run2: rc=0 stdout='BUILD-CURRENT 1.60.1.71619\n' stderr='' sha256=97e4035b6991621fd334031efdf093821b969327d5add98d77ae80f562ccb528
+byte_identical=True
 
-### T2 real live run #2 (unchanged; expect silent, exit 0, state untouched)
-exit=0 stdout_bytes=0
-state_sha=5078f4efb1aedbc73a250b80183c2ba8f8d4d365b16b8ea72478d36f888bcb45
-state_mtime=2026-12-22 14:42:42.458154546 -0500
+### T2: Live --status
+rc=0 stdout='BUILD-UNCHANGED 1.60.1.71619\n' stderr=''
 
-### T3 synthetic change via temp state file (state says 1.60.1.71427)
-exit=0 stdout_bytes=55
---- stdout:
-wowf live build changed: 1.60.1.71427 → 1.60.1.71542
---- stderr: (empty)
---- state after alert: build = "1.60.1.71542" (rest as in T1)
+### T3: Synthetic 71620 (local mock HTTP endpoint)
+monitor run1: rc=0 stdout='BUILD-CURRENT 1.60.1.71620\n' sha256=50ffef3a32ea5ae189c746c14a18f3c638d36bd11cbe5de8757da5b47a83f562 (changed_vs_T1=True)
+monitor run2: rc=0 stdout='BUILD-CURRENT 1.60.1.71620\n' sha256=50ffef3a32ea5ae189c746c14a18f3c638d36bd11cbe5de8757da5b47a83f562 (changed_vs_run1=False)
+status: rc=0 stdout='BUILD-CHANGED 1.60.1.71620 (served 1.60.1.71619, build_config aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)\n' stderr=''
 
-### T4 synthetic re-run (same temp state; expect silent, exit 0)
-exit=0 stdout_bytes=0
+### T4: Junk / missing column / non-int BuildId
+/junk: rc=2 stdout='' stderr='BUILD-UNKNOWN fetch failed: http://127.0.0.1:40827/junk: empty or headerless versions response\n'
+/missing-col: rc=2 stdout='' stderr='BUILD-UNKNOWN fetch failed: http://127.0.0.1:40827/missing-col: versions response missing column(s): BuildConfig, BuildId, CDNConfig, ProductConfig\n'
+/bad-bid: rc=2 stdout='' stderr="BUILD-UNKNOWN fetch failed: http://127.0.0.1:40827/bad-bid: unexpected BuildId value: 'notanint'\n"
 
-### T5 negative: explicit manifest missing
-watch_build: manifest not found: /nonexistent/nope.sqlite
-exit=2
+### T5: Unreachable TLS endpoints
+rc=2 stdout='' stderr='BUILD-UNKNOWN fetch failed: https://127.0.0.1:1/versions: <urlopen error [Errno 111] Connection refused>; https://127.0.0.1:2/versions: <urlopen error [Errno 111] Connection refused>\n'
 
-### T6 negative: wrong-product manifest (classic era export)
-watch_build: manifest classicera-1.15.9.71313.sqlite is product 'wow_classic_era', not 'wowf'
-exit=2
+### T6: Baseline manifest missing
+--status: rc=2 stdout='' stderr='BUILD-UNKNOWN baseline unreadable (/nonexistent/nope.sqlite): file not found\n'
+--monitor: rc=0 stdout='BUILD-CURRENT 1.60.1.71619\n' stderr=''
 
-### T7 negative: corrupt state file (left untouched)
-watch_build: state file .../bad.json is not valid JSON: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)
-exit=2 state_after={not json
+### T7: CDNConfig + seqn changed, same BuildId/BuildConfig/VersionsName
+--monitor: rc=0 stdout='BUILD-CURRENT 1.60.1.71619\n' sha256=97e4035b6991621fd334031efdf093821b969327d5add98d77ae80f562ccb528 (same_as_T1=True)
+--status: rc=0 stdout='BUILD-UNCHANGED 1.60.1.71619\n' stderr=''
 
-### T8 PTR vs live on the HTTPS v2 endpoint (limits evidence)
-us/versions  -> us|8974db19...|71542|1.60.1.71542|0d21f2f2...
-wow_classic_beta/versions -> us|9014e1ba...|71567|1.60.2.71567|108527c1...
-wowf_beta status=404 body=No matched data for selector 'v2/products/wowf_beta/versions'
+### T8: Shim + no state watermark
+~/.hermes/scripts/notthott-watch-build.py (sha256 e375866d57f4270e3ac6016857bd24d3c0e5b844c40196df2305d07fd6083820) execs /home/ian/projects/notthott/scripts/watch_build.py --monitor.
+grep http:// scripts/watch_build.py -> 0 matches.
+grep -r build-watch.json ~/.hermes/scripts/ scripts/ -> 0 matches.
 
-### T9 source failover (bad first URL -> next URL wins)
-fallback ok: 1.60.1.71542 via https://us.version.battle.net/v2/products/wowf/versions
-legacy-only ok: 1.60.1.71542
-all-bad error: fetch failed: http://127.0.0.1:1119/wowf/versions: <urlopen error [Errno 111] Connection refused>
+### T9: Cron & crontab state
+hermes -p default cron list -> 1a2f567f19fa [active] notthott-build-watch, Schedule: every 15m, Monitor: notthott-watch-build.py, Deliver: inbox
+crontab -l -> no build-watch line (removed 5 */6 * * * ... watch_build.py)
+/home/ian/notthott-data/build-watch.json -> moved to build-watch.json.retired-2026-12-23
+/home/ian/notthott-data/build-watch-cron.log (0 B) -> removed
 ```
 
-Also verified by direct import: `read_pinned_build("/nonexistent/x.sqlite", explicit=False)` → `('1.60.1.71542', 'constant')` (fallback constant when the default manifest is not on disk).
+## Historical baseline (2026-12-22, pin 1.60.1.71542)
 
-Reproduce the synthetic alert without touching the real watermark:
-
-```sh
-printf '{"product":"wowf","build":"1.60.1.71427"}\n' > "$TMPDIR/watch-test.json"
-python3 scripts/watch_build.py --state "$TMPDIR/watch-test.json"   # prints: wowf live build changed: 1.60.1.71427 → 1.60.1.71542
-python3 scripts/watch_build.py --state "$TMPDIR/watch-test.json"   # silent, exit 0
-```
-
-## Cron wiring
-
-Not registered by this card. Suggested schedule: **every 6 hours at :05** (6 h is frequent enough for a client patch cycle and cheap — one TLS GET, ~0.2 s wall).
-
-Shell / system crontab line:
-
-```cron
-5 */6 * * * /usr/bin/python3 /home/ian/projects/notthott/scripts/watch_build.py
-```
-
-If the orchestrator wraps it in a Hermes cron job, use the same command with schedule `0 */6 * * *` and prompt semantics: *run the command; if stdout has a line, deliver that line verbatim; if stdout is empty, stay silent; if it exits 2, include the stderr line*. The "silent when unchanged" contract means an unchanged run produces no notification. The alert is one line per build, so no rotation concern beyond the job's own output capture.
-
-## Limits
-
-- **Watches the live `wowf` product only.** It does not watch PTR. PTR is a different NGDP product on the same endpoint: `https://us.version.battle.net/v2/products/wow_classic_beta/versions` currently returns `1.60.2.71567` (`BuildConfig 9014e1ba…`) while `wowf` returns `1.60.1.71542`; `wowf_beta` / `wowf_ptr` do not exist (`404 No matched data for selector`, `/v2/summary` has 1,328 products, per `DEEP-SPIKE-CASCETTE-RS.md` §3). Manual PTR check: `curl -s https://us.version.battle.net/v2/products/wow_classic_beta/versions | sed -n 3p`. Note the trap: the PTR export `/home/ian/wowf-ptr-1.60.2/out/wowf-1.60.2.71567-cdn.sqlite` still carries `_meta.product = wowf` (with `build_version = 1.60.2.71567`), so an export's `product` field does **not** tell you live vs PTR — the CDN product id does. The script intentionally refuses a non-`wowf` manifest and has no PTR mode.
-- **A build alert is not a data-readiness signal.** DB2 definitions lag new builds — the earlier 1.60.2 PTR diff reported `SpellCastTimes no_definition` against wowdbdefs/wago DBDefs. On every alert, check whether wowdbdefs (or wago DBDefs) has definitions for the new `BuildId` before exporting; then re-export, re-run `diff_exports`/`diff_upgrade`, and refresh the pin manifest. The watcher does not fetch config/install manifests, table definitions, or the new build's CASC data, and it does not trigger anything — it only tells you the live build moved.
-- **No content diff.** It reports the build string only; it cannot say what changed between builds.
-- **Region coverage:** reads the `us` row only. All regions agreed today; if a regional rollout ever splits (`cn` via NetEase can lag), this watcher will not notice the other regions.
-- **Fallback to plaintext HTTP is unauthenticated.** The primary path is TLS (`version.battle.net`); only if both TLS hosts fail does the script fall back to the legacy `patch.battle.net:1119` table, which is plaintext HTTP. Either way the payload is public patch metadata and `build_config` can be cross-checked against a manifest or wow.tools/wago if a line looks wrong.
-- **Rollbacks alert too** (any `live != watermark` prints `old → new`, including downward moves); there is no special handling.
-- **State is the watermark.** If `/home/ian/notthott-data/build-watch.json` is deleted, the next run compares against the pinned manifest again, so it will re-alert on the current build once. A corrupt state file is a hard exit 2 (no silent suppression, no overwrite) — fix or delete it deliberately.
-- **Concurrent runs** are not locked: two simultaneous runs on the same state file could both alert once. With a 6-hour cron this cannot happen unless someone runs it by hand at the same moment; the save is atomic, so the file cannot be half-written.
+Prior evidence for the initial `1.60.1.71542` watcher (including `wow_classic_beta` PTR vs `wowf` live endpoint survey and `wago.tools` / `wow.tools` / `cascette-rs` source evaluation) is preserved in git history prior to this update.
