@@ -291,3 +291,17 @@ signing over it.
 *Evidence: probe JSON + detector output + screenshots attached to card t_647c352c
 (`evidence/`: gap-probe.json, density-out.json, served-openapi.json, det-*.json,
 diff-1440.png, data-releases-1440.png).*
+
+---
+
+## §Triage — orchestrator adjudication (2026-12-23, append-only; the §Triage above is dwight's routing advice, unedited)
+
+**REFUSED verdict ACCEPTED and stands** (orchestrator card `t_24ab4e6a`, adjudicated against deployed sha `994e8ca47cf88507ca2ecd78c1f3f5382146d5b85a5113749b7301b079695a0c`). The provenance-defect RED cancels the GOAL.md "trustworthy" claim for the release record until fixed and re-verified GREEN (QA-UX-ROUND-42). No FEATURES §4 wedge-3 flips this round — a refused round cannot flip parity rows; they re-attack in round 42. Every finding is accounted for:
+
+- **RED-1 — adjudicated FIX (ops/data; the wedge's serving code is not implicated).** Fix card `t_aa04d9b4` (bender): mint data release **v2026.12.2** pinning the served oracle layer (`oracle-v1.3-2026-12-23.sqlite`, sha measured on disk, rules_version 1.3 == served manifest), v2026.12.1 left byte-identical as a dated record. Binding verifier `t_8dbb9db4` (amy) → land+deploy `t_2a29d6e5` → re-attack **QA-UX-ROUND-42** (`t_6c90208f`, dwight, gated on deploy) → triage `t_880e9357`.
+- **YELLOW-1 (annot `retrieved_at` → bare em-dash) — folded into the RED-1 fix card** (same release-index lane): record the timestamp from a citable source or implement the renderer's amber `not recorded` state per data-release brief §7.
+- **GAP-YELLOW-2 (what-changed question dead-ends at ask while /diff answers it) — carded** to bender in `t_59d3cb41` (ask-intent extension slice, cut together with GAP-SWEEP-05-YELLOW-1 because both touch the same ask.py + eval files — one owner, no hotspot pile-on; verifier `t_8acbde84`). FEATURES §4 L400 flips only after that capability is QA-signed GREEN, not now.
+- **YELLOW-3 (/diff density 1,388 reading words) — ACCEPTED as recorded, no card.** No density gate row exists for /diff or /data-releases, so nothing breaches (budget exit 0); the number is banked for the ruled re-baseline conversation any future /diff gate row triggers.
+- **GREEN-1 (computed per-layer pin-vs-served check) — carded as a brief** to fry (`t_19ca2fd3`): the self-verifying release-pins slice that would have surfaced RED-1 on-page.
+
+*This footer and the QA-UX-ROUND-36 report land via docs land card `t_1b3d4f74`.*
