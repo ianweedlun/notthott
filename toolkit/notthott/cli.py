@@ -95,6 +95,12 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="optional private data-release metadata JSON (vYYYY.M.P releases; default: none -> /data-releases 503; malformed index fails startup)",
     )
+    ps.add_argument(
+        "--pin-check",
+        choices=("flag", "strict"),
+        default="flag",
+        help="boot pin check policy against the attached release index (default: flag — serve and flag a mismatch; strict — exit 2 before bind on a confirmed pin mismatch)",
+    )
 
     si = sub.add_parser("search-index", help="build an optional FTS5 sidecar for capped search")
     si.add_argument("--db", required=True, help="path to the SQLite export")

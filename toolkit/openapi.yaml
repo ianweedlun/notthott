@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Notthott Read API
-  version: 0.6.1
+  version: 0.6.2
   description: |
     Read-only single-record API for the Notthott vertical slice.
 
@@ -4295,6 +4295,14 @@ components:
         diff_available:
           type: boolean
           description: True only when a diff is attached, the policy gate publishes it, and — when the release records a diff pin — it matches the attached artifact.
+        matches_served:
+          type: [boolean, 'null']
+          description: True only when the current release's served_check.ok is true; false when any pin is a mismatch, unverified, not checked, or not recorded; null when no release is recorded.
+        mismatched:
+          type: array
+          items:
+            type: string
+          description: Labels of current-release pins whose status is mismatch, in served_check.checks order; empty when none or when no release is recorded.
         note:
           type: string
           description: Present when no release is recorded, or when the release diff pin does not match the attached artifact.

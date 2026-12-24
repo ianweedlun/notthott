@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from . import manifest
+from . import manifest, releases
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -207,6 +207,13 @@ def handle_api_manifest(ctx: RequestContext) -> None:
         except Exception:
             oracle_pin = {"rules_version": None, "generated_at": None}
     try:
+        rel_releases = getattr(h, "release_releases", None)
+        served_check = None
+        current = releases.current_release(rel_releases)
+        if current is not None:
+            served_check, _pin_reasons, _pin_build = (
+                diff_surface._release_served_check(h, conn, current)
+            )
         h._send_json(
             manifest.build_manifest(
                 conn,
@@ -216,10 +223,11 @@ def handle_api_manifest(ctx: RequestContext) -> None:
                 oracle_available=manifest_oconn is not None,
                 oracle=oracle_pin,
                 release=diff_surface.release_manifest_block(
-                    getattr(h, "release_releases", None),
+                    rel_releases,
                     getattr(h, "diff_db", ""),
                     diff_surface._effective_diff_policy(h),
                     getattr(h, "diff_sha", None),
+                    served_check=served_check,
                 ),
             )
         )

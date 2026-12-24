@@ -9157,6 +9157,7 @@ def make_server(
     diff_db: str | Path | None = None,
     diff_policy: str | None = None,
     release_index: str | Path | None = None,
+    pin_check: str = "flag",
 ) -> ThreadingHTTPServer:
     if code_sha is None:
         code_sha = manifest.resolve_code_sha()
@@ -9191,6 +9192,35 @@ def make_server(
             },
             precomputed_sha={"diff": diff_sha} if diff_sha is not None else None,
         )
+    # Boot pin preflight (RELEASE-PIN-PREFLIGHT-BRIEF §3): evaluate the S1
+    # served check once from the snapshot above + one read-only client _meta
+    # read, print the one-line stderr summary, and — in strict mode only — refuse
+    # to bind on a confirmed mismatch before the socket is opened.
+    startup_pin_check = None
+    startup_pin_state = "not_configured"
+    if release_releases and release_current is not None:
+        from . import diff_surface as _diff_surface
+
+        startup_pin_check, _pin_reasons, _pin_build = (
+            _diff_surface.boot_served_check(
+                release_current,
+                served_digests or {},
+                db_path=db_path,
+                world_db=world_db,
+                oracle_db=oracle_db,
+                eglink_db=eglink_db,
+                annot_db=annot_db,
+                diff_db=diff_db,
+                diff_sha=diff_sha,
+            )
+        )
+        startup_pin_state = releases.pin_check_state(startup_pin_check)
+        pin_line = releases.pin_check_line(
+            startup_pin_check, release_current, _pin_build
+        )
+        print(pin_line, file=sys.stderr, flush=True)
+        if pin_check == "strict" and startup_pin_state == "mismatch":
+            raise releases.PinCheckError(pin_line)
     handler = type(
         "SliceHandler",
         (SliceHandler,),
@@ -9215,6 +9245,8 @@ def make_server(
             "release_current": release_current,
             "diff_sha": diff_sha,
             "served_digests": served_digests,
+            "startup_pin_check": startup_pin_check,
+            "startup_pin_state": startup_pin_state,
             "code_sha": code_sha,
             "rate_limits": rate_limits,
             "_limiter": RateLimiter(rate_limits or DEFAULT_RATE_LIMITS),
@@ -9261,8 +9293,13 @@ def serve(args: argparse.Namespace) -> int:
             diff_db=getattr(args, "diff_db", None),
             diff_policy=getattr(args, "diff_policy", None),
             release_index=getattr(args, "release_index", None),
+            pin_check=getattr(args, "pin_check", "flag") or "flag",
             rate_limits=rate_limits,
         )
+    except releases.PinCheckError:
+        # Strict pin check already printed the mismatch sentence before
+        # refusing to bind; exit 2 matches the config/loader failure code.
+        return 2
     except (releases.ReleaseIndexError, OSError, ValueError) as exc:
         print(f"notthott: {exc}", file=sys.stderr)
         return 2
