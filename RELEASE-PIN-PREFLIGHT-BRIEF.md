@@ -392,7 +392,7 @@ meaning (diff-pin mismatch / no release). `matches_served` follows D7 wording: t
   unused additive version after whatever is on main at implementation time.
 - Run `python toolkit/scripts/generate_openapi_json.py`; commit `toolkit/openapi.yaml` **and**
   `toolkit/notthott/data/openapi.json`; extend `toolkit/tests/test_openapi_contract.py` (the
-  `ReleaseBlock` contract assertions around line 594 keep passing and gain the new fields). CI drift
+  `ReleaseBlock` contract assertions around line 593 on `86f8d72` keep passing and gain the new fields). CI drift
   guard must stay green.
 
 ### 6.3 Startup output (exact grammar; see §3.3)
