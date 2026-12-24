@@ -394,7 +394,8 @@ class DungeonHtmlTests(DungeonServeMixin, unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("<h1>Synthetic Deadmines</h1>", body)
         self.assertIn("is a dungeon with 3 encounters", body)
-        self.assertIn('<a href="/npcs/9001">Synthetic VanCleef</a>', body)
+        self.assertIn('<a href="/npcs/9001">[Synthetic VanCleef]</a>', body)
+        self.assertEqual(body.count("Synthetic VanCleef"), 1)
         self.assertIn("derived_name_match", body)
         self.assertIn("not an identity claim", body)
         self.assertIn("Synthetic Unmatched Boss", body)
@@ -458,12 +459,57 @@ class DungeonHtmlTests(DungeonServeMixin, unittest.TestCase):
             self.assertEqual(status, 200, path)
             self.assertIn("<h1", body)
             self.assertIn(">Dungeons</h1>", body)  # shell adds a margin style (PR #48)
-            self.assertIn('<a href="/dungeons/36">Synthetic Deadmines</a>', body)
-            self.assertIn('<a href="/dungeons/409">Synthetic Raid</a>', body)
-            self.assertIn('<a href="/dungeons/3002">Map 3002 — no Map row</a>', body)
+            self.assertIn('<form class="bfilters" method="get" action="/dungeons">', body)
+            self.assertIn('href="/dungeons/36"', body)
+            self.assertIn("[Synthetic Deadmines]", body)
+            self.assertIn('href="/dungeons/409"', body)
+            self.assertIn("[Synthetic Raid]", body)
+            self.assertIn('href="/dungeons/3002"', body)
+            self.assertIn("[Map 3002 — no Map row]", body)
             self.assertNotIn('href="/dungeons/13"', body)
             self.assertNotIn('href="/dungeons/0"', body)
             self.assertIn('<a href="/dungeons">Dungeons</a>', body)
+
+    def test_dungeons_browse_filters(self):
+        # Name search (q)
+        status, _, body = self._get("/dungeons?q=deadmines")
+        self.assertEqual(status, 200)
+        self.assertIn('href="/dungeons/36"', body)
+        self.assertNotIn('href="/dungeons/409"', body)
+        self.assertIn("Clear filters", body)
+        # Instance type select (1=Dungeon, 2=Raid, unknown=no Map row)
+        status, _, body = self._get("/dungeons?instance_type=2")
+        self.assertEqual(status, 200)
+        self.assertIn('href="/dungeons/409"', body)
+        self.assertIn('href="/dungeons/2856"', body)
+        self.assertNotIn('href="/dungeons/36"', body)
+        status, _, body = self._get("/dungeons?instance_type=unknown")
+        self.assertEqual(status, 200)
+        self.assertIn('href="/dungeons/3002"', body)
+        self.assertNotIn('href="/dungeons/36"', body)
+        # Level range
+        status, _, body = self._get("/dungeons?level_min=20&level_max=30")
+        self.assertEqual(status, 200)
+        self.assertIn('href="/dungeons/36"', body)    # 17-26 overlaps 20-30
+        self.assertIn('href="/dungeons/2856"', body)  # 20-30 overlaps 20-30
+        self.assertNotIn('href="/dungeons/409"', body)  # 60 outside
+        self.assertNotIn('href="/dungeons/3002"', body)
+        # Unknown level
+        status, _, body = self._get("/dungeons?level_unknown=unknown")
+        self.assertEqual(status, 200)
+        self.assertIn('href="/dungeons/3002"', body)
+        self.assertNotIn('href="/dungeons/36"', body)
+        # Pagination preserves filters
+        status, _, body = self._get("/dungeons?instance_type=2&page_size=1")
+        self.assertEqual(status, 200)
+        self.assertIn("instance_type=2", body)
+        self.assertIn('rel="next"', body)
+        # Invalid filter values -> 400
+        for bad in ("/dungeons?instance_type=9", "/dungeons?level_min=-1",
+                    "/dungeons?level_min=abc", "/dungeons?level_min=40&level_max=20"):
+            status, _, body = self._get(bad)
+            self.assertEqual(status, 400, bad)
+            self.assertIn("Invalid filters", body)
 
     def test_dungeons_for_zone_proven_join_only(self):  # RED-12-1
         conn = sqlite3.connect(self.db)

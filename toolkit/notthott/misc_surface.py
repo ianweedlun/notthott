@@ -42,12 +42,17 @@ def handle_home(ctx: RequestContext) -> None:
 
 
 def handle_dungeons_index(ctx: RequestContext) -> None:
-    from . import server as _srv
+    from . import index_surface
+    from .routes import RequestContext
 
-    h = ctx.handler
-    conn = ctx.conn
-    assert conn is not None
-    h._send_html(200, _srv._dungeons_index_html(conn, icons_enabled=bool(h.icons_dir)))
+    norm_ctx = RequestContext(
+        handler=ctx.handler,
+        path="/dungeons",
+        qs=ctx.qs,
+        conn=ctx.conn,
+        fts_conn=ctx.fts_conn,
+    )
+    index_surface.handle_index_page(norm_ctx)
 
 
 def handle_corrections_page(ctx: RequestContext) -> None:
