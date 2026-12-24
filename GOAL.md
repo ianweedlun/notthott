@@ -12,6 +12,14 @@ honest data for).
 reference — everything ForeverDB offers that our data supports, done honestly, plus the things
 they can't copy.
 
+**Trustworthy claim — restored (2026-12-23):** the wedge-3 "trustworthy" claim cancelled by
+QA-36's provenance RED-1 (stale oracle pin) is restored. Release v2026.12.2 re-pinned the oracle
+the unit actually serves, and QA-UX-ROUND-42 went **GREEN** on deployed sha
+`2bfacc135a818673d91ce7338b3dc6d28e2eb9aa3dca4092133da388ba9c42ba` — release pin hash-true on
+disk and in the effective `ExecStart`, rules_version 1.3 across oracle DB→index→manifest, full
+wedge-3 sweep passed (page↔API↔SQL parity exact, gate MATCH open+close). Report:
+`QA-UX-ROUND-42.md`.
+
 ## Match — the baseline bar (FEATURES.md §2.1)
 
 A surface counts as matched only when it is **live, QA-signed on the deployed SHA, and the API
