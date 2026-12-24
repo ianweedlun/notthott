@@ -10,6 +10,7 @@ distinct from present/not-applicable.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sys
@@ -19,6 +20,7 @@ import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -430,6 +432,348 @@ class DataReleasePageTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertNotIn("Data release<b>", body)
         self.assertNotIn('class="release-line"', body)
+
+
+class ServedCheckTests(unittest.TestCase):
+    """SELF-VERIFYING-RELEASE-PINS-BRIEF S1 tests (AC-1..AC-11)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.class_tmp = tempfile.TemporaryDirectory()
+        cls.diff_db = build_diff_artifact(
+            cls.class_tmp.name, "diff-forever-1601-71619-vs-era-1159",
+            LIVE_META_FRESH, ERA_META,
+        )
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.class_tmp.cleanup()
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.db = str(self.root / "wowf-1.60.1.71619.sqlite")
+        make_db(self.db)
+        # Update _meta so build_version + build_key match the release record
+        import sqlite3
+        conn = sqlite3.connect(self.db)
+        conn.execute(
+            "UPDATE _meta SET value = ? WHERE key = 'build_version'",
+            ("1.60.1.71619",),
+        )
+        conn.execute(
+            "INSERT OR REPLACE INTO _meta(key, value) VALUES ('build_key', ?)",
+            ("2544a6cbf19971cf97258bcc87b3285c",),
+        )
+        conn.commit()
+        conn.close()
+
+        self.world_db = str(self.root / "world-questie-5a68449a377a-v2.sqlite")
+        self.oracle_v13 = str(self.root / "oracle-v1.3-2026-12-23.sqlite")
+        self.oracle_v1 = str(self.root / "oracle-v1-2026-12-23.sqlite")
+        self.eglink_db = str(self.root / "world-eglink-36695d33.sqlite")
+        self.annot_db = str(self.root / "annot-cjber-2026-12-22.sqlite")
+        for p, payload in (
+            (self.world_db, b"world-v2-bytes"),
+            (self.oracle_v13, b"oracle-v1.3-bytes"),
+            (self.oracle_v1, b"oracle-v1-bytes"),
+            (self.eglink_db, b"eglink-bytes"),
+            (self.annot_db, b"annot-bytes"),
+        ):
+            Path(p).write_bytes(payload)
+
+        self.audit = str(self.root / "corrections.jsonl")
+        self.log = str(self.root / "access.jsonl")
+        self._servers = []
+
+    def tearDown(self):
+        for httpd in self._servers:
+            httpd.shutdown()
+            httpd.server_close()
+        self.tmp.cleanup()
+
+    def _sha(self, path: str) -> str:
+        return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+    def _make_rel(self, rid="v2026.12.1", *, oracle_path=None,
+                  oracle_sha=None, oracle_name=None,
+                  include_all_layers=True, diff_record="match"):
+        oracle_p = oracle_path or self.oracle_v13
+        layers = [
+            {
+                "artifact": Path(self.db).name,
+                "layer": "client",
+                "source_type": "cdn",
+                "namespace": "wowf",
+                "target_build": "1.60.1.71619",
+                "retrieved_at": "2026-12-23T16:05:06Z",
+                "sha256": self._sha(self.db),
+            },
+        ]
+        if include_all_layers:
+            layers.extend([
+                {
+                    "artifact": Path(self.world_db).name,
+                    "layer": "world",
+                    "source_type": "community",
+                    "namespace": "wowf",
+                    "target_build": "1.60.1.69893",
+                    "retrieved_at": "2026-12-22T01:00:00Z",
+                    "sha256": self._sha(self.world_db),
+                },
+                {
+                    "artifact": oracle_name or Path(oracle_p).name,
+                    "layer": "oracle",
+                    "source_type": "derived",
+                    "commit": "c739c0ab",
+                    "namespace": "wowf",
+                    "target_build": "1.60.1.71619",
+                    "retrieved_at": "2026-12-23T10:00:00Z",
+                    "sha256": oracle_sha if oracle_sha is not None else self._sha(oracle_p),
+                },
+                {
+                    "artifact": Path(self.eglink_db).name,
+                    "layer": "eglink",
+                    "source_type": "derived",
+                    "namespace": "wowf",
+                    "target_build": "1.60.1.71542",
+                    "retrieved_at": "2026-12-22T02:00:00Z",
+                    "sha256": self._sha(self.eglink_db),
+                },
+                {
+                    "artifact": Path(self.annot_db).name,
+                    "layer": "annot",
+                    "source_type": "derived",
+                    "namespace": "wowf",
+                    "target_build": "1.60.1.71542",
+                    "retrieved_at": "2026-12-22T03:00:00Z",
+                    "sha256": self._sha(self.annot_db),
+                },
+            ])
+        diff_obj = None
+        if diff_record == "match":
+            diff_obj = {
+                "id": Path(self.diff_db).stem,
+                "schema_version": "1",
+                "live": {"product": "wowf", "version": "1.60.1.71619",
+                         "build_key": "2544a6cbf19971cf97258bcc87b3285c"},
+                "era": {"product": "wow_classic_era", "version": "1.15.9.71313",
+                        "build_key": "e9ece7b81caa1e36953fda756d341de7"},
+                "sha256": self._sha(self.diff_db),
+                "policy": "live_vs_era",
+            }
+        return {
+            "id": rid,
+            "created_at": "2026-12-23T12:00:00Z",
+            "build": {
+                "product": "wowf",
+                "version": "1.60.1.71619",
+                "build_key": "2544a6cbf19971cf97258bcc87b3285c",
+                "locale": "enUS",
+                "hotfix": {"status": "applied", "dbcache_sha256": "0f6e"},
+            },
+            "layers": layers,
+            "diff": diff_obj,
+            "repin_trigger": "build-pin-change",
+            "policy": {"diff_publish": "live_vs_era"},
+        }
+
+    def _start(self, rels, *, oracle_db=None, world_db=None,
+               eglink_db=None, annot_db=None, diff_db=None):
+        idx_path = self.root / f"idx-{len(self._servers)}.json"
+        make_release_index(str(idx_path), rels)
+        httpd = make_server(
+            self.db,
+            self.audit,
+            "127.0.0.1",
+            0,
+            log_path=self.log,
+            world_db=self.world_db if world_db is None else world_db,
+            oracle_db=self.oracle_v13 if oracle_db is None else oracle_db,
+            eglink_db=self.eglink_db if eglink_db is None else eglink_db,
+            annot_db=self.annot_db if annot_db is None else annot_db,
+            diff_db=self.diff_db if diff_db is None else diff_db,
+            diff_policy="live_vs_era",
+            release_index=str(idx_path),
+        )
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self._servers.append(httpd)
+        return httpd, httpd.server_address[1]
+
+    def _get(self, port, path):
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=10) as resp:
+            return resp.status, resp.read().decode()
+
+    def _getj(self, port, path):
+        status, body = self._get(port, path)
+        return status, json.loads(body)
+
+    def _extract_frow_values(self, html: str) -> list[str]:
+        return re.findall(
+            r'<div class="frow"><div class="fl">Matches served</div>'
+            r'<div class="fv">(.*?)</div></div>',
+            html,
+        )
+
+    def test_red1_oracle_mismatch_sentence_and_api(self):
+        rel = self._make_rel(
+            oracle_path=self.oracle_v1,
+            oracle_name="oracle-v1-2026-12-23.sqlite",
+            oracle_sha="27b1e437" + "0" * 56,
+        )
+        _, port = self._start([rel])
+        status, api = self._getj(port, "/api/v1/data-releases/v2026.12.1")
+        self.assertEqual(status, 200)
+        sc = api["served_check"]
+        self.assertTrue(sc["release_current"])
+        self.assertFalse(sc["ok"])
+        self.assertEqual(sc["matched"], 6)
+        self.assertEqual(sc["total"], 7)
+        oracle_chk = next(c for c in sc["checks"] if c["label"] == "oracle")
+        self.assertEqual(oracle_chk["status"], "mismatch")
+        self.assertEqual(oracle_chk["release"], "oracle-v1-2026-12-23.sqlite")
+        self.assertEqual(oracle_chk["served"], "oracle-v1.3-2026-12-23.sqlite")
+
+        status, html = self._get(port, "/data-releases/v2026.12.1")
+        self.assertEqual(status, 200)
+        self.assertIn("Release pins do not match served data", html)
+        self.assertIn(
+            "oracle: release pins oracle-v1-2026-12-23.sqlite; "
+            "this server serves oracle-v1.3-2026-12-23.sqlite.",
+            html,
+        )
+        fvals = self._extract_frow_values(html)
+        self.assertEqual(len(fvals), 7)
+        # oracle is build(0), client(1), world(2), oracle(3)
+        self.assertIn("no", fvals[3])
+        self.assertIn("oracle-v1-2026-12-23.sqlite", fvals[3])
+        self.assertIn("oracle-v1.3-2026-12-23.sqlite", fvals[3])
+        # Matches served is the FIRST .frow of Build pin, Layer blocks, Diff artifact
+        self.assertRegex(
+            html,
+            r'<h2>Build pin</h2><div class="grid record-grid">'
+            r'<div class="frow"><div class="fl">Matches served</div>',
+        )
+        self.assertRegex(
+            html,
+            r'<h2>oracle-v1-2026-12-23\.sqlite</h2><div class="grid record-grid">'
+            r'<div class="frow"><div class="fl">Matches served</div>',
+        )
+        self.assertRegex(
+            html,
+            r'<h2>Diff artifact</h2><div class="grid record-grid">'
+            r'<div class="frow"><div class="fl">Matches served</div>',
+        )
+
+    def test_all_match_fixture_and_page_api_parity(self):
+        rel = self._make_rel()
+        _, port = self._start([rel])
+        status, api = self._getj(port, "/api/v1/data-releases/v2026.12.1")
+        self.assertEqual(status, 200)
+        sc = api["served_check"]
+        self.assertTrue(sc["release_current"])
+        self.assertTrue(sc["ok"])
+        self.assertEqual(sc["matched"], 7)
+        self.assertEqual(sc["total"], 7)
+        self.assertTrue(all(c["status"] == "match" for c in sc["checks"]))
+
+        status, html = self._get(port, "/data-releases/v2026.12.1")
+        self.assertEqual(status, 200)
+        self.assertIn("Pins vs served: 7 of 7 match.", html)
+        self.assertNotIn("badge bad", html)
+        fvals = self._extract_frow_values(html)
+        self.assertEqual(fvals, ["yes"] * 7)
+
+    def test_status_changes_when_served_file_changes_without_record_change(self):
+        rel = self._make_rel()
+        _, port = self._start([rel])
+        _, api1 = self._getj(port, "/api/v1/data-releases/v2026.12.1")
+        self.assertTrue(api1["served_check"]["ok"])
+
+        # Mutate served oracle file on disk without changing the release record
+        Path(self.oracle_v13).write_bytes(b"oracle-v1.3-modified-on-disk")
+        _, api2 = self._getj(port, "/api/v1/data-releases/v2026.12.1")
+        sc2 = api2["served_check"]
+        self.assertFalse(sc2["ok"])
+        self.assertEqual(sc2["matched"], 6)
+        self.assertEqual(sc2["total"], 7)
+        oracle_chk = next(c for c in sc2["checks"] if c["label"] == "oracle")
+        self.assertEqual(oracle_chk["status"], "unverified")
+
+        _, html2 = self._get(port, "/data-releases/v2026.12.1")
+        self.assertIn("Pins vs served: 6 of 7 match; 1 could not be verified (oracle).", html2)
+        self.assertIn("unverified", html2)
+        self.assertIn("served file changed since server start", html2)
+
+    def test_no_per_request_hashing(self):
+        rel = self._make_rel()
+        with mock.patch("notthott.releases.hash_file_sha256",
+                        wraps=releases.hash_file_sha256) as mock_hash:
+            _, port = self._start([rel])
+            # 1 diff_sha + 5 unit layer files = 6 hash calls at startup (diff reused)
+            self.assertEqual(mock_hash.call_count, 6)
+            mock_hash.reset_mock()
+            for _ in range(3):
+                self._getj(port, "/api/v1/data-releases/v2026.12.1")
+                self._get(port, "/data-releases/v2026.12.1")
+            self.assertEqual(mock_hash.call_count, 0)
+
+    def test_vocabulary_states_and_non_current_release(self):
+        rel_old = dict(RELEASE_V0)
+        rel_cur = self._make_rel(rid="v2026.12.1")
+        # Remove sha256 on annot to test not_recorded, and use same name + different sha on eglink
+        rel_cur["layers"][4]["sha256"] = ""
+        rel_cur["layers"][3]["sha256"] = "deadbeef" + "0" * 56
+        # Start without world_db -> world is not_checked
+        _, port = self._start([rel_old, rel_cur], world_db="")
+
+        # Non-current release
+        _, api_old = self._getj(port, "/api/v1/data-releases/v2026.11.1")
+        self.assertEqual(
+            api_old["served_check"],
+            {"release_current": False, "ok": None, "matched": None,
+             "total": None, "checks": []},
+        )
+        _, html_old = self._get(port, "/data-releases/v2026.11.1")
+        self.assertIn(
+            "This is not the current release; the served check applies to v2026.12.1.",
+            html_old,
+        )
+        self.assertIn("not checked — not the current release", html_old)
+        self.assertNotIn(">yes<", html_old)
+
+        # Current release: mixed states + page-text <-> API parity
+        _, api_cur = self._getj(port, "/api/v1/data-releases/v2026.12.1")
+        sc = api_cur["served_check"]
+        by_label = {c["label"]: c for c in sc["checks"]}
+        self.assertEqual(by_label["build"]["status"], "match")
+        self.assertEqual(by_label["client"]["status"], "match")
+        self.assertEqual(by_label["world"]["status"], "not_checked")
+        self.assertEqual(by_label["oracle"]["status"], "match")
+        self.assertEqual(by_label["eglink"]["status"], "mismatch")
+        self.assertEqual(by_label["annot"]["status"], "not_recorded")
+        self.assertEqual(by_label["diff"]["status"], "match")
+        self.assertFalse(sc["ok"])
+        self.assertEqual(sc["matched"], 4)
+        self.assertEqual(sc["total"], 7)
+
+        _, html_cur = self._get(port, "/data-releases/v2026.12.1")
+        fvals = self._extract_frow_values(html_cur)
+        self.assertEqual(len(fvals), len(sc["checks"]))
+        for chk, fval in zip(sc["checks"], fvals):
+            st = chk["status"]
+            if st == "match":
+                self.assertEqual(fval, "yes")
+            elif st == "mismatch":
+                self.assertIn("no", fval)
+                # Same artifact name -> includes first 8 hex of both sha256
+                self.assertIn(chk["release_sha256"][:8], fval)
+                self.assertIn(chk["served_sha256"][:8], fval)
+            elif st == "not_checked":
+                self.assertIn("not checked — this server does not serve this layer", fval)
+            elif st == "not_recorded":
+                self.assertIn("not recorded", fval)
+                self.assertIn("b warn", fval)
 
 
 if __name__ == "__main__":

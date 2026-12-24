@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 import sys
@@ -615,6 +616,63 @@ class AskRouteTests(unittest.TestCase):
                 status, data, _ = self._get(path)
                 self.assertEqual(status, 503)
                 self.assertEqual(data["error"], "releases_not_configured")
+
+    def test_data_release_served_check_contract(self):
+        self.assertEqual(self.spec["info"]["version"], "0.6.1")
+        dr = self.components["DataRelease"]
+        self.assertIn("served_check", dr["properties"])
+        self.assertNotIn("served_check", dr["required"])
+        sc_schema = self.components["ServedCheck"]
+        self.assertEqual(
+            set(sc_schema["required"]),
+            {"release_current", "ok", "matched", "total", "checks"},
+        )
+        item_schema = self.components["ServedCheckItem"]
+        self.assertEqual(
+            item_schema["properties"]["status"]["enum"],
+            ["match", "mismatch", "not_checked", "not_recorded", "unverified"],
+        )
+        idx_path = Path(self.tmp.name) / "rel-index.json"
+        idx_path.write_text(json.dumps({
+            "schema_version": 1,
+            "releases": [{
+                "id": "v2026.12.1",
+                "created_at": "2026-12-23T12:00:00Z",
+                "build": {
+                    "product": "wowf",
+                    "version": "1.60.1.71542",
+                    "build_key": "8974db196b2e67b4609f41ce1a88f552",
+                },
+                "layers": [{
+                    "artifact": "export.sqlite",
+                    "layer": "client",
+                    "sha256": hashlib.sha256(Path(self.db).read_bytes()).hexdigest(),
+                }],
+                "diff": None,
+                "repin_trigger": "build-pin-change",
+                "policy": {"diff_publish": "live_only"},
+            }],
+        }), encoding="utf-8")
+        srv = make_server(
+            self.db, self.audit, "127.0.0.1", 0,
+            log_path=self.log, release_index=str(idx_path),
+        )
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            port = srv.server_address[1]
+            with urllib.request.urlopen(
+                f"http://127.0.0.1:{port}/api/v1/data-releases/v2026.12.1",
+                timeout=5,
+            ) as resp:
+                self.assertEqual(resp.status, 200)
+                data = json.loads(resp.read().decode())
+            validate_schema(data, "DataRelease", self.components)
+            self.assertIn("served_check", data)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            t.join(timeout=5)
 
 
 if __name__ == "__main__":
