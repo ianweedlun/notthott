@@ -133,3 +133,11 @@ Findings this round: **0 RED, 0 GAP-RED, 1 GAP-YELLOW** (`GAP-SWEEP-05-YELLOW-1`
 ## Triage
 
 _Placeholder — adjudicated by the orchestrator (appended later). Earlier sweeps' verdicts are dated evidence records and were not edited._
+
+### Orchestrator triage — 2026-12-23 (appended; placeholder left as-is)
+
+**PASS verdict accepted; zero cell flips stands** (orchestrator card `t_24ab4e6a`, adjudicated at deployed sha `994e8ca…` successor per §1 disclosure). Findings adjudicated:
+
+- **GAP-SWEEP-05-YELLOW-1 (no `item_set` ask intent; "set 201" question misroutes to area/"No such zone") — adjudicated FIX-IN-CODE, carded (not silently dropped):** bender ask-intent extension card `t_59d3cb41`, cut together with QA-UX-ROUND-36's GAP-YELLOW-2 (what-changed→/diff routing) because both extend the same ask intent dispatch + eval files — one owner for the lane, no hotspot. Binding verifier `t_8acbde84` (amy). Same adjudication class as GAP-SWEEP-04-YELLOW-1 (fixed, `t_fbb7da02` → PR #167): a distinct intent, not a re-file of 04-Y1/07-Y1. Any FEATURES §4/§5A flip waits for that card's GREEN QA signing.
+- Standing carries re-affirmed as recorded: 04-Y1 FIXED live, 07-Y1 carried (feature lane), 03-Y1 still fixed, 02-Y1 tooling open, `media_model` PARTIAL carded (`t_413a6b35`).
+- This report + the QA-UX-ROUND-36 report and its triage footer land via docs land card `t_1b3d4f74`.
