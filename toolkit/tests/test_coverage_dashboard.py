@@ -19,11 +19,10 @@ from test_notthott import make_db  # noqa: E402
 from notthott import coverage, manifest, schema  # noqa: E402
 from notthott.server import make_server  # noqa: E402
 
-# MEDIA-NA-DISPOSITION-BRIEF §2/§3: the 7 still-held
-# cells and their planned slice ids (spell.media_icon left the list when
-# D1-1 shipped: it is now ok); §4: the 23 by-design cells.
+# MEDIA-NA-DISPOSITION-BRIEF §2/§3: the 6 still-held
+# cells and their planned slice ids (spell.media_icon left when D1-1
+# shipped; item_set.media_icon left when D1-2 shipped); §4: the 23 by-design cells.
 D1_HELD_SLICES = {
-    "item_set.media_icon": "D1-2",
     "spell.media_map": "D1-3",
     "npc.media_icon": "D1-4",
     "dungeon.media_map": "D1-5",
@@ -168,7 +167,7 @@ class CoverageDashboardTests(unittest.TestCase):
                     self.assertEqual(cell["disposition"], "data_absent")
         self.assertEqual(set(data["n_a_held"]), set(D1_HELD_SLICES))
         self.assertEqual(set(data["n_a_by_design"]), D2_BY_DESIGN)
-        self.assertEqual(len(data["n_a_held"]), 7)
+        self.assertEqual(len(data["n_a_held"]), 6)
         self.assertEqual(len(data["n_a_by_design"]), 23)
         # The three split lists partition every non-ok cell exactly once.
         non_ok = {f"{k}.{s}" for k in coverage.KINDS
@@ -177,7 +176,7 @@ class CoverageDashboardTests(unittest.TestCase):
         buckets = (set(data["missing"]) | set(data["n_a_held"])
                    | set(data["n_a_by_design"]))
         self.assertEqual(buckets, non_ok)
-        self.assertEqual(len(data["missing"]) + 7 + 23, len(non_ok))
+        self.assertEqual(len(data["missing"]) + 6 + 23, len(non_ok))
         for ref, slice_id in D1_HELD_SLICES.items():
             k, s = ref.split(".")
             cell = data["matrix"][k][s]
@@ -217,7 +216,7 @@ class CoverageDashboardTests(unittest.TestCase):
                        if data["matrix"][k][s]["status"] == "ok")
         self.assertIn(f"ok {ok_count}", html)
         self.assertIn("n/a by design 23", html)
-        self.assertIn("n/a held 7", html)
+        self.assertIn("n/a held 6", html)
         self.assertIn(f"missing {len(data['missing'])}", html)
         self.assertIn("dungeon.media_icon", html)
         self.assertIn("dungeon_icon_absent", html)
@@ -309,6 +308,58 @@ class CoverageDashboardTests(unittest.TestCase):
         cell = json.loads(body)["matrix"]["spell"]["media_icon"]
         self.assertEqual(cell["status"], "missing")
         self.assertEqual(cell["reason"], "no spell row with SpellIconFileDataID > 0")
+
+    def test_item_set_media_icon_ok_after_d1_2(self):
+        conn = sqlite3.connect(str(self.root / "fixture.sqlite"))
+        slot_cols = ", ".join(f"ItemID_{i} INTEGER" for i in range(17))
+        conn.execute(
+            "CREATE TABLE ItemSet(ID INTEGER, Name_lang TEXT, SetFlags INTEGER, "
+            f"RequiredSkill INTEGER, RequiredSkillRank INTEGER, {slot_cols})"
+        )
+        zeros = [0] * 16
+        conn.execute(
+            f"INSERT INTO ItemSet VALUES (?,?,?,?,?,{', '.join('?' * 17)})",
+            (1, "Set With Icon", 0, 0, 0, 25, *zeros),
+        )
+        conn.execute(
+            f"INSERT INTO ItemSet VALUES (?,?,?,?,?,{', '.join('?' * 17)})",
+            (2, "Set Without Icon", 0, 0, 0, 0, *zeros),
+        )
+        conn.commit()
+        conn.close()
+        srv = self.start(icons_dir=str(self.root / "icons"))
+        _status, body = srv.fetch("/api/v1/coverage")
+        data = json.loads(body)
+        cell = data["matrix"]["item_set"]["media_icon"]
+        self.assertEqual(cell["status"], "ok")
+        self.assertIsNone(cell["disposition"])
+        self.assertIsNone(cell["slice"])
+        self.assertEqual(
+            cell["evidence"],
+            "1/2 sets have a member-item icon; sidecar holds all chosen FDIDs",
+        )
+        self.assertNotIn("item_set.media_icon", data["n_a_held"])
+
+    def test_item_set_media_icon_missing_without_sidecar(self):
+        conn = sqlite3.connect(str(self.root / "fixture.sqlite"))
+        slot_cols = ", ".join(f"ItemID_{i} INTEGER" for i in range(17))
+        conn.execute(
+            "CREATE TABLE ItemSet(ID INTEGER, Name_lang TEXT, SetFlags INTEGER, "
+            f"RequiredSkill INTEGER, RequiredSkillRank INTEGER, {slot_cols})"
+        )
+        zeros = [0] * 16
+        conn.execute(
+            f"INSERT INTO ItemSet VALUES (?,?,?,?,?,{', '.join('?' * 17)})",
+            (1, "Set With Icon", 0, 0, 0, 25, *zeros),
+        )
+        conn.commit()
+        conn.close()
+        srv = self.start()
+        _status, body = srv.fetch("/api/v1/coverage")
+        cell = json.loads(body)["matrix"]["item_set"]["media_icon"]
+        self.assertEqual(cell["status"], "missing")
+        self.assertIn("sidecar", cell["reason"])
+        self.assertEqual(cell["evidence"], "1/1 sets have a member-item icon")
 
     def test_world_layer_flips_quest_and_map_cells(self):
         world = str(self.root / "world.sqlite")

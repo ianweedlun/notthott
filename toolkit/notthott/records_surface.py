@@ -94,6 +94,38 @@ def _spell_icon_tile_html(
     )
 
 
+def _item_set_icon_tile_html(
+    icon_id: object, *, icons_enabled: bool, icons_dir: str = ""
+) -> str:
+    """Item-set header icon tile (MEDIA-NA-DISPOSITION-BRIEF §3 D1-2).
+
+    Server-rendered and JS-off safe: an ``<img>`` is emitted only when a
+    derived member item carries a nonzero ``Item.IconFileDataID`` and the
+    icon sidecar actually holds that PNG. Otherwise the deliberate "?"
+    placeholder tile is emitted with no image element (never an empty-src
+    ``<img>``).
+    """
+    has_fdid = (
+        isinstance(icon_id, int) and not isinstance(icon_id, bool) and icon_id > 0
+    )
+    has_png = False
+    if icons_enabled and has_fdid and icons_dir:
+        try:
+            has_png = (Path(icons_dir) / f"{icon_id}.png").is_file()
+        except OSError:
+            has_png = False
+    if has_png:
+        return (
+            '<span class="set-icon" data-icon-state="image" '
+            'aria-hidden="true"><span class="noicon">?</span>'
+            f'<img src="/icons/{icon_id}.png" alt=""></span>'
+        )
+    return (
+        '<span class="set-icon" data-icon-state="placeholder" '
+        'aria-hidden="true"><span class="noicon">?</span></span>'
+    )
+
+
 def _detail_html(
     conn: sqlite3.Connection,
     kind: str,
@@ -772,5 +804,11 @@ def handle_item_set_page(ctx: RequestContext) -> None:
     if rec is None:
         h._send_html(503, _srv._html_page("Unavailable", "<p>Database unavailable.</p>"))
         return
-    status, body = _srv._item_set_html(conn, ident, rec, icons_enabled=bool(h.icons_dir))
+    status, body = _srv._item_set_html(
+        conn,
+        ident,
+        rec,
+        icons_enabled=bool(h.icons_dir),
+        icons_dir=str(h.icons_dir) if h.icons_dir else "",
+    )
     h._send_html(status, body)
