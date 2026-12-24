@@ -1,108 +1,108 @@
 {
-  "base_sha": "84552bd41651041a76fde189409778452c635dc710a1cac7a68200f234738562",
+  "base_sha": "ab0feffef7a414264854713a1f365947c31067d94e0c080dbce40936fcaaa451",
   "code_sha_env": "84552bd41651041a76fde189409778452c635dc710a1cac7a68200f234738562",
   "build": "1.60.1.71619",
   "routes": {
     "/": {
       "status": 200,
-      "sha256": "ca9ab5ebc675289876a2a96f0ee5492707c74dca4bf5b633263c492567d01bdf",
-      "bytes": 54803,
+      "sha256": "d08b6576eb5bf6dc3fe062e1a58018a36b2ffa46c75e583b99b31ac527e10df7",
+      "bytes": 55400,
       "normalized_retrieved_at": false
     },
     "/ask?q=what+is+the+item+level+of+Worn+Shortsword%3F": {
       "status": 200,
-      "sha256": "6fc779d205f19eb0dff2cbc3cf1c132548cb2c64ec8b9a87c0bbeaa9291ec863",
-      "bytes": 53978,
+      "sha256": "066d65fe90ca883b12e7b2348e8788d22f1d443b14f7194084c08197a4526d72",
+      "bytes": 54575,
       "normalized_retrieved_at": false
     },
     "/ask?q=what+level+should+I+be+for+Uldaman%3F": {
       "status": 200,
-      "sha256": "b283821af86c5fb14264be3c5eadae4d8d5da05581fee6d01c8fdbd946f73ee2",
-      "bytes": 54429,
+      "sha256": "76c4fd6f154653a660c21b2d3e9d5471d8bbf06f6ecadba9c71abc73b408096d",
+      "bytes": 55026,
       "normalized_retrieved_at": false
     },
     "/quests/5": {
       "status": 200,
-      "sha256": "b2b1c1e1c30d9264cb5d44cdc472c642cd451e343a83231b4ce214703977753f",
-      "bytes": 60962,
+      "sha256": "3c93de583bc2338ec564250b77aa0df43c091834a2e899376831964c6a68f758",
+      "bytes": 61559,
       "normalized_retrieved_at": false
     },
     "/items/19019": {
       "status": 200,
-      "sha256": "31d5a12f98cfd63d795e39b0b093155475f965d0b99a516d83ac5b3ec6543912",
-      "bytes": 65297,
+      "sha256": "d4531634f758e1b9e4d803efc0a44befab16f1af4bfa14d9af677ffc7f8625d8",
+      "bytes": 66275,
       "normalized_retrieved_at": false
     },
     "/items/733": {
       "status": 200,
-      "sha256": "950d718b2c2b9488e5b93340aa2ae88ee5f3733d39034fb648a345c14ce31afb",
-      "bytes": 57212,
+      "sha256": "5b9c47f4aaa516dfb4232a4b17239bac678bdbebc338ca262e4de56d4586f814",
+      "bytes": 58190,
       "normalized_retrieved_at": false
     },
     "/npcs/2671": {
       "status": 200,
-      "sha256": "d8510a0ff85d36a3a9121d8c10609ec01579f7a4e2eb99200f83f8a03b9bae13",
-      "bytes": 65876,
+      "sha256": "63083392c65b67795fef32f1350cc5d24fd7a22720760065dd69b1a40c1e2ce1",
+      "bytes": 66474,
       "normalized_retrieved_at": false
     },
     "/zones/12": {
       "status": 200,
-      "sha256": "ac64236d8796fe8f693bf4c9d7811d7866b6551845097c4b093e7e0658c34435",
-      "bytes": 115816,
+      "sha256": "9a32a608296231c63ebfed485d947c995cb29f231c35874c68688266d39aaac1",
+      "bytes": 116413,
       "normalized_retrieved_at": false
     },
     "/zones/12?pins=rares": {
       "status": 200,
-      "sha256": "ec884507079b20f6282789b14b72f753f6b9b92831c9ab0f9bfee3f16ffac6e8",
-      "bytes": 73900,
+      "sha256": "ac7a211bdf4e7b3b9035e740d48f912df4ab33fca14bf366171e005f8a1cacf2",
+      "bytes": 74497,
       "normalized_retrieved_at": false
     },
     "/zones/44": {
       "status": 200,
-      "sha256": "dbb8c7ad1ce24b29fb85547e56c82adb9062f1e88fe7ff9fa2c2a3310fd87b0e",
-      "bytes": 116685,
+      "sha256": "7c53e2bcf950bad33561a2ac021275ef33a775803cd630a6f5601ea9adfdbfba",
+      "bytes": 117282,
       "normalized_retrieved_at": false
     },
     "/zones/44?pins=rares": {
       "status": 200,
-      "sha256": "57910d9541a950c7e3af71056c3998020c56e53b99096ee619739ba91f75723a",
-      "bytes": 78014,
+      "sha256": "1e5d6b4b56e6e7ffd6174cf2b2b5f53a9f5e06b259737470e4f5a3e1759a0105",
+      "bytes": 78611,
       "normalized_retrieved_at": false
     },
     "/dungeons/2921": {
       "status": 200,
-      "sha256": "a4c5bf99bbfe1def062ea5ca48ad2032072928fcd1df33e944d39ccd87595693",
-      "bytes": 57191,
+      "sha256": "8d9b2b34372f34cd348237cff25457a5117701aad25dcb69895c8be6518e5f34",
+      "bytes": 57788,
       "normalized_retrieved_at": false
     },
     "/search?q=Jitters": {
       "status": 200,
-      "sha256": "c16c42a9fc1a9c4107e6dd35ec3e8da06fdc5bb92c713cfad6d32be0e7a27013",
-      "bytes": 55153,
+      "sha256": "fa318188acf31f84f95e858361c6c29dd1ebd24961bf0a1488a0b337c0b1892e",
+      "bytes": 55750,
       "normalized_retrieved_at": false
     },
     "/coverage": {
       "status": 200,
-      "sha256": "85b7455566b0443d9d5a8fda13388e50f4527d9c94faffd677d77583a2251078",
-      "bytes": 67852,
+      "sha256": "97d5599483acc4db9896f052864ef12feea4220cefc439d497565c105a216b79",
+      "bytes": 68449,
       "normalized_retrieved_at": true
     },
     "/models/coverage": {
       "status": 200,
-      "sha256": "15a393bc31d5e544fd59e71ddabc6ebced3f001b389084c40dd9cb8668fe3bc9",
-      "bytes": 204557,
+      "sha256": "8788527a54f4c3363e47990ffc1ee753bd0d357c46b4ff9307f5c8ed1fae72a6",
+      "bytes": 205154,
       "normalized_retrieved_at": false
     },
     "/api/v1/items/19019": {
       "status": 200,
-      "sha256": "57fb053dcfe8ac139658b7cb0964e128f16de816cd1a6cea9a55be511b7e41c7",
-      "bytes": 3910,
+      "sha256": "d9f2743f7a027677fb63c685c089c8f44f00c2952cf678da8a775e7b1a0070f2",
+      "bytes": 4277,
       "normalized_retrieved_at": false
     },
     "/api/v1/spells/87": {
       "status": 200,
-      "sha256": "b9bfd9a27899a554706d1230fc66eabacd899c4dda1c546bbd18e771910da44a",
-      "bytes": 1857,
+      "sha256": "0fcd18fcdd8a9cd98a472a805a3db18c0767114cb8dd233ff45b7fa171692f65",
+      "bytes": 2483,
       "normalized_retrieved_at": false
     },
     "/api/v1/quests/5": {
@@ -131,8 +131,8 @@
     },
     "/api/v1/manifest": {
       "status": 200,
-      "sha256": "ea6e0f60e0f478f5cddbc9a629cf42c5698732ba43ab6e9ff9b5a6e9f853bf50",
-      "bytes": 1700,
+      "sha256": "f40e8fd3723b80fc154e0277c8f3b008bd58f63e598ec972362f103c74c40c65",
+      "bytes": 1848,
       "normalized_retrieved_at": false
     },
     "/api/v1/ask?q=what+is+the+item+level+of+Worn+Shortsword%3F": {
@@ -149,8 +149,8 @@
     },
     "/api/v1/openapi.json": {
       "status": 200,
-      "sha256": "4ad5790eeeed43b44a10689b748e8a3b79cf23f5de56e90d00915c28086ce752",
-      "bytes": 169286,
+      "sha256": "69fc267416b84b92af2d74530677be06b985a20fdb4deb586061d9e2c11dc11c",
+      "bytes": 212558,
       "normalized_retrieved_at": false
     },
     "/embed/tooltips.js": {
