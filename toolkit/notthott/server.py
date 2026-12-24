@@ -584,6 +584,10 @@ _SHELL_CSS = """
   .rep-prov { margin-top: 14px; }
   .rep-prov p { margin-top: 8px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
   .rep-prov code { font-family: var(--mono); font-size: 12px; color: var(--fg); }
+  .zone-level-block { margin-top: 12px; }
+  .zone-level-note { margin-top: 4px; font-size: 12.5px; }
+  .zone-level-prov { margin-top: 10px; }
+  .zone-level-conflicts { margin: 0; padding-left: 18px; }
   .wrap-wide section { margin-top: 26px; }
   @media (max-width: 640px) {
     .rep-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

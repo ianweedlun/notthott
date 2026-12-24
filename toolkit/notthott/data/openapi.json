@@ -2712,10 +2712,125 @@
                 "type": "object",
                 "additionalProperties": true,
                 "description": "Client zone identity from `zone_map.resolve_zone`: `name` (`client:AreaTable.AreaName_lang`, or `client:QuestSort.SortName_lang` for `quest_sort` state), `state` (ok/no_uimap/quest_sort), `uimap_id`, `uimap_name`, `assignment_area_id` (null when no UiMapAssignment resolves), and `dungeons` (Map rows whose `AreaTableID` is this zone). Missing map identity is listed in `missing`/`gaps`, never guessed."
+              },
+              "level_range": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ZoneLevelRange"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Additive derived zone level range from `oracle_zone_levels` (rules v1.4, D4=B). Null when not derivable (`zone_level_not_derivable`) or when the oracle layer is absent / below rules v1.4 (`zone_level_layer_unavailable`)."
               }
             }
           }
         ]
+      },
+      "ZoneLevelRange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "min",
+          "max",
+          "method",
+          "derivation",
+          "label",
+          "tier",
+          "formula",
+          "sample_n",
+          "attribution",
+          "inputs",
+          "source_build",
+          "layer",
+          "status",
+          "rules_version"
+        ],
+        "properties": {
+          "min": {
+            "type": "integer"
+          },
+          "max": {
+            "type": "integer"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "anchor_wiki",
+              "anchor_client",
+              "derived_client_exploration",
+              "derived_quest_levels",
+              "derived_npc_levels"
+            ]
+          },
+          "derivation": {
+            "type": "string",
+            "enum": [
+              "wiki_fact",
+              "extracted_client",
+              "derived_client_exploration",
+              "derived_quest_aggregation",
+              "derived_npc_aggregation"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "enum": [
+              "warcraft_wiki_curated",
+              "client_derived_exploration_levels",
+              "client_exploration_subtree",
+              "quest_levels_subtree",
+              "npc_levels_subtree"
+            ]
+          },
+          "tier": {
+            "type": "string",
+            "enum": [
+              "anchor",
+              "tier1",
+              "tier2"
+            ]
+          },
+          "formula": {
+            "type": "string",
+            "enum": [
+              "anchor",
+              "p10-p90",
+              "p15-p85",
+              "p20-p80",
+              "min-max"
+            ]
+          },
+          "sample_n": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "attribution": {
+            "type": "string"
+          },
+          "inputs": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "source_build": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "layer": {
+            "type": "string",
+            "const": "oracle:zone_levels"
+          },
+          "status": {
+            "type": "string",
+            "const": "available"
+          },
+          "rules_version": {
+            "type": "string"
+          }
+        }
       },
       "FactionRecord": {
         "allOf": [

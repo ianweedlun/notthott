@@ -400,7 +400,12 @@ def handle_api_zone(ctx: RequestContext) -> None:
     if ident is None:
         h._send_json({"error": "invalid_id"}, 400)
         return
-    rec = _srv._zone_record(conn, ident)
+    oconn = h._open_oracle() if h.oracle_db else None
+    try:
+        rec = _srv._zone_record(conn, ident, oracle=oconn)
+    finally:
+        if oconn is not None:
+            oconn.close()
     if rec is None:
         h._send_json({"error": "unavailable"}, 503)
         return

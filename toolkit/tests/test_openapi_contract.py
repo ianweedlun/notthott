@@ -149,6 +149,8 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(set(item_set), {"200", "400", "404", "503"})
         zone = self.spec["paths"]["/api/v1/zones/{zoneId}"]["get"]["responses"]
         self.assertEqual(set(zone), {"200", "400", "404", "503"})
+        self.assertIn("ZoneLevelRange", self.components)
+        self.assertIn("level_range", self.components["ZoneRecord"]["allOf"][1]["properties"])
         hit_kind = self.components["SearchHit"]["properties"]["kind"]["enum"]
         self.assertEqual(hit_kind, ["item", "spell", "quest", "npc", "object", "zone", "faction", "reputation", "item_set", "dungeon"])
         search = self.spec["paths"]["/api/v1/search"]["get"]["responses"]
