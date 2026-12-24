@@ -61,6 +61,25 @@ trace `field · power_cost ← client:SpellPower`); PR #186 also added 6 power-c
 (vendor/trainer ask parity in flight); if that lands, rows #5, #9, #10 and #12–#14 of the gap ranking
 will move — re-baseline before cutting duplicate cards.
 
+**Concurrent work observed in the shared repo at 21:25 EST (so the ask lane does not cut duplicates):**
+
+- `ask-item-set-diff-t_59d3cb41` @ `da6cb6d` — "feat(ask): add item_set and diff routing intents
+  + extend ask-eval-02" — covers gap ranks **#4** (`identify.item_set.members`) and **#6**
+  (`when.build.changed_since_era`).
+- `zone-levels-z2-t_0dd69969` @ `a39f220` — "feat(zones): Z2 /zones/{id} level-range line +
+  /api/v1/zones/{id}.level_range" — delivers the data side of **#8** (`where.zone.level_range`),
+  not an ask intent yet.
+- `vendor-ask-search-t_2bf0a33f` worktree — branch at `ab0feff` plus uncommitted work; a
+  `test_ask_vendor_trainer.py` run was observed at 21:05 EST — covers **#5 / #9 / #10 / #12–#14**
+  (vendor, buy price, training cost, vendor stock, trainer spells, vendor count) if it lands.
+
+These are branch-head facts only (not reviewed or deployed). The measured baseline above is on
+`5d38b4c`, before any of them landed. **Uncovered by any observed in-flight branch at 21:25 EST:**
+#1 `identify.spell.named_rank`, #2 `source.item.drop`, #7 `identify.reputation.overview`, and the
+next tier (`where.zone.npcs`, `requirement.item.usable_class`, `requirement.spell.learn_level`,
+`source.npc.drops`, `compare.*`, `when.*`). Re-baseline after the in-flight cards land before
+assigning any of the covered gaps.
+
 ---
 
 ## 1. Method, pin, and limits
@@ -383,7 +402,9 @@ record (routing/payload work only); `C2` datum held in the pinned export / world
 
 ### 5.2 Top 10 cards (bender-sized; one per archetype, bundles noted)
 
-Each card is docs-only here — nothing was created on the board.
+Each card is docs-only here — nothing was created on the board. Check the concurrent-work note in
+§0 first: in-flight branches already touch item_set/diff (#4, #6), zone levels (#8), and
+vendor/trainer (#5, #9, #10, #12–#14).
 
 **1. `identify.spell.named_rank` — card "ask: spell name+rank resolution"** (score 9)
 - Scope: one shared resolver for `<name> rank N` / `<name> (Rank N)` / `rank N <name>` →
