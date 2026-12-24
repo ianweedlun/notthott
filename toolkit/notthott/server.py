@@ -6524,6 +6524,19 @@ def _ask_item_sources_html(view: dict) -> str:
             "<thead><tr><th>Source</th><th>Type</th><th>Chance</th></tr></thead>"
             f"<tbody>{rows_html}</tbody></table></div>"
         )
+    if view.get("truncated") and designed:
+        cap_val = view.get("cap")
+        total_val = view.get("total_matching")
+        if isinstance(cap_val, int) and isinstance(total_val, int):
+            if item_id is not None:
+                parts.append(
+                    f'<div class="capnote">Showing first {cap_val} of {total_val:,} — '
+                    f'full list in <a href="/api/v1/items/{int(item_id)}">JSON (/api/v1/items/{int(item_id)})</a>.</div>'
+                )
+            else:
+                parts.append(
+                    f'<div class="capnote">Showing first {cap_val} of {total_val:,} matches.</div>'
+                )
     if recorded:
         e_build = escape(str(eglink.get("build") or "unknown"))
         rows_html = "".join(
@@ -6543,6 +6556,19 @@ def _ask_item_sources_html(view: dict) -> str:
             "<thead><tr><th>Source</th><th>Context</th><th>Windows</th><th>Drops</th><th>Sample chance</th></tr></thead>"
             f"<tbody>{rows_html}</tbody></table></div>"
         )
+    if view.get("truncated") and not designed:
+        cap_val = view.get("cap")
+        total_val = view.get("total_matching")
+        if isinstance(cap_val, int) and isinstance(total_val, int):
+            if item_id is not None:
+                parts.append(
+                    f'<div class="capnote">Showing first {cap_val} of {total_val:,} — '
+                    f'full list in <a href="/api/v1/items/{int(item_id)}">JSON (/api/v1/items/{int(item_id)})</a>.</div>'
+                )
+            else:
+                parts.append(
+                    f'<div class="capnote">Showing first {cap_val} of {total_val:,} matches.</div>'
+                )
     if item_id is not None:
         parts.append(
             f'<p class="muted" style="margin-top:8px">Full drop-source record: '

@@ -198,6 +198,44 @@ class ItemDropSourcesTests(unittest.TestCase):
             self.assertIn("Designed drop sources", html)
             self.assertIn("Player-recorded samples", html)
             self.assertIn("/items/101#sources", html)
+            self.assertFalse(data["view"]["truncated"])
+            self.assertNotIn('class="capnote"', html)
+            self.assertNotIn("Showing first", html)
+
+            # Truncated item_sources view (item 105: 105 designed + 105 recorded)
+            with urllib.request.urlopen(
+                f"http://127.0.0.1:{port}/api/v1/ask?q="
+                + urllib.parse.quote("where does item 105 drop?")
+            ) as r:
+                d105 = json.loads(r.read().decode("utf-8"))
+            self.assertTrue(d105["view"]["truncated"])
+            cap105 = d105["view"]["cap"]
+            tot105 = d105["view"]["total_matching"]
+            with urllib.request.urlopen(
+                f"http://127.0.0.1:{port}/ask?q="
+                + urllib.parse.quote("where does item 105 drop?")
+            ) as r:
+                html105 = r.read().decode("utf-8")
+            self.assertIn(
+                f'<div class="capnote">Showing first {cap105} of {tot105:,} — '
+                f'full list in <a href="/api/v1/items/105">JSON (/api/v1/items/105)</a>.</div>',
+                html105,
+            )
+
+            # Combined-zero non-truncated item_sources view (item 19019)
+            with urllib.request.urlopen(
+                f"http://127.0.0.1:{port}/api/v1/ask?q="
+                + urllib.parse.quote("where does item 19019 drop?")
+            ) as r:
+                d19019 = json.loads(r.read().decode("utf-8"))
+            self.assertFalse(d19019["view"]["truncated"])
+            with urllib.request.urlopen(
+                f"http://127.0.0.1:{port}/ask?q="
+                + urllib.parse.quote("where does item 19019 drop?")
+            ) as r:
+                html19019 = r.read().decode("utf-8")
+            self.assertNotIn('class="capnote"', html19019)
+            self.assertNotIn("Showing first", html19019)
         finally:
             srv.shutdown()
             srv.server_close()
