@@ -6170,8 +6170,6 @@ def _home_html(conn: sqlite3.Connection, world: bool = False, counts: dict | Non
 <div class="examples">
 <button type="button" class="ex" data-q="thunderfury">thunderfury</button>
 <button type="button" class="ex" data-q="worn shortsword">worn shortsword</button>
-<button type="button" class="ex q" data-q="what is the item level of Thunderfury?">“what is the item level of Thunderfury?”</button>
-<button type="button" class="ex q" data-q="compare Worn Shortsword and Worn Wooden Shield">“compare Worn Shortsword and Worn Wooden Shield”</button>
 <button type="button" class="ex q" data-q="who sells coarse thread?">“who sells coarse thread?”</button>
 <button type="button" class="ex q" data-q="who teaches Frostbolt rank 1?">“who teaches Frostbolt rank 1?”</button>
 </div></div>
