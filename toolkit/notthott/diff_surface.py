@@ -567,7 +567,14 @@ def _data_release_detail_html(rel: dict) -> str:
                 _release_frow("Commit / release", escape(str(layer.get("commit") or layer.get("release") or "—"))),
                 _release_frow("Namespace", escape(str(layer.get("namespace") or "—"))),
                 _release_frow("Target build", escape(str(layer.get("target_build") or "—"))),
-                _release_frow("Retrieved at", escape(str(layer.get("retrieved_at") or "—"))),
+                _release_frow(
+                    "Retrieved at",
+                    # Missing optional provenance renders the amber
+                    # "not recorded" state (DIFF-PAGE-BRIEF §6/§7) — never
+                    # a bare em-dash indistinguishable from an empty value.
+                    escape(str(layer["retrieved_at"]))
+                    if layer.get("retrieved_at") else _NOT_RECORDED,
+                ),
                 _release_frow("sha256", f'<code>{escape(str(layer.get("sha256") or "—"))}</code>'),
             ])
             layers_html += (
