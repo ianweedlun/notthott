@@ -285,6 +285,7 @@ def spell(conn: sqlite3.Connection, spell_id: int) -> dict[str, Any]:
         "description": None,
         "aura_description": None,
         "power_cost": None,
+        "icon_id": None,
     }
     gaps: list[str] = []
     if name_row is not None:
@@ -301,6 +302,21 @@ def spell(conn: sqlite3.Connection, spell_id: int) -> dict[str, Any]:
         gaps.append("spell_missing_row")
 
     fields["power_cost"] = _spell_power_cost(conn, spell_id)
+
+    # Icon file ID (MEDIA-NA-DISPOSITION-BRIEF §3 D1-1): same semantics as
+    # the item record's IconFileDataID — the stored value is returned as-is
+    # (0 is the export's "no icon" sentinel) and null when the export has no
+    # SpellMisc table/row for this spell. MAX() collapses the extra
+    # DifficultyID rows; the pinned export has one distinct icon per spell.
+    try:
+        icon_row = conn.execute(
+            "SELECT MAX(SpellIconFileDataID) AS icon_id FROM SpellMisc "
+            "WHERE SpellID = ?",
+            (spell_id,),
+        ).fetchone()
+    except sqlite3.Error:
+        icon_row = None
+    fields["icon_id"] = icon_row["icon_id"] if icon_row is not None else None
 
     missing = [f for f in ("name", "subtext", "description", "aura_description") if fields[f] is None]
     if row is not None and any(
@@ -321,6 +337,7 @@ def spell(conn: sqlite3.Connection, spell_id: int) -> dict[str, Any]:
         "description": prov("description", "client:Spell.Description_lang"),
         "aura_description": prov("aura_description", "client:Spell.AuraDescription_lang"),
         "power_cost": prov("power_cost", "client:SpellPower"),
+        "icon_id": prov("icon_id", "client:SpellMisc.SpellIconFileDataID"),
     }
 
     rec = _base("spell", spell_id, m)

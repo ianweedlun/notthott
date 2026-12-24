@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from html import escape
+from pathlib import Path
 
 from . import ask as ask_engine
 from . import held_drops, schema, trainers_surface, vendors_surface
@@ -62,6 +63,37 @@ def _item_set_memberships(conn: sqlite3.Connection, item_id: int) -> list[tuple[
     return [(int(r["ID"]), r["Name_lang"]) for r in rows]
 
 
+def _spell_icon_tile_html(
+    icon_id: object, *, icons_enabled: bool, icons_dir: str = ""
+) -> str:
+    """Spell hero icon tile (MEDIA-NA-DISPOSITION-BRIEF §3 D1-1).
+
+    Server-rendered and JS-off safe: an ``<img>`` is emitted only when the
+    export carries a nonzero ``SpellMisc.SpellIconFileDataID`` and the icon
+    sidecar actually holds that PNG. Otherwise the deliberate "?" placeholder
+    tile is emitted with no image element (never an empty-src ``<img>``).
+    """
+    has_fdid = (
+        isinstance(icon_id, int) and not isinstance(icon_id, bool) and icon_id > 0
+    )
+    has_png = False
+    if icons_enabled and has_fdid and icons_dir:
+        try:
+            has_png = (Path(icons_dir) / f"{icon_id}.png").is_file()
+        except OSError:
+            has_png = False
+    if has_png:
+        return (
+            '<span class="tt-icon spell-icon" data-icon-state="image" '
+            'aria-hidden="true"><span class="noicon">?</span>'
+            f'<img src="/icons/{icon_id}.png" alt=""></span>'
+        )
+    return (
+        '<span class="tt-icon spell-icon" data-icon-state="placeholder" '
+        'aria-hidden="true"><span class="noicon">?</span></span>'
+    )
+
+
 def _detail_html(
     conn: sqlite3.Connection,
     kind: str,
@@ -69,6 +101,7 @@ def _detail_html(
     rec: dict,
     *,
     icons_enabled: bool = False,
+    icons_dir: str = "",
     code: dict[str, str] | None = None,
     models_dir: str = "",
     drop_sources_ctx: dict | None = None,
@@ -198,7 +231,30 @@ def _detail_html(
     # Tooltip hero card: in-game look, raw values only, no build line (that
     # lives in the header Details drawer now).
     h1_style = _srv._quality_style(fields.get("quality_id")) if is_item else ' style="color:#8fb3e8"'
-    icon = _srv._icon_tile_html(fields.get("icon_id") if is_item else None, "tt-icon", icons_enabled=icons_enabled)
+    icon = (
+        _srv._icon_tile_html(fields.get("icon_id"), "tt-icon", icons_enabled=icons_enabled)
+        if is_item else
+        _spell_icon_tile_html(
+            fields.get("icon_id"), icons_enabled=icons_enabled, icons_dir=icons_dir
+        )
+    )
+    # Spell hero icon provenance chip (D1-1): build-pinned client layer label
+    # beside the tile; shown whenever the export carries a nonzero FDID.
+    icon_chip = ""
+    _icon_fdid = fields.get("icon_id")
+    if (not is_item and isinstance(_icon_fdid, int)
+            and not isinstance(_icon_fdid, bool) and _icon_fdid > 0):
+        _icon_title = " · ".join(str(p) for p in (
+            "client:SpellMisc.SpellIconFileDataID",
+            f"build {_meta_map.get('build_version') or 'unknown'}",
+            _meta_map.get("locale") or "unknown locale",
+            f"dbcache {_meta_map.get('dbcache_status') or 'unknown'}",
+        ))
+        icon_chip = (
+            f'<span class="src-chip icon-chip" title="{escape(_icon_title)}" '
+            f'aria-label="Source: {escape(_icon_title)}">'
+            "client:SpellMisc.SpellIconFileDataID</span>"
+        )
     tt_lines = []
     if is_item and fields.get("item_level") is not None:
         tt_lines.append(f'<div class="tt-line">Item Level {escape(str(fields["item_level"]))}</div>')
@@ -235,6 +291,7 @@ def _detail_html(
         '<div class="ttcard' + ('' if is_item else ' spell') + '"><div class="tt-head">' + icon
         + f"<h1{h1_style}>{escape(str(name))}</h1></div>"
         + f'<div class="tt-type">{escape(type_line)}</div>'
+        + (f'<div class="tt-type">{icon_chip}</div>' if icon_chip else '')
         + "".join(tt_lines) + "</div>"
     )
 
@@ -543,6 +600,7 @@ def handle_item_or_spell_page(ctx: RequestContext) -> None:
         ident,
         rec,
         icons_enabled=bool(h.icons_dir),
+        icons_dir=str(h.icons_dir) if h.icons_dir else "",
         code=getattr(h, "code_sha", None),
         models_dir=getattr(h, "models_dir", ""),
         drop_sources_ctx=ds_ctx,

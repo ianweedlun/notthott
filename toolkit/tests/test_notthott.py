@@ -174,6 +174,11 @@ class ToolkitTests(unittest.TestCase):
         conn.close()
         self.assertEqual(rec["availability"], "available")
         self.assertEqual(rec["fields"]["description"], "Desc")
+        self.assertIsNone(rec["fields"]["icon_id"])
+        self.assertEqual(
+            rec["provenance"]["icon_id"]["source"],
+            "client:SpellMisc.SpellIconFileDataID",
+        )
         self.assertEqual(rec["missing"], [])
 
     def test_spell_not_found(self):
