@@ -2182,6 +2182,230 @@ def _dungeon_level_answer(
     return resp
 
 
+# --- Item-set queries (ItemSet + ItemSetSpell + ItemSparse / world) ------
+
+_ITEM_SET_ID_RE = re.compile(r"\b(?:item[\s-]+)?set\s*#?(\d+)\b", re.IGNORECASE)
+_ITEM_SET_EXPLICIT_RES = (
+    re.compile(r"\bitem[\s-]+set\s+(?:of|for\s+)?(?P<frag>.+?)\s*[?.]*$", re.IGNORECASE),
+    re.compile(r"\b(?:in|for|of|about)\s+(?:the\s+)?(?:item[\s-]+)?set\s+(?P<frag>.+?)\s*[?.]*$", re.IGNORECASE),
+    re.compile(
+        r"^(?:what(?:'s|\s+is|\s+are)\s+(?:in\s+|the\s+(?:members|pieces|items|bonuses)\s+(?:of|for|in)\s+)?)"
+        r"(?:the\s+)?(?P<frag>.+?)\s+(?:item[\s-]+)?set(?:\s+bonuses?)?\s*[?.]*$",
+        re.IGNORECASE,
+    ),
+    re.compile(r"^(?P<frag>.+?)\s+(?:item[\s-]+)?set\s+(?:bonuses?|members?|pieces?|items?)\s*[?.]*$", re.IGNORECASE),
+    re.compile(
+        r"^(?:what(?:'s|\s+is|\s+are)\s+(?:the\s+)?(?:set\s+)?bonuses?\s+(?:of|for)\s+)"
+        r"(?:the\s+)?(?P<frag>.+?)\s*[?.]*$",
+        re.IGNORECASE,
+    ),
+)
+_ITEM_SET_TAIL_STRIP_RE = re.compile(
+    r"\s+(?:and\s+what\s+are\s+(?:the|its)\s+(?:set\s+)?(?:bonuses?|members?|pieces?|items?)|"
+    r"(?:set\s+)?bonuses?|members?|pieces?|items?)\s*$",
+    re.IGNORECASE,
+)
+
+
+def _clean_item_set_fragment(fragment: str) -> str:
+    text = fragment.strip().strip(" ?.\"'")
+    for _ in range(2):
+        cleaned = _ITEM_SET_TAIL_STRIP_RE.sub("", text).strip(" ?.\"'")
+        if cleaned == text:
+            break
+        text = cleaned
+    text = re.sub(r"^(?:the|an?)\s+", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"\s+(?:item[\s-]+)?set$", "", text, flags=re.IGNORECASE)
+    return text.strip(" ?.\"'")
+
+
+def _parse_item_set_query(query: str) -> dict[str, Any] | None:
+    text = query.strip()
+    id_match = _ITEM_SET_ID_RE.search(text)
+    if id_match:
+        return {"set_id": int(id_match.group(1)), "fragment": None}
+    for pattern in _ITEM_SET_EXPLICIT_RES:
+        m = pattern.search(text)
+        if m:
+            frag = _clean_item_set_fragment(m.group("frag"))
+            if not frag:
+                return None
+            if frag.isdigit():
+                return {"set_id": int(frag), "fragment": None}
+            return {"set_id": None, "fragment": frag}
+    return None
+
+
+def _match_item_sets(conn: sqlite3.Connection, fragment: str) -> list[dict[str, Any]]:
+    has_table = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ItemSet'"
+    ).fetchone() is not None
+    if not has_table or not fragment:
+        return []
+    exact = conn.execute(
+        "SELECT ID, Name_lang FROM ItemSet WHERE Name_lang IS NOT NULL AND LOWER(Name_lang) = LOWER(?) ORDER BY ID",
+        (fragment,),
+    ).fetchall()
+    if exact:
+        return [{"id": int(r["ID"]), "name": r["Name_lang"]} for r in exact]
+    like_rows = conn.execute(
+        "SELECT ID, Name_lang FROM ItemSet WHERE Name_lang IS NOT NULL AND Name_lang LIKE ? ESCAPE '\\' ORDER BY ID",
+        (_like_pattern(fragment),),
+    ).fetchall()
+    return [{"id": int(r["ID"]), "name": r["Name_lang"]} for r in like_rows]
+
+
+def _item_set_answer(
+    conn: sqlite3.Connection,
+    query: str,
+    parsed: dict[str, Any],
+    world_conn: sqlite3.Connection | None = None,
+) -> dict[str, Any]:
+    set_id = parsed.get("set_id")
+    fragment = parsed.get("fragment")
+    if set_id is None:
+        matches = _match_item_sets(conn, str(fragment or ""))
+        if not matches:
+            resp = _base_response("item_set", status="not_found", reason="item_set_not_found")
+            resp["fragment"] = fragment
+            return resp
+        if len(matches) > 1:
+            candidates = [
+                {
+                    "kind": "item_set",
+                    "id": int(m["id"]),
+                    "name": m.get("name"),
+                    "fields": {"name": m.get("name")},
+                }
+                for m in matches
+            ]
+            resp = _base_response(
+                "item_set",
+                status="ambiguous",
+                reason="item_set_ambiguous",
+                candidates=candidates,
+            )
+            resp["fragment"] = fragment
+            return resp
+        set_id = int(matches[0]["id"])
+
+    rec = schema.item_set(conn, world_conn, int(set_id))
+    if rec["availability"] == "not_available":
+        resp = _base_response("item_set", status="not_found", reason="item_set_not_found")
+        resp["fragment"] = fragment or f"set {set_id}"
+        return resp
+
+    fields = rec["fields"]
+    missing = rec["missing"]
+    status = "partial" if missing else "answered"
+    resp = _base_response("item_set", [rec], status=status)
+    resp.update({
+        "entity": {"kind": "item_set", "id": rec["id"], "name": fields.get("name")},
+        "fields": fields,
+        "missing": missing,
+        "empty_text": [],
+        "provenance": rec["provenance"],
+        "world": rec.get("world"),
+    })
+    return resp
+
+
+# --- Diff routing intent ("what changed between Classic Era and Forever?" -> /diff) ---
+
+_DIFF_QUERY_RES = (
+    re.compile(r"\bwhat(?:'s|\s+is|\s+has)?\s+changed\b", re.IGNORECASE),
+    re.compile(r"\bwhat(?:'s|\s+is)\s+new\s+in\s+(?:forever|this\s+build)\b", re.IGNORECASE),
+    re.compile(r"\b(?:diff|changes?|differences?)\s+(?:between\s+)?(?:classic\s+era|era|forever|builds?)\b", re.IGNORECASE),
+    re.compile(r"\bcompare\s+(?:classic\s+era|era)\s+(?:and|vs|versus|with|to)\s+(?:forever|live)\b", re.IGNORECASE),
+    re.compile(r"\bcompare\s+(?:forever|live)\s+(?:and|vs|versus|with|to)\s+(?:classic\s+era|era)\b", re.IGNORECASE),
+    re.compile(r"^(?:show\s+|open\s+)?/diff$", re.IGNORECASE),
+)
+
+
+def _parse_diff_query(query: str) -> dict[str, Any] | None:
+    text = query.strip()
+    for pattern in _DIFF_QUERY_RES:
+        if pattern.search(text):
+            return {"url": "/diff"}
+    return None
+
+
+def _diff_answer(
+    conn: sqlite3.Connection,
+    query: str,
+    parsed: dict[str, Any],
+    diff_store: Any = None,
+) -> dict[str, Any]:
+    meta_row = schema.meta(conn)
+    build_info = {
+        "version": meta_row.get("build_version"),
+        "build_key": meta_row.get("build_key"),
+        "locale": meta_row.get("locale"),
+        "source": meta_row.get("source"),
+    }
+    url = parsed.get("url") or "/diff"
+    if diff_store is None:
+        resp = _base_response("diff", status="partial")
+        resp.update({
+            "build": build_info,
+            "hotfix": {"status": meta_row.get("dbcache_status") or "not_recorded"},
+            "fields": {"url": url},
+            "missing": ["diff_db"],
+            "empty_text": [],
+            "gaps": ["diff_db_not_attached"],
+            "provenance": {
+                "url": {
+                    "layer": "route",
+                    "source": "server:/diff",
+                    "build": build_info.get("version"),
+                    "status": "available",
+                },
+                "diff_db": {
+                    "layer": "diff",
+                    "source": "diff_db",
+                    "status": "not_available",
+                    "reason_code": "diff_db_not_attached",
+                },
+            },
+        })
+        return resp
+
+    live_pin = diff_store.live_pin
+    era_pin = diff_store.era_pin
+    kinds = diff_store.kind_summary()
+    served_build = schema.normalize_client_build(meta_row.get("build_version"))
+    stale = diff_store.stale_vs_manifest(served_build)
+    fields = {
+        "url": url,
+        "live_build": live_pin.get("version"),
+        "live_product": live_pin.get("product"),
+        "era_build": era_pin.get("version"),
+        "era_product": era_pin.get("product"),
+        "kinds": kinds,
+        "stale_vs_manifest": stale,
+    }
+    resp = _base_response("diff", status="answered")
+    resp.update({
+        "build": build_info,
+        "hotfix": {"status": meta_row.get("dbcache_status") or "not_recorded"},
+        "fields": fields,
+        "missing": [],
+        "empty_text": [],
+        "gaps": ["diff_stale_vs_manifest"] if stale else [],
+        "provenance": {
+            "diff": {
+                "layer": "diff",
+                "source": f"diff:{live_pin.get('file_name')} vs {era_pin.get('file_name')}",
+                "live_build": live_pin.get("version"),
+                "era_build": era_pin.get('version'),
+                "locale": live_pin.get("locale"),
+                "status": "available",
+            }
+        },
+    })
+    return resp
+
+
 # --- Route queries (directed flight path over client taxi tables) --------
 #
 # Deterministic, client-only: TaxiNodes / TaxiPath / TaxiPathNode from the
@@ -4101,7 +4325,11 @@ def _followup_answer(
 def _dispatch(
     conn: sqlite3.Connection, text: str, session: dict[str, Any] | None = None, world_conn: sqlite3.Connection | None = None,
     oracle_conn: sqlite3.Connection | None = None,
+    diff_store: Any = None,
 ) -> dict[str, Any]:
+    parsed_diff = _parse_diff_query(text)
+    if parsed_diff is not None:
+        return _diff_answer(conn, text, parsed_diff, diff_store=diff_store)
     if _is_rank(text):
         return _rank_answer(conn, text)
     if _is_compare(text):
@@ -4137,6 +4365,12 @@ def _dispatch(
     parsed_dungeon = _parse_dungeon_level_query(conn, text)
     if parsed_dungeon is not None:
         return _dungeon_level_answer(conn, text, parsed_dungeon)
+    # Item-set intent preempts world-cues and area fallback so "what is in
+    # set 201 and what are the bonuses?" resolves to ItemSet 201 rather than
+    # misrouting to area intent ("No such zone").
+    parsed_item_set = _parse_item_set_query(text)
+    if parsed_item_set is not None:
+        return _item_set_answer(conn, text, parsed_item_set, world_conn=world_conn)
     world_cues = _world_cues(text)
     if len(world_cues) > 1:
         return _base_response("unknown", status="clarify", reason="kind_ambiguous")
@@ -4177,6 +4411,7 @@ def ask(
     conn: sqlite3.Connection, query: str, state: dict[str, Any] | None = None,
     world_conn: sqlite3.Connection | None = None,
     oracle_conn: sqlite3.Connection | None = None,
+    diff_store: Any = None,
 ) -> dict[str, Any]:
     """Answer one deterministic query, optionally updating a short session.
 
@@ -4188,14 +4423,14 @@ def ask(
     if not text:
         return _base_response("unknown", status="error", reason="empty_query")
     if state is None:
-        return _dispatch(conn, text, world_conn=world_conn, oracle_conn=oracle_conn)
+        return _dispatch(conn, text, world_conn=world_conn, oracle_conn=oracle_conn, diff_store=diff_store)
 
     session = copy.deepcopy(state) if isinstance(state, dict) else _new_session()
     if _followup_fragment(text, session) is not None:
         event = "correction" if _CORRECTION_RE.search(text) else "followup"
         response = _followup_answer(conn, text, session, event, world_conn=world_conn)
     else:
-        response = _dispatch(conn, text, session, world_conn=world_conn, oracle_conn=oracle_conn)
+        response = _dispatch(conn, text, session, world_conn=world_conn, oracle_conn=oracle_conn, diff_store=diff_store)
         if response.get("status") in ("answered", "partial"):
             uses_session_side = (
                 _is_compare(text)
@@ -4222,10 +4457,11 @@ def ask(
 class AskEngine:
     """Small façade so the spike can swap the parser later without callers changing."""
 
-    def __init__(self, conn: sqlite3.Connection, world_conn: sqlite3.Connection | None = None, oracle_conn: sqlite3.Connection | None = None) -> None:
+    def __init__(self, conn: sqlite3.Connection, world_conn: sqlite3.Connection | None = None, oracle_conn: sqlite3.Connection | None = None, diff_store: Any = None) -> None:
         self.conn = conn
         self.world_conn = world_conn
         self.oracle_conn = oracle_conn
+        self.diff_store = diff_store
 
     def ask(self, query: str, state: dict[str, Any] | None = None) -> dict[str, Any]:
-        return ask(self.conn, query, state, world_conn=self.world_conn, oracle_conn=self.oracle_conn)
+        return ask(self.conn, query, state, world_conn=self.world_conn, oracle_conn=self.oracle_conn, diff_store=self.diff_store)

@@ -5885,7 +5885,7 @@ def _home_html(conn: sqlite3.Connection, world: bool = False, counts: dict | Non
 """
 
 
-def _ask_html(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connection | None = None, map_art_dir: str = "", oracle_conn: sqlite3.Connection | None = None) -> str:
+def _ask_html(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connection | None = None, map_art_dir: str = "", oracle_conn: sqlite3.Connection | None = None, diff_store: object = None) -> str:
     form = (
         '<div class="omniwrap" style="margin-top:18px"><form class="omni" method="get" action="/ask">'
         '<span class="icon" aria-hidden="true">⌕</span>'
@@ -5909,7 +5909,7 @@ def _ask_html(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connecti
             '<p class="muted" style="margin-top:18px">Ask below and the answer lands here — echoed '
             "question, answer, and where it came from. Each question stands on its own.</p></div>"
         )
-    view, raw_view = _ask_projection(conn, query, world_conn, oracle_conn)
+    view, raw_view = _ask_projection(conn, query, world_conn, oracle_conn, diff_store=diff_store)
     cand_html = ""
     candidates = view.get("candidates") or []
     if candidates:
@@ -5924,7 +5924,9 @@ def _ask_html(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connecti
                 meta.append(f"quality {c['quality']}")
             dep = '<span class="dep">DEPRECATED</span>' if c.get("deprecated") else ""
             name_html = f'<span class="n"{style}>{escape(str(c.get("name") or ""))}</span>'
-            if kind in ("item", "spell", "quest", "npc", "object", "dungeon", "zone"):
+            if kind == "item_set":
+                row_html = f'<a class="cand" href="/item-sets/{int(c["id"])}">{name_html}{dep}<span class="meta">{" · ".join(escape(m) for m in meta)}</span></a>'
+            elif kind in ("item", "spell", "quest", "npc", "object", "dungeon", "zone"):
                 row_html = f'<a class="cand" href="/{escape(kind)}s/{int(c["id"])}">{name_html}{dep}<span class="meta">{" · ".join(escape(m) for m in meta)}</span></a>'
             else:
                 # Kinds with no record page (route taxi-node candidates)
@@ -5941,11 +5943,20 @@ def _ask_html(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connecti
         )
         sugg_html = f'<div class="missbox">Did you mean: {links}. Suggestions only — not an answer.</div>'
     trace_html = "".join(f'<span class="t">{escape(str(t))}</span>' for t in view.get("trace") or [])
+    link_html = ""
+    if view.get("intent") == "item_set" and view.get("status") in ("answered", "partial"):
+        first_trace = str((view.get("trace") or [""])[0])
+        m_id = re.search(r"·\s*(\d+)$", first_trace)
+        if m_id:
+            sid = int(m_id.group(1))
+            link_html = f'<p class="muted" style="margin-top:8px"><a href="/item-sets/{sid}">Open item set #{sid} (/item-sets/{sid})</a></p>'
+    elif view.get("intent") == "diff":
+        link_html = '<p class="muted" style="margin-top:8px"><a href="/diff">Open /diff (Classic Era vs Forever)</a></p>'
     card = (
         '<div class="card"><div class="qecho">“' + escape(query) + '”</div>'
         + f'<div class="a-main">{escape(str(view.get("main") or ""))}</div>'
         + f'<div class="a-body">{escape(str(view.get("body") or ""))}</div>'
-        + cand_html + sugg_html + _ask_view_html(raw_view, map_art_dir)
+        + link_html + cand_html + sugg_html + _ask_view_html(raw_view, map_art_dir)
         + '<details><summary>Where this came from</summary><div class="trace">'
         + trace_html
         + f'</div><p class="muted" style="margin-top:10px">{escape(str(view.get("session_note") or ""))}</p></details>'
@@ -7331,6 +7342,102 @@ def _ask_dungeon_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str
     return main, body, trace
 
 
+def _ask_item_set_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
+    status = result.get("status")
+    version = build.get("version") or "this build"
+    entity = result.get("entity") or {}
+    fields = result.get("fields") or {}
+    name = entity.get("name") or fields.get("name") or result.get("fragment") or "item set"
+    ident = entity.get("id")
+    trace = [f"item_set · {name} · {ident}"] if ident is not None else ["item_set · unresolved"]
+    for field, prov in (result.get("provenance") or {}).items():
+        source = prov.get("source") if isinstance(prov, dict) else None
+        if source:
+            trace.append(f"field · {field} ← {source}")
+    for gap in result.get("gaps") or []:
+        trace.append(f"gap · {gap}")
+    trace.append(f"build · {build.get('version')}")
+    trace.append(f"hotfix · {hotfix.get('status')}")
+
+    if status == "ambiguous":
+        cands = result.get("candidates") or []
+        names = ", ".join(f"{c.get('name')} (#{c.get('id')})" for c in cands[:5])
+        more = f" (+{len(cands) - 5} more)" if len(cands) > 5 else ""
+        return (
+            f"Ambiguous item set: {name}",
+            f"Multiple item sets match “{name}”: {names}{more}. Pick a record below; no set was picked.",
+            trace,
+        )
+    if status == "not_found":
+        frag = result.get("fragment") or name
+        return (
+            f"No such item set: {frag}",
+            f"No item set in the pinned export matches “{frag}”. Reported, not guessed.",
+            trace,
+        )
+
+    members = fields.get("members") or []
+    bonuses = fields.get("bonuses") or []
+    main = f"{name} (item set #{ident}) — {len(members)} members, {len(bonuses)} bonus tiers"
+    member_bits = [
+        mb["name"] if mb.get("name") else f"item #{mb['id']}"
+        for mb in members[:8]
+    ]
+    if len(members) > 8:
+        member_bits.append(f"+{len(members) - 8} more")
+    bonus_bits = []
+    for b in bonuses:
+        spell_names = ", ".join(
+            sp["name"] if sp.get("name") else f"spell #{sp['id']}"
+            for sp in (b.get("spells") or [])
+        )
+        bonus_bits.append(f"({b.get('threshold')}) {spell_names}")
+    parts = []
+    if member_bits:
+        parts.append(f"Members ({len(members)}): {', '.join(member_bits)}.")
+    if bonus_bits:
+        parts.append(f"Bonuses: {' · '.join(bonus_bits)}.")
+    parts.append(f"See /item-sets/{ident} (ItemSet / ItemSetSpell, build {version}).")
+    body = " ".join(parts)
+    return main, body, trace
+
+
+def _ask_diff_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
+    fields = result.get("fields") or {}
+    version = build.get("version") or "this build"
+    url = fields.get("url") or "/diff"
+    live_build = fields.get("live_build")
+    era_build = fields.get("era_build")
+    kinds = fields.get("kinds") or []
+    trace = [
+        f"diff · {fields.get('live_product') or 'live'} {live_build} vs {fields.get('era_product') or 'era'} {era_build}"
+        if live_build and era_build
+        else f"diff · {url}"
+    ]
+    for field, prov in (result.get("provenance") or {}).items():
+        source = prov.get("source") if isinstance(prov, dict) else None
+        if source:
+            trace.append(f"field · {field} ← {source}")
+    for gap in result.get("gaps") or []:
+        trace.append(f"gap · {gap}")
+    trace.append(f"build · {build.get('version')}")
+    trace.append(f"hotfix · {hotfix.get('status')}")
+
+    if not kinds:
+        return (
+            f"Diff between Classic Era and Forever — see {url}",
+            f"No pinned diff artifact is attached to this run (build {version}). Open {url} when a diff DB is configured.",
+            trace,
+        )
+    summary_bits = [
+        f"{k['kind']}: {k['only_live']} only live, {k['only_era']} only era, {k['changed']} changed"
+        for k in kinds
+    ]
+    main = f"Forever {live_build} vs Classic Era {era_build} — see {url}"
+    body = f"Pinned diff ({'; '.join(summary_bits)}). Open {url} for per-record changes and caveats."
+    return main, body, trace
+
+
 def _ask_route_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
     route = result.get("route") or {}
     view = result.get("view") or {}
@@ -7613,12 +7720,12 @@ def _ask_chain_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, 
     )
 
 
-def _ask_projection(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connection | None = None, oracle_conn: sqlite3.Connection | None = None) -> tuple[dict, dict | None]:
+def _ask_projection(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connection | None = None, oracle_conn: sqlite3.Connection | None = None, diff_store: object = None) -> tuple[dict, dict | None]:
     """`(http_payload, raw_engine_view)`: the payload applies the §1.1
     envelope rule (`view` null off answered/partial); SSR dispatch renders
     from the raw engine view so area miss chips (candidates/suggestions)
     keep their current behaviour."""
-    result = ask_engine.ask(conn, query, world_conn=world_conn, oracle_conn=oracle_conn)
+    result = ask_engine.ask(conn, query, world_conn=world_conn, oracle_conn=oracle_conn, diff_store=diff_store)
     status = result.get("status")
     intent = result.get("intent")
     build, hotfix, exported_at = _ask_build(schema.meta(conn))
@@ -7635,6 +7742,10 @@ def _ask_projection(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Co
         main, body, trace = _ask_rare_view(result, build, hotfix)
     elif intent == "dungeon.level":
         main, body, trace = _ask_dungeon_view(result, build, hotfix)
+    elif intent == "item_set":
+        main, body, trace = _ask_item_set_view(result, build, hotfix)
+    elif intent == "diff":
+        main, body, trace = _ask_diff_view(result, build, hotfix)
     elif status in ("answered", "partial") and intent in ("compare.items", "compare.spells"):
         main, body, trace = _ask_compare_view(result, build, hotfix)
     elif intent == "rank.items" and status in ("answered", "not_found"):
@@ -7678,7 +7789,7 @@ def _ask_projection(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Co
     return payload, raw_view
 
 
-def _ask_view(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connection | None = None, oracle_conn: sqlite3.Connection | None = None) -> dict:
+def _ask_view(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connection | None = None, oracle_conn: sqlite3.Connection | None = None, diff_store: object = None) -> dict:
     """Project the deterministic ask engine onto a stable JSON shape.
 
     The HTTP route is single-turn and stateless: it calls ``ask.ask`` with no
@@ -7688,7 +7799,7 @@ def _ask_view(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connecti
     the build/provenance fields the other routes already carry. A miss is data,
     not an HTTP error, so the caller still returns 200.
     """
-    payload, _raw_view = _ask_projection(conn, query, world_conn, oracle_conn)
+    payload, _raw_view = _ask_projection(conn, query, world_conn, oracle_conn, diff_store=diff_store)
     return payload
 
 
