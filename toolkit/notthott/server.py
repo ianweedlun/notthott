@@ -354,7 +354,7 @@ _SHELL_CSS = """
   .bad { background: rgba(224,110,110,.14); color: #f0a3a3; }
   .info { background: rgba(143,179,232,.14); color: var(--spell); }
   .annot-line { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
-  .annot-line .badge { margin-top: 0; }
+  .annot-line .badge, .fv .badge { margin-top: 0; }
   .grid { margin-top: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); overflow: hidden; }
   .srchint { margin-top: 18px; font-size: 12.5px; color: var(--dim); }
   .frow { display: grid; grid-template-columns: 180px 1fr; gap: 6px 16px; align-items: center;
@@ -7845,6 +7845,7 @@ class SliceHandler(BaseHTTPRequestHandler):
     release_releases: list | None = None
     release_current: dict | None = None
     diff_sha: str | None = None
+    served_digests: dict | None = None
     rate_limits: dict[str, int] | None = None
     _limiter: RateLimiter
     _status = 200
@@ -8534,13 +8535,22 @@ def make_server(
     diff_sha = None
     if diff_db:
         try:
-            _h = hashlib.sha256()
-            with open(diff_db, "rb") as _fh:
-                for _chunk in iter(lambda: _fh.read(1 << 20), b""):
-                    _h.update(_chunk)
-            diff_sha = _h.hexdigest()
+            diff_sha = releases.hash_file_sha256(diff_db)
         except OSError:
             diff_sha = None
+    served_digests = None
+    if release_releases:
+        served_digests = releases.snapshot_served_digests(
+            {
+                "client": db_path,
+                "world": world_db,
+                "oracle": oracle_db,
+                "eglink": eglink_db,
+                "annot": annot_db,
+                "diff": diff_db,
+            },
+            precomputed_sha={"diff": diff_sha} if diff_sha is not None else None,
+        )
     handler = type(
         "SliceHandler",
         (SliceHandler,),
@@ -8563,6 +8573,7 @@ def make_server(
             "release_releases": release_releases,
             "release_current": release_current,
             "diff_sha": diff_sha,
+            "served_digests": served_digests,
             "code_sha": code_sha,
             "rate_limits": rate_limits,
             "_limiter": RateLimiter(rate_limits or DEFAULT_RATE_LIMITS),

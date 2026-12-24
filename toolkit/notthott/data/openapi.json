@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Notthott Read API",
-    "version": "0.6.0",
+    "version": "0.6.1",
     "description": "Read-only single-record API for the Notthott vertical slice.\n\nThe surface is deliberately small: item detail, spell detail, capped search,\na deterministic ask projection, and the export/build/hotfix manifest. There\nis no bulk export, no download path, no asset serving, and no write endpoint.\nCorrections are separate HTML/admin intake and append-only audit; they never\nchange the source export.\n\nMissing data is explicit. A record can be `available`, `partial`,\n`not_available`, `stale`, or `conflicting`; missing fields are named and\ncarry provenance. `stale`/`conflicting` come from an optional secondary\nsource adapter, never from invented values.\n\nThis spec is served publicly at `/api/v1/openapi.json` (generated from\n`toolkit/openapi.yaml`). The JSON API is read-only and credential-free:\nCORS allows `GET`/`HEAD` only, with no cookies, API keys, or analytics.\nEmbeddable tooltips are served at `/embed/tooltips.js` with docs at\n`/embed`; versioning promise: `v1` is frozen, additive only.\n"
   },
   "servers": [
@@ -7176,6 +7176,94 @@
                 ]
               }
             }
+          },
+          "served_check": {
+            "$ref": "#/components/schemas/ServedCheck"
+          }
+        }
+      },
+      "ServedCheck": {
+        "type": "object",
+        "description": "Computed pin-vs-served check for the current release (non-current releases return release_current=false with null counts and empty checks).",
+        "required": [
+          "release_current",
+          "ok",
+          "matched",
+          "total",
+          "checks"
+        ],
+        "properties": {
+          "release_current": {
+            "type": "boolean"
+          },
+          "ok": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "matched": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServedCheckItem"
+            }
+          }
+        }
+      },
+      "ServedCheckItem": {
+        "type": "object",
+        "required": [
+          "pin",
+          "label",
+          "status",
+          "release",
+          "served"
+        ],
+        "properties": {
+          "pin": {
+            "type": "string",
+            "enum": [
+              "build",
+              "layer",
+              "diff"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "match",
+              "mismatch",
+              "not_checked",
+              "not_recorded",
+              "unverified"
+            ]
+          },
+          "release": {
+            "type": "string"
+          },
+          "served": {
+            "type": "string"
+          },
+          "release_sha256": {
+            "type": "string"
+          },
+          "served_sha256": {
+            "type": "string"
           }
         }
       },

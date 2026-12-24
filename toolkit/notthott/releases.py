@@ -22,6 +22,7 @@ Optional record keys render as ``not recorded`` on the page — distinct from
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from datetime import datetime, timezone
@@ -155,3 +156,200 @@ def current_release(releases: list[dict[str, Any]] | None
     if not releases:
         return None
     return releases[-1]
+
+
+LAYER_HANDLER_ATTRS: tuple[tuple[str, str], ...] = (
+    ("client", "db_path"),
+    ("world", "world_db"),
+    ("oracle", "oracle_db"),
+    ("eglink", "eglink_db"),
+    ("annot", "annot_db"),
+)
+
+
+def hash_file_sha256(path: str | Path) -> str:
+    """Compute hex sha256 of a file in 1 MiB chunks."""
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def snapshot_served_digests(
+    paths: dict[str, str | Path | None],
+    precomputed_sha: dict[str, str | None] | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Snapshot sha256 + (size, mtime_ns) once per server start for served paths."""
+    digests: dict[str, dict[str, Any]] = {}
+    pre = precomputed_sha or {}
+    for layer, raw_path in paths.items():
+        if not raw_path:
+            continue
+        p = Path(raw_path)
+        try:
+            st = p.stat()
+            sha = pre.get(layer)
+            if sha is None:
+                sha = hash_file_sha256(p)
+            digests[layer] = {
+                "path": str(p),
+                "name": p.name,
+                "sha256": sha,
+                "size": st.st_size,
+                "mtime_ns": st.st_mtime_ns,
+            }
+        except OSError:
+            digests[layer] = {
+                "path": str(p),
+                "name": p.name,
+                "sha256": None,
+                "size": None,
+                "mtime_ns": None,
+            }
+    return digests
+
+
+def check_diff_pin(
+    rel_diff: dict[str, Any] | None,
+    diff_db: str | Path | None,
+    diff_sha: str | None,
+    diff_stat_state: str | None = None,
+) -> dict[str, Any]:
+    """Compare a release's diff pin against the attached diff artifact.
+
+    Shared by ``release_manifest_block`` and ``served_checks`` so
+    ``manifest.release.diff_available`` and the detail page use one source.
+    """
+    if not isinstance(rel_diff, dict) or not rel_diff:
+        return {
+            "pin": "diff",
+            "label": "diff",
+            "status": "not_recorded",
+            "release": "",
+            "served": Path(diff_db).stem if diff_db else "",
+        }
+    rel_id = str(rel_diff.get("id") or "")
+    rel_sha = rel_diff.get("sha256") or None
+    if not diff_db:
+        entry: dict[str, Any] = {
+            "pin": "diff",
+            "label": "diff",
+            "status": "not_checked",
+            "release": rel_id,
+            "served": "",
+        }
+        if rel_sha:
+            entry["release_sha256"] = rel_sha
+        return entry
+    stem = Path(diff_db).stem
+    if diff_stat_state in ("changed", "unreadable"):
+        status = "unverified"
+    elif rel_sha and diff_sha:
+        status = "match" if rel_sha == diff_sha else "mismatch"
+    elif rel_id:
+        status = "match" if rel_id == stem else "mismatch"
+    else:
+        status = "not_recorded"
+    entry = {
+        "pin": "diff",
+        "label": "diff",
+        "status": status,
+        "release": rel_id,
+        "served": stem,
+    }
+    if rel_sha:
+        entry["release_sha256"] = rel_sha
+    if diff_sha:
+        entry["served_sha256"] = diff_sha
+    return entry
+
+
+def served_checks(
+    rel: dict[str, Any],
+    current: dict[str, Any] | None,
+    served_build: dict[str, str | None] | None,
+    served_layers: dict[str, dict[str, Any] | None],
+    diff_db: str | Path | None = None,
+    diff_sha: str | None = None,
+    diff_stat_state: str | None = None,
+) -> dict[str, Any]:
+    """Compute pin-vs-served checks for a release (pure; no I/O)."""
+    if current is None or rel.get("id") != current.get("id"):
+        return {
+            "release_current": False,
+            "ok": None,
+            "matched": None,
+            "total": None,
+            "checks": [],
+        }
+
+    checks: list[dict[str, Any]] = []
+
+    b = rel.get("build") or {}
+    rel_ver = str(b.get("version") or "")
+    rel_key = b.get("build_key") or None
+    srv_ver = str((served_build or {}).get("version") or "")
+    srv_key = (served_build or {}).get("build_key") or None
+    if not rel_ver or not rel_key:
+        b_status = "not_recorded"
+    elif not srv_ver or not srv_key:
+        b_status = "unverified"
+    elif rel_ver == srv_ver and rel_key == srv_key:
+        b_status = "match"
+    else:
+        b_status = "mismatch"
+    checks.append({
+        "pin": "build",
+        "label": "build",
+        "status": b_status,
+        "release": rel_ver,
+        "served": srv_ver,
+    })
+
+    for layer in rel.get("layers") or []:
+        label = str(layer.get("layer") or "")
+        rel_artifact = str(layer.get("artifact") or "")
+        rel_sha = layer.get("sha256") or None
+        srv = served_layers.get(label)
+        srv_sha = None
+        if srv is None:
+            l_status = "not_checked"
+            srv_name = ""
+        elif not rel_sha:
+            l_status = "not_recorded"
+            srv_name = str(srv.get("name") or "")
+            srv_sha = srv.get("sha256")
+        elif srv.get("status") in ("changed", "unreadable") or not srv.get("sha256"):
+            l_status = "unverified"
+            srv_name = str(srv.get("name") or "")
+        else:
+            srv_name = str(srv.get("name") or "")
+            srv_sha = srv["sha256"]
+            l_status = "match" if rel_sha == srv_sha else "mismatch"
+        entry: dict[str, Any] = {
+            "pin": "layer",
+            "label": label,
+            "status": l_status,
+            "release": rel_artifact,
+            "served": srv_name,
+        }
+        if rel_sha:
+            entry["release_sha256"] = rel_sha
+        if srv_sha:
+            entry["served_sha256"] = srv_sha
+        checks.append(entry)
+
+    rel_diff = rel.get("diff")
+    if isinstance(rel_diff, dict) and rel_diff:
+        checks.append(check_diff_pin(rel_diff, diff_db, diff_sha, diff_stat_state))
+
+    total = len(checks)
+    matched = sum(1 for c in checks if c["status"] == "match")
+    return {
+        "release_current": True,
+        "ok": matched == total,
+        "matched": matched,
+        "total": total,
+        "checks": checks,
+    }

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Notthott Read API
-  version: 0.6.0
+  version: 0.6.1
   description: |
     Read-only single-record API for the Notthott vertical slice.
 
@@ -4011,6 +4011,45 @@ components:
             diff_publish:
               type: string
               enum: [live_only, live_vs_era]
+        served_check:
+          $ref: '#/components/schemas/ServedCheck'
+    ServedCheck:
+      type: object
+      description: Computed pin-vs-served check for the current release (non-current releases return release_current=false with null counts and empty checks).
+      required: [release_current, ok, matched, total, checks]
+      properties:
+        release_current:
+          type: boolean
+        ok:
+          type: [boolean, 'null']
+        matched:
+          type: [integer, 'null']
+        total:
+          type: [integer, 'null']
+        checks:
+          type: array
+          items:
+            $ref: '#/components/schemas/ServedCheckItem'
+    ServedCheckItem:
+      type: object
+      required: [pin, label, status, release, served]
+      properties:
+        pin:
+          type: string
+          enum: [build, layer, diff]
+        label:
+          type: string
+        status:
+          type: string
+          enum: [match, mismatch, not_checked, not_recorded, unverified]
+        release:
+          type: string
+        served:
+          type: string
+        release_sha256:
+          type: string
+        served_sha256:
+          type: string
     ReleaseBlock:
       type: object
       description: 'Additive manifest release block (one source: the private release index). Explicit nulls + note when unattached — never a fabricated id.'
