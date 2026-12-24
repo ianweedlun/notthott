@@ -7,3 +7,10 @@ what level is dungeon 70?,dungeon.level,dungeon,70,min_level,answered,41,,,,,,,,
 what level should I be for Naxxramas?,dungeon.level,dungeon,,,ambiguous,,,,,533;2921,,,,,dungeon_ambiguous,,Naxxramas matches Map 533 (raid) and Map 2921 (dungeon)
 what level should I be for Atlantis?,dungeon.level,dungeon,,,not_found,,,,,,,,,,dungeon_not_found,,Unknown dungeon reported not guessed
 what level is Blackfathom Deeps?,dungeon.level,dungeon,48,max_level_suggestion,partial,32,min_level;max_players,,,,,,,,,,Map 48 has multiple GroupFinderActivity rows agreeing on 32 but differing on min_level/max_players
+what level is Redridge Mountains,zone.level,zone,44,min_level,answered,15,,,,,,,,,,,Issue #237 / QA-UX-ROUND-37 GREEN-2: Redridge Mountains AreaTable 44 oracle_zone_levels min_level=15
+what level should I be for Westfall,zone.level,zone,40,max_level,answered,20,,,,,,,,,,,QA-GAP-SWEEP-06: Westfall AreaTable 40 (UiMapAssignment tie-break over 206) max_level=20
+level range for Redridge Mountains,zone.level,zone,44,max_level,answered,25,,,,,,,,,,,Explicit level range phrasing for Redridge Mountains
+what level is zone 44?,zone.level,zone,44,min_level,answered,15,,,,,,,,,,,Explicit zone ID lookup
+what level is Kul Tiras,zone.level,zone,21,,not_found,,level_range,,,,,,,,zone_level_not_derivable,,Underivable zone reported honestly as zone_level_not_derivable
+what level is zone 999999?,zone.level,zone,,,not_found,,,,,,,,,,zone_not_found,,Unknown zone ID reported not guessed
+what level is Atlantis?,item.fact,item,,,not_found,,,,,,,,,,item_not_found,,Unknown soft level query falls through to honest item_not_found

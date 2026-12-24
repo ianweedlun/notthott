@@ -12,7 +12,7 @@ import re
 import sqlite3
 from typing import Any
 
-from . import held_drops, schema
+from . import held_drops, schema, zone_levels_surface
 from .zone_map import (_art_geometry, _flight_area_ids, _flight_pins,
                        _norm_area_name, _rare_commit, resolve_zone,
                        world_source_label, world_to_uimap_pct)
@@ -2201,6 +2201,10 @@ def _parse_dungeon_level_query(conn: sqlite3.Connection, query: str) -> dict[str
             sub_id = _DUNGEON_ID_RE.fullmatch(frag) or _DUNGEON_ID_RE.search(frag)
             if sub_id:
                 return {"dungeon_id": int(sub_id.group(1)), "fragment": None}
+            if _ZONE_LEVEL_ID_RE.search(frag):
+                return None
+            if not _match_dungeon_pool(conn, frag) and _match_zone_pool(conn, frag):
+                return None
             return {"dungeon_id": None, "fragment": frag}
     for pattern in _DUNGEON_SOFT_RES:
         m = pattern.search(query.strip())
@@ -2266,6 +2270,182 @@ def _dungeon_level_answer(
         "missing": missing,
         "empty_text": [],
         "provenance": rec["provenance"],
+    })
+    return resp
+
+
+# --- Zone-level queries (`zone.level`, issue #237) --------------------------
+#
+# Deterministic, oracle-backed: resolves zone name/ID via `_area_pool` +
+# `zone_map.resolve_zone` (the same zone resolver `/zones/{id}` and
+# `/api/v1/zones/{id}` use) and reads `oracle_zone_levels` (rules v1.4) via
+# `zone_levels_surface.get_zone_level_range`.
+
+_ZONE_LEVEL_ID_RE = re.compile(r"\b(?:zone|area)\s+#?(\d+)\b", re.IGNORECASE)
+_ZONE_LEVEL_GUARD_RE = re.compile(
+    r"\b(?:item\s+level|ilvl|required\s+level|items?|spells?|quests?|npcs?|objects?|mobs?)\b",
+    re.IGNORECASE,
+)
+
+
+def _match_zone_pool(conn: sqlite3.Connection, fragment: str) -> list[dict[str, Any]]:
+    key = _area_key(_clean_dungeon_fragment(fragment))
+    if not key:
+        return []
+    pool = _area_pool(conn)
+    by_id = {int(row["ID"]): row for row in pool}
+    matches = [
+        row
+        for row in pool
+        if _area_key(str(row.get("AreaName_lang") or "")) == key
+        or _area_key(_clean_dungeon_fragment(str(row.get("AreaName_lang") or ""))) == key
+    ]
+    if len(matches) <= 1:
+        return matches
+    candidate_ids = sorted({int(r["ID"]) for r in matches})
+    mapped: list[int] = []
+    try:
+        for zid in candidate_ids:
+            count = conn.execute(
+                "SELECT COUNT(*) FROM UiMapAssignment WHERE AreaID = ?",
+                (zid,),
+            ).fetchone()[0]
+            if count:
+                mapped.append(zid)
+    except sqlite3.Error:
+        mapped = []
+    if len(mapped) == 1:
+        candidate_ids = mapped
+    return [by_id[zid] for zid in candidate_ids if zid in by_id]
+
+
+def _parse_zone_level_query(conn: sqlite3.Connection, query: str) -> dict[str, Any] | None:
+    if _ZONE_LEVEL_GUARD_RE.search(query):
+        return None
+    id_match = _ZONE_LEVEL_ID_RE.search(query)
+    if id_match and re.search(r"\blevels?\b", query, re.IGNORECASE):
+        return {"zone_id": int(id_match.group(1)), "fragment": None}
+    for pattern in _DUNGEON_EXPLICIT_RES + _DUNGEON_SOFT_RES:
+        m = pattern.search(query.strip())
+        if m:
+            frag = _clean_dungeon_fragment(m.group(1))
+            if not frag:
+                return None
+            sub_id = _ZONE_LEVEL_ID_RE.fullmatch(frag) or _ZONE_LEVEL_ID_RE.search(frag)
+            if sub_id:
+                return {"zone_id": int(sub_id.group(1)), "fragment": None}
+            if _match_zone_pool(conn, frag):
+                return {"zone_id": None, "fragment": frag}
+    return None
+
+
+def _zone_level_answer(
+    conn: sqlite3.Connection,
+    query: str,
+    parsed: dict[str, Any],
+    oracle_conn: sqlite3.Connection | None,
+) -> dict[str, Any]:
+    zone_id = parsed.get("zone_id")
+    fragment = parsed.get("fragment")
+    if zone_id is None:
+        matches = _match_zone_pool(conn, str(fragment or ""))
+        if not matches:
+            resp = _base_response("zone.level", status="not_found", reason="zone_not_found")
+            resp["fragment"] = fragment
+            return resp
+        if len(matches) > 1:
+            candidates = [
+                {
+                    "kind": "zone",
+                    "id": int(z["ID"]),
+                    "name": z.get("AreaName_lang"),
+                    "fields": {"name": z.get("AreaName_lang")},
+                }
+                for z in matches
+            ]
+            resp = _base_response(
+                "zone.level",
+                status="ambiguous",
+                reason="zone_ambiguous",
+                candidates=candidates,
+            )
+            resp["fragment"] = fragment
+            return resp
+        zone_id = int(matches[0]["ID"])
+
+    resolved = resolve_zone(conn, int(zone_id))
+    if resolved.get("state") in ("area_not_in_client_table", "quest_sort"):
+        resp = _base_response("zone.level", status="not_found", reason="zone_not_found")
+        resp["fragment"] = fragment or f"zone {zone_id}"
+        return resp
+
+    zone_name = str(resolved.get("zone_name") or fragment or f"Zone {zone_id}")
+    client_build = (schema.meta(conn) or {}).get("build_version")
+    lr_info = zone_levels_surface.get_zone_level_range(
+        oracle_conn, int(zone_id), client_build=client_build
+    )
+    state = lr_info.get("state")
+    entity = {"kind": "zone", "id": int(zone_id), "name": zone_name}
+    prov = {
+        "zone": {"source": "client:AreaTable.AreaName_lang", "build": client_build},
+    }
+
+    if state == "unavailable":
+        resp = _base_response("zone.level", status="clarify", reason="zone_level_layer_unavailable")
+        resp.update({
+            "entity": entity,
+            "fields": {"name": zone_name},
+            "missing": ["level_range"],
+            "gaps": ["zone_level_layer_unavailable"],
+            "empty_text": [],
+            "provenance": prov,
+        })
+        return resp
+
+    if state == "not_derivable":
+        resp = _base_response("zone.level", status="not_found", reason="zone_level_not_derivable")
+        resp.update({
+            "entity": entity,
+            "fields": {"name": zone_name},
+            "missing": ["level_range"],
+            "gaps": ["zone_level_not_derivable"],
+            "empty_text": [],
+            "provenance": prov,
+        })
+        return resp
+
+    lr = lr_info["level_range"]
+    line = zone_levels_surface.format_level_range_line(lr)
+    fields = {
+        "name": zone_name,
+        "min_level": lr["min"],
+        "max_level": lr["max"],
+        "method": lr["method"],
+        "derivation": lr["derivation"],
+        "label": lr["label"],
+        "tier": lr["tier"],
+        "formula": lr["formula"],
+        "sample_n": lr["sample_n"],
+        "attribution": lr["attribution"],
+        "level_range_line": line,
+        "source_build": lr.get("source_build"),
+        "rules_version": lr.get("rules_version"),
+        "conflicts": lr_info.get("conflicts") or [],
+    }
+    prov["level_range"] = {
+        "source": f"oracle:oracle_zone_levels.{lr['method']}",
+        "attribution": lr["attribution"],
+        "build": lr.get("source_build") or client_build,
+        "rules_version": lr.get("rules_version"),
+    }
+    resp = _base_response("zone.level", status="answered")
+    resp.update({
+        "entity": entity,
+        "fields": fields,
+        "missing": [],
+        "gaps": [],
+        "empty_text": [],
+        "provenance": prov,
     })
     return resp
 
@@ -5363,6 +5543,9 @@ def _dispatch(
     parsed_dungeon = _parse_dungeon_level_query(conn, text)
     if parsed_dungeon is not None:
         return _dungeon_level_answer(conn, text, parsed_dungeon)
+    parsed_zone = _parse_zone_level_query(conn, text)
+    if parsed_zone is not None:
+        return _zone_level_answer(conn, text, parsed_zone, oracle_conn=oracle_conn)
     # Item-set intent preempts world-cues and area fallback so "what is in
     # set 201 and what are the bonuses?" resolves to ItemSet 201 rather than
     # misrouting to area intent ("No such zone").

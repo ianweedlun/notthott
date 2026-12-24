@@ -6255,6 +6255,13 @@ def _ask_html(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connecti
             link_html = f'<p class="muted" style="margin-top:8px"><a href="/item-sets/{sid}">Open item set #{sid} (/item-sets/{sid})</a></p>'
     elif view.get("intent") == "diff":
         link_html = '<p class="muted" style="margin-top:8px"><a href="/diff">Open /diff (Classic Era vs Forever)</a></p>'
+    elif view.get("intent") == "zone.level" and view.get("status") in ("answered", "not_found"):
+        first_trace = str((view.get("trace") or [""])[0])
+        m_zone = re.match(r"^zone · (.+?) · (\d+)$", first_trace)
+        if m_zone:
+            zname = m_zone.group(1)
+            zid = int(m_zone.group(2))
+            link_html = f'<p class="muted" style="margin-top:8px">Zone page: <a href="/zones/{zid}">[{escape(zname)}]</a></p>'
     card = (
         '<div class="card"><div class="qecho">“' + escape(query) + '”</div>'
         + f'<div class="a-main">{escape(str(view.get("main") or ""))}</div>'
@@ -7825,6 +7832,61 @@ def _ask_dungeon_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str
     return main, body, trace
 
 
+def _ask_zone_level_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
+    status = result.get("status")
+    reason = result.get("reason")
+    version = build.get("version") or "this build"
+    entity = result.get("entity") or {}
+    fields = result.get("fields") or {}
+    name = entity.get("name") or fields.get("name") or result.get("fragment") or "zone"
+    ident = entity.get("id")
+    trace = [f"zone · {name} · {ident}"] if ident is not None else ["zone · unresolved"]
+    for field, prov in (result.get("provenance") or {}).items():
+        source = prov.get("source") if isinstance(prov, dict) else None
+        if source:
+            trace.append(f"field · {field} ← {source}")
+    for gap in result.get("gaps") or []:
+        trace.append(f"gap · {gap}")
+    trace.append(f"build · {build.get('version')}")
+    trace.append(f"hotfix · {hotfix.get('status')}")
+
+    if status == "ambiguous":
+        cands = result.get("candidates") or []
+        names = ", ".join(f"{c.get('name')} (#{c.get('id')})" for c in cands)
+        return (
+            f"Ambiguous zone: {name}",
+            f"Multiple zone records match “{name}”: {names}. Pick a record below; no zone was picked.",
+            trace,
+        )
+    if status == "not_found" and reason == "zone_level_not_derivable":
+        return (
+            f"{name} — no derivable level range",
+            f"No level range can be derived for {name} (zone #{ident}) — it has no client exploration level, quests or NPCs (oracle rules v1.4, build {version}).",
+            trace,
+        )
+    if status == "not_found":
+        frag = result.get("fragment") or name
+        return (
+            f"No such zone: {frag}",
+            f"No zone in the pinned export matches “{frag}”. Reported, not guessed.",
+            trace,
+        )
+    if status == "clarify":
+        return (
+            f"{name} — zone level range unavailable",
+            "Level range unavailable — oracle zone-level derivation requires rules v1.4.",
+            trace,
+        )
+
+    main = fields.get("level_range_line") or f"Levels {fields.get('min_level')}–{fields.get('max_level')}"
+    attribution = fields.get("attribution") or ""
+    if attribution:
+        body = f"{name} (zone #{ident}): {attribution} (build {version})."
+    else:
+        body = f"{name} (zone #{ident}, oracle rules v{fields.get('rules_version') or '1.4'}, build {version})."
+    return main, body, trace
+
+
 def _ask_item_set_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
     status = result.get("status")
     version = build.get("version") or "this build"
@@ -8377,6 +8439,8 @@ def _ask_projection(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Co
         main, body, trace = _ask_rare_view(result, build, hotfix)
     elif intent == "dungeon.level":
         main, body, trace = _ask_dungeon_view(result, build, hotfix)
+    elif intent == "zone.level":
+        main, body, trace = _ask_zone_level_view(result, build, hotfix)
     elif intent == "item_set":
         main, body, trace = _ask_item_set_view(result, build, hotfix)
     elif intent == "diff":
