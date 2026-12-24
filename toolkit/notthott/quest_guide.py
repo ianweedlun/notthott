@@ -32,6 +32,7 @@ an explicit layer-tagged absence, never a guessed value.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from html import escape
 from typing import Any
@@ -60,6 +61,13 @@ def _col(row, name):
 
 def _esc(value: Any) -> str:
     return escape(str(value), quote=False)
+
+
+_QUEST_LINE_BREAK_RE = re.compile(r"\$[bB]|\r\n|\r|\n")
+
+
+def _quest_text_html(value: Any) -> str:
+    return _QUEST_LINE_BREAK_RE.sub("<br>", _esc(value))
 
 
 def _has_table(conn: sqlite3.Connection | None, name: str) -> bool:
@@ -691,7 +699,7 @@ def render_guide_html(guide: dict[str, Any]) -> str:
         items = []
         for obj in guide["objectives"]:
             if obj["text"]:
-                body = _esc(obj["text"])
+                body = _quest_text_html(obj["text"])
             else:
                 body = (f'<span class="muted">No objective text — </span>'
                         f'{_esc(obj["label"])}')
@@ -790,7 +798,7 @@ def render_guide_html(guide: dict[str, Any]) -> str:
         for entry in guide["checklist"]:
             boxes.append(
                 f'<label class="guide-check"><input type="checkbox" '
-                f'data-check-key="{_esc(entry["key"])}"> {_esc(entry["label"])}</label>')
+                f'data-check-key="{_esc(entry["key"])}"> {_quest_text_html(entry["label"])}</label>')
         parts.append(
             '<div class="guide-checklist">' + "".join(boxes) + "</div>"
             '<p class="muted">Saved on this device only — no account, and nothing is sent '

@@ -990,7 +990,7 @@ _EMBED_JS = r"""
       line(f.subtext); line(f.description); line(f.aura_description);
     } else if (rec.kind === 'quest') {
       if (f.level != null) line('Level ' + f.level + ' quest');
-      line(f.objective_text);
+      if (f.objective_text != null && f.objective_text !== '') line(String(f.objective_text).replace(/\$[bB]/g, '\n'));
       if (f.zone_id != null) line(f.zone_name ? 'Zone: ' + f.zone_name + ' (ID ' + f.zone_id + ')' : 'Zone ID ' + f.zone_id + ' (name not resolved)');
     } else if (rec.kind === 'npc') {
       if (f.level != null && f.level !== '') line('Level ' + f.level);
@@ -2900,6 +2900,18 @@ def _qescape(value: object) -> str:
     return escape(str(value), quote=False)
 
 
+_QUEST_LINE_BREAK_RE = re.compile(r"\$[bB]|\r\n|\r|\n")
+
+
+def _quest_text_html(value: object) -> str:
+    """HTML-escape quest prose first, then decode $b/$B and newlines to <br>.
+
+    Stored layer text stays verbatim in the API and provenance drawer;
+    personalization escapes ($n/$c/$r/$g/...) remain verbatim-visible.
+    """
+    return _QUEST_LINE_BREAK_RE.sub("<br>", _qescape(value))
+
+
 _QUEST_RELATION_LABELS = {
     "pre_quest_single": "Requires (single)",
     "pre_quest_group": "Requires (group)",
@@ -3210,13 +3222,15 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
     rows.append(row("Zone", "zone_id", zone_value))
     obj_lines = fields.get("objectives_text_lines")
     if obj_lines:
-        objective_html = "<br>".join(_qescape(line) for line in obj_lines)
+        objective_html = "<br>".join(_quest_text_html(line) for line in obj_lines)
+    elif fields.get("objective_text") is None:
+        objective_html = _quest_na_html(prov.get("objective_text") or {})
     else:
-        objective_html = scalar("objective_text", fields.get("objective_text"))
+        objective_html = _quest_text_html(fields.get("objective_text"))
     rows.append(row("Objective", "objective_text", objective_html))
     description = fields.get("description")
     if description is not None and description != fields.get("objective_text"):
-        rows.append(row("Completion text", "description", _qescape(str(description))))
+        rows.append(row("Completion text", "description", _quest_text_html(str(description))))
     rows.append(row("Given by", "givers", _quest_group_html(fields["givers"], prov.get("givers") or {})))
     rows.append(row("Finished by", "finishers", _quest_group_html(fields["finishers"], prov.get("finishers") or {})))
 

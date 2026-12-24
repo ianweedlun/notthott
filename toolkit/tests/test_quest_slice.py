@@ -981,6 +981,47 @@ class QuestV2Tests(QuestServeMixin, unittest.TestCase):
         self.assertEqual(data["layers"]["api"], "not_wired")
         self.assertEqual(data["layers"]["client"], "available")
 
+    def test_quest_text_decodes_line_breaks_escape_first(self):  # #225
+        client = _schema.connect(self.db)
+        world = _schema.connect(self.world)
+        try:
+            rec = _schema.quest(client, world, 9001)
+            rec["fields"]["objective_text"] = "Line 1$bLine 2$BLine 3"
+            rec["fields"]["objectives_text_lines"] = None
+            rec["fields"]["description"] = (
+                "<script>alert(1)</script>$b$bHello $n ($c/$r/$gman:lady;)\r\nDone."
+            )
+            rec["oracle"] = {"synthesised": True}
+            rec["oracle_conflicts"] = [
+                {
+                    "field": "description",
+                    "chosen_layer": "world:eglink",
+                    "chosen_value": "Raw$b$bDrawer",
+                    "other_layer": "world:questie",
+                    "other_value": "Other$BValue",
+                }
+            ]
+            _, body = _server._quest_html(client, 9001, rec)
+        finally:
+            client.close()
+            world.close()
+
+        # Rendered prose has <br> breaks, escaped HTML, and verbatim personalization tokens.
+        self.assertIn("Line 1<br>Line 2<br>Line 3", body)
+        self.assertIn(
+            "&lt;script&gt;alert(1)&lt;/script&gt;<br><br>Hello $n ($c/$r/$gman:lady;)<br>Done.",
+            body,
+        )
+        self.assertNotIn("<script>alert(1)</script>", body)
+        # No literal $b/$B in the Details grid (outside the <details> drawer).
+        details_section = body.split("<details><summary>Where this came from</summary>")[0]
+        self.assertNotIn("$b", details_section)
+        self.assertNotIn("$B", details_section)
+        # Provenance drawer keeps raw stored strings intact.
+        drawer_section = body.split("<details><summary>Where this came from</summary>")[1]
+        self.assertIn("Raw$b$bDrawer", drawer_section)
+        self.assertIn("Other$BValue", drawer_section)
+
 
 if __name__ == "__main__":
     unittest.main()
