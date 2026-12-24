@@ -46,10 +46,12 @@ def slug_to_kind():
 class StubFetcher:
     """In-memory site: every surface present unless explicitly dropped."""
 
-    def __init__(self, drop_search=(), drop_model=(), drop_not_found_echo=()):
+    def __init__(self, drop_search=(), drop_model=(), drop_not_found_echo=(),
+                 bracket_browse=()):
         self.drop_search = set(drop_search)
         self.drop_model = set(drop_model)
         self.drop_not_found_echo = set(drop_not_found_echo)
+        self.bracket_browse = set(bracket_browse)
 
     def __call__(self, url):
         parsed = urllib.parse.urlparse(url)
@@ -74,6 +76,8 @@ class StubFetcher:
             return 200, json.dumps({"rows": rows, "total": 3})
         if path == "/api/v1/search":
             name = (query.get("q") or [""])[0]
+            if name.startswith("[") or name.endswith("]"):
+                return 200, json.dumps({"results": []})
             kind = name.split()[1] if len(name.split()) > 1 else ""
             if kind in self.drop_search or kind not in KINDS:
                 return 200, json.dumps({"results": []})
@@ -86,6 +90,8 @@ class StubFetcher:
                  "path": f"/{record}/{rid}"}]})
         if path == "/search":
             name = (query.get("q") or [""])[0]
+            if name.startswith("[") or name.endswith("]"):
+                return 200, "<html><body></body></html>"
             kind = name.split()[1] if len(name.split()) > 1 else ""
             tab = "" if kind in self.drop_search else \
                 f'<button class="tab" data-f="{kind}"></button>'
@@ -143,9 +149,12 @@ class StubFetcher:
             return 404, "not found"
         if len(parts) == 1:  # browse index
             base_id = 201 if record == "factions" else 101
+            def _row_label(idx):
+                label = sample_name(kind, idx)
+                return f"[{label}]" if kind in self.bracket_browse else label
             rows = "".join(
                 f'<a href="/{record}/{base_id + i}">'
-                f'<span class="n">{sample_name(kind, i)}</span></a>'
+                f'<span class="n">{_row_label(i)}</span></a>'
                 for i in range(3))
             return 200, f"<html><body><ul>{rows}</ul></body></html>"
         rid = parts[1]
@@ -227,6 +236,22 @@ class TestLiveGapProbe(unittest.TestCase):
         code = probe_mod.main(["--base-url", BASE, "--sample", "3"],
                               fetcher=StubFetcher())
         self.assertEqual(0, code)
+
+    def test_house_bracketed_browse_links_strip_brackets_for_search(self):
+        # Regression for #241 (GAP SWEEP 06 PROBE-1): house [Name] browse links
+        # must be stripped before querying /api/v1/search and /search.
+        report = self.run_probe(StubFetcher(bracket_browse={"dungeon"}))
+        self.assertEqual(0, report["exit_code"])
+        self.assertEqual([], report["missing"])
+        self.assertEqual("OK", report["matrix"]["dungeon"]["search_api"]["status"])
+        self.assertEqual("OK", report["matrix"]["dungeon"]["search_tab"]["status"])
+
+        rows = probe_mod._browse_rows(
+            '<a class="srow" href="/dungeons/531"><span class="n">[Ahn&#x27;Qiraj Temple]</span></a>',
+            "dungeons",
+        )
+        self.assertEqual([(531, "Ahn'Qiraj Temple")], rows)
+        self.assertEqual([(531, "Ahn'Qiraj Temple")], probe_mod._pick_samples([(531, "[Ahn'Qiraj Temple]")], 3))
 
 
 if __name__ == "__main__":

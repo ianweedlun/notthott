@@ -60,6 +60,11 @@ HREF_RE = re.compile(r'href="([^"]+)"')
 H1_RE = re.compile(r"<h1[^>]*>(.*?)</h1>", re.S | re.I)
 def _text(fragment):
     return html.unescape(re.sub(r"<[^>]+>", "", fragment)).strip()
+def _strip_brackets(name):
+    name = (name or "").strip()
+    if len(name) >= 2 and name.startswith("[") and name.endswith("]"):
+        return name[1:-1].strip()
+    return name
 def _strip_noise(body):
     body = re.sub(r"<script.*?</script>", "", body, flags=re.S | re.I)
     return re.sub(r"<style.*?</style>", "", body, flags=re.S | re.I)
@@ -139,12 +144,13 @@ def _browse_rows(body, record_slug):
             body or "", re.S):
         named = re.search(r'<span class="n">(.*?)</span>', inner, re.S)
         rows.append((int(path.rsplit("/", 1)[1]),
-                     _text(named.group(1) if named else inner)))
+                     _strip_brackets(_text(named.group(1) if named else inner))))
     return rows
 def _pick_samples(rows, sample):
-    clean = [r for r in rows if r[1] and r[1][0].isalnum()]
+    normalized = [(rid, _strip_brackets(name)) for rid, name in rows]
+    clean = [r for r in normalized if r[1] and r[1][0].isalnum()]
     picked, seen = [], set()
-    for rid, name in clean + rows:
+    for rid, name in clean + normalized:
         if rid not in seen:
             seen.add(rid); picked.append((rid, name))
         if len(picked) >= sample:
