@@ -6,6 +6,7 @@ single-record; missing data is reported explicitly rather than filled in.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 import json
 import re
 import sqlite3
@@ -30,6 +31,40 @@ def connect(path: str) -> sqlite3.Connection:
 
 def meta(conn: sqlite3.Connection) -> dict[str, str]:
     return {row["key"]: row["value"] for row in conn.execute("SELECT key, value FROM _meta")}
+
+
+def normalize_client_build(client_build: Any) -> str | None:
+    """Return a clean client build version string from a string or build dict."""
+    if isinstance(client_build, Mapping):
+        v = client_build.get("version") or client_build.get("build_version")
+        return str(v) if v is not None else None
+    if isinstance(client_build, str):
+        return client_build
+    return str(client_build) if client_build is not None else None
+
+
+def read_hotfix_pin(
+    client_meta: Mapping[str, Any] | None = None,
+    client_conn: sqlite3.Connection | None = None,
+) -> dict[str, str | None]:
+    """Read the true hotfix pin (dbcache_status, dbcache_sha256) from client _meta."""
+    cm = dict(client_meta) if client_meta else {}
+    if not cm and client_conn is not None:
+        try:
+            row = client_conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='_meta'"
+            ).fetchone()
+            if row is not None:
+                cm = {
+                    str(r[0]): str(r[1])
+                    for r in client_conn.execute("SELECT key, value FROM _meta").fetchall()
+                }
+        except sqlite3.Error:
+            cm = {}
+    return {
+        "status": cm.get("dbcache_status") or "missing",
+        "dbcache_sha256": cm.get("dbcache_sha256") or None,
+    }
 
 
 def _base(kind: str, ident: int, m: dict[str, str]) -> dict[str, Any]:

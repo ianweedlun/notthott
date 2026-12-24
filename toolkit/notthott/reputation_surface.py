@@ -26,7 +26,7 @@ def handle_reputation_page(ctx: RequestContext) -> None:
                 _srv._html_page(
                     "Reputation",
                     rep_body,
-                    drawer_html=_srv._banner_html(conn, getattr(h, "code_sha", None)),
+                    drawer_html=_srv._banner_html(conn, getattr(h, "code_sha", None), release=getattr(h, "release_current", None)),
                     icons_enabled=bool(h.icons_dir),
                 ),
             )
@@ -45,7 +45,7 @@ def handle_reputation_page(ctx: RequestContext) -> None:
                 _srv._html_page(
                     "Invalid filters",
                     _err_body,
-                    drawer_html=_srv._banner_html(conn, getattr(h, "code_sha", None)),
+                    drawer_html=_srv._banner_html(conn, getattr(h, "code_sha", None), release=getattr(h, "release_current", None)),
                     icons_enabled=bool(h.icons_dir),
                 ),
             )
@@ -64,7 +64,7 @@ def handle_reputation_page(ctx: RequestContext) -> None:
         _srv._html_page(
             "Reputation",
             rep_body,
-            drawer_html=_srv._banner_html(conn, getattr(h, "code_sha", None)),
+            drawer_html=_srv._banner_html(conn, getattr(h, "code_sha", None), release=getattr(h, "release_current", None)),
             icons_enabled=bool(h.icons_dir),
         ),
     )
@@ -115,7 +115,7 @@ def handle_faction_page(ctx: RequestContext) -> None:
             _srv._html_page(
                 f"faction {ident} not available",
                 _nf_body,
-                drawer_html=_srv._banner_html(conn, getattr(h, "code_sha", None)),
+                drawer_html=_srv._banner_html(conn, getattr(h, "code_sha", None), release=getattr(h, "release_current", None)),
                 icons_enabled=bool(h.icons_dir),
             ),
         )
@@ -134,7 +134,7 @@ def handle_faction_page(ctx: RequestContext) -> None:
             _srv._html_page(
                 "Invalid filters",
                 _err_body,
-                drawer_html=_srv._banner_html(conn, getattr(h, "code_sha", None)),
+                drawer_html=_srv._banner_html(conn, getattr(h, "code_sha", None), release=getattr(h, "release_current", None)),
                 icons_enabled=bool(h.icons_dir),
             ),
         )
@@ -151,7 +151,7 @@ def handle_faction_page(ctx: RequestContext) -> None:
         _srv._html_page(
             _title,
             fac_body,
-            drawer_html=_srv._banner_html(conn, getattr(h, "code_sha", None)),
+            drawer_html=_srv._banner_html(conn, getattr(h, "code_sha", None), release=getattr(h, "release_current", None)),
             icons_enabled=bool(h.icons_dir),
         ),
     )

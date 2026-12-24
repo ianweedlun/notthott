@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Notthott Read API
-  version: 0.5.0
+  version: 0.6.0
   description: |
     Read-only single-record API for the Notthott vertical slice.
 
@@ -703,6 +703,171 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+  /api/v1/vendors:
+    get:
+      operationId: listVendors
+      summary: List recorded vendors (mirrors /vendors)
+      description: |
+        Paginated list of player-recorded vendors from EG Link (via Oracle
+        v1.3+ synthesis). Sparse sample, not a complete vendor census.
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: Vendor index page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VendorIndexResponse'
+        '400':
+          description: Invalid pagination parameter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Vendor layer unavailable (rules v1.3+ required)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/vendors/{npcId}:
+    get:
+      operationId: getVendor
+      summary: Get a recorded vendor's stock and positions (mirrors /vendors/{npcId})
+      description: |
+        Returns the Oracle-synthesised vendor record, stock entries with
+        client ItemSparse.BuyPrice and GlobalStrings-decoded standing costs,
+        and recorded approximate positions.
+      parameters:
+        - name: npcId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Vendor record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VendorRecord'
+        '400':
+          description: Invalid vendor NPC ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Vendor not found in recorded sample
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Vendor layer unavailable (rules v1.3+ required)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/trainers:
+    get:
+      operationId: listTrainers
+      summary: List trainers across separated EG Link and cjber layers (mirrors /trainers)
+      description: |
+        Paginated union list of trainers from EG Link (primary observed tier)
+        and annot:cjber (server-derived, low confidence annotation tier). The
+        two tiers are never merged in any row.
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: Trainer index page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrainerIndexResponse'
+        '400':
+          description: Invalid pagination parameter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Trainer layer unavailable (rules v1.3+ required)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/trainers/{npcId}:
+    get:
+      operationId: getTrainer
+      summary: Get a trainer record with separated EG observed and cjber annotation blocks
+      description: |
+        Returns the Oracle-synthesised trainer record with `recorded` (EG Link
+        observed services/positions), `class_trainer` (cjber class-level list),
+        `trainer_sets` (cjber profession sets/fees), and `annotations`.
+      parameters:
+        - name: npcId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: Trainer record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrainerRecord'
+        '400':
+          description: Invalid trainer NPC ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Trainer not found in union
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Trainer layer unavailable (rules v1.3+ required)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/reputation:
     get:
       operationId: getReputation
@@ -1114,6 +1279,184 @@ paths:
           description: Not modified (If-None-Match matched the manifest sha256 ETag)
         '404':
           description: No manifest row covers this name, unsafe name, or stored bytes do not match the manifest sha256
+  /api/v1/diff:
+    get:
+      operationId: getDiff
+      summary: Pinned diff summary (policy-gated)
+      description: |
+        The publication-policy-gated summary of the private diff artifact
+        attached with `--diff-db`: both side pins (rendered from the
+        artifact's `diff_meta`, never typed), per-kind verdict counts,
+        field-status rows, skipped tables, and the honesty caveats that
+        ride along with every value. The artifact stores hashes only — no
+        raw client values are served. 503 when no diff is attached
+        (`diff_not_configured` / `diff_unavailable`) or the publication
+        policy does not publish it (`policy_unconfigured` /
+        `policy_live_only` / `ptr_internal_only`) — never an empty 200.
+        PTR-namespace artifacts are rejected under every policy.
+      responses:
+        '200':
+          description: Diff summary (every value from the pinned artifact)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiffSummary'
+        '503':
+          description: No publishable diff attached, or the policy gate rejects it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/diff/{kind}:
+    get:
+      operationId: getDiffKind
+      summary: Per-record diff rows for one kind
+      description: |
+        One page of per-record verdicts for a diffed kind: entity ID
+        (linking the existing record page), verdict, and changed field
+        NAMES only — the artifact stores hashes, never values. Unknown
+        kind/verdict → 400; a page beyond the last → 404
+        (`page_not_found`); unattached or unpublished diff → 503, same
+        gate as `/api/v1/diff`.
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [item, spell, quest, npc, object]
+        - name: verdict
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [all, only_live, only_era, changed, unchanged]
+            default: all
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          required: false
+          description: Same page-size contract as the browse list endpoints (default 50, maximum 100).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: One page of per-record diff rows + the same pins envelope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiffKindRows'
+        '400':
+          description: Unknown kind/verdict or invalid page/page_size
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Page beyond the last
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: No publishable diff attached, or the policy gate rejects it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/data-releases:
+    get:
+      operationId: listDataReleases
+      summary: List data releases (vYYYY.M.P)
+      description: |
+        The private release metadata index (attached with `--release-index`),
+        rendered verbatim — one source shared with the manifest `release`
+        block and the build drawer. 503 (`releases_not_configured`) when no
+        index is attached — never a fabricated id.
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: Release summaries + total
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataReleaseIndex'
+        '400':
+          description: Invalid page/page_size
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Page beyond the last
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: No release index attached
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/data-releases/{releaseId}:
+    get:
+      operationId: getDataRelease
+      summary: One full data-release record
+      description: |
+        The full release record from the private index: build pin, layer
+        pins, diff pin (both sides + sha256 + policy), re-pin trigger, and
+        policy. Unknown or malformed id → 404; unattached index → 503.
+      parameters:
+        - name: releaseId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^v\d{4}\.\d{1,2}\.\d{1,4}$'
+      responses:
+        '200':
+          description: The full release record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DataRelease'
+        '404':
+          description: Unknown or malformed release id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: No release index attached
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 components:
   schemas:
     Error:
@@ -2516,7 +2859,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [item, spell, quest, npc, object, dungeon, item_set, faction, zone]
+          enum: [item, spell, quest, npc, object, dungeon, item_set, faction, zone, vendor]
         id:
           type: integer
         build:
@@ -2655,6 +2998,134 @@ components:
               const: item
             drop_sources:
               $ref: '#/components/schemas/DropSources'
+            sold_by:
+              $ref: '#/components/schemas/SoldBy'
+    DecodedCost:
+      type: object
+      additionalProperties: false
+      required: [key, standing, copper, provenance]
+      properties:
+        key: { type: string }
+        standing: { type: [string, 'null'] }
+        copper: { type: integer, minimum: 0 }
+        provenance: { type: string }
+    SoldByRow:
+      type: object
+      additionalProperties: false
+      required: [npc_id, name, stack, costs_raw, costs_decoded, client_buy_price, price_key5_match, entry_sources, visits, sources]
+      properties:
+        npc_id: { type: integer }
+        name: { type: [string, 'null'] }
+        stack: { type: [integer, 'null'] }
+        costs_raw:
+          type: object
+          additionalProperties: { type: integer }
+        costs_decoded:
+          type: array
+          items: { $ref: '#/components/schemas/DecodedCost' }
+        client_buy_price: { type: [integer, 'null'] }
+        price_key5_match: { type: [boolean, 'null'] }
+        entry_sources: { type: [integer, 'null'] }
+        visits: { type: [integer, 'null'] }
+        sources: { type: [integer, 'null'] }
+    SoldBy:
+      type: object
+      additionalProperties: false
+      required: [availability, count, distinct_items_in_sample, key5_matches, key5_total, rows, layers, attribution]
+      properties:
+        availability:
+          type: string
+          enum: [available, empty, unavailable]
+        count: { type: integer, minimum: 0 }
+        distinct_items_in_sample: { type: integer, minimum: 0 }
+        key5_matches: { type: integer, minimum: 0 }
+        key5_total: { type: integer, minimum: 0 }
+        rows:
+          type: array
+          items: { $ref: '#/components/schemas/SoldByRow' }
+        layers:
+          type: object
+          additionalProperties: { type: string }
+        attribution: { type: string }
+    VendorIndexRow:
+      type: object
+      additionalProperties: false
+      required: [npc_id, name, entries_count, distinct_items, visits, sources, last_seen, repairs, positions_count, layer, target_build]
+      properties:
+        npc_id: { type: integer }
+        name: { type: [string, 'null'] }
+        entries_count: { type: integer, minimum: 0 }
+        distinct_items: { type: integer, minimum: 0 }
+        visits: { type: [integer, 'null'] }
+        sources: { type: [integer, 'null'] }
+        last_seen: { type: [string, 'null'] }
+        repairs: { type: boolean }
+        positions_count: { type: integer, minimum: 0 }
+        layer: { type: string }
+        target_build: { type: [string, 'null'] }
+    VendorIndexResponse:
+      type: object
+      additionalProperties: false
+      required: [kind, total, page, page_size, counts, rows, layers, attribution]
+      properties:
+        kind: { const: vendor_index }
+        total: { type: integer, minimum: 0 }
+        page: { type: integer, minimum: 1 }
+        page_size: { type: integer, minimum: 1 }
+        counts:
+          type: object
+          additionalProperties: { type: integer }
+        rows:
+          type: array
+          items: { $ref: '#/components/schemas/VendorIndexRow' }
+        layers:
+          type: object
+          additionalProperties: { type: string }
+        attribution: { type: string }
+    VendorStockRow:
+      type: object
+      additionalProperties: false
+      required: [item_id, name, stack, costs_raw, costs_decoded, client_buy_price, price_key5_match, entry_sources]
+      properties:
+        item_id: { type: integer }
+        name: { type: [string, 'null'] }
+        stack: { type: [integer, 'null'] }
+        costs_raw:
+          type: object
+          additionalProperties: { type: integer }
+        costs_decoded:
+          type: array
+          items: { $ref: '#/components/schemas/DecodedCost' }
+        client_buy_price: { type: [integer, 'null'] }
+        price_key5_match: { type: [boolean, 'null'] }
+        entry_sources: { type: [integer, 'null'] }
+    VendorPosition:
+      type: object
+      additionalProperties: false
+      required: [ui_map, map_x, map_y, world_x, world_y, zone_id]
+      properties:
+        ui_map: { type: [integer, 'null'] }
+        map_x: { type: [number, 'null'] }
+        map_y: { type: [number, 'null'] }
+        world_x: { type: [number, 'null'] }
+        world_y: { type: [number, 'null'] }
+        zone_id: { type: [integer, 'null'] }
+    VendorRecord:
+      allOf:
+        - $ref: '#/components/schemas/RecordBase'
+        - type: object
+          required: [stock, positions, attribution]
+          properties:
+            kind:
+              const: vendor
+            stock:
+              type: array
+              items: { $ref: '#/components/schemas/VendorStockRow' }
+            positions:
+              type: array
+              items: { $ref: '#/components/schemas/VendorPosition' }
+            attribution:
+              type: string
     DropSources:
       type: object
       additionalProperties: false
@@ -2764,6 +3235,99 @@ components:
           properties:
             kind:
               const: spell
+            taught_by:
+              $ref: '#/components/schemas/SpellTaughtBy'
+    TrainerIndexRow:
+      type: object
+      additionalProperties: false
+      required: [npc_id, name, eg_recorded, services_count, sources_players, last_seen, trainer_type, tradeskill, cjber_class, cjber_trainer_index, cjber_set_ids, cjber_confidence, layers]
+      properties:
+        npc_id: { type: integer }
+        name: { type: [string, 'null'] }
+        eg_recorded: { type: boolean }
+        services_count: { type: [integer, 'null'] }
+        sources_players: { type: [integer, 'null'] }
+        last_seen: { type: [string, 'null'] }
+        trainer_type: { type: [integer, 'null'] }
+        tradeskill: { type: [boolean, 'null'] }
+        cjber_class: { type: [string, 'null'] }
+        cjber_trainer_index: { type: [integer, 'null'] }
+        cjber_set_ids:
+          type: array
+          items: { type: integer }
+        cjber_confidence: { type: [string, 'null'] }
+        layers:
+          type: array
+          items: { type: string }
+    TrainerIndexResponse:
+      type: object
+      additionalProperties: false
+      required: [kind, total, page, page_size, rows, groups, layers, attribution]
+      properties:
+        kind: { const: trainer_index }
+        total: { type: integer, minimum: 0 }
+        page: { type: integer, minimum: 1 }
+        page_size: { type: integer, minimum: 1 }
+        rows:
+          type: array
+          items: { $ref: '#/components/schemas/TrainerIndexRow' }
+        groups:
+          type: object
+          additionalProperties: true
+        layers:
+          type: object
+          additionalProperties: { type: string }
+        attribution:
+          type: object
+          additionalProperties: { type: string }
+    TrainerRecord:
+      allOf:
+        - $ref: '#/components/schemas/RecordBase'
+        - type: object
+          required: [recorded, class_trainer, trainer_sets, annotations, layers, attribution]
+          properties:
+            kind: { const: trainer }
+            recorded: { type: [object, 'null'] }
+            class_trainer: { type: [object, 'null'] }
+            trainer_sets:
+              type: array
+              items: { type: object }
+            annotations: { type: object }
+            layers:
+              type: object
+              additionalProperties: { type: string }
+            attribution:
+              type: object
+              additionalProperties: { type: string }
+    SpellTaughtBy:
+      type: object
+      additionalProperties: false
+      required: [availability, recorded_count, class_count, set_count, recorded_rows, class_rows, set_rows, rows, layers, attribution]
+      properties:
+        availability:
+          type: string
+          enum: [available, empty, unavailable]
+        recorded_count: { type: integer, minimum: 0 }
+        class_count: { type: integer, minimum: 0 }
+        set_count: { type: integer, minimum: 0 }
+        recorded_rows:
+          type: array
+          items: { type: object }
+        class_rows:
+          type: array
+          items: { type: object }
+        set_rows:
+          type: array
+          items: { type: object }
+        rows:
+          type: array
+          items: { type: object }
+        layers:
+          type: object
+          additionalProperties: { type: string }
+        attribution:
+          type: object
+          additionalProperties: { type: string }
     QuestRecord:
       allOf:
         - $ref: '#/components/schemas/RecordBase'
@@ -3234,3 +3798,232 @@ components:
           type: object
         gaps:
           type: object
+        release:
+          $ref: '#/components/schemas/ReleaseBlock'
+    DiffSidePins:
+      type: object
+      description: One side of the diff, rendered from the artifact's diff_meta.
+      required: [product, build, version, build_key, locale, source, dbcache_status]
+      properties:
+        product:
+          type: [string, 'null']
+        build:
+          type: [string, 'null']
+        version:
+          type: [string, 'null']
+        build_key:
+          type: [string, 'null']
+        locale:
+          type: [string, 'null']
+        source:
+          type: [string, 'null']
+        dbcache_status:
+          type: string
+          description: applied = hotfixes applied; missing = build-only.
+    DiffObject:
+      type: object
+      required: [id, schema_version, live, era, tool_version, generated_from, stale_vs_manifest]
+      properties:
+        id:
+          type: string
+          description: Artifact identity (the attached file's stem), so consumers can pin responses.
+        schema_version:
+          type: string
+        live:
+          $ref: '#/components/schemas/DiffSidePins'
+        era:
+          $ref: '#/components/schemas/DiffSidePins'
+        tool_version:
+          type: string
+        generated_from:
+          type: object
+          properties:
+            artifacts:
+              type: array
+              items:
+                type: string
+        stale_vs_manifest:
+          type: boolean
+          description: True when the artifact's live pin is not the served manifest build (or the served build is unknown).
+    DiffKindCount:
+      type: object
+      required: [kind, only_live, only_era, changed, unchanged, total]
+      properties:
+        kind:
+          type: string
+          enum: [item, spell, quest, npc, object]
+        only_live:
+          type: integer
+        only_era:
+          type: integer
+        changed:
+          type: integer
+        unchanged:
+          type: integer
+        total:
+          type: integer
+    DiffFieldRow:
+      type: object
+      required: [kind, field, status, count]
+      properties:
+        kind:
+          type: string
+        field:
+          type: string
+        status:
+          type: string
+          enum: [changed, only-live, only-era]
+        count:
+          type: integer
+    DiffSummary:
+      type: object
+      required: [policy, diff, kinds, fields, skipped_tables, caveats]
+      properties:
+        policy:
+          type: string
+          enum: [live_only, live_vs_era]
+        diff:
+          $ref: '#/components/schemas/DiffObject'
+        kinds:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiffKindCount'
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiffFieldRow'
+        skipped_tables:
+          type: array
+          items:
+            type: string
+        caveats:
+          type: array
+          items:
+            type: string
+    DiffEntityRow:
+      type: object
+      required: [kind, entity_id, verdict, changed_fields]
+      properties:
+        kind:
+          type: string
+          enum: [item, spell, quest, npc, object]
+        entity_id:
+          type: string
+        verdict:
+          type: string
+          enum: [only_live, only_era, changed, unchanged]
+        changed_fields:
+          type: array
+          items:
+            type: string
+          description: Changed logical field NAMES only — the artifact stores hashes, never values.
+    DiffKindRows:
+      type: object
+      required: [policy, diff, kind, verdict, total, page, page_size, rows]
+      properties:
+        policy:
+          type: string
+          enum: [live_only, live_vs_era]
+        diff:
+          $ref: '#/components/schemas/DiffObject'
+        kind:
+          type: string
+          enum: [item, spell, quest, npc, object]
+        verdict:
+          type: string
+          enum: [all, only_live, only_era, changed, unchanged]
+        total:
+          type: integer
+        page:
+          type: integer
+        page_size:
+          type: integer
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiffEntityRow'
+    DataReleaseSummary:
+      type: object
+      required: [id, created_at, build, layers, diff_id]
+      properties:
+        id:
+          type: string
+          pattern: '^v\d{4}\.\d{1,2}\.\d{1,4}$'
+        created_at:
+          type: string
+        build:
+          type: object
+          properties:
+            version:
+              type: [string, 'null']
+            build_key:
+              type: [string, 'null']
+            product:
+              type: [string, 'null']
+            locale:
+              type: [string, 'null']
+        layers:
+          type: array
+          items:
+            type: object
+        diff_id:
+          type: [string, 'null']
+    DataReleaseIndex:
+      type: object
+      required: [releases, total, page, page_size]
+      properties:
+        releases:
+          type: array
+          items:
+            $ref: '#/components/schemas/DataReleaseSummary'
+        total:
+          type: integer
+        page:
+          type: integer
+        page_size:
+          type: integer
+    DataRelease:
+      type: object
+      description: The full release record, rendered verbatim from the private index.
+      required: [id, created_at, build, layers, diff, repin_trigger, policy]
+      properties:
+        id:
+          type: string
+          pattern: '^v\d{4}\.\d{1,2}\.\d{1,4}$'
+        created_at:
+          type: string
+        build:
+          type: object
+        layers:
+          type: array
+          items:
+            type: object
+        diff:
+          oneOf:
+            - type: object
+            - type: 'null'
+        repin_trigger:
+          type: string
+          enum: [build-pin-change, layer-reimport, rules-version-change, other]
+        policy:
+          type: object
+          properties:
+            diff_publish:
+              type: string
+              enum: [live_only, live_vs_era]
+    ReleaseBlock:
+      type: object
+      description: 'Additive manifest release block (one source: the private release index). Explicit nulls + note when unattached — never a fabricated id.'
+      properties:
+        id:
+          type: [string, 'null']
+        created_at:
+          type: [string, 'null']
+        policy:
+          type: [string, 'null']
+        diff_available:
+          type: boolean
+          description: True only when a diff is attached, the policy gate publishes it, and — when the release records a diff pin — it matches the attached artifact.
+        note:
+          type: string
+          description: Present when no release is recorded, or when the release diff pin does not match the attached artifact.

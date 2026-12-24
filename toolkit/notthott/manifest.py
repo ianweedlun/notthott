@@ -75,6 +75,7 @@ def build_manifest(
     api_available: bool | None = None,
     oracle_available: bool | None = None,
     oracle: dict[str, Any] | None = None,
+    release: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Canonical client-export manifest.
 
@@ -86,6 +87,9 @@ def build_manifest(
     (YELLOW-10-1): when the server runs with ``--oracle``, the manifest
     carries an ``oracle`` layer entry plus the ``{rules_version,
     generated_at}`` pin, so manifest layers agree with record layers.
+    ``release`` (DIFF-PAGE-BRIEF §6) is the additive data-release block
+    the serving process composes from the private release index; the CLI
+    passes neither, keeping the export-only manifest byte-unchanged.
     """
     m = _meta(conn)
     summary = summary or {}
@@ -162,4 +166,5 @@ def build_manifest(
             "tool_limitation": sum(1 for g in gaps if g["status"] == "tool-limitation"),
             "accepted": sum(1 for g in gaps if g["status"] == "accepted"),
         },
+        **({"release": release} if release is not None else {}),
     }

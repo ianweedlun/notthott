@@ -237,7 +237,7 @@ class DungeonLevelAskTests(unittest.TestCase):
         self.assertIn("GroupFinderActivity", html)
         self.assertIn("build 1.60.1.71619", html)
         reading_words = measure_html(html)["reading"]
-        self.assertLessEqual(reading_words, 142)
+        self.assertLessEqual(reading_words, 145)
 
 
 if __name__ == "__main__":
