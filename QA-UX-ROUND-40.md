@@ -167,3 +167,43 @@ _Placeholder for the orchestrator (append-only; do not edit §verdict above)._
 
 Every finding above names its deployed sha `941459a…` + build `1.60.1.71619` / key `2544a6cb…` / oracle
 rules 1.3, evidence gathered 2026-12-23–24 EST.
+
+## §Triage footer (orchestrator, 2026-12-23)
+
+_Adjudicated by the orchestrator (t_a4f16ff8, 2026-12-23). The dated §Verdict above is unchanged;
+this footer is append-only._
+
+**Verdict recorded: GREEN — accepted as the binding QA result.** The orchestrator independently
+re-ran the deploy gate: `check-sha.sh` on full sha
+`941459a85444a996846b8987a1087fab0e2ac6dd03d9ee3a1756c8dc9ead8d82` → **verdict MATCH**,
+origin/main == deploy.commit, `https://notthott.weedlun.me` HTTP 200. This closes the QA-38 REFUSED
+cycle with a GREEN re-attack; no owner escalation (the two-refusal rule never triggered).
+
+Adjudication of every finding:
+
+- **QA-38 RED-1 re-attack**: fixed and verified on the deployed build (15/15 valid item pages +
+  4/4 404s clean; plain `served client 1.60.1.71619` at all 3 former sites). Closed.
+- **GAP-YELLOW (name-anchored spell-cost ask dead end — e.g. "what is the mana cost of Frostbolt?"
+  routes to item.fact Tomes / identity-only answer; spell 116 exists, spell.fact live, no power-cost
+  field wired on the spell record)**: **CARDED** to the ask lane (implementation card for the
+  spell power-cost fact, eval rows first per FEATURES §5B rules) rather than silently dropped.
+  No fix in this round — missing depth, not a broken surface.
+
+**FEATURES.md flips executed per brief §7 (§6.A):** §5A line 379 (`Dungeon loot / drop sources`)
+and §5B line 398 (`Drop sources`) flipped from `wait-for-data` to **Delivered**, recording URL
+https://notthott.weedlun.me/items/14047, deployed sha
+`941459a85444a996846b8987a1087fab0e2ac6dd03d9ee3a1756c8dc9ead8d82`, `check-sha.sh` verdict MATCH,
+report `QA-UX-ROUND-40.md`, impeccable detector clean at both widths (10 runs, 0 blocking), and the
+exact counts with the honest-limits cell VISIBLE: no client loot table; Polestar records sources for
+1,774 items (38,105 rows, partial, no sample size); EG Link player-recorded samples for 773 items
+(545 rows, 1–3 players, 409/482 base sources <10 windows); 750 designed / 744 with chance on item
+14047, page capped at 100; 69 recorded rows / 66 base sources; 395 item_source conflicts;
+rules v1.3.
+
+**Heading reconciliation:** the §4 matrix has no drop row — the flipped rows are FEATURES.md §5A
+("A. Lookup depth after the 5 live kinds") line 379 and §5B ("B. Ask-with-graphics + new intents")
+line 398, recorded here explicitly rather than silently calling them §4 rows.
+
+The flips land as their own PR with this footer (docs-only; deployed after merge per the standing
+deploy-after-every-merge rule). This report is a dated evidence record and is not edited above the
+append line.
