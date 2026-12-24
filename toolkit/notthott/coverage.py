@@ -12,6 +12,14 @@ case: ``ok`` / ``missing`` / ``n-a``. Definitions are kind-level
 deployment availability (route dispatched + serving layer returns rows),
 not the probe's three-record markup sample; where the two differ
 (``media_model``) the definition below says so.
+
+Each cell also carries an additive ``disposition``
+(MEDIA-NA-DISPOSITION-BRIEF §4.5, ruled D1 ADOPT): ``null`` for ok,
+``data_absent`` for missing, ``held_pending_slice`` for n-a cells whose
+data is held and a slice is planned (the slice id rides in ``slice``),
+and ``by_design`` for n-a cells that are facet/kind scope statements.
+``status`` keeps its ok/missing/n-a enum; ``n_a_held`` /
+``n_a_by_design`` split the former n-a list beside ``missing``.
 """
 
 from __future__ import annotations
@@ -74,19 +82,26 @@ DEFINITIONS = {
     "record_api": "The per-record JSON route is dispatched and returns "
                   "records (reputation: the /api/v1/reputation "
                   "collection). Faction routes require the oracle layer.",
-    "media_icon": "Item records only: at least one Item row carries a "
-                  "nonzero IconFileDataID and an icons sidecar "
-                  "(--icons-dir) is configured, so record pages render "
-                  "/icons/ images instead of the '?' tile.",
-    "media_map": "Zone/NPC/object records only: qualifying map data "
-                 "exists in the serving layers (zone: a UiMapAssignment "
-                 "row for the area; npc/object: a row with spawns).",
-    "media_model": "Item/NPC records only: at least one record of the "
-                   "kind has an exported model in the sidecar manifest "
-                   "and renders the model section. Kind-level "
-                   "availability, not a 3-record sample.",
-    "media_tooltip": "Item/spell records only: the record template "
-                     "renders the tooltip card.",
+    "media_icon": "Record-page icon from a client icon FileDataID + the "
+                  "icon sidecar. Live for item; held for spell, item_set, "
+                  "npc (portrait/family). By design for quest/object/zone/"
+                  "faction/reputation (no per-record client icon field). "
+                  "Dungeon has an icon slot that is 0-populated in this "
+                  "build — see gap dungeon_icon_absent.",
+    "media_map": "Record-page map pins. Live for zone/npc/object; held for "
+                 "item (recorded sources), spell (trainer positions), "
+                 "quest (giver/finisher pins), dungeon (community-layer "
+                 "maps, 35/47). By design for item_set/faction/reputation "
+                 "(not geographic records).",
+    "media_model": "Exported 3D record model in the sidecar manifest. Live "
+                   "for item/npc; held for object (GameObjectDisplayInfo, "
+                   "1,181 reachable FDIDs). By design for spell/quest/zone/"
+                   "dungeon/item_set/faction/reputation (no record model).",
+    "media_tooltip": "Record-page hero tooltip card (in-game tooltip "
+                     "look). Live for item/spell; by design for other "
+                     "kinds. Hover/embeddable tooltips are a separate "
+                     "surface (/embed/tooltips.js) and already support "
+                     "item, spell, quest, npc and object.",
 }
 GAP_COUNTER_DEFINITIONS = {
     "total": "Entries in the gaps registry (toolkit/notthott/data/gaps.json) "
@@ -101,10 +116,261 @@ GAP_COUNTER_DEFINITIONS = {
                 "not_available rather than a fabricated record).",
 }
 STATUS_WORD = {"ok": "ok", "missing": "missing", "n-a": "n-a"}
+# Four-state presentation labels + CSS classes (MEDIA-NA-DISPOSITION-BRIEF
+# §4.5 table, ruled D1 ADOPT). ``status`` stays ok/missing/n-a.
+STATE_LABEL = {
+    "ok": "ok",
+    "missing": "missing",
+    "held_pending_slice": "n/a · held",
+    "by_design": "n/a · by design",
+}
+STATE_CLASS = {
+    "ok": "cov-ok",
+    "missing": "cov-missing",
+    "held_pending_slice": "cov-held",
+    "by_design": "cov-na-design",
+}
+# Disposition of the 32 former n-a media cells (brief §2–§5; ruled D1
+# + D6 ADOPT). Held cells cite the planned slice id from brief §3; the
+# by-design reasons are the brief's non-debt-shaped strings (§4); the one
+# genuine data gap points at its gaps-registry entry (brief §5).
+HELD_CELLS = {
+    "spell.media_icon": {
+        "slice": "D1-1",
+        "reason": "held: planned slice D1-1 (spell record icon)",
+        "evidence": "32,923 spells have SpellMisc.SpellIconFileDataID > 0; "
+                    "icons sidecar holds the PNGs (brief §3 D1-1)",
+    },
+    "item_set.media_icon": {
+        "slice": "D1-2",
+        "reason": "held: planned slice D1-2 (item-set icon)",
+        "evidence": "520/545 sets derive an icon from a member item; "
+                    "icons sidecar holds the PNGs (brief §3 D1-2)",
+    },
+    "spell.media_map": {
+        "slice": "D1-3",
+        "reason": "held: planned slice D1-3 (spell trainer map)",
+        "evidence": "703 spells in 867 trainer services with positioned "
+                    "trainers (2.1% of served spells; brief §3 D1-3)",
+    },
+    "npc.media_icon": {
+        "slice": "D1-4",
+        "reason": "held: planned slice D1-4 (NPC portrait/family icon)",
+        "evidence": "540/15,829 NPCs reachable: 34 portrait, 506 family "
+                    "icon (3.4%; brief §3 D1-4)",
+    },
+    "dungeon.media_map": {
+        "slice": "D1-5",
+        "reason": "held: planned slice D1-5 (dungeon map)",
+        "evidence": "35/47 dungeons have a community-layer map source "
+                    "(cjber); 12 honest empty (brief §3 D1-5)",
+    },
+    "quest.media_map": {
+        "slice": "D1-6",
+        "reason": "held: planned slice D1-6 (quest map)",
+        "evidence": "6,167/6,362 quests have a giver/finisher spawn or "
+                    "zone assignment (96.9%; brief §3 D1-6)",
+    },
+    "item.media_map": {
+        "slice": "D1-7",
+        "reason": "held: planned slice D1-7 (item source map)",
+        "evidence": "2,776/32,104 items have a mapped drop/vendor source "
+                    "(8.6%; brief §3 D1-7)",
+    },
+    "object.media_model": {
+        "slice": "D1-8",
+        "reason": "held: planned slice D1-8 (object model)",
+        "evidence": "6,208/14,716 objects resolve to 1,181 distinct "
+                    "GameObjectDisplayInfo FDIDs (brief §3 D1-8)",
+    },
+}
+BY_DESIGN_CELLS = {
+    "spell.media_model": {
+        "reason": "by design: no record model for spells; spell visual "
+                  "tables are FX attachments, not one record model",
+        "evidence": "SpellVisualEffectName / SpellVisualKitModelAttach / "
+                    "SpellXSpellVisual: many FX models per spell "
+                    "(brief §4.1)",
+    },
+    "quest.media_icon": {
+        "reason": "by design: no per-quest icon in client DB2 (QuestInfo "
+                  "has no icon field)",
+        "evidence": "install-wide 1,161-table DB2 scan: no per-quest icon "
+                    "field (brief §4.3)",
+    },
+    "quest.media_model": {
+        "reason": "by design: no record model for quests",
+        "evidence": "no model column or concept for quests in the 1,161 "
+                    "DB2 tables (brief §4.1)",
+    },
+    "quest.media_tooltip": {
+        "reason": "by design: record-page hero tooltip is item/spell; "
+                  "hover embed covers quest",
+        "evidence": "hover/embeddable tooltips (/embed/tooltips.js) "
+                    "support item, spell, quest, npc and object "
+                    "(brief §4.4)",
+    },
+    "npc.media_tooltip": {
+        "reason": "by design: no record-page hero tooltip card for NPCs; "
+                  "hover embed covers npc",
+        "evidence": "hover/embeddable tooltips support npc; record template "
+                    "hero is the NPC record (brief §4.4)",
+    },
+    "object.media_icon": {
+        "reason": "by design: no per-object icon in client DB2 "
+                  "(GameObjectArtKit is texture variations, no icon)",
+        "evidence": "install-wide 1,161-table DB2 scan: no per-object icon "
+                    "field (brief §4.3)",
+    },
+    "object.media_tooltip": {
+        "reason": "by design: no record-page hero tooltip card for "
+                  "objects; hover embed covers object",
+        "evidence": "hover/embeddable tooltips support object; record "
+                    "template hero is the object record (brief §4.4)",
+    },
+    "zone.media_icon": {
+        "reason": "by design: zones carry map art, no per-zone icon column",
+        "evidence": "AreaTable 1,421 / UiMap 60 have no icon field "
+                    "(brief §4.3)",
+    },
+    "zone.media_model": {
+        "reason": "by design: zone media is the map, not a record model",
+        "evidence": "no model column or concept for zones (brief §4.1)",
+    },
+    "zone.media_tooltip": {
+        "reason": "by design: no tooltip-card concept for zones",
+        "evidence": "record-page hero tooltip card is item/spell only "
+                    "(brief §4.4)",
+    },
+    "dungeon.media_model": {
+        "reason": "by design: dungeon media are map + encounters, no "
+                  "record model",
+        "evidence": "no model column or concept for dungeons (brief §4.1)",
+    },
+    "dungeon.media_tooltip": {
+        "reason": "by design: no tooltip-card concept for dungeons",
+        "evidence": "record-page hero tooltip card is item/spell only "
+                    "(brief §4.4)",
+    },
+    "item_set.media_map": {
+        "reason": "by design: item sets have no location of their own "
+                  "(only 18/545 reachable via members)",
+        "evidence": "member item locations are covered by item.media_map "
+                    "(brief §4.2)",
+    },
+    "item_set.media_model": {
+        "reason": "by design: no set model; members have item models",
+        "evidence": "no model column or concept for item sets "
+                    "(brief §4.1)",
+    },
+    "item_set.media_tooltip": {
+        "reason": "by design: no set tooltip card",
+        "evidence": "record-page hero tooltip card is item/spell only "
+                    "(brief §4.4)",
+    },
+    "faction.media_icon": {
+        "reason": "by design: Faction has no icon field in client DB2",
+        "evidence": "install-wide 1,161-table DB2 scan: Faction 253 has no "
+                    "icon; FactionGroup textures are not faction icons "
+                    "(brief §4.3)",
+    },
+    "faction.media_map": {
+        "reason": "by design: factions are not geographic records",
+        "evidence": "no location of their own (brief §4.2)",
+    },
+    "faction.media_model": {
+        "reason": "by design: no record model for factions",
+        "evidence": "no model column or concept for factions (brief §4.1)",
+    },
+    "faction.media_tooltip": {
+        "reason": "by design: no faction tooltip card",
+        "evidence": "record-page hero tooltip card is item/spell only "
+                    "(brief §4.4)",
+    },
+    "reputation.media_icon": {
+        "reason": "by design: same collection as faction; no icon field "
+                  "in client DB2",
+        "evidence": "install-wide 1,161-table DB2 scan: no reputation icon "
+                    "field (brief §4.3)",
+    },
+    "reputation.media_map": {
+        "reason": "by design: reputation is not a geographic record",
+        "evidence": "no location of its own (brief §4.2)",
+    },
+    "reputation.media_model": {
+        "reason": "by design: no record model for reputation",
+        "evidence": "no model column or concept for reputation "
+                    "(brief §4.1)",
+    },
+    "reputation.media_tooltip": {
+        "reason": "by design: no reputation tooltip card",
+        "evidence": "record-page hero tooltip card is item/spell only "
+                    "(brief §4.4)",
+    },
+}
+# Facet is meaningful for the kind but the datum is 0-populated in every
+# DB2 table of the pinned build → status missing, gap id in the reason
+# (brief §5, ruled D6 ADOPT).
+GAP_CELLS = {
+    "dungeon.media_icon": {
+        "gap": "dungeon_icon_absent",
+        "reason": "expected data absent: gap dungeon_icon_absent: "
+                  "LFGDungeons.IconTextureFileID 0/76 and "
+                  "DungeonEncounter.SpellIconFileID 0/403 in build "
+                  "1.60.1.71619",
+        "evidence": "install-wide 1,161-table DB2 scan found no other "
+                    "per-dungeon icon column; CASC/Lua/XML not enumerated "
+                    "(brief §5)",
+    },
+}
 
 
-def _cell(status: str, reason: str = "", evidence: str = "") -> dict:
-    return {"status": status, "reason": reason, "evidence": evidence}
+def _cell(status: str, reason: str = "", evidence: str = "",
+          *, disposition: str | None = None,
+          slice_id: str | None = None) -> dict:
+    return {
+        "status": status,
+        "reason": reason,
+        "evidence": evidence,
+        "disposition": disposition,
+        "slice": slice_id,
+    }
+
+
+def _classify_na_cell(kind: str, surface: str, cell: dict) -> None:
+    """Apply the ruled disposition to a non-ok cell (brief §4.5/D1+D6)."""
+    ref = f"{kind}.{surface}"
+    if ref in GAP_CELLS:
+        detail = GAP_CELLS[ref]
+        cell.update(status="missing", reason=detail["reason"],
+                    evidence=detail["evidence"], disposition="data_absent",
+                    slice=None)
+    elif ref in HELD_CELLS:
+        detail = HELD_CELLS[ref]
+        cell.update(reason=detail["reason"], evidence=detail["evidence"],
+                    disposition="held_pending_slice",
+                    slice=detail["slice"])
+    elif ref in BY_DESIGN_CELLS:
+        detail = BY_DESIGN_CELLS[ref]
+        cell.update(reason=detail["reason"], evidence=detail["evidence"],
+                    disposition="by_design", slice=None)
+    else:
+        cell["disposition"] = "data_absent"
+        cell["slice"] = None
+
+
+def _cell_state(cell: dict) -> str:
+    """Four-state key for the page: ok / missing / held / by_design."""
+    if cell["status"] == "ok":
+        return "ok"
+    if cell["status"] == "missing":
+        return "missing"
+    disp = cell.get("disposition")
+    if disp == "held_pending_slice":
+        return "held_pending_slice"
+    if disp == "by_design":
+        return "by_design"
+    return "missing"
 
 
 def _count(conn, sql: str) -> int | None:
@@ -287,6 +553,21 @@ def build_coverage(
                 "n-a", evidence="tooltip facet is item/spell-only here")
         matrix[kind] = {s: cells[s] for s in SURFACES}
 
+    # Apply the additive disposition (brief §4.5, D1/D6 ADOPT): ok -> null,
+    # missing -> data_absent, and the former n-a cells classified as
+    # held_pending_slice / by_design (dungeon.media_icon becomes missing).
+    for kind in KINDS:
+        for surface in SURFACES:
+            cell = matrix[kind][surface]
+            if cell["status"] == "ok":
+                cell["disposition"] = None
+                cell["slice"] = None
+            elif cell["status"] == "n-a":
+                _classify_na_cell(kind, surface, cell)
+            else:
+                cell["disposition"] = "data_absent"
+                cell["slice"] = None
+
     gap_entries = [
         {"id": str(g.get("id") or ""), "title": str(g.get("title") or ""),
          "layer": str(g.get("layer") or ""), "scope": str(g.get("scope") or ""),
@@ -302,6 +583,11 @@ def build_coverage(
     }
     summary = {s: sum(1 for k in KINDS for c in [matrix[k][s]]
                       if c["status"] == "ok") for s in SURFACES}
+
+    def _refs(pred) -> list[str]:
+        return [f"{k}.{s}" for k in KINDS for s in SURFACES
+                if pred(matrix[k][s])]
+
     return {
         "retrieved_at": retrieved_at,
         "build": dict(build),
@@ -321,8 +607,11 @@ def build_coverage(
         "definitions": dict(DEFINITIONS),
         "matrix": matrix,
         "ok_by_surface": summary,
-        "missing": [f"{k}.{s}" for k in KINDS for s in SURFACES
-                    if matrix[k][s]["status"] == "missing"],
+        "missing": _refs(lambda c: c["status"] == "missing"),
+        "n_a_held": _refs(lambda c: c["status"] == "n-a"
+                          and c["disposition"] == "held_pending_slice"),
+        "n_a_by_design": _refs(lambda c: c["status"] == "n-a"
+                               and c["disposition"] == "by_design"),
         "gaps": {
             "counts": gap_counts,
             "counter_definitions": dict(GAP_COUNTER_DEFINITIONS),
@@ -347,31 +636,70 @@ def render_coverage_html(report: dict) -> str:
     counts = report["counts"]
     head = "".join(
         f"<th>{escape(SURFACE_LABELS[s])}</th>" for s in SURFACES)
+    state_counts = {s: 0 for s in STATE_LABEL}
+    for kind in KINDS:
+        for surface in SURFACES:
+            state_counts[_cell_state(matrix[kind][surface])] += 1
     rows = []
     for kind in KINDS:
         count = counts.get(kind)
         count_text = f"{count:,}" if isinstance(count, int) else "unavailable"
-        cells = "".join(
-            f'<td><span class="cov-{matrix[kind][s]["status"]}">'
-            f'{STATUS_WORD[matrix[kind][s]["status"]]}</span></td>'
-            for s in SURFACES)
+        cells = []
+        for s in SURFACES:
+            state = _cell_state(matrix[kind][s])
+            cells.append(
+                f'<td><span class="{STATE_CLASS[state]}">'
+                f"{escape(STATE_LABEL[state])}</span></td>")
         rows.append(
-            f"<tr><th>{escape(kind)}</th><td>{count_text}</td>{cells}</tr>")
-    non_ok = []
-    for kind in KINDS:
-        for surface in SURFACES:
-            cell = matrix[kind][surface]
-            if cell["status"] == "ok":
-                continue
-            detail = cell["reason"] or cell["evidence"]
-            non_ok.append(
-                f"<tr><td><code>{escape(kind)}.{escape(surface)}</code></td>"
-                f"<td>{escape(cell['status'])}</td>"
-                f"<td>{escape(detail)}</td></tr>")
-    non_ok_html = (
-        "<table><tr><th>Cell</th><th>State</th><th>Reason / evidence</th></tr>"
-        + "".join(non_ok) + "</table>"
-    ) if non_ok else "<p>No missing cells: every in-scope surface is ok.</p>"
+            f"<tr><th>{escape(kind)}</th><td>{count_text}</td>"
+            f"{''.join(cells)}</tr>")
+
+    def non_ok_rows(state: str) -> list[str]:
+        out = []
+        for kind in KINDS:
+            for surface in SURFACES:
+                cell = matrix[kind][surface]
+                if _cell_state(cell) != state:
+                    continue
+                detail = cell["reason"] or cell["evidence"]
+                extra = (cell["evidence"]
+                         if cell["reason"] and cell["evidence"] else "")
+                extra_html = (
+                    f'<br><span class="muted">{escape(extra)}</span>'
+                    if extra else "")
+                out.append(
+                    f"<tr><td><code>{escape(kind)}.{escape(surface)}</code></td>"
+                    f'<td><span class="{STATE_CLASS[state]}">'
+                    f"{escape(STATE_LABEL[state])}</span></td>"
+                    f"<td>{escape(detail)}{extra_html}</td></tr>")
+        return out
+
+    def non_ok_table(state: str, empty_text: str) -> str:
+        table_rows = non_ok_rows(state)
+        if not table_rows:
+            return f'<p class="muted">{escape(empty_text)}</p>'
+        return (
+            '<div class="cov-scroll"><table class="cov-nonok">'
+            "<tr><th>Cell</th><th>State</th><th>Reason / evidence</th></tr>"
+            + "".join(table_rows) + "</table></div>")
+
+    missing_html = non_ok_table(
+        "missing",
+        "No missing cells: expected data is present for every in-scope "
+        "surface.")
+    held_html = non_ok_table(
+        "held_pending_slice",
+        "No held cells: no planned slice is pending on a non-ok surface.")
+    design_html = non_ok_table("by_design", "No by-design cells.")
+    legend_html = (
+        '<p class="cov-legend" aria-label="Cell state counts">'
+        f'<span class="cov-chip cov-ok">ok {state_counts["ok"]}</span>'
+        '<span class="cov-chip cov-na-design">n/a by design '
+        f'{state_counts["by_design"]}</span>'
+        '<span class="cov-chip cov-held">n/a held '
+        f'{state_counts["held_pending_slice"]}</span>'
+        '<span class="cov-chip cov-missing">missing '
+        f'{state_counts["missing"]}</span></p>')
     definition_rows = "".join(
         f"<tr><th>{escape(SURFACE_LABELS[s])}</th><td>{escape(DEFINITIONS[s])}</td></tr>"
         for s in SURFACES)
@@ -395,16 +723,20 @@ def render_coverage_html(report: dict) -> str:
 <h1>Coverage</h1>
 <p class="firstline coverage-firstline">What this deployment serves, kind by kind and surface by
 surface — measured live from the layers wired into this process, not copied
-from a dated sweep. <code>missing</code> is never dressed up as empty, and
-<code>n-a</code> means the facet does not apply to that kind here. Machine
-form: <a href="/api/v1/coverage">/api/v1/coverage</a>.</p>
-<section><h2>Kind × surface</h2>{prov}
+from a dated sweep. Machine form: <a href="/api/v1/coverage">/api/v1/coverage</a>.</p>
+<p class="coverage-firstline"><code>n/a · by design</code> means the facet does not apply to
+that kind — it is not a gap and not planned work. <code>n/a · held</code> means the data is
+held and a slice is planned (see the linked brief/slice). <code>missing</code> means expected
+data is absent; only <code>missing</code> enters the gaps registry.</p>
+<section><h2>Kind × surface</h2>{prov}{legend_html}
 <div class="cov-scroll"><table class="cov-table"><tr><th>Kind</th><th>Records</th>{head}</tr>{''.join(rows)}</table></div>
 <p class="muted coverage-firstline"><code>Records</code> is the row count in the layer serving
 that kind (client export, or oracle/world for quests, NPCs and objects;
 factions need the oracle layer). <code>unavailable</code> means that layer
 is not wired into this process — the count is unknown, not zero.</p></section>
-<section><h2>Missing and n-a cells</h2>{prov}{non_ok_html}</section>
+<section><h2>Missing (data absent / gaps)</h2>{prov}{missing_html}</section>
+<section><h2>Held — not yet surfaced (planned slices)</h2>{prov}{held_html}</section>
+<section><h2>N/A by design (no work planned)</h2>{prov}{design_html}</section>
 <section><h2>What each surface means</h2>{prov}
 <table class="cov-defs">{definition_rows}</table></section>
 <section><h2>Manifest gaps</h2>{prov}
@@ -422,10 +754,19 @@ coverage</a>; this page carries counts and states only.</p></section>
 .cov-scroll {{ overflow-x: auto; }}
 .cov-table th {{ width: auto; white-space: nowrap; overflow-wrap: normal; }}
 .cov-table td {{ overflow-wrap: normal; }}
+.cov-nonok {{ width: 100%; }}
+.cov-nonok th, .cov-nonok td {{ vertical-align: top; }}
+.cov-nonok td:nth-child(-n+2) {{ white-space: nowrap; }}
+.cov-nonok td:last-child {{ overflow-wrap: anywhere; }}
 .cov-ok {{ color: #7bc47f; font-weight: 600; }}
 .cov-missing {{ color: #e0a458; font-weight: 600; }}
-.cov-n-a {{ color: var(--muted); }}
-.cov-defs td {{ max-width: 52ch; }}
-@media (max-width: 520px) {{ .cov-table th, .cov-table td {{ padding: 6px 7px; font-size: 12px; }} }}
+.cov-held {{ color: var(--spell); font-weight: 600; }}
+.cov-na-design {{ color: var(--muted); }}
+.cov-legend {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 12px; }}
+.cov-chip {{ font-family: var(--mono); font-size: 12px; border: 1px solid var(--line2); border-radius: 999px; padding: 2px 10px; background: var(--panel); }}
+.cov-defs {{ max-width: 580px; width: 100%; }}
+.cov-defs th {{ width: 140px; }}
+.cov-defs td {{ overflow-wrap: anywhere; }}
+@media (max-width: 520px) {{ .cov-table th, .cov-table td {{ padding: 6px 7px; font-size: 12px; }} .cov-nonok {{ min-width: 460px; }} }}
 </style>
 """
