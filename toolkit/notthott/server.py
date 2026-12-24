@@ -6474,7 +6474,82 @@ def _ask_view_html(view: object, map_art_dir: str = "") -> str:
         return _ask_map_html(view, map_art_dir)
     if view.get("kind") == "rare":
         return _ask_rare_html(view)
+    if view.get("kind") == "item_sources":
+        return _ask_item_sources_html(view)
     return ""
+
+
+def _ask_item_sources_html(view: dict) -> str:
+    """Server-rendered item drop-source tables (degrades to plain HTML with JS off)."""
+    if not isinstance(view, dict) or view.get("kind") != "item_sources":
+        return ""
+    item = view.get("item") or {}
+    item_id = item.get("id")
+    item_name = str(item.get("name") or f"item #{item_id}")
+    avail = str(view.get("availability") or "empty")
+    designed = view.get("designed") or []
+    recorded = view.get("recorded") or []
+    pins = view.get("layer_pins") or {}
+    polestar = pins.get("world:polestar") or {}
+    eglink = pins.get("world:eglink") or {}
+
+    if avail in ("empty", "unavailable") and not designed and not recorded:
+        return ""
+
+    def _source_link(row: dict) -> str:
+        skind = str(row.get("source_kind") or "npc")
+        sid = row.get("source_id")
+        sname = row.get("source_name")
+        label = str(sname) if sname else f"{skind} #{sid}"
+        route = {"npc": "npcs", "object": "objects", "item": "items"}.get(skind)
+        if route and sid is not None:
+            return f'<a href="/{route}/{int(sid)}">{escape(label)}</a>'
+        return escape(label)
+
+    parts: list[str] = ['<div class="sources-ask">']
+    if designed:
+        p_build = escape(str(polestar.get("build") or "unknown"))
+        rows_html = "".join(
+            "<tr><td>"
+            + _source_link(r)
+            + f"</td><td>{escape(str(r.get('source_kind') or ''))}</td>"
+            + '<td class="num">'
+            + (f"{r['chance']:g}%" if r.get("chance") is not None else "chance not recorded")
+            + "</td></tr>"
+            for r in designed
+        )
+        parts.append(
+            f"<h3>Designed drop sources (world:polestar {p_build})</h3>"
+            '<div class="sources-tablewrap"><table class="sources-table">'
+            "<thead><tr><th>Source</th><th>Type</th><th>Chance</th></tr></thead>"
+            f"<tbody>{rows_html}</tbody></table></div>"
+        )
+    if recorded:
+        e_build = escape(str(eglink.get("build") or "unknown"))
+        rows_html = "".join(
+            "<tr><td>"
+            + _source_link(r)
+            + f"</td><td>{escape(str(r.get('context') or '—'))}</td>"
+            + f'<td class="num">{escape(str(r.get("windows") if r.get("windows") is not None else "—"))}</td>'
+            + f'<td class="num">{escape(str(r.get("drops") if r.get("drops") is not None else "—"))}</td>'
+            + '<td class="num">'
+            + (f"{r['chance']:g}%" if r.get("chance") is not None else "—")
+            + "</td></tr>"
+            for r in recorded
+        )
+        parts.append(
+            f"<h3>Player-recorded samples (world:eglink {e_build})</h3>"
+            '<div class="sources-tablewrap"><table class="sources-table">'
+            "<thead><tr><th>Source</th><th>Context</th><th>Windows</th><th>Drops</th><th>Sample chance</th></tr></thead>"
+            f"<tbody>{rows_html}</tbody></table></div>"
+        )
+    if item_id is not None:
+        parts.append(
+            f'<p class="muted" style="margin-top:8px">Full drop-source record: '
+            f'<a href="/items/{int(item_id)}#sources">/items/{int(item_id)}#sources</a>.</p>'
+        )
+    parts.append("</div>")
+    return "".join(parts)
 
 
 def _route_has_art(map_art_dir: str, uimap_id: object) -> bool:
@@ -7438,6 +7513,55 @@ def _ask_diff_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, l
     return main, body, trace
 
 
+def _ask_item_sources_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
+    entity = result.get("entity") or {}
+    view = result.get("view") or {}
+    item_id = entity.get("id")
+    item_name = str(entity.get("name") or f"item #{item_id}")
+    avail = str(view.get("availability") or "empty")
+    counts = view.get("counts") or {}
+    layers = view.get("layers") or {}
+    pins = view.get("layer_pins") or {}
+    polestar = pins.get("world:polestar") or {}
+    eglink = pins.get("world:eglink") or {}
+    p_build = str(polestar.get("build") or "unknown")
+    e_build = str(eglink.get("build") or "unknown")
+    p_items = int(polestar.get("items_count") or 0)
+    e_items = int(eglink.get("items_count") or 0)
+
+    trace = [f"item · {item_name} · {item_id}"] if item_id is not None else ["item · unresolved"]
+    trace.append(f"drop_sources · availability {avail}")
+    trace.append(f"layer · world:polestar · {layers.get('world:polestar', 'unavailable')} · build {p_build}")
+    trace.append(f"layer · world:eglink · {layers.get('world:eglink', 'unavailable')} · build {e_build}")
+    trace.append(f"build · {build.get('version')}")
+    trace.append(f"hotfix · {hotfix.get('status')}")
+
+    if avail == "unavailable":
+        return (
+            f"{item_name} — drop sources unavailable",
+            "Oracle drop-source layers are not attached in this runtime; this is not a claim that the item does not drop.",
+            trace,
+        )
+    if avail == "empty":
+        return (
+            f"No drop source recorded for {item_name}",
+            f"No drop source recorded in either wired layer (world:polestar {p_build}, world:eglink {e_build}). "
+            f"This is not a claim that the item does not drop: Polestar records sources for {p_items:,} items and EG Link samples {e_items:,}.",
+            trace,
+        )
+    designed_n = int(counts.get("designed") or 0)
+    designed_chance = int(counts.get("designed_with_chance") or 0)
+    recorded_n = int(counts.get("recorded_rows") or 0)
+    recorded_base = int(counts.get("recorded_base_sources") or 0)
+    main = f"{item_name}: {designed_n} designed, {recorded_n} recorded drop sources"
+    body = (
+        f"Designed (world:polestar {p_build}): {designed_n} ({designed_chance} with chance). "
+        f"Player-recorded (world:eglink {e_build}): {recorded_n} rows across {recorded_base} base sources. "
+        "Recorded sources only — not a complete loot table."
+    )
+    return main, body, trace
+
+
 def _ask_route_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
     route = result.get("route") or {}
     view = result.get("view") or {}
@@ -7746,6 +7870,8 @@ def _ask_projection(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Co
         main, body, trace = _ask_item_set_view(result, build, hotfix)
     elif intent == "diff":
         main, body, trace = _ask_diff_view(result, build, hotfix)
+    elif status in ("answered", "partial") and intent == "item.sources":
+        main, body, trace = _ask_item_sources_view(result, build, hotfix)
     elif status in ("answered", "partial") and intent in ("compare.items", "compare.spells"):
         main, body, trace = _ask_compare_view(result, build, hotfix)
     elif intent == "rank.items" and status in ("answered", "not_found"):

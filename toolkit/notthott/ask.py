@@ -12,7 +12,7 @@ import re
 import sqlite3
 from typing import Any
 
-from . import schema
+from . import held_drops, schema
 from .zone_map import (_art_geometry, _flight_area_ids, _flight_pins,
                        _norm_area_name, _rare_commit, resolve_zone,
                        world_source_label, world_to_uimap_pct)
@@ -450,6 +450,72 @@ def _resolve_id(conn: sqlite3.Connection, kind: str, ident: int) -> dict[str, An
     return {"status": "ok", "record": rec}
 
 
+_SPELL_RANK_SUFFIX_RE = re.compile(
+    r"^(?P<name>.+?)\s*(?:\(\s*rank\s*(?P<paren>\d+)\s*\)|\brank\s+(?P<word>\d+)|\br(?P<short>\d+))\s*$",
+    re.IGNORECASE,
+)
+_SPELL_RANK_PREFIX_RE = re.compile(
+    r"^rank\s+(?P<rank>\d+)\s+(?:of\s+)?(?P<name>.+?)\s*$",
+    re.IGNORECASE,
+)
+_SPELL_RANK_ONLY_RE = re.compile(
+    r"^(?:rank\s*|r)(?P<rank>\d+)$",
+    re.IGNORECASE,
+)
+
+
+def _parse_spell_rank(fragment: str) -> tuple[str, int] | None:
+    """Parse ``<name> rank N``, ``<name> (Rank N)``, ``<name> R<N>``, or ``rank N <name>``."""
+    cleaned = fragment.strip(" ?.")
+    if not cleaned:
+        return None
+    m = _SPELL_RANK_SUFFIX_RE.match(cleaned)
+    if m:
+        rank_str = m.group("paren") or m.group("word") or m.group("short")
+        rank_num = int(rank_str)
+        name = re.sub(r"\s+", " ", m.group("name")).strip(" -:")
+        if name and rank_num >= 1:
+            return (name, rank_num)
+    m = _SPELL_RANK_PREFIX_RE.match(cleaned)
+    if m:
+        rank_num = int(m.group("rank"))
+        name = re.sub(r"\s+", " ", m.group("name")).strip(" -:")
+        if name and rank_num >= 1:
+            return (name, rank_num)
+    return None
+
+
+def _resolve_spell_named_rank(
+    conn: sqlite3.Connection, base_name: str, rank_num: int
+) -> dict[str, Any]:
+    """Resolve exact ``SpellName.Name_lang`` + ``Spell.NameSubtext_lang`` ('Rank N')."""
+    subtext = f"Rank {rank_num}"
+    rows = conn.execute(
+        """
+        SELECT s.ID, n.Name_lang AS name
+        FROM Spell s
+        JOIN SpellName n ON n.ID = s.ID
+        WHERE LOWER(TRIM(n.Name_lang)) = LOWER(TRIM(?))
+          AND LOWER(TRIM(COALESCE(s.NameSubtext_lang, ''))) = LOWER(?)
+        ORDER BY s.ID
+        """,
+        (base_name, subtext),
+    ).fetchall()
+    if len(rows) == 1:
+        rec = schema.spell(conn, rows[0]["ID"])
+        if rec["availability"] == "not_available":
+            return {"status": "not_found", "reason": "spell_not_found"}
+        return {"status": "ok", "record": rec}
+    if len(rows) > 1:
+        return {
+            "status": "ambiguous",
+            "candidates": _candidate_records(
+                conn, "spell", [{"id": row["ID"]} for row in rows]
+            ),
+        }
+    return {"status": "not_found", "reason": "spell_not_found"}
+
+
 def _resolve_one(
     conn: sqlite3.Connection, kind: str, query: str
 ) -> dict[str, Any]:
@@ -470,6 +536,11 @@ def _resolve_one(
     if bare is not None:
         return _resolve_id(conn, kind, bare)
 
+    if kind == "spell":
+        parsed_rank = _parse_spell_rank(fragment)
+        if parsed_rank is not None:
+            return _resolve_spell_named_rank(conn, parsed_rank[0], parsed_rank[1])
+
     resolved = _resolve_fragment(conn, kind, fragment)
     if resolved["status"] != "not_found":
         return resolved
@@ -479,6 +550,10 @@ def _resolve_one(
     # entity is accepted; ambiguity is reported, never resolved by preference.
     leading = _split_leading_field(fragment, kind)
     if leading is not None and leading != fragment:
+        if kind == "spell":
+            parsed_rank = _parse_spell_rank(leading)
+            if parsed_rank is not None:
+                return _resolve_spell_named_rank(conn, parsed_rank[0], parsed_rank[1])
         bare = _bare_id(leading)
         resolved = (
             _resolve_id(conn, kind, bare)
@@ -1080,7 +1155,20 @@ def _compare_items(
     left_query, right_query = parts
     left_is_spell = bool(re.search(r"\bspell\b", left_query, re.IGNORECASE))
     right_is_spell = bool(re.search(r"\bspell\b", right_query, re.IGNORECASE))
-    if left_is_spell and right_is_spell:
+    left_rank = _parse_spell_rank(_name_fragment(left_query))
+    right_rank = _parse_spell_rank(_name_fragment(right_query))
+    if left_rank is not None and right_rank is None:
+        m_rank_only = _SPELL_RANK_ONLY_RE.match(right_query.strip(" ?."))
+        if m_rank_only:
+            right_query = f"{left_rank[0]} rank {int(m_rank_only.group('rank'))}"
+            parts = (left_query, right_query)
+            right_rank = (left_rank[0], int(m_rank_only.group("rank")))
+    if (
+        (left_is_spell and right_is_spell)
+        or (left_rank is not None and right_rank is not None)
+        or (left_rank is not None and right_is_spell)
+        or (left_is_spell and right_rank is not None)
+    ):
         return _compare_entities(conn, query, "spell", session, parts=parts)
     if left_is_spell != right_is_spell:
         return _base_response("compare.items", status="clarify", reason="mixed_entity_types_not_supported")
@@ -4322,6 +4410,184 @@ def _followup_answer(
     return _answer_record(conn, kind, rec, text, f"{kind}.fact")
 
 
+_ITEM_SOURCES_PATTERNS = (
+    re.compile(r"^where\s+(?:does|do)\s+(?P<target>.+?)\s+drop(?:\s+from)?\s*[?.]*$", re.IGNORECASE),
+    re.compile(r"^(?:what|who|which\s+(?:mobs?|npcs?|creatures?|bosses?|enemies?))\s+drops?\s+(?P<target>.+?)\s*[?.]*$", re.IGNORECASE),
+    re.compile(r"^(?:drop\s+sources?|drops?)\s+(?:for|of)\s+(?P<target>.+?)\s*[?.]*$", re.IGNORECASE),
+)
+_ITEM_SOURCES_EXPLICIT_ITEM_FIELD_RE = re.compile(
+    r"\b(?:item\s+level|ilvl|itemlevel|required\s+level|req(?:uired)?\s+level|"
+    r"quality(?:\s+id)?|inventory\s+type|sell\s+price|buy\s+price)\b",
+    re.IGNORECASE,
+)
+_NON_SPELL_RANK_GUARD_RE = re.compile(
+    r"\b(?:who\s+(?:teaches|trains|sells)|where\s+(?:can\s+i\s+buy|do\s+i\s+(?:train|buy)))\b",
+    re.IGNORECASE,
+)
+
+
+def _parse_item_sources_query(query: str) -> str | None:
+    text = query.strip()
+    if not text:
+        return None
+    for pattern in _ITEM_SOURCES_PATTERNS:
+        m = pattern.match(text)
+        if m:
+            target = m.group("target").strip(" ?.")
+            if target:
+                return target
+    return None
+
+
+def _item_sources_answer(
+    conn: sqlite3.Connection,
+    target_query: str,
+    oracle_conn: sqlite3.Connection | None = None,
+) -> dict[str, Any]:
+    resolved = _resolve_one(conn, "item", target_query)
+    if resolved["status"] != "ok":
+        return _base_response(
+            "item.sources",
+            status=resolved["status"],
+            reason=resolved.get("reason") or ("item_not_found" if resolved["status"] == "not_found" else None),
+            candidates=resolved.get("candidates"),
+            suggestions=_suggestions(conn, target_query, "item") if resolved["status"] == "not_found" else None,
+        )
+    rec = resolved["record"]
+    item_id = int(rec["id"])
+    item_name = str(rec["fields"].get("name") or f"item #{item_id}")
+    ctx = held_drops.item_drop_sources_context(
+        oracle_conn, item_id, client_conn=conn, client_build=rec.get("build")
+    )
+    api = ctx["api"]
+    meta = ctx["meta"]
+    names = ctx["source_names"]
+    avail = str(api["availability"])
+    counts = api["counts"]
+
+    if avail == "unavailable":
+        status = "partial"
+        reason: str | None = str(meta.get("reason") or "drop_sources_unavailable")
+        missing = ["drop_sources"]
+        gap_pairs: list[tuple[str, int | None]] = [(reason, None)]
+    elif avail == "empty":
+        status = "partial"
+        reason = "drop_sources_not_recorded"
+        missing = ["drop_sources"]
+        gap_pairs = [("drop_sources_not_recorded", 0)]
+    elif avail == "partial":
+        status = "partial"
+        reason = None
+        missing = []
+        no_chance = counts["designed"] - counts["designed_with_chance"]
+        gap_pairs = [("chance_not_recorded", no_chance)] if no_chance > 0 else []
+    else:
+        status = "answered"
+        reason = None
+        missing = []
+        gap_pairs = []
+
+    cap = held_drops.CAP_ROWS
+    designed_rows = [
+        {**d, "source_name": names.get((d["source_kind"], d["source_id"]))}
+        for d in api["designed"][:cap]
+    ]
+    recorded_rows = [
+        {**d, "source_name": names.get((d["source_kind"], d["source_id"]))}
+        for d in api["recorded"][:cap]
+    ]
+    combined_rows: list[dict[str, Any]] = []
+    for d in designed_rows:
+        combined_rows.append({"tier": "designed", **d})
+    for d in recorded_rows:
+        if len(combined_rows) >= cap:
+            break
+        combined_rows.append({"tier": "recorded", **d})
+
+    prov_labels: list[str] = []
+    if api["layers"].get("world:polestar") == "available":
+        prov_labels.append(f"world:polestar ({meta.get('polestar_build') or 'unknown'})")
+    if api["layers"].get("world:eglink") == "available":
+        prov_labels.append(f"world:eglink ({meta.get('eg_build') or 'unknown'})")
+
+    if avail == "empty":
+        alt = (
+            f"No drop source recorded for {item_name}; "
+            f"this is not a claim that the item does not drop."
+        )
+    elif avail == "unavailable":
+        alt = f"Drop sources unavailable for {item_name}."
+    else:
+        alt = (
+            f"{item_name}: {counts['designed']} designed, "
+            f"{counts['recorded_rows']} recorded drop sources"
+        )
+
+    view = {
+        "kind": "item_sources",
+        "cap": cap,
+        "item": {"id": item_id, "name": item_name},
+        "availability": avail,
+        "counts": counts,
+        "layers": api["layers"],
+        "layer_pins": {
+            "world:polestar": {
+                "build": meta.get("polestar_build"),
+                "commit": meta.get("polestar_commit"),
+                "retrieved_at": meta.get("polestar_retrieved_at"),
+                "items_count": meta.get("polestar_items_count"),
+            },
+            "world:eglink": {
+                "build": meta.get("eg_build"),
+                "commit": meta.get("eg_commit"),
+                "retrieved_at": meta.get("eg_retrieved_at"),
+                "items_count": meta.get("eg_items_count"),
+                "base_sources_count": meta.get("eg_base_sources_count"),
+            },
+            "client_build": meta.get("client_build"),
+            "rules_version": meta.get("rules_version"),
+        },
+        "designed": designed_rows,
+        "recorded": recorded_rows,
+        "conflicts": api["conflicts"],
+        "rows": combined_rows,
+        "total_matching": len(api["designed"]) + len(api["recorded"]),
+        "truncated": len(api["designed"]) > cap or len(api["recorded"]) > cap,
+        "gaps": _view_gap_list(gap_pairs),
+        "provenance": prov_labels,
+        "alt": alt[:240],
+    }
+
+    response = _base_response("item.sources", [rec], status=status, reason=reason)
+    response.update(
+        {
+            "entity": {"kind": "item", "id": item_id, "name": item_name},
+            "fields": {
+                "name": item_name,
+                "availability": avail,
+                "designed_count": counts["designed"],
+                "designed_with_chance": counts["designed_with_chance"],
+                "recorded_rows": counts["recorded_rows"],
+                "recorded_base_sources": counts["recorded_base_sources"],
+                "recorded_items_with_samples": counts["recorded_items_with_samples"],
+            },
+            "missing": missing,
+            "empty_text": [],
+            "view": view,
+            "provenance": {
+                "drop_sources": {
+                    "source": "oracle:oracle_item_sources",
+                    "rules_version": meta.get("rules_version"),
+                    "layers": api["layers"],
+                    "polestar_build": meta.get("polestar_build"),
+                    "eg_build": meta.get("eg_build"),
+                }
+            },
+        }
+    )
+    return response
+
+
 def _dispatch(
     conn: sqlite3.Connection, text: str, session: dict[str, Any] | None = None, world_conn: sqlite3.Connection | None = None,
     oracle_conn: sqlite3.Connection | None = None,
@@ -4346,6 +4612,11 @@ def _dispatch(
     parsed_chain = _parse_chain_query(text)
     if parsed_chain is not None:
         return _chain_answer(conn, parsed_chain, world_conn)
+    # Item drop-source intent preempts locate so "Where does Linen Cloth drop?"
+    # resolves to drop_sources rather than map_locate.
+    parsed_item_sources = _parse_item_sources_query(text)
+    if parsed_item_sources is not None:
+        return _item_sources_answer(conn, parsed_item_sources, oracle_conn=oracle_conn)
     # Locate intent likewise preempts the world-cue, area, and item
     # fallbacks: "where is Jitters" is a map answer, not an item miss, and
     # "what do I kill for quest 9" is a locate view, not a quest fact.
@@ -4389,6 +4660,16 @@ def _dispatch(
         return _item_answer(conn, text)
     if re.search(SPELL_FIELDS["power_cost"], lowered, flags=re.IGNORECASE):
         return _spell_answer(conn, text)
+    if (
+        not _ITEM_SOURCES_EXPLICIT_ITEM_FIELD_RE.search(lowered)
+        and not _NON_SPELL_RANK_GUARD_RE.search(lowered)
+    ):
+        frag = _name_fragment(text)
+        if _parse_spell_rank(frag) is not None:
+            return _spell_answer(conn, text)
+        leading = _split_leading_field(frag, "spell")
+        if leading is not None and _parse_spell_rank(leading) is not None:
+            return _spell_answer(conn, text)
     # "What does X do?" with no type keyword: try spells first (effects are the
     # common reading), and only fall back to an item when the spell lookup is a
     # clean miss and the name resolves to exactly one item. Ambiguity is never

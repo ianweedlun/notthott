@@ -1,0 +1,31 @@
+query,intent,entity_kind,entity_id,field,expected_status,expected_value,expected_missing,expected_empty_text,expected_event,expected_candidate_ids,expected_session_entity,setup,reset,chain,expected_reason,search_term,notes
+What is the item level of item 19019?,item.fact,item,19019,item_level,answered,80,,,,,,,,,,,identify.item.attribute: new entity (Thunderfury); ilvl from client:ItemSparse.ItemLevel.
+What is the quality of item 14047?,item.fact,item,14047,quality_id,answered,1,,,,,,,,,,,identify.item.attribute: quality enum from client:ItemSparse.OverallQualityID (1=common).
+What is the inventory type of item 14047?,item.fact,item,14047,inventory_type,answered,0,,,,,,,,,,,"identify.item.attribute: inventory_type 0 = non-equip trade good; enum shown as ID, not guessed label."
+What is the description of item 14047?,item.fact,item,14047,description,partial,,,description,,,,,,,,,"identify.item.description: empty string in export -> partial + empty_text (present-empty), NOT missing."
+What is the description of item 17?,item.fact,item,17,description,partial,,description,,,,,,,,,,"identify.item.description: null in export -> partial + missing (absent), distinct from empty."
+What does spell 1020 do?,spell.fact,spell,1020,description,answered,"Protects the paladin from all damage and spells for $d, but reduces all damage you deal by $s3%.  Applies Forbearance for $25771d. Cannot be cast while Forbearance is active.",,,,,,,,,,,identify.spell.effect: Divine Shield Rank 2 raw template text; placeholders stay raw.
+What does spell 21992 do?,spell.fact,spell,21992,description,answered,"Blasts your enemy with lightning, dealing $s2 Nature damage and then jumping to additional nearby enemies.  Each jump reduces that victim's Nature resistance by $s1. Affects $x1 targets. Your primary target is also consumed by a cyclone, slowing its attack speed by $27648s1% for $d.",,,,,,,,,,,identify.spell.effect: Thunderfury template text; unwired tokens stay explicit.
+Tell me about spell 116.,spell.fact,spell,116,name,answered,Frostbolt,,,,,,,,,,,identify.spell.effect: phrasing variant ('Tell me about spell N').
+Tell me about quest 93.,quest.fact,quest,93,title,answered,Dusky Crab Cakes,,,,,,,,,,,identify.quest.summary: new entity (Dusky Crab Cakes); world:questie title.
+Tell me about quest 5.,quest.fact,quest,5,zone_name,answered,Duskwood,,,,,,,,,,,identify.quest.summary: ID-anchored phrasing; zone from client:AreaTable.
+Tell me about NPC 66.,npc.fact,npc,66,zone_name,answered,Elwynn Forest,,,,,,,,,,,identify.npc.summary: vendor NPC summary; zone_name from client:AreaTable.
+Tell me about NPC 272.,npc.fact,npc,272,level,answered,30,,,,,,,,,,,"identify.npc.summary: quest-giver NPC; level is text in world:questie, returned as string."
+Tell me about object 33.,object.fact,object,33,zone_name,answered,Westfall,,,,,,,,,,,identify.object.summary: object zone; linked quest data present in fields.
+Tell me about object 32.,object.fact,object,32,name,answered,Sunken Chest,,,,,,,,,,,identify.object.summary: object name resolution.
+who gives quest 93?,quest.fact,quest,93,title,answered,Dusky Crab Cakes,,,,,,,,,,,source.quest.giver: status/intent/entity assert; giver (Chef Grual #272) is in fields.givers (nested; no runner column).
+who gives quest 5?,quest.fact,quest,5,title,answered,Jitters' Growling Gut,,,,,,,,,,,source.quest.giver: giver Jitters #288 in fields.givers (nested).
+What is the required level of item 19019?,item.fact,item,19019,required_level,answered,60,,,,,,,,,,,requirement.item.required_level: client:ItemSparse.RequiredLevel.
+What is the required level of item 14047?,item.fact,item,14047,required_level,answered,0,,,,,,,,,,,"requirement.item.required_level: 0 rendered as 0, not blank."
+What is the required level of item 17?,item.fact,item,17,required_level,partial,,required_level,,,,,,,,,,requirement.item.required_level: partial record -> missing required_level (null in export).
+What is the level of quest 93?,quest.fact,quest,93,level,answered,20,,,,,,,,,,,requirement.quest.level: world:questie level.
+What is the level of quest 66?,quest.fact,quest,66,level,answered,28,,,,,,,,,,,requirement.quest.level: The Legend of Stalvan level 28 (distinct from required level in client).
+what level is the Deadmines?,dungeon.level,dungeon,36,min_level,answered,17,,,,,,,,,,,requirement.dungeon.level_range: GroupFinderActivity MinLevel; 'what level is' phrasing.
+what level should I be for Shadowfang Keep?,dungeon.level,dungeon,33,max_level_suggestion,answered,30,,,,,,,,,,,requirement.dungeon.level_range: max level suggestion; second dungeon.
+what level should I be for Gnomeregan?,dungeon.level,dungeon,90,,partial,,min_level;max_level_suggestion;max_players,,,,,,,,,,"requirement.dungeon.level_range: partial — GroupFinderActivity rows exist (29-38 Normal, 40-49 10-Player) but top-level fields null; honest partial."
+Best plate chest for level 45.,rank.items,item,19822;19825;15413;12895;12106,item_level,answered,65,,,,,,,,,,,howmany.rank.items: same filter family as eval-04 'level 40' with cap 45; ties keep ID order (cap 5).
+Best plate chest for level 50.,rank.items,item,19822;19825;15413;12895;12106,item_level,answered,65,,,,,,,,,,,"howmany.rank.items: level 50 variant; same top 5, total_matching grows 44 -> 56."
+Compare item 44 and item 121.,compare.items,item,44;121,item_level,answered,1,,,,,,,,,,,compare.items: new pair; all shared fields present.
+Compare item 14047 and item 2320.,compare.items,item,14047;2320,item_level,answered,50,,,,,,,,,,,compare.items: new pair; shared fields include inventory_type 0.
+Compare spell 116 and spell 143.,compare.spells,spell,116;143,subtext,answered,Rank 1,,,,,,,,,,,compare.spells: name/rank pair by ID (Frostbolt Rank 1 vs Fireball Rank 1).
+Compare spell 56 and spell 720.,compare.spells,spell,56;720,name,answered,Stun,,,,,,,,,,,"compare.spells: empty subtext/description on side A is empty_text, not missing; asserted via status/entity/value=name."
