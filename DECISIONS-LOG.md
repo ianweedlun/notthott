@@ -403,3 +403,12 @@ I re-measured the brief's load-bearing counts read-only (`mode=ro`) against the 
 - **WITHHELD owner-only: NONE.** No rules-version bump, no risk acceptance, no scope change, no legal/ToS, no amy BLESS/REFUSE override, no two-refusal escalation. The candidate's BLESS (t_cdf537a5) is not overridden — option A implements the blessed intent (vendor/trainer parity) on the current base; only the duplicate resolver dies.
 - **Overturn status:** decided by dwight under §17 decision-authority delegation (owner-approved); the owner may overturn and may revoke the delegation at any time.
 - **Verdict line:** **RULED A — one resolver (`identify.spell.named_rank`), one vocabulary (`spell_not_found`); candidate shrinks to vendor search kind + `vendors.sold_by` + `trainers.taught_by`; eval add-only; no re-baseline.**
+
+## 2026-12-24 — dwight (§17) — ADOPT: /vendors/66 density reading anchor re-baseline 654→665 (QA-UX-ROUND-50 YELLOW-1, t_3a4311a8; triage t_26d27c6c)
+
+- **Measured value:** live `/vendors/66` on the deployed :8123 unit reads **reading=665, dom=854, hidden=189** (800-word reading cap NOT breached; 10/11 other routes exact).
+- **Cause:** the "Data release v2026.12.2 · every input layer pinned" footer line (landed 2026-12-23, t_b57d1279) renders only when the server runs with `--release-index`; the deployed :8123 unit carries `--release-index /home/ian/notthott-data/release-index-2026-12-23.json`, and bisect confirmed minimal flags=654 / +flag=665. The prior re-baseline amendment (t_43c39d8f, 2026-12-24) measured WITHOUT the flag, so its anchor did not match the served config.
+- **Evidence:** QA report `QA-UX-ROUND-50-ANNOT-VENDOR-LAYER2.md` (GREEN, deployed f414be1f→28c8dee3 gate MATCH); independent re-measurement 2026-12-24 from deployed sha 28c8dee3 (`toolkit/scripts/density_budget.py --base http://127.0.0.1:8123`), full suite 10/11 exact.
+- **Change:** `/vendors/66` reading anchor 654→665, dom anchor 843→854, hidden 189 unchanged; gate semantics unchanged ("no increase" re-anchored; 800-word cap NOT loosened). Applied in `t_171a7ea4`.
+- **Co-sign:** amy, dated AGREE on t_3a4311a8 (comment 3168, 2026-12-24 13:35 EST; independent re-measurement from scratch, deployed unit flags + bisect verified).
+- **Watch note (not gated):** `/vendors/12792` reads 902 (dom 1008), ungated — flagged for future density watch.

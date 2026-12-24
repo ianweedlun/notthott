@@ -83,8 +83,9 @@ EXPECTED_BUDGET = {
     "/": dict(reading=235, map_label_words=0, hidden=0,
               dom=235, closed=0, max_reading=235,
               max_map=0, gate="guard"),
-    "/vendors/66": dict(reading=654, map_label_words=0, hidden=189,
-                        dom=843, closed=1, max_reading=654,
+    # re-anchored 2026-12-24 per §17 ruling t_3a4311a8 (dwight + amy co-sign, QA-UX-ROUND-50 YELLOW-1)
+    "/vendors/66": dict(reading=665, map_label_words=0, hidden=189,
+                        dom=854, closed=1, max_reading=665,
                         max_map=0, gate="regression"),
     "/trainers/542": dict(reading=219, map_label_words=0, hidden=507,
                           dom=726, closed=2, max_reading=219,
