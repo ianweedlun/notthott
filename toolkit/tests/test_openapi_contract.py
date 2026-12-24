@@ -106,6 +106,10 @@ class ContractTests(unittest.TestCase):
                 "/api/v1/item-sets/{itemSetId}",
                 "/api/v1/zones/{zoneId}",
                 "/api/v1/reputation",
+                "/api/v1/vendors",
+                "/api/v1/vendors/{npcId}",
+                "/api/v1/trainers",
+                "/api/v1/trainers/{npcId}",
                 "/api/v1/factions/{factionId}",
                 "/api/v1/factions/{factionId}/quests",
                 "/api/v1/quests",
@@ -114,6 +118,10 @@ class ContractTests(unittest.TestCase):
                 "/api/v1/ask",
                 "/api/v1/manifest",
                 "/api/v1/coverage",
+                "/api/v1/diff",
+                "/api/v1/diff/{kind}",
+                "/api/v1/data-releases",
+                "/api/v1/data-releases/{releaseId}",
                 "/api/v1/openapi.json",
                 "/embed/tooltips.js",
                 "/embed",
@@ -560,6 +568,53 @@ class AskRouteTests(unittest.TestCase):
         self.assertEqual(first_status, 200)
         self.assertEqual(second_status, 200)
         self.assertEqual(first_body, second_body)
+
+    # -- DIFF-PAGE-BRIEF slices 1+3: diff + data-release surface --------------
+
+    def test_diff_and_release_paths_documented(self):
+        for path, codes in (
+                ("/api/v1/diff", {"200", "503"}),
+                ("/api/v1/diff/{kind}", {"200", "400", "404", "503"}),
+                ("/api/v1/data-releases", {"200", "400", "404", "503"}),
+                ("/api/v1/data-releases/{releaseId}", {"200", "404", "503"})):
+            with self.subTest(path=path):
+                detail = self.spec["paths"][path]["get"]["responses"]
+                self.assertEqual(set(detail), codes)
+                for code in detail:
+                    self.assertIn("application/json", detail[code]["content"])
+
+    def test_manifest_schema_declares_release_block(self):
+        manifest_schema = self.components["Manifest"]
+        self.assertIn("release", manifest_schema["properties"])
+        # additive only: the block is not a required key
+        self.assertNotIn("release", manifest_schema["required"])
+        block = self.components["ReleaseBlock"]["properties"]
+        self.assertEqual(set(block), {"id", "created_at", "policy",
+                                      "diff_available", "note"})
+
+    def test_served_manifest_release_block_explicit_when_unattached(self):
+        # The contract server attaches no release index: the block is
+        # explicit nulls + a note — never a fabricated id.
+        status, data, _ = self._get("/api/v1/manifest")
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            data["release"],
+            {"id": None, "created_at": None, "policy": None,
+             "diff_available": False, "note": "no data release recorded"})
+        validate_schema(data, "Manifest", self.components)
+
+    def test_diff_routes_503_without_attached_artifact(self):
+        for path in ("/api/v1/diff", "/api/v1/diff/item"):
+            with self.subTest(path=path):
+                status, data, _ = self._get(path)
+                self.assertEqual(status, 503)
+                self.assertEqual(data["error"], "diff_not_configured")
+        for path in ("/api/v1/data-releases",
+                     "/api/v1/data-releases/v2026.12.1"):
+            with self.subTest(path=path):
+                status, data, _ = self._get(path)
+                self.assertEqual(status, 503)
+                self.assertEqual(data["error"], "releases_not_configured")
 
 
 if __name__ == "__main__":

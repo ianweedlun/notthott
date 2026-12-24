@@ -309,7 +309,7 @@ def handle_zone_page(ctx: RequestContext) -> None:
         _srv._html_page(
             f"zone {zone_id}",
             zone_body,
-            drawer_html=_srv._banner_html(conn, getattr(h, "code_sha", None)),
+            drawer_html=_srv._banner_html(conn, getattr(h, "code_sha", None), release=getattr(h, "release_current", None)),
             icons_enabled=bool(h.icons_dir),
         ),
     )

@@ -34,7 +34,7 @@ def handle_home(ctx: RequestContext) -> None:
         _srv._html_page(
             "Notthott — ask the Forever reference",
             home_body,
-            drawer_html=_srv._banner_html(conn, getattr(h, "code_sha", None)),
+            drawer_html=_srv._banner_html(conn, getattr(h, "code_sha", None), release=getattr(h, "release_current", None)),
             icons_enabled=bool(h.icons_dir),
             full_title=True,
         ),
@@ -66,7 +66,7 @@ def handle_corrections_page(ctx: RequestContext) -> None:
         _srv._html_page(
             "Corrections",
             _srv._corrections_html(params),
-            drawer_html=_srv._banner_html(conn, getattr(h, "code_sha", None)),
+            drawer_html=_srv._banner_html(conn, getattr(h, "code_sha", None), release=getattr(h, "release_current", None)),
         ),
     )
 
@@ -82,7 +82,7 @@ def handle_admin_corrections_page(ctx: RequestContext) -> None:
         _srv._html_page(
             "Corrections",
             _srv._admin_html(Path(h.audit_path)),
-            drawer_html=_srv._banner_html(conn, getattr(h, "code_sha", None)),
+            drawer_html=_srv._banner_html(conn, getattr(h, "code_sha", None), release=getattr(h, "release_current", None)),
         ),
     )
 

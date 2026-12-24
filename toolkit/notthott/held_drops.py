@@ -13,6 +13,8 @@ import sqlite3
 from html import escape
 from typing import Any
 
+from . import schema
+
 CAP_ROWS = 100
 
 EG_ATTRIBUTION = (
@@ -68,15 +70,6 @@ def _json_loads(raw: str | None, default: Any) -> Any:
         return json.loads(raw)
     except (ValueError, TypeError):
         return default
-
-
-def _normalize_client_build(client_build: str | Mapping[str, Any] | None) -> str | None:
-    if isinstance(client_build, Mapping):
-        ver = client_build.get("version")
-        return str(ver) if ver is not None else None
-    if isinstance(client_build, str):
-        return client_build
-    return None
 
 
 def _unavailable_context(
@@ -164,7 +157,7 @@ def item_drop_sources_context(
     client_build: str | Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Query ``oracle_item_sources`` + ``oracle_conflicts`` for one item."""
-    client_build = _normalize_client_build(client_build)
+    client_build = schema.normalize_client_build(client_build)
     if oconn is None:
         return _unavailable_context(reason="oracle_not_configured", client_build=client_build)
 

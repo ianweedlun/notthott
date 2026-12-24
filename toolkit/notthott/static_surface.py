@@ -63,7 +63,7 @@ def handle_embed_page(ctx: RequestContext) -> None:
     if docs_conn is not None:
         try:
             build_version = schema.meta(docs_conn).get("build_version") or build_version
-            drawer_html = _srv._banner_html(docs_conn, getattr(h, "code_sha", None))
+            drawer_html = _srv._banner_html(docs_conn, getattr(h, "code_sha", None), release=getattr(h, "release_current", None))
         except sqlite3.Error:
             pass
         finally:

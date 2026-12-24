@@ -228,6 +228,23 @@ class ToolkitTests(unittest.TestCase):
         self.assertIsNone(m["export"]["skipped_rows"])
         self.assertIn("not provided", m["export"]["note"])
 
+    def test_manifest_release_block_additive(self):
+        # DIFF-PAGE-BRIEF §6: the release block is additive; the CLI/export
+        # manifest (no release kwarg) stays unchanged.
+        conn = schema.connect(self.db)
+        try:
+            bare = manifest.build_manifest(conn)
+            self.assertNotIn("release", bare)
+            with_rel = manifest.build_manifest(
+                conn, release={"id": "v2026.12.1", "diff_available": False})
+        finally:
+            conn.close()
+        self.assertEqual(with_rel["release"],
+                         {"id": "v2026.12.1", "diff_available": False})
+        for key in bare:
+            self.assertIn(key, with_rel)
+        self.assertEqual(with_rel["build"], bare["build"])
+
     def test_manifest_layers_reflect_wiring_when_served(self):
         # YELLOW-07-1: export-only defaults stay not_wired; a serving
         # process reports the layers it actually has.

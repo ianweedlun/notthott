@@ -7,7 +7,10 @@
     "the zone map-label cap (600, brief §8 ruling 2) is reported separately from the ≤800 reading gate; all other routes carry a 0 map-label gate (their measured value).",
     "hard gates apply after their slice (S1/S2/S3); until then density_budget.py reports them as BREACH by design (§4.2 exit 1).",
     "Re-baseline 2026-12-23 (dated amendment, QA-UX-ROUND-34 YELLOW-1): / 218->219 and /ask 141->142 (+1 'Coverage' nav word, PR #149), /npcs/2671 262->279 (+17 Rare Slice 3 rare-status chip, PR #138) — legitimate landed-feature words, gate semantics unchanged ('no increase' re-anchored to the new measured values). /zones/44's ruled 600 cap itself is NOT changed, and its baseline 'now' (482) stays as the S0 record — QA-34's measured 3,580 live breach is documented in the brief note and QA-UX-ROUND-34, not in this table.",
-    "Re-baseline 2026-12-23 (dated amendment, Parity Slice 1 t_e78212d8): /items/19019 328->395 (+67 words, #sources empty-state section + build-gap line) and /items/733 301->352 (+51 words, #sources section) — legitimate held-data parity feature words (HELD-DATA-PARITY-BRIEF §6.A); both remain well under the 800-word reading cap."
+    "Re-baseline 2026-12-23 (dated amendment, Parity Slice 1 t_e78212d8): /items/19019 328->395 (+67 words, #sources empty-state section + build-gap line) and /items/733 301->352 (+51 words, #sources section) — legitimate held-data parity feature words (HELD-DATA-PARITY-BRIEF §6.A); both remain well under the 800-word reading cap.",
+    "Re-baseline 2026-12-23 (dated amendment, Parity Slice 2 t_30baf732): +1 'Vendors' nav word across /, /ask, /quests/5 (471->472), /npcs/2671 (279->280); /items/19019 395->439 (+44 words, +1 nav +43 #sold-by empty-state + EG CC BY 4.0 attribution) and /items/733 352->396 (+44 words); added /vendors/66 (359 reading, 155 hidden, 514 dom) — all well under the 800-word reading cap.",
+    "Re-baseline 2026-12-23 (dated amendment, Parity Slice 3 t_2d5af55c): +1 'Trainers' nav word across /, /ask, /quests/5 (472->473), /npcs/2671 (280->281), /items/19019 (439->440), /items/733 (396->397), /vendors/66 (359->360); added /trainers/542 (205 reading, 507 hidden, 712 dom).",
+    "Re-baseline 2026-12-23 (dated §17 amendment, amy t_ab88f58e / dwight co-sign t_a6b79dad + post-#174 re-integration t_11e03904): Diff + Data releases nav links + Data release provenance line (+13/+14 feature words, QA-UX-ROUND-35 / t_a6cafe96) combined with Vendors/Trainers nav links (+2) and shared client_build dict-repr fix (-14/-21 on /items/19019, /items/733): /quests/5 473->487, /npcs/2671 281->295, /items/19019 440->440 (hidden 239->218), /items/733 397->397 (hidden 234->213), /ask item level 144->158, /ask Uldaman 143->157, / 221->235, /vendors/66 360->374, /trainers/542 205->219; /zones/44 600 map-label cap + S0 baseline untouched."
   ],
   "routes": [
     {
@@ -45,13 +48,13 @@
       "gate_type": "regression",
       "after": null,
       "now": {
-        "reading": 471,
+        "reading": 487,
         "map_label_words": 0,
         "hidden_in_closed_details": 462,
-        "dom": 933,
+        "dom": 949,
         "closed_details": 1
       },
-      "max_reading": 471,
+      "max_reading": 487,
       "max_map_label_words": 0,
       "max_dom": null
     },
@@ -60,13 +63,13 @@
       "gate_type": "regression",
       "after": null,
       "now": {
-        "reading": 279,
+        "reading": 295,
         "map_label_words": 0,
         "hidden_in_closed_details": 384,
-        "dom": 663,
+        "dom": 679,
         "closed_details": 1
       },
-      "max_reading": 279,
+      "max_reading": 295,
       "max_map_label_words": 0,
       "max_dom": null
     },
@@ -75,13 +78,13 @@
       "gate_type": "regression",
       "after": "S3",
       "now": {
-        "reading": 395,
+        "reading": 440,
         "map_label_words": 0,
-        "hidden_in_closed_details": 178,
-        "dom": 573,
+        "hidden_in_closed_details": 218,
+        "dom": 658,
         "closed_details": 1
       },
-      "max_reading": 395,
+      "max_reading": 440,
       "max_map_label_words": 0,
       "max_dom": null
     },
@@ -90,13 +93,13 @@
       "gate_type": "regression",
       "after": "S3",
       "now": {
-        "reading": 352,
+        "reading": 397,
         "map_label_words": 0,
-        "hidden_in_closed_details": 173,
-        "dom": 525,
+        "hidden_in_closed_details": 213,
+        "dom": 610,
         "closed_details": 1
       },
-      "max_reading": 352,
+      "max_reading": 397,
       "max_map_label_words": 0,
       "max_dom": null
     },
@@ -106,13 +109,13 @@
       "gate_type": "regression",
       "after": null,
       "now": {
-        "reading": 142,
+        "reading": 158,
         "map_label_words": 0,
         "hidden_in_closed_details": 30,
-        "dom": 172,
+        "dom": 188,
         "closed_details": 1
       },
-      "max_reading": 142,
+      "max_reading": 158,
       "max_map_label_words": 0,
       "max_dom": null
     },
@@ -122,13 +125,13 @@
       "gate_type": "regression",
       "after": null,
       "now": {
-        "reading": 141,
+        "reading": 157,
         "map_label_words": 0,
         "hidden_in_closed_details": 57,
-        "dom": 198,
+        "dom": 214,
         "closed_details": 1
       },
-      "max_reading": 142,
+      "max_reading": 157,
       "max_map_label_words": 0,
       "max_dom": null
     },
@@ -137,11 +140,41 @@
       "gate_type": "guard",
       "after": null,
       "now": {
-        "reading": 219,
+        "reading": 235,
         "map_label_words": 0,
         "hidden_in_closed_details": 0,
-        "dom": 219,
+        "dom": 235,
         "closed_details": 0
+      },
+      "max_reading": 235,
+      "max_map_label_words": 0,
+      "max_dom": null
+    },
+    {
+      "route": "/vendors/66",
+      "gate_type": "regression",
+      "after": null,
+      "now": {
+        "reading": 374,
+        "map_label_words": 0,
+        "hidden_in_closed_details": 155,
+        "dom": 529,
+        "closed_details": 1
+      },
+      "max_reading": 374,
+      "max_map_label_words": 0,
+      "max_dom": null
+    },
+    {
+      "route": "/trainers/542",
+      "gate_type": "regression",
+      "after": null,
+      "now": {
+        "reading": 219,
+        "map_label_words": 0,
+        "hidden_in_closed_details": 507,
+        "dom": 726,
+        "closed_details": 2
       },
       "max_reading": 219,
       "max_map_label_words": 0,

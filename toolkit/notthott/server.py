@@ -24,7 +24,7 @@ from pathlib import Path
 from threading import Lock
 from urllib.parse import parse_qs, quote, urlencode, urlparse
 
-from . import ask as ask_engine, coverage, fts, held_drops, manifest, quest_guide, schema, sources, zone_map
+from . import ask as ask_engine, coverage, fts, held_drops, manifest, quest_guide, releases, schema, sources, trainers_surface, vendors_surface, zone_map
 
 MAX_RESULTS = 20
 ITEM_FIELDS = (
@@ -561,6 +561,14 @@ _SHELL_CSS = """
   .rep-chip { display: inline-block; font-family: var(--mono); font-size: 11.5px; color: var(--muted); border: 1px solid var(--line2); border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
   .rep-internal { display: inline-block; font-family: var(--mono); font-size: 11px; color: var(--dim); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; margin-left: 8px; white-space: nowrap; vertical-align: middle; }
   .rep-gap { color: var(--amber); }
+  .diff-tablewrap { overflow-x: auto; margin-top: 12px; }
+  .diff-table th { width: auto; font-size: 12.5px; }
+  .diff-table td { font-size: 13px; }
+  .diff-table .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .diff-table .badge { margin-top: 0; }
+  .diff-section { margin-top: 26px; }
+  .diff-section h2 { font-size: 16px; margin-bottom: 4px; }
+  @media (max-width: 520px) { .diff-table th, .diff-table td { padding: 6px 7px; font-size: 12px; } }
   .rep-prov { margin-top: 14px; }
   .rep-prov p { margin-top: 8px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
   .rep-prov code { font-family: var(--mono); font-size: 12px; color: var(--fg); }
@@ -1197,7 +1205,7 @@ def _html_page(title: str, body: str, *, drawer_html: str = "", icons_enabled: b
   <div class="nav-inner">
     <a class="logo" href="/">Notth<em>ott</em></a>
     <div class="miniwrap"><div class="minibar"><input type="text" placeholder="Search, or ask…" autocomplete="off" spellcheck="false" aria-label="Search, or ask" role="combobox" aria-expanded="false" aria-haspopup="listbox" aria-autocomplete="list" aria-controls="omnibar-listbox-mini"><button type="button" class="mpill" aria-label="Search">SEARCH</button></div><div class="minidrop" id="omnibar-listbox-mini" role="listbox"></div></div>
-    <span class="navlinks"><a href="/quests">Quests</a><a href="/spells">Spells</a><a href="/items">Items</a><a href="/npcs">NPCs</a><a href="/objects">Objects</a><a href="/zones">Zones</a><a href="/dungeons">Dungeons</a><a href="/item-sets">Sets</a><a href="/reputation">Reputation</a><a href="/coverage">Coverage</a><a href="/ask">Ask</a><a href="/corrections">Corrections</a><a class="navsec" href="/embed">Embed</a><a class="navsec" href="/api/v1/openapi.json">API</a></span>
+    <span class="navlinks"><a href="/quests">Quests</a><a href="/spells">Spells</a><a href="/items">Items</a><a href="/npcs">NPCs</a><a href="/objects">Objects</a><a href="/zones">Zones</a><a href="/dungeons">Dungeons</a><a href="/item-sets">Sets</a><a href="/reputation">Reputation</a><a href="/vendors">Vendors</a><a href="/trainers">Trainers</a><a href="/coverage">Coverage</a><a href="/diff">Diff</a><a href="/data-releases">Data releases</a><a href="/ask">Ask</a><a href="/corrections">Corrections</a><a class="navsec" href="/embed">Embed</a><a class="navsec" href="/api/v1/openapi.json">API</a></span>
     <button type="button" class="build-chip" id="buildBtn" aria-expanded="false" aria-controls="drawer"><span class="pulse"></span>Details</button>
   </div>
   <div class="drawer" id="drawer">{drawer_html}</div>
@@ -1214,7 +1222,11 @@ def _html_page(title: str, body: str, *, drawer_html: str = "", icons_enabled: b
 </html>"""
 
 
-def _banner_html(conn: sqlite3.Connection, code: dict[str, str] | None = None) -> str:
+def _banner_html(
+    conn: sqlite3.Connection,
+    code: dict[str, str] | None = None,
+    release: dict | None = None,
+) -> str:
     """Build metadata for the header Details drawer (behind disclosure)."""
     if code is None:
         code = manifest.resolve_code_sha()
@@ -1238,7 +1250,12 @@ def _banner_html(conn: sqlite3.Connection, code: dict[str, str] | None = None) -
         f"<div>Hotfix state<b>{escape(status)} · {escape(sha)}</b></div>"
         f"<div>Exported<b>{escape(exported)}</b></div>"
         f"<div>Tool<b>{escape(tool)}</b></div>"
-        "</div>"
+        + (
+            f"<div>Data release<b>{escape(str(release['id']))}</b></div>"
+            if release and release.get("id")
+            else ""
+        )
+        + "</div>"
     )
 
 from .search_merge import merge_search_rows
@@ -3038,8 +3055,8 @@ def _quest_group_html(group: dict, prov: dict) -> str:
 _QUEST_SIDE_LABELS = {0: "Both factions", 1: "Alliance", 2: "Horde"}
 
 
-def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enabled: bool = False, guide: dict | None = None, code: dict[str, str] | None = None) -> tuple[int, str]:
-    banner = _banner_html(conn, code)
+def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enabled: bool = False, guide: dict | None = None, code: dict[str, str] | None = None, release: dict | None = None) -> tuple[int, str]:
+    banner = _banner_html(conn, code, release)
     world = rec.get("world") or {}
     pin_note = world.get("pin_note") or ""
     pin_html = f'<p class="pin-note">{_qescape(pin_note)}</p>' if pin_note else ""
@@ -3426,11 +3443,11 @@ def _quest_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enable
     return 200, _html_page(page_title, body, drawer_html=banner, icons_enabled=icons_enabled)
 
 
-def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str, *, icons_enabled: bool = False, code: dict[str, str] | None = None, map_html: str = "", models_dir: str = "") -> tuple[int, str]:
+def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str, *, icons_enabled: bool = False, code: dict[str, str] | None = None, map_html: str = "", models_dir: str = "", vendor_record_html: str = "", release: dict | None = None) -> tuple[int, str]:
     """NPC/object detail page (brief §4.2/§4.3, G6-G9), mirroring _quest_html."""
     is_npc = kind == "npc"
     kind_label = "NPC" if is_npc else "Object"
-    banner = _banner_html(conn, code)
+    banner = _banner_html(conn, code, release)
     world = rec.get("world") or {}
     pin_note = world.get("pin_note") or ""
     pin_html = f'<p class="pin-note">{_qescape(pin_note)}</p>' if pin_note else ""
@@ -3631,6 +3648,7 @@ def _npc_object_html(conn: sqlite3.Connection, ident: int, rec: dict, kind: str,
 <h1>{display_name}</h1>
 <p class="firstline">{_qescape(first_line)}</p>
 {rare_chip_html}
+{vendor_record_html}
 {_detail_badge(rec['availability'])}
 <section><h2>Details</h2><div class="grid record-grid">{''.join(rows)}</div></section>
 {map_html}
@@ -7702,6 +7720,11 @@ class SliceHandler(BaseHTTPRequestHandler):
     map_art_dir = ""
     icons_dir = ""
     models_dir = ""
+    diff_db = ""
+    diff_policy: str | None = None
+    release_releases: list | None = None
+    release_current: dict | None = None
+    diff_sha: str | None = None
     rate_limits: dict[str, int] | None = None
     _limiter: RateLimiter
     _status = 200
@@ -7728,6 +7751,20 @@ class SliceHandler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def _send_html(self, status: int, body: str, headers: dict[str, str] | None = None) -> None:
+        release = getattr(self, "release_current", None)
+        if (
+            release
+            and release.get("id")
+            and "<footer>" in body
+            and "release-line" not in body
+        ):
+            body = body.replace(
+                "<footer>",
+                '<footer>\n  <p class="release-line">Data release '
+                + escape(str(release["id"]))
+                + " \u00b7 every input layer pinned</p>",
+                1,
+            )
         self._status = status
         self._log_access(status, self._started)
         data = body.encode("utf-8")
@@ -7847,14 +7884,19 @@ class SliceHandler(BaseHTTPRequestHandler):
             rec = sources.merge_records(rec, secondary)
         if kind == "item" and rec.get("availability") != "not_available":
             oconn = self._open_oracle() if self.oracle_db else None
+            cbuild = schema.normalize_client_build(rec.get("build"))
             try:
                 ds = held_drops.query_item_drop_sources(
-                    oconn, ident, client_conn=conn, client_build=rec.get("build")
+                    oconn, ident, client_conn=conn, client_build=cbuild
+                )
+                sb = vendors_surface.query_item_sold_by(
+                    oconn, ident, client_conn=conn, client_build=cbuild
                 )
             finally:
                 if oconn is not None:
                     oconn.close()
             rec["drop_sources"] = ds
+            rec["sold_by"] = sb
             if self.oracle_db:
                 if ds["availability"] == "unavailable":
                     if "drop_sources" not in rec["missing"]:
@@ -7866,6 +7908,38 @@ class SliceHandler(BaseHTTPRequestHandler):
                         rec["missing"].append("drop_sources")
                     if "drop_sources_not_recorded" not in rec["gaps"]:
                         rec["gaps"].append("drop_sources_not_recorded")
+                if sb["availability"] == "unavailable":
+                    if "sold_by" not in rec["missing"]:
+                        rec["missing"].append("sold_by")
+                    if "sold_by_unavailable" not in rec["gaps"]:
+                        rec["gaps"].append("sold_by_unavailable")
+                elif sb["availability"] == "empty":
+                    if "sold_by" not in rec["missing"]:
+                        rec["missing"].append("sold_by")
+                    if "sold_by_not_recorded" not in rec["gaps"]:
+                        rec["gaps"].append("sold_by_not_recorded")
+        if kind == "spell" and rec.get("availability") != "not_available":
+            oconn = self._open_oracle() if self.oracle_db else None
+            cbuild = schema.normalize_client_build(rec.get("build"))
+            try:
+                tb = trainers_surface.query_spell_taught_by(
+                    oconn, ident, client_conn=conn, client_build=cbuild
+                )
+            finally:
+                if oconn is not None:
+                    oconn.close()
+            rec["taught_by"] = tb
+            if self.oracle_db:
+                if tb["availability"] == "unavailable":
+                    if "taught_by" not in rec["missing"]:
+                        rec["missing"].append("taught_by")
+                    if "taught_by_unavailable" not in rec["gaps"]:
+                        rec["gaps"].append("taught_by_unavailable")
+                elif tb["availability"] == "empty":
+                    if "taught_by" not in rec["missing"]:
+                        rec["missing"].append("taught_by")
+                    if "taught_by_not_recorded" not in rec["gaps"]:
+                        rec["gaps"].append("taught_by_not_recorded")
         return rec
 
     def _open_fts(self) -> sqlite3.Connection:
@@ -8321,6 +8395,9 @@ def make_server(
     code_sha: dict[str, str] | None = None,
     annot_db: str | Path | None = None,
     map_art_dir: str | Path | None = None,
+    diff_db: str | Path | None = None,
+    diff_policy: str | None = None,
+    release_index: str | Path | None = None,
 ) -> ThreadingHTTPServer:
     if code_sha is None:
         code_sha = manifest.resolve_code_sha()
@@ -8330,6 +8407,20 @@ def make_server(
         eglink_db = os.environ.get("NOTTHOTT_EGLINK_DB") or None
     if annot_db is None:
         annot_db = os.environ.get("NOTTHOTT_ANNOT_DB") or None
+    release_releases = None
+    if release_index:
+        release_releases = releases.load_release_index(release_index)
+    release_current = releases.current_release(release_releases)
+    diff_sha = None
+    if diff_db:
+        try:
+            _h = hashlib.sha256()
+            with open(diff_db, "rb") as _fh:
+                for _chunk in iter(lambda: _fh.read(1 << 20), b""):
+                    _h.update(_chunk)
+            diff_sha = _h.hexdigest()
+        except OSError:
+            diff_sha = None
     handler = type(
         "SliceHandler",
         (SliceHandler,),
@@ -8347,6 +8438,11 @@ def make_server(
             "map_art_dir": str(map_art_dir) if map_art_dir else "",
             "icons_dir": str(icons_dir) if icons_dir else "",
             "models_dir": str(models_dir) if models_dir else "",
+            "diff_db": str(diff_db) if diff_db else "",
+            "diff_policy": diff_policy,
+            "release_releases": release_releases,
+            "release_current": release_current,
+            "diff_sha": diff_sha,
             "code_sha": code_sha,
             "rate_limits": rate_limits,
             "_limiter": RateLimiter(rate_limits or DEFAULT_RATE_LIMITS),
@@ -8372,24 +8468,31 @@ def serve(args: argparse.Namespace) -> int:
             return 2
         rate_limits = parsed
 
-    httpd = make_server(
-        args.db,
-        args.audit,
-        args.host,
-        args.port,
-        log_path=args.log or None,
-        secondary_db=args.secondary_db,
-        fts_db=args.fts_db,
-        world_db=getattr(args, "world_db", None),
-        oracle_db=getattr(args, "oracle_db", None),
-        icons_dir=getattr(args, "icons_dir", None),
-        models_dir=getattr(args, "models_dir", None),
-        polestar_db=getattr(args, "polestar_db", None),
-        eglink_db=getattr(args, "eglink_db", None),
-        annot_db=getattr(args, "annot_db", None),
-        map_art_dir=getattr(args, "map_art_dir", None),
-        rate_limits=rate_limits,
-    )
+    try:
+        httpd = make_server(
+            args.db,
+            args.audit,
+            args.host,
+            args.port,
+            log_path=args.log or None,
+            secondary_db=args.secondary_db,
+            fts_db=args.fts_db,
+            world_db=getattr(args, "world_db", None),
+            oracle_db=getattr(args, "oracle_db", None),
+            icons_dir=getattr(args, "icons_dir", None),
+            models_dir=getattr(args, "models_dir", None),
+            polestar_db=getattr(args, "polestar_db", None),
+            eglink_db=getattr(args, "eglink_db", None),
+            annot_db=getattr(args, "annot_db", None),
+            map_art_dir=getattr(args, "map_art_dir", None),
+            diff_db=getattr(args, "diff_db", None),
+            diff_policy=getattr(args, "diff_policy", None),
+            release_index=getattr(args, "release_index", None),
+            rate_limits=rate_limits,
+        )
+    except (releases.ReleaseIndexError, OSError, ValueError) as exc:
+        print(f"notthott: {exc}", file=sys.stderr)
+        return 2
     print(f"Notthott slice listening on http://{args.host}:{args.port} (db={args.db})")
     try:
         httpd.serve_forever()

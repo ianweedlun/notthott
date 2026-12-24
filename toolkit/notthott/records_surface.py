@@ -6,7 +6,7 @@ import sqlite3
 from html import escape
 
 from . import ask as ask_engine
-from . import held_drops, schema
+from . import held_drops, schema, trainers_surface, vendors_surface
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -72,10 +72,13 @@ def _detail_html(
     code: dict[str, str] | None = None,
     models_dir: str = "",
     drop_sources_ctx: dict | None = None,
+    sold_by_ctx: dict | None = None,
+    taught_by_ctx: dict | None = None,
+    release: dict | None = None,
 ) -> tuple[int, str]:
     from . import server as _srv
 
-    drawer = _srv._banner_html(conn, code)
+    drawer = _srv._banner_html(conn, code, release)
     if rec["availability"] == "not_available":
         body = (
             '<div class="wrap-detail"><div class="crumb"><a href="/">Home</a></div>'
@@ -390,6 +393,16 @@ def _detail_html(
         drop_sources_html = held_drops.render_drop_sources_section(drop_sources_ctx, ident)
         prov_rows += held_drops.drop_sources_drawer_rows(drop_sources_ctx)
 
+    sold_by_html = ""
+    if is_item and sold_by_ctx is not None:
+        sold_by_html = vendors_surface.render_item_sold_by_section(sold_by_ctx, ident)
+        prov_rows += vendors_surface.sold_by_drawer_rows(sold_by_ctx)
+
+    taught_by_html = ""
+    if not is_item and taught_by_ctx is not None:
+        taught_by_html = trainers_surface.render_spell_taught_by_section(taught_by_ctx, ident)
+        prov_rows += trainers_surface.taught_by_drawer_rows(taught_by_ctx)
+
     missing_note = ""
     if rec.get("missing"):
         missing_note = (
@@ -422,6 +435,8 @@ def _detail_html(
 {effects_html}
 {item_set_html}
 {drop_sources_html}
+{sold_by_html}
+{taught_by_html}
 {missing_note}
 <details><summary>Where this came from</summary><table><tr><th>Field</th><th>Value</th><th>Source</th><th>Status</th><th>Build</th><th>Locale</th></tr>{prov_rows}</table></details>
 {_srv._model_section_html(conn, kind, ident, models_dir) if is_item else ""}
@@ -498,11 +513,26 @@ def handle_item_or_spell_page(ctx: RequestContext) -> None:
         return
     rec = h._detail_record(conn, kind, ident)
     ds_ctx = None
+    sb_ctx = None
+    tb_ctx = None
+    cbuild = schema.normalize_client_build(rec.get("build"))
     if kind == "item" and rec.get("availability") != "not_available":
         oconn = h._open_oracle() if h.oracle_db else None
         try:
             ds_ctx = held_drops.item_drop_sources_context(
-                oconn, ident, client_conn=conn, client_build=rec.get("build")
+                oconn, ident, client_conn=conn, client_build=cbuild
+            )
+            sb_ctx = vendors_surface.item_sold_by_context(
+                oconn, ident, client_conn=conn, client_build=cbuild
+            )
+        finally:
+            if oconn is not None:
+                oconn.close()
+    elif kind == "spell" and rec.get("availability") != "not_available":
+        oconn = h._open_oracle() if h.oracle_db else None
+        try:
+            tb_ctx = trainers_surface.spell_taught_by_context(
+                oconn, ident, client_conn=conn, client_build=cbuild
             )
         finally:
             if oconn is not None:
@@ -516,6 +546,9 @@ def handle_item_or_spell_page(ctx: RequestContext) -> None:
         code=getattr(h, "code_sha", None),
         models_dir=getattr(h, "models_dir", ""),
         drop_sources_ctx=ds_ctx,
+        sold_by_ctx=sb_ctx,
+        taught_by_ctx=tb_ctx,
+        release=getattr(h, "release_current", None),
     )
     h._send_html(status, body)
 
@@ -558,6 +591,7 @@ def handle_quest_page(ctx: RequestContext) -> None:
         icons_enabled=bool(h.icons_dir),
         guide=guide,
         code=getattr(h, "code_sha", None),
+        release=getattr(h, "release_current", None),
     )
     h._send_html(status, body)
 
@@ -591,6 +625,27 @@ def handle_npc_or_object_page(ctx: RequestContext) -> None:
         return
     focus_raw = ctx.qs["focus"][0] if ctx.qs.get("focus") else None
     map_html = h._record_map_html(conn, kind, ident, focus_raw)
+    vendor_record_html = ""
+    if kind == "npc" and h.oracle_db:
+        v_oconn = h._open_oracle()
+        try:
+            ready, _reason, _meta = vendors_surface.is_vendor_oracle_ready(v_oconn)
+            if ready and v_oconn is not None:
+                has_v = v_oconn.execute(
+                    "SELECT 1 FROM oracle_vendors WHERE npc_id = ?", (ident,)
+                ).fetchone()
+                if has_v is not None:
+                    vendor_record_html = f'<p class="sources-lead"><a href="/vendors/{ident}">Vendor record</a></p>'
+            t_ready, _t_reason, _t_meta = trainers_surface.is_trainer_oracle_ready(v_oconn)
+            if t_ready and v_oconn is not None:
+                has_t = v_oconn.execute(
+                    "SELECT 1 FROM oracle_trainers WHERE npc_id = ?", (ident,)
+                ).fetchone()
+                if has_t is not None:
+                    vendor_record_html += f'<p class="sources-lead"><a href="/trainers/{ident}">Trainer record</a></p>'
+        finally:
+            if v_oconn is not None:
+                v_oconn.close()
     status, body = _srv._npc_object_html(
         conn,
         ident,
@@ -600,6 +655,8 @@ def handle_npc_or_object_page(ctx: RequestContext) -> None:
         code=getattr(h, "code_sha", None),
         map_html=map_html,
         models_dir=getattr(h, "models_dir", ""),
+        vendor_record_html=vendor_record_html,
+        release=getattr(h, "release_current", None),
     )
     h._send_html(status, body)
 

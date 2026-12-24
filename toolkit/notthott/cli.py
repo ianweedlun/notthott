@@ -78,6 +78,22 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help='optional JSON object of route->requests per 60s (load-test/ops override; defaults are the shipped per-IP limits)',
     )
+    ps.add_argument(
+        "--diff-db",
+        default=None,
+        help="optional private diff SQLite (read-only; enables /diff + /api/v1/diff*; default: none -> 503 on those routes)",
+    )
+    ps.add_argument(
+        "--diff-policy",
+        choices=("live_only", "live_vs_era"),
+        default=None,
+        help="diff publication policy (owner ruling D1); a diff is served only under an explicit policy (default: none -> /diff 503)",
+    )
+    ps.add_argument(
+        "--release-index",
+        default=None,
+        help="optional private data-release metadata JSON (vYYYY.M.P releases; default: none -> /data-releases 503; malformed index fails startup)",
+    )
 
     si = sub.add_parser("search-index", help="build an optional FTS5 sidecar for capped search")
     si.add_argument("--db", required=True, help="path to the SQLite export")

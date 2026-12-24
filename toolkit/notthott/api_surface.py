@@ -181,6 +181,8 @@ def handle_api_coverage(ctx: RequestContext) -> None:
 
 
 def handle_api_manifest(ctx: RequestContext) -> None:
+    from . import diff_surface
+
     h = ctx.handler
     conn = ctx.conn
     assert conn is not None
@@ -208,6 +210,12 @@ def handle_api_manifest(ctx: RequestContext) -> None:
                 api_available=False,
                 oracle_available=manifest_oconn is not None,
                 oracle=oracle_pin,
+                release=diff_surface.release_manifest_block(
+                    getattr(h, "release_releases", None),
+                    getattr(h, "diff_db", ""),
+                    diff_surface._effective_diff_policy(h),
+                    getattr(h, "diff_sha", None),
+                ),
             )
         )
     finally:

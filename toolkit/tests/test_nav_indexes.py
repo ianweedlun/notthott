@@ -25,12 +25,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from test_npc_object_search import make_client_db as make_base_client_db  # noqa: E402
 from test_npc_object_search import make_world_db  # noqa: E402
+from test_data_releases import make_release_index  # noqa: E402
+from test_diff_page import ERA_META, LIVE_META_FRESH, build_diff_artifact  # noqa: E402
 from notthott import server as server_mod  # noqa: E402
 from notthott.server import make_server  # noqa: E402
 
 NAV_HREFS = [
     "/quests", "/spells", "/items", "/npcs", "/objects", "/zones",
-    "/dungeons", "/item-sets", "/reputation", "/ask", "/corrections", "/embed",
+    "/dungeons", "/item-sets", "/reputation", "/diff", "/data-releases",
+    "/ask", "/corrections", "/embed",
     "/api/v1/openapi.json",
 ]
 RECORD_PAGES = [
@@ -92,6 +95,13 @@ class NavIndexBase(unittest.TestCase):
         self.audit = str(Path(self.tmp.name) / "corrections.jsonl")
         self.log = str(Path(self.tmp.name) / "access.jsonl")
         self._servers = []
+        # Diff + data-release fixtures (DIFF-PAGE-BRIEF slices 1+3): the new
+        # nav hrefs must answer 200 on the throwaway server — engine-produced
+        # mini artifact + synthetic release index (synthetic fixtures only).
+        self.diff_db = build_diff_artifact(
+            self.tmp.name, "nav-cross", LIVE_META_FRESH, ERA_META)
+        self.release_index = make_release_index(
+            str(Path(self.tmp.name) / "nav-index.json"))
         self.httpd, self.port = self._start(world_db=self.world)
 
     def tearDown(self):
@@ -104,6 +114,9 @@ class NavIndexBase(unittest.TestCase):
         httpd = make_server(
             db or self.db, self.audit, "127.0.0.1", 0,
             log_path=self.log, world_db=world_db,
+            diff_db=getattr(self, "diff_db", None),
+            diff_policy="live_vs_era",
+            release_index=getattr(self, "release_index", None),
         )
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         self._servers.append(httpd)

@@ -46,7 +46,7 @@ def handle_coverage(ctx: RequestContext) -> None:
         _srv._html_page(
             "Coverage",
             coverage.render_coverage_html(cov_report),
-            drawer_html=_srv._banner_html(conn, getattr(h, "code_sha", None)),
+            drawer_html=_srv._banner_html(conn, getattr(h, "code_sha", None), release=getattr(h, "release_current", None)),
             icons_enabled=bool(h.icons_dir),
         ),
     )

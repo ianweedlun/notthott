@@ -33,7 +33,7 @@ def handle_index_page(ctx: RequestContext) -> None:
             _srv._html_page(
                 "Item sets",
                 _iset_body,
-                drawer_html=_srv._banner_html(conn, getattr(h, "code_sha", None)),
+                drawer_html=_srv._banner_html(conn, getattr(h, "code_sha", None), release=getattr(h, "release_current", None)),
                 icons_enabled=bool(h.icons_dir),
             ),
         )
@@ -64,7 +64,7 @@ def handle_index_page(ctx: RequestContext) -> None:
                     _srv._html_page(
                         "Invalid filters",
                         _err_body,
-                        drawer_html=_srv._banner_html(conn, getattr(h, "code_sha", None)),
+                        drawer_html=_srv._banner_html(conn, getattr(h, "code_sha", None), release=getattr(h, "release_current", None)),
                         icons_enabled=bool(h.icons_dir),
                     ),
                 )
@@ -96,7 +96,7 @@ def handle_index_page(ctx: RequestContext) -> None:
                         _srv._html_page(
                             "Page not found",
                             _nf_body,
-                            drawer_html=_srv._banner_html(conn, getattr(h, "code_sha", None)),
+                            drawer_html=_srv._banner_html(conn, getattr(h, "code_sha", None), release=getattr(h, "release_current", None)),
                             icons_enabled=bool(h.icons_dir),
                         ),
                     )
@@ -123,7 +123,7 @@ def handle_index_page(ctx: RequestContext) -> None:
         _srv._html_page(
             _srv.INDEX_LABELS[_index_kind],
             _body,
-            drawer_html=_srv._banner_html(conn, getattr(h, "code_sha", None)),
+            drawer_html=_srv._banner_html(conn, getattr(h, "code_sha", None), release=getattr(h, "release_current", None)),
             icons_enabled=bool(h.icons_dir),
         ),
     )
