@@ -29,6 +29,7 @@ def handle_search_page(ctx: RequestContext) -> None:
             _srv._html_page("Unavailable", "<p>World layer unavailable (world_unavailable).</p>"),
         )
         return
+    search_oconn = h._open_oracle() if h.oracle_db else None
     try:
         search_body = _srv._search_html(
             conn,
@@ -37,10 +38,13 @@ def handle_search_page(ctx: RequestContext) -> None:
             search_wconn,
             icons_enabled=bool(h.icons_dir),
             kind_filter=kind_filter,
+            oconn=search_oconn,
         )
     finally:
         if search_wconn is not None:
             search_wconn.close()
+        if search_oconn is not None:
+            search_oconn.close()
     h._send_html(
         200,
         _srv._html_page(

@@ -119,3 +119,12 @@ what drops Large Fang?,item.sources,item,5637,recorded_rows,answered,4,,,,,,,,,,
 Where does Linen Cloth drop?,item.sources,item,,,ambiguous,,,,,2589;2996,,,,,,,Wave 2 Card 2 (source.item.drop): Linen Cloth matches 2589 and 2996; fail-closed ambiguity
 where does Zzyths Renderpod drop?,item.sources,item,,,not_found,,,,,,,,,,item_not_found,,Wave 2 Card 2 (source.item.drop): unknown item -> not_found
 what does Jitters drop?,item.fact,item,,,not_found,,,,,,,,,,item_not_found,,Wave 2 Card 2 control: NPC drop phrasing does not misroute to item.sources
+who sells coarse thread?,vendors.sold_by,item,2320,sold_by_count,answered,6,,,,,,,,,,,QA-39 YELLOW-1: Coarse Thread sold by 6 vendors in world:eglink
+where do I buy Coarse Thread?,vendors.sold_by,item,2320,buy_price,answered,10,,,,,,,,,,,QA-39 YELLOW-1: Coarse Thread ItemSparse BuyPrice=10 copper
+who sells item 2320?,vendors.sold_by,item,2320,sold_by_count,answered,6,,,,,,,,,,,QA-39 YELLOW-1: explicit item ID vendor lookup
+who sells item 19019?,vendors.sold_by,item,19019,,partial,,sold_by,,,,,,,,sold_by_not_recorded,,QA-39 YELLOW-1: unrecorded vendor item reports partial/sold_by_not_recorded
+who sells Thunderfury?,vendors.sold_by,item,,,ambiguous,,,,,17802;19019;289294,,,,,,,QA-39 YELLOW-1: ambiguous item name does not guess vendor
+who sells Zzyths Renderpod?,vendors.sold_by,item,,,not_found,,,,,,,,,,item_not_found,,QA-39 YELLOW-1: unknown item returns not_found
+who teaches Divine Shield rank 2?,trainers.taught_by,spell,1020,recorded_count,answered,1,,,,,,,,,,,QA-41 YELLOW-2: Divine Shield Rank 2 taught_by lookup
+where do I train Frostbolt rank 1?,trainers.taught_by,spell,116,recorded_count,answered,2,,,,,,,,,,,QA-41 YELLOW-2: Frostbolt Rank 1 resolves via #204 _resolve_spell_named_rank to spell 116 (exact Name_lang+Rank 1; 6949/29163 are Weak/Copy of Frostbolt)
+Frostbolt rank 2,spell.fact,spell,205,name,answered,Frostbolt,,,,,,,,,,,QA-41 YELLOW-2: <spell> rank N resolves via NameSubtext_lang

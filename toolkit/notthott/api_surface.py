@@ -128,16 +128,21 @@ def handle_api_search(ctx: RequestContext) -> None:
     if h.world_db and wconn is None:
         h._send_json({"error": "world_unavailable"}, 503)
         return
+    oconn = h._open_oracle() if h.oracle_db else None
     try:
-        rows = _srv._merged_search_rows(conn, query, limit, ctx.fts_conn, wconn)
-        total = _srv._merged_search_total(conn, query, ctx.fts_conn, wconn)
+        rows = _srv._merged_search_rows(conn, query, limit, ctx.fts_conn, wconn, oconn)
+        total = _srv._merged_search_total(conn, query, ctx.fts_conn, wconn, oconn)
     except sqlite3.Error:
         if wconn is not None:
             wconn.close()
+        if oconn is not None:
+            oconn.close()
         h._send_json({"error": "world_unavailable"}, 503)
         return
     if wconn is not None:
         wconn.close()
+    if oconn is not None:
+        oconn.close()
     h._send_json(
         {
             "query": query,
