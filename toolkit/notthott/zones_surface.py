@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from . import quest_guide, schema, zone_map
+from . import quest_guide, schema, zone_levels_surface, zone_map
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -53,7 +53,12 @@ def _zone_candidates(
         return []
 
 
-def _zone_record(conn: sqlite3.Connection, zone_id: int) -> dict | None:
+def _zone_record(
+    conn: sqlite3.Connection,
+    zone_id: int,
+    *,
+    oracle: sqlite3.Connection | None = None,
+) -> dict | None:
     """Canonical zone record for GET /api/v1/zones/{id}, or None on 503s.
 
     Mirrors ``_faction_record``'s shape (``schema._base`` build/hotfix
@@ -116,6 +121,19 @@ def _zone_record(conn: sqlite3.Connection, zone_id: int) -> dict | None:
         missing.append("dungeons")
         gaps.append("dungeons_unavailable")
     provenance["dungeons"] = schema._prov("client:Map.AreaTableID", meta)
+    level_range_val: dict | None = None
+    include_level_range = state in ("ok", "no_uimap")
+    if include_level_range:
+        lr_info = zone_levels_surface.get_zone_level_range(
+            oracle, zone_id, client_build=meta.get("build_version")
+        )
+        if lr_info["state"] == "available":
+            level_range_val = lr_info["level_range"]
+        elif lr_info["state"] == "not_derivable":
+            missing.append("level_range")
+            gaps.append("zone_level_not_derivable")
+        else:
+            gaps.append("zone_level_layer_unavailable")
     rec = schema._base("zone", zone_id, meta)
     rec.update({
         "availability": "available" if not missing and not gaps else "partial",
@@ -124,6 +142,8 @@ def _zone_record(conn: sqlite3.Connection, zone_id: int) -> dict | None:
         "provenance": provenance,
         "gaps": gaps,
     })
+    if include_level_range:
+        rec["level_range"] = level_range_val
     return rec
 
 
@@ -176,6 +196,7 @@ def handle_zone_page(ctx: RequestContext) -> None:
             schema.meta(conn).get("build_version") if schema.meta(conn) else None
         ) or "1.60.1.71619"
         map_data = None
+        oconn = None
         try:
             econn = h._open_layer(h.eglink_db)
             aconn = h._open_layer(h.annot_db)
@@ -222,12 +243,19 @@ def handle_zone_page(ctx: RequestContext) -> None:
                 status = 200
             elif state in ("quest_sort", "no_uimap"):
                 state_html = zone_map.render_zone_state_html(resolved)
+                level_range_html = ""
+                if state == "no_uimap":
+                    lr_info = zone_levels_surface.get_zone_level_range(
+                        oconn, zone_id, client_build=build_version
+                    )
+                    level_range_html = zone_levels_surface.render_zone_level_html(lr_info)
                 zone_body = quest_guide.render_zone_html(
                     zone_id,
                     quests,
                     zone_name=resolved.get("zone_name"),
                     state_html=state_html,
                     dungeons_html=zone_dungeons_html,
+                    level_range_html=level_range_html,
                 )
                 status = 200
             elif state == "ok":
@@ -252,12 +280,17 @@ def handle_zone_page(ctx: RequestContext) -> None:
                     art_ext=art_ext,
                     art_cropped=art_cropped,
                 )
+                lr_info = zone_levels_surface.get_zone_level_range(
+                    oconn, zone_id, client_build=build_version
+                )
+                level_range_html = zone_levels_surface.render_zone_level_html(lr_info)
                 zone_body = quest_guide.render_zone_html(
                     zone_id,
                     quests,
                     zone_name=resolved.get("zone_name"),
                     map_html=map_html,
                     dungeons_html=zone_dungeons_html,
+                    level_range_html=level_range_html,
                 )
                 status = 200
             else:

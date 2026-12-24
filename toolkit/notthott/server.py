@@ -315,7 +315,7 @@ _SHELL_CSS = """
   .capnote { margin-top: 14px; font-size: 13px; color: var(--muted); border: 1px solid var(--line);
     background: var(--panel); border-radius: 8px; padding: 11px 15px; }
   .state .t { font-size: 17px; font-weight: 650; margin-top: 8px; }
-  .state .m { font-size: 14px; color: var(--muted); margin-top: 8px; line-height: 1.7; }
+  .state .m { font-size: 14px; color: var(--muted); margin-top: 8px; line-height: 1.7; max-width: 72ch; }
   .hero-detail { display: flex; gap: 36px; margin-top: 20px; align-items: flex-start; flex-wrap: wrap; scroll-margin-top: 64px; }
   .ttcard { width: 320px; flex: none; padding: 13px 15px 12px;
     background: linear-gradient(180deg, #131519, #0e0f13); border: 1px solid #6b5f4a; border-radius: 4px;
@@ -584,6 +584,10 @@ _SHELL_CSS = """
   .rep-prov { margin-top: 14px; }
   .rep-prov p { margin-top: 8px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
   .rep-prov code { font-family: var(--mono); font-size: 12px; color: var(--fg); }
+  .zone-level-block { margin-top: 12px; }
+  .zone-level-note { margin-top: 4px; font-size: 12.5px; }
+  .zone-level-prov { margin-top: 10px; }
+  .zone-level-conflicts { margin: 0; padding-left: 18px; }
   .wrap-wide section { margin-top: 26px; }
   @media (max-width: 640px) {
     .rep-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -2749,8 +2753,8 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
     if not query.strip():
         if wconn is not None:
             idle_text = (
-                "traced to the pinned export. Search covers items, spells, quests, NPCs, "
-                "objects, zones, factions, and dungeons — quests, NPCs, and objects come from the QuestieDB world layer."
+                "traced to the pinned export. Search covers items, spells, quests, NPCs, vendors, "
+                "trainers, objects, zones, factions, and dungeons — quests, NPCs, and objects come from the QuestieDB world layer."
             )
         else:
             idle_text = (
@@ -2765,6 +2769,8 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
             '<button type="button" class="ex" data-q="thunderfury">thunderfury</button>'
             '<button type="button" class="ex" data-q="worn">worn</button>'
             '<button type="button" class="ex" data-q="19019">19019</button>'
+            '<button type="button" class="ex" data-q="Tharynn Bouden">Tharynn Bouden</button>'
+            '<button type="button" class="ex" data-q="Brother Wilhelm">Brother Wilhelm</button>'
             "</div></div>"
         )
         return f'<div class="wrap-detail">{crumb}<h1>Search</h1>{form}{hint}<div style="margin-top:28px">{idle}</div></div>'
@@ -6127,7 +6133,7 @@ def _reputation_html(data: dict | None, params: dict | None = None,
 
 def _home_html(conn: sqlite3.Connection, world: bool = False, counts: dict | None = None) -> str:
     srchint = (
-        "Search covers items, spells, quests, NPCs, and objects by name or ID, or ask a question. "
+        "Search covers items, spells, quests, NPCs, vendors, trainers, and objects by name or ID, or ask a question. "
         "Answers cite the build row they came from — reported, not guessed."
         if world else
         "Search by name or ID, or ask a question. Answers cite the build row they came from — reported, not guessed."
@@ -6164,8 +6170,8 @@ def _home_html(conn: sqlite3.Connection, world: bool = False, counts: dict | Non
 <div class="examples">
 <button type="button" class="ex" data-q="thunderfury">thunderfury</button>
 <button type="button" class="ex" data-q="worn shortsword">worn shortsword</button>
-<button type="button" class="ex q" data-q="what is the item level of Thunderfury?">“what is the item level of Thunderfury?”</button>
-<button type="button" class="ex q" data-q="compare Worn Shortsword and Worn Wooden Shield">“compare Worn Shortsword and Worn Wooden Shield”</button>
+<button type="button" class="ex q" data-q="who sells coarse thread?">“who sells coarse thread?”</button>
+<button type="button" class="ex q" data-q="who teaches Frostbolt rank 1?">“who teaches Frostbolt rank 1?”</button>
 </div></div>
 <p class="srchint" style="text-align:center">{srchint}</p>
 {kinds_html}
@@ -6182,18 +6188,25 @@ def _ask_html(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connecti
         '<button type="button" class="mode-pill ask">ASK</button><kbd>/</kbd></form>'
         '<div class="drop" id="omnibar-listbox-hero" role="listbox"></div></div>'
     )
-    examples = (
-        '<div class="examples left">'
+    example_chips = (
         '<button type="button" class="ex q" data-q="what is the item level of Worn Shortsword?">what is the item level of Worn Shortsword?</button>'
         '<button type="button" class="ex q" data-q="does spell 87 exist?">does spell 87 exist?</button>'
         '<button type="button" class="ex q" data-q="compare Worn Shortsword and Worn Wooden Shield">compare Worn Shortsword and Worn Wooden Shield</button>'
+    )
+    examples = f'<div class="examples left">{example_chips}</div>'
+    # Vendor/trainer examples are on the idle Ask landing only: the answered card
+    # keeps its density-budgeted verbatim body (test_ask_dungeon + QA-48 C6).
+    idle_examples = (
+        f'<div class="examples left">{example_chips}'
+        '<button type="button" class="ex q" data-q="who sells coarse thread?">who sells coarse thread?</button>'
+        '<button type="button" class="ex q" data-q="who teaches Frostbolt rank 1?">who teaches Frostbolt rank 1?</button>'
         "</div>"
     )
     crumb = '<div class="crumb"><a href="/">Home</a><span class="sep" aria-hidden="true">›</span>Ask</div>'
     head = crumb + "<h1>Ask</h1>" + form
     if not query.strip():
         return (
-            f'<div class="wrap-detail">{head}{examples}'
+            f'<div class="wrap-detail">{head}{idle_examples}'
             '<p class="muted" style="margin-top:18px">Ask below and the answer lands here — echoed '
             "question, answer, and where it came from. Each question stands on its own.</p></div>"
         )
@@ -6214,6 +6227,8 @@ def _ask_html(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connecti
             name_html = f'<span class="n"{style}>{escape(str(c.get("name") or ""))}</span>'
             if kind == "item_set":
                 row_html = f'<a class="cand" href="/item-sets/{int(c["id"])}">{name_html}{dep}<span class="meta">{" · ".join(escape(m) for m in meta)}</span></a>'
+            elif kind == "faction":
+                row_html = f'<a class="cand" href="/factions/{int(c["id"])}">{name_html}{dep}<span class="meta">{" · ".join(escape(m) for m in meta)}</span></a>'
             elif kind in ("item", "spell", "quest", "npc", "vendor", "object", "dungeon", "zone"):
                 row_html = f'<a class="cand" href="/{escape(kind)}s/{int(c["id"])}">{name_html}{dep}<span class="meta">{" · ".join(escape(m) for m in meta)}</span></a>'
             else:
@@ -6768,6 +6783,9 @@ def _ask_view_html(view: object, map_art_dir: str = "") -> str:
         return _ask_vendor_sold_by_html(view)
     if view.get("kind") == "trainers_taught_by":
         return _ask_trainer_taught_by_html(view)
+    if view.get("kind") == "reputation":
+        from . import ask_surface
+        return ask_surface.ask_reputation_html(view)
     return ""
 
 
@@ -8234,7 +8252,7 @@ def _ask_chain_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, 
     )
 
 
-def _ask_vendor_sold_by_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
+def _ask_vendor_sold_by_view(result: dict, query: str, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
     status = result.get("status")
     reason = result.get("reason")
     view = result.get("view") or {}
@@ -8254,7 +8272,7 @@ def _ask_vendor_sold_by_view(result: dict, build: dict, hotfix: dict) -> tuple[s
     trace.append(f"build · {build.get('version')}")
     trace.append(f"hotfix · {hotfix.get('status')}")
     if status == "not_found":
-        return _ask_not_found_view(result, "", build, hotfix)[:2] + (trace,)
+        return _ask_not_found_view(result, query, build, hotfix)[:2] + (trace,)
     if status == "ambiguous":
         return _ask_ambiguous_view(result, build, hotfix)[:2] + (trace,)
     if status == "clarify":
@@ -8282,7 +8300,7 @@ def _ask_vendor_sold_by_view(result: dict, build: dict, hotfix: dict) -> tuple[s
     )
 
 
-def _ask_trainer_taught_by_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
+def _ask_trainer_taught_by_view(result: dict, query: str, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
     status = result.get("status")
     reason = result.get("reason")
     view = result.get("view") or {}
@@ -8304,7 +8322,7 @@ def _ask_trainer_taught_by_view(result: dict, build: dict, hotfix: dict) -> tupl
     trace.append(f"build · {build.get('version')}")
     trace.append(f"hotfix · {hotfix.get('status')}")
     if status == "not_found":
-        return _ask_not_found_view(result, "", build, hotfix)[:2] + (trace,)
+        return _ask_not_found_view(result, query, build, hotfix)[:2] + (trace,)
     if status == "ambiguous":
         return _ask_ambiguous_view(result, build, hotfix)[:2] + (trace,)
     if status == "clarify":
@@ -8366,9 +8384,15 @@ def _ask_projection(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Co
     elif status in ("answered", "partial") and intent == "item.sources":
         main, body, trace = _ask_item_sources_view(result, build, hotfix)
     elif intent == "vendors.sold_by":
-        main, body, trace = _ask_vendor_sold_by_view(result, build, hotfix)
+        main, body, trace = _ask_vendor_sold_by_view(result, query, build, hotfix)
     elif intent == "trainers.taught_by":
-        main, body, trace = _ask_trainer_taught_by_view(result, build, hotfix)
+        main, body, trace = _ask_trainer_taught_by_view(result, query, build, hotfix)
+    elif status in ("answered", "partial") and intent == "reputation":
+        from . import ask_surface
+        main, body, trace = ask_surface.ask_reputation_view(result, build, hotfix)
+    elif status == "clarify" and intent == "reputation":
+        from . import ask_surface
+        main, body, trace = ask_surface.ask_reputation_clarify_view(result, build, hotfix)
     elif status in ("answered", "partial") and intent in ("compare.items", "compare.spells"):
         main, body, trace = _ask_compare_view(result, build, hotfix)
     elif intent == "rank.items" and status in ("answered", "not_found"):
@@ -9153,6 +9177,7 @@ def make_server(
     diff_db: str | Path | None = None,
     diff_policy: str | None = None,
     release_index: str | Path | None = None,
+    pin_check: str = "flag",
 ) -> ThreadingHTTPServer:
     if code_sha is None:
         code_sha = manifest.resolve_code_sha()
@@ -9187,6 +9212,35 @@ def make_server(
             },
             precomputed_sha={"diff": diff_sha} if diff_sha is not None else None,
         )
+    # Boot pin preflight (RELEASE-PIN-PREFLIGHT-BRIEF §3): evaluate the S1
+    # served check once from the snapshot above + one read-only client _meta
+    # read, print the one-line stderr summary, and — in strict mode only — refuse
+    # to bind on a confirmed mismatch before the socket is opened.
+    startup_pin_check = None
+    startup_pin_state = "not_configured"
+    if release_releases and release_current is not None:
+        from . import diff_surface as _diff_surface
+
+        startup_pin_check, _pin_reasons, _pin_build = (
+            _diff_surface.boot_served_check(
+                release_current,
+                served_digests or {},
+                db_path=db_path,
+                world_db=world_db,
+                oracle_db=oracle_db,
+                eglink_db=eglink_db,
+                annot_db=annot_db,
+                diff_db=diff_db,
+                diff_sha=diff_sha,
+            )
+        )
+        startup_pin_state = releases.pin_check_state(startup_pin_check)
+        pin_line = releases.pin_check_line(
+            startup_pin_check, release_current, _pin_build
+        )
+        print(pin_line, file=sys.stderr, flush=True)
+        if pin_check == "strict" and startup_pin_state == "mismatch":
+            raise releases.PinCheckError(pin_line)
     handler = type(
         "SliceHandler",
         (SliceHandler,),
@@ -9211,6 +9265,8 @@ def make_server(
             "release_current": release_current,
             "diff_sha": diff_sha,
             "served_digests": served_digests,
+            "startup_pin_check": startup_pin_check,
+            "startup_pin_state": startup_pin_state,
             "code_sha": code_sha,
             "rate_limits": rate_limits,
             "_limiter": RateLimiter(rate_limits or DEFAULT_RATE_LIMITS),
@@ -9257,8 +9313,13 @@ def serve(args: argparse.Namespace) -> int:
             diff_db=getattr(args, "diff_db", None),
             diff_policy=getattr(args, "diff_policy", None),
             release_index=getattr(args, "release_index", None),
+            pin_check=getattr(args, "pin_check", "flag") or "flag",
             rate_limits=rate_limits,
         )
+    except releases.PinCheckError:
+        # Strict pin check already printed the mismatch sentence before
+        # refusing to bind; exit 2 matches the config/loader failure code.
+        return 2
     except (releases.ReleaseIndexError, OSError, ValueError) as exc:
         print(f"notthott: {exc}", file=sys.stderr)
         return 2

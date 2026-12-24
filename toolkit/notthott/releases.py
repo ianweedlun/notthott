@@ -353,3 +353,81 @@ def served_checks(
         "total": total,
         "checks": checks,
     }
+
+
+class PinCheckError(RuntimeError):
+    """Strict boot pin check refused to start on a confirmed mismatch."""
+
+
+def served_mismatch_text(
+    check: dict[str, Any],
+    rel: dict[str, Any],
+    served_build: dict[str, str | None] | None,
+) -> str:
+    """One mismatch clause: ``release pins X; this server serves Y``.
+
+    Shared by the boot stderr line, the index banner and the S1 detail
+    rows so the same fact cannot drift between surfaces.
+    """
+    rel_val = check["release"]
+    srv_val = check["served"]
+    if check["pin"] == "build":
+        rel_key = (rel.get("build") or {}).get("build_key") or ""
+        srv_key = (served_build or {}).get("build_key") or ""
+        if rel_val == srv_val and rel_key and srv_key:
+            return (
+                f"release pins {rel_val} (key {rel_key[:8]}…); "
+                f"this server serves {srv_val} (key {srv_key[:8]}…)"
+            )
+        return f"release pins {rel_val}; this server serves {srv_val}"
+    rel_sha = check.get("release_sha256") or ""
+    srv_sha = check.get("served_sha256") or ""
+    if rel_val == srv_val and rel_sha and srv_sha:
+        return (
+            f"release pins {rel_val} sha256 {rel_sha[:8]}…; "
+            f"this server serves {srv_val} sha256 {srv_sha[:8]}…"
+        )
+    return f"release pins {rel_val}; this server serves {srv_val}"
+
+
+def pin_check_state(served_check: dict[str, Any] | None) -> str:
+    """Classify an evaluated current-release served_check.
+
+    ``all_match`` (ok), ``mismatch`` (confirmed contradiction), ``incomplete``
+    (not ok, no confirmed contradiction) or ``not_configured``.
+    """
+    if not served_check or not served_check.get("release_current"):
+        return "not_configured"
+    checks = served_check.get("checks") or []
+    if any(c.get("status") == "mismatch" for c in checks):
+        return "mismatch"
+    if served_check.get("ok"):
+        return "all_match"
+    return "incomplete"
+
+
+def pin_check_line(
+    served_check: dict[str, Any],
+    rel: dict[str, Any],
+    served_build: dict[str, str | None] | None,
+) -> str:
+    """The one-line boot stderr summary (RELEASE-PIN-PREFLIGHT §3.3/§6.3)."""
+    rid = rel["id"]
+    matched = served_check["matched"]
+    total = served_check["total"]
+    checks = served_check.get("checks") or []
+    mismatches = [c for c in checks if c.get("status") == "mismatch"]
+    if mismatches:
+        clauses = ", ".join(
+            f"{c['label']}: {served_mismatch_text(c, rel, served_build)}"
+            for c in mismatches
+        )
+        return f"notthott: pins vs served {rid}: {matched} of {total} match — {clauses}."
+    others = [c for c in checks if c.get("status") != "match"]
+    if others:
+        labels = ", ".join(str(c.get("label") or "") for c in others)
+        return (
+            f"notthott: pins vs served {rid}: {matched} of {total} match; "
+            f"{len(others)} could not be verified ({labels})."
+        )
+    return f"notthott: pins vs served {rid}: {matched} of {total} match."

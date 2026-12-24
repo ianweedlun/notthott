@@ -149,6 +149,8 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(set(item_set), {"200", "400", "404", "503"})
         zone = self.spec["paths"]["/api/v1/zones/{zoneId}"]["get"]["responses"]
         self.assertEqual(set(zone), {"200", "400", "404", "503"})
+        self.assertIn("ZoneLevelRange", self.components)
+        self.assertIn("level_range", self.components["ZoneRecord"]["allOf"][1]["properties"])
         hit_kind = self.components["SearchHit"]["properties"]["kind"]["enum"]
         self.assertEqual(hit_kind, ["item", "spell", "quest", "npc", "object", "zone", "faction", "reputation", "item_set", "dungeon"])
         search = self.spec["paths"]["/api/v1/search"]["get"]["responses"]
@@ -591,7 +593,12 @@ class AskRouteTests(unittest.TestCase):
         self.assertNotIn("release", manifest_schema["required"])
         block = self.components["ReleaseBlock"]["properties"]
         self.assertEqual(set(block), {"id", "created_at", "policy",
-                                      "diff_available", "note"})
+                                      "diff_available", "matches_served",
+                                      "mismatched", "note"})
+        self.assertEqual(block["matches_served"]["type"], ["boolean", "null"])
+        self.assertEqual(block["mismatched"]["type"], "array")
+        self.assertEqual(block["mismatched"]["items"]["type"], "string")
+        self.assertNotIn("required", self.components["ReleaseBlock"])
 
     def test_served_manifest_release_block_explicit_when_unattached(self):
         # The contract server attaches no release index: the block is
@@ -601,7 +608,8 @@ class AskRouteTests(unittest.TestCase):
         self.assertEqual(
             data["release"],
             {"id": None, "created_at": None, "policy": None,
-             "diff_available": False, "note": "no data release recorded"})
+             "diff_available": False, "matches_served": None,
+             "mismatched": [], "note": "no data release recorded"})
         validate_schema(data, "Manifest", self.components)
 
     def test_diff_routes_503_without_attached_artifact(self):
@@ -618,7 +626,7 @@ class AskRouteTests(unittest.TestCase):
                 self.assertEqual(data["error"], "releases_not_configured")
 
     def test_data_release_served_check_contract(self):
-        self.assertEqual(self.spec["info"]["version"], "0.6.1")
+        self.assertEqual(self.spec["info"]["version"], "0.6.2")
         dr = self.components["DataRelease"]
         self.assertIn("served_check", dr["properties"])
         self.assertNotIn("served_check", dr["required"])
@@ -669,6 +677,17 @@ class AskRouteTests(unittest.TestCase):
                 data = json.loads(resp.read().decode())
             validate_schema(data, "DataRelease", self.components)
             self.assertIn("served_check", data)
+            # The manifest release block carries the D7-ruled flag fields
+            # and validates against ReleaseBlock.
+            with urllib.request.urlopen(
+                f"http://127.0.0.1:{port}/api/v1/manifest", timeout=5,
+            ) as resp:
+                self.assertEqual(resp.status, 200)
+                man = json.loads(resp.read().decode())
+            validate_schema(man, "Manifest", self.components)
+            self.assertIn(man["release"]["matches_served"], (True, False))
+            self.assertIsInstance(man["release"]["mismatched"], list)
+            self.assertEqual(man["release"]["matches_served"], data["served_check"]["ok"])
         finally:
             srv.shutdown()
             srv.server_close()

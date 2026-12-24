@@ -37,7 +37,7 @@ trap cleanup EXIT
   exec "$PYTHON_BIN" -m notthott serve \
     --db /home/ian/notthott-data/wowf-1.60.1.71619.sqlite \
     --world-db /home/ian/notthott-data/world-questie-5a68449a377a-v2.sqlite \
-    --oracle /home/ian/notthott-data/oracle-v1-2026-12-23.sqlite \
+    --oracle /home/ian/notthott-data/oracle-v1.4-2026-12-23.sqlite \
     --icons-dir /home/ian/notthott-icons \
     --map-art-dir /home/ian/notthott-maps \
     --eglink-db /home/ian/notthott-data/world-eglink-36695d33.sqlite \

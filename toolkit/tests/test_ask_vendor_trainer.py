@@ -264,6 +264,50 @@ class VendorTrainerAskAndSearchTests(unittest.TestCase):
         self.assertIn('href="/vendors/66"', html)
         self.assertIn('data-f="vendor"', html)
 
+    def test_not_found_echoes_actual_term(self) -> None:
+        for q, intent, reason in (
+            ("who sells Zzyths Renderpod?", "vendors.sold_by", "item_not_found"),
+            ("who teaches Frobnicate rank 2?", "trainers.taught_by", "spell_not_found"),
+        ):
+            status, data, _ = self._get("/api/v1/ask?q=" + urllib.parse.quote(q))
+            self.assertEqual(status, 200, q)
+            assert data is not None
+            self.assertEqual(data["intent"], intent, q)
+            self.assertEqual(data["status"], "not_found", q)
+            self.assertEqual(data["reason"], reason, q)
+            self.assertIn(f'matched "{q}"', data["body"], q)
+            self.assertNotIn('matched ""', data["body"], q)
+            status, _, html = self._get("/ask?q=" + urllib.parse.quote(q))
+            self.assertEqual(status, 200, q)
+            self.assertIn(f"matched &quot;{q}&quot;", html, q)
+            self.assertNotIn("matched &quot;&quot;", html, q)
+
+    def test_omnibar_copy_and_chips_list_vendor_trainer(self) -> None:
+        import re
+
+        for path in ("/", "/search"):
+            status, _, html = self._get(path)
+            self.assertEqual(status, 200, path)
+            match = re.search(r"Search covers[^<]*", html)
+            self.assertIsNotNone(match, path)
+            assert match is not None
+            copy = match.group(0)
+            self.assertIn("vendors", copy, path)
+            self.assertIn("trainers", copy, path)
+        # JS-off visible example chips: vendor/trainer questions on / and /ask,
+        # vendor/trainer names on /search.
+        for path in ("/", "/ask"):
+            status, _, html = self._get(path)
+            self.assertEqual(status, 200, path)
+            self.assertIn('data-q="who sells coarse thread?"', html, path)
+            self.assertIn('data-q="who teaches Frostbolt rank 1?"', html, path)
+            self.assertIn("who sells coarse thread?", html, path)
+            self.assertIn("who teaches Frostbolt rank 1?", html, path)
+        status, _, html = self._get("/search")
+        self.assertEqual(status, 200)
+        self.assertIn('data-q="Tharynn Bouden"', html)
+        self.assertIn('data-q="Brother Wilhelm"', html)
+
 
 if __name__ == "__main__":
     unittest.main()

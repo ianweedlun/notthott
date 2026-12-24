@@ -19,20 +19,38 @@ KINDS = {  # kind -> (browse slug, record slug, per-id API slug)
     "item_set": ("item-sets", "item-sets", "item-sets"),
     "faction": ("reputation", "factions", "factions"),
     "reputation": ("reputation", "factions", "reputation"),
+    "vendor": ("vendors", "vendors", "vendors"),
+    "trainer": ("trainers", "trainers", "trainers"),
 }
 SLUG2KIND = {}
 for _k, (_b, _r, _a) in KINDS.items():
     SLUG2KIND.setdefault(_b, _k); SLUG2KIND.setdefault(_r, _k)
 SLUG2KIND["reputation"] = "reputation"  # nav slug; faction is derived from /reputation links
 SURFACES = ["nav", "search_api", "search_tab", "browse", "record", "record_api",
+            "ask", "ask_not_found",
             "media_icon", "media_map", "media_model", "media_tooltip"]
 LABELS = {"nav": "nav", "search_api": "srch-api", "search_tab": "srch-tab",
           "browse": "browse", "record": "record", "record_api": "rec-api",
+          "ask": "ask", "ask_not_found": "ask-404",
           "media_icon": "m-icon", "media_map": "m-map", "media_model": "m-model",
           "media_tooltip": "m-tip"}
 EXPECTED_FACETS = {"icon": {"item"}, "map": {"zone", "npc", "object"},
                    "model": {"item", "npc"}, "tooltip": {"item", "spell"}}
-SEARCH_ALIAS = {"faction": "reputation", "reputation": "faction"}  # collection view over factions
+SEARCH_ALIAS = {"faction": "reputation", "reputation": "faction", "trainer": "npc"}
+ASK_NOT_FOUND_QUERIES = {
+    "item": ("what is the item level of ZzzMissingProbeItem?", None),
+    "spell": ("what does ZzzMissingProbeSpell do?", None),
+    "quest": ("quest ZzzMissingProbeQuest", None),
+    "npc": ("npc ZzzMissingProbeNpc", None),
+    "object": ("object ZzzMissingProbeObject", None),
+    "zone": ("zone ZzzMissingProbeZone", None),
+    "dungeon": ("what level should I be for ZzzMissingProbeDungeon?", "ZzzMissingProbeDungeon"),
+    "item_set": ("set ZzzMissingProbeSet", None),
+    "faction": ("faction ZzzMissingProbeFaction", None),
+    "reputation": ("reputation ZzzMissingProbeRep", None),
+    "vendor": ("who sells ZzzMissingProbeVendorItem?", None),
+    "trainer": ("who teaches ZzzMissingProbeSpell rank 2?", None),
+}
 FACET_MARKERS = {
     "icon": re.compile(r'<img[^>]+src="/icons/', re.I),
     "map": re.compile(r'<[^>]+class="[^"]*(?:zone-map|record-map|route-map|map-frame)', re.I),
@@ -155,6 +173,95 @@ def _facet_data(facet, apis):
             if facet == "tooltip" and "tooltip" in leaf:
                 return True
     return False
+def _probe_ask(probe, kind, apis, samples):
+    if kind == "vendor":
+        for data in apis:
+            rid = data.get("id")
+            for entry in data.get("stock") or []:
+                if isinstance(entry, dict) and entry.get("name"):
+                    q = f"who sells {entry['name']}?"
+                    qs = urllib.parse.urlencode({"q": q})
+                    st, res = probe.get_json(f"/api/v1/ask?{qs}")
+                    body = (res or {}).get("body") or "" if isinstance(res, dict) else ""
+                    vendors = ((res or {}).get("view") or {}).get("vendors") or [] if isinstance(res, dict) else []
+                    api_ok = (
+                        st == 200 and isinstance(res, dict)
+                        and res.get("intent") == "vendors.sold_by"
+                        and res.get("status") == "answered"
+                        and (f"#{rid}" in body or any(isinstance(v, dict) and v.get("npc_id") == rid for v in vendors))
+                    )
+                    sst, shtml = probe.get(f"/ask?{qs}")
+                    ssr_ok = sst == 200 and f'href="/vendors/{rid}"' in (shtml or "")
+                    if api_ok and ssr_ok:
+                        return _cell("OK", evidence=f"{q} -> #{rid}")
+                    return _cell(
+                        "MISSING",
+                        f"vendor ask failed for {q}",
+                        f"api_status={st} intent={(res or {}).get('intent') if isinstance(res, dict) else None} "
+                        f"status={(res or {}).get('status') if isinstance(res, dict) else None} ssr={sst}",
+                    )
+        return _cell("N-A", evidence="no sampled vendor stock item to ask")
+    if kind == "trainer":
+        for data in apis:
+            rid = data.get("id")
+            services = (data.get("recorded") or {}).get("services") or []
+            ranked = [
+                s for s in services
+                if isinstance(s, dict) and s.get("name") and re.match(r"Rank\s+\d+", str(s.get("rank_text") or ""), re.I)
+            ]
+            ranked.sort(key=lambda s: 0 if re.match(r"Rank\s+2\b", str(s.get("rank_text") or ""), re.I) else 1)
+            if ranked:
+                svc = ranked[0]
+                q = f"who teaches {svc['name']} {str(svc['rank_text']).strip().lower()}?"
+                qs = urllib.parse.urlencode({"q": q})
+                st, res = probe.get_json(f"/api/v1/ask?{qs}")
+                body = (res or {}).get("body") or "" if isinstance(res, dict) else ""
+                trainers = ((res or {}).get("view") or {}).get("trainers") or [] if isinstance(res, dict) else []
+                api_ok = (
+                    st == 200 and isinstance(res, dict)
+                    and res.get("intent") == "trainers.taught_by"
+                    and res.get("status") == "answered"
+                    and (f"#{rid}" in body or any(isinstance(t, dict) and t.get("npc_id") == rid for t in trainers))
+                )
+                sst, shtml = probe.get(f"/ask?{qs}")
+                ssr_ok = sst == 200 and f'href="/trainers/{rid}"' in (shtml or "")
+                if api_ok and ssr_ok:
+                    return _cell("OK", evidence=f"{q} -> #{rid}")
+                return _cell(
+                    "MISSING",
+                    f"trainer ask failed for {q}",
+                    f"api_status={st} intent={(res or {}).get('intent') if isinstance(res, dict) else None} "
+                    f"status={(res or {}).get('status') if isinstance(res, dict) else None} ssr={sst}",
+                )
+        return _cell("N-A", evidence="no sampled trainer ranked service to ask")
+    return _cell("N-A", evidence="no kind-specific ask probe")
+
+
+def _probe_ask_not_found(probe, kind):
+    q, override = ASK_NOT_FOUND_QUERIES.get(kind, (f"{kind} ZzzMissingProbe", None))
+    expected = override if override is not None else f'"{q}"'
+    qs = urllib.parse.urlencode({"q": q})
+    st, res = probe.get_json(f"/api/v1/ask?{qs}")
+    body = (res or {}).get("body") or "" if isinstance(res, dict) else ""
+    api_ok = (
+        st == 200 and isinstance(res, dict)
+        and res.get("status") == "not_found"
+        and expected in body
+        and 'matched ""' not in body
+    )
+    sst, shtml = probe.get(f"/ask?{qs}")
+    unescaped = html.unescape(shtml or "")
+    ssr_ok = sst == 200 and expected in unescaped and 'matched ""' not in unescaped
+    if api_ok and ssr_ok:
+        return _cell("OK", evidence=f"not_found echoes {expected}")
+    return _cell(
+        "MISSING",
+        f"ask not_found failed to echo {expected}",
+        f"api_status={st} status={(res or {}).get('status') if isinstance(res, dict) else None} "
+        f"body={body[:80]!r} ssr={sst}",
+    )
+
+
 def run_probe(base_url, fetcher=None, sample=3):
     probe = Probe(base_url, fetcher)
     home_status, home_body = probe.get("/")
@@ -256,6 +363,8 @@ def run_probe(base_url, fetcher=None, sample=3):
         depth = nav_depths.get(kind)
         cells["nav"] = (_cell("OK", evidence=f"reachable in {depth} click(s) from /") if depth else
                         _cell("MISSING", "not reachable within 2 clicks from /", "no target at depth <=2"))
+        cells["ask"] = _probe_ask(probe, kind, apis, samples)
+        cells["ask_not_found"] = _probe_ask_not_found(probe, kind)
         matrix[kind] = {s: cells[s] for s in SURFACES}
     missing = [f"{k}.{s}" for k in kinds for s in SURFACES if matrix[k][s]["status"] == "MISSING"]
     return {"base_url": probe.base, "kinds": kinds, "surfaces": SURFACES, "matrix": matrix,

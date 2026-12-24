@@ -425,7 +425,12 @@ def _diff_page_html(
 
 
 def release_manifest_block(
-    release_releases, diff_db, diff_policy, diff_sha: str | None = None
+    release_releases,
+    diff_db,
+    diff_policy,
+    diff_sha: str | None = None,
+    *,
+    served_check: dict | None = None,
 ) -> dict:
     """The additive manifest ``release`` block (DIFF-PAGE-BRIEF §6)."""
     current = releases.current_release(release_releases)
@@ -446,12 +451,23 @@ def release_manifest_block(
                         note = "release diff pin does not match the attached diff artifact"
         except (OSError, ValueError, sqlite3.Error):
             diff_available = False
+    matches_served = None
+    mismatched: list[str] = []
+    if served_check is not None and served_check.get("release_current"):
+        matches_served = bool(served_check.get("ok"))
+        mismatched = [
+            str(c.get("label") or "")
+            for c in (served_check.get("checks") or [])
+            if c.get("status") == "mismatch"
+        ]
     if current is not None:
         block = {
             "id": current["id"],
             "created_at": current["created_at"],
             "policy": (current.get("policy") or {}).get("diff_publish"),
             "diff_available": diff_available,
+            "matches_served": matches_served,
+            "mismatched": mismatched,
         }
         if note:
             block["note"] = note
@@ -461,6 +477,8 @@ def release_manifest_block(
         "created_at": None,
         "policy": None,
         "diff_available": diff_available,
+        "matches_served": None,
+        "mismatched": [],
         "note": "no data release recorded",
     }
 
@@ -506,34 +524,40 @@ def _stat_served_layer(
     return {"name": snap["name"], "sha256": snap["sha256"], "status": "ok"}, None
 
 
-def _release_served_check(
-    handler, conn: sqlite3.Connection | None, rel: dict
+def _served_build_from_conn(
+    conn: sqlite3.Connection | None,
+) -> dict[str, str | None] | None:
+    if conn is None:
+        return None
+    try:
+        m = schema.meta(conn)
+    except sqlite3.Error:
+        return None
+    ver = m.get("build_version")
+    if ver:
+        ver = schema.normalize_client_build(ver) or ver
+    return {"version": ver, "build_key": m.get("build_key")}
+
+
+def _served_check_from_inputs(
+    rel: dict,
+    current: dict | None,
+    served_build: dict[str, str | None] | None,
+    digests: dict,
+    paths: dict[str, str],
+    diff_db: str,
+    diff_sha: str | None,
 ) -> tuple[dict, dict[str, str], dict[str, str | None] | None]:
-    current = getattr(handler, "release_current", None)
-    digests = getattr(handler, "served_digests", None) or {}
-    served_build: dict[str, str | None] | None = None
-    if conn is not None:
-        try:
-            m = schema.meta(conn)
-            ver = m.get("build_version")
-            if ver:
-                ver = schema.normalize_client_build(ver) or ver
-            served_build = {
-                "version": ver,
-                "build_key": m.get("build_key"),
-            }
-        except sqlite3.Error:
-            served_build = None
+    """One source for the served check inputs: boot and request paths both
+    call this before ``releases.served_checks``."""
     served_layers: dict[str, dict | None] = {}
     reasons: dict[str, str] = {}
     for layer_name, attr in releases.LAYER_HANDLER_ATTRS:
-        raw_path = getattr(handler, attr, "") or ""
+        raw_path = paths.get(attr) or ""
         info, reason = _stat_served_layer(digests.get(layer_name), raw_path)
         served_layers[layer_name] = info
         if reason:
             reasons[f"layer:{layer_name}"] = reason
-    diff_db = getattr(handler, "diff_db", "") or ""
-    diff_sha = getattr(handler, "diff_sha", None)
     diff_stat_state = None
     if diff_db:
         diff_info, diff_reason = _stat_served_layer(digests.get("diff"), diff_db)
@@ -554,28 +578,78 @@ def _release_served_check(
     return sc, reasons, served_build
 
 
+def _release_served_check(
+    handler, conn: sqlite3.Connection | None, rel: dict
+) -> tuple[dict, dict[str, str], dict[str, str | None] | None]:
+    current = getattr(handler, "release_current", None)
+    digests = getattr(handler, "served_digests", None) or {}
+    served_build = _served_build_from_conn(conn)
+    paths = {
+        attr: getattr(handler, attr, "") or ""
+        for _, attr in releases.LAYER_HANDLER_ATTRS
+    }
+    return _served_check_from_inputs(
+        rel,
+        current,
+        served_build,
+        digests,
+        paths,
+        getattr(handler, "diff_db", "") or "",
+        getattr(handler, "diff_sha", None),
+    )
+
+
+def boot_served_check(
+    current: dict,
+    served_digests: dict,
+    *,
+    db_path,
+    world_db=None,
+    oracle_db=None,
+    eglink_db=None,
+    annot_db=None,
+    diff_db=None,
+    diff_sha: str | None = None,
+) -> tuple[dict, dict[str, str], dict[str, str | None] | None]:
+    """Evaluate the current release's served check once at server boot.
+
+    Reuses the S1 startup digest snapshot and adds one read-only client
+    ``_meta`` read (``schema.connect`` + ``schema.meta``). Same predicate
+    and same input builder as the request path so the boot record equals
+    ``GET /api/v1/data-releases/{current}``'s ``served_check``.
+    """
+    served_build = None
+    conn = None
+    try:
+        conn = schema.connect(str(db_path))
+        served_build = _served_build_from_conn(conn)
+    except (OSError, sqlite3.Error, ValueError):
+        served_build = None
+    finally:
+        if conn is not None:
+            conn.close()
+    paths = {
+        "db_path": str(db_path) if db_path else "",
+        "world_db": str(world_db) if world_db else "",
+        "oracle_db": str(oracle_db) if oracle_db else "",
+        "eglink_db": str(eglink_db) if eglink_db else "",
+        "annot_db": str(annot_db) if annot_db else "",
+    }
+    return _served_check_from_inputs(
+        current,
+        current,
+        served_build,
+        served_digests or {},
+        paths,
+        str(diff_db) if diff_db else "",
+        diff_sha,
+    )
+
+
 def _served_mismatch_text(
     check: dict, rel: dict, served_build: dict[str, str | None] | None
 ) -> str:
-    rel_val = check["release"]
-    srv_val = check["served"]
-    if check["pin"] == "build":
-        rel_key = (rel.get("build") or {}).get("build_key") or ""
-        srv_key = (served_build or {}).get("build_key") or ""
-        if rel_val == srv_val and rel_key and srv_key:
-            return (
-                f"release pins {rel_val} (key {rel_key[:8]}…); "
-                f"this server serves {srv_val} (key {srv_key[:8]}…)"
-            )
-        return f"release pins {rel_val}; this server serves {srv_val}"
-    rel_sha = check.get("release_sha256") or ""
-    srv_sha = check.get("served_sha256") or ""
-    if rel_val == srv_val and rel_sha and srv_sha:
-        return (
-            f"release pins {rel_val} sha256 {rel_sha[:8]}…; "
-            f"this server serves {srv_val} sha256 {srv_sha[:8]}…"
-        )
-    return f"release pins {rel_val}; this server serves {srv_val}"
+    return releases.served_mismatch_text(check, rel, served_build)
 
 
 def _served_row_value_html(
@@ -647,7 +721,41 @@ def _served_status_line_html(
     )
 
 
-def _data_releases_index_html(rel_list: list) -> str:
+def _release_index_pin_banner_html(
+    sc: dict | None,
+    rel: dict,
+    served_build: dict[str, str | None] | None,
+) -> str:
+    """Mismatch-only / incomplete-only banner above the index table.
+
+    All-match renders nothing (index reading words stay unchanged). Reuses
+    S1's vocabulary and clause grammar; never called for a non-current release.
+    """
+    if not sc or not sc.get("release_current") or sc.get("ok"):
+        return ""
+    checks = sc.get("checks") or []
+    mismatches = [c for c in checks if c.get("status") == "mismatch"]
+    if mismatches:
+        clauses = [
+            f"{c['label']}: {_served_mismatch_text(c, rel, served_build)}"
+            for c in mismatches
+        ]
+        return (
+            '<p class="annot-line">'
+            '<span class="badge bad">Release pins do not match served data</span> '
+            f'<span class="muted">{escape(", ".join(clauses))}.</span></p>'
+        )
+    others = [c for c in checks if c.get("status") != "match"]
+    labels = ", ".join(str(c.get("label") or "") for c in others)
+    return (
+        '<p class="annot-line"><span class="muted">'
+        f'Pins vs served: {sc["matched"]} of {sc["total"]} match; '
+        f"{len(others)} could not be verified ({escape(labels)})."
+        "</span></p>"
+    )
+
+
+def _data_releases_index_html(rel_list: list, *, pin_banner_html: str = "") -> str:
     crumb = (
         '<div class="crumb"><a href="/">Home</a>'
         '<span class="sep" aria-hidden="true">›</span>Data releases</div>'
@@ -675,6 +783,7 @@ def _data_releases_index_html(rel_list: list) -> str:
         '<p class="rmeta">Each release pins every input layer; re-pinned on '
         "every Forever build re-pin and on every layer re-import. Release "
         "ids (vYYYY.M.P) are minted by an operator and never reused.</p>"
+        f"{pin_banner_html}"
         '<div class="diff-tablewrap"><table class="diff-table">'
         "<thead><tr><th>Release</th><th>Live build</th><th>Layers</th>"
         "<th>Diff</th></tr></thead>"
@@ -1154,10 +1263,19 @@ def handle_data_releases_page(ctx: RequestContext) -> None:
             ),
         )
         return
+    pin_banner = ""
+    current = releases.current_release(rel_list)
+    if current is not None:
+        pin_sc, _pin_reasons, pin_build = _release_served_check(h, conn, current)
+        pin_banner = _release_index_pin_banner_html(pin_sc, current, pin_build)
     h._send_html(
         200,
         _srv._html_page(
-            "Data releases", _data_releases_index_html(rel_list), drawer_html=drawer
+            "Data releases",
+            _data_releases_index_html(
+                rel_list, pin_banner_html=pin_banner
+            ),
+            drawer_html=drawer,
         ),
     )
 

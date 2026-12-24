@@ -819,7 +819,8 @@ def render_guide_html(guide: dict[str, Any]) -> str:
 
 
 def render_zone_html(zone_id: int, quests: list[dict], *, zone_name: str | None = None,
-                       map_html: str = "", state_html: str = "", dungeons_html: str = "") -> str:
+                       map_html: str = "", state_html: str = "", dungeons_html: str = "",
+                       level_range_html: str = "") -> str:
     """Zone page: optional SSR map section (zone_map) above the quest list.
 
     ``map_html``/``state_html`` are empty for the plain fallback page
@@ -842,5 +843,5 @@ def render_zone_html(zone_id: int, quests: list[dict], *, zone_name: str | None 
     return (
         f'<div class="wrap-detail"><div class="crumb"><a href="/">Home</a>'
         f'<span class="sep" aria-hidden="true">›</span>Zone {zone_id}</div>'
-        f"<h1>{heading}</h1>" + subline + state_html + map_html + dungeons_html
+        f"<h1>{heading}</h1>" + subline + level_range_html + state_html + map_html + dungeons_html
         + "<h2>Quests in this zone</h2>" + listing + "</div>")

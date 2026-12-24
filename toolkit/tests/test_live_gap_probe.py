@@ -46,9 +46,10 @@ def slug_to_kind():
 class StubFetcher:
     """In-memory site: every surface present unless explicitly dropped."""
 
-    def __init__(self, drop_search=(), drop_model=()):
+    def __init__(self, drop_search=(), drop_model=(), drop_not_found_echo=()):
         self.drop_search = set(drop_search)
         self.drop_model = set(drop_model)
+        self.drop_not_found_echo = set(drop_not_found_echo)
 
     def __call__(self, url):
         parsed = urllib.parse.urlparse(url)
@@ -89,17 +90,53 @@ class StubFetcher:
             tab = "" if kind in self.drop_search else \
                 f'<button class="tab" data-f="{kind}"></button>'
             return 200, f"<html><body>{tab}</body></html>"
+        if path in ("/api/v1/ask", "/ask"):
+            q = (query.get("q") or [""])[0]
+            if q.startswith("who sells ") and "ZzzMissingProbe" not in q:
+                if path == "/api/v1/ask":
+                    return 200, json.dumps({
+                        "query": q, "intent": "vendors.sold_by", "status": "answered",
+                        "body": "Sold by Sample vendor 0 (#101).",
+                        "view": {"vendors": [{"npc_id": 101}]}})
+                return 200, '<html><body><a href="/vendors/101">Sample vendor 0</a></body></html>'
+            if q.startswith("who teaches ") and "ZzzMissingProbe" not in q:
+                if path == "/api/v1/ask":
+                    return 200, json.dumps({
+                        "query": q, "intent": "trainers.taught_by", "status": "answered",
+                        "body": "Recorded trainers (1): Sample trainer 0 (#101).",
+                        "view": {"trainers": [{"npc_id": 101}]}})
+                return 200, '<html><body><a href="/trainers/101">Sample trainer 0</a></body></html>'
+            nf_kind = next(
+                (k for k, (kq, _) in probe_mod.ASK_NOT_FOUND_QUERIES.items() if kq == q),
+                "item",
+            )
+            if nf_kind in self.drop_not_found_echo:
+                body_text = 'No item or spell matched "" in build 0. Reported, not guessed.'
+            elif nf_kind == "dungeon":
+                body_text = "No dungeon in the pinned export matches “ZzzMissingProbeDungeon”. Reported, not guessed."
+            else:
+                body_text = f'No match matched "{q}" in build 0. Reported, not guessed.'
+            if path == "/api/v1/ask":
+                return 200, json.dumps({"query": q, "status": "not_found", "body": body_text})
+            import html as _html
+            return 200, f"<html><body><p>{_html.escape(body_text)}</p></body></html>"
         parts = path.strip("/").split("/")
         if path.startswith("/api/v1/"):
             slug, raw_id = parts[2], parts[3] if len(parts) > 3 else ""
             kind = next((k for k, v in KINDS.items() if v[2] == slug), None)
             if kind is None or not raw_id.isdigit():
                 return 404, "{}"
-            return 200, json.dumps({
+            payload = {
                 "kind": kind, "id": int(raw_id),
                 "name": sample_name(kind, int(raw_id) % 3),
                 "icon_id": 501, "model_id": 601,
-                "fields": {"spawns": {"uimap_id": 9}}})
+                "fields": {"spawns": {"uimap_id": 9}}}
+            if kind == "vendor":
+                payload["stock"] = [{"item_id": 2320, "name": sample_name("item", 0)}]
+            elif kind == "trainer":
+                payload["recorded"] = {
+                    "services": [{"spell_id": 1020, "name": sample_name("spell", 0), "rank_text": "Rank 2"}]}
+            return 200, json.dumps(payload)
         record = parts[0]
         kind = record_slugs.get(record)
         if kind is None:
@@ -133,10 +170,23 @@ class TestLiveGapProbe(unittest.TestCase):
         self.assertEqual(0, report["exit_code"])
         for kind in KINDS:
             for surface in probe_mod.SURFACES:
+                expected = "N-A" if (surface == "ask" and kind not in ("vendor", "trainer")) else "OK"
                 self.assertEqual(
-                    "OK", report["matrix"][kind][surface]["status"],
+                    expected, report["matrix"][kind][surface]["status"],
                     f"{kind}.{surface}: {report['matrix'][kind][surface]}")
         json.dumps(report)  # structurally serialisable for --json
+
+    def test_dropped_vendor_search_exits_one(self):
+        report = self.run_probe(StubFetcher(drop_search={"vendor"}))
+        self.assertEqual(1, report["exit_code"])
+        self.assertIn("vendor.search_api", report["missing"])
+        self.assertIn("vendor.search_tab", report["missing"])
+
+    def test_empty_not_found_echo_is_missing(self):
+        report = self.run_probe(StubFetcher(drop_not_found_echo={"vendor", "trainer"}))
+        self.assertEqual(1, report["exit_code"])
+        self.assertIn("vendor.ask_not_found", report["missing"])
+        self.assertIn("trainer.ask_not_found", report["missing"])
 
     def test_dropped_zone_search_exits_one(self):
         report = self.run_probe(StubFetcher(drop_search={"zone"}))
