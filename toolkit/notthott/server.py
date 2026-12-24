@@ -48,6 +48,7 @@ KIND_ROUTES = {
     "spell": "spells",
     "quest": "quests",
     "npc": "npcs",
+    "vendor": "vendors",
     "object": "objects",
     "zone": "zones",
     # reputation is the hub view over factions: its per-record page is the
@@ -660,7 +661,7 @@ _SHELL_JS = r"""
     });
   }
   var QUALITY = {0:'#9d9d9d',1:'#ffffff',2:'#1eff00',3:'#3d8fe8',4:'#b06ae8',5:'#ff8000'};
-  var ROUTES = {item: 'items', spell: 'spells', quest: 'quests', npc: 'npcs', object: 'objects', zone: 'zones', faction: 'factions', reputation: 'factions', item_set: 'item-sets', dungeon: 'dungeons'};
+  var ROUTES = {item: 'items', spell: 'spells', quest: 'quests', npc: 'npcs', vendor: 'vendors', object: 'objects', zone: 'zones', faction: 'factions', reputation: 'factions', item_set: 'item-sets', dungeon: 'dungeons'};
   var ICON_PREFIX = __ICONS_PREFIX__;
   function isQuestion(q) {
     return /\?\s*$/.test(q)
@@ -1387,6 +1388,56 @@ def _world_candidates(
     return out
 
 
+def _vendor_candidates(
+    oconn: sqlite3.Connection | None, query: str, limit: int
+) -> list[tuple[str | None, int]]:
+    """Vendor candidates from the Oracle world:eglink index with tier ORDER BY."""
+    if oconn is None:
+        return []
+    ready, _reason, _meta = vendors_surface.is_vendor_oracle_ready(oconn)
+    if not ready:
+        return []
+    like = f"%{query}%"
+    prefix = f"{query}%"
+    try:
+        return [
+            (row["name"], int(row["id"]))
+            for row in oconn.execute(
+                """
+                SELECT COALESCE(name_oracle, '') AS name, npc_id AS id
+                FROM oracle_vendors
+                WHERE name_oracle LIKE ? OR CAST(npc_id AS TEXT) = ?
+                ORDER BY
+                  (CAST(npc_id AS TEXT) = ?) DESC,
+                  (lower(COALESCE(name_oracle, '')) = lower(?)) DESC,
+                  (COALESCE(name_oracle, '') LIKE ?) DESC,
+                  npc_id
+                LIMIT ?
+                """,
+                (like, query, query, query, prefix, limit),
+            )
+        ]
+    except sqlite3.Error:
+        return []
+
+
+def _vendor_search_total(oconn: sqlite3.Connection | None, query: str) -> int:
+    query = query.strip()
+    if not query or oconn is None:
+        return 0
+    ready, _reason, _meta = vendors_surface.is_vendor_oracle_ready(oconn)
+    if not ready:
+        return 0
+    try:
+        row = oconn.execute(
+            "SELECT COUNT(DISTINCT npc_id) FROM oracle_vendors WHERE name_oracle LIKE ? OR CAST(npc_id AS TEXT) = ?",
+            (f"%{query}%", query),
+        ).fetchone()
+    except sqlite3.Error:
+        return 0
+    return int(row[0])
+
+
 def _world_search_total(wconn: sqlite3.Connection, query: str) -> int:
     query = query.strip()
     if not query:
@@ -1531,12 +1582,13 @@ def _search_totals_by_kind(
     conn: sqlite3.Connection, query: str,
     fts_conn: sqlite3.Connection | None = None,
     wconn: sqlite3.Connection | None = None,
+    oconn: sqlite3.Connection | None = None,
 ) -> dict[str, int]:
     """Honest per-kind totals before the cap, so search tabs can show
     'shown of total' per kind and agree with the headline total (GREEN-1)."""
     query = query.strip()
     if not query:
-        return {"item": 0, "spell": 0, "quest": 0, "npc": 0, "object": 0, "item_set": 0, "dungeon": 0, "zone": 0, "faction": 0, "reputation": 0}
+        return {"item": 0, "spell": 0, "quest": 0, "npc": 0, "vendor": 0, "object": 0, "item_set": 0, "dungeon": 0, "zone": 0, "faction": 0, "reputation": 0}
     if fts_conn is not None:
         totals = _fts_totals_by_kind(fts_conn, query)
     else:
@@ -1553,6 +1605,7 @@ def _search_totals_by_kind(
     totals["item_set"] = _item_set_search_total(conn, query)
     if wconn is not None:
         totals.update(_world_search_totals_by_kind(wconn, query))
+    totals["vendor"] = _vendor_search_total(oconn, query)
     totals["dungeon"] = _dungeon_search_total(conn, query)
     totals["zone"] = _zone_search_total(conn, query)
     # faction and reputation are alias kinds over the same Faction rows
@@ -1691,6 +1744,7 @@ def _faction_search_total(conn: sqlite3.Connection, query: str) -> int:
 def _search_rows(
     conn: sqlite3.Connection, query: str, limit: int = MAX_RESULTS,
     wconn: sqlite3.Connection | None = None,
+    oconn: sqlite3.Connection | None = None,
 ) -> list[tuple[str, int, str | None]]:
     query = query.strip()
     if not query:
@@ -1759,12 +1813,16 @@ def _search_rows(
         by_kind["reputation"] = list(_faction_cands)
     if wconn is not None:
         by_kind.update(_world_candidates(wconn, query, limit))
+    _vendor_cands = _vendor_candidates(oconn, query, limit)
+    if _vendor_cands:
+        by_kind["vendor"] = _vendor_cands
     return merge_search_rows(candidates_by_kind=by_kind, query=query, limit=limit)
 
 
 def _search_total(
     conn: sqlite3.Connection, query: str,
     wconn: sqlite3.Connection | None = None,
+    oconn: sqlite3.Connection | None = None,
 ) -> int:
     """Count every distinct matching row, before the result cap.
 
@@ -1798,6 +1856,7 @@ def _search_total(
         total += 2 * _faction_search_total(conn, query)
         if wconn is not None:
             total += _world_search_total(wconn, query)
+        total += _vendor_search_total(oconn, query)
         return total
     row = conn.execute(
         """
@@ -1817,6 +1876,7 @@ def _search_total(
     total = int(row[0]) + _dungeon_search_total(conn, query) + _zone_search_total(conn, query) + 2 * _faction_search_total(conn, query)
     if wconn is not None:
         total += _world_search_total(wconn, query)
+    total += _vendor_search_total(oconn, query)
     return total
 
 
@@ -1824,6 +1884,7 @@ def _merged_search_rows(
     conn: sqlite3.Connection, query: str, limit: int,
     fts_conn: sqlite3.Connection | None = None,
     wconn: sqlite3.Connection | None = None,
+    oconn: sqlite3.Connection | None = None,
 ) -> list[tuple[str, int, str | None]]:
     """Search rows across client (+ optional FTS) and world kinds.
 
@@ -1833,7 +1894,7 @@ def _merged_search_rows(
     same fair-share rule, so world hits are not lost behind the FTS cap.
     """
     if fts_conn is None:
-        return _search_rows(conn, query, limit, wconn)
+        return _search_rows(conn, query, limit, wconn, oconn)
     base = fts.search(fts_conn, query, limit)
     by_kind: dict[str, list[tuple[str | None, int]]] = {}
     for kind, ident, name in base:
@@ -1861,6 +1922,9 @@ def _merged_search_rows(
         world = _world_candidates(wconn, query.strip(), limit)
         for kind, candidates in world.items():
             by_kind.setdefault(kind, []).extend(candidates)
+    vendor = _vendor_candidates(oconn, query.strip(), limit)
+    if vendor:
+        by_kind.setdefault("vendor", []).extend(vendor)
     return merge_search_rows(candidates_by_kind=by_kind, query=query.strip(), limit=limit)
 
 
@@ -1868,6 +1932,7 @@ def _merged_search_total(
     conn: sqlite3.Connection, query: str,
     fts_conn: sqlite3.Connection | None = None,
     wconn: sqlite3.Connection | None = None,
+    oconn: sqlite3.Connection | None = None,
 ) -> int:
     if fts_conn is not None:
         total = fts.search_total(fts_conn, query)
@@ -1877,8 +1942,9 @@ def _merged_search_total(
         total += 2 * _faction_search_total(conn, query)
         if wconn is not None:
             total += _world_search_total(wconn, query)
+        total += _vendor_search_total(oconn, query)
         return total
-    return _search_total(conn, query, wconn)
+    return _search_total(conn, query, wconn, oconn)
 
 
 def _question_like(query: str) -> bool:
@@ -2610,7 +2676,7 @@ def _quality_style(quality_id: object) -> str:
     return f' style="color:{color}"' if color else ""
 
 
-def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connection | None = None, wconn: sqlite3.Connection | None = None, *, icons_enabled: bool = False, kind_filter: str = "") -> str:
+def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connection | None = None, wconn: sqlite3.Connection | None = None, *, icons_enabled: bool = False, kind_filter: str = "", oconn: sqlite3.Connection | None = None) -> str:
     form = (
         '<div class="omniwrap"><form class="omni" method="get" action="/search">'
         '<span class="icon" aria-hidden="true">⌕</span>'
@@ -2655,8 +2721,8 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
         )
         return f'<div class="wrap-detail">{crumb}<h1>Search</h1>{form}{hint}<div style="margin-top:28px">{idle}</div></div>'
 
-    rows = _merged_search_rows(conn, query, MAX_RESULTS, fts_conn, wconn)
-    total = _merged_search_total(conn, query, fts_conn, wconn)
+    rows = _merged_search_rows(conn, query, MAX_RESULTS, fts_conn, wconn, oconn)
+    total = _merged_search_total(conn, query, fts_conn, wconn, oconn)
     if not rows:
         nomatch = (
             '<div class="state"><div class="t">No matches.</div>'
@@ -2670,11 +2736,12 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
         return f'<div class="wrap-detail">{crumb}<h1>Search</h1>{form}{hint}<div style="margin-top:28px">{nomatch}</div></div>'
 
     hits = _search_row_fields(conn, rows)
-    totals_by_kind = _search_totals_by_kind(conn, query, fts_conn, wconn)
+    totals_by_kind = _search_totals_by_kind(conn, query, fts_conn, wconn, oconn)
     n_items = sum(1 for h in hits if h["kind"] == "item")
     n_spells = sum(1 for h in hits if h["kind"] == "spell")
     n_quests = sum(1 for h in hits if h["kind"] == "quest")
     n_npcs = sum(1 for h in hits if h["kind"] == "npc")
+    n_vendors = sum(1 for h in hits if h["kind"] == "vendor")
     n_objects = sum(1 for h in hits if h["kind"] == "object")
     n_item_sets = sum(1 for h in hits if h["kind"] == "item_set")
     n_dungeons = sum(1 for h in hits if h["kind"] == "dungeon")
@@ -2729,6 +2796,10 @@ def _search_html(conn: sqlite3.Connection, query: str, fts_conn: sqlite3.Connect
             f'<button type="button" class="tab{" on" if kind_filter == "npc" else ""}" data-f="npc">NPCs<span class="cnt">{n_npcs} of {totals_by_kind.get("npc", n_npcs)}</span></button>'
             f'<button type="button" class="tab" data-f="object">Objects<span class="cnt">{n_objects} of {totals_by_kind.get("object", n_objects)}</span></button>'
             if wconn is not None else ""
+        )
+        + (
+            f'<button type="button" class="tab{" on" if kind_filter == "vendor" else ""}" data-f="vendor">Vendors<span class="cnt">{n_vendors} of {totals_by_kind.get("vendor", n_vendors)}</span></button>'
+            if n_vendors or totals_by_kind.get("vendor") else ""
         )
         + (
             f'<button type="button" class="tab" data-f="zone">Zones<span class="cnt">{n_zones} of {totals_by_kind.get("zone", n_zones)}</span></button>'
@@ -5926,7 +5997,7 @@ def _ask_html(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connecti
             name_html = f'<span class="n"{style}>{escape(str(c.get("name") or ""))}</span>'
             if kind == "item_set":
                 row_html = f'<a class="cand" href="/item-sets/{int(c["id"])}">{name_html}{dep}<span class="meta">{" · ".join(escape(m) for m in meta)}</span></a>'
-            elif kind in ("item", "spell", "quest", "npc", "object", "dungeon", "zone"):
+            elif kind in ("item", "spell", "quest", "npc", "vendor", "object", "dungeon", "zone"):
                 row_html = f'<a class="cand" href="/{escape(kind)}s/{int(c["id"])}">{name_html}{dep}<span class="meta">{" · ".join(escape(m) for m in meta)}</span></a>'
             else:
                 # Kinds with no record page (route taxi-node candidates)
@@ -6476,6 +6547,10 @@ def _ask_view_html(view: object, map_art_dir: str = "") -> str:
         return _ask_rare_html(view)
     if view.get("kind") == "item_sources":
         return _ask_item_sources_html(view)
+    if view.get("kind") == "vendors_sold_by":
+        return _ask_vendor_sold_by_html(view)
+    if view.get("kind") == "trainers_taught_by":
+        return _ask_trainer_taught_by_html(view)
     return ""
 
 
@@ -7325,6 +7400,78 @@ def _ask_area_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, l
     return main, body, trace
 
 
+def _ask_vendor_sold_by_html(view: dict) -> str:
+    """Server-rendered `vendors.sold_by` table linking to `/vendors/{npc_id}`."""
+    if not isinstance(view, dict) or view.get("kind") != "vendors_sold_by":
+        return ""
+    rows = view.get("rows") or []
+    if not rows:
+        return ""
+    item = view.get("item") or {}
+    item_name = str(item.get("name") or f"Item #{item.get('id')}")
+    eg_build = str(view.get("eg_build") or "unknown")
+    trs = ""
+    for row in rows:
+        npc_id = int(row["npc_id"])
+        name = escape(str(row.get("name") or f"Vendor #{npc_id}"))
+        stack = int(row.get("stack") or 1)
+        cost_str = escape(vendors_surface.format_costs_html(row.get("costs_decoded") or []))
+        buy_price = row.get("client_buy_price")
+        bp_str = escape(vendors_surface.format_buy_price(buy_price))
+        trs += (
+            f'<tr><td><a href="/vendors/{npc_id}">{name}</a></td>'
+            f'<td>#{npc_id}</td><td>{stack}</td>'
+            f'<td>{cost_str}</td><td>{bp_str}</td>'
+            f'<td><span class="source-chip">world:eglink · {escape(eg_build)}</span></td></tr>'
+        )
+    return (
+        f'<div class="area-tablewrap"><table class="area-table">'
+        f'<caption>Vendors selling {escape(item_name)} ({len(rows)} recorded)</caption>'
+        '<thead><tr><th>Vendor</th><th>NPC</th><th>Stack</th><th>Cost</th><th>Client BuyPrice</th><th>Source</th></tr></thead>'
+        f'<tbody>{trs}</tbody></table></div>'
+    )
+
+
+def _ask_trainer_taught_by_html(view: dict) -> str:
+    """Server-rendered `trainers.taught_by` table linking to `/trainers/{npc_id}`."""
+    if not isinstance(view, dict) or view.get("kind") != "trainers_taught_by":
+        return ""
+    rows = view.get("recorded_rows") or []
+    class_rows = view.get("class_rows") or []
+    if not rows and not class_rows:
+        return ""
+    spell = view.get("spell") or {}
+    spell_name = str(spell.get("name") or f"Spell #{spell.get('id')}")
+    eg_build = str(view.get("eg_build") or "unknown")
+    parts: list[str] = []
+    if rows:
+        trs = ""
+        for row in rows:
+            npc_id = int(row["npc_id"])
+            name = escape(str(row.get("name") or f"Trainer #{npc_id}"))
+            rank_text = escape(str(row.get("rank_text") or "—"))
+            cost_str = escape(vendors_surface.format_costs_html(row.get("costs_decoded") or []))
+            trs += (
+                f'<tr><td><a href="/trainers/{npc_id}">{name}</a></td>'
+                f'<td>#{npc_id}</td><td>{rank_text}</td><td>{cost_str}</td>'
+                f'<td><span class="source-chip">world:eglink · {escape(eg_build)}</span></td></tr>'
+            )
+        parts.append(
+            f'<div class="area-tablewrap"><table class="area-table">'
+            f'<caption>Trainers teaching {escape(spell_name)} ({len(rows)} recorded)</caption>'
+            '<thead><tr><th>Trainer</th><th>NPC</th><th>Rank</th><th>Cost</th><th>Source</th></tr></thead>'
+            f'<tbody>{trs}</tbody></table></div>'
+        )
+    if class_rows:
+        labels = ", ".join(escape(str(c.get("label") or c.get("class_name") or "")) for c in class_rows if c.get("label") or c.get("class_name"))
+        if labels:
+            annot_build = str(view.get("annot_build") or "unknown")
+            parts.append(
+                f'<p class="muted">Class trainer annotation (annot:cjber · build {escape(annot_build)}): {labels}</p>'
+            )
+    return "".join(parts)
+
+
 def _ask_rare_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
     view = result.get("view") or {}
     zone = view.get("zone") or {}
@@ -7870,6 +8017,109 @@ def _ask_chain_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, 
     )
 
 
+def _ask_vendor_sold_by_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
+    status = result.get("status")
+    reason = result.get("reason")
+    view = result.get("view") or {}
+    item = view.get("item") or {}
+    entity = result.get("entity") or {}
+    item_id = entity.get("id") or item.get("id")
+    item_name = entity.get("name") or item.get("name") or "this item"
+    buy_price = item.get("buy_price")
+    eg_build = view.get("eg_build")
+    client_build = view.get("client_build") or build.get("version") or "unknown"
+    trace = [f"vendors.sold_by · {item_name} · {item_id}"] if item_id is not None else ["vendors.sold_by · unresolved"]
+    if eg_build:
+        trace.append(f"world:eglink · build {eg_build}")
+    if item_id is not None:
+        bp_label = vendors_surface.format_buy_price(buy_price)
+        trace.append(f"client · ItemSparse.BuyPrice · {bp_label} · build {client_build}")
+    trace.append(f"build · {build.get('version')}")
+    trace.append(f"hotfix · {hotfix.get('status')}")
+    if status == "not_found":
+        return _ask_not_found_view(result, "", build, hotfix)[:2] + (trace,)
+    if status == "ambiguous":
+        return _ask_ambiguous_view(result, build, hotfix)[:2] + (trace,)
+    if status == "clarify":
+        return (
+            "Vendor layer unavailable",
+            f"The vendor layer (world:eglink) is not available in this server configuration ({reason}). No vendor list was guessed.",
+            trace,
+        )
+    rows = view.get("rows") or []
+    count = int(view.get("count") or len(rows))
+    bp_text = vendors_surface.format_buy_price(buy_price)
+    if count == 0:
+        return (
+            f"No recorded vendor for {item_name} (#{item_id})",
+            f"0 vendors recorded in world:eglink (build {eg_build}) for {item_name}; client ItemSparse BuyPrice is {bp_text} (build {client_build}).",
+            trace,
+        )
+    names = ", ".join(f"{r.get('name') or 'Vendor'} (#{r.get('npc_id')})" for r in rows[:6])
+    more = f", and {count - 6} more" if count > 6 else ""
+    noun = "vendor sells" if count == 1 else "vendors sell"
+    return (
+        f"{count} {noun} {item_name} (#{item_id})",
+        f"Sold by {names}{more}. Source: world:eglink build {eg_build}; client ItemSparse BuyPrice {bp_text} (build {client_build}).",
+        trace,
+    )
+
+
+def _ask_trainer_taught_by_view(result: dict, build: dict, hotfix: dict) -> tuple[str, str, list[str]]:
+    status = result.get("status")
+    reason = result.get("reason")
+    view = result.get("view") or {}
+    spell = view.get("spell") or {}
+    entity = result.get("entity") or {}
+    spell_id = entity.get("id") or spell.get("id")
+    spell_name = entity.get("name") or spell.get("name") or "this spell"
+    subtext = spell.get("subtext")
+    label = f"{spell_name} ({subtext})" if subtext else spell_name
+    eg_build = view.get("eg_build")
+    annot_build = view.get("annot_build")
+    client_build = view.get("client_build") or build.get("version") or "unknown"
+    trace = [f"trainers.taught_by · {label} · {spell_id}"] if spell_id is not None else ["trainers.taught_by · unresolved"]
+    if eg_build:
+        trace.append(f"world:eglink · build {eg_build}")
+    if annot_build:
+        trace.append(f"annot:cjber · build {annot_build}")
+    trace.append(f"client · Spell · build {client_build}")
+    trace.append(f"build · {build.get('version')}")
+    trace.append(f"hotfix · {hotfix.get('status')}")
+    if status == "not_found":
+        return _ask_not_found_view(result, "", build, hotfix)[:2] + (trace,)
+    if status == "ambiguous":
+        return _ask_ambiguous_view(result, build, hotfix)[:2] + (trace,)
+    if status == "clarify":
+        return (
+            "Trainer layer unavailable",
+            f"The trainer layer is not available in this server configuration ({reason}). No trainer list was guessed.",
+            trace,
+        )
+    rec_count = int(view.get("recorded_count") or 0)
+    cls_count = int(view.get("class_count") or 0)
+    set_count = int(view.get("set_count") or 0)
+    rows = view.get("recorded_rows") or []
+    if rec_count == 0 and cls_count == 0 and set_count == 0:
+        return (
+            f"No recorded trainer for {label} (#{spell_id})",
+            f"0 trainers recorded in world:eglink (build {eg_build}) or annot:cjber (build {annot_build}) for {label}.",
+            trace,
+        )
+    names = ", ".join(f"{r.get('name') or 'Trainer'} (#{r.get('npc_id')})" for r in rows[:6])
+    more = f", and {rec_count - 6} more" if rec_count > 6 else ""
+    parts = []
+    if rec_count:
+        parts.append(f"Recorded trainers ({rec_count}): {names}{more} (world:eglink build {eg_build})")
+    if cls_count or set_count:
+        parts.append(f"class/set annotations: {cls_count} class / {set_count} set (annot:cjber build {annot_build})")
+    return (
+        f"{rec_count} recorded trainer(s) teach {label} (#{spell_id})",
+        "; ".join(parts) + ".",
+        trace,
+    )
+
+
 def _ask_projection(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connection | None = None, oracle_conn: sqlite3.Connection | None = None, diff_store: object = None) -> tuple[dict, dict | None]:
     """`(http_payload, raw_engine_view)`: the payload applies the §1.1
     envelope rule (`view` null off answered/partial); SSR dispatch renders
@@ -7898,6 +8148,10 @@ def _ask_projection(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Co
         main, body, trace = _ask_diff_view(result, build, hotfix)
     elif status in ("answered", "partial") and intent == "item.sources":
         main, body, trace = _ask_item_sources_view(result, build, hotfix)
+    elif intent == "vendors.sold_by":
+        main, body, trace = _ask_vendor_sold_by_view(result, build, hotfix)
+    elif intent == "trainers.taught_by":
+        main, body, trace = _ask_trainer_taught_by_view(result, build, hotfix)
     elif status in ("answered", "partial") and intent in ("compare.items", "compare.spells"):
         main, body, trace = _ask_compare_view(result, build, hotfix)
     elif intent == "rank.items" and status in ("answered", "not_found"):

@@ -7,8 +7,10 @@ ID/name specificity, de-duplicates by entity, merges all kinds, and keeps a
 balanced (fair-share) share of each kind present.
 
 Kind order extends owner decision D1 (items-first across tiers) to the world
-kinds: ``item < spell < quest < npc < object < zone < faction < reputation
-< item_set < dungeon``.
+kinds: ``item < spell < quest < npc < vendor < object < zone < faction < reputation
+< item_set < dungeon`` (QA-UX-ROUND-39 YELLOW-1: ``vendor`` is the
+world:eglink observed-vendor kind over the Oracle vendor index and sits
+immediately after its parent ``npc`` kind).
 Zones take the same tiering as every other kind (exact ID > exact name >
 prefix > substring within the kind order, and exact-ID across kinds per
 D1); the fair-share reserve guarantees a zone hit a slot on the capped
@@ -18,9 +20,12 @@ over the same client ``Faction`` records (the ``/reputation`` hub lists
 factions and each faction record page carries its reputation projection),
 so both kinds resolve to ``/factions/{id}``; the fair-share reserve
 guarantees each kind a slot on the capped page when it has a hit.
+``vendor`` likewise resolves to ``/vendors/{npc_id}`` (the vendor record
+page); its fair-share slot keeps an observed vendor hit visible even when
+the same NPC name also hits the world ``npc`` kind.
 """
 
-KIND_ORDER = ("item", "spell", "quest", "npc", "object", "zone", "faction", "reputation", "item_set", "dungeon")
+KIND_ORDER = ("item", "spell", "quest", "npc", "vendor", "object", "zone", "faction", "reputation", "item_set", "dungeon")
 
 
 def _score(name: str | None, ident: int, query: str) -> int:
@@ -53,6 +58,7 @@ def merge_search_rows(
     *,
     quest_candidates: list[tuple[str | None, int]] | None = None,
     npc_candidates: list[tuple[str | None, int]] | None = None,
+    vendor_candidates: list[tuple[str | None, int]] | None = None,
     object_candidates: list[tuple[str | None, int]] | None = None,
     zone_candidates: list[tuple[str | None, int]] | None = None,
     faction_candidates: list[tuple[str | None, int]] | None = None,
@@ -94,6 +100,8 @@ def merge_search_rows(
         by_kind.setdefault("quest", list(quest_candidates))
     if npc_candidates is not None:
         by_kind.setdefault("npc", list(npc_candidates))
+    if vendor_candidates is not None:
+        by_kind.setdefault("vendor", list(vendor_candidates))
     if object_candidates is not None:
         by_kind.setdefault("object", list(object_candidates))
     if zone_candidates is not None:

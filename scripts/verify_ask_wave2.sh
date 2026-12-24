@@ -102,7 +102,9 @@ PY
 
 # C2: Eval CSVs (ask-eval-02 + §7 drop-in 09/10/11)
 # Rebased onto main after #200 (t_59d3cb41): ask-eval-02 now carries 6 extra
-# item_set/diff rows (105 -> 120) and the total is 175. #200's item_set rows
+# item_set/diff rows (105 -> 120); #207 added 2 more rows to 10-view; the
+# vendor/trainer re-integration (t_124fac14) adds 9 rows (120 -> 129). The
+# total is 186. #200's item_set rows
 # expect the world layer ABSENT (missing=members), so ask-eval-02 runs with the
 # oracle layer only (--world-db would flip those rows partial->answered); that
 # is #200's own gate environment (scripts/verify_ask_intents.sh). 09/10/11 need
@@ -127,10 +129,10 @@ for f in ask-eval-02.csv ask-eval-09-facts.csv ask-eval-10-view.csv ask-eval-11-
   TOTAL_EVAL=$((TOTAL_EVAL + P))
   TOTAL_FAIL=$((TOTAL_FAIL + FL))
 done
-if [[ "$TOTAL_FAIL" -eq 0 && "$TOTAL_EVAL" -eq 175 ]]; then
-  echo "PASS C2 eval_passed=${TOTAL_EVAL}/175,failed=0 175/175,failed=0"
+if [[ "$TOTAL_FAIL" -eq 0 && "$TOTAL_EVAL" -eq 186 ]]; then
+  echo "PASS C2 eval_passed=${TOTAL_EVAL}/186,failed=0 186/186,failed=0"
 else
-  echo "FAIL C2 eval_passed=${TOTAL_EVAL}/175,failed=${TOTAL_FAIL} 175/175,failed=0"
+  echo "FAIL C2 eval_passed=${TOTAL_EVAL}/186,failed=${TOTAL_FAIL} 186/186,failed=0"
   OVERALL=1
 fi
 

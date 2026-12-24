@@ -4425,6 +4425,39 @@ _NON_SPELL_RANK_GUARD_RE = re.compile(
     re.IGNORECASE,
 )
 
+_VENDOR_SOLD_BY_PATTERNS = (
+    re.compile(
+        r"^(?:who\s+sells|what\s+vendors?\s+sell|which\s+vendors?\s+sell)\s+(.+?)\s*[?.!]*$",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"^where\s+(?:(?:can|do)\s+i|to)\s+buy\s+(.+?)\s*[?.!]*$",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"^where\s+is\s+(.+?)\s+sold\s*[?.!]*$",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"^vendors?\s+(?:selling|for)\s+(.+?)\s*[?.!]*$",
+        re.IGNORECASE,
+    ),
+)
+
+_TRAINER_TAUGHT_BY_PATTERNS = (
+    re.compile(
+        r"^(?:who\s+teaches|what\s+trainers?\s+teach|which\s+trainers?\s+teach)\s+(.+?)\s*[?.!]*$",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"^where\s+(?:(?:can|do)\s+i|to)\s+(?:train|learn)\s+(.+?)\s*[?.!]*$",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"^trainers?\s+(?:teaching|for)\s+(.+?)\s*[?.!]*$",
+        re.IGNORECASE,
+    ),
+)
 
 def _parse_item_sources_query(query: str) -> str | None:
     text = query.strip()
@@ -4586,6 +4619,261 @@ def _item_sources_answer(
         }
     )
     return response
+def _parse_vendor_sold_by_query(query: str) -> dict[str, Any] | None:
+    text = query.strip()
+    for pat in _VENDOR_SOLD_BY_PATTERNS:
+        m = pat.match(text)
+        if m:
+            frag = m.group(1).strip()
+            frag = re.sub(r"\s+from$", "", frag, flags=re.IGNORECASE).strip()
+            if frag:
+                return {"fragment": frag}
+    return None
+
+
+def _parse_trainer_taught_by_query(query: str) -> dict[str, Any] | None:
+    text = query.strip()
+    for pat in _TRAINER_TAUGHT_BY_PATTERNS:
+        m = pat.match(text)
+        if m:
+            raw_frag = m.group(1).strip()
+            if raw_frag:
+                return {"fragment": raw_frag, "raw": raw_frag}
+    return None
+
+
+def _item_buy_price(conn: sqlite3.Connection, item_id: int) -> int | None:
+    try:
+        row = conn.execute(
+            "SELECT BuyPrice FROM ItemSparse WHERE ID = ?", (int(item_id),)
+        ).fetchone()
+    except sqlite3.Error:
+        return None
+    if row is None or row[0] is None:
+        return None
+    return int(row[0])
+
+
+def _vendor_sold_by_answer(
+    conn: sqlite3.Connection,
+    parsed: dict[str, Any],
+    oracle_conn: sqlite3.Connection | None,
+) -> dict[str, Any]:
+    from . import vendors_surface
+
+    frag = parsed["fragment"]
+    resolved = _resolve_one(conn, "item", frag)
+    if resolved["status"] == "not_found":
+        return _base_response(
+            "vendors.sold_by",
+            status="not_found",
+            reason=resolved.get("reason") or "item_not_found",
+            suggestions=_suggestions(conn, frag, "item"),
+        )
+    if resolved["status"] == "ambiguous":
+        return _base_response(
+            "vendors.sold_by",
+            status="ambiguous",
+            candidates=resolved.get("candidates"),
+        )
+    rec = resolved["record"]
+    item_id = int(rec["id"])
+    item_name = (rec.get("fields") or {}).get("name")
+    buy_price = _item_buy_price(conn, item_id)
+    meta = schema.meta(conn)
+    client_build = schema.normalize_client_build(meta.get("build"))
+    sb = vendors_surface.item_sold_by_context(
+        oracle_conn, item_id, client_conn=conn, client_build=client_build
+    )
+    api = sb["api"]
+    sb_meta = sb["meta"]
+    if api["availability"] == "unavailable":
+        resp = _base_response(
+            "vendors.sold_by",
+            [rec],
+            status="clarify",
+            reason=sb_meta.get("reason") or "vendor_layer_unavailable",
+        )
+        resp["entity"] = {"kind": "item", "id": item_id, "name": item_name}
+        resp["fields"] = {
+            "sold_by_count": 0,
+            "buy_price": buy_price,
+            "vendors": [],
+        }
+        resp["provenance"] = {
+            "buy_price": {"source": "client:ItemSparse.BuyPrice", "build": client_build},
+            "sold_by": {"source": "world:eglink", "build": None},
+        }
+        resp["view"] = {
+            "kind": "vendors_sold_by",
+            "item": {"id": item_id, "name": item_name, "buy_price": buy_price},
+            "count": 0,
+            "rows": [],
+            "eg_build": None,
+            "eg_retrieved_at": None,
+            "client_build": client_build,
+            "attribution": api.get("attribution"),
+        }
+        return resp
+
+    has_rows = bool(api["rows"])
+    status = "answered" if has_rows else "partial"
+    reason = None if has_rows else "sold_by_not_recorded"
+    resp = _base_response("vendors.sold_by", [rec], status=status, reason=reason)
+    resp["entity"] = {"kind": "item", "id": item_id, "name": item_name}
+    resp["missing"] = [] if has_rows else ["sold_by"]
+    resp["fields"] = {
+        "sold_by_count": int(api["count"]),
+        "buy_price": buy_price,
+        "vendors": [
+            {
+                "npc_id": r["npc_id"],
+                "name": r["name"],
+                "stack": r["stack"],
+                "costs_decoded": r["costs_decoded"],
+                "client_buy_price": r["client_buy_price"],
+                "price_key5_match": r["price_key5_match"],
+            }
+            for r in api["rows"]
+        ],
+    }
+    resp["provenance"] = {
+        "sold_by": {
+            "source": "world:eglink",
+            "build": sb_meta.get("eg_build"),
+            "retrieved_at": sb_meta.get("eg_retrieved_at"),
+        },
+        "buy_price": {
+            "source": "client:ItemSparse.BuyPrice",
+            "build": sb_meta.get("client_build"),
+        },
+    }
+    resp["view"] = {
+        "kind": "vendors_sold_by",
+        "item": {"id": item_id, "name": item_name, "buy_price": buy_price},
+        "count": int(api["count"]),
+        "rows": api["rows"],
+        "eg_build": sb_meta.get("eg_build"),
+        "eg_retrieved_at": sb_meta.get("eg_retrieved_at"),
+        "client_build": sb_meta.get("client_build"),
+        "attribution": api.get("attribution"),
+    }
+    return resp
+
+
+def _trainer_taught_by_answer(
+    conn: sqlite3.Connection,
+    parsed: dict[str, Any],
+    oracle_conn: sqlite3.Connection | None,
+) -> dict[str, Any]:
+    from . import trainers_surface
+
+    frag = parsed["fragment"]
+    parsed_rank = _parse_spell_rank(frag)
+    if parsed_rank is not None:
+        resolved = _resolve_spell_named_rank(conn, parsed_rank[0], parsed_rank[1])
+    else:
+        resolved = _resolve_one(conn, "spell", frag)
+    if resolved["status"] == "not_found":
+        return _base_response(
+            "trainers.taught_by",
+            status="not_found",
+            reason=resolved.get("reason") or "spell_not_found",
+            suggestions=_suggestions(conn, frag, "spell"),
+        )
+    if resolved["status"] == "ambiguous":
+        return _base_response(
+            "trainers.taught_by",
+            status="ambiguous",
+            candidates=resolved.get("candidates"),
+        )
+    rec = resolved["record"]
+    spell_id = int(rec["id"])
+    rec_fields = rec.get("fields") or {}
+    spell_name = rec_fields.get("name")
+    subtext = rec_fields.get("subtext")
+    meta = schema.meta(conn)
+    client_build = schema.normalize_client_build(meta.get("build"))
+    tb = trainers_surface.spell_taught_by_context(
+        oracle_conn, spell_id, client_conn=conn, client_build=client_build
+    )
+    api = tb["api"]
+    tb_meta = tb["meta"]
+    if api["availability"] == "unavailable":
+        resp = _base_response(
+            "trainers.taught_by",
+            [rec],
+            status="clarify",
+            reason=tb_meta.get("reason") or "trainer_layer_unavailable",
+        )
+        resp["entity"] = {"kind": "spell", "id": spell_id, "name": spell_name}
+        resp["fields"] = {
+            "recorded_count": 0,
+            "class_count": 0,
+            "set_count": 0,
+            "trainers": [],
+        }
+        resp["provenance"] = {
+            "spell": {"source": "client:Spell", "build": client_build},
+            "taught_by_eg": {"source": "world:eglink", "build": None},
+            "taught_by_annot": {"source": "annot:cjber", "build": None},
+        }
+        resp["view"] = {
+            "kind": "trainers_taught_by",
+            "spell": {"id": spell_id, "name": spell_name, "subtext": subtext},
+            "recorded_count": 0,
+            "class_count": 0,
+            "set_count": 0,
+            "recorded_rows": [],
+            "class_rows": [],
+            "set_rows": [],
+            "eg_build": None,
+            "annot_build": None,
+            "client_build": client_build,
+            "attribution": api.get("attribution"),
+        }
+        return resp
+
+    has_any = bool(api["recorded_count"] or api["class_count"] or api["set_count"])
+    status = "answered" if has_any else "partial"
+    reason = None if has_any else "taught_by_not_recorded"
+    resp = _base_response("trainers.taught_by", [rec], status=status, reason=reason)
+    resp["entity"] = {"kind": "spell", "id": spell_id, "name": spell_name}
+    resp["missing"] = [] if has_any else ["taught_by"]
+    resp["fields"] = {
+        "recorded_count": int(api["recorded_count"]),
+        "class_count": int(api["class_count"]),
+        "set_count": int(api["set_count"]),
+        "trainers": [
+            {
+                "npc_id": r["npc_id"],
+                "name": r["name"],
+                "rank_text": r["rank_text"],
+                "costs_decoded": r["costs_decoded"],
+            }
+            for r in api["recorded_rows"]
+        ],
+    }
+    resp["provenance"] = {
+        "taught_by_eg": {"source": "world:eglink", "build": tb_meta.get("eg_build")},
+        "taught_by_annot": {"source": "annot:cjber", "build": tb_meta.get("annot_build")},
+        "spell": {"source": "client:Spell", "build": tb_meta.get("client_build")},
+    }
+    resp["view"] = {
+        "kind": "trainers_taught_by",
+        "spell": {"id": spell_id, "name": spell_name, "subtext": subtext},
+        "recorded_count": int(api["recorded_count"]),
+        "class_count": int(api["class_count"]),
+        "set_count": int(api["set_count"]),
+        "recorded_rows": api["recorded_rows"],
+        "class_rows": api["class_rows"],
+        "set_rows": api["set_rows"],
+        "eg_build": tb_meta.get("eg_build"),
+        "annot_build": tb_meta.get("annot_build"),
+        "client_build": tb_meta.get("client_build"),
+        "attribution": api.get("attribution"),
+    }
+    return resp
 
 
 def _dispatch(
@@ -4642,6 +4930,12 @@ def _dispatch(
     parsed_item_set = _parse_item_set_query(text)
     if parsed_item_set is not None:
         return _item_set_answer(conn, text, parsed_item_set, world_conn=world_conn)
+    parsed_vendor = _parse_vendor_sold_by_query(text)
+    if parsed_vendor is not None:
+        return _vendor_sold_by_answer(conn, parsed_vendor, oracle_conn)
+    parsed_trainer = _parse_trainer_taught_by_query(text)
+    if parsed_trainer is not None:
+        return _trainer_taught_by_answer(conn, parsed_trainer, oracle_conn)
     world_cues = _world_cues(text)
     if len(world_cues) > 1:
         return _base_response("unknown", status="clarify", reason="kind_ambiguous")

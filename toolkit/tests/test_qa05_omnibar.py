@@ -30,6 +30,7 @@ EXPECTED_ROUTES = {
     "spell": "spells",
     "quest": "quests",
     "npc": "npcs",
+    "vendor": "vendors",
     "object": "objects",
     "zone": "zones",
     "faction": "factions",
@@ -72,6 +73,23 @@ class Qa05Base(unittest.TestCase):
             _conn.close()
         self.world = str(root / "world.sqlite")
         make_world_db(self.world)
+        self.oracle = str(root / "oracle.sqlite")
+        _oc = sqlite3.connect(self.oracle)
+        try:
+            _oc.executescript(
+                """
+                CREATE TABLE oracle_meta (key TEXT PRIMARY KEY, value TEXT);
+                INSERT INTO oracle_meta VALUES ('rules_version', '1.4');
+                INSERT INTO oracle_meta VALUES ('inputs_json', '{"eglink":{"build":"1.60.1.71542"}}');
+                INSERT INTO oracle_meta VALUES ('surface_states_json', '{"vendors": "available"}');
+                CREATE TABLE oracle_vendors (npc_id INTEGER PRIMARY KEY, name_oracle TEXT, visits INTEGER, sources_players INTEGER);
+                CREATE TABLE oracle_vendor_stock (npc_id INTEGER, item_id INTEGER, stack INTEGER, costs_json TEXT, entry_sources INTEGER, client_buy_price INTEGER, price_key5_match INTEGER);
+                INSERT INTO oracle_vendors VALUES (66, 'Reachwind Vendor', 5, 2);
+                """
+            )
+            _oc.commit()
+        finally:
+            _oc.close()
         self.audit = str(root / "corrections.jsonl")
         self.log = str(root / "access.jsonl")
         self._servers = []
@@ -84,10 +102,10 @@ class Qa05Base(unittest.TestCase):
             httpd.server_close()
         self.tmp.cleanup()
 
-    def _start(self, *, icons_dir=None):
+    def _start(self, *, icons_dir=None, oracle_db=None):
         httpd = make_server(
             self.db, self.audit, "127.0.0.1", 0,
-            log_path=self.log, world_db=self.world, icons_dir=icons_dir,
+            log_path=self.log, world_db=self.world, oracle_db=oracle_db, icons_dir=icons_dir,
         )
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         self._servers.append(httpd)
@@ -136,10 +154,11 @@ class DropdownRoutingTests(Qa05Base):
         routes = self._js_routes(home)
         self.assertEqual(routes, EXPECTED_ROUTES)
 
+        _, o_port = self._start(oracle_db=self.oracle)
         seen_kinds = set()
         for q in ("Worn", "Test", "Spark", "Synthetic", "Needle", "Reachwind"):
-            data = self._search_json(q)
-            _, html = self._get(f"/search?q={urllib.parse.quote(q)}")
+            data = self._search_json(q, o_port)
+            _, html = self._get(f"/search?q={urllib.parse.quote(q)}", o_port)
             ssr = self._ssr_hrefs(html)
             self.assertTrue(ssr, q)
             for hit in data["results"]:
