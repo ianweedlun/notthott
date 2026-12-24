@@ -471,6 +471,10 @@ _SHELL_CSS = """
   .sources-builds { color: var(--dim); font-size: 12px; margin-bottom: 12px; overflow-wrap: anywhere; }
   .sources-sample-lead, .sources-absent, .sources-foot, .sources-attr { color: var(--dim); font-size: 12.5px; margin: 6px 0 10px; max-width: 72ch; overflow-wrap: anywhere; }
   .sources-tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+  .card .sources-tablewrap { border: 0; border-radius: 0; background: transparent; }
+  .card .capnote { border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; padding: 10px 0 0; }
+  .card details summary { border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; padding: 8px 0; }
+  .reputation-ask h2, .sources-ask h2 { margin: 18px 0 8px; font-size: 15px; font-weight: 600; color: var(--fg); text-wrap: balance; }
   .sources-table { margin-top: 0; font-size: 13px; }
   .sources-table th { width: auto; }
   .sources-table a { display: inline-block; padding: 3px 0; min-height: 24px; }
@@ -6829,7 +6833,7 @@ def _ask_item_sources_html(view: dict) -> str:
             for r in designed
         )
         parts.append(
-            f"<h3>Designed drop sources (world:polestar {p_build})</h3>"
+            f"<h2>Designed drop sources (world:polestar {p_build})</h2>"
             '<div class="sources-tablewrap"><table class="sources-table">'
             "<thead><tr><th>Source</th><th>Type</th><th>Chance</th></tr></thead>"
             f"<tbody>{rows_html}</tbody></table></div>"
@@ -6861,7 +6865,7 @@ def _ask_item_sources_html(view: dict) -> str:
             for r in recorded
         )
         parts.append(
-            f"<h3>Player-recorded samples (world:eglink {e_build})</h3>"
+            f"<h2>Player-recorded samples (world:eglink {e_build})</h2>"
             '<div class="sources-tablewrap"><table class="sources-table">'
             "<thead><tr><th>Source</th><th>Context</th><th>Windows</th><th>Drops</th><th>Sample chance</th></tr></thead>"
             f"<tbody>{rows_html}</tbody></table></div>"

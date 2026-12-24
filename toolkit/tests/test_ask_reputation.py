@@ -255,6 +255,20 @@ class AskReputationServerAndContractTests(unittest.TestCase):
         self.assertLessEqual(density["reading"], 800)
         self.assertGreater(density["hidden_in_closed_details"], 0)
 
+    def test_ask_reputation_heading_hierarchy_and_card_tablewrap(self) -> None:
+        import re
+
+        st_html, html = self._get(f"/ask?q={urllib.parse.quote('Stormwind reputation')}")
+        self.assertEqual(st_html, 200)
+        levels = [int(m) for m in re.findall(r"<h([1-6])\b", html)]
+        self.assertGreaterEqual(len(levels), 2)
+        self.assertEqual(levels[0], 1)
+        for prev, nxt in zip(levels, levels[1:]):
+            self.assertLessEqual(nxt, prev + 1, f"Skipped heading level in {levels}")
+        self.assertIn("<h2>Quest reputation rewards", html)
+        self.assertNotIn("<h3>Quest reputation rewards", html)
+        self.assertIn(".card .sources-tablewrap { border: 0; border-radius: 0; background: transparent; }", html)
+
 
 if __name__ == "__main__":
     unittest.main()

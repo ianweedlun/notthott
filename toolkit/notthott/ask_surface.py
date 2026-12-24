@@ -201,7 +201,7 @@ def ask_reputation_html(view: dict) -> str:
             )
         cap_note = f" (showing first {len(rows)} of {total})" if truncated else ""
         parts.append(
-            f"<h3>Quest reputation rewards ({escape(served_layer)}){escape(cap_note)}</h3>"
+            f"<h2>Quest reputation rewards ({escape(served_layer)}){escape(cap_note)}</h2>"
             '<div class="sources-tablewrap"><table class="sources-table">'
             "<thead><tr><th>Quest</th><th>Level</th><th>Amount</th><th>Layer</th><th>Status</th></tr></thead>"
             f"<tbody>{''.join(row_html)}</tbody></table></div>"
