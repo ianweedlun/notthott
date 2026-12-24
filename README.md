@@ -38,7 +38,7 @@ cd toolkit
 notthott serve --db <private sqlite>
 ```
 
-See `toolkit/README.md` for full CLI/serve usage, and `SELF-HOST.md` for
+See `toolkit/README.md` for full CLI/serve usage, and `docs/evidence/SELF-HOST.md` for
 the self-host runbook (deployment, backups, upgrades).
 
 ## Repository layout
@@ -47,8 +47,8 @@ the self-host runbook (deployment, backups, upgrades).
   verification evidence behind each claim.
 - `DESIGN.md` — the site's design language (look, tokens, interaction
   model).
-- `SELF-HOST.md` — how to run and operate your own instance.
-- `QUEST-SLICE-BRIEF.md` — the quest vertical slice: scope and acceptance.
+- `docs/evidence/SELF-HOST.md` — how to run and operate your own instance.
+- `docs/evidence/QUEST-SLICE-BRIEF.md` — the quest vertical slice: scope and acceptance.
 - `toolkit/` — the `notthott` CLI/SDK, server, and validation harness;
   start with `toolkit/README.md`.
 - `THIRD_PARTY-NOTICES.md` — upstream sources and their licensing status.

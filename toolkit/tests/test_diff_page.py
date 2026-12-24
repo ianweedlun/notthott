@@ -1,4 +1,4 @@
-"""Diff page + diff API tests (DIFF-PAGE-BRIEF.md slices 1+3).
+"""Diff page + diff API tests (docs/evidence/DIFF-PAGE-BRIEF.md slices 1+3).
 
 Fixtures are synthetic and engine-produced: two mini client exports are run
 through the REAL ``diff_exports.run_diff`` engine, so the artifact under test
@@ -31,7 +31,7 @@ from test_notthott import make_db  # noqa: E402
 from notthott import diff_exports  # noqa: E402
 from notthott.server import make_server  # noqa: E402
 
-# --- fixture metadata (synthetic pins; shapes mirror DIFF-V0.md) -----------
+# --- fixture metadata (synthetic pins; shapes mirror docs/evidence/DIFF-V0.md) -----------
 
 LIVE_META_FRESH = {
     "build_version": "1.60.1.71542",

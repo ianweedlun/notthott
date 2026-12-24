@@ -168,4 +168,4 @@ Run 04 is the current clean validation baseline: 100 entities, 210 checks,
 210/210 match, 0 mismatch, 100% provenance, and no `--accept`; it adds item
 `quality` (25/33) and spell `subtext` (52/67) with the field/source matrix. The
 64-entity run 03 remains the earlier clean slice. Launch decisions rest with
-the owner (see `OWNER-RISK-ACCEPTANCE-LAUNCH.md`).
+the owner (see `docs/evidence/OWNER-RISK-ACCEPTANCE-LAUNCH.md`).

@@ -12,7 +12,7 @@ No ForeverDB data files and no built sqlite are ever committed to git; see
 Tables / MIT parts attribution and the Kovarel exclusion.
 
 This is an *annotation* layer (``annot:foreverdb-addon``), never an oracle
-and never a world base (``DEEP-SPIKE-FOREVERDB-ADDON.md`` §12): it imports
+and never a world base (``docs/evidence/DEEP-SPIKE-FOREVERDB-ADDON.md`` §12): it imports
 ONLY the named delta subset — drops with their ``seen``/``seenr`` sample
 sizes, prices, disenchant mapping, trainers/professions, flight times,
 Legacy, and reputation tables (``rep*`` minus ``kovrep``), plus ``qtext``

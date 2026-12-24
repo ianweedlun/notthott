@@ -24,7 +24,7 @@ Run 03 uses a fresh re-export from the local install/DBCache and no `--accept`.
 | Backup/restore time | TBD | 0.17 s copy; served copy manifest/item 25 byte-identical | PASS (drill) | `PHASE5-MEASUREMENTS-01.md` |
 | Rebuild/upgrade manifest diff | explicit changed counts/gaps | Fresh re-export: build/locale/hotfix/data rows identical; spell 87 key record verified; only file size differs | PASS (re-export); real upgrade from a new build TBD | `PHASE5-MEASUREMENTS-01.md`, re-export log |
 | Correction turnaround (open → reviewed) | TBD | 2.0 s local (deliberate 2.2 s delay; 1 s audit resolution); review `approved` | PASS (flow); production SLA TBD | `PHASE5-MEASUREMENTS-01.md` |
-| Uptime / incident note | TBD | Plan prepared in `SELF-HOST.md` §9; no uptime data (single session, localhost) | PLAN PREPARED / DATA TBD | `SELF-HOST.md` §9 |
+| Uptime / incident note | TBD | Plan prepared in `docs/evidence/SELF-HOST.md` §9; no uptime data (single session, localhost) | PLAN PREPARED / DATA TBD | `docs/evidence/SELF-HOST.md` §9 |
 | Known gaps | explicit, non-hidden | 64 curated entities; item name/level only; spell name only; no full binary re-export diff; no DBCache replay inside export; no uptime/prod SLA; strict Blizzard-official API unavailable | OPEN | run 03 log, measurements, harness schema |
 | Rights matrix re-check | complete before publish | re-checked 2026-12-22; unchanged; public launch NO-GO (G1–G8 open) | NO-GO | `LEGAL-GATE.md`, rights matrix |
 | Separate owner go-ahead | recorded | not recorded | NO-GO | launch record required |

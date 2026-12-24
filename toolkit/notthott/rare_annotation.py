@@ -1,6 +1,6 @@
 """Headless importer for the pinned ForeverDB ``rarenpc`` annotation layer.
 
-Slice 1 of ``RARE-LAYER-BRIEF.md`` §4: build the community annotation of
+Slice 1 of ``docs/evidence/RARE-LAYER-BRIEF.md`` §4: build the community annotation of
 414 rare-NPC IDs into a private SQLite outside the repo, labelled
 ``community:foreverdb`` with the ForeverDB commit and the client build.
 This module is data-only — no UI, no map pins, no badge, no Ask strings.

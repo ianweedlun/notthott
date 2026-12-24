@@ -283,7 +283,7 @@ layers can later add more, but nothing here needs them.
   row-level content inspection of the 476 non-entity populated tables (scanned by column and
   keyword only).
 - **Known anomalies carried forward:** `GameObjects` is the placed subset (t_10bfed2c;
-  `GAMEOBJECTS-ANOMALY.md`: DBD layout matches exactly, 1,526 rows, EG `object_details` is the
+  `docs/evidence/GAMEOBJECTS-ANOMALY.md`: DBD layout matches exactly, 1,526 rows, EG `object_details` is the
   complementary server-side population — not an export error); 652 placeholder-named fields in
   247 tables (WoWDBDefs spike) could hide unnamed world-relevant columns; `SpellCastTimes`
   (73 rows) resolves 33,053 spells but has no `SpellID` column of its own (indexed via

@@ -171,7 +171,7 @@ print(
 )
 
 # --- C3: gaps registry loads + dungeon_icon_absent verbatim + counters ----
-brief = (repo_root / "MEDIA-NA-DISPOSITION-BRIEF.md").read_text(encoding="utf-8")
+brief = (repo_root / "docs/evidence/MEDIA-NA-DISPOSITION-BRIEF.md").read_text(encoding="utf-8")
 blocks = re.findall(r"```json\n(.*?)```", brief, re.S)
 brief_entry = json.loads(blocks[0])
 sys.path.insert(0, str(repo_root / "toolkit"))

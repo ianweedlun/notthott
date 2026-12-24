@@ -96,7 +96,7 @@ they contain no record data or response bodies.
 Optional stale/conflict checks: `--secondary-db path` reads a second read-only export and
 merges per record. Field disagreements become `conflicts` with client values primary;
 build/locale/hotfix disagreements become `stale`. No value is invented or silently
-preferred. See `SELF-HOST.md` for the full runbook.
+preferred. See `docs/evidence/SELF-HOST.md` for the full runbook.
 
 ## Tests
 
@@ -162,7 +162,7 @@ than silently serving stale results. Without `--fts-db`, behavior is unchanged.
 - `forever-db` v0.2.0 does not export per-table skipped/hotfix-change reports; the gap
   `tool_no_per_table_reports` records that limitation.
 - This is not legal clearance, a public API, or a public service. See PLAN.md phases 3–5
-  and `SELF-HOST.md`.
+  and `docs/evidence/SELF-HOST.md`.
 
 ## Next
 

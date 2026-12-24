@@ -2,7 +2,7 @@
 
 Reads five pinned generated tables from local clones of
 ``cjber/skillup-forever`` and ``cjber/tweaks-forever`` (outside the repo),
-verifies each file's sha256 against ``DEEP-SPIKE-CJBER-ADDON-DATA.md``
+verifies each file's sha256 against ``docs/evidence/DEEP-SPIKE-CJBER-ADDON-DATA.md``
 Appendix A, loads the Lua tables with LuaJIT (stdlib ``subprocess``; each
 ``Data/*.lua`` file is a plain ``local _, ns = ...`` chunk), validates the
 rows against the pinned client export (``wowf-1.60.1.71542.sqlite``), and

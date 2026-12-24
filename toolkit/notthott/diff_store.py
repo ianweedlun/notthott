@@ -1,13 +1,13 @@
 """Read-only loader for the private diff SQLite + publication-policy gate.
 
-The diff artifact is produced by ``diff_exports.py`` (DIFF-V0.md schema v1,
+The diff artifact is produced by ``diff_exports.py`` (docs/evidence/DIFF-V0.md schema v1,
 ``PRAGMA user_version=1``) and stays private outside git. This module serves
 *derived* aggregates and rows only — field names, verdicts, counts, pins —
 never raw client values (the artifact stores hashes only) and never a bulk
 export path.
 
 Publication policy (owner ruling D1, 2026-12-23, `PLAN.md` §17,
-`DIFF-PAGE-BRIEF.md` §1.3/§6):
+`docs/evidence/DIFF-PAGE-BRIEF.md` §1.3/§6):
 
 - ``live_only``   — only live-build-to-live-build diffs publishable.
 - ``live_vs_era`` — live-to-live **and** the pinned Forever-vs-Era diff

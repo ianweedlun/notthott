@@ -1,6 +1,6 @@
 # Phase 5 validation/launch checklist
 
-Status: validation run 02 executed with one explicit acceptance (spell 87). Launch decisions rest with the owner; the legal-gate structure was removed by owner decision on 2026-12-22 (`OWNER-RISK-ACCEPTANCE-LAUNCH.md`).
+Status: validation run 02 executed with one explicit acceptance (spell 87). Launch decisions rest with the owner; the legal-gate structure was removed by owner decision on 2026-12-22 (`docs/evidence/OWNER-RISK-ACCEPTANCE-LAUNCH.md`).
 
 ## 1. Scope and evidence
 
@@ -55,8 +55,8 @@ Real-export evidence is in `RUN-LOG-real-export.md` (1.60.1.71542, 156,938,240 b
 
 - [x] Clean install: `uv venv` + `uv pip install -e ./toolkit`; `notthott` console script runs; manifest/item/spell/search/FTS smoke passes.
 - [x] `notthott serve --help` exits 0; CLI exit codes verified: `serve --bogus` 2, `item 999999` 3, missing DB 2, normal item 0.
-- [x] DB path, bind host/port, audit path, log path, and secondary source are explicit in `SELF-HOST.md` and `notthott serve --help`.
-- [x] Backup/restore tested (0.17 s; byte-identical manifest/item); audit rotation procedure documented in `SELF-HOST.md`.
+- [x] DB path, bind host/port, audit path, log path, and secondary source are explicit in `docs/evidence/SELF-HOST.md` and `notthott serve --help`.
+- [x] Backup/restore tested (0.17 s; byte-identical manifest/item); audit rotation procedure documented in `docs/evidence/SELF-HOST.md`.
 - [x] Rebuild/upgrade: manifest comparison demonstrated on a fixture (build/locale changed; row counts compared; record diff shown). Real upgrade dry-run done 2026-12-22 (build-only `1.60.1.71542` → PTR `1.60.2.71567`): 1,161 → 1,160 data tables, −84,323 data rows reconciled by arithmetic, item/spell content intact — see `UPGRADE-DIFF-02-PTR.md`.
 - [x] Self-host time recorded: 720.2 ms warm/synthetic; 928.5 ms no-cache install + 133.3 ms real-export readiness. Production TBD.
 - [ ] Clean-env packaging smoke in CI on every push (`.github/workflows/ci.yml` already runs `scripts/smoke_install.sh`); confirm on the next CI run.
@@ -71,9 +71,9 @@ Real-export evidence is in `RUN-LOG-real-export.md` (1.60.1.71542, 156,938,240 b
 
 ## 6. Launch readiness
 
-- [x] Rights re-check 2026-12-22: unchanged; no public-display right found (reference: `PLAN.md` §7; the gate structure was removed by owner decision, `OWNER-RISK-ACCEPTANCE-LAUNCH.md`).
+- [x] Rights re-check 2026-12-22: unchanged; no public-display right found (reference: `PLAN.md` §7; the gate structure was removed by owner decision, `docs/evidence/OWNER-RISK-ACCEPTANCE-LAUNCH.md`).
 - [x] Correction turnaround and audit review process measured locally (open → approved, 2.0 s with deliberate delay); production SLA and audit rotation drill remain TBD.
-- [x] Uptime/incident plan and known-gaps list prepared (`SELF-HOST.md` §9); uptime/incident data not measured (TBD).
+- [x] Uptime/incident plan and known-gaps list prepared (`docs/evidence/SELF-HOST.md` §9); uptime/incident data not measured (TBD).
 
 **Launch readiness:** Run 04 is clean 100/210 with no `--accept` against a fresh re-export: 210/210 match, 0 mismatch, 210/210 provenance, 4 sources. The 100-entity target is met, but item quality is 25/33 and spell subtext 52/67 with the rest explicitly excluded. Launch decisions rest with the owner. Run 01/02/03 are historical/superseded baselines.
 
@@ -81,4 +81,4 @@ Real-export evidence is in `RUN-LOG-real-export.md` (1.60.1.71542, 156,938,240 b
 
 - [x] Inventory P0/P1/P2 and verify claims; account for every finding; record remaining/blocked gates: `PHASE5-CLOSURE.md`.
 - [x] Full suite 67/67 with test extras; focused P0/P1/data-boundary suite 27/27; clean-env packaging smoke; CLI 0/2/3; harness run 01 exit 1 / run 02 exit 0 with acceptance / run 03 exit 0 with no `--accept` / run 04 exit 0 with no `--accept`.
-- [x] Legal-gate structure removed by owner decision 2026-12-22; launch decisions rest with the owner (`OWNER-RISK-ACCEPTANCE-LAUNCH.md`).
+- [x] Legal-gate structure removed by owner decision 2026-12-22; launch decisions rest with the owner (`docs/evidence/OWNER-RISK-ACCEPTANCE-LAUNCH.md`).

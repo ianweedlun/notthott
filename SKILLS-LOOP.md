@@ -49,7 +49,7 @@ Grounded on the local inventory (`~/.hermes/skills` + 5 worker profiles), the ka
 | `simple-english` | UX P2.4 (grandma round) | ASD-STE100 pass on ask copy, empty states, error copy |
 | `qmd` | evidence search | find prior QA/audit evidence across docs, reports and worktrees |
 | `web-pentest` (authorized, own site only) | launch readiness | headers/CORS/input handling pass before public launch |
-| `setup-wizard-generator` | SELF-HOST.md | bash wizard for self-hosters |
+| `setup-wizard-generator` | docs/evidence/SELF-HOST.md | bash wizard for self-hosters |
 | `credit-triage` | ops | when credits drain: attribute the burn, stop it (now installed in workers) |
 
 ## 3. Deliberately skip (so "not using" is a decision, not an oversight)

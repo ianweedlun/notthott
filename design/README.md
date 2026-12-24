@@ -23,11 +23,11 @@ server-rendered HTML.
 
 Evidence trail (tracked in the repo root):
 
-- `QA-UX-ROUND-01.md` — power-user review (7 RED).
-- `QA-UX-ROUND-02.md` — re-attack, REDs dead + 2 new.
-- `QA-UX-ROUND-03.md` — grandma round (6 RED, YELLOW batch, WHITE notes).
-- `QA-UX-ROUND-04.md` — re-attack of round-03 (in flight at snapshot time).
-- `QUEST-SLICE-BRIEF.md` — design-language citations for the quest/NPC/object slice.
+- `docs/evidence/QA-UX-ROUND-01.md` — power-user review (7 RED).
+- `docs/evidence/QA-UX-ROUND-02.md` — re-attack, REDs dead + 2 new.
+- `docs/evidence/QA-UX-ROUND-03.md` — grandma round (6 RED, YELLOW batch, WHITE notes).
+- `docs/evidence/QA-UX-ROUND-04.md` — re-attack of round-03 (in flight at snapshot time).
+- `docs/evidence/QUEST-SLICE-BRIEF.md` — design-language citations for the quest/NPC/object slice.
 
 QA round-03 screenshots (evidence paths cited in the report, not committed
 because they show client-art icons) are preserved outside the repo at

@@ -23,4 +23,4 @@ Fill from actual runs. Do not invent numbers. `TBD` means not measured.
 
 **Bottom line:** this template is a measurement instrument, not a launch
 authorization. Launch decisions rest with the owner (see
-`OWNER-RISK-ACCEPTANCE-LAUNCH.md`).
+`docs/evidence/OWNER-RISK-ACCEPTANCE-LAUNCH.md`).

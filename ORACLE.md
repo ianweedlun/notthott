@@ -41,7 +41,7 @@ carries the layer and pin it actually came from.
    - The **Blizzard Battle.net API** is an official first-party source **alongside** the client:
      every field it verifiably serves for our game/namespace enters tier 0 ahead of QuestieDB v2,
      Polestar and EG Link. Only endpoints a live probe confirms count (Forever namespaces are
-     undocumented — see `BLIZZARD-API-COVERAGE.md`, card `t_1623400a`); each call records namespace,
+     undocumented — see `docs/evidence/BLIZZARD-API-COVERAGE.md`, card `t_1623400a`); each call records namespace,
      build, retrieved_at and response hash. Where the API contradicts a client-stored field: the
      client value is displayed and the disagreement is logged — unless the API namespace targets a
      different build than our pin, in which case it is flagged and not comparable.
@@ -50,7 +50,7 @@ carries the layer and pin it actually came from.
      API where a verified namespace serves it; a field is assigned to QuestieDB v2, Polestar or EG
      Link **only with a recorded first-party gap** (no table/column, NULL for the in-scope rows, no
      official endpoint/field, or an unconvertible join). The closing client coverage census
-     (`CLIENT-COVERAGE.md`, card `t_b95976f5`) and API coverage (`BLIZZARD-API-COVERAGE.md`, card
+     (`CLIENT-COVERAGE.md`, card `t_b95976f5`) and API coverage (`docs/evidence/BLIZZARD-API-COVERAGE.md`, card
      `t_1623400a`) measure every entity kind and this table bottom-up; when either shows a
      first-party source for a field the table assigns to a world layer, the rule moves up (rules
      version bump + History entry). Until they land, each world-layer assignment must cite its
@@ -76,7 +76,7 @@ carries the layer and pin it actually came from.
 
 **First-party status:** the client export sits at tier 0 above; the Blizzard Battle.net API joins tier 0
 alongside it — fields the API verifiably serves are API-primary / API-fill ahead of every world layer
-(coverage pending `BLIZZARD-API-COVERAGE.md`, card `t_1623400a`; add the API rows when it lands). No
+(coverage pending `docs/evidence/BLIZZARD-API-COVERAGE.md`, card `t_1623400a`; add the API rows when it lands). No
 row below may hold a world layer without a recorded first-party gap.
 
 | Field | Primary | Fill / check order | Why / evidence |
@@ -132,7 +132,7 @@ Answer line: **1A, 2=$xN→EffectChainTargets (mapped), 3B, 4A, 5A, 6C+7B, 8A, 9
 
 ## Field precedence table — held-data parity surfaces, rules v1.3
 
-Added 2026-12-23 (owner ruling D1=A, `PLAN.md` §17; spec in `HELD-DATA-PARITY-BRIEF.md` §5.1–5.2).
+Added 2026-12-23 (owner ruling D1=A, `PLAN.md` §17; spec in `docs/evidence/HELD-DATA-PARITY-BRIEF.md` §5.1–5.2).
 These rows add vendor stock, trainer services, and zone level ranges to the Oracle synthesis and
 refine the existing item-sources row (no substance change to existing v1/v1.2 rows).
 
@@ -145,7 +145,7 @@ refine the existing item-sources row (no substance change to existing v1/v1.2 ro
 
 ## Field precedence table — zone level ranges, rules v1.4
 
-Added 2026-12-23 (owner ruling D4=B + O1 yes, `PLAN.md` §17; spec in `ZONE-LEVEL-DERIVATION-BRIEF.md`
+Added 2026-12-23 (owner ruling D4=B + O1 yes, `PLAN.md` §17; spec in `docs/evidence/ZONE-LEVEL-DERIVATION-BRIEF.md`
 §4–§7; binding co-signed criteria O2–O4 in `DECISIONS-LOG.md`). **Replaces the v1.3 zone-level row
 above.** Keyed on client `AreaTable.ID` (1,421 areas), aggregated over each area's
 `AreaTable.ParentAreaID` subtree. Export observation (not a client-capability claim, `PLAN.md` §19):
@@ -171,7 +171,7 @@ min/max range.
 - Expected real-layer ledger sizes must reproduce the measured conflict counts (rep 1,850; titles 7;
   giver 24 / finisher 13; object links 23; NPC levels 360; item names 1,652 vs raw item names — note
   that last one is against pre-correction raw names, so it is NOT an independent conflict; see
-  `DEEP-SPIKE-POLESTAR-FOREVER-DB.md` §8).
+  `docs/evidence/DEEP-SPIKE-POLESTAR-FOREVER-DB.md` §8).
 
 ## Non-goals
 
@@ -196,7 +196,7 @@ empty-vs-missing behaviour; no page code changed in that card.
 - v1.1 — 2026-12-22: owner added the **Blizzard Battle.net API** to tier 0 alongside the client
   export (first-party official source, ahead of QuestieDB/Polestar/EG; client wins on fields it
   stores, API disagreements logged, API usable only where a live probe confirms namespace + field +
-  build) → `BLIZZARD-API-COVERAGE.md` (card `t_1623400a`).
+  build) → `docs/evidence/BLIZZARD-API-COVERAGE.md` (card `t_1623400a`).
 - Presentation guard — 2026-12-22 (QA-10 RED-10-3, rules v1 unchanged): `schema.oracle_quest`
   treats `temp text …` placeholder quest text as missing (`placeholder_text` reason) per
   principle 5 above.
@@ -208,7 +208,7 @@ empty-vs-missing behaviour; no page code changed in that card.
   ForeverDB page evidence) rather than the brief's conservative "leave unresolved". Tooltips
   resolve from the tier-0 client export only; no rules-v1 world-field row changed.
 - v1.3 — 2026-12-23: **held-data parity precedence rows** added (§ above, owner ruling D1=A,
-  `PLAN.md` §17; `HELD-DATA-PARITY-BRIEF.md` §5.1–5.2, `rules_version = "1.3"`): Polestar item
+  `PLAN.md` §17; `docs/evidence/HELD-DATA-PARITY-BRIEF.md` §5.1–5.2, `rules_version = "1.3"`): Polestar item
   sources (refines v1 row, EG Link annotation + 395 `item_source.chance` ledger rows), EG Link
   vendor stock (client `BuyPrice` tier 0), EG Link trainer services + `annot:cjber` separately
   labelled server-derived trainer annotation, and `annot:cjber` zone level ranges (42 derived
@@ -216,7 +216,7 @@ empty-vs-missing behaviour; no page code changed in that card.
   `oracle_vendors`, `oracle_vendor_stock`, `oracle_trainers`, `oracle_trainer_services`,
   `oracle_trainer_annotations`, and `oracle_zone_levels`.
 - v1.4 — 2026-12-23: **zone level-range derivation** added (§ above, owner ruling D4=B + O1 yes,
-  `PLAN.md` §17; `ZONE-LEVEL-DERIVATION-BRIEF.md` §4–§7; binding co-signed criteria O2–O4 in
+  `PLAN.md` §17; `docs/evidence/ZONE-LEVEL-DERIVATION-BRIEF.md` §4–§7; binding co-signed criteria O2–O4 in
   `DECISIONS-LOG.md`, `rules_version = "1.4"`). Supersedes the v1.3 zone-level row (without
   deleting it) and extends `oracle_zone_levels` with `method`, `tier`, `formula`, `sample_n`, and
   `inputs_json` (dropping `confidence`, making `ui_map_id`/`source_commit`/`source_build` nullable).

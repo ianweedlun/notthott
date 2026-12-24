@@ -11,7 +11,7 @@
 
 `ask-eval-02.csv` is **byte-identical to HEAD** (`git diff` on it is empty). No existing expectation was edited, appended over, or loosened.
 
-One row in it expects the old behaviour this card replaces: *“Compare spell 56 and spell 67.” → `clarify` / `spell_compare_not_supported`*. Spell compare is now implemented, so that row answers (`answered` / `compare.spells`) and **fails its untouched expectation: 92/93** (before this card: 93/93 on the same file). The row's note (“Spell compare is out of scope”) is exactly what this card scopes in, and `ASK-ENGINE-SPIKE-SPEC.md` now tables `compare.spells` instead of deferring it. Updating that one expectation is a deliberate supersession decision for the orchestrator — it was not made silently here. Every other run-02 row passes byte-identical, including the mixed-type clarification row immediately above it.
+One row in it expects the old behaviour this card replaces: *“Compare spell 56 and spell 67.” → `clarify` / `spell_compare_not_supported`*. Spell compare is now implemented, so that row answers (`answered` / `compare.spells`) and **fails its untouched expectation: 92/93** (before this card: 93/93 on the same file). The row's note (“Spell compare is out of scope”) is exactly what this card scopes in, and `docs/evidence/ASK-ENGINE-SPIKE-SPEC.md` now tables `compare.spells` instead of deferring it. Updating that one expectation is a deliberate supersession decision for the orchestrator — it was not made silently here. Every other run-02 row passes byte-identical, including the mixed-type clarification row immediately above it.
 
 ## The new rows
 
@@ -40,7 +40,7 @@ One row in it expects the old behaviour this card replaces: *“Compare spell 56
   - Dispatch guard: a superlative glued to a hyphenated name (“Top-Right Map Piece”) is not a rank query (pinned by unit test and the untouched run-02 row).
 - **`toolkit/notthott/server.py`** (ask path only, 4 hunks) — `_ask_view` renders `compare.spells` through the compare view (now appending differing-fields and per-side-missing notes), adds `_ask_rank_view`, and projects `rank` (null off-intent).
 - **`toolkit/openapi.yaml`** — `AskResult.rank` (nullable `AskRank`) plus `AskRank`/`AskRankFilters`/`AskRankRow` schemas.
-- **`ASK-ENGINE-SPIKE-SPEC.md`** — `compare.spells` and `rank.items` added to the intent table; the deferral paragraph replaced.
+- **`docs/evidence/ASK-ENGINE-SPIKE-SPEC.md`** — `compare.spells` and `rank.items` added to the intent table; the deferral paragraph replaced.
 - **Tests** — 11 new `test_ask.py` cases and 2 new OpenAPI contract tests (`test_ask_contract_spell_compare`, `test_ask_contract_rank`).
 
 ## Metrics

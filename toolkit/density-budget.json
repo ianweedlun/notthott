@@ -1,6 +1,6 @@
 {
   "method": "M",
-  "source": "PAGE-DENSITY-BRIEF.md §1.2 (measured 2026-12-23 against :8123, build wowf 1.60.1.71542 enUS, code 0599567) and §4.1 (gates)",
+  "source": "docs/evidence/PAGE-DENSITY-BRIEF.md §1.2 (measured 2026-12-23 against :8123, build wowf 1.60.1.71542 enUS, code 0599567) and §4.1 (gates)",
   "notes": [
     "reading gate is the primary budget; DOM is reported, not gated (max_dom null): closing a disclosure leaves its text in the DOM, so a DOM gate cannot verify a distill (brief §1.1/§4.1).",
     "regression rows: max_reading equals the measured 'now' value ('not an increase' in §4.1), which is also within the stated ≤800 cap.",

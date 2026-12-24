@@ -105,6 +105,6 @@ finding in run 03.
 1. Expand toward 100 entities and more fields with a written field/source matrix;
    keep source/build/version explicit per row.
 2. Add production uptime/SLA and real-load evidence; the uptime/incident plan is
-   prepared in `SELF-HOST.md` §9.
+   prepared in `docs/evidence/SELF-HOST.md` §9.
 3. Record the separate explicit owner go-ahead and re-check rights G1–G8 before
    any public publish. Public launch remains NO-GO.

@@ -1,7 +1,7 @@
 """Private pilot importer for the Blizzard Battle.net game-data API.
 
 Stdlib only (``urllib`` + ``json`` + ``sqlite3``). Fetches the four
-index-driven complete sets named in ``BLIZZARD-API-COVERAGE.md`` §7 —
+index-driven complete sets named in ``docs/evidence/BLIZZARD-API-COVERAGE.md`` §7 —
 achievements, item sets, talent trees and talents — from the US host
 under the requested namespace ``static-forever-us`` and writes a
 **private** SQLite file outside the repo (default target

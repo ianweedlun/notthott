@@ -5,7 +5,7 @@ Measured against the pinned private data on disk:
 
 - Client export: `/home/ian/notthott-data/wowf-1.60.1.71542.sqlite` (156,950,528 bytes; 1,165 tables; 623 with ≥1 row, 542 empty).
 - World layer: `/home/ian/notthott-data/world-questie-5a68449a377a.sqlite` (`world:questie`, commit `5a68449a377a079b5266ded5ce8bcc132586de17`, target build `1.60.1.69893`; 4,244 quests / 10,119 NPCs / 6,645 objects / 14,889 items / 4,803 relations; 0 skipped).
-- Demand inputs: `toolkit/validation/ask-eval-02.csv` (93 rows), `ask-eval-03.csv` (9), `ask-eval-04.csv` (14), `QA-UX-ROUND-01..04.md`, `QUEST-SLICE-BRIEF.md`, `PLAN.md`, `ASK-ENGINE-SPIKE-SPEC.md`.
+- Demand inputs: `toolkit/validation/ask-eval-02.csv` (93 rows), `ask-eval-03.csv` (9), `ask-eval-04.csv` (14), `QA-UX-ROUND-01..04.md`, `docs/evidence/QUEST-SLICE-BRIEF.md`, `PLAN.md`, `docs/evidence/ASK-ENGINE-SPIKE-SPEC.md`.
 - Every number below was counted from those two SQLite files (or the named CSV/MD), not copied from the task card or from prior reports. Where a task-card number differs, the measured number is used and noted.
 
 > **Note on the word "padlocked":** no occurrence of that term exists in the repo or in the two databases. This census reads it as *every populated table in the pinned export*: all 1,165 tables were row-counted and inspected; 147 populated tables have both an ID column and a name/title/description column (Appendix A). The remaining 476 populated tables are join/config/asset tables without a label column.
@@ -27,7 +27,7 @@ The site can honestly return **five entity kinds today or in flight** — items,
 **Status vocabulary**:
 
 - **live** — page and API already exist in `toolkit/notthott/server.py`.
-- **carded** — Wave-1 acceptance criteria exist in `QUEST-SLICE-BRIEF.md` and a board card is filed.
+- **carded** — Wave-1 acceptance criteria exist in `docs/evidence/QUEST-SLICE-BRIEF.md` and a board card is filed.
 - **grounded** — every core field is backed by a measured layer/src, with a join to live content, and honest missing states are known.
 - **client residue — unverified** — rows exist in the client export only; nothing in the world layer or a verified live-content record references them, and we have no live server/API oracle. This is a warning, not a deletion: the 1.60.1 client is a modern-format client whose `ItemSparse.ExpansionID` is `0` for 25,282 of 25,300 rows (the other 18 are `-3`), so "retail-shaped" does not by itself prove dead. A table is **verified** when (a) the live 1.60.1.71542 client UI exposes the surface, or (b) a world-layer item/quest/NPC/object or another verified record references its IDs, or (c) an official 1.60.1 oracle contains it. None of (a)–(c) exists in this spike for the flagged tables.
 
@@ -139,7 +139,7 @@ URL shapes extend the existing plural-noun pattern (`/items/{id}`, `/spells/{id}
 
 - **AreaTable ↔ world zone IDs**: 91/91 distinct positive quest zone IDs resolve; 76/77 NPC zone IDs resolve; 73/74 object zone IDs resolve; the one unresolvable ID in both is **1585**. Negative quest zones: 983 quests / 29 distinct IDs, all 29 resolve `QuestSort` (e.g. −81 Warrior 72 quests, −61 Warlock 94, −365 Ahn'Qiraj War 76). 80 world-referenced areas are top-level (`ParentAreaID = 0`), 19 are subzones; 1,321 of 1,421 `AreaTable` rows have no world content in this import.
 - **ItemSet ↔ Item**: 541/541 sets with slots resolve all slot IDs in `Item` (3,141 slots); 213 sets are referenced by `ItemSparse.ItemSet` (1,401 `ItemSparse` rows, `ItemSparse.ItemSet` refs resolve 213/213); 237 sets can name every member via `ItemSparse` ∪ world `items`; **304 sets (56% of 541) have named-members = 0** (their slots exist in `Item` but not in `ItemSparse` or world `items`). 4 sets have no slots.
-- **Item ↔ quest**: `ItemSparse.StartQuestID` has 560 distinct non-zero IDs; 206 resolve in world `quests`. World `items.quest_ids` is untyped (merges rewards/related/starters) — already documented in `QUEST-SLICE-BRIEF.md` §1.4.
+- **Item ↔ quest**: `ItemSparse.StartQuestID` has 560 distinct non-zero IDs; 206 resolve in world `quests`. World `items.quest_ids` is untyped (merges rewards/related/starters) — already documented in `docs/evidence/QUEST-SLICE-BRIEF.md` §1.4.
 - **Item ↔ spell**: `ItemEffect` 12,727 rows, 1,162 distinct `ID`s resolve `Item.ID` (only those are item-keyed; the rest are effects IDs), 7,118 spell refs resolve `SpellName`, 1,237 rows / 60 categories link `SpellCategory`.
 - **Faction ↔ anything**: 253 factions; `ItemSparse.MinFactionID` links 521 item rows to 25 factions; `FactionTemplate` covers 210; `Achievement.Faction` resolves only 1; `DungeonEncounter.Faction` resolves 0; zero world-layer references. `QuestFactionReward` has 2 rows keyed by difficulty/index, not quest ID — no quest↔faction join.
 - **DungeonEncounter ↔ ?**: 49/50 `MapID`s resolve in `Map` (3002 has no `Map` row); 272/403 encounter names equal a world `npcs.name` (derived name match — show as flagged link, not identity); no world instance/quest link.
@@ -161,12 +161,12 @@ URL shapes extend the existing plural-noun pattern (`/items/{id}`, `/spells/{id}
 | `ask-eval-03.csv` | 9 | `item.fact` 7, `spell.fact` 2 | item 7, spell 2 | not_found 9 (GREEN-1 miss recovery; 7/9 rows carry `expected_suggestion_ids`) |
 | `ask-eval-04.csv` | 14 | `rank.items` 7, `compare.spells` 6, `compare.items` 1 | item 7, spell 7 | answered 6, partial 1, not_found 2, ambiguous 1, clarify 4 |
 
-Total: **116 eval rows, all item or spell**. Not one row asks about a quest, NPC, object, zone, item set, dungeon, faction, skill, mount, or achievement. The eval is therefore a **measured demand floor, not a census**: it tells us items/spells are the only intents the engine was built to answer, not that other intents are unwanted. `ASK-ENGINE-SPIKE-SPEC.md` defines the current intent set as `item.fact`, `spell.fact`, `compare.items`, `compare.spells`, `rank.items`, plus follow-ups and miss recovery; it explicitly defers NPC/quest and stat-weighted "best" until a metric exists in data.
+Total: **116 eval rows, all item or spell**. Not one row asks about a quest, NPC, object, zone, item set, dungeon, faction, skill, mount, or achievement. The eval is therefore a **measured demand floor, not a census**: it tells us items/spells are the only intents the engine was built to answer, not that other intents are unwanted. `docs/evidence/ASK-ENGINE-SPIKE-SPEC.md` defines the current intent set as `item.fact`, `spell.fact`, `compare.items`, `compare.spells`, `rank.items`, plus follow-ups and miss recovery; it explicitly defers NPC/quest and stat-weighted "best" until a metric exists in data.
 
 **QA persona tasks**:
 
-- `QA-UX-ROUND-01.md` / `-02.md`: veteran Wowhead power-user; task "I type an item name, I get the item, everything I need is on that page"; item-centric (Thunderfury, item 25, spell 87 as a secondary check).
-- `QA-UX-ROUND-03.md` / `-04.md`: June Hensley, 71; task "look up Thunderfury by name and tell me what the page says about it", zero WoW internals. Item-only.
+- `docs/evidence/QA-UX-ROUND-01.md` / `-02.md`: veteran Wowhead power-user; task "I type an item name, I get the item, everything I need is on that page"; item-centric (Thunderfury, item 25, spell 87 as a secondary check).
+- `docs/evidence/QA-UX-ROUND-03.md` / `-04.md`: June Hensley, 71; task "look up Thunderfury by name and tell me what the page says about it", zero WoW internals. Item-only.
 - No QA round has asked a quest/NPC/object/zone/set/faction task yet. Round 04's open items are landing offset (RED-A), residual raw numbers (RED-6b), and ask-miss dead end (owned by another card). "Sources" and "Spells" are plain text until destinations exist (WHITE-1 accepted).
 - The quest-slice brief records the real UX debt that zones will fix: v1 shows raw `zone_id` (e.g. "zone 10") and `zone_name_not_resolved` everywhere (QUEST-SLICE-BRIEF §1.3, §4, §5, §7).
 
@@ -225,7 +225,7 @@ Scores are HIGH/MED/LOW with reasons; no fabricated percentages.
 | --- | --- |
 | Items | live |
 | Spells | live |
-| Quests | carded `t_b09212cf` (part 1 landed in code per `PLAN.md` §15); API/HTML per `QUEST-SLICE-BRIEF.md` §7–§9 |
+| Quests | carded `t_b09212cf` (part 1 landed in code per `PLAN.md` §15); API/HTML per `docs/evidence/QUEST-SLICE-BRIEF.md` §7–§9 |
 | NPCs | carded `t_3f2f36ef` (gated on quest part 1) |
 | Objects | carded `t_3f2f36ef` (same card) |
 
@@ -254,10 +254,10 @@ No new page type should be cut before these land; the world loader/provenance en
 | **Achievements** | `client residue — unverified`: 493 rows exist but no live-content/world reference; 493/493 `Instance_ID` non-zero; titles are battleground/statistics rows; no criteria-completion data; no oracle proves the 1.60.1 game exposes them. Revisit only if a live UI/API or owner confirms. |
 | **Loot / drops / drop rates** | No loot tables in either the client export or the world layer. The only `*Loot*` tables are retail `ItemDisenchantLoot` / `ItemSalvageLoot` stubs; there is no `CreatureLoot`, no per-NPC drop table. Showing drops would require inventing data. |
 | **Vendor inventories / prices** | No vendor-inventory table; `PerksVendor*`/`CollectableSourceVendor*` are modern systems, not 1.60.1 vendor data; world layer has no vendor rows. |
-| **Typed quest rewards & structured objectives** | Client has no quest-ID-keyed reward table; world `items.quest_ids` merges reward/related/start item types (`QUEST-SLICE-BRIEF.md` §1.4); structured objectives/rewards are a separate world-import card per the brief, not a page type. |
+| **Typed quest rewards & structured objectives** | Client has no quest-ID-keyed reward table; world `items.quest_ids` merges reward/related/start item types (`docs/evidence/QUEST-SLICE-BRIEF.md` §1.4); structured objectives/rewards are a separate world-import card per the brief, not a page type. |
 | **Character / armory / builds / talents calculator** | No character, account, or per-player data exists in either layer; out of scope for the read-only reference product. |
 | **PvP leaderboards / server status / realm pages** | No live server or telemetry source; out of scope. |
-| **Interactive map, coordinates, route planner, spawn markers** | Explicit non-goal in `QUEST-SLICE-BRIEF.md` §10; no map geometry layer; art/asset policy keeps maps out of repo/build; spawns are text summaries only. |
+| **Interactive map, coordinates, route planner, spawn markers** | Explicit non-goal in `docs/evidence/QUEST-SLICE-BRIEF.md` §10; no map geometry layer; art/asset policy keeps maps out of repo/build; spawns are text summaries only. |
 | **Guides, comments, screenshots, user uploads, annotations** | `PLAN.md` launch wedge: no freeform guides/comments/bulk downloads at launch; annotations have no contributor agreement yet. |
 | **Achievements-like retail infrastructure pages** (Covenant, Renown, Transmog sets, Group Finder, Battle Pets, Housing/neighborhood tables) | `client residue — unverified` and no 1.60.1 demand; excluded from the census candidates. |
 | **Bulk / export / download pages** | Deliberately 404 (`/api/v1/export`, `/bulk`, `/assets`); `PLAN.md` no-bulk rule. |
@@ -301,7 +301,7 @@ Probes to add (in priority order):
 5. **Boss ↔ NPC name match.** Expose the exact-name match (272/403 encounters equal a world `npcs.name`) as a flagged derived link, or omit the link until an ID join exists? Recommendation: show it with a `derived_name_match` caveat, never as an identity claim.
 6. **Achievement / Mount verification.** Are these `client residue — unverified` tables actually live in 1.60.1.71542? If the owner has the live client, the only verification is opening the UI; otherwise keep them out. Should Mount (144 rows, 139 source spells) be promoted to Wave 3 after verification?
 7. **Miss-query telemetry.** Given the deliberate path-only logging (`server.py`), does the owner approve an aggregate, privacy-safe zero-result miss counter (normalized term/salted hash, no IP/session, outside the JSONL access log)? Without it, "notice missed demand" relies only on eval/QA/suggestions.
-8. **Ask scope for NPC/quest/object.** `QUEST-SLICE-BRIEF.md` §1.8 explicitly excludes ask changes from the world slice. Confirm that extending `ask.py` to quest/NPC/object intents is a separate card after the page slice (and that the eval gets new rows first).
+8. **Ask scope for NPC/quest/object.** `docs/evidence/QUEST-SLICE-BRIEF.md` §1.8 explicitly excludes ask changes from the world slice. Confirm that extending `ask.py` to quest/NPC/object intents is a separate card after the page slice (and that the eval gets new rows first).
 
 ---
 

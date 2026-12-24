@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate ask-eval-06.csv (route rows R1-R6, chain rows C1-C6) from raw SQL only.
 
-Brief ASK-GRAPHICS-BRIEF.md section 2.2/2.3 + Appendix B: expectations are
+Brief docs/evidence/ASK-GRAPHICS-BRIEF.md section 2.2/2.3 + Appendix B: expectations are
 regenerated from the pinned client export, never from notthott.ask and never
 by hand. R3 is regenerated here: a fewest-legs directed BFS over raw
 TaxiPath rows gives the direct path 23 (2->12), not the two-leg 6/250 pair
