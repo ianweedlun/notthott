@@ -7,6 +7,7 @@ queries raw world layers directly.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 import json
 import sqlite3
 from html import escape
@@ -67,6 +68,15 @@ def _json_loads(raw: str | None, default: Any) -> Any:
         return json.loads(raw)
     except (ValueError, TypeError):
         return default
+
+
+def _normalize_client_build(client_build: str | Mapping[str, Any] | None) -> str | None:
+    if isinstance(client_build, Mapping):
+        ver = client_build.get("version")
+        return str(ver) if ver is not None else None
+    if isinstance(client_build, str):
+        return client_build
+    return None
 
 
 def _unavailable_context(
@@ -151,9 +161,10 @@ def item_drop_sources_context(
     item_id: int,
     *,
     client_conn: sqlite3.Connection | None = None,
-    client_build: str | None = None,
+    client_build: str | Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Query ``oracle_item_sources`` + ``oracle_conflicts`` for one item."""
+    client_build = _normalize_client_build(client_build)
     if oconn is None:
         return _unavailable_context(reason="oracle_not_configured", client_build=client_build)
 
@@ -400,7 +411,7 @@ def query_item_drop_sources(
     item_id: int,
     *,
     client_conn: sqlite3.Connection | None = None,
-    client_build: str | None = None,
+    client_build: str | Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Return the API ``drop_sources`` dict for ``GET /api/v1/items/{id}``."""
     return item_drop_sources_context(
