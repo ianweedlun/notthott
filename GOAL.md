@@ -12,13 +12,7 @@ honest data for).
 reference — everything ForeverDB offers that our data supports, done honestly, plus the things
 they can't copy.
 
-**Trustworthy claim — restored (2026-12-23):** the wedge-3 "trustworthy" claim cancelled by
-QA-36's provenance RED-1 (stale oracle pin) is restored. Release v2026.12.2 re-pinned the oracle
-the unit actually serves, and QA-UX-ROUND-42 went **GREEN** on deployed sha
-`2bfacc135a818673d91ce7338b3dc6d28e2eb9aa3dca4092133da388ba9c42ba` — release pin hash-true on
-disk and in the effective `ExecStart`, rules_version 1.3 across oracle DB→index→manifest, full
-wedge-3 sweep passed (page↔API↔SQL parity exact, gate MATCH open+close). Report:
-`QA-UX-ROUND-42.md`.
+**Trustworthy claim — holds (re-verified 2026-12-24):** the wedge-3 "trustworthy" claim cancelled by QA-36's provenance RED-1 (stale oracle pin) was restored 2026-12-23 and has held through every re-attack since: QA-UX-ROUND-45 GREEN twice on deployed `16a542de` (`/data-releases` honest-state + the self-verifying release-pins surface — all 7 release pins hash-true on disk and in the effective `ExecStart`), QA-UX-ROUND-47 GREEN on `178ee57`, QA-UX-ROUND-50 GREEN, and QA-36's re-attack QA-UX-ROUND-42 GREEN on `2bfacc13`. Zero provenance-defect REDs on any wedge surface since the restore. The standing rule is unchanged: one false provenance sentence cancels the claim until fixed and re-verified.
 
 ## Match — the baseline bar (FEATURES.md §2.1)
 
@@ -53,15 +47,21 @@ ForeverDB (unmarked Speculation: Classic data) and we do not copy it.
 
 ## Sequence
 
-`PLAN.md` §18 is the roadmap and supersedes any draft list here: A — make the Oracle trustworthy
-(QA-10 REDs) → B — land the built-but-dangling surfaces (dungeons, item sets) → C — breadth on
-held data, each surface gated on its own QA round → D — the open beat (Diff + data-release page).
-Standing gap sweeps (QA-GAP-SWEEP-01 convention) run after each fix batch deploys.
+`PLAN.md` §18 is the roadmap. Status 2026-12-24:
+
+- **A — make the Oracle trustworthy: DONE** (v2026.12.2 re-pin + re-attack GREEN; claim holds under every re-attack since).
+- **B — land the built-but-dangling surfaces (dungeons, item sets): DONE** (both live + QA-signed).
+- **C — breadth on held data: IN PROGRESS.** Instrument: `MEDIA-NA-DISPOSITION-BRIEF.md` (32 coverage N/A cells dispositioned — 8 surfaceable from held data, 23 by-design, 1 gap). Ruled order D1-1…D1-8; **2 of 8 landed** (spell record icon, item-set icon), six remain (spell trainer map, NPC icon, dungeon map, quest map, item map, object models). Delivered via the hybrid pipeline (AGENTS.md): small items issue-to-PR with amy as PR reviewer; chains on thin Kanban cards.
+- **D — the open beat (Diff + data-release page): LIVE and QA-signed** (`/diff` + `/data-releases` 200; self-verifying release pins S1 shipped, PR #202; QA-UX-ROUND-45 GREEN ×2).
+
+Standing gap sweeps (QA-GAP-SWEEP convention) run after each fix batch deploys; HOUSE-CONFORMANCE-SWEEP audits house-pattern consistency per batch.
+
+## Read first
 
 ## Read first
 
 `PLAN.md` §16 (handoff), §17 (rulings), §18 (roadmap), `FEATURES.md` §2.1 (baseline bar + their
-verified weaknesses) and §4 (parity matrix), `ORACLE.md`, `UX-BEAT-PLAN.md`, skill `notthott`
+verified weaknesses) and §4 (parity matrix), `ORACLE.md`, `UX-BEAT-PLAN.md`, `AGENTS.md` (agent conventions + delivery pipeline), skill `notthott`
 (conventions + ops). Anchors: repo `/home/ian/projects/notthott`; live demo
 `https://notthott.weedlun.me` → `:8123` (deploy: `/home/ian/notthott-serve/deploy.sh <SHA>`, then
 `check-sha.sh` must print MATCH); private data `/home/ian/notthott-data/`; board `notthott`
