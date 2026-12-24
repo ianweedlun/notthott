@@ -219,7 +219,7 @@ class ToolkitTests(unittest.TestCase):
         self.assertEqual(m["tables"]["data_rows"], 11)
         self.assertEqual(m["export"]["skipped_rows"], 595)
         self.assertEqual(m["export"]["runtime_s"], 8.87)
-        self.assertEqual(m["gaps"]["total"], 13)
+        self.assertEqual(m["gaps"]["total"], 14)
 
     def test_manifest_without_summary_is_explicit(self):
         conn = schema.connect(self.db)
@@ -284,7 +284,9 @@ class ToolkitTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         entries = json.loads(buf.getvalue())
         self.assertIsInstance(entries, list)
-        self.assertIn("encrypted_rows_remaining", {e["id"] for e in entries})
+        ids = {e["id"] for e in entries}
+        self.assertIn("encrypted_rows_remaining", ids)
+        self.assertIn("dungeon_icon_absent", ids)
 
     def test_no_bulk_or_export_command(self):
         parser = _build_parser()

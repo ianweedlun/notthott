@@ -19,6 +19,32 @@ from test_notthott import make_db  # noqa: E402
 from notthott import coverage, manifest, schema  # noqa: E402
 from notthott.server import make_server  # noqa: E402
 
+# MEDIA-NA-DISPOSITION-BRIEF §2/§3: the 8 held (surfaceable-from-held-data)
+# cells and their planned slice ids; §4: the 23 by-design cells.
+D1_HELD_SLICES = {
+    "spell.media_icon": "D1-1",
+    "item_set.media_icon": "D1-2",
+    "spell.media_map": "D1-3",
+    "npc.media_icon": "D1-4",
+    "dungeon.media_map": "D1-5",
+    "quest.media_map": "D1-6",
+    "item.media_map": "D1-7",
+    "object.media_model": "D1-8",
+}
+D2_BY_DESIGN = {
+    "spell.media_model",
+    "quest.media_icon", "quest.media_model", "quest.media_tooltip",
+    "npc.media_tooltip",
+    "object.media_icon", "object.media_tooltip",
+    "zone.media_icon", "zone.media_model", "zone.media_tooltip",
+    "dungeon.media_model", "dungeon.media_tooltip",
+    "item_set.media_map", "item_set.media_model", "item_set.media_tooltip",
+    "faction.media_icon", "faction.media_map", "faction.media_model",
+    "faction.media_tooltip",
+    "reputation.media_icon", "reputation.media_map",
+    "reputation.media_model", "reputation.media_tooltip",
+}
+
 
 def make_world_db(path: str) -> None:
     conn = sqlite3.connect(path)
@@ -121,6 +147,86 @@ class CoverageDashboardTests(unittest.TestCase):
         for text in data["gaps"]["counter_definitions"].values():
             self.assertTrue(text.strip())
         self.assertEqual(len(data["gaps"]["entries"]), expected["total"])
+        # Brief §5 / ruled D6: the registry gains dungeon_icon_absent.
+        self.assertEqual(data["gaps"]["counts"]["total"], 14)
+        self.assertEqual(data["gaps"]["counts"]["open"], 7)
+        ids = {g["id"] for g in data["gaps"]["entries"]}
+        self.assertIn("dungeon_icon_absent", ids)
+
+    def test_four_state_dispositions_and_split_lists(self):
+        srv = self.start()
+        _status, body = srv.fetch("/api/v1/coverage")
+        data = json.loads(body)
+        for kind in coverage.KINDS:
+            for surface in coverage.SURFACES:
+                cell = data["matrix"][kind][surface]
+                self.assertIn("disposition", cell)
+                self.assertIn(cell["status"], {"ok", "missing", "n-a"})
+                if cell["status"] == "ok":
+                    self.assertIsNone(cell["disposition"])
+                elif cell["status"] == "missing":
+                    self.assertEqual(cell["disposition"], "data_absent")
+        self.assertEqual(set(data["n_a_held"]), set(D1_HELD_SLICES))
+        self.assertEqual(set(data["n_a_by_design"]), D2_BY_DESIGN)
+        self.assertEqual(len(data["n_a_held"]), 8)
+        self.assertEqual(len(data["n_a_by_design"]), 23)
+        # The three split lists partition every non-ok cell exactly once.
+        non_ok = {f"{k}.{s}" for k in coverage.KINDS
+                  for s in coverage.SURFACES
+                  if data["matrix"][k][s]["status"] != "ok"}
+        buckets = (set(data["missing"]) | set(data["n_a_held"])
+                   | set(data["n_a_by_design"]))
+        self.assertEqual(buckets, non_ok)
+        self.assertEqual(len(data["missing"]) + 8 + 23, len(non_ok))
+        for ref, slice_id in D1_HELD_SLICES.items():
+            k, s = ref.split(".")
+            cell = data["matrix"][k][s]
+            self.assertEqual(cell["status"], "n-a")
+            self.assertEqual(cell["disposition"], "held_pending_slice")
+            self.assertEqual(cell["slice"], slice_id)
+            self.assertIn(slice_id, cell["reason"])
+        for ref in D2_BY_DESIGN:
+            k, s = ref.split(".")
+            cell = data["matrix"][k][s]
+            self.assertEqual(cell["status"], "n-a")
+            self.assertEqual(cell["disposition"], "by_design")
+            self.assertTrue(cell["reason"].startswith("by design: "))
+        # The one genuinely-missing media cell carries its gap id.
+        dcell = data["matrix"]["dungeon"]["media_icon"]
+        self.assertEqual(dcell["status"], "missing")
+        self.assertEqual(dcell["disposition"], "data_absent")
+        self.assertIn("dungeon_icon_absent", dcell["reason"])
+        self.assertIn("dungeon.media_icon", data["missing"])
+
+    def test_page_renders_three_tables_legend_and_four_state_labels(self):
+        srv = self.start()
+        _status, api_body = srv.fetch("/api/v1/coverage")
+        data = json.loads(api_body)
+        status, page = srv.fetch("/coverage")
+        self.assertEqual(status, 200)
+        html = page.decode()
+        self.assertIn("Missing (data absent / gaps)", html)
+        self.assertIn("Held — not yet surfaced (planned slices)", html)
+        self.assertIn("N/A by design (no work planned)", html)
+        self.assertNotIn("Missing and n-a cells", html)
+        for cls in ("cov-ok", "cov-missing", "cov-held", "cov-na-design"):
+            self.assertIn(f'class="{cls}"', html)
+        self.assertIn("n/a · held", html)
+        self.assertIn("n/a · by design", html)
+        ok_count = sum(1 for k in coverage.KINDS for s in coverage.SURFACES
+                       if data["matrix"][k][s]["status"] == "ok")
+        self.assertIn(f"ok {ok_count}", html)
+        self.assertIn("n/a by design 23", html)
+        self.assertIn("n/a held 8", html)
+        self.assertIn(f"missing {len(data['missing'])}", html)
+        self.assertIn("dungeon.media_icon", html)
+        self.assertIn("dungeon_icon_absent", html)
+        for slice_id in D1_HELD_SLICES.values():
+            self.assertIn(slice_id, html)
+        # Rewritten definitions (brief §4.5): scope moved into wording.
+        self.assertIn("Dungeon has an icon slot that is 0-populated", html)
+        self.assertIn("Hover/embeddable tooltips are a separate surface", html)
+        self.assertIn("By design for quest/object/zone/faction/reputation", html)
 
     def test_page_agrees_with_api(self):
         srv = self.start()
