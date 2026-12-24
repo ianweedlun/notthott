@@ -560,6 +560,7 @@ _SHELL_CSS = """
   .bfilters label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--dim); }
   .bfilters select, .bfilters input { background: var(--panel2); color: var(--fg); border: 1px solid var(--line);
     border-radius: 8px; padding: 7px 10px; min-height: 28px; font-family: inherit; font-size: 13px; max-width: 100%; }
+  .bfilters input::placeholder { color: #868b93; }
   .bfilters input[type="number"] { width: 7.5em; }
   .bfilters .bf-btn { background: var(--panel2); color: var(--fg); border: 1px solid var(--line2);
     border-radius: 8px; padding: 7px 14px; min-height: 28px; font-family: inherit; font-size: 13px; cursor: pointer; }
@@ -3854,9 +3855,9 @@ def _dungeon_html(conn: sqlite3.Connection, ident: int, rec: dict, *, icons_enab
             enc_name = _qescape(enc["name"]) if enc.get("name") else _qescape(str(enc["id"]))
             boss = enc.get("boss_npc")
             if boss:
+                boss_label = _qescape(boss["name"] or enc.get("name") or str(boss["id"]))
                 items.append(
-                    f'<li>{enc_name}: <a href="/npcs/{boss["id"]}">'
-                    f'{_qescape(boss["name"] or str(boss["id"]))}</a> '
+                    f'<li><a href="/npcs/{boss["id"]}">[{boss_label}]</a> '
                     '<span class="muted">(derived_name_match: exact-name match, '
                     "not an identity claim)</span></li>"
                 )
@@ -4338,12 +4339,12 @@ def _index_html(kind: str, rows, total, page: int, per_page: int = INDEX_PER_PAG
 # no verified label mapping for it (RED-10-2). Invalid values are a 400
 # from the handler, never a 500.
 
-BROWSE_KINDS = ("quest", "item", "spell", "npc", "object")
+BROWSE_KINDS = ("quest", "item", "spell", "npc", "object", "dungeon")
 BROWSE_MAX_PAGE_SIZE = 100
 _INT_RE = re.compile(r"^-?\d+$")
 
 _BROWSE_TABLES = {"quest": "quests", "item": "Item", "spell": "Spell",
-                  "npc": "npcs", "object": "objects"}
+                  "npc": "npcs", "object": "objects", "dungeon": "Map"}
 
 
 def _table_columns(conn, table: str) -> set:
@@ -4508,6 +4509,45 @@ def _browse_spec(kind: str, conn, client_conn) -> list:
                             unknown_label="Unknown level (no level recorded)")
         # objects: no level column in either layer; `type` has no verified
         # label mapping (RED-10-2), so no type filter is offered.
+    elif kind == "dungeon":
+        if not (_table_columns(conn, "Map") and _table_columns(conn, "DungeonEncounter")):
+            return []
+        specs.append({"param": "q", "label": "Search", "type": "text",
+                      "options": [], "clause": "lower(d.name) LIKE ? ESCAPE '\\'"})
+        itypes = _distinct_ints(
+            conn,
+            f"SELECT DISTINCT m.InstanceType FROM Map m "
+            f"JOIN DungeonEncounter e ON e.MapID = m.ID "
+            f"WHERE m.InstanceType IN (1, 2) AND m.ID != {schema.TEST_DUNGEON_MAP_ID}",
+        )
+        opts = [(v, schema.INSTANCE_TYPE_WORDS[v].capitalize())
+                for v in itypes if v in schema.INSTANCE_TYPE_WORDS]
+        has_orphan = _has_null(
+            "SELECT COUNT(*) FROM DungeonEncounter e "
+            "LEFT JOIN Map m ON m.ID = e.MapID WHERE m.ID IS NULL"
+        )
+        _select("instance_type", "Type", opts, "d.itype = ?",
+                unknown_clause=("d.itype IS NULL" if has_orphan else None),
+                unknown_label="Unknown (no Map row)")
+        gfa_cols = _table_columns(conn, "GroupFinderActivity")
+        if {"MapID", "MinLevel", "MaxLevelSuggestion"} <= gfa_cols:
+            _level_pair("Dungeon", "COALESCE(d.max_lvl, d.min_lvl) >= ?",
+                        "COALESCE(d.min_lvl, d.max_lvl) <= ?")
+            has_no_lvl = _has_null(
+                f"SELECT COUNT(*) FROM ("
+                f"  SELECT m.ID AS id, MIN(CASE WHEN g.MinLevel > 0 THEN g.MinLevel END) AS min_lvl, "
+                f"         MAX(CASE WHEN g.MaxLevelSuggestion > 0 THEN g.MaxLevelSuggestion END) AS max_lvl "
+                f"  FROM Map m JOIN DungeonEncounter e ON e.MapID = m.ID "
+                f"  LEFT JOIN GroupFinderActivity g ON g.MapID = m.ID "
+                f"  WHERE m.InstanceType IN (1, 2) AND m.ID != {schema.TEST_DUNGEON_MAP_ID} "
+                f"  GROUP BY m.ID"
+                f") WHERE min_lvl IS NULL AND max_lvl IS NULL"
+            ) or has_orphan
+            if has_no_lvl:
+                _select("level_unknown", "Dungeon level", [],
+                        "d.min_lvl IS NULL AND d.max_lvl IS NULL",
+                        unknown_clause="d.min_lvl IS NULL AND d.max_lvl IS NULL",
+                        unknown_label="Unknown level (no level recorded)")
     return specs
 
 
@@ -4515,6 +4555,40 @@ def _browse_base(kind: str, conn) -> dict | None:
     """FROM/id/name/order + extra display columns, joined only when present."""
     if conn is None or not _table_columns(conn, _BROWSE_TABLES[kind]):
         return None
+    if kind == "dungeon":
+        if not _table_columns(conn, "DungeonEncounter"):
+            return None
+        gfa_cols = _table_columns(conn, "GroupFinderActivity")
+        if {"MapID", "MinLevel", "MaxLevelSuggestion"} <= gfa_cols:
+            gfa_join = (
+                "LEFT JOIN (SELECT MapID, "
+                "MIN(CASE WHEN MinLevel > 0 THEN MinLevel END) AS min_lvl, "
+                "MAX(CASE WHEN MaxLevelSuggestion > 0 THEN MaxLevelSuggestion END) AS max_lvl "
+                "FROM GroupFinderActivity GROUP BY MapID) g ON g.MapID = m.ID"
+            )
+            gfa_cols_sql = "g.min_lvl AS min_lvl, g.max_lvl AS max_lvl"
+        else:
+            gfa_join = ""
+            gfa_cols_sql = "NULL AS min_lvl, NULL AS max_lvl"
+        subq = (
+            "(SELECT m.ID AS id, COALESCE(m.MapName_lang, '') AS name, m.InstanceType AS itype, "
+            f"COUNT(DISTINCT e.ID) AS encounter_count, {gfa_cols_sql} "
+            f"FROM Map m JOIN DungeonEncounter e ON e.MapID = m.ID {gfa_join} "
+            f"WHERE m.InstanceType IN (1, 2) AND m.ID != {schema.TEST_DUNGEON_MAP_ID} "
+            "GROUP BY m.ID, m.MapName_lang, m.InstanceType "
+            "UNION ALL "
+            "SELECT e.MapID AS id, ('Map ' || e.MapID || ' — no Map row') AS name, NULL AS itype, "
+            "COUNT(DISTINCT e.ID) AS encounter_count, NULL AS min_lvl, NULL AS max_lvl "
+            "FROM DungeonEncounter e LEFT JOIN Map m ON m.ID = e.MapID "
+            "WHERE m.ID IS NULL GROUP BY e.MapID) d"
+        )
+        return {
+            "from": subq,
+            "id": "d.id",
+            "name": "d.name",
+            "extras": ["d.itype AS itype", "d.encounter_count AS encounter_count",
+                       "d.min_lvl AS min_lvl", "d.max_lvl AS max_lvl"],
+        }
     if kind == "item":
         sparse = _table_columns(conn, "ItemSparse")
         join = "LEFT JOIN ItemSparse s ON s.ID = i.ID" if sparse else ""
@@ -4572,6 +4646,20 @@ def _browse_detail(kind: str, row: sqlite3.Row, zone_names: dict) -> str:
             _add(str(row["class_name"]))
         if row["spell_level"] is not None:
             _add(f"Level {row['spell_level']}")
+    elif kind == "dungeon":
+        itype = row["itype"]
+        if itype is not None:
+            _add(schema.INSTANCE_TYPE_WORDS.get(itype, "unknown").capitalize())
+        else:
+            _add("Name not recorded")
+        lo, hi = row["min_lvl"], row["max_lvl"]
+        if lo is not None or hi is not None:
+            if lo is not None and hi is not None:
+                _add(f"Level {lo}" if lo == hi else f"Level {lo}–{hi}")
+            else:
+                _add(f"Level {lo if lo is not None else hi}")
+        n_enc = int(row["encounter_count"])
+        _add(f"{n_enc} encounter{'s' if n_enc != 1 else ''}")
     else:
         _add(_zone_label(zone_names, row["zone_id"]) if "zone_id" in row.keys() else "")
         if kind == "quest":
@@ -4594,6 +4682,12 @@ def _parse_browse_params(spec: list, qs: dict):
     for entry in spec:
         raw = _raw(entry["param"])
         if raw == "":
+            continue
+        if entry["type"] == "text":
+            if len(raw) > 200:
+                errors.append(f"{entry['label']} must be at most 200 characters.")
+            else:
+                values[entry["param"]] = raw
             continue
         # D5 sentinel: "unknown" selects rows whose column is NULL.
         if raw == "unknown" and entry.get("unknown_clause"):
@@ -4654,6 +4748,14 @@ def _browse_query(kind, conn, client_conn, spec, values, page, per_page):
     clauses, params = [], []
     for entry in spec:
         if entry["param"] in values:
+            if entry["type"] == "text":
+                q_esc = (str(values[entry["param"]]).lower()
+                         .replace("\\", "\\\\")
+                         .replace("%", "\\%")
+                         .replace("_", "\\_"))
+                clauses.append(entry["clause"])
+                params.append(f"%{q_esc}%")
+                continue
             if values[entry["param"]] == "unknown" and entry.get("unknown_clause"):
                 clauses.append(entry["unknown_clause"])
                 continue
@@ -4719,6 +4821,11 @@ def _browse_html(kind: str, rows, total, page: int, per_page: int, spec: list,
                 for v, lbl in entry["options"])
             controls += (f'<label>{escape(entry["label"])}<select name="{entry["param"]}">'
                          f'<option value="">Any</option>{opts}</select></label>')
+        elif entry["type"] == "text":
+            cur = values.get(entry["param"])
+            controls += (f'<label>{escape(entry["label"])}<input type="text" '
+                         f'name="{entry["param"]}" placeholder="Name…" '
+                         f'value="{escape(str(cur), quote=True) if cur is not None else ""}"></label>')
         else:
             cur = values.get(entry["param"])
             controls += (f'<label>{escape(entry["label"])}<input type="number" '
@@ -4746,7 +4853,7 @@ def _browse_html(kind: str, rows, total, page: int, per_page: int, spec: list,
         rows_html = "".join(
             f'<li><a class="srow" href="/{plural}/{ident}">'
             f'<span class="kind">{escape(label.upper())}</span>'
-            f'<span class="n">{escape(str(name)) if name else "(name not available)"}</span>'
+            f'<span class="n">{"[" if kind == "dungeon" else ""}{escape(str(name)) if name else "(name not available)"}{"]" if kind == "dungeon" else ""}</span>'
             + (f'<span class="bdet">{escape(detail)}</span>' if detail else "")
             + f'<span class="id" aria-hidden="true">#{ident}</span></a></li>'
             for ident, name, detail in rows)
