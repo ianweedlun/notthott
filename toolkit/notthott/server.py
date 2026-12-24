@@ -6218,6 +6218,8 @@ def _ask_html(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Connecti
             name_html = f'<span class="n"{style}>{escape(str(c.get("name") or ""))}</span>'
             if kind == "item_set":
                 row_html = f'<a class="cand" href="/item-sets/{int(c["id"])}">{name_html}{dep}<span class="meta">{" · ".join(escape(m) for m in meta)}</span></a>'
+            elif kind == "faction":
+                row_html = f'<a class="cand" href="/factions/{int(c["id"])}">{name_html}{dep}<span class="meta">{" · ".join(escape(m) for m in meta)}</span></a>'
             elif kind in ("item", "spell", "quest", "npc", "vendor", "object", "dungeon", "zone"):
                 row_html = f'<a class="cand" href="/{escape(kind)}s/{int(c["id"])}">{name_html}{dep}<span class="meta">{" · ".join(escape(m) for m in meta)}</span></a>'
             else:
@@ -6772,6 +6774,9 @@ def _ask_view_html(view: object, map_art_dir: str = "") -> str:
         return _ask_vendor_sold_by_html(view)
     if view.get("kind") == "trainers_taught_by":
         return _ask_trainer_taught_by_html(view)
+    if view.get("kind") == "reputation":
+        from . import ask_surface
+        return ask_surface.ask_reputation_html(view)
     return ""
 
 
@@ -8373,6 +8378,12 @@ def _ask_projection(conn: sqlite3.Connection, query: str, world_conn: sqlite3.Co
         main, body, trace = _ask_vendor_sold_by_view(result, build, hotfix)
     elif intent == "trainers.taught_by":
         main, body, trace = _ask_trainer_taught_by_view(result, build, hotfix)
+    elif status in ("answered", "partial") and intent == "reputation":
+        from . import ask_surface
+        main, body, trace = ask_surface.ask_reputation_view(result, build, hotfix)
+    elif status == "clarify" and intent == "reputation":
+        from . import ask_surface
+        main, body, trace = ask_surface.ask_reputation_clarify_view(result, build, hotfix)
     elif status in ("answered", "partial") and intent in ("compare.items", "compare.spells"):
         main, body, trace = _ask_compare_view(result, build, hotfix)
     elif intent == "rank.items" and status in ("answered", "not_found"):

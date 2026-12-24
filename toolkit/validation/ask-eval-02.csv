@@ -128,3 +128,11 @@ who sells Zzyths Renderpod?,vendors.sold_by,item,,,not_found,,,,,,,,,,item_not_f
 who teaches Divine Shield rank 2?,trainers.taught_by,spell,1020,recorded_count,answered,1,,,,,,,,,,,QA-41 YELLOW-2: Divine Shield Rank 2 taught_by lookup
 where do I train Frostbolt rank 1?,trainers.taught_by,spell,116,recorded_count,answered,2,,,,,,,,,,,QA-41 YELLOW-2: Frostbolt Rank 1 resolves via #204 _resolve_spell_named_rank to spell 116 (exact Name_lang+Rank 1; 6949/29163 are Weak/Copy of Frostbolt)
 Frostbolt rank 2,spell.fact,spell,205,name,answered,Frostbolt,,,,,,,,,,,QA-41 YELLOW-2: <spell> rank N resolves via NameSubtext_lang
+which faction and what rewards?,reputation,,,,clarify,,,,,,,,,,faction_not_specified,,Card 7 (identify.reputation.overview): no faction named -> clarify with faction candidates
+Stormwind reputation,reputation,faction,72,conflict_count,partial,612,,,,,,,,,,,Card 7 (identify.reputation.overview): Stormwind resolves to 72 with per-faction conflict count 612
+faction 72,reputation,faction,72,rep_quest_count,partial,700,,,,,,,,,,,Card 7 (identify.reputation.overview): faction 72 rep_quest_count=700
+What rewards does Hydraxian Waterlords give?,reputation,faction,749,conflict_count,answered,0,,,,,,,,,,,Card 7 (identify.reputation.overview): clean faction with 0 per-faction conflicts
+which quests give Wildhammer Clan reputation?,reputation,faction,471,rep_quest_count,answered,8,,,,,,,,,,,Card 7 (identify.reputation.overview): Wildhammer Clan clean 8 rep quests
+Timbermaw reputation,reputation,faction,,,ambiguous,,,,,576;2745;2746,,,,,,,Card 7 (identify.reputation.overview): ambiguous Timbermaw substring returns faction candidates
+Zzyth Syndicate reputation,reputation,faction,,,not_found,,,,,,,,,,faction_not_found,,Card 7 (identify.reputation.overview): unknown faction -> not_found
+what reputation is needed for Thunderfury?,item.fact,item,,,not_found,,,,,,,,,,item_not_found,,Card 7 control: reputation requirement question is not hijacked by reputation overview

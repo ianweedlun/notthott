@@ -2951,6 +2951,9 @@
                 "$ref": "#/components/schemas/AskChainView"
               },
               {
+                "$ref": "#/components/schemas/AskReputationView"
+              },
+              {
                 "type": "null"
               }
             ]
@@ -3042,7 +3045,8 @@
               "npc",
               "object",
               "taxi_node",
-              "zone"
+              "zone",
+              "faction"
             ]
           },
           "id": {
@@ -4386,6 +4390,268 @@
             "items": {
               "$ref": "#/components/schemas/AskChainGap"
             }
+          }
+        }
+      },
+      "AskReputationView": {
+        "type": "object",
+        "description": "Typed `reputation` overview answer (corpus card 7, owner ruling R2): client Faction metadata + served quest reputation-reward rows labeled with the served layer + a per-faction conflict drawer listing only quests where our layer and Polestar disagree on this faction's reward (both values shown with layer labels, no silent precedence).",
+        "required": [
+          "kind",
+          "faction",
+          "availability",
+          "rows",
+          "total_matching",
+          "cap",
+          "conflicts",
+          "conflicts_total",
+          "conflict_cap",
+          "conflicts_truncated",
+          "alt",
+          "truncated",
+          "gaps",
+          "provenance"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "reputation"
+            ]
+          },
+          "alt": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "cap": {
+            "type": "integer"
+          },
+          "conflict_cap": {
+            "type": "integer"
+          },
+          "availability": {
+            "type": "string",
+            "enum": [
+              "available",
+              "partial",
+              "empty",
+              "unavailable"
+            ]
+          },
+          "served_layer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "faction": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "description_state",
+              "template_rows",
+              "item_link_rows"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "description_state": {
+                "type": "string",
+                "enum": [
+                  "present",
+                  "empty",
+                  "missing"
+                ]
+              },
+              "reputation_index": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "parent_id": {
+                "type": "integer"
+              },
+              "parent_name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "template_rows": {
+                "type": "integer"
+              },
+              "item_link_rows": {
+                "type": "integer"
+              },
+              "item_links": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "name"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AskReputationRow"
+            }
+          },
+          "total_matching": {
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AskReputationConflict"
+            }
+          },
+          "conflicts_total": {
+            "type": "integer"
+          },
+          "conflicts_truncated": {
+            "type": "boolean"
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AskChainGap"
+            }
+          },
+          "provenance": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AskReputationRow": {
+        "type": "object",
+        "required": [
+          "quest_id",
+          "amount",
+          "layer",
+          "agreed",
+          "conflict"
+        ],
+        "properties": {
+          "quest_id": {
+            "type": "integer"
+          },
+          "quest_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "level": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "zone_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "amount": {
+            "type": "number"
+          },
+          "layer": {
+            "type": "string"
+          },
+          "agreed": {
+            "type": "boolean"
+          },
+          "conflict": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AskReputationConflict": {
+        "type": "object",
+        "required": [
+          "quest_id",
+          "chosen_layer",
+          "chosen_amount",
+          "other_layer",
+          "other_amount"
+        ],
+        "properties": {
+          "quest_id": {
+            "type": "integer"
+          },
+          "quest_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "chosen_layer": {
+            "type": "string"
+          },
+          "chosen_build": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "chosen_amount": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "other_layer": {
+            "type": "string"
+          },
+          "other_build": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "other_amount": {
+            "type": [
+              "number",
+              "null"
+            ]
           }
         }
       },

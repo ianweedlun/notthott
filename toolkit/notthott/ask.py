@@ -2398,6 +2398,445 @@ def _item_set_answer(
     return resp
 
 
+# --- Reputation overview intent (corpus card 7, owner ruling R2) ---
+
+_REPUTATION_ROW_CAP = 50
+_REPUTATION_CONFLICT_CAP = 50
+_REPUTATION_REQUIREMENT_GUARD_RE = re.compile(
+    r"\b(?:needed|required|requires?|standing\s+does)\b.*\b(?:reputation|rep)\b"
+    r"|\b(?:reputation|rep)\b.*\b(?:needed|required|requires?)\b",
+    re.IGNORECASE,
+)
+_REPUTATION_NO_FACTION_RES = (
+    re.compile(r"^(?:which|what)\s+factions?(?:\s+and\s+what\s+rewards?)?\s*[?.!]*$", re.IGNORECASE),
+    re.compile(r"^(?:reputation|reputation\s+overview|factions?)\s*[?.!]*$", re.IGNORECASE),
+)
+_REPUTATION_FACTION_ID_RE = re.compile(r"\bfaction\s+#?(\d+)\b", re.IGNORECASE)
+_REPUTATION_EXPLICIT_RES = (
+    re.compile(r"^(?:tell\s+me\s+about\s+)?faction\s+(?P<frag>.+?)\s*[?.!]*$", re.IGNORECASE),
+    re.compile(
+        r"^(?:what(?:'s|\s+is)?\s+(?:the\s+)?)?reputation\s+(?:overview\s+)?(?:for|with|of)\s+(?P<frag>.+?)\s*[?.!]*$",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"^(?:which|what)\s+(?:quests?\s+)?give\s+(?P<frag>.+?)\s+(?:reputation|rep)\s*[?.!]*$",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"^(?:which|what)\s+faction\s+(?:gives|has|grants|rewards)\s+(?P<frag>.+?)\s*[?.!]*$",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"^(?:what\s+(?:rep(?:utation)?\s+)?rewards?\s+does\s+)(?P<frag>.+?)\s+(?:give|have|grant|offer)\s*[?.!]*$",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"^(?P<frag>.+?)\s+(?:reputation|rep)(?:\s+(?:overview|rewards?|quests?))?\s*[?.!]*$",
+        re.IGNORECASE,
+    ),
+)
+
+
+def _clean_faction_fragment(fragment: str) -> str:
+    cleaned = fragment.strip(" ?.!\"'")
+    cleaned = re.sub(r"^(?:the)\s+", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\s+(?:faction|reputation|rep|rewards?|overview)$", "", cleaned, flags=re.IGNORECASE)
+    return cleaned.strip(" ?.!\"'")
+
+
+def _parse_reputation_query(query: str) -> dict[str, Any] | None:
+    text = query.strip()
+    if not text:
+        return None
+    if _REPUTATION_REQUIREMENT_GUARD_RE.search(text):
+        return None
+    for pattern in _REPUTATION_NO_FACTION_RES:
+        if pattern.match(text):
+            return {"faction_id": None, "fragment": None, "clarify_no_faction": True}
+    id_match = _REPUTATION_FACTION_ID_RE.search(text)
+    if id_match:
+        return {"faction_id": int(id_match.group(1)), "fragment": None, "clarify_no_faction": False}
+    for pattern in _REPUTATION_EXPLICIT_RES:
+        m = pattern.match(text)
+        if m:
+            frag = _clean_faction_fragment(m.group("frag"))
+            if not frag or frag.lower() in ("rewards", "reward", "reputation", "rep", "faction", "factions"):
+                return {"faction_id": None, "fragment": None, "clarify_no_faction": True}
+            if frag.isdigit():
+                return {"faction_id": int(frag), "fragment": None, "clarify_no_faction": False}
+            return {"faction_id": None, "fragment": frag, "clarify_no_faction": False}
+    return None
+
+
+def _faction_table_columns(conn: sqlite3.Connection, table: str) -> set[str]:
+    try:
+        return {str(r[1]) for r in conn.execute(f"PRAGMA table_info({table})")}
+    except sqlite3.Error:
+        return set()
+
+
+def _rep_parse_quest_pairs(raw: object) -> list[tuple[int, float | int]]:
+    if raw is None or raw == "":
+        return []
+    val = raw
+    if isinstance(raw, str):
+        try:
+            val = json.loads(raw)
+        except (ValueError, TypeError):
+            return []
+    if not isinstance(val, list):
+        return []
+    pairs: list[tuple[int, float | int]] = []
+    for item in val:
+        if isinstance(item, dict):
+            fid = item.get("faction_id", item.get("faction"))
+            amt = item.get("amount")
+            if isinstance(fid, int) and not isinstance(fid, bool) and isinstance(amt, (int, float)) and not isinstance(amt, bool):
+                pairs.append((fid, amt))
+        elif isinstance(item, (list, tuple)) and len(item) == 2:
+            fid, amt = item[0], item[1]
+            if isinstance(fid, int) and not isinstance(fid, bool) and isinstance(amt, (int, float)) and not isinstance(amt, bool):
+                pairs.append((fid, amt))
+    return pairs
+
+
+def _rep_clarify_candidates(conn: sqlite3.Connection, limit: int = 8) -> list[dict[str, Any]]:
+    cols = _faction_table_columns(conn, "Faction")
+    if not {"ID", "Name_lang"}.issubset(cols):
+        return []
+    order = "ORDER BY ReputationIndex DESC, ID ASC" if "ReputationIndex" in cols else "ORDER BY ID ASC"
+    where = "WHERE Name_lang IS NOT NULL AND Name_lang != ''"
+    if "ReputationIndex" in cols:
+        where += " AND ReputationIndex >= 0"
+    rows = conn.execute(f"SELECT ID, Name_lang FROM Faction {where} {order} LIMIT ?", (limit,)).fetchall()
+    return [
+        {"kind": "faction", "id": int(r["ID"]), "name": str(r["Name_lang"]), "fields": {"name": str(r["Name_lang"])}}
+        for r in rows
+    ]
+
+
+def _resolve_faction(
+    conn: sqlite3.Connection, faction_id: int | None, fragment: str | None
+) -> dict[str, Any]:
+    cols = _faction_table_columns(conn, "Faction")
+    if not {"ID", "Name_lang"}.issubset(cols):
+        return {"status": "clarify", "reason": "faction_table_unavailable"}
+    wanted = ["ID", "Name_lang", "Description_lang", "ReputationIndex", "ParentFactionID"]
+    sel = [c for c in wanted if c in cols]
+    if faction_id is not None:
+        row = conn.execute(f"SELECT {', '.join(sel)} FROM Faction WHERE ID = ?", (faction_id,)).fetchone()
+        if row is None:
+            return {"status": "not_found", "reason": "faction_not_found"}
+        return {"status": "ok", "row": dict(row)}
+    frag = str(fragment or "").strip()
+    if not frag:
+        return {"status": "clarify", "reason": "faction_not_specified", "candidates": _rep_clarify_candidates(conn)}
+    exact = conn.execute(
+        f"SELECT {', '.join(sel)} FROM Faction WHERE Name_lang IS NOT NULL AND LOWER(Name_lang) = LOWER(?) ORDER BY ID",
+        (frag,),
+    ).fetchall()
+    if len(exact) == 1:
+        return {"status": "ok", "row": dict(exact[0])}
+    if len(exact) > 1:
+        return {
+            "status": "ambiguous",
+            "reason": "faction_ambiguous",
+            "candidates": [
+                {"kind": "faction", "id": int(r["ID"]), "name": str(r["Name_lang"]), "fields": {"name": str(r["Name_lang"])}}
+                for r in exact
+            ],
+        }
+    like_rows = conn.execute(
+        f"SELECT {', '.join(sel)} FROM Faction WHERE Name_lang IS NOT NULL AND Name_lang LIKE ? ESCAPE '\\' ORDER BY ID",
+        (_like_pattern(frag),),
+    ).fetchall()
+    if len(like_rows) == 1:
+        return {"status": "ok", "row": dict(like_rows[0])}
+    if len(like_rows) > 1:
+        return {
+            "status": "ambiguous",
+            "reason": "faction_ambiguous",
+            "candidates": [
+                {"kind": "faction", "id": int(r["ID"]), "name": str(r["Name_lang"]), "fields": {"name": str(r["Name_lang"])}}
+                for r in like_rows
+            ],
+        }
+    return {"status": "not_found", "reason": "faction_not_found"}
+
+
+def _reputation_answer(
+    conn: sqlite3.Connection,
+    parsed: dict[str, Any],
+    oracle_conn: sqlite3.Connection | None = None,
+) -> dict[str, Any]:
+    if parsed.get("clarify_no_faction"):
+        return _base_response(
+            "reputation",
+            status="clarify",
+            reason="faction_not_specified",
+            candidates=_rep_clarify_candidates(conn),
+        )
+    resolved = _resolve_faction(conn, parsed.get("faction_id"), parsed.get("fragment"))
+    if resolved["status"] != "ok":
+        return _base_response(
+            "reputation",
+            status=resolved["status"],
+            reason=resolved.get("reason"),
+            candidates=resolved.get("candidates"),
+        )
+
+    frow = resolved["row"]
+    fid = int(frow["ID"])
+    name_raw = frow.get("Name_lang")
+    fname = str(name_raw) if isinstance(name_raw, str) and name_raw != "" else None
+    desc = frow.get("Description_lang")
+    if desc is None:
+        desc_state = "missing"
+    elif desc == "":
+        desc_state = "empty"
+    else:
+        desc_state = "present"
+    rep_index = frow.get("ReputationIndex")
+    parent_id = int(frow["ParentFactionID"]) if isinstance(frow.get("ParentFactionID"), int) else 0
+    parent_name: str | None = None
+    if parent_id:
+        prow = conn.execute("SELECT Name_lang FROM Faction WHERE ID = ?", (parent_id,)).fetchone()
+        if prow is not None and isinstance(prow["Name_lang"], str) and prow["Name_lang"] != "":
+            parent_name = prow["Name_lang"]
+
+    ft_cols = _faction_table_columns(conn, "FactionTemplate")
+    template_rows = 0
+    if "Faction" in ft_cols:
+        r_tpl = conn.execute("SELECT COUNT(*) FROM FactionTemplate WHERE Faction = ?", (fid,)).fetchone()
+        template_rows = int(r_tpl[0]) if r_tpl else 0
+
+    sparse_cols = _faction_table_columns(conn, "ItemSparse")
+    item_links: list[dict[str, Any]] = []
+    item_link_rows = 0
+    if {"ID", "MinFactionID"}.issubset(sparse_cols):
+        r_cnt = conn.execute("SELECT COUNT(*) FROM ItemSparse WHERE MinFactionID = ?", (fid,)).fetchone()
+        item_link_rows = int(r_cnt[0]) if r_cnt else 0
+        name_expr = "Display_lang" if "Display_lang" in sparse_cols else "NULL"
+        for r_item in conn.execute(
+            f"SELECT ID, {name_expr} FROM ItemSparse WHERE MinFactionID = ? ORDER BY ID ASC LIMIT ?",
+            (fid, _REPUTATION_ROW_CAP),
+        ):
+            iname = r_item[1] if isinstance(r_item[1], str) and r_item[1] != "" else None
+            item_links.append({"id": int(r_item[0]), "name": iname})
+
+    meta = schema.meta(conn)
+    client_build = meta.get("build_version")
+    client_locale = meta.get("locale")
+
+    missing: list[str] = []
+    if fname is None:
+        missing.append("name")
+    if desc_state == "missing":
+        missing.append("description")
+    if parent_id and parent_name is None:
+        missing.append("parent_name")
+
+    oracle_cols = _faction_table_columns(oracle_conn, "quests") if oracle_conn is not None else set()
+    oracle_available = oracle_conn is not None and {"id", "reputation_rewards"}.issubset(oracle_cols)
+
+    all_reward_rows: list[dict[str, Any]] = []
+    all_conflicts: list[dict[str, Any]] = []
+    served_layers: set[str] = set()
+    conflict_layers: set[str] = set()
+    rules_version: str | None = None
+    quest_titles: dict[int, str | None] = {}
+
+    if oracle_available:
+        assert oracle_conn is not None
+        # Per-faction conflict drawer (R2): inspect only conflicts involving this faction.
+        conflicted_qids: set[int] = set()
+        if _faction_table_columns(oracle_conn, "oracle_conflicts"):
+            c_cols = _faction_table_columns(oracle_conn, "oracle_conflicts")
+            where_c = "WHERE field = 'reputation_rewards'"
+            if "kind" in c_cols:
+                where_c += " AND kind = 'quest'"
+            c_sel = [c for c in ("entity_id", "chosen_layer", "chosen_value", "chosen_build", "other_layer", "other_value", "other_build", "rules_version") if c in c_cols]
+            if {"entity_id", "chosen_value", "other_value"}.issubset(c_sel):
+                for crow in oracle_conn.execute(f"SELECT {', '.join(c_sel)} FROM oracle_conflicts {where_c} ORDER BY entity_id ASC"):
+                    cd = dict(crow)
+                    qid = cd.get("entity_id")
+                    if not isinstance(qid, int):
+                        continue
+                    cmap = dict(_rep_parse_quest_pairs(cd.get("chosen_value")))
+                    omap = dict(_rep_parse_quest_pairs(cd.get("other_value")))
+                    c_amt = cmap.get(fid)
+                    o_amt = omap.get(fid)
+                    if c_amt is None and o_amt is None:
+                        continue
+                    if c_amt == o_amt:
+                        # Both layers agree for this faction — reads clean.
+                        continue
+                    conflicted_qids.add(qid)
+                    chosen_layer = str(cd.get("chosen_layer") or "world:questie")
+                    other_layer = str(cd.get("other_layer") or "world:polestar")
+                    conflict_layers.add(chosen_layer)
+                    conflict_layers.add(other_layer)
+                    if rules_version is None and cd.get("rules_version") is not None:
+                        rules_version = str(cd.get("rules_version"))
+                    all_conflicts.append({
+                        "quest_id": qid,
+                        "quest_title": None,
+                        "chosen_layer": chosen_layer,
+                        "chosen_build": cd.get("chosen_build"),
+                        "chosen_amount": c_amt,
+                        "other_layer": other_layer,
+                        "other_build": cd.get("other_build"),
+                        "other_amount": o_amt,
+                    })
+
+        q_sel = [c for c in ("id", "title", "level", "zone", "reputation_rewards", "reputation_rewards_src") if c in oracle_cols]
+        for qrow in oracle_conn.execute(f"SELECT {', '.join(q_sel)} FROM quests ORDER BY id ASC"):
+            qd = dict(qrow)
+            qid = qd.get("id")
+            if not isinstance(qid, int):
+                continue
+            qtitle = qd.get("title") if isinstance(qd.get("title"), str) and qd.get("title") != "" else None
+            quest_titles[qid] = qtitle
+            pairs = _rep_parse_quest_pairs(qd.get("reputation_rewards"))
+            if not pairs:
+                continue
+            match_amt = next((amt for pfid, amt in pairs if pfid == fid), None)
+            if match_amt is None:
+                continue
+            layer = str(qd.get("reputation_rewards_src") or "world:questie")
+            served_layers.add(layer)
+            is_conf = qid in conflicted_qids
+            all_reward_rows.append({
+                "quest_id": qid,
+                "quest_title": qtitle,
+                "level": qd.get("level") if isinstance(qd.get("level"), int) else None,
+                "zone_id": qd.get("zone") if isinstance(qd.get("zone"), int) else None,
+                "amount": match_amt,
+                "layer": layer,
+                "agreed": not is_conf,
+                "conflict": is_conf,
+            })
+
+        for c in all_conflicts:
+            c["quest_title"] = quest_titles.get(c["quest_id"])
+
+    if not oracle_available:
+        missing.append("reputation_rewards")
+        avail = "unavailable"
+        gap_pairs: list[tuple[str, int | None]] = [("oracle_unavailable", None)]
+        reason: str | None = "oracle_unavailable"
+        status = "partial"
+    else:
+        gap_pairs = []
+        if all_conflicts:
+            gap_pairs.append(("rep_reward_conflicts", len(all_conflicts)))
+        if not all_reward_rows and not all_conflicts:
+            gap_pairs.append(("no_rep_rewards_recorded", 0))
+        if all_conflicts or missing:
+            avail = "partial"
+            status = "partial"
+        elif not all_reward_rows:
+            avail = "empty"
+            status = "answered"
+        else:
+            avail = "available"
+            status = "answered"
+        reason = None
+
+    served_layer_label = ", ".join(sorted(served_layers)) if served_layers else ("world:questie" if oracle_available else None)
+    shown_rows, truncated = _cap_view_rows(all_reward_rows, _REPUTATION_ROW_CAP)
+    shown_conflicts, conflicts_truncated = _cap_view_rows(all_conflicts, _REPUTATION_CONFLICT_CAP)
+
+    prov_labels = [f"client:Faction ({client_build or 'unknown'})"]
+    if oracle_available:
+        prov_labels.append(f"oracle:quests.reputation_rewards ({served_layer_label or 'world:questie'})")
+    if all_conflicts:
+        prov_labels.append(f"oracle:oracle_conflicts ({' vs '.join(sorted(conflict_layers))})")
+
+    faction_label = fname or f"Faction #{fid}"
+    if not oracle_available:
+        alt = f"{faction_label}: oracle reputation-reward layer unavailable."
+    elif all_conflicts:
+        alt = f"{faction_label}: {len(all_reward_rows)} rep quests, {len(all_conflicts)} per-faction conflicts."
+    else:
+        alt = f"{faction_label}: {len(all_reward_rows)} rep quests."
+
+    view = {
+        "kind": "reputation",
+        "cap": _REPUTATION_ROW_CAP,
+        "conflict_cap": _REPUTATION_CONFLICT_CAP,
+        "faction": {
+            "id": fid,
+            "name": fname,
+            "description": desc,
+            "description_state": desc_state,
+            "reputation_index": rep_index,
+            "parent_id": parent_id,
+            "parent_name": parent_name,
+            "template_rows": template_rows,
+            "item_link_rows": item_link_rows,
+            "item_links": item_links,
+        },
+        "availability": avail,
+        "served_layer": served_layer_label,
+        "rows": shown_rows,
+        "total_matching": len(all_reward_rows),
+        "truncated": truncated,
+        "conflicts": shown_conflicts,
+        "conflicts_total": len(all_conflicts),
+        "conflicts_truncated": conflicts_truncated,
+        "gaps": _view_gap_list(gap_pairs),
+        "provenance": prov_labels,
+        "alt": alt[:240],
+    }
+
+    rec = {
+        "kind": "faction",
+        "id": fid,
+        "build": client_build,
+        "locale": client_locale,
+        "fields": {"name": fname, "reputation_index": rep_index},
+        "provenance": {
+            "faction": {
+                "layer": "client",
+                "source": "client:Faction",
+                "build": client_build,
+                "locale": client_locale,
+            }
+        },
+    }
+    resp = _base_response("reputation", [rec], status=status, reason=reason)
+    resp.update({
+        "entity": {"kind": "faction", "id": fid, "name": fname},
+        "fields": {
+            "name": fname,
+            "reputation_index": rep_index,
+            "parent_id": parent_id,
+            "parent_name": parent_name,
+            "template_rows": template_rows,
+            "item_link_rows": item_link_rows,
+            "rep_quest_count": len(all_reward_rows),
+            "conflict_count": len(all_conflicts),
+            "served_layer": served_layer_label,
+            "availability": avail,
+        },
+        "missing": missing,
+        "empty_text": ["description"] if desc_state == "empty" else [],
+        "view": view,
+        "provenance": {
+            "faction": rec["provenance"]["faction"],
+            "reputation_rewards": {
+                "source": "oracle:quests.reputation_rewards",
+                "served_layer": served_layer_label,
+                "conflict_layers": sorted(conflict_layers),
+                "rules_version": rules_version,
+                "status": "available" if oracle_available else "not_available",
+            },
+        },
+    })
+    return resp
+
+
 # --- Diff routing intent ("what changed between Classic Era and Forever?" -> /diff) ---
 
 _DIFF_QUERY_RES = (
@@ -4936,6 +5375,9 @@ def _dispatch(
     parsed_trainer = _parse_trainer_taught_by_query(text)
     if parsed_trainer is not None:
         return _trainer_taught_by_answer(conn, parsed_trainer, oracle_conn)
+    parsed_reputation = _parse_reputation_query(text)
+    if parsed_reputation is not None:
+        return _reputation_answer(conn, parsed_reputation, oracle_conn=oracle_conn)
     world_cues = _world_cues(text)
     if len(world_cues) > 1:
         return _base_response("unknown", status="clarify", reason="kind_ambiguous")
