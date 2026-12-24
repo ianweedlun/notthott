@@ -560,11 +560,15 @@ def _data_release_detail_html(rel: dict) -> str:
     layers = rel.get("layers") or []
     if layers:
         for layer in layers:
+            commit_or_rel = layer.get("commit") or layer.get("release")
             layer_rows = "".join([
                 _release_frow("Layer", escape(str(layer.get("layer") or "—"))),
                 _release_frow("Artifact", escape(str(layer.get("artifact") or "—"))),
                 _release_frow("Source type", escape(str(layer.get("source_type") or "—"))),
-                _release_frow("Commit / release", escape(str(layer.get("commit") or layer.get("release") or "—"))),
+                _release_frow(
+                    "Commit / release",
+                    escape(str(commit_or_rel)) if commit_or_rel else _NOT_RECORDED,
+                ),
                 _release_frow("Namespace", escape(str(layer.get("namespace") or "—"))),
                 _release_frow("Target build", escape(str(layer.get("target_build") or "—"))),
                 _release_frow(

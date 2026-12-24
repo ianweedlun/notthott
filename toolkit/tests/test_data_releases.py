@@ -337,10 +337,20 @@ class DataReleasePageTests(unittest.TestCase):
 
     def test_detail_missing_optional_renders_not_recorded(self):
         _, port = self._start()
-        status, body = self._get(port, "/data-releases/v2026.11.1")
+        not_rec_commit = (
+            '<div class="fl">Commit / release</div>'
+            '<div class="fv"><span class="b warn">not recorded</span></div>'
+        )
+        for path in ("/data-releases/v2026.11.1", "/data-releases/v2026.12.1"):
+            with self.subTest(path=path):
+                status, body = self._get(port, path)
+                self.assertEqual(status, 200)
+                self.assertIn("not recorded", body)
+                self.assertIn(not_rec_commit, body)
+                self.assertNotIn('<div class="fv">\u2014</div>', body)
+        status, v0_body = self._get(port, "/data-releases/v2026.11.1")
         self.assertEqual(status, 200)
-        self.assertIn("not recorded", body)
-        self.assertIn("layer-reimport", body)
+        self.assertIn("layer-reimport", v0_body)
 
     def test_unknown_and_malformed_ids_404(self):
         _, port = self._start()
