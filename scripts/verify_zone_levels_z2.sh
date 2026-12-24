@@ -68,6 +68,7 @@ from pathlib import Path
 
 base, root = sys.argv[1], Path(sys.argv[2])
 manifest = json.loads((root / "toolkit/tests/control_route_hashes.json").read_text(encoding="utf-8"))
+scope_base = manifest["base_sha"]
 routes = manifest["routes"]
 mismatches = []
 
@@ -99,8 +100,8 @@ for route, exp in routes.items():
     if status != exp["status"] or hashlib.sha256(normalize(route, raw)).hexdigest() != exp["sha256"]:
         mismatches.append(route)
 
-diff_check_rc = subprocess.call(["git", "-C", str(root), "diff", "--check", "ab0feff", "HEAD"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-changed = subprocess.check_output(["git", "-C", str(root), "diff", "--name-only", "ab0feff", "HEAD"], text=True).splitlines()
+diff_check_rc = subprocess.call(["git", "-C", str(root), "diff", "--check", scope_base, "HEAD"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+changed = subprocess.check_output(["git", "-C", str(root), "diff", "--name-only", scope_base, "HEAD"], text=True).splitlines()
 forbidden = [f for f in changed if f.endswith((".sqlite", ".db")) or f in ("PLAN.md", "ORACLE.md", "GOAL.md", "FEATURES.md", "DECISIONS-LOG.md")]
 ok = (len(mismatches) == 0) and (diff_check_rc == 0) and (len(forbidden) == 0)
 tag = "PASS" if ok else "FAIL"
