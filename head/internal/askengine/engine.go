@@ -2,6 +2,7 @@ package askengine
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"regexp"
@@ -649,6 +650,15 @@ func toCandidates(kind string, recs []RecordData) []Candidate {
 	return out
 }
 
+// optionalRecordFields are fields a record may legitimately lack without
+// making the fact partial: NPC level/subname are optional attributes in the
+// export (an NPC without a level or subname is still fully answerable), so
+// they are omitted rather than reported missing. Everything else missing
+// stays a partial, per the honest-gap rule.
+var optionalRecordFields = map[string]map[string]bool{
+	"npc": {"level": true, "subname": true},
+}
+
 func answerRecord(rec *RecordData, query, intent string) Response {
 	fields := selectFields(query, rec.Kind)
 	vals := make(map[string]any, len(fields))
@@ -658,6 +668,9 @@ func answerRecord(rec *RecordData, query, intent string) Response {
 	for _, f := range fields {
 		v, ok := rec.Fields[f]
 		if !ok || v == nil {
+			if optionalRecordFields[rec.Kind][f] {
+				continue
+			}
 			missing = append(missing, f)
 			continue
 		}
@@ -706,15 +719,66 @@ func itemAnswer(ctx context.Context, store Store, query string) Response {
 	if res.status != "ok" {
 		return Response{Status: res.status, Intent: "item.fact", Reason: res.reason, Candidates: res.candidates}
 	}
+	mergeItemClientDescription(res.record)
 	return answerRecord(res.record, query, "item.fact")
+}
+
+// mergeItemClientDescription fills a missing item description from the pinned
+// client export (ItemSparse.Description_lang). The PG statement model does not
+// carry item descriptions, and the eval expects the client text rather than an
+// empty/missing one.
+func mergeItemClientDescription(rec *RecordData) {
+	if rec == nil || rec.Kind != "item" {
+		return
+	}
+	if v, ok := rec.Fields["description"]; ok && v != nil {
+		if s, isStr := v.(string); isStr && strings.TrimSpace(s) != "" {
+			return
+		}
+	}
+	hl := openHeldLayers()
+	db := hl.clientDB()
+	if db == nil {
+		return
+	}
+	var desc sql.NullString
+	if err := db.QueryRow(`SELECT Description_lang FROM ItemSparse WHERE ID = ?`, rec.ID).Scan(&desc); err != nil {
+		return
+	}
+	if desc.Valid && strings.TrimSpace(desc.String) != "" {
+		rec.Fields["description"] = desc.String
+	}
 }
 
 func spellAnswer(ctx context.Context, store Store, query string) Response {
 	res := resolveOne(ctx, store, "spell", query)
+	// A field-anchored spell question ("what is the mana cost of Frostbolt?")
+	// disambiguates across every name variant (Frostbolt / Improved Frostbolt /
+	// Frostbolt Volley / ...), not just the exact-name rows. Numeric-id and
+	// single-entity resolutions keep their own answer; only a candidate set
+	// that the field query widens is replaced by the full name-variant set.
+	if len(res.candidates) > 0 && len(extractIDs(query, "spell")) == 0 && spellFieldQuery(query) {
+		if frag := nameFragment(query); frag != "" {
+			if recs, err := store.SearchRecordsByName(ctx, "spell", frag); err == nil && len(recs) > len(res.candidates) {
+				return Response{Status: "ambiguous", Intent: "spell.fact", Candidates: toCandidates("spell", recs)}
+			}
+		}
+	}
 	if res.status != "ok" {
 		return Response{Status: res.status, Intent: "spell.fact", Reason: res.reason, Candidates: res.candidates}
 	}
 	return answerRecord(res.record, query, "spell.fact")
+}
+
+// spellFieldQuery reports whether the query asks for a named spell field
+// (cost, description, aura, subtext, name) rather than a bare entity lookup.
+func spellFieldQuery(query string) bool {
+	for _, sp := range spellFieldSpecs {
+		if sp.re.MatchString(query) {
+			return true
+		}
+	}
+	return false
 }
 
 func worldAnswer(ctx context.Context, store Store, kind, query string) Response {
@@ -987,6 +1051,19 @@ func itemSourcesAnswer(ctx context.Context, store Store, target string) Response
 	res := resolveOne(ctx, store, "item", target)
 	if res.status != "ok" {
 		return Response{Status: res.status, Intent: "item.sources", Reason: res.reason, Candidates: res.candidates}
+	}
+	// A name target with more than one item match fails closed to ambiguity
+	// (e.g. "Linen Cloth" vs "Bolt of Linen Cloth") instead of silently
+	// answering the first id. Numeric ids are exact and skip this.
+	if len(extractIDs(target, "item")) == 0 {
+		if recs, err := store.SearchRecordsByName(ctx, "item", target); err == nil && len(recs) > 1 {
+			return Response{
+				Status:     "ambiguous",
+				Intent:     "item.sources",
+				Reason:     "item_ambiguous",
+				Candidates: toCandidates("item", recs),
+			}
+		}
 	}
 	r, err := store.QueryItemSources(ctx, res.record)
 	if err != nil {

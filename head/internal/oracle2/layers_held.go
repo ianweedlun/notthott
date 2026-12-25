@@ -153,3 +153,72 @@ func countJSONArray(raw string) int64 {
 	}
 	return int64(len(arr))
 }
+
+// QueryTrainerRecord returns one held-oracle trainer row by npc_id (or nil
+// when the npc is not in the layer). It mirrors QueryTrainersIndex's projection
+// so the API detail route and the index agree.
+func QueryTrainerRecord(npcID int64) (*TrainerIndexRow, error) {
+	db, err := OpenHeldOracle()
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+
+	posCounts := map[int64]int64{}
+	if prows, err := db.Query(`SELECT npc_id, positions_json FROM oracle_trainers`); err == nil {
+		for prows.Next() {
+			var id int64
+			var raw sql.NullString
+			if err := prows.Scan(&id, &raw); err == nil {
+				if n := countJSONArray(raw.String); n > 0 {
+					posCounts[id] = n
+				}
+			}
+		}
+		prows.Close()
+	}
+
+	var (
+		id          int64
+		name        string
+		trainerType int64
+		tradeskill  int64
+		services    int64
+		players     int64
+		lastSeen    sql.NullString
+	)
+	err = db.QueryRow(`SELECT npc_id,
+       COALESCE(name_oracle, ''),
+       COALESCE(trainer_type, -1),
+       COALESCE(tradeskill, 0),
+       COALESCE(services_count, 0),
+       COALESCE(sources_players, -1),
+       COALESCE(last_seen, '')
+	FROM oracle_trainers WHERE npc_id = ?`, npcID).
+		Scan(&id, &name, &trainerType, &tradeskill, &services, &players, &lastSeen)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, nil
+		}
+		return nil, err
+	}
+	row := TrainerIndexRow{
+		NPCID:         id,
+		Name:          name,
+		ServicesCount: services,
+		PositionsCnt:  posCounts[id],
+		Layer:         "world:eglink",
+	}
+	if trainerType >= 0 {
+		row.TrainerType = strconv.FormatInt(trainerType, 10)
+	}
+	row.Tradeskill = tradeskill != 0
+	if players >= 0 {
+		v := players
+		row.Players = &v
+	}
+	if lastSeen.Valid {
+		row.LastSeen = lastSeen.String
+	}
+	return &row, nil
+}

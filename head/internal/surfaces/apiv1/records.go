@@ -658,9 +658,76 @@ func handleVendorRecord(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-func handleTrainersUnavailable(w http.ResponseWriter, _ *http.Request) {
-	writeError(w, http.StatusServiceUnavailable, "trainer_layer_unavailable",
-		"the statement model carries no trainer layer; trainers are reported unavailable rather than guessed")
+func handleTrainersIndex(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	page, pageSize := 1, 50
+	if raw := strings.TrimSpace(firstQuery(q, "page")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 1 {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_param", "detail": "page and page_size must be integers"})
+			return
+		}
+		page = v
+	}
+	if raw := strings.TrimSpace(firstQuery(q, "page_size")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 1 || v > 200 {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_param", "detail": "page >= 1 and 1 <= page_size <= 200"})
+			return
+		}
+		pageSize = v
+	}
+	rows, total, err := oracle2.QueryTrainersIndex(page, pageSize)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "trainer_layer_unavailable",
+			"the pinned held oracle export carries no trainer layer in this build")
+		return
+	}
+	if rows == nil {
+		rows = []oracle2.TrainerIndexRow{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"kind":        "trainer_index",
+		"total":       total,
+		"page":        page,
+		"page_size":   pageSize,
+		"counts":      map[string]int{"trainers": int(total)},
+		"rows":        rows,
+		"layers":      map[string]string{"world:eglink": "available"},
+		"attribution": "world:eglink trainer sample (build-pinned)",
+	})
+}
+
+func handleTrainerRecord(w http.ResponseWriter, r *http.Request) {
+	rawID := urlParam(r, "npcId")
+	id, valid := parsePathID(rawID, 1)
+	if !valid {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "not_found"})
+		return
+	}
+	row, err := oracle2.QueryTrainerRecord(id)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "trainer_layer_unavailable",
+			"the pinned held oracle export carries no trainer layer in this build")
+		return
+	}
+	if row == nil {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "not_found"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"kind":            "trainer_record",
+		"npc_id":          row.NPCID,
+		"name":            row.Name,
+		"trainer_type":    row.TrainerType,
+		"tradeskill":      row.Tradeskill,
+		"services_count":  row.ServicesCount,
+		"positions_count": row.PositionsCnt,
+		"players":         row.Players,
+		"last_seen":       row.LastSeen,
+		"layer":           row.Layer,
+		"attribution":     "world:eglink trainer sample (build-pinned)",
+	})
 }
 
 func handleCoverage(w http.ResponseWriter, r *http.Request) {

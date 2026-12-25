@@ -231,43 +231,45 @@ func oracleReputationCounts(faction int64) reputationCounts {
 	if db == nil {
 		return reputationCounts{}
 	}
-	// Count conflicts per quest that rewards the faction, then subtract quests
-	// whose faction amount is identical across layers.
-	confRows, err := db.Query(`SELECT entity_id, chosen_value, other_value FROM oracle_conflicts
-		WHERE kind='quest' AND field='reputation_rewards'`)
+	counts := reputationCounts{}
+	// Quest count: the chosen-layer quests that reward the faction.
+	qrows, err := db.Query(`SELECT reputation_rewards FROM quests`)
 	if err != nil {
 		return reputationCounts{QuestCount: reputationQuestCount(db, faction)}
 	}
+	defer qrows.Close()
+	for qrows.Next() {
+		var raw sql.NullString
+		if err := qrows.Scan(&raw); err != nil {
+			continue
+		}
+		if raw.Valid && reputationArrayHasFaction(raw.String, faction) {
+			counts.QuestCount++
+		}
+	}
+	// Conflict count: every quest reputation conflict where the faction appears
+	// in either layer and the amounts differ. The other layer may carry the
+	// faction even when the chosen-layer quest row omits it, so conflicts are
+	// counted from the conflict rows themselves rather than only from chosen
+	// quests that happen to list the faction.
+	confRows, err := db.Query(`SELECT entity_id, chosen_value, other_value FROM oracle_conflicts
+		WHERE kind='quest' AND field='reputation_rewards'`)
+	if err != nil {
+		return counts
+	}
 	defer confRows.Close()
-	conflicts := map[int64][2]string{}
 	for confRows.Next() {
 		var eid int64
 		var chosen, other sql.NullString
 		if err := confRows.Scan(&eid, &chosen, &other); err != nil {
 			continue
 		}
-		conflicts[eid] = [2]string{chosen.String, other.String}
-	}
-	qrows, err := db.Query(`SELECT id, reputation_rewards FROM quests`)
-	if err != nil {
-		return reputationCounts{QuestCount: reputationQuestCount(db, faction)}
-	}
-	defer qrows.Close()
-	counts := reputationCounts{}
-	for qrows.Next() {
-		var id int64
-		var raw sql.NullString
-		if err := qrows.Scan(&id, &raw); err != nil {
+		cv, ov := chosen.String, other.String
+		if !reputationArrayHasFaction(cv, faction) && !reputationArrayHasFaction(ov, faction) {
 			continue
 		}
-		if !raw.Valid || !reputationArrayHasFaction(raw.String, faction) {
-			continue
-		}
-		counts.QuestCount++
-		if cv, ok := conflicts[id]; ok {
-			if factionAmountDiffers(cv[0], cv[1], faction) {
-				counts.ConflictCount++
-			}
+		if factionAmountDiffers(cv, ov, faction) {
+			counts.ConflictCount++
 		}
 	}
 	return counts
@@ -321,8 +323,13 @@ func reputationArrayHasFaction(raw string, faction int64) bool {
 func factionAmountDiffers(chosen, other string, faction int64) bool {
 	a := reputationArrayAmount(chosen, faction)
 	b := reputationArrayAmount(other, faction)
-	if a == nil || b == nil {
+	if a == nil && b == nil {
 		return false
+	}
+	// A faction present in one layer and absent in the other is a conflict:
+	// the chosen and other layers disagree about whether the quest rewards it.
+	if a == nil || b == nil {
+		return true
 	}
 	return *a != *b
 }
@@ -357,6 +364,21 @@ func reputationArrayAmount(raw string, faction int64) *float64 {
 }
 
 var reputationEntityRe = regexp.MustCompile(`(?i)^faction\s+#?(\d+)$`)
+
+var reputationLeadRe = regexp.MustCompile(`(?i)^(?:which\s+)?(?:quests?|quest\s+lines?)\s+(?:give|rewards?|award|grants?|grant)\s+(?:for\s+)?(?:the\s+)?(?:faction\s+)?(?:of\s+)?`)
+
+// normalizeReputationQuery strips a leading "which quests give ..." lead-in so a
+// quest-oriented reputation question still resolves the faction by name.
+func normalizeReputationQuery(target string) string {
+	t := strings.TrimSpace(target)
+	for {
+		next := strings.TrimSpace(reputationLeadRe.ReplaceAllString(t, ""))
+		if next == t {
+			return t
+		}
+		t = next
+	}
+}
 
 // QueryReputation answers a reputation query from the PG reputation entities
 // plus the oracle quest/conflict counts.
@@ -396,6 +418,17 @@ func (s *Oracle2Store) QueryReputation(ctx context.Context, target string) (*Res
 	ids, err := lookup("%" + strings.ToLower(target) + "%")
 	if err != nil {
 		return nil, err
+	}
+	if len(ids) == 0 {
+		// "which quests give Wildhammer Clan reputation?" captures the lead-in
+		// with the faction; strip it before the name lookup so the faction
+		// resolves instead of falling through to faction_not_found.
+		if norm := normalizeReputationQuery(target); norm != target {
+			ids, err = lookup("%" + strings.ToLower(norm) + "%")
+			if err != nil {
+				return nil, err
+			}
+		}
 	}
 	if len(ids) == 0 {
 		// Fall back to the leading token so "Wildhammer Clan" resolves to the
@@ -466,41 +499,52 @@ func (s *Oracle2Store) RankItems(ctx context.Context, req RankRequest) (*RankRes
 		v := 5
 		req.InventoryType = &v
 	}
+	// Rank against the pinned client export (Item/ItemSparse), which carries
+	// ClassID/SubclassID and the display fields. The PG statement model does
+	// not carry item class/subclass and the held oracle items table lacks
+	// them, so the held items table cannot answer class-scoped ranks. This
+	// mirrors the Python head's rank query (Item JOIN ItemSparse).
 	hl := openHeldLayers()
-	db := hl.oracleDB()
+	db := hl.clientDB()
 	if db == nil {
-		return nil, nil
+		return nil, ErrLayerUnavailable
 	}
-	// Placeholder/test entries ([PH] ...) and deprecated names carry a
-	// client-side display name but no server display row. They are excluded
-	// from class/subclass-ranked queries, where the server row is required,
-	// but kept in the unfiltered "items" ranking.
-	strict := rankClassWordRe.MatchString(req.RawQuery)
-	query := `SELECT id, name, item_level, required_level, inventory_type FROM items WHERE 1=1`
-	args := make([]any, 0)
-	if strict {
-		query += ` AND name NOT LIKE '[PH]%' AND name NOT LIKE '%DEPRECATED%'`
+	where := `s.ItemLevel IS NOT NULL AND s.Display_lang IS NOT NULL AND s.Display_lang NOT LIKE '%DEPRECATED%'`
+	args := make([]any, 0, 4)
+	if req.ClassID != nil {
+		where += ` AND i.ClassID = ?`
+		args = append(args, *req.ClassID)
+	}
+	if req.SubclassID != nil {
+		where += ` AND i.SubclassID = ?`
+		args = append(args, *req.SubclassID)
 	}
 	if req.InventoryType != nil {
-		query += ` AND inventory_type = ?`
+		where += ` AND s.InventoryType = ?`
 		args = append(args, *req.InventoryType)
 	}
 	if req.MaxReqLevel != nil {
-		query += ` AND required_level <= ?`
+		where += ` AND s.RequiredLevel IS NOT NULL AND s.RequiredLevel <= ?`
 		args = append(args, *req.MaxReqLevel)
 	}
-	query += ` ORDER BY item_level DESC, id ASC LIMIT ?`
-	args = append(args, req.Limit)
-	rows, err := db.Query(query, args...)
+	base := `SELECT s.ID, s.Display_lang, s.ItemLevel, s.RequiredLevel, i.InventoryType, i.ClassID, i.SubclassID
+	  FROM Item i JOIN ItemSparse s ON s.ID = i.ID WHERE ` + where
+	countQuery := `SELECT COUNT(*) FROM Item i JOIN ItemSparse s ON s.ID = i.ID WHERE ` + where
+	var total int64
+	if err := db.QueryRow(countQuery, args...).Scan(&total); err != nil {
+		return nil, err
+	}
+	query := base + ` ORDER BY s.ItemLevel DESC, s.ID ASC LIMIT ?`
+	rows, err := db.Query(query, append(args, req.Limit)...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	res := &RankResult{}
+	res := &RankResult{TotalMatching: int(total)}
 	for rows.Next() {
-		var id, ilvl, reqLevel, invType sql.NullInt64
+		var id, ilvl, reqLevel, invType, classID, subClass sql.NullInt64
 		var name sql.NullString
-		if err := rows.Scan(&id, &name, &ilvl, &reqLevel, &invType); err != nil {
+		if err := rows.Scan(&id, &name, &ilvl, &reqLevel, &invType, &classID, &subClass); err != nil {
 			continue
 		}
 		fields := map[string]any{}
@@ -516,8 +560,13 @@ func (s *Oracle2Store) RankItems(ctx context.Context, req RankRequest) (*RankRes
 		if invType.Valid {
 			fields["inventory_type"] = invType.Int64
 		}
+		if classID.Valid {
+			fields["class_id"] = classID.Int64
+		}
+		if subClass.Valid {
+			fields["subclass_id"] = subClass.Int64
+		}
 		res.Rows = append(res.Rows, RecordData{Kind: "item", ID: id.Int64, Name: name.String, Fields: fields})
 	}
-	res.TotalMatching = len(res.Rows)
 	return res, rows.Err()
 }

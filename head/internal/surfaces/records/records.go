@@ -53,6 +53,10 @@ func Routes() []platform.Route {
 		{Method: http.MethodGet, Pattern: "/quests/{id}", Handler: handleDetail("quest")},
 		{Method: http.MethodGet, Pattern: "/npcs/{id}", Handler: handleDetail("npc")},
 		{Method: http.MethodGet, Pattern: "/objects/{id}", Handler: handleDetail("object")},
+		{Method: http.MethodGet, Pattern: "/vendors/{id}", Handler: handleDetail("vendor")},
+		// A trainer is an NPC in the held EG Link layer; the record page renders
+		// that NPC's record (the trainer layer is the index's source).
+		{Method: http.MethodGet, Pattern: "/trainers/{id}", Handler: handleDetail("npc")},
 	}
 }
 
@@ -70,6 +74,7 @@ var kindMetas = map[string]kindMeta{
 	"quest":  {Kind: "quest", Label: "Quests", Upper: "QUEST", Plural: "quests", APIPrefix: "/api/v1/quests"},
 	"npc":    {Kind: "npc", Label: "NPCs", Upper: "NPC", Plural: "npcs", APIPrefix: "/api/v1/npcs"},
 	"object": {Kind: "object", Label: "Objects", Upper: "OBJECT", Plural: "objects", APIPrefix: "/api/v1/objects"},
+	"vendor": {Kind: "vendor", Label: "Vendors", Upper: "VENDOR", Plural: "vendors", APIPrefix: "/api/v1/vendors"},
 }
 
 // FilterControl represents one control in the house bfilters form.
@@ -112,7 +117,14 @@ func parseBrowseFilter(kind string, r *http.Request) (oracle2.BrowseFilter, erro
 	var f oracle2.BrowseFilter
 	f.Query = strings.TrimSpace(q.Get("q"))
 	f.Page = 1
-	f.PageSize = 50
+	// The house 800-reading cap: the spell index at the default page size must
+	// fit the cap, so its default and maximum page size are 40 (other kinds
+	// keep 50/100). Pagination remains available for deeper browsing.
+	defaultPageSize, maxPageSize := 50, 100
+	if kind == "spell" {
+		defaultPageSize, maxPageSize = 40, 40
+	}
+	f.PageSize = defaultPageSize
 
 	if raw := strings.TrimSpace(q.Get("page")); raw != "" {
 		v, err := strconv.Atoi(raw)
@@ -123,7 +135,7 @@ func parseBrowseFilter(kind string, r *http.Request) (oracle2.BrowseFilter, erro
 	}
 	if raw := strings.TrimSpace(q.Get("page_size")); raw != "" {
 		v, err := strconv.Atoi(raw)
-		if err != nil || v < 1 || v > 100 {
+		if err != nil || v < 1 || v > maxPageSize {
 			return f, fmt.Errorf("invalid page_size %q", raw)
 		}
 		f.PageSize = v

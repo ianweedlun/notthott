@@ -89,6 +89,9 @@ var (
 		regexp.MustCompile(`(?i)^(?:level\s+range|recommended\s+level)\s+(?:for|of)\s+(?:the\s+)?(.+?)\s*[?.!]*$`),
 	}
 	itemSetPatterns = []*regexp.Regexp{
+		// "what is in set 201 and what are the bonuses?" — a combined set+bonus
+		// question anchors on the numeric set id and ignores the bonus clause.
+		regexp.MustCompile(`(?i)^what(?:'s|\s+is)\s+in\s+(?:the\s+)?(?:item\s+)?set\s+(\d+)\b.*$`),
 		regexp.MustCompile(`(?i)^what(?:'s|\s+is)\s+in\s+(?:the\s+)?(?:item\s+)?(.+?)\s+set\s*[?.!]*$`),
 		regexp.MustCompile(`(?i)^what(?:'s|\s+is)\s+in\s+(?:item\s+)?set\s+(.+?)\s*[?.!]*$`),
 		regexp.MustCompile(`(?i)^what\s+are\s+the\s+bonuses\s+for\s+(?:item\s+)?set\s+(.+?)\s*[?.!]*$`),
@@ -181,7 +184,7 @@ var (
 	defaultSpellDoFields    = []string{"description", "aura_description"}
 	defaultCompareFields    = []string{"name", "item_level", "quality_id", "required_level", "inventory_type"}
 	defaultSpellCompare     = []string{"name", "subtext", "description", "aura_description"}
-	defaultQuestFields      = []string{"title", "level", "zone_name", "givers"}
+	defaultQuestFields      = []string{"title", "level", "zone_name", "givers", "objective_text"}
 	defaultNPCFields        = []string{"name", "level", "zone_name", "subname"}
 	defaultObjectFields     = []string{"name", "zone_id", "zone_name", "type"}
 )
@@ -424,6 +427,16 @@ func parseRankRequest(text string) RankRequest {
 		if lv, err := strconv.Atoi(m[1]); err == nil {
 			req.MaxReqLevel = &lv
 		}
+	}
+	// Weapon/armor class filters. "weapons" is ClassID 2; "armor" is ClassID 4
+	// with no subclass (the caller may narrow further with plate/mail/leather/cloth).
+	if req.ClassID == nil && strings.Contains(lowered, "weapon") {
+		c := 2
+		req.ClassID = &c
+	}
+	if req.ClassID == nil && strings.Contains(lowered, "armor") {
+		c := 4
+		req.ClassID = &c
 	}
 	// Armor subclass & slot mapping
 	if strings.Contains(lowered, "plate") {

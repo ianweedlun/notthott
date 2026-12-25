@@ -62,14 +62,16 @@ func indexMeta(ctx context.Context, pool *pgxpool.Pool) (render.PageMeta, bool) 
 }
 
 func parseIndexPage(r *http.Request) (page, pageSize int) {
-	page, pageSize = 1, 200
+	// House 800-reading cap: the vendor/trainer indexes default and cap at 60
+	// rows per page so the rendered index stays within the universal cap.
+	page, pageSize = 1, 60
 	if raw := strings.TrimSpace(r.URL.Query().Get("page")); raw != "" {
 		if v, err := strconv.Atoi(raw); err == nil && v > 0 {
 			page = v
 		}
 	}
 	if raw := strings.TrimSpace(r.URL.Query().Get("page_size")); raw != "" {
-		if v, err := strconv.Atoi(raw); err == nil && v > 0 && v <= 200 {
+		if v, err := strconv.Atoi(raw); err == nil && v > 0 && v <= 60 {
 			pageSize = v
 		}
 	}
@@ -142,7 +144,7 @@ func appendVendorRows(vm *IndexVM, rows []oracle2.VendorIndexRow) {
 	for _, r := range rows {
 		vm.Rows = append(vm.Rows, IndexRow{
 			ID:   r.NPCID,
-			Href: "/npcs/" + strconv.FormatInt(r.NPCID, 10),
+			Href: "/vendors/" + strconv.FormatInt(r.NPCID, 10),
 			Name: nameOr(derefString(r.Name), r.NPCID),
 			Cells: []string{
 				render.FormatInt(r.EntriesCount),
@@ -159,7 +161,7 @@ func appendTrainerRows(vm *IndexVM, rows []oracle2.TrainerIndexRow) {
 	for _, r := range rows {
 		vm.Rows = append(vm.Rows, IndexRow{
 			ID:   r.NPCID,
-			Href: "/npcs/" + strconv.FormatInt(r.NPCID, 10),
+			Href: "/trainers/" + strconv.FormatInt(r.NPCID, 10),
 			Name: nameOr(r.Name, r.NPCID),
 			Cells: []string{
 				orDash(r.TrainerType),

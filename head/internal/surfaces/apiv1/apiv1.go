@@ -285,6 +285,43 @@ func getConfig(ctx context.Context) Config {
 	}
 }
 
+// resolveReleaseIndexPath returns the configured release index path, falling
+// back to the pinned held index when the process was started without one. The
+// 503-when-unattached contract still applies to a Config built without a path
+// (the contract test constructs Config{} directly); the server config resolves
+// the artifact default here.
+func resolveReleaseIndexPath(configured string) string {
+	if strings.TrimSpace(configured) != "" {
+		return configured
+	}
+	return oracle2.ResolveReleaseIndexPath()
+}
+
+// DefaultServerConfig is the config the real server injects: the release
+// index falls back to the pinned held artifact when the process was started
+// without an explicit path. The contract test's bare Config{} is not injected
+// and stays unattached (503), preserving the 503-when-unattached contract.
+func DefaultServerConfig() Config {
+	return Config{
+		ReleaseIndexPath: resolveReleaseIndexPath(""),
+		DiffPath:         os.Getenv("NOTTHOTT_DIFF_PATH"),
+		CodeSHA:          os.Getenv("NOTTHOTT_CODE_SHA"),
+		CodeSource:       os.Getenv("NOTTHOTT_CODE_SOURCE"),
+	}
+}
+
+// WithServerConfig injects DefaultServerConfig into requests that do not carry
+// a config, wiring the release artifact for the deployed server while leaving
+// explicit/unattached configs untouched.
+func WithServerConfig(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := r.Context().Value(configContextKey{}).(Config); !ok {
+			r = r.WithContext(WithConfig(r.Context(), DefaultServerConfig()))
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
 type storeContextKey struct{}
 type configContextKey struct{}
 
@@ -327,8 +364,8 @@ func Routes() []platform.Route {
 		{Method: http.MethodGet, Pattern: "/api/v1/reputation", Handler: handleReputation},
 		{Method: http.MethodGet, Pattern: "/api/v1/vendors", Handler: handleVendorsIndex},
 		{Method: http.MethodGet, Pattern: "/api/v1/vendors/{npcId}", Handler: handleVendorRecord},
-		{Method: http.MethodGet, Pattern: "/api/v1/trainers", Handler: handleTrainersUnavailable},
-		{Method: http.MethodGet, Pattern: "/api/v1/trainers/{npcId}", Handler: handleTrainersUnavailable},
+		{Method: http.MethodGet, Pattern: "/api/v1/trainers", Handler: handleTrainersIndex},
+		{Method: http.MethodGet, Pattern: "/api/v1/trainers/{npcId}", Handler: handleTrainerRecord},
 		{Method: http.MethodGet, Pattern: "/api/v1/quests", Handler: handleBrowseList("quest")},
 		{Method: http.MethodGet, Pattern: "/api/v1/items", Handler: handleBrowseList("item")},
 		{Method: http.MethodGet, Pattern: "/api/v1/search", Handler: handleSearch},

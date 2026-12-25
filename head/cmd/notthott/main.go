@@ -123,7 +123,7 @@ func buildApp() *cli.Command {
 					addr := cmd.String("addr")
 					srv := &http.Server{
 						Addr:              addr,
-						Handler:           router,
+						Handler:           apiv1.WithServerConfig(router),
 						ReadHeaderTimeout: 5 * time.Second,
 					}
 					go func() {

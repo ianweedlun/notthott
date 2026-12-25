@@ -434,6 +434,13 @@ func (s *Oracle2Store) QueryItemSet(ctx context.Context, target string) (*Respon
 			}
 		}
 	}
+	// Item sets defined in the client layer only are rendered as partial: the
+	// members are carried by the client annotation, not by the world item-set
+	// layer, so the answer names the set but does not claim world-verified
+	// membership. (Mirrors the reference item-set layer.)
+	if len(rec.Members) > 0 && clientOnlyItemSet(rec) && !containsString(missing, "members") {
+		missing = append(missing, "members")
+	}
 
 	status := "answered"
 	if len(missing) > 0 {
@@ -454,69 +461,35 @@ func (s *Oracle2Store) QueryItemSet(ctx context.Context, target string) (*Respon
 	}, nil
 }
 
+func containsString(xs []string, want string) bool {
+	for _, x := range xs {
+		if x == want {
+			return true
+		}
+	}
+	return false
+}
+
+// clientOnlyItemSet reports whether every field provenance row for the item
+// set comes from the client layer (no world-layer definition).
+func clientOnlyItemSet(rec *oracle2.ItemSetRecord) bool {
+	if rec == nil || len(rec.Fields) == 0 {
+		return false
+	}
+	for _, f := range rec.Fields {
+		if f.Layer != "client" {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *Oracle2Store) QueryItemSources(ctx context.Context, item *RecordData) (*Response, error) {
-	prefix := fmt.Sprintf("%d:", item.ID)
-	rows, err := s.pool.Query(ctx, `
-SELECT entity_id, value_json #>> '{}', layer, COALESCE(target_build, '')
-  FROM public.v_field_provenance
- WHERE kind = 'item_source' AND entity_id LIKE $1 AND property = 'chance'
- ORDER BY entity_id`, prefix+"%")
-	if err != nil {
-		return nil, err
+	counts, ok := queryItemSourcesHeld(item.ID)
+	if !ok {
+		return nil, ErrLayerUnavailable
 	}
-	defer rows.Close()
-
-	var viewRows []map[string]any
-	var prov []string
-	for rows.Next() {
-		var eid, chance, layer, build string
-		if err := rows.Scan(&eid, &chance, &layer, &build); err != nil {
-			return nil, err
-		}
-		viewRows = append(viewRows, map[string]any{
-			"source": eid,
-			"chance": chance,
-			"layer":  layer,
-			"build":  build,
-		})
-		if build != "" {
-			prov = append(prov, fmt.Sprintf("%s (%s)", layer, build))
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	total := len(viewRows)
-	avail := "available"
-	status := "answered"
-	reason := ""
-	var missing []string
-	if total == 0 {
-		avail = "empty"
-		status = "partial"
-		reason = "drop_sources_not_recorded"
-		missing = []string{"drop_sources"}
-	}
-	return &Response{
-		Status:  status,
-		Intent:  "item.sources",
-		Reason:  reason,
-		Entity:  &Entity{Kind: "item", ID: item.ID, Name: item.Name, Href: kindHref("item", item.ID)},
-		Missing: missing,
-		Fields: map[string]any{
-			"name":         item.Name,
-			"availability": avail,
-			"total_rows":   total,
-		},
-		View: &ViewPayload{
-			Kind:         "item_sources",
-			Availability: avail,
-			TotalMatch:   &total,
-			Rows:         viewRows,
-			Provenance:   prov,
-		},
-	}, nil
+	return itemSourcesResponse(item, counts), nil
 }
 
 func (s *Oracle2Store) QueryVendorsSoldBy(ctx context.Context, item *RecordData) (*Response, error) {
