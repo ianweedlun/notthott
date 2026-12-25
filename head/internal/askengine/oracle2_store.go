@@ -34,7 +34,7 @@ func (s *Oracle2Store) BuildMeta(ctx context.Context) string {
 
 func isLivePGKind(kind string) bool {
 	switch kind {
-	case "item", "npc", "object", "quest", "item_source", "zone_level":
+	case "item", "npc", "object", "quest", "item_source", "zone_level", "spell", "item_set":
 		return true
 	default:
 		return false
@@ -347,8 +347,112 @@ func (s *Oracle2Store) QueryDungeonLevel(_ context.Context, _ string) (*Response
 	return nil, ErrLayerUnavailable
 }
 
-func (s *Oracle2Store) QueryItemSet(_ context.Context, _ string) (*Response, error) {
-	return nil, ErrLayerUnavailable
+func (s *Oracle2Store) QueryItemSet(ctx context.Context, target string) (*Response, error) {
+	q := strings.TrimSpace(strings.TrimPrefix(target, "#"))
+	if q == "" {
+		return &Response{Status: "not_found", Intent: "item_set", Reason: "item_set_not_found"}, nil
+	}
+	isNumeric := true
+	for _, r := range q {
+		if r < '0' || r > '9' {
+			isNumeric = false
+			break
+		}
+	}
+
+	var idStr string
+	if isNumeric {
+		idStr = q
+	} else {
+		hits, err := oracle2.QueryKindASearchRows(ctx, s.pool, "item_set", q, 25)
+		if err != nil {
+			return nil, err
+		}
+		if len(hits) == 0 {
+			return &Response{Status: "not_found", Intent: "item_set", Reason: "item_set_not_found"}, nil
+		}
+		var exact []oracle2.SearchHit
+		for _, h := range hits {
+			if strings.EqualFold(h.Name, q) {
+				exact = append(exact, h)
+			}
+		}
+		if len(exact) == 1 {
+			idStr = exact[0].ID
+		} else if len(exact) > 1 {
+			cands := make([]Candidate, 0, len(exact))
+			for _, h := range exact {
+				cid, _ := strconv.ParseInt(h.ID, 10, 64)
+				cands = append(cands, Candidate{Kind: "item_set", ID: cid, Name: h.Name, Href: h.Href})
+			}
+			return &Response{Status: "ambiguous", Intent: "item_set", Reason: "item_set_ambiguous", Candidates: cands}, nil
+		} else if len(hits) == 1 {
+			idStr = hits[0].ID
+		} else {
+			cands := make([]Candidate, 0, len(hits))
+			for _, h := range hits {
+				cid, _ := strconv.ParseInt(h.ID, 10, 64)
+				cands = append(cands, Candidate{Kind: "item_set", ID: cid, Name: h.Name, Href: h.Href})
+			}
+			return &Response{Status: "ambiguous", Intent: "item_set", Reason: "item_set_ambiguous", Candidates: cands}, nil
+		}
+	}
+
+	rec, err := oracle2.QueryItemSetRecord(ctx, s.pool, idStr)
+	if err != nil {
+		return nil, err
+	}
+	if rec == nil {
+		return &Response{Status: "not_found", Intent: "item_set", Reason: "item_set_not_found"}, nil
+	}
+
+	idNum, _ := strconv.ParseInt(rec.ID, 10, 64)
+	var missing []string
+	if len(rec.Members) == 0 {
+		missing = append(missing, "members")
+	} else {
+		for _, m := range rec.Members {
+			if m.Name == nil {
+				missing = append(missing, "members")
+				break
+			}
+		}
+	}
+	if len(rec.Bonuses) == 0 {
+		missing = append(missing, "bonuses")
+	} else {
+		for _, b := range rec.Bonuses {
+			hasMissing := false
+			for _, sp := range b.Spells {
+				if sp.Name == nil {
+					hasMissing = true
+					break
+				}
+			}
+			if hasMissing {
+				missing = append(missing, "bonuses")
+				break
+			}
+		}
+	}
+
+	status := "answered"
+	if len(missing) > 0 {
+		status = "partial"
+	}
+	return &Response{
+		Status:  status,
+		Intent:  "item_set",
+		Entity:  &Entity{Kind: "item_set", ID: idNum, Name: rec.Name, Href: kindHref("item_set", idNum)},
+		Missing: missing,
+		Fields: map[string]any{
+			"name":                rec.Name,
+			"members":             rec.Members,
+			"bonuses":             rec.Bonuses,
+			"required_skill":      rec.RequiredSkill,
+			"required_skill_rank": rec.RequiredSkillRank,
+		},
+	}, nil
 }
 
 func (s *Oracle2Store) QueryItemSources(ctx context.Context, item *RecordData) (*Response, error) {
