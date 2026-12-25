@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	maxEditDistance         = 2
+	maxEditDistance        = 2
 	minTypedFragmentLength = 6
 	sessionVersion         = 1
 )
@@ -294,6 +294,9 @@ func dispatch(ctx context.Context, store Store, text string, sess *SessionState)
 	}
 
 	// 14. Area quests (before world_cues so "Quests in Duskwood" does not match quest.fact)
+	if resp, err := store.QueryAreaText(ctx, text); err == nil && resp != nil {
+		return *resp
+	}
 	if areaReq, ok := parseAreaRequest(text); ok {
 		view, status, reason, err := store.QueryArea(ctx, areaReq)
 		if err != nil {
@@ -703,7 +706,7 @@ func worldAnswer(ctx context.Context, store Store, kind, query string) Response 
 	if res.status != "ok" {
 		return Response{Status: res.status, Intent: intent, Reason: res.reason, Candidates: res.candidates}
 	}
-	return answerRecord(res.record, query, intent)
+	return answerRecord(mergeWorldRecord(res.record, kind), query, intent)
 }
 
 func compareAnswer(ctx context.Context, store Store, query string, sess *SessionState) Response {
@@ -858,10 +861,10 @@ func itemSourcesAnswer(ctx context.Context, store Store, target string) Response
 	if err != nil {
 		if errors.Is(err, ErrLayerUnavailable) {
 			return Response{
-				Status: "partial",
-				Intent: "item.sources",
-				Reason: "drop_sources_unavailable",
-				Entity: &Entity{Kind: "item", ID: res.record.ID, Name: res.record.Name, Href: kindHref("item", res.record.ID)},
+				Status:  "partial",
+				Intent:  "item.sources",
+				Reason:  "drop_sources_unavailable",
+				Entity:  &Entity{Kind: "item", ID: res.record.ID, Name: res.record.Name, Href: kindHref("item", res.record.ID)},
 				Missing: []string{"drop_sources"},
 			}
 		}

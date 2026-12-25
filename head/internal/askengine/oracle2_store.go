@@ -235,9 +235,8 @@ SELECT DISTINCT ON (entity_id) entity_id, value_json #>> '{}'
 	return out, rows.Err()
 }
 
-func (s *Oracle2Store) RankItems(_ context.Context, _ RankRequest) (*RankResult, error) {
-	// class_id / subclass_id are not yet in oracle_v2_canon (pending D7)
-	return nil, ErrLayerUnavailable
+func (s *Oracle2Store) QueryAreaText(ctx context.Context, text string) (*Response, error) {
+	return queryAreaText(ctx, s.pool, text)
 }
 
 func (s *Oracle2Store) QueryArea(ctx context.Context, req AreaRequest) (*ViewPayload, string, string, error) {
@@ -524,28 +523,20 @@ func (s *Oracle2Store) QueryVendorsSoldBy(ctx context.Context, item *RecordData)
 	return s.queryVendorsSoldByC(ctx, item)
 }
 
-func (s *Oracle2Store) QueryTrainersTaughtBy(_ context.Context, _ *RecordData) (*Response, error) {
-	return nil, ErrLayerUnavailable
+func (s *Oracle2Store) QueryRareNPCs(ctx context.Context, zoneQuery string) (*Response, error) {
+	return queryRareNPCs(ctx, s.pool, zoneQuery)
 }
 
-func (s *Oracle2Store) QueryReputation(_ context.Context, _ string) (*Response, error) {
-	return nil, ErrLayerUnavailable
+func (s *Oracle2Store) QueryFlightRoute(ctx context.Context, fromQ, toQ string) (*Response, error) {
+	return queryFlightRoute(ctx, s.pool, fromQ, toQ)
 }
 
-func (s *Oracle2Store) QueryRareNPCs(_ context.Context, _ string) (*Response, error) {
-	return nil, ErrLayerUnavailable
+func (s *Oracle2Store) QueryQuestChain(ctx context.Context, query string) (*Response, error) {
+	return queryQuestChain(ctx, s.pool, query)
 }
 
-func (s *Oracle2Store) QueryFlightRoute(_ context.Context, _, _ string) (*Response, error) {
-	return nil, ErrLayerUnavailable
-}
-
-func (s *Oracle2Store) QueryQuestChain(_ context.Context, _ string) (*Response, error) {
-	return nil, ErrLayerUnavailable
-}
-
-func (s *Oracle2Store) QueryMapLocate(_ context.Context, _ string) (*Response, error) {
-	return nil, ErrLayerUnavailable
+func (s *Oracle2Store) QueryMapLocate(ctx context.Context, query string) (*Response, error) {
+	return queryMapLocate(ctx, s.pool, query)
 }
 
 func (s *Oracle2Store) QueryDiff(_ context.Context, _ string) (*Response, error) {
