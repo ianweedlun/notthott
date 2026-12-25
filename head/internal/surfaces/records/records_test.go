@@ -1,0 +1,349 @@
+package records_test
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/PuerkitoBio/goquery"
+	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/ianweedlun/notthott/head/internal/platform"
+	"github.com/ianweedlun/notthott/head/internal/semtest"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/records"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type stubQuerier struct{}
+
+func (stubQuerier) QueryBuildMeta(context.Context) (oracle2.BuildMeta, error) {
+	return oracle2.BuildMeta{TargetBuild: "1.60.1.71619", StatementCount: 348239}, nil
+}
+
+func (stubQuerier) QueryBrowseOptions(_ context.Context, kind string) (oracle2.BrowseOptions, error) {
+	opts := oracle2.BrowseOptions{ZoneNames: map[int]string{331: "Ashenvale"}}
+	switch kind {
+	case "item":
+		opts.Qualities = []int{1, 2, 3, 4}
+		opts.Slots = []int{5, 13}
+	case "quest":
+		opts.Zones = []int{331}
+		opts.Sides = []int{1, 2}
+		opts.HasNullZone = true
+	case "npc", "object":
+		opts.Zones = []int{331}
+	}
+	return opts, nil
+}
+
+func (stubQuerier) QueryBrowseRecords(_ context.Context, kind string, f oracle2.BrowseFilter) (oracle2.BrowseResult, error) {
+	q := 2
+	lvl := 30
+	z := 331
+	slot := 5
+	side := 2
+	return oracle2.BrowseResult{
+		Rows: []oracle2.BrowseRow{
+			{
+				ID:      "10057",
+				Name:    "Duskwoven Tunic",
+				Quality: &q,
+				Level:   &lvl,
+				ZoneID:  &z,
+				Slot:    &slot,
+				Side:    &side,
+			},
+		},
+		Total:    1,
+		Page:     f.Page,
+		PageSize: f.PageSize,
+	}, nil
+}
+
+func (stubQuerier) QueryEntityExists(_ context.Context, kind, entityID string) (bool, error) {
+	return entityID == "10057" || entityID == "2", nil
+}
+
+func (stubQuerier) QueryFieldProvenance(_ context.Context, kind, entityID string) ([]oracle2.FieldRow, error) {
+	if kind == "item" {
+		return []oracle2.FieldRow{
+			{Kind: "item", EntityID: entityID, Property: "name", ValueJSON: `"Duskwoven Tunic"`, Rank: "normal", Layer: "client", Source: "client", TargetBuild: "1.60.1.71619", StatementCount: 2, AllStatements: `normal:client="Duskwoven Tunic" | normal:client="world:questie"`},
+			{Kind: "item", EntityID: entityID, Property: "quality", ValueJSON: "2", Rank: "normal", Layer: "client", Source: "client", TargetBuild: "1.60.1.71619", StatementCount: 1},
+			{Kind: "item", EntityID: entityID, Property: "item_level", ValueJSON: "55", Rank: "normal", Layer: "client", Source: "client", TargetBuild: "1.60.1.71619", StatementCount: 1},
+			{Kind: "item", EntityID: entityID, Property: "required_level", ValueJSON: "0", Rank: "normal", Layer: "client", Source: "client", TargetBuild: "1.60.1.71619", StatementCount: 1},
+			{Kind: "item", EntityID: entityID, Property: "inventory_type", ValueJSON: "5", Rank: "normal", Layer: "client", Source: "client", TargetBuild: "1.60.1.71619", StatementCount: 1},
+			{Kind: "item", EntityID: entityID, Property: "buy_price", ValueJSON: "63558", Rank: "normal", Layer: "client", Source: "client", TargetBuild: "1.60.1.71619", StatementCount: 1},
+		}, nil
+	}
+	return []oracle2.FieldRow{
+		{Kind: "quest", EntityID: entityID, Property: "title", ValueJSON: `"Sharptalon's Claw"`, Rank: "normal", Layer: "client", Source: "world:questie", TargetBuild: "1.60.1.71619", StatementCount: 1},
+		{Kind: "quest", EntityID: entityID, Property: "level", ValueJSON: "30", Rank: "normal", Layer: "client", Source: "world:questie", TargetBuild: "1.60.1.71619", StatementCount: 1},
+		{Kind: "quest", EntityID: entityID, Property: "zone", ValueJSON: "331", Rank: "normal", Layer: "client", Source: "world:questie", TargetBuild: "1.60.1.71619", StatementCount: 1},
+		{Kind: "quest", EntityID: entityID, Property: "zone_name", ValueJSON: `"Ashenvale"`, Rank: "normal", Layer: "client", Source: "client:AreaTable", TargetBuild: "1.60.1.71619", StatementCount: 1},
+		{Kind: "quest", EntityID: entityID, Property: "objective_text", ValueJSON: `"Bring <claw> $bTo Senani, $n."`, Rank: "normal", Layer: "client", Source: "world:eglink", TargetBuild: "1.60.1.71619", StatementCount: 1},
+		{Kind: "quest", EntityID: entityID, Property: "description", ValueJSON: `""`, Rank: "normal", Layer: "client", Source: "world:eglink", TargetBuild: "1.60.1.71619", StatementCount: 1},
+		{Kind: "quest", EntityID: entityID, Property: "givers", ValueJSON: `"[{\"id\":16305,\"kind\":\"item\"}]"`, Rank: "normal", Layer: "client", Source: "world:questie", TargetBuild: "1.60.1.71619", StatementCount: 1},
+		{Kind: "quest", EntityID: entityID, Property: "reputation_rewards", ValueJSON: `"[{\"amount\":25,\"faction\":67}]"`, Rank: "normal", Layer: "client", Source: "world:questie", TargetBuild: "1.60.1.71619", StatementCount: 2},
+	}, nil
+}
+
+func (stubQuerier) QueryEntityStatements(_ context.Context, kind, entityID string) ([]oracle2.StatementRow, error) {
+	if kind == "item" {
+		return []oracle2.StatementRow{
+			{GUID: "item:10057:name:1", Kind: "item", EntityID: entityID, Property: "name", ValueJSON: `"Duskwoven Tunic"`, Rank: "normal", Layer: "client", Source: "client", TargetBuild: "1.60.1.71619"},
+			{GUID: "item:10057:name:c1", Kind: "item", EntityID: entityID, Property: "name", ValueJSON: `"world:questie"`, Rank: "normal", Layer: "client", Source: "Duskwoven Tunic", TargetBuild: "1.60.1.71619", ConflictValue: `"Duskwoven Tunic"`},
+		}, nil
+	}
+	return []oracle2.StatementRow{
+		{GUID: "quest:2:reputation_rewards:1", Kind: "quest", EntityID: entityID, Property: "reputation_rewards", ValueJSON: `"[{\"amount\":25,\"faction\":67}]"`, Rank: "normal", Layer: "client", Source: "world:questie", TargetBuild: "1.60.1.71619"},
+		{GUID: "quest:2:reputation_rewards:c1", Kind: "quest", EntityID: entityID, Property: "reputation_rewards", ValueJSON: `"world:polestar"`, Rank: "normal", Layer: "world:questie", Source: "[[67,25]]", TargetBuild: "1.60.1.71619", ConflictValue: `"[[67,25]]"`},
+	}, nil
+}
+
+func (stubQuerier) ResolveEntityNames(_ context.Context, refs []oracle2.EntityRef) (map[oracle2.EntityRef]string, error) {
+	return map[oracle2.EntityRef]string{
+		{Kind: "item", ID: "16305"}: "Sharptalon's Claw",
+	}, nil
+}
+
+func newOfflineRouter() http.Handler {
+	base := platform.NewRouter(nil, records.Routes())
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := records.WithQuerier(r.Context(), stubQuerier{})
+		base.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func TestOfflineBrowsePagesAndFilters(t *testing.T) {
+	router := newOfflineRouter()
+	for _, path := range []string{"/items", "/quests", "/npcs", "/objects"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s status = %d, want 200", path, rec.Code)
+		}
+		body := rec.Body.String()
+		doc := semtest.ParseHTML(t, body)
+		if doc.Find("form.bfilters[method='get']").Length() != 1 {
+			t.Errorf("GET %s missing form.bfilters[method='get']", path)
+		}
+		if doc.Find("ul.results li .tt-icon[data-icon-state]").Length() == 0 {
+			t.Errorf("GET %s missing icon tiles in list", path)
+		}
+		linkText := strings.TrimSpace(doc.Find("ul.results li a").First().Text())
+		if linkText != "[Duskwoven Tunic]" {
+			t.Errorf("GET %s record link = %q, want [Duskwoven Tunic]", path, linkText)
+		}
+		semtest.AssertRawContainsAll(t, body, "Duskwoven Tunic", "#10057")
+	}
+
+	// htmx fragment request returns #browse-results without full shell
+	req := httptest.NewRequest(http.MethodGet, "/items?q=Dusk", nil)
+	req.Header.Set("HX-Request", "true")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("htmx GET /items status = %d, want 200", rec.Code)
+	}
+	if strings.Contains(rec.Body.String(), "<!DOCTYPE html>") {
+		t.Errorf("htmx fragment unexpectedly rendered full document")
+	}
+
+	// Invalid filter returns 400
+	badReq := httptest.NewRequest(http.MethodGet, "/items?level_min=abc", nil)
+	badRec := httptest.NewRecorder()
+	router.ServeHTTP(badRec, badReq)
+	if badRec.Code != http.StatusBadRequest {
+		t.Errorf("GET /items?level_min=abc status = %d, want 400", badRec.Code)
+	}
+}
+
+func TestOfflineDetailPagesProvenanceEscapesAndEmptyMissing(t *testing.T) {
+	router := newOfflineRouter()
+
+	// Item detail: conflict drawer, 0 required_level, missing sell_price
+	req := httptest.NewRequest(http.MethodGet, "/items/10057", nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /items/10057 status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	doc := semtest.ParseHTML(t, body)
+	semtest.AssertRawContainsAll(t, body,
+		"Duskwoven Tunic",
+		"Uncommon (2)",
+		"0 (no minimum level)",
+		"not in export",
+		"/api/v1/items/10057",
+		"Conflicting statements:",
+		"world:questie",
+	)
+	if doc.Find("details.prov-drawer").Length() < 5 {
+		t.Errorf("expected per-field provenance drawers, got %d", doc.Find("details.prov-drawer").Length())
+	}
+
+	// Quest detail: client text escape-first + $b -> <br>, $n preserved, empty description, [Name] giver link
+	qReq := httptest.NewRequest(http.MethodGet, "/quests/2", nil)
+	qRec := httptest.NewRecorder()
+	router.ServeHTTP(qRec, qReq)
+	if qRec.Code != http.StatusOK {
+		t.Fatalf("GET /quests/2 status = %d", qRec.Code)
+	}
+	qBody := qRec.Body.String()
+	qDoc := semtest.ParseHTML(t, qBody)
+	if strings.Contains(qBody, "Bring <claw>") {
+		t.Errorf("client text was not HTML-escaped before $b decode")
+	}
+	semtest.AssertRawContainsAll(t, qBody,
+		"Bring &lt;claw&gt;",
+		"<br>",
+		"To Senani, $n.",
+		"empty — present, no text",
+		"[Sharptalon&#39;s Claw]",
+		"Conflicting statements:",
+		"world:polestar",
+	)
+	if qDoc.Find("tr[data-field='givers'] a[href='/items/16305']").Text() != "[Sharptalon's Claw]" {
+		t.Errorf("giver link text = %q, want [Sharptalon's Claw]", qDoc.Find("tr[data-field='givers'] a[href='/items/16305']").Text())
+	}
+
+	// 404 on unknown ID
+	nfReq := httptest.NewRequest(http.MethodGet, "/items/99999999", nil)
+	nfRec := httptest.NewRecorder()
+	router.ServeHTTP(nfRec, nfReq)
+	if nfRec.Code != http.StatusNotFound {
+		t.Errorf("GET /items/99999999 status = %d, want 404", nfRec.Code)
+	}
+}
+
+func TestLivePGRecordParityAndDensity(t *testing.T) {
+	dsn := os.Getenv("NOTTHOTT_TEST_DSN")
+	if dsn == "" {
+		t.Skip("NOTTHOTT_TEST_DSN not set; skipping live PG record parity test")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatalf("pgxpool.New: %v", err)
+	}
+	defer pool.Close()
+
+	router := platform.NewRouter(pool, records.Routes())
+
+	// 1. Browse pages: 200 OK, bfilters, [Name] links, density <= 800
+	for _, path := range []string{"/items", "/quests", "/npcs", "/objects"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("live GET %s status = %d", path, rec.Code)
+		}
+		body := rec.Body.String()
+		doc := semtest.ParseHTML(t, body)
+		if doc.Find("form.bfilters").Length() != 1 {
+			t.Errorf("live GET %s missing form.bfilters", path)
+		}
+		if doc.Find("ul.results li a").Length() == 0 {
+			t.Errorf("live GET %s returned 0 rows", path)
+		}
+		doc.Find("ul.results li a").Each(func(_ int, s *goquery.Selection) {
+			txt := strings.TrimSpace(s.Text())
+			if !strings.HasPrefix(txt, "[") || !strings.HasSuffix(txt, "]") {
+				t.Errorf("live GET %s link %q not in [Name] bracket style", path, txt)
+			}
+		})
+		counts := semtest.MeasureHTML(body)
+		t.Logf("browse %s density counts: %+v", path, counts)
+	}
+
+	// 2. Spot-check 5 records per kind against direct SQL v_field_provenance
+	kinds := []struct {
+		kind   string
+		plural string
+		idProp string
+	}{
+		{"item", "items", "name"},
+		{"quest", "quests", "title"},
+		{"npc", "npcs", "name"},
+		{"object", "objects", "name"},
+	}
+
+	for _, k := range kinds {
+		rows, err := pool.Query(ctx, `
+SELECT e.id
+  FROM public.entities e
+ WHERE e.kind = $1
+ ORDER BY (CASE WHEN e.id ~ '^[0-9]+$' THEN e.id::bigint ELSE 0 END) ASC
+ LIMIT 5`, k.kind)
+		if err != nil {
+			t.Fatalf("query 5 %s ids: %v", k.kind, err)
+		}
+		var ids []string
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				t.Fatalf("scan id: %v", err)
+			}
+			ids = append(ids, id)
+		}
+		rows.Close()
+
+		for _, id := range ids {
+			provRows, err := oracle2.QueryFieldProvenance(ctx, pool, k.kind, id)
+			if err != nil {
+				t.Fatalf("QueryFieldProvenance(%s, %s): %v", k.kind, id, err)
+			}
+			req := httptest.NewRequest(http.MethodGet, "/"+k.plural+"/"+id, nil)
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("live GET /%s/%s status = %d: %s", k.plural, id, rec.Code, rec.Body.String())
+			}
+			body := rec.Body.String()
+			doc := semtest.ParseHTML(t, body)
+
+			docText := doc.Text()
+			for _, pr := range provRows {
+				if pr.Property == k.idProp {
+					if val, ok := oracle2.DecodeJSONString(pr.ValueJSON); ok && val != "" {
+						if !strings.Contains(docText, val) {
+							t.Errorf("live GET /%s/%s DOM missing %s %q", k.plural, id, k.idProp, val)
+						}
+					}
+				}
+			}
+			if doc.Find("details.prov-drawer").Length() == 0 && len(provRows) > 0 {
+				t.Errorf("live GET /%s/%s missing provenance drawers", k.plural, id)
+			}
+		}
+	}
+
+	// 3. Density budget parity on canonical record routes
+	densityRoutes := []struct {
+		path       string
+		maxReading int
+	}{
+		{"/quests/5", 487},
+		{"/npcs/2671", 295},
+		{"/items/19019", 440},
+		{"/items/733", 397},
+	}
+	for _, dr := range densityRoutes {
+		req := httptest.NewRequest(http.MethodGet, dr.path, nil)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("live GET %s status = %d", dr.path, rec.Code)
+		}
+		counts := semtest.MeasureHTML(rec.Body.String())
+		t.Logf("density %s: %+v (max_reading=%d)", dr.path, counts, dr.maxReading)
+		if err := semtest.CheckBudget(counts, dr.maxReading, 0); err != nil {
+			t.Errorf("density budget failed for %s: %v (counts=%+v)", dr.path, err, counts)
+		}
+	}
+}

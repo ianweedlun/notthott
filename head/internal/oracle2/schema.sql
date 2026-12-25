@@ -45,23 +45,19 @@ CREATE INDEX idx_stmt_ent ON statements(kind, entity_id, property);
 
 -- Provenance view: one row per (entity, property): the top-ranked statement plus its
 -- layer/source/build and the full conflict evidence string. The drawer is a rendering
--- of this row. NOTE (spike receipt): this correlated form is naive — 2.4s full-scan on
--- PG at 348K rows. The production form uses window functions (row_number over
--- (partition by kind, entity_id, property order by rank desc, guid)) — design fix,
--- applies to both engines.
+-- of this row. Window-function form (S2 rewrite): identical output columns and rows to
+-- the correlated form, without the O(N^2) full-scan penalty.
 CREATE VIEW v_field_provenance AS
-SELECT s.kind, s.entity_id, s.property, s.value_json, s.rank, s.layer, s.source, s.target_build,
-       (SELECT count(*) FROM statements c
-         WHERE c.kind=s.kind AND c.entity_id=s.entity_id AND c.property=s.property) AS statement_count,
-       (SELECT string_agg(c2.rank || ':' || c2.layer || '=' || c2.value_json::text, ' | ')
-          FROM statements c2
-         WHERE c2.kind=s.kind AND c2.entity_id=s.entity_id AND c2.property=s.property) AS all_statements
-FROM statements s
-WHERE s.rank = (SELECT max(c3.rank) FROM statements c3
-                 WHERE c3.kind=s.kind AND c3.entity_id=s.entity_id AND c3.property=s.property)
-  AND NOT EXISTS (SELECT 1 FROM statements b
-                   WHERE b.kind=s.kind AND b.entity_id=s.entity_id AND b.property=s.property
-                     AND b.rank=s.rank AND b.guid < s.guid);
+SELECT kind, entity_id, property, value_json, rank, layer, source, target_build, statement_count, all_statements
+FROM (
+  SELECT s.kind, s.entity_id, s.property, s.value_json, s.rank, s.layer, s.source, s.target_build,
+         count(*) OVER (PARTITION BY s.kind, s.entity_id, s.property) AS statement_count,
+         string_agg(s.rank || ':' || s.layer || '=' || s.value_json::text, ' | ')
+           OVER (PARTITION BY s.kind, s.entity_id, s.property) AS all_statements,
+         row_number() OVER (PARTITION BY s.kind, s.entity_id, s.property ORDER BY s.rank DESC, s.guid ASC) AS rn
+  FROM statements s
+) r
+WHERE rn = 1;
 
 -- Reproducibility gate: content-hash of the statements table after a cookbook rebuild.
 -- Same sources + same importers + same loader => same hash. This replaces per-page byte pinning.

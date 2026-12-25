@@ -116,8 +116,118 @@ func QualityColor(qualityID int) string {
 	}
 }
 
-// DecodeClientText splits WoW client text on $b / $B line-break tokens.
+// DecodeClientText splits WoW client text on $b / $B and newline line-break tokens.
 func DecodeClientText(s string) []string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	s = strings.ReplaceAll(s, "\r", "\n")
 	s = strings.ReplaceAll(s, "$B", "$b")
-	return strings.Split(s, "$b")
+	s = strings.ReplaceAll(s, "$b", "\n")
+	return strings.Split(s, "\n")
+}
+
+var qualityNames = map[int]string{
+	0: "Poor",
+	1: "Common",
+	2: "Uncommon",
+	3: "Rare",
+	4: "Epic",
+	5: "Legendary",
+}
+
+// DecodeQuality returns the human-readable quality name or "Quality N".
+func DecodeQuality(id int) string {
+	if name, ok := qualityNames[id]; ok {
+		return name
+	}
+	return fmt.Sprintf("Quality %d", id)
+}
+
+var itemClassNames = map[int]string{
+	0: "Consumable",
+	1: "Container",
+	2: "Weapon",
+	3: "Gem",
+	4: "Armor",
+	5: "Reagent",
+	6: "Projectile",
+	7: "Trade Goods",
+	8: "Recipe",
+}
+
+// DecodeItemClass returns the human-readable item class name or "Class N".
+func DecodeItemClass(id int) string {
+	if name, ok := itemClassNames[id]; ok {
+		return name
+	}
+	return fmt.Sprintf("Class %d", id)
+}
+
+var inventoryTypeNames = map[int]string{
+	0:  "Non-equippable",
+	1:  "Head",
+	2:  "Neck",
+	3:  "Shoulder",
+	4:  "Shirt",
+	5:  "Chest",
+	6:  "Waist",
+	7:  "Legs",
+	8:  "Feet",
+	9:  "Wrist",
+	10: "Hands",
+	11: "Finger",
+	12: "Trinket",
+	13: "One-Hand",
+	14: "Shield",
+	15: "Ranged",
+	16: "Back",
+	17: "Two-Hand",
+	18: "Bag",
+	19: "Tabard",
+	20: "Robe",
+	21: "Main Hand",
+	22: "Off Hand",
+	23: "Holdable",
+	24: "Ammo",
+	25: "Thrown",
+}
+
+// DecodeInventoryType returns the human-readable inventory slot name or "Slot N".
+func DecodeInventoryType(id int) string {
+	if name, ok := inventoryTypeNames[id]; ok {
+		return name
+	}
+	return fmt.Sprintf("Slot %d", id)
+}
+
+var questSideNames = map[int]string{
+	0: "Both factions",
+	1: "Alliance",
+	2: "Horde",
+}
+
+// DecodeQuestSide returns the human-readable quest side label and whether it is known.
+func DecodeQuestSide(id int) (string, bool) {
+	name, ok := questSideNames[id]
+	return name, ok
+}
+
+// FormatMoney formats a copper amount as "Xg Ys Zc".
+func FormatMoney(copper int64) string {
+	if copper <= 0 {
+		return "0c"
+	}
+	g := copper / 10000
+	s := (copper % 10000) / 100
+	c := copper % 100
+	var parts []string
+	if g > 0 {
+		parts = append(parts, fmt.Sprintf("%dg", g))
+	}
+	if s > 0 || (g > 0 && c > 0) {
+		parts = append(parts, fmt.Sprintf("%ds", s))
+	}
+	if c > 0 || len(parts) == 0 {
+		parts = append(parts, fmt.Sprintf("%dc", c))
+	}
+	return strings.Join(parts, " ")
 }

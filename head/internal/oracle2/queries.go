@@ -4,7 +4,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -199,5 +202,538 @@ SELECT COALESCE(MAX(target_build), ''), COUNT(*)::bigint
 		return meta, fmt.Errorf("query build meta: %w", err)
 	}
 	return meta, nil
+}
+
+// QueryEntityExists reports whether (kind, entityID) exists in public.entities.
+func QueryEntityExists(ctx context.Context, pool *pgxpool.Pool, kind, entityID string) (bool, error) {
+	var exists bool
+	err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM public.entities WHERE kind = $1 AND id = $2)`, kind, entityID).Scan(&exists)
+	if err != nil {
+		return false, fmt.Errorf("query entity exists: %w", err)
+	}
+	return exists, nil
+}
+
+// StatementRow represents a single statement row plus any conflict_with_layer qualifier.
+type StatementRow struct {
+	GUID          string
+	Kind          string
+	EntityID      string
+	Property      string
+	ValueJSON     string
+	Rank          string
+	Layer         string
+	Source        string
+	SourceCommit  string
+	TargetBuild   string
+	RetrievedAt   string
+	ConflictValue string
+}
+
+// QueryEntityStatements returns all statements (and conflict qualifiers) for (kind, entityID).
+func QueryEntityStatements(ctx context.Context, pool *pgxpool.Pool, kind, entityID string) ([]StatementRow, error) {
+	const q = `
+SELECT s.guid,
+       s.kind,
+       s.entity_id,
+       s.property,
+       s.value_json::text,
+       s.rank,
+       s.layer,
+       COALESCE(s.source, ''),
+       COALESCE(s.target_build, ''),
+       COALESCE(s.retrieved_at, ''),
+       COALESCE(q.value_json::text, '')
+  FROM public.statements s
+  LEFT JOIN public.qualifiers q
+    ON q.guid = s.guid AND q.qualifier = 'conflict_with_layer'
+ WHERE s.kind = $1 AND s.entity_id = $2
+ ORDER BY s.property, s.rank DESC, s.guid ASC`
+
+	rows, err := pool.Query(ctx, q, kind, entityID)
+	if err != nil {
+		return nil, fmt.Errorf("query entity statements: %w", err)
+	}
+	defer rows.Close()
+
+	var out []StatementRow
+	for rows.Next() {
+		var r StatementRow
+		if err := rows.Scan(
+			&r.GUID,
+			&r.Kind,
+			&r.EntityID,
+			&r.Property,
+			&r.ValueJSON,
+			&r.Rank,
+			&r.Layer,
+			&r.Source,
+			&r.TargetBuild,
+			&r.RetrievedAt,
+			&r.ConflictValue,
+		); err != nil {
+			return nil, fmt.Errorf("scan statement row: %w", err)
+		}
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate statement rows: %w", err)
+	}
+	return out, nil
+}
+
+// EntityRef identifies a linked entity by kind and ID.
+type EntityRef struct {
+	Kind string
+	ID   string
+}
+
+// ResolveEntityNames batch-resolves display names (name/title) from v_field_provenance.
+func ResolveEntityNames(ctx context.Context, pool *pgxpool.Pool, refs []EntityRef) (map[EntityRef]string, error) {
+	out := make(map[EntityRef]string)
+	if len(refs) == 0 {
+		return out, nil
+	}
+	byKind := make(map[string][]string)
+	seen := make(map[EntityRef]bool)
+	for _, ref := range refs {
+		if ref.Kind == "" || ref.ID == "" || seen[ref] {
+			continue
+		}
+		seen[ref] = true
+		byKind[ref.Kind] = append(byKind[ref.Kind], ref.ID)
+	}
+	for kind, ids := range byKind {
+		prop := "name"
+		if kind == "quest" {
+			prop = "title"
+		}
+		rows, err := pool.Query(ctx, `
+SELECT entity_id, value_json #>> '{}'
+  FROM public.v_field_provenance
+ WHERE kind = $1 AND property = $2 AND entity_id = ANY($3)`, kind, prop, ids)
+		if err != nil {
+			return nil, fmt.Errorf("resolve entity names (%s): %w", kind, err)
+		}
+		for rows.Next() {
+			var eid string
+			var name *string
+			if err := rows.Scan(&eid, &name); err != nil {
+				rows.Close()
+				return nil, fmt.Errorf("scan entity name: %w", err)
+			}
+			if name != nil && *name != "" {
+				out[EntityRef{Kind: kind, ID: eid}] = *name
+			}
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("iterate entity names: %w", err)
+		}
+		rows.Close()
+	}
+	return out, nil
+}
+
+// QueryZoneNames returns a map of zone ID -> zone name derived from quest statements.
+func QueryZoneNames(ctx context.Context, pool *pgxpool.Pool) (map[int]string, error) {
+	rows, err := pool.Query(ctx, `
+SELECT DISTINCT (z.value_json #>> '{}')::int AS zone_id,
+                zn.value_json #>> '{}' AS zone_name
+  FROM public.v_field_provenance z
+  JOIN public.v_field_provenance zn
+    ON zn.kind = z.kind AND zn.entity_id = z.entity_id AND zn.property = 'zone_name'
+ WHERE z.kind = 'quest' AND z.property = 'zone'
+   AND (z.value_json #>> '{}') ~ '^-?[0-9]+$'
+   AND COALESCE(zn.value_json #>> '{}', '') <> ''`)
+	if err != nil {
+		return nil, fmt.Errorf("query zone names: %w", err)
+	}
+	defer rows.Close()
+
+	out := make(map[int]string)
+	for rows.Next() {
+		var zid int
+		var zname string
+		if err := rows.Scan(&zid, &zname); err != nil {
+			return nil, fmt.Errorf("scan zone name: %w", err)
+		}
+		out[zid] = zname
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate zone names: %w", err)
+	}
+	return out, nil
+}
+
+// BrowseFilter holds parsed URL filter parameters for record browse pages.
+type BrowseFilter struct {
+	Query        string
+	Quality      string // "", "unknown", or int string
+	Slot         string // "", or int string
+	Zone         string // "", "unknown", or int string
+	Side         string // "", "unknown", or int string
+	LevelMin     *int
+	LevelMax     *int
+	LevelUnknown bool
+	Page         int
+	PageSize     int
+}
+
+// BrowseRow represents one record in a browse list.
+type BrowseRow struct {
+	ID      string
+	Name    string
+	Quality *int
+	Level   *int
+	ZoneID  *int
+	Slot    *int
+	Side    *int
+	Subname string
+	IconID  int64
+}
+
+// BrowseResult holds a page of browse results and total count.
+type BrowseResult struct {
+	Rows     []BrowseRow
+	Total    int64
+	Page     int
+	PageSize int
+}
+
+// SelectOption represents one option in a browse filter <select>.
+type SelectOption struct {
+	Value string
+	Label string
+}
+
+// BrowseOptions holds available filter options derived from statement views.
+type BrowseOptions struct {
+	Qualities []int
+	Slots     []int
+	Zones     []int
+	Sides     []int
+	HasNullZone  bool
+	HasNullLevel bool
+	HasNullSide  bool
+	ZoneNames map[int]string
+}
+
+// QueryBrowseOptions inspects v_field_provenance for distinct filter values of kind.
+func QueryBrowseOptions(ctx context.Context, pool *pgxpool.Pool, kind string) (BrowseOptions, error) {
+	var opts BrowseOptions
+	zoneNames, err := QueryZoneNames(ctx, pool)
+	if err != nil {
+		return opts, err
+	}
+	opts.ZoneNames = zoneNames
+
+	distinctInts := func(prop string) ([]int, error) {
+		rows, err := pool.Query(ctx, `
+SELECT DISTINCT (value_json #>> '{}')::int
+  FROM public.v_field_provenance
+ WHERE kind = $1 AND property = $2
+   AND (value_json #>> '{}') ~ '^-?[0-9]+$'
+ ORDER BY 1`, kind, prop)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		var out []int
+		for rows.Next() {
+			var v int
+			if err := rows.Scan(&v); err != nil {
+				return nil, err
+			}
+			out = append(out, v)
+		}
+		return out, rows.Err()
+	}
+
+	hasMissing := func(prop string) (bool, error) {
+		var has bool
+		err := pool.QueryRow(ctx, `
+SELECT EXISTS(
+  SELECT 1 FROM public.entities e
+  WHERE e.kind = $1
+    AND NOT EXISTS(
+      SELECT 1 FROM public.v_field_provenance v
+      WHERE v.kind = e.kind AND v.entity_id = e.id AND v.property = $2
+    )
+)`, kind, prop).Scan(&has)
+		return has, err
+	}
+
+	switch kind {
+	case "item":
+		if opts.Qualities, err = distinctInts("quality"); err != nil {
+			return opts, err
+		}
+		if opts.Slots, err = distinctInts("inventory_type"); err != nil {
+			return opts, err
+		}
+	case "quest":
+		if opts.Zones, err = distinctInts("zone"); err != nil {
+			return opts, err
+		}
+		if opts.Sides, err = distinctInts("side"); err != nil {
+			return opts, err
+		}
+		if opts.HasNullZone, err = hasMissing("zone"); err != nil {
+			return opts, err
+		}
+		if opts.HasNullLevel, err = hasMissing("level"); err != nil {
+			return opts, err
+		}
+		if opts.HasNullSide, err = hasMissing("side"); err != nil {
+			return opts, err
+		}
+	case "npc":
+		if opts.Zones, err = distinctInts("zone"); err != nil {
+			return opts, err
+		}
+		if opts.HasNullZone, err = hasMissing("zone"); err != nil {
+			return opts, err
+		}
+	case "object":
+		if opts.Zones, err = distinctInts("zone"); err != nil {
+			return opts, err
+		}
+		if opts.HasNullZone, err = hasMissing("zone"); err != nil {
+			return opts, err
+		}
+	}
+	return opts, nil
+}
+
+// QueryBrowseRecords returns filtered, paginated browse rows for kind from v_field_provenance.
+func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f BrowseFilter) (BrowseResult, error) {
+	if f.Page < 1 {
+		f.Page = 1
+	}
+	if f.PageSize < 1 {
+		f.PageSize = 50
+	}
+	if f.PageSize > 100 {
+		f.PageSize = 100
+	}
+
+	nameProp := "name"
+	if kind == "quest" {
+		nameProp = "title"
+	}
+
+	var joins []string
+	var where []string
+	var args []any
+	argIdx := 1
+	addArg := func(v any) string {
+		args = append(args, v)
+		ph := fmt.Sprintf("$%d", argIdx)
+		argIdx++
+		return ph
+	}
+
+	where = append(where, fmt.Sprintf("e.kind = %s", addArg(kind)))
+
+	// Name / title join
+	joins = append(joins, fmt.Sprintf(
+		"LEFT JOIN public.v_field_provenance n ON n.kind = e.kind AND n.entity_id = e.id AND n.property = %s",
+		addArg(nameProp),
+	))
+
+	if f.Query != "" {
+		where = append(where, fmt.Sprintf("COALESCE(n.value_json #>> '{}', '') ILIKE %s", addArg("%"+f.Query+"%")))
+	}
+
+	var selectCols []string
+	selectCols = append(selectCols, "e.id", "COALESCE(n.value_json #>> '{}', '') AS name")
+
+	switch kind {
+	case "item":
+		joins = append(joins,
+			"LEFT JOIN public.v_field_provenance q ON q.kind = e.kind AND q.entity_id = e.id AND q.property = 'quality'",
+			"LEFT JOIN public.v_field_provenance il ON il.kind = e.kind AND il.entity_id = e.id AND il.property = 'item_level'",
+			"LEFT JOIN public.v_field_provenance sl ON sl.kind = e.kind AND sl.entity_id = e.id AND sl.property = 'inventory_type'",
+		)
+		selectCols = append(selectCols,
+			"q.value_json #>> '{}' AS quality",
+			"il.value_json #>> '{}' AS level",
+			"NULL::text AS zone_id",
+			"sl.value_json #>> '{}' AS slot",
+			"NULL::text AS side",
+			"'' AS subname",
+		)
+		if f.Quality == "unknown" {
+			where = append(where, "q.value_json IS NULL")
+		} else if f.Quality != "" {
+			where = append(where, fmt.Sprintf("(q.value_json #>> '{}') = %s", addArg(f.Quality)))
+		}
+		if f.Slot != "" {
+			where = append(where, fmt.Sprintf("(sl.value_json #>> '{}') = %s", addArg(f.Slot)))
+		}
+		if f.LevelMin != nil {
+			where = append(where, fmt.Sprintf("(il.value_json #>> '{}') ~ '^-?[0-9]+$' AND (il.value_json #>> '{}')::int >= %s", addArg(*f.LevelMin)))
+		}
+		if f.LevelMax != nil {
+			where = append(where, fmt.Sprintf("(il.value_json #>> '{}') ~ '^-?[0-9]+$' AND (il.value_json #>> '{}')::int <= %s", addArg(*f.LevelMax)))
+		}
+
+	case "quest":
+		joins = append(joins,
+			"LEFT JOIN public.v_field_provenance lv ON lv.kind = e.kind AND lv.entity_id = e.id AND lv.property = 'level'",
+			"LEFT JOIN public.v_field_provenance zn ON zn.kind = e.kind AND zn.entity_id = e.id AND zn.property = 'zone'",
+			"LEFT JOIN public.v_field_provenance sd ON sd.kind = e.kind AND sd.entity_id = e.id AND sd.property = 'side'",
+		)
+		selectCols = append(selectCols,
+			"NULL::text AS quality",
+			"lv.value_json #>> '{}' AS level",
+			"zn.value_json #>> '{}' AS zone_id",
+			"NULL::text AS slot",
+			"sd.value_json #>> '{}' AS side",
+			"'' AS subname",
+		)
+		if f.Zone == "unknown" {
+			where = append(where, "zn.value_json IS NULL")
+		} else if f.Zone != "" {
+			where = append(where, fmt.Sprintf("(zn.value_json #>> '{}') = %s", addArg(f.Zone)))
+		}
+		if f.Side == "unknown" {
+			where = append(where, "sd.value_json IS NULL")
+		} else if f.Side != "" {
+			where = append(where, fmt.Sprintf("(sd.value_json #>> '{}') = %s", addArg(f.Side)))
+		}
+		if f.LevelUnknown {
+			where = append(where, "lv.value_json IS NULL")
+		} else {
+			if f.LevelMin != nil {
+				where = append(where, fmt.Sprintf("(lv.value_json #>> '{}') ~ '^-?[0-9]+$' AND LEAST((lv.value_json #>> '{}')::int, 60) >= %s", addArg(*f.LevelMin)))
+			}
+			if f.LevelMax != nil {
+				where = append(where, fmt.Sprintf("(lv.value_json #>> '{}') ~ '^-?[0-9]+$' AND LEAST((lv.value_json #>> '{}')::int, 60) <= %s", addArg(*f.LevelMax)))
+			}
+		}
+
+	case "npc":
+		joins = append(joins,
+			"LEFT JOIN public.v_field_provenance lv ON lv.kind = e.kind AND lv.entity_id = e.id AND lv.property = 'level'",
+			"LEFT JOIN public.v_field_provenance zn ON zn.kind = e.kind AND zn.entity_id = e.id AND zn.property = 'zone'",
+			"LEFT JOIN public.v_field_provenance sn ON sn.kind = e.kind AND sn.entity_id = e.id AND sn.property = 'subname'",
+		)
+		selectCols = append(selectCols,
+			"NULL::text AS quality",
+			"lv.value_json #>> '{}' AS level",
+			"zn.value_json #>> '{}' AS zone_id",
+			"NULL::text AS slot",
+			"NULL::text AS side",
+			"COALESCE(sn.value_json #>> '{}', '') AS subname",
+		)
+		if f.Zone == "unknown" {
+			where = append(where, "zn.value_json IS NULL")
+		} else if f.Zone != "" {
+			where = append(where, fmt.Sprintf("(zn.value_json #>> '{}') = %s", addArg(f.Zone)))
+		}
+		if f.LevelMin != nil {
+			where = append(where, fmt.Sprintf("(lv.value_json #>> '{}') ~ '^-?[0-9]+$' AND (lv.value_json #>> '{}')::int >= %s", addArg(*f.LevelMin)))
+		}
+		if f.LevelMax != nil {
+			where = append(where, fmt.Sprintf("(lv.value_json #>> '{}') ~ '^-?[0-9]+$' AND (lv.value_json #>> '{}')::int <= %s", addArg(*f.LevelMax)))
+		}
+
+	case "object":
+		joins = append(joins,
+			"LEFT JOIN public.v_field_provenance zn ON zn.kind = e.kind AND zn.entity_id = e.id AND zn.property = 'zone'",
+		)
+		selectCols = append(selectCols,
+			"NULL::text AS quality",
+			"NULL::text AS level",
+			"zn.value_json #>> '{}' AS zone_id",
+			"NULL::text AS slot",
+			"NULL::text AS side",
+			"'' AS subname",
+		)
+		if f.Zone == "unknown" {
+			where = append(where, "zn.value_json IS NULL")
+		} else if f.Zone != "" {
+			where = append(where, fmt.Sprintf("(zn.value_json #>> '{}') = %s", addArg(f.Zone)))
+		}
+	}
+
+	fromWhere := "FROM public.entities e " + strings.Join(joins, " ") + " WHERE " + strings.Join(where, " AND ")
+	countSQL := "SELECT COUNT(DISTINCT e.id)::bigint " + fromWhere
+
+	var total int64
+	if err := pool.QueryRow(ctx, countSQL, args...).Scan(&total); err != nil {
+		return BrowseResult{}, fmt.Errorf("count browse records (%s): %w", kind, err)
+	}
+
+	limitPH := addArg(f.PageSize)
+	offsetPH := addArg((f.Page - 1) * f.PageSize)
+	listSQL := fmt.Sprintf(
+		"SELECT %s %s ORDER BY (COALESCE(n.value_json #>> '{}', '') = '') ASC, lower(COALESCE(n.value_json #>> '{}', '')) ASC, (CASE WHEN e.id ~ '^[0-9]+$' THEN e.id::bigint ELSE 0 END) ASC, e.id ASC LIMIT %s OFFSET %s",
+		strings.Join(selectCols, ", "),
+		fromWhere,
+		limitPH,
+		offsetPH,
+	)
+
+	rows, err := pool.Query(ctx, listSQL, args...)
+	if err != nil {
+		return BrowseResult{}, fmt.Errorf("query browse records (%s): %w", kind, err)
+	}
+	defer rows.Close()
+
+	parseOptInt := func(s *string) *int {
+		if s == nil || *s == "" {
+			return nil
+		}
+		v, err := strconv.Atoi(*s)
+		if err != nil {
+			return nil
+		}
+		return &v
+	}
+
+	var out []BrowseRow
+	for rows.Next() {
+		var id, name, subname string
+		var qStr, lvStr, zStr, slStr, sdStr *string
+		if err := rows.Scan(&id, &name, &qStr, &lvStr, &zStr, &slStr, &sdStr, &subname); err != nil {
+			return BrowseResult{}, fmt.Errorf("scan browse row: %w", err)
+		}
+		out = append(out, BrowseRow{
+			ID:      id,
+			Name:    name,
+			Quality: parseOptInt(qStr),
+			Level:   parseOptInt(lvStr),
+			ZoneID:  parseOptInt(zStr),
+			Slot:    parseOptInt(slStr),
+			Side:    parseOptInt(sdStr),
+			Subname: subname,
+		})
+	}
+	if err := rows.Err(); err != nil {
+		return BrowseResult{}, fmt.Errorf("iterate browse rows: %w", err)
+	}
+
+	return BrowseResult{
+		Rows:     out,
+		Total:    total,
+		Page:     f.Page,
+		PageSize: f.PageSize,
+	}, nil
+}
+
+// DecodeJSONString unmarshals a JSONB text value into a Go string when it is a JSON string,
+// or returns the raw text otherwise.
+func DecodeJSONString(raw string) (string, bool) {
+	if raw == "" || raw == "null" {
+		return "", false
+	}
+	var s string
+	if err := json.Unmarshal([]byte(raw), &s); err == nil {
+		return s, true
+	}
+	return raw, true
 }
 
