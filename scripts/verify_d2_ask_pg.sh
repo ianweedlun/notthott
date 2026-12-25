@@ -27,7 +27,7 @@ DSN="${DSN:-dbname=oracle_v2 user=notthott host=/var/run/postgresql}"
 PORT="$(printf '%s' "$BASE" | sed -E 's#.*:([0-9]+).*#\1#')"
 PSQL=(psql "$DSN" -At -F '|' -v ON_ERROR_STOP=1)
 OVERALL=0
-WANT_HASH="6616b591a676a53e56917f65495a319be3a0df52f268d5143c02a0e9021e40b1"
+WANT_HASH="f3d30488ec06a3cc1fb3e2c4db43767b257b8130c12b0653d3d5243344e1ae10"
 
 fail() { echo "FAIL $1"; OVERALL=1; }
 pass() { echo "PASS $1"; }
