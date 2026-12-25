@@ -1,0 +1,330 @@
+package diff
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+templ DiffStatePage(meta render.PageMeta, title string, message string) {
+	@render.Shell(meta) {
+		<div class="wrap-wide space-y-4">
+			<h1 class="text-2xl font-semibold tracking-tight">{ title }</h1>
+			<p class="empty-note text-sm text-base-content/80 max-w-prose">{ message }</p>
+			<p class="text-sm"><a class="link link-primary" href="/">Back to home</a></p>
+		</div>
+	}
+}
+
+templ PageNotFoundPage(meta render.PageMeta, label string, page int, lastPage int, lastHref string) {
+	@render.Shell(meta) {
+		<div class="wrap-wide space-y-4">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/diff">Diff</a></li>
+					<li>{ label }</li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold tracking-tight">Page not found</h1>
+			<p class="empty-note text-sm text-base-content/80 max-w-prose">
+				Requested page { fmt.Sprintf("%d", page) } is beyond the last page
+				({ fmt.Sprintf("%d", lastPage) }) of the { strings.ToLower(label) } diff records with these filters.
+			</p>
+			<p class="text-sm"><a class="link link-primary" href={ templ.SafeURL(lastHref) }>Go to the last page</a></p>
+		</div>
+	}
+}
+
+templ DiffPage(vm DiffViewModel) {
+	@render.Shell(vm.Meta) {
+		<div class="wrap-wide space-y-5">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					if vm.Kind != "" {
+						<li><a href="/diff">Diff</a></li>
+						<li>{ kindLabel(vm.Kind) }</li>
+					} else {
+						<li>Diff</li>
+					}
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold tracking-tight">Diff</h1>
+			<p class="rmeta text-sm text-base-content/80">{ vm.PinLine }</p>
+
+			if vm.Cross {
+				<p class="annot-line text-sm text-base-content/80">
+					<span class="badge badge-sm badge-warning">Different product/branch</span>
+					<span class="text-base-content/70">
+						{ vm.Live.Product } { vm.LiveV } vs { vm.Era.Product } { vm.EraV } — this is not a like-for-like build delta;
+						the hotfix-boundary and column-intersection caveats ride along with every value below.
+					</span>
+				</p>
+			}
+			if vm.Stale {
+				<p class="annot-line text-sm text-base-content/80">
+					<span class="badge badge-sm badge-error">Stale diff pin</span>
+					<span class="text-base-content/70">
+						This diff is pinned to live build { vm.LiveV }; this server serves
+						if vm.ServedBuild == "" {
+							<span>an unknown build</span>
+						} else {
+							{ vm.ServedBuild }
+						}.
+						The page renders the pinned diff it holds — it does not describe the served build.
+					</span>
+				</p>
+			}
+
+			<form class="bfilters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral" method="get" action="/diff">
+				<label class="flex flex-col gap-1 text-xs text-base-content/70">
+					<span>Kind</span>
+					<select name="kind" class="select select-xs select-bordered bg-base-100 border-neutral text-base-content">
+						for _, opt := range vm.KindOptions {
+							<option value={ opt.Value } selected?={ opt.Selected }>{ opt.Label }</option>
+						}
+					</select>
+				</label>
+				<label class="flex flex-col gap-1 text-xs text-base-content/70">
+					<span>Verdict</span>
+					<select name="verdict" class="select select-xs select-bordered bg-base-100 border-neutral text-base-content">
+						for _, opt := range vm.VerdictOptions {
+							<option value={ opt.Value } selected?={ opt.Selected }>{ opt.Label }</option>
+						}
+					</select>
+				</label>
+				<button type="submit" class="bf-btn btn btn-xs btn-primary">Apply</button>
+				<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/diff">Clear</a>
+			</form>
+
+			<section class="space-y-2">
+				<h2 class="text-lg font-semibold">Kind summary</h2>
+				<div class="overflow-x-auto bg-base-200 border border-neutral rounded-box">
+					<table class="table table-sm">
+						<thead>
+							<tr>
+								<th>Kind</th>
+								if vm.Cross {
+									<th>New in Forever</th>
+									<th>Only in Era</th>
+								} else {
+									<th>Live only · { vm.LiveV }</th>
+									<th>Other only · { vm.EraV }</th>
+								}
+								<th>Changed</th>
+								<th>Unchanged</th>
+								<th>Total</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, row := range vm.Summary {
+								<tr>
+									<td><a class="link link-hover" href={ templ.SafeURL("/diff?kind=" + row.Kind) }>{ kindLabel(row.Kind) }</a></td>
+									<td class="num font-mono text-xs">{ render.FormatInt(row.OnlyLive) }</td>
+									<td class="num font-mono text-xs">{ render.FormatInt(row.OnlyEra) }</td>
+									<td class="num font-mono text-xs">{ render.FormatInt(row.Changed) }</td>
+									<td class="num font-mono text-xs">{ render.FormatInt(row.Unchanged) }</td>
+									<td class="num font-mono text-xs">{ render.FormatInt(row.Total) }</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			</section>
+
+			<details class="text-sm">
+				<summary class="cursor-pointer text-base-content/85 font-semibold">Field-change breakdown</summary>
+				<div class="space-y-3 mt-2">
+					for _, group := range vm.Breakdown {
+						<h3 class="text-sm font-semibold mt-2">{ group.Label }</h3>
+						<div class="overflow-x-auto bg-base-200 border border-neutral rounded-box">
+							<table class="table table-sm">
+								<thead>
+									<tr>
+										<th>Field</th>
+										<th>Comparison</th>
+									</tr>
+								</thead>
+								<tbody>
+									for _, row := range group.Rows {
+										<tr>
+											<td class="font-mono text-xs">{ row.Field }</td>
+											<td class="text-xs">{ breakdownText(row) }</td>
+										</tr>
+									}
+								</tbody>
+							</table>
+						</div>
+					}
+				</div>
+			</details>
+
+			if vm.KindView {
+				<section class="space-y-2">
+					<h2 class="text-lg font-semibold">{ kindLabel(vm.Kind) } records</h2>
+					if len(vm.Records) > 0 {
+						<p class="rmeta text-xs text-base-content/75">
+							Showing <strong>{ render.FormatInt(int64(vm.RecordStart)) }–{ render.FormatInt(int64(vm.RecordEnd)) }</strong>
+							of <strong>{ render.FormatInt(int64(vm.Total)) }</strong>
+							{ strings.ToLower(kindLabel(vm.Kind)) }
+						</p>
+					} else {
+						<p class="rmeta text-xs text-base-content/75"><strong>0</strong> records</p>
+					}
+					if len(vm.Records) > 0 {
+						<div class="overflow-x-auto bg-base-200 border border-neutral rounded-box">
+							<table class="table table-sm">
+								<thead>
+									<tr>
+										<th>Entity ID</th>
+										<th>Verdict</th>
+										<th>Changed fields</th>
+									</tr>
+								</thead>
+								<tbody>
+									for _, row := range vm.Records {
+										<tr>
+											<td><a class="link link-hover font-mono text-xs" href={ templ.SafeURL(entityHref(row.Kind, row.EntityID)) }>{ row.EntityID }</a></td>
+											<td>
+												if row.Verdict == "unchanged" {
+													<span class="text-base-content/60 text-xs">unchanged</span>
+												} else {
+													<span class={ verdictBadgeClass(row.Verdict) }>{ verdictLabel(row.Verdict, vm.Cross, vm.LiveV, vm.EraV) }</span>
+												}
+											</td>
+											<td class="text-xs">{ changedFieldsText(row.ChangedFields) }</td>
+										</tr>
+									}
+								</tbody>
+							</table>
+						</div>
+					} else {
+						<p class="empty-note text-sm text-base-content/70">No entities compared for this kind with these filters.</p>
+					}
+					if vm.PrevHref != "" || vm.NextHref != "" || vm.Total > 0 {
+						<nav class="pager flex items-center gap-3 text-xs" aria-label="Diff pages">
+							if vm.PrevHref != "" {
+								<a class="btn btn-xs btn-outline border-neutral" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
+							}
+							if vm.NextHref != "" {
+								<a class="btn btn-xs btn-outline border-neutral" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
+							}
+							<span class="pmeta text-base-content/70 font-mono">Page { fmt.Sprintf("%d", vm.Page) } of { fmt.Sprintf("%d", vm.LastPage) }</span>
+						</nav>
+					}
+				</section>
+			} else {
+				for _, sec := range vm.RecordSections {
+					<section class="space-y-2">
+						<h2 class="text-lg font-semibold"><a class="link link-hover" href={ templ.SafeURL(sec.Href) }>{ sec.Label }</a></h2>
+						if len(sec.Rows) > 0 {
+							<details class="text-sm">
+								<summary class="cursor-pointer text-xs text-base-content/75">
+									Showing <strong>{ fmt.Sprintf("%d", len(sec.Rows)) }</strong> of <strong>{ render.FormatInt(int64(sec.Total)) }</strong>
+								</summary>
+								<div class="overflow-x-auto bg-base-200 border border-neutral rounded-box mt-2">
+									<table class="table table-sm">
+										<thead>
+											<tr>
+												<th>Entity ID</th>
+												<th>Verdict</th>
+												<th>Changed fields</th>
+											</tr>
+										</thead>
+										<tbody>
+											for _, row := range sec.Rows {
+												<tr>
+													<td><a class="link link-hover font-mono text-xs" href={ templ.SafeURL(entityHref(row.Kind, row.EntityID)) }>{ row.EntityID }</a></td>
+													<td>
+														if row.Verdict == "unchanged" {
+															<span class="text-base-content/60 text-xs">unchanged</span>
+														} else {
+															<span class={ verdictBadgeClass(row.Verdict) }>{ verdictLabel(row.Verdict, vm.Cross, vm.LiveV, vm.EraV) }</span>
+														}
+													</td>
+													<td class="text-xs">{ changedFieldsText(row.ChangedFields) }</td>
+												</tr>
+											}
+										</tbody>
+									</table>
+								</div>
+							</details>
+							if sec.Browse != "" {
+								<p class="text-xs"><a class="link link-primary" href={ templ.SafeURL(sec.Browse) }>Browse all { render.FormatInt(int64(sec.Total)) } →</a></p>
+							}
+						} else {
+							<p class="empty-note text-sm text-base-content/70">No entities compared for this kind with these filters.</p>
+						}
+					</section>
+				}
+			}
+
+			<details class="text-sm">
+				<summary class="cursor-pointer text-base-content/85 font-semibold">Table census</summary>
+				<div class="space-y-2 mt-2 text-xs text-base-content/75">
+					<p>{ vm.CensusSummary }</p>
+					<p>Skipped ({ fmt.Sprintf("%d", len(vm.Census.Skipped)) }): { vm.SkippedNames }</p>
+					if len(vm.Census.Skipped) > 0 {
+						<ul class="list-disc pl-5">
+							for _, sk := range vm.Census.Skipped {
+								<li>{ sk.Table } — { sk.Reason }</li>
+							}
+						</ul>
+					}
+					if len(vm.Census.TopDeltas) > 0 {
+						<div class="overflow-x-auto bg-base-200 border border-neutral rounded-box">
+							<table class="table table-sm">
+								<thead>
+									<tr>
+										<th>Table (top deltas)</th>
+										<th>Both</th>
+										<th>Changed</th>
+										<th>Live only</th>
+										<th>Other only</th>
+									</tr>
+								</thead>
+								<tbody>
+									for _, d := range vm.Census.TopDeltas {
+										<tr>
+											<td class="font-mono">{ d.Table }</td>
+											<td class="num font-mono">{ render.FormatInt(d.Both) }</td>
+											<td class="num font-mono">{ render.FormatInt(d.Changed) }</td>
+											<td class="num font-mono">{ render.FormatInt(d.OnlyLive) }</td>
+											<td class="num font-mono">{ render.FormatInt(d.OnlyEra) }</td>
+										</tr>
+									}
+								</tbody>
+							</table>
+						</div>
+					}
+				</div>
+			</details>
+
+			<details class="text-sm">
+				<summary class="cursor-pointer text-base-content/85 font-semibold">Where this came from</summary>
+				<div class="space-y-3 mt-2">
+					<div class="overflow-x-auto bg-base-200 border border-neutral rounded-box">
+						<table class="table table-sm">
+							<tbody>
+								for _, row := range vm.ProvRows {
+									<tr>
+										<th class="text-xs text-base-content/70 w-48">{ row.Label }</th>
+										<td class="text-xs font-mono break-all">{ row.Value }</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+					<p class="text-xs text-base-content/70">Caveats that ride along with every value:</p>
+					<ul class="list-disc pl-5 text-xs text-base-content/80">
+						for _, c := range vm.Caveats {
+							<li>{ c }</li>
+						}
+					</ul>
+				</div>
+			</details>
+		</div>
+	}
+}

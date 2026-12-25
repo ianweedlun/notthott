@@ -1,0 +1,120 @@
+package embed
+
+import (
+	"context"
+	"net/http"
+	"strconv"
+
+	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/ianweedlun/notthott/head/internal/platform"
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+// DefaultBuild is the pinned-build fallback used when no statement store is
+// connected (same fallback as the Python head's embed docs page).
+const DefaultBuild = "1.60.1.71619"
+
+// Querier abstracts build metadata lookup for unit tests.
+type Querier interface {
+	QueryBuildMeta(ctx context.Context) (oracle2.BuildMeta, error)
+}
+
+type querierContextKey struct{}
+
+// WithQuerier attaches a custom Querier to ctx (for unit tests).
+func WithQuerier(ctx context.Context, q Querier) context.Context {
+	return context.WithValue(ctx, querierContextKey{}, q)
+}
+
+func getQuerier(ctx context.Context) Querier {
+	if q, ok := ctx.Value(querierContextKey{}).(Querier); ok && q != nil {
+		return q
+	}
+	return nil
+}
+
+// Routes exports the embed surface's HTTP routes.
+func Routes() []platform.Route {
+	return []platform.Route{
+		{Method: http.MethodGet, Pattern: "/embed/tooltips.js", Handler: handleTooltipsJS},
+		{Method: http.MethodHead, Pattern: "/embed/tooltips.js", Handler: handleTooltipsJS},
+		{Method: http.MethodOptions, Pattern: "/embed/tooltips.js", Handler: handleTooltipsOptions},
+		{Method: http.MethodGet, Pattern: "/embed", Handler: handleEmbedDocs},
+	}
+}
+
+func setCORSReadOnly(w http.ResponseWriter) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+}
+
+func handleTooltipsJS(w http.ResponseWriter, r *http.Request) {
+	setCORSReadOnly(w)
+	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	w.Header().Set("Content-Length", strconv.Itoa(len(tooltipsJS)))
+	if r.Method == http.MethodHead {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	_, _ = w.Write([]byte(tooltipsJS))
+}
+
+func handleTooltipsOptions(w http.ResponseWriter, r *http.Request) {
+	setCORSReadOnly(w)
+	w.Header().Set("Access-Control-Allow-Methods", "GET, HEAD")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// KindRow is one row of the five-kinds table on the embed docs page.
+type KindRow struct {
+	Kind   string
+	Plural string
+}
+
+// EmbedViewModel carries the embed docs page data.
+type EmbedViewModel struct {
+	Meta         render.PageMeta
+	BuildVersion string
+	Attribution  string
+	Kinds        []KindRow
+}
+
+var embedKinds = []KindRow{
+	{Kind: "item", Plural: "items"},
+	{Kind: "spell", Plural: "spells"},
+	{Kind: "quest", Plural: "quests"},
+	{Kind: "npc", Plural: "npcs"},
+	{Kind: "object", Plural: "objects"},
+}
+
+func handleEmbedDocs(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	meta := oracle2.BuildMeta{}
+	if q := getQuerier(ctx); q != nil {
+		if m, err := q.QueryBuildMeta(ctx); err == nil {
+			meta = m
+		}
+	} else if pool := platform.PoolFromContext(ctx); pool != nil {
+		if m, err := oracle2.QueryBuildMeta(ctx, pool); err == nil {
+			meta = m
+		}
+	}
+	buildVersion := meta.TargetBuild
+	if buildVersion == "" {
+		buildVersion = DefaultBuild
+	}
+	vm := EmbedViewModel{
+		Meta: render.PageMeta{
+			Title:          "Embed tooltips",
+			Build:          meta.TargetBuild,
+			StatementCount: meta.StatementCount,
+		},
+		BuildVersion: buildVersion,
+		Attribution:  "Data: Notthott · WoW: Forever " + buildVersion,
+		Kinds:        embedKinds,
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := EmbedPage(vm).Render(ctx, w); err != nil {
+		http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
+	}
+}

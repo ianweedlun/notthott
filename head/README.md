@@ -105,6 +105,8 @@ go run ./cmd/reprohash \
 - *Dated note (2026-12-24, S2-FIX):* supersedes the pre-`icon_id` canonical baseline (`348,239` statements / `64,273` entities / `5d6c24660eac80265c73a6cacb403c246a895634a5e6bce5f66f316150e5b874`), adding `32,080` non-null `items.icon_id` statements (`+4,939` icon-only item entities) with `layer = 'client'` and `source = icon_src`.
 - *Dated note (2026-12-24, R1-FIX):* spike baseline `4816a379…` is superseded by the canonical conflict mapping.
 
+- **S4-C data path (decision, 2026-12-24):** `/diff` and `/data-releases` read the held diff artifact read-only (`/home/ian/notthott-data/diff-forever-1601-71619-vs-era-1159.sqlite` via `modernc.org/sqlite`, env `NOTTHOTT_DIFF_DB`) and the release index JSON (`/home/ian/notthott-data/release-index-2026-12-23.json`, env `NOTTHOTT_RELEASE_INDEX`) as a pinned display layer — no diff is recomputed from PostgreSQL; unattached artifacts serve an explicit 503, never fake completeness; `/corrections` reads the append-only audit log (`corrections.jsonl`, env `NOTTHOTT_AUDIT_LOG`).
+
 ### 4. Run the head server
 
 ```bash

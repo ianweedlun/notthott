@@ -1,0 +1,181 @@
+package corrections
+
+import (
+	"fmt"
+
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+templ CorrectionsPage(meta render.PageMeta, params CorrectionParams) {
+	@render.Shell(meta) {
+		<div class="wrap-wide space-y-5">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li>Admin</li>
+					<li>Corrections</li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold tracking-tight">Corrections</h1>
+			<p class="text-sm text-base-content/80 max-w-prose">
+				Structured proposals go in, a human decides, and every decision is appended to an audit log.
+				No value on a record page is ever rewritten in place.
+			</p>
+			<details class="text-xs text-base-content/75">
+				<summary class="cursor-pointer">How this works</summary>
+				<p class="mt-2 max-w-prose">
+					Every proposal is kept permanently; nothing is overwritten; the export itself is not changed.
+					A reviewer sees each proposal first — nothing on the record page changes on its own.
+				</p>
+				<p class="mt-2 max-w-prose">
+					Data source: the append-only corrections audit log (<code>corrections.jsonl</code>; path via
+					<code>NOTTHOTT_AUDIT_LOG</code>, matching the Python head's <code>--audit</code> log).
+				</p>
+			</details>
+			<div class="tabs tabs-boxed bg-base-200 border border-neutral w-fit text-xs">
+				<a class="tab tab-active" href="/corrections">Propose</a>
+				<a class="tab" href="/admin/corrections">Review queue</a>
+			</div>
+			<div class="grid gap-5 md:grid-cols-3">
+				<section class="card bg-base-200 border border-neutral md:col-span-2">
+					<div class="card-body p-4 sm:p-5 space-y-3">
+						<h2 class="card-title text-base">Propose a correction</h2>
+						<p class="text-xs text-base-content/70">One field per proposal. Every submission is recorded with the value it was compared against.</p>
+						<form method="post" action="/corrections" class="space-y-3">
+							<div class="grid gap-3 sm:grid-cols-2">
+								<label class="flex flex-col gap-1 text-xs">
+									<span class="text-base-content/70">Record</span>
+									<select id="f-kind" name="kind" class="select select-xs select-bordered bg-base-100 border-neutral">
+										<option value="item" selected?={ params.Kind == "item" }>Item</option>
+										<option value="spell" selected?={ params.Kind == "spell" }>Spell</option>
+									</select>
+								</label>
+								<label class="flex flex-col gap-1 text-xs">
+									<span class="text-base-content/70">Record ID</span>
+									<input id="f-id" name="id" type="number" min="1" required value={ params.ID } class="input input-xs input-bordered bg-base-100 border-neutral"/>
+								</label>
+								<label class="flex flex-col gap-1 text-xs">
+									<span class="text-base-content/70">Field</span>
+									<input id="f-field" name="field" required value={ params.Field } placeholder="item: description / spell: description" class="input input-xs input-bordered bg-base-100 border-neutral"/>
+								</label>
+								<label class="flex flex-col gap-1 text-xs">
+									<span class="text-base-content/70">Current value <span class="text-base-content/50">optional</span></span>
+									<input id="f-current" name="current" class="input input-xs input-bordered bg-base-100 border-neutral"/>
+								</label>
+								<label class="flex flex-col gap-1 text-xs sm:col-span-2">
+									<span class="text-base-content/70">Proposed value <span class="text-warning">required</span></span>
+									<textarea id="f-proposed" name="proposed" required class="w-full rounded border border-neutral bg-base-100 p-2 text-xs" rows="3"></textarea>
+								</label>
+								<label class="flex flex-col gap-1 text-xs sm:col-span-2">
+									<span class="text-base-content/70">Source <span class="text-warning">required</span></span>
+									<textarea id="f-evidence" name="evidence" required placeholder="URL or quote supporting the change" class="w-full rounded border border-neutral bg-base-100 p-2 text-xs" rows="2"></textarea>
+								</label>
+								<label class="flex flex-col gap-1 text-xs sm:col-span-2">
+									<span class="text-base-content/70">Note <span class="text-base-content/50">optional</span></span>
+									<textarea id="f-notes" name="notes" class="w-full rounded border border-neutral bg-base-100 p-2 text-xs" rows="2"></textarea>
+								</label>
+							</div>
+							<div class="flex flex-wrap items-center gap-3">
+								<button class="btn btn-xs btn-primary" type="submit">Send for review</button>
+								<span class="text-xs text-base-content/60">Nothing is applied on submit. A reviewer sees it first.</span>
+							</div>
+						</form>
+					</div>
+				</section>
+				<aside class="card bg-base-200 border border-neutral">
+					<div class="card-body p-4 sm:p-5 space-y-3">
+						<h2 class="card-title text-base">What happens next</h2>
+						<ol class="text-xs text-base-content/80 space-y-2 list-none">
+							<li><b>1 · Recorded</b> — appended to the audit log with the current value it was compared against.</li>
+							<li><b>2 · Reviewed</b> — a human approves or rejects it, always with a written note.</li>
+							<li><b>3 · Applied at export</b> — approved values only reach the site after the next export cycle, with the new provenance attached.</li>
+						</ol>
+						<p class="text-xs text-base-content/70">The export row is never edited in place, and nothing changes on a record page on its own.</p>
+					</div>
+				</aside>
+			</div>
+		</div>
+	}
+}
+
+templ ErrorPage(meta render.PageMeta, title string, message string) {
+	@render.Shell(meta) {
+		<div class="wrap-detail space-y-4">
+			<h1 class="text-2xl font-semibold tracking-tight">{ title }</h1>
+			<p class="text-sm text-base-content/80 max-w-prose">{ message }</p>
+			<p class="text-sm"><a class="link link-primary" href="/corrections">Back to corrections</a></p>
+		</div>
+	}
+}
+
+templ RecordedPage(vm RecordedViewModel) {
+	@render.Shell(vm.Meta) {
+		<div class="wrap-detail space-y-4">
+			<h1 class="text-2xl font-semibold tracking-tight">Correction recorded</h1>
+			<p class="text-sm"><strong>Audit ID:</strong> <code>{ vm.AuditID }</code></p>
+			<p class="text-sm">
+				{ vm.Kind } { fmt.Sprintf("%d", vm.ID) } / { vm.Field }:
+				{ vm.Current } → <strong>{ vm.Proposed }</strong>
+			</p>
+			<p class="text-xs text-base-content/70">Status: open. It does not change the source database or an oracle.</p>
+			<p class="text-sm">
+				<a class="link link-primary" href="/admin/corrections">Review queue</a> ·
+				<a class="link link-hover" href="/">Search</a>
+			</p>
+		</div>
+	}
+}
+
+templ AdminPage(vm AdminViewModel) {
+	@render.Shell(vm.Meta) {
+		<div class="wrap-wide space-y-4">
+			<h1 class="text-2xl font-semibold tracking-tight">Corrections</h1>
+			if len(vm.Rows) == 0 {
+				<p class="text-sm text-base-content/70">No corrections yet.</p>
+				<p class="text-sm"><a class="link link-primary" href="/corrections">Propose a correction</a></p>
+			} else {
+				<p class="text-xs text-base-content/70">
+					{ fmt.Sprintf("%d", vm.Count) } correction(s); latest review status shown. Audit entries are append-only.
+				</p>
+				<div class="overflow-x-auto bg-base-200 border border-neutral rounded-box">
+					<table class="table table-sm">
+						<thead>
+							<tr>
+								<th>Audit ID</th>
+								<th>Record / field</th>
+								<th>Current → proposed</th>
+								<th>Status</th>
+								<th>Evidence</th>
+								<th>Review</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, row := range vm.Rows {
+								<tr>
+									<td class="font-mono text-xs">{ row.AuditID }</td>
+									<td class="font-mono text-xs">{ row.Record }</td>
+									<td class="text-xs">{ row.Current } → { row.Proposed }</td>
+									<td class="text-xs">{ row.Status }</td>
+									<td class="text-xs">{ row.Evidence }</td>
+									<td>
+										<div class="text-base-content/80">{ row.Review }</div>
+										<form method="post" action={ templ.SafeURL("/admin/corrections/" + row.AuditID + "/review") } class="flex flex-wrap items-center gap-1 mt-1">
+
+											<input type="hidden" name="audit_id" value={ row.AuditID }/>
+											<select name="status" class="select select-xs select-bordered bg-base-100 border-neutral">
+												<option value="approved">approved</option>
+												<option value="rejected">rejected</option>
+											</select>
+											<input name="note" placeholder="note" class="input input-xs input-bordered bg-base-100 border-neutral w-28"/>
+											<button class="btn btn-xs btn-outline border-neutral">Apply</button>
+										</form>
+									</td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				</div>
+			}
+			<p class="text-xs"><a class="link link-hover" href="/corrections">Propose a correction</a></p>
+		</div>
+	}
+}

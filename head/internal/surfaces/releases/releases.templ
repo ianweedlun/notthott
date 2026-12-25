@@ -1,0 +1,329 @@
+package releases
+
+import "github.com/ianweedlun/notthott/head/internal/render"
+
+templ StatePage(vm StateViewModel) {
+	@render.Shell(vm.Meta) {
+		<div class="wrap-wide space-y-4">
+			<h1 class="text-2xl font-semibold tracking-tight">{ vm.Title }</h1>
+			<p class="empty-note text-sm text-base-content/80 max-w-prose">{ vm.Message }</p>
+			if vm.BackHref != "" {
+				<p class="text-sm"><a class="link link-primary" href={ templ.SafeURL(vm.BackHref) }>{ vm.BackLabel }</a></p>
+			}
+		</div>
+	}
+}
+
+templ servedValue(cell *ServedCell) {
+	if cell == nil || !cell.IsCurrent {
+		<span class="text-base-content/60">not checked — not the current release</span>
+	} else if cell.IsMatch {
+		<span>yes</span>
+	} else if cell.IsMismatch {
+		<span><span class="badge badge-xs badge-error">no</span> — { cell.Detail }</span>
+	} else if cell.IsNotRecorded {
+		<span class="badge badge-xs badge-warning">not recorded</span>
+	} else if cell.IsNotChecked {
+		<span class="text-base-content/60">not checked — this server does not serve this layer</span>
+	} else if cell.IsUnverified {
+		<span><span class="badge badge-xs badge-warning">unverified</span> — { cell.Detail }</span>
+	} else {
+		<span class="text-base-content/60">not checked</span>
+	}
+}
+
+templ detailRows(rows []DetailRow) {
+	<table class="table table-sm">
+		<tbody>
+			for _, row := range rows {
+				<tr>
+					<th class="text-xs text-base-content/70 w-48 align-top">{ row.Label }</th>
+					<td class="text-xs">
+						if row.Served != nil {
+							@servedValue(row.Served)
+						} else if row.NotRecord {
+							<span class="badge badge-xs badge-warning">not recorded</span>
+						} else if row.IsCode {
+							<code class="font-mono break-all">{ row.Value }</code>
+						} else {
+							{ row.Value }
+						}
+					</td>
+				</tr>
+			}
+		</tbody>
+	</table>
+}
+
+templ DataReleasesPage(vm DataReleasesViewModel) {
+	@render.Shell(vm.Meta) {
+		<div class="wrap-wide space-y-5">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li>Data releases</li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold tracking-tight">Data releases</h1>
+			<p class="rmeta text-sm text-base-content/80 max-w-prose">
+				Each release pins every input layer; re-pinned on every Forever build re-pin and on every layer re-import.
+				Release ids (vYYYY.M.P) are minted by an operator and never reused.
+				<a class="link link-primary" href={ templ.SafeURL(vm.CookbookHref) }>Data-release cookbook</a>.
+			</p>
+			if vm.Banner.Show {
+				if vm.Banner.Mismatch {
+					<p class="annot-line text-sm text-base-content/80">
+						<span class="badge badge-sm badge-error">Release pins do not match served data</span>
+						<span class="text-base-content/70">{ vm.Banner.Text }</span>
+					</p>
+				} else {
+					<p class="annot-line text-sm text-base-content/80">
+						<span class="text-base-content/70">{ vm.Banner.Text }</span>
+					</p>
+				}
+			}
+			<div class="overflow-x-auto bg-base-200 border border-neutral rounded-box">
+				<table class="table table-sm">
+					<thead>
+						<tr>
+							<th>Release</th>
+							<th>Live build</th>
+							<th>Layers</th>
+							<th>Diff</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, row := range vm.Rows {
+							<tr>
+								<td>
+									<a class="link link-hover font-mono text-xs" href={ templ.SafeURL(row.Href) }>{ row.ID }</a>
+									<br/>
+									<span class="text-base-content/60 text-xs">{ row.CreatedAt }</span>
+								</td>
+								<td class="text-xs">
+									{ row.Version }
+									<br/>
+									<span class="text-base-content/60">{ row.Product }</span>
+								</td>
+								<td class="text-xs">
+									{ row.LayerNames }
+									<br/>
+									<span class="text-base-content/60">{ row.LayerCount }</span>
+								</td>
+								<td class="text-xs">
+									if row.HasDiff {
+										<span class="font-mono">{ row.DiffID }</span>
+									} else {
+										<span class="badge badge-xs badge-warning">not recorded</span>
+									}
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+			<details class="text-sm">
+				<summary class="cursor-pointer text-base-content/85 font-semibold">Where this came from</summary>
+				<p class="text-xs text-base-content/75 mt-2 max-w-prose">
+					Every value on this page comes from the private release metadata index attached to this server
+					(one source: the same record backs the manifest release block and this page). No release id is ever fabricated.
+				</p>
+			</details>
+		</div>
+	}
+}
+
+templ DataReleaseDetailPage(vm DataReleaseDetailViewModel) {
+	@render.Shell(vm.Meta) {
+		<div class="wrap-wide space-y-5">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/data-releases">Data releases</a></li>
+					<li>{ vm.Rel.ID }</li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold tracking-tight">{ vm.Rel.ID }</h1>
+			<p class="rmeta text-xs text-base-content/75">
+				Created { vm.Rel.CreatedAt } · re-pin trigger: { vm.RepinTrigger } · policy: { vm.Policy }
+			</p>
+			<p class="annot-line text-xs text-base-content/80">
+				if vm.StatusBadge == "bad" {
+					<span class="badge badge-xs badge-error">Release pins do not match served data</span>
+					<span class="text-base-content/70">{ vm.StatusLine }</span>
+				} else {
+					<span class="text-base-content/70">{ vm.StatusLine }</span>
+				}
+			</p>
+
+			<section class="space-y-2">
+				<h2 class="text-lg font-semibold">Build pin</h2>
+				<div class="bg-base-200 border border-neutral rounded-box px-2">
+					@detailRows(vm.BuildRows)
+				</div>
+			</section>
+
+			<section class="space-y-2">
+				<h2 class="text-lg font-semibold">Layer pins</h2>
+				if !vm.HasLayers {
+					<p class="empty-note text-sm text-base-content/70">
+						No layer pins recorded. <span class="badge badge-xs badge-warning">not recorded</span>
+					</p>
+				} else {
+					for _, layer := range vm.Layers {
+						<div class="space-y-1">
+							<h3 class="text-sm font-semibold font-mono">{ layer.Title }</h3>
+							<div class="bg-base-200 border border-neutral rounded-box px-2">
+								@detailRows(layer.Rows)
+							</div>
+						</div>
+					}
+				}
+			</section>
+
+			<section class="space-y-2">
+				<h2 class="text-lg font-semibold">Diff artifact</h2>
+				if !vm.HasDiff {
+					<p class="empty-note text-sm text-base-content/70">
+						This release carries no diff artifact. <span class="badge badge-xs badge-warning">not recorded</span>
+					</p>
+				} else {
+					<div class="bg-base-200 border border-neutral rounded-box px-2">
+						@detailRows(vm.DiffRows)
+					</div>
+				}
+			</section>
+
+			<details class="text-sm">
+				<summary class="cursor-pointer text-base-content/85 font-semibold">Where this came from</summary>
+				<div class="text-xs text-base-content/75 mt-2 space-y-2 max-w-prose">
+					<p>
+						This page renders the private release metadata record verbatim — the same record backs the manifest
+						release block. Missing optional values render as 'not recorded' (amber), distinct from 'not applicable'.
+					</p>
+					<p>
+						Matches served compares each pin against what this Go head serves: the served build version comes from
+						the PostgreSQL statement store (which does not carry the client build_key, so the build pin is
+						unverified, never a fabricated match); per-layer SQLite artifacts are not served by the Go head and
+						render not checked; the diff pin is compared by sha256 against the attached held diff artifact.
+					</p>
+				</div>
+			</details>
+		</div>
+	}
+}
+
+templ CookbookPage(vm CookbookViewModel) {
+	@render.Shell(vm.Meta) {
+		<div class="wrap-wide space-y-5">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/data-releases">Data releases</a></li>
+					<li>Cookbook</li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold tracking-tight">Data-release cookbook</h1>
+			<p class="rmeta text-sm text-base-content/80 max-w-prose">
+				Reproducible build pipeline from pinned raw sources to PostgreSQL statements and deterministic content-hash verification.
+			</p>
+			if vm.Notice != "" {
+				<p class="annot-line text-sm text-base-content/80">
+					<span class="badge badge-sm badge-warning">Honest state</span>
+					<span class="text-base-content/70">{ vm.Notice }</span>
+				</p>
+			}
+
+			<section class="card bg-base-200 border border-neutral">
+				<div class="card-body p-4 sm:p-5 space-y-2">
+					<h2 class="card-title text-base">Live database verification</h2>
+					<div class="grid gap-1 text-xs font-mono">
+						<div><span class="text-base-content/60">Target build:</span> <strong>{ vm.ServedBuild }</strong></div>
+						<div><span class="text-base-content/60">Statements in served store:</span> <strong>{ vm.Statements }</strong></div>
+						<div><span class="text-base-content/60">Recorded baseline reprohash (S5b-STACK):</span> <code class="break-all">{ vm.Baseline }</code></div>
+						if vm.HasRepro {
+							<div>
+								<span class="text-base-content/60">Live reprohash:</span>
+								<code class="break-all">{ vm.ReproHash }</code>
+								if vm.BaselineMatch {
+									<span class="badge badge-xs badge-success">match</span>
+								} else {
+									<span class="badge badge-xs badge-warning">differs — baseline needs a dated re-baseline ruling</span>
+								}
+							</div>
+							<div><span class="text-base-content/60">Live counts:</span> { vm.ReproCounts }</div>
+						} else {
+							<div class="text-base-content/60">Live reprohash: unavailable (no database attached)</div>
+						}
+					</div>
+				</div>
+			</section>
+
+			<section class="space-y-2">
+				<h2 class="text-lg font-semibold">Pinned recipes</h2>
+				<ol class="list-decimal pl-5 text-sm space-y-2">
+					for _, step := range vm.Steps {
+						<li>
+							<strong>{ step.Title }</strong>
+							<span class="text-base-content/75">— { step.Detail }</span>
+							if step.Command != "" {
+								<pre class="overflow-x-auto bg-base-300 border border-neutral rounded-box p-2 text-xs font-mono mt-1"><code>{ step.Command }</code></pre>
+							}
+							if step.LinkHref != "" {
+								<a class="link link-primary text-xs" href={ templ.SafeURL(step.LinkHref) }>{ step.LinkText }</a>
+							}
+						</li>
+					}
+				</ol>
+			</section>
+
+			if vm.HasRelease {
+				<section class="space-y-2">
+					<h2 class="text-lg font-semibold">Pinned source layers — { vm.CurrentID }</h2>
+					<div class="overflow-x-auto bg-base-200 border border-neutral rounded-box">
+						<table class="table table-sm">
+							<thead>
+								<tr>
+									<th>Layer</th>
+									<th>Artifact</th>
+									<th>Commit / release</th>
+									<th>Target build</th>
+									<th>sha256</th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, layer := range vm.Layers {
+									<tr>
+										<td class="font-mono text-xs">{ layer.Layer }</td>
+										<td class="font-mono text-xs">
+											<a class="link link-hover" href={ templ.SafeURL(layer.Href) }>{ layer.Artifact }</a>
+										</td>
+										<td class="font-mono text-xs">
+											if layer.Pin != "" {
+												{ layer.Pin }
+											} else {
+												<span class="badge badge-xs badge-warning">not recorded</span>
+											}
+										</td>
+										<td class="font-mono text-xs">{ layer.TargetBuild }</td>
+										<td class="font-mono text-xs break-all">{ layer.SHA256 }</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				</section>
+			}
+
+			<details class="text-sm">
+				<summary class="cursor-pointer text-base-content/85 font-semibold">Where this came from</summary>
+				<p class="text-xs text-base-content/75 mt-2 max-w-prose">
+					Recipes mirror the Go cookbook in <code>head/README.md</code>; the live verification values come from the
+					PostgreSQL statement store; pinned layer rows come from the attached release metadata index. The diff pages
+					read the held diff artifact read-only as a pinned display layer — no diff is recomputed from PostgreSQL.
+					<a class="link link-primary" href="/diff">Open /diff</a>.
+				</p>
+			</details>
+		</div>
+	}
+}
