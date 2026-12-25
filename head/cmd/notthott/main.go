@@ -26,6 +26,7 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/pipeline/questie"
 	_ "github.com/ianweedlun/notthott/head/internal/pipeline/spell"
 	"github.com/ianweedlun/notthott/head/internal/platform"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/apiv1"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/ask"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/corrections"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/coverage"
@@ -112,6 +113,7 @@ func buildApp() *cli.Command {
 						corrections.Routes(),
 						diff.Routes(),
 						releases.Routes(),
+						apiv1.Routes(),
 					)
 					addr := cmd.String("addr")
 					srv := &http.Server{
