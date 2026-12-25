@@ -1,6 +1,7 @@
 package apiv1
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"sort"
@@ -677,57 +678,85 @@ func handleTrainersIndex(w http.ResponseWriter, r *http.Request) {
 		}
 		pageSize = v
 	}
-	rows, total, err := oracle2.QueryTrainersIndex(page, pageSize)
+	api, err := oracle2.QueryTrainersIndexAPI(page, pageSize)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, "trainer_layer_unavailable",
 			"the pinned held oracle export carries no trainer layer in this build")
 		return
 	}
-	if rows == nil {
-		rows = []oracle2.TrainerIndexRow{}
-	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"kind":        "trainer_index",
-		"total":       total,
-		"page":        page,
-		"page_size":   pageSize,
-		"counts":      map[string]int{"trainers": int(total)},
-		"rows":        rows,
-		"layers":      map[string]string{"world:eglink": "available"},
-		"attribution": "world:eglink trainer sample (build-pinned)",
-	})
+	writeJSON(w, http.StatusOK, api)
+}
+
+// spellNameResolver is the optional client-DB capability the trainer record
+// needs to resolve spell names. livePGStore implements it; fixture stores that
+// do not simply yield null names while keeping the same shape.
+type spellNameResolver interface {
+	SpellNames(ctx context.Context, ids []int64) (map[int64]string, error)
+}
+
+// SpellNames resolves spell ids to names through the statement model's
+// v_field_provenance view (the client DB's SpellName table).
+func (l livePGStore) SpellNames(ctx context.Context, ids []int64) (map[int64]string, error) {
+	return oracle2.QuerySpellNames(ctx, l.pool, ids)
 }
 
 func handleTrainerRecord(w http.ResponseWriter, r *http.Request) {
 	rawID := urlParam(r, "npcId")
 	id, valid := parsePathID(rawID, 1)
 	if !valid {
-		writeJSON(w, http.StatusNotFound, map[string]any{"error": "not_found"})
+		// The authored contract and the Python surface both answer 400 for a
+		// non-numeric / zero trainer id.
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_id"})
 		return
 	}
-	row, err := oracle2.QueryTrainerRecord(id)
+	store, ok := resolveStore(r.Context())
+	if !ok {
+		writeError(w, http.StatusServiceUnavailable, "unavailable", "database unavailable")
+		return
+	}
+	ctx := r.Context()
+	info, err := store.BuildInfo(ctx)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, "unavailable", "database unavailable")
+		return
+	}
+	var resolve oracle2.SpellNameResolver
+	if resolver, ok := store.(spellNameResolver); ok {
+		resolve = func(ids []int64) (map[int64]string, error) {
+			return resolver.SpellNames(ctx, ids)
+		}
+	}
+	core, err := oracle2.QueryTrainerRecordCore(id, resolve)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, "trainer_layer_unavailable",
 			"the pinned held oracle export carries no trainer layer in this build")
 		return
 	}
-	if row == nil {
+	if core == nil {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "not_found"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"kind":            "trainer_record",
-		"npc_id":          row.NPCID,
-		"name":            row.Name,
-		"trainer_type":    row.TrainerType,
-		"tradeskill":      row.Tradeskill,
-		"services_count":  row.ServicesCount,
-		"positions_count": row.PositionsCnt,
-		"players":         row.Players,
-		"last_seen":       row.LastSeen,
-		"layer":           row.Layer,
-		"attribution":     "world:eglink trainer sample (build-pinned)",
-	})
+	// The exact Python api payload shape: 16 keys, build/hotfix/exported_at as
+	// schema objects (RecordBase), trainer data from the held oracle.
+	payload := map[string]any{
+		"kind":          "trainer",
+		"id":            id,
+		"availability":  core.Availability,
+		"build":         buildBlock(info),
+		"hotfix":        hotfixBlock(info),
+		"exported_at":   exportedAtValue(info),
+		"fields":        core.Fields,
+		"missing":       core.Missing,
+		"gaps":          core.Gaps,
+		"provenance":    core.Provenance,
+		"recorded":      core.Recorded,
+		"class_trainer": core.ClassTrainer,
+		"trainer_sets":  core.TrainerSets,
+		"annotations":   core.Annotations,
+		"layers":        core.Layers,
+		"attribution":   core.Attribution,
+	}
+	writeJSON(w, http.StatusOK, payload)
 }
 
 func handleCoverage(w http.ResponseWriter, r *http.Request) {
