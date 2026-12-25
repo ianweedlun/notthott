@@ -48,6 +48,16 @@ func (s *overflowGuardStore) FactionQuests(ctx context.Context, factionID int64)
 	return s.fixtureStore.FactionQuests(ctx, factionID)
 }
 
+func (s *overflowGuardStore) ReputationFactions(ctx context.Context) ([]oracle2.ReputationFactionRow, error) {
+	name := "Stormwind"
+	return []oracle2.ReputationFactionRow{{ID: 72, Name: &name, RepQuestCount: 1}}, nil
+}
+
+func (s *overflowGuardStore) QuestReputationRows(ctx context.Context) ([]oracle2.QuestReputationRow, error) {
+	title := "Test Rep Quest"
+	return []oracle2.QuestReputationRow{{ID: 5, Title: &title}}, nil
+}
+
 func TestAPIV1MaxInt64PaginationSafe(t *testing.T) {
 	store := &overflowGuardStore{fixtureStore: newFixtureStore()}
 	router := platform.NewRouter(nil, Routes())
@@ -120,6 +130,34 @@ func TestAPIV1MaxInt64PaginationSafe(t *testing.T) {
 		}
 		if got, ok := tbody["page"].(json.Number); !ok || got.String() != maxStr {
 			t.Errorf("trainers MaxInt64 page = %v, want %s", tbody["page"], maxStr)
+		}
+	}
+
+	// /api/v1/reputation (both view=factions and view=quests) preserves 200 empty-rows + page echo at page=99999 and MaxInt64.
+	for _, repCase := range []struct {
+		target string
+		wantP  string
+	}{
+		{"/api/v1/reputation?page=99999", "99999"},
+		{"/api/v1/reputation?view=quests&page=99999", "99999"},
+		{"/api/v1/reputation?page=" + maxStr, maxStr},
+		{"/api/v1/reputation?view=quests&page=" + maxStr, maxStr},
+	} {
+		rrec := serve(repCase.target)
+		if rrec.Code != http.StatusOK {
+			t.Fatalf("GET %s status = %d, want 200 (body: %s)", repCase.target, rrec.Code, rrec.Body.String())
+		}
+		var rbody map[string]any
+		dec := json.NewDecoder(bytes.NewReader(rrec.Body.Bytes()))
+		dec.UseNumber()
+		if err := dec.Decode(&rbody); err != nil {
+			t.Fatalf("GET %s invalid JSON: %v", repCase.target, err)
+		}
+		if rows, _ := rbody["rows"].([]any); len(rows) != 0 {
+			t.Errorf("GET %s rows len = %d, want 0", repCase.target, len(rows))
+		}
+		if got, ok := rbody["page"].(json.Number); !ok || got.String() != repCase.wantP {
+			t.Errorf("GET %s page = %v, want %s", repCase.target, rbody["page"], repCase.wantP)
 		}
 	}
 }

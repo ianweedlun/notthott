@@ -535,4 +535,44 @@ else
   fail "C8.3 MaxInt64 pagination ($c8_3_res)"
 fi
 
+c8_4_res=$(python3 - "$BASE" <<'PY'
+import json, sys, urllib.error, urllib.request
+base = sys.argv[1]
+max_p = "9223372036854775807"
+cases = [
+    ("/api/v1/reputation?page=99999", 99999),
+    ("/api/v1/reputation?view=quests&page=99999", 99999),
+    (f"/api/v1/reputation?page={max_p}", int(max_p)),
+    (f"/api/v1/reputation?view=quests&page={max_p}", int(max_p)),
+]
+
+def get(url):
+    try:
+        with urllib.request.urlopen(url, timeout=20) as r:
+            return r.status, r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode("utf-8", "replace")
+
+for path, want_page in cases:
+    status, body = get(f"{base}{path}")
+    if status != 200:
+        print(f"api_bad_status:{path}:{status}")
+        sys.exit(0)
+    d = json.loads(body)
+    if d.get("rows") != []:
+        print(f"api_nonempty_rows:{path}")
+        sys.exit(0)
+    if d.get("page") != want_page:
+        print(f"api_bad_page:{path}:{d.get('page')}")
+        sys.exit(0)
+
+print(f"ok:cases={len(cases)}")
+PY
+)
+if [[ "$c8_4_res" == ok:* ]]; then
+  pass "C8.4 /api/v1/reputation both views bounded OOR at 99999 and MaxInt64 (${c8_4_res#ok:})"
+else
+  fail "C8.4 /api/v1/reputation pagination ($c8_4_res)"
+fi
+
 exit "$OVERALL"

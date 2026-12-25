@@ -514,14 +514,16 @@ func handleReputation(w http.ResponseWriter, r *http.Request) {
 	if total > 0 {
 		pages = (total + pageSize - 1) / pageSize
 	}
-	start := (page - 1) * pageSize
 	pageRows := []any{}
-	if start < total {
-		end := start + pageSize
-		if end > total {
-			end = total
+	if !platform.PageOffsetOverflows(page, pageSize) {
+		start := (page - 1) * pageSize
+		if start < total {
+			end := start + pageSize
+			if end > total {
+				end = total
+			}
+			pageRows = rows[start:end]
 		}
-		pageRows = rows[start:end]
 	}
 	payload := map[string]any{
 		"view":      view,
