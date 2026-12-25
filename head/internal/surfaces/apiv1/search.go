@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/ianweedlun/notthott/head/internal/platform"
 	"github.com/ianweedlun/notthott/head/internal/render"
 )
 
@@ -169,7 +170,11 @@ func handleBrowseList(kind string) http.HandlerFunc {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid_filters", "errors": errs})
 			return
 		}
-		res, err := store.Browse(r.Context(), kind, f)
+		queryFilter := f
+		if platform.PageOffsetOverflows(page, pageSize) {
+			queryFilter.Page = 1
+		}
+		res, err := store.Browse(r.Context(), kind, queryFilter)
 		if err != nil {
 			writeError(w, http.StatusServiceUnavailable, "unavailable", "database unavailable")
 			return

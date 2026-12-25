@@ -408,4 +408,131 @@ else
   fail "C8.1 browse out-of-range pagination ($c8_res)"
 fi
 
+c8_2_res=$(python3 - "$BASE" <<'PY'
+import html, re, sys, urllib.error, urllib.parse, urllib.request
+base = sys.argv[1]
+filtered_routes = [
+    "/items", "/quests", "/spells", "/npcs", "/objects",
+    "/dungeons", "/item-sets", "/zones", "/reputation",
+]
+unfiltered_routes = ["/trainers", "/vendors"]
+false_empty = [
+    "This index holds no records in the pinned export",
+    "the export holds none of this kind",
+    "No records in this index",
+    "No dungeons in this index",
+    "No item sets in this index",
+    "No zones in this index",
+    "No factions in this index",
+]
+
+def get(url, hx=False):
+    req = urllib.request.Request(url)
+    if hx:
+        req.add_header("HX-Request", "true")
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return r.status, r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode("utf-8", "replace")
+
+for route in filtered_routes:
+    for hx in (False, True):
+        status, body = get(base + route + "?page=99999&q=zzzznomatch", hx=hx)
+        if status != 404:
+            print(f"bad_status:{route}:hx={hx}:{status}")
+            sys.exit(0)
+        if "requested page 99999 is beyond the last page 1" not in body:
+            print(f"missing_oor_wording:{route}:hx={hx}")
+            sys.exit(0)
+        for bad in false_empty:
+            if bad in body:
+                print(f"false_export_empty:{route}:hx={hx}:{bad}")
+                sys.exit(0)
+        if hx and "<!DOCTYPE html>" in body:
+            print(f"hx_full_shell:{route}")
+            sys.exit(0)
+        p1_status, p1_body = get(base + route + "?page=1&q=zzzznomatch", hx=hx)
+        if p1_status != 200 or "match these filters" not in p1_body:
+            print(f"bad_page1_filtered:{route}:hx={hx}:{p1_status}")
+            sys.exit(0)
+
+for route in unfiltered_routes:
+    status, body = get(base + route + "?page=99999&q=zzzznomatch")
+    if status != 404:
+        print(f"bad_status:{route}:{status}")
+        sys.exit(0)
+    if "This index holds no records in the pinned export" in body:
+        print(f"false_export_empty:{route}")
+        sys.exit(0)
+
+print(f"ok:filtered={len(filtered_routes)},hx=1,unfiltered={len(unfiltered_routes)}")
+PY
+)
+if [[ "$c8_2_res" == ok:* ]]; then
+  pass "C8.2 filtered-zero OOR full+HX honest 404 + page=1 filtered-empty (${c8_2_res#ok:})"
+else
+  fail "C8.2 filtered-zero OOR ($c8_2_res)"
+fi
+
+c8_3_res=$(python3 - "$BASE" <<'PY'
+import json, re, sys, urllib.error, urllib.request
+base = sys.argv[1]
+max_p = "9223372036854775807"
+html_routes = [
+    "/items", "/quests", "/spells", "/npcs", "/objects",
+    "/dungeons", "/item-sets", "/trainers", "/vendors",
+    "/zones", "/reputation",
+]
+leak_tokens = ("OFFSET must not be negative", "SQLSTATE", "database error", "vendor_layer_unavailable")
+
+def get(url):
+    try:
+        with urllib.request.urlopen(url, timeout=20) as r:
+            return r.status, r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode("utf-8", "replace")
+
+for route in html_routes:
+    status, body = get(f"{base}{route}?page={max_p}")
+    if status != 404:
+        print(f"html_bad_status:{route}:{status}")
+        sys.exit(0)
+    for tok in leak_tokens:
+        if tok in body:
+            print(f"html_leak:{route}:{tok}")
+            sys.exit(0)
+    if f"requested page {max_p} is beyond the last page" not in body:
+        print(f"html_missing_oor:{route}")
+        sys.exit(0)
+
+for ep in ("/api/v1/items", "/api/v1/quests"):
+    status, body = get(f"{base}{ep}?page={max_p}")
+    if status != 404:
+        print(f"api_bad_status:{ep}:{status}")
+        sys.exit(0)
+    d = json.loads(body)
+    if d.get("error") != "page_not_found":
+        print(f"api_bad_error:{ep}:{d}")
+        sys.exit(0)
+
+for ep in ("/api/v1/vendors", "/api/v1/trainers", "/api/v1/factions/72/quests"):
+    status, body = get(f"{base}{ep}?page={max_p}")
+    if status != 200:
+        print(f"api_bad_status:{ep}:{status}")
+        sys.exit(0)
+    d = json.loads(body)
+    if d.get("rows") != []:
+        print(f"api_nonempty_rows:{ep}")
+        sys.exit(0)
+
+print(f"ok:html={len(html_routes)},api=5")
+PY
+)
+if [[ "$c8_3_res" == ok:* ]]; then
+  pass "C8.3 MaxInt64 bounded OOR across 11 HTML + 5 API routes (${c8_3_res#ok:})"
+else
+  fail "C8.3 MaxInt64 pagination ($c8_3_res)"
+fi
+
 exit "$OVERALL"

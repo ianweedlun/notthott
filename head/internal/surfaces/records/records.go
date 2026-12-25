@@ -459,6 +459,11 @@ func handleBrowse(kind string) http.HandlerFunc {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		requestedPage := filter.Page
+		queryFilter := filter
+		if platform.PageOffsetOverflows(requestedPage, filter.PageSize) {
+			queryFilter.Page = 1
+		}
 
 		var (
 			meta oracle2.BuildMeta
@@ -472,7 +477,7 @@ func handleBrowse(kind string) http.HandlerFunc {
 				opts, err = q.QueryBrowseOptions(r.Context(), kind)
 			}
 			if err == nil {
-				res, err = q.QueryBrowseRecords(r.Context(), kind, filter)
+				res, err = q.QueryBrowseRecords(r.Context(), kind, queryFilter)
 			}
 		} else {
 			pool := platform.PoolFromContext(r.Context())
@@ -485,11 +490,11 @@ func handleBrowse(kind string) http.HandlerFunc {
 				opts, err = oracle2.QueryBrowseOptions(r.Context(), pool, kind)
 			}
 			if err == nil {
-				res, err = oracle2.QueryBrowseRecords(r.Context(), pool, kind, filter)
+				res, err = oracle2.QueryBrowseRecords(r.Context(), pool, kind, queryFilter)
 			}
 		}
 		if err != nil {
-			http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+			http.Error(w, "database error", http.StatusInternalServerError)
 			return
 		}
 
@@ -497,7 +502,10 @@ func handleBrowse(kind string) http.HandlerFunc {
 		// empty state: that would claim the pinned export holds none of this
 		// kind. Match the API's page_not_found policy with an honest 404.
 		lastPage := browseLastPage(res.Total, res.PageSize)
-		if res.Page > lastPage {
+		if requestedPage > lastPage {
+			hasFilters := filter.Query != "" || filter.Quality != "" || filter.Slot != "" ||
+				filter.Zone != "" || filter.Side != "" ||
+				filter.LevelMin != nil || filter.LevelMax != nil || filter.LevelUnknown
 			validHref := browsePageHref(km.Plural, filter, lastPage)
 			pageMeta := render.PageMeta{
 				Title:          km.Label,
@@ -507,10 +515,10 @@ func handleBrowse(kind string) http.HandlerFunc {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusNotFound)
 			if r.Header.Get("HX-Request") == "true" {
-				_ = OutOfRangeResults(km, res.Page, lastPage, validHref, res.Total > 0).Render(r.Context(), w)
+				_ = OutOfRangeResults(km, requestedPage, lastPage, validHref, res.Total > 0, hasFilters).Render(r.Context(), w)
 				return
 			}
-			_ = OutOfRangePage(pageMeta, km, res.Page, lastPage, validHref, res.Total > 0).Render(r.Context(), w)
+			_ = OutOfRangePage(pageMeta, km, requestedPage, lastPage, validHref, res.Total > 0, hasFilters).Render(r.Context(), w)
 			return
 		}
 

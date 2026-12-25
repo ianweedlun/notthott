@@ -251,7 +251,11 @@ func handleVendors(w http.ResponseWriter, r *http.Request) {
 		store = poolIndexStore{pool: pool}
 	}
 	page, pageSize := parseIndexPage(r)
-	rows, total, err := store.VendorsIndex(r.Context(), page, pageSize)
+	queryPage := page
+	if platform.PageOffsetOverflows(page, pageSize) {
+		queryPage = 1
+	}
+	rows, total, err := store.VendorsIndex(r.Context(), queryPage, pageSize)
 	if err != nil {
 		writeUnavailable(w, r, "vendors", "Vendors unavailable", "vendor_layer_unavailable",
 			"Vendor stock unavailable (vendor_layer_unavailable) — the statement model carries no vendor layer in this build.")
@@ -312,7 +316,11 @@ func handleTrainers(w http.ResponseWriter, r *http.Request) {
 		store = poolIndexStore{pool: pool}
 	}
 	page, pageSize := parseIndexPage(r)
-	rows, total, err := store.TrainersIndex(page, pageSize)
+	queryPage := page
+	if platform.PageOffsetOverflows(page, pageSize) {
+		queryPage = 1
+	}
+	rows, total, err := store.TrainersIndex(queryPage, pageSize)
 	if err != nil {
 		writeUnavailable(w, r, "trainers", "Trainers unavailable", "trainer_layer_unavailable",
 			"Trainer layer unavailable (trainer_layer_unavailable) — the pinned held oracle export carries no trainer layer in this build.")

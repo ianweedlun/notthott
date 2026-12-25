@@ -2,6 +2,7 @@ package zones
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -26,6 +27,12 @@ func (s *stubZonesQuerier) QueryZoneBrowseOptions(context.Context) (oracle2.Zone
 }
 
 func (s *stubZonesQuerier) QueryZonesBrowse(_ context.Context, f oracle2.ZoneBrowseFilter) (oracle2.ZoneBrowseResult, error) {
+	if (f.Page-1)*f.PageSize < 0 {
+		return oracle2.ZoneBrowseResult{}, errors.New("ERROR: OFFSET must not be negative (SQLSTATE 2201X)")
+	}
+	if f.Query == "zzzznomatch" {
+		return oracle2.ZoneBrowseResult{Total: 0, Page: f.Page, PageSize: f.PageSize}, nil
+	}
 	// Realistic stub: pages past the last page return zero rows while the true
 	// total is still reported, as the live query does.
 	out := oracle2.ZoneBrowseResult{Total: s.total, Page: f.Page, PageSize: f.PageSize}
@@ -150,5 +157,58 @@ func TestZonesBelowRangePageStillBadRequest(t *testing.T) {
 		if rec.Code != http.StatusBadRequest {
 			t.Errorf("GET %s status = %d, want 400", target, rec.Code)
 		}
+	}
+}
+
+func TestZonesFilteredZeroOutOfRangeAndMaxInt64(t *testing.T) {
+	q := &stubZonesQuerier{
+		meta:  oracle2.BuildMeta{TargetBuild: "1.60.1.71619", StatementCount: 573612},
+		rows:  []oracle2.ZoneBrowseRow{{ID: "44", Name: "Duskwood", State: "normal"}},
+		total: 120,
+	}
+
+	for _, hx := range []bool{false, true} {
+		rec := zoneRun(q, "/zones?page=99999&q=zzzznomatch", hx)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("filtered OOR (hx=%v) status = %d, want 404", hx, rec.Code)
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, "requested page 99999 is beyond the last page 1") {
+			t.Errorf("filtered OOR (hx=%v) missing page/last-page wording", hx)
+		}
+		if strings.Contains(body, "This index holds no records in the pinned export") ||
+			strings.Contains(body, "the export holds none of this kind") {
+			t.Errorf("filtered OOR (hx=%v) emitted false export-empty claim", hx)
+		}
+		if !strings.Contains(body, "No zones match these filters") {
+			t.Errorf("filtered OOR (hx=%v) missing filtered-empty copy", hx)
+		}
+		doc := semtest.ParseHTML(t, body)
+		href, _ := doc.Find("a.link-primary").First().Attr("href")
+		if href != "/zones?page=1&q=zzzznomatch" {
+			t.Errorf("filtered OOR (hx=%v) link href = %q, want /zones?page=1&q=zzzznomatch", hx, href)
+		}
+		p1 := zoneRun(q, href, false)
+		if p1.Code != http.StatusOK || !strings.Contains(p1.Body.String(), "No zones match these filters") {
+			t.Errorf("filtered OOR recovery link %s failed: status=%d", href, p1.Code)
+		}
+	}
+
+	for _, p := range []string{"9223372036854775807", "184467440737095518"} {
+		rec := zoneRun(q, "/zones?page="+p, false)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("GET /zones?page=%s status = %d, want 404", p, rec.Code)
+		}
+		body := rec.Body.String()
+		if strings.Contains(body, "OFFSET must not be negative") || strings.Contains(body, "SQLSTATE") || strings.Contains(body, "database error") {
+			t.Errorf("GET /zones?page=%s leaked SQL/driver text", p)
+		}
+		if !strings.Contains(body, "requested page "+p+" is beyond the last page 3") {
+			t.Errorf("GET /zones?page=%s missing requested-page wording", p)
+		}
+	}
+
+	if bad := zoneRun(q, "/zones?page=9223372036854775808", false); bad.Code != http.StatusBadRequest {
+		t.Errorf("GET /zones?page=MaxInt64+1 status = %d, want 400", bad.Code)
 	}
 }

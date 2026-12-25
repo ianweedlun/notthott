@@ -2,6 +2,7 @@ package layerindex
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -15,13 +16,21 @@ type stubIndexStore struct {
 	meta         oracle2.BuildMeta
 	vendorRows   []oracle2.VendorIndexRow
 	vendorTotal  int64
+	vendorErr    error
 	trainerRows  []oracle2.TrainerIndexRow
 	trainerTotal int64
+	trainerErr   error
 }
 
 func (s *stubIndexStore) BuildMeta(context.Context) (oracle2.BuildMeta, error) { return s.meta, nil }
 
 func (s *stubIndexStore) VendorsIndex(_ context.Context, page, pageSize int) ([]oracle2.VendorIndexRow, int64, error) {
+	if (page-1)*pageSize < 0 {
+		return nil, 0, errors.New("ERROR: OFFSET must not be negative (SQLSTATE 2201X)")
+	}
+	if s.vendorErr != nil {
+		return nil, 0, s.vendorErr
+	}
 	// Realistic stub: pages past the last page return zero rows while the true
 	// total is still reported, as the live query does.
 	if s.vendorTotal > 0 && int64(page) > int64(indexLastPage(s.vendorTotal, pageSize)) {
@@ -34,6 +43,12 @@ func (s *stubIndexStore) VendorsIndex(_ context.Context, page, pageSize int) ([]
 }
 
 func (s *stubIndexStore) TrainersIndex(page, pageSize int) ([]oracle2.TrainerIndexRow, int64, error) {
+	if (page-1)*pageSize < 0 {
+		return nil, 0, errors.New("ERROR: OFFSET must not be negative (SQLSTATE 2201X)")
+	}
+	if s.trainerErr != nil {
+		return nil, 0, s.trainerErr
+	}
 	if s.trainerTotal > 0 && int64(page) > int64(indexLastPage(s.trainerTotal, pageSize)) {
 		return nil, s.trainerTotal, nil
 	}
@@ -162,5 +177,50 @@ func TestIndexMalformedOrBelowRangePageStillDefaultsToOne(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Errorf("%s status = %d, want 200 (existing default-to-page-1 handling preserved)", tc.name, rec.Code)
 		}
+	}
+}
+
+func TestIndexMaxInt64AndLayerUnavailableDistinct(t *testing.T) {
+	store := newLayerStore()
+	for _, tc := range []struct {
+		name    string
+		handler http.HandlerFunc
+		base    string
+	}{
+		{"trainers", handleTrainers, "/trainers"},
+		{"vendors", handleVendors, "/vendors"},
+	} {
+		for _, p := range []string{"9223372036854775807", "153722867280912932"} {
+			rec := layerGet(tc.handler, store, tc.base+"?page="+p)
+			if rec.Code != http.StatusNotFound {
+				t.Fatalf("%s page=%s status = %d, want 404", tc.name, p, rec.Code)
+			}
+			body := rec.Body.String()
+			if strings.Contains(body, "OFFSET must not be negative") || strings.Contains(body, "SQLSTATE") {
+				t.Errorf("%s page=%s leaked SQL/driver text", tc.name, p)
+			}
+			if !strings.Contains(body, "requested page "+p+" is beyond the last page 2") {
+				t.Errorf("%s page=%s missing requested-page wording", tc.name, p)
+			}
+		}
+
+		// MaxInt64+1 falls back to page 1 (layerindex existing non-integer handling).
+		if ok := layerGet(tc.handler, store, tc.base+"?page=9223372036854775808"); ok.Code != http.StatusOK {
+			t.Errorf("%s page=MaxInt64+1 status = %d, want 200", tc.name, ok.Code)
+		}
+	}
+
+	// Honest service outage: when vendor layer is genuinely unavailable (error),
+	// even MaxInt64 returns 503 vendor_layer_unavailable, never a manufactured 404.
+	outage := &stubIndexStore{
+		meta:      oracle2.BuildMeta{TargetBuild: "1.60.1.71619"},
+		vendorErr: errors.New("vendor layer missing"),
+	}
+	vout := layerGet(handleVendors, outage, "/vendors?page=9223372036854775807")
+	if vout.Code != http.StatusServiceUnavailable {
+		t.Fatalf("vendors outage page=MaxInt64 status = %d, want 503", vout.Code)
+	}
+	if !strings.Contains(vout.Body.String(), "vendor_layer_unavailable") {
+		t.Error("vendors outage missing vendor_layer_unavailable")
 	}
 }

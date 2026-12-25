@@ -364,6 +364,11 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	requestedPage := filter.Page
+	queryFilter := filter
+	if platform.PageOffsetOverflows(requestedPage, filter.PageSize) {
+		queryFilter.Page = 1
+	}
 	var (
 		meta oracle2.BuildMeta
 		opts oracle2.ZoneBrowseOptions
@@ -375,7 +380,7 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 			opts, err = q.QueryZoneBrowseOptions(r.Context())
 		}
 		if err == nil {
-			res, err = q.QueryZonesBrowse(r.Context(), filter)
+			res, err = q.QueryZonesBrowse(r.Context(), queryFilter)
 		}
 	} else {
 		pool := platform.PoolFromContext(r.Context())
@@ -388,27 +393,28 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 			opts, err = oracle2.QueryZoneBrowseOptions(r.Context(), pool)
 		}
 		if err == nil {
-			res, err = oracle2.QueryZonesBrowse(r.Context(), pool, filter)
+			res, err = oracle2.QueryZonesBrowse(r.Context(), pool, queryFilter)
 		}
 	}
 	if err != nil {
-		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "database error", http.StatusInternalServerError)
 		return
 	}
 	// Out-of-range pages get the honest 404 out-of-range state instead of the
 	// ordinary zero-results empty state (which would falsely claim the export
 	// holds no zones).
 	lastPage := zoneLastPage(res.Total, res.PageSize)
-	if res.Page > lastPage {
+	if requestedPage > lastPage {
+		hasFilters := filter.Query != "" || filter.State != "" || filter.Continent != ""
 		validHref := browseHref(filter, lastPage)
 		pageMeta := render.PageMeta{Title: "Zones", Build: meta.TargetBuild, StatementCount: meta.StatementCount}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusNotFound)
 		if r.Header.Get("HX-Request") == "true" {
-			_ = OutOfRangeResults(res.Page, lastPage, validHref, res.Total > 0).Render(r.Context(), w)
+			_ = OutOfRangeResults(requestedPage, lastPage, validHref, res.Total > 0, hasFilters).Render(r.Context(), w)
 			return
 		}
-		_ = OutOfRangePage(pageMeta, res.Page, lastPage, validHref, res.Total > 0).Render(r.Context(), w)
+		_ = OutOfRangePage(pageMeta, requestedPage, lastPage, validHref, res.Total > 0, hasFilters).Render(r.Context(), w)
 		return
 	}
 	controls, hasFilters := buildControls(opts, filter)

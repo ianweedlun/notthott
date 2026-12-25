@@ -100,7 +100,7 @@ templ BrowseResults(vm BrowseViewModel) {
 	</div>
 }
 
-templ OutOfRangePage(meta render.PageMeta, page int, lastPage int, validHref string, hasRecords bool) {
+templ OutOfRangePage(meta render.PageMeta, page int, lastPage int, validHref string, hasRecords bool, hasFilters bool) {
 	@render.Shell(meta) {
 		<div class="wrap-detail space-y-4">
 			<div class="breadcrumbs text-xs text-base-content/70">
@@ -110,20 +110,22 @@ templ OutOfRangePage(meta render.PageMeta, page int, lastPage int, validHref str
 				</ul>
 			</div>
 			<h1 class="text-2xl font-semibold">Page not available</h1>
-			@OutOfRangeResults(page, lastPage, validHref, hasRecords)
+			@OutOfRangeResults(page, lastPage, validHref, hasRecords, hasFilters)
 		</div>
 	}
 }
 
-templ OutOfRangeResults(page int, lastPage int, validHref string, hasRecords bool) {
+templ OutOfRangeResults(page int, lastPage int, validHref string, hasRecords bool, hasFilters bool) {
 	<div id="browse-results" class="space-y-4">
 		<p class="text-sm text-base-content/80">Out of range — requested page { fmt.Sprintf("%d", page) } is beyond the last page { fmt.Sprintf("%d", lastPage) }.</p>
 		if hasRecords {
 			<p class="text-sm text-base-content/75">This index holds records; this page number is just past its end.</p>
+		} else if hasFilters {
+			<p class="text-sm text-base-content/75">No zones match these filters; page 1 is the only valid page.</p>
 		} else {
 			<p class="text-sm text-base-content/75">This index holds no records in the pinned export; page 1 is the only valid page.</p>
 		}
-		<p>
+		<p class="flex flex-wrap items-center gap-4">
 			<a class="link link-primary" href={ templ.SafeURL(validHref) }>
 				if hasRecords {
 					Go to the last page ({ fmt.Sprintf("%d", lastPage) })
@@ -131,6 +133,9 @@ templ OutOfRangeResults(page int, lastPage int, validHref string, hasRecords boo
 					Go to page 1
 				}
 			</a>
+			if !hasRecords && hasFilters {
+				<a class="link link-hover text-sm text-base-content/75" href="/zones">Clear filters</a>
+			}
 		</p>
 	</div>
 }
