@@ -92,10 +92,12 @@ SELECT c.entity_id, c.value_json::text, c.layer, COALESCE(c.target_build, ''),
 				}
 				cAmt := reputationArrayAmount(cVal, factionID)
 				wAmt := reputationArrayAmount(wVal, factionID)
-				if cAmt == nil && wAmt == nil {
-					continue
-				}
-				if cAmt != nil && wAmt != nil && *cAmt == *wAmt {
+				// Canonical reputation conflict rule: count quests whose served/chosen
+				// reputation_rewards row rewards this faction (wAmt != nil) and carries
+				// a conflict_with_layer ledger conflict marker, matching
+				// faction.conflict_quest_count (e.g. 658 for Stormwind) across
+				// headline, summary table, alt, gap, and drawer.
+				if wAmt == nil {
 					continue
 				}
 				conflictedQuests[qid] = true
@@ -198,6 +200,9 @@ SELECT q.entity_id,
 	}
 
 	total := len(rewards)
+	if total == 0 && counts.QuestCount > 0 {
+		total = counts.QuestCount
+	}
 	shownRewards := rewards
 	if len(shownRewards) > viewCapRep {
 		shownRewards = shownRewards[:viewCapRep]
@@ -207,6 +212,9 @@ SELECT q.entity_id,
 		rowsOut = append(rowsOut, rr.row)
 	}
 	conflictsTotal := len(conflicts)
+	if conflictsTotal == 0 && counts.ConflictCount > 0 {
+		conflictsTotal = counts.ConflictCount
+	}
 	shownConflicts := conflicts
 	if len(shownConflicts) > viewRepConflictCap {
 		shownConflicts = shownConflicts[:viewRepConflictCap]

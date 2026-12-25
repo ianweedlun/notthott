@@ -18,6 +18,8 @@
 #      or client-71542 attribution.
 #   C4 cookbook rebuild/reprohash recorded and matching; D1 conflict/provenance
 #      gates intact; the ask-support statement kinds the rebuild adds are present.
+#   C7 reputation-consistency: /ask and /api/v1/ask "Stormwind reputation"
+#      headline == body == table == view.alt == view.gaps == drawer count (658).
 set -euo pipefail
 
 BASE="${BASE:-http://127.0.0.1:8123}"
@@ -202,6 +204,54 @@ if [[ -n "${BIN:-}" && -x "${BIN}" ]]; then
   else
     fail "C4.6 reprohash --dsn=$rh (want $WANT_HASH)"
   fi
+fi
+
+# --- C7: Stormwind reputation headline == alt/gap/drawer count consistency ---
+c7_res=$(python3 - "$env" "$html" <<'PY'
+import json, re, sys
+raw_json, raw_html = sys.argv[1], sys.argv[2]
+try:
+    d = json.loads(raw_json)
+except Exception as e:
+    print(f"json_err={e}")
+    sys.exit(0)
+v = d.get("view") or {}
+main = d.get("main") or ""
+body = d.get("body") or ""
+alt = v.get("alt") or ""
+ct = v.get("conflicts_total")
+gap = None
+for g in (v.get("gaps") or []):
+    if g.get("code") == "rep_reward_conflicts":
+        gap = g.get("count")
+
+def rx1(pat, s):
+    m = re.search(pat, s)
+    return int(m.group(1)) if m else None
+
+counts = {
+    "api_main": rx1(r"(\d+) per-faction conflicts", main),
+    "api_body_disagree": rx1(r"(\d+) quest\(s\) disagree", body),
+    "api_body_gap": rx1(r"rep_reward_conflicts \((\d+)\)", body),
+    "api_alt": rx1(r"(\d+) per-faction conflicts", alt),
+    "api_gap": gap,
+    "api_drawer": ct,
+    "html_table": rx1(r">conflict_count</th><td[^>]*>\s*(\d+)\s*<", raw_html),
+    "html_main": rx1(r"Stormwind: \d+ rep quests \((\d+) per-faction conflicts\)", raw_html),
+    "html_gap": rx1(r"rep_reward_conflicts \((\d+)\)", raw_html),
+    "html_drawer": rx1(r"Per-faction reward conflicts \((\d+)\)", raw_html),
+}
+vals = set(counts.values())
+if None in vals or len(vals) != 1:
+    print("mismatch:" + ",".join(f"{k}={val}" for k, val in sorted(counts.items())))
+else:
+    print(f"ok:{next(iter(vals))}")
+PY
+)
+if [[ "$c7_res" == ok:* ]]; then
+  pass "C7.1 reputation-consistency all surfaces agree (${c7_res#ok:})"
+else
+  fail "C7.1 reputation-consistency ($c7_res)"
 fi
 
 exit "$OVERALL"
