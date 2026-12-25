@@ -12,7 +12,8 @@
     "Re-baseline 2026-12-23 (dated amendment, Parity Slice 3 t_2d5af55c): +1 'Trainers' nav word across /, /ask, /quests/5 (472->473), /npcs/2671 (280->281), /items/19019 (439->440), /items/733 (396->397), /vendors/66 (359->360); added /trainers/542 (205 reading, 507 hidden, 712 dom).",
     "Re-baseline 2026-12-23 (dated §17 amendment, amy t_ab88f58e / dwight co-sign t_a6b79dad + post-#174 re-integration t_11e03904): Diff + Data releases nav links + Data release provenance line (+13/+14 feature words, QA-UX-ROUND-35 / t_a6cafe96) combined with Vendors/Trainers nav links (+2) and shared client_build dict-repr fix (-14/-21 on /items/19019, /items/733): /quests/5 473->487, /npcs/2671 281->295, /items/19019 440->440 (hidden 239->218), /items/733 397->397 (hidden 234->213), /ask item level 144->158, /ask Uldaman 143->157, / 221->235, /vendors/66 360->374, /trainers/542 205->219; /zones/44 600 map-label cap + S0 baseline untouched.",
     "Re-baseline 2026-12-24 (dated amendment, annotation layer-2 pilot t_43c39d8f): /vendors/66 374->654 reading (hidden 155->189, dom 529->843, closed_details stays 1) — legitimate owner-ruled R1 layer-2 annot:foreverdb-addon section (vp 21 entries / vlim 1 entry, layer provenance + honesty line + not-imported note) and the annotation drawer row; measured on the full response with --oracle oracle-v1.4-2026-12-23 --annot-foreverdb-db annot-foreverdb-c739c0ab; still under the 800-word reading cap; gate semantics unchanged ('no increase' re-anchored to the new measured value).",
-    "Re-baseline 2026-12-24 (dated §17 ruling t_3a4311a8, dwight rule + amy co-sign AGREE, QA-UX-ROUND-50 YELLOW-1): /vendors/66 654->665 reading (dom 843->854, hidden 189 unchanged, closed_details stays 1) — 11-word --release-index footer line ('Data release v2026.12.2 · every input layer pinned', t_b57d1279); prior t_43c39d8f anchor was measured without --release-index; re-measured live on deployed 28c8dee3; 800-word reading cap NOT breached; gate semantics unchanged ('no increase' re-anchored to 665)."
+    "Re-baseline 2026-12-24 (dated §17 ruling t_3a4311a8, dwight rule + amy co-sign AGREE, QA-UX-ROUND-50 YELLOW-1): /vendors/66 654->665 reading (dom 843->854, hidden 189 unchanged, closed_details stays 1) — 11-word --release-index footer line ('Data release v2026.12.2 · every input layer pinned', t_b57d1279); prior t_43c39d8f anchor was measured without --release-index; re-measured live on deployed 28c8dee3; 800-word reading cap NOT breached; gate semantics unchanged ('no increase' re-anchored to 665).",
+    "Re-baseline 2026-12-24 (S4-C, bender): added /diff (reading 238, dom 1687, hidden 1449, 9 closed details) and /data-releases (reading 183, dom 230, hidden 47, 2 closed details), measured on the Go head at 127.0.0.1:8200 against the S5b-STACK PostgreSQL DB (105,039 entities / 573,612 statements / 5,560 qualifiers / reprohash 32c12b4c5dfab0533e597772db5b9f8036b9afe02a341cdb367f4d281d3e2530) and the held diff artifact /home/ian/notthott-data/diff-forever-1601-71619-vs-era-1159.sqlite. Both are guard rows at the universal 800-word cap; no existing baseline was changed."
   ],
   "routes": [
     {
@@ -179,6 +180,36 @@
         "closed_details": 2
       },
       "max_reading": 219,
+      "max_map_label_words": 0,
+      "max_dom": null
+    },
+    {
+      "route": "/diff",
+      "gate_type": "guard",
+      "after": null,
+      "now": {
+        "reading": 238,
+        "map_label_words": 0,
+        "hidden_in_closed_details": 1449,
+        "dom": 1687,
+        "closed_details": 9
+      },
+      "max_reading": 800,
+      "max_map_label_words": 0,
+      "max_dom": null
+    },
+    {
+      "route": "/data-releases",
+      "gate_type": "guard",
+      "after": null,
+      "now": {
+        "reading": 183,
+        "map_label_words": 0,
+        "hidden_in_closed_details": 47,
+        "dom": 230,
+        "closed_details": 2
+      },
+      "max_reading": 800,
       "max_map_label_words": 0,
       "max_dom": null
     }

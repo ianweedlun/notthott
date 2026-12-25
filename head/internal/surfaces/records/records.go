@@ -1,0 +1,1215 @@
+package records
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/ianweedlun/notthott/head/internal/platform"
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+// Querier abstracts record browse and detail DB lookups for unit tests.
+type Querier interface {
+	QueryBuildMeta(ctx context.Context) (oracle2.BuildMeta, error)
+	QueryBrowseOptions(ctx context.Context, kind string) (oracle2.BrowseOptions, error)
+	QueryBrowseRecords(ctx context.Context, kind string, f oracle2.BrowseFilter) (oracle2.BrowseResult, error)
+	QueryEntityExists(ctx context.Context, kind, entityID string) (bool, error)
+	QueryFieldProvenance(ctx context.Context, kind, entityID string) ([]oracle2.FieldRow, error)
+	QueryEntityStatements(ctx context.Context, kind, entityID string) ([]oracle2.StatementRow, error)
+	ResolveEntityNames(ctx context.Context, refs []oracle2.EntityRef) (map[oracle2.EntityRef]string, error)
+}
+
+type querierContextKey struct{}
+
+// WithQuerier attaches a custom Querier to ctx (for unit tests).
+func WithQuerier(ctx context.Context, q Querier) context.Context {
+	return context.WithValue(ctx, querierContextKey{}, q)
+}
+
+func getQuerier(ctx context.Context) (Querier, bool) {
+	if q, ok := ctx.Value(querierContextKey{}).(Querier); ok && q != nil {
+		return q, true
+	}
+	return nil, false
+}
+
+// Routes exports the records surface's HTTP routes (items, quests, npcs, objects).
+func Routes() []platform.Route {
+	return []platform.Route{
+		{Method: http.MethodGet, Pattern: "/items", Handler: handleBrowse("item")},
+		{Method: http.MethodGet, Pattern: "/spells", Handler: handleBrowse("spell")},
+		{Method: http.MethodGet, Pattern: "/quests", Handler: handleBrowse("quest")},
+		{Method: http.MethodGet, Pattern: "/npcs", Handler: handleBrowse("npc")},
+		{Method: http.MethodGet, Pattern: "/objects", Handler: handleBrowse("object")},
+		{Method: http.MethodGet, Pattern: "/items/{id}", Handler: handleDetail("item")},
+		{Method: http.MethodGet, Pattern: "/spells/{id}", Handler: handleDetail("spell")},
+		{Method: http.MethodGet, Pattern: "/quests/{id}", Handler: handleDetail("quest")},
+		{Method: http.MethodGet, Pattern: "/npcs/{id}", Handler: handleDetail("npc")},
+		{Method: http.MethodGet, Pattern: "/objects/{id}", Handler: handleDetail("object")},
+		{Method: http.MethodGet, Pattern: "/vendors/{id}", Handler: handleDetail("vendor")},
+		// A trainer is an NPC in the held EG Link layer; the record page renders
+		// that NPC's record (the trainer layer is the index's source).
+		{Method: http.MethodGet, Pattern: "/trainers/{id}", Handler: handleDetail("npc")},
+	}
+}
+
+type kindMeta struct {
+	Kind      string
+	Label     string
+	Upper     string
+	Plural    string
+	APIPrefix string
+}
+
+var kindMetas = map[string]kindMeta{
+	"item":   {Kind: "item", Label: "Items", Upper: "ITEM", Plural: "items", APIPrefix: "/api/v1/items"},
+	"spell":  {Kind: "spell", Label: "Spells", Upper: "SPELL", Plural: "spells", APIPrefix: "/api/v1/spells"},
+	"quest":  {Kind: "quest", Label: "Quests", Upper: "QUEST", Plural: "quests", APIPrefix: "/api/v1/quests"},
+	"npc":    {Kind: "npc", Label: "NPCs", Upper: "NPC", Plural: "npcs", APIPrefix: "/api/v1/npcs"},
+	"object": {Kind: "object", Label: "Objects", Upper: "OBJECT", Plural: "objects", APIPrefix: "/api/v1/objects"},
+	"vendor": {Kind: "vendor", Label: "Vendors", Upper: "VENDOR", Plural: "vendors", APIPrefix: "/api/v1/vendors"},
+}
+
+// FilterControl represents one control in the house bfilters form.
+type FilterControl struct {
+	Param   string
+	Label   string
+	Type    string // "text" | "select" | "number"
+	Value   string
+	Options []oracle2.SelectOption
+}
+
+// BrowseItem is a single row in a browse list.
+type BrowseItem struct {
+	ID      string
+	Name    string
+	Href    string
+	Quality *int
+	Detail  string
+	IconID  int64
+}
+
+// BrowseViewModel holds all data needed to render a browse page or htmx results fragment.
+type BrowseViewModel struct {
+	Meta       kindMeta
+	Controls   []FilterControl
+	HasFilters bool
+	Notes      []string
+	Items      []BrowseItem
+	Total      int64
+	Page       int
+	PageSize   int
+	Start      int
+	End        int
+	PrevHref   string
+	NextHref   string
+}
+
+func parseBrowseFilter(kind string, r *http.Request) (oracle2.BrowseFilter, error) {
+	q := r.URL.Query()
+	var f oracle2.BrowseFilter
+	f.Query = strings.TrimSpace(q.Get("q"))
+	f.Page = 1
+	// The house 800-reading cap: the spell index at the default page size must
+	// fit the cap, so its default and maximum page size are 40 (other kinds
+	// keep 50/100). Pagination remains available for deeper browsing.
+	defaultPageSize, maxPageSize := 50, 100
+	if kind == "spell" {
+		defaultPageSize, maxPageSize = 40, 40
+	}
+	f.PageSize = defaultPageSize
+
+	if raw := strings.TrimSpace(q.Get("page")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 1 {
+			return f, fmt.Errorf("invalid page %q", raw)
+		}
+		f.Page = v
+	}
+	if raw := strings.TrimSpace(q.Get("page_size")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 1 || v > maxPageSize {
+			return f, fmt.Errorf("invalid page_size %q", raw)
+		}
+		f.PageSize = v
+	}
+
+	parseSelect := func(param string) (string, error) {
+		raw := strings.TrimSpace(q.Get(param))
+		if raw == "" || raw == "unknown" {
+			return raw, nil
+		}
+		if _, err := strconv.Atoi(raw); err != nil {
+			return "", fmt.Errorf("invalid %s %q", param, raw)
+		}
+		return raw, nil
+	}
+
+	var err error
+	if f.Quality, err = parseSelect("quality"); err != nil {
+		return f, err
+	}
+	if f.Slot, err = parseSelect("slot"); err != nil {
+		return f, err
+	}
+	if f.Zone, err = parseSelect("zone"); err != nil {
+		return f, err
+	}
+	if f.Side, err = parseSelect("side"); err != nil {
+		return f, err
+	}
+	if strings.TrimSpace(q.Get("level_unknown")) == "unknown" {
+		f.LevelUnknown = true
+	}
+
+	parseLevel := func(param string) (*int, error) {
+		raw := strings.TrimSpace(q.Get(param))
+		if raw == "" {
+			return nil, nil
+		}
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 0 {
+			return nil, fmt.Errorf("invalid %s %q", param, raw)
+		}
+		if kind == "quest" && v > 60 {
+			v = 60
+		}
+		return &v, nil
+	}
+
+	if f.LevelMin, err = parseLevel("level_min"); err != nil {
+		return f, err
+	}
+	if f.LevelMax, err = parseLevel("level_max"); err != nil {
+		return f, err
+	}
+	return f, nil
+}
+
+func buildControls(kind string, opts oracle2.BrowseOptions, f oracle2.BrowseFilter) ([]FilterControl, bool, []string) {
+	var controls []FilterControl
+	var notes []string
+
+	controls = append(controls, FilterControl{
+		Param: "q",
+		Label: "Name",
+		Type:  "text",
+		Value: f.Query,
+	})
+
+	switch kind {
+	case "item":
+		if len(opts.Qualities) > 0 {
+			var sel []oracle2.SelectOption
+			for _, qid := range opts.Qualities {
+				sel = append(sel, oracle2.SelectOption{
+					Value: strconv.Itoa(qid),
+					Label: render.DecodeQuality(qid),
+				})
+			}
+			controls = append(controls, FilterControl{
+				Param: "quality", Label: "Quality", Type: "select", Value: f.Quality, Options: sel,
+			})
+		}
+		if len(opts.Slots) > 0 {
+			var sel []oracle2.SelectOption
+			for _, sid := range opts.Slots {
+				sel = append(sel, oracle2.SelectOption{
+					Value: strconv.Itoa(sid),
+					Label: render.DecodeInventoryType(sid),
+				})
+			}
+			controls = append(controls, FilterControl{
+				Param: "slot", Label: "Slot", Type: "select", Value: f.Slot, Options: sel,
+			})
+		}
+		minVal, maxVal := "", ""
+		if f.LevelMin != nil {
+			minVal = strconv.Itoa(*f.LevelMin)
+		}
+		if f.LevelMax != nil {
+			maxVal = strconv.Itoa(*f.LevelMax)
+		}
+		controls = append(controls,
+			FilterControl{Param: "level_min", Label: "Item level at least", Type: "number", Value: minVal},
+			FilterControl{Param: "level_max", Label: "Item level at most", Type: "number", Value: maxVal},
+		)
+
+	case "quest":
+		if len(opts.Zones) > 0 || opts.HasNullZone {
+			var sel []oracle2.SelectOption
+			for _, zid := range opts.Zones {
+				if zid == 0 {
+					continue
+				}
+				lbl := fmt.Sprintf("Zone %d", zid)
+				if zn := opts.ZoneNames[zid]; zn != "" {
+					lbl = fmt.Sprintf("%s (ID %d)", zn, zid)
+				}
+				sel = append(sel, oracle2.SelectOption{Value: strconv.Itoa(zid), Label: lbl})
+			}
+			if opts.HasNullZone {
+				sel = append(sel, oracle2.SelectOption{Value: "unknown", Label: "Unknown zone (no zone recorded)"})
+				notes = append(notes, "“Unknown …” options match records with no value recorded for that filter.")
+			}
+			controls = append(controls, FilterControl{
+				Param: "zone", Label: "Zone", Type: "select", Value: f.Zone, Options: sel,
+			})
+		}
+		if len(opts.Sides) > 0 || opts.HasNullSide {
+			var sel []oracle2.SelectOption
+			for _, sid := range opts.Sides {
+				if lbl, ok := render.DecodeQuestSide(sid); ok {
+					sel = append(sel, oracle2.SelectOption{Value: strconv.Itoa(sid), Label: lbl})
+				}
+			}
+			if opts.HasNullSide {
+				sel = append(sel, oracle2.SelectOption{Value: "unknown", Label: "Unknown side (no side recorded)"})
+			}
+			controls = append(controls, FilterControl{
+				Param: "side", Label: "Side", Type: "select", Value: f.Side, Options: sel,
+			})
+		}
+		minVal, maxVal := "", ""
+		if f.LevelMin != nil {
+			minVal = strconv.Itoa(*f.LevelMin)
+		}
+		if f.LevelMax != nil {
+			maxVal = strconv.Itoa(*f.LevelMax)
+		}
+		controls = append(controls,
+			FilterControl{Param: "level_min", Label: "Quest level at least", Type: "number", Value: minVal},
+			FilterControl{Param: "level_max", Label: "Quest level at most", Type: "number", Value: maxVal},
+		)
+		notes = append(notes, "Quest levels above 60 count as 60 in a level band.")
+
+	case "npc":
+		if len(opts.Zones) > 0 || opts.HasNullZone {
+			var sel []oracle2.SelectOption
+			for _, zid := range opts.Zones {
+				if zid == 0 {
+					continue
+				}
+				lbl := fmt.Sprintf("Zone %d", zid)
+				if zn := opts.ZoneNames[zid]; zn != "" {
+					lbl = fmt.Sprintf("%s (ID %d)", zn, zid)
+				}
+				sel = append(sel, oracle2.SelectOption{Value: strconv.Itoa(zid), Label: lbl})
+			}
+			if opts.HasNullZone {
+				sel = append(sel, oracle2.SelectOption{Value: "unknown", Label: "Unknown zone (no zone recorded)"})
+				notes = append(notes, "“Unknown …” options match records with no value recorded for that filter.")
+			}
+			controls = append(controls, FilterControl{
+				Param: "zone", Label: "Zone", Type: "select", Value: f.Zone, Options: sel,
+			})
+		}
+		minVal, maxVal := "", ""
+		if f.LevelMin != nil {
+			minVal = strconv.Itoa(*f.LevelMin)
+		}
+		if f.LevelMax != nil {
+			maxVal = strconv.Itoa(*f.LevelMax)
+		}
+		controls = append(controls,
+			FilterControl{Param: "level_min", Label: "NPC level at least", Type: "number", Value: minVal},
+			FilterControl{Param: "level_max", Label: "NPC level at most", Type: "number", Value: maxVal},
+		)
+
+	case "object":
+		if len(opts.Zones) > 0 || opts.HasNullZone {
+			var sel []oracle2.SelectOption
+			for _, zid := range opts.Zones {
+				if zid == 0 {
+					continue
+				}
+				lbl := fmt.Sprintf("Zone %d", zid)
+				if zn := opts.ZoneNames[zid]; zn != "" {
+					lbl = fmt.Sprintf("%s (ID %d)", zn, zid)
+				}
+				sel = append(sel, oracle2.SelectOption{Value: strconv.Itoa(zid), Label: lbl})
+			}
+			if opts.HasNullZone {
+				sel = append(sel, oracle2.SelectOption{Value: "unknown", Label: "Unknown zone (no zone recorded)"})
+				notes = append(notes, "“Unknown …” options match records with no value recorded for that filter.")
+			}
+			controls = append(controls, FilterControl{
+				Param: "zone", Label: "Zone", Type: "select", Value: f.Zone, Options: sel,
+			})
+		}
+	}
+
+	hasFilters := false
+	for _, c := range controls {
+		if c.Value != "" {
+			hasFilters = true
+			break
+		}
+	}
+	return controls, hasFilters, notes
+}
+
+func browsePageHref(plural string, f oracle2.BrowseFilter, page int) string {
+	v := url.Values{}
+	if f.Query != "" {
+		v.Set("q", f.Query)
+	}
+	if f.Quality != "" {
+		v.Set("quality", f.Quality)
+	}
+	if f.Slot != "" {
+		v.Set("slot", f.Slot)
+	}
+	if f.Zone != "" {
+		v.Set("zone", f.Zone)
+	}
+	if f.Side != "" {
+		v.Set("side", f.Side)
+	}
+	if f.LevelMin != nil {
+		v.Set("level_min", strconv.Itoa(*f.LevelMin))
+	}
+	if f.LevelMax != nil {
+		v.Set("level_max", strconv.Itoa(*f.LevelMax))
+	}
+	if f.LevelUnknown {
+		v.Set("level_unknown", "unknown")
+	}
+	v.Set("page", strconv.Itoa(page))
+	if f.PageSize != 50 {
+		v.Set("page_size", strconv.Itoa(f.PageSize))
+	}
+	return "/" + plural + "?" + v.Encode()
+}
+
+func formatBrowseDetail(kind string, row oracle2.BrowseRow, zoneNames map[int]string) string {
+	var parts []string
+	switch kind {
+	case "item":
+		if row.Level != nil {
+			parts = append(parts, fmt.Sprintf("iLvl %d", *row.Level))
+		}
+		if row.Slot != nil {
+			parts = append(parts, render.DecodeInventoryType(*row.Slot))
+		}
+	case "quest":
+		if row.Level != nil {
+			parts = append(parts, fmt.Sprintf("Lvl %d", *row.Level))
+		}
+		if row.Side != nil {
+			if lbl, ok := render.DecodeQuestSide(*row.Side); ok {
+				parts = append(parts, lbl)
+			}
+		}
+		if row.ZoneID != nil && *row.ZoneID != 0 {
+			if zn := zoneNames[*row.ZoneID]; zn != "" {
+				parts = append(parts, zn)
+			} else {
+				parts = append(parts, fmt.Sprintf("Zone %d", *row.ZoneID))
+			}
+		}
+	case "npc":
+		if row.Subname != "" {
+			parts = append(parts, "<"+row.Subname+">")
+		}
+		if row.Level != nil {
+			parts = append(parts, fmt.Sprintf("Lvl %d", *row.Level))
+		}
+		if row.ZoneID != nil && *row.ZoneID != 0 {
+			if zn := zoneNames[*row.ZoneID]; zn != "" {
+				parts = append(parts, zn)
+			} else {
+				parts = append(parts, fmt.Sprintf("Zone %d", *row.ZoneID))
+			}
+		}
+	case "object":
+		if row.ZoneID != nil && *row.ZoneID != 0 {
+			if zn := zoneNames[*row.ZoneID]; zn != "" {
+				parts = append(parts, zn)
+			} else {
+				parts = append(parts, fmt.Sprintf("Zone %d", *row.ZoneID))
+			}
+		}
+	}
+	return strings.Join(parts, " · ")
+}
+
+func handleBrowse(kind string) http.HandlerFunc {
+	km := kindMetas[kind]
+	return func(w http.ResponseWriter, r *http.Request) {
+		filter, err := parseBrowseFilter(kind, r)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+
+		var (
+			meta oracle2.BuildMeta
+			opts oracle2.BrowseOptions
+			res  oracle2.BrowseResult
+		)
+
+		if q, ok := getQuerier(r.Context()); ok {
+			meta, err = q.QueryBuildMeta(r.Context())
+			if err == nil {
+				opts, err = q.QueryBrowseOptions(r.Context(), kind)
+			}
+			if err == nil {
+				res, err = q.QueryBrowseRecords(r.Context(), kind, filter)
+			}
+		} else {
+			pool := platform.PoolFromContext(r.Context())
+			if pool == nil {
+				http.Error(w, "database pool not configured", http.StatusServiceUnavailable)
+				return
+			}
+			meta, err = oracle2.QueryBuildMeta(r.Context(), pool)
+			if err == nil {
+				opts, err = oracle2.QueryBrowseOptions(r.Context(), pool, kind)
+			}
+			if err == nil {
+				res, err = oracle2.QueryBrowseRecords(r.Context(), pool, kind, filter)
+			}
+		}
+		if err != nil {
+			http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+
+		controls, hasFilters, notes := buildControls(kind, opts, filter)
+		items := make([]BrowseItem, 0, len(res.Rows))
+		for _, row := range res.Rows {
+			items = append(items, BrowseItem{
+				ID:      row.ID,
+				Name:    row.Name,
+				Href:    fmt.Sprintf("/%s/%s", km.Plural, row.ID),
+				Quality: row.Quality,
+				Detail:  formatBrowseDetail(kind, row, opts.ZoneNames),
+				IconID:  row.IconID,
+			})
+		}
+
+		start, end := 0, 0
+		if len(items) > 0 {
+			start = (res.Page-1)*res.PageSize + 1
+			end = start + len(items) - 1
+		}
+		var prevHref, nextHref string
+		if res.Page > 1 {
+			prevHref = browsePageHref(km.Plural, filter, res.Page-1)
+		}
+		if int64(res.Page*res.PageSize) < res.Total {
+			nextHref = browsePageHref(km.Plural, filter, res.Page+1)
+		}
+
+		vm := BrowseViewModel{
+			Meta:       km,
+			Controls:   controls,
+			HasFilters: hasFilters,
+			Notes:      notes,
+			Items:      items,
+			Total:      res.Total,
+			Page:       res.Page,
+			PageSize:   res.PageSize,
+			Start:      start,
+			End:        end,
+			PrevHref:   prevHref,
+			NextHref:   nextHref,
+		}
+
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if r.Header.Get("HX-Request") == "true" {
+			if err := BrowseResults(vm).Render(r.Context(), w); err != nil {
+				http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
+			}
+			return
+		}
+		pageMeta := render.PageMeta{
+			Title:          km.Label,
+			Build:          meta.TargetBuild,
+			StatementCount: meta.StatementCount,
+		}
+		if err := BrowsePage(pageMeta, vm).Render(r.Context(), w); err != nil {
+			http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
+		}
+	}
+}
+
+// LinkedEntity represents a resolved [Name] link inside a detail field.
+type LinkedEntity struct {
+	Href    string
+	Name    string
+	Quality *int
+	Suffix  string
+}
+
+// DetailField represents one row in a record detail page's field grid.
+type DetailField struct {
+	Property   string
+	Label      string
+	Status     string // "present" | "empty" | "missing"
+	Text       string
+	ClientText bool
+	Links      []LinkedEntity
+	HasProv    bool
+	ProvRow    oracle2.FieldRow
+	Statements []oracle2.StatementRow
+}
+
+// DetailViewModel holds all data needed to render a record detail page.
+type DetailViewModel struct {
+	Meta        kindMeta
+	ID          string
+	Name        string
+	NameStatus  string // "present" | "empty" | "missing"
+	Quality     *int
+	TypeLine    string
+	SummaryLine string
+	ItemLevel   string
+	ReqLevel    string
+	TargetBuild string
+	IconID      int64
+	Fields      []DetailField
+}
+
+type jsonEntityLink struct {
+	ID   int64  `json:"id"`
+	Kind string `json:"kind"`
+}
+
+type jsonPrereq struct {
+	Quest int64  `json:"quest"`
+	Mode  string `json:"mode"`
+}
+
+type jsonItemReward struct {
+	Item  int64 `json:"item"`
+	Count int64 `json:"count"`
+}
+
+type jsonRepReward struct {
+	Faction int64   `json:"faction"`
+	Amount  float64 `json:"amount"`
+}
+
+type jsonTypedObjective struct {
+	Count  int64  `json:"count"`
+	Kind   string `json:"kind"`
+	N      int64  `json:"n"`
+	Target int64  `json:"target"`
+}
+
+func formatRepAmount(amt float64) string {
+	s := strconv.FormatFloat(amt, 'f', -1, 64)
+	if amt >= 0 {
+		return "+" + s
+	}
+	return s
+}
+
+func decodeJSONArray[T any](raw string) ([]T, bool) {
+	if raw == "" || raw == "null" {
+		return nil, false
+	}
+	var direct []T
+	if err := json.Unmarshal([]byte(raw), &direct); err == nil {
+		return direct, true
+	}
+	var inner string
+	if err := json.Unmarshal([]byte(raw), &inner); err == nil {
+		if err := json.Unmarshal([]byte(inner), &direct); err == nil {
+			return direct, true
+		}
+	}
+	return nil, false
+}
+
+func collectLinkedRefs(kind string, byProp map[string]oracle2.FieldRow) []oracle2.EntityRef {
+	var refs []oracle2.EntityRef
+	if kind == "quest" {
+		for _, prop := range []string{"givers", "finishers"} {
+			if r, ok := byProp[prop]; ok {
+				if links, ok := decodeJSONArray[jsonEntityLink](r.ValueJSON); ok {
+					for _, l := range links {
+						refs = append(refs, oracle2.EntityRef{Kind: l.Kind, ID: strconv.FormatInt(l.ID, 10)})
+					}
+				}
+			}
+		}
+		for _, prop := range []string{"giver_npcs", "finisher_npcs"} {
+			if r, ok := byProp[prop]; ok {
+				if ids, ok := decodeJSONArray[int64](r.ValueJSON); ok {
+					for _, nid := range ids {
+						refs = append(refs, oracle2.EntityRef{Kind: "npc", ID: strconv.FormatInt(nid, 10)})
+					}
+				}
+			}
+		}
+		if r, ok := byProp["prereq"]; ok {
+			if links, ok := decodeJSONArray[jsonPrereq](r.ValueJSON); ok {
+				for _, l := range links {
+					refs = append(refs, oracle2.EntityRef{Kind: "quest", ID: strconv.FormatInt(l.Quest, 10)})
+				}
+			}
+		}
+		if r, ok := byProp["item_rewards"]; ok {
+			if links, ok := decodeJSONArray[jsonItemReward](r.ValueJSON); ok {
+				for _, l := range links {
+					refs = append(refs, oracle2.EntityRef{Kind: "item", ID: strconv.FormatInt(l.Item, 10)})
+				}
+			}
+		}
+		if r, ok := byProp["typed_objectives"]; ok {
+			if objs, ok := decodeJSONArray[jsonTypedObjective](r.ValueJSON); ok {
+				for _, o := range objs {
+					if o.Kind == "item" || o.Kind == "npc" || o.Kind == "object" {
+						refs = append(refs, oracle2.EntityRef{Kind: o.Kind, ID: strconv.FormatInt(o.Target, 10)})
+					}
+				}
+			}
+		}
+	} else if kind == "object" {
+		for _, prop := range []string{"quest_ids", "quest_links"} {
+			if r, ok := byProp[prop]; ok {
+				if ids, ok := decodeJSONArray[int64](r.ValueJSON); ok {
+					for _, qid := range ids {
+						refs = append(refs, oracle2.EntityRef{Kind: "quest", ID: strconv.FormatInt(qid, 10)})
+					}
+				}
+			}
+		}
+	}
+	return refs
+}
+
+func entityHref(kind, id string) string {
+	if km, ok := kindMetas[kind]; ok {
+		return "/" + km.Plural + "/" + id
+	}
+	return "/" + kind + "s/" + id
+}
+
+var propertyLabels = map[string]string{
+	"name":               "Name",
+	"title":              "Title",
+	"quality":            "Quality",
+	"item_level":         "Item level",
+	"required_level":     "Required level",
+	"inventory_type":     "Slot",
+	"buy_price":          "Buy price",
+	"sell_price":         "Sell price",
+	"icon_id":            "Icon ID",
+	"level":              "Level",
+	"min_level":          "Minimum level",
+	"side":               "Side",
+	"zone":               "Zone",
+	"zone_name":          "Zone name",
+	"type":               "Type",
+	"classes":            "Classes",
+	"races":              "Races",
+	"objective_text":     "Objective",
+	"description":        "Completion text",
+	"typed_objectives":   "Typed objectives",
+	"givers":             "Given by",
+	"finishers":          "Finished by",
+	"giver_npcs":         "Giver NPCs",
+	"finisher_npcs":      "Finisher NPCs",
+	"prereq":             "Prerequisites",
+	"item_rewards":       "Item rewards",
+	"money":              "Money reward",
+	"reputation_rewards": "Reputation rewards",
+	"subname":            "Subname",
+	"quest_ids":          "Linked quests",
+	"quest_links":        "Quest links",
+}
+
+func labelForProperty(prop string) string {
+	if lbl, ok := propertyLabels[prop]; ok {
+		return lbl
+	}
+	return prop
+}
+
+var preferredPropOrder = map[string][]string{
+	"item":   {"name", "quality", "item_level", "required_level", "inventory_type", "buy_price", "sell_price", "icon_id"},
+	"quest":  {"title", "level", "min_level", "side", "zone", "zone_name", "type", "classes", "races", "objective_text", "description", "typed_objectives", "givers", "finishers", "giver_npcs", "finisher_npcs", "prereq", "item_rewards", "money", "reputation_rewards"},
+	"npc":    {"name", "subname", "level", "zone"},
+	"object": {"name", "type", "zone", "quest_ids", "quest_links"},
+	"spell":  {"name", "description", "icon_id", "power_cost", "subtext", "aura_description"},
+}
+
+var coreMissingProps = map[string]map[string]bool{
+	"item":   {"name": true, "quality": true, "item_level": true, "required_level": true, "inventory_type": true, "buy_price": true, "sell_price": true},
+	"quest":  {"title": true, "level": true, "zone": true, "objective_text": true, "givers": true, "finishers": true},
+	"npc":    {"name": true, "subname": true, "level": true, "zone": true},
+	"object": {"name": true, "zone": true},
+}
+
+func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts []oracle2.StatementRow, names map[oracle2.EntityRef]string) DetailViewModel {
+	km := kindMetas[kind]
+	byProp := make(map[string]oracle2.FieldRow, len(fieldRows))
+	var targetBuild string
+	for _, r := range fieldRows {
+		byProp[r.Property] = r
+		if targetBuild == "" && r.TargetBuild != "" {
+			targetBuild = r.TargetBuild
+		}
+	}
+	stmtsByProp := make(map[string][]oracle2.StatementRow)
+	for _, st := range stmts {
+		stmtsByProp[st.Property] = append(stmtsByProp[st.Property], st)
+	}
+
+	vm := DetailViewModel{
+		Meta:        km,
+		ID:          id,
+		TargetBuild: targetBuild,
+	}
+
+	getStr := func(prop string) (string, string, bool) {
+		r, ok := byProp[prop]
+		if !ok {
+			return "", "missing", false
+		}
+		s, ok := oracle2.DecodeJSONString(r.ValueJSON)
+		if !ok {
+			return "", "missing", true
+		}
+		if s == "" {
+			return "", "empty", true
+		}
+		return s, "present", true
+	}
+
+	getInt := func(prop string) (int, bool) {
+		s, status, _ := getStr(prop)
+		if status != "present" {
+			return 0, false
+		}
+		v, err := strconv.Atoi(s)
+		if err != nil {
+			return 0, false
+		}
+		return v, true
+	}
+
+	// Populate hero metadata per kind
+	switch kind {
+	case "item":
+		name, nameStatus, _ := getStr("name")
+		vm.Name = name
+		vm.NameStatus = nameStatus
+		if q, ok := getInt("quality"); ok {
+			vm.Quality = &q
+		}
+		if il, ok := getInt("item_level"); ok {
+			vm.ItemLevel = strconv.Itoa(il)
+		}
+		if rl, ok := getInt("required_level"); ok && rl > 0 {
+			vm.ReqLevel = strconv.Itoa(rl)
+		}
+		if sl, ok := getInt("inventory_type"); ok {
+			vm.TypeLine = render.DecodeInventoryType(sl)
+		} else {
+			vm.TypeLine = "Item"
+		}
+		if ic, ok := getInt("icon_id"); ok && ic > 0 {
+			vm.IconID = int64(ic)
+		}
+	case "quest":
+		title, titleStatus, _ := getStr("title")
+		vm.Name = title
+		vm.NameStatus = titleStatus
+		lvl, hasLvl := getInt("level")
+		zoneName, zoneNameStatus, _ := getStr("zone_name")
+		var summaryBits []string
+		if hasLvl {
+			summaryBits = append(summaryBits, fmt.Sprintf("Level %d quest", lvl))
+		} else {
+			summaryBits = append(summaryBits, "Quest")
+		}
+		if zoneNameStatus == "present" {
+			summaryBits = append(summaryBits, "in "+zoneName)
+		}
+		vm.SummaryLine = strings.Join(summaryBits, " ") + "."
+	case "npc":
+		name, nameStatus, _ := getStr("name")
+		vm.Name = name
+		vm.NameStatus = nameStatus
+		subj := name
+		if subj == "" {
+			subj = "This NPC"
+		}
+		if lvl, ok := getInt("level"); ok {
+			vm.SummaryLine = fmt.Sprintf("%s is a level %d NPC.", subj, lvl)
+		} else {
+			vm.SummaryLine = fmt.Sprintf("%s is an NPC.", subj)
+		}
+	case "object":
+		name, nameStatus, _ := getStr("name")
+		vm.Name = name
+		vm.NameStatus = nameStatus
+		subj := name
+		if subj == "" {
+			subj = "This object"
+		}
+		vm.SummaryLine = fmt.Sprintf("%s is an object.", subj)
+	case "spell":
+		name, nameStatus, _ := getStr("name")
+		vm.Name = name
+		vm.NameStatus = nameStatus
+		subj := name
+		if subj == "" {
+			subj = "This spell"
+		}
+		vm.SummaryLine = fmt.Sprintf("%s is a spell.", subj)
+	}
+
+	makeField := func(prop, label, text, status string, clientText bool, links []LinkedEntity) DetailField {
+		r, hasProv := byProp[prop]
+		return DetailField{
+			Property:   prop,
+			Label:      label,
+			Status:     status,
+			Text:       text,
+			ClientText: clientText,
+			Links:      links,
+			HasProv:    hasProv,
+			ProvRow:    r,
+			Statements: stmtsByProp[prop],
+		}
+	}
+
+	formatRow := func(r oracle2.FieldRow) DetailField {
+		prop := r.Property
+		lbl := labelForProperty(prop)
+		s, status, _ := getStr(prop)
+		if status != "present" {
+			return makeField(prop, lbl, "", status, false, nil)
+		}
+
+		switch prop {
+		case "objective_text", "description":
+			return makeField(prop, lbl, s, "present", true, nil)
+		case "quality":
+			if q, err := strconv.Atoi(s); err == nil {
+				return makeField(prop, lbl, fmt.Sprintf("%s (%d)", render.DecodeQuality(q), q), "present", false, nil)
+			}
+		case "inventory_type":
+			if sl, err := strconv.Atoi(s); err == nil {
+				return makeField(prop, lbl, fmt.Sprintf("%s (%d)", render.DecodeInventoryType(sl), sl), "present", false, nil)
+			}
+		case "required_level":
+			if rl, err := strconv.Atoi(s); err == nil {
+				txt := strconv.Itoa(rl)
+				if rl == 0 {
+					txt = "0 (no minimum level)"
+				}
+				return makeField(prop, lbl, txt, "present", false, nil)
+			}
+		case "buy_price", "sell_price", "money":
+			if m, err := strconv.ParseInt(s, 10, 64); err == nil {
+				return makeField(prop, lbl, render.FormatMoney(m), "present", false, nil)
+			}
+		case "side":
+			if sd, err := strconv.Atoi(s); err == nil {
+				if sideLbl, known := render.DecodeQuestSide(sd); known {
+					return makeField(prop, lbl, sideLbl, "present", false, nil)
+				}
+			}
+		case "zone":
+			if zid, err := strconv.Atoi(s); err == nil {
+				zText := fmt.Sprintf("Zone %d", zid)
+				if zn, znStatus, _ := getStr("zone_name"); znStatus == "present" {
+					zText = fmt.Sprintf("%s (ID %d)", zn, zid)
+				}
+				return makeField(prop, lbl, zText, "present", false, nil)
+			}
+		case "givers", "finishers":
+			if arr, ok := decodeJSONArray[jsonEntityLink](r.ValueJSON); ok {
+				if len(arr) == 0 {
+					return makeField(prop, lbl, "", "empty", false, nil)
+				}
+				var links []LinkedEntity
+				for _, el := range arr {
+					eid := strconv.FormatInt(el.ID, 10)
+					nm := names[oracle2.EntityRef{Kind: el.Kind, ID: eid}]
+					if nm == "" {
+						nm = fmt.Sprintf("%s %s", strings.ToUpper(el.Kind), eid)
+					}
+					links = append(links, LinkedEntity{
+						Href: entityHref(el.Kind, eid),
+						Name: nm,
+					})
+				}
+				return makeField(prop, lbl, "", "present", false, links)
+			}
+		case "giver_npcs", "finisher_npcs":
+			if ids, ok := decodeJSONArray[int64](r.ValueJSON); ok {
+				if len(ids) == 0 {
+					return makeField(prop, lbl, "", "empty", false, nil)
+				}
+				var links []LinkedEntity
+				for _, nid := range ids {
+					ns := strconv.FormatInt(nid, 10)
+					nm := names[oracle2.EntityRef{Kind: "npc", ID: ns}]
+					if nm == "" {
+						nm = "NPC " + ns
+					}
+					links = append(links, LinkedEntity{
+						Href: entityHref("npc", ns),
+						Name: nm,
+					})
+				}
+				return makeField(prop, lbl, "", "present", false, links)
+			}
+		case "prereq":
+			if arr, ok := decodeJSONArray[jsonPrereq](r.ValueJSON); ok {
+				if len(arr) == 0 {
+					return makeField(prop, lbl, "", "empty", false, nil)
+				}
+				var links []LinkedEntity
+				for _, pr := range arr {
+					qid := strconv.FormatInt(pr.Quest, 10)
+					nm := names[oracle2.EntityRef{Kind: "quest", ID: qid}]
+					if nm == "" {
+						nm = "Quest " + qid
+					}
+					links = append(links, LinkedEntity{
+						Href: entityHref("quest", qid),
+						Name: nm,
+					})
+				}
+				return makeField(prop, lbl, "", "present", false, links)
+			}
+		case "item_rewards":
+			if arr, ok := decodeJSONArray[jsonItemReward](r.ValueJSON); ok {
+				if len(arr) == 0 {
+					return makeField(prop, lbl, "", "empty", false, nil)
+				}
+				var links []LinkedEntity
+				for _, ir := range arr {
+					iid := strconv.FormatInt(ir.Item, 10)
+					nm := names[oracle2.EntityRef{Kind: "item", ID: iid}]
+					if nm == "" {
+						nm = "Item " + iid
+					}
+					sfx := ""
+					if ir.Count > 1 {
+						sfx = fmt.Sprintf("×%d", ir.Count)
+					}
+					links = append(links, LinkedEntity{
+						Href:   entityHref("item", iid),
+						Name:   nm,
+						Suffix: sfx,
+					})
+				}
+				return makeField(prop, lbl, "", "present", false, links)
+			}
+		case "quest_ids", "quest_links":
+			if ids, ok := decodeJSONArray[int64](r.ValueJSON); ok {
+				if len(ids) == 0 {
+					return makeField(prop, lbl, "", "empty", false, nil)
+				}
+				var links []LinkedEntity
+				for _, qid := range ids {
+					qs := strconv.FormatInt(qid, 10)
+					nm := names[oracle2.EntityRef{Kind: "quest", ID: qs}]
+					if nm == "" {
+						nm = "Quest " + qs
+					}
+					links = append(links, LinkedEntity{
+						Href: entityHref("quest", qs),
+						Name: nm,
+					})
+				}
+				return makeField(prop, lbl, "", "present", false, links)
+			}
+		case "typed_objectives":
+			if objs, ok := decodeJSONArray[jsonTypedObjective](r.ValueJSON); ok {
+				if len(objs) == 0 {
+					return makeField(prop, lbl, "", "empty", false, nil)
+				}
+				var links []LinkedEntity
+				var textParts []string
+				allLinkable := true
+				for _, o := range objs {
+					if o.Kind == "item" || o.Kind == "npc" || o.Kind == "object" {
+						tid := strconv.FormatInt(o.Target, 10)
+						nm := names[oracle2.EntityRef{Kind: o.Kind, ID: tid}]
+						if nm == "" {
+							nm = fmt.Sprintf("%s %s", strings.ToUpper(o.Kind), tid)
+						}
+						sfx := ""
+						if o.Count > 0 {
+							sfx = fmt.Sprintf("×%d", o.Count)
+						}
+						links = append(links, LinkedEntity{
+							Href:   entityHref(o.Kind, tid),
+							Name:   nm,
+							Suffix: sfx,
+						})
+					} else {
+						allLinkable = false
+					}
+					textParts = append(textParts, fmt.Sprintf("%s #%d ×%d", o.Kind, o.Target, o.Count))
+				}
+				if allLinkable && len(links) > 0 {
+					return makeField(prop, lbl, "", "present", false, links)
+				}
+				return makeField(prop, lbl, strings.Join(textParts, ", "), "present", false, nil)
+			}
+		case "reputation_rewards":
+			if arr, ok := decodeJSONArray[jsonRepReward](r.ValueJSON); ok {
+				if len(arr) == 0 {
+					return makeField(prop, lbl, "", "empty", false, nil)
+				}
+				var parts []string
+				for _, rr := range arr {
+					parts = append(parts, fmt.Sprintf("Faction %d: %s", rr.Faction, formatRepAmount(rr.Amount)))
+				}
+				return makeField(prop, lbl, strings.Join(parts, ", "), "present", false, nil)
+			}
+		}
+
+		return makeField(prop, lbl, s, "present", false, nil)
+	}
+
+	vm.Fields = append(vm.Fields, DetailField{
+		Property: "id",
+		Label:    "ID",
+		Status:   "present",
+		Text:     id,
+	})
+
+	rendered := make(map[string]bool, len(fieldRows))
+	for _, prop := range preferredPropOrder[kind] {
+		if r, ok := byProp[prop]; ok {
+			vm.Fields = append(vm.Fields, formatRow(r))
+			rendered[prop] = true
+		} else if coreMissingProps[kind][prop] {
+			vm.Fields = append(vm.Fields, makeField(prop, labelForProperty(prop), "", "missing", false, nil))
+			rendered[prop] = true
+		}
+	}
+
+	// Generic loop: emit every remaining v_field_provenance row (never drop a view row)
+	for _, r := range fieldRows {
+		if rendered[r.Property] {
+			continue
+		}
+		vm.Fields = append(vm.Fields, formatRow(r))
+		rendered[r.Property] = true
+	}
+
+	return vm
+}
+
+func handleDetail(kind string) http.HandlerFunc {
+	km := kindMetas[kind]
+	return func(w http.ResponseWriter, r *http.Request) {
+		rawID := strings.TrimSpace(chi.URLParam(r, "id"))
+		if rawID == "" {
+			http.Error(w, fmt.Sprintf("Invalid %s ID.", kind), http.StatusBadRequest)
+			return
+		}
+		if idVal, err := strconv.ParseInt(rawID, 10, 64); err != nil || idVal < 0 {
+			http.Error(w, fmt.Sprintf("Invalid %s ID.", kind), http.StatusBadRequest)
+			return
+		}
+
+		var (
+			meta      oracle2.BuildMeta
+			exists    bool
+			fieldRows []oracle2.FieldRow
+			stmts     []oracle2.StatementRow
+			names     map[oracle2.EntityRef]string
+			err       error
+		)
+
+		if q, ok := getQuerier(r.Context()); ok {
+			meta, err = q.QueryBuildMeta(r.Context())
+			if err == nil {
+				exists, err = q.QueryEntityExists(r.Context(), kind, rawID)
+			}
+			if err == nil && exists {
+				fieldRows, err = q.QueryFieldProvenance(r.Context(), kind, rawID)
+			}
+			if err == nil && exists {
+				stmts, err = q.QueryEntityStatements(r.Context(), kind, rawID)
+			}
+			if err == nil && exists {
+				byProp := make(map[string]oracle2.FieldRow, len(fieldRows))
+				for _, fr := range fieldRows {
+					byProp[fr.Property] = fr
+				}
+				refs := collectLinkedRefs(kind, byProp)
+				names, err = q.ResolveEntityNames(r.Context(), refs)
+			}
+		} else {
+			pool := platform.PoolFromContext(r.Context())
+			if pool == nil {
+				http.Error(w, "database pool not configured", http.StatusServiceUnavailable)
+				return
+			}
+			meta, err = oracle2.QueryBuildMeta(r.Context(), pool)
+			if err == nil {
+				exists, err = oracle2.QueryEntityExists(r.Context(), pool, kind, rawID)
+			}
+			if err == nil && exists {
+				fieldRows, err = oracle2.QueryFieldProvenance(r.Context(), pool, kind, rawID)
+			}
+			if err == nil && exists {
+				stmts, err = oracle2.QueryEntityStatements(r.Context(), pool, kind, rawID)
+			}
+			if err == nil && exists {
+				byProp := make(map[string]oracle2.FieldRow, len(fieldRows))
+				for _, fr := range fieldRows {
+					byProp[fr.Property] = fr
+				}
+				refs := collectLinkedRefs(kind, byProp)
+				names, err = oracle2.ResolveEntityNames(r.Context(), pool, refs)
+			}
+		}
+
+		if err != nil {
+			http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+
+		if !exists && len(fieldRows) == 0 {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusNotFound)
+			pageMeta := render.PageMeta{
+				Title:          fmt.Sprintf("%s %s not available", kind, rawID),
+				Build:          meta.TargetBuild,
+				StatementCount: meta.StatementCount,
+			}
+			_ = NotFoundPage(pageMeta, km, rawID).Render(r.Context(), w)
+			return
+		}
+
+		vm := buildDetailViewModel(kind, rawID, fieldRows, stmts, names)
+		title := vm.Name
+		if title == "" {
+			title = fmt.Sprintf("%s #%s", km.Upper, rawID)
+		}
+		pageMeta := render.PageMeta{
+			Title:          title,
+			Build:          meta.TargetBuild,
+			StatementCount: meta.StatementCount,
+		}
+
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if err := DetailPage(pageMeta, vm).Render(r.Context(), w); err != nil {
+			http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
+		}
+	}
+}

@@ -1,0 +1,663 @@
+package zones
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"image"
+	_ "image/png"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/ianweedlun/notthott/head/internal/platform"
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+// Querier abstracts zone statement-model lookups for unit tests.
+type Querier interface {
+	QueryBuildMeta(ctx context.Context) (oracle2.BuildMeta, error)
+	QueryZoneBrowseOptions(ctx context.Context) (oracle2.ZoneBrowseOptions, error)
+	QueryZonesBrowse(ctx context.Context, f oracle2.ZoneBrowseFilter) (oracle2.ZoneBrowseResult, error)
+	QueryZoneDetail(ctx context.Context, id string) (*oracle2.ZoneDetail, error)
+}
+
+type querierContextKey struct{}
+
+// WithQuerier attaches a custom Querier to ctx (for unit tests).
+func WithQuerier(ctx context.Context, q Querier) context.Context {
+	return context.WithValue(ctx, querierContextKey{}, q)
+}
+
+func getQuerier(ctx context.Context) (Querier, bool) {
+	if q, ok := ctx.Value(querierContextKey{}).(Querier); ok && q != nil {
+		return q, true
+	}
+	return nil, false
+}
+
+var mapArtDir string
+
+// SetMapArtDir sets the display-only zone map art sidecar directory
+// (--map-art-dir). Files are served same-origin under /map-art/.
+func SetMapArtDir(dir string) { mapArtDir = dir }
+
+// Routes exports the zones surface routes (browse, deep record URLs, map art).
+func Routes() []platform.Route {
+	return []platform.Route{
+		{Method: http.MethodGet, Pattern: "/zones", Handler: handleBrowse},
+		{Method: http.MethodGet, Pattern: "/zones/{id}", Handler: handleDetail},
+		{Method: http.MethodGet, Pattern: "/map-art/{file}", Handler: handleMapArt},
+	}
+}
+
+var validMapArtRe = regexp.MustCompile(`^[0-9]+\.(png|webp)$`)
+
+func findArtFile(uimapID int64, name string) (string, string) {
+	if mapArtDir == "" {
+		return "", ""
+	}
+	id := strconv.FormatInt(uimapID, 10)
+	for _, cand := range []string{
+		filepath.Join("zone", "art", id+".png"),
+		filepath.Join("zone", "art", id+".webp"),
+		filepath.Join("zone", id+".png"),
+		id + ".png",
+	} {
+		full := filepath.Join(mapArtDir, cand)
+		if info, err := os.Stat(full); err == nil && !info.IsDir() {
+			if name == "" {
+				name = filepath.Base(cand)
+			}
+			return full, filepath.Base(cand)
+		}
+	}
+	return "", ""
+}
+
+func handleMapArt(w http.ResponseWriter, r *http.Request) {
+	if mapArtDir == "" {
+		http.NotFound(w, r)
+		return
+	}
+	file := platform.URLParam(r, "file")
+	if !validMapArtRe.MatchString(file) {
+		http.NotFound(w, r)
+		return
+	}
+	for _, cand := range []string{
+		filepath.Join("zone", "art", file),
+		filepath.Join("zone", file),
+		file,
+	} {
+		full := filepath.Join(mapArtDir, cand)
+		if info, err := os.Stat(full); err == nil && !info.IsDir() {
+			if strings.HasSuffix(file, ".webp") {
+				w.Header().Set("Content-Type", "image/webp")
+			} else {
+				w.Header().Set("Content-Type", "image/png")
+			}
+			w.Header().Set("Cache-Control", "public, max-age=604800, immutable")
+			http.ServeFile(w, r, full)
+			return
+		}
+	}
+	http.NotFound(w, r)
+}
+
+func imageSize(path string) (int, int) {
+	f, err := os.Open(path)
+	if err != nil {
+		return 0, 0
+	}
+	defer f.Close()
+	cfg, _, err := image.DecodeConfig(f)
+	if err == nil && cfg.Width > 0 && cfg.Height > 0 {
+		return cfg.Width, cfg.Height
+	}
+	if strings.HasSuffix(strings.ToLower(path), ".webp") {
+		if w, h := webpSize(path); w > 0 && h > 0 {
+			return w, h
+		}
+	}
+	return 1002, 668
+}
+
+// webpSize reads VP8X / VP8 / VP8L canvas dimensions from a WebP header.
+func webpSize(path string) (int, int) {
+	data, err := os.ReadFile(path)
+	if err != nil || len(data) < 30 || string(data[0:4]) != "RIFF" || string(data[8:12]) != "WEBP" {
+		return 0, 0
+	}
+	chunk := string(data[12:16])
+	switch chunk {
+	case "VP8X":
+		w := 1 + (int(data[24]) | int(data[25])<<8 | int(data[26])<<16)
+		h := 1 + (int(data[27]) | int(data[28])<<8 | int(data[29])<<16)
+		return w, h
+	case "VP8 ":
+		if len(data) < 30 {
+			return 0, 0
+		}
+		w := (int(data[26]) | int(data[27])<<8) & 0x3fff
+		h := (int(data[28]) | int(data[29])<<8) & 0x3fff
+		return w, h
+	case "VP8L":
+		if len(data) < 25 {
+			return 0, 0
+		}
+		b := int(data[21]) | int(data[22])<<8 | int(data[23])<<16 | int(data[24])<<24
+		return (b & 0x3fff) + 1, ((b >> 14) & 0x3fff) + 1
+	}
+	return 0, 0
+}
+
+// FilterControl represents one control in the house bfilters form.
+type FilterControl struct {
+	Param   string
+	Label   string
+	Type    string // "text" | "select"
+	Value   string
+	Options []oracle2.SelectOption
+}
+
+type BrowseItem struct {
+	ID       string
+	Name     string
+	Href     string
+	Detail   string
+	LevelTxt string
+	State    string
+}
+
+type BrowseViewModel struct {
+	Controls   []FilterControl
+	HasFilters bool
+	Items      []BrowseItem
+	Total      int64
+	Page       int
+	PageSize   int
+	Start      int
+	End        int
+	PrevHref   string
+	NextHref   string
+}
+
+type PinVM struct {
+	Kind   string
+	Name   string
+	Href   string
+	XPct   float64
+	YPct   float64
+	Letter string
+	Title  string
+}
+
+type DungeonVM struct {
+	Href         string
+	Name         string
+	InstanceType string
+}
+
+type QuestVM struct {
+	Href     string
+	Title    string
+	LevelTxt string
+}
+
+type FieldVM struct {
+	Property   string
+	Label      string
+	Text       string
+	Status     string
+	HasProv    bool
+	ProvRow    oracle2.FieldRow
+	Statements []oracle2.StatementRow
+}
+
+type DetailViewModel struct {
+	ID            string
+	Name          string
+	State         string
+	UIMapText     string
+	LevelText     string
+	LevelNote     string
+	TargetBuild   string
+	HasArt        bool
+	ArtURL        string
+	ArtW          int
+	ArtH          int
+	Pins          []PinVM
+	PinNote       string
+	Dungeons      []DungeonVM
+	DungeonEmpty  bool
+	Quests        []QuestVM
+	QuestEmpty    bool
+	Fields        []FieldVM
+	JSONHref      string
+	FieldsHeading string
+}
+
+func parseBrowseFilter(r *http.Request) (oracle2.ZoneBrowseFilter, error) {
+	q := r.URL.Query()
+	f := oracle2.ZoneBrowseFilter{
+		Query:     strings.TrimSpace(q.Get("q")),
+		State:     strings.TrimSpace(q.Get("state")),
+		Continent: strings.TrimSpace(q.Get("continent")),
+		Page:      1,
+		PageSize:  50,
+	}
+	if raw := strings.TrimSpace(q.Get("page")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 1 {
+			return f, fmt.Errorf("invalid page %q", raw)
+		}
+		f.Page = v
+	}
+	if raw := strings.TrimSpace(q.Get("page_size")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 1 || v > 100 {
+			return f, fmt.Errorf("invalid page_size %q", raw)
+		}
+		f.PageSize = v
+	}
+	if f.Continent != "" {
+		if _, err := strconv.Atoi(f.Continent); err != nil {
+			return f, fmt.Errorf("invalid continent %q", f.Continent)
+		}
+	}
+	return f, nil
+}
+
+func buildControls(opts oracle2.ZoneBrowseOptions, f oracle2.ZoneBrowseFilter) ([]FilterControl, bool) {
+	controls := []FilterControl{{Param: "q", Label: "Name", Type: "text", Value: f.Query}}
+	if len(opts.States) > 0 {
+		var sel []oracle2.SelectOption
+		for _, st := range opts.States {
+			sel = append(sel, oracle2.SelectOption{Value: st, Label: st})
+		}
+		controls = append(controls, FilterControl{Param: "state", Label: "State", Type: "select", Value: f.State, Options: sel})
+	}
+	if len(opts.Continents) > 0 {
+		var sel []oracle2.SelectOption
+		for _, c := range opts.Continents {
+			lbl := "Continent " + strconv.FormatInt(c, 10)
+			if c == 0 {
+				lbl = "Continent 0 (none)"
+			}
+			sel = append(sel, oracle2.SelectOption{Value: strconv.FormatInt(c, 10), Label: lbl})
+		}
+		controls = append(controls, FilterControl{Param: "continent", Label: "Continent", Type: "select", Value: f.Continent, Options: sel})
+	}
+	hasFilters := false
+	for _, c := range controls {
+		if c.Value != "" {
+			hasFilters = true
+			break
+		}
+	}
+	return controls, hasFilters
+}
+
+func browseHref(f oracle2.ZoneBrowseFilter, page int) string {
+	v := url.Values{}
+	if f.Query != "" {
+		v.Set("q", f.Query)
+	}
+	if f.State != "" {
+		v.Set("state", f.State)
+	}
+	if f.Continent != "" {
+		v.Set("continent", f.Continent)
+	}
+	v.Set("page", strconv.Itoa(page))
+	if f.PageSize != 50 {
+		v.Set("page_size", strconv.Itoa(f.PageSize))
+	}
+	return "/zones?" + v.Encode()
+}
+
+func levelRangeText(min, max *int64) string {
+	if min == nil && max == nil {
+		return ""
+	}
+	lo, hi := "", ""
+	if min != nil {
+		lo = strconv.FormatInt(*min, 10)
+	}
+	if max != nil {
+		hi = strconv.FormatInt(*max, 10)
+	}
+	switch {
+	case lo != "" && hi != "" && lo == hi:
+		return "Level " + lo
+	case lo != "" && hi != "":
+		return "Level " + lo + "–" + hi
+	case lo != "":
+		return "Level " + lo + "+"
+	default:
+		return "Level up to " + hi
+	}
+}
+
+func handleBrowse(w http.ResponseWriter, r *http.Request) {
+	filter, err := parseBrowseFilter(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	var (
+		meta oracle2.BuildMeta
+		opts oracle2.ZoneBrowseOptions
+		res  oracle2.ZoneBrowseResult
+	)
+	if q, ok := getQuerier(r.Context()); ok {
+		meta, err = q.QueryBuildMeta(r.Context())
+		if err == nil {
+			opts, err = q.QueryZoneBrowseOptions(r.Context())
+		}
+		if err == nil {
+			res, err = q.QueryZonesBrowse(r.Context(), filter)
+		}
+	} else {
+		pool := platform.PoolFromContext(r.Context())
+		if pool == nil {
+			http.Error(w, "database pool not configured", http.StatusServiceUnavailable)
+			return
+		}
+		meta, err = oracle2.QueryBuildMeta(r.Context(), pool)
+		if err == nil {
+			opts, err = oracle2.QueryZoneBrowseOptions(r.Context(), pool)
+		}
+		if err == nil {
+			res, err = oracle2.QueryZonesBrowse(r.Context(), pool, filter)
+		}
+	}
+	if err != nil {
+		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	controls, hasFilters := buildControls(opts, filter)
+	items := make([]BrowseItem, 0, len(res.Rows))
+	for _, row := range res.Rows {
+		detailBits := []string{}
+		if lv := levelRangeText(row.MinLevel, row.MaxLevel); lv != "" {
+			detailBits = append(detailBits, lv)
+		} else if row.LevelTier != "" {
+			detailBits = append(detailBits, "tier "+row.LevelTier)
+		}
+		if row.State != "" {
+			detailBits = append(detailBits, "state "+row.State)
+		}
+		items = append(items, BrowseItem{
+			ID:       row.ID,
+			Name:     row.Name,
+			Href:     "/zones/" + url.PathEscape(row.ID),
+			Detail:   strings.Join(detailBits, " · "),
+			LevelTxt: levelRangeText(row.MinLevel, row.MaxLevel),
+			State:    row.State,
+		})
+	}
+	start, end := 0, 0
+	if len(items) > 0 {
+		start = (res.Page-1)*res.PageSize + 1
+		end = start + len(items) - 1
+	}
+	var prevHref, nextHref string
+	if res.Page > 1 {
+		prevHref = browseHref(filter, res.Page-1)
+	}
+	if int64(res.Page*res.PageSize) < res.Total {
+		nextHref = browseHref(filter, res.Page+1)
+	}
+	vm := BrowseViewModel{
+		Controls: controls, HasFilters: hasFilters, Items: items,
+		Total: res.Total, Page: res.Page, PageSize: res.PageSize,
+		Start: start, End: end, PrevHref: prevHref, NextHref: nextHref,
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if r.Header.Get("HX-Request") == "true" {
+		if err := BrowseResults(vm).Render(r.Context(), w); err != nil {
+			http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
+		}
+		return
+	}
+	pageMeta := render.PageMeta{Title: "Zones", Build: meta.TargetBuild, StatementCount: meta.StatementCount}
+	if err := BrowsePage(pageMeta, vm).Render(r.Context(), w); err != nil {
+		http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func handleDetail(w http.ResponseWriter, r *http.Request) {
+	rawID := strings.TrimSpace(platform.URLParam(r, "id"))
+	idVal, err := strconv.ParseInt(rawID, 10, 64)
+	if rawID == "" || err != nil {
+		http.Error(w, "Invalid zone ID.", http.StatusBadRequest)
+		return
+	}
+	zoneID := strconv.FormatInt(idVal, 10)
+	var (
+		meta oracle2.BuildMeta
+		det  *oracle2.ZoneDetail
+	)
+	if q, ok := getQuerier(r.Context()); ok {
+		meta, err = q.QueryBuildMeta(r.Context())
+		if err == nil {
+			det, err = q.QueryZoneDetail(r.Context(), zoneID)
+		}
+	} else {
+		pool := platform.PoolFromContext(r.Context())
+		if pool == nil {
+			http.Error(w, "database pool not configured", http.StatusServiceUnavailable)
+			return
+		}
+		meta, err = oracle2.QueryBuildMeta(r.Context(), pool)
+		if err == nil {
+			det, err = oracle2.QueryZoneDetail(r.Context(), pool, zoneID)
+		}
+	}
+	if err != nil {
+		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if det == nil {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusNotFound)
+		pageMeta := render.PageMeta{Title: fmt.Sprintf("Zone %s not available", rawID), Build: meta.TargetBuild, StatementCount: meta.StatementCount}
+		_ = NotFoundPage(pageMeta, rawID).Render(r.Context(), w)
+		return
+	}
+
+	vm := buildDetailVM(det, meta)
+	title := vm.Name
+	if title == "" {
+		title = "Zone #" + rawID
+	}
+	pageMeta := render.PageMeta{Title: title, Build: meta.TargetBuild, StatementCount: meta.StatementCount}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := DetailPage(pageMeta, vm).Render(r.Context(), w); err != nil {
+		http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func buildDetailVM(det *oracle2.ZoneDetail, meta oracle2.BuildMeta) DetailViewModel {
+	vm := DetailViewModel{
+		ID:          det.ID,
+		Name:        det.Name,
+		State:       det.State,
+		TargetBuild: meta.TargetBuild,
+		JSONHref:    "/api/v1/zones/" + det.ID,
+	}
+	if det.UIMapID != nil {
+		vm.UIMapText = "UiMap " + strconv.FormatInt(*det.UIMapID, 10)
+		if det.UIMapName != "" {
+			vm.UIMapText += " — " + det.UIMapName
+		}
+	}
+	switch {
+	case det.LevelRange != nil && det.LevelRangeSource == "zone":
+		vm.LevelText = levelRangeText(det.LevelRange.Min, det.LevelRange.Max)
+		if det.LevelRange.Tier != "" || det.LevelRange.Label != "" {
+			vm.LevelNote = strings.Trim(strings.Join([]string{det.LevelRange.Tier, det.LevelRange.Label}, " · "), " ·")
+		}
+	case det.LevelRangeText != "":
+		vm.LevelText = "Level " + det.LevelRangeText
+		vm.LevelNote = "zone_level"
+	default:
+		vm.LevelText = "no level range recorded"
+	}
+
+	// Map art sidecar + pins.
+	if det.UIMapID != nil {
+		if full, base := findArtFile(*det.UIMapID, ""); full != "" {
+			vm.HasArt = true
+			vm.ArtURL = "/map-art/" + base
+			vm.ArtW, vm.ArtH = imageSize(full)
+		}
+	}
+	if len(det.Pins) > 0 {
+		sorted := append([]oracle2.ZonePin(nil), det.Pins...)
+		sort.SliceStable(sorted, func(i, j int) bool {
+			if sorted[i].Kind != sorted[j].Kind {
+				return sorted[i].Kind < sorted[j].Kind
+			}
+			if sorted[i].Name != sorted[j].Name {
+				return sorted[i].Name < sorted[j].Name
+			}
+			return sorted[i].ID < sorted[j].ID
+		})
+		for _, p := range sorted {
+			letter := "V"
+			href := "/vendors/" + p.ID
+			title := "Vendor: " + p.Name
+			if p.Kind == "dungeon" {
+				letter = "D"
+				href = "/dungeons/" + p.ID
+				title = "Dungeon: " + p.Name
+			}
+			if p.Name == "" {
+				title = p.Kind + " " + p.ID
+			}
+			vm.Pins = append(vm.Pins, PinVM{
+				Kind: p.Kind, Name: p.Name, Href: href,
+				XPct: p.XPct, YPct: p.YPct, Letter: letter, Title: title,
+			})
+		}
+		vm.PinNote = fmt.Sprintf("%d pin(s) from statements: dungeon entrances and vendor positions on this UiMap; no spawn layer is in the statement model.", len(vm.Pins))
+	} else if det.UIMapID != nil {
+		vm.PinNote = "No statement-backed pins on this UiMap (dungeon entrances and vendor positions only; no spawn layer in the statement model)."
+	}
+
+	vm.DungeonEmpty = len(det.Dungeons) == 0
+	for _, d := range det.Dungeons {
+		name := d.Name
+		if name == "" {
+			name = fmt.Sprintf("Map %d", d.ID)
+		}
+		vm.Dungeons = append(vm.Dungeons, DungeonVM{
+			Href: "/dungeons/" + strconv.FormatInt(d.ID, 10), Name: name, InstanceType: d.InstanceType,
+		})
+	}
+
+	vm.QuestEmpty = len(det.Quests) == 0
+	for _, qd := range det.Quests {
+		title := qd.Title
+		if title == "" {
+			title = "Quest " + qd.ID
+		}
+		lv := ""
+		if qd.Level != nil {
+			lv = "level " + strconv.FormatInt(*qd.Level, 10)
+		}
+		vm.Quests = append(vm.Quests, QuestVM{Href: "/quests/" + qd.ID, Title: title, LevelTxt: lv})
+	}
+
+	// Fields table (generic loop over every v_field_provenance row, never drop one).
+	stmtsByProp := make(map[string][]oracle2.StatementRow)
+	for _, st := range det.Statements {
+		stmtsByProp[st.Property] = append(stmtsByProp[st.Property], st)
+	}
+	vm.Fields = append(vm.Fields, FieldVM{Property: "id", Label: "ID", Status: "present", Text: det.ID})
+	for _, r := range det.Fields {
+		text, status := formatFieldValue(r)
+		vm.Fields = append(vm.Fields, FieldVM{
+			Property: r.Property, Label: zonePropLabel(r.Property),
+			Text: text, Status: status, HasProv: true, ProvRow: r, Statements: stmtsByProp[r.Property],
+		})
+	}
+	vm.FieldsHeading = "Fields & provenance"
+	return vm
+}
+
+func zonePropLabel(prop string) string {
+	switch prop {
+	case "state":
+		return "State"
+	case "uimap_id":
+		return "UiMap ID"
+	case "uimap_name":
+		return "UiMap name"
+	case "continent_id":
+		return "Continent ID"
+	case "area_bit":
+		return "Area bit"
+	case "assignment_area_id":
+		return "Assignment area ID"
+	case "parent_area_id":
+		return "Parent area ID"
+	case "faction_group_mask":
+		return "Faction group mask"
+	case "flags_1":
+		return "Flags"
+	case "level_range":
+		return "Level range"
+	case "dungeons":
+		return "Dungeons"
+	case "name":
+		return "Name"
+	}
+	return prop
+}
+
+func formatFieldValue(r oracle2.FieldRow) (string, string) {
+	if r.ValueJSON == "" || r.ValueJSON == "null" {
+		return "", "missing"
+	}
+	if r.Property == "level_range" {
+		if lr := parseLR(r.ValueJSON); lr != "" {
+			return lr, "present"
+		}
+	}
+	s, ok := oracle2.DecodeJSONString(r.ValueJSON)
+	if !ok {
+		return "", "missing"
+	}
+	if s == "" {
+		return "", "empty"
+	}
+	return s, "present"
+}
+
+func parseLR(raw string) string {
+	var lr oracle2.ZoneLevelRange
+	if err := json.Unmarshal([]byte(raw), &lr); err != nil {
+		return ""
+	}
+	bits := []string{levelRangeText(lr.Min, lr.Max)}
+	if lr.Tier != "" {
+		bits = append(bits, "tier "+lr.Tier)
+	}
+	if lr.Label != "" {
+		bits = append(bits, lr.Label)
+	}
+	if lr.Method != "" {
+		bits = append(bits, "method "+lr.Method)
+	}
+	return strings.Join(bits, " · ")
+}

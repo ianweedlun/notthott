@@ -1,0 +1,54 @@
+package debug
+
+import (
+	"fmt"
+
+	"github.com/ianweedlun/notthott/head/internal/oracle2"
+)
+
+templ DebugFields(kind string, entityID string, rows []oracle2.FieldRow) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<title>{ fmt.Sprintf("Debug Fields: %s #%s", kind, entityID) }</title>
+		</head>
+		<body>
+			<main>
+				<h1>{ fmt.Sprintf("Entity %s:%s", kind, entityID) }</h1>
+				if len(rows) == 0 {
+					<p class="empty-state">No provenance statements found for this entity.</p>
+				} else {
+					<table class="debug-fields">
+						<thead>
+							<tr>
+								<th>Property</th>
+								<th>Value</th>
+								<th>Rank</th>
+								<th>Layer</th>
+								<th>Source</th>
+								<th>Target Build</th>
+								<th>Statements</th>
+								<th>All Statements</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, r := range rows {
+								<tr>
+									<td class="prop">{ r.Property }</td>
+									<td class="val"><code>{ r.ValueJSON }</code></td>
+									<td class="rank">{ r.Rank }</td>
+									<td class="layer">{ r.Layer }</td>
+									<td class="source">{ r.Source }</td>
+									<td class="build">{ r.TargetBuild }</td>
+									<td class="stmt-count">{ fmt.Sprintf("%d", r.StatementCount) }</td>
+									<td class="all-stmts"><code>{ r.AllStatements }</code></td>
+								</tr>
+							}
+						</tbody>
+					</table>
+				}
+			</main>
+		</body>
+	</html>
+}

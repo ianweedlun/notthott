@@ -1,0 +1,403 @@
+package itemsets
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/ianweedlun/notthott/head/internal/platform"
+	"github.com/ianweedlun/notthott/head/internal/render"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// Querier is the statement-model surface this package reads. Production wires a
+// pool-backed implementation; tests inject a stub so the HTML contract can be
+// asserted without a database.
+type Querier interface {
+	BuildMeta(ctx context.Context) (oracle2.BuildMeta, error)
+	Browse(ctx context.Context, f oracle2.ItemSetBrowseFilter) (oracle2.ItemSetBrowseResult, error)
+	Detail(ctx context.Context, id string) (*oracle2.ItemSetRecord, error)
+}
+
+type poolQuerier struct{ pool *pgxpool.Pool }
+
+func (q poolQuerier) BuildMeta(ctx context.Context) (oracle2.BuildMeta, error) {
+	return oracle2.QueryBuildMeta(ctx, q.pool)
+}
+
+func (q poolQuerier) Browse(ctx context.Context, f oracle2.ItemSetBrowseFilter) (oracle2.ItemSetBrowseResult, error) {
+	return oracle2.QueryItemSetsBrowse(ctx, q.pool, f)
+}
+
+func (q poolQuerier) Detail(ctx context.Context, id string) (*oracle2.ItemSetRecord, error) {
+	return oracle2.QueryItemSetRecord(ctx, q.pool, id)
+}
+
+type storeKey struct{}
+
+// WithQuerier attaches a Querier to ctx (for tests).
+func WithQuerier(ctx context.Context, q Querier) context.Context {
+	return context.WithValue(ctx, storeKey{}, q)
+}
+
+func querier(ctx context.Context) (Querier, bool) {
+	if q, ok := ctx.Value(storeKey{}).(Querier); ok && q != nil {
+		return q, true
+	}
+	return nil, false
+}
+
+// resolve returns the Querier for a request, or an error when no database is
+// configured.
+func resolve(ctx context.Context) (Querier, error) {
+	if q, ok := querier(ctx); ok {
+		return q, nil
+	}
+	pool := platform.PoolFromContext(ctx)
+	if pool == nil {
+		return nil, fmt.Errorf("database pool not configured")
+	}
+	return poolQuerier{pool}, nil
+}
+
+// Routes exports the item-sets surface routes (browse, deep record URL).
+func Routes() []platform.Route {
+	return []platform.Route{
+		{Method: http.MethodGet, Pattern: "/item-sets", Handler: handleBrowse},
+		{Method: http.MethodGet, Pattern: "/item-sets/{id}", Handler: handleDetail},
+	}
+}
+
+type FilterControl struct {
+	Param   string
+	Label   string
+	Type    string // "text" | "select"
+	Value   string
+	Options []oracle2.SelectOption
+}
+
+type BrowseItem struct {
+	ID      string
+	Name    string
+	Href    string
+	Detail  string
+	Members int64
+	IconID  *int64
+}
+
+type BrowseViewModel struct {
+	Controls   []FilterControl
+	HasFilters bool
+	Items      []BrowseItem
+	Total      int64
+	Page       int
+	PageSize   int
+	Start      int64
+	End        int64
+	PrevHref   string
+	NextHref   string
+}
+
+type MemberVM struct {
+	ID   string
+	Name string
+	Href string
+}
+
+type BonusSpellVM struct {
+	ID   string
+	Name string
+	Href string
+}
+
+type BonusVM struct {
+	Threshold int64
+	Spells    []BonusSpellVM
+}
+
+type FieldVM struct {
+	Property string
+	Label    string
+	Text     string
+	Status   string
+	HasProv  bool
+	ProvRow  oracle2.FieldRow
+	Stmts    []oracle2.StatementRow
+}
+
+type DetailViewModel struct {
+	ID             string
+	Name           string
+	RequiredSkill  string
+	MemberCount    int
+	IconID         *int64
+	Members        []MemberVM
+	MembersEmpty   bool
+	Bonuses        []BonusVM
+	BonusesEmpty   bool
+	Fields         []FieldVM
+	FieldsHeading  string
+	JSONHref       string
+	TargetBuild    string
+	StatementCount int64
+}
+
+func parseFilter(r *http.Request) (oracle2.ItemSetBrowseFilter, error) {
+	q := r.URL.Query()
+	f := oracle2.ItemSetBrowseFilter{
+		Query:    strings.TrimSpace(q.Get("q")),
+		Skill:    strings.TrimSpace(q.Get("skill")),
+		Page:     1,
+		PageSize: 50,
+	}
+	if raw := strings.TrimSpace(q.Get("page")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 1 {
+			return f, fmt.Errorf("invalid page %q", raw)
+		}
+		f.Page = v
+	}
+	if raw := strings.TrimSpace(q.Get("page_size")); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 1 || v > 100 {
+			return f, fmt.Errorf("invalid page_size %q", raw)
+		}
+		f.PageSize = v
+	}
+	return f, nil
+}
+
+func buildControls(res oracle2.ItemSetBrowseResult, f oracle2.ItemSetBrowseFilter) ([]FilterControl, bool) {
+	controls := []FilterControl{{Param: "q", Label: "Name", Type: "text", Value: f.Query}}
+	if len(res.SkillOptions) > 0 {
+		opts := make([]oracle2.SelectOption, 0, len(res.SkillOptions))
+		for _, sk := range res.SkillOptions {
+			opts = append(opts, oracle2.SelectOption{Value: strconv.FormatInt(sk, 10), Label: "Skill " + strconv.FormatInt(sk, 10)})
+		}
+		controls = append(controls, FilterControl{Param: "skill", Label: "Required skill", Type: "select", Value: f.Skill, Options: opts})
+	}
+	has := false
+	for _, c := range controls {
+		if c.Value != "" {
+			has = true
+			break
+		}
+	}
+	return controls, has
+}
+
+func browseHref(f oracle2.ItemSetBrowseFilter, page int) string {
+	v := url.Values{}
+	if f.Query != "" {
+		v.Set("q", f.Query)
+	}
+	if f.Skill != "" {
+		v.Set("skill", f.Skill)
+	}
+	v.Set("page", strconv.Itoa(page))
+	if f.PageSize != 50 {
+		v.Set("page_size", strconv.Itoa(f.PageSize))
+	}
+	return "/item-sets?" + v.Encode()
+}
+
+func buildBrowseVM(res oracle2.ItemSetBrowseResult, f oracle2.ItemSetBrowseFilter) BrowseViewModel {
+	controls, hasFilters := buildControls(res, f)
+	items := make([]BrowseItem, 0, len(res.Rows))
+	for _, row := range res.Rows {
+		detail := ""
+		if row.MemberCount > 0 {
+			detail = render.FormatInt(row.MemberCount) + " member(s)"
+		}
+		if row.RequiredSkill != nil {
+			if detail != "" {
+				detail += " · "
+			}
+			detail += "skill " + strconv.FormatInt(*row.RequiredSkill, 10)
+		}
+		items = append(items, BrowseItem{
+			ID:      row.ID,
+			Name:    row.Name,
+			Href:    "/item-sets/" + url.PathEscape(row.ID),
+			Detail:  detail,
+			Members: row.MemberCount,
+			IconID:  row.IconID,
+		})
+	}
+	start, end := int64(0), int64(0)
+	if len(items) > 0 {
+		start = int64(res.Page-1)*int64(res.PageSize) + 1
+		end = start + int64(len(items)) - 1
+	}
+	vm := BrowseViewModel{
+		Controls: controls, HasFilters: hasFilters, Items: items,
+		Total: res.Total, Page: res.Page, PageSize: res.PageSize,
+		Start: start, End: end,
+	}
+	if res.Page > 1 {
+		vm.PrevHref = browseHref(f, res.Page-1)
+	}
+	if int64(res.Page*res.PageSize) < res.Total {
+		vm.NextHref = browseHref(f, res.Page+1)
+	}
+	return vm
+}
+
+func handleBrowse(w http.ResponseWriter, r *http.Request) {
+	f, err := parseFilter(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	q, err := resolve(r.Context())
+	if err != nil {
+		http.Error(w, "database pool not configured", http.StatusServiceUnavailable)
+		return
+	}
+	meta, err := q.BuildMeta(r.Context())
+	if err != nil {
+		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	res, err := q.Browse(r.Context(), f)
+	if err != nil {
+		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	vm := buildBrowseVM(res, f)
+	pageMeta := render.PageMeta{Title: "Item sets", Build: meta.TargetBuild, StatementCount: meta.StatementCount}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if r.Header.Get("HX-Request") == "true" {
+		if err := BrowseResults(vm).Render(r.Context(), w); err != nil {
+			http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
+		}
+		return
+	}
+	if err := BrowsePage(pageMeta, vm).Render(r.Context(), w); err != nil {
+		http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func handleDetail(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(platform.URLParam(r, "id"))
+	if id == "" {
+		http.Error(w, "Invalid item-set ID.", http.StatusBadRequest)
+		return
+	}
+	q, err := resolve(r.Context())
+	if err != nil {
+		http.Error(w, "database pool not configured", http.StatusServiceUnavailable)
+		return
+	}
+	meta, err := q.BuildMeta(r.Context())
+	if err != nil {
+		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	rec, err := q.Detail(r.Context(), id)
+	if err != nil {
+		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if rec == nil {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusNotFound)
+		_ = NotFoundPage(render.PageMeta{Title: "Item set not available", Build: meta.TargetBuild, StatementCount: meta.StatementCount}, id).Render(r.Context(), w)
+		return
+	}
+	vm := buildDetailVM(rec, meta)
+	title := vm.Name
+	if title == "" {
+		title = "Item set #" + id
+	}
+	pageMeta := render.PageMeta{Title: title, Build: meta.TargetBuild, StatementCount: meta.StatementCount}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := DetailPage(pageMeta, vm).Render(r.Context(), w); err != nil {
+		http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func buildDetailVM(rec *oracle2.ItemSetRecord, meta oracle2.BuildMeta) DetailViewModel {
+	vm := DetailViewModel{
+		ID:             rec.ID,
+		Name:           rec.Name,
+		TargetBuild:    meta.TargetBuild,
+		StatementCount: meta.StatementCount,
+		JSONHref:       "/api/v1/item-sets/" + rec.ID,
+		FieldsHeading:  "Fields & provenance",
+	}
+	if rec.RequiredSkill != nil {
+		vm.RequiredSkill = strconv.FormatInt(*rec.RequiredSkill, 10)
+	}
+	vm.IconID = rec.IconID
+	vm.MemberCount = len(rec.Members)
+	for _, m := range rec.Members {
+		name := ""
+		if m.Name != nil {
+			name = *m.Name
+		}
+		vm.Members = append(vm.Members, MemberVM{ID: strconv.FormatInt(m.ID, 10), Name: name, Href: "/items/" + strconv.FormatInt(m.ID, 10)})
+	}
+	vm.MembersEmpty = len(vm.Members) == 0
+	for _, b := range rec.Bonuses {
+		bvm := BonusVM{Threshold: b.Threshold}
+		for _, sp := range b.Spells {
+			name := ""
+			if sp.Name != nil {
+				name = *sp.Name
+			}
+			bvm.Spells = append(bvm.Spells, BonusSpellVM{ID: strconv.FormatInt(sp.ID, 10), Name: name, Href: "/spells/" + strconv.FormatInt(sp.ID, 10)})
+		}
+		vm.Bonuses = append(vm.Bonuses, bvm)
+	}
+	vm.BonusesEmpty = len(vm.Bonuses) == 0
+
+	for _, r := range rec.Fields {
+		text, status := formatFieldValue(r)
+		vm.Fields = append(vm.Fields, FieldVM{
+			Property: r.Property,
+			Label:    itemSetPropLabel(r.Property),
+			Text:     text,
+			Status:   status,
+			HasProv:  true,
+			ProvRow:  r,
+		})
+	}
+	return vm
+}
+
+func itemSetPropLabel(prop string) string {
+	switch prop {
+	case "name":
+		return "Name"
+	case "required_skill":
+		return "Required skill"
+	case "required_skill_rank":
+		return "Required skill rank"
+	case "icon_id":
+		return "Icon ID"
+	case "members":
+		return "Members"
+	case "bonuses":
+		return "Bonuses"
+	}
+	return prop
+}
+
+func formatFieldValue(r oracle2.FieldRow) (string, string) {
+	if r.ValueJSON == "" || r.ValueJSON == "null" {
+		return "", "missing"
+	}
+	s, ok := oracle2.DecodeJSONString(r.ValueJSON)
+	if !ok {
+		return "", "missing"
+	}
+	if s == "" {
+		return "", "empty"
+	}
+	return s, "present"
+}

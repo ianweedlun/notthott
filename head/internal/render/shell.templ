@@ -1,0 +1,79 @@
+package render
+
+func buildLabel(build string) string {
+	if build == "" {
+		return "record pages carry the build"
+	}
+	return build
+}
+
+templ Shell(meta PageMeta) {
+	<!DOCTYPE html>
+	<html lang="en" data-theme="notthott">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ meta.DocumentTitle() }</title>
+			<link rel="stylesheet" href="/static/app.css"/>
+			<script src="/static/htmx.min.js" defer></script>
+		</head>
+		<body class="min-h-screen flex flex-col bg-base-100 text-base-content antialiased">
+			<nav class="navbar bg-base-200 border-b border-neutral px-4 py-2 min-h-0" aria-label="Primary">
+				<div class="max-w-6xl w-full mx-auto flex flex-wrap items-center gap-3">
+					<a class="logo text-lg font-bold tracking-tight text-base-content no-underline" href="/">
+						Notth<em class="not-italic text-primary">ott</em>
+					</a>
+					<form class="flex items-center gap-1 flex-1 min-w-44 max-w-xs" method="get" action="/search">
+						<input
+							class="input input-xs input-bordered w-full bg-base-100 border-neutral text-xs"
+							type="search"
+							name="q"
+							placeholder="Search, or ask…"
+							autocomplete="off"
+							spellcheck="false"
+							aria-label="Search, or ask"
+						/>
+						<button type="submit" class="btn btn-xs btn-ghost font-mono text-[11px] text-primary">SEARCH</button>
+					</form>
+					<div class="navlinks flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+						for _, item := range NavLinks() {
+							if item.Secondary {
+								<a class="navsec link link-hover text-base-content/70" href={ templ.SafeURL(item.Href) }>{ item.Label }</a>
+							} else {
+								<a class="link link-hover text-base-content/85" href={ templ.SafeURL(item.Href) }>{ item.Label }</a>
+							}
+						}
+					</div>
+					<details class="build-drawer relative ml-auto">
+						<summary class="build-chip btn btn-xs btn-outline border-neutral font-mono text-[11px] cursor-pointer">Details</summary>
+						<div class="drawer-inner absolute right-0 mt-2 w-72 rounded-box bg-base-200 border border-neutral p-3 shadow-lg z-50 text-xs space-y-1">
+							<div class="flex justify-between gap-2">
+								<span class="text-base-content/70">Build banner</span>
+								<b>{ buildLabel(meta.Build) }</b>
+							</div>
+							if meta.StatementCount > 0 {
+								<div class="flex justify-between gap-2">
+									<span class="text-base-content/70">Statements</span>
+									<b>{ FormatInt(meta.StatementCount) }</b>
+								</div>
+							}
+							<div class="flex justify-between gap-2">
+								<span class="text-base-content/70">Provenance</span>
+								<b>shown per record, behind each row</b>
+							</div>
+						</div>
+					</details>
+				</div>
+			</nav>
+			<main class="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-8">
+				{ children... }
+			</main>
+			<footer class="footer footer-center border-t border-neutral mt-14 py-6 px-4 text-xs text-base-content/70">
+				<div class="max-w-prose space-y-2 text-center">
+					<div>Deterministic answers only — no guessing. Every value traces to a row in the pinned export.</div>
+					<p class="disclaimer leading-relaxed">{ FooterDisclaimer }</p>
+				</div>
+			</footer>
+		</body>
+	</html>
+}

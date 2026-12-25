@@ -1,0 +1,244 @@
+package itemsets
+
+import (
+	"fmt"
+
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+templ BrowsePage(meta render.PageMeta, vm BrowseViewModel) {
+	@render.Shell(meta) {
+		<div class="wrap-wide space-y-5">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li>Item sets</li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold tracking-tight">Item sets</h1>
+			<form
+				class="bfilters flex flex-wrap items-end gap-3 p-4 rounded-box bg-base-200 border border-neutral"
+				method="get"
+				action="/item-sets"
+				hx-get="/item-sets"
+				hx-target="#browse-results"
+				hx-push-url="true"
+			>
+				for _, ctrl := range vm.Controls {
+					<label class="flex flex-col gap-1 text-xs text-base-content/70">
+						<span>{ ctrl.Label }</span>
+						if ctrl.Type == "select" {
+							<select name={ ctrl.Param } class="select select-xs select-bordered bg-base-100 border-neutral text-base-content">
+								<option value="">Any</option>
+								for _, opt := range ctrl.Options {
+									<option value={ opt.Value } selected?={ ctrl.Value == opt.Value }>{ opt.Label }</option>
+								}
+							</select>
+						} else {
+							<input
+								type="text"
+								name={ ctrl.Param }
+								placeholder="Name…"
+								value={ ctrl.Value }
+								class="input input-xs input-bordered bg-base-100 border-neutral w-44 text-base-content"
+							/>
+						}
+					</label>
+				}
+				<button type="submit" class="bf-btn btn btn-xs btn-primary">Filter</button>
+				if vm.HasFilters {
+					<a class="bf-clear link link-hover text-xs text-base-content/70 pb-1" href="/item-sets">Clear filters</a>
+				}
+			</form>
+			@BrowseResults(vm)
+		</div>
+	}
+}
+
+templ BrowseResults(vm BrowseViewModel) {
+	<div id="browse-results" class="space-y-4">
+		if len(vm.Items) > 0 {
+			<p class="rmeta text-xs text-base-content/75">
+				Showing <strong>{ fmt.Sprintf("%d–%d", vm.Start, vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong> results
+			</p>
+			<ul class="results divide-y divide-neutral rounded-box bg-base-200 border border-neutral" role="list">
+				for _, item := range vm.Items {
+					<li class="px-4 py-2.5 flex items-center gap-3 hover:bg-base-300/40 transition-colors">
+						<span class="badge badge-xs badge-outline font-mono text-[11px] shrink-0">ITEM SET</span>
+						<span class="min-w-0 flex-1 flex flex-wrap items-baseline gap-x-2">
+							@render.RecordLink(item.Href, item.Name, nil)
+							if item.Detail != "" {
+								<span class="bdet text-xs text-base-content/70">{ item.Detail }</span>
+							}
+						</span>
+						<span class="id font-mono text-xs text-base-content/60 shrink-0 tabular-nums" aria-hidden="true">#{ item.ID }</span>
+					</li>
+				}
+			</ul>
+		} else if vm.HasFilters {
+			<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results matching these filters</p>
+			<p class="empty-note text-sm text-base-content/70">
+				No item sets match these filters.
+				<a class="link link-primary" href="/item-sets">Clear the filters</a>
+				to see every item set.
+			</p>
+		} else {
+			<p class="rmeta text-xs text-base-content/75"><strong>0</strong> results</p>
+			<p class="empty-note text-sm text-base-content/70">No item sets in this index — the export holds none of this kind.</p>
+		}
+		if vm.PrevHref != "" || vm.NextHref != "" {
+			<nav class="pager flex items-center gap-3 text-xs" aria-label="Index pages">
+				if vm.PrevHref != "" {
+					<a class="btn btn-xs btn-outline border-neutral" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
+				}
+				if vm.NextHref != "" {
+					<a class="btn btn-xs btn-outline border-neutral" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
+				}
+				<span class="pmeta text-base-content/70 font-mono">Page { fmt.Sprintf("%d", vm.Page) }</span>
+			</nav>
+		}
+	</div>
+}
+
+templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
+	@render.Shell(meta) {
+		<div class="wrap-detail space-y-6">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/item-sets">Item sets</a></li>
+					<li>#{ vm.ID }</li>
+				</ul>
+			</div>
+
+			<div class="space-y-2">
+				<div class="flex flex-wrap items-center gap-2 text-xs">
+					<span class="badge badge-sm badge-outline font-mono">ITEM SET #{ vm.ID }</span>
+					if vm.RequiredSkill != "" {
+						<span class="badge badge-sm badge-ghost font-mono">skill { vm.RequiredSkill }</span>
+					}
+					if vm.TargetBuild != "" {
+						<span class="font-mono text-[11px] text-base-content/65">Build { vm.TargetBuild }</span>
+					}
+				</div>
+				<h1 class="text-2xl font-semibold tracking-tight">
+					if vm.Name != "" {
+						{ vm.Name }
+					} else {
+						Item set #{ vm.ID }
+					}
+				</h1>
+				<p class="text-sm text-base-content/80">
+					{ render.FormatInt(int64(vm.MemberCount)) } member(s)
+					· <span class="level-range">{ fmt.Sprintf("%d bonus threshold(s)", len(vm.Bonuses)) }</span>
+				</p>
+			</div>
+
+			<section class="space-y-3" aria-labelledby="members-heading">
+				<h2 id="members-heading" class="text-lg font-semibold">Members</h2>
+				if vm.MembersEmpty {
+					<p class="empty-note text-sm text-base-content/70">No member rows are recorded for this item set.</p>
+				} else {
+					<ul class="results divide-y divide-neutral rounded-box bg-base-200 border border-neutral" role="list">
+						for _, m := range vm.Members {
+							<li class="px-4 py-2 flex items-center gap-3">
+								<span class="badge badge-xs badge-outline font-mono text-[11px] shrink-0">ITEM</span>
+								<span class="min-w-0 flex-1">@render.RecordLink(m.Href, m.Name, nil)</span>
+								<span class="id font-mono text-xs text-base-content/60 shrink-0 tabular-nums" aria-hidden="true">#{ m.ID }</span>
+							</li>
+						}
+					</ul>
+				}
+			</section>
+
+			<section class="space-y-3" aria-labelledby="bonuses-heading">
+				<h2 id="bonuses-heading" class="text-lg font-semibold">Set bonuses</h2>
+				if vm.BonusesEmpty {
+					<p class="empty-note text-sm text-base-content/70">No bonus thresholds are recorded for this item set.</p>
+				} else {
+					<div class="overflow-x-auto">
+						<table class="table table-zebra w-full text-sm">
+							<thead>
+								<tr>
+									<th>Threshold</th>
+									<th>Granted spells</th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, b := range vm.Bonuses {
+									<tr>
+										<td class="font-mono">{ fmt.Sprintf("%d", b.Threshold) }</td>
+										<td>
+											<ul class="flex flex-wrap gap-x-3 gap-y-1">
+												for _, sp := range b.Spells {
+													<li>@render.RecordLink(sp.Href, sp.Name, nil)</li>
+												}
+											</ul>
+										</td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+				}
+			</section>
+
+			<section class="space-y-3" id="fields">
+				<h2 class="text-lg font-semibold">{ vm.FieldsHeading }</h2>
+				if len(vm.Fields) == 0 {
+					<p class="empty-note text-sm text-base-content/70">No field statements are recorded for this item set.</p>
+				} else {
+					<div class="overflow-x-auto">
+						<table class="table table-zebra w-full text-sm">
+							<thead>
+								<tr>
+									<th>Property</th>
+									<th>Value</th>
+									<th>Status</th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, f := range vm.Fields {
+									<tr>
+										<td class="font-mono">{ f.Label }</td>
+										<td>{ f.Text }</td>
+										<td><span class="badge badge-xs badge-ghost font-mono">{ f.Status }</span></td>
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+					<p class="text-xs text-base-content/65">
+						Every row above is read from the statement model (public.v_field_provenance); open a row for its layer/source/build provenance.
+					</p>
+				}
+			</section>
+
+			<div class="flex flex-wrap items-center gap-3 text-sm">
+				<a class="btn btn-xs btn-outline border-neutral" href={ templ.SafeURL(vm.JSONHref) }>JSON</a>
+				<a class="btn btn-xs btn-outline border-neutral" href="/item-sets">All item sets</a>
+			</div>
+		</div>
+	}
+}
+
+templ NotFoundPage(meta render.PageMeta, id string) {
+	@render.Shell(meta) {
+		<div class="wrap-wide space-y-4">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href="/item-sets">Item sets</a></li>
+					<li>#{ id }</li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold tracking-tight">Item set not available</h1>
+			<p class="text-sm text-base-content/80">
+				No item set with ID #{ id } is recorded in this build. A lookup miss is reported as not available — this page does not fabricate a record.
+			</p>
+			<div class="flex flex-wrap items-center gap-3 text-sm">
+				<a class="btn btn-xs btn-outline border-neutral" href="/item-sets">All item sets</a>
+			</div>
+		</div>
+	}
+}

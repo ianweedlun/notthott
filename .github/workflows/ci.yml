@@ -105,3 +105,47 @@ jobs:
       - name: Compile
         if: steps.code.outputs.changed == 'true'
         run: python -m compileall -q toolkit/notthott toolkit/validation
+
+  head:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Configure Git object format
+        run: git config --global init.defaultObjectFormat sha256
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect head changes
+        id: head_code
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            git fetch origin "$BASE_REF"
+            BASE="$(git merge-base HEAD FETCH_HEAD)"
+            if git diff --name-only "$BASE" HEAD -- head .github/workflows/ci.yml | grep -q .; then
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "changed=false" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+      - uses: actions/setup-go@v5
+        if: steps.head_code.outputs.changed == 'true'
+        with:
+          go-version-file: head/go.mod
+          cache-dependency-path: head/go.sum
+
+      - name: Build, vet, and test head
+        if: steps.head_code.outputs.changed == 'true'
+        working-directory: head
+        run: |
+          go mod verify
+          go build ./...
+          go vet ./...
+          go test -v ./...

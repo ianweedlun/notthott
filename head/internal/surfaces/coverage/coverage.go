@@ -1,0 +1,576 @@
+package coverage
+
+import (
+	"context"
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"net/http"
+
+	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/ianweedlun/notthott/head/internal/platform"
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+//go:embed gaps.json
+var gapsJSON []byte
+
+// Querier abstracts statement-model coverage facts for unit tests.
+type Querier interface {
+	QueryCoverageFacts(ctx context.Context) (oracle2.CoverageFacts, error)
+}
+
+type querierContextKey struct{}
+
+// WithQuerier attaches a custom Querier to ctx (for unit tests).
+func WithQuerier(ctx context.Context, q Querier) context.Context {
+	return context.WithValue(ctx, querierContextKey{}, q)
+}
+
+func getQuerier(ctx context.Context) (Querier, bool) {
+	if q, ok := ctx.Value(querierContextKey{}).(Querier); ok && q != nil {
+		return q, true
+	}
+	return nil, false
+}
+
+var iconsDir string
+
+// SetIconsDir records the icon sidecar directory (--icons-dir) so the media
+// icon facet can report whether the sidecar is wired. Empty means not wired.
+func SetIconsDir(dir string) { iconsDir = dir }
+
+// Routes exports the coverage surface routes.
+func Routes() []platform.Route {
+	return []platform.Route{
+		{Method: http.MethodGet, Pattern: "/coverage", Handler: handleCoverage},
+		{Method: http.MethodGet, Pattern: "/models/coverage", Handler: handleModelsCoverage},
+	}
+}
+
+var kinds = []string{
+	"item", "spell", "quest", "npc", "object", "zone", "dungeon",
+	"item_set", "faction", "reputation",
+}
+
+var surfaces = []string{
+	"nav", "search_api", "search_tab", "browse", "record", "record_api",
+	"media_icon", "media_map", "media_model", "media_tooltip",
+}
+
+var surfaceLabels = map[string]string{
+	"nav": "Nav", "search_api": "Search API", "search_tab": "Search tab",
+	"browse": "Browse page", "record": "Record page",
+	"record_api": "Record API", "media_icon": "Media: icon",
+	"media_map": "Media: map", "media_model": "Media: model",
+	"media_tooltip": "Media: tooltip",
+}
+
+type routeTriple struct{ Browse, RecordPrefix, API string }
+
+var routePaths = map[string]routeTriple{
+	"item":       {"/items", "/items/", "/api/v1/items/<id>"},
+	"spell":      {"/spells", "/spells/", "/api/v1/spells/<id>"},
+	"quest":      {"/quests", "/quests/", "/api/v1/quests/<id>"},
+	"npc":        {"/npcs", "/npcs/", "/api/v1/npcs/<id>"},
+	"object":     {"/objects", "/objects/", "/api/v1/objects/<id>"},
+	"zone":       {"/zones", "/zones/", "/api/v1/zones/<id>"},
+	"dungeon":    {"/dungeons", "/dungeons/", "/api/v1/dungeons/<id>"},
+	"item_set":   {"/item-sets", "/item-sets/", "/api/v1/item-sets/<id>"},
+	"faction":    {"/reputation", "/factions/", "/api/v1/factions/<id>"},
+	"reputation": {"/reputation", "/factions/", "/api/v1/reputation"},
+}
+
+var navDepth = map[string]int{
+	"item": 1, "spell": 1, "quest": 1, "npc": 1, "object": 1, "zone": 1,
+	"dungeon": 1, "item_set": 1, "faction": 2, "reputation": 1,
+}
+
+var mediaScope = map[string]map[string]bool{
+	"media_icon":    {"item": true, "spell": true, "item_set": true},
+	"media_map":     {"zone": true, "npc": true, "object": true},
+	"media_model":   {"item": true, "npc": true},
+	"media_tooltip": {"item": true, "spell": true},
+}
+
+var definitions = map[string]string{
+	"nav": "Browse path linked from the home navigation (depth 1), except " +
+		"faction records, which are reached in 2 clicks via /reputation.",
+	"search_api": "GET /api/v1/search returns a row of this kind for a " +
+		"named record in the serving layer (faction searches as " +
+		"reputation and vice versa — one collection).",
+	"search_tab": "The /search page carries a tab/row for this kind " +
+		"(same search index as search_api).",
+	"browse": "The browse page lists records: the serving layer count " +
+		"for the kind is greater than zero. A zero count is an " +
+		"empty layer, reported missing — not an absent page.",
+	"record": "A record page route is dispatched for the kind and the " +
+		"serving layer returns at least one record.",
+	"record_api": "The per-record JSON route is dispatched and returns " +
+		"records (reputation: the /api/v1/reputation " +
+		"collection). Faction routes require the oracle layer.",
+	"media_icon": "Record-page icon from a client icon FileDataID + the " +
+		"icon sidecar. Live for item, spell, and item_set (derived " +
+		"from member item); held for npc (portrait/family). By " +
+		"design for quest/object/zone/faction/reputation (no " +
+		"per-record client icon field). Dungeon has an icon slot " +
+		"that is 0-populated in this build — see gap " +
+		"dungeon_icon_absent.",
+	"media_map": "Record-page map pins. Live for zone/npc/object; held for " +
+		"item (recorded sources), spell (trainer positions), " +
+		"quest (giver/finisher pins), dungeon (community-layer " +
+		"maps, 35/47). By design for item_set/faction/reputation " +
+		"(not geographic records).",
+	"media_model": "Exported 3D record model in the sidecar manifest. Live " +
+		"for item/npc; held for object (GameObjectDisplayInfo, " +
+		"1,181 reachable FDIDs). By design for spell/quest/zone/" +
+		"dungeon/item_set/faction/reputation (no record model).",
+	"media_tooltip": "Record-page hero tooltip card (in-game tooltip " +
+		"look). Live for item/spell; by design for other " +
+		"kinds. Hover/embeddable tooltips are a separate " +
+		"surface (/embed/tooltips.js) and already support " +
+		"item, spell, quest, npc and object.",
+}
+
+var gapCounterDefs = []KV{
+	{"total", "Entries in the gaps registry (gaps.json) shipped with this deployment."},
+	{"open", "Registry entries with status \"open\": known gaps not yet resolved. Changing what counts as a gap changes this number, which is why each entry's definition is listed below."},
+	{"tool_limitation", "Registry entries with status \"tool-limitation\": gaps caused by this tool/export, not by the data."},
+	{"accepted", "Registry entries with status \"accepted\": known, intentional behaviour (e.g. a normal lookup miss returns not_available rather than a fabricated record)."},
+}
+
+// Four-state presentation labels (status stays ok/missing/n-a).
+var stateLabel = map[string]string{
+	"ok":                 "ok",
+	"missing":            "missing",
+	"held_pending_slice": "n/a · held",
+	"by_design":          "n/a · by design",
+}
+
+type naDetail struct {
+	Slice    string
+	Reason   string
+	Evidence string
+}
+
+var heldCells = map[string]naDetail{
+	"spell.media_map":    {Slice: "D1-3", Reason: "held: planned slice D1-3 (spell trainer map)", Evidence: "703 spells in 867 trainer services with positioned trainers (2.1% of served spells; brief §3 D1-3)"},
+	"npc.media_icon":     {Slice: "D1-4", Reason: "held: planned slice D1-4 (NPC portrait/family icon)", Evidence: "540/15,829 NPCs reachable: 34 portrait, 506 family icon (3.4%; brief §3 D1-4)"},
+	"dungeon.media_map":  {Slice: "D1-5", Reason: "held: planned slice D1-5 (dungeon map)", Evidence: "35/47 dungeons have a community-layer map source (cjber); 12 honest empty (brief §3 D1-5)"},
+	"quest.media_map":    {Slice: "D1-6", Reason: "held: planned slice D1-6 (quest map)", Evidence: "6,167/6,362 quests have a giver/finisher spawn or zone assignment (96.9%; brief §3 D1-6)"},
+	"item.media_map":     {Slice: "D1-7", Reason: "held: planned slice D1-7 (item source map)", Evidence: "2,776/32,104 items have a mapped drop/vendor source (8.6%; brief §3 D1-7)"},
+	"object.media_model": {Slice: "D1-8", Reason: "held: planned slice D1-8 (object model)", Evidence: "6,208/14,716 objects resolve to 1,181 distinct GameObjectDisplayInfo FDIDs (brief §3 D1-8)"},
+}
+
+var byDesignCells = map[string]naDetail{
+	"spell.media_model":        {Reason: "by design: no record model for spells; spell visual tables are FX attachments, not one record model", Evidence: "SpellVisualEffectName / SpellVisualKitModelAttach / SpellXSpellVisual: many FX models per spell (brief §4.1)"},
+	"quest.media_icon":         {Reason: "by design: no per-quest icon in client DB2 (QuestInfo has no icon field)", Evidence: "install-wide 1,161-table DB2 scan: no per-quest icon field (brief §4.3)"},
+	"quest.media_model":        {Reason: "by design: no record model for quests", Evidence: "no model column or concept for quests in the 1,161 DB2 tables (brief §4.1)"},
+	"quest.media_tooltip":      {Reason: "by design: record-page hero tooltip is item/spell; hover embed covers quest", Evidence: "hover/embeddable tooltips (/embed/tooltips.js) support item, spell, quest, npc and object (brief §4.4)"},
+	"npc.media_tooltip":        {Reason: "by design: no record-page hero tooltip card for NPCs; hover embed covers npc", Evidence: "hover/embeddable tooltips support npc; record template hero is the NPC record (brief §4.4)"},
+	"object.media_icon":        {Reason: "by design: no per-object icon in client DB2 (GameObjectArtKit is texture variations, no icon)", Evidence: "install-wide 1,161-table DB2 scan: no per-object icon field (brief §4.3)"},
+	"object.media_tooltip":     {Reason: "by design: no record-page hero tooltip card for objects; hover embed covers object", Evidence: "hover/embeddable tooltips support object; record template hero is the object record (brief §4.4)"},
+	"zone.media_icon":          {Reason: "by design: zones carry map art, no per-zone icon column", Evidence: "AreaTable 1,421 / UiMap 60 have no icon field (brief §4.3)"},
+	"zone.media_model":         {Reason: "by design: zone media is the map, not a record model", Evidence: "no model column or concept for zones (brief §4.1)"},
+	"zone.media_tooltip":       {Reason: "by design: no tooltip-card concept for zones", Evidence: "record-page hero tooltip card is item/spell only (brief §4.4)"},
+	"dungeon.media_model":      {Reason: "by design: dungeon media are map + encounters, no record model", Evidence: "no model column or concept for dungeons (brief §4.1)"},
+	"dungeon.media_tooltip":    {Reason: "by design: no tooltip-card concept for dungeons", Evidence: "record-page hero tooltip card is item/spell only (brief §4.4)"},
+	"item_set.media_map":       {Reason: "by design: item sets have no location of their own (only 18/545 reachable via members)", Evidence: "member item locations are covered by item.media_map (brief §4.2)"},
+	"item_set.media_model":     {Reason: "by design: no set model; members have item models", Evidence: "no model column or concept for item sets (brief §4.1)"},
+	"item_set.media_tooltip":   {Reason: "by design: no set tooltip card", Evidence: "record-page hero tooltip card is item/spell only (brief §4.4)"},
+	"faction.media_icon":       {Reason: "by design: Faction has no icon field in client DB2", Evidence: "install-wide 1,161-table DB2 scan: Faction 253 has no icon; FactionGroup textures are not faction icons (brief §4.3)"},
+	"faction.media_map":        {Reason: "by design: factions are not geographic records", Evidence: "no location of their own (brief §4.2)"},
+	"faction.media_model":      {Reason: "by design: no record model for factions", Evidence: "no model column or concept for factions (brief §4.1)"},
+	"faction.media_tooltip":    {Reason: "by design: no faction tooltip card", Evidence: "record-page hero tooltip card is item/spell only (brief §4.4)"},
+	"reputation.media_icon":    {Reason: "by design: same collection as faction; no icon field in client DB2", Evidence: "install-wide 1,161-table DB2 scan: no reputation icon field (brief §4.3)"},
+	"reputation.media_map":     {Reason: "by design: reputation is not a geographic record", Evidence: "no location of its own (brief §4.2)"},
+	"reputation.media_model":   {Reason: "by design: no record model for reputation", Evidence: "no model column or concept for reputation (brief §4.1)"},
+	"reputation.media_tooltip": {Reason: "by design: no reputation tooltip card", Evidence: "record-page hero tooltip card is item/spell only (brief §4.4)"},
+}
+
+var gapCells = map[string]naDetail{
+	"dungeon.media_icon": {
+		Reason:   "expected data absent: gap dungeon_icon_absent: LFGDungeons.IconTextureFileID 0/76 and DungeonEncounter.SpellIconFileID 0/403 in build 1.60.1.71619",
+		Evidence: "install-wide 1,161-table DB2 scan found no other per-dungeon icon column; CASC/Lua/XML not enumerated (brief §5)",
+	},
+}
+
+// Cell is one kind × surface coverage cell. Status keeps the ok/missing/n-a
+// enum; Disposition is the additive four-state classification.
+type Cell struct {
+	Status      string `json:"status"`
+	Reason      string `json:"reason"`
+	Evidence    string `json:"evidence"`
+	Disposition string `json:"disposition"`
+	Slice       string `json:"slice"`
+}
+
+// KV is an ordered label/value pair rendered in tables.
+type KV struct {
+	Key   string
+	Value string
+}
+
+// GapEntry is one gaps-registry row.
+type GapEntry struct {
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	Layer  string `json:"layer"`
+	Scope  string `json:"scope"`
+	Status string `json:"status"`
+}
+
+// GapCounterRow is one gaps-registry counter with its definition.
+type GapCounterRow struct {
+	Name       string
+	Count      string
+	Definition string
+}
+
+// NonOKRow is one row in the missing / held / by-design detail tables.
+type NonOKRow struct {
+	Ref      string
+	State    string
+	Label    string
+	Detail   string
+	Evidence string
+}
+
+// Report is the assembled coverage dataset for the page.
+type Report struct {
+	Build          string
+	RetrievedAt    string
+	StatementCount int64
+	Counts         map[string]string // kind -> formatted count or "0"
+	Matrix         map[string]map[string]Cell
+	StateCounts    map[string]int
+	StateLabels    map[string]string
+	MissingRows    []NonOKRow
+	HeldRows       []NonOKRow
+	DesignRows     []NonOKRow
+	Definitions    []KV
+	GapCounterRows []GapCounterRow
+	GapEntries     []GapEntry
+	Layers         []KV
+	OKBySurface    []KV
+}
+
+func newCell(status string) Cell { return Cell{Status: status} }
+
+func cellState(c Cell) string {
+	if c.Status == "ok" {
+		return "ok"
+	}
+	if c.Status == "missing" {
+		return "missing"
+	}
+	if c.Disposition == "held_pending_slice" {
+		return "held_pending_slice"
+	}
+	if c.Disposition == "by_design" {
+		return "by_design"
+	}
+	return "missing"
+}
+
+// BuildReport assembles the coverage matrix from live statement-model facts.
+func BuildReport(facts oracle2.CoverageFacts) Report {
+	rep := Report{
+		Build:          facts.TargetBuild,
+		RetrievedAt:    facts.RetrievedAt,
+		StatementCount: facts.StatementCount,
+		Counts:         make(map[string]string, len(kinds)),
+		Matrix:         make(map[string]map[string]Cell, len(kinds)),
+		StateCounts:    map[string]int{"ok": 0, "missing": 0, "held_pending_slice": 0, "by_design": 0},
+		StateLabels:    stateLabel,
+	}
+	iconsEnabled := iconsDir != ""
+
+	layerReason := func(kind string, count int64, present bool) (string, string) {
+		if !present {
+			return "serving layer/table unavailable in this deployment", "count unavailable"
+		}
+		if count == 0 {
+			return "serving layer present but returns 0 rows (empty, not absent)", "0 rows"
+		}
+		return "", fmt.Sprintf("%s rows in serving layer", render.FormatInt(count))
+	}
+
+	for _, kind := range kinds {
+		count, present := facts.Kinds[kind]
+		if present {
+			rep.Counts[kind] = render.FormatInt(count)
+		} else {
+			rep.Counts[kind] = "0"
+		}
+		positive := present && count > 0
+		named := facts.Named[kind] > 0
+		reason, evidence := layerReason(kind, count, present)
+		rt := routePaths[kind]
+		cells := map[string]Cell{}
+
+		cells["nav"] = Cell{
+			Status:   "ok",
+			Evidence: fmt.Sprintf("%s reachable in %d click(s) from /", rt.Browse, navDepth[kind]),
+		}
+		for _, surface := range []string{"search_api", "search_tab"} {
+			switch {
+			case positive && named:
+				cells[surface] = Cell{Status: "ok", Evidence: evidence}
+			case positive:
+				cells[surface] = Cell{
+					Status:   "missing",
+					Reason:   "no named record in the serving layer to find",
+					Evidence: "named rows: 0",
+				}
+			default:
+				cells[surface] = Cell{Status: "missing", Reason: reason, Evidence: evidence}
+			}
+		}
+		if positive {
+			cells["browse"] = Cell{Status: "ok", Evidence: evidence}
+			cells["record"] = Cell{Status: "ok", Evidence: evidence}
+			cells["record_api"] = Cell{Status: "ok", Evidence: fmt.Sprintf("%s dispatched; %s", rt.API, evidence)}
+		} else {
+			cells["browse"] = Cell{Status: "missing", Reason: reason, Evidence: evidence}
+			cells["record"] = Cell{Status: "missing", Reason: reason, Evidence: evidence}
+			cells["record_api"] = Cell{Status: "missing", Reason: reason, Evidence: evidence}
+		}
+
+		// media_icon
+		if mediaScope["media_icon"][kind] {
+			var n int64
+			label := ""
+			column := "IconFileDataID"
+			switch kind {
+			case "spell":
+				n = facts.IconSpells
+				label = "SpellMisc rows with SpellIconFileDataID > 0"
+				column = "SpellIconFileDataID"
+			case "item_set":
+				n = facts.IconItemSets
+				label = fmt.Sprintf("item sets with a member-item icon")
+				column = "Item.IconFileDataID"
+			default:
+				n = facts.IconItems
+				label = "Item rows with IconFileDataID > 0"
+			}
+			switch {
+			case positive && iconsEnabled && n > 0:
+				cells["media_icon"] = Cell{Status: "ok", Evidence: fmt.Sprintf("%s %s; icons sidecar configured", render.FormatInt(n), label)}
+			case positive && n > 0:
+				cells["media_icon"] = Cell{
+					Status:   "missing",
+					Reason:   "icon data present but no icons sidecar configured (--icons-dir); record pages render no icon tile",
+					Evidence: fmt.Sprintf("%s %s", render.FormatInt(n), label),
+				}
+			case positive:
+				cells["media_icon"] = Cell{
+					Status:   "missing",
+					Reason:   fmt.Sprintf("no %s row with %s > 0", kind, column),
+					Evidence: fmt.Sprintf("qualifying rows: %s", render.FormatInt(n)),
+				}
+			default:
+				cells["media_icon"] = Cell{Status: "missing", Reason: reason, Evidence: evidence}
+			}
+		} else {
+			cells["media_icon"] = Cell{Status: "n-a", Evidence: "icon facet is item/spell/item_set-only in this deployment"}
+		}
+
+		// media_map
+		if mediaScope["media_map"][kind] {
+			var n int64
+			label := "rows with spawns"
+			switch kind {
+			case "zone":
+				n = facts.ZoneUIMapAreas
+				label = "areas with a UiMapAssignment"
+			case "npc":
+				n = facts.NPCSpawnRows
+			case "object":
+				n = facts.ObjectSpawnRows
+			}
+			if positive && n > 0 {
+				cells["media_map"] = Cell{Status: "ok", Evidence: fmt.Sprintf("%s %s in serving layer", render.FormatInt(n), label)}
+			} else if positive {
+				cells["media_map"] = Cell{
+					Status:   "missing",
+					Reason:   "no qualifying map data in the serving layer",
+					Evidence: fmt.Sprintf("qualifying rows: %s", render.FormatInt(n)),
+				}
+			} else {
+				cells["media_map"] = Cell{Status: "missing", Reason: reason, Evidence: evidence}
+			}
+		} else {
+			cells["media_map"] = Cell{Status: "n-a", Evidence: "map facet is zone/npc/object-only here"}
+		}
+
+		// media_model: the statement model carries no exported model sidecar.
+		if mediaScope["media_model"][kind] {
+			if positive {
+				cells["media_model"] = Cell{
+					Status:   "missing",
+					Reason:   "model sidecar not configured",
+					Evidence: "exported records: 0",
+				}
+			} else {
+				cells["media_model"] = Cell{Status: "missing", Reason: reason, Evidence: evidence}
+			}
+		} else {
+			cells["media_model"] = Cell{Status: "n-a", Evidence: "model facet is item/npc-only in this slice"}
+		}
+
+		// media_tooltip
+		if mediaScope["media_tooltip"][kind] {
+			if positive {
+				cells["media_tooltip"] = Cell{Status: "ok", Evidence: "record template renders tooltip card"}
+			} else {
+				cells["media_tooltip"] = Cell{Status: "missing", Reason: reason, Evidence: evidence}
+			}
+		} else {
+			cells["media_tooltip"] = Cell{Status: "n-a", Evidence: "tooltip facet is item/spell-only here"}
+		}
+
+		for _, s := range surfaces {
+			c := cells[s]
+			ref := kind + "." + s
+			if c.Status == "ok" {
+				c.Disposition, c.Slice = "", ""
+			} else if c.Status == "n-a" {
+				if d, ok := gapCells[ref]; ok {
+					c.Status, c.Reason, c.Evidence, c.Disposition, c.Slice = "missing", d.Reason, d.Evidence, "data_absent", ""
+				} else if d, ok := heldCells[ref]; ok {
+					c.Reason, c.Evidence, c.Disposition, c.Slice = d.Reason, d.Evidence, "held_pending_slice", d.Slice
+				} else if d, ok := byDesignCells[ref]; ok {
+					c.Reason, c.Evidence, c.Disposition, c.Slice = d.Reason, d.Evidence, "by_design", ""
+				} else {
+					c.Disposition, c.Slice = "data_absent", ""
+				}
+			} else {
+				c.Disposition, c.Slice = "data_absent", ""
+			}
+			cells[s] = c
+		}
+		rep.Matrix[kind] = cells
+	}
+
+	for _, kind := range kinds {
+		for _, s := range surfaces {
+			c := rep.Matrix[kind][s]
+			state := cellState(c)
+			rep.StateCounts[state]++
+			row := NonOKRow{
+				Ref:      kind + "." + s,
+				State:    state,
+				Label:    stateLabel[state],
+				Detail:   c.Reason,
+				Evidence: c.Evidence,
+			}
+			switch state {
+			case "missing":
+				rep.MissingRows = append(rep.MissingRows, row)
+			case "held_pending_slice":
+				rep.HeldRows = append(rep.HeldRows, row)
+			case "by_design":
+				rep.DesignRows = append(rep.DesignRows, row)
+			}
+		}
+	}
+
+	for _, s := range surfaces {
+		ok := 0
+		for _, kind := range kinds {
+			if rep.Matrix[kind][s].Status == "ok" {
+				ok++
+			}
+		}
+		rep.OKBySurface = append(rep.OKBySurface, KV{Key: s, Value: fmt.Sprintf("%d/%d ok", ok, len(kinds))})
+	}
+	for _, s := range surfaces {
+		rep.Definitions = append(rep.Definitions, KV{Key: surfaceLabels[s], Value: definitions[s]})
+	}
+
+	// Serving layers.
+	layerState := func(ok bool) string {
+		if ok {
+			return "available"
+		}
+		return "not_wired"
+	}
+	if iconsEnabled {
+		rep.Layers = append(rep.Layers, KV{"icons_sidecar", layerState(true)})
+	} else {
+		rep.Layers = append(rep.Layers, KV{"icons_sidecar", layerState(false)})
+	}
+	rep.Layers = append([]KV{
+		{"statement_model_pg", "available"},
+		{"model_sidecar", "not_wired"},
+	}, rep.Layers...)
+
+	// Gaps registry (embedded copy of the registry data shipped with the deployment).
+	var parsed struct {
+		Gaps []GapEntry `json:"gaps"`
+	}
+	if err := json.Unmarshal(gapsJSON, &parsed); err == nil {
+		rep.GapEntries = parsed.Gaps
+	}
+	counts := map[string]int64{
+		"total":           int64(len(rep.GapEntries)),
+		"open":            0,
+		"tool_limitation": 0,
+		"accepted":        0,
+	}
+	for _, g := range rep.GapEntries {
+		switch g.Status {
+		case "open":
+			counts["open"]++
+		case "tool-limitation":
+			counts["tool_limitation"]++
+		case "accepted":
+			counts["accepted"]++
+		}
+	}
+	for _, def := range gapCounterDefs {
+		rep.GapCounterRows = append(rep.GapCounterRows, GapCounterRow{Name: def.Key, Count: render.FormatInt(counts[def.Key]), Definition: def.Value})
+	}
+	return rep
+}
+
+func handleCoverage(w http.ResponseWriter, r *http.Request) {
+	var (
+		facts oracle2.CoverageFacts
+		err   error
+	)
+	if q, ok := getQuerier(r.Context()); ok {
+		facts, err = q.QueryCoverageFacts(r.Context())
+	} else {
+		pool := platform.PoolFromContext(r.Context())
+		if pool == nil {
+			http.Error(w, "database pool not configured", http.StatusServiceUnavailable)
+			return
+		}
+		facts, err = oracle2.QueryCoverageFacts(r.Context(), pool)
+	}
+	if err != nil {
+		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	report := BuildReport(facts)
+	pageMeta := render.PageMeta{
+		Title:          "Coverage",
+		Build:          facts.TargetBuild,
+		StatementCount: facts.StatementCount,
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := CoveragePage(pageMeta, report).Render(r.Context(), w); err != nil {
+		http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func handleModelsCoverage(w http.ResponseWriter, r *http.Request) {
+	pageMeta := render.PageMeta{Title: "Model coverage"}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := ModelsCoveragePage(pageMeta).Render(r.Context(), w); err != nil {
+		http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
+	}
+}
