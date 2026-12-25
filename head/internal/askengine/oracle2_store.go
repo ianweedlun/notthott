@@ -343,8 +343,8 @@ SELECT q.entity_id,
 	}, status, reason, nil
 }
 
-func (s *Oracle2Store) QueryDungeonLevel(_ context.Context, _ string) (*Response, error) {
-	return nil, ErrLayerUnavailable
+func (s *Oracle2Store) QueryDungeonLevel(ctx context.Context, target string) (*Response, error) {
+	return s.queryDungeonLevelC(ctx, target)
 }
 
 func (s *Oracle2Store) QueryItemSet(_ context.Context, _ string) (*Response, error) {
@@ -416,8 +416,8 @@ SELECT entity_id, value_json #>> '{}', layer, COALESCE(target_build, '')
 	}, nil
 }
 
-func (s *Oracle2Store) QueryVendorsSoldBy(_ context.Context, _ *RecordData) (*Response, error) {
-	return nil, ErrLayerUnavailable
+func (s *Oracle2Store) QueryVendorsSoldBy(ctx context.Context, item *RecordData) (*Response, error) {
+	return s.queryVendorsSoldByC(ctx, item)
 }
 
 func (s *Oracle2Store) QueryTrainersTaughtBy(_ context.Context, _ *RecordData) (*Response, error) {
