@@ -388,3 +388,22 @@ depending on a CDN at view time.
   `9be041e96308775d00e2695cc607645b9a9b64fd7c0e759dd8f7c00a8d92becb`.
 - No code modified; the addons' bare `three` imports resolve through the
   page import map to the vendored same-origin build.
+
+## `bnema.dev/forever-db` v0.2.0 — component dependency (client-file/DB2 reads only)
+
+Owner ruling 2026-12-25 (D8=a): kept as a Go module dependency for client-file/DB2
+reads only — never imported into serving surfaces (`head/internal/surfaces/*`),
+never copied into git.
+
+- Source: <https://bnema.dev/forever-db> v0.2.0
+- Code licence: **AGPL-3.0-or-later**. NOTICE: the module's source code is
+  licensed under the GNU Affero General Public License v3.0 or later; the
+  licence text is at <https://www.gnu.org/licenses/agpl-3.0.html>.
+- Embedded definitions: **CC BY-SA 4.0** (unmodified, kept as its own layer);
+  attribution: bnema.dev/forever-db contributors,
+  <https://creativecommons.org/licenses/by-sa/4.0/>.
+- Current use: not yet imported by the landed tree (`head/go.mod` requires no
+  `bnema.dev/forever-db`; `head/internal/pipeline/client` reads the held client
+  export SQLite read-only via `modernc.org/sqlite`). If adopted for
+  client-file/DB2 reads, this notice governs and the module must never be
+  imported into serving surfaces.
