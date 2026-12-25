@@ -44,10 +44,12 @@ func getQuerier(ctx context.Context) (Querier, bool) {
 func Routes() []platform.Route {
 	return []platform.Route{
 		{Method: http.MethodGet, Pattern: "/items", Handler: handleBrowse("item")},
+		{Method: http.MethodGet, Pattern: "/spells", Handler: handleBrowse("spell")},
 		{Method: http.MethodGet, Pattern: "/quests", Handler: handleBrowse("quest")},
 		{Method: http.MethodGet, Pattern: "/npcs", Handler: handleBrowse("npc")},
 		{Method: http.MethodGet, Pattern: "/objects", Handler: handleBrowse("object")},
 		{Method: http.MethodGet, Pattern: "/items/{id}", Handler: handleDetail("item")},
+		{Method: http.MethodGet, Pattern: "/spells/{id}", Handler: handleDetail("spell")},
 		{Method: http.MethodGet, Pattern: "/quests/{id}", Handler: handleDetail("quest")},
 		{Method: http.MethodGet, Pattern: "/npcs/{id}", Handler: handleDetail("npc")},
 		{Method: http.MethodGet, Pattern: "/objects/{id}", Handler: handleDetail("object")},
@@ -64,6 +66,7 @@ type kindMeta struct {
 
 var kindMetas = map[string]kindMeta{
 	"item":   {Kind: "item", Label: "Items", Upper: "ITEM", Plural: "items", APIPrefix: "/api/v1/items"},
+	"spell":  {Kind: "spell", Label: "Spells", Upper: "SPELL", Plural: "spells", APIPrefix: "/api/v1/spells"},
 	"quest":  {Kind: "quest", Label: "Quests", Upper: "QUEST", Plural: "quests", APIPrefix: "/api/v1/quests"},
 	"npc":    {Kind: "npc", Label: "NPCs", Upper: "NPC", Plural: "npcs", APIPrefix: "/api/v1/npcs"},
 	"object": {Kind: "object", Label: "Objects", Upper: "OBJECT", Plural: "objects", APIPrefix: "/api/v1/objects"},
@@ -529,10 +532,10 @@ func handleBrowse(kind string) http.HandlerFunc {
 
 // LinkedEntity represents a resolved [Name] link inside a detail field.
 type LinkedEntity struct {
-	Href      string
-	Name      string
-	Quality   *int
-	Suffix    string
+	Href    string
+	Name    string
+	Quality *int
+	Suffix  string
 }
 
 // DetailField represents one row in a record detail page's field grid.
@@ -727,6 +730,7 @@ var preferredPropOrder = map[string][]string{
 	"quest":  {"title", "level", "min_level", "side", "zone", "zone_name", "type", "classes", "races", "objective_text", "description", "typed_objectives", "givers", "finishers", "giver_npcs", "finisher_npcs", "prereq", "item_rewards", "money", "reputation_rewards"},
 	"npc":    {"name", "subname", "level", "zone"},
 	"object": {"name", "type", "zone", "quest_ids", "quest_links"},
+	"spell":  {"name", "description", "icon_id", "power_cost", "subtext", "aura_description"},
 }
 
 var coreMissingProps = map[string]map[string]bool{
@@ -845,6 +849,15 @@ func buildDetailViewModel(kind, id string, fieldRows []oracle2.FieldRow, stmts [
 			subj = "This object"
 		}
 		vm.SummaryLine = fmt.Sprintf("%s is an object.", subj)
+	case "spell":
+		name, nameStatus, _ := getStr("name")
+		vm.Name = name
+		vm.NameStatus = nameStatus
+		subj := name
+		if subj == "" {
+			subj = "This spell"
+		}
+		vm.SummaryLine = fmt.Sprintf("%s is a spell.", subj)
 	}
 
 	makeField := func(prop, label, text, status string, clientText bool, links []LinkedEntity) DetailField {

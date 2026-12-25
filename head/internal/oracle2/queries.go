@@ -409,14 +409,14 @@ type SelectOption struct {
 
 // BrowseOptions holds available filter options derived from statement views.
 type BrowseOptions struct {
-	Qualities []int
-	Slots     []int
-	Zones     []int
-	Sides     []int
+	Qualities    []int
+	Slots        []int
+	Zones        []int
+	Sides        []int
 	HasNullZone  bool
 	HasNullLevel bool
 	HasNullSide  bool
-	ZoneNames map[int]string
+	ZoneNames    map[int]string
 }
 
 // QueryBrowseOptions inspects v_field_provenance for distinct filter values of kind.
@@ -662,6 +662,19 @@ func QueryBrowseRecords(ctx context.Context, pool *pgxpool.Pool, kind string, f 
 		} else if f.Zone != "" {
 			where = append(where, fmt.Sprintf("(zn.value_json #>> '{}') = %s", addArg(f.Zone)))
 		}
+
+	default:
+		// Any other kind (e.g. spell) has no kind-specific index columns; emit
+		// the generic NULL set so the row scan shape stays constant.
+		selectCols = append(selectCols,
+			"NULL::text AS quality",
+			"NULL::text AS level",
+			"NULL::text AS zone_id",
+			"NULL::text AS slot",
+			"NULL::text AS side",
+			"'' AS subname",
+			"NULL::text AS icon_id",
+		)
 	}
 
 	fromWhere := "FROM public.entities e " + strings.Join(joins, " ") + " WHERE " + strings.Join(where, " AND ")
@@ -746,4 +759,3 @@ func DecodeJSONString(raw string) (string, bool) {
 	}
 	return raw, true
 }
-

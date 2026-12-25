@@ -663,14 +663,6 @@ func handleTrainersUnavailable(w http.ResponseWriter, _ *http.Request) {
 		"the statement model carries no trainer layer; trainers are reported unavailable rather than guessed")
 }
 
-func handleDiff(w http.ResponseWriter, _ *http.Request) {
-	writeError(w, http.StatusServiceUnavailable, "diff_not_configured", "No pinned diff artifact is attached to this server.")
-}
-
-func handleDiffKind(w http.ResponseWriter, _ *http.Request) {
-	writeError(w, http.StatusServiceUnavailable, "diff_not_configured", "No pinned diff artifact is attached to this server.")
-}
-
 func handleCoverage(w http.ResponseWriter, r *http.Request) {
 	store, ok := resolveStore(r.Context())
 	if !ok {

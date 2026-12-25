@@ -79,13 +79,13 @@ func isAllDigits(s string) bool {
 
 // CoverageData summarizes statement-model coverage for /api/v1/coverage.
 type CoverageData struct {
-	Statements     int64
-	Qualifiers     int64
-	Entities       int64
-	EntityCounts   map[string]int64
-	Layers         map[string]int64
-	Conflicts      int64
-	TargetBuild    string
+	Statements   int64
+	Qualifiers   int64
+	Entities     int64
+	EntityCounts map[string]int64
+	Layers       map[string]int64
+	Conflicts    int64
+	TargetBuild  string
 }
 
 // QueryCoverageData collects coverage counters from the statement model.
@@ -173,17 +173,17 @@ type QuestReputationRewardRow struct {
 
 // QuestReputationRow is one QuestRepRow from openapi.yaml.
 type QuestReputationRow struct {
-	ID                int64                    `json:"id"`
-	Title             *string                  `json:"title"`
-	Level             *int64                   `json:"level"`
-	ZoneID            *int64                   `json:"zone_id"`
-	ZoneName          *string                  `json:"zone_name"`
-	InClient          bool                     `json:"in_client"`
+	ID                int64                      `json:"id"`
+	Title             *string                    `json:"title"`
+	Level             *int64                     `json:"level"`
+	ZoneID            *int64                     `json:"zone_id"`
+	ZoneName          *string                    `json:"zone_name"`
+	InClient          bool                       `json:"in_client"`
 	ReputationRewards []QuestReputationRewardRow `json:"reputation_rewards"`
-	Conflict          bool                     `json:"conflict"`
-	RulesVersion      *string                  `json:"rules_version"`
-	Givers            []QuestRepPersonRow      `json:"givers"`
-	Finishers         []QuestRepPersonRow      `json:"finishers"`
+	Conflict          bool                       `json:"conflict"`
+	RulesVersion      *string                    `json:"rules_version"`
+	Givers            []QuestRepPersonRow        `json:"givers"`
+	Finishers         []QuestRepPersonRow        `json:"finishers"`
 }
 
 // FactionQuestRow is one FactionQuestRow from openapi.yaml.
@@ -275,17 +275,17 @@ SELECT e.id,
 		}
 		id, _ := strconv.ParseInt(idStr, 10, 64)
 		row := ReputationFactionRow{
-			ID:               id,
-			Name:             nullableText(name),
-			DescriptionState: descState,
-			ParentID:         derefInt(parseNullableInt(parentID)),
-			ParentName:       nullableText(parentName),
-			TemplateRows:     derefInt(parseNullableInt(tmplRows)),
-			ItemLinkRows:     derefInt(parseNullableInt(itemRows)),
-			RepQuestCount:    derefInt(parseNullableInt(repQuests)),
-			RepPairCount:     derefInt(parseNullableInt(repPairs)),
+			ID:                 id,
+			Name:               nullableText(name),
+			DescriptionState:   descState,
+			ParentID:           derefInt(parseNullableInt(parentID)),
+			ParentName:         nullableText(parentName),
+			TemplateRows:       derefInt(parseNullableInt(tmplRows)),
+			ItemLinkRows:       derefInt(parseNullableInt(itemRows)),
+			RepQuestCount:      derefInt(parseNullableInt(repQuests)),
+			RepPairCount:       derefInt(parseNullableInt(repPairs)),
 			ConflictQuestCount: derefInt(parseNullableInt(conflictCount)),
-			InternalTemplate: internal == "true",
+			InternalTemplate:   internal == "true",
 		}
 		if descState != "missing" {
 			row.Description = &desc

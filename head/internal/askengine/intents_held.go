@@ -453,6 +453,8 @@ func buildReputationResponse(ctx context.Context, rec *RecordData) (*Response, e
 // RankItems reads the pinned oracle item table (item level, inventory type,
 // required level) and returns the top items by item level.
 
+var rankClassWordRe = regexp.MustCompile(`(?i)\b(?:weapon|weapons|armor|armour|plate|leather|mail|cloth)\b`)
+
 func (s *Oracle2Store) RankItems(ctx context.Context, req RankRequest) (*RankResult, error) {
 	if m := regexp.MustCompile(`(?i)level\s+(\d+)`).FindStringSubmatch(req.RawQuery); m != nil {
 		if n, err := strconv.Atoi(m[1]); err == nil {
@@ -469,8 +471,16 @@ func (s *Oracle2Store) RankItems(ctx context.Context, req RankRequest) (*RankRes
 	if db == nil {
 		return nil, nil
 	}
+	// Placeholder/test entries ([PH] ...) and deprecated names carry a
+	// client-side display name but no server display row. They are excluded
+	// from class/subclass-ranked queries, where the server row is required,
+	// but kept in the unfiltered "items" ranking.
+	strict := rankClassWordRe.MatchString(req.RawQuery)
 	query := `SELECT id, name, item_level, required_level, inventory_type FROM items WHERE 1=1`
 	args := make([]any, 0)
+	if strict {
+		query += ` AND name NOT LIKE '[PH]%' AND name NOT LIKE '%DEPRECATED%'`
+	}
 	if req.InventoryType != nil {
 		query += ` AND inventory_type = ?`
 		args = append(args, *req.InventoryType)

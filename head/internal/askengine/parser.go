@@ -14,12 +14,14 @@ var (
 	objIDRe   = regexp.MustCompile(`(?i)\bobject\s*#?(\d+)\b`)
 	bareIDRe  = regexp.MustCompile(`(?i)^(?:item\s+|spell\s+|quest\s+|npc\s+|object\s+)?#?(\d+)$`)
 
-	deprecatedRe  = regexp.MustCompile(`(?i)\bdeprecated\b`)
-	parenQualRe   = regexp.MustCompile(`\s*\([^()]*\)\s*$`)
-	spellRankRe   = regexp.MustCompile(`(?i)^(.+?)\s+(?:rank\s+|r)(\d+)$`)
-	correctionRe  = regexp.MustCompile(`(?i)\b(?:actually|instead|wait|sorry|correction)\b`)
-	correctionLead = regexp.MustCompile(`(?i)^(?:actually|instead|wait|sorry|correction)[,:\s]+`)
-	fragStripRe   = regexp.MustCompile(`(?i)^(?:the|its|their|his|her|that|this|for|of|about|is|are|was|were)\s+`)
+	deprecatedRe            = regexp.MustCompile(`(?i)\bdeprecated\b`)
+	parenQualRe             = regexp.MustCompile(`\s*\([^()]*\)\s*$`)
+	spellRankRe             = regexp.MustCompile(`(?i)^(.+?)\s+(?:rank\s+|r)(\d+)$`)
+	bareRankRe              = regexp.MustCompile(`(?i)^\s*rank\s+(\d+)\s*$`)
+	rankUnsupportedFilterRe = regexp.MustCompile(`(?i)\b(?:swords?|axes|axe|maces?|daggers?|bows?|staves|staff|guns?|polearms?|fists?|wands?|crossbows?|thrown|two[-\s]hand(?:ed)?|one[-\s]hand(?:ed)?)\b`)
+	correctionRe            = regexp.MustCompile(`(?i)\b(?:actually|instead|wait|sorry|correction)\b`)
+	correctionLead          = regexp.MustCompile(`(?i)^(?:actually|instead|wait|sorry|correction)[,:\s]+`)
+	fragStripRe             = regexp.MustCompile(`(?i)^(?:the|its|their|his|her|that|this|for|of|about|is|are|was|were)\s+`)
 
 	howMuchCostRe = regexp.MustCompile(`(?i)^how\s+much\s+(?:mana|rage|energy|focus|power)\s+(?:does|do)\s+`)
 	trailingDoRe  = regexp.MustCompile(`(?i)\s+(?:do|does|doing|please)$`)
@@ -447,9 +449,24 @@ func parseRankRequest(text string) RankRequest {
 	} else if strings.Contains(lowered, "helm") || strings.Contains(lowered, "head") {
 		inv := 1
 		req.InventoryType = &inv
-	} else if strings.Contains(lowered, "sword") {
-		c := 2
-		req.ClassID = &c
+	} else if strings.Contains(lowered, "ring") {
+		inv := 11
+		req.InventoryType = &inv
+	} else if strings.Contains(lowered, "trinket") {
+		inv := 12
+		req.InventoryType = &inv
+	} else if strings.Contains(lowered, "cloak") {
+		inv := 16
+		req.InventoryType = &inv
+	} else if strings.Contains(lowered, "offhand") || strings.Contains(lowered, "shield") {
+		inv := 14
+		req.InventoryType = &inv
+	}
+	// Weapon-type filters (swords, axes, daggers, bows, ...) are not part of
+	// the rank query vocabulary: clarify with a named reason instead of
+	// silently falling back to a class filter.
+	if rankUnsupportedFilterRe.MatchString(lowered) {
+		req.Unsupported = "rank_filter_not_supported"
 	}
 	if strings.Contains(lowered, "fire resistance") || strings.Contains(lowered, "healing power") {
 		req.Unsupported = "rank_filter_not_supported"

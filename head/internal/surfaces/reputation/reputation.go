@@ -51,25 +51,25 @@ type FilterControl struct {
 }
 
 type FactionItemVM struct {
-	ID       string
-	Name     string
-	Href     string
-	Detail   string
+	ID        string
+	Name      string
+	Href      string
+	Detail    string
 	Expansion string
 }
 
 type OverviewViewModel struct {
-	Controls      []FilterControl
-	HasFilters    bool
-	Items         []FactionItemVM
-	Total         int64
+	Controls       []FilterControl
+	HasFilters     bool
+	Items          []FactionItemVM
+	Total          int64
 	TotalRepQuests int64
-	Page          int
-	PageSize      int
-	Start         int
-	End           int
-	PrevHref      string
-	NextHref      string
+	Page           int
+	PageSize       int
+	Start          int
+	End            int
+	PrevHref       string
+	NextHref       string
 }
 
 type FieldVM struct {
@@ -84,13 +84,13 @@ type FieldVM struct {
 }
 
 type QuestVM struct {
-	Href       string
-	Title      string
-	LevelTxt   string
-	ZoneTxt    string
-	AmountTxt  string
-	InClient   bool
-	Conflict   bool
+	Href      string
+	Title     string
+	LevelTxt  string
+	ZoneTxt   string
+	AmountTxt string
+	InClient  bool
+	Conflict  bool
 }
 
 type RelationVM struct {
@@ -101,32 +101,32 @@ type RelationVM struct {
 }
 
 type FactionViewModel struct {
-	ID                 string
-	Name               string
-	Title              string
-	InternalTemplate   bool
-	TargetBuild        string
-	SummaryLine        string
-	Fields             []FieldVM
-	Quests             []QuestVM
-	QuestEmpty         bool
-	ParentHref         string
-	ParentName         string
-	Groups             []RelationVM
-	GroupNote          string
-	Items              []RelationVM
-	ItemEmpty          bool
-	JSONHref           string
-	QuestJSONHref      string
+	ID               string
+	Name             string
+	Title            string
+	InternalTemplate bool
+	TargetBuild      string
+	SummaryLine      string
+	Fields           []FieldVM
+	Quests           []QuestVM
+	QuestEmpty       bool
+	ParentHref       string
+	ParentName       string
+	Groups           []RelationVM
+	GroupNote        string
+	Items            []RelationVM
+	ItemEmpty        bool
+	JSONHref         string
+	QuestJSONHref    string
 }
 
 func parseOverviewFilter(r *http.Request) (oracle2.ReputationOverviewFilter, error) {
 	q := r.URL.Query()
 	f := oracle2.ReputationOverviewFilter{
-		Query:    strings.TrimSpace(q.Get("q")),
+		Query:     strings.TrimSpace(q.Get("q")),
 		Expansion: strings.TrimSpace(q.Get("expansion")),
-		Page:     1,
-		PageSize: 50,
+		Page:      1,
+		PageSize:  50,
 	}
 	if raw := strings.TrimSpace(q.Get("page")); raw != "" {
 		v, err := strconv.Atoi(raw)

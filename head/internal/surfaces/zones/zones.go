@@ -247,11 +247,11 @@ type DetailViewModel struct {
 func parseBrowseFilter(r *http.Request) (oracle2.ZoneBrowseFilter, error) {
 	q := r.URL.Query()
 	f := oracle2.ZoneBrowseFilter{
-		Query: strings.TrimSpace(q.Get("q")),
-		State: strings.TrimSpace(q.Get("state")),
+		Query:     strings.TrimSpace(q.Get("q")),
+		State:     strings.TrimSpace(q.Get("state")),
 		Continent: strings.TrimSpace(q.Get("continent")),
-		Page:  1,
-		PageSize: 50,
+		Page:      1,
+		PageSize:  50,
 	}
 	if raw := strings.TrimSpace(q.Get("page")); raw != "" {
 		v, err := strconv.Atoi(raw)

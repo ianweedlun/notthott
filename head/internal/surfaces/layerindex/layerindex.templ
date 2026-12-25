@@ -1,0 +1,75 @@
+package layerindex
+
+import (
+	"github.com/ianweedlun/notthott/head/internal/render"
+)
+
+// LayerPage renders one layer index (/vendors or /trainers) or, when the layer
+// is unavailable, the honest 503 note. It is server-rendered only: no JS is
+// required to read the rows.
+templ LayerPage(vm IndexVM) {
+	@render.Shell(vm.Meta) {
+		<div class="wrap-detail space-y-6">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li>{ vm.Title }</li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold tracking-tight">{ vm.Title }</h1>
+			if vm.Unavailable {
+				<div class="missing-note">
+					<p><b>{ vm.UnavailableCode }</b> — { vm.UnavailableMsg }</p>
+				</div>
+			} else {
+				<p class="sources-lead">{ vm.Lead }</p>
+				<p class="sources-attr">{ vm.Attribution }</p>
+				if len(vm.Rows) > 0 {
+					<div class="sources-tablewrap">
+						<table class="sources-table">
+							<thead>
+								<tr>
+									<th>{ vm.NameHeader }</th>
+									for _, h := range vm.Headers {
+										<th>{ h }</th>
+									}
+								</tr>
+							</thead>
+							<tbody>
+								for _, row := range vm.Rows {
+									<tr>
+										<td>@render.RecordLink(row.Href, row.Name, nil) <span class="muted">(#{ row.ID })</span></td>
+										for _, c := range row.Cells {
+											<td>{ c }</td>
+										}
+									</tr>
+								}
+							</tbody>
+						</table>
+					</div>
+					<p class="rmeta text-xs text-base-content/70">
+						Showing <strong>{ render.FormatInt(vm.Start) }–{ render.FormatInt(vm.End) }</strong> of <strong>{ render.FormatInt(vm.Total) }</strong>
+					</p>
+					<nav class="pager flex items-center gap-3 text-xs" aria-label="Index pages">
+						if vm.PrevHref != "" {
+							<a class="btn btn-xs btn-outline border-neutral" rel="prev" href={ templ.SafeURL(vm.PrevHref) }>‹ Previous</a>
+						}
+						if vm.NextHref != "" {
+							<a class="btn btn-xs btn-outline border-neutral" rel="next" href={ templ.SafeURL(vm.NextHref) }>Next ›</a>
+						}
+					</nav>
+				} else {
+					<p class="empty-note text-sm text-base-content/70">No { vm.Kind } in this index.</p>
+				}
+				<details class="text-sm">
+					<summary>How this is counted</summary>
+					<table class="provt">
+						for _, note := range vm.Notes {
+							<tr><th>{ note[0] }</th><td>{ note[1] }</td></tr>
+						}
+					</table>
+				</details>
+			}
+		</div>
+	}
+}

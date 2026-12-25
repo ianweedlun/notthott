@@ -567,3 +567,9 @@ func (d *fixtureData) withUnresolvedSpell() {
 	d.spells[2] = spellRecord(2, "Spark", strptr("Sub"), strptr("Stuns for $d."), strptr("Stuns for $d."))
 	d.effects[2] = nil
 }
+
+// QueryAreaText keeps the fixture a complete askengine.Store now that the
+// interface carries the area-text lookup (S6).
+func (f *fixtureAskStore) QueryAreaText(ctx context.Context, text string) (*askengine.Response, error) {
+	return nil, nil
+}

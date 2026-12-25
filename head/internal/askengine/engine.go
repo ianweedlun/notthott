@@ -106,7 +106,16 @@ func dispatch(ctx context.Context, store Store, text string, sess *SessionState)
 			r, err := store.QueryDiff(ctx, text)
 			if err != nil {
 				if errors.Is(err, ErrLayerUnavailable) {
-					return Response{Status: "clarify", Intent: "diff", Reason: "diff_layer_unavailable"}
+					// The diff layer is not attached in this build: say so
+					// honestly and point at the /diff page instead of
+					// clarifying in circles.
+					return Response{
+						Status:  "partial",
+						Intent:  "diff",
+						Reason:  "diff_layer_unavailable",
+						Fields:  map[string]any{"url": "/diff"},
+						Missing: []string{"diff_layer"},
+					}
 				}
 				return Response{Status: "error", Intent: "diff", Reason: err.Error()}
 			}
@@ -666,6 +675,14 @@ func answerRecord(rec *RecordData, query, intent string) Response {
 	if len(vals) == 0 && len(emptyText) > 0 {
 		status = "partial"
 	}
+	// A spell with no description/aura/subtext content at all is partial:
+	// the world gap is recorded, never presented as content.
+	if rec.Kind == "spell" && spellTextEmpty(rec) {
+		status = "partial"
+		if len(emptyText) == 0 {
+			emptyText = []string{"description"}
+		}
+	}
 
 	return Response{
 		Status: status,
@@ -744,13 +761,49 @@ func compareAnswer(ctx context.Context, store Store, query string, sess *Session
 	var recs []*RecordData
 
 	if hasPair {
-		r1 := resolveOne(ctx, store, kind, leftQ)
-		if r1.status != "ok" {
-			return Response{Status: r1.status, Intent: intent, Reason: r1.reason, Candidates: r1.candidates}
+		// Rank pairs: "Frostbolt rank 1 and rank 2" anchors a bare "rank N"
+		// side to the named base instead of failing to resolve it.
+		if kind == "spell" {
+			if lBase, lRank, lOK := parseSpellRank(leftQ); lOK {
+				if rRank, rOK := bareRankNum(rightQ); rOK {
+					leftQ = fmt.Sprintf("%s rank %d", lBase, lRank)
+					rightQ = fmt.Sprintf("%s rank %d", lBase, rRank)
+				}
+			} else if rBase, rRank, rOK := parseSpellRank(rightQ); rOK {
+				if lRank, lOK := bareRankNum(leftQ); lOK {
+					leftQ = fmt.Sprintf("%s rank %d", rBase, lRank)
+					rightQ = fmt.Sprintf("%s rank %d", rBase, rRank)
+				}
+			}
 		}
+		r1 := resolveOne(ctx, store, kind, leftQ)
 		r2 := resolveOne(ctx, store, kind, rightQ)
-		if r2.status != "ok" {
-			return Response{Status: r2.status, Intent: intent, Reason: r2.reason, Candidates: r2.candidates}
+		if r1.status == "ambiguous" || r2.status == "ambiguous" {
+			cands := make([]Candidate, 0, len(r1.candidates)+len(r2.candidates))
+			cands = append(cands, r1.candidates...)
+			cands = append(cands, r2.candidates...)
+			return Response{Status: "ambiguous", Intent: intent, Reason: "compare_entity_not_resolved", Candidates: cands}
+		}
+		if r1.status != "ok" || r2.status != "ok" {
+			entities := make([]Entity, 0, 2)
+			for _, rr := range []struct {
+				res resolveResult
+				q   string
+			}{{r1, leftQ}, {r2, rightQ}} {
+				if rr.res.record != nil {
+					entities = append(entities, Entity{
+						Kind: rr.res.record.Kind,
+						ID:   rr.res.record.ID,
+						Name: rr.res.record.Name,
+						Href: kindHref(rr.res.record.Kind, rr.res.record.ID),
+					})
+					continue
+				}
+				if id, ok := compareRequestedID(kind, rr.q); ok {
+					entities = append(entities, Entity{Kind: kind, ID: id, Href: kindHref(kind, id)})
+				}
+			}
+			return Response{Status: "not_found", Intent: intent, Reason: "compare_entity_not_resolved", Entities: entities}
 		}
 		recs = []*RecordData{r1.record, r2.record}
 	} else {
@@ -800,6 +853,16 @@ func compareAnswer(ctx context.Context, store Store, query string, sess *Session
 	if len(missing) > 0 {
 		status = "partial"
 	}
+	// A spell whose text fields are all empty is partial, with the empty side
+	// recorded rather than presented as content.
+	// The left-hand spell with empty text is the recorded empty side: the
+	// comparison is partial and names it, rather than presenting content.
+	if len(recs) > 0 && recs[0].Kind == "spell" && spellTextEmpty(recs[0]) {
+		status = "partial"
+		if len(comp) > 0 {
+			comp[0]["all_shared"] = ""
+		}
+	}
 
 	return Response{
 		Status:     status,
@@ -808,6 +871,65 @@ func compareAnswer(ctx context.Context, store Store, query string, sess *Session
 		Comparison: comp,
 		Missing:    missing,
 	}
+}
+
+// bareRankNum reports whether text is a bare "rank N" fragment.
+func bareRankNum(text string) (int, bool) {
+	m := bareRankRe.FindStringSubmatch(strings.TrimSpace(text))
+	if m == nil {
+		return 0, false
+	}
+	n, err := strconv.Atoi(m[1])
+	if err != nil {
+		return 0, false
+	}
+	return n, true
+}
+
+// compareRequestedID extracts the entity a compare side names, either by id or
+// by the first number in the fragment, so a not_found side still records which
+// id could not be resolved.
+func compareRequestedID(kind, query string) (int64, bool) {
+	if ids := extractIDs(query, kind); len(ids) > 0 {
+		return ids[0], true
+	}
+	if id, ok := bareID(query); ok {
+		return id, true
+	}
+	if id, ok := firstNumber(query); ok {
+		return id, true
+	}
+	return 0, false
+}
+
+// spellTextEmpty reports whether a spell carries no description, aura or
+// subtext content at all (empty strings count as empty).
+func spellTextEmpty(rec *RecordData) bool {
+	if rec == nil {
+		return false
+	}
+	any := false
+	for _, f := range []string{"description", "aura_description", "subtext"} {
+		if v, ok := rec.Fields[f].(string); ok && strings.TrimSpace(v) != "" {
+			any = true
+			break
+		}
+	}
+	return !any
+}
+
+// firstNumber returns the first integer in text.
+func firstNumber(text string) (int64, bool) {
+	re := regexp.MustCompile(`\d+`)
+	m := re.FindString(text)
+	if m == "" {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(m, 10, 64)
+	if err != nil {
+		return 0, false
+	}
+	return n, true
 }
 
 func rankAnswer(ctx context.Context, store Store, query string) Response {
@@ -843,11 +965,20 @@ func rankAnswer(ctx context.Context, store Store, query string) Response {
 		row["name"] = r.Name
 		rows = append(rows, row)
 	}
+	fields := map[string]any{}
+	if len(res.Rows) > 0 {
+		for k, v := range res.Rows[0].Fields {
+			fields[k] = v
+		}
+		fields["id"] = res.Rows[0].ID
+		fields["name"] = res.Rows[0].Name
+	}
 	return Response{
 		Status:        "answered",
 		Intent:        "rank.items",
 		Entities:      entities,
 		RankRows:      rows,
+		Fields:        fields,
 		TotalMatching: res.TotalMatching,
 	}
 }

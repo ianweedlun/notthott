@@ -36,6 +36,7 @@ import (
 	"github.com/ianweedlun/notthott/head/internal/surfaces/embed"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/home"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/itemsets"
+	"github.com/ianweedlun/notthott/head/internal/surfaces/layerindex"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/records"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/releases"
 	"github.com/ianweedlun/notthott/head/internal/surfaces/reputation"
@@ -81,6 +82,7 @@ func buildApp() *cli.Command {
 					dsnFlag(),
 					&cli.StringFlag{Name: "addr", Value: ":8124", Usage: "HTTP listen address"},
 					&cli.StringFlag{Name: "icons-dir", Value: "/home/ian/notthott-icons", Usage: "Directory containing <icon_id>.png icon sidecars"},
+					&cli.StringFlag{Name: "map-art-dir", Value: "", Usage: "Directory containing zone map art sidecars (zone/art/<id>.png) served under /map-art/"},
 				},
 				Action: func(ctx context.Context, cmd *cli.Command) error {
 					dsn := cmd.String("dsn")
@@ -95,6 +97,8 @@ func buildApp() *cli.Command {
 						return fmt.Errorf("connect db: %w", err)
 					}
 					defer pool.Close()
+
+					zones.SetMapArtDir(cmd.String("map-art-dir"))
 
 					router := platform.NewRouter(
 						pool,
@@ -111,6 +115,7 @@ func buildApp() *cli.Command {
 						dungeons.Routes(),
 						embed.Routes(),
 						corrections.Routes(),
+						layerindex.Routes(),
 						diff.Routes(),
 						releases.Routes(),
 						apiv1.Routes(),

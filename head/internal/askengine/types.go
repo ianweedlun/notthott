@@ -86,23 +86,23 @@ type ViewPayload struct {
 
 // Response is the deterministic typed answer returned by Ask.
 type Response struct {
-	Status       string           `json:"status"` // answered | partial | ambiguous | clarify | not_found | error
-	Intent       string           `json:"intent"`
-	Query        string           `json:"query,omitempty"`
-	Reason       string           `json:"reason,omitempty"`
-	Entity       *Entity          `json:"entity,omitempty"`
-	Entities     []Entity         `json:"entities,omitempty"`
-	Fields       map[string]any   `json:"fields,omitempty"`
-	Comparison   []map[string]any `json:"comparison,omitempty"`
-	RankRows     []map[string]any `json:"rank_rows,omitempty"`
-	Missing      []string         `json:"missing,omitempty"`
-	EmptyText    []string         `json:"empty_text,omitempty"`
-	Candidates   []Candidate      `json:"candidates,omitempty"`
-	Suggestions  []Candidate      `json:"suggestions,omitempty"`
-	View         *ViewPayload     `json:"view,omitempty"`
-	Provenance   []string         `json:"provenance,omitempty"`
-	Build        string           `json:"build,omitempty"`
-	Session      *SessionState    `json:"session,omitempty"`
-	SessionEvent string          `json:"session_event,omitempty"`
-	TotalMatching int            `json:"-"`
+	Status        string           `json:"status"` // answered | partial | ambiguous | clarify | not_found | error
+	Intent        string           `json:"intent"`
+	Query         string           `json:"query,omitempty"`
+	Reason        string           `json:"reason,omitempty"`
+	Entity        *Entity          `json:"entity,omitempty"`
+	Entities      []Entity         `json:"entities,omitempty"`
+	Fields        map[string]any   `json:"fields,omitempty"`
+	Comparison    []map[string]any `json:"comparison,omitempty"`
+	RankRows      []map[string]any `json:"rank_rows,omitempty"`
+	Missing       []string         `json:"missing,omitempty"`
+	EmptyText     []string         `json:"empty_text,omitempty"`
+	Candidates    []Candidate      `json:"candidates,omitempty"`
+	Suggestions   []Candidate      `json:"suggestions,omitempty"`
+	View          *ViewPayload     `json:"view,omitempty"`
+	Provenance    []string         `json:"provenance,omitempty"`
+	Build         string           `json:"build,omitempty"`
+	Session       *SessionState    `json:"session,omitempty"`
+	SessionEvent  string           `json:"session_event,omitempty"`
+	TotalMatching int              `json:"-"`
 }

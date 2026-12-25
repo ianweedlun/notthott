@@ -2,6 +2,7 @@ package diff
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -248,6 +249,16 @@ func isIntString(s string) bool {
 	return true
 }
 
+// resolveDiffDBPath returns the diff artifact the page serves. It prefers
+// NOTTHOTT_DIFF_PATH — the same knob the /api/v1/diff endpoints read — and
+// falls back to the held/default path when only that is set.
+func resolveDiffDBPath() string {
+	if v := strings.TrimSpace(os.Getenv("NOTTHOTT_DIFF_PATH")); v != "" {
+		return v
+	}
+	return oracle2.ResolveDiffDBPath()
+}
+
 func handleDiffKindPath(w http.ResponseWriter, r *http.Request) {
 	kind := platform.URLParam(r, "kind")
 	handleDiffWithKind(w, r, true, kind)
@@ -264,28 +275,27 @@ func handleDiffWithKind(w http.ResponseWriter, r *http.Request, kindFromPath boo
 	servedBuild := buildMeta.TargetBuild
 	baseMeta := render.PageMeta{Title: "Diff", Build: servedBuild, StatementCount: buildMeta.StatementCount}
 
-	path := oracle2.ResolveDiffDBPath()
+	path := resolveDiffDBPath()
 	if strings.TrimSpace(path) == "" {
 		statePage(w, r, http.StatusServiceUnavailable, "Diff unavailable",
 			"Diff not configured — no pinned diff artifact is attached to this server.")
 		return
 	}
-	store, err := oracle2.OpenDiffStore(path)
+	policy, _ := effectivePolicy()
+	store, data, err := LoadDiffData(path, policy, servedBuild)
 	if err != nil {
-		statePage(w, r, http.StatusServiceUnavailable, "Diff unavailable",
-			"Diff unavailable — the attached diff artifact could not be read.")
+		var pe *DiffPolicyError
+		if errors.As(err, &pe) {
+			statePage(w, r, http.StatusServiceUnavailable, "Diff not published", pe.Msg)
+			return
+		}
+		statePage(w, r, http.StatusInternalServerError, "Diff unavailable",
+			"The attached diff artifact could not be read.")
 		return
 	}
 	defer store.Close()
 
-	policy, _ := effectivePolicy()
-	ok, _, msg := oracle2.DiffPolicyDecision(store, policy)
-	if !ok {
-		statePage(w, r, http.StatusServiceUnavailable, "Diff not published", msg)
-		return
-	}
-
-	artifactKinds := append([]string(nil), store.Kinds...)
+	artifactKinds := append([]string(nil), data.Kinds...)
 	sort.Strings(artifactKinds)
 
 	kind := strings.TrimSpace(q.Get("kind"))
@@ -364,26 +374,14 @@ func handleDiffWithKind(w http.ResponseWriter, r *http.Request, kindFromPath boo
 		}
 	}
 
-	summary, err := store.KindSummary()
-	if err != nil {
-		statePage(w, r, http.StatusInternalServerError, "Diff unavailable", "The attached diff artifact could not be read.")
-		return
-	}
-	breakdownRows, err := store.FieldBreakdown()
-	if err != nil {
-		statePage(w, r, http.StatusInternalServerError, "Diff unavailable", "The attached diff artifact could not be read.")
-		return
-	}
-	census, err := store.Census()
-	if err != nil {
-		statePage(w, r, http.StatusInternalServerError, "Diff unavailable", "The attached diff artifact could not be read.")
-		return
-	}
+	summary := data.Summary
+	breakdownRows := data.Breakdown
+	census := data.Census
 
-	live := store.LivePin()
-	era := store.EraPin()
-	cross := store.ArtifactClass() == "cross_product"
-	stale := store.StaleVsManifest(servedBuild)
+	live := data.Live
+	era := data.Era
+	cross := data.Cross
+	stale := data.Stale
 	liveV := dashIfEmpty(live.Version)
 	eraV := dashIfEmpty(era.Version)
 
@@ -407,9 +405,7 @@ func handleDiffWithKind(w http.ResponseWriter, r *http.Request, kindFromPath boo
 		LiveV:       liveV,
 		EraV:        eraV,
 	}
-	if sha, err := oracle2.FileSHA256(path); err == nil {
-		vm.DiffSHA = sha
-	}
+	vm.DiffSHA = data.DiffSHA
 
 	// Filter options.
 	vm.KindOptions = append(vm.KindOptions, KindOption{Value: "", Label: "All five kinds (sectioned)", Selected: kind == ""})
