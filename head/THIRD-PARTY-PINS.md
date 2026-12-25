@@ -9,3 +9,6 @@ Build-time CSS generation uses the pinned Tailwind standalone CLI (not committed
 | `daisyui` | 5.8.3 | MIT | tarball `cd3c574e09feedf221b1d479c390f516ca69e2497ef54c7d345e0f38c9607399` | Vendored prebuilt CSS (`base/*.css`, `theme/{light,dark}.css`, `components/*.css`) in `head/assets/daisyui/` |
 | `htmx.org` (`htmx.min.js`) | 2.0.11 | 0BSD | `d6fdc75f204e6bdefa99b69bf1e6d4ac69b8a364f77929f45c13476b4000f717` | Vendored at `head/static/htmx.min.js`, served at `/static/htmx.min.js` |
 | `github.com/go-chi/chi/v5` | v5.5.0 | MIT | `head/go.mod` / `head/go.sum` | HTTP router + middleware in `head/internal/platform/router.go` |
+| `github.com/yuin/gopher-lua` | v1.1.2 | MIT | `head/go.mod` / `head/go.sum` | Restricted-stdlib Lua 5.1 VM in `head/internal/pipeline/{questie,cjber}` |
+| `github.com/urfave/cli/v3` | v3.16.3 | MIT | `head/go.mod` / `head/go.sum` | Go CLI subcommands in `head/cmd/notthott/main.go` |
+| `bnema.dev/forever-db` | v0.2.0 | AGPL-3.0-or-later (embedded defs: CC BY-SA 4.0) | Component dependency (`nicextract` / client-file reads only) | Never imported into `head/internal/surfaces/*`; CC BY-SA 4.0 defs attribution kept separate |

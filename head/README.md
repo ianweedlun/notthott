@@ -16,7 +16,7 @@ head/
     oracle2/                  # canonical DDL (schema.sql), v_field_provenance queries, SQLite->PG loader, reprohash
     askengine/                # pure deterministic intent matchers (stub in R1)
     semtest/                  # semantic contract test harness (stub in R1)
-    pipeline/                 # importers, one package each (stub in R1)
+    pipeline/                 # importers, one package each (questie, cjber, polestar, eglink, blizzardapi, foreverdb, client, oracle)
     surfaces/
       debug/                  # GET /debug/fields surface + co-located fields.templ / fields_templ.go
 ```
@@ -28,32 +28,20 @@ head/
 - **HTML semantic tests:** `github.com/PuerkitoBio/goquery` (`v1.14.0`)
 - **SQLite bridge reader:** `modernc.org/sqlite` (`v1.64.0`, pure-Go read-only reader for staging SQLite)
 - **HTTP routing:** `github.com/go-chi/chi/v5` (`v5.5.0`, MIT) behind `platform.Route` with `chi/middleware` (`RequestID`, `Recoverer`, `Logger`, `Compress`), `/static/*` self-hosted asset serving, and `/api/v1` router mounting
+- **Lua importers:** `github.com/yuin/gopher-lua` (`v1.1.2`, MIT) in a restricted-stdlib VM (no `os`/`io`/`debug`/`package`) for `questie` (two-phase `LoadString` + corrections) and `cjber` (`local _, ns = ...`)
+- **CLI:** `github.com/urfave/cli/v3` (`v3.16.3`, MIT) in `cmd/notthott` (16 subcommands: `serve` [default], `world-import`, `import-polestar`, `import-eglink`, `import-cjber`, `import-foreverdb`, `import-blizzardapi`, `oracle`, `oracle2load`, `reprohash`, `manifest`, `item`, `spell`, `ask`, `search`, `gaps`)
+- **Blizzard API importer:** stdlib `net/http` with OAuth2 `client_credentials`, 10 rps rate limit, 429/5xx retry/backoff, and `static-forever-us` guard probe
 - **Frontend styling & interactivity:** Tailwind CSS `v4.3.5` (MIT, standalone CLI at build time) + daisyUI `5.8.3` (MIT, vendored prebuilt CSS in `assets/daisyui/`) + htmx `2.0.11` (0BSD, vendored at `static/htmx.min.js`). See `THIRD-PARTY-PINS.md` for SHA-256 pins.
 
-## Cookbook: Pinned Sources → Staging SQLite → PostgreSQL → Reprohash → Server
+## Cookbook: Pinned Sources → Go Importers → PostgreSQL → Reprohash → Server
 
-Pipeline:
+Pipeline (fully Go, straight-to-PG via `pgx.CopyFrom`, zero SQLite staging):
 
 ```text
-pinned sources ─▶ importers / oracle build ─▶ staging SQLite ─▶ oracle2load ─▶ PostgreSQL ─▶ reprohash / head server
+pinned sources ─▶ Go importers (internal/pipeline/*) ─▶ Go oracle synthesis ─▶ PostgreSQL ─▶ reprohash / head server
 ```
 
-### 0. Rebuild staging SQLite from pinned sources (from `ORACLE.md`)
-
-To rebuild the staging SQLite (`oracle-<rulesver>-<date>.sqlite`) from the pinned raw source databases in `/home/ian/notthott-data/`:
-
-```bash
-notthott oracle build \
-  --client /home/ian/notthott-data/wowf-1.60.1.71542.sqlite \
-  --questie /home/ian/notthott-data/world-questie-5a68449a377a-v2.sqlite \
-  --polestar /home/ian/notthott-data/world-polestar-2026.12.1.sqlite \
-  --eglink /home/ian/notthott-data/world-eglink-36695d33.sqlite \
-  --out /home/ian/notthott-data/oracle-v1.4-2026-12-23.sqlite
-```
-
-Same pinned inputs + same `ORACLE_RULES_VERSION` (`1.4`) produce a logically identical staging SQLite.
-
-### 1. Create a fresh PostgreSQL database
+### 0. Create a fresh PostgreSQL database
 
 Local PostgreSQL 18 uses role `notthott` (peer auth mapped from `ian` → `notthott`):
 
@@ -61,12 +49,29 @@ Local PostgreSQL 18 uses role `notthott` (peer auth mapped from `ian` → `notth
 createdb -U notthott oracle_v2_dev
 ```
 
-### 2. Load staging SQLite into PostgreSQL
+### 1. Build & load straight to PostgreSQL from pinned sources (Go cookbook)
 
-`cmd/oracle2load` calls `internal/oracle2` (which embeds `schema.sql`), applies the canonical DDL (`entities`, `statements`, `qualifiers`, `references_`, `v_field_provenance`), reads the staging SQLite read-only (`?mode=ro`), and bulk-loads via `pgx.CopyFrom`:
+```bash
+cd head
+go run ./cmd/notthott oracle build \
+  --client /home/ian/notthott-data/wowf-1.60.1.71542.sqlite \
+  --questie-dir /home/ian/notthott-data/questiedb-clean-5a68449a377a \
+  --polestar-dir /home/ian/notthott-external/polestar-2026.12.1/forever-db \
+  --eglink-dir /home/ian/notthott-external/eglink \
+  --cjber-dir /home/ian/notthott-external/cjber \
+  --target-build 1.60.1.71619 \
+  --dsn "dbname=oracle_v2_dev user=notthott host=/var/run/postgresql"
+```
 
-- Base statements: `<kind>:<id>:<property>:1` with `value_json` = canonical JSON value, `layer = 'client'`, `source = <col>_src`, `rank = 'normal'`, `target_build` from `oracle_meta`.
-- Conflict statements (`oracle_conflicts`): `<kind>:<id>:<property>:c<N>` (numbered per property) with `value_json = other_value` (canonical JSON), `layer = other_layer`, `rank = 'normal'`, `source/source_commit/retrieved_at = NULL`, `target_build` from `oracle_meta`, plus qualifier `conflict_with_layer = chosen_layer` (JSON string).
+Individual layer importers can also write straight to PostgreSQL:
+- `go run ./cmd/notthott world-import --dsn ...`
+- `go run ./cmd/notthott import-polestar --dsn ...`
+- `go run ./cmd/notthott import-eglink --dsn ...`
+- `go run ./cmd/notthott import-cjber --dsn ...`
+- `go run ./cmd/notthott import-foreverdb --dsn ...`
+- `go run ./cmd/notthott import-blizzardapi --cache-dir ... --dsn ...`
+
+Legacy staging-SQLite load (`cmd/oracle2load` or `notthott oracle2load`) remains available for held `oracle-v1.4-2026-12-23.sqlite`:
 
 ```bash
 cd head
