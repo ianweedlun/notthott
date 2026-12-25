@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/ianweedlun/notthott/head/internal/oracle2"
+	"github.com/ianweedlun/notthott/head/internal/platform"
 )
 
 // handleRecord serves a single statement-backed record for item, spell, quest,
@@ -309,14 +310,16 @@ func handleFactionQuests(w http.ResponseWriter, r *http.Request) {
 	if total > 0 {
 		pages = (total + pageSize - 1) / pageSize
 	}
-	start := (page - 1) * pageSize
 	rows := []oracle2.FactionQuestRow{}
-	if start < total {
-		end := start + pageSize
-		if end > total {
-			end = total
+	if !platform.PageOffsetOverflows(page, pageSize) {
+		start := (page - 1) * pageSize
+		if start < total {
+			end := start + pageSize
+			if end > total {
+				end = total
+			}
+			rows = all[start:end]
 		}
-		rows = all[start:end]
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"faction_id": id,
@@ -511,14 +514,16 @@ func handleReputation(w http.ResponseWriter, r *http.Request) {
 	if total > 0 {
 		pages = (total + pageSize - 1) / pageSize
 	}
-	start := (page - 1) * pageSize
 	pageRows := []any{}
-	if start < total {
-		end := start + pageSize
-		if end > total {
-			end = total
+	if !platform.PageOffsetOverflows(page, pageSize) {
+		start := (page - 1) * pageSize
+		if start < total {
+			end := start + pageSize
+			if end > total {
+				end = total
+			}
+			pageRows = rows[start:end]
 		}
-		pageRows = rows[start:end]
 	}
 	payload := map[string]any{
 		"view":      view,
@@ -565,12 +570,16 @@ func handleVendorsIndex(w http.ResponseWriter, r *http.Request) {
 		}
 		pageSize = v
 	}
-	rows, total, err := store.VendorsIndex(r.Context(), page, pageSize)
+	queryPage := page
+	if platform.PageOffsetOverflows(page, pageSize) {
+		queryPage = 1
+	}
+	rows, total, err := store.VendorsIndex(r.Context(), queryPage, pageSize)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, "unavailable", "database unavailable")
 		return
 	}
-	if rows == nil {
+	if queryPage != page || rows == nil {
 		rows = []oracle2.VendorIndexRow{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -719,11 +728,21 @@ func handleTrainersIndex(w http.ResponseWriter, r *http.Request) {
 		}
 		pageSize = v
 	}
-	api, err := oracle2.QueryTrainersIndexAPI(page, pageSize)
+	queryPage := page
+	if platform.PageOffsetOverflows(page, pageSize) {
+		queryPage = 1
+	}
+	api, err := oracle2.QueryTrainersIndexAPI(queryPage, pageSize)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, "trainer_layer_unavailable",
 			"the pinned held oracle export carries no trainer layer in this build")
 		return
+	}
+	if queryPage != page {
+		copied := *api
+		copied.Page = page
+		copied.Rows = []oracle2.TrainerIndexAPIRow{}
+		api = &copied
 	}
 	writeJSON(w, http.StatusOK, api)
 }

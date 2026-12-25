@@ -2,6 +2,7 @@ package records_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -40,6 +41,12 @@ func (stubQuerier) QueryBrowseOptions(_ context.Context, kind string) (oracle2.B
 }
 
 func (stubQuerier) QueryBrowseRecords(_ context.Context, kind string, f oracle2.BrowseFilter) (oracle2.BrowseResult, error) {
+	if platform.PageOffsetOverflows(f.Page, f.PageSize) {
+		return oracle2.BrowseResult{}, errors.New("ERROR: OFFSET must not be negative (SQLSTATE 2201X)")
+	}
+	if f.Query == "zzzznomatch" {
+		return oracle2.BrowseResult{Total: 0, Page: f.Page, PageSize: f.PageSize}, nil
+	}
 	// Realistic stub: the index has one total row; pages past the last page
 	// return zero rows with the true total still reported (as the live query
 	// does via a separate count).
@@ -638,5 +645,78 @@ func TestQuestItemRewardsDecodeID(t *testing.T) {
 	}
 	if got := strings.TrimSpace(link.First().Text()); got != "[Seal of Sylvanas]" {
 		t.Errorf("item_rewards link text = %q, want [Seal of Sylvanas]", got)
+	}
+}
+
+func TestBrowseFilteredZeroOutOfRangeAndMaxInt64(t *testing.T) {
+	router := newOfflineRouter()
+	bases := []string{"/items", "/quests", "/spells", "/npcs", "/objects"}
+
+	for _, base := range bases {
+		// 1. Filtered zero-result OOR (full page + HX fragment) must not claim export is empty.
+		for _, hx := range []bool{false, true} {
+			req := httptest.NewRequest(http.MethodGet, base+"?page=99999&q=zzzznomatch", nil)
+			if hx {
+				req.Header.Set("HX-Request", "true")
+			}
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			if rec.Code != http.StatusNotFound {
+				t.Fatalf("GET %s?page=99999&q=zzzznomatch (hx=%v) status = %d, want 404", base, hx, rec.Code)
+			}
+			body := rec.Body.String()
+			if !strings.Contains(body, "requested page 99999 is beyond the last page 1") {
+				t.Errorf("%s (hx=%v) missing page/last-page wording", base, hx)
+			}
+			if strings.Contains(body, "This index holds no records in the pinned export") ||
+				strings.Contains(body, "the export holds none of this kind") ||
+				strings.Contains(body, "No records in this index") {
+				t.Errorf("%s (hx=%v) emitted false export-empty claim", base, hx)
+			}
+			if !strings.Contains(body, "No records match these filters") {
+				t.Errorf("%s (hx=%v) missing filtered-empty explanation", base, hx)
+			}
+			if hx && strings.Contains(body, "<!DOCTYPE html>") {
+				t.Errorf("%s HX fragment rendered full HTML shell", base)
+			}
+			doc := semtest.ParseHTML(t, body)
+			href := recordedHref(doc, base, "1")
+			if href == "" {
+				t.Errorf("%s (hx=%v) missing page=1 recovery link", base, hx)
+			} else {
+				p1 := httptest.NewRecorder()
+				router.ServeHTTP(p1, httptest.NewRequest(http.MethodGet, href, nil))
+				if p1.Code != http.StatusOK {
+					t.Errorf("%s recovery link %s status = %d, want 200", base, href, p1.Code)
+				}
+				if !strings.Contains(p1.Body.String(), "No records match these filters") {
+					t.Errorf("%s recovery link %s missing filtered-empty copy", base, href)
+				}
+			}
+		}
+
+		// 2. MaxInt64 and overflow boundary must return bounded 404 without 500/SQLSTATE leakage.
+		for _, p := range []string{"9223372036854775807", "184467440737095518"} {
+			req := httptest.NewRequest(http.MethodGet, base+"?page="+p, nil)
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			if rec.Code != http.StatusNotFound {
+				t.Fatalf("GET %s?page=%s status = %d, want 404 (body: %s)", base, p, rec.Code, rec.Body.String())
+			}
+			body := rec.Body.String()
+			if strings.Contains(body, "OFFSET must not be negative") || strings.Contains(body, "SQLSTATE") || strings.Contains(body, "database error") {
+				t.Errorf("GET %s?page=%s leaked SQL/driver text", base, p)
+			}
+			if !strings.Contains(body, "requested page "+p+" is beyond the last page 1") {
+				t.Errorf("GET %s?page=%s missing requested-page wording", base, p)
+			}
+		}
+
+		// 3. MaxInt64+1 overflows int parsing -> 400 Bad Request.
+		badRec := httptest.NewRecorder()
+		router.ServeHTTP(badRec, httptest.NewRequest(http.MethodGet, base+"?page=9223372036854775808", nil))
+		if badRec.Code != http.StatusBadRequest {
+			t.Errorf("GET %s?page=MaxInt64+1 status = %d, want 400", base, badRec.Code)
+		}
 	}
 }

@@ -237,7 +237,11 @@ func handleDiffKind(w http.ResponseWriter, r *http.Request) {
 	}
 	defer store.Close()
 
-	rows, total, err := store.Entities(kind, verdict, page, pageSize)
+	queryPage := page
+	if platform.PageOffsetOverflows(page, pageSize) {
+		queryPage = 1
+	}
+	rows, total, err := store.Entities(kind, verdict, queryPage, pageSize)
 	if err != nil {
 		writeDiffError(w, http.StatusInternalServerError, "diff_unavailable", "the attached diff artifact could not be read.", nil)
 		return

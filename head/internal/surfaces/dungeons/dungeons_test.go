@@ -2,6 +2,7 @@ package dungeons
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -23,6 +24,12 @@ type stubQuerier struct {
 func (s *stubQuerier) BuildMeta(context.Context) (oracle2.BuildMeta, error) { return s.meta, nil }
 
 func (s *stubQuerier) Browse(_ context.Context, f oracle2.DungeonBrowseFilter) (oracle2.DungeonBrowseResult, error) {
+	if (f.Page-1)*f.PageSize < 0 {
+		return oracle2.DungeonBrowseResult{}, errors.New("ERROR: OFFSET must not be negative (SQLSTATE 2201X)")
+	}
+	if f.Query == "zzzznomatch" {
+		return oracle2.DungeonBrowseResult{Total: 0, Page: f.Page, PageSize: f.PageSize, TypeOptions: s.types}, nil
+	}
 	// Realistic stub: pages past the last page return zero rows while the true
 	// total is still reported, as the live query does.
 	if s.total > 0 && f.Page > lastPageNum(s.total, f.PageSize) {
@@ -301,5 +308,68 @@ func TestDetailPageEncountersAnd404(t *testing.T) {
 	}
 	if body := rec3.Body.String(); !strings.Contains(body, "does not fabricate") {
 		t.Error("404 page should carry the honest not-available wording")
+	}
+}
+
+func TestBrowseFilteredZeroOutOfRangeAndMaxInt64(t *testing.T) {
+	q := &stubQuerier{
+		meta:  oracle2.BuildMeta{TargetBuild: "1.60.1.71619", StatementCount: 573612},
+		rows:  []oracle2.DungeonBrowseRow{{ID: "728", Name: "Uldaman"}},
+		total: 120,
+	}
+	do := func(target string, hx bool) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, target, nil)
+		if hx {
+			req.Header.Set("HX-Request", "true")
+		}
+		req = req.WithContext(WithQuerier(req.Context(), q))
+		rec := httptest.NewRecorder()
+		handleBrowse(rec, req)
+		return rec
+	}
+
+	for _, hx := range []bool{false, true} {
+		rec := do("/dungeons?page=99999&q=zzzznomatch", hx)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("filtered OOR (hx=%v) status = %d, want 404", hx, rec.Code)
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, "requested page 99999 is beyond the last page 1") {
+			t.Errorf("filtered OOR (hx=%v) missing page/last-page wording", hx)
+		}
+		if strings.Contains(body, "This index holds no records in the pinned export") ||
+			strings.Contains(body, "the export holds none of this kind") {
+			t.Errorf("filtered OOR (hx=%v) emitted false export-empty claim", hx)
+		}
+		if !strings.Contains(body, "No dungeons match these filters") {
+			t.Errorf("filtered OOR (hx=%v) missing filtered-empty copy", hx)
+		}
+		doc := semtest.ParseHTML(t, body)
+		href, _ := doc.Find("a.link-primary").First().Attr("href")
+		if href != "/dungeons?page=1&q=zzzznomatch" {
+			t.Errorf("filtered OOR (hx=%v) link href = %q, want /dungeons?page=1&q=zzzznomatch", hx, href)
+		}
+		p1 := do(href, false)
+		if p1.Code != http.StatusOK || !strings.Contains(p1.Body.String(), "No dungeons match these filters") {
+			t.Errorf("filtered OOR recovery link %s failed: status=%d", href, p1.Code)
+		}
+	}
+
+	for _, p := range []string{"9223372036854775807", "184467440737095518"} {
+		rec := do("/dungeons?page="+p, false)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("GET /dungeons?page=%s status = %d, want 404", p, rec.Code)
+		}
+		body := rec.Body.String()
+		if strings.Contains(body, "OFFSET must not be negative") || strings.Contains(body, "SQLSTATE") || strings.Contains(body, "database error") {
+			t.Errorf("GET /dungeons?page=%s leaked SQL/driver text", p)
+		}
+		if !strings.Contains(body, "requested page "+p+" is beyond the last page 3") {
+			t.Errorf("GET /dungeons?page=%s missing requested-page wording", p)
+		}
+	}
+
+	if bad := do("/dungeons?page=9223372036854775808", false); bad.Code != http.StatusBadRequest {
+		t.Errorf("GET /dungeons?page=MaxInt64+1 status = %d, want 400", bad.Code)
 	}
 }

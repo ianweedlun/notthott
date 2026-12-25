@@ -270,6 +270,11 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	requestedPage := f.Page
+	queryFilter := f
+	if platform.PageOffsetOverflows(requestedPage, f.PageSize) {
+		queryFilter.Page = 1
+	}
 	q, err := resolve(r.Context())
 	if err != nil {
 		http.Error(w, "database pool not configured", http.StatusServiceUnavailable)
@@ -277,28 +282,29 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 	}
 	meta, err := q.BuildMeta(r.Context())
 	if err != nil {
-		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "database error", http.StatusInternalServerError)
 		return
 	}
-	res, err := q.Browse(r.Context(), f)
+	res, err := q.Browse(r.Context(), queryFilter)
 	if err != nil {
-		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+		http.Error(w, "database error", http.StatusInternalServerError)
 		return
 	}
 	// Out-of-range pages get the honest 404 out-of-range state instead of the
 	// ordinary zero-results empty state (which would falsely claim the export
 	// holds no item sets).
 	lastPage := itemSetLastPage(res.Total, res.PageSize)
-	if res.Page > lastPage {
+	if requestedPage > lastPage {
+		hasFilters := f.Query != "" || f.Skill != ""
 		validHref := browseHref(f, lastPage)
 		pageMeta := render.PageMeta{Title: "Item sets", Build: meta.TargetBuild, StatementCount: meta.StatementCount}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusNotFound)
 		if r.Header.Get("HX-Request") == "true" {
-			_ = OutOfRangeResults(res.Page, lastPage, validHref, res.Total > 0).Render(r.Context(), w)
+			_ = OutOfRangeResults(requestedPage, lastPage, validHref, res.Total > 0, hasFilters).Render(r.Context(), w)
 			return
 		}
-		_ = OutOfRangePage(pageMeta, res.Page, lastPage, validHref, res.Total > 0).Render(r.Context(), w)
+		_ = OutOfRangePage(pageMeta, requestedPage, lastPage, validHref, res.Total > 0, hasFilters).Render(r.Context(), w)
 		return
 	}
 	vm := buildBrowseVM(res, f)
