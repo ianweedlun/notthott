@@ -437,10 +437,11 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 func handleDetail(w http.ResponseWriter, r *http.Request) {
 	rawID := strings.TrimSpace(platform.URLParam(r, "id"))
 	idVal, err := strconv.ParseInt(rawID, 10, 64)
-	if rawID == "" || err != nil || idVal < 0 {
+	if rawID == "" || err != nil {
 		http.Error(w, "Invalid zone ID.", http.StatusBadRequest)
 		return
 	}
+	zoneID := strconv.FormatInt(idVal, 10)
 	var (
 		meta oracle2.BuildMeta
 		det  *oracle2.ZoneDetail
@@ -448,7 +449,7 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 	if q, ok := getQuerier(r.Context()); ok {
 		meta, err = q.QueryBuildMeta(r.Context())
 		if err == nil {
-			det, err = q.QueryZoneDetail(r.Context(), rawID)
+			det, err = q.QueryZoneDetail(r.Context(), zoneID)
 		}
 	} else {
 		pool := platform.PoolFromContext(r.Context())
@@ -458,7 +459,7 @@ func handleDetail(w http.ResponseWriter, r *http.Request) {
 		}
 		meta, err = oracle2.QueryBuildMeta(r.Context(), pool)
 		if err == nil {
-			det, err = oracle2.QueryZoneDetail(r.Context(), pool, rawID)
+			det, err = oracle2.QueryZoneDetail(r.Context(), pool, zoneID)
 		}
 	}
 	if err != nil {
