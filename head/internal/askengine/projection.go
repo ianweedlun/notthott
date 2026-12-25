@@ -492,7 +492,11 @@ func reputationHeadline(resp Response) (string, string) {
 			if i >= 5 {
 				break
 			}
-			names = append(names, c.Name)
+			n := c.Name
+			if n == "" {
+				n = fmt.Sprintf("Faction #%d", c.ID)
+			}
+			names = append(names, n)
 		}
 		return "Which faction?", "Name a faction to see its reputation overview: " + strings.Join(names, ", ") + "."
 	}
@@ -500,24 +504,33 @@ func reputationHeadline(resp Response) (string, string) {
 	if resp.Entity != nil && resp.Entity.Name != "" {
 		name = resp.Entity.Name
 	}
-	quests, conflicts := 0, 0
+	quests, markers, disagree := 0, 0, 0
 	if n, ok := mapSliceLen(resp.Fields["rep_quest_count"]); ok {
 		quests = n
 	}
 	if n, ok := mapSliceLen(resp.Fields["conflict_count"]); ok {
-		conflicts = n
+		markers = n
+	}
+	if n, ok := mapSliceLen(resp.Fields["amount_disagreement_count"]); ok {
+		disagree = n
+	} else if v := resp.View; v != nil && v.ConflictsTotal != nil {
+		disagree = *v.ConflictsTotal
 	}
 	avail := "available"
 	if v := resp.View; v != nil && v.Availability != "" {
 		avail = v.Availability
 	}
 	main := fmt.Sprintf("%s: %d rep quests", name, quests)
-	if conflicts > 0 {
-		main = fmt.Sprintf("%s: %d rep quests (%d per-faction conflicts)", name, quests, conflicts)
+	if markers > 0 || disagree > 0 {
+		main = fmt.Sprintf("%s: %d rep quests (%d per-faction amount disagreements; %d ledger conflict markers)", name, quests, disagree, markers)
 	}
 	body := fmt.Sprintf("Served layer: world:questie (%s).", avail)
-	if conflicts > 0 {
-		body += fmt.Sprintf(" %d quest(s) disagree with Polestar for %s (listed in the per-faction conflict drawer; no layer silently preferred).", conflicts, name)
+	if markers > 0 || disagree > 0 {
+		if disagree > 0 {
+			body += fmt.Sprintf(" %d quests carry a Polestar conflict marker; %d disagree on per-faction amounts for %s (listed in the per-faction conflict drawer; no layer silently preferred).", markers, disagree, name)
+		} else {
+			body += fmt.Sprintf(" %d quests carry a Polestar conflict marker; 0 disagree on per-faction amounts for %s (all per-faction amounts agree across wired layers).", markers, name)
+		}
 	} else if quests == 0 {
 		body = fmt.Sprintf("No quest reputation rewards recorded for %s in world:questie (%s).", name, avail)
 	} else {

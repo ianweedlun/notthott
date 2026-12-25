@@ -28,7 +28,7 @@ func kindHref(kind string, id int64) string {
 		return fmt.Sprintf("/objects/%d", id)
 	case "spell":
 		return fmt.Sprintf("/spells/%d", id)
-	case "faction":
+	case "faction", "reputation":
 		return fmt.Sprintf("/factions/%d", id)
 	case "item_set":
 		return fmt.Sprintf("/item-sets/%d", id)

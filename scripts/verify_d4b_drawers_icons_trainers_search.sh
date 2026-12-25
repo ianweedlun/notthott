@@ -137,6 +137,27 @@ check("C5.3 trainer_223_sets_fees",
 st404, _ = get("/trainers/9099")
 st400, _ = get("/trainers/abc")
 check("C5.4 trainer_404_400", st404 == 404 and st400 == 400, f"404={st404} 400={st400}")
+for cid, tid, cname, cskill in (
+    ("C5.5", 1430, "Tomas", "Cooking"),
+    ("C5.6", 11031, "Franklin Lloyd", "Engineering"),
+):
+    st_h, html_t = get(f"/trainers/{tid}")
+    st_a, raw_a = get(f"/api/v1/trainers/{tid}")
+    api_t = {}
+    try:
+        api_t = json.loads(raw_a)
+    except Exception:
+        pass
+    svcs = ((api_t.get("recorded") or {}).get("services") or [])
+    has_skill = any(s.get("skill") == cskill for s in svcs)
+    no_leak = not any(tok in html_t for tok in ("sql:", "Scan error", "driver.Value", "trainer layer unavailable"))
+    check(
+        f"{cid} trainer_{tid}_text_skill",
+        st_h == 200 and st_a == 200 and cname in html_t and f"{cskill} (" in html_t and has_skill and no_leak,
+        f"html={st_h} api={st_a} has_skill={has_skill} no_leak={no_leak}",
+    )
+st542, html542 = get("/trainers/542")
+check("C5.7 trainer_542_unchanged", st542 == 200 and "Class trainer list (cjber)" in html542, f"status={st542}")
 
 # C6: NUL/malformed search -> 400 invalid_query
 st, raw = get("/api/v1/search?q=%00")

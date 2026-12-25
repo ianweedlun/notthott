@@ -111,6 +111,57 @@ func TestAskSurfaceOffline(t *testing.T) {
 	}
 }
 
+func TestAskSurfaceReputationCapnoteAndCandidatesOffline(t *testing.T) {
+	// RED-4: renderReputationView must emit .capnote when Truncated or ConflictsTruncated is true.
+	total := 700
+	ct := 609
+	view := &askengine.ViewPayload{
+		Kind:               "reputation",
+		ServedLayer:        "world:questie",
+		Availability:       "partial",
+		TotalMatch:         &total,
+		Cap:                500,
+		Truncated:          true,
+		Faction:            &askengine.ViewRepFaction{ID: 72, Name: "Stormwind"},
+		Rows:               []map[string]any{{"quest_id": int64(5), "quest_title": "Quest 5", "amount": 25, "layer": "world:questie", "agreed": true, "conflict": false}},
+		CapConflict:        200,
+		ConflictsTotal:     &ct,
+		ConflictsTruncated: true,
+		Conflicts:          []map[string]any{{"quest_id": int64(6), "quest_title": "Quest 6", "chosen_layer": "world:questie", "chosen_amount": 75, "other_layer": "world:polestar", "other_amount": 150}},
+	}
+	htmlOut := renderReputationView(view)
+	if !strings.Contains(htmlOut, `<div class="capnote">Showing first 1 of 700 quest rows`) {
+		t.Fatalf("missing quest rows capnote in: %s", htmlOut)
+	}
+	if !strings.Contains(htmlOut, `<div class="capnote">Showing first 1 of 609 per-faction amount disagreements`) {
+		t.Fatalf("missing conflicts capnote in: %s", htmlOut)
+	}
+
+	// RED-2: AskResult candidate fallback must never render "(name not available)" even if Name is empty.
+	vm := AskViewModel{
+		HasResult: true,
+		Resp: askengine.Response{
+			Status: "ambiguous",
+			Intent: "reputation",
+			Candidates: []askengine.Candidate{
+				{Kind: "reputation", ID: 47, Name: "Ironforge", Href: "/factions/47"},
+				{Kind: "reputation", ID: 917, Name: "", Href: "/factions/917"},
+			},
+		},
+	}
+	var buf strings.Builder
+	if err := AskResult(vm).Render(context.Background(), &buf); err != nil {
+		t.Fatalf("render AskResult: %v", err)
+	}
+	rendered := buf.String()
+	if strings.Contains(rendered, "name not available") {
+		t.Fatalf("unexpected (name not available) in candidate HTML: %s", rendered)
+	}
+	if !strings.Contains(rendered, `href="/factions/47"`) || !strings.Contains(rendered, "[Ironforge]") {
+		t.Fatalf("expected /factions/47 [Ironforge] link, got: %s", rendered)
+	}
+}
+
 func TestAskSurfaceLivePG(t *testing.T) {
 	dsn := os.Getenv("NOTTHOTT_DSN")
 	if dsn == "" {

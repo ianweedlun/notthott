@@ -4,8 +4,19 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/ianweedlun/notthott/head/internal/askengine"
 	"github.com/ianweedlun/notthott/head/internal/render"
 )
+
+func candidateDisplayName(c askengine.Candidate) string {
+	if c.Name != "" {
+		return c.Name
+	}
+	if c.Kind != "" {
+		return fmt.Sprintf("%s #%d", c.Kind, c.ID)
+	}
+	return fmt.Sprintf("#%d", c.ID)
+}
 
 func statusBadgeClass(status string) string {
 	switch status {
@@ -160,12 +171,13 @@ templ AskResult(vm AskViewModel) {
 					<div class="text-xs font-mono text-base-content/70">Ambiguous — matching candidates ({ fmt.Sprintf("%d", len(vm.Resp.Candidates)) }):</div>
 					<ul class="flex flex-wrap gap-2">
 						for _, c := range vm.Resp.Candidates {
-							<li>
+							<li class="flex items-center gap-1">
 								if c.Href != "" {
-									@render.RecordLink(c.Href, c.Name, nil)
+									@render.RecordLink(c.Href, candidateDisplayName(c), nil)
 								} else {
-									<span>{ c.Name }</span>
+									<span>{ candidateDisplayName(c) }</span>
 								}
+								<span class="font-mono text-xs text-base-content/60">#{ fmt.Sprintf("%d", c.ID) }</span>
 							</li>
 						}
 					</ul>
