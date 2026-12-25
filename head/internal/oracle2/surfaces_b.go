@@ -477,6 +477,7 @@ SELECT v.entity_id,
   LEFT JOIN public.v_field_provenance n
     ON n.kind = 'vendor' AND n.entity_id = v.entity_id AND n.property = 'name'
  WHERE v.kind = 'vendor' AND v.property = 'positions'
+   AND jsonb_typeof(v.value_json) = 'array'
    AND EXISTS (
      SELECT 1 FROM jsonb_array_elements(v.value_json) el
       WHERE (el ->> 'ui_map') = $1

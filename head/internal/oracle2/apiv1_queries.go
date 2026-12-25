@@ -348,7 +348,8 @@ SELECT q.entity_id,
     ON g.kind = 'quest' AND g.entity_id = q.entity_id AND g.property = 'givers'
   LEFT JOIN public.v_field_provenance f
     ON f.kind = 'quest' AND f.entity_id = q.entity_id AND f.property = 'finishers'
- WHERE q.kind = 'quest' AND q.property = 'reputation_rewards'`
+ WHERE q.kind = 'quest' AND q.property = 'reputation_rewards'
+   AND jsonb_typeof(q.value_json) = 'array'`
 
 	var sqlStr string
 	var args []any
