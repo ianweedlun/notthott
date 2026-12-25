@@ -125,6 +125,41 @@ templ BrowseResults(vm BrowseViewModel) {
 	</div>
 }
 
+templ OutOfRangePage(meta render.PageMeta, km kindMeta, page int, lastPage int, validHref string, hasRecords bool) {
+	@render.Shell(meta) {
+		<div class="wrap-detail space-y-4">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href={ templ.SafeURL("/" + km.Plural) }>{ km.Label }</a></li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold">Page not available</h1>
+			@OutOfRangeResults(km, page, lastPage, validHref, hasRecords)
+		</div>
+	}
+}
+
+templ OutOfRangeResults(km kindMeta, page int, lastPage int, validHref string, hasRecords bool) {
+	<div id="browse-results" class="space-y-4">
+		<p class="text-sm text-base-content/80">Out of range — requested page { fmt.Sprintf("%d", page) } is beyond the last page { fmt.Sprintf("%d", lastPage) }.</p>
+		if hasRecords {
+			<p class="text-sm text-base-content/75">This index holds records; this page number is just past its end.</p>
+		} else {
+			<p class="text-sm text-base-content/75">This index holds no records in the pinned export; page 1 is the only valid page.</p>
+		}
+		<p>
+			<a class="link link-primary" href={ templ.SafeURL(validHref) }>
+				if hasRecords {
+					Go to the last page ({ fmt.Sprintf("%d", lastPage) })
+				} else {
+					Go to page 1
+				}
+			</a>
+		</p>
+	</div>
+}
+
 templ DetailPage(meta render.PageMeta, vm DetailViewModel) {
 	@render.Shell(meta) {
 		<div class="wrap-detail space-y-6">

@@ -353,6 +353,19 @@ func buildControls(kind string, opts oracle2.BrowseOptions, f oracle2.BrowseFilt
 	return controls, hasFilters, notes
 }
 
+// browseLastPage is the number of the last page for a total/page-size pair.
+// An empty index still has a valid page 1, matching the API page_not_found
+// contract (last_page is never below 1).
+func browseLastPage(total int64, pageSize int) int {
+	if pageSize < 1 {
+		pageSize = 1
+	}
+	if total <= 0 {
+		return 1
+	}
+	return int((total + int64(pageSize) - 1) / int64(pageSize))
+}
+
 func browsePageHref(plural string, f oracle2.BrowseFilter, page int) string {
 	v := url.Values{}
 	if f.Query != "" {
@@ -477,6 +490,27 @@ func handleBrowse(kind string) http.HandlerFunc {
 		}
 		if err != nil {
 			http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+
+		// Out-of-range pages must not fall through to the ordinary zero-results
+		// empty state: that would claim the pinned export holds none of this
+		// kind. Match the API's page_not_found policy with an honest 404.
+		lastPage := browseLastPage(res.Total, res.PageSize)
+		if res.Page > lastPage {
+			validHref := browsePageHref(km.Plural, filter, lastPage)
+			pageMeta := render.PageMeta{
+				Title:          km.Label,
+				Build:          meta.TargetBuild,
+				StatementCount: meta.StatementCount,
+			}
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusNotFound)
+			if r.Header.Get("HX-Request") == "true" {
+				_ = OutOfRangeResults(km, res.Page, lastPage, validHref, res.Total > 0).Render(r.Context(), w)
+				return
+			}
+			_ = OutOfRangePage(pageMeta, km, res.Page, lastPage, validHref, res.Total > 0).Render(r.Context(), w)
 			return
 		}
 

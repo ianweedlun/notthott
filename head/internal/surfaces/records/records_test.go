@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -39,6 +40,12 @@ func (stubQuerier) QueryBrowseOptions(_ context.Context, kind string) (oracle2.B
 }
 
 func (stubQuerier) QueryBrowseRecords(_ context.Context, kind string, f oracle2.BrowseFilter) (oracle2.BrowseResult, error) {
+	// Realistic stub: the index has one total row; pages past the last page
+	// return zero rows with the true total still reported (as the live query
+	// does via a separate count).
+	if f.Page > 1 {
+		return oracle2.BrowseResult{Total: 1, Page: f.Page, PageSize: f.PageSize}, nil
+	}
 	q := 2
 	lvl := 30
 	z := 331
@@ -134,6 +141,135 @@ func newOfflineRouter() http.Handler {
 		ctx := records.WithQuerier(r.Context(), stubQuerier{})
 		base.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// zeroBrowseQuerier is an empty index: total zero, no rows.
+type zeroBrowseQuerier struct{ stubQuerier }
+
+func (zeroBrowseQuerier) QueryBrowseRecords(_ context.Context, kind string, f oracle2.BrowseFilter) (oracle2.BrowseResult, error) {
+	return oracle2.BrowseResult{Total: 0, Page: f.Page, PageSize: f.PageSize}, nil
+}
+
+func recordedHref(doc *goquery.Document, base string, wantPage string) string {
+	href := ""
+	doc.Find("a.link-primary").Each(func(_ int, s *goquery.Selection) {
+		if href != "" {
+			return
+		}
+		h, ok := s.Attr("href")
+		if !ok || !strings.HasPrefix(h, base+"?") {
+			return
+		}
+		u, err := url.Parse(h)
+		if err == nil && u.Query().Get("page") == wantPage {
+			href = h
+		}
+	})
+	return href
+}
+
+func TestBrowseOutOfRangeReturnsHonest404(t *testing.T) {
+	router := newOfflineRouter()
+	for _, base := range []string{"/items", "/quests", "/spells", "/npcs", "/objects"} {
+		req := httptest.NewRequest(http.MethodGet, base+"?page=99999", nil)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s?page=99999 status = %d, want 404", base, rec.Code)
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, "requested page 99999 is beyond the last page 1") {
+			t.Errorf("GET %s?page=99999 missing explicit page/last-page wording", base)
+		}
+		if strings.Contains(body, "the export holds none of this kind") || strings.Contains(body, "No records in this index") {
+			t.Errorf("GET %s?page=99999 emitted the false zero-results empty state", base)
+		}
+		doc := semtest.ParseHTML(t, body)
+		href := recordedHref(doc, base, "1")
+		if href == "" {
+			t.Errorf("GET %s?page=99999 missing link to a valid page", base)
+		} else {
+			lrec := httptest.NewRecorder()
+			router.ServeHTTP(lrec, httptest.NewRequest(http.MethodGet, href, nil))
+			if lrec.Code != http.StatusOK {
+				t.Errorf("valid-page link %s status = %d, want 200", href, lrec.Code)
+			}
+		}
+
+		// page=1 remains a valid page (non-regression).
+		okRec := httptest.NewRecorder()
+		router.ServeHTTP(okRec, httptest.NewRequest(http.MethodGet, base, nil))
+		if okRec.Code != http.StatusOK {
+			t.Errorf("GET %s status = %d, want 200", base, okRec.Code)
+		}
+		if got := semtest.ParseHTML(t, okRec.Body.String()).Find("ul.results li a").Length(); got == 0 {
+			t.Errorf("GET %s rendered %d result links, want >0", base, got)
+		}
+
+		// HX-request out-of-range also returns the honest 404 fragment.
+		hxReq := httptest.NewRequest(http.MethodGet, base+"?page=99999", nil)
+		hxReq.Header.Set("HX-Request", "true")
+		hxRec := httptest.NewRecorder()
+		router.ServeHTTP(hxRec, hxReq)
+		if hxRec.Code != http.StatusNotFound {
+			t.Errorf("HX GET %s?page=99999 status = %d, want 404", base, hxRec.Code)
+		}
+		hxBody := hxRec.Body.String()
+		if !strings.Contains(hxBody, "requested page 99999 is beyond the last page 1") {
+			t.Errorf("HX GET %s?page=99999 missing explicit page/last-page wording", base)
+		}
+		if strings.Contains(hxBody, "<!DOCTYPE html>") {
+			t.Errorf("HX GET %s?page=99999 rendered the full page shell", base)
+		}
+		if strings.Contains(hxBody, "the export holds none of this kind") {
+			t.Errorf("HX GET %s?page=99999 emitted the false empty state", base)
+		}
+		if href := recordedHref(semtest.ParseHTML(t, hxBody), base, "1"); href == "" {
+			t.Errorf("HX GET %s?page=99999 missing link to a valid page", base)
+		}
+	}
+}
+
+func TestBrowseOutOfRangeTotalZeroLinksPageOne(t *testing.T) {
+	base := platform.NewRouter(nil, records.Routes())
+	router := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		base.ServeHTTP(w, r.WithContext(records.WithQuerier(r.Context(), zeroBrowseQuerier{})))
+	})
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/items?page=99999", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("GET /items?page=99999 (total=0) status = %d, want 404", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "requested page 99999 is beyond the last page 1") {
+		t.Errorf("total=0 out-of-range missing explicit page/last-page wording")
+	}
+	if strings.Contains(body, "the export holds none of this kind") {
+		t.Errorf("total=0 out-of-range emitted the false empty state")
+	}
+	doc := semtest.ParseHTML(t, body)
+	if href := recordedHref(doc, "/items", "1"); href == "" {
+		t.Errorf("total=0 out-of-range missing link to page 1")
+	}
+	okRec := httptest.NewRecorder()
+	router.ServeHTTP(okRec, httptest.NewRequest(http.MethodGet, "/items", nil))
+	if okRec.Code != http.StatusOK {
+		t.Fatalf("GET /items (total=0, page=1) status = %d, want 200", okRec.Code)
+	}
+	if !strings.Contains(okRec.Body.String(), "the export holds none of this kind") {
+		t.Errorf("total=0 page=1 should render the true empty state")
+	}
+}
+
+func TestBrowseBelowRangePageStillBadRequest(t *testing.T) {
+	router := newOfflineRouter()
+	for _, p := range []string{"/items?page=0", "/items?page=-1", "/items?page=abc"} {
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p, nil))
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("GET %s status = %d, want 400 (existing malformed handling preserved)", p, rec.Code)
+		}
+	}
 }
 
 func TestRecordsRoutesDoNotOwnTrainerDetail(t *testing.T) {

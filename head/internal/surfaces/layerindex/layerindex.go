@@ -54,12 +54,66 @@ type IndexVM struct {
 	UnavailableMsg  string
 }
 
-func indexMeta(ctx context.Context, pool *pgxpool.Pool) (render.PageMeta, bool) {
-	meta, err := oracle2.QueryBuildMeta(ctx, pool)
+// IndexStore abstracts the layer index queries and build metadata for unit
+// tests. Production wires the pool/sqlite-backed implementation below.
+type IndexStore interface {
+	BuildMeta(ctx context.Context) (oracle2.BuildMeta, error)
+	VendorsIndex(ctx context.Context, page, pageSize int) ([]oracle2.VendorIndexRow, int64, error)
+	TrainersIndex(page, pageSize int) ([]oracle2.TrainerIndexRow, int64, error)
+}
+
+type poolIndexStore struct{ pool *pgxpool.Pool }
+
+func (s poolIndexStore) BuildMeta(ctx context.Context) (oracle2.BuildMeta, error) {
+	return oracle2.QueryBuildMeta(ctx, s.pool)
+}
+
+func (s poolIndexStore) VendorsIndex(ctx context.Context, page, pageSize int) ([]oracle2.VendorIndexRow, int64, error) {
+	return oracle2.QueryVendorsIndex(ctx, s.pool, page, pageSize)
+}
+
+func (s poolIndexStore) TrainersIndex(page, pageSize int) ([]oracle2.TrainerIndexRow, int64, error) {
+	return oracle2.QueryTrainersIndex(page, pageSize)
+}
+
+type indexStoreKey struct{}
+
+// WithIndexStore attaches a custom IndexStore to ctx (for unit tests).
+func WithIndexStore(ctx context.Context, s IndexStore) context.Context {
+	return context.WithValue(ctx, indexStoreKey{}, s)
+}
+
+func getIndexStore(ctx context.Context) (IndexStore, bool) {
+	if s, ok := ctx.Value(indexStoreKey{}).(IndexStore); ok && s != nil {
+		return s, true
+	}
+	return nil, false
+}
+
+// indexLastPage is the number of the last page for a total/page-size pair.
+// An empty index still has a valid page 1 (matching the API last_page rule).
+func indexLastPage(total int64, pageSize int) int {
+	if pageSize < 1 {
+		pageSize = 1
+	}
+	if total <= 0 {
+		return 1
+	}
+	return int((total + int64(pageSize) - 1) / int64(pageSize))
+}
+
+func indexMeta(ctx context.Context, store IndexStore) (render.PageMeta, bool) {
+	meta, err := store.BuildMeta(ctx)
 	if err != nil {
 		return render.PageMeta{}, false
 	}
 	return render.PageMeta{Title: "Notthott", Build: meta.TargetBuild, StatementCount: meta.StatementCount}, true
+}
+
+func writeOutOfRange(w http.ResponseWriter, r *http.Request, meta render.PageMeta, kind, title string, page, lastPage int, validHref string, hasRecords bool) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusNotFound)
+	_ = OutOfRangePage(meta, kind, title, page, lastPage, validHref, hasRecords).Render(r.Context(), w)
 }
 
 func parseIndexPage(r *http.Request) (page, pageSize int) {
@@ -186,20 +240,40 @@ func derefString(s *string) string {
 // handleVendors serves /vendors: the EG Link vendor index from the statement
 // model's vendor kind.
 func handleVendors(w http.ResponseWriter, r *http.Request) {
-	pool := platform.PoolFromContext(r.Context())
-	if pool == nil {
-		writeUnavailable(w, r, "vendors", "Vendors unavailable", "vendor_layer_unavailable",
-			"Vendor stock unavailable (vendor_layer_unavailable) — the database pool is not configured.")
-		return
+	store, ok := getIndexStore(r.Context())
+	if !ok {
+		pool := platform.PoolFromContext(r.Context())
+		if pool == nil {
+			writeUnavailable(w, r, "vendors", "Vendors unavailable", "vendor_layer_unavailable",
+				"Vendor stock unavailable (vendor_layer_unavailable) — the database pool is not configured.")
+			return
+		}
+		store = poolIndexStore{pool: pool}
 	}
 	page, pageSize := parseIndexPage(r)
-	rows, total, err := oracle2.QueryVendorsIndex(r.Context(), pool, page, pageSize)
-	if err != nil || total == 0 {
+	rows, total, err := store.VendorsIndex(r.Context(), page, pageSize)
+	if err != nil {
 		writeUnavailable(w, r, "vendors", "Vendors unavailable", "vendor_layer_unavailable",
 			"Vendor stock unavailable (vendor_layer_unavailable) — the statement model carries no vendor layer in this build.")
 		return
 	}
-	meta, ok := indexMeta(r.Context(), pool)
+	lastPage := indexLastPage(total, pageSize)
+	if page > lastPage {
+		meta, ok := indexMeta(r.Context(), store)
+		if !ok {
+			writeUnavailable(w, r, "vendors", "Vendors unavailable", "vendor_layer_unavailable",
+				"Vendor stock unavailable — the build metadata could not be read.")
+			return
+		}
+		writeOutOfRange(w, r, meta, "vendors", "Vendors", page, lastPage, indexHref("vendors", lastPage, pageSize), total > 0)
+		return
+	}
+	if total == 0 {
+		writeUnavailable(w, r, "vendors", "Vendors unavailable", "vendor_layer_unavailable",
+			"Vendor stock unavailable (vendor_layer_unavailable) — the statement model carries no vendor layer in this build.")
+		return
+	}
+	meta, ok := indexMeta(r.Context(), store)
 	if !ok {
 		writeUnavailable(w, r, "vendors", "Vendors unavailable", "vendor_layer_unavailable",
 			"Vendor stock unavailable — the build metadata could not be read.")
@@ -227,20 +301,40 @@ func vendorsAttribution() string {
 // handleTrainers serves /trainers: the EG Link trainer index from the pinned
 // held oracle export.
 func handleTrainers(w http.ResponseWriter, r *http.Request) {
-	pool := platform.PoolFromContext(r.Context())
-	if pool == nil {
-		writeUnavailable(w, r, "trainers", "Trainers unavailable", "trainer_layer_unavailable",
-			"Trainer layer unavailable — the database pool is not configured.")
-		return
+	store, ok := getIndexStore(r.Context())
+	if !ok {
+		pool := platform.PoolFromContext(r.Context())
+		if pool == nil {
+			writeUnavailable(w, r, "trainers", "Trainers unavailable", "trainer_layer_unavailable",
+				"Trainer layer unavailable — the database pool is not configured.")
+			return
+		}
+		store = poolIndexStore{pool: pool}
 	}
 	page, pageSize := parseIndexPage(r)
-	rows, total, err := oracle2.QueryTrainersIndex(page, pageSize)
-	if err != nil || total == 0 {
+	rows, total, err := store.TrainersIndex(page, pageSize)
+	if err != nil {
 		writeUnavailable(w, r, "trainers", "Trainers unavailable", "trainer_layer_unavailable",
 			"Trainer layer unavailable (trainer_layer_unavailable) — the pinned held oracle export carries no trainer layer in this build.")
 		return
 	}
-	meta, ok := indexMeta(r.Context(), pool)
+	lastPage := indexLastPage(total, pageSize)
+	if page > lastPage {
+		meta, ok := indexMeta(r.Context(), store)
+		if !ok {
+			writeUnavailable(w, r, "trainers", "Trainers unavailable", "trainer_layer_unavailable",
+				"Trainer layer unavailable — the build metadata could not be read.")
+			return
+		}
+		writeOutOfRange(w, r, meta, "trainers", "Trainers", page, lastPage, indexHref("trainers", lastPage, pageSize), total > 0)
+		return
+	}
+	if total == 0 {
+		writeUnavailable(w, r, "trainers", "Trainers unavailable", "trainer_layer_unavailable",
+			"Trainer layer unavailable (trainer_layer_unavailable) — the pinned held oracle export carries no trainer layer in this build.")
+		return
+	}
+	meta, ok := indexMeta(r.Context(), store)
 	if !ok {
 		writeUnavailable(w, r, "trainers", "Trainers unavailable", "trainer_layer_unavailable",
 			"Trainer layer unavailable — the build metadata could not be read.")

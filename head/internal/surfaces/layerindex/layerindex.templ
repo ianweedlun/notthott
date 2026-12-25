@@ -1,8 +1,40 @@
 package layerindex
 
 import (
+	"fmt"
+
 	"github.com/ianweedlun/notthott/head/internal/render"
 )
+
+templ OutOfRangePage(meta render.PageMeta, kind string, title string, page int, lastPage int, validHref string, hasRecords bool) {
+	@render.Shell(meta) {
+		<div class="wrap-detail space-y-4">
+			<div class="breadcrumbs text-xs text-base-content/70">
+				<ul>
+					<li><a href="/">Home</a></li>
+					<li><a href={ templ.SafeURL("/" + kind) }>{ title }</a></li>
+				</ul>
+			</div>
+			<h1 class="text-2xl font-semibold">{ title }</h1>
+			<h2 class="text-lg font-semibold">Page not available</h2>
+			<p class="text-sm text-base-content/80">Out of range — requested page { fmt.Sprintf("%d", page) } is beyond the last page { fmt.Sprintf("%d", lastPage) }.</p>
+			if hasRecords {
+				<p class="text-sm text-base-content/75">This index holds records; this page number is just past its end.</p>
+			} else {
+				<p class="text-sm text-base-content/75">This index holds no records in the pinned export; page 1 is the only valid page.</p>
+			}
+			<p>
+				<a class="link link-primary" href={ templ.SafeURL(validHref) }>
+					if hasRecords {
+						Go to the last page ({ fmt.Sprintf("%d", lastPage) })
+					} else {
+						Go to page 1
+					}
+				</a>
+			</p>
+		</div>
+	}
+}
 
 // LayerPage renders one layer index (/vendors or /trainers) or, when the layer
 // is unavailable, the honest 503 note. It is server-rendered only: no JS is

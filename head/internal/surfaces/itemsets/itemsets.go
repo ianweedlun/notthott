@@ -195,6 +195,18 @@ func buildControls(res oracle2.ItemSetBrowseResult, f oracle2.ItemSetBrowseFilte
 	return controls, has
 }
 
+// itemSetLastPage is the number of the last page for a total/page-size pair.
+// An empty index still has a valid page 1 (matching the API last_page rule).
+func itemSetLastPage(total int64, pageSize int) int {
+	if pageSize < 1 {
+		pageSize = 1
+	}
+	if total <= 0 {
+		return 1
+	}
+	return int((total + int64(pageSize) - 1) / int64(pageSize))
+}
+
 func browseHref(f oracle2.ItemSetBrowseFilter, page int) string {
 	v := url.Values{}
 	if f.Query != "" {
@@ -271,6 +283,22 @@ func handleBrowse(w http.ResponseWriter, r *http.Request) {
 	res, err := q.Browse(r.Context(), f)
 	if err != nil {
 		http.Error(w, "database error: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	// Out-of-range pages get the honest 404 out-of-range state instead of the
+	// ordinary zero-results empty state (which would falsely claim the export
+	// holds no item sets).
+	lastPage := itemSetLastPage(res.Total, res.PageSize)
+	if res.Page > lastPage {
+		validHref := browseHref(f, lastPage)
+		pageMeta := render.PageMeta{Title: "Item sets", Build: meta.TargetBuild, StatementCount: meta.StatementCount}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusNotFound)
+		if r.Header.Get("HX-Request") == "true" {
+			_ = OutOfRangeResults(res.Page, lastPage, validHref, res.Total > 0).Render(r.Context(), w)
+			return
+		}
+		_ = OutOfRangePage(pageMeta, res.Page, lastPage, validHref, res.Total > 0).Render(r.Context(), w)
 		return
 	}
 	vm := buildBrowseVM(res, f)
