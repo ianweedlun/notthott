@@ -458,8 +458,7 @@ func layerState(present bool, state string) string {
 // trainerProvenance builds the schema-legal Provenance objects (layer/source/
 // status) for the record's provenance map. The Python shape carries the same
 // three keys with layer names; the schema requires each value to be a Provenance
-// object, and maps the annotation layer to its schema-legal community:foreverdb
-// name.
+// object, and preserves the true annot:cjber layer name.
 func trainerProvenance(egRecorded, hasCJBER bool) map[string]any {
 	prov := map[string]any{
 		"name": map[string]any{
@@ -477,7 +476,7 @@ func trainerProvenance(egRecorded, hasCJBER bool) map[string]any {
 	}
 	if hasCJBER {
 		prov["annotation"] = map[string]any{
-			"layer":  "community:foreverdb",
+			"layer":  "annot:cjber",
 			"source": "oracle:trainers",
 			"status": "available",
 		}

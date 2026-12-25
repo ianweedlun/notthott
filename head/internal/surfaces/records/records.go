@@ -587,7 +587,7 @@ type jsonPrereq struct {
 }
 
 type jsonItemReward struct {
-	Item  int64 `json:"item"`
+	Item  int64 `json:"id"`
 	Count int64 `json:"count"`
 }
 
