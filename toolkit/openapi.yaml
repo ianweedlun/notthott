@@ -3308,7 +3308,7 @@ components:
       properties:
         layer:
           type: string
-          enum: [client, api, world, derived, 'world:questie', 'world:polestar', 'world:eglink', oracle, blizzard_api, 'community:foreverdb']
+          enum: [client, api, world, derived, 'world:questie', 'world:polestar', 'world:eglink', 'world:blizzardapi', oracle, 'oracle:zone_levels', blizzard_api, 'community:foreverdb', 'annot:cjber', 'annot:foreverdb-addon', anchor_client, anchor_wiki, derived_client_exploration, derived_npc_levels, derived_quest_levels]
         source:
           type: string
         build:

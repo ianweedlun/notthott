@@ -484,23 +484,10 @@ func asInt64(v any) (int64, bool) {
 }
 
 func provLayer(layer string) string {
-	switch layer {
-	case "client", "api", "world", "derived", "world:questie", "world:polestar",
-		"world:eglink", "oracle", "blizzard_api", "community:foreverdb":
-		return layer
-	}
-	switch {
-	case strings.HasPrefix(layer, "oracle:"):
-		return "oracle"
-	case strings.HasPrefix(layer, "world:"):
-		return "world"
-	case strings.HasPrefix(layer, "derived"):
-		return "derived"
-	case strings.HasPrefix(layer, "annot:"):
-		return "community:foreverdb"
-	default:
+	if layer == "" {
 		return "derived"
 	}
+	return layer
 }
 
 func buildBlock(info BuildInfo) map[string]any {
@@ -856,8 +843,8 @@ var dungeonFieldSources = map[string]dungeonFieldSource{
 	"min_level":               {"client", "client:GroupFinderActivity.MinLevel"},
 	"max_level_suggestion":    {"client", "client:GroupFinderActivity.MaxLevelSuggestion"},
 	"max_players":             {"client", "client:GroupFinderActivity.MaxPlayers"},
-	"entrance":                {"community:foreverdb", "cjber/tweaks-forever"},
-	"dungeon_zones":           {"community:foreverdb", "cjber/tweaks-forever"},
+	"entrance":                {"annot:cjber", "cjber/tweaks-forever"},
+	"dungeon_zones":           {"annot:cjber", "cjber/tweaks-forever"},
 }
 
 // completeDungeonProvenance adds an explicit provenance entry for every
