@@ -76,9 +76,10 @@ EXPECTED_BUDGET = {
         dict(reading=158, map_label_words=0, hidden=30,
              dom=188, closed=1, max_reading=158,
              max_map=0, gate="regression"),
+    # re-anchored 2026-12-25 per dated D3 t_5330ac7e amendment (Q1 RED-3/RED-4) — see toolkit/density-budget.json notes
     "/ask?q=what+level+should+I+be+for+Uldaman%3F":
-        dict(reading=157, map_label_words=0, hidden=57,
-             dom=214, closed=1, max_reading=157,
+        dict(reading=164, map_label_words=0, hidden=12,
+             dom=176, closed=1, max_reading=164,
              max_map=0, gate="regression"),
     "/": dict(reading=235, map_label_words=0, hidden=0,
               dom=235, closed=0, max_reading=235,
