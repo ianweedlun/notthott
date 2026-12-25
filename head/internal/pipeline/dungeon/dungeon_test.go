@@ -1,12 +1,20 @@
 package dungeon
 
 import (
+	"os"
 	"testing"
 
 	"github.com/ianweedlun/notthott/head/internal/pipeline/cjber"
+	"github.com/ianweedlun/notthott/head/internal/pipeline/client"
 )
 
 func TestLoadPinnedDungeons(t *testing.T) {
+	if _, err := os.Stat(cjber.DefaultSrcDir); err != nil {
+		t.Skipf("pinned cjber dir not present: %v", err)
+	}
+	if _, err := os.Stat(client.DefaultClientDB); err != nil {
+		t.Skipf("client db not present: %v", err)
+	}
 	cj, _, err := cjber.Load(cjber.Options{})
 	if err != nil {
 		t.Fatalf("cjber.Load: %v", err)

@@ -1,10 +1,16 @@
 package vendor
 
 import (
+	"os"
 	"testing"
+
+	"github.com/ianweedlun/notthott/head/internal/pipeline/eglink"
 )
 
 func TestLoadPinnedVendors(t *testing.T) {
+	if _, err := os.Stat(eglink.DefaultSrcDir); err != nil {
+		t.Skipf("pinned eglink dir not present: %v", err)
+	}
 	rows, err := Load("", nil)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
